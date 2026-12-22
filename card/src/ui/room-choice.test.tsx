@@ -1012,3 +1012,40 @@ describe('the rooms sent, until the robot says its own', () => {
     expect(shown(root)).toBe('');
   });
 });
+
+describe('the numbers of the cleaning order on the map', () => {
+  const grid = gridOf(example)!;
+  const choiceOf = (chosen: number[]): RoomChoice => ({
+    area: 'rooms', grid, chosen, zones: [], frame: null, names: NAMES,
+    choose: vi.fn(), toggle: vi.fn(), setZones: vi.fn(), clear: vi.fn(),
+  });
+  const spot = (root: ParentNode, id: number) => root.querySelector<HTMLElement>(`.map-room[data-room="${id}"]`)!;
+  const disc = (root: ParentNode, id: number) => spot(root, id).querySelector('.map-room-check');
+  afterEach(() => document.body.replaceChildren());
+
+  it('in Rooms a chosen room has its number, one without a place keeps the check', async () => {
+    const root = await mount(
+      <RoomLayer choice={choiceOf([1, 2])} place={place()} disabled={false} numbers={new Map([[2, 1]])} t={t} />,
+    );
+    expect([disc(root, 2)!.textContent, spot(root, 2).getAttribute('aria-label')]).toEqual(['1', 'Living room, 1']);
+    expect(disc(root, 1)!.querySelector('.icon')).not.toBeNull();
+    expect(spot(root, 1).getAttribute('aria-label')).toBe('Bedroom');
+    expect(disc(root, 3)).toBeNull();
+    expect(spot(root, 3).classList.contains('dim')).toBe(true);
+  });
+
+  it('in the order no room is dimmed, the numbered ones are pressed, and a tap toggles one', async () => {
+    const choice = choiceOf([2]);
+    const root = await mount(
+      <RoomLayer choice={choice} place={place()} disabled={false} mode="order" numbers={new Map([[2, 1]])} t={t} />,
+    );
+    expect(root.querySelector('canvas')).toBeNull();
+    expect(root.querySelector('.map-room.dim')).toBeNull();
+    expect([...root.querySelectorAll('button.map-room')].map((one) => one.getAttribute('aria-pressed'))).toEqual([
+      'false', 'true', 'false',
+    ]);
+    expect(disc(root, 2)!.textContent).toBe('1');
+    await act(() => spot(root, 3).click());
+    expect(choice.toggle).toHaveBeenCalledExactlyOnceWith(3);
+  });
+});

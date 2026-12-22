@@ -27,6 +27,8 @@ type SectionProps = {
     onClick: () => void;
     /** Its name for assistive technology where `label` alone would be ambiguous; it contains `label`, so that the visible text is in the name. */
     name?: string;
+    /** Dimmed, and a tap does nothing; never `disabled`, so that a focus on it stays. */
+    disabled?: boolean;
     /** To give the focus back to it, where what it opened goes. */
     ref?: Ref<HTMLButtonElement>;
   };
@@ -66,7 +68,12 @@ export function Section({
               type="button"
               class="section-action"
               aria-label={action.name}
-              onClick={action.onClick}
+              aria-disabled={action.disabled || undefined}
+              onClick={() => {
+                if (!action.disabled) {
+                  action.onClick();
+                }
+              }}
             >
               {action.label}
             </button>

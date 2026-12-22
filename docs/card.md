@@ -290,9 +290,10 @@ In Rooms:
   them" over its corner. A tap inside a room, or on its name, chooses it; a
   second tap takes it back. A tap on an obstacle's pin still opens its photo.
   With the keyboard, Tab reaches each room's name and Enter or Space chooses it.
-- A chosen room has a check before its name, and the other rooms dim (they lose their colour and darken a little, so the vacuum stays visible). The order
+- A chosen room has a check before its name, or its number in the
+  [cleaning order](#cleaning-order), and the other rooms dim (they lose their colour and darken a little, so the vacuum stays visible). The order
   of the taps does not count, as in the Roborock app, which sends the same
-  command: the vacuum cleans the rooms in its own order.
+  command: the vacuum cleans the rooms in the order stored in it.
 - Clean names what it cleans: "Clean: Bedroom, Living room", from three rooms
   "Clean: 3 rooms". With no room chosen it reads "Choose rooms" and is off.
 - A tap on Clean sends the rooms through the integration
@@ -319,6 +320,26 @@ In Rooms:
 The card asks the integration for the rooms of the map when it first shows the
 controls (also when they turn on), after every reconnect, when it switches to
 another vacuum and when the rooms change; it asks the vacuum nothing for them.
+
+#### Cleaning order
+
+A vacuum that keeps an order of the rooms has **Order** at the right of the head
+of the Clean section (on a phone, of the section with the settings), while it is
+docked or idle. It opens the map with the stored numbers:
+
+- A tap on a room without a number gives it the next one; a tap on a numbered
+  room takes its number, and the later ones move up. With the keyboard, Enter
+  or Space does the same.
+- **Start over** removes all numbers, **Cancel** leaves without saving.
+- Rooms without a number are cleaned last; with no number at all the vacuum
+  chooses the order itself.
+- **Save** sends the order to the vacuum, which takes about 10 to 20 seconds.
+  If the vacuum does not confirm it, open the order again to see what it keeps.
+
+Where the order cannot be read, the editor does not open and the card says so.
+If the rooms of the map change while you edit, the editor closes. In Rooms the
+chosen rooms show their numbers instead of the check, counted among the chosen
+ones; a room without a number keeps the check.
 
 #### Drawing zones
 

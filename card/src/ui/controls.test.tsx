@@ -1,3 +1,5 @@
+import { render, type Ref } from 'preact';
+import { act } from 'preact/test-utils';
 import { controlNote, controlState, type ButtonKind, type Controls, type LiveState } from '../data/controls';
 import { createTranslator } from '../i18n';
 import { mount } from '../testing/fake-hass';
@@ -144,5 +146,61 @@ describe('controls section', () => {
       <ControlsSection controls={controlsOf('idle')} clean="Sprzątaj: cały dom" t={createTranslator('pl')} />,
     );
     expect(labels(root)).toEqual(['Sprzątaj: cały dom', 'Do stacji']);
+  });
+});
+
+describe('the editor in the place of Clean', () => {
+  const rooms = {
+    area: 'whole', grid: null, chosen: [], zones: [], frame: null, names: {},
+    choose: vi.fn(), toggle: vi.fn(), setZones: vi.fn(), clear: vi.fn(),
+  } as const;
+  const editor = (main: Ref<HTMLElement>, settings: Ref<HTMLElement>) => (
+    <>
+      <section class="section" ref={main}>
+        <button type="button" class="in-editor">Cancel</button>
+      </section>
+      <section class="section" ref={settings} />
+    </>
+  );
+  const controls = controlsOf('docked');
+  const view = (form: 'wide' | 'narrow', editing: boolean, order = true) => (
+    <ControlsSection
+      controls={controls}
+      clean="Clean: whole home"
+      form={form}
+      rooms={rooms}
+      order={order ? { disabled: false, open: vi.fn() } : undefined}
+      editor={editing ? editor : undefined}
+      t={t}
+    />
+  );
+  afterEach(() => document.body.replaceChildren());
+
+  it.each(['wide', 'narrow'] as const)('takes the focus on a %s card and gives it back to Order', async (form) => {
+    const root = await mount(view(form, false));
+    await act(() => render(view(form, true), root));
+    const [main, settings] = root.querySelectorAll<HTMLElement>('.section');
+    expect(document.activeElement).toBe(form === 'wide' ? main : settings);
+    main.querySelector<HTMLButtonElement>('.in-editor')!.focus();
+    await act(() => render(view(form, false), root));
+    expect(document.activeElement?.textContent).toBe('Order');
+  });
+
+  it('leaves a focus elsewhere where it is', async () => {
+    const outside = document.body.appendChild(document.createElement('button'));
+    const root = await mount(view('wide', false));
+    outside.focus();
+    await act(() => render(view('wide', true), root));
+    await act(() => render(view('wide', false), root));
+    expect(document.activeElement).toBe(outside);
+  });
+
+  it('without Order to give it to, gives the focus to nothing it cannot take', async () => {
+    const root = await mount(view('wide', false));
+    await act(() => render(view('wide', true), root));
+    root.querySelector<HTMLButtonElement>('.in-editor')!.focus();
+    await act(() => render(view('wide', false, false), root));
+    expect(root.querySelector('.section-action')).toBeNull();
+    expect(document.activeElement?.classList.contains('in-editor')).toBe(false);
   });
 });

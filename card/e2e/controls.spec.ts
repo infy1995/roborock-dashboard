@@ -297,6 +297,30 @@ test('a tap inside a room chooses it, a tap on a pin still opens its photo', { t
   await expect(card.locator('.map-room[aria-pressed="true"]')).toHaveCount(1);
 });
 
+// The cleaning order: that a tap on a room of the picture, under its name and
+// disc, numbers it needs a real browser. Each state of the editor is in the unit
+// tests (src/panels/now/now.test.tsx, src/ui/order-section.test.tsx).
+test('taps on two rooms in Order number them 1 and 2, and Save sends that order', { tag: '@desktop' }, async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const lines = await keepLog(page);
+  const card = await openDemo(page, { state: 'past-map' });
+  await loadedMap(card);
+  await card.getByRole('button', { name: 'Order', exact: true }).click();
+  await expect(card.locator('.map-hint')).toHaveText('Tap the rooms in cleaning order');
+  const rooms = card.locator('button.map-room');
+  const picked: string[] = [];
+  for (const index of [1, 0]) {
+    const room = rooms.nth(index);
+    picked.push((await room.getAttribute('data-room'))!);
+    await room.click();
+    await expect(room.locator('.map-room-check')).toHaveText(String(picked.length));
+  }
+  await card.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect
+    .poll(async () => (await lines()).filter((line) => line.startsWith('answered roborock_dashboard/control order')))
+    .toEqual([`answered roborock_dashboard/control order ${picked.join(' ')}`]);
+});
+
 // The rooms of a room clean that runs: that the dimming and the ring are drawn
 // over the picture itself, at its size and place, needs a real browser. Which
 // rooms dim and which is ringed is in the unit tests (src/panels/now/now.test.tsx).

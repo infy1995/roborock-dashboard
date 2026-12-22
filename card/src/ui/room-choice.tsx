@@ -1,12 +1,16 @@
 // What to clean (Whole home, Rooms or Zones) and the rooms chosen on the map of
 // "Now"; the zones drawn there are ui/zone-editor.tsx's.
 // The names of the rooms are always on the map (`RoomLayer`): read only in Whole
-// home and while a clean runs, buttons in Rooms.
+// home and while a clean runs, buttons in Rooms and in the editor of the
+// cleaning order.
 // The rooms of the map come from `map_rooms` (data/map-rooms.ts); a room is
 // chosen by a tap inside it (a tap that hits no pin, ui/map-picture.tsx) or by
 // its name on the map, which is a button (Tab, Enter or Space). The order of the
 // taps does not count, as in the Roborock app, which sends the same command: a
-// chosen room has a check, never a number. While a room clean runs, its rooms
+// number on a room is its place in the order the vacuum stores, never the order
+// of the taps in Rooms. A chosen room has that number among the chosen rooms, or
+// a check where it has no place; in the editor of the order a tap gives the next
+// number or takes one (data/order.ts). While a room clean runs, its rooms
 // stand out on the map the same way, read-only (`TaskRoomLayer`).
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { CleanTarget, RoomsCall } from '../data/controls';
@@ -607,8 +611,10 @@ export function clearOfPins(
 /**
  * The names of the rooms over the map, each where the integration places it,
  * the middle of the room: in Rooms ('choose') a button that adds or removes the
- * room (a check before the name of a chosen one) and the rooms not chosen
- * dimmed while some are; else ('read') plain text, white, that takes no focus
+ * room (a check before the name of a chosen one, or its number of `numbers`)
+ * and the rooms not chosen dimmed while some are; in the editor of the cleaning
+ * order ('order') such buttons too, none dimmed, with `choice.chosen` the rooms
+ * that have a number; else ('read') plain text, white, that takes no focus
  * and no tap. A name is cut with an ellipsis where it would reach the next one,
  * and stands clear of a pin where a step up or down does it. Under the pins,
  * which are drawn over the names and so take a tap first.
@@ -619,6 +625,7 @@ export function RoomLayer({
   disabled,
   mode = 'choose',
   lit,
+  numbers,
   pins = [],
   pin = 32,
   t,
@@ -626,7 +633,9 @@ export function RoomLayer({
   choice: RoomChoice;
   place: OverlayPlace;
   disabled: boolean;
-  mode?: 'choose' | 'read';
+  mode?: 'choose' | 'order' | 'read';
+  /** The places of the chosen rooms in the cleaning order (data/order.ts: `numbers`). */
+  numbers?: ReadonlyMap<number, number>;
   /** In read mode, the rooms of a clean that runs: the names of the others are grey, as their dimmed rooms. */
   lit?: readonly number[];
   /** Where the pins of the obstacles are drawn (their tips, `shownPins`), which a name keeps clear of. */
@@ -636,11 +645,11 @@ export function RoomLayer({
   t: Translate;
 }) {
   const { grid } = choice;
-  const chosen = mode === 'choose' ? choice.chosen : NONE;
+  const chosen = mode === 'read' ? NONE : choice.chosen;
   if (!grid) {
     return null;
   }
-  const some = chosen.length > 0;
+  const some = mode === 'choose' && chosen.length > 0;
   const width = place.shown ? place.shown.width * place.scale : 0;
   const height = place.shown ? place.shown.height * place.scale : 0;
   const widths = place.shown ? nameWidths(grid.payload.labels, width, height) : null;
@@ -690,6 +699,7 @@ export function RoomLayer({
             key={id}
             id={id}
             name={name}
+            number={on ? numbers?.get(id) : undefined}
             look={on ? 'chosen' : some ? 'dim' : null}
             disabled={disabled}
             // As the pins: on a map that can move, only what the view shows.
@@ -706,13 +716,15 @@ export function RoomLayer({
 
 /**
  * The button of a room's name: its name whole as its label, also where it is
- * cut, and a check before it when chosen. When it goes while it has the focus
+ * cut, and a check or its number before it when chosen; a number is also said,
+ * after the name. When it goes while it has the focus
  * (the rooms were lost, or the map no longer shows them), the focus goes on
  * (`useChoiceFocusFallback`: Rooms, the Clean section, the map) instead of to the page; a focus elsewhere stays where it is.
  */
 function RoomName({
   id,
   name,
+  number,
   look,
   disabled,
   reachable,
@@ -721,6 +733,7 @@ function RoomName({
 }: {
   id: number;
   name: string;
+  number: number | undefined;
   look: 'chosen' | 'dim' | null;
   disabled: boolean;
   reachable: boolean;
@@ -737,7 +750,7 @@ function RoomName({
       data-room={id}
       aria-pressed={look === 'chosen' ? 'true' : 'false'}
       aria-disabled={disabled ? 'true' : undefined}
-      aria-label={name}
+      aria-label={number === undefined ? name : `${name}, ${number}`}
       tabIndex={reachable ? 0 : -1}
       style={style}
       onClick={() => {
@@ -748,7 +761,7 @@ function RoomName({
     >
       {look === 'chosen' && (
         <span class="map-room-check">
-          <Icon name="chosen" size={14} />
+          {number ?? <Icon name="chosen" size={14} />}
         </span>
       )}
       <span class="map-room-name">{name}</span>

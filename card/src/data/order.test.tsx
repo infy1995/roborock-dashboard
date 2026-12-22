@@ -238,3 +238,38 @@ describe('useCleanOrder', () => {
     expect([shown.status, shown.segments, shown.draft]).toEqual(['unknown', [], null]);
   });
 });
+
+describe('useCleanOrder, read by hand', () => {
+  beforeEach(() => vi.spyOn(console, 'debug').mockImplementation(() => {}));
+  afterEach(() => {
+    vi.restoreAllMocks();
+    document.body.replaceChildren();
+  });
+
+  it.each([
+    ['without the feature', { supported: false, grid: GRID, calls: 0 }],
+    ['without the grid', { supported: true, grid: null, calls: 0 }],
+    ['with both', { supported: true, grid: GRID, calls: 1 }],
+  ])('read() asks only where an order can be: %s', async (_, { supported, grid, calls }) => {
+    const ws = pendingWS();
+    const hass = fakeHass({ callWS: ws.callWS });
+    let order!: CleanOrder;
+    function Probe() {
+      order = useCleanOrder(hass, VACUUM, {
+        wanted: false, supported, grid, epoch: 0, allowed: true, version: GRID.payload.version,
+      });
+      return <div />;
+    }
+    await mount(<Probe />);
+    let done!: Promise<void>;
+    await act(() => {
+      done = order.read();
+    });
+    expect(ws.calls).toHaveLength(calls);
+    if (calls) {
+      await settle(() => ws.calls[0].resolve(ORDERED));
+    }
+    await done;
+    expect(order.status).toBe(calls ? 'ready' : 'unknown');
+  });
+});

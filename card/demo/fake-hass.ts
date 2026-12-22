@@ -16,6 +16,7 @@ import {
 } from '../src/data/client';
 import { CONTROL, REFRESH } from '../src/data/controls';
 import { MAP_ROOMS } from '../src/data/map-rooms';
+import { CLEAN_ORDER } from '../src/data/order';
 import type { PartKey } from '../src/data/facts';
 import type { Hass, HassConnection, HassEntity } from '../src/data/hass';
 import { READ_CLEANING } from '../src/data/settings';
@@ -758,6 +759,8 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
     acted = true;
     setTimeout(() => livePushes.forEach((push) => push()));
   }
+  /** The cleaning order the vacuum of a recording stores: none until one is saved. */
+  let storedOrder: number[] = [];
   /** The parts whose counter was reset: core has their full life from then on. */
   const resetParts = new Set<PartKey>();
   /** What the dock does, by switch: the mop dries at first, as the sensor of its time says. */
@@ -801,6 +804,11 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
       resetParts.add(message.part!);
       // Core reads the counters a moment later.
       setTimeout(changed, ANSWER_MS);
+      return { code: 'ok' };
+    }
+    if (message.action === 'order') {
+      report(`answered ${CONTROL} order ${message.segments!.join(' ')}`);
+      storedOrder = message.segments!;
       return { code: 'ok' };
     }
     if (message.action === 'rooms') {
@@ -1229,6 +1237,11 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
             // The made states have no grid of their picture.
             report(`answered ${type}`);
             return null as T;
+          }
+          if (recorded && type === CLEAN_ORDER) {
+            report(`answered ${type}`);
+            const { map } = frame().reply({ type: MAP_ROOMS, entity_id: VACUUM }) as { map: number };
+            return { code: 'ok', map, segments: storedOrder } as T;
           }
           if (recorded) {
             const answered = fromRecording(() => frame().reply(message)) as T;

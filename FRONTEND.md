@@ -588,7 +588,8 @@ wide and medium cards (the rows of `card/src/ui/settings.tsx`, their words, call
 and read in `card/src/data/settings.ts`) and on a phone (the Settings line and its
 sheet, `card/src/ui/settings-sheet.tsx`), and the choice of rooms on the map
 (`card/src/ui/room-choice.tsx`, over the grid that `card/src/data/map-rooms.ts`
-asks), and the zones drawn on it (`card/src/ui/zone-editor.tsx`). These
+asks), the cleaning order of the rooms (`card/src/ui/order-section.tsx` and
+`card/src/data/order.ts`), and the zones drawn on it (`card/src/ui/zone-editor.tsx`). These
 are the rules of the controls, which the pull requests that add them keep; where each control stands is in
 [the boards' README](docs/design/card/README.md#the-controls).
 
@@ -811,15 +812,17 @@ are the rules of the controls, which the pull requests that add them keep; where
   control (Tab, Enter or Space, its name as its label, the ring of a
   focused pin); a tap that hits no pin goes to the room under it, a tap on a
   pin still opens its photo. A tap adds a room or removes it; the order of the
-  taps does not count, as in the Roborock app, which sends the same command
-  (the order is shown and changed by Cleaning order, a later stage). The
+  taps does not count, as in the Roborock app, which sends the same command:
+  the vacuum keeps the order stored in it (see The cleaning order). The
   hint says "Tap rooms to choose them". With none chosen no room is dimmed and
   Clean is disabled as "Choose rooms"; with some chosen the other rooms dim (shown
   desaturated and lightly darkened, never covered by a dark layer, so that the
   robot, its trail and the pins stay visible: `.map-rooms-dim` blends with
   saturation, `.map-rooms-shade` is the light dark layer of the same mask, and
   `.map-over` is not isolated from the picture for it; `.map-zoom` is), a
-  chosen room has a check, never a number, and Clean names up to two rooms and
+  chosen room has its number in the stored cleaning order, counted among the
+  chosen rooms only, or a check where it has none (see The cleaning order),
+  and Clean names up to two rooms and
   counts three or more ("Clean: 3 rooms"). Another map, a new
   `map_rooms_version` of the same map, the loss of the grid (also while it is
   read again) and the answer `refused map_changed` clear the choice and stay in
@@ -849,6 +852,32 @@ are the rules of the controls, which the pull requests that add them keep; where
   version and the ids, and the passes only where the live payload says the
   rooms take them (`rooms_take_passes`) and the mode is not vac then mop;
   otherwise 1.
+- **The cleaning order** (the boards `now-order-wide` and `now-order-phone`).
+  A number on a room is its place in the order the vacuum stores, never the
+  order of the taps in Rooms; no numbers during a clean. A vacuum without the
+  feature (`control_features.order`) shows nothing of it. "Order" is the text
+  action in the head of the Clean section, over What to clean (on a phone in
+  the head of the section of the Settings line): only docked or idle with Clean
+  offered and no clean open, dimmed while the rooms of the map are not known or
+  the settings wait. The card reads the order (`clean_order`) once as Rooms or
+  the editor opens and once more when the rooms' version changes while it
+  shows, never on a push, a re-render, a timer or a reconnect. An order belongs
+  to one vacuum, map and version of its rooms; one that was not read (`busy`,
+  `unavailable`, a failure) is never shown as "no order": Rooms keeps the
+  checks and the editor does not open, with a notice. In the editor the map
+  holds the numbers, no room is dimmed, the hint reads "Tap the rooms in
+  cleaning order", a tap (or Enter or Space) gives a room the next number or
+  takes its number, the later ones moving up; the Order section stands in the
+  place of Clean with a note ("rooms without a number come last", or "the
+  vacuum chooses the order"), Save, Start over and Cancel; on a phone Save and
+  Cancel are the action row and the note and Start over the section below.
+  Save alone writes, once; while it waits (10 to 20 s) Save has the ring, the
+  editor and the other controls wait. No answer, or a lost connection, leaves
+  the editor and forgets the order, with a notice; a busy vacuum keeps both.
+  The draft lives in the shell: a tab switch keeps it; another vacuum, another
+  version of the rooms (with the notice of a changed map) or a robot that is no
+  longer free drops it. The editor takes the focus as it opens and gives it
+  back to "Order" as it closes.
 - **Drawing zones** (the boards `now-docked-zones-wide`, `now-docked-zones-phone`
   and `now-zones-fullscreen-phone`; `ui/zone-editor.tsx`): Zones is in What to
   clean only where the grid of the map has a frame (`frame` of `map_rooms`, six

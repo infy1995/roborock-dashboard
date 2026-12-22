@@ -140,9 +140,8 @@ the card does not have them yet, so a comparison skips them:
   running form, a setting pending and its notices) and What to clean with
   Whole home, Rooms and Zones are built and compared;
 - what release 0.14.0 adds (see [The 0.14.0 boards](#the-0140-boards)): the
-  actions of This clean, cleaning order (Order, the numbers of the chosen rooms,
-  also those of the `now-docked-*` boards and of `now-settings-sheet-phone`) and
-  adding an area. The room choice itself is built and compared with
+  actions of This clean and adding an area. The cleaning order (Order, the
+  numbers of the chosen rooms) is built; the room choice is compared with
   `now-rooms-states-wide`, where with no order stored a chosen room has a check;
 - the station buttons of the Dock section (Empty the bin, Wash the mop, Stop
   drying): every `now-docked-*` board. On a phone What to clean below the
@@ -339,7 +338,7 @@ redraws a board only for a state it adds.
   room, the name centred on that point. A chosen room's check stands left of its
   name and the pair is centred on the point, slid along the line into the room
   where it would cross a wall (Living room on `now-rooms-states-wide`). With no
-  grid of the map (the last map of that board) there are no names. On the boards a name stays clear of a pin, the robot and a ring where it can (Living room on `now-cleaning-rooms-wide`; Hallway there stays under a pin, with no clear place). The names on the boards carry the card's dark text shadow (contrast on light fills), and on the boards of a clean Living room stands clear of the robot marker. The card differs from the boards in four things: (1) it moves a name aside from the obstacle pins only, so a name can stand under the robot marker or a ring (they are not in the layer's reach); (2) it does not slide a chosen room's check and name sideways into the room (Living room on `now-rooms-states-wide`; the pair is centred on the point and the name is cut where it would reach the next one); (3) it moves a name that a pin would cover one or two of its heights down or up, where the boards nudge by hand; (4) `now-settings-sheet-phone` marks the chosen rooms of its docked maps with the numbers 1 and 2 (the card marks them with checks until release 0.14.0).
+  grid of the map (the last map of that board) there are no names. On the boards a name stays clear of a pin, the robot and a ring where it can (Living room on `now-cleaning-rooms-wide`; Hallway there stays under a pin, with no clear place). The names on the boards carry the card's dark text shadow (contrast on light fills), and on the boards of a clean Living room stands clear of the robot marker. The card differs from the boards in four things: (1) it moves a name aside from the obstacle pins only, so a name can stand under the robot marker or a ring (they are not in the layer's reach); (2) it does not slide a chosen room's check and name sideways into the room (Living room on `now-rooms-states-wide`; the pair is centred on the point and the name is cut where it would reach the next one); (3) it moves a name that a pin would cover one or two of its heights down or up, where the boards nudge by hand; (4) `now-settings-sheet-phone` marks the chosen rooms of its docked maps with the numbers 1 and 2, as the card does with an order stored (with none, checks).
   Each room on the map is also reached with Tab and chosen with Enter or Space,
   so the map is the one place to choose rooms. The order of the taps does not
   count, as in the Roborock app, which sends the same command: the vacuum keeps
@@ -367,7 +366,7 @@ redraws a board only for a state it adds.
   about as small), each cut with an ellipsis where it would reach the next
   name on its line (the board has room for whole names), the pins stand over
   the names and take their taps, the hint reads "Tap rooms to choose them"
-  and a chosen room has a check instead of the board's order number (release 0.14.0),
+  and a chosen room has the board's order number only with an order stored,
   and What to clean offers Zones only where the map has a frame. Two names on
   almost one spot are cut,
   down to nothing where the gap leaves no room (their labels stay whole), so
@@ -500,8 +499,8 @@ guard.
 | [now-unfinished-phone](now-unfinished-phone.html) | Now, an unfinished clean and an error, phone | 860 wide (two screens of 390) | `unfinished` and `error-open`, card (a board of two screens: docked and recharging with a clean open, and an error with a clean open) | now |
 | [now-rooms-states-wide](now-rooms-states-wide.html) | Now, choosing rooms | 1440 wide | none | now |
 | [now-clean-actions-wide](now-clean-actions-wide.html) | Now, actions during a clean | 1440 wide | none for the guard (a made board of states) | redesign |
-| [now-order-wide](now-order-wide.html) | Now, cleaning order | 1440 wide | none for the guard (a made board of states) | redesign |
-| [now-order-phone](now-order-phone.html) | Cleaning order on a phone | 1266 wide (six screens of 390×844) | none for the guard (a made board of states) | redesign |
+| [now-order-wide](now-order-wide.html) | Now, cleaning order | 1440 wide | none for the guard (a made board of states) | now |
+| [now-order-phone](now-order-phone.html) | Cleaning order on a phone | 1266 wide (six screens of 390×844) | none for the guard (a made board of states) | now |
 | [now-add-area-wide](now-add-area-wide.html) | Now, adding an area | 1440 wide | none for the guard (a made board of states) | redesign |
 | [now-add-area-phone](now-add-area-phone.html) | Adding an area on a phone | 852 wide (four screens of 390×844) | none for the guard (a made board of states) | redesign |
 | [now-parts-states-wide](now-parts-states-wide.html) | Now, the Parts section: resetting a counter | 1440 wide | none for the guard (a made board of states); compared by hand with `parts-soon` (its rows opened, a reset sent) and `parts-fails` (the notice) | now |

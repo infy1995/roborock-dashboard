@@ -6,7 +6,7 @@ import liveActive from '../../../../tests/fixtures/websocket/live_active.json';
 import liveIdle from '../../../../tests/fixtures/websocket/live_idle.json';
 import type { DashboardData, Nav, PanelProps } from '../../card/panels';
 import { controlState } from '../../data/controls';
-import { gridOf } from '../../data/map-rooms';
+import { gridOf, roomAt } from '../../data/map-rooms';
 import type { VacuumFacts } from '../../data/facts';
 import { PhotoChanges } from '../../data/photo-changes';
 import type { HistoryPayload, LivePayload, MapRoomsPayload, RecordSummary, TimelineEvent } from '../../data/types';
@@ -1336,5 +1336,144 @@ describe('the advice and the cleaning solution on Now', () => {
     expect(labels(root).join()).toContain('Main brush jammed');
     expect(root.querySelector('.steps')!.textContent).not.toContain(advice);
     expect(root.textContent!.split(advice)).toHaveLength(2);
+  });
+});
+
+describe('the cleaning order in Now', () => {
+  const grid = gridOf(commands.answers.map_rooms.example as MapRoomsPayload)!;
+  const names = { '1': 'Bedroom', '2': 'Living room' };
+  const choice: RoomChoice = {
+    area: 'whole', grid, chosen: [], zones: [], frame: null, names,
+    choose: vi.fn(), toggle: vi.fn(), setZones: vi.fn(), clear: vi.fn(),
+  };
+  type Order = NonNullable<DashboardData['controls']>['order'];
+  function controlsOf(order: Partial<Order> = {}, more: Partial<NonNullable<DashboardData['controls']>> = {}) {
+    return {
+      buttons: controlState('docked', { state: null, active: false }), station: [], pending: new Set<never>(),
+      busy: false, blocked: false, note: null, notices: [], press: vi.fn(), pendingSetting: null,
+      settingsDisabled: false, choose: vi.fn(), pendingPart: null, partSending: false, resetNotice: null,
+      resetPart: vi.fn(), saveOrder: vi.fn(), savingOrder: false, tell: vi.fn(), routines: 'hidden' as const,
+      pendingRoutine: null, pressRoutine: vi.fn(), cleanLabel: 'Clean: whole home', cleaning: null,
+      settingsShown: vi.fn(), askMode: vi.fn(), rooms: choice, starting: [], routineList: [],
+      order: {
+        status: 'unknown' as const, segments: [], read: vi.fn(() => Promise.resolve()), stored: vi.fn(),
+        forget: vi.fn(), draft: null, open: vi.fn(() => Promise.resolve(true)), set: vi.fn(), cancel: vi.fn(),
+        offered: true, ...order,
+      },
+      ...more,
+    };
+  }
+  const given = (controls: ReturnType<typeof controlsOf>, form: PanelProps['form'] = 'wide') => ({
+    data: { controls, mapPicture: () => picture, live: ready(idle) },
+    layout: { form },
+  });
+  async function withMap(controls: ReturnType<typeof controlsOf>, form: PanelProps['form'] = 'wide') {
+    const { root } = await show(given(controls, form).data, {}, 'en', { form });
+    await act(() => {
+      const img = root.querySelector<HTMLImageElement>('img.map')!;
+      Object.defineProperty(img, 'naturalWidth', { value: 400, configurable: true });
+      Object.defineProperty(img, 'naturalHeight', { value: 300, configurable: true });
+      vi.spyOn(img, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 400, 300));
+      img.dispatchEvent(new Event('load'));
+    });
+    return root;
+  }
+  const action = (root: ParentNode) => root.querySelector<HTMLButtonElement>('.part-controls .section-action');
+
+  it('puts Order in the head of Clean, on a phone in the section of the Settings line', async () => {
+    const wide = controlsOf();
+    const { root } = await show(given(wide).data, {}, 'en', { form: 'wide' });
+    expect(action(root)!.textContent).toBe('Order');
+    expect(root.querySelector('.part-settings .section-action')).toBeNull();
+    await act(() => action(root)!.click());
+    expect(wide.order.open).toHaveBeenCalledTimes(1);
+    const phone = await show(given(controlsOf(), 'narrow').data, {}, 'en', { form: 'narrow' });
+    expect(action(phone.root)).toBeNull();
+    expect(phone.root.querySelector('.part-settings .section-action')!.textContent).toBe('Order');
+  });
+
+  it('says that the order could not be read, where the editor did not open', async () => {
+    const controls = controlsOf({ open: vi.fn(() => Promise.resolve(false)) });
+    const { root } = await show(given(controls).data, {}, 'en', { form: 'wide' });
+    await settle(() => action(root)!.click());
+    expect(controls.tell).toHaveBeenCalledExactlyOnceWith('The order could not be read from the vacuum.');
+  });
+
+  it.each([
+    ['without the feature, during a clean and in an error', controlsOf({ offered: false })],
+    ['where Clean is not offered', controlsOf({ offered: false }, { buttons: controlState('cleaning', { state: null, active: true }) })],
+  ])('has no Order %s', async (_, controls) => {
+    const { root } = await show(given(controls).data, {}, 'en', { form: 'wide' });
+    expect(root.querySelector('.section-action[aria-disabled], .part-controls .section-action')).toBeNull();
+  });
+
+  it.each([
+    ['the grid is not known', controlsOf({}, { rooms: { ...choice, grid: null } })],
+    ['the settings wait', controlsOf({}, { settingsDisabled: true })],
+  ])('dims Order while %s', async (_, controls) => {
+    const { root } = await show(given(controls).data, {}, 'en', { form: 'wide' });
+    expect(action(root)!.getAttribute('aria-disabled')).toBe('true');
+    await act(() => action(root)!.click());
+    expect(controls.order.open).not.toHaveBeenCalled();
+  });
+
+  it('draws the editor in the place of Clean, with the numbers and the hint on the map', async () => {
+    const controls = controlsOf({ draft: [2, 1], segments: [2, 1] });
+    const root = await withMap(controls);
+    expect(root.querySelector('.clean-tabs, .control-clean')).toBeNull();
+    expect(texts(root, '.part-controls h3')).toEqual(['Order']);
+    expect(root.querySelector('.map-hint')!.textContent).toBe('Tap the rooms in cleaning order');
+    expect(texts(root, 'button.map-room .map-room-check')).toEqual(['2', '1']);
+    await act(() => root.querySelector<HTMLButtonElement>('button.map-room[data-room="3"]')!.click());
+    expect(controls.order.set).toHaveBeenLastCalledWith([2, 1, 3]);
+    const at = (name: string) => [...root.querySelectorAll<HTMLButtonElement>('.part-controls button')].find((one) => one.textContent === name)!;
+    await act(() => at('Start over').click());
+    expect(controls.order.set).toHaveBeenLastCalledWith([]);
+    await act(() => at('Save').click());
+    expect(controls.saveOrder).toHaveBeenCalledExactlyOnceWith([2, 1]);
+    await act(() => at('Cancel').click());
+    expect(controls.order.cancel).toHaveBeenCalledTimes(1);
+  });
+
+  it('a tap on the map numbers the room under it, and nothing while it saves', async () => {
+    const { width, height } = grid.payload;
+    const cell = grid.cells.findIndex((room) => room !== 0);
+    const [x, y] = [((cell % width) + 0.5) / width, (Math.floor(cell / width) + 0.5) / height];
+    const under = roomAt(grid, x, y)!;
+    expect(under).toBeGreaterThan(0);
+    for (const saving of [false, true]) {
+      const controls = controlsOf({ draft: [] }, { savingOrder: saving });
+      const root = await withMap(controls);
+      await act(() => {
+        const img = root.querySelector('img.map')!;
+        img.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, clientX: 400 * x, clientY: 300 * y }));
+        img.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 400 * x, clientY: 300 * y }));
+      });
+      expect(vi.mocked(controls.order.set).mock.calls).toEqual(saving ? [] : [[[under]]]);
+      expect(root.querySelector('button.map-room')!.getAttribute('aria-disabled')).toBe(saving ? 'true' : null);
+    }
+  });
+
+  it('numbers the chosen rooms of Rooms by the stored order, else keeps the checks', async () => {
+    const rooms: RoomChoice = { ...choice, area: 'rooms', chosen: [1, 2] };
+    const numbered = await withMap(controlsOf({ segments: [2, 3, 1] }, { rooms }));
+    expect(texts(numbered, '.map-room-check')).toEqual(['2', '1']);
+    const plain = await withMap(controlsOf({}, { rooms }));
+    expect(texts(plain, '.map-room-check')).toEqual(['', '']);
+    expect(plain.querySelectorAll('.map-room-check .icon')).toHaveLength(2);
+  });
+
+  it('gives the focus to the Order section on opening, and back to the action on closing', async () => {
+    const closed = controlsOf();
+    const { root } = await show(given(closed).data, {}, 'en', { form: 'wide' });
+    action(root)!.focus();
+    const draw = (controls: ReturnType<typeof controlsOf>) =>
+      act(() => render(element(given(controls).data, {}, 'en', { form: 'wide' }), root));
+    await draw(controlsOf({ draft: [] }));
+    const section = root.querySelector<HTMLElement>('.part-controls')!;
+    expect(document.activeElement).toBe(section);
+    section.querySelector<HTMLButtonElement>('.control-main')!.focus();
+    await draw(closed);
+    expect(document.activeElement).toBe(action(root));
   });
 });
