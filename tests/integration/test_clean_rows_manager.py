@@ -575,3 +575,41 @@ async def test_a_record_whose_row_fails_is_skipped_and_the_others_go_on(
         in caplog.messages
     )
     assert "SECRET-TOKEN-1f9d" not in caplog.text
+
+
+async def test_a_history_that_cannot_be_listed_stops_the_sync_and_is_logged(
+    setup: Setup,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    first_backfill(setup)
+
+    def broken() -> Any:
+        raise RuntimeError("SECRET-TOKEN-1f9d")
+
+    monkeypatch.setattr(setup.manager.history, "entries", broken)
+    await sync(setup)
+
+    assert rows(setup).count == 0
+    assert f"Clean rows {VACUUM[:6]}: sync stopped: RuntimeError" in caplog.messages
+    assert "SECRET-TOKEN-1f9d" not in caplog.text
+
+
+async def test_a_listed_record_the_history_does_not_give_has_no_row(
+    setup: Setup, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    history = setup.manager.history
+    get = history.get
+    first_backfill(setup)
+    monkeypatch.setattr(
+        history,
+        "get",
+        lambda record_id: None if record_id == NEWEST else get(record_id),
+    )
+
+    await sync(setup)
+
+    assert rows(setup).get(NEWEST) is None
+    assert rows(setup).count == 4
+    # Not a failure: nothing is said of it.
+    assert "skipped" not in caplog.text
