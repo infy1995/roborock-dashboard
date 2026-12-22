@@ -1,8 +1,10 @@
 // The card of one vacuum: its name and battery, the tabs and the open panel.
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useAddedArea } from '../data/added-area';
 import { deletePhoto, requestObstaclePhoto, updatePhoto } from '../data/client';
 import { CLEAN_OVER_MS, awayFromPlace, cleanActions, taskEnd } from '../data/clean-actions';
 import type { LivePayload } from '../data/types';
+import { areaMm } from '../data/zones';
 import { controlState, mapName, roomShown, useControls, type LastValues } from '../data/controls';
 import { useCleanOrder } from '../data/order';
 import { rememberLast, useCleaningRead } from '../data/settings';
@@ -333,7 +335,7 @@ export function Shell(props: {
     (props.state === 'docked' || props.state === 'idle') &&
     !ready.active;
   // Set below, once the controls are there: the order says what happened to it in their notices.
-  const tell = useRef<(text: string) => void>(() => {});
+  const tell = useRef<(text: string, stays?: boolean) => void>(() => {});
   const order = useCleanOrder(hass, entityId, {
     wanted: clean && offered.area === 'rooms' && position.panel === 'now',
     supported: ready?.control_features?.order === true,
@@ -344,6 +346,14 @@ export function Shell(props: {
     place: `${position.panel} ${offered.area}`,
     onMapChanged: () => tell.current(t('rooms.failed_map_changed')),
   });
+  // The area drawn to add to the clean: kept while the clean is open, also paused
+  // or at the dock, and while the live data is missing for a moment. A task end or
+  // an End closes it only once the vacuum no longer takes an area.
+  const added = useAddedArea(
+    choice.grid,
+    choice.frame,
+    ready === null || (open && (!ended || actions.some((one) => one.kind === 'add_area'))),
+  );
   const buttons = useControls(
     hass,
     entityId,
@@ -387,6 +397,7 @@ export function Shell(props: {
       },
       mapChanged: (version) => choice.clear(version),
       roomsSent: (call, answer) => (answer === undefined ? starting.sent(call) : starting.answered(call, answer)),
+      areaTaken: added.cancel,
       order: {
         call: (segments) =>
           choice.grid && {
@@ -408,6 +419,17 @@ export function Shell(props: {
   );
   busy.current = buttons.busy;
   tell.current = buttons.tell;
+  useEffect(() => {
+    if (added.closed) {
+      tell.current(t(`area.failed_${added.closed}`), added.closed === 'clean_ended');
+    }
+  }, [added.closed]);
+  // What is shown is what is sent: the mm of the area on the grid of this drawing.
+  const sendArea = () => {
+    if (added.zone && !added.problem) {
+      buttons.addArea(areaMm(choice.frame!, added.zone), choice.grid!.payload.map);
+    }
+  };
   const find = useLocate(hass, entityId);
   // Core cannot reach the vacuum, or the robot itself says so: there is nothing to find it by.
   const findShown =
@@ -460,6 +482,7 @@ export function Shell(props: {
             settingsShown: setSettingsOnScreen,
             askMode: read.ask,
             routineList: findRoutines(hass, entityId),
+            area: { ...added, send: sendArea },
             order: { ...order, offered: orderAllowed },
           },
     photoChanges: photoChangesOf(memory, entityId),

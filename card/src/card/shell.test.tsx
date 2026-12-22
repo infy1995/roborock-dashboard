@@ -5,7 +5,8 @@ import historyExample from '../../../tests/fixtures/websocket/history.json';
 import liveActive from '../../../tests/fixtures/websocket/live_active.json';
 import liveIdle from '../../../tests/fixtures/websocket/live_idle.json';
 import type { Hass } from '../data/hass';
-import type { LivePayload, PastMapPayload } from '../data/types';
+import type { LivePayload, MapRoomsPayload, PastMapPayload } from '../data/types';
+import { areaMm } from '../data/zones';
 import { createTranslator } from '../i18n';
 import {
   button,
@@ -18,6 +19,7 @@ import {
   texts,
   VACUUM,
 } from '../testing/fake-hass';
+import { EMPTY_ZONE, HOUSE, HOUSE_FRAME, ROOM_ZONE } from '../testing/zones';
 import type { PanelControls } from './panels';
 import { PANELS, type DashboardData, type PanelDef, type PanelProps } from './panels';
 import { MapPicture } from '../ui/map-picture';
@@ -2650,5 +2652,159 @@ describe('core’s start where it must not go', () => {
     }
     await push(after);
     expect(main().getAttribute('aria-disabled')).toBeNull();
+  });
+});
+
+describe('an area added to a clean, in the shell', () => {
+  beforeEach(() => {
+    vi.spyOn(console, 'debug').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    document.body.replaceChildren();
+  });
+
+  /** The house grown by 1 m to the left: the same cells, another version and frame. */
+  const GROWN: MapRoomsPayload = {
+    ...HOUSE, version: 'v2', width: 180, cells: 'a20b80a80'.repeat(60) + 'a20c160'.repeat(60),
+    frame: { ...HOUSE_FRAME, a: 9000, c: 19000 },
+  };
+  const MM = [20800, 23100, 22800, 25500];
+
+  async function drawing() {
+    let controls: PanelControls;
+    function Probe({ data }: PanelProps) {
+      controls = data.controls!;
+      return <div />;
+    }
+    const panels: PanelDef[] = both.map((panel) => ({ ...panel, component: Probe }));
+    const fake = fakeConnection();
+    let grid: MapRoomsPayload | null = HOUSE;
+    let answer: () => Promise<unknown> = () => Promise.resolve({ code: 'ok' });
+    const sent: unknown[] = [];
+    const hass = fakeHass({
+      connection: fake.connection,
+      callWS: <T,>(message: object) => {
+        const { type } = message as { type: string };
+        if (type === 'roborock_dashboard/control') {
+          sent.push(message);
+          return answer() as Promise<T>;
+        }
+        return type === 'roborock_dashboard/map_rooms'
+          ? grid ? Promise.resolve(grid as T) : new Promise<T>(() => {})
+          : Promise.resolve({ code: 'ok', read: 'busy', cleaning: null } as T);
+      },
+    });
+    const shell = (state: string) => (
+      <Shell hass={hass} entityId={VACUUM} name="Robot" state={state} stateText={state} panels={panels} t={createTranslator('en')} />
+    );
+    const root = await mount(shell('cleaning'));
+    let live = {
+      ...liveActive, state: 'segment_cleaning', clean_open: true, returning: false, map_rooms_version: 'v1',
+      control_features: { order: true, skip: true, add_area: true },
+    };
+    const push = (state: string, more: Partial<typeof live> = {}) =>
+      settle(() => {
+        live = { ...live, ...more };
+        render(shell(state), root);
+        fake.latest('live').send(live);
+      });
+    await push('cleaning');
+    await settle();
+    await act(() => controls.area.start());
+    await act(() => controls.area.set(ROOM_ZONE));
+    return {
+      fake, push, sent,
+      now: () => controls,
+      tab: (name: string) => act(() => button(root, name)!.click()),
+      serve: (next: MapRoomsPayload | null) => { grid = next; },
+      answers: (next: () => Promise<unknown>) => { answer = next; },
+    };
+  }
+
+  it('is kept over a tab switch and a reconnect, and sends nothing by itself', async () => {
+    const { now, tab, fake, push, sent } = await drawing();
+    await tab('History');
+    await tab('Now');
+    await settle(() => fake.reconnect());
+    await push('cleaning', { battery: 40 });
+    await settle();
+    expect([now().area.drawing, now().area.ready, now().area.zone]).toEqual([true, true, expect.any(Array)]);
+    expect(sent).toEqual([]);
+  });
+
+  it('sends once the mm of what is shown, on the newest grid, and closes once the vacuum took it', async () => {
+    const { now, push, serve, sent } = await drawing();
+    serve(null);
+    await push('cleaning', { map_rooms_version: 'v2' });
+    await settle(() => now().area.send());
+    expect([now().area.drawing, now().area.zone, sent]).toEqual([true, null, []]);
+    serve(GROWN);
+    await push('cleaning', { map_rooms_version: 'v1' });
+    await push('cleaning', { map_rooms_version: 'v2' });
+    await settle();
+    expect(areaMm(GROWN.frame!, now().area.zone!)).toEqual(MM);
+    await settle(() => {
+      now().area.send();
+      now().area.send();
+    });
+    expect(sent).toEqual([
+      { type: 'roborock_dashboard/control', entity_id: VACUUM, action: 'add_area', map: 0, area: MM },
+    ]);
+    expect([now().area.drawing, now().notices]).toEqual([false, []]);
+  });
+
+  it.each([
+    ['a refusal', () => Promise.resolve({ code: 'refused', reason: 'robot_busy' }), "The vacuum is busy now. Try again when it's free."],
+    ['no answer', () => Promise.resolve({ code: 'timeout' }), "The vacuum didn't confirm the area; it may have taken it."],
+  ])('stays for another tap after %s, which is told', async (_, how, text) => {
+    const { now, answers } = await drawing();
+    answers(how);
+    await settle(() => now().area.send());
+    expect([now().area.drawing, now().area.zone === null, now().notices]).toEqual([true, false, [text]]);
+  });
+
+  it('sends no area that the integration would refuse', async () => {
+    const { now, sent } = await drawing();
+    await act(() => now().area.set(EMPTY_ZONE));
+    await settle(() => now().area.send());
+    expect(sent).toEqual([]);
+  });
+
+  it('stays while the clean is paused or on its way to the dock', async () => {
+    const { now, push } = await drawing();
+    await push('paused', { state: 'paused' });
+    await push('returning', { state: 'going_to_wash_the_mop', returning: true });
+    await push('docked', { state: 'washing_the_mop' });
+    expect(now().area.drawing).toBe(true);
+  });
+
+  it.each([
+    ['core closed it', { state: 'charging', clean_open: false }],
+    ['its timeline ended', { state: 'returning_home', returning: true, events: [{ time: 1, type: 'task_end', raw_type: 14, values: {} }] }],
+  ])('closes as the clean ends (%s), and says so until the vacuum is on its dock', async (_, more) => {
+    const { now, push } = await drawing();
+    await push('returning', more as object);
+    expect(now().area.drawing).toBe(false);
+    const said = ['The clean has ended, so the area was not added.'];
+    expect(now().notices).toEqual(said);
+    await push('docked', { state: 'charging', clean_open: false, returning: false });
+    expect(now().notices).toEqual(said);
+    await push('cleaning', { state: 'segment_cleaning', clean_open: true, events: [] });
+    expect(now().notices).toEqual([]);
+  });
+
+  it('stays through a task end in the timeline while an area can still be added', async () => {
+    const { now, push } = await drawing();
+    await push('cleaning', { events: [{ time: 1, type: 'task_end', raw_type: 14, values: {} }] } as object);
+    expect(now().area.drawing).toBe(true);
+  });
+
+  it('closes on another map, and says so', async () => {
+    const { now, push, serve } = await drawing();
+    serve({ ...HOUSE, map: 1, version: 'v9' });
+    await push('cleaning', { map_rooms_version: 'v9' });
+    await settle();
+    expect([now().area.drawing, now().notices]).toEqual([false, ['The map has changed, so the area was not added.']]);
   });
 });

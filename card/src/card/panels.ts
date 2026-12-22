@@ -1,6 +1,7 @@
 // The panels of the card. A new panel is a folder under panels/ and an entry
 // here; panels get their data ready and never see `hass`.
 import type { FunctionComponent } from 'preact';
+import type { AddedArea } from '../data/added-area';
 import type { Controls } from '../data/controls';
 import type { VacuumFacts } from '../data/facts';
 import type { Loadable, PastMapView } from '../data/hooks';
@@ -43,6 +44,8 @@ export type PanelControls = Controls & {
   starting: readonly number[];
   /** The routines of the vacuum (`findRoutines`); `routines` of the controls says whether they are offered. */
   routineList: readonly Routine[];
+  /** The area being drawn to add to the clean that runs; `send` sends the one shown, once, on a tap. */
+  area: AddedArea & { send(): void };
   /** The cleaning order and its editor; `offered` while the editor may be opened. */
   order: CleanOrder & { offered: boolean };
 };

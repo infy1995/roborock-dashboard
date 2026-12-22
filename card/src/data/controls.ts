@@ -467,8 +467,11 @@ export interface Controls {
   saveOrder(segments: number[]): void;
   /** Whether that save waits for its answer, which takes 10 to 20 s. */
   savingOrder: boolean;
-  /** A notice of the card's own, which goes like the controls' notices. */
-  tell(text: string): void;
+  /**
+   * A notice of the card's own, which goes like the controls' notices; with
+   * `stays` it outlasts a change of the vacuum's state, until a clean runs again.
+   */
+  tell(text: string, stays?: boolean): void;
 }
 
 /** What the controls need of the cleaning settings. */
@@ -496,6 +499,8 @@ export interface SettingsInput {
    * own come; it changes nothing of what is sent.
    */
   roomsSent?: (call: RoomsCall, answer?: boolean) => void;
+  /** The vacuum took an added area (`add_area` answered `ok`). */
+  areaTaken?: () => void;
   /** The cleaning order: the call that stores it on the map shown (null without one), and what became of it. */
   order?: {
     call(segments: number[]): OrderCall | null;
@@ -1221,6 +1226,9 @@ export function useControls(
       if (!mounted.current) {
         return;
       }
+      if (notice === null && call.action === 'add_area' && done.entityId === now.entityId) {
+        done.settings.areaTaken?.();
+      }
       // The new place was shown before the answer: there is nothing left to wait for.
       const moved = call.action === 'skip' && done.place !== null && done.place !== call.place;
       if (notice === null && !moved) {
@@ -1455,7 +1463,14 @@ export function useControls(
   return {
     saveOrder,
     savingOrder: holding.some((call) => call.kind === 'order'),
-    tell: (text) => setFailure({ ...latest.current.now, text }),
+    tell: (text, stays = false) => {
+      const { now: at, entityId: vacuum } = latest.current;
+      if (stays) {
+        setActionFailure({ ...at, text, keeps: vacuum });
+      } else {
+        setFailure({ ...at, text });
+      }
+    },
     buttons,
     cleanActions,
     act: () => {
