@@ -220,7 +220,8 @@ does today.
   · clean unfinished" while it charges below full (core's sensor of charging on, or the live state `charging`)
   and "Docked · clean unfinished" otherwise (dock work wins over it, it wins over drying); otherwise Home
   Assistant's words. While it cleans or is paused the
-  headline still names the room or "Zone cleaning" (`now-dock-work-wide`). The tabs are 44px high; on
+  headline still names the room or "Zone cleaning"; on a trip to the dock, also paused on it, and while the dock
+  works it says the state (`now-clean-actions-wide`, `now-dock-work-wide`). The tabs are 44px high; on
   a phone each takes an equal share of the row, from the medium form they have
   14px of padding, 4px between them and 6px between the icon and the label; the
   current tab's icon and label are in the primary ink with a 2px line under it.
@@ -600,10 +601,29 @@ are the rules of the controls, which the pull requests that add them keep; where
   to the vacuum no other way.
 - **Only on a tap or a key.** Nothing is sent on mount, re-render, a push or a
   reconnect, and nothing is sent again by itself. The one exception: 5 s after a
-  call that went through (not a setting, a part's counter nor Find the robot; a partial answer of rooms or zones
+  call that went through (not a setting, a part's counter, the order of the rooms, a skip, an added area nor Find the robot; a partial answer of rooms or zones
   counts, judged by its moment), if it still waits for core's state, the card
   asks once for `roborock_dashboard/refresh`; a newer call replaces it, an
   unmount or a reconnect drops it, its answer shows nothing.
+- **The actions of a clean** (the board `now-clean-actions-wide`) stand in
+  "This clean" under the progress and the tiles, as the pills of the Dock
+  section, without a heading; a long room name wraps in its pill
+  (`card/src/data/clean-actions.ts` says which). Only with an open clean:
+  while the robot cleans, Skip (it names the room, "Skip this zone" or "Skip the
+  added area"; only with the feature and a known place), "Empty the bin" (not
+  while only mopping) and "Wash the mop" (not while only vacuuming), the last two
+  with core's switch; a line under them says that skipping the only room of the
+  clean ends it. Paused, only emptying and washing. While the dock works, only
+  the Stop of what it does. On the way to the dock, one pill, "Back to
+  cleaning"; paused on that way the main button reads "Back to cleaning" in
+  Resume's place and there is no pill. Once the clean is known to be over (the
+  card's own End until a push shows no open clean or a clean that runs again, or
+  the timeline's last end of the task) there is no way back, and a pause on the
+  way keeps Resume, disabled, until core shows the clean closed. Away from its
+  room (a trip to the dock, the dock's work) the headline says the state, not
+  the room. Skip and an added area go through the control: they wait for their
+  answer whatever is pushed, then until the place or the state changes, 10 s at
+  most. "Add an area" is not drawn yet.
 - **No question first.** Each button names what it does: "To the dock" while the
   robot is idle, "End and go to the dock" while a clean runs or is paused, Clean
   with what it cleans and, with several maps, the map. A setting applies when it
@@ -657,6 +677,9 @@ are the rules of the controls, which the pull requests that add them keep; where
   same refresh, and the pills wait while Clean waits for the robot (dock work,
   updating, building a map) or while any call is pending. A rejected call says
   that the routine may have started.
+- **The whole home** goes as the integration's `whole_home` control, and "Back
+  to cleaning" as `back_to_clean`; core's `vacuum.start` is left to Resume and
+  to Clean in an error.
 - **The gates** follow the Roborock app. No Clean or Resume while the robot is
   updating, building a map, emptying the bin, washing the mop or going to wash:
   during dock work Clean (Resume while a clean is open) and To the dock stay,

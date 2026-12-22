@@ -147,11 +147,20 @@ vacuum's device with neither a translation key nor a category, as every other
 button of core has one); core asks the Roborock cloud to run it, so it is sent
 as a button of Clean is, in the same slot of calls.
 
+Which actions a running clean has is worked out from the live payload, core's
+state and the dock's switches (`cleanActions` of `card/src/data/clean-actions.ts`);
+the shell keeps, per vacuum, that the card ended a clean (`cleanEnded`: core's
+status comes with a poll, so it still shows the clean open for a while).
+`useControls` sends them: emptying and washing as calls of the switches, the way
+back and Clean of the whole home as controls that wait as a start does, and a
+skip or an added area as a control with a pending of its own (until the answer,
+then until the place or the state changes).
+
 Core refreshes its state at the moment a call is answered, before the robot
 changed state, and then waits for its next poll, so the card showed the old
 state for up to a minute. After a call that went through (a button, a routine, a station
-action, rooms or zones; never a setting, a part's counter, the order of the rooms
-or Find the robot,
+action, rooms or zones, the whole home, back to the clean; never a setting, a part's counter, the order of the rooms,
+a skip, an added area or Find the robot,
 which change no state) the card asks
 once for `roborock_dashboard/refresh`: `useControls` keeps one one-shot timer
 (`REFRESH_DELAY_MS`, 5 s, in `timers` beside the pending timers) that a newer call

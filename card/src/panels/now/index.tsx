@@ -413,7 +413,15 @@ function NowZones(
           )}
           {data.controls && <Routines routines={data.controls.routineList} controls={data.controls} t={t} />}
           {cleaning ? (
-            <ThisClean live={live} facts={data.facts} state={data.stateText} t={t} language={language} />
+            <ThisClean
+              live={live}
+              facts={data.facts}
+              controls={data.controls}
+              state={data.stateText}
+              away={data.away}
+              t={t}
+              language={language}
+            />
           ) : (
             <Station drying={data.facts.drying} fluidEmpty={data.facts.fluidEmpty} controls={data.controls} t={t} />
           )}

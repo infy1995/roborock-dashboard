@@ -429,6 +429,11 @@ describe('shell', () => {
       expect(headline).toBe('Washing the mop');
     });
 
+    it('heads a clean away from its room by the trip, not by the room', async () => {
+      const { pill, headline } = await dock('returning', 'going_to_wash_the_mop', null);
+      expect([pill.textContent, headline]).toEqual(['Going to wash the mop', 'Going to wash the mop']);
+    });
+
     it('keeps naming the room while it cleans', async () => {
       const { root, fake } = await show(PANELS, {}, { state: 'cleaning', stateText: 'Cleaning' });
       await settle(() => fake.latest('live').send({ ...liveActive, state: 'washing_the_mop' }));

@@ -86,6 +86,7 @@ export const SCENARIOS = {
   'settings-fails': 'Cleaning settings: the vacuum does not take them',
   'settings-cleaning': 'Cleaning settings during a clean',
   'cleaning-rooms': 'Cleaning rooms: the rooms of the clean on the map',
+  'long-room': 'Cleaning a room with a long name',
   'dock-work': 'The dock works during the clean (washing the mop)',
   unfinished: 'Unfinished clean: charging on the dock',
   'error-open': 'Error in the middle of a clean (main brush jammed)',
@@ -104,6 +105,8 @@ const TASK_ROOMS = ['Bedroom', 'Living room', 'Hallway'];
 const ROBOT_ROOM = 'Hallway';
 const CURRENT_ROOM = 'sensor.demo_robot_current_room';
 export type Scenario = keyof typeof SCENARIOS;
+
+const LONG_ROOM = "Children's room with the big wardrobe and the desk";
 
 /** How long an answer takes, and how long a lost connection stays lost. */
 const ANSWER_MS = 150;
@@ -345,7 +348,7 @@ const FAILING: Readonly<Record<string, object>> = {
 
 /** `updated`: after "Next update". */
 function livePayload(scenario: Scenario, updated: boolean): LivePayload {
-  if (scenario === 'broken-map' || scenario === 'older-fails' || scenario === 'settings-fails') {
+  if (scenario === 'broken-map' || scenario === 'older-fails' || scenario === 'settings-fails' || scenario === 'long-room') {
     return cleaning;
   }
   if (scenario === 'zone') {
@@ -764,7 +767,10 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
   /** The parts whose counter was reset: core has their full life from then on. */
   const resetParts = new Set<PartKey>();
   /** What the dock does, by switch: the mop dries at first, as the sensor of its time says. */
-  const dock = new Map<string, boolean>([['mop_drying', scenario !== 'sparse']]);
+  const dock = new Map<string, boolean>([
+    ['mop_drying', scenario !== 'sparse'],
+    ['mop_washing', scenario === 'dock-work'],
+  ]);
   const recorded = isRecorded(scenario) ? loadScenario(scenario, new Date(now)) : null;
   /**
    * What a choice of a setting changed: the mode and the values held, over the
@@ -804,6 +810,17 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
       resetParts.add(message.part!);
       // Core reads the counters a moment later.
       setTimeout(changed, ANSWER_MS);
+      return { code: 'ok' };
+    }
+    if (message.action === 'whole_home' || message.action === 'back_to_clean') {
+      // As core does once the robot took it: it cleans.
+      report(`answered ${CONTROL} ${message.action}`);
+      moveTo('cleaning');
+      setTimeout(changed);
+      return { code: 'ok' };
+    }
+    if (message.action === 'skip' || message.action === 'add_area') {
+      report(`answered ${CONTROL} ${message.action}`);
       return { code: 'ok' };
     }
     if (message.action === 'order') {
@@ -1054,6 +1071,10 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
             // Until an action went through; then a clean that runs, as the integration says it.
             const running = { active: true, clean_open: true, unknown_errors: [], state: controlled! };
             payload = { ...(payload as LivePayload), ...(acted ? running : MADE_LIVE[scenario]) };
+          }
+          if (scenario === 'long-room') {
+            const rooms = { ...live.rooms, [String(live.room_id)]: LONG_ROOM };
+            payload = { ...(payload as LivePayload), rooms };
           }
           if (scenario === 'cleaning-rooms') {
             const ids = Object.keys(live.rooms).filter((id) => TASK_ROOMS.includes(live.rooms[id]));

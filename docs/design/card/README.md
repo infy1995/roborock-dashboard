@@ -186,7 +186,7 @@ to compare with (a made board, compared by hand):
 ## The 0.14.0 boards
 
 Five boards of states, with no demo state to compare with (made boards, compared
-by hand). The card does not show what they draw yet.
+by hand). Of the actions the card draws all but "Add an area" so far.
 
 - `now-clean-actions-wide` (also drawn into `now-cleaning-*`, `now-paused-phone`,
   `now-no-map-*` and `now-dock-work-wide`): the actions stand inside This clean,

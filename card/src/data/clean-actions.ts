@@ -30,6 +30,15 @@ const NOT_A_CLEAN = new Set(['updating', 'mapping', 'remote_control_active', 'ma
 const NONE = new Set(['error', 'unavailable', 'unknown', '']);
 
 /**
+ * Whether the robot is away from the place it cleans: on its way to the dock,
+ * also paused on it, or at the dock's work.
+ */
+export function awayFromPlace(live: Pick<LivePayload, 'state' | 'returning'>): boolean {
+  const state = live.state ?? '';
+  return ON_THE_WAY.has(state) || Object.hasOwn(DOCK_DOING, state) || (state === 'paused' && live.returning === true);
+}
+
+/**
  * Whether the clean is known to be over although core may still report it open
  * (its status comes with a poll, the state is pushed at once): the card ended it,
  * or the last end of a task in the timeline has no start or resume after it.

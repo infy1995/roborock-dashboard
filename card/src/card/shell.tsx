@@ -1,7 +1,7 @@
 // The card of one vacuum: its name and battery, the tabs and the open panel.
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { deletePhoto, requestObstaclePhoto, updatePhoto } from '../data/client';
-import { cleanActions, cleanEnded } from '../data/clean-actions';
+import { awayFromPlace, cleanActions, cleanEnded } from '../data/clean-actions';
 import { controlState, mapName, roomShown, useControls, type LastValues } from '../data/controls';
 import { useCleanOrder } from '../data/order';
 import { rememberLast, useCleaningRead } from '../data/settings';
@@ -345,6 +345,8 @@ export function Shell(props: {
     live,
     history,
     stateText: label.text,
+    // Core may say cleaning while a finer state of before still holds.
+    away: props.state !== 'cleaning' && !!ready && awayFromPlace(ready),
     facts,
     loadMore: () => setLimit((old) => Math.min(old + HISTORY_PAGE, HISTORY_MAX)),
     retryMore: () => setRetries((old) => old + 1),
