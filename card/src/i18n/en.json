@@ -506,6 +506,7 @@
   "advice.clean_water": "Add water and seat the tank firmly.",
   "advice.dirty_water": "Empty the tank and seat it firmly.",
   "advice.water_filter": "Clean the water filter and close the lid of the dirty water tank.",
+  "advice.tank_lid": "Close the lid of the dirty water tank.",
   "advice.tray": "Pour the water out of the tray, clear the drain and seat the tray firmly.",
   "warning.water_shortage": "Not enough clean water",
   "warning.clean_water_empty": "Clean water tank empty",

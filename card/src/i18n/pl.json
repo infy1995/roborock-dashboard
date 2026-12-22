@@ -506,6 +506,7 @@
   "advice.clean_water": "Dolej wody i dobrze osadź zbiornik.",
   "advice.dirty_water": "Opróżnij zbiornik i dobrze go osadź.",
   "advice.water_filter": "Wyczyść filtr wody i domknij pokrywę zbiornika brudnej wody.",
+  "advice.tank_lid": "Domknij pokrywę zbiornika brudnej wody.",
   "advice.tray": "Wylej wodę z tacy, oczyść odpływ i dobrze osadź tacę.",
   "warning.water_shortage": "Za mało czystej wody",
   "warning.clean_water_empty": "Pusty zbiornik czystej wody",
