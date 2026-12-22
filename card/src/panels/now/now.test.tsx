@@ -862,6 +862,19 @@ describe('the controls in Now', () => {
     clear: vi.fn(),
     ...more,
   });
+  const orderOf = (more: Partial<NonNullable<DashboardData['controls']>['order']> = {}) => ({
+    status: 'unknown' as const,
+    segments: [],
+    read: vi.fn(() => Promise.resolve()),
+    stored: vi.fn(),
+    forget: vi.fn(),
+    draft: null,
+    open: vi.fn(() => Promise.resolve(true)),
+    set: vi.fn(),
+    cancel: vi.fn(),
+    offered: false,
+    ...more,
+  });
   const withControls = (
     state: string,
     notices: string | readonly string[] | null = null,
@@ -885,6 +898,9 @@ describe('the controls in Now', () => {
       partSending: false,
       resetNotice: null,
       resetPart: vi.fn(),
+      saveOrder: vi.fn(),
+      savingOrder: false,
+      tell: vi.fn(),
       routines: 'hidden',
       pendingRoutine: null,
       pressRoutine: vi.fn(),
@@ -895,6 +911,7 @@ describe('the controls in Now', () => {
       rooms,
       starting,
       routineList: [],
+      order: orderOf(),
     },
   });
 

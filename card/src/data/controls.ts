@@ -3,7 +3,7 @@
 // station's actions, as calls of core's own dock switches (`press`). The second
 // path, the integration's control command (`sendControl`): the cleaning settings
 // (`choose`, worded and checked by data/settings.ts) and a part's counter
-// (`resetPart`). A routine (`pressRoutine`, data/routines.ts) is a call of core's
+// (`resetPart`) and the cleaning order of the rooms (`saveOrder`). A routine (`pressRoutine`, data/routines.ts) is a call of core's
 // button, a call of the first path. Only a tap or a key sends
 // anything; a mount, a re-render, a push, a read or a reconnect never does, and
 // nothing is sent again by itself. The one exception: a call that went through
@@ -263,7 +263,24 @@ export type ControlCall =
       action: 'reset_part';
       /** The part whose counter starts again. */
       part: PartKey;
+    }
+  | {
+      action: 'order';
+      map: number;
+      /** The `version` of the `map_rooms` grid the order was edited on. */
+      map_rooms_version: string;
+      /** The rooms in their order; none clears the order. */
+      segments: number[];
     };
+
+/** The cleaning order of the rooms to store. */
+export type OrderCall = Extract<ControlCall, { action: 'order' }>;
+
+/**
+ * What a save left of the order: the robot took it; nothing was sent, so what
+ * was stored and what is edited stay; or what the robot holds is not known.
+ */
+export type OrderOutcome = 'stored' | 'kept' | 'unknown';
 
 /** A clean of the chosen rooms. */
 export type RoomsCall = Extract<ControlCall, { action: 'rooms' }>;
@@ -394,6 +411,12 @@ export interface Controls {
   resetNotice: { part: PartKey; text: string } | null;
   /** Resets the counter of a part, once, as `reset_part`; the caller has asked the user, as it cannot be undone. */
   resetPart(part: PartKey): void;
+  /** Stores the cleaning order of the rooms, once, as `order`, unless the settings wait. */
+  saveOrder(segments: number[]): void;
+  /** Whether that save waits for its answer, which takes 10 to 20 s. */
+  savingOrder: boolean;
+  /** A notice of the card's own, which goes like the controls' notices. */
+  tell(text: string): void;
 }
 
 /** What the controls need of the cleaning settings. */
@@ -417,6 +440,11 @@ export interface SettingsInput {
    * own come; it changes nothing of what is sent.
    */
   roomsSent?: (call: RoomsCall, answer?: boolean) => void;
+  /** The cleaning order: the call that stores it on the map shown (null without one), and what became of it. */
+  order?: {
+    call(segments: number[]): OrderCall | null;
+    answered(call: OrderCall, outcome: OrderOutcome): void;
+  };
 }
 
 /** The words of a zone clean's refusal, by its reason; any other reason is `zones.failed_refused`. */
@@ -501,6 +529,38 @@ export function partNotice(answer: ControlAnswer | ControlRejected, t: Translate
   }
 }
 
+/** What a save of the cleaning order says (null when stored), the word for the log, and what it left. */
+function orderNotice(
+  answer: ControlAnswer | ControlRejected,
+  t: Translate,
+): [string | null, string, OrderOutcome] {
+  if (answer.code === 'rejected') {
+    return answer.error === 'connection_lost'
+      ? [t('order.unconfirmed'), 'rejected connection_lost', 'unknown']
+      : [t('controls.failed_plain'), `rejected ${answer.error}`, 'kept'];
+  }
+  switch (answer.code) {
+    case 'ok':
+      return [null, 'ok', 'stored'];
+    case 'timeout':
+      return [t('order.unconfirmed'), 'timeout', 'unknown'];
+    case 'busy':
+      return [t('controls.robot_busy'), 'busy', 'kept'];
+    case 'failed':
+      return [t('controls.failed_plain'), 'failed', 'unknown'];
+    case 'refused':
+      return answer.reason === 'map_changed'
+        ? [t('rooms.failed_map_changed'), 'refused map_changed', 'unknown']
+        : [
+            t(answer.reason === 'robot_busy' ? 'controls.robot_busy' : 'controls.failed_plain'),
+            `refused ${answer.reason ?? ''}`.trim(),
+            'kept',
+          ];
+    default:
+      return [t('controls.failed_plain'), answer.code, 'kept'];
+  }
+}
+
 const NO_SETTINGS: SettingsInput = { cleaning: null };
 
 /** The finer states in which the robot refuses the settings, as the app does: they wait, dimmed. */
@@ -560,8 +620,10 @@ interface Moment {
 
 interface Call extends Moment {
   id: number;
-  /** The button or station action tapped, `setting` for a choice of a setting, `part` for a reset of a counter. */
-  kind: PressKind | 'setting' | 'part';
+  /** The button or station action tapped, `setting` for a choice of a setting, `part` for a reset of a counter, `order` for a save of the order. */
+  kind: PressKind | 'setting' | 'part' | 'order';
+  /** For a save of the order: the vacuum it is of. */
+  order?: string;
   /** For a call of the station: whether its switch was on when the call was made. */
   was?: boolean;
   /** For a routine: the entity of its button. */
@@ -668,7 +730,10 @@ export function useControls(
   /** The share of a part: undefined for one that is not there. */
   const shareOf = (key: PartKey) => parts.find((part) => part.key === key)?.percent;
   const callHolds = (call: Call) =>
-    call.part !== undefined
+    call.order !== undefined
+      ? // Until the answer, whatever the robot's state does meanwhile.
+        call.order === entityId && call.epoch === now.epoch
+      : call.part !== undefined
       ? // Until the answer whatever its share does, then until it is a new one; a row gone for a moment has none.
         call.epoch === now.epoch && (call.sending === true || (shareOf(call.part) ?? call.share) === call.share)
       : holds(call, now) &&
@@ -703,7 +768,7 @@ export function useControls(
   const [failedReset, failed] = [resetFailure, failure].map((one) => (one && stands(one) ? one : null));
   const holding = calls.filter(callHolds);
   const kinds = new Set(
-    holding.flatMap((call) => (call.kind === 'setting' || call.kind === 'part' ? [] : [call.kind])),
+    holding.flatMap((call) => (call.kind === 'setting' || call.kind === 'part' || call.kind === 'order' ? [] : [call.kind])),
   );
   const base = controlState(state, live);
   const busy = holding.length > 0;
@@ -1124,7 +1189,44 @@ export function useControls(
     });
   };
 
+  const saveOrder = (segments: number[]) => {
+    const now = latest.current;
+    const call = now.settings.order?.call(segments);
+    if (!call || now.settingsDisabled || stillHolding().length > 0) {
+      return;
+    }
+    const mine: Call = { ...now.now, id: ++counter.current, kind: 'order', order: now.entityId };
+    started.current.set(mine.id, 'order');
+    clearFailures();
+    setCalls((old) => [...old, mine]);
+    console.debug('roborock-dashboard-card: control order: sending (%s room(s))', call.segments.length);
+    sendControl(now.hass, now.entityId, call).then((answer) => {
+      started.current.delete(mine.id);
+      const done = latest.current;
+      const [text, why, outcome] = orderNotice(answer, done.t);
+      console.debug('roborock-dashboard-card: control order: answered %s', why);
+      if (!mounted.current) {
+        return;
+      }
+      drop(mine.id);
+      // Nothing of the state changes, so nothing is waited for. Another vacuum hears nothing of it.
+      if (done.entityId !== now.entityId) {
+        return;
+      }
+      done.settings.order?.answered(call, outcome);
+      if (answer.code === 'refused' && answer.reason === 'map_changed') {
+        done.settings.mapChanged?.(call.map_rooms_version);
+      }
+      if (text !== null) {
+        setFailure({ ...done.now, text });
+      }
+    });
+  };
+
   return {
+    saveOrder,
+    savingOrder: holding.some((call) => call.kind === 'order'),
+    tell: (text) => setFailure({ ...latest.current.now, text }),
     buttons,
     station: stationButtons,
     pending: kinds,

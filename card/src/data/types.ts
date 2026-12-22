@@ -153,6 +153,16 @@ export interface MapFrame {
   f: number;
 }
 
+/**
+ * The answer of `clean_order`. `map` and `segments` come with `ok` only; no
+ * room there means that the robot stores no order.
+ */
+export interface CleanOrderAnswer {
+  code: 'ok' | 'unsupported' | 'busy' | 'timeout' | 'failed' | 'unavailable';
+  map?: number;
+  segments?: number[];
+}
+
 /** The answer of `map_rooms`; null for a rotated map or without the map's bytes. */
 export interface MapRoomsPayload {
   /** The flag of the map. */

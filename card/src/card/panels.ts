@@ -18,6 +18,7 @@ import type { MessageKey, Translate } from '../i18n';
 import { HistoryPanel } from '../panels/history';
 import { NowPanel } from '../panels/now';
 import { PhotosPanel } from '../panels/photos';
+import type { CleanOrder } from '../data/order';
 import type { Form } from '../ui/form';
 import type { Picture, ShapeMemory } from '../ui/map-picture';
 import type { RoomChoice } from '../ui/room-choice';
@@ -42,6 +43,8 @@ export type PanelControls = Controls & {
   starting: readonly number[];
   /** The routines of the vacuum (`findRoutines`); `routines` of the controls says whether they are offered. */
   routineList: readonly Routine[];
+  /** The cleaning order and its editor; `offered` while the editor may be opened. */
+  order: CleanOrder & { offered: boolean };
 };
 
 export type PanelId = 'now' | 'history' | 'photos';

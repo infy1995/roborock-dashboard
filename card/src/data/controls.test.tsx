@@ -24,6 +24,8 @@ import {
   type ZonesCall,
   type Controls,
   type LiveState,
+  type OrderCall,
+  type OrderOutcome,
   type SettingKey,
   type StationAction,
 } from './controls';
@@ -2503,5 +2505,140 @@ describe('useControls: the routines', () => {
     await show();
     await act(() => latest!.press('routine'));
     expect(callService).not.toHaveBeenCalled();
+  });
+});
+
+describe('useControls: saving the cleaning order', () => {
+  const VERSION = '208732d03d5584ab';
+  const answered = vi.fn<(call: OrderCall, outcome: OrderOutcome) => void>();
+  const mapChanged = vi.fn<(version: string) => void>();
+  let ws: ReturnType<typeof pendingWS>;
+  let hass: Hass;
+  let target: HTMLElement;
+  type Props = { state?: string; live?: LiveState; epoch?: number; entityId?: string; grid?: boolean };
+  const resting = { state: null, active: false };
+  function OrderProbe({ state = 'docked', live = resting, epoch = 0, entityId = VACUUM, grid = true }: Props) {
+    latest = useControls(hass, entityId, state, live, t, epoch, [], {
+      cleaning: null,
+      mapChanged,
+      order: {
+        call: (segments) => (grid ? { action: 'order', map: 0, map_rooms_version: VERSION, segments } : null),
+        answered,
+      },
+    }, []);
+    return null;
+  }
+  const show = async (props: Props = {}) => {
+    target = await mount(<OrderProbe {...props} />);
+  };
+  const again = (props: Props) => act(() => render(<OrderProbe {...props} />, target));
+  const wait = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+  const save = () => act(() => latest!.saveOrder([2, 1, 3]));
+  const answer = (data: unknown) =>
+    act(async () => {
+      ws.calls[0].resolve(data);
+      await vi.advanceTimersByTimeAsync(0);
+    });
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    ws = pendingWS();
+    hass = fakeHass({ callWS: ws.callWS });
+    latest = null;
+    answered.mockClear();
+    mapChanged.mockClear();
+    vi.spyOn(console, 'debug').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    document.body.replaceChildren();
+  });
+
+  it('is sent once and holds the other controls until its answer, however long', async () => {
+    await show();
+    await act(() => {
+      latest!.saveOrder([2, 1, 3]);
+      latest!.saveOrder([2, 1, 3]);
+    });
+    await save();
+    expect(ws.calls.map((call) => call.message)).toEqual([
+      { type: CONTROL, entity_id: VACUUM, action: 'order', map: 0, map_rooms_version: VERSION, segments: [2, 1, 3] },
+    ]);
+    await wait(60_000);
+    // Also through a change of the robot's finer state.
+    await again({ live: { state: 'charging', active: false } });
+    expect([latest!.savingOrder, latest!.busy, latest!.buttons.main?.disabled, latest!.settingsDisabled]).toEqual([
+      true, true, true, true,
+    ]);
+    expect(ws.calls).toHaveLength(1);
+    await answer({ code: 'ok' });
+    // At once: nothing of the state changes, and no refresh is asked for.
+    expect([latest!.savingOrder, latest!.busy, latest!.buttons.main?.disabled, noticed()]).toEqual([
+      false, false, false, null,
+    ]);
+    expect(answered).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ segments: [2, 1, 3] }), 'stored');
+    await wait(60_000);
+    expect(ws.calls).toHaveLength(1);
+  });
+
+  it('is not sent without a grid, nor while another call is pending', async () => {
+    await show({ grid: false });
+    await save();
+    await again({});
+    await press('clean');
+    await save();
+    expect(ws.calls).toEqual([]);
+  });
+
+  it.each([
+    [{ code: 'busy' }, 'kept', 'controls.robot_busy'],
+    [{ code: 'refused', reason: 'robot_busy' }, 'kept', 'controls.robot_busy'],
+    [{ code: 'refused', reason: 'not_offered' }, 'kept', 'controls.failed_plain'],
+    [{ code: 'unavailable' }, 'kept', 'controls.failed_plain'],
+    [{ code: 'timeout' }, 'unknown', 'order.unconfirmed'],
+    [{ code: 'failed' }, 'unknown', 'controls.failed_plain'],
+    [{ code: 'refused', reason: 'map_changed' }, 'unknown', 'rooms.failed_map_changed'],
+  ] as const)('%j leaves the order %s and says %s', async (data, outcome, key) => {
+    await show();
+    await save();
+    await answer(data);
+    expect(answered).toHaveBeenCalledExactlyOnceWith(expect.anything(), outcome);
+    expect(noticed()).toBe(t(key));
+    expect(latest!.savingOrder).toBe(false);
+    expect(mapChanged).toHaveBeenCalledTimes(data.code === 'refused' && data.reason === 'map_changed' ? 1 : 0);
+    expect(ws.calls).toHaveLength(1);
+  });
+
+  it.each([
+    [3, 'unknown', 'order.unconfirmed'],
+    [{ code: 'unknown_command' }, 'kept', 'controls.failed_plain'],
+  ] as const)('a rejection %j leaves the order %s', async (error, outcome, key) => {
+    await show();
+    await save();
+    await act(async () => {
+      ws.calls[0].reject(error);
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(answered).toHaveBeenCalledExactlyOnceWith(expect.anything(), outcome);
+    expect(noticed()).toBe(t(key));
+  });
+
+  it('holds nothing of another vacuum, and its late answer says nothing', async () => {
+    await show();
+    await save();
+    await again({ entityId: 'vacuum.other' });
+    expect([latest!.savingOrder, latest!.busy]).toEqual([false, false]);
+    await answer({ code: 'timeout' });
+    expect(answered).not.toHaveBeenCalled();
+    expect(noticed()).toBeNull();
+  });
+
+  it('says what the card tells it, until the state changes', async () => {
+    await show();
+    await act(() => latest!.tell('Something'));
+    expect(noticed()).toBe('Something');
+    await again({ state: 'idle' });
+    expect(noticed()).toBeNull();
   });
 });
