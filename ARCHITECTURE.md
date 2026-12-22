@@ -1798,9 +1798,9 @@ flips at the edge; it returns `cramped` or `not cramped` for the log
 (`history details: %s`), nothing while the record loads. A clean without a past
 timeline takes two columns (the stylesheet: a ready clean without
 `.past-steps`). While no
-clean is shown and none is listed, the list's notice stands alone, without
-zones. The steps of the running clean stay at their
-end until the user scrolls away from them (`useStickToEnd` on the list, only
+clean is shown and none is listed, the totals (when there are any) and the
+list's notice stand alone, without zones. The steps of the running clean
+stay at their end until the user scrolls away from them (`useStickToEnd` on the list, only
 while it cleans; a scroll at rest does not count). Whether the user left them
 at the end is shared by the list and Details (a `StickMemory` of `NowPanel`),
 so that the last scroll of either counts when the width makes the other scroll;
