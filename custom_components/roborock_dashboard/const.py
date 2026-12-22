@@ -108,6 +108,8 @@ CONTROL_SPACING_SECONDS = 2
 # The highest room id a map has (the app's limit of rooms on a map); a room
 # clean names each room once, so at most this many.
 MAX_ROOM_ID = 32
+# The most rooms a cleaning order names.
+MAX_ORDER_ROOMS = 16
 # The app sends at most five zones at once.
 MAX_ZONES = 5
 # The smallest side of a zone the integration sends, in mm after rounding to

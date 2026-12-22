@@ -13,8 +13,10 @@ in ``tests/integration/test_control.py`` and ``tests/sim/commands.py``. The rows
 now: ``set_setting`` (the cleaning settings and the passes, as the Roborock app
 sends them; the rules are those of ``parsing/clean_modes.py``), ``rooms``
 (a clean of the chosen rooms of the current map, as the app starts it),
-``zones`` (a clean of zones drawn on the current map, as the app starts it) and
-``reset_part`` (a part's counter starts again, as the app resets it).
+``zones`` (a clean of zones drawn on the current map, as the app starts it),
+``reset_part`` (a part's counter starts again, as the app resets it) and
+``order`` (the cleaning order of the rooms of the current map, as the app
+stores it).
 """
 
 from __future__ import annotations
@@ -27,7 +29,13 @@ from types import MappingProxyType
 from typing import TYPE_CHECKING, Final, Literal, cast
 
 from .activity import is_clean_open, read_attr
-from .const import MAX_ROOM_ID, MAX_ZONES, MIN_ZONE_MM, SEQUENCE_FRESH_SECONDS
+from .const import (
+    MAX_ORDER_ROOMS,
+    MAX_ROOM_ID,
+    MAX_ZONES,
+    MIN_ZONE_MM,
+    SEQUENCE_FRESH_SECONDS,
+)
 from .live import cleaning_values
 from .manager import ControlSlotRefusal
 from .parsing import MM_PER_CELL, ROOM_LETTERS, cell_letters
@@ -75,7 +83,7 @@ __all__ = [
 _LOGGER = logging.getLogger(__name__)
 
 # The actions a client may ask for; each has its schema in ``websocket.py``.
-ACTIONS: Final = ("set_setting", "rooms", "zones", "reset_part")
+ACTIONS: Final = ("set_setting", "rooms", "zones", "reset_part", "order")
 # The settings of ``set_setting``, named as on both sides.
 SETTING_KEYS: Final = ("mode", "fan", "water", "route", "passes")
 # The parts of ``reset_part``, named as the card names them, and the robot's
@@ -178,7 +186,7 @@ class CommandRule:
     ``describe``: how the built commands go, for the debug log (counts only,
     no value of the request); ``None`` logs nothing.
     ``cleaning``: whether the row may change the cleaning settings. One that
-    may not (``reset_part``) leaves what is known of them alone.
+    may not (``reset_part``, ``order``) leaves what is known of them alone.
     """
 
     action: str
@@ -391,13 +399,12 @@ _ROOMS_MAX_REPEAT_STORED: Final = 2
 _ROOMS_MAX_REPEAT: Final = 3
 
 
-def _check_rooms_robot(context: ControlContext) -> None:
-    """Refuse a room or zone clean unless the robot waits idle or on its dock.
+def _check_waiting_robot(context: ControlContext, states: frozenset[str]) -> None:
+    """Refuse a control unless the robot waits in one of ``states``.
 
-    ``robot_busy`` while a clean is open (also docked in the middle of one),
-    in a state outside ``_ROOMS_STATES``, while a start of ours is watched (the
-    robot may still be on its dock, preparing), while being located, or without
-    a suction in core's status or our own answer.
+    ``robot_busy`` in any other state, while a clean is open (also docked in
+    the middle of one), while a start of ours is watched (the robot may still
+    be on its dock, preparing), or while being located.
     """
     state = read_attr(read_attr(context.status, "state"), "name")
     answer = context.answer
@@ -406,8 +413,7 @@ def _check_rooms_robot(context: ControlContext) -> None:
         if answer is not None and answer.is_locating is not None
         else read_attr(context.status, "is_locating")
     )
-    fan = context.codes[0]
-    if state not in _ROOMS_STATES:
+    if state not in states:
         # The state's name only: one of the library's.
         detail = f"state {state}" if isinstance(state, str) else "no state"
         raise ControlRefused("robot_busy", detail)
@@ -417,7 +423,16 @@ def _check_rooms_robot(context: ControlContext) -> None:
         raise ControlRefused("robot_busy", "a start is being watched")
     if locating == 1:
         raise ControlRefused("robot_busy", "being located")
-    if fan is None:
+
+
+def _check_rooms_robot(context: ControlContext) -> None:
+    """Refuse a room or zone clean unless the robot waits idle or on its dock.
+
+    ``robot_busy`` as in ``_check_waiting_robot``, or without a suction in
+    core's status or our own answer.
+    """
+    _check_waiting_robot(context, _ROOMS_STATES)
+    if context.codes[0] is None:
         raise ControlRefused("robot_busy", "no suction")
 
 
@@ -437,23 +452,35 @@ def _rooms_of_request(
     for it).
     """
     rooms = _current_rooms(context, data)
+    segments = _segments_of_request(rooms, data, least=1, most=MAX_ROOM_ID)
+    repeat = _passes_of_request(context, data)
+    if repeat != 1 and not context.features.segment_clean_options:
+        # The bare list carries no passes: the robot would clean once.
+        raise ControlRefused("not_offered", "passes without feature 114")
+    _check_one_pass_in_vac_then_mop(context, repeat)
+    return segments, repeat
+
+
+def _segments_of_request(
+    rooms: MapRooms, data: Mapping[str, object], *, least: int, most: int
+) -> list[int]:
+    """The room ids of a request, in its order: rooms of the map, each once.
+
+    ``not_offered`` for anything else, or fewer than ``least`` or more than
+    ``most`` of them.
+    """
     segments = data.get("segments")
     known = {label.id for label in rooms.labels}
     if (
         not isinstance(segments, list)
-        or not 1 <= len(segments) <= MAX_ROOM_ID
+        or not least <= len(segments) <= most
         or any(type(room) is not int for room in segments)
         or len(set(segments)) != len(segments)
     ):
         raise ControlRefused("not_offered", "not a list of rooms")
     if any(room not in known for room in segments):
         raise ControlRefused("not_offered", "a room not on the map")
-    repeat = _passes_of_request(context, data)
-    if repeat != 1 and not context.features.segment_clean_options:
-        # The bare list carries no passes: the robot would clean once.
-        raise ControlRefused("not_offered", "passes without feature 114")
-    _check_one_pass_in_vac_then_mop(context, repeat)
-    return cast(list[int], segments), repeat
+    return cast(list[int], segments)
 
 
 def _current_rooms(context: ControlContext, data: Mapping[str, object]) -> MapRooms:
@@ -716,6 +743,39 @@ def _describe_reset_part(commands: list[RobotCommand]) -> str:
     return f"counter {counter}"
 
 
+ORDER_COMMAND: Final = "set_clean_sequence"
+
+
+def _build_order(
+    context: ControlContext, data: Mapping[str, object]
+) -> list[RobotCommand]:
+    """The command that stores the cleaning order of the rooms, as the app sends it.
+
+    The room ids in their order, an empty list for no order. Refused without
+    robot feature 123 (``not_offered``), while the robot is not idle or on its
+    dock (``robot_busy``: it refuses an order on its way there itself), for a
+    map or grid that is not the current one (``map_changed``), and for more
+    than ``MAX_ORDER_ROOMS`` rooms, a room twice or one that is no room of the
+    map (``not_offered``).
+
+    The robot confirms it over the cloud only, so the library, which asks over
+    the local connection first, sends it again itself after 10 s and the answer
+    takes 10 to 13 s; the same order twice changes nothing.
+    """
+    if not context.features.is_order_clean_supported:
+        raise ControlRefused("not_offered", "no feature 123")
+    _check_waiting_robot(context, _ROOMS_STATES)
+    rooms = _current_rooms(context, data)
+    segments = _segments_of_request(rooms, data, least=0, most=MAX_ORDER_ROOMS)
+    return [(ORDER_COMMAND, list(segments))]
+
+
+def _describe_order(commands: list[RobotCommand]) -> str:
+    """How many rooms the order names (0 clears it), never which."""
+    [(_, params)] = commands  # the one command of ``_build_order``
+    return f"{len(params)} room(s) in order"
+
+
 # The allowlist, by action.
 COMMANDS: Final[Mapping[str, CommandRule]] = MappingProxyType(
     {
@@ -741,6 +801,13 @@ COMMANDS: Final[Mapping[str, CommandRule]] = MappingProxyType(
             sends=frozenset({RESET_COMMAND}),
             build=_build_reset_part,
             describe=_describe_reset_part,
+            cleaning=False,
+        ),
+        "order": CommandRule(
+            action="order",
+            sends=frozenset({ORDER_COMMAND}),
+            build=_build_order,
+            describe=_describe_order,
             cleaning=False,
         ),
     }

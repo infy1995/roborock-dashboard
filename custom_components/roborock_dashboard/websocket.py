@@ -15,6 +15,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
 from .const import (
+    MAX_ORDER_ROOMS,
     MAX_RETENTION,
     MAX_ROOM_ID,
     MAX_ZONES,
@@ -658,6 +659,7 @@ _REPEAT = probatio.All(_integer, probatio.Range(min=1, max=3))
 _MAP = probatio.All(_integer, probatio.Range(min=0, max=NO_MAP - 1))
 # The ``version`` of ``map_rooms``: 16 lowercase hexadecimal digits.
 _MAP_ROOMS_VERSION = cv.matches_regex(r"[0-9a-f]{16}\Z")
+_ROOM_ID = probatio.All(_integer, probatio.Range(min=1, max=MAX_ROOM_ID))
 CONTROL_FIELDS: dict[str, probatio.Schema] = {
     "set_setting": probatio.Schema(
         {
@@ -674,7 +676,7 @@ CONTROL_FIELDS: dict[str, probatio.Schema] = {
             # The version of the grid the rooms were chosen on (``map_rooms``).
             probatio.Required("map_rooms_version"): _MAP_ROOMS_VERSION,
             probatio.Required("segments"): probatio.All(
-                [probatio.All(_integer, probatio.Range(min=1, max=MAX_ROOM_ID))],
+                [_ROOM_ID],
                 probatio.Length(min=1, max=MAX_ROOM_ID),
                 _ids,
             ),
@@ -695,6 +697,17 @@ CONTROL_FIELDS: dict[str, probatio.Schema] = {
     ),
     "reset_part": probatio.Schema(
         {probatio.Required("part"): probatio.In(PART_FIELDS)}
+    ),
+    "order": probatio.Schema(
+        {
+            probatio.Required("map"): _MAP,
+            # The version of the grid the rooms were put in order on.
+            probatio.Required("map_rooms_version"): _MAP_ROOMS_VERSION,
+            # In their order; none clears it.
+            probatio.Required("segments"): probatio.All(
+                [_ROOM_ID], probatio.Length(max=MAX_ORDER_ROOMS), _ids
+            ),
+        }
     ),
 }
 # What every control has; the rest is the action's.

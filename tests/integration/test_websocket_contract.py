@@ -148,6 +148,13 @@ async def test_every_request_of_the_card_is_accepted(
         # The robot's name of a counter is not the card's name of a part.
         ("control_reset_part", {"part": "filter_work_time"}),
         ("control_reset_part", {"repeat": 1}),
+        ("control_order", {"segments": list(range(1, 18))}),
+        ("control_order", {"segments": [33]}),
+        ("control_order", {"segments": [2, 2]}),
+        ("control_order", {"segments": [True]}),
+        ("control_order", {"segments": None}),
+        ("control_order", {"map_rooms_version": None}),
+        ("control_order", {"repeat": 1}),
     ],
 )
 async def test_a_request_beyond_the_contract_is_refused(
@@ -211,6 +218,9 @@ def test_the_answers_of_a_control_are_the_listed_ones() -> None:
             "control_reset_part",
             COMMANDS["answers"]["control"]["reset_part"]["refused"],
         ),
+        # The test vacuum does not keep an order of the rooms.
+        ("control_order", {"code": "refused", "reason": "not_offered"}),
+        ("control_order_none", {"code": "refused", "reason": "not_offered"}),
     ],
 )
 async def test_a_control_of_the_card_writes_nothing_here(
@@ -286,6 +296,11 @@ ROOMS = {
     "segments": [16],
     "repeat": 1,
 }
+ORDER = {
+    "map": 0,
+    "map_rooms_version": "0123456789abcdef",
+    "segments": [17, 16],
+}
 ZONES = {
     "map": 0,
     "map_rooms_version": "0123456789abcdef",
@@ -303,6 +318,8 @@ ZONES = {
         ("rooms", ROOMS | {"map": NO_MAP - 1, "repeat": 3}),
         ("zones", ZONES | {"zones": [[0, 0, 1, 1]] * 5, "repeat": 3}),
         ("reset_part", {"part": "dock_brush"}),
+        ("order", ORDER | {"segments": []}),
+        ("order", ORDER | {"map": NO_MAP - 1, "segments": list(range(32, 16, -1))}),
         # Geometry is the rows' to check (too_small, outside_map), not the schema's.
         ("zones", ZONES | {"zones": [[0.5, 0.5, 0.5, 0.5], [0.9, 0.9, 0.1, 0.1]]}),
     ],
@@ -336,6 +353,9 @@ def test_the_schema_takes_each_action_up_to_its_limits(
         ("reset_part", {}),
         # One part at a time.
         ("reset_part", {"part": ["filter", "sensor"]}),
+        ("order", ORDER | {"map": NO_MAP}),
+        ("order", {key: v for key, v in ORDER.items() if key != "map_rooms_version"}),
+        ("order", {key: v for key, v in ORDER.items() if key != "segments"}),
     ],
 )
 def test_the_schema_refuses_each_action_beyond_its_limits(

@@ -129,12 +129,15 @@ class ControlFeatures:
     ``is_exact_custom_mode_supported``: the library's field of that name (bit 47
     of the new feature string); on such a robot the app cleans rooms in custom
     mode with each room's own settings, by a command not on the allowlist.
+    ``is_order_clean_supported``: the library's field of that name (robot
+    feature 123): the robot keeps a cleaning order of the rooms.
     """
 
     segment_clean_options: bool
     clean_modes: CleanModeFeatures
     model: str | None
     is_exact_custom_mode_supported: bool = False
+    is_order_clean_supported: bool = False
 
 
 # Robot features (the app's ``isSupportFeature``), listed in ``feature_info``.
@@ -934,6 +937,10 @@ class RawCommandSource:
             model=self._model,
             is_exact_custom_mode_supported=getattr(
                 features, "is_exact_custom_mode_supported", False
+            )
+            is True,
+            is_order_clean_supported=getattr(
+                features, "is_order_clean_supported", False
             )
             is True,
         )

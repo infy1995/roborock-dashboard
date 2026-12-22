@@ -64,7 +64,11 @@ from vacuum_map_parser_base.map_data import MapData
 
 from custom_components.roborock_dashboard import source as source_module
 from custom_components.roborock_dashboard.const import PAUSE_AFTER_TIMEOUTS
-from custom_components.roborock_dashboard.control import PART_FIELDS, RESET_COMMAND
+from custom_components.roborock_dashboard.control import (
+    ORDER_COMMAND,
+    PART_FIELDS,
+    RESET_COMMAND,
+)
 from custom_components.roborock_dashboard.manager import device_model
 from custom_components.roborock_dashboard.parsing.clean_modes import (
     CUSTOM_MODE_UNSUPPORTED_MODELS,
@@ -493,6 +497,24 @@ def test_library_reads_the_features_the_controls_depend_on() -> None:
     )
     found = RawCommandSource(SimpleNamespace(device_features=without)).features()
     assert found.is_exact_custom_mode_supported is False
+
+
+def test_library_knows_a_robot_that_keeps_an_order_of_the_rooms() -> None:
+    # Member 123 of the robot's feature list, under the library's name, and the
+    # two commands of the order, which go over the command channel as they are.
+    by_name = {field.name: field for field in fields(DeviceFeatures)}
+    assert by_name["is_order_clean_supported"].metadata == {"robot_features": 123}
+    for listed, expected in (([123], True), ([114], False)):
+        features = DeviceFeatures.from_feature_flags(
+            new_feature_info=0,
+            new_feature_info_str="",
+            feature_info=listed,
+            product_nickname=None,
+        )
+        source = RawCommandSource(SimpleNamespace(device_features=features))
+        assert source.features().is_order_clean_supported is expected
+    assert RoborockCommand.SET_CLEAN_SEQUENCE.value == ORDER_COMMAND
+    assert RoborockCommand.GET_CLEAN_SEQUENCE.value == "get_clean_sequence"
 
 
 def test_library_has_the_features_of_the_cleaning_settings() -> None:
