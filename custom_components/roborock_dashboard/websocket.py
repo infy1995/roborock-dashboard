@@ -725,6 +725,7 @@ CONTROL_FIELDS: dict[str, probatio.Schema] = {
             ),
         }
     ),
+    "whole_home": probatio.Schema({}),
 }
 # What every control has; the rest is the action's.
 _CONTROL_BASE = ("id", "type", "entity_id", "action")

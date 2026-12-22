@@ -14,9 +14,9 @@ now: ``set_setting`` (the cleaning settings and the passes, as the Roborock app
 sends them; the rules are those of ``parsing/clean_modes.py``), ``rooms``
 (a clean of the chosen rooms of the current map, as the app starts it),
 ``zones`` (a clean of zones drawn on the current map, as the app starts it),
-``reset_part`` (a part's counter starts again, as the app resets it) and
+``reset_part`` (a part's counter starts again, as the app resets it),
 ``order`` (the cleaning order of the rooms of the current map, as the app
-stores it).
+stores it) and ``whole_home`` (a clean of the whole home, as the app starts it).
 """
 
 from __future__ import annotations
@@ -83,7 +83,14 @@ __all__ = [
 _LOGGER = logging.getLogger(__name__)
 
 # The actions a client may ask for; each has its schema in ``websocket.py``.
-ACTIONS: Final = ("set_setting", "rooms", "zones", "reset_part", "order")
+ACTIONS: Final = (
+    "set_setting",
+    "rooms",
+    "zones",
+    "reset_part",
+    "order",
+    "whole_home",
+)
 # The settings of ``set_setting``, named as on both sides.
 SETTING_KEYS: Final = ("mode", "fan", "water", "route", "passes")
 # The parts of ``reset_part``, named as the card names them, and the robot's
@@ -145,8 +152,8 @@ class ControlContext:
     ``get_status`` of a moment ago, while no control sent anything since and
     no core update came. ``rooms``: the rooms of the current map as of core's
     last update (those the card was given), ``None`` without them.
-    ``start_watched``: a room or zone start of ours went through and neither
-    core nor the robot's state shows its clean yet.
+    ``start_watched``: a start of ours (a clean of rooms, zones or the whole home)
+    went through and neither core nor the robot's state shows its clean yet.
     ``consumables``: the counters of the parts that core holds, by the robot's
     field; ``None`` for one the robot does not report.
     """
@@ -186,7 +193,7 @@ class CommandRule:
     ``describe``: how the built commands go, for the debug log (counts only,
     no value of the request); ``None`` logs nothing.
     ``cleaning``: whether the row may change the cleaning settings. One that
-    may not (``reset_part``, ``order``) leaves what is known of them alone.
+    may not (``reset_part``, say) leaves what is known of them alone.
     """
 
     action: str
@@ -386,12 +393,15 @@ _SETTING_COMMANDS: Final = frozenset(
 )
 ROOMS_COMMAND: Final = "app_segment_clean"
 # The actions that start a clean: one command each, so either ``ok`` or nothing.
-_STARTS: Final = frozenset({"rooms", "zones"})
+_STARTS: Final = frozenset({"rooms", "zones", "whole_home"})
 # The states a room or zone clean may start in, as the app's home screen starts one:
 # idle, or on the dock charging or charged. Any other (a clean, a pause, the
 # way home, the dock's work, an update, building a map, an error, an unknown
 # state) is ``robot_busy``: the app would end or replace what runs.
 _ROOMS_STATES: Final = frozenset({"idle", "charging", "charging_complete"})
+# The whole home starts also from the robot's sleep off its dock (the library's
+# ``charger_disconnected``), where core's start of the whole home worked too.
+_WHOLE_HOME_STATES: Final = _ROOMS_STATES | {"charger_disconnected"}
 # The most passes a room or zone clean takes, as the app sends them: the robot's own
 # passes setting (1 or 2) on a model that keeps it, else the app's cycle
 # button (1 to 3).
@@ -779,6 +789,23 @@ def _describe_order(commands: list[RobotCommand]) -> str:
     return f"{len(params)} room(s) in order"
 
 
+WHOLE_HOME_COMMAND: Final = "app_start"
+
+
+def _build_whole_home(
+    context: ControlContext, _data: Mapping[str, object]
+) -> list[RobotCommand]:
+    """The command of a clean of the whole home, as the app starts it.
+
+    ``app_start`` with no extra mop pass, in every mode, custom too. The robot
+    goes on with an open clean on the same command, so it is refused
+    (``robot_busy``) while one is open, and unless the robot waits: idle, on its
+    dock or asleep off it.
+    """
+    _check_waiting_robot(context, _WHOLE_HOME_STATES)
+    return [(WHOLE_HOME_COMMAND, [{"clean_mop": 0}])]
+
+
 # The allowlist, by action.
 COMMANDS: Final[Mapping[str, CommandRule]] = MappingProxyType(
     {
@@ -811,6 +838,13 @@ COMMANDS: Final[Mapping[str, CommandRule]] = MappingProxyType(
             sends=frozenset({ORDER_COMMAND}),
             build=_build_order,
             describe=_describe_order,
+            cleaning=False,
+        ),
+        "whole_home": CommandRule(
+            action="whole_home",
+            sends=frozenset({WHOLE_HOME_COMMAND}),
+            build=_build_whole_home,
+            describe=lambda _commands: "the whole home",
             cleaning=False,
         ),
     }

@@ -137,7 +137,14 @@ def later(setup: Setup) -> None:
 
 def test_the_allowlist() -> None:
     """The rows allowed so far; each row comes with its own pull request."""
-    assert sorted(COMMANDS) == ["order", "reset_part", "rooms", "set_setting", "zones"]
+    assert sorted(COMMANDS) == [
+        "order",
+        "reset_part",
+        "rooms",
+        "set_setting",
+        "whole_home",
+        "zones",
+    ]
     assert all(action == rule.action for action, rule in COMMANDS.items())
     assert isinstance(COMMANDS, MappingProxyType)
     # The robot commands the rows may send, and so the writes of ours the
@@ -146,6 +153,7 @@ def test_the_allowlist() -> None:
     ours: list[str] = [
         "app_segment_clean",
         "app_set_clean_sequence_type",
+        "app_start",
         "app_zoned_clean",
         "reset_consumable",
         "set_clean_motor_mode",
@@ -155,7 +163,7 @@ def test_the_allowlist() -> None:
         "set_mop_mode",
         "set_water_box_custom_mode",
     ]
-    assert sorted(name for rule in COMMANDS.values() for name in rule.sends) == ours
+    assert sorted({name for rule in COMMANDS.values() for name in rule.sends}) == ours
     assert sorted(CONTROL_WRITES) == ours
     assert sorted(name for name, who in WRITES.items() if "ours" in who) == ours
 
@@ -302,9 +310,9 @@ async def test_success_asks_one_refresh(
 
 @pytest.mark.parametrize(
     ("action", "watched"),
-    [("rooms", True), ("zones", True), ("set_setting", False)],
+    [("rooms", True), ("zones", True), ("whole_home", True), ("set_setting", False)],
 )
-async def test_only_a_room_or_zone_start_that_went_through_is_watched(
+async def test_only_a_start_that_went_through_is_watched(
     setup: Setup,
     allow: Callable[..., CommandRule],
     caplog: pytest.LogCaptureFixture,

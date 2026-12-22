@@ -68,11 +68,12 @@ _ON_DOCK_STATES = frozenset(
 )
 
 # States in which a start of ours has not begun yet, or after which its
-# preparation stopped: idle, on the dock, or in error. A room or zone start goes
-# only from idle or the dock (``control._ROOMS_STATES``).
+# preparation stopped: idle, on the dock, asleep off it, or in error. A start goes
+# only from the first of these (``control._WHOLE_HOME_STATES``).
 _STOPPED_STATES = frozenset(
     {
         RoborockStateCode.idle,
+        RoborockStateCode.charger_disconnected,
         RoborockStateCode.charging,
         RoborockStateCode.charging_complete,
         RoborockStateCode.error,
@@ -227,13 +228,13 @@ class CleanActivity:
     ``complete``. Such a clean is unconfirmed until core reports it; until then
     it lasts while the robot cleans, and for a short while paused or in error.
 
-    A room or zone start of ours that went through (``start_requested``) begins
-    an unconfirmed clean at the robot's first new state that is neither idle, on
-    the dock nor an error (its preparation, such as attaching the mop), so that
-    the preparation is read. That watch ends when core or a cleaning state shows
-    the clean, and is dropped at idle, on the dock or in error, or at the first
-    status ``START_WATCH_SECONDS`` after the start: judged at core's updates
-    only, no timer. A start that never began is forgotten at that bound.
+    A start of ours (rooms, zones, the whole home) that went through
+    (``start_requested``) begins an unconfirmed clean at the robot's first new
+    state that is none of ``_STOPPED_STATES`` (its preparation, such as attaching
+    the mop), so that the preparation is read. That watch ends when core or a
+    cleaning state shows the clean, and is dropped at a stopped state, or at the
+    first status ``START_WATCH_SECONDS`` after the start: judged at core's
+    updates only, no timer. A start that never began is forgotten at that bound.
     """
 
     def __init__(self) -> None:
@@ -260,7 +261,7 @@ class CleanActivity:
         # The events that were handled when the current clean started: the
         # timeline they belong to and their number.
         self._before_clean: tuple[int | None, int] = (None, 0)
-        # When a room or zone start of ours went through (the caller's clock);
+        # When a start of ours went through (the caller's clock);
         # ``None`` without one. Memory only.
         self._start: float | None = None
         # Whether that start began a clean that nothing else shows yet.
@@ -288,10 +289,10 @@ class CleanActivity:
         return detail if kind == "dropped" else None
 
     def start_requested(self, now: float) -> bool:
-        """A room or zone start of ours went through: watch the robot's next state.
+        """A start of ours went through: watch the robot's next state.
 
-        It goes only from idle or the dock (``control._ROOMS_STATES``), all of
-        them ``_STOPPED_STATES``: the robot's next state outside them is new.
+        It goes only from ``control._WHOLE_HOME_STATES``, all of them
+        ``_STOPPED_STATES``: the robot's next state outside them is new.
         ``False``, and nothing is watched, when a core update while the command
         went already showed the clean (a cleaning state or an open clean).
         """

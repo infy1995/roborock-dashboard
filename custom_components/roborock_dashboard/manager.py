@@ -2093,7 +2093,7 @@ class VacuumManager:
         self._core_refresh_spent = False
 
     def note_start(self) -> None:
-        """A room or zone start of ours went through: watch the robot's next state.
+        """A start of ours went through: watch the robot's next state.
 
         The read-back that follows still shows the robot on its dock; the clean
         begins at the robot's first new state (``CleanActivity``), judged at

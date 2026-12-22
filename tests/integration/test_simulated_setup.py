@@ -169,11 +169,12 @@ async def test_write_outside_the_allowlist_fails(
     # The four that core sends for the card's start, pause, dock and locate, and the
     # writes of our allowlist.
     assert {
-        "app_start": frozenset({"core on tap"}),
         "app_pause": frozenset({"core on tap"}),
         "app_charge": frozenset({"core on tap"}),
         "find_me": frozenset({"core on tap"}),
         **dict.fromkeys(CONTROL_WRITES, frozenset({"ours"})),
+        # Core starts (and resumes) with it, and our whole home clean.
+        "app_start": frozenset({"core on tap", "ours"}),
     } == WRITES
     assert "app_stop" not in WRITES
     with pytest.raises(AssertionError, match=r"reached the robot: \['app_stop'\]"):
