@@ -566,8 +566,9 @@ log lines.
 
 A user's control of the vacuum: settings, passes, rooms, zones and the reset of
 a part's counter. Start, pause,
-resume, the way to the dock and the station's actions are not here: the card
-calls the core Roborock integration's own services for them. The integration
+resume, the way to the dock, the station's actions, Find the robot and the
+app's routines are not here: the card calls the core Roborock integration's own
+services and buttons for them. The integration
 checks each control itself against its allowlist, as any signed-in client can
 send one, and sends only the robot commands of the allowlist's row. The
 allowlist holds `set_setting`, `rooms`, `zones` and `reset_part`.

@@ -1872,3 +1872,197 @@ it("the reset of a part's counter goes from its row to the integration, once", a
   await settle(() => button(root, 'Reset the counter')!.click());
   expect(sent()).toHaveLength(1);
 });
+
+describe('shell: find the robot', () => {
+  beforeEach(() => {
+    vi.spyOn(console, 'debug').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    document.body.replaceChildren();
+  });
+
+  const three: PanelDef[] = [...both, { id: 'photos', titleKey: 'panel.photos', icon: 'photos', component: History }];
+  const UNCONFIRMED = "The vacuum didn't confirm; it may have made a sound.";
+  const find = (root: ParentNode) => root.querySelector<HTMLButtonElement>('button.find-robot');
+  const notice = (root: ParentNode) => root.querySelector('.find-notice');
+
+  async function mountShell(
+    callService: Hass['callService'],
+    state = 'cleaning',
+    more: { controls?: boolean; live?: LivePayload; state?: string } = {},
+  ) {
+    const fake = fakeConnection();
+    const calls: { type?: string }[] = [];
+    const hass = fakeHass({
+      connection: fake.connection,
+      callService,
+      callWS: <T,>(message: object) => {
+        calls.push(message);
+        return Promise.resolve({} as T);
+      },
+    });
+    const element = () => (
+      <Shell
+        hass={hass}
+        entityId={VACUUM}
+        name="Robot"
+        state={more.state ?? state}
+        stateText={state}
+        panels={three}
+        controls={more.controls}
+        t={createTranslator('en')}
+      />
+    );
+    const root = await mount(element());
+    await settle(() => fake.latest('live').send(more.live ?? (liveActive as unknown as LivePayload)));
+    return { root, fake, calls, again: () => act(() => render(element(), root)) };
+  }
+
+  it('is in the header on every tab, a round button before the battery', async () => {
+    const { root } = await mountShell(vi.fn(() => Promise.resolve()));
+    for (const tab of ['Now', 'History', 'Photos']) {
+      await settle(() => button(root, tab)?.click());
+      const found = find(root)!;
+      expect([found.getAttribute('aria-label'), found.title]).toEqual(['Find the robot', 'Find the robot']);
+      expect(found.classList.contains('icon-button')).toBe(true);
+      expect(found.closest('header .header-end')).not.toBeNull();
+      expect(found.nextElementSibling?.classList.contains('battery')).toBe(true);
+    }
+    expect(STYLES).toMatch(/\.icon-button \{[^}]*width: 40px;[^}]*height: 40px;[^}]*border-radius: 50%/);
+  });
+
+  it('is not there with the controls off, nor for a vacuum that cannot be reached', async () => {
+    const send = vi.fn(() => Promise.resolve());
+    expect(find((await mountShell(send, 'cleaning', { controls: false })).root)).toBeNull();
+    expect(find((await mountShell(send, 'unavailable')).root)).toBeNull();
+    const offline = { ...(liveIdle as unknown as LivePayload), state: 'device_offline' };
+    expect(find((await mountShell(send, 'error', { live: offline })).root)).toBeNull();
+    // Another error is not offline.
+    expect(find((await mountShell(send, 'error')).root)).not.toBeNull();
+  });
+
+  it.each(['the vacuum is unavailable', 'the vacuum is offline', 'the controls go off'])(
+    'gives the focus its button held to the current tab when %s',
+    async (when) => {
+      const debug = vi.mocked(console.debug);
+      for (const held of [true, false]) {
+        const more: { controls?: boolean; state?: string } = {};
+        const { root, fake, again } = await mountShell(vi.fn(() => Promise.resolve()), 'cleaning', more);
+        await settle(() => button(root, 'History')?.click());
+        const history = button(root, 'History')!;
+        const elsewhere = button(root, 'Photos')!;
+        (held ? find(root)! : elsewhere).focus();
+        debug.mockClear();
+        if (when === 'the vacuum is offline') {
+          more.state = 'error';
+          await again();
+          await settle(() => fake.latest('live').send({ ...liveIdle, state: 'device_offline' }));
+        } else {
+          Object.assign(more, when === 'the controls go off' ? { controls: false } : { state: 'unavailable' });
+          await settle(again);
+        }
+        expect(find(root)).toBeNull();
+        expect(document.activeElement).toBe(held ? history : elsewhere);
+        const said = debug.mock.calls.filter(([format]) => String(format).includes(': find: the focused'));
+        expect(said).toEqual(
+          held ? [['roborock-dashboard-card: find: the focused button went; the focus goes to %s', 'the current tab']] : [],
+        );
+        document.body.replaceChildren();
+      }
+    },
+  );
+
+  it('calls core once on a tap, shows the ring until it settles, and adds nothing after a success', async () => {
+    let done = () => {};
+    const callService = vi.fn(() => new Promise<void>((resolve) => (done = resolve)));
+    const { root, calls } = await mountShell(callService);
+    await settle(() => find(root)!.click());
+    await settle(() => find(root)!.click());
+    expect(callService.mock.calls).toEqual([['vacuum', 'locate', {}, { entity_id: VACUUM }, false]]);
+    expect([find(root)!.getAttribute('aria-busy'), find(root)!.getAttribute('aria-disabled')]).toEqual(['true', 'true']);
+    expect(find(root)!.querySelector('.control-spinner')).not.toBeNull();
+    await settle(() => done());
+    expect(find(root)!.hasAttribute('aria-busy')).toBe(false);
+    expect(notice(root)).toBeNull();
+    expect(calls.map((call) => call.type)).not.toContain('roborock_dashboard/refresh');
+  });
+
+  it('says a rejection under the tabs, on the open tab, until another tab', async () => {
+    const callService = vi.fn(() => Promise.reject(new Error('no')));
+    const { root, fake, again } = await mountShell(callService);
+    for (const tab of ['Now', 'History', 'Photos']) {
+      await settle(() => button(root, tab)?.click());
+      await settle(() => find(root)!.click());
+      expect(texts(notice(root)!, 'li')).toEqual([UNCONFIRMED]);
+      // Its own name, beside the group of the warnings.
+      expect([notice(root)!.getAttribute('role'), notice(root)!.getAttribute('aria-label')]).toEqual([
+        'group',
+        'Find the robot',
+      ]);
+      expect(notice(root)!.previousElementSibling?.tagName).toBe('NAV');
+      expect(notice(root)!.nextElementSibling?.classList.contains('panel')).toBe(true);
+    }
+    // A re-render, a push and a tap on the open tab leave it.
+    await again();
+    await settle(() => fake.latest('live').send(liveIdle as unknown as LivePayload));
+    await settle(() => button(root, 'Photos')?.click());
+    expect(notice(root)).not.toBeNull();
+    await settle(() => button(root, 'Now')?.click());
+    expect(notice(root)).toBeNull();
+    expect(callService).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe('shell: the routines', () => {
+  beforeEach(() => {
+    vi.spyOn(console, 'debug').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    document.body.replaceChildren();
+  });
+
+  it('shows them on Now and presses the tapped one once; none with the controls off', async () => {
+    const entry = (id: string) => ({ entity_id: id, platform: 'roborock', device_id: 'dev' });
+    const callService = vi.fn(() => new Promise<void>(() => {}));
+    for (const controls of [true, false]) {
+      const fake = fakeConnection();
+      const hass = fakeHass({
+        connection: fake.connection,
+        callService: callService as unknown as Hass['callService'],
+        entities: { [VACUUM]: entry(VACUUM), 'button.a': { ...entry('button.a'), name: 'After dinner' } },
+        states: {
+          [VACUUM]: { entity_id: VACUUM, state: 'docked', attributes: { friendly_name: 'Robot' } },
+          'button.a': { entity_id: 'button.a', state: 'unknown', attributes: {} },
+        },
+      });
+      const root = await mount(
+        <Shell
+          hass={hass}
+          entityId={VACUUM}
+          name="Robot"
+          state="docked"
+          stateText="Docked"
+          panels={PANELS}
+          controls={controls}
+          t={createTranslator('en')}
+        />,
+      );
+      await settle(() => fake.latest('live').send(liveIdle as unknown as LivePayload));
+      if (!controls) {
+        expect(root.querySelector('.part-routines')).toBeNull();
+        continue;
+      }
+      // Under Clean, in List.
+      const section = root.querySelector('.zone-list > .part-routines')!;
+      expect(section.previousElementSibling?.classList.contains('part-settings') ||
+        section.previousElementSibling?.classList.contains('part-controls')).toBe(true);
+      const pill = () => root.querySelector<HTMLButtonElement>('button.routine')!;
+      await settle(() => pill().click());
+      await settle(() => pill().click());
+      expect(callService.mock.calls).toEqual([['button', 'press', {}, { entity_id: 'button.a' }, false]]);
+      expect(pill().getAttribute('aria-busy')).toBe('true');
+    }
+  });
+});

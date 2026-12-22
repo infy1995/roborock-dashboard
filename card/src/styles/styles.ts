@@ -192,6 +192,13 @@ header {
   display: inline-flex;
   align-items: center;
   gap: 4px;
+}
+/* Find the robot and the battery, together at the right edge: on a line of their
+   own where the name and a long state take the first one. */
+.header-end {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   margin-left: auto;
 }
 .battery.low {
@@ -520,11 +527,12 @@ ol, ul {
   border-radius: 8px;
 }
 .cleans .record[aria-current], .photo-filter[aria-pressed='true'], .station-action.station-stop,
-.part-question .part-reset {
+.part-question .part-reset, .routine.control[aria-busy='true'] {
   background: color-mix(in srgb, var(--primary-color) 16%, var(--rr-tint-base, var(--rr-section)));
 }
 .cleans .record[aria-current] time, .photo-filter[aria-pressed='true'], .station-action.station-stop,
-.photo-filter[aria-pressed='true'] .photo-filter-count, .part-question .part-reset {
+.photo-filter[aria-pressed='true'] .photo-filter-count, .part-question .part-reset,
+.routine.control[aria-busy='true'] {
   color: var(--rr-primary-ink-strong);
 }
 /* The chevron of a row that opens the clean in place of the list: only on a
@@ -1585,14 +1593,18 @@ dialog > .viewer {
 /* The card has one content width: its header, its tabs and what every panel
    shows are at most 100rem wide, in the middle of a wider card, so that their
    edges line up. A panel lays itself out in the width it gets. */
-.shell > :is(header, nav), .panel > :not(dialog) {
+.shell > :is(header, nav, .find-notice), .panel > :not(dialog) {
   box-sizing: border-box;
   width: 100%;
   max-width: 100rem;
   margin-inline: auto;
 }
+/* The notice of Find the robot, under the tabs. */
+.shell > .find-notice {
+  margin-top: 12px;
+}
 /* A warning: its icon (the ink of the warning) and its text, in the strong ink. */
-.now-warnings li, .sheet-notice li, .part-notice li {
+.now-warnings li, .sheet-notice li, .part-notice li, .find-notice li {
   display: flex;
   align-items: flex-start;
   gap: 10px;
@@ -1601,7 +1613,7 @@ dialog > .viewer {
 .now-warnings li + li, .sheet-notice li + li {
   margin-top: 4px;
 }
-.now-warnings li > .icon, .sheet-notice li > .icon, .part-notice li > .icon {
+.now-warnings li > .icon, .sheet-notice li > .icon, .part-notice li > .icon, .find-notice li > .icon {
   flex: none;
   color: var(--rr-warning-ink);
 }
@@ -2147,7 +2159,7 @@ button.part > .icon:last-of-type {
 :is(.narrow, .split) .zones .zone-stage > * {
   order: 1;
 }
-:is(.narrow, .split) .zones :is(.part-controls, .part-settings) {
+:is(.narrow, .split) .zones :is(.part-controls, .part-settings, .part-routines) {
   order: 2;
 }
 :is(.narrow, .split) .zones .part-this-clean {
@@ -2251,6 +2263,30 @@ button.part > .icon:last-of-type {
   white-space: nowrap;
 }
 .station-action.station-stop {
+  border-color: transparent;
+}
+/* A routine (ui/routines.tsx): a pill of 13px as the station's, whose long name
+   wraps inside it; the one that is sent takes the look of a pressed chip. */
+.routine.control,
+:is(.narrow, .split) .routine.control {
+  height: auto;
+  min-height: 40px;
+  max-width: 100%;
+  min-width: 0;
+  padding: 6px 14px;
+  border-radius: 20px;
+  gap: 6px;
+  font-size: 13px;
+  text-align: left;
+}
+.routine > .icon {
+  flex: none;
+}
+.routine > .control-label {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+.routine.control[aria-busy='true'] {
   border-color: transparent;
 }
 /* The setting rows of the Clean section (ui/settings.tsx), above the buttons as

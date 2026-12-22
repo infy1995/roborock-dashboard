@@ -11,6 +11,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
+from homeassistant.components.roborock import button as button_module
 from homeassistant.components.roborock import const as core_const
 from homeassistant.components.roborock import image as image_module
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
@@ -139,6 +140,29 @@ def test_core_names_the_image_entity_of_a_map_as_the_lookup_expects() -> None:
     assert re.search(r"duid_slug\}_map_\{map_name\}", source)
     assert re.search(r"self\.map_flag\s*=\s*map_flag", source)
     assert re.search(r"map_name\s*=\s*map_name or f.Map \{map_flag\}", source)
+
+
+def test_core_routine_buttons_are_told_apart_as_the_card_expects() -> None:
+    # The card takes for a routine every button of core's on the vacuum's device
+    # that has no translation key and no category (card/src/data/routines.ts).
+    # Core builds a routine's button with its id and name only ...
+    assert re.search(
+        r"ButtonEntityDescription\(\s*key=str\(routine\.id\),"
+        r"\s*name=routine\.name,\s*\)",
+        inspect.getsource(button_module.async_setup_entry),
+    )
+    routine = inspect.getsource(button_module.RoborockRoutineButtonEntity)
+    assert "_attr_translation_key" not in routine
+    assert "_attr_entity_category" not in routine
+    assert "coordinator.device_info" in routine  # the vacuum's device
+    # ... while each of its other buttons has a translation key.
+    others = (
+        *button_module.CONSUMABLE_BUTTON_DESCRIPTIONS,
+        button_module.RESOLVE_DOCK_ERROR_BUTTON_DESCRIPTION,
+        *button_module.ZEO_BUTTON_DESCRIPTIONS,
+        *button_module.Q10_BUTTON_DESCRIPTIONS,
+    )
+    assert all(description.translation_key for description in others)
 
 
 def test_core_still_announces_new_coordinators_by_dispatcher_signal() -> None:

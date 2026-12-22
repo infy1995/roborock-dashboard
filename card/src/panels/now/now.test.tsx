@@ -1,3 +1,4 @@
+import { STYLES } from '../../styles/styles';
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import history from '../../../../tests/fixtures/websocket/history.json';
@@ -111,7 +112,7 @@ async function show(
 
 const headline = (root: ParentNode) => root.querySelector('.this-clean-room')?.textContent;
 const labels = (root: ParentNode) => texts(root, '.step-label');
-const BLOCKS = ['now-warnings', 'controls', 'this-clean', 'station', 'previous-cleans', 'parts', 'map-frame', 'no-map', 'steps', 'last-clean'];
+const BLOCKS = ['now-warnings', 'controls', 'routines', 'this-clean', 'station', 'previous-cleans', 'parts', 'map-frame', 'no-map', 'steps', 'last-clean'];
 /** The classes that name the blocks of each zone, in the order of the page. */
 const zones = (root: ParentNode) =>
   ['list', 'stage', 'details'].map((zone) =>
@@ -884,12 +885,16 @@ describe('the controls in Now', () => {
       partSending: false,
       resetNotice: null,
       resetPart: vi.fn(),
+      routines: 'hidden',
+      pendingRoutine: null,
+      pressRoutine: vi.fn(),
       cleanLabel: 'Clean: whole home',
       cleaning: null,
       settingsShown: vi.fn(),
       askMode: vi.fn(),
       rooms,
       starting,
+      routineList: [],
     },
   });
 
@@ -897,6 +902,24 @@ describe('the controls in Now', () => {
     const facts = { ...noFacts(), warnings: [{ key: 'dirty_water_full' } as const] };
     const { root } = await show({ ...withControls('docked'), facts }, {}, 'en', { form: 'wide' });
     expect(zones(root)[0].slice(0, 3)).toEqual(['now-warnings', 'controls', 'this-clean']);
+  });
+
+  it('puts the routines right under Clean at every width, none without one or without controls', async () => {
+    const controls = withControls('docked').controls!;
+    const given = { ...controls, routines: 'enabled' as const, routineList: [{ entityId: 'button.a', name: 'After dinner' }] };
+    for (const form of ['narrow', 'split', 'medium', 'wide'] as const) {
+      const { root } = await show({ controls: given, facts: noFacts(), live: ready(idle) }, {}, 'en', { form });
+      // After Clean in List; on a phone the stylesheet gives it the order of Clean, so it follows it there too.
+      // The section of the Settings line, which the stylesheet shows on a phone only, stays between them.
+      expect(zones(root)[0].filter(Boolean).slice(0, 2)).toEqual(['controls', 'routines']);
+      expect(texts(root, '.zone-list > .part-routines button')).toEqual(['After dinner']);
+      expect(lines().filter((line) => line.includes('Now shows')).at(-1)).toContain('Now shows: %s routines');
+    }
+    for (const none of [{ ...given, routineList: [] }, { ...given, routines: 'hidden' as const }, null]) {
+      const { root } = await show({ controls: none, facts: noFacts(), live: ready(idle) }, {}, 'en', { form: 'wide' });
+      expect(root.querySelector('.part-routines')).toBeNull();
+    }
+    expect(STYLES).toContain(':is(.narrow, .split) .zones :is(.part-controls, .part-settings, .part-routines) {');
   });
 
   it('draws the Dock section for the station buttons alone, with no drying', async () => {

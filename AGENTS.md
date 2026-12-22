@@ -36,11 +36,12 @@ state of a board says so (FRONTEND rule 10).
   request of ours in flight, and for the rest of the 2 s after the last control:
   a wait on the user's request, not a timer. The
   card may call core's `vacuum.start`, `vacuum.pause`,
-  `vacuum.return_to_base` and core's dock switches (`dust_emptying`,
-  `mop_washing`, `mop_drying`) on a user's tap, and nothing else of core that
-  writes. About 5 s after a call of either path went through (a button, a
-  station action, rooms or zones, also a partial answer of them, not a setting
-  or a part's counter),
+  `vacuum.return_to_base`, `vacuum.locate`, `button.press` on a routine button of
+  the vacuum's device (the ones core makes of the app's routines) and core's dock
+  switches (`dust_emptying`, `mop_washing`, `mop_drying`) on a user's tap, and
+  nothing else of core that writes. About 5 s after a call of either path went
+  through (a button, a routine, a station action, rooms or zones, also a partial
+  answer of them, not a setting, a part's counter or Find the robot),
   while that call still waits for core's state, the card may send
   `roborock_dashboard/refresh` once, from a timer of the card; the integration
   then runs core's own refresh of the vacuum (`async_refresh`), at most one per

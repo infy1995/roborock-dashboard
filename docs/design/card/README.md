@@ -151,17 +151,13 @@ the card does not have them yet, so a comparison skips them:
 - the regions that release 0.13.0 adds, which the card does not have yet,
   each marked "0.13.0, later pull request" until the pull request that builds it
   removes the mark:
-  the Find the robot icon in the header of every board that draws the header of
-  a vacuum that is online (`now-*`, `history-*`, `photos-*`; not an offline one; 0.13.0, later pull request: PR 7),
-  the Routines section under Clean on every `now-docked-*` board (on a phone
-  after the Clean section, never while a clean is open; 0.13.0, later pull request: PR 7), the advice line under
+  the advice line under
   an error or a warning in the warnings block (`now-cleaning-*`, `now-docked-*`,
   `now-dock-work-wide`, `now-no-map-*`, `now-paused-phone`,
   `now-unfinished-phone`, `now-controls-states-wide`, `system`; 0.13.0, later
   pull request: PR 8), the quiet row of the floor cleaning solution in the Dock
   section (`now-warnings-states-wide`; 0.13.0, later pull request: PR 8), and
-  two of the three boards that draw their states, below: the find icon and
-  routines (0.13.0, later pull request: PR 7), the advice and
+  one of the three boards that draw their states, below: the advice and
   the solution row (PR 8). The Parts rows of the other boards are
   drawn plain, without the chevron, as the card shows them with
   `controls: false`: where the card makes a part a
@@ -188,8 +184,8 @@ to compare with (a made board, compared by hand once the card has them):
   disabled; the ring while a tap is sent; no section without routines, with a
   clean open or in an error) and the Find the robot icon: a round 40 px button
   (`IconButton`) at the right of the header before the battery, in every state
-  and on every tab, the ring while it is sent, the notice "The robot did not
-  confirm; it may have made a sound." in the warnings under the tabs (on the tab
+  and on every tab, the ring while it is sent, the notice "The vacuum didn't
+  confirm; it may have made a sound." in the warnings' look under the tabs (on the tab
   that is open, until the next try or another tab), and no icon for a vacuum that
   is offline. The icon is the glyph `mdiMapMarkerRadius`. On a phone a long state
   pill takes a line of its own, and the icon with the battery follow it.
@@ -470,7 +466,7 @@ guard.
 | [now-unfinished-phone](now-unfinished-phone.html) | Now, an unfinished clean and an error, phone | 860 wide (two screens of 390) | `unfinished` and `error-open`, card (a board of two screens: docked and recharging with a clean open, and an error with a clean open) | now |
 | [now-rooms-states-wide](now-rooms-states-wide.html) | Now, choosing rooms | 1440 wide | none | now |
 | [now-parts-states-wide](now-parts-states-wide.html) | Now, the Parts section: resetting a counter | 1440 wide | none for the guard (a made board of states); compared by hand with `parts-soon` (its rows opened, a reset sent) and `parts-fails` (the notice) | now |
-| [now-routines-find-wide](now-routines-find-wide.html) | Now, routines and finding the robot | 1440 wide | none for the guard; a made board of states | later |
+| [now-routines-find-wide](now-routines-find-wide.html) | Now, routines and finding the robot | 1440 wide | none for the guard (a made board of states); compared by hand with `idle` (two routines) and `control-fails` (the notices) | now |
 | [now-warnings-states-wide](now-warnings-states-wide.html) | Now, the warnings with advice | 1440 wide | none for the guard; a made board of states | later |
 | [history-wide](history-wide.html) | History | 1440×900 | `past-map`, panel, History tab | now |
 | [history-wide-cramped](history-wide-cramped.html) | History, three columns in a low window | 1440×644 | `past-map`, panel, History tab (a window 700 px high) | now |

@@ -617,7 +617,7 @@ test.describe('labels and values in the narrowest zone', { tag: '@desktop' }, ()
 });
 
 test.describe('the phone order of a docked Now', { tag: '@desktop' }, () => {
-  test('a card 390 px wide, docked: warnings, map, controls, last clean, station, parts, before that', async ({ page }) => {
+  test('a card 390 px wide, docked: warnings, map, controls, routines, last clean, station, parts, before that', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     const card = await openDemo(page, { state: 'idle' });
     await expect(card.locator('.shell')).toHaveClass('shell narrow');
@@ -629,6 +629,6 @@ test.describe('the phone order of a docked Now', { tag: '@desktop' }, () => {
         .sort((a, b) => a.y - b.y)
         .map((block) => block.name),
     );
-    expect(order).toEqual(['part-warnings', 'map-frame', 'part-controls', 'part-settings', 'part-last-clean', 'part-station', 'part-parts', 'part-earlier-b']);
+    expect(order).toEqual(['part-warnings', 'map-frame', 'part-controls', 'part-settings', 'part-routines', 'part-last-clean', 'part-station', 'part-parts', 'part-earlier-b']);
   });
 });

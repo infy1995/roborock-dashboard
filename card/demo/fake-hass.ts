@@ -587,6 +587,20 @@ const DOCK_SWITCH_ENTITIES: Hass['entities'] = Object.fromEntries(
   ]),
 );
 
+/**
+ * The buttons core makes of the app's routines, on the vacuum's device: no
+ * translation key and no category, a name the user gave (in the demo, one in each
+ * language, as two users would have typed them).
+ */
+const ROUTINES: readonly (readonly [id: string, en: string, pl: string])[] = [
+  ['button.demo_robot_after_dinner', 'After dinner', 'Po obiedzie'],
+  [
+    'button.demo_robot_before_guests',
+    'Guests are coming: kitchen, hallway and living room',
+    'Przed gośćmi: kuchnia, przedpokój i salon',
+  ],
+];
+
 /** Every warning there is: each water warning and an error of the vacuum and the dock. */
 const ALL_WARNINGS: Record<string, string> = {
   vacuum_error: 'main_brush_jammed',
@@ -1114,6 +1128,23 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
       base.states = { ...base.states, [CURRENT_ROOM]: { entity_id: CURRENT_ROOM, state: ROBOT_ROOM, attributes: {} } };
     }
     const own = base.states[VACUUM];
+    const device = base.entities[VACUUM]?.device_id;
+    if (device) {
+      base.entities = {
+        ...base.entities,
+        ...Object.fromEntries(
+          ROUTINES.map(([id, en, pl]) => [
+            id,
+            { entity_id: id, platform: 'roborock', device_id: device, name: language === 'pl' ? pl : en },
+          ]),
+        ),
+      };
+      // A button never pressed reads `unknown`.
+      base.states = {
+        ...base.states,
+        ...Object.fromEntries(ROUTINES.map(([id]) => [id, { entity_id: id, state: 'unknown', attributes: {} }])),
+      };
+    }
     // A recording holds the dock's switches as they were; a tap changes the ones it touched.
     const touched = recorded
       ? Object.entries(base.entities).flatMap(([id, entry]) =>
@@ -1149,6 +1180,10 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
             throw { code: 'home_assistant_error', message: `Error while calling ${service}` };
           }
           report(`answered ${domain}.${service}`);
+          if (service === 'locate') {
+            // The robot says where it is; nothing of its state changes.
+            return;
+          }
           if (domain === 'switch') {
             // The switch is found through the scenario's own registry (a recording has other ids).
             const id = [target?.entity_id].flat()[0] ?? '';
@@ -1159,7 +1194,8 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
             setTimeout(changed);
             return;
           }
-          moveTo(service === 'start' ? 'cleaning' : service === 'pause' ? 'paused' : 'returning');
+          // A routine of the demo starts a clean, as a start does.
+          moveTo(service === 'start' || domain === 'button' ? 'cleaning' : service === 'pause' ? 'paused' : 'returning');
           // Core reads its status a moment later.
           setTimeout(changed);
         });

@@ -15,7 +15,9 @@ does today.
 
 1. **One width.** The header, the tabs and every panel live inside one content
    width, at most 100rem, centred. A panel never sets its own page width; it
-   lays itself out by the width it gets.
+   lays itself out by the width it gets. The header holds the name, the state
+   and, at its right end, Find the robot and the battery, which take a line of
+   their own where the name and the state leave no room (a phone, a long state).
 2. **Scrolling.** A column has one scrolling area, never two scrollbars stacked.
    Where a column has room, opening more of one section does not move the
    others.
@@ -41,7 +43,7 @@ does today.
   failed or is empty), the totals and the notice of the list stand alone
   across the panel, without zones, and a clean opened meanwhile keeps its
   zones. In "Now" List holds what is to be read
-  (the warnings first, then "This clean" or the Dock, the parts and "Before
+  (the warnings first, then Clean and the routines under it, then "This clean" or the Dock, the parts and "Before
   that" below the three columns); Stage the map, or
   the line "No map" where there is none; Details the timeline of the running
   clean or the last clean, and "Before that" in three columns. Their forms:
@@ -359,7 +361,9 @@ Checking) and does not renumber this rule as 6. -->
 7. **Warnings.** Warnings are visible without scrolling and take no space when
    there are none. In "Now" they are the first block of List (on a phone, the
    first of the page), and in a fixed view they stay at the top of List while
-   the rest scrolls, never over the focus.
+   the rest scrolls, never over the focus. The one
+   notice outside them is Find the robot's, under the tabs, as its button is on
+   every tab.
 
 - Texts live in the card's translations, in English and Polish, the same keys in
   both. States of the vacuum are worded by Home Assistant, errors by the card
@@ -480,7 +484,12 @@ What the card does today, in every panel:
   box that scrolls now, not to the page; the steps of a last clean that a newer
   clean replaces give it to
   "Details" (to the headline of the last clean without a History tab), if they
-  had it, and so does "Show earlier" that a wider card takes away.
+  had it, and so does "Show earlier" that a wider card takes away; a routine's
+  button that goes while it has it (alone, or with the section, as a routine
+  started a clean) gives it to the Clean section, else the map, and never to
+  another routine, also where one stays: a repeated or second Enter would start
+  it and send the robot out; Find the robot that leaves the header while it has it
+  gives it to the open tab.
 - **Nothing jumps:** "Show earlier" opens below its button; the steps of a
   running clean stay at their end until the user scrolls away, also the timeline
   beside the map in two columns; the user's last scroll of either counts when
@@ -563,7 +572,8 @@ What the card does today, in every panel:
 
 The card has the controls of the first path (start, pause, resume and the way to
 the dock and the station's actions, `card/src/ui/controls.tsx` and
-`card/src/data/controls.ts`) and, of the second path, the cleaning settings on
+`card/src/data/controls.ts`; Find the robot, `card/src/data/locate.ts`; the
+routines, `card/src/ui/routines.tsx`) and, of the second path, the cleaning settings on
 wide and medium cards (the rows of `card/src/ui/settings.tsx`, their words, calls
 and read in `card/src/data/settings.ts`) and on a phone (the Settings line and its
 sheet, `card/src/ui/settings-sheet.tsx`), and the choice of rooms on the map
@@ -573,12 +583,13 @@ are the rules of the controls, which the pull requests that add them keep; where
 [the boards' README](docs/design/card/README.md#the-controls).
 
 - **Two paths.** Start, pause, resume, to the dock and the station's actions
-  call core's services with `hass.callService`; settings, passes, rooms, zones
+  call core's services with `hass.callService`, as do Find the robot
+  (`vacuum.locate`) and a routine (`button.press`); settings, passes, rooms, zones
   and a part's counter go through `roborock_dashboard/control`. The card writes
   to the vacuum no other way.
 - **Only on a tap or a key.** Nothing is sent on mount, re-render, a push or a
   reconnect, and nothing is sent again by itself. The one exception: 5 s after a
-  call that went through (not a setting nor a part's counter; a partial answer of rooms or zones
+  call that went through (not a setting, a part's counter nor Find the robot; a partial answer of rooms or zones
   counts, judged by its moment), if it still waits for core's state, the card
   asks once for `roborock_dashboard/refresh`; a newer call replaces it, an
   unmount or a reconnect drops it, its answer shows nothing.
@@ -601,7 +612,10 @@ are the rules of the controls, which the pull requests that add them keep; where
   after a newer reset: Pause and the way to the dock stay usable, and where one
   of them fails too each has its own row in the warnings (rule 3). Once shown it
   goes like the other controls' notices: with a newer reset, a tap of another
-  control, a change of the state, or the connection ready again. While it lasts
+  control, a change of the state, or the connection ready again. One of a reset
+  not confirmed (a timeout or a lost connection) also goes, at the row and in the
+  warnings, once that part's share is higher than when the reset was sent: the
+  counter did start again. While it lasts
   it also stands under the row of its part (`resetNotice`), where the question
   stood, at every width: on a phone the warnings are far above the row that was
   tapped. It is the same `WarningList` on a tile in the warnings' tint, without
@@ -612,12 +626,26 @@ are the rules of the controls, which the pull requests that add them keep; where
   state of the vacuum neither ends the wait nor hides the question. A focus lost
   with a row that went goes to the first row.
 - **Pending.** While a call of either path is pending, Clean, Resume, the
-  station's actions, What to clean, the settings and the reset of a part's counter are disabled; Pause and To
+  station's actions, the routines, What to clean, the settings and the reset of a part's counter are disabled; Pause and To
   the dock (or "End and go to the dock") stay enabled, except the one whose own
   call is pending: a pending button takes no second tap. A button stays pending
   until the state of core or the setting changes, or 10 s after its call ends.
   Pending lives in memory only: after a remount or a reconnect the buttons
   follow core's state.
+- **Find the robot** (the board `now-routines-find-wide`): a round button in the
+  header, before the battery, on every tab and in every state; none with
+  `controls: false` or for a vacuum that is offline. It changes no state, so it
+  stands outside the shared pending: it disables nothing, nothing disables it,
+  its ring turns until the call settles (one call at a time), a success says
+  nothing and asks for no refresh. A rejection is a notice under the tabs, on the
+  open tab, until the next tap of it or another tab.
+- **Routines** (the same board): the section under Clean, one pill per routine of
+  the Roborock app; none without routines, outside docked and idle, while a clean
+  is open or with `controls: false`. A routine is a call as Clean is: the same
+  pending (its ring in its pill; it ends at a change of state or after 10 s), the
+  same refresh, and the pills wait while Clean waits for the robot (dock work,
+  updating, building a map) or while any call is pending. A rejected call says
+  that the routine may have started.
 - **The gates** follow the Roborock app. No Clean or Resume while the robot is
   updating, building a map, emptying the bin, washing the mop or going to wash:
   during dock work Clean (Resume while a clean is open) and To the dock stay,
@@ -845,7 +873,7 @@ are the rules of the controls, which the pull requests that add them keep; where
   place, else to Add zone. A zone, Add zone or Edit zones that goes while it
   has the focus for another reason (another map or rooms, a reconnect, a clean
   that starts, Zones left, the full screen closed) gives it to Zones of What to
-  clean, else the Clean section, else the map (`useFocusFallback` of
+  clean, else the Clean section, else the map (`useChoiceFocusFallback` of
   `ui/focus.ts`, as a room's name gives it to Rooms). On a phone the zones stand read-only on the tab's map,
   with Edit zones in its corner, which opens the map over the whole window in the
   card's one modal (Close, "Zones (n)", Done; the hint "Drag a finger to draw a

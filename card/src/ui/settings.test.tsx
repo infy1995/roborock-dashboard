@@ -49,6 +49,9 @@ function controlsOf(state = 'docked', live: LiveState = { state: null, active: f
     partSending: false,
     resetNotice: null,
     resetPart: vi.fn(),
+    routines: 'hidden',
+    pendingRoutine: null,
+    pressRoutine: vi.fn(),
     ...more,
   };
 }

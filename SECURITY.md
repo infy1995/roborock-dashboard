@@ -11,7 +11,9 @@ clean timeline) through the core Roborock integration, and sends only read
 requests to the devices. It changes something on a vacuum only when a signed-in
 user taps a button of the card: Clean, Pause, Resume, To the dock and End and
 go to the dock call the core integration's `vacuum.start`, `vacuum.pause` and
-`vacuum.return_to_base`, and Empty the bin, Wash the mop, Dry the mop and their
+`vacuum.return_to_base`, Find the robot calls its `vacuum.locate`, a routine
+calls `button.press` on the button core made of that routine (core then asks the
+Roborock cloud to run it), and Empty the bin, Wash the mop, Dry the mop and their
 Stop turn its dock switches (`dust_emptying`, `mop_washing`, `mop_drying`) on
 or off with `switch.turn_on` and `switch.turn_off`, as Home Assistant's own
 cards do (the card option `controls: false` hides them). Nothing is sent by an update, a timer, a
