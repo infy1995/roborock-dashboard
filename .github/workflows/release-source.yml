@@ -13,6 +13,7 @@ jobs:
   release-source:
     name: release-source
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - name: Accept only develop of this repository
         # Branch and repository names come from the pull request's author: they

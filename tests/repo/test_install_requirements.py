@@ -192,9 +192,11 @@ def test_the_workflows_install_through_the_script(workflow: str) -> None:
     assert "run: python scripts/install_requirements.py\n" in step
 
 
-@pytest.mark.parametrize("workflow", ["changelog.yml", "e2e-updated.yml"])
-def test_the_label_checks_cancel_no_run(workflow: str) -> None:
-    """Opening with a label starts two runs; a cancelled one shows as a failure."""
+@pytest.mark.parametrize(
+    "workflow", ["changelog.yml", "e2e-updated.yml", "pr-title.yml"]
+)
+def test_the_pull_request_text_checks_cancel_no_run(workflow: str) -> None:
+    """One change can start two runs; a cancelled one shows as a failure."""
     text = (ROOT / ".github" / "workflows" / workflow).read_text(encoding="utf-8")
     block = text.split("\nconcurrency:\n", 1)[1].split("\n\n", 1)[0]
     # One at a time, so an older run cannot report after a newer one, and every

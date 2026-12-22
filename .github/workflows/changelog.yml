@@ -3,6 +3,7 @@ name: Changelog
 on:
   pull_request:
     branches: [main, develop]
+    # `edited` also covers a changed base.
     types: [opened, synchronize, reopened, edited, labeled, unlabeled]
 
 # Opening with a label starts two runs at once. None is cancelled (it would show
@@ -19,6 +20,7 @@ jobs:
   changelog:
     name: changelog
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       # The script comes from the base branch: the pull request can change it,
       # and its code must never run in this job.
