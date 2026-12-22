@@ -21,7 +21,8 @@ const ALL: VacuumFacts = {
   charging: true,
   station: [],
   drying: '1.5 h',
-  warnings: [{ key: 'dirty_water_full' }, { error: 'vacuum', text: 'Wheels jammed' }],
+  fluidEmpty: null,
+  warnings: [{ key: 'dirty_water_full' }, { error: 'vacuum', code: 'wheels_jammed', text: 'Wheels jammed' }],
   parts: [
     { key: 'filter', percent: 93, used: 1234, life: 150, left: 0.922, text: null, overdue: false, soon: false },
     { key: 'side_brush', percent: 0, used: 210, life: 200, left: 0, text: null, overdue: true, soon: false },
@@ -395,7 +396,7 @@ describe('the question before a part counter starts again', () => {
 describe('the station', () => {
   it('has a button for each switch of core, and Stop for the one that runs', async () => {
     const station = (controls: Controls, language = 'en') =>
-      mount(<Station drying={null} controls={controls} t={createTranslator(language)} />);
+      mount(<Station fluidEmpty={null} drying={null} controls={controls} t={createTranslator(language)} />);
     let root = await station(stationControls());
     expect(actions(root)).toEqual(['Empty the bin', 'Wash the mop', 'Dry the mop']);
     expect(rows(root)).toEqual([]);
@@ -409,7 +410,7 @@ describe('the station', () => {
   });
 
   it('shows the time left only while the mop dries, beside the buttons', async () => {
-    const root = await mount(<Station drying="1.5 h" controls={stationControls(['dry'])} t={createTranslator('en')} />);
+    const root = await mount(<Station fluidEmpty={null} drying="1.5 h" controls={stationControls(['dry'])} t={createTranslator('en')} />);
     expect(rows(root)).toEqual([['Mop drying', '1.5 h left']]);
     expect(actions(root)).toEqual(['Empty the bin', 'Wash the mop', 'Stop drying']);
   });
@@ -417,22 +418,22 @@ describe('the station', () => {
   it('draws only the switches that core has', async () => {
     const controls = stationControls();
     controls.station = controls.station.filter((one) => one.action === 'dry');
-    expect(actions(await mount(<Station drying={null} controls={controls} t={createTranslator('en')} />))).toEqual([
+    expect(actions(await mount(<Station fluidEmpty={null} drying={null} controls={controls} t={createTranslator('en')} />))).toEqual([
       'Dry the mop',
     ]);
   });
 
   it('is left out with no button and no drying, or where the controls are hidden', async () => {
-    expect((await mount(<Station drying={null} controls={stationControls([], { station: [] })} t={createTranslator('en')} />)).innerHTML).toBe('');
-    expect((await mount(<Station drying={null} controls={null} t={createTranslator('en')} />)).innerHTML).toBe('');
-    const hidden = await mount(<Station drying="1.5 h" controls={null} t={createTranslator('en')} />);
+    expect((await mount(<Station fluidEmpty={null} drying={null} controls={stationControls([], { station: [] })} t={createTranslator('en')} />)).innerHTML).toBe('');
+    expect((await mount(<Station fluidEmpty={null} drying={null} controls={null} t={createTranslator('en')} />)).innerHTML).toBe('');
+    const hidden = await mount(<Station fluidEmpty={null} drying="1.5 h" controls={null} t={createTranslator('en')} />);
     expect(actions(hidden)).toEqual([]);
     expect(rows(hidden)).toEqual([['Mop drying', '1.5 h left']]);
   });
 
   it('presses the action that was tapped', async () => {
     const controls = stationControls(['dry']);
-    const root = await mount(<Station drying={null} controls={controls} t={createTranslator('en')} />);
+    const root = await mount(<Station fluidEmpty={null} drying={null} controls={controls} t={createTranslator('en')} />);
     root.querySelectorAll<HTMLButtonElement>('.station-action').forEach((button) => button.click());
     expect(vi.mocked(controls.press).mock.calls.map(([kind]) => kind)).toEqual(['empty', 'wash', 'dry']);
   });
@@ -440,7 +441,7 @@ describe('the station', () => {
   it('marks what waits, and never disables a button natively', async () => {
     const controls = stationControls([], { pending: new Set(['wash' as const]), busy: true });
     controls.station = controls.station.map((one) => ({ ...one, disabled: true }));
-    const root = await mount(<Station drying={null} controls={controls} t={createTranslator('en')} />);
+    const root = await mount(<Station fluidEmpty={null} drying={null} controls={controls} t={createTranslator('en')} />);
     const [empty, wash] = root.querySelectorAll<HTMLButtonElement>('.station-action');
     expect(wash.getAttribute('aria-busy')).toBe('true');
     expect(wash.querySelector('.control-spinner')).not.toBeNull();
@@ -450,16 +451,16 @@ describe('the station', () => {
   });
 
   it('says how long the mop still dries, in English and Polish', async () => {
-    let root = await mount(<Station drying="1.5 h" controls={null} t={createTranslator('en')} />);
+    let root = await mount(<Station fluidEmpty={null} drying="1.5 h" controls={null} t={createTranslator('en')} />);
     expect(title(root)).toBe('Dock');
     expect(rows(root)).toEqual([['Mop drying', '1.5 h left']]);
     expect(root.querySelector('.station')!.classList.contains('part-station')).toBe(true);
-    root = await mount(<Station drying="1.5 h" controls={null} t={createTranslator('pl')} />);
+    root = await mount(<Station fluidEmpty={null} drying="1.5 h" controls={null} t={createTranslator('pl')} />);
     expect(rows(root)).toEqual([['Suszenie mopa', 'zostało 1.5 h']]);
   });
 
   it('is left out while the mop does not dry', async () => {
-    expect((await mount(<Station drying={null} controls={null} t={createTranslator('en')} />)).innerHTML).toBe('');
+    expect((await mount(<Station fluidEmpty={null} drying={null} controls={null} t={createTranslator('en')} />)).innerHTML).toBe('');
   });
 });
 
@@ -544,18 +545,19 @@ describe('the warnings', () => {
     { key: 'water_shortage' },
     { key: 'clean_water_empty' },
     { key: 'dirty_water_full' },
-    { error: 'vacuum', text: 'Wheels jammed' },
-    { error: 'dock', text: 'Duct blockage' },
+    { error: 'vacuum', code: 'x', text: 'Wheels jammed' },
+    { error: 'dock', code: 'x', text: 'Duct blockage' },
   ];
 
   it('the warnings are one block without a title, each with its own icon, the battery for low battery', async () => {
-    const root = await mount(warn([...EVERY, { error: 'vacuum', text: 'Low battery', low: true }]));
+    const root = await mount(warn([...EVERY, { error: 'vacuum', code: 'x', text: 'Low battery', low: true }]));
     const block = root.querySelector('.now-warnings')!;
     expect(block.querySelector('h3, .section-head')).toBeNull();
     expect(texts(root, '.now-warnings li')).toEqual([
-      'Not enough clean water',
-      'Clean water tank empty',
-      'Dirty water tank full',
+      // Each name, with its advice right after it.
+      'Not enough clean waterAdd water and seat the tank firmly.',
+      'Clean water tank emptyAdd water and seat the tank firmly.',
+      'Dirty water tank fullEmpty the tank and seat it firmly.',
       'Vacuum: Wheels jammed',
       'Dock: Duct blockage',
       'Vacuum: Low battery',
@@ -574,13 +576,16 @@ describe('the warnings', () => {
   });
 
   it('name only the dock in Polish: error names there begin with "Robot" already', async () => {
-    const root = await mount(warn([{ error: 'vacuum', text: 'Robot utknął' }, { error: 'dock', text: 'Zator' }], 'pl'));
+    const root = await mount(warn([{ error: 'vacuum', code: 'x', text: 'Robot utknął' }, { error: 'dock', code: 'x', text: 'Zator' }], 'pl'));
     expect(texts(root, '.now-warnings li')).toEqual(['Robot utknął', 'Stacja: Zator']);
   });
 
   it('speak Polish, and never scroll on their own', async () => {
     const root = await mount(warn(ALL.warnings, 'pl'));
-    expect(texts(root, '.now-warnings li')).toEqual(['Pełny zbiornik brudnej wody', 'Wheels jammed']);
+    expect(texts(root, '.now-warnings li')).toEqual([
+      'Pełny zbiornik brudnej wodyOpróżnij zbiornik i dobrze go osadź.',
+      'Wheels jammedUsuń to, co blokuje koła, i postaw robota w innym miejscu.',
+    ]);
     const warnings = root.querySelector('.now-warnings')!;
     expect(['tabindex', 'role', 'aria-label'].map((name) => warnings.getAttribute(name))).toEqual([
       null,

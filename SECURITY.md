@@ -29,8 +29,8 @@ only while the robot is idle or on its dock; and the reset of one part's
 counter (`reset_consumable`), which any signed-in user can send too, goes in
 any state of the robot, also during a clean, and cannot be undone: only the
 card asks before it, the command does not. Only the Saros 10R was checked on
-a real robot (the room and zone cleans and the reset not yet); other models are
-unverified live. Besides that, the only changes it makes are to what Home
+a real robot (of the counters only that of the dock's cleaning tray); other
+models are unverified live. Besides that, the only changes it makes are to what Home
 Assistant saved: any signed-in user can add saved
 obstacle photos to favorites, remove them from favorites and delete them. Any
 signed-in user can also make it ask a vacuum for the photo of an obstacle on its

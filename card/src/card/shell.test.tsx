@@ -1702,6 +1702,37 @@ describe('the cleaning settings of the shell', () => {
     ]);
   });
 
+  it("gives the advice of core's errors, and the missing cleaning solution of its dock sensor", async () => {
+    const fake = fakeConnection();
+    const entry = (id: string, key: string, device: string) => ({ entity_id: id, platform: 'roborock', device_id: device, translation_key: key });
+    const hass = fakeHass({
+      connection: fake.connection,
+      callWS: <T,>() => Promise.resolve({} as T),
+      entities: {
+        [VACUUM]: { entity_id: VACUUM, platform: 'roborock', device_id: 'robot' },
+        'sensor.error': entry('sensor.error', 'vacuum_error', 'robot'),
+        'binary_sensor.fluid': entry('binary_sensor.fluid', 'clean_fluid_empty', 'dock'),
+      },
+      devices: {
+        robot: { identifiers: [['roborock', 'duid']] },
+        dock: { identifiers: [['roborock', 'duid_dock']] },
+      },
+      states: {
+        ...fakeHass().states,
+        'sensor.error': { entity_id: 'sensor.error', state: 'lidar_blocked', attributes: {} },
+        'binary_sensor.fluid': { entity_id: 'binary_sensor.fluid', state: 'on', attributes: {} },
+      },
+      formatEntityState: ({ state }) => state,
+    });
+    const root = await mount(
+      <Shell hass={hass} entityId={VACUUM} name="Robot" state="docked" stateText="Docked" panels={PANELS} t={createTranslator('en')} />,
+    );
+    await settle(() => fake.latest('live').send({ ...liveActive, active: false, clean_open: false, state: 'charging' }));
+    expect(texts(root, '.now-warnings li')).toEqual(['Vacuum: LiDAR blockedCheck that nothing blocks the laser turret on top of the robot.']);
+    expect(texts(root, '.station dt')).toEqual(['Floor cleaning solution']);
+    expect(texts(root, '.station dd')).toEqual(['empty or removed']);
+  });
+
   it('warns of an unknown error the live data names, not of one still held while offline', async () => {
     const more = { unknown_errors: ['vacuum' as const] };
     const warned = async (state: string) =>

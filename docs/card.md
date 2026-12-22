@@ -373,6 +373,12 @@ warning, it is shown once. Without a warning nothing takes their place, and a
 warning that comes or goes changes nothing else: the map keeps its zoom and the
 steps stay open.
 
+Many warnings carry a line of advice under their name, what to do first, for
+example "Take the brush out, remove hair and clean its ends." under a jammed
+main brush. The water tank warnings have one too. An error without advice reads
+as its name alone, and History and the timeline show none: the error is past
+there.
+
 ### While the vacuum cleans
 
 - "This clean, since 11:41" is a section of its own: the room being cleaned, or
@@ -482,9 +488,15 @@ actions (see [Controls](#controls)), and the counter of a part can be reset.
 | Section | While the vacuum cleans | Between cleans |
 | --- | --- | --- |
 | This clean | The room, how far the clean is, its area and duration | – |
-| Dock | – | Time left of drying the mop, while it dries; the buttons of the dock's actions (see [Controls](#controls)) |
+| Dock | – | Time left of drying the mop, while it dries; the floor cleaning solution, while it is empty or removed; the buttons of the dock's actions (see [Controls](#controls)) |
 | Parts | Time left of each part | The same |
 
+- **Floor cleaning solution.** While the core Roborock integration's sensor of
+  the dock reports it, the Dock reads "Floor cleaning solution: empty or
+  removed". It is information, not a warning: nothing appears at the top of Now.
+  The sensor cannot tell an empty container from one that was taken out. If you
+  do not use the solution and want the row gone, disable that sensor ("Cleaning
+  fluid" of the dock) in Home Assistant.
 - **Parts** read as in the maintenance screen of the Roborock app. The filter,
   the main brush, the side brush and the sensors show the share of their life
   left on the right (150, 300, 200 and 30 hours; rounded up, as the app does),

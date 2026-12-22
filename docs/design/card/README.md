@@ -148,25 +148,14 @@ the card does not have them yet, so a comparison skips them:
   drying): every `now-docked-*` board. On a phone What to clean below the
   action row with Whole home, Rooms and Zones, the Settings line and the
   settings sheet How to clean (`now-settings-sheet-phone`) are built.
-- the regions that release 0.13.0 adds, which the card does not have yet,
-  each marked "0.13.0, later pull request" until the pull request that builds it
-  removes the mark:
-  the advice line under
-  an error or a warning in the warnings block (`now-cleaning-*`, `now-docked-*`,
-  `now-dock-work-wide`, `now-no-map-*`, `now-paused-phone`,
-  `now-unfinished-phone`, `now-controls-states-wide`, `system`; 0.13.0, later
-  pull request: PR 8), the quiet row of the floor cleaning solution in the Dock
-  section (`now-warnings-states-wide`; 0.13.0, later pull request: PR 8), and
-  one of the three boards that draw their states, below: the advice and
-  the solution row (PR 8). The Parts rows of the other boards are
-  drawn plain, without the chevron, as the card shows them with
-  `controls: false`: where the card makes a part a
-  button (`now-parts-states-wide`) that board wins.
+- the Parts rows of the boards other than `now-parts-states-wide` are drawn
+  plain, without the chevron, as the card shows them with `controls: false`:
+  where the card makes a part a button that board wins.
 
 ## The 0.13.0 boards
 
 Three boards of states, each at 1440 wide in columns of 340 px, with no demo state
-to compare with (a made board, compared by hand once the card has them):
+to compare with (a made board, compared by hand):
 
 - `now-parts-states-wide`: the Parts section. A part whose counter can be reset
   is a button that ends in a chevron (also while a clean runs); a part at 20% or
@@ -467,7 +456,7 @@ guard.
 | [now-rooms-states-wide](now-rooms-states-wide.html) | Now, choosing rooms | 1440 wide | none | now |
 | [now-parts-states-wide](now-parts-states-wide.html) | Now, the Parts section: resetting a counter | 1440 wide | none for the guard (a made board of states); compared by hand with `parts-soon` (its rows opened, a reset sent) and `parts-fails` (the notice) | now |
 | [now-routines-find-wide](now-routines-find-wide.html) | Now, routines and finding the robot | 1440 wide | none for the guard (a made board of states); compared by hand with `idle` (two routines) and `control-fails` (the notices) | now |
-| [now-warnings-states-wide](now-warnings-states-wide.html) | Now, the warnings with advice | 1440 wide | none for the guard; a made board of states | later |
+| [now-warnings-states-wide](now-warnings-states-wide.html) | Now, the warnings with advice | 1440 wide | none for the guard (a made board of states); compared by hand with `warnings` | now |
 | [history-wide](history-wide.html) | History | 1440×900 | `past-map`, panel, History tab | now |
 | [history-wide-cramped](history-wide-cramped.html) | History, three columns in a low window | 1440×644 | `past-map`, panel, History tab (a window 700 px high) | now |
 | [history-wide-no-map](history-wide-no-map.html) | History, a clean without a map | 1440×900 | `no-map`, panel, History tab | now |

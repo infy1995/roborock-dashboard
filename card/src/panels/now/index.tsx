@@ -308,7 +308,7 @@ function NowZones(
     data.controls && data.controls.routines !== 'hidden' && data.controls.routineList.length > 0;
   const shows = [
     routines && 'routines',
-    cleaning ? 'this clean' : stationShown(data.facts.drying, data.controls) && 'station',
+    cleaning ? 'this clean' : stationShown(data.facts.drying, data.controls, data.facts.fluidEmpty) && 'station',
     partsToShow(data.facts.parts).length > 0 && 'parts',
     earlier.length > 0 && 'before that',
     noMap && 'no map',
@@ -352,7 +352,7 @@ function NowZones(
           {cleaning ? (
             <ThisClean live={live} facts={data.facts} state={data.stateText} t={t} language={language} />
           ) : (
-            <Station drying={data.facts.drying} controls={data.controls} t={t} />
+            <Station drying={data.facts.drying} fluidEmpty={data.facts.fluidEmpty} controls={data.controls} t={t} />
           )}
           {before('a')}
           <Parts parts={data.facts.parts} controls={data.controls} t={t} language={language} tray={live.dock_tray === true} />

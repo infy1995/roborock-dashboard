@@ -102,6 +102,25 @@ for (const state of ['idle', 'cleaning'] as const) {
   });
 }
 
+test('a long value of the Dock wraps beside its label, which stays on one line', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  const card = await open(page, { lang: 'pl', state: 'warnings' });
+  const row = card.locator('.station dl > div', { hasText: 'Płyn do mycia podłóg' });
+  const lines = (cell: Locator) =>
+    cell.evaluate((element) => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      return new Set([...range.getClientRects()].map((rect) => Math.round(rect.top))).size;
+    });
+  expect(await lines(row.locator('dt'))).toBe(1);
+  expect(await lines(row.locator('dd'))).toBeGreaterThan(1);
+  const label = await box(row.locator('dt'));
+  const value = await box(row.locator('dd'));
+  const section = await box(card.locator('.station'));
+  expect(value.x).toBeGreaterThanOrEqual(label.x + label.width);
+  expect(value.x + value.width).toBeLessThanOrEqual(section.x + section.width);
+});
+
 test('in a fixed view many warnings stay at the top of List and cover no focus', {
   tag: '@desktop',
 }, async ({ page }) => {

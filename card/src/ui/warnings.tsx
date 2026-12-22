@@ -4,6 +4,7 @@
 // frames it, and what is logged, are the caller's. The row of a part repeats the
 // notice of its reset with it.
 import type { Warning } from '../data/facts';
+import { adviceKey } from '../format/advice';
 import type { Translate } from '../i18n';
 import { Icon } from './icon';
 
@@ -20,7 +21,7 @@ function warningText(warning: Warning, t: Translate): string {
 export const warningName = (warning: Warning) =>
   'key' in warning ? warning.key : `${'unknown' in warning ? 'unknown ' : ''}${warning.error} error`;
 
-/** The warnings, then the notices, each with its icon. */
+/** The warnings, each with its advice where it has one, then the notices; each with its icon. */
 export function WarningList({
   warnings,
   notices = [],
@@ -38,10 +39,14 @@ export function WarningList({
     <ul>
       {warnings.map((warning) => {
         const text = warningText(warning, t);
+        const advice = adviceKey(warning);
         return (
-          <li key={text}>
+          <li key={text} class={advice ? 'advised' : undefined}>
             <Icon name={'low' in warning ? 'lowBattery' : 'warning'} size={20} />
-            <span>{text}</span>
+            <span>
+              {text}
+              {advice && <span class="warning-advice">{t(advice)}</span>}
+            </span>
           </li>
         );
       })}

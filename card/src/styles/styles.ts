@@ -1613,6 +1613,17 @@ dialog > .viewer {
 .now-warnings li + li, .sheet-notice li + li {
   margin-top: 4px;
 }
+/* The advice of a warning, a second and smaller line under its name; a warning
+   after one with advice stands further off, so that the two lines read as one item. */
+.warning-advice {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  line-height: 17px;
+}
+.now-warnings li.advised + li {
+  margin-top: 10px;
+}
 .now-warnings li > .icon, .sheet-notice li > .icon, .part-notice li > .icon, .find-notice li > .icon {
   flex: none;
   color: var(--rr-warning-ink);
@@ -1728,8 +1739,9 @@ button.part > .icon:last-of-type {
   max-width: none;
   margin-top: 8px;
 }
+/* The label keeps its words on one line; a long value wraps in what is left. */
 .station dl > div {
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr);
 }
 .station dd {
   font-variant-numeric: tabular-nums;
