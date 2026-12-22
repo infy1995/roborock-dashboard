@@ -1890,7 +1890,7 @@ describe('shell: find the robot', () => {
   async function mountShell(
     callService: Hass['callService'],
     state = 'cleaning',
-    more: { controls?: boolean; live?: LivePayload } = {},
+    more: { controls?: boolean; live?: LivePayload; state?: string } = {},
   ) {
     const fake = fakeConnection();
     const calls: { type?: string }[] = [];
@@ -1907,7 +1907,7 @@ describe('shell: find the robot', () => {
         hass={hass}
         entityId={VACUUM}
         name="Robot"
-        state={state}
+        state={more.state ?? state}
         stateText={state}
         panels={three}
         controls={more.controls}
@@ -1941,6 +1941,37 @@ describe('shell: find the robot', () => {
     // Another error is not offline.
     expect(find((await mountShell(send, 'error')).root)).not.toBeNull();
   });
+
+  it.each(['the vacuum is unavailable', 'the vacuum is offline', 'the controls go off'])(
+    'gives the focus its button held to the current tab when %s',
+    async (when) => {
+      const debug = vi.mocked(console.debug);
+      for (const held of [true, false]) {
+        const more: { controls?: boolean; state?: string } = {};
+        const { root, fake, again } = await mountShell(vi.fn(() => Promise.resolve()), 'cleaning', more);
+        await settle(() => button(root, 'History')?.click());
+        const history = button(root, 'History')!;
+        const elsewhere = button(root, 'Photos')!;
+        (held ? find(root)! : elsewhere).focus();
+        debug.mockClear();
+        if (when === 'the vacuum is offline') {
+          more.state = 'error';
+          await again();
+          await settle(() => fake.latest('live').send({ ...liveIdle, state: 'device_offline' }));
+        } else {
+          Object.assign(more, when === 'the controls go off' ? { controls: false } : { state: 'unavailable' });
+          await settle(again);
+        }
+        expect(find(root)).toBeNull();
+        expect(document.activeElement).toBe(held ? history : elsewhere);
+        const said = debug.mock.calls.filter(([format]) => String(format).includes(': find: the focused'));
+        expect(said).toEqual(
+          held ? [['roborock-dashboard-card: find: the focused button went; the focus goes to %s', 'the current tab']] : [],
+        );
+        document.body.replaceChildren();
+      }
+    },
+  );
 
   it('calls core once on a tap, shows the ring until it settles, and adds nothing after a success', async () => {
     let done = () => {};

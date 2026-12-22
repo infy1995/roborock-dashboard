@@ -51,7 +51,7 @@ function held(root: Document | ShadowRoot, selector: string): HTMLElement | null
 }
 
 /** The Clean section, else the map, for a focus whose own part went. */
-function sectionFallbacks(root: Document | ShadowRoot): (HTMLElement | null)[] {
+export function sectionFallbacks(root: Document | ShadowRoot): (HTMLElement | null)[] {
   return [held(root, '.part-controls'), held(root, '.map-view')];
 }
 
@@ -66,12 +66,16 @@ export function choiceFallbacks(root: Document | ShadowRoot, area: 'rooms' | 'zo
 }
 
 /**
- * Keeps the focus on the card when this element goes while it has it (a room's
- * name, a zone, the button of the zones): once it is gone, the focus goes on
- * (`choiceFallbacks` of `area`) instead of to the page; a focus elsewhere stays
- * where it is. `what` names it in the log.
+ * Keeps the focus on the card when this element goes while it has it: once it
+ * is gone, the focus goes to the first of `targets` that takes it, instead of
+ * to the page; a focus elsewhere stays where it is. `said` words the debug line
+ * by the target that took it (null: none did). Both are of the first render.
  */
-export function useFocusFallback(self: RefObject<HTMLElement | null>, area: 'rooms' | 'zones', what: string): void {
+export function useFocusFallback(
+  self: RefObject<HTMLElement | null>,
+  targets: (root: Document | ShadowRoot) => readonly (HTMLElement | null)[],
+  said: (next: HTMLElement | null) => [format: string, ...words: string[]],
+): void {
   useLayoutEffect(() => {
     const element = self.current!;
     return () => {
@@ -82,37 +86,30 @@ export function useFocusFallback(self: RefObject<HTMLElement | null>, area: 'roo
       }
       // Once it is gone: it still has the focus while it goes.
       queueMicrotask(() => {
-        const next = focusFirstIfLost(choiceFallbacks(root, area));
-        console.debug(
-          'roborock-dashboard-card: %s: the focused %s went; the focus goes to %s',
-          area,
-          what,
-          next ? (next.dataset.area ? (area === 'rooms' ? 'Rooms' : 'Zones') : next.classList.contains('map-view') ? 'the map' : 'the Clean section') : 'nothing',
-        );
+        console.debug(...said(focusFirstIfLost(targets(root))));
       });
     };
   }, []);
 }
 
 /**
- * The same for the Routines section, which goes as a whole when a routine
- * starts a clean: if it held the focus, the Clean section takes it, else the map.
+ * `useFocusFallback` of a part of What to clean (a room's name, a zone, the
+ * button of the zones), with the targets of its `area` (`choiceFallbacks`);
+ * `what` names it in the log.
  */
-export function useRoutinesFocusFallback(self: RefObject<HTMLElement | null>): void {
-  useLayoutEffect(() => {
-    const element = self.current!;
-    return () => {
-      const root = element.getRootNode() as Document | ShadowRoot;
-      if (!element.contains(root.activeElement)) {
-        return;
-      }
-      queueMicrotask(() => {
-        const next = focusFirstIfLost(sectionFallbacks(root));
-        console.debug(
-          'roborock-dashboard-card: routines: the focused section went; the focus goes to %s',
-          next ? (next.classList.contains('map-view') ? 'the map' : 'the Clean section') : 'nothing',
-        );
-      });
-    };
-  }, []);
+export function useChoiceFocusFallback(
+  self: RefObject<HTMLElement | null>,
+  area: 'rooms' | 'zones',
+  what: string,
+): void {
+  useFocusFallback(
+    self,
+    (root) => choiceFallbacks(root, area),
+    (next) => [
+      'roborock-dashboard-card: %s: the focused %s went; the focus goes to %s',
+      area,
+      what,
+      next ? (next.dataset.area ? (area === 'rooms' ? 'Rooms' : 'Zones') : next.classList.contains('map-view') ? 'the map' : 'the Clean section') : 'nothing',
+    ],
+  );
 }

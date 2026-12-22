@@ -484,9 +484,11 @@ What the card does today, in every panel:
   box that scrolls now, not to the page; the steps of a last clean that a newer
   clean replaces give it to
   "Details" (to the headline of the last clean without a History tab), if they
-  had it, and so does "Show earlier" that a wider card takes away; the Routines
-  section that goes while it has it (a routine started a clean) gives it to the
-  Clean section.
+  had it, and so does "Show earlier" that a wider card takes away; a routine's
+  button that goes while it has it gives it to a routine that stays, else (also
+  when the whole section goes, as a routine started a clean) to the Clean
+  section, else the map; Find the robot that leaves the header while it has it
+  gives it to the open tab.
 - **Nothing jumps:** "Show earlier" opens below its button; the steps of a
   running clean stay at their end until the user scrolls away, also the timeline
   beside the map in two columns; the user's last scroll of either counts when
@@ -870,7 +872,7 @@ are the rules of the controls, which the pull requests that add them keep; where
   place, else to Add zone. A zone, Add zone or Edit zones that goes while it
   has the focus for another reason (another map or rooms, a reconnect, a clean
   that starts, Zones left, the full screen closed) gives it to Zones of What to
-  clean, else the Clean section, else the map (`useFocusFallback` of
+  clean, else the Clean section, else the map (`useChoiceFocusFallback` of
   `ui/focus.ts`, as a room's name gives it to Rooms). On a phone the zones stand read-only on the tab's map,
   with Edit zones in its corner, which opens the map over the whole window in the
   card's one modal (Close, "Zones (n)", Done; the hint "Drag a finger to draw a

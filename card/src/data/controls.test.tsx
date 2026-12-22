@@ -1833,6 +1833,25 @@ describe("useControls: the reset of a part's counter", () => {
     expect([latest!.resetNotice, noticed()]).toEqual([null, null]);
   });
 
+  it('does not keep the notice of a timeout whose share had risen at the answer', async () => {
+    const debug = vi.spyOn(console, 'debug').mockImplementation(() => {});
+    await show();
+    await reset('main_brush');
+    await again(shares(100));
+    // The share falls straight back, with no update between the answer and it.
+    await act(async () => {
+      ws.calls[0].resolve({ code: 'timeout' });
+      await vi.advanceTimersByTimeAsync(0);
+      render(<PartProbe {...shares(18)} />, target);
+    });
+    expect([latest!.resetNotice, noticed()]).toEqual([null, null]);
+    expect(debug).toHaveBeenCalledWith(
+      'roborock-dashboard-card: control reset_part: no notice (%s): its share rose',
+      'main_brush',
+    );
+    debug.mockRestore();
+  });
+
   it('keeps the notice of a refused reset when the share rises', async () => {
     await show();
     await reset('main_brush');

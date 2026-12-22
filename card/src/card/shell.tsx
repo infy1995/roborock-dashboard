@@ -6,7 +6,7 @@ import { rememberLast, useCleaningRead } from '../data/settings';
 import { recharging, vacuumFacts } from '../data/facts';
 import { isTemporary, mapPicture, mapSkipReason, type Hass } from '../data/hass';
 import { useHistory, useLive, usePastMap, usePhotos, useRecord } from '../data/hooks';
-import { useLocate } from '../data/locate';
+import { useLocate, type Locate } from '../data/locate';
 import { useMapRooms } from '../data/map-rooms';
 import { PhotoChanges } from '../data/photo-changes';
 import { findRoutines } from '../data/routines';
@@ -15,6 +15,7 @@ import { formatPercent } from '../format/values';
 import type { Translate } from '../i18n';
 import { BatteryIcon, LOW_BATTERY } from '../ui/battery';
 import { Chip, IconButton } from '../ui/blocks';
+import { useFocusFallback } from '../ui/focus';
 import { useForm, useTall } from '../ui/form';
 import { Icon } from '../ui/icon';
 import type { ShapeMemory } from '../ui/map-picture';
@@ -91,6 +92,31 @@ export function toneOf(state: string): 'primary' | 'warning' | 'neutral' {
     return 'primary';
   }
   return state === 'error' ? 'warning' : 'neutral';
+}
+
+/** Find the robot in the header; going while it has the focus, it gives it to the open tab. */
+function FindButton({ find, t }: { find: Locate; t: Translate }) {
+  const self = useRef<HTMLButtonElement>(null);
+  useFocusFallback(
+    self,
+    (root) => [root.querySelector<HTMLElement>('nav button[aria-current="page"]')],
+    (next) => [
+      'roborock-dashboard-card: find: the focused button went; the focus goes to %s',
+      next ? 'the current tab' : 'nothing',
+    ],
+  );
+  return (
+    <IconButton
+      buttonRef={self}
+      class="find-robot"
+      icon="find"
+      size={22}
+      label={t('header.find')}
+      title={t('header.find')}
+      pending={find.pending}
+      onClick={find.press}
+    />
+  );
 }
 
 export function Shell(props: {
@@ -345,17 +371,7 @@ export function Shell(props: {
         </Chip>
         {(findShown || live.status === 'ready') && (
           <div class="header-end">
-            {findShown && (
-              <IconButton
-                class="find-robot"
-                icon="find"
-                size={22}
-                label={t('header.find')}
-                title={t('header.find')}
-                pending={find.pending}
-                onClick={find.press}
-              />
-            )}
+            {findShown && <FindButton find={find} t={t} />}
             {live.status === 'ready' && (
               <div
                 class={

@@ -61,8 +61,61 @@ describe('Routines', () => {
     expect(root.querySelector('.part-routines')).toBeNull();
     expect(document.activeElement).toBe(root.querySelector('.part-controls'));
     expect(debug).toHaveBeenCalledWith(
-      'roborock-dashboard-card: routines: the focused section went; the focus goes to %s',
+      'roborock-dashboard-card: routines: the focused routine went; the focus goes to %s',
       'the Clean section',
+    );
+    debug.mockRestore();
+  });
+
+  it.each([
+    ['pending', { routines: 'disabled', pendingRoutine: 'button.b' }],
+    ['dimmed', { routines: 'disabled' }],
+    ['as it is', {}],
+  ] as const)('gives the focus of a routine that goes to one that stays, %s', async (_, more) => {
+    const debug = vi.spyOn(console, 'debug').mockImplementation(() => {});
+    const page = (given: Controls, routines = ROUTINES) => (
+      <div>
+        <div class="part-controls" />
+        <Routines routines={routines} controls={given} t={createTranslator('en')} />
+      </div>
+    );
+    const root = await mount(page(controls()));
+    const pills = () => [...root.querySelectorAll<HTMLButtonElement>('button.routine')];
+    pills()[0].focus();
+    await settle(() => act(() => render(page(controls(more), [ROUTINES[1]]), root)));
+    expect(pills()).toHaveLength(1);
+    expect(document.activeElement).toBe(pills()[0]);
+    expect(debug).toHaveBeenCalledWith(
+      'roborock-dashboard-card: routines: the focused routine went; the focus goes to %s',
+      'another routine',
+    );
+    // One that stays keeps it, whatever goes beside it.
+    debug.mockClear();
+    await settle(() => act(() => render(page(controls(more), ROUTINES), root)));
+    await settle(() => act(() => render(page(controls(more), [ROUTINES[1]]), root)));
+    expect(document.activeElement?.textContent).toBe('Whole flat');
+    expect(debug).not.toHaveBeenCalled();
+    debug.mockRestore();
+  });
+
+  it.each([
+    ['the map', true],
+    ['nothing', false],
+  ])('without a Clean section the focus goes to %s', async (words, map) => {
+    const debug = vi.spyOn(console, 'debug').mockImplementation(() => {});
+    const page = (given: Controls) => (
+      <div>
+        {map && <div class="map-view" />}
+        <Routines routines={ROUTINES} controls={given} t={createTranslator('en')} />
+      </div>
+    );
+    const root = await mount(page(controls()));
+    root.querySelector<HTMLButtonElement>('button.routine')!.focus();
+    await settle(() => act(() => render(page(controls({ routines: 'hidden' })), root)));
+    expect(document.activeElement).toBe(map ? root.querySelector('.map-view') : document.body);
+    expect(debug).toHaveBeenCalledWith(
+      'roborock-dashboard-card: routines: the focused routine went; the focus goes to %s',
+      words,
     );
     debug.mockRestore();
   });

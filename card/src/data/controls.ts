@@ -1112,7 +1112,14 @@ export function useControls(
       if (done.entityId === now.entityId && lastReset.current === mine.id) {
         // Not confirmed: the counter may have started again all the same, and its share then says so.
         const unsure = answer.code === 'timeout' || (answer.code === 'rejected' && answer.error === 'connection_lost');
-        setResetFailure({ ...done.now, text: notice[0], part, ...(unsure && typeof share === 'number' ? { rise: share } : {}) });
+        const rise = unsure && typeof share === 'number' ? share : undefined;
+        const at = done.shareOf(part);
+        if (rise !== undefined && typeof at === 'number' && at > rise) {
+          // Not stored: it would show if the share fell back before an update saw it.
+          console.debug('roborock-dashboard-card: control reset_part: no notice (%s): its share rose', part);
+          return;
+        }
+        setResetFailure({ ...done.now, text: notice[0], part, ...(rise !== undefined ? { rise } : {}) });
       }
     });
   };
