@@ -479,8 +479,10 @@ actions (see [Controls](#controls)), and the counter of a part can be reset.
   and a part shown without a share keeps the ring for the full 10 seconds.
   If the vacuum does not confirm, a notice under the row and in the warnings says
   "The vacuum didn't confirm the reset. Check whether the value changed."; the
-  card sends nothing again. The notice goes with the next control you tap or when
-  the state of the vacuum changes; while you open the question of that row again,
+  card sends nothing again. The notice goes with the next control you tap, when
+  the state of the vacuum changes or the connection is ready again, and also when
+  the value of that part then goes up, which says the reset went through; while
+  you open the question of that row again,
   the question stands in its place. "This counter can't be reset from the card." means that the
   core Roborock integration gives no counter of that part. With
   `controls: false` the rows only show the values.

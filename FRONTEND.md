@@ -601,7 +601,10 @@ are the rules of the controls, which the pull requests that add them keep; where
   after a newer reset: Pause and the way to the dock stay usable, and where one
   of them fails too each has its own row in the warnings (rule 3). Once shown it
   goes like the other controls' notices: with a newer reset, a tap of another
-  control, a change of the state, or the connection ready again. While it lasts
+  control, a change of the state, or the connection ready again. One of a reset
+  not confirmed (a timeout or a lost connection) also goes, at the row and in the
+  warnings, once that part's share is higher than when the reset was sent: the
+  counter did start again. While it lasts
   it also stands under the row of its part (`resetNotice`), where the question
   stood, at every width: on a phone the warnings are far above the row that was
   tapped. It is the same `WarningList` on a tile in the warnings' tint, without

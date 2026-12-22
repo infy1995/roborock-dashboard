@@ -614,7 +614,8 @@ export function useControls(
   }
   lastMoment.current = now;
   const [calls, setCalls] = useState<Call[]>([]);
-  type Failure = (Moment & { text: string; part?: PartKey }) | null;
+  // `rise` is the share of a part when a reset that may have gone through was sent: a higher one since says it did.
+  type Failure = (Moment & { text: string; part?: PartKey; rise?: number }) | null;
   const [failure, setFailure] = useState<Failure>(null);
   // Of a reset of a part's counter, which may be answered while Pause is on its way: neither notice hides the other.
   const [resetFailure, setResetFailure] = useState<Failure>(null);
@@ -659,10 +660,14 @@ export function useControls(
     (call.was === undefined || switches.get(call.kind as PressKind) === call.was) &&
     // A choice of a setting also ends when its value changes, or its row goes.
     (call.setting === undefined || call.waiting === true || settingValue(cleaning, call.setting) === call.from);
+  /** A notice stands while its moment holds, and, of a reset not confirmed, while the part's share has not risen. */
+  const stands = (notice: NonNullable<Failure>) =>
+    holds(notice, now) &&
+    !(notice.part !== undefined && notice.rise !== undefined && (shareOf(notice.part) ?? notice.rise) > notice.rise);
   useEffect(() => {
     // What no longer holds goes for good, so that it does not come back with the state.
     setCalls((old) => (old.every(callHolds) ? old : old.filter(callHolds)));
-    const gone = (old: Failure) => (old && !holds(old, now) ? null : old);
+    const gone = (old: Failure) => (old && !stands(old) ? null : old);
     setFailure(gone);
     setResetFailure(gone);
     // The robot's finer state that fills in after a call was made is adopted once, so that a later change of it ends the call.
@@ -680,7 +685,7 @@ export function useControls(
   }, [moment, dock, values, shares]);
 
   // What no longer holds is not shown either in the render before the effect takes it away.
-  const [failedReset, failed] = [resetFailure, failure].map((one) => (one && holds(one, now) ? one : null));
+  const [failedReset, failed] = [resetFailure, failure].map((one) => (one && stands(one) ? one : null));
   const holding = calls.filter(callHolds);
   const kinds = new Set(
     holding.flatMap((call) => (call.kind === 'setting' || call.kind === 'part' ? [] : [call.kind])),
@@ -1058,7 +1063,9 @@ export function useControls(
       // Not for another vacuum, nor after a newer reset; another tap (Pause and the
       // way to the dock stay usable) does not take it away.
       if (done.entityId === now.entityId && lastReset.current === mine.id) {
-        setResetFailure({ ...done.now, text: notice[0], part });
+        // Not confirmed: the counter may have started again all the same, and its share then says so.
+        const unsure = answer.code === 'timeout' || (answer.code === 'rejected' && answer.error === 'connection_lost');
+        setResetFailure({ ...done.now, text: notice[0], part, ...(unsure && typeof share === 'number' ? { rise: share } : {}) });
       }
     });
   };

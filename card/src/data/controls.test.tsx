@@ -1788,6 +1788,59 @@ describe("useControls: the reset of a part's counter", () => {
     expect([latest!.pendingPart, noticed()]).toEqual([null, text]);
   });
 
+  const UNSURE = "The vacuum didn't confirm the reset. Check whether the value changed.";
+  const shares = (brush: number | null, filter = 100) => ({ parts: [made('filter', filter), made('main_brush', brush)] });
+  const lost = () =>
+    act(async () => {
+      ws.calls[0].reject({ error: { code: 3 } });
+      await vi.advanceTimersByTimeAsync(0);
+    });
+  const timeout = () => answer({ code: 'timeout' });
+
+  it.each([
+    ['timeout', timeout],
+    ['lost connection', lost],
+  ])('a notice of a %s goes for good when the share of that part rises', async (_, end) => {
+    await show();
+    await reset('main_brush');
+    await end();
+    expect(noticed()).toBe(UNSURE);
+    renders.length = 0;
+    await again(shares(100));
+    // Not even in the render that brings the new share, at the row or in the warnings.
+    expect(renders.map(([, row, count]) => [row, count])).toEqual(renders.map(() => [false, 0]));
+    expect([latest!.resetNotice, noticed()]).toEqual([null, null]);
+    // It does not come back with the old share.
+    await again(shares(18));
+    expect(noticed()).toBeNull();
+  });
+
+  it('keeps that notice while the share does not rise, is not there, or another part rises', async () => {
+    await show(shares(18, 50));
+    await reset('main_brush');
+    await timeout();
+    for (const props of [shares(17, 50), shares(null, 50), { parts: [made('filter', 50)] }, shares(18, 90)]) {
+      await again(props);
+      expect([latest!.resetNotice?.part, noticed()]).toEqual(['main_brush', UNSURE]);
+    }
+  });
+
+  it('gives no notice of a timeout whose new share came before the answer', async () => {
+    await show();
+    await reset('main_brush');
+    await again(shares(100));
+    await timeout();
+    expect([latest!.resetNotice, noticed()]).toEqual([null, null]);
+  });
+
+  it('keeps the notice of a refused reset when the share rises', async () => {
+    await show();
+    await reset('main_brush');
+    await answer({ code: 'refused' });
+    await again(shares(100));
+    expect(noticed()).toBe("This counter can't be reset from the card.");
+  });
+
   it('is not sent for a part that is not there, nor while another control waits', async () => {
     await show();
     await reset('sensor');
