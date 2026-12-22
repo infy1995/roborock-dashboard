@@ -2578,6 +2578,26 @@ describe('a clean that is over though core still reports it open', () => {
     expect(offered().back).toBe(true);
   });
 
+  it.each([2, 3])('keeps the mark of a lost End when %i after it are refused, the oldest first', async (count) => {
+    const { push, offered, press, callService } = await follow();
+    vi.mocked(callService).mockRejectedValueOnce(unconfirmed);
+    await press();
+    const refuse: ((error: unknown) => void)[] = [];
+    vi.mocked(callService).mockImplementation(() => new Promise((_, reject) => refuse.push(reject)));
+    await press();
+    // Another End can be sent once the state changed.
+    for (const state of ['paused', 'idle'].slice(0, count - 1)) {
+      await push(state, { ...running, state });
+      await press();
+    }
+    expect(refuse).toHaveLength(count);
+    for (const one of refuse) {
+      await settle(() => one({ message: 'Not allowed' }));
+    }
+    await push('returning', way);
+    expect(offered().back).toBe(false);
+  });
+
   it('drops the mark of a lost End once the vacuum cleans again, with two refused ones after it', async () => {
     const { push, offered, press, callService } = await follow();
     vi.mocked(callService).mockRejectedValueOnce(unconfirmed);
