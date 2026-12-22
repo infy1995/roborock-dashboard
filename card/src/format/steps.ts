@@ -63,7 +63,6 @@ export function isWarning(event: TimelineEvent): boolean {
   const state = stateStep(event);
   return (
     event.type === 'error' ||
-    event.type === 'segment_skipped' ||
     isFailedWash(event) ||
     state === 'error' ||
     state === 'low_battery'

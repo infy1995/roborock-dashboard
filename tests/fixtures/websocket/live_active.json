@@ -42,6 +42,7 @@
   "clean_open": true,
   "returning": false,
   "dock_tray": false,
+  "back_type": null,
   "unknown_errors": [],
   "events": [
     {

@@ -200,6 +200,22 @@ def test_returning_is_the_flag_core_s_start_goes_by(value: Any, expected: bool) 
     assert status_fields(status, False, False)["returning"] is expected
 
 
+@pytest.mark.parametrize(
+    ("values", "expected"),
+    [
+        ({"back_type": 4}, 4),
+        ({"back_type": 0}, 0),
+        ({"back_type": None}, None),
+        ({}, None),
+    ],
+)
+def test_back_type_says_why_the_robot_goes_to_the_dock(
+    values: dict[str, Any], expected: int | None
+) -> None:
+    status = FakeStatus(**IDLE, **values)
+    assert status_fields(status, False, False)["back_type"] == expected
+
+
 VACUUM_UNKNOWN = RoborockErrorCode.unknown
 DOCK_UNKNOWN = RoborockDockErrorCode.unknown
 
@@ -626,7 +642,7 @@ async def test_throttle_allows_poll_at_the_interval(
 async def test_old_interval_option_is_ignored(
     hass: HomeAssistant, clock: SimpleNamespace, old_option: float
 ) -> None:
-    # The option was removed; an entry that still holds it reads every 30 s.
+    # The option was removed; an entry that still holds it reads every 15 s.
     manager, core, source = make_live_manager(
         hass,
         [make_timeline(1), make_timeline(2)],
@@ -635,7 +651,7 @@ async def test_old_interval_option_is_ignored(
     await manager.async_start()
     core.poll(**ACTIVE)
     await settle(hass)
-    clock.now += 25
+    clock.now += 10
     core.poll(**ACTIVE)
     await settle(hass)
     assert len(source.calls) == 1
@@ -927,7 +943,7 @@ async def test_failure_keeps_state_and_logs_once_at_debug(
     assert [r for r in caplog.records if r.levelno >= logging.WARNING] == []
     assert "SECRET" not in caplog.text
 
-    clock.now += INTERVAL
+    clock.now += 2 * INTERVAL  # a failed read is asked again later
     core.poll(**ACTIVE)
     await settle(hass)
     assert len(manager.live.timeline.events) == 4
@@ -947,7 +963,7 @@ async def test_failed_attempts_are_throttled(
         core.poll(**ACTIVE)
         await settle(hass)
     assert len(source.calls) == 1
-    clock.now += INTERVAL
+    clock.now += 2 * INTERVAL
     core.poll(**ACTIVE)
     await settle(hass)
     assert len(source.calls) == 2
@@ -969,7 +985,7 @@ async def test_failed_final_refresh_is_retried_only_after_the_throttle(
     await settle(hass)
     assert len(source.calls) == 2
 
-    clock.now += INTERVAL  # the tail asks again at the usual pace
+    clock.now += 2 * INTERVAL  # the tail asks again, later after a failure
     core.poll(**IDLE)
     await settle(hass)
     assert len(manager.live.timeline.events) == 4
@@ -1181,9 +1197,10 @@ async def test_tail_catches_events_after_cleaning_ends(
     await poll_after(hass, clock, core, 5, emptying)
     assert len(source.calls) == 3  # a new state: read at once
     assert [e.time for e in calls[-1][1]] == [BASE + 4]
-    await poll_after(hass, clock, core, 10, emptying)
+    await poll_after(hass, clock, core, 8, emptying)
     assert len(source.calls) == 3  # the same state: the throttle holds in the tail too
-    await poll_after(hass, clock, core, INTERVAL - 10, emptying)
+    # The interval from the closing read: the state read did not move it.
+    await poll_after(hass, clock, core, INTERVAL - 13, emptying)
     assert len(source.calls) == 4
     assert [e.time for e in calls[-1][1]] == [BASE + 5]
     assert manager.live.active is False
@@ -1672,4 +1689,208 @@ async def test_manager_keeps_room_names_when_the_map_cannot_be_read(
     assert [m for m in messages if "Room names of" in m] == [
         "Room names of ...1234 unavailable: TypeError"
     ]
+    await manager.async_stop()
+
+
+# --- the rhythm of the interval reads -----------------------------------------
+
+
+async def test_reads_of_one_state_are_15_s_apart(
+    hass: HomeAssistant, clock: SimpleNamespace
+) -> None:
+    manager, core, source = make_live_manager(hass, timelines(4))
+    await manager.async_start()
+    await poll_after(hass, clock, core, 0, ACTIVE)
+    await poll_after(hass, clock, core, 12, ACTIVE)
+    assert len(source.calls) == 1
+    await poll_after(hass, clock, core, 3, ACTIVE)  # 15 s after the first
+    assert len(source.calls) == 2
+    await poll_after(hass, clock, core, 15, ACTIVE)
+    assert len(source.calls) == 3
+    await manager.async_stop()
+
+
+async def test_a_state_read_does_not_push_the_next_interval_read_away(
+    hass: HomeAssistant, clock: SimpleNamespace
+) -> None:
+    manager, core, source = make_live_manager(hass, timelines(5))
+    await manager.async_start()
+    read_at = []
+    start = clock.now
+    for seconds, values in ((0, ACTIVE), (8, WASHING), (7, WASHING), (15, WASHING)):
+        before = len(source.calls)
+        await poll_after(hass, clock, core, seconds, values)
+        if len(source.calls) > before:
+            read_at.append(clock.now - start)
+    assert read_at == [0, 8, 15, 30]
+    await manager.async_stop()
+
+
+async def test_a_state_read_when_the_interval_read_is_due_sets_the_rhythm(
+    hass: HomeAssistant, clock: SimpleNamespace
+) -> None:
+    manager, core, source = make_live_manager(hass, timelines(5))
+    await manager.async_start()
+    read_at = []
+    start = clock.now
+    for seconds, values in ((0, ACTIVE), (16, WASHING), (6, WASHING), (9, WASHING)):
+        before = len(source.calls)
+        await poll_after(hass, clock, core, seconds, values)
+        if len(source.calls) > before:
+            read_at.append(clock.now - start)
+    assert read_at == [0, 16, 31]
+    await manager.async_stop()
+
+
+async def test_an_interval_read_waits_5_s_after_any_read(
+    hass: HomeAssistant, clock: SimpleNamespace
+) -> None:
+    manager, core, source = make_live_manager(hass, timelines(4))
+    await manager.async_start()
+    await poll_after(hass, clock, core, 0, ACTIVE)
+    await poll_after(hass, clock, core, 13, WASHING)  # a state read
+    assert len(source.calls) == 2
+    await poll_after(hass, clock, core, 2, WASHING)  # the interval is over
+    assert len(source.calls) == 2
+    await poll_after(hass, clock, core, 3, WASHING)  # 5 s after the state read
+    assert len(source.calls) == 3
+    await manager.async_stop()
+
+
+async def test_the_first_state_read_of_a_clean_starts_the_rhythm(
+    hass: HomeAssistant, clock: SimpleNamespace
+) -> None:
+    manager, core, source = make_live_manager(hass, timelines(3), FakeStatus(**IDLE))
+    await manager.async_start()
+    await poll_after(hass, clock, core, 0, ACTIVE)  # a new state: a state read
+    await poll_after(hass, clock, core, 6, ACTIVE)
+    assert len(source.calls) == 1
+    await poll_after(hass, clock, core, 9, ACTIVE)
+    assert len(source.calls) == 2
+    await manager.async_stop()
+
+
+async def test_a_new_clean_does_not_wait_for_the_interval_of_the_previous_one(
+    hass: HomeAssistant, clock: SimpleNamespace
+) -> None:
+    resting = dock(RoborockStateCode.charging)
+    manager, core, source = make_live_manager(hass, timelines(4))
+    await manager.async_start()
+    await poll_after(hass, clock, core, 0, ACTIVE)
+    await poll_after(hass, clock, core, 6, resting)  # the closing read
+    assert len(source.calls) == 2
+    # The next clean shows without a new state: no state read, and yet no wait.
+    await poll_after(hass, clock, core, 6, {**resting, "in_cleaning": OPEN})
+    assert len(source.calls) == 3
+    await manager.async_stop()
+
+
+async def test_an_abandoned_interval_read_does_not_hold_back_the_next(
+    hass: HomeAssistant, clock: SimpleNamespace
+) -> None:
+    manager, core, source = make_live_manager(hass, timelines(3))
+    await manager.async_start()
+    await poll_after(hass, clock, core, 0, ACTIVE)
+    source.gate = asyncio.Event()
+    clock.now += 15
+    core.poll(**ACTIVE)  # the interval read, in flight
+    await asyncio.sleep(0)
+    clock.now += 1
+    core.last_update_success = False
+    core.poll(**ACTIVE)
+    await settle(hass)
+    assert source.cancelled
+    source.gate = None
+    core.last_update_success = True
+    await poll_after(hass, clock, core, 1, ACTIVE)
+    assert len(source.calls) == 3
+    await manager.async_stop()
+
+
+# --- after a read that failed -------------------------------------------------
+
+AFTER_FAILED = (
+    "Live timeline of ...1234: after a failed read the next one of the interval "
+    "waits 30 s"
+)
+
+
+async def test_after_a_failed_read_the_next_interval_read_waits_twice_as_long(
+    hass: HomeAssistant, clock: SimpleNamespace, caplog: pytest.LogCaptureFixture
+) -> None:
+    results: list[Any] = [TimeoutError(), TimeoutError(), *timelines(3)]
+    manager, core, source = make_live_manager(hass, results)
+    await manager.async_start()
+    calls = []
+    for seconds in (0, 15, 15, 15, 15, 15, 15):
+        await poll_after(hass, clock, core, seconds, ACTIVE)
+        calls.append(len(source.calls))
+    # Every other update while reads fail, every update once one delivered.
+    assert calls == [1, 1, 2, 2, 3, 4, 5]
+    assert caplog.messages.count(AFTER_FAILED) == 1
+    await manager.async_stop()
+
+
+async def test_a_state_read_is_not_held_back_by_a_failed_read(
+    hass: HomeAssistant, clock: SimpleNamespace
+) -> None:
+    manager, core, source = make_live_manager(hass, [TimeoutError(), *timelines(1)])
+    await manager.async_start()
+    await poll_after(hass, clock, core, 0, ACTIVE)
+    await poll_after(hass, clock, core, 6, WASHING)
+    assert len(source.calls) == 2
+    await manager.async_stop()
+
+
+async def test_an_outage_ends_the_wait_after_a_failed_read(
+    hass: HomeAssistant, clock: SimpleNamespace
+) -> None:
+    manager, core, source = make_live_manager(hass, [TimeoutError(), *timelines(1)])
+    await manager.async_start()
+    await poll_after(hass, clock, core, 0, ACTIVE)
+    core.last_update_success = False
+    await poll_after(hass, clock, core, 1, ACTIVE)
+    core.last_update_success = True
+    await poll_after(hass, clock, core, 14, ACTIVE)
+    assert len(source.calls) == 2
+    await manager.async_stop()
+
+
+async def test_a_new_clean_ends_the_wait_after_a_failed_read(
+    hass: HomeAssistant, clock: SimpleNamespace
+) -> None:
+    resting = dock(RoborockStateCode.charging)
+    results: list[Any] = [TimeoutError(), TimeoutError(), *timelines(1)]
+    manager, core, source = make_live_manager(hass, results)
+    await manager.async_start()
+    await poll_after(hass, clock, core, 0, ACTIVE)
+    await poll_after(hass, clock, core, 6, resting)  # the closing read fails
+    assert len(source.calls) == 2
+    await poll_after(hass, clock, core, 15, {**resting, "in_cleaning": OPEN})
+    assert len(source.calls) == 3
+    await manager.async_stop()
+
+
+async def test_an_abandoned_interval_read_gives_the_rhythm_back(
+    hass: HomeAssistant, clock: SimpleNamespace
+) -> None:
+    manager, core, source = make_live_manager(hass, timelines(4))
+    await manager.async_start()
+    await poll_after(hass, clock, core, 0, ACTIVE)
+    source.gate = asyncio.Event()
+    clock.now += 15
+    core.poll(**ACTIVE)  # the interval read, in flight
+    await asyncio.sleep(0)
+    clock.now += 1
+    core.last_update_success = False
+    core.poll(**ACTIVE)
+    await settle(hass)
+    assert source.cancelled
+    source.gate = None
+    core.last_update_success = True
+    # Due from the read at 0, so this state read at 20 sets the rhythm.
+    await poll_after(hass, clock, core, 4, WASHING)
+    assert len(source.calls) == 3
+    await poll_after(hass, clock, core, 10, WASHING)
+    assert len(source.calls) == 3
     await manager.async_stop()

@@ -371,9 +371,9 @@ def test_library_summary_says_no_cleans_only_once_read(
 
 
 def test_core_updates_a_cleaning_vacuum_every_15_or_30_seconds() -> None:
-    # The live timeline is read at core's updates, every 30 s
-    # (LIVE_INTERVAL_SECONDS: every other one on a local link, each one on a
-    # cloud link) and at a new state: the docs and the quality scale say so.
+    # The live timeline is read at core's updates, at least 15 s apart
+    # (LIVE_INTERVAL_SECONDS: each one on a local link and on a cloud link) and
+    # at a new state: the docs and the quality scale say so.
     assert timedelta(seconds=15) == core_const.V1_LOCAL_IN_CLEANING_INTERVAL
     assert timedelta(seconds=30) == core_const.V1_CLOUD_IN_CLEANING_INTERVAL
 
@@ -411,6 +411,15 @@ def test_library_status_has_the_camera_status_the_capture_is_read_from() -> None
     assert "camera_status" in by_name, "the status lost camera_status"
     assert "int" in str(by_name["camera_status"].type)
     assert StatusV2().camera_status is None
+
+
+def test_library_status_says_why_the_robot_goes_to_the_dock() -> None:
+    # ``back_type`` of core's status: 1 to wash the mop, 4 to empty the bin, 5 to
+    # charge. The robot pushes it as dps 139, which the library does not merge, so
+    # it comes with core's polls.
+    by_name = {field.name: field for field in fields(StatusV2)}
+    assert "int" in str(by_name["back_type"].type)
+    assert StatusV2().back_type is None
 
 
 def test_library_sends_a_control_over_the_public_command_trait() -> None:

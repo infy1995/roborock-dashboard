@@ -105,9 +105,12 @@ state of a board says so (FRONTEND rule 10).
   writes go over the core Roborock integration's objects.
 - No polling timers of our own: work is triggered by core's updates. During a
   clean and its dock tail the live timeline is read at core's updates at least
-  30 s apart, and, when core shows a new state of the robot, at the first core
+  15 s apart, and, when core shows a new state of the robot, at the first core
   update (or as a request of ours that held it back ends), a read of the same
-  state as the previous read only at least 5 s after it. A room or zone start
+  state as the previous read only at least 5 s after it. A read for a new state
+  made before the 15 s are over does not move their rhythm, and the next read of
+  that rhythm goes at least 5 s after it. After a read that failed the next one
+  of that rhythm waits 30 s. A room or zone start
   that the card's control sent and that went through opens the watch at the
   robot's next state, so its preparation is read (also one a core update
   showed while the command went; none when such an update already showed the

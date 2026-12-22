@@ -64,6 +64,7 @@ KEYS = {
     "returning",
     "unknown_errors",
     "dock_tray",
+    "back_type",
     "events",
     "cleaning",
 }
@@ -273,6 +274,7 @@ async def test_payload_of_an_empty_clean() -> None:
         "returning": False,
         "unknown_errors": [],
         "dock_tray": False,
+        "back_type": None,
         "events": [],
         "cleaning": None,
     }
@@ -287,6 +289,10 @@ async def test_payload_of_an_open_clean_and_unknown_errors() -> None:
     assert payload["clean_open"] is True
     assert payload["returning"] is True
     assert payload["unknown_errors"] == ["vacuum", "dock"]
+
+
+async def test_payload_says_why_the_robot_goes_to_the_dock() -> None:
+    assert live_payload(LiveClean(back_type=4), photos_tab=False)["back_type"] == 4
 
 
 async def test_payload_says_whether_the_dock_has_a_tray() -> None:

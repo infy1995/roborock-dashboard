@@ -392,6 +392,18 @@ describe('shell', () => {
       expect((await dock('docked', 'charging', null, 'en', { clean_open: undefined })).pill.textContent).toBe('Docked');
     });
 
+    it('says that the robot goes to empty the bin, in the pill and the headline', async () => {
+      const events = [{ time: 1, type: 'return_to_self_clean', raw_type: 51, values: { '512': 4 } }];
+      for (const [language, words] of [['en', 'Going to empty the bin'], ['pl', 'Jedzie opróżnić pojemnik']]) {
+        const { pill, headline } = await dock('returning', 'going_to_wash_the_mop', null, language, {
+          clean_open: false,
+          events,
+        });
+        expect(pill.textContent).toBe(words);
+        expect(headline).toBe(words);
+      }
+    });
+
     it('says a dock state only while core says docked or returning', async () => {
       expect((await dock('cleaning', 'washing_the_mop', null)).pill.textContent).toBe('Cleaning');
       expect((await dock('idle', 'emptying_the_bin', null)).pill.textContent).toBe('Idle');

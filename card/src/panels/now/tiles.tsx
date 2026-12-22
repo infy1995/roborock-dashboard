@@ -23,8 +23,8 @@ import { WarningList, warningName } from '../../ui/warnings';
  * clean (as the Roborock app does), or else the state of the vacuum.
  */
 export function cleanHeadline(live: LivePayload, state: string | null, t: Translate): string {
-  const { zone, room } = cleanTarget(live, t);
-  return (zone ? t('now.zone_cleaning') : room) ?? state ?? DASH;
+  const { kind, room } = cleanTarget(live, t);
+  return (kind === 'zone' ? t('now.zone_cleaning') : room) ?? state ?? DASH;
 }
 
 /**

@@ -75,7 +75,7 @@ The pill is in your theme's primary colour while the vacuum cleans or returns,
 in its warning colour for an error and quiet otherwise, with a green dot while it
 is docked; a long state takes a line of its own and is not cut. While the dock works during a
 clean the pill says what it does ("Washing the mop", "Emptying the bin", "Docking", "Going to wash the mop",
-"Attaching the mop", "Detaching the mop") in the primary colour, and "This clean" says the same instead of "Docked";
+"Attaching the mop", "Detaching the mop", "Going to empty the bin") in the primary colour, and "This clean" says the same instead of "Docked";
 a docked vacuum whose mop dries reads "Docked · drying". A docked vacuum in the middle of a clean (it went
 to charge before the clean was done) reads "Charging · clean unfinished", or "Docked · clean unfinished" when it
 is full or does not say that it charges. While the vacuum
@@ -432,7 +432,10 @@ there.
 The robot reports far more steps than are worth reading, so the card follows
 what the Roborock app shows. It also points out problems, marked in your theme's
 warning colour (darker in a light theme, so that it can be read): a robot error
-by name, a mop wash that did not finish with the reason, and a skipped room. Some steps carry a second line, such as the mop wash
+by name, and a mop wash that did not finish with the reason. A skipped room, zone
+or added area is a plain step ("Skipped: Kitchen"), as the robot does not say
+who skipped it. An area added during a clean reads "Added area" in the header,
+in "This clean" and in the timelines. Some steps carry a second line, such as the mop wash
 mode or the settings of a clean or a room. The mop water of a room shows as its
 range name and the step of the robot's slider, for example "low, 5", as the
 setting rows name it; a value outside the slider shows its name or its number. A mop wash mode the app does not name gets no second line.

@@ -19,6 +19,7 @@
   "clean_open": false,
   "returning": false,
   "dock_tray": false,
+  "back_type": null,
   "unknown_errors": [],
   "events": [],
   "cleaning": {

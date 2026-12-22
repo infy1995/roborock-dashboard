@@ -19,7 +19,7 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 | `photos.py` | `PhotoCollector`, one per vacuum: which obstacle photo of the current map is asked next (`next_job`, sending nothing), running that one request and keeping the answer (`async_run`), the request of a tap (`async_tap`), the pictures held in memory, expiring old photos, the photo failures counted for the Home Assistant run, and the vacuum's pause of photo and map requests as the requests and core's map show it (`may_send`, `note_timeout`, `note_answer`, `observe_core_map`). |
 | `request_pause.py` | `RequestPause`, one per vacuum in `PhotoRun`: the row of timeouts, the steps of the pause and its probe, the signs that MQTT works, the map timeouts per record and the photos asked again after a timeout (`retry_delay`). Pure state with the time passed in; it sends and logs nothing. |
 | `activity.py` | Clean activity from core's status trait: `is_clean_open` (what core reports), and `CleanActivity` with the start and end of a clean (also one seen from the state before core reports it), the dock tail and the history gate, and `DockMapRefresh`, when the one map refresh after a clean is due (`is_on_dock`). It sends nothing and does not log. |
-| `live.py` | `LiveClean`, the state the listeners receive: its fields from the status trait, the current room, the obstacles of the map, the version of its rooms (`map_rooms_version`), the rooms of a room clean that runs (`task_rooms`), what the card's buttons and warnings need of core's status (`clean_open`, core's open clean, which `active` may run ahead of; `returning`; `unknown_errors`; `dock_tray`, whether the dock has a cleaning tray, from the library's dock features on `source.py`'s `dock_has_tray`), and which timeline events are new. |
+| `live.py` | `LiveClean`, the state the listeners receive: its fields from the status trait, the current room, the obstacles of the map, the version of its rooms (`map_rooms_version`), the rooms of a room clean that runs (`task_rooms`), what the card's buttons and warnings need of core's status (`clean_open`, core's open clean, which `active` may run ahead of; `returning`; `unknown_errors`; `dock_tray`, whether the dock has a cleaning tray, from the library's dock features on `source.py`'s `dock_has_tray`; `back_type`, why the robot goes to its dock), and which timeline events are new. |
 | `options.py` | The options of the options flow as the integration reads them: the numbers with their defaults and limits, the switch "Save obstacle photos", on only when it is true, and the switch "Keep maps of past cleans", on unless it is false. |
 | `source.py` | `CleanDataSource`, the protocol for where clean data comes from, and `RawCommandSource`, which implements it with core's properties and command channel; also the one door for a control's commands (`async_send`) and the features the controls depend on (`features`). |
 | `control.py` | The control command of the second path of the writes: the allowlist `COMMANDS` (the rows: `set_setting`, the cleaning settings and the passes, `rooms`, a clean of the chosen rooms, and `zones`, a clean of drawn zones), its rows (`CommandRule`), what a row checks against (`ControlContext`), the answers (`ControlResult`) and `async_control`, which builds and sends in the manager's control slot. |
@@ -489,9 +489,17 @@ timeline. The first other answer ends that check, so the clean's own task end
 counts.
 
 During a clean and in the tail after it, it asks its source for the live
-timeline at core's updates, at least `LIVE_INTERVAL_SECONDS` (30 s) apart while
-the robot's state stays the same (every other update of core's local poll, each
-one of its cloud poll). A new state of the robot that core shows (a push or a
+timeline at core's updates, at least `LIVE_INTERVAL_SECONDS` (15 s) apart (each
+update of core's local and cloud poll). That rhythm is set by the reads that are
+not for a new state of the robot, by a read for a new state that goes when the
+read of the rhythm was due anyway, and by the first read of a clean; a read of
+the rhythm also waits `LIVE_STATE_SPACING_SECONDS` (5 s) after any read, and a
+read abandoned as the vacuum went unavailable does not count. After a read that
+failed, the next read of the rhythm waits twice the interval, so that on a local
+connection, while it cleans, a core update between is free for photos and
+records; a delivered read, a new clean or an outage ends that, and a state read
+does not wait for it. A
+new state of the robot that core shows (a push or a
 poll, from one known state to another; no state and `unknown` are not one) makes
 a state read due: it goes at the first core update, or as a request of ours that
 held it back ends, without the interval, except that a read of the same state as
