@@ -66,7 +66,7 @@ describe('the advice under a warning', () => {
       'dock_error.waste_water_tank_full': 'dirty_water',
       'warning.dirty_water_full': 'dirty_water',
       'error.filter_screen_exception': 'water_filter',
-      'dock_error.dirty_tank_latch_open': 'water_filter',
+      'dock_error.dirty_tank_latch_open': 'tank_lid',
       'error.clean_carousel_water_full': 'tray',
       'dock_error.cleaning_tank_full_or_blocked': 'tray',
       'error.check_clean_carouse': 'tray',
