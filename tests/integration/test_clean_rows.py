@@ -132,7 +132,7 @@ def test_emptyings_count_the_dust_collections() -> None:
     assert build_row(5, record(), steps, None, None).emptyings == 2
 
 
-def test_rooms_are_done_cut_or_skipped_in_the_order_they_appear() -> None:
+def test_rooms_count_their_starts_ends_and_skips_in_the_order_they_appear() -> None:
     steps = [
         room(100, T.segment_clean_start, 16),
         room(160, T.segment_clean_end, 16),
@@ -142,6 +142,7 @@ def test_rooms_are_done_cut_or_skipped_in_the_order_they_appear() -> None:
         # Back in room 16 for a second pass.
         room(210, T.segment_clean_start, 16),
         room(250, T.segment_clean_end, 16),
+        # Started and cut off.
         room(260, T.segment_clean_start, 19),
         event(270, T.state_change),
         # An event without a room is no room.
@@ -149,40 +150,39 @@ def test_rooms_are_done_cut_or_skipped_in_the_order_they_appear() -> None:
     ]
 
     assert build_row(5, record(), steps, None, None).rooms == (
-        RoomRun(16, 100, "done"),
-        RoomRun(18, None, "skipped"),
-        RoomRun(17, 30, "done"),
-        RoomRun(19, None, "cut"),
+        RoomRun(16, 100, 2, 2, 0),
+        RoomRun(18, None, 0, 0, 1),
+        RoomRun(17, 30, 1, 1, 0),
+        RoomRun(19, None, 1, 0, 0),
     )
 
 
-def test_an_end_without_a_start_is_a_done_room_without_time() -> None:
+def test_an_end_without_a_start_counts_as_finished_and_adds_no_time() -> None:
     steps = [room(100, T.segment_clean_end, 16)]
 
     assert build_row(5, record(), steps, None, None).rooms == (
-        RoomRun(16, None, "done"),
+        RoomRun(16, None, 0, 1, 0),
     )
 
 
-def test_a_pass_without_an_end_cuts_the_room_with_the_time_of_the_others() -> None:
+def test_each_count_of_a_room_is_its_own() -> None:
     steps = [
-        # A finished pass, then one that was cut off.
+        # A pass finished, a pass cut off, a start while one is open, a skip.
         room(100, T.segment_clean_start, 16),
         room(160, T.segment_clean_end, 16),
         room(170, T.segment_clean_start, 16),
-        # A start while the pass is open: the first pass has no end.
-        room(200, T.segment_clean_start, 17),
-        room(210, T.segment_clean_start, 17),
-        room(250, T.segment_clean_end, 17),
-        # Started, then skipped: still cut.
+        room(200, T.segment_clean_start, 16),
+        room(230, T.segment_clean_end, 16),
+        room(240, T.segment_skipped, 16),
+        room(250, T.segment_skipped, 16),
+        # A start, then a skip.
         room(260, T.segment_clean_start, 18),
         room(270, T.segment_skipped, 18),
     ]
 
     assert build_row(5, record(), steps, None, None).rooms == (
-        RoomRun(16, 60, "cut"),
-        RoomRun(17, 40, "cut"),
-        RoomRun(18, None, "cut"),
+        RoomRun(16, 90, 3, 2, 2),
+        RoomRun(18, None, 1, 0, 1),
     )
 
 
@@ -223,7 +223,7 @@ FULL = CleanRow(
     id=5,
     begin=1000,
     duration=900,
-    rooms=(RoomRun(16, 60, "done"),),
+    rooms=(RoomRun(16, 60, 1, 1, 0),),
     errors=(21,),
     obstacles={13: 2},
     map_rooms={1: 5},
@@ -239,12 +239,12 @@ def test_a_row_filled_in_later_keeps_what_it_had() -> None:
 
 
 def test_a_new_value_replaces_an_old_one() -> None:
-    new = CleanRow(id=5, duration=950, rooms=(RoomRun(16, 70, "done"),), errors=())
+    new = CleanRow(id=5, duration=950, rooms=(RoomRun(16, 70, 1, 1, 0),), errors=())
 
     merged = merge_rows(FULL, new)
 
     assert merged.duration == 950
-    assert merged.rooms == (RoomRun(16, 70, "done"),)
+    assert merged.rooms == (RoomRun(16, 70, 1, 1, 0),)
     assert merged.errors == ()
     assert merged.obstacles == {13: 2}
     assert merged.map_rooms == {1: 5}
@@ -253,7 +253,7 @@ def test_a_new_value_replaces_an_old_one() -> None:
 
 def test_json_round_trip_and_nothing_but_numbers_and_states() -> None:
     row = merge_rows(
-        FULL, CleanRow(id=5, rooms=(RoomRun(16, None, "cut"), RoomRun(2, 7, "done")))
+        FULL, CleanRow(id=5, rooms=(RoomRun(16, None, 1, 0, 0), RoomRun(2, 7, 1, 1, 1)))
     )
 
     data = to_json(row)
@@ -261,7 +261,7 @@ def test_json_round_trip_and_nothing_but_numbers_and_states() -> None:
     assert from_json(data) == row
     assert from_json(to_json(CleanRow(id=9))) == CleanRow(id=9)
     assert data["obstacles"] == [[13, 2]]
-    assert data["rooms"] == [[16, None, "cut"], [2, 7, "done"]]
+    assert data["rooms"] == [[16, None, 1, 0, 0], [2, 7, 1, 1, 1]]
 
 
 @pytest.mark.parametrize(
@@ -274,8 +274,10 @@ def test_json_round_trip_and_nothing_but_numbers_and_states() -> None:
         {"duration": True},
         {"rooms": "x"},
         {"rooms": [[1, 2]]},
-        {"rooms": [[1, 2, "lost"]]},
-        {"rooms": [[1, "2", "done"]]},
+        {"rooms": [[1, 2, 3, 4]]},
+        {"rooms": [[1, 2, 3, 4, "5"]]},
+        {"rooms": [[1, 2, 3, 4, True]]},
+        {"rooms": [[1, "2", 3, 4, 5]]},
         {"rooms": ["x"]},
         {"errors": [1, "2"]},
         {"errors": 3},

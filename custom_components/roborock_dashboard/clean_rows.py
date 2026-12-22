@@ -13,7 +13,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, fields, replace
-from typing import Any, Literal, get_args
+from typing import Any
 
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
@@ -32,21 +32,26 @@ from .photo_store import is_vacuum_hash
 
 _LOGGER = logging.getLogger(__name__)
 
-RoomState = Literal["done", "cut", "skipped"]
-_ROOM_STATES: tuple[str, ...] = get_args(RoomState)
 # The codebase's "unknown" for an obstacle that has no kind.
 UNKNOWN_OBSTACLE = -1
 _PAIR = 2
-_ROOM_FIELDS = 3
+_ROOM_FIELDS = 5
 
 
 @dataclass(frozen=True)
 class RoomRun:
-    """What one room of a clean came to, by the room's id."""
+    """What one room of a clean came to, as raw counts: no single label.
 
-    id: int
-    time: int | None
-    state: RoomState
+    ``started`` and ``finished`` count the room's passes (timeline events 42 and
+    43), ``skipped`` its skips (63). ``seconds`` is the summed time of the
+    passes that finished after a start; ``None`` when no such pass.
+    """
+
+    room: int
+    seconds: int | None
+    started: int
+    finished: int
+    skipped: int
 
 
 @dataclass(frozen=True)
@@ -89,6 +94,7 @@ def _mop_washes(
     return _count(timeline, CleanTimelineEventType.mop_wash_start)
 
 
+_STARTED, _FINISHED, _SKIPPED = 0, 1, 2
 _ROOM_EVENTS = (
     CleanTimelineEventType.segment_clean_start,
     CleanTimelineEventType.segment_clean_end,
@@ -99,48 +105,31 @@ _ROOM_EVENTS = (
 def _rooms(timeline: Sequence[CleanTimelineEvent]) -> tuple[RoomRun, ...]:
     """Return the rooms of a timeline in the order they first appear.
 
-    A room with any pass that started and has no end is ``cut``, with the summed
-    time of its finished passes (``None`` when none finished): a start while the
-    room's previous pass is still open leaves that pass without an end. Else a
-    room with an end is ``done``: the summed time of its passes, ``None`` when
-    its only end has no start. A room that was only skipped is ``skipped``; one
-    that started and was then skipped stays ``cut``.
+    Each room keeps the counts of its starts, ends and skips. An end without a
+    start counts as finished and adds no time; a start while the room's
+    previous pass is open leaves that pass without an end.
     """
     order: list[int] = []
-    total: dict[int, int] = {}
-    started: dict[int, int] = {}
-    finished: set[int] = set()
-    unfinished: set[int] = set()
-    ended: set[int] = set()
-    skipped: set[int] = set()
+    counts: dict[int, list[int]] = {}
+    seconds: dict[int, int] = {}
+    open_since: dict[int, int] = {}
     for event in timeline:
         room, kind = event.segment_id, event.event_type
         if room is None or kind not in _ROOM_EVENTS:
             continue
-        if room not in order:
+        if room not in counts:
             order.append(room)
+            counts[room] = [0, 0, 0]
         if kind is CleanTimelineEventType.segment_clean_start:
-            if room in started:
-                unfinished.add(room)
-            started[room] = event.time
+            counts[room][_STARTED] += 1
+            open_since[room] = event.time
         elif kind is CleanTimelineEventType.segment_clean_end:
-            ended.add(room)
-            begin = started.pop(room, None)
-            if begin is not None:
-                total[room] = total.get(room, 0) + max(0, event.time - begin)
-                finished.add(room)
+            counts[room][_FINISHED] += 1
+            if (begin := open_since.pop(room, None)) is not None:
+                seconds[room] = seconds.get(room, 0) + max(0, event.time - begin)
         else:
-            skipped.add(room)
-    runs: list[RoomRun] = []
-    for room in order:
-        time = total[room] if room in finished else None
-        if room in started or room in unfinished:
-            runs.append(RoomRun(room, time, "cut"))
-        elif room in ended:
-            runs.append(RoomRun(room, time, "done"))
-        else:
-            runs.append(RoomRun(room, None, "skipped"))
-    return tuple(runs)
+            counts[room][_SKIPPED] += 1
+    return tuple(RoomRun(room, seconds.get(room), *counts[room]) for room in order)
 
 
 def _obstacles(stored: StoredMap | None) -> dict[int, int] | None:
@@ -226,7 +215,10 @@ def to_json(row: CleanRow) -> dict[str, Any]:
     data["rooms"] = (
         None
         if row.rooms is None
-        else [[run.id, run.time, run.state] for run in row.rooms]
+        else [
+            [run.room, run.seconds, run.started, run.finished, run.skipped]
+            for run in row.rooms
+        ]
     )
     data["errors"] = None if row.errors is None else list(row.errors)
     data["obstacles"] = _pairs(row.obstacles)
@@ -269,10 +261,10 @@ def _to_rooms(value: Any) -> tuple[RoomRun, ...] | None:
             or len(item) != _ROOM_FIELDS
             or not _is_int(item[0])
             or not (item[1] is None or _is_int(item[1]))
-            or item[2] not in _ROOM_STATES
+            or not all(map(_is_int, item[2:]))
         ):
             raise ValueError("not a room")
-        runs.append(RoomRun(item[0], item[1], item[2]))
+        runs.append(RoomRun(*item))
     return tuple(runs)
 
 

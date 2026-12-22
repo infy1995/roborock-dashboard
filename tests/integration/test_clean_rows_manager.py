@@ -156,7 +156,7 @@ async def test_a_timeline_that_arrives_later_fills_in_the_rooms(
 
     row = rows(setup).get(NEWEST)
     assert row is not None
-    assert row.rooms == (RoomRun(16, 60, "done"),)
+    assert row.rooms == (RoomRun(16, 60, 1, 1, 0),)
     assert row.emptyings == 0
     assert ADDED.format(0, 1, 5) in caplog.messages
     assert rows(setup).count == 5

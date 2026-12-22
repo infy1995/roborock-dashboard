@@ -1425,11 +1425,12 @@ later version; the manager fills it.
   layer file that is not there, never 0; `merge_rows` takes the new row over the
   old one field by field, so a row filled in later never loses a value, also
   when the record is read again with fewer fields.
-- The rooms of a row come from the timeline's room events: a room with any pass
-  that started and has no end is `cut`, with the summed time of its finished
-  passes (`None` when none finished); else one with an end is `done` (the summed
-  time, `None` for an end without a start); one only skipped is `skipped`, and
-  one skipped after it started stays `cut`.
+- The rooms of a row come from the timeline's room events, in the order they
+  first appear, as raw counts and no single label (`RoomRun`): how many passes
+  started (event 42), finished (43) and were skipped (63), and the summed time of
+  the finished passes that had a start (`None` when none). An end without a
+  start counts as finished and adds no time. What a count means for a statistic
+  is decided by the version that reads it.
 - The manager's `_request_rows_sync` runs at the history's change listeners (a
   kept map reaches them through the store) and its final listeners (a record
   turning final, also by a second read that changed nothing or one dropped
