@@ -600,16 +600,18 @@ async def test_skipped_records_are_said_when_they_change(
     await sync(setup)
     assert caplog.messages.count(SKIPPED_ONE) == 1
 
-    broken.add(IDS[0])
-    await sync(setup)
-    assert f"Clean rows {VACUUM[:6]}: 2 records skipped: RuntimeError" in (
-        caplog.messages
-    )
+    # None skipped, then the same one again: a change each time.
     broken.clear()
     await sync(setup)
     broken.add(NEWEST)
     await sync(setup)
     assert caplog.messages.count(SKIPPED_ONE) == 2
+
+    broken.add(IDS[0])
+    await sync(setup)
+    assert f"Clean rows {VACUUM[:6]}: 2 records skipped: RuntimeError" in (
+        caplog.messages
+    )
 
 
 async def test_a_failing_store_stops_the_sync_quietly(

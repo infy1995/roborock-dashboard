@@ -1435,7 +1435,10 @@ later version; the manager fills it.
   integer), so that one row never makes the file unreadable or every save fail.
 - `async_flush` reads the file back after the write, as the history does:
   `Store.async_save` only logs a failed write. Rows that are not on disk stay
-  pending; while Home Assistant stops, the write is left to its final write.
+  pending in the store object, but the flush runs at the manager's stop, so in
+  practice the next start rebuilds them from the records the history still holds
+  (rows of records that left it are lost); while Home Assistant stops, the write
+  is left to its final write.
 - An error event of the timeline without its code (field 311) counts as an
   unknown error (`-1`), so that an empty `errors` means a clean without one.
 - `build_row` gives `None` for a figure that needs a timeline, a kept map or a
