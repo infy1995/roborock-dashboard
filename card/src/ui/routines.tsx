@@ -2,11 +2,25 @@
 // Roborock app (data/routines.ts). A tap is a call like Clean's (`useControls`):
 // its ring, the other pills waiting, and no question first, as the pill names
 // what it starts.
+import type { ComponentChildren } from 'preact';
+import { useRef } from 'preact/hooks';
 import type { Controls } from '../data/controls';
 import type { Routine } from '../data/routines';
 import type { Translate } from '../i18n';
 import { ActionButton } from './controls';
+import { useRoutinesFocusFallback } from './focus';
 import { Section } from './section';
+
+/** The row of the pills; it goes with the section, and hands on a focus it holds. */
+function Pills({ children }: { children: ComponentChildren }) {
+  const self = useRef<HTMLDivElement>(null);
+  useRoutinesFocusFallback(self);
+  return (
+    <div ref={self} class="station-actions">
+      {children}
+    </div>
+  );
+}
 
 /** Nothing without routines, or where they are not offered: no empty frame. */
 export function Routines({
@@ -23,7 +37,7 @@ export function Routines({
   }
   return (
     <Section class="routines part-routines" icon="routines" title={t('routines.title')}>
-      <div class="station-actions">
+      <Pills>
         {routines.map(({ entityId, name }) => (
           <ActionButton
             key={entityId}
@@ -36,7 +50,7 @@ export function Routines({
             onPress={() => controls.pressRoutine(entityId)}
           />
         ))}
-      </div>
+      </Pills>
     </Section>
   );
 }

@@ -159,9 +159,11 @@ test('in a fixed view many warnings stay at the top of List and cover no focus',
 // does not fit (cramped), or with the page on a phone. The user's last scroll
 // counts whichever box it was: a box that starts to scroll after a change of
 // width starts at the end if the user left the steps there, else at its top. A
-// window 690 px high: three columns fit their timeline, the side column does not.
+// window 684 px high: three columns fit their timeline, the side column does not.
+// That holds above 672 px of height, up to 696 px (the header is 40 px high with
+// Find the robot), and 684 px is in the middle.
 test('a change of width keeps where the user left the steps', { tag: '@desktop' }, async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 690 });
+  await page.setViewportSize({ width: 1440, height: 684 });
   const card = await open(page, { view: 'panel', state: 'more-steps' });
   const steps = card.getByRole('region', { name: 'Timeline', exact: true });
   const details = card.getByRole('region', { name: 'Details of the clean', exact: true });
@@ -176,14 +178,14 @@ test('a change of width keeps where the user left the steps', { tag: '@desktop' 
     await drawn(page);
   };
   const full = async () => {
-    await page.setViewportSize({ width: 1440, height: 690 });
+    await page.setViewportSize({ width: 1440, height: 684 });
     await expect(card.locator('.shell')).toHaveClass('shell wide full fixed');
     await drawn(page);
     await expect(steps).toHaveCount(1);
     await expect(details).toHaveCount(0);
   };
   const side = async () => {
-    await page.setViewportSize({ width: 1184, height: 690 });
+    await page.setViewportSize({ width: 1184, height: 684 });
     await expect(card.locator('.zone-details')).toHaveClass(/ cramped/);
     await drawn(page);
     await expect(details).toHaveCount(1);
@@ -214,7 +216,7 @@ test('a change of width keeps where the user left the steps', { tag: '@desktop' 
   await scroll(details, 50);
   const at = await top(details);
   expect(at).toBeGreaterThan(0);
-  await page.setViewportSize({ width: 1180, height: 690 });
+  await page.setViewportSize({ width: 1180, height: 684 });
   await drawn(page);
   await drawn(page);
   expect(Math.abs((await top(details)) - at)).toBeLessThanOrEqual(1);
@@ -229,10 +231,10 @@ test('a change of width keeps where the user left the steps', { tag: '@desktop' 
   expect(await below(steps)).toBeGreaterThan(100);
   expect(moved).toHaveLength(2);
   // On a phone the page scrolls; back at the end, the other box follows again.
-  await page.setViewportSize({ width: 390, height: 690 });
+  await page.setViewportSize({ width: 390, height: 684 });
   await expect(card.locator('.shell')).toHaveClass('shell narrow');
   await drawn(page);
-  await page.setViewportSize({ width: 1440, height: 690 });
+  await page.setViewportSize({ width: 1440, height: 684 });
   await full();
   await scroll(steps, 'end');
   await side();

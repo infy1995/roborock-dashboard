@@ -39,10 +39,8 @@ export function useLocate(hass: Hass, entityId: string): Locate {
     console.debug('roborock-dashboard-card: find: calling vacuum.locate');
     const settled = (failed: boolean) => {
       sending.current.delete(vacuum);
-      // Not for a vacuum the card left.
-      if (latest.current.entityId === vacuum) {
-        setState({ entityId: vacuum, pending: false, failed });
-      }
+      // Unless a tap on another vacuum has taken the state meanwhile.
+      setState((old) => (old.entityId === vacuum ? { entityId: vacuum, pending: false, failed } : old));
     };
     callLocate(at, vacuum).then(
       () => {

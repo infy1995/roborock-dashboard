@@ -484,7 +484,9 @@ What the card does today, in every panel:
   box that scrolls now, not to the page; the steps of a last clean that a newer
   clean replaces give it to
   "Details" (to the headline of the last clean without a History tab), if they
-  had it, and so does "Show earlier" that a wider card takes away.
+  had it, and so does "Show earlier" that a wider card takes away; the Routines
+  section that goes while it has it (a routine started a clean) gives it to the
+  Clean section.
 - **Nothing jumps:** "Show earlier" opens below its button; the steps of a
   running clean stay at their end until the user scrolls away, also the timeline
   beside the map in two columns; the user's last scroll of either counts when
@@ -567,7 +569,8 @@ What the card does today, in every panel:
 
 The card has the controls of the first path (start, pause, resume and the way to
 the dock and the station's actions, `card/src/ui/controls.tsx` and
-`card/src/data/controls.ts`) and, of the second path, the cleaning settings on
+`card/src/data/controls.ts`; Find the robot, `card/src/data/locate.ts`; the
+routines, `card/src/ui/routines.tsx`) and, of the second path, the cleaning settings on
 wide and medium cards (the rows of `card/src/ui/settings.tsx`, their words, calls
 and read in `card/src/data/settings.ts`) and on a phone (the Settings line and its
 sheet, `card/src/ui/settings-sheet.tsx`), and the choice of rooms on the map

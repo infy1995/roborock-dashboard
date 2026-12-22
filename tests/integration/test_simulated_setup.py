@@ -14,12 +14,15 @@ import struct
 from datetime import timedelta
 from http import HTTPStatus
 from pathlib import Path
+from unittest.mock import AsyncMock, patch
 
 import pytest
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant.common import async_fire_time_changed
+from roborock.data import HomeDataScene
 from roborock.devices import device_manager
 from roborock.exceptions import RoborockException
 from roborock.roborock_message import RoborockMessage, RoborockMessageProtocol
@@ -35,7 +38,7 @@ from custom_components.roborock_dashboard.control import (
 )
 from custom_components.roborock_dashboard.manager import async_get_managers
 from tests.sim.commands import CONTROL_WRITES, READ_ONLY, WRITES, check_received
-from tests.sim.core import SEAMS, Simulated
+from tests.sim.core import SEAMS, Simulated, SimulatedWebApi
 from tests.sim.house import OFFICE
 from tests.sim.script import RoomSettings, Script
 from tests.sim.vacuum import SIMULATOR_MEMBERS, SimulatedVacuum
@@ -335,6 +338,46 @@ async def test_find_the_robot_of_the_card_reaches_it_once_then_core_reads(
     assert "get_status" in methods[methods.index("find_me") + 1 :]
     assert [method for method in methods if method in WRITES] == ["find_me"]
     check_received(simulated.vacuum)
+
+
+async def test_the_plain_buttons_of_the_vacuum_are_its_routines(
+    hass: HomeAssistant, simulated: Simulated
+) -> None:
+    """What the card takes for a routine (card/src/data/routines.ts).
+
+    A button of core's on the vacuum's device with neither a translation key nor
+    a category: exactly the app's routines, among all buttons core sets up there.
+    """
+    routines = [
+        HomeDataScene(id=11, name="After dinner"),
+        HomeDataScene(id=12, name="Whole flat"),
+    ]
+    # Core reads them as it sets up, so it sets up again with some.
+    with patch.object(
+        SimulatedWebApi, "get_routines", AsyncMock(return_value=routines)
+    ):
+        await hass.config_entries.async_reload(simulated.core_entry.entry_id)
+        await hass.async_block_till_done(wait_background_tasks=True)
+
+    registry = er.async_get(hass)
+    vacuum = registry.async_get(simulated.vacuum_entity_id)
+    assert vacuum is not None
+    assert vacuum.device_id is not None
+    buttons = [
+        entry
+        for entry in er.async_entries_for_device(
+            registry, vacuum.device_id, include_disabled_entities=True
+        )
+        if entry.domain == "button" and entry.platform == "roborock"
+    ]
+    plain = [
+        entry.original_name
+        for entry in buttons
+        if entry.translation_key is None and entry.entity_category is None
+    ]
+    assert sorted(str(name) for name in plain) == ["After dinner", "Whole flat"]
+    # There are other buttons to be told from them.
+    assert len(buttons) > len(plain)
 
 
 async def test_a_room_clean_reaches_the_simulated_robot(

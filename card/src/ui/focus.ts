@@ -41,6 +41,20 @@ export function holdsFocus(element: Element | null): boolean {
   return !!element && element.contains((element.getRootNode() as Document | ShadowRoot).activeElement);
 }
 
+/** A part of the card as a place for the focus, out of the tab order. */
+function held(root: Document | ShadowRoot, selector: string): HTMLElement | null {
+  const element = root.querySelector<HTMLElement>(selector);
+  if (element && !element.hasAttribute('tabindex')) {
+    element.tabIndex = -1;
+  }
+  return element;
+}
+
+/** The Clean section, else the map, for a focus whose own part went. */
+function sectionFallbacks(root: Document | ShadowRoot): (HTMLElement | null)[] {
+  return [held(root, '.part-controls'), held(root, '.map-view')];
+}
+
 /**
  * Where the focus of a part of What to clean that went goes, in this order: its
  * tab of What to clean, Rooms or Zones (each of its places, one of which a form
@@ -48,17 +62,7 @@ export function holdsFocus(element: Element | null): boolean {
  * tab order (`tabIndex` -1, as a section the focus moves to elsewhere).
  */
 export function choiceFallbacks(root: Document | ShadowRoot, area: 'rooms' | 'zones'): (HTMLElement | null)[] {
-  const held = (element: HTMLElement | null) => {
-    if (element && !element.hasAttribute('tabindex')) {
-      element.tabIndex = -1;
-    }
-    return element;
-  };
-  return [
-    ...root.querySelectorAll<HTMLElement>(`.clean-tab[data-area="${area}"]`),
-    held(root.querySelector<HTMLElement>('.part-controls')),
-    held(root.querySelector<HTMLElement>('.map-view')),
-  ];
+  return [...root.querySelectorAll<HTMLElement>(`.clean-tab[data-area="${area}"]`), ...sectionFallbacks(root)];
 }
 
 /**
@@ -84,6 +88,29 @@ export function useFocusFallback(self: RefObject<HTMLElement | null>, area: 'roo
           area,
           what,
           next ? (next.dataset.area ? (area === 'rooms' ? 'Rooms' : 'Zones') : next.classList.contains('map-view') ? 'the map' : 'the Clean section') : 'nothing',
+        );
+      });
+    };
+  }, []);
+}
+
+/**
+ * The same for the Routines section, which goes as a whole when a routine
+ * starts a clean: if it held the focus, the Clean section takes it, else the map.
+ */
+export function useRoutinesFocusFallback(self: RefObject<HTMLElement | null>): void {
+  useLayoutEffect(() => {
+    const element = self.current!;
+    return () => {
+      const root = element.getRootNode() as Document | ShadowRoot;
+      if (!element.contains(root.activeElement)) {
+        return;
+      }
+      queueMicrotask(() => {
+        const next = focusFirstIfLost(sectionFallbacks(root));
+        console.debug(
+          'roborock-dashboard-card: routines: the focused section went; the focus goes to %s',
+          next ? (next.classList.contains('map-view') ? 'the map' : 'the Clean section') : 'nothing',
         );
       });
     };

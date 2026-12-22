@@ -85,6 +85,17 @@ describe('useLocate', () => {
     expect([latest.pending, latest.failed]).toEqual([true, false]);
   });
 
+  it('is not left waiting by a call that settled while another vacuum was shown', async () => {
+    const target = await mount(<Probe hass={hass} />);
+    await press();
+    await act(() => render(<Probe hass={hass} entityId="vacuum.other" />, target));
+    await answer();
+    await act(() => render(<Probe hass={hass} />, target));
+    expect([latest.pending, latest.failed]).toEqual([false, false]);
+    await press();
+    expect(calls).toHaveLength(2);
+  });
+
   it('does not show the notice of one vacuum on another', async () => {
     const target = await mount(<Probe hass={hass} />);
     await press();

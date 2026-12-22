@@ -386,7 +386,7 @@ export function Shell(props: {
       </nav>
       {/* Under the tabs, on whichever is open, and not among the warnings of "Now". */}
       {findShown && find.failed && (
-        <Section class="find-notice" warning role="group" aria-label={t('tiles.warnings')}>
+        <Section class="find-notice" warning role="group" aria-label={t('header.find')}>
           <WarningList warnings={[]} notices={[t('header.find_unconfirmed')]} t={t} />
         </Section>
       )}

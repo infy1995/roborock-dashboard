@@ -68,7 +68,8 @@ editor has the same switch, "Show the controls".
 ## Look
 
 The header names the vacuum, shows its state (Docked, Cleaning, …) in a pill and,
-at the right, its battery level as a percent with an icon that fills with it.
+at the right, the [Find the robot](#find-the-robot) button and its battery level
+as a percent with an icon that fills with it.
 The pill is in your theme's primary colour while the vacuum cleans or returns,
 in its warning colour for an error and quiet otherwise, with a green dot while it
 is docked; a long state takes a line of its own and is not cut. While the dock works during a

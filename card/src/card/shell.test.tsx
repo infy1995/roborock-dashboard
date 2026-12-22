@@ -1964,6 +1964,11 @@ describe('shell: find the robot', () => {
       await settle(() => button(root, tab)?.click());
       await settle(() => find(root)!.click());
       expect(texts(notice(root)!, 'li')).toEqual([UNCONFIRMED]);
+      // Its own name, beside the group of the warnings.
+      expect([notice(root)!.getAttribute('role'), notice(root)!.getAttribute('aria-label')]).toEqual([
+        'group',
+        'Find the robot',
+      ]);
       expect(notice(root)!.previousElementSibling?.tagName).toBe('NAV');
       expect(notice(root)!.nextElementSibling?.classList.contains('panel')).toBe(true);
     }

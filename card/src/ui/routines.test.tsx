@@ -1,3 +1,5 @@
+import { render } from 'preact';
+import { act } from 'preact/test-utils';
 import type { Controls } from '../data/controls';
 import { createTranslator } from '../i18n';
 import { mount, settle, texts } from '../testing/fake-hass';
@@ -40,6 +42,46 @@ describe('Routines', () => {
     const pills = [...root.querySelectorAll('button.routine')];
     expect(pills.map((pill) => pill.getAttribute('aria-busy'))).toEqual([null, 'true']);
     expect(pills.map((pill) => pill.querySelector('.control-spinner') !== null)).toEqual([false, true]);
+  });
+
+  it.each([
+    ['is hidden', controls({ routines: 'hidden' }), ROUTINES],
+    ['has no routine left', controls(), []],
+  ])('gives the focus it held to the Clean section when it %s', async (_, then, left) => {
+    const debug = vi.spyOn(console, 'debug').mockImplementation(() => {});
+    const page = (given: Controls, routines: typeof ROUTINES) => (
+      <div>
+        <div class="part-controls" />
+        <Routines routines={routines} controls={given} t={createTranslator('en')} />
+      </div>
+    );
+    const root = await mount(page(controls(), ROUTINES));
+    root.querySelector<HTMLButtonElement>('button.routine')!.focus();
+    await settle(() => act(() => render(page(then, left), root)));
+    expect(root.querySelector('.part-routines')).toBeNull();
+    expect(document.activeElement).toBe(root.querySelector('.part-controls'));
+    expect(debug).toHaveBeenCalledWith(
+      'roborock-dashboard-card: routines: the focused section went; the focus goes to %s',
+      'the Clean section',
+    );
+    debug.mockRestore();
+  });
+
+  it('moves no focus that it did not hold, and none while it stays', async () => {
+    const page = (given: Controls) => (
+      <div>
+        <div class="part-controls" />
+        <Routines routines={ROUTINES} controls={given} t={createTranslator('en')} />
+      </div>
+    );
+    const root = await mount(page(controls()));
+    const pill = root.querySelector<HTMLButtonElement>('button.routine')!;
+    pill.focus();
+    await settle(() => act(() => render(page(controls({ routines: 'disabled' })), root)));
+    expect(document.activeElement).toBe(pill);
+    pill.blur();
+    await settle(() => act(() => render(page(controls({ routines: 'hidden' })), root)));
+    expect(document.activeElement).toBe(document.body);
   });
 
   it('is not there without routines, nor where they are hidden', async () => {
