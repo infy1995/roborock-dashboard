@@ -1100,5 +1100,4 @@ Settings > Dashboards > Resources.
 
 Features arrive in later versions. Planned, not available yet:
 
-- more statistics;
-- the cleaning order of selected rooms.
+- more statistics.

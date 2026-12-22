@@ -873,6 +873,7 @@ describe('the controls in Now', () => {
     set: vi.fn(),
     cancel: vi.fn(),
     offered: false,
+    opening: false,
     ...more,
   });
   const withControls = (
@@ -1358,7 +1359,7 @@ describe('the cleaning order in Now', () => {
       order: {
         status: 'unknown' as const, segments: [], read: vi.fn(() => Promise.resolve()), stored: vi.fn(),
         forget: vi.fn(), draft: null, open: vi.fn(() => Promise.resolve(true)), set: vi.fn(), cancel: vi.fn(),
-        offered: true, ...order,
+        offered: true, opening: false, ...order,
       },
       ...more,
     };
@@ -1433,6 +1434,39 @@ describe('the cleaning order in Now', () => {
     expect(controls.saveOrder).toHaveBeenCalledExactlyOnceWith([2, 1]);
     await act(() => at('Cancel').click());
     expect(controls.order.cancel).toHaveBeenCalledTimes(1);
+  });
+
+  it('draws no zones, nor their tool, under the editor', async () => {
+    const zoned: RoomChoice = {
+      ...choice, area: 'zones', grid: houseGrid, frame: HOUSE_FRAME, zones: [ROOM_ZONE],
+    };
+    const without = await withMap(controlsOf({}, { rooms: zoned }));
+    expect(without.querySelector('.map-zone')).not.toBeNull();
+    const root = await withMap(controlsOf({ draft: [] }, { rooms: zoned }));
+    expect(root.querySelector('.map-zone, .map-tool-add')).toBeNull();
+  });
+
+  it.each([
+    ['the settings wait', { settingsDisabled: true }],
+    ['the rooms of the map are not known', { rooms: { ...choice, grid: null } }],
+  ])('dims Save while %s', async (_, more) => {
+    const controls = controlsOf({ draft: [2] }, more);
+    const { root } = await show(given(controls).data, {}, 'en', { form: 'wide' });
+    const save = root.querySelector<HTMLButtonElement>('.part-controls .control-main')!;
+    expect(save.getAttribute('aria-disabled')).toBe('true');
+    await act(() => save.click());
+    expect(controls.saveOrder).not.toHaveBeenCalled();
+  });
+
+  it('shows on Order that it is being read, and takes no second tap', async () => {
+    const controls = controlsOf({ opening: true });
+    const { root } = await show(given(controls).data, {}, 'en', { form: 'wide' });
+    const order = action(root)!;
+    expect([order.getAttribute('aria-busy'), order.getAttribute('aria-disabled')]).toEqual(['true', 'true']);
+    expect(order.querySelector('.control-spinner')).not.toBeNull();
+    expect(order.textContent).toBe('Order');
+    await act(() => order.click());
+    expect(controls.order.open).not.toHaveBeenCalled();
   });
 
   it('a tap on the map numbers the room under it, and nothing while it saves', async () => {

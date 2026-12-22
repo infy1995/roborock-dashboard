@@ -351,6 +351,14 @@ nav button[aria-current] {
   color: var(--disabled-text-color, var(--secondary-text-color));
   cursor: default;
 }
+/* What waits keeps its ink, as a button that waits. */
+.section-action[aria-busy] {
+  color: var(--rr-primary-ink);
+}
+.section-action > .icon {
+  margin-right: 4px;
+  vertical-align: -3px;
+}
 /* Number tiles: a tinted area without a border, as many in a row as are 120px wide. */
 .stat-grid {
   display: grid;

@@ -160,7 +160,7 @@ export function ControlsSection({
   /** The card's form: the sheet and its line are for the phone forms only. */
   form?: Form;
   rooms?: RoomChoice | null;
-  order?: { disabled: boolean; open(): void };
+  order?: { disabled: boolean; pending?: boolean; open(): void };
   editor?: (main: Ref<HTMLElement>, settings: Ref<HTMLElement>) => ComponentChildren;
 }) {
   const { main, dock } = controls.buttons;
@@ -196,11 +196,10 @@ export function ControlsSection({
   }, [open, sheet, phone]);
   const report = useRef(onShown);
   report.current = onShown;
-  // While the order is edited the rows are not there.
   const editing = !!editor;
   useEffect(() => {
-    report.current?.((rowsOn && !editing) || sheetOpen);
-  }, [rowsOn, editing, sheetOpen]);
+    report.current?.(rowsOn || sheetOpen);
+  }, [rowsOn, sheetOpen]);
   const wasEditing = useRef(editing);
   // Read while the editor is still on the page: whether the focus leaves with it.
   const leaving = useRef(false);
@@ -281,7 +280,10 @@ export function ControlsSection({
   // rows are in the first section).
   // What to clean alone makes that section only where it is shown, on a phone.
   // Order stands over What to clean, in whichever section shows that.
-  const action = tabs && order ? { label: t('order.title'), disabled: order.disabled, onClick: order.open } : undefined;
+  const action =
+    tabs && order
+      ? { label: t('order.title'), disabled: order.disabled, pending: order.pending, onClick: order.open }
+      : undefined;
   const settings = (line || (tabs && phone)) && (
     <Section
       class="controls-settings part-settings"

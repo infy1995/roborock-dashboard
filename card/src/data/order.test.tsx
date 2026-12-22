@@ -156,12 +156,18 @@ describe('useCleanOrder', () => {
     expect(shown.draft).toEqual([3]);
     await act(() => shown.cancel());
     expect(shown.draft).toBeNull();
-    // Known: it opens at once, with no other read.
+  });
+
+  it('reads again on a tap, also of a known order, and opens on that answer', async () => {
+    const { ws, set, answer } = await start({ wanted: true });
+    await answer(ORDERED);
+    await set({ wanted: false });
     await act(() => {
       void shown.open();
     });
-    expect(shown.draft).toEqual([2, 1, 3]);
-    expect(ws.calls).toHaveLength(1);
+    expect([ws.calls.length, shown.draft]).toEqual([2, null]);
+    await answer({ ...ORDERED, segments: [3, 2] });
+    expect(shown.draft).toEqual([3, 2]);
   });
 
   it.each([
@@ -175,6 +181,46 @@ describe('useCleanOrder', () => {
       opened = shown.open();
     });
     await set(change);
+    await answer(ORDERED, 0);
+    expect(shown.draft).toBeNull();
+    expect(await opened!).toBe(true);
+  });
+
+  it('does not open after the editor was not allowed for a while, though it is again', async () => {
+    const { set, answer } = await start();
+    await act(() => {
+      void shown.open();
+    });
+    await set({ allowed: false });
+    expect(shown.opening).toBe(false);
+    await set({ allowed: true });
+    await answer(ORDERED, 0);
+    expect(shown.draft).toBeNull();
+  });
+
+  it('says that it is opening until the answer', async () => {
+    const { answer } = await start();
+    expect(shown.opening).toBe(false);
+    await act(() => {
+      void shown.open();
+    });
+    expect(shown.opening).toBe(true);
+    await answer(ORDERED);
+    expect(shown.opening).toBe(false);
+  });
+
+  it.each([
+    ['another area', { place: 'now rooms' }],
+    ['another panel', { place: 'history whole' }],
+  ])('does not open after a change to %s, also back, and says nothing', async (_, change) => {
+    const { set, answer } = await start({ place: 'now whole' });
+    let opened: Promise<boolean>;
+    await act(() => {
+      opened = shown.open();
+    });
+    await set(change);
+    expect(shown.opening).toBe(false);
+    await set({ place: 'now whole' });
     await answer(ORDERED, 0);
     expect(shown.draft).toBeNull();
     expect(await opened!).toBe(true);
@@ -222,12 +268,24 @@ describe('useCleanOrder', () => {
     expect(ws.calls).toHaveLength(1);
   });
 
-  it('keeps nothing of an order stored for another map', async () => {
-    const { set } = await edited();
-    const next = gridAt('ffffffffffffffff');
-    await set({ grid: next, version: next.payload.version });
+  it('a read that answers after the save does not overwrite the stored order', async () => {
+    const { ws, answer } = await start({ wanted: true });
     await act(() => shown.stored(call([3, 1])));
-    expect([shown.status, shown.segments]).toEqual(['unknown', []]);
+    await answer(ORDERED);
+    expect([shown.status, shown.segments]).toEqual(['ready', [3, 1]]);
+    expect(ws.calls).toHaveLength(1);
+  });
+
+  it('a save answered after the rooms changed keeps the order read for the new ones', async () => {
+    const { set, answer } = await edited();
+    const next = gridAt('ffffffffffffffff');
+    await set({ wanted: true, grid: next, version: next.payload.version });
+    // Also while that read is still out.
+    await act(() => shown.stored(call([3, 1])));
+    await answer({ ...ORDERED, segments: [4] });
+    expect([shown.status, shown.segments]).toEqual(['ready', [4]]);
+    await act(() => shown.stored(call([3, 1])));
+    expect([shown.status, shown.segments]).toEqual(['ready', [4]]);
   });
 
   it('forgets the order and the draft, and drops a read in flight', async () => {

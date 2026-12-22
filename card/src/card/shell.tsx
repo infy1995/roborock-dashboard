@@ -269,6 +269,7 @@ export function Shell(props: {
     epoch,
     allowed: orderAllowed,
     version: ready?.map_rooms_version,
+    place: `${position.panel} ${offered.area}`,
     onMapChanged: () => tell.current(t('rooms.failed_map_changed')),
   });
   const buttons = useControls(

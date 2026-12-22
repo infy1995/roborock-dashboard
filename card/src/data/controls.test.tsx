@@ -2634,6 +2634,16 @@ describe('useControls: saving the cleaning order', () => {
     expect(noticed()).toBeNull();
   });
 
+  it('holds nothing after a reconnect, whose answer may never come', async () => {
+    await show();
+    await save();
+    expect(latest!.busy).toBe(true);
+    await again({ epoch: 1 });
+    expect([latest!.savingOrder, latest!.busy]).toEqual([false, false]);
+    await press('clean');
+    expect(latest!.pending.has('clean')).toBe(true);
+  });
+
   it('says what the card tells it, until the state changes', async () => {
     await show();
     await act(() => latest!.tell('Something'));

@@ -859,9 +859,12 @@ are the rules of the controls, which the pull requests that add them keep; where
   action in the head of the Clean section, over What to clean (on a phone in
   the head of the section of the Settings line): only docked or idle with Clean
   offered and no clean open, dimmed while the rooms of the map are not known or
-  the settings wait. The card reads the order (`clean_order`) once as Rooms or
-  the editor opens and once more when the rooms' version changes while it
-  shows, never on a push, a re-render, a timer or a reconnect. An order belongs
+  the settings wait. The card reads the order (`clean_order`) once as Rooms
+  opens, once more when the rooms' version changes while it shows, and on
+  every tap on "Order" (it may have been changed in the Roborock app; the
+  editor opens on that answer only), never on a push, a re-render, a timer or
+  a reconnect. While a tap waits, "Order" has the ring and takes no tap; a
+  change of What to clean or of the panel drops the tap. An order belongs
   to one vacuum, map and version of its rooms; one that was not read (`busy`,
   `unavailable`, a failure) is never shown as "no order": Rooms keeps the
   checks and the editor does not open, with a notice. In the editor the map

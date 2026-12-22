@@ -186,6 +186,18 @@ describe('the editor in the place of Clean', () => {
     expect(document.activeElement?.textContent).toBe('Order');
   });
 
+  it('says that the setting rows are gone', async () => {
+    const onShown = vi.fn();
+    const { cleaning } = liveActive as unknown as LivePayload;
+    const rows = (editing: boolean) => (
+      <ControlsSection controls={controls} clean="Clean" cleaning={cleaning} onShown={onShown} editor={editing ? editor : undefined} t={t} />
+    );
+    const root = await mount(rows(false));
+    expect(onShown).toHaveBeenLastCalledWith(true);
+    await act(() => render(rows(true), root));
+    expect(onShown).toHaveBeenLastCalledWith(false);
+  });
+
   it('leaves a focus elsewhere where it is', async () => {
     const outside = document.body.appendChild(document.createElement('button'));
     const root = await mount(view('wide', false));

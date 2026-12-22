@@ -338,6 +338,7 @@ function NowZones(
   const orderAction = controls?.order.offered
     ? {
         disabled: controls.settingsDisabled || !controls.rooms.grid,
+        pending: controls.order.opening,
         open: () =>
           void controls.order.open().then((ok) => {
             if (!ok) {

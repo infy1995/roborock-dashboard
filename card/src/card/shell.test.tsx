@@ -2134,6 +2134,14 @@ describe('the cleaning order in the shell', () => {
   async function showOrder() {
     const fake = fakeConnection();
     const sent: { type: string; action?: string }[] = [];
+    let stored = [2, 1];
+    let grid = example;
+    const serveVersion = (version: string) => {
+      grid = { ...example, version };
+    };
+    const answerOrder = (segments: number[]) => {
+      stored = segments;
+    };
     const hass = fakeHass({
       connection: fake.connection,
       callWS: <T,>(message: object) => {
@@ -2141,9 +2149,9 @@ describe('the cleaning order in the shell', () => {
         const { type } = message as { type: string };
         const reply =
           type === 'roborock_dashboard/map_rooms'
-            ? example
+            ? grid
             : type === 'roborock_dashboard/clean_order'
-              ? { code: 'ok', map: example.map, segments: [2, 1] }
+              ? { code: 'ok', map: example.map, segments: stored }
               : type === 'roborock_dashboard/control'
                 ? { code: 'ok' }
                 : { read: 'busy', cleaning: null };
@@ -2164,9 +2172,10 @@ describe('the cleaning order in the shell', () => {
     const state = (next: string) => act(() => { render(shell(next), root); });
     const open = async () => {
       await settle(() => void controls.order.open());
+      await settle();
     };
     const tab = (name: string) => act(() => button(root, name)!.click());
-    return { root, sent, fake, send, reads, state, open, tab };
+    return { root, sent, fake, send, reads, state, open, tab, answerOrder, serveVersion };
   }
 
   it('offers the order only to a free robot that keeps one', async () => {
@@ -2201,6 +2210,40 @@ describe('the cleaning order in the shell', () => {
     expect(reads()).toBe(1);
   });
 
+  it('does not read while another panel shows', async () => {
+    const { send, tab, reads, serveVersion } = await showOrder();
+    await settle(() => controls.rooms.choose('rooms'));
+    await settle();
+    await tab('History');
+    serveVersion('ffffffffffffffff');
+    await send({ map_rooms_version: 'ffffffffffffffff' });
+    await settle();
+    expect(reads()).toBe(1);
+    await tab('Now');
+    await settle();
+    expect(reads()).toBe(2);
+  });
+
+  it('neither offers nor reads the order while the rooms of a clean stand on the map', async () => {
+    const { send, reads } = await showOrder();
+    await send({ task_rooms: [1] });
+    await settle(() => controls.rooms.choose('rooms'));
+    expect([controls.order.offered, reads()]).toEqual([false, 0]);
+  });
+
+  it('neither offers nor reads the order after rooms were sent to be cleaned', async () => {
+    const { reads, tab } = await showOrder();
+    await settle(() => controls.rooms.choose('rooms'));
+    await settle(() => controls.rooms.toggle(1));
+    await settle(() => controls.press('clean'));
+    expect(controls.starting).toEqual([1]);
+    expect(controls.order.offered).toBe(false);
+    const before = reads();
+    await tab('History');
+    await tab('Now');
+    expect(reads()).toBe(before);
+  });
+
   it('keeps the draft over a tab switch, and stores what was saved', async () => {
     const { open, tab, sent, reads } = await showOrder();
     await open();
@@ -2214,6 +2257,15 @@ describe('the cleaning order in the shell', () => {
         map_rooms_version: example.version, segments: [1, 3] },
     ]);
     expect([controls.order.draft, controls.order.segments, reads()]).toEqual([null, [1, 3], 1]);
+  });
+
+  it('reads again on a tap on Order and opens on the newer order', async () => {
+    const { open, reads, answerOrder } = await showOrder();
+    await settle(() => controls.rooms.choose('rooms'));
+    await settle(() => controls.rooms.choose('whole'));
+    answerOrder([3, 2]);
+    await open();
+    expect([reads(), controls.order.draft]).toEqual([2, [3, 2]]);
   });
 
   it('closes the editor, with a word, when the rooms change, and silently when a clean starts', async () => {
