@@ -156,10 +156,34 @@ def test_rooms_are_done_cut_or_skipped_in_the_order_they_appear() -> None:
     )
 
 
-def test_an_end_without_a_start_leaves_no_time() -> None:
+def test_an_end_without_a_start_is_a_done_room_without_time() -> None:
     steps = [room(100, T.segment_clean_end, 16)]
 
-    assert build_row(5, record(), steps, None, None).rooms == ()
+    assert build_row(5, record(), steps, None, None).rooms == (
+        RoomRun(16, None, "done"),
+    )
+
+
+def test_a_pass_without_an_end_cuts_the_room_with_the_time_of_the_others() -> None:
+    steps = [
+        # A finished pass, then one that was cut off.
+        room(100, T.segment_clean_start, 16),
+        room(160, T.segment_clean_end, 16),
+        room(170, T.segment_clean_start, 16),
+        # A start while the pass is open: the first pass has no end.
+        room(200, T.segment_clean_start, 17),
+        room(210, T.segment_clean_start, 17),
+        room(250, T.segment_clean_end, 17),
+        # Started, then skipped: still cut.
+        room(260, T.segment_clean_start, 18),
+        room(270, T.segment_skipped, 18),
+    ]
+
+    assert build_row(5, record(), steps, None, None).rooms == (
+        RoomRun(16, 60, "cut"),
+        RoomRun(17, 40, "cut"),
+        RoomRun(18, None, "cut"),
+    )
 
 
 def test_errors_are_the_codes_of_the_error_events_in_order() -> None:
@@ -406,6 +430,26 @@ async def test_only_the_highest_ids_are_kept(hass: HomeAssistant) -> None:
     # A row that is lower than all of a full file does not stay either.
     store.upsert([CleanRow(id=1)])
     assert store.get(1) is None
+
+
+async def test_a_row_older_than_a_full_file_is_no_change(
+    hass: HomeAssistant, hass_storage: dict[str, Any]
+) -> None:
+    store = await loaded(hass)
+    first = 1000
+    store.upsert(rows_of(CLEAN_ROWS_MAX, first))
+    await store.async_flush()
+    del hass_storage[KEY]
+
+    assert store.upsert([CleanRow(id=1), CleanRow(id=first - 1)]) == (0, 0)
+    await store.async_flush()
+    await hass.async_block_till_done()
+
+    assert KEY not in hass_storage
+    assert store.count == CLEAN_ROWS_MAX
+    # A newer one still counts, and one of the old ones goes.
+    assert store.upsert([CleanRow(id=first + CLEAN_ROWS_MAX)]) == (1, 0)
+    assert store.get(first) is None
 
 
 async def test_a_row_stays_whatever_the_history_does(

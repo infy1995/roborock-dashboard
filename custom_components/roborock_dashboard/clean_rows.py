@@ -89,46 +89,56 @@ def _mop_washes(
     return _count(timeline, CleanTimelineEventType.mop_wash_start)
 
 
+_ROOM_EVENTS = (
+    CleanTimelineEventType.segment_clean_start,
+    CleanTimelineEventType.segment_clean_end,
+    CleanTimelineEventType.segment_skipped,
+)
+
+
 def _rooms(timeline: Sequence[CleanTimelineEvent]) -> tuple[RoomRun, ...]:
     """Return the rooms of a timeline in the order they first appear.
 
-    Each start with its end adds its time and makes the room ``done``; a room
-    with a start and no end at all is ``cut``; one only skipped is ``skipped``.
+    A room with any pass that started and has no end is ``cut``, with the summed
+    time of its finished passes (``None`` when none finished): a start while the
+    room's previous pass is still open leaves that pass without an end. Else a
+    room with an end is ``done``: the summed time of its passes, ``None`` when
+    its only end has no start. A room that was only skipped is ``skipped``; one
+    that started and was then skipped stays ``cut``.
     """
     order: list[int] = []
     total: dict[int, int] = {}
     started: dict[int, int] = {}
+    finished: set[int] = set()
+    unfinished: set[int] = set()
     ended: set[int] = set()
     skipped: set[int] = set()
     for event in timeline:
-        room = event.segment_id
-        if room is None:
-            continue
-        kind = event.event_type
-        if kind not in (
-            CleanTimelineEventType.segment_clean_start,
-            CleanTimelineEventType.segment_clean_end,
-            CleanTimelineEventType.segment_skipped,
-        ):
+        room, kind = event.segment_id, event.event_type
+        if room is None or kind not in _ROOM_EVENTS:
             continue
         if room not in order:
             order.append(room)
         if kind is CleanTimelineEventType.segment_clean_start:
+            if room in started:
+                unfinished.add(room)
             started[room] = event.time
         elif kind is CleanTimelineEventType.segment_clean_end:
+            ended.add(room)
             begin = started.pop(room, None)
             if begin is not None:
                 total[room] = total.get(room, 0) + max(0, event.time - begin)
-                ended.add(room)
+                finished.add(room)
         else:
             skipped.add(room)
     runs: list[RoomRun] = []
     for room in order:
-        if room in ended:
-            runs.append(RoomRun(room, total[room], "done"))
-        elif room in started:
-            runs.append(RoomRun(room, None, "cut"))
-        elif room in skipped:
+        time = total[room] if room in finished else None
+        if room in started or room in unfinished:
+            runs.append(RoomRun(room, time, "cut"))
+        elif room in ended:
+            runs.append(RoomRun(room, time, "done"))
+        else:
             runs.append(RoomRun(room, None, "skipped"))
     return tuple(runs)
 
@@ -380,18 +390,22 @@ class CleanRowStore:
         """
         if not self._readable:
             return 0, 0
-        added = filled = 0
+        new_ids: list[int] = []
+        filled = 0
         for row in rows:
             old = self._rows.get(row.id)
             if old is None:
                 self._rows[row.id] = row
-                added += 1
+                new_ids.append(row.id)
             elif (merged := merge_rows(old, row)) != old:
                 self._rows[row.id] = merged
                 filled += 1
         if len(self._rows) > CLEAN_ROWS_MAX:
             for record_id in sorted(self._rows)[: len(self._rows) - CLEAN_ROWS_MAX]:
                 del self._rows[record_id]
+        # A row that is older than every kept one of a full file was cut again:
+        # it is no change, and no save.
+        added = sum(1 for record_id in new_ids if record_id in self._rows)
         if added or filled:
             self._unwritten = True
             self._store.async_delay_save(self._data, CLEAN_ROWS_SAVE_DELAY)

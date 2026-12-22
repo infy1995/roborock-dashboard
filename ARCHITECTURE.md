@@ -82,7 +82,7 @@ core Roborock coordinator
        -> past map job -> CleanDataSource -> parsing -> PastMapStore (files and Store)
             -> websocket (record, record_map), past map view (HTTP);
                pruned to the records the history holds
-       -> rows sync (history, past map and layer changes) -> CleanRowStore (Store);
+       -> rows sync (history changes, final records and layer writes) -> CleanRowStore (Store);
             built from what the history, the past maps and the layers hold,
             sends nothing, never pruned
 
@@ -1425,8 +1425,16 @@ later version; the manager fills it.
   layer file that is not there, never 0; `merge_rows` takes the new row over the
   old one field by field, so a row filled in later never loses a value, also
   when the record is read again with fewer fields.
-- The manager's `_request_rows_sync` runs at the history's change listener, the
-  past map store's and after a layer write, and once at the start. One sync
+- The rooms of a row come from the timeline's room events: a room with any pass
+  that started and has no end is `cut`, with the summed time of its finished
+  passes (`None` when none finished); else one with an end is `done` (the summed
+  time, `None` for an end without a start); one only skipped is `skipped`, and
+  one skipped after it started stays `cut`.
+- The manager's `_request_rows_sync` runs at the history's change listeners (a
+  kept map reaches them through the store) and its final listeners (a record
+  turning final, also by a second read that changed nothing or one dropped
+  because the robot no longer lists the record, which the card is not told of)
+  and after a layer write, and once at the start. One sync
   runs at a time (`_rows_running`): a request meanwhile makes it run once more
   when it ends (`_rows_again`). It is a background task of the entry, built only
   from what is held (final records only; a layer file is read at most once per

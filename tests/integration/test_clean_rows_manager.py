@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -232,6 +233,71 @@ async def test_a_record_that_leaves_the_history_keeps_its_row(
     assert rows(setup).count == 5
 
 
+def forget_row(setup: Setup, record_id: int) -> None:
+    """The record waits for its second read and has no row yet."""
+    history = setup.manager.history
+    history._cache.reread.add(record_id)
+    # As when the record was added: the history's listeners saw it.
+    history._notify_if_changed()
+    rows(setup)._rows.pop(record_id)
+
+
+async def test_an_equal_second_read_turns_a_record_final_and_gives_its_row(
+    setup: Setup,
+) -> None:
+    history = setup.manager.history
+    forget_row(setup, NEWEST)
+    assert not history.is_final(NEWEST)
+    record = history.get(NEWEST)
+    assert record is not None
+
+    history._replace(NEWEST, replace(record))
+    await setup.settle()
+
+    assert history.is_final(NEWEST)
+    assert rows(setup).get(NEWEST) is not None
+
+
+async def test_a_second_read_dropped_as_unlisted_turns_a_record_final(
+    setup: Setup,
+) -> None:
+    history = setup.manager.history
+    forget_row(setup, NEWEST)
+    assert not history.is_final(NEWEST)
+    assert isinstance(setup.robot, RowsRobot)
+    setup.robot.ids.remove(NEWEST)
+    # No map is fetched by this update: a kept map would tell the rows itself.
+    setup.robot.supports_past_maps = False
+
+    assert await setup.poll() == []
+
+    assert history.is_final(NEWEST)
+    assert rows(setup).get(NEWEST) is not None
+
+
+async def test_a_sync_that_cannot_start_is_logged_and_the_next_request_runs(
+    setup: Setup,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    manager = setup.manager
+    create = manager.entry.async_create_background_task
+
+    def fail(*args: Any, **kwargs: Any) -> None:
+        raise RuntimeError("no tasks")
+
+    monkeypatch.setattr(manager.entry, "async_create_background_task", fail)
+    manager._request_rows_sync()
+
+    assert not manager._rows_running
+    assert f"Clean rows {VACUUM[:6]}: sync not started: RuntimeError" in caplog.messages
+    monkeypatch.setattr(manager.entry, "async_create_background_task", create)
+    forget_row(setup, NEWEST)
+    manager.history._cache.reread.discard(NEWEST)
+    await sync(setup)
+    assert rows(setup).get(NEWEST) is not None
+
+
 @pytest.mark.parametrize("options", [{CONF_KEEP_PAST_MAPS: False}])
 async def test_the_rows_are_kept_with_the_maps_off(setup: Setup) -> None:
     assert rows(setup).count == 5
@@ -364,3 +430,23 @@ async def test_a_file_of_another_version_is_left_and_said_once(
     assert caplog.messages.count(UNREADABLE) == 1
     assert not any("Clean rows" in m and "added" in m for m in caplog.messages)
     assert vacuum_hash(DUID) == VACUUM
+
+
+async def test_a_failing_final_listener_is_logged_and_the_others_are_told(
+    setup: Setup, caplog: pytest.LogCaptureFixture
+) -> None:
+    history = setup.manager.history
+    told: list[int] = []
+
+    def fail() -> None:
+        raise RuntimeError("broken")
+
+    remove = history.add_final_listener(fail)
+    remove()
+    remove()  # harmless twice
+    history.add_final_listener(fail)
+    history.add_final_listener(lambda: told.append(1))
+    forget_row(setup, NEWEST)
+
+    assert told == [1]
+    assert "A clean history final listener failed" in caplog.text

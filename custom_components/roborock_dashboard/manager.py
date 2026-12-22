@@ -319,8 +319,8 @@ class VacuumManager:
         self._rows_layers_done: set[int] = set()
         self._rows_unreadable_logged = False
         self._unsubscribe_rows: list[Callable[[], None]] = [
-            self.past_maps.add_listener(self._request_rows_sync),
             self.history.add_change_listener(self._request_rows_sync),
+            self.history.add_final_listener(self._request_rows_sync),
         ]
         self._photos_loaded = photo_store is not None
         self.photos = PhotoCollector(
@@ -1523,7 +1523,10 @@ class VacuumManager:
         """Bring the rows up to date in the background; never raises.
 
         One sync runs at a time: a request while it runs makes it run once more
-        when it ends.
+        when it ends. A kept map reaches it through the history's change
+        listeners (the store tells the history), a record turning final through
+        its final listeners. A task that cannot be started is
+        logged by its error type and left for the next request.
         """
         if self._stopped or not self._rows_started:
             return
@@ -1536,10 +1539,15 @@ class VacuumManager:
             task = self.entry.async_create_background_task(
                 self.hass, run, f"{DOMAIN} clean rows {self._rows_name}"
             )
-        except BaseException:
+        except Exception as err:
             run.close()
             self._rows_running = False
-            raise
+            _LOGGER.debug(
+                "Clean rows %s: sync not started: %s",
+                self._rows_name,
+                type(err).__name__,
+            )
+            return
         self._rows_task = task
         task.add_done_callback(self._rows_done)
 
