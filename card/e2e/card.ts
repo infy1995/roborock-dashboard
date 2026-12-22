@@ -121,6 +121,19 @@ export async function drawn(page: Page): Promise<void> {
   );
 }
 
+/**
+ * A scroll position once it has settled: the same in two reads two frames apart.
+ */
+export async function settled(page: Page, read: () => Promise<number>): Promise<number> {
+  let value = 0;
+  await expect(async () => {
+    value = await read();
+    await drawn(page);
+    expect(await read(), 'the scroll position still moves').toBe(value);
+  }).toPass({ timeout: 5000 });
+  return value;
+}
+
 /** Sets the width and waits until the card has seen it and has drawn. */
 export async function resize(page: Page, px: number): Promise<void> {
   await setWidth(page, px);
