@@ -519,11 +519,12 @@ ol, ul {
   padding: 8px;
   border-radius: 8px;
 }
-.cleans .record[aria-current], .photo-filter[aria-pressed='true'], .station-action.station-stop {
-  background: color-mix(in srgb, var(--primary-color) 16%, var(--rr-section));
+.cleans .record[aria-current], .photo-filter[aria-pressed='true'], .station-action.station-stop,
+.part-question .part-reset {
+  background: color-mix(in srgb, var(--primary-color) 16%, var(--rr-tint-base, var(--rr-section)));
 }
 .cleans .record[aria-current] time, .photo-filter[aria-pressed='true'], .station-action.station-stop,
-.photo-filter[aria-pressed='true'] .photo-filter-count {
+.photo-filter[aria-pressed='true'] .photo-filter-count, .part-question .part-reset {
   color: var(--rr-primary-ink-strong);
 }
 /* The chevron of a row that opens the clean in place of the list: only on a
@@ -1591,7 +1592,7 @@ dialog > .viewer {
   margin-inline: auto;
 }
 /* A warning: its icon (the ink of the warning) and its text, in the strong ink. */
-.now-warnings li, .sheet-notice li {
+.now-warnings li, .sheet-notice li, .part-notice li {
   display: flex;
   align-items: flex-start;
   gap: 10px;
@@ -1600,7 +1601,7 @@ dialog > .viewer {
 .now-warnings li + li, .sheet-notice li + li {
   margin-top: 4px;
 }
-.now-warnings li > .icon, .sheet-notice li > .icon {
+.now-warnings li > .icon, .sheet-notice li > .icon, .part-notice li > .icon {
   flex: none;
   color: var(--rr-warning-ink);
 }
@@ -1617,9 +1618,54 @@ dialog > .viewer {
 .part > .icon {
   color: var(--secondary-text-color);
 }
-/* A part that is due: its icon and the word in the warning colour. */
-.part.due > .icon {
+/* A part whose counter can be reset: its row is a button that opens the question
+   under it, with a chevron at the right, in every row the last column. */
+button.part {
+  grid-template-columns: 24px minmax(0, 1fr) auto 20px;
+  cursor: pointer;
+}
+button.part[aria-disabled='true'] {
+  cursor: default;
+}
+button.part > .icon:last-of-type {
+  grid-column: 4;
+}
+/* What stands right under a row, on a tile: the question, or the notice of a reset
+   that failed in the tint of the warnings (.section-warning). */
+.part-question, .part-notice {
+  margin: 6px 0;
+  padding: 12px;
+  border-radius: 8px;
+}
+/* The question's first pill has the tint of a pressed chip (above), mixed with the
+   tile it stands on. */
+.part-question {
+  --rr-tint-base: var(--rr-tile);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: var(--rr-tile);
+}
+.part-question p {
+  margin: 0;
+}
+.part-question .station-actions {
+  margin: 0;
+}
+.part-question .part-reset {
+  border-color: transparent;
+}
+.part-question .part-reset[aria-disabled] {
+  color: var(--disabled-text-color, var(--secondary-text-color));
+}
+/* A part that is due, or soon: its icon and the words in the warning colour. */
+.part:is(.due, .soon) > .icon:first-child, .part.soon > .part-left, .part-soon {
   color: var(--rr-warning-ink);
+}
+/* What a part due soon says: a line of its own under the hours used. */
+.part-soon {
+  font-size: 12px;
+  line-height: 18px;
 }
 /* The name with the hours used of its life below, small and quiet; the share
    left at the right whatever the name does. */
@@ -1652,8 +1698,8 @@ dialog > .viewer {
       no-repeat,
     var(--divider-color);
 }
-/* A part that is due: its bar in the warning colour. */
-.part.due .part-bar {
+/* A part that is due, or soon: its bar in the warning colour. */
+.part:is(.due, .soon) .part-bar {
   background:
     linear-gradient(var(--warning-color), var(--warning-color)) 0 0 / calc(var(--left) * 100%) 100%
       no-repeat,
@@ -2279,15 +2325,21 @@ dialog > .viewer {
   grid-template-columns: 24px minmax(0, 1fr) auto 20px;
   gap: 10px;
   align-items: center;
+  padding: 0;
+}
+/* The box of a row that opens something under it. */
+.setting-row, button.part {
   box-sizing: border-box;
   width: 100%;
   min-height: 44px;
-  padding: 0;
   border: 0;
   background: none;
   color: var(--primary-text-color);
   font: inherit;
   text-align: start;
+}
+button.part {
+  line-height: 21px;
 }
 /* The narrower List of a medium card (280px), as on the medium board. */
 .medium .setting-row {

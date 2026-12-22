@@ -28,8 +28,8 @@ state of a board says so (FRONTEND rule 10).
 
 - The integration changes something on a vacuum only on a signed-in user's
   request (the card's `roborock_dashboard/control`), and only through the
-  allowlist of `control.py` (settings, passes, rooms, zones): never on an
-  update, a timer, a reconnect, a reload or a retry, one control at a time per
+  allowlist of `control.py` (settings, passes, rooms, zones, a part's counter):
+  never on an update, a timer, a reconnect, a reload or a retry, one control at a time per
   vacuum, and with one read-back after success, also a partial one (the first
   of two or three commands went through). Any signed-in client can send the request, so the integration checks the robot's state itself and does not
   rely on what the card disables. A control may wait a few seconds for a
@@ -39,7 +39,8 @@ state of a board says so (FRONTEND rule 10).
   `vacuum.return_to_base` and core's dock switches (`dust_emptying`,
   `mop_washing`, `mop_drying`) on a user's tap, and nothing else of core that
   writes. About 5 s after a call of either path went through (a button, a
-  station action, rooms or zones, also a partial answer of them, not a setting),
+  station action, rooms or zones, also a partial answer of them, not a setting
+  or a part's counter),
   while that call still waits for core's state, the card may send
   `roborock_dashboard/refresh` once, from a timer of the card; the integration
   then runs core's own refresh of the vacuum (`async_refresh`), at most one per
@@ -96,7 +97,9 @@ state of a board says so (FRONTEND rule 10).
   then `set_water_box_custom_mode`, and the route with `set_mop_mode` where
   the shake mop does not carry it), except that entering or leaving vac then
   mop sends only `app_set_clean_sequence_type`; rooms with `app_segment_clean`
-  and zones with `app_zoned_clean`.
+  and zones with `app_zoned_clean`; `reset_consumable` with one part's field,
+  on a user's tap confirmed in the card, only for a part whose counter core
+  gives, without a check of the robot's state (as the app).
 - No second connection and no account or credentials of our own: reads and
   writes go over the core Roborock integration's objects.
 - No polling timers of our own: work is triggered by core's updates. During a

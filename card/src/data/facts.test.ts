@@ -111,12 +111,12 @@ describe('vacuum facts', () => {
         { error: 'dock', text: 'Clean the dust duct of the dock' },
       ],
       parts: [
-        { key: 'filter', percent: 50, used: 75, life: 150, left: 0.5, text: null, overdue: false },
-        { key: 'main_brush', percent: 50, used: 150, life: 300, left: 0.5, text: null, overdue: false },
-        { key: 'side_brush', percent: 25, used: 150, life: 200, left: 0.25, text: null, overdue: false },
-        { key: 'sensor', percent: 100, used: 0, life: 30, left: 1, text: null, overdue: false },
-        { key: 'dock_brush', percent: 20, used: null, life: 300, left: 0.2, text: null, overdue: false },
-        { key: 'strainer', percent: 100, used: null, life: 150, left: 1, text: null, overdue: false },
+        { key: 'filter', percent: 50, used: 75, life: 150, left: 0.5, text: null, overdue: false, soon: false },
+        { key: 'main_brush', percent: 50, used: 150, life: 300, left: 0.5, text: null, overdue: false, soon: false },
+        { key: 'side_brush', percent: 25, used: 150, life: 200, left: 0.25, text: null, overdue: false, soon: false },
+        { key: 'sensor', percent: 100, used: 0, life: 30, left: 1, text: null, overdue: false, soon: false },
+        { key: 'dock_brush', percent: 20, used: null, life: 300, left: 0.2, text: null, overdue: false, soon: true },
+        { key: 'strainer', percent: 100, used: null, life: 150, left: 1, text: null, overdue: false, soon: false },
       ],
       totals: { count: '<321>', area: '4567 m²', time: '89 h', hours: 89 },
       currentRoom: null,
@@ -319,9 +319,9 @@ describe('vacuum facts', () => {
     ]).parts;
     const over = Number(state);
     expect(parts).toEqual([
-      { key: 'filter', percent: 0, used: Math.round(150 - over), life: 150, left: 0, text: null, overdue: true },
-      { key: 'sensor', percent: 0, used: Math.round(30 - over * 168), life: 30, left: 0, text: null, overdue: true },
-      { key: 'strainer', percent: 0, used: null, life: 150, left: 0, text: null, overdue: true },
+      { key: 'filter', percent: 0, used: Math.round(150 - over), life: 150, left: 0, text: null, overdue: true, soon: false },
+      { key: 'sensor', percent: 0, used: Math.round(30 - over * 168), life: 30, left: 0, text: null, overdue: true, soon: false },
+      { key: 'strainer', percent: 0, used: null, life: 150, left: 0, text: null, overdue: true, soon: false },
     ]);
   });
 
@@ -333,6 +333,17 @@ describe('vacuum facts', () => {
     ['sensor_time_left', '17.3', 13, 58],
   ])('counts %s as the Roborock app does', (key, state, used, percent) => {
     expect(facts([[key, state, 'h']]).parts[0]).toMatchObject({ used, percent });
+  });
+
+  // 150 h of a filter: 20% is 30 h, 21% begins above it, 1% is anything above 0.
+  it.each([
+    ['0', 'h', 0, false],
+    ['0.5', 'h', 1, true],
+    ['30', 'h', 20, true],
+    ['30.1', 'h', 21, false],
+    ['2', 'y', null, false],
+  ])('a filter with %s %s left has the share %s and is due soon: %s', (state, unit, percent, soon) => {
+    expect(facts([['filter_time_left', state, unit]]).parts[0]).toMatchObject({ percent, soon });
   });
 
   // The dock's parts count uses: the share of the uses left, from those spent, rounded up.
@@ -353,7 +364,7 @@ describe('vacuum facts', () => {
     ['d', '3.125'],
   ])('measures the time left in %s', (unit, state) => {
     expect(facts([['filter_time_left', state, unit]]).parts).toEqual([
-      { key: 'filter', percent: 50, used: 75, life: 150, left: 0.5, text: null, overdue: false },
+      { key: 'filter', percent: 50, used: 75, life: 150, left: 0.5, text: null, overdue: false, soon: false },
     ]);
   });
 
@@ -369,14 +380,14 @@ describe('vacuum facts', () => {
 
   it('keeps the words of Home Assistant, without a share or hours, for another unit', () => {
     expect(facts([['filter_time_left', '2', 'y']]).parts).toEqual([
-      { key: 'filter', percent: null, used: null, life: 150, left: null, text: '2 y', overdue: false },
+      { key: 'filter', percent: null, used: null, life: 150, left: null, text: '2 y', overdue: false, soon: false },
     ]);
     expect(facts([['filter_time_left', '2']]).parts).toEqual([
-      { key: 'filter', percent: null, used: null, life: 150, left: null, text: '<2>', overdue: false },
+      { key: 'filter', percent: null, used: null, life: 150, left: null, text: '<2>', overdue: false, soon: false },
     ]);
     // The number of a dock part says nothing then.
     expect(facts([['strainer_time_left', '2', 'y', 'dock']]).parts).toEqual([
-      { key: 'strainer', percent: null, used: null, life: 150, left: null, text: null, overdue: false },
+      { key: 'strainer', percent: null, used: null, life: 150, left: null, text: null, overdue: false, soon: false },
     ]);
   });
 

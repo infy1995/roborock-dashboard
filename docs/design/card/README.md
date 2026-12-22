@@ -160,10 +160,11 @@ the card does not have them yet, so a comparison skips them:
   `now-unfinished-phone`, `now-controls-states-wide`, `system`; 0.13.0, later
   pull request: PR 8), the quiet row of the floor cleaning solution in the Dock
   section (`now-warnings-states-wide`; 0.13.0, later pull request: PR 8), and
-  the three boards that draw their states, below: the parts states (0.13.0,
-  later pull request: PR 6), the find icon and routines (PR 7), the advice and
+  two of the three boards that draw their states, below: the find icon and
+  routines (0.13.0, later pull request: PR 7), the advice and
   the solution row (PR 8). The Parts rows of the other boards are
-  drawn plain, as the card shows them today: where the card makes a part a
+  drawn plain, without the chevron, as the card shows them with
+  `controls: false`: where the card makes a part a
   button (`now-parts-states-wide`) that board wins.
 
 ## The 0.13.0 boards
@@ -173,14 +174,15 @@ to compare with (a made board, compared by hand once the card has them):
 
 - `now-parts-states-wide`: the Parts section. A part whose counter can be reset
   is a button that ends in a chevron (also while a clean runs); a part at 20% or
-  less, above 0, turns amber: the icon, the bar and the value "18%, replace soon"
-  (sensors and the tray: "15%, clean soon"); at 0 the value stays "Replace" or
-  "Clean". A tap opens the question on a tile under the row (one row at a time),
-  with "Reset the counter" and "Cancel"; sending shows the ring in the first pill
-  and dims the second; no answer closes the row and puts the notice in the
-  warnings; `controls: false` draws plain rows. In a section narrower than about
-  320 px the words "replace soon" and "clean soon" would crowd the name and its
-  detail line, so there they move to a line of their own under the detail line.
+  less, above 0, turns amber: the icon, the bar, the percent alone at the right
+  and the words "Replace soon" (sensors and the tray: "Clean soon") on a line of
+  their own under the hours used, or right under the name without them, at every
+  width; at 0 the value stays "Replace" or "Clean". A tap opens the question on a
+  tile under the row (one row at a time), with "Reset the counter" and "Cancel";
+  sending shows the ring in the first pill and dims the second; no answer (or a
+  refusal) closes the question and puts the notice in the warnings and on a tile
+  in the warnings' tint under the row, in the question's place, also in the narrow
+  card; `controls: false` draws plain rows.
 - `now-routines-find-wide`: the Routines section (a pill with a play glyph per
   routine, the pills wrap and a long name wraps in its pill; dimmed while Clean is
   disabled; the ring while a tap is sent; no section without routines, with a
@@ -405,7 +407,8 @@ redraws a board only for a state it adds.
   vacuum has no buttons and the note "The vacuum is offline."), the notices, which stand in the warnings first in
   List (rule 7 of [FRONTEND.md](../../../FRONTEND.md)), and the card option
   `controls: false`, which hides every control. No control asks a question
-  first: each button names what it does. No board draws these states, which
+  first: each button names what it does; only the reset of a part's counter
+  asks, as it cannot be undone (`now-parts-states-wide`). No board draws these states, which
   the card shows by the same rules: an error on the way to the dock (To the
   dock, enabled, and neither Clean nor Resume, as core's start would send the
   robot to the dock), idle away from the dock with a clean open (Resume and End
@@ -466,7 +469,7 @@ guard.
 | [now-controls-states-wide](now-controls-states-wide.html) | Now, the states of the controls | 1440 wide | none for the guard; compared by hand with the demo states `unfinished`, `error-open`, `error`, `error-unknown`, `offline` and `dock-work` | later |
 | [now-unfinished-phone](now-unfinished-phone.html) | Now, an unfinished clean and an error, phone | 860 wide (two screens of 390) | `unfinished` and `error-open`, card (a board of two screens: docked and recharging with a clean open, and an error with a clean open) | now |
 | [now-rooms-states-wide](now-rooms-states-wide.html) | Now, choosing rooms | 1440 wide | none | now |
-| [now-parts-states-wide](now-parts-states-wide.html) | Now, the Parts section: resetting a counter | 1440 wide | none for the guard; a made board of states | later |
+| [now-parts-states-wide](now-parts-states-wide.html) | Now, the Parts section: resetting a counter | 1440 wide | none for the guard (a made board of states); compared by hand with `parts-soon` (its rows opened, a reset sent) and `parts-fails` (the notice) | now |
 | [now-routines-find-wide](now-routines-find-wide.html) | Now, routines and finding the robot | 1440 wide | none for the guard; a made board of states | later |
 | [now-warnings-states-wide](now-warnings-states-wide.html) | Now, the warnings with advice | 1440 wide | none for the guard; a made board of states | later |
 | [history-wide](history-wide.html) | History | 1440×900 | `past-map`, panel, History tab | now |

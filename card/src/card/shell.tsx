@@ -231,6 +231,7 @@ export function Shell(props: {
       mapChanged: (version) => choice.clear(version),
       roomsSent: (call, answer) => (answer === undefined ? starting.sent(call) : starting.answered(call, answer)),
     },
+    facts.parts,
   );
   busy.current = buttons.busy;
   const map = mapName(hass, entityId, ready?.map_entity);

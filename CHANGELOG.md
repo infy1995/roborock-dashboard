@@ -20,6 +20,8 @@ changes bump the minor version.
   background while the robot still lists the clean.
 - A small row of figures per clean is now kept for good, for statistics in a
   later version; it is deleted with the integration.
+- Parts at 20 % or less say so, and a part's counter can be reset from the card
+  after a question.
 
 ## [0.12.1] - 2026-12-21
 

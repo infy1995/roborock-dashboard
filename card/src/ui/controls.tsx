@@ -12,7 +12,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { ButtonKind, ControlButton, Controls, StationAction, StationButton } from '../data/controls';
 import type { CleaningPayload } from '../data/types';
 import type { MessageKey, Translate } from '../i18n';
-import { Icon } from './icon';
+import { Icon, Spinner } from './icon';
 import type { IconName } from './icons';
 import { Section } from './section';
 import { SettingRows, SettingsLine } from './settings';
@@ -29,15 +29,6 @@ const ICON_OF: Record<ButtonKind, IconName> = {
   end: 'station',
 };
 
-/** A button waits for core's state: a ring that turns where its icon stood. */
-export function Spinner({ size = 20 }: { size?: number }) {
-  return (
-    <svg class="icon control-spinner" viewBox="0 0 24 24" width={size} height={size} aria-hidden="true">
-      <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-opacity=".3" stroke-width="2.5" />
-      <path d="M12 3a9 9 0 0 1 9 9" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" />
-    </svg>
-  );
-}
 
 /** The one button of the card's controls: its icon (a ring while it waits; none for Done of the zones), its name, and what a tap does. */
 export function ActionButton({

@@ -163,7 +163,8 @@ does today.
    it is a named group, not a landmark and not a live region. Lists inside a
    section may have thin lines between their rows. The one exception to "no
    frame inside a frame": a tile (`StatGrid`) in a section is a tinted area
-   without a border (`--rr-tile`, a little more towards the text), radius 8px.
+   without a border (`--rr-tile`, a little more towards the text), radius 8px;
+   the tile under a part's row that says its reset failed has the warnings' tint.
    Not sections: the header and the tabs, the heading and summary of a panel,
    the map, the photo viewer (over the card or in its place), and the heading
    of a clean in History.
@@ -175,6 +176,12 @@ does today.
   where not reported) and then the rows (Started from, Type, Finish reason,
   Passes, Error), the tiles in one row and the rows in two columns under the map
   of three columns, 2×2 and one column elsewhere.
+- A part with 20% or less left, and more than none, is due soon (`soon` of
+  `data/facts.ts`): its icon, percent and bar turn amber, the percent stands
+  alone at the right, and an amber 12px line of its own says "Replace soon" (the
+  sensors and the strainer or tray "Clean soon"), under the hours used or right
+  under the name of a part without them. One form at every width. At none left
+  it says "Replace" or "Clean". These words stay with `controls: false`.
 - The days of a list (`DayGroups` of `ui/blocks.tsx`, History's cleans and
   Photos' tiles) are groups under a quiet 12px label in the secondary colour (a
   group label, not a heading), with a divider above every day but the first.
@@ -335,7 +342,7 @@ Checking) and does not renumber this rule as 6. -->
     warnings and notices `WarningList` (`ui/warnings.tsx`), the one choice of a
     setting `SettingChoice` (`ui/settings.tsx`: chips or the water slider, for
     the rows and the phone's sheet `SettingsSheet`), the ring and the button of the controls
-    `Spinner` and `ActionButton` (`ui/controls.tsx`), the one zone editor
+    `Spinner` (`ui/icon.tsx`) and `ActionButton` (`ui/controls.tsx`), the one zone editor
     `ZoneLayer` with its full screen `ZonesDialog` (`ui/zone-editor.tsx`, over
     `MapPicture`'s overlay and its corner of tools)
     and the focus and scroll helpers (`ui/focus.ts`, `ui/stick.ts`). When a panel needs something that
@@ -566,21 +573,46 @@ are the rules of the controls, which the pull requests that add them keep; where
 [the boards' README](docs/design/card/README.md#the-controls).
 
 - **Two paths.** Start, pause, resume, to the dock and the station's actions
-  call core's services with `hass.callService`; settings, passes, rooms and
-  zones go through `roborock_dashboard/control`. The card writes to the vacuum
-  no other way.
+  call core's services with `hass.callService`; settings, passes, rooms, zones
+  and a part's counter go through `roborock_dashboard/control`. The card writes
+  to the vacuum no other way.
 - **Only on a tap or a key.** Nothing is sent on mount, re-render, a push or a
   reconnect, and nothing is sent again by itself. The one exception: 5 s after a
-  call that went through (not a setting; a partial answer of rooms or zones
+  call that went through (not a setting nor a part's counter; a partial answer of rooms or zones
   counts, judged by its moment), if it still waits for core's state, the card
   asks once for `roborock_dashboard/refresh`; a newer call replaces it, an
   unmount or a reconnect drops it, its answer shows nothing.
 - **No question first.** Each button names what it does: "To the dock" while the
   robot is idle, "End and go to the dock" while a clean runs or is paused, Clean
   with what it cleans and, with several maps, the map. A setting applies when it
-  is chosen. A running clean can always be paused at once.
+  is chosen. A running clean can always be paused at once. The one exception:
+  the reset of a part's counter asks first, as it cannot be undone.
+- **A part's counter** (the board `now-parts-states-wide`): with controls every
+  row of Parts is a button with a chevron, also while a clean runs; a tap opens
+  the question on a tile under it, one row at a time. Cancel, Esc and a second
+  tap close it, the focus back on the row. "Reset the counter" sends
+  `reset_part` once: the ring stands in its pill, the question stays and Cancel
+  waits until the answer, which closes it. After an `ok` the row waits, with the
+  ring in the place of its chevron, until the part's share changes or 10 s after the
+  answer (a part at 100% keeps its value, and one without a share, in a unit that
+  is not a time, has none to change: both wait the full 10 s), without a notice;
+  every other answer is a notice (`part.*`; a lost connection as a timeout). A
+  late answer gives it whatever the vacuum did or was told meanwhile, except
+  after a newer reset: Pause and the way to the dock stay usable, and where one
+  of them fails too each has its own row in the warnings (rule 3). Once shown it
+  goes like the other controls' notices: with a newer reset, a tap of another
+  control, a change of the state, or the connection ready again. While it lasts
+  it also stands under the row of its part (`resetNotice`), where the question
+  stood, at every width: on a phone the warnings are far above the row that was
+  tapped. It is the same `WarningList` on a tile in the warnings' tint, without
+  `role="status"`, as the warnings announce it, and outside the button, whose
+  name and focus stay. An open question of that row takes its place, and closing
+  it gives the place back; where the row is gone only the warnings say it. Until
+  the answer a share that ticks or a row gone for a moment changes nothing. The
+  state of the vacuum neither ends the wait nor hides the question. A focus lost
+  with a row that went goes to the first row.
 - **Pending.** While a call of either path is pending, Clean, Resume, the
-  station's actions, What to clean and the settings are disabled; Pause and To
+  station's actions, What to clean, the settings and the reset of a part's counter are disabled; Pause and To
   the dock (or "End and go to the dock") stay enabled, except the one whose own
   call is pending: a pending button takes no second tap. A button stays pending
   until the state of core or the setting changes, or 10 s after its call ends.
@@ -622,8 +654,9 @@ are the rules of the controls, which the pull requests that add them keep; where
   warnings (rule 7) that names what may have happened. It is the only notice:
   a service call asks the frontend for no toast of its own.
 - **Read-only dashboards.** Controls are shown by default; the card option
-  `controls: false` hides every one of them, the setting rows included, and the
-  card then reads nothing for them.
+  `controls: false` hides every one of them, the setting rows and the buttons of
+  the parts included (their rows then only tell), and the card then reads
+  nothing for them.
 - **The setting rows** (the boards' `now-settings-wide`): Mode, Suction, Water
   and one row of Passes and route (Route or Passes alone where only one is
   there), above the buttons of Clean, as the payload's `cleaning` lists them
@@ -639,7 +672,8 @@ are the rules of the controls, which the pull requests that add them keep; where
   chevron, no choice. A push that removes the open row gives a focus in it to
   Mode; one that removes a focused option of a row that stays gives it to that
   row's button.
-- **One pending and one notice for both paths.** A choice is a call of
+- **One pending and one notice for both paths**, the reset of a part's counter
+  apart, whose notice can stand beside the other. A choice is a call of
   `useControls` like a button's: while it is pending Clean, Resume, the
   station's actions and the other rows are disabled, Pause and the way to the
   dock stay; a pending button disables the rows. A choice stays pending until

@@ -31,6 +31,10 @@ from roborock.devices.traits.v1.clean_summary import (
 )
 from roborock.devices.traits.v1.command import CommandTrait
 from roborock.devices.traits.v1.common import merge_trait_values
+from roborock.devices.traits.v1.consumeable import (
+    ConsumableAttribute,
+    ConsumableTrait,
+)
 from roborock.devices.traits.v1.device_features import DeviceFeaturesTrait
 from roborock.devices.traits.v1.home import HomeTrait
 from roborock.devices.traits.v1.map_content import MapContent, MapContentTrait
@@ -58,6 +62,7 @@ from vacuum_map_parser_base.map_data import MapData
 
 from custom_components.roborock_dashboard import source as source_module
 from custom_components.roborock_dashboard.const import PAUSE_AFTER_TIMEOUTS
+from custom_components.roborock_dashboard.control import PART_FIELDS, RESET_COMMAND
 from custom_components.roborock_dashboard.manager import device_model
 from custom_components.roborock_dashboard.parsing.clean_modes import (
     CUSTOM_MODE_UNSUPPORTED_MODELS,
@@ -378,6 +383,22 @@ def test_library_sends_a_control_over_the_public_command_trait() -> None:
     assert list(inspect.signature(send).parameters) == ["self", "command", "params"]
     assert "self._rpc_channel.send_command(command, params=params)" in (
         inspect.getsource(send)
+    )
+
+
+def test_library_has_the_counters_of_the_parts_a_control_resets() -> None:
+    # ``reset_part`` reads core's consumables trait and sends the counter's name.
+    assert "consumables" in PropertiesApi.__annotations__
+    names = {field.name for field in fields(ConsumableTrait)}
+    assert set(PART_FIELDS.values()) <= names
+    assert len(set(PART_FIELDS.values())) == 6
+    counters = ConsumableTrait()
+    assert [getattr(counters, name) for name in PART_FIELDS.values()] == [None] * 6
+    # The names are those the library's own reset takes, sent as one-item lists.
+    assert set(PART_FIELDS.values()) == {one.value for one in ConsumableAttribute}
+    assert RoborockCommand.RESET_CONSUMABLE.value == RESET_COMMAND
+    assert "RoborockCommand.RESET_CONSUMABLE, params=[consumable.value]" in (
+        inspect.getsource(ConsumableTrait.reset_consumable)
     )
 
 

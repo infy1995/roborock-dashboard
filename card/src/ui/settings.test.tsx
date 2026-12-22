@@ -40,11 +40,15 @@ function controlsOf(state = 'docked', live: LiveState = { state: null, active: f
     busy: false,
     blocked: state === 'error',
     note: controlNote(state, live),
-    notice: null,
+    notices: [],
     press: vi.fn(),
     pendingSetting: null,
     settingsDisabled: state === 'error',
     choose: vi.fn(),
+    pendingPart: null,
+    partSending: false,
+    resetNotice: null,
+    resetPart: vi.fn(),
     ...more,
   };
 }

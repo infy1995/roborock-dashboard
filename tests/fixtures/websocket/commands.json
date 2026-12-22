@@ -121,6 +121,12 @@
       "map_rooms_version": "208732d03d5584ab",
       "zones": [[0.1, 0.2, 0.4, 0.5], [0.5, 0.5, 1, 1]],
       "repeat": 2
+    },
+    "control_reset_part": {
+      "type": "roborock_dashboard/control",
+      "entity_id": "vacuum.robot",
+      "action": "reset_part",
+      "part": "main_brush"
     }
   },
   "answers": {
@@ -140,6 +146,10 @@
         "not_allowed": { "code": "not_allowed" },
         "refused": { "code": "refused", "reason": "robot_busy" },
         "partial": { "code": "partial", "applied": ["fan"], "unconfirmed": ["water", "route"] }
+      },
+      "reset_part": {
+        "ok": { "code": "ok" },
+        "refused": { "code": "refused", "reason": "not_offered" }
       }
     },
     "map_rooms": {

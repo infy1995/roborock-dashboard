@@ -23,7 +23,11 @@ export interface Part {
   /** The time left in Home Assistant's words, only for a part of the vacuum in another unit. */
   text: string | null;
   overdue: boolean;
+  /** Little is left, `SOON_PERCENT` or less, but the part is not overdue. */
+  soon: boolean;
 }
+/** The share left, in whole percent, from which a part says that it is due soon. */
+const SOON_PERCENT = 20;
 export type WarningKey = 'water_shortage' | 'clean_water_empty' | 'dirty_water_full';
 export type Warning =
   | { key: WarningKey }
@@ -305,7 +309,8 @@ export function vacuumFacts(
       unit || 'none',
     );
     const text = hours === undefined && !uses ? words(from) : null;
-    parts.push({ key, percent, used, life, left, text, overdue });
+    const soon = !overdue && percent !== null && percent <= SOON_PERCENT;
+    parts.push({ key, percent, used, life, left, text, overdue, soon });
   }
 
   const warnings: Warning[] = WARNINGS.filter(({ from }) => values.get(from)?.state === 'on').map(

@@ -50,7 +50,7 @@ const FULL_FACTS: VacuumFacts = {
   station: [],
   drying: '40 min',
   warnings: [{ key: 'dirty_water_full' }],
-  parts: [{ key: 'filter', percent: 93, used: 12, life: 150, left: 0.92, text: null, overdue: false }],
+  parts: [{ key: 'filter', percent: 93, used: 12, life: 150, left: 0.92, text: null, overdue: false, soon: false }],
   totals: { count: '321', area: '4567 m²', time: '89 h', hours: 89 },
   currentRoom: null,
 };
@@ -863,7 +863,7 @@ describe('the controls in Now', () => {
   });
   const withControls = (
     state: string,
-    notice: string | null = null,
+    notices: string | readonly string[] | null = null,
     rooms: RoomChoice = roomChoice(),
     settingsDisabled = false,
     starting: readonly number[] = [],
@@ -875,11 +875,15 @@ describe('the controls in Now', () => {
       busy: false,
       blocked: false,
       note: null,
-      notice,
+      notices: notices === null ? [] : [notices].flat(),
       press: vi.fn(),
       pendingSetting: null,
       settingsDisabled,
       choose: vi.fn(),
+      pendingPart: null,
+      partSending: false,
+      resetNotice: null,
+      resetPart: vi.fn(),
       cleanLabel: 'Clean: whole home',
       cleaning: null,
       settingsShown: vi.fn(),
@@ -927,6 +931,16 @@ describe('the controls in Now', () => {
       facts: { ...noFacts(), warnings: [{ key: 'dirty_water_full' }] },
     });
     expect(texts(root, '.now-warnings li')).toEqual(['Dirty water tank full', 'Notice']);
+  });
+
+  it('gives two notices a row each, with its icon and announced on its own', async () => {
+    const { root } = await show(withControls('idle', ['One', 'Two']));
+    const rows = [...root.querySelectorAll('.now-warnings li')];
+    expect(rows.map((row) => row.textContent)).toEqual(['One', 'Two']);
+    expect(rows.map((row) => [row.getAttribute('role'), row.querySelectorAll('.icon').length])).toEqual([
+      ['status', 1],
+      ['status', 1],
+    ]);
   });
 
   describe('choosing rooms', () => {

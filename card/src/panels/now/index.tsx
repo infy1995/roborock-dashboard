@@ -328,7 +328,7 @@ function NowZones(
           {/* Always there, so that a warning that comes or goes moves nothing after it in the tree. */}
           <Warnings
             warnings={data.facts.warnings}
-            notices={data.controls?.notice ? [data.controls.notice] : []}
+            notices={data.controls?.notices}
             t={t}
             memory={data.photoChanges}
           />
@@ -350,7 +350,7 @@ function NowZones(
             <Station drying={data.facts.drying} controls={data.controls} t={t} />
           )}
           {before('a')}
-          <Parts parts={data.facts.parts} t={t} language={language} tray={live.dock_tray === true} />
+          <Parts parts={data.facts.parts} controls={data.controls} t={t} language={language} tray={live.dock_tray === true} />
           {before('b')}
         </>
       }

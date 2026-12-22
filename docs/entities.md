@@ -14,7 +14,9 @@ changes the cleaning settings (suction, water, route, passes and the mode),
 only on a signed-in user's request, with the commands the Roborock app sends for
 the model (checked on a real Saros 10R only), and can start a clean of chosen
 rooms or of drawn zones while the robot is idle or on its dock (the card offers
-zones too). Apart from these robot controls, the integration
+zones too). It can also reset a part's counter (`reset_consumable`), in any
+state of the robot; any signed-in user can send that, it cannot be undone, and
+only the card asks first. Apart from these robot controls, the integration
 changes only what Home Assistant saved: any signed-in user can
 add [obstacle photos](photos.md) to favorites, remove them and delete them, and
 with saving on, [selecting an obstacle on the map](photos.md#a-photo-from-the-map)
