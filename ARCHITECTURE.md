@@ -1459,8 +1459,11 @@ later version; the manager fills it.
   record per run), sends nothing to the robot. It stores the rows of all final
   records first, from one look at the history with no wait in between, and only
   then reads the layer files and fills their cells in (`layer_row`), also into
-  the row of a record that left the history meanwhile. A record whose row or
-  layer file fails is skipped and logged by the error's type; the others go on.
+  the row of a record that left the history meanwhile; a record without a kept
+  row is not marked as read, so its cells come once it has one. A record whose
+  row or layer file fails is skipped, the others go on, and the skipped records
+  are logged by the errors' types when they change; any other failure ends the
+  sync (`sync stopped`).
   It catches and logs every error, is
   cancelled by the manager's stop and its delayed save is then written
   (`async_flush`). The task may end before it is stored, as Home Assistant starts

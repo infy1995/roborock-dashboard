@@ -577,6 +577,88 @@ async def test_a_record_whose_row_fails_is_skipped_and_the_others_go_on(
     assert "SECRET-TOKEN-1f9d" not in caplog.text
 
 
+SKIPPED_ONE = f"Clean rows {VACUUM[:6]}: 1 record skipped: RuntimeError"
+
+
+async def test_skipped_records_are_said_when_they_change(
+    setup: Setup,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    manager = setup.manager
+    get = manager.past_maps.get
+    broken = {NEWEST}
+
+    def broken_map(record_id: int) -> Any:
+        if record_id in broken:
+            raise RuntimeError("broken")
+        return get(record_id)
+
+    monkeypatch.setattr(manager.past_maps, "get", broken_map)
+    caplog.clear()
+    await sync(setup)
+    await sync(setup)
+    assert caplog.messages.count(SKIPPED_ONE) == 1
+
+    broken.add(IDS[0])
+    await sync(setup)
+    assert f"Clean rows {VACUUM[:6]}: 2 records skipped: RuntimeError" in (
+        caplog.messages
+    )
+    broken.clear()
+    await sync(setup)
+    broken.add(NEWEST)
+    await sync(setup)
+    assert caplog.messages.count(SKIPPED_ONE) == 2
+
+
+async def test_a_failing_store_stops_the_sync_quietly(
+    setup: Setup,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    manager = setup.manager
+
+    def broken(rows: Any) -> Any:
+        raise RuntimeError("SECRET-TOKEN-1f9d")
+
+    monkeypatch.setattr(manager.clean_rows, "upsert", broken)
+    caplog.clear()
+    await sync(setup)
+
+    assert f"Clean rows {VACUUM[:6]}: sync stopped: RuntimeError" in caplog.messages
+    assert "SECRET-TOKEN-1f9d" not in caplog.text
+    assert not manager._rows_running
+    assert manager._rows_task is None
+
+
+async def test_the_cells_come_once_a_row_that_failed_is_built(
+    setup: Setup, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    manager = setup.manager
+    assert await manager.layers.async_write(IDS[1], LAYERS)
+    await setup.settle()
+    first_backfill(setup)
+    manager._rows_layers_done.clear()
+    get = manager.past_maps.get
+
+    def broken_map(record_id: int) -> Any:
+        if record_id == IDS[1]:
+            raise RuntimeError("broken")
+        return get(record_id)
+
+    with monkeypatch.context() as patched:
+        patched.setattr(manager.past_maps, "get", broken_map)
+        await sync(setup)
+    assert rows(setup).get(IDS[1]) is None
+
+    await sync(setup)
+
+    row = rows(setup).get(IDS[1])
+    assert row is not None
+    assert row.map_rooms
+
+
 async def test_a_history_that_cannot_be_listed_stops_the_sync_and_is_logged(
     setup: Setup,
     monkeypatch: pytest.MonkeyPatch,

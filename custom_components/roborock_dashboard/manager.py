@@ -318,6 +318,8 @@ class VacuumManager:
         # unreadable file was logged.
         self._rows_layers_done: set[int] = set()
         self._rows_unreadable_logged = False
+        # The records whose row or layer file failed in the last sync that said so.
+        self._rows_skipped: frozenset[int] = frozenset()
         self._unsubscribe_rows: list[Callable[[], None]] = [
             self.history.add_change_listener(self._request_rows_sync),
             self.history.add_final_listener(self._request_rows_sync),
@@ -1576,8 +1578,10 @@ class VacuumManager:
         one look at the history with no wait in between, so that a record the
         history drops while a layer file is read still gets its row; the cells
         of the layer files are filled in after. A layer file is read at most
-        once per record in a run. A record whose row cannot be built is skipped
-        (logged by the error's type) and the others go on. The history's own
+        once per record in a run, only for a record whose row is kept. A record
+        whose row or layer file fails is skipped and the others go on; the
+        skipped records are logged by the errors' types when they change. Any
+        other failure ends the sync, logged by its type. The history's own
         length and the option to keep maps do not matter: rows of records that
         left the history stay in the store.
         """
@@ -1589,7 +1593,7 @@ class VacuumManager:
                     "Clean rows %s: file not readable, not written", self._rows_name
                 )
             return
-        skipped: list[str] = []
+        skipped: dict[int, str] = {}
         built: list[CleanRow] = []
         try:
             final = [
@@ -1617,30 +1621,28 @@ class VacuumManager:
                     )
                 )
             except Exception as err:
-                skipped.append(type(err).__name__)
-        added, filled = rows.upsert(built)
-        for record_id in final:
-            if record_id in self._rows_layers_done or not self.layers.has(record_id):
-                continue
-            self._rows_layers_done.add(record_id)
-            try:
-                layers = await self.layers.async_read(record_id)
-                # Only a row that is kept is filled in, also when its record
-                # left the history meanwhile.
-                if layers is None or rows.get(record_id) is None:
+                skipped[record_id] = type(err).__name__
+        try:
+            added, filled = rows.upsert(built)
+            for record_id in final:
+                # A record without a kept row (its row failed) is not marked
+                # done: its cells are filled in once it has one.
+                if (
+                    record_id in self._rows_layers_done
+                    or rows.get(record_id) is None
+                    or not self.layers.has(record_id)
+                ):
                     continue
-                cells = layer_row(record_id, layers)
-            except Exception as err:
-                skipped.append(type(err).__name__)
-                continue
-            filled += rows.upsert([cells])[1]
-        if skipped:
+                self._rows_layers_done.add(record_id)
+                cells = await self._async_layer_row(record_id, skipped)
+                if cells is not None:
+                    filled += rows.upsert([cells])[1]
+        except Exception as err:
             _LOGGER.debug(
-                "Clean rows %s: %d records skipped: %s",
-                self._rows_name,
-                len(skipped),
-                ", ".join(sorted(set(skipped))),
+                "Clean rows %s: sync stopped: %s", self._rows_name, type(err).__name__
             )
+            return
+        self._log_rows_skipped(skipped)
         if added or filled:
             _LOGGER.debug(
                 "Clean rows %s: %d added, %d filled in, %d now",
@@ -1649,6 +1651,39 @@ class VacuumManager:
                 filled,
                 rows.count,
             )
+
+    async def _async_layer_row(
+        self, record_id: int, skipped: dict[int, str]
+    ) -> CleanRow | None:
+        """Return the row with the cells of a record's layer file, if any.
+
+        A failure is noted in ``skipped``. Only a row that is kept is filled in,
+        also when its record left the history while the file was read.
+        """
+        try:
+            layers = await self.layers.async_read(record_id)
+            if layers is None or self.clean_rows.get(record_id) is None:
+                return None
+            return layer_row(record_id, layers)
+        except Exception as err:
+            skipped[record_id] = type(err).__name__
+            return None
+
+    def _log_rows_skipped(self, skipped: dict[int, str]) -> None:
+        """Say which kinds of failure skipped records, when the records change."""
+        ids = frozenset(skipped)
+        if ids == self._rows_skipped:
+            return
+        self._rows_skipped = ids
+        if not ids:
+            return
+        _LOGGER.debug(
+            "Clean rows %s: %d %s skipped: %s",
+            self._rows_name,
+            len(ids),
+            "record" if len(ids) == 1 else "records",
+            ", ".join(sorted(set(skipped.values()))),
+        )
 
     async def _async_load_map_stores(self) -> None:
         """Load the past map, layer and rows stores; a stop ends it.
