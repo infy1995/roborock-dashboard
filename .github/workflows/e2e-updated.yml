@@ -6,9 +6,11 @@ on:
     branches: [develop]
     types: [opened, synchronize, reopened, edited, labeled, unlabeled]
 
+# Opening with a label starts two runs at once. None is cancelled (it would show
+# as a failure): they run one at a time, so the last one reports the newest state.
 concurrency:
   group: e2e-updated-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+  queue: max
 
 permissions:
   contents: read

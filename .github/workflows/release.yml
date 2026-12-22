@@ -72,7 +72,9 @@ jobs:
         run: python scripts/check_versions.py --tag "v$VERSION"
       - name: Install dev dependencies
         if: steps.decide.outputs.release_needed == 'true'
-        run: pip install -r requirements_test.txt
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python scripts/install_requirements.py
       - name: Ruff check
         if: steps.decide.outputs.release_needed == 'true'
         run: ruff check .

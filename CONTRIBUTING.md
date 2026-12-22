@@ -68,7 +68,10 @@ Home Assistant's own `package_constraints.txt` of that release, so the tests
 install the package versions Home Assistant ships and a new release of a
 package it leaves open cannot break CI. The release in the URL must equal the
 plugin's. It is written in the long form on purpose: Dependabot would look for
-a `-c` URL as a file of the repository and fail.
+a `-c` URL as a file of the repository and fail. The CI and Release workflows
+install through `scripts/install_requirements.py`, which fetches that file with
+GitHub's API and the job's token, because raw.githubusercontent.com limits
+runners by address (HTTP 429).
 
 Dependabot bumps `pytest-homeassistant` (with the other Python packages; a new
 year's release, such as 2027.1.0, comes in a pull request of its own) and, in a
@@ -487,7 +490,9 @@ about it is described in this file, [ARCHITECTURE.md](ARCHITECTURE.md) or
 The `changelog` check passes when the pull request changes `CHANGELOG.md`, has
 the `no-changelog` label (adding or removing the label runs the check again) or
 was opened by a bot account such as `dependabot[bot]`; if a bot's update reaches
-users, add the entry yourself. The release bump and the pull request from
+users, add the entry yourself. The runs of this check and of `e2e-updated` for one
+pull request wait for each other (`queue: max`) instead of cancelling one
+another. The release bump and the pull request from
 `develop` into `main` change the changelog, so they need no label (for a fix of
 a failed release see [Releasing](#releasing)).
 

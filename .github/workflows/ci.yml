@@ -26,7 +26,9 @@ jobs:
           cache: pip
           cache-dependency-path: requirements_test.txt
       - name: Install dev dependencies
-        run: pip install -r requirements_test.txt
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python scripts/install_requirements.py
       - name: Check version consistency
         run: python scripts/check_versions.py
       - name: Ruff check
