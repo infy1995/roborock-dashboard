@@ -469,6 +469,11 @@ class VacuumManager:
         self._control_kind = "control"
         # Set when an attempt starts, so failed attempts are throttled too.
         self._last_refresh: float | None = None
+        # The time of the last read that set the rhythm of the interval reads: any
+        # but a state read, and the first of a clean; and the value before the
+        # read in flight, given back if it is abandoned.
+        self._last_interval_read: float | None = None
+        self._interval_read_before: float | None = None
         # Whether the timeline request in flight delivered a timeline.
         self._delivered = False
         # Whether the history sent its request since the last core update.
@@ -1870,6 +1875,7 @@ class VacuumManager:
             room_id=None,
         )
         self._handled.baseline_pending = False
+        self._last_interval_read = None
         self._state_read_pending = False
         self._disarm_dock_map("a new clean began")
         self._drop_core_refresh("a new clean began")
@@ -2218,6 +2224,9 @@ class VacuumManager:
                 self._note_state_read_waits(waits)
                 return None
         self._last_refresh = now
+        self._interval_read_before = self._last_interval_read
+        if not state_read or self._last_interval_read is None:
+            self._last_interval_read = now
         self._refresh_final = final
         self._refresh_state_read = state_read
         self._read_state = self.live.state
@@ -2277,17 +2286,22 @@ class VacuumManager:
     def _throttled(self, now: float, state_read: bool) -> bool:
         """Whether a live read that is not forced or closing must wait.
 
-        Between reads of the same state of the robot at least the interval
-        (a core update a little early still counts); a state read goes at once
-        for a state other than the one of the previous read, and otherwise at
-        least the spacing after it.
+        A read that is not for a new state waits until the interval has passed
+        since the last read that set the rhythm (a core update a little early
+        still counts), and at least the spacing after any read. A state read goes
+        at once for a state other than the one of the previous read, and
+        otherwise at least the spacing after it.
         """
         last = self._last_refresh
         if last is None:
             return False
         elapsed = now - last
         if not state_read:
-            return elapsed < LIVE_INTERVAL_SECONDS - THROTTLE_SLACK_SECONDS
+            rhythm = self._last_interval_read
+            return elapsed < LIVE_STATE_SPACING_SECONDS or (
+                rhythm is not None
+                and now - rhythm < LIVE_INTERVAL_SECONDS - THROTTLE_SLACK_SECONDS
+            )
         if self.live.state != self._read_state:
             return False
         if elapsed < LIVE_STATE_SPACING_SECONDS:
@@ -2438,6 +2452,7 @@ class VacuumManager:
             return
         self._cancel_refresh()
         self._last_refresh = None
+        self._last_interval_read = self._interval_read_before
         if self._refresh_final:
             self._activity.final_pending = True
         if self._refresh_state_read:

@@ -99,7 +99,7 @@ Vacuums are named by the last four characters of their id (`...ABCD`).
 | `Clean finished of ...ABCD: record <id> held until the vacuum is available` | A record arrived just as the vacuum went unavailable; "Clean finished" fires it when the vacuum is back. It is lost if Home Assistant restarts or the integration is reloaded (for example after changing the options) before. |
 | `Clean finished of ...ABCD: held record <id> not fired: <error type>` | Firing a held record failed; the other held records are still fired. |
 | `Live timeline of ...ABCD: 12 events, 3 new` | A successful read of the live timeline. |
-| `Live timeline of ...ABCD due: state <old> -> <new>` | During a clean or the dock work after it, core showed a new state of the robot (from a push or a poll): the timeline is read at once, without the 30 seconds between reads. Logged at each new state. |
+| `Live timeline of ...ABCD due: state <old> -> <new>` | During a clean or the dock work after it, core showed a new state of the robot (from a push or a poll): the timeline is read at once, without the 15 seconds between reads. Logged at each new state. |
 | `Errors of ...ABCD the library does not know: <vacuum, dock or none>` | The robot or its dock reports an error code that `python-roborock` has no name for: the card says "Unknown error" (or "Unknown dock error") and sends you to the Roborock app. `none` when they are gone. |
 | `Dock of ...ABCD has a cleaning tray: <True or False>` | Whether the library's features of the dock say that it has a cleaning tray, logged when it changes (the dock is known only after core's first update of the vacuum). The card then calls the dock strainer "Cleaning tray". |
 | `Live timeline of ...ABCD: the state read waits (<reason>)` | That read waits: for `a control`, `the current map refresh` after a clean, `the read in flight`, `the history request`, `the obstacle photo request` or `the past map request` (it starts as that ends; a history or past map request older than 30 seconds is cancelled for it instead), or `the spacing after a read of this state` (the state is the same as at the previous read, less than 5 seconds ago: it goes with the next update from core). Logged once per reason and new state. |
@@ -492,12 +492,12 @@ is unknown and "Live timeline events" shows 0 until the next clean.
 **Steps appear late, or dock steps are missing.** Some delay is normal. See
 [When the timeline is read](entities.md#when-the-timeline-is-read) and
 [the limitations](entities.md#between-cleans-restarts-and-limitations).
-A core update makes a read due: at least 30 seconds apart while the robot's
-state stays the same, and at the first update that shows a new state (look for
+A core update makes a read due: at least 15 seconds apart, and also at the
+first update that shows a new state (look for
 the `due: state` line). A read that had to wait for another request of ours can
 also start when that request finishes.
 Steps within one state, such as a new
-room, show usually within about 30 seconds, sometimes up to a minute.
+room, show usually within about 15 to 20 seconds on a local connection, and 30 or more through the cloud.
 
 **Obstacle photos are not saved.** Turn on "Save obstacle photos" in the
 [options](entities.md#options), and the photos of obstacles in the Roborock app
