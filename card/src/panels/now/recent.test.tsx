@@ -2,7 +2,6 @@ import history from '../../../../tests/fixtures/websocket/history.json';
 import liveIdle from '../../../../tests/fixtures/websocket/live_idle.json';
 import record from '../../../../tests/fixtures/websocket/record.json';
 import type { DashboardData, Nav } from '../../card/panels';
-import type { VacuumFacts } from '../../data/facts';
 import type { Loadable } from '../../data/hooks';
 import { PhotoChanges } from '../../data/photo-changes';
 import type { HistoryPayload, LivePayload, RecordPayload, RecordSummary } from '../../data/types';
@@ -443,49 +442,5 @@ describe('the cleans before the last one', () => {
     const link = root.querySelector('.previous-cleans .section-head button')!;
     expect(link.textContent).toBe('Historia');
     expect(link.getAttribute('aria-label')).toBe('Historia: wszystkie sprzątania');
-  });
-});
-
-describe('the totals', () => {
-  const totals = (value: Partial<VacuumFacts['totals']>): Partial<DashboardData> => ({
-    facts: { ...noFacts(), totals: { count: null, area: null, time: null, hours: null, ...value } },
-  });
-  const rows = (root: ParentNode) =>
-    [...root.querySelectorAll('.totals dl > div')].map((row) =>
-      [...row.children].map((cell) => cell.textContent),
-    );
-
-  it('sums up every clean core counted', async () => {
-    const { root } = await show(totals({ count: '321', area: '4567 m²', time: '89 h' }));
-    expect(root.querySelector('.totals h3')?.textContent).toBe('In total');
-    expect(rows(root)).toEqual([
-      ['Cleans', '321'],
-      ['Area', '4567 m²'],
-      ['Time', '89 h'],
-    ]);
-  });
-
-  it('gives the time in whole hours when it is one hour or more', async () => {
-    const { root } = await show(totals({ time: '1234 h i 22 min', hours: 1234 }), {}, 'pl');
-    expect(rows(root)).toEqual([['Czas', '1234 h']]);
-    await mount(element(totals({ time: '1,234h 22m', hours: 1234 })), root);
-    expect(rows(root)).toEqual([['Time', '1,234 h']]);
-    await mount(element(totals({ time: '35m' })), root);
-    expect(rows(root)).toEqual([['Time', '35m']]);
-  });
-
-  it('leaves out what core does not give, and the whole without any', async () => {
-    const { root } = await show(totals({ area: '4567 m²' }), {}, 'pl');
-    expect(root.querySelector('.totals h3')?.textContent).toBe('Łącznie');
-    expect(rows(root)).toEqual([['Powierzchnia', '4567 m²']]);
-    await mount(element(totals({}), {}, 'pl'), root);
-    expect(root.querySelector('.totals')).toBeNull();
-  });
-
-  it('stay while the history loads or cannot be read', async () => {
-    for (const state of [{ status: 'loading' as const }, { status: 'error' as const, code: 'unavailable' }]) {
-      const { root } = await show({ ...totals({ count: '3' }), history: state });
-      expect(rows(root)).toEqual([['Cleans', '3']]);
-    }
   });
 });

@@ -9,8 +9,11 @@ import { sayOnChange } from './said';
 
 /** What scrolls in each zone, by its name as a region (see `useScrollRegions`). */
 export interface ZoneScroll {
-  /** The name of the zone that scrolls on its own. */
-  list: string;
+  /**
+   * A string names a zone that scrolls on its own; `{ inner: true, name }` one
+   * whose own block scrolls, as `details` below.
+   */
+  list: string | { inner: true; name: string };
   /** Not named where the zone holds a map, which never scrolls. */
   stage?: string;
   /**

@@ -14,10 +14,10 @@ import { Icon } from './icon';
 import type { IconName } from './icons';
 
 /** One number with its label and icon: a tinted tile of a `StatGrid`. */
-export function Stat({ icon, label, value }: { icon: IconName; label: string; value: string }) {
+export function Stat({ icon, label, value }: { icon?: IconName; label: string; value: string }) {
   return (
     <div class="stat">
-      <Icon name={icon} size={20} />
+      {icon && <Icon name={icon} size={20} />}
       <div>
         <div class="stat-label">{label}</div>
         <b class="stat-value">{value}</b>

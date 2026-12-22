@@ -111,7 +111,7 @@ async function show(
 
 const headline = (root: ParentNode) => root.querySelector('.this-clean-room')?.textContent;
 const labels = (root: ParentNode) => texts(root, '.step-label');
-const BLOCKS = ['now-warnings', 'controls', 'this-clean', 'station', 'previous-cleans', 'parts', 'totals', 'map-frame', 'no-map', 'steps', 'last-clean'];
+const BLOCKS = ['now-warnings', 'controls', 'this-clean', 'station', 'previous-cleans', 'parts', 'map-frame', 'no-map', 'steps', 'last-clean'];
 /** The classes that name the blocks of each zone, in the order of the page. */
 const zones = (root: ParentNode) =>
   ['list', 'stage', 'details'].map((zone) =>
@@ -193,13 +193,12 @@ describe('now panel while cleaning', () => {
     expect(labels(root)).toContain('Kitchen, w trakcie');
   });
 
-  it('while cleaning, totals, parts and earlier cleans stay', async () => {
+  it('while cleaning, parts and earlier cleans stay', async () => {
     const { root } = await show({ facts: FULL_FACTS }, {}, 'en', { form: 'medium' });
     expect(texts(root, '.zone-list h3')).toEqual([
       `This clean, since ${formatTime(begin)}`,
       'Before that',
       'Parts',
-      'In total',
     ]);
     // The station is the docked state's.
     expect(root.querySelector('.station')).toBeNull();
@@ -216,7 +215,6 @@ describe('now panel while cleaning', () => {
     expect(root.querySelector('.previous-cleans')).toBeNull();
     // The History tab says why; Now has no notice of it while cleaning.
     expect(root.querySelector('.notice')).toBeNull();
-    expect(root.querySelector('.totals')).not.toBeNull();
   });
 });
 
@@ -281,30 +279,36 @@ describe('now panel between cleans', () => {
 });
 
 describe('the zones of Now', () => {
+  it.each<Layout['form']>(['narrow', 'split', 'medium', 'wide'])('has no totals, which stand in History (%s)', async (form) => {
+    for (const live of [ready(idle), ready(liveActive as unknown as LivePayload)]) {
+      const { root } = await show({ facts: FULL_FACTS, live }, {}, 'en', { form });
+      expect(root.querySelector('.totals')).toBeNull();
+    }
+  });
+
   it('the blocks of each state are in their zones, in the DOM order of Tab', async () => {
     const facts = FULL_FACTS;
     const mapPicture = () => picture;
     const root = await mount(element({ facts, mapPicture }, {}, 'en', { form: 'medium' }));
     expect(zones(root)).toEqual([
-      ['now-warnings', 'this-clean', 'previous-cleans', 'parts', 'totals'],
+      ['now-warnings', 'this-clean', 'previous-cleans', 'parts'],
       ['map-frame'],
       ['steps'],
     ]);
     await mount(element({ facts, mapPicture, live: ready(idle) }, {}, 'en', { form: 'medium' }), root);
     expect(zones(root)).toEqual([
-      ['now-warnings', 'station', 'parts', 'previous-cleans', 'totals'],
+      ['now-warnings', 'station', 'parts', 'previous-cleans'],
       ['map-frame'],
       ['last-clean'],
     ]);
     // The phone has the same tree; the stylesheet orders its blocks.
     await mount(element({ facts, mapPicture, live: ready(idle) }, {}, 'en', { form: 'narrow' }), root);
-    expect(zones(root)[0]).toEqual(['now-warnings', 'station', 'parts', 'previous-cleans', 'totals']);
+    expect(zones(root)[0]).toEqual(['now-warnings', 'station', 'parts', 'previous-cleans']);
     expect([...root.querySelectorAll('.zones > * > [class*="part-"]')].map((block) => [...block.classList].find((name) => name.startsWith('part-')))).toEqual([
       'part-warnings',
       'part-station',
       'part-parts',
       'part-earlier-b',
-      'part-totals',
       'part-last-clean',
     ]);
     // List and Details are named for when they scroll; Details leaves it to its block.
@@ -419,10 +423,10 @@ describe('the zones of Now', () => {
     }
   });
 
-  it('keeps the zones, the map, the parts and the totals as a clean starts and ends', async () => {
+  it('keeps the zones, the map and the parts as a clean starts and ends', async () => {
     const data = { facts: FULL_FACTS, mapPicture: () => picture };
     const root = await mount(element({ ...data, live: ready(idle) }, {}, 'en', { form: 'wide', fixed: true }));
-    const kept = () => ['.zones', '.zone-details', 'img.map', '.parts', '.totals'].map((selector) => root.querySelector(selector));
+    const kept = () => ['.zones', '.zone-details', 'img.map', '.parts'].map((selector) => root.querySelector(selector));
     const before = kept();
     expect(before).not.toContain(null);
     await mount(element(data, {}, 'en', { form: 'wide', fixed: true }), root);
@@ -448,7 +452,7 @@ describe('the zones of Now', () => {
     await mount(null, root);
     await mount(element({ facts: noFacts(), photoChanges: memory, live: ready(idle), history: list([]) }), root);
     expect(said()).toEqual([
-      'roborock-dashboard-card: Now shows: %s this clean, parts, before that, totals',
+      'roborock-dashboard-card: Now shows: %s this clean, parts, before that',
       'roborock-dashboard-card: Now shows: %s no map',
     ]);
   });

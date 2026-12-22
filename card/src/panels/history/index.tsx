@@ -2,14 +2,17 @@
 // the card (ui/panel-layout.tsx): the list in List, the map of the shown clean in
 // Stage, its heading, its facts and its steps in Details. A medium or wide card
 // shows the newest clean beside the list until one is opened; on a phone an
-// opened clean takes the place of the list, with a way back in List.
+// opened clean takes the place of the list, with a way back in List. The totals
+// stand above the list, which scrolls under them.
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import type { PanelProps } from '../../card/panels';
 import { focusIfLost, holdsFocus } from '../../ui/focus';
 import { Icon } from '../../ui/icon';
 import { fitMap, MAP_FLOOR, PanelLayout, px, sceneLine } from '../../ui/panel-layout';
+import { SCROLL_NAME } from '../../ui/region';
 import { Details } from './details';
 import { List, newestFirst } from './list';
+import { Totals } from './totals';
 
 /**
  * Tells the stylesheet, from the sizes of the boxes, what it cannot know itself:
@@ -111,11 +114,17 @@ export function HistoryPanel(props: PanelProps) {
   });
   // Only a clean that the user opened may be asked of the robot.
   const opened = recordId !== null;
+  const totals = <Totals key="totals" totals={data.facts.totals} t={t} language={props.language} />;
 
   if (shown === null && !listed) {
     // Nothing to list and no clean to show: the notice of the list alone,
     // across the panel, as Now's while its live data loads.
-    return <List key="list" {...props} returnTo={seen.current} selected={null} />;
+    return (
+      <div class="history-alone">
+        {totals}
+        <List key="list" {...props} returnTo={seen.current} selected={null} />
+      </div>
+    );
   }
   // One tree in every form, and keys: a change of form remounts no clean, and
   // the list is never drawn anew while it stays.
@@ -127,12 +136,17 @@ export function HistoryPanel(props: PanelProps) {
       memory={data.photoChanges}
       zonesRef={zones}
       arrange={arrange}
-      scroll={{ list: t('region.list'), details: t('region.clean') }}
+      scroll={{ list: { inner: true, name: t('region.list') }, details: t('region.clean') }}
       list={
         phone && recordId !== null ? (
           <Back {...props} />
         ) : (
-          <List key="list" {...props} returnTo={seen.current} selected={phone ? null : shown} />
+          <>
+            {totals}
+            <div key="cleans" class="history-scroll" {...{ [SCROLL_NAME]: t('region.list') }}>
+              <List key="list" {...props} returnTo={seen.current} selected={phone ? null : shown} />
+            </div>
+          </>
         )
       }
       {...(shown === null

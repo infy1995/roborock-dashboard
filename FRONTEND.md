@@ -33,20 +33,22 @@ does today.
   wrapper stays, one tree). While the photos load, failed or cannot be read, the
   notice stands alone across the panel, without zones; with none saved the
   filters stay and Stage says why. In History
-  List holds the list of cleans (on a phone, with a clean open, the way back
-  instead), Stage the map of the shown clean, or a line at its top (no map, or
+  List holds the totals of all cleans and below them the list of cleans, which
+  scrolls under them (on a phone, with a clean open, the way back instead of
+  both), Stage the map of the shown clean, or a line at its top (no map, or
   the notice of a record that loads or failed), and Details its heading, its
   facts and its timeline, in this order; while no clean is shown and none is listed (the history loads,
-  failed or is empty), the notice of the list stands alone across the panel,
-  without zones, and a clean opened meanwhile keeps its zones. In "Now" List holds what is to be read
-  (the warnings first, then "This clean" or the Dock, the parts, the totals and
-  "Before that" below the three columns); Stage the map, or
+  failed or is empty), the totals and the notice of the list stand alone
+  across the panel, without zones, and a clean opened meanwhile keeps its
+  zones. In "Now" List holds what is to be read
+  (the warnings first, then "This clean" or the Dock, the parts and "Before
+  that" below the three columns); Stage the map, or
   the line "No map" where there is none; Details the timeline of the running
   clean or the last clean, and "Before that" in three columns. Their forms:
   - one column (`narrow`, `split`): no box of its own, the blocks in the order
     the boards give each state. Cleaning: the warnings, the map, "This clean", the
-    timeline, "Before that", the parts, the totals. Docked: the warnings, the
-    map, the last clean, the Dock, the parts, "Before that", the totals;
+    timeline, "Before that", the parts. Docked: the warnings, the map, the last
+    clean, the Dock, the parts, "Before that";
   - the side column (`medium`, and `wide` below 1300px): List on the left
     (30% of the width, 280 to 340px), the map above Details on the right;
   - three columns (`wide` and `full`): List and Details 340px, the map in
@@ -87,9 +89,10 @@ does today.
   Details of three columns follows the end of the steps, and "Before that" below
   them is there to scroll to. A timeline without steps yet shows its notice, which
   is no list that scrolls and needs no floor. A box of the zones that scrolls fades out at its bottom edge (24px, to what lies behind it, in a light and a dark theme; a mask, so it takes no click and adds no scrolling box) while more lies below it, and not at its end or where all fits (`data-more` of `ui/region.ts`).
-  "History": List, the list of cleans (the region "List of cleans"), which
-  scrolls on its own beside the clean also in a card, at most as high as the
-  window less 14rem (at least 28rem, never more than the window), the page
+  "History": List, the totals and the list of cleans (the region "List of
+  cleans"), which scrolls on its own under the totals beside the clean also in a
+  card, the two at most as high as the window less 14rem (at least 28rem, never
+  more than the window), the page
   scrolling around it, and grows by 20 with every "Show older"; Stage never,
   the map fills it and stays in view, and the wheel over it zooms, as on "Now".
   In three columns only the steps of the timeline scroll (the region
