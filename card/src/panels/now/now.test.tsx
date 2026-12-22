@@ -1723,6 +1723,24 @@ describe('adding an area to a clean', () => {
     expect([layers(root), off(pills(root)[0])]).toEqual([1, false]);
   });
 
+  it('does not take the old picture for a grid that came while the next one loads', async () => {
+    const area = drawing({ zone: ROOM_ZONE });
+    const root = await showArea(area, { grid: null });
+    // Drawn twice: what the first one kept of the picture would show in the second.
+    await again(root, area, { grid: renewed, url: '1' });
+    await again(root, area, { grid: renewed, url: '1' });
+    expect([layers(root), off(pills(root)[0])]).toEqual([0, true]);
+  });
+
+  it('stays on the picture of a new grid while the one after it loads', async () => {
+    const area = drawing({ zone: ROOM_ZONE });
+    const root = await showArea(area);
+    await again(root, area, { grid: renewed, url: '1' });
+    await load(root);
+    await again(root, area, { grid: renewed, url: '2' });
+    expect([layers(root), off(pills(root)[0])]).toEqual([1, false]);
+  });
+
   it('waits after a picture that did not load, until the next one has', async () => {
     const area = drawing({ zone: ROOM_ZONE });
     const root = await showArea(area);
