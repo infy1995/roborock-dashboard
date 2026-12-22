@@ -9,6 +9,7 @@ import {
   expect,
   openDemo,
   RECORDED_AT,
+  settled,
   setWidth,
   shot,
   sticking,
@@ -117,7 +118,7 @@ test('a photo opens over the grid, steps, and closing it focuses the tile of the
   const opened = tiles(card).nth(12);
   await opened.scrollIntoViewIfNeeded();
   await expect.poll(() => loaded(opened.locator('img'))).toBe(true);
-  const before = await pageY(page);
+  const before = await settled(page, () => pageY(page));
   expect(before).toBeGreaterThan(0);
   const name = (await opened.getAttribute('aria-label'))!;
   const image = await opened.locator('img').elementHandle();
@@ -140,7 +141,9 @@ test('a photo opens over the grid, steps, and closing it focuses the tile of the
   expect(natural).toBeCloseTo(4 / 3);
   expect(await whole(picture)).toBe(true);
   expect(await sticking(card)).toEqual([]);
-  await shot(card, testInfo, 'photo-viewer');
+  // Of the viewer alone: a picture of the card, which is taller than the window,
+  // resizes the window while it is taken and can leave the page scrolled.
+  await shot(dialog, testInfo, 'photo-viewer');
 
   // A step, then Close: the browser gives the focus back to the tile that
   // opened it, and the card moves it to the tile of the photo shown last.
@@ -150,7 +153,7 @@ test('a photo opens over the grid, steps, and closing it focuses the tile of the
   await dialog.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(dialog).toBeHidden();
   await expect(tiles(card).nth(13)).toBeFocused();
-  expect(Math.abs((await pageY(page)) - before)).toBeLessThanOrEqual(1);
+  expect(Math.abs((await settled(page, () => pageY(page))) - before)).toBeLessThanOrEqual(1);
   // The grid stayed under the photo: its pictures are the same elements.
   expect(await image!.evaluate((element) => element.isConnected)).toBe(true);
 

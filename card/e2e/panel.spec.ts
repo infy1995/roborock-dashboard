@@ -2,7 +2,7 @@
 // the page does not; narrow, on a low window and in other views the page does.
 import type { Locator, Page } from '@playwright/test';
 import type { RoborockDashboardCard } from '../src/card/element';
-import { CORE_MAP, DRAWN_MAP, expect, loadedMap, openDemo, sticking, test } from './card';
+import { CORE_MAP, DRAWN_MAP, expect, loadedMap, openDemo, settled, sticking, test } from './card';
 
 // The demo dates its cleans from now: with the date fixed, so are the times.
 const NOON = new Date('2026-06-15T12:00:00Z');
@@ -25,12 +25,27 @@ const fromEnd = (region: Locator) =>
     (element) => element.scrollHeight - element.clientHeight - element.scrollTop,
   );
 
-/** Scrolls with the wheel, as a user does: `overflow: hidden` would not. */
+/**
+ * Scrolls with the wheel, as a user does: `overflow: hidden` would not. Returns
+ * once the box has moved and stopped. A wheel event sent right after the page
+ * changed is now and then lost, so it is sent again while the box stays.
+ */
 async function wheel(page: Page, region: Locator, by: number) {
-  const before = await scrolled(region);
-  await region.hover();
-  await page.mouse.wheel(0, by);
-  await expect.poll(() => scrolled(region)).not.toBe(before);
+  const before = await settled(page, () => scrolled(region));
+  await expect(async () => {
+    // A late scroll of the event before counts too: nothing more is sent then.
+    if ((await scrolled(region)) === before) {
+      await region.hover();
+      await page.mouse.wheel(0, by);
+    }
+    await expect
+      .poll(() => scrolled(region), {
+        message: `the box stayed at ${before} after a wheel of ${by}`,
+        timeout: 1000,
+      })
+      .not.toBe(before);
+  }).toPass({ timeout: 5000 });
+  await settled(page, () => scrolled(region));
 }
 
 async function openPanel(page: Page, params: Parameters<typeof openDemo>[1] = {}) {
