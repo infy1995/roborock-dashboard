@@ -551,7 +551,7 @@ async def test_the_status_command_answers_with_the_cleaning_values() -> None:
     )
     source = RawCommandSource(SimpleNamespace(command=SimpleNamespace(send=send)))
     assert await source.clean_status() == CleanStatus(
-        seq_type=1, fan_power=104, mop_mode=300
+        seq_type=1, fan_power=104, mop_mode=300, state=8
     )
     send.assert_awaited_once_with(RoborockCommand.GET_STATUS)
 

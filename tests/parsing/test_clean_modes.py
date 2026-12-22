@@ -619,9 +619,9 @@ def test_no_settings_before_core_read_the_status() -> None:
 @pytest.mark.parametrize(
     ("response", "expected"),
     [
-        ([{"state": 8, "seq_type": 1}], CleanStatus(seq_type=1)),
+        ([{"state": 8, "seq_type": 1}], CleanStatus(seq_type=1, state=8)),
         ({"seq_type": 0}, CleanStatus(seq_type=0)),
-        ([{"state": 8}], CleanStatus()),
+        ([{"state": 8}], CleanStatus(state=8)),
         ([], CleanStatus()),
         ([{"seq_type": True}], CleanStatus()),
         ([{"seq_type": "1"}], CleanStatus()),
@@ -640,7 +640,12 @@ def test_no_settings_before_core_read_the_status() -> None:
             CleanStatus(0, 104, 225, 300, 2),
         ),
         ([{"fan_power": "104", "water_box_mode": None}], CleanStatus()),
-        ([{"state": 8, "is_locating": 1}], CleanStatus(is_locating=1)),
+        ([{"state": 8, "is_locating": 1}], CleanStatus(state=8, is_locating=1)),
+        (
+            [{"state": 26, "in_cleaning": 3, "in_returning": 0}],
+            CleanStatus(state=26, in_cleaning=3, in_returning=0),
+        ),
+        ([{"state": "6", "in_cleaning": True, "in_returning": None}], CleanStatus()),
     ],
 )
 def test_the_cleaning_values_of_a_status_answer(

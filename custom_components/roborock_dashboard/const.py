@@ -22,6 +22,10 @@ THROTTLE_SLACK_SECONDS = 1.0
 # due at once, without the interval. A read of the same state as the previous
 # read, and a read that is not for a new state, wait this long after any read.
 LIVE_STATE_SPACING_SECONDS = 5
+# One live read goes this long after an action of the user that changes where the
+# robot cleans, without the interval and the spacing: the robot reports a change
+# of the place itself only in its timeline, a moment after the action.
+ACTION_READ_DELAY_SECONDS = 2
 # After a clean the dock keeps working. The timeline is read until the robot has
 # shown no dock activity for the quiet time, at most for the maximum after the
 # end of the clean.
