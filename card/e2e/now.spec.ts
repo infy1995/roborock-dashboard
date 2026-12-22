@@ -116,6 +116,8 @@ test('the keyboard reaches the tabs, and shows where it is', async ({ page }) =>
   // From the last switch of the page into the card.
   await page.getByRole('button', { name: 'Next update' }).focus();
   await page.keyboard.press('Tab');
+  await expect(card.getByRole('button', { name: 'Find the robot' })).toBeFocused();
+  await page.keyboard.press('Tab');
   await expect(card.getByRole('button', { name: 'Now', exact: true })).toBeFocused();
   await page.keyboard.press('Tab');
   const history = card.getByRole('button', { name: 'History', exact: true });
