@@ -36,8 +36,8 @@ export interface CleanOrder {
   read(): Promise<void>;
   /** The robot took this order: it is the stored one, and the editor closes. */
   stored(call: OrderCall): void;
-  /** The order is not known any more (a save that was not confirmed): the editor closes. */
-  forget(): void;
+  /** The order this save left is not known (it was not confirmed): the editor closes. */
+  forget(call: OrderCall): void;
   /** The order under edit; null while the editor is closed. */
   draft: readonly number[] | null;
   /** Whether a tap on Order waits for its read. */
@@ -141,7 +141,7 @@ export function useCleanOrder(hass: Hass, entityId: string, input: OrderInput): 
     if (inFlight.current?.mark === mark) {
       return inFlight.current.done;
     }
-    const { map } = at.grid.payload;
+    const { map, version: of } = at.grid.payload;
     const known = at.current.status === 'ready' ? at.current.segments : null;
     const mine = ++turn.current;
     setHeld((old) => ({
@@ -163,13 +163,15 @@ export function useCleanOrder(hass: Hass, entityId: string, input: OrderInput): 
         setHeld(NOTHING);
         return null;
       }
-      const segments = answer.code === 'ok' && answer.map === map ? (answer.segments ?? null) : null;
+      // The integration may know newer rooms than this grid: their order is not of these.
+      const segments =
+        answer.code === 'ok' && answer.map === map && answer.map_rooms_version === of ? (answer.segments ?? null) : null;
       if (segments) {
         console.debug('roborock-dashboard-card: the cleaning order: read (%s room(s))', segments.length);
       } else {
         console.debug(
           'roborock-dashboard-card: the cleaning order: not read (%s)',
-          answer.code === 'ok' ? 'another map' : answer.code,
+          answer.code === 'ok' ? 'another map or rooms' : answer.code,
         );
       }
       // `busy` says nothing new: what was known of this map still holds. It and
@@ -266,10 +268,14 @@ export function useCleanOrder(hass: Hass, entityId: string, input: OrderInput): 
       inFlight.current = null;
       setHeld({ key: now.key, epoch: now.input.epoch, status: 'ready', segments: [...call.segments] });
     },
-    forget() {
+    forget(call) {
+      const now = latest.current;
+      close();
+      if (keyOf(now.entityId, call.map, call.map_rooms_version) !== now.key) {
+        return;
+      }
       turn.current += 1;
       inFlight.current = null;
-      close();
       setHeld(NOTHING);
     },
     draft: draft && !gone ? draft.rooms : null,

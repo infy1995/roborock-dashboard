@@ -160,6 +160,8 @@ export interface MapFrame {
 export interface CleanOrderAnswer {
   code: 'ok' | 'unsupported' | 'busy' | 'timeout' | 'failed' | 'unavailable';
   map?: number;
+  /** The version of the map's rooms the order belongs to. */
+  map_rooms_version?: string;
   segments?: number[];
 }
 

@@ -455,8 +455,8 @@ def test_the_answers_of_an_order_read_are_the_listed_ones() -> None:
     assert ERRORS["clean_order"] == []
     # Only an answer of the robot has rooms: none is no failure.
     built = {
-        "ok": CleanOrderAnswer("ok", 0, (2, 1, 3)),
-        "none": CleanOrderAnswer("ok", 0, ()),
+        "ok": CleanOrderAnswer("ok", 0, (2, 1, 3), "208732d03d5584ab"),
+        "none": CleanOrderAnswer("ok", 0, (), "208732d03d5584ab"),
         "unsupported": CleanOrderAnswer("unsupported"),
         "unavailable": CleanOrderAnswer("unavailable"),
     }

@@ -1240,8 +1240,8 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
           }
           if (recorded && type === CLEAN_ORDER) {
             report(`answered ${type}`);
-            const { map } = frame().reply({ type: MAP_ROOMS, entity_id: VACUUM }) as { map: number };
-            return { code: 'ok', map, segments: storedOrder } as T;
+            const { map, version } = frame().reply({ type: MAP_ROOMS, entity_id: VACUUM }) as { map: number; version: string };
+            return { code: 'ok', map, map_rooms_version: version, segments: storedOrder } as T;
           }
           if (recorded) {
             const answered = fromRecording(() => frame().reply(message)) as T;

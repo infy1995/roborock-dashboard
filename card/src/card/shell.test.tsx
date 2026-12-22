@@ -2157,7 +2157,7 @@ describe('the cleaning order in the shell', () => {
           type === 'roborock_dashboard/map_rooms'
             ? grid
             : type === 'roborock_dashboard/clean_order'
-              ? { code: 'ok', map: example.map, segments: stored }
+              ? { code: 'ok', map: example.map, map_rooms_version: grid.version, segments: stored }
               : type === 'roborock_dashboard/control'
                 ? { code: 'ok' }
                 : { read: 'busy', cleaning: null };

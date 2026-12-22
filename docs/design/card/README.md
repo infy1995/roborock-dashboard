@@ -203,7 +203,8 @@ by hand). The card does not show what they draw yet.
   other pills wait. The notices are the warnings of the controls. None with
   `controls: false`. In the timeline a skip is a small step ("Skipped:
   Bedroom") and an added area is a place like a room ("Added area").
-- `now-order-wide`, `now-order-phone`: cleaning order. "Order" stands at the
+- `now-order-wide`, `now-order-phone`: cleaning order. They draw only the order
+  parts; in the card Routines and the Dock stay below them. "Order" stands at the
   right of the head of the Clean section, over What to clean, as "History" does
   on "Before that": only docked or idle, so it never squeezes the three
   segments, at any width. It opens the map with numbers (the disc of a check,

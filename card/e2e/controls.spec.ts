@@ -321,6 +321,24 @@ test('taps on two rooms in Order number them 1 and 2, and Save sends that order'
     .toEqual([`answered roborock_dashboard/control order ${picked.join(' ')}`]);
 });
 
+// Where the focus goes as the editor of the order opens and closes: the stylesheet
+// hides one of its two sections, and only a browser says which one can take it.
+for (const [form, width, shown] of [
+  ['wide', 1440, '.part-controls'],
+  ['narrow', 390, '.part-settings'],
+] as const) {
+  test(`the focus follows the editor of the order in a ${form} card`, { tag: '@desktop' }, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    const card = await openDemo(page, { state: 'past-map' });
+    await loadedMap(card);
+    const order = card.getByRole('button', { name: 'Order', exact: true });
+    await order.click();
+    await expect(card.locator(shown)).toBeFocused();
+    await card.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await expect(order).toBeFocused();
+  });
+}
+
 // The rooms of a room clean that runs: that the dimming and the ring are drawn
 // over the picture itself, at its size and place, needs a real browser. Which
 // rooms dim and which is ringed is in the unit tests (src/panels/now/now.test.tsx).

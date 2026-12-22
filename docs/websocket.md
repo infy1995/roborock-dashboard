@@ -870,11 +870,13 @@ the 2 seconds between controls. Nothing is read without a request, and nothing i
 kept through a reload. The integration does not push the order.
 
 ```json
-{"code": "ok", "map": 0, "segments": [2, 1, 3]}
+{"code": "ok", "map": 0, "map_rooms_version": "208732d03d5584ab", "segments": [2, 1, 3]}
 ```
 
-`map` and `segments` come only with `ok`: the map flag the order belongs to, and
-its room ids, without those that are no room of the map. An empty list means that
+`map`, `map_rooms_version` and `segments` come only with `ok`: the map flag and
+the version of its rooms (as in [`map_rooms`](#roborock_dashboardmap_rooms)) the
+order belongs to, and its room ids, without those that are no room of the map. A client with rooms of another
+version does not take the order for them. An empty list means that
 the robot itself stores no order; every other code means that the order is not
 known.
 

@@ -198,6 +198,16 @@ describe('the editor in the place of Clean', () => {
     expect(onShown).toHaveBeenLastCalledWith(false);
   });
 
+  it('closes with nothing left to draw or to focus, as a clean starts', async () => {
+    const root = await mount(view('wide', false));
+    await act(() => render(view('wide', true), root));
+    root.querySelector<HTMLButtonElement>('.in-editor')!.focus();
+    await act(() =>
+      render(<ControlsSection controls={controlsOf('unknown')} clean="Clean" rooms={rooms} t={t} />, root),
+    );
+    expect(root.querySelector('section')).toBeNull();
+  });
+
   it('leaves a focus elsewhere where it is', async () => {
     const outside = document.body.appendChild(document.createElement('button'));
     const root = await mount(view('wide', false));

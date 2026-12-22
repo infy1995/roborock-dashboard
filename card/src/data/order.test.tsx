@@ -241,7 +241,7 @@ describe('useCleanOrder', () => {
       void shown.open();
     });
     expect([ws.calls.length, shown.opening]).toEqual([2, true]);
-    await answer(ORDERED);
+    await answer({ ...ORDERED, map_rooms_version: next.payload.version });
     expect(shown.draft).toEqual([2, 1, 3]);
   });
 
@@ -276,6 +276,28 @@ describe('useCleanOrder', () => {
     await set(change);
     await answer(ORDERED, 0);
     expect([shown.opening, shown.draft]).toEqual([false, null]);
+  });
+
+  it('drops an order of another version of the rooms than the grid it was asked for', async () => {
+    const { answer } = await start();
+    let opened: Promise<boolean>;
+    await act(() => {
+      opened = shown.open();
+    });
+    await answer({ ...ORDERED, map_rooms_version: 'ffffffffffffffff' });
+    expect([shown.status, shown.segments, shown.draft, shown.opening]).toEqual(['unknown', [], null, false]);
+    expect(await opened!).toBe(false);
+  });
+
+  it('a save not confirmed for rooms no longer shown leaves what is read for those shown', async () => {
+    const { set, answer } = await edited();
+    const next = gridAt('ffffffffffffffff');
+    await set({ wanted: true, grid: next, version: next.payload.version });
+    await act(() => shown.forget(call([3, 1])));
+    await answer({ ...ORDERED, map_rooms_version: next.payload.version, segments: [4] });
+    expect([shown.status, shown.segments]).toEqual(['ready', [4]]);
+    await act(() => shown.forget(call([3, 1])));
+    expect([shown.status, shown.segments]).toEqual(['ready', [4]]);
   });
 
   it.each([
@@ -350,7 +372,7 @@ describe('useCleanOrder', () => {
     await set({ wanted: true, grid: next, version: next.payload.version });
     // Also while that read is still out.
     await act(() => shown.stored(call([3, 1])));
-    await answer({ ...ORDERED, segments: [4] });
+    await answer({ ...ORDERED, map_rooms_version: next.payload.version, segments: [4] });
     expect([shown.status, shown.segments]).toEqual(['ready', [4]]);
     await act(() => shown.stored(call([3, 1])));
     expect([shown.status, shown.segments]).toEqual(['ready', [4]]);
@@ -359,7 +381,7 @@ describe('useCleanOrder', () => {
   it('forgets the order and the draft, and drops a read in flight', async () => {
     const { set, answer } = await edited();
     await set({ wanted: true });
-    await act(() => shown.forget());
+    await act(() => shown.forget(call([2])));
     await answer(ORDERED);
     expect([shown.status, shown.segments, shown.draft]).toEqual(['unknown', [], null]);
   });

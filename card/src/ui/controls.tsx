@@ -202,10 +202,12 @@ export function ControlsSection({
     report.current?.(rowsOn || sheetOpen);
   }, [rowsOn, sheetOpen]);
   const wasEditing = useRef(editing);
-  // Read while the editor is still on the page: whether the focus leaves with it.
-  const leaving = useRef(false);
+  // Read while the editor is still on the page: the root it stands in, if the focus
+  // leaves with it. The section may draw nothing afterwards.
+  const leaving = useRef<ShadowRoot | null>(null);
   if (wasEditing.current && !editing) {
-    leaving.current = holdsFocus(section.current) || holdsFocus(settingsSection.current);
+    const held = [section.current, settingsSection.current].find((one) => holdsFocus(one));
+    leaving.current = held ? (held.getRootNode() as ShadowRoot) : null;
   }
   useLayoutEffect(() => {
     if (wasEditing.current === editing) {
@@ -224,7 +226,7 @@ export function ControlsSection({
       if (action) {
         action.focus();
       } else {
-        focusFirstIfLost(sectionFallbacks((section.current ?? visible)!.getRootNode() as ShadowRoot));
+        focusFirstIfLost(sectionFallbacks(leaving.current));
       }
     }
   }, [editing]);

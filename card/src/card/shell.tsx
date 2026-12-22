@@ -299,7 +299,7 @@ export function Shell(props: {
           if (outcome === 'stored') {
             order.stored(call);
           } else if (outcome === 'unknown') {
-            order.forget();
+            order.forget(call);
           }
         },
       },
