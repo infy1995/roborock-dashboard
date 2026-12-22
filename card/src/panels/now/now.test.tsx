@@ -1512,3 +1512,296 @@ describe('the cleaning order in Now', () => {
     expect(document.activeElement).toBe(action(root));
   });
 });
+
+// The states of the boards now-add-area-wide and now-add-area-phone.
+describe('adding an area to a clean', () => {
+  type Area = ReturnType<typeof areaOf>;
+  const ADD = { kind: 'add_area' as const, disabled: false };
+  const drawing = (more: Partial<Area> = {}) => areaOf({ drawing: true, ready: true, ...more });
+  const adding: Partial<LivePayload> = {
+    room_id: 36,
+    rooms: {},
+    events: [
+      { time: 1, type: 'supplement_clean_start', raw_type: 61, values: { '611': 1 } },
+      { time: 2, type: 'segment_clean_start', raw_type: 42, values: { '2': 36 } },
+    ],
+  };
+  interface Given {
+    form?: PanelProps['form'];
+    grid?: RoomChoice['grid'];
+    live?: Partial<LivePayload>;
+    language?: string;
+    controls?: Partial<NonNullable<DashboardData['controls']>>;
+  }
+  function given(area: Area, { form = 'wide', grid = houseGrid, live = {}, language = 'en', controls = {} }: Given = {}) {
+    const rooms = {
+      area: 'whole', grid, chosen: [], zones: [], frame: grid && HOUSE_FRAME, names: {},
+      choose: vi.fn(), toggle: vi.fn(), setZones: vi.fn(), clear: vi.fn(),
+    } as RoomChoice;
+    const all: NonNullable<DashboardData['controls']> = {
+      buttons: controlState('cleaning', { state: 'segment_cleaning', active: true, open: true }), station: [], pending: new Set(),
+      busy: false, blocked: false, note: null, notices: [], press: vi.fn(), pendingSetting: null,
+      settingsDisabled: false, choose: vi.fn(), pendingPart: null, partSending: false, resetNotice: null,
+      resetPart: vi.fn(), cleanActions: [{ kind: 'skip', disabled: false }, ADD], act: vi.fn(), addArea: vi.fn(),
+      saveOrder: vi.fn(), savingOrder: false, tell: vi.fn(), routines: 'hidden', pendingRoutine: null,
+      pressRoutine: vi.fn(), cleanLabel: 'Clean: whole home', cleaning: null, settingsShown: vi.fn(), askMode: vi.fn(),
+      rooms, starting: [], routineList: [], area,
+      order: {
+        status: 'unknown', segments: [], read: vi.fn(() => Promise.resolve()), stored: vi.fn(), forget: vi.fn(),
+        draft: null, open: vi.fn(() => Promise.resolve(true)), set: vi.fn(), cancel: vi.fn(), offered: false, opening: false,
+      },
+      ...controls,
+    };
+    // The memory of the picture is the card's: it stays over a redraw.
+    return { data: { controls: all, mapPicture: () => picture, mapShape: shape, live: ready({ ...active, task_rooms: null, ...live }) }, form, language };
+  }
+  let shape: DashboardData['mapShape'];
+  beforeEach(() => {
+    shape = {};
+  });
+  /** Loads the picture of each map: of the size of the grid's cells times 2.5, unless said otherwise. */
+  const load = (root: ParentNode, width = 400, height = 300) =>
+    act(() => {
+      for (const img of root.querySelectorAll<HTMLImageElement>('img.map')) {
+        Object.defineProperty(img, 'naturalWidth', { value: width, configurable: true });
+        Object.defineProperty(img, 'naturalHeight', { value: height, configurable: true });
+        vi.spyOn(img, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 400, 300));
+        img.dispatchEvent(new Event('load'));
+      }
+    });
+  async function showArea(area: Area, more: Given = {}, size?: [number, number]) {
+    const { data, form, language } = given(area, more);
+    const { root } = await show(data, {}, language, { form });
+    await load(root, ...(size ?? []));
+    return root;
+  }
+  const again = (root: HTMLElement, area: Area, more: Given = {}) => {
+    const { data, form, language } = given(area, more);
+    return act(() => render(element(data, {}, language, { form }), root));
+  };
+  const pills = (root: ParentNode) => [...root.querySelectorAll<HTMLButtonElement>('.this-clean .station-action')];
+  const names = (root: ParentNode) => pills(root).map((pill) => pill.textContent);
+  const off = (node: Element | undefined) => node?.getAttribute('aria-disabled') === 'true';
+  const at = (root: ParentNode, name: string) => button(root, name)!;
+
+  it('opens from its pill in This clean, dimmed without the rooms of the map or its picture', async () => {
+    const area = areaOf();
+    const root = await showArea(area);
+    expect(names(root)).toEqual(['Skip: Kitchen', 'Add an area']);
+    expect(off(pills(root)[1])).toBe(false);
+    await act(() => pills(root)[1].click());
+    expect(area.start).toHaveBeenCalledTimes(1);
+    await again(root, area, { grid: null });
+    expect(off(pills(root)[1])).toBe(true);
+    await act(() => pills(root)[1].click());
+    expect(area.start).toHaveBeenCalledTimes(1);
+    const { data } = given(area);
+    const none = await show({ ...data, mapPicture: () => null }, {}, 'en', { form: 'wide' });
+    expect(off(pills(none.root)[1])).toBe(true);
+  });
+
+  it('nothing drawn: the hint, the button of the map, and Clean this area waits', async () => {
+    const area = drawing();
+    const root = await showArea(area);
+    expect(texts(root, '.map-hint')).toEqual(['Drag on the map to draw an area']);
+    expect(texts(root, '.map-tools button')).toEqual(['Add an area']);
+    expect(root.querySelector('.zone-layer.editing')).not.toBeNull();
+    expect(texts(root, '.this-clean .control-note')).toEqual(['The vacuum cleans this area right away, then goes on with the rest.']);
+    expect(names(root)).toEqual(['Clean this area', 'Cancel']);
+    expect([off(pills(root)[0]), pills(root)[0].matches('.station-stop')]).toEqual([true, false]);
+    await act(() => pills(root)[0].click());
+    expect(area.send).not.toHaveBeenCalled();
+    // Pause and End stay where they are.
+    expect(texts(root, '.part-controls .control')).toEqual(['Pause', 'End and go to the dock']);
+    await act(() => at(root.querySelector('.map-tools')!, 'Add an area').click());
+    expect(area.set).toHaveBeenCalledWith(placeZone(houseGrid, HOUSE_FRAME, []));
+  });
+
+  it('a rectangle: its size, no number and no ×, and one tap sends it', async () => {
+    const area = drawing({ zone: ROOM_ZONE });
+    const root = await showArea(area);
+    expect(root.querySelector('.map-hint, .map-tools button, .zone-number, .zone-remove')).toBeNull();
+    expect(texts(root, '.map-zone .zone-label')).toEqual(['2.0 × 2.4 m']);
+    expect(root.querySelector('.map-zone')!.getAttribute('aria-label')).toBe('Added area, 2.0 × 2.4 m');
+    const [clean, cancel] = pills(root);
+    expect([off(clean), clean.matches('.station-stop')]).toEqual([false, true]);
+    await act(() => clean.click());
+    expect(area.send).toHaveBeenCalledTimes(1);
+    await act(() => cancel.click());
+    expect(area.cancel).toHaveBeenCalledTimes(1);
+  });
+
+  it('speaks Polish', async () => {
+    const root = await showArea(drawing(), { language: 'pl', live: adding });
+    expect(texts(root, '.map-hint')).toEqual(['Przeciągnij po mapie, aby narysować obszar']);
+    expect(texts(root, '.this-clean .control-note')).toEqual([
+      'Robot posprząta ten obszar od razu, a potem wróci do reszty.',
+      'Nowy obszar zastąpi ten, który robot właśnie sprząta.',
+    ]);
+    expect(names(root)).toEqual(['Posprzątaj obszar', 'Anuluj']);
+  });
+
+  it('says that it replaces an added area under way', async () => {
+    const root = await showArea(drawing({ zone: ROOM_ZONE }), { live: adding });
+    expect(texts(root, '.this-clean .control-note')[1]).toBe('The new area replaces the one being cleaned now.');
+  });
+
+  it.each([
+    ['too_small', 'A zone is too small'],
+    ['outside_map', 'A zone covers no room'],
+  ] as const)('a rectangle that is %s says so and is not sent', async (problem, label) => {
+    const area = drawing({ zone: ROOM_ZONE, problem });
+    const root = await showArea(area);
+    expect([names(root)[0], off(pills(root)[0])]).toEqual([label, true]);
+    await act(() => pills(root)[0].click());
+    expect(area.send).not.toHaveBeenCalled();
+  });
+
+  it.each<[string, Partial<Area>, Given, [number, number]?]>([
+    ['the grid is read', { ready: false }, { grid: null }],
+    ['the picture is not of the size of the grid', { zone: ROOM_ZONE }, {}, [420, 300]],
+  ])('draws and takes nothing while %s', async (_, more, props, size) => {
+    const area = drawing(more);
+    const root = await showArea(area, props, size);
+    expect(root.querySelector('.zone-layer, .map-tools button, .map-hint')).toBeNull();
+    expect(names(root)).toEqual(['Clean this area', 'Cancel']);
+    expect(off(pills(root)[0])).toBe(true);
+    await act(() => pills(root)[0].click());
+    expect(area.send).not.toHaveBeenCalled();
+  });
+
+  it('has the rectangle back once the picture of the new grid loaded', async () => {
+    const area = drawing({ zone: ROOM_ZONE });
+    const root = await showArea(area, {}, [420, 300]);
+    await load(root);
+    expect(root.querySelectorAll('.map-zone')).toHaveLength(1);
+    expect(off(pills(root)[0])).toBe(false);
+  });
+
+  it('waits while the vacuum is paused or on its way, and keeps the rectangle', async () => {
+    const area = drawing({ zone: ROOM_ZONE });
+    const root = await showArea(area, { controls: { cleanActions: [{ kind: 'back', disabled: false }] } });
+    expect(root.querySelectorAll('.map-zone')).toHaveLength(1);
+    expect(names(root)).toEqual(['Clean this area', 'Cancel']);
+    expect(off(pills(root)[0])).toBe(true);
+    await act(() => pills(root)[0].click());
+    expect(area.send).not.toHaveBeenCalled();
+  });
+
+  it('turns a ring while it is sent, and nothing is drawn meanwhile', async () => {
+    const area = drawing({ zone: ROOM_ZONE });
+    const root = await showArea(area, { controls: { pending: new Set(['add_area']), cleanActions: [{ ...ADD, disabled: true }] } });
+    expect(pills(root)[0].getAttribute('aria-busy')).toBe('true');
+    const zone = root.querySelector<HTMLElement>('.map-zone')!;
+    await act(() => void zone.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })));
+    expect(area.set).not.toHaveBeenCalled();
+  });
+
+  it('does not send during a drag, whose rectangle is not the one kept', async () => {
+    const area = drawing({ zone: ROOM_ZONE });
+    const root = await showArea(area);
+    const layer = root.querySelector<HTMLElement>('.zone-layer')!;
+    layer.setPointerCapture = vi.fn();
+    const pointer = (type: string, x: number, y: number) => act(() => {
+      const event = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y });
+      Object.defineProperties(event, { pointerType: { value: 'mouse' }, pointerId: { value: 1 } });
+      layer.dispatchEvent(event);
+    });
+    await pointer('pointerdown', 200, 200);
+    await pointer('pointermove', 260, 260);
+    expect(off(pills(root)[0])).toBe(true);
+    await act(() => pills(root)[0].click());
+    expect(area.send).not.toHaveBeenCalled();
+    await pointer('pointerup', 260, 260);
+    expect(area.set).toHaveBeenCalledTimes(1);
+    expect(off(pills(root)[0])).toBe(false);
+  });
+
+  it('gives the focus of the rectangle back to it after the grid was read again', async () => {
+    const area = drawing({ zone: ROOM_ZONE });
+    const root = await showArea(area);
+    root.querySelector<HTMLElement>('.map-zone')!.focus();
+    await again(root, drawing({ ready: false }), { grid: null });
+    await act(async () => {});
+    expect(document.activeElement).toBe(pills(root)[0]);
+    await again(root, area);
+    expect(document.activeElement).toBe(root.querySelector('.map-zone'));
+    // Not taken from where the user went meanwhile.
+    await again(root, drawing({ ready: false }), { grid: null });
+    await act(async () => {});
+    pills(root)[1].focus();
+    await again(root, area);
+    expect(document.activeElement).toBe(pills(root)[1]);
+  });
+
+  it('moves the focus to the rectangle from the button that drew it, and to Add an area from Cancel', async () => {
+    const root = await showArea(drawing());
+    at(root.querySelector('.map-tools')!, 'Add an area').focus();
+    await again(root, drawing({ zone: ROOM_ZONE }));
+    await act(async () => {});
+    expect(document.activeElement).toBe(root.querySelector('.map-zone'));
+    pills(root)[1].focus();
+    await again(root, areaOf());
+    await act(async () => {});
+    expect(document.activeElement).toBe(pills(root)[1]);
+    expect(pills(root)[1].textContent).toBe('Add an area');
+  });
+
+  describe('on a phone', () => {
+    const dialogOf = (root: ParentNode) => root.querySelector<HTMLDialogElement>('dialog.zones-dialog');
+    const closing = () => act(() => new Promise((done) => setTimeout(done)));
+
+    it('draws full screen, with the note and the two buttons under the map', async () => {
+      const area = drawing();
+      const root = await showArea(area, { form: 'narrow', live: adding });
+      const dialog = dialogOf(root)!;
+      expect(dialog.open).toBe(true);
+      expect(texts(dialog, 'h2')).toEqual(['Add an area']);
+      expect(texts(dialog, '.map-hint')).toEqual(['Drag on the map to draw an area']);
+      expect(texts(dialog, '.map-tools button')).toEqual(['Add an area']);
+      expect(texts(dialog, '.area-foot p')).toEqual([
+        'The vacuum cleans this area right away, then goes on with the rest.',
+        'The new area replaces the one being cleaned now.',
+      ]);
+      expect(texts(dialog, '.area-foot button')).toEqual(['Clean this area', 'Cancel']);
+      expect(off(at(dialog, 'Clean this area'))).toBe(true);
+      // The tab under it keeps its actions, and draws no area.
+      expect(names(root)).toEqual(['Skip the added area', 'Add an area']);
+      expect(root.querySelectorAll('.zone-layer')).toHaveLength(1);
+      await act(() => at(dialog, 'Cancel').click());
+      expect(area.cancel).toHaveBeenCalledTimes(1);
+    });
+
+    it('sends the rectangle, and says a refusal over the buttons', async () => {
+      const area = drawing({ zone: ROOM_ZONE });
+      const root = await showArea(area, { form: 'narrow', controls: { notices: ['Refused'] } });
+      const dialog = dialogOf(root)!;
+      expect(texts(dialog, '.map-zone .zone-label')).toEqual(['2.0 × 2.4 m']);
+      await act(() => at(dialog, 'Clean this area').click());
+      expect(area.send).toHaveBeenCalledTimes(1);
+      expect(texts(dialog, '[role="status"]')).toEqual(['Refused']);
+    });
+
+    it('Escape cancels; a card that widened does not, and draws on in its place', async () => {
+      const area = drawing({ zone: ROOM_ZONE });
+      const root = await showArea(area, { form: 'narrow' });
+      await again(root, area, { form: 'wide' });
+      await closing();
+      expect(area.cancel).not.toHaveBeenCalled();
+      expect(root.querySelectorAll('.zone-layer.editing')).toHaveLength(1);
+      await again(root, area, { form: 'narrow' });
+      expect(dialogOf(root)!.open).toBe(true);
+      await act(() => dialogOf(root)!.close());
+      await closing();
+      expect(area.cancel).toHaveBeenCalledTimes(1);
+    });
+
+    it('stays without the grid, and goes with the drawing', async () => {
+      const root = await showArea(drawing({ zone: ROOM_ZONE }), { form: 'narrow' });
+      await again(root, drawing({ ready: false }), { form: 'narrow', grid: null, controls: { cleanActions: [] } });
+      expect(dialogOf(root)!.open).toBe(true);
+      await again(root, areaOf(), { form: 'narrow' });
+      expect(dialogOf(root)).toBeNull();
+    });
+  });
+});

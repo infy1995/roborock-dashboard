@@ -347,8 +347,9 @@ Checking) and does not renumber this rule as 6. -->
     setting `SettingChoice` (`ui/settings.tsx`: chips or the water slider, for
     the rows and the phone's sheet `SettingsSheet`), the ring and the button of the controls
     `Spinner` (`ui/icon.tsx`) and `ActionButton` (`ui/controls.tsx`), the one zone editor
-    `ZoneLayer` with its full screen `ZonesDialog` (`ui/zone-editor.tsx`, over
-    `MapPicture`'s overlay and its corner of tools)
+    `ZoneLayer` with its full screen `MapDialog` (`ui/zone-editor.tsx`, over
+    `MapPicture`'s overlay and its corner of tools; `ZonesDialog` for the zones,
+    `AreaDialog` of `ui/added-area.tsx` for an area added to a clean)
     and the focus and scroll helpers (`ui/focus.ts`, `ui/stick.ts`). When a panel needs something that
     another panel already shows, it is extracted into one shared component that
     both use, never copied. A panel has no CSS of its own that repeats the
@@ -590,7 +591,8 @@ and read in `card/src/data/settings.ts`) and on a phone (the Settings line and i
 sheet, `card/src/ui/settings-sheet.tsx`), and the choice of rooms on the map
 (`card/src/ui/room-choice.tsx`, over the grid that `card/src/data/map-rooms.ts`
 asks), the cleaning order of the rooms (`card/src/ui/order-section.tsx` and
-`card/src/data/order.ts`), and the zones drawn on it (`card/src/ui/zone-editor.tsx`). These
+`card/src/data/order.ts`), the zones drawn on it (`card/src/ui/zone-editor.tsx`), and the area added to a
+clean (`card/src/ui/added-area.tsx` and `card/src/data/added-area.ts`). These
 are the rules of the controls, which the pull requests that add them keep; where each control stands is in
 [the boards' README](docs/design/card/README.md#the-controls).
 
@@ -610,7 +612,8 @@ are the rules of the controls, which the pull requests that add them keep; where
   section, without a heading; a long room name wraps in its pill
   (`card/src/data/clean-actions.ts` says which). Only with an open clean:
   while the robot cleans, Skip (it names the room, "Skip this zone" or "Skip the
-  added area"; only with the feature and a known place), "Empty the bin" (not
+  added area"; only with the feature and a known place), "Add an area" (only with
+  the feature; dimmed while the map has no grid with a frame or no picture), "Empty the bin" (not
   while only mopping) and "Wash the mop" (not while only vacuuming), the last two
   with core's switch; a line under them says that skipping the only room of the
   clean ends it. Paused, only emptying and washing. While the dock works, only
@@ -623,7 +626,7 @@ are the rules of the controls, which the pull requests that add them keep; where
   pill that goes while it has the focus gives it to the first pill left, else to
   the main button. Skip and an added area go through the control: they wait for their
   answer whatever is pushed, then until the place or the state changes, 10 s at
-  most. "Add an area" is not drawn yet.
+  most.
 - **No question first.** Each button names what it does: "To the dock" while the
   robot is idle, "End and go to the dock" while a clean runs or is paused, Clean
   with what it cleans and, with several maps, the map. A setting applies when it
@@ -972,6 +975,30 @@ are the rules of the controls, which the pull requests that add them keep; where
   (`map_changed`, `custom_per_room`, `too_small`, `outside_map`, `too_many`, the
   schema's `invalid_format`, and as for rooms `robot_busy`, "The vacuum is busy
   now. Try again when it's free."), never by its code.
+- **Adding an area to a clean** (the boards `now-add-area-wide` and
+  `now-add-area-phone`; `ui/added-area.tsx`, over the zones' layer, button and
+  full screen): one rectangle with the zones' handles, size, keys and warnings
+  ("too small", "no room"), without a number and a ×; a new drag puts the new
+  one in its place. It opens from "Add an area" of "This clean"; while it is open
+  the hint "Drag on the map to draw an area" and "Add an area" in the map's
+  corner show until a rectangle exists. On a wide or medium card the note,
+  "Clean this area" and Cancel stand in the place of the actions of "This
+  clean", and Pause and End stay where they are; on a phone the map opens over
+  the whole window with them under it, and what the controls say over them.
+  A second note says that the new area replaces one that is being cleaned.
+  Unlike the zones, the drawing lives through a new grid, which comes every
+  minute or so while the robot cleans: it is kept in the robot's mm
+  (`useAddedArea` of `data/added-area.ts`, in the shell), and the rectangle on
+  the map is worked out from them on the grid of now. While there is no grid of
+  the live version, or the picture is not of its size (`pictureFits`), nothing
+  is drawn, no gesture is taken and "Clean this area" waits; then the rectangle
+  comes back, with the focus it had. A drag under way as a grid comes is cut off
+  and the rectangle before it stays. "Clean this area" sends once the mm of the
+  rectangle shown, never during a drag; it waits too while the robot is paused,
+  on its way to the dock or busy at it, which keep the drawing. `ok` closes the
+  drawing; a refusal or no answer says its notice and keeps it. The end of the
+  clean and another map close it with a notice; Cancel, Escape on a phone and
+  another vacuum drop it, a tab switch and a reconnect do not.
 - **The rooms of a running room clean** (the board `now-cleaning-rooms-wide`;
   `TaskRoomLayer` of `ui/room-choice.tsx`): while the live payload has
   `task_rooms` (only during a room clean, also paused) and the grid of the live

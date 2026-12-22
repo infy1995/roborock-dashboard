@@ -3,11 +3,12 @@
 // "This clean" or the station, the parts and "Before that" below three columns;
 // Stage the map; Details the timeline or the last clean, and "Before that" in
 // three columns.
-import type { Ref } from 'preact';
+import type { ComponentChildren, Ref } from 'preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { PanelProps } from '../../card/panels';
 import type { RecordSummary } from '../../data/types';
 import { focusIfLost, holdsFocus } from '../../ui/focus';
+import { AreaDialog, AreaPills, pictureFits, useAreaView } from '../../ui/added-area';
 import { ControlsSection } from '../../ui/controls';
 import { Routines } from '../../ui/routines';
 import { MapPicture } from '../../ui/map-picture';
@@ -183,8 +184,10 @@ function NowZones(
   // to "Before that" below them in three columns, which the user scrolls to.
   const details = useRef<HTMLDivElement>(null);
   useStickToEnd(details, follow, cleaning, atEnd, () => details.current!.querySelector(':scope > .steps'));
-  // A picture that fails is added to `failedPictures`; "Now" draws again to say so.
-  const [, setFailed] = useState(0);
+  // A picture that fails is added to `failedPictures`, and one that loads gives
+  // `mapShape`; "Now" draws again to say so.
+  const [, setPictures] = useState(0);
+  const redraw = () => setPictures((count) => count + 1);
   const earlier = earlierOf(props, cleaning ? live.begin : undefined);
   const place: Place = props.full && props.form === 'wide' ? 'details' : cleaning ? 'a' : 'b';
   const earlierRef = useRef<HTMLElement>(null);
@@ -207,6 +210,21 @@ function NowZones(
   // integration gives them only for it), and no choice is drawn over them. From a
   // tap on Clean in Rooms until the robot's own come, the rooms sent stand so.
   const controls = data.controls;
+  const picture = data.mapPicture(live.map_entity);
+  const failed = picture !== null && picture !== 'held' && data.failedPictures.has(picture.url);
+  const noMap = picture === null || failed;
+  const phone = props.form === 'narrow' || props.form === 'split';
+  // The area being drawn to add to the clean, only on a picture of the grid it is
+  // placed by; then nothing else is chosen on the map.
+  const mapGrid = controls?.rooms.grid ?? null;
+  const area = useAreaView(
+    controls,
+    !noMap && picture !== 'held' && mapGrid !== null && pictureFits(data.mapShape.current, mapGrid),
+    live,
+    language,
+    t,
+  );
+  const areaHere = phone ? null : area;
   const robotRooms = live.task_rooms ?? [];
   const taskRooms = robotRooms.length > 0 ? robotRooms : (controls?.starting ?? []);
   const taskGrid = taskRooms.length > 0 ? (controls?.rooms.grid ?? null) : null;
@@ -220,7 +238,7 @@ function NowZones(
   const saving = controls?.savingOrder === true;
   // Else in Rooms, while Clean is offered, the rooms stand on the map and a tap chooses one.
   const choosing =
-    !draft && taskRooms.length === 0 && controls && controls.buttons.main?.kind === 'clean' && controls.rooms.area === 'rooms'
+    !draft && !area && taskRooms.length === 0 && controls && controls.buttons.main?.kind === 'clean' && controls.rooms.area === 'rooms'
       ? controls
       : null;
   const ring = taskGrid ? ringRoom(taskRooms, live.rooms, data.facts.currentRoom) : null;
@@ -235,6 +253,7 @@ function NowZones(
   // Edit zones opens the map full screen to draw them.
   const zoning =
     !draft &&
+    !area &&
     taskRooms.length === 0 &&
     controls &&
     controls.buttons.main?.kind === 'clean' &&
@@ -243,7 +262,6 @@ function NowZones(
     controls.rooms.frame
       ? { controls, grid: controls.rooms.grid, frame: controls.rooms.frame, zones: controls.rooms.zones }
       : null;
-  const phone = props.form === 'narrow' || props.form === 'split';
   const zonesDialog = useRef<HTMLDialogElement>(null);
   // The grid the full screen was opened on, and which opening it is.
   const [editing, setEditing] = useState<{ grid: RoomGrid; showing: number } | null>(null);
@@ -305,14 +323,33 @@ function NowZones(
         ) : named ? (
           <RoomLayer choice={named} place={place} disabled mode="read" lit={taskGrid ? taskRooms : undefined} pins={pins} pin={pin} t={t} />
         ) : null}
-        {zoneLayer(!phone)}
+        {areaHere ? areaHere.layer : zoneLayer(!phone)}
         {overlay?.(place)}
       </>
     );
   };
-  const picture = data.mapPicture(live.map_entity);
-  const failed = picture !== null && picture !== 'held' && data.failedPictures.has(picture.url);
-  const noMap = picture === null || failed;
+  // The map full screen on a phone, with what is drawn there over it.
+  const fullScreen = (layer: ComponentChildren, hint: string | undefined, tools: ComponentChildren) => (
+    <MapPicture
+      picture={picture}
+      failed={data.failedPictures}
+      shape={data.mapShape}
+      entity={live.map_entity ?? ''}
+      zoom={dialogZoom}
+      fixed
+      overlay={(place) => (
+        <>
+          {named && <RoomLayer choice={named} place={place} disabled mode="read" t={t} />}
+          {layer}
+        </>
+      )}
+      hint={hint}
+      tools={tools}
+      onFailed={redraw}
+      onLoaded={redraw}
+      t={t}
+    />
+  );
   const zoneTool = zoning ? (
     phone ? (
       <ZoneTool
@@ -419,6 +456,8 @@ function NowZones(
               controls={data.controls}
               state={data.stateText}
               away={data.away}
+              addArea={controls ? { disabled: noMap || !controls.rooms.frame, open: controls.area.start } : undefined}
+              area={areaHere && <AreaPills view={areaHere} onCancel={controls!.area.cancel} t={t} />}
               t={t}
               language={language}
             />
@@ -451,7 +490,9 @@ function NowZones(
                 : undefined
             }
             hint={
-              ordered?.grid
+              areaHere
+                ? areaHere.hint
+                : ordered?.grid
                 ? t('order.hint')
                 : choosing?.rooms.grid
                 ? t('rooms.hint')
@@ -459,11 +500,21 @@ function NowZones(
                   ? t(zoning.zones.length >= MAX_ZONES ? 'zones.hint_full' : 'zones.hint')
                   : undefined
             }
-            tools={zoneTool}
+            tools={areaHere ? areaHere.tool : zoneTool}
             onHidden={onHidden}
-            onFailed={() => setFailed((count) => count + 1)}
+            onFailed={redraw}
+            onLoaded={redraw}
             t={t}
           />
+          {phone && area && (
+            <AreaDialog
+              view={area}
+              notices={controls!.notices}
+              onCancel={controls!.area.cancel}
+              map={(view) => fullScreen(view.layer, view.hint, view.tool)}
+              t={t}
+            />
+          )}
           {zoning && phone && (
             <ZonesDialog
               dialogRef={zonesDialog}
@@ -475,26 +526,7 @@ function NowZones(
               disabled={zoning.controls.settingsDisabled}
               onDone={(next) => zoning.controls.rooms.setZones(next)}
               onClose={() => setEditing(null)}
-              map={(layer, hint, tools) => (
-                <MapPicture
-                  picture={picture}
-                  failed={data.failedPictures}
-                  shape={data.mapShape}
-                  entity={live.map_entity ?? ''}
-                  zoom={dialogZoom}
-                  fixed
-                  overlay={(place) => (
-                    <>
-                      {named && <RoomLayer choice={named} place={place} disabled mode="read" t={t} />}
-                      {layer}
-                    </>
-                  )}
-                  hint={hint}
-                  tools={tools}
-                  onFailed={() => setFailed((count) => count + 1)}
-                  t={t}
-                />
-              )}
+              map={fullScreen}
               language={language}
               t={t}
             />

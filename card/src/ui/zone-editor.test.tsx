@@ -211,6 +211,8 @@ describe('the zones in the robot’s measure', () => {
 /** The picture's box on the screen: 400 x 300 at (0, 0), unless zoomed. */
 let box = new DOMRect(0, 0, 400, 300);
 let changes: [Zone[], string][] = [];
+/** What the layer said last of a drag under way. */
+let dragging = false;
 
 /** The zones over a map, as Now draws them, kept as they change. */
 function Field({
@@ -218,11 +220,13 @@ function Field({
   editable = true,
   disabled = false,
   on = grid,
+  single = false,
 }: {
   start?: Zone[];
   editable?: boolean;
   disabled?: boolean;
   on?: typeof grid;
+  single?: boolean;
 }) {
   const [zones, setZones] = useState<Zone[]>(start);
   return (
@@ -235,6 +239,8 @@ function Field({
           frame={FRAME}
           editable={editable}
           disabled={disabled}
+          single={single}
+          onDragging={(on) => (dragging = on)}
           onChange={(next, why) => {
             changes.push([next, why]);
             setZones(next);
@@ -601,6 +607,41 @@ describe('drawing the zones on the map', () => {
     box = new DOMRect(0, 0, 0, 0);
     await drag(layer(root), [40, 30], [140, 150]);
     expect(changes).toEqual([]);
+  });
+});
+
+describe('the one area added to a clean', () => {
+  it('is drawn without a number and without its ×, and a new drag replaces it', async () => {
+    const root = await field({ single: true, start: [ROOM_ZONE] });
+    expect(root.querySelector('.zone-number, .zone-remove')).toBeNull();
+    expect(zone(root, 0).getAttribute('aria-label')).toBe('Added area, 2.0 × 2.4 m');
+    await pointer(layer(root), 'pointerdown', 240, 180);
+    expect(dragging).toBe(false);
+    await pointer(layer(root), 'pointermove', 340, 240);
+    // Only the new one shows while it is drawn.
+    expect(shownZones(root)).toEqual([[0.6, 0.6, 0.85, 0.8]]);
+    expect(dragging).toBe(true);
+    await pointer(layer(root), 'pointerup', 340, 240);
+    expect(shownZones(root)).toEqual([[0.6, 0.6, 0.85, 0.8]]);
+    expect([changes.length, changes[0][1], dragging]).toEqual([1, 'drawn', false]);
+  });
+
+  it('stays as it was before a drag that a new grid cut off', async () => {
+    const root = await field({ single: true, start: [ROOM_ZONE] });
+    await pointer(layer(root), 'pointerdown', 240, 180);
+    await pointer(layer(root), 'pointermove', 340, 240);
+    await act(() => render(<Field single on={gridOf({ ...PAYLOAD, version: 'v2' })!} />, root));
+    expect([shownZones(root), dragging]).toEqual([[[...ROOM_ZONE]], false]);
+    await pointer(layer(root), 'pointerup', 340, 240);
+    expect(changes).toEqual([]);
+  });
+
+  it('is resized, moved and removed as a zone is', async () => {
+    const root = await field({ single: true, start: [ROOM_ZONE] });
+    await drag(handle(root, 0, 'se'), [140, 150], [180, 180]);
+    expect(shownZones(root)).toEqual([[0.1, 0.1, 0.45, 0.6]]);
+    await fire(zone(root, 0), new KeyboardEvent('keydown', { key: 'Delete', bubbles: true }));
+    expect(shownZones(root)).toEqual([]);
   });
 });
 

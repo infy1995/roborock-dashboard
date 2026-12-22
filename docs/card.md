@@ -154,7 +154,7 @@ During a clean, [This clean](#while-the-vacuum-cleans) holds its own buttons:
 
 | State | Buttons in This clean |
 | --- | --- |
-| Cleaning | Skip: the room (or "Skip this zone", "Skip the added area"), on a vacuum that can, once the place is known; Empty the bin (not while only mopping); Wash the mop (not while only vacuuming) |
+| Cleaning | Skip: the room (or "Skip this zone", "Skip the added area"), on a vacuum that can, once the place is known; [Add an area](#adding-an-area), on a vacuum that can; Empty the bin (not while only mopping); Wash the mop (not while only vacuuming) |
 | Paused | Empty the bin; Wash the mop |
 | The dock empties the bin or washes the mop | Stop emptying or Stop washing |
 | On the way to the dock, the clean unfinished | Back to cleaning, not after you ended the clean |
@@ -407,6 +407,31 @@ the vacuum's own coordinates), "What to clean" also offers **Zones**. In Zones:
   or a clean is not finished) as the rooms or zones reach it, the card says "The
   vacuum is busy now. Try again when it's free."
 
+#### Adding an area
+
+While the vacuum cleans, **Add an area** in "This clean" sends it to one more
+place right away; then it goes on with the rest. A vacuum that cannot do this
+has no such button. It is off while the rooms of the map are not known or the
+map has no picture.
+
+- Drag on the map to draw the area. It has the handles, the size and the keys of
+  a [zone](#drawing-zones); a new drag replaces it. **Add an area** in the map's
+  lower left corner puts one in the middle of the part of the map you see, for
+  touch and the keyboard. On a phone the map opens full screen for it.
+- **Clean this area** sends it through the integration
+  (`roborock_dashboard/control`, `app_start_replenish_clean_area`). It is off
+  without an area, for one with a side under 0.5 m ("A zone is too small") or on
+  no room ("A zone covers no room"), and while the vacuum is paused or on its way
+  to the dock. **Cancel** drops the area; Pause and End stay where they were (on
+  a phone after Cancel).
+- The area stays in its place of your home while the map grows. While the card
+  waits for the rooms of a new map, the area is hidden for a moment and nothing
+  can be sent.
+- While an added area is being cleaned, the new one replaces it; the card says so.
+- If the vacuum refuses it or does not answer, a notice says why and the area
+  stays for another try. When the clean ends or the map changes to another one,
+  the drawing closes, also with a notice.
+
 ### Warnings
 
 Warnings come first: at the top of the list, and at the top of the page on a
@@ -451,7 +476,7 @@ there.
   dock and while the dock works, the large line says that instead of the room
   ("Going to wash the mop", "Going to empty the bin").
 - Under them stand the [buttons of the clean](#controls): skipping the place,
-  emptying the bin, washing the mop and going back to cleaning. A tap sends one
+  [adding an area](#adding-an-area), emptying the bin, washing the mop and going back to cleaning. A tap sends one
   command for what the card showed. After Skip the buttons come back with the new
   place, at most 10 seconds after the answer. If the vacuum is already somewhere
   else, nothing is skipped and a notice says so.

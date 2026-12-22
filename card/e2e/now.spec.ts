@@ -142,6 +142,7 @@ test('the pills of This clean stay inside it, with a long room name too', { tag:
     const pills = section.locator('.station-action');
     await expect(pills).toHaveText([
       "Pomiń: Children's room with the big wardrobe and the desk",
+      'Dodaj obszar',
       'Opróżnij pojemnik',
       'Umyj mop',
     ]);
@@ -155,7 +156,7 @@ test('the pills of This clean stay inside it, with a long room name too', { tag:
             pill.scrollHeight <= pill.clientHeight,
         );
       });
-    await expect.poll(inside, { message: `at ${width} px` }).toEqual([true, true, true]);
+    await expect.poll(inside, { message: `at ${width} px` }).toEqual([true, true, true, true]);
     await shot(card, testInfo, `clean-pills-${width}`);
   }
 });

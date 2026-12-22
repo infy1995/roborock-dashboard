@@ -114,6 +114,8 @@ export function MapPicture({
   onHidden?: () => void;
   /** A picture that was shown did not load; it is in `failed` by then. */
   onFailed?: () => void;
+  /** A picture loaded; `shape` is its shape by then. */
+  onLoaded?: () => void;
   /**
    * A tap on the map that hits nothing drawn on it (a pin, a room's name, a
    * button), at a spot of the picture in fractions of it from its top left
@@ -164,6 +166,7 @@ function Frame({
   overlay,
   onHidden,
   onFailed,
+  onLoaded,
   onTap,
   hint,
   tools,
@@ -178,6 +181,7 @@ function Frame({
   overlay?: (place: OverlayPlace) => ComponentChildren;
   onHidden?: () => void;
   onFailed?: () => void;
+  onLoaded?: () => void;
   onTap?: (x: number, y: number) => void;
   hint?: string;
   tools?: ComponentChildren;
@@ -410,6 +414,7 @@ function Frame({
                             }
                             shape.whole = whole;
                             redraw();
+                            onLoaded?.();
                           }
                         }}
                         onError={() => {

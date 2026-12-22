@@ -7,6 +7,8 @@
 // cells (data/zones.ts: its maths, as the integration computes it). On a
 // phone the zones stand read-only on the tab's map, and Edit zones opens the map
 // full screen (`ZonesDialog`) with Done (keep) and Close (drop the changes).
+// The one area added to a clean that runs is drawn with the same layer
+// (`single`), button and full screen (`MapDialog`), from ui/added-area.tsx.
 import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { RoomGrid } from '../data/map-rooms';
@@ -27,7 +29,7 @@ import type { Translate } from '../i18n';
 import { IconButton } from './blocks';
 import { ActionButton } from './controls';
 import { ModalDialog } from './dialog';
-import { choiceFallbacks, focusFirstIfLost, holdsFocus, useChoiceFocusFallback } from './focus';
+import { choiceFallbacks, focusFirstIfLost, holdsFocus, useChoiceFocusFallback, type MapEdit } from './focus';
 import { STILL } from './zoom-gestures';
 
 /** How far an arrow key moves or resizes a zone, in mm. */
@@ -105,6 +107,8 @@ interface Gesture {
  * zone is reached with Tab: the arrow keys move it, Shift with them resizes it,
  * Delete removes it, as its × does. Read-only, it takes no tap and no focus.
  * While the settings wait (`disabled`) nothing changes.
+ * `single` is for an area added to a clean: there is at most one, without its
+ * number and ×, and a drag from the map puts the new one in its place.
  */
 export function ZoneLayer({
   zones,
@@ -112,7 +116,10 @@ export function ZoneLayer({
   frame,
   editable,
   disabled = false,
+  single = false,
   onChange,
+  onDragging,
+  focusBack,
   language,
   t,
 }: {
@@ -121,8 +128,13 @@ export function ZoneLayer({
   frame: MapFrame;
   editable: boolean;
   disabled?: boolean;
+  single?: boolean;
   /** The zones after a change, and what changed them, for the log. */
   onChange?: (zones: Zone[], why: string) => void;
+  /** Whether a drag shows other zones than `zones`, until it is let go. */
+  onDragging?: (dragging: boolean) => void;
+  /** What took the focus of a zone that went, for the zone that comes back to take it again. */
+  focusBack?: { current: HTMLElement | null };
   language: string;
   t: Translate;
 }) {
@@ -136,6 +148,14 @@ export function ZoneLayer({
     setDraftState(next);
   };
   const shown = draft ?? zones;
+  const dragging = draft !== null;
+  useLayoutEffect(() => {
+    if (dragging) {
+      onDragging?.(true);
+      return () => onDragging?.(false);
+    }
+    return undefined;
+  }, [dragging]);
   // Where the focus goes after a change of the keyboard or a removal.
   const refocus = useRef<number | 'add' | null>(null);
   const count = useRef(zones.length);
@@ -220,7 +240,7 @@ export function ZoneLayer({
     const box = target.closest<HTMLElement>('.map-zone');
     const handle = target.closest<HTMLElement>('.zone-handle');
     const kind = handle ? 'resize' : box ? 'move' : 'draw';
-    if (kind === 'draw' && now.zones.length >= MAX_ZONES) {
+    if (kind === 'draw' && !single && now.zones.length >= MAX_ZONES) {
       console.debug('roborock-dashboard-card: zones: %s drawn already; no more', MAX_ZONES);
       return false;
     }
@@ -246,7 +266,7 @@ export function ZoneLayer({
     if (!at) {
       return;
     }
-    const next = [...press.origin];
+    const next = single && press.kind === 'draw' ? [] : [...press.origin];
     if (press.kind === 'draw') {
       next.push(between(press.from.x, press.from.y, at.x, at.y));
     } else if (press.kind === 'move') {
@@ -387,6 +407,8 @@ export function ZoneLayer({
           <ZoneBox
             key={index}
             index={index}
+            area={single ? 'area' : 'zones'}
+            focusBack={focusBack}
             invalid={problem !== null}
             style={style}
             attributes={
@@ -394,7 +416,9 @@ export function ZoneLayer({
                 ? {
                     tabIndex: 0,
                     role: 'group',
-                    'aria-label': t('zones.zone', { number: index + 1, size: said }),
+                    'aria-label': single
+                      ? `${t('format.added_area')}, ${said}`
+                      : t('zones.zone', { number: index + 1, size: said }),
                     'aria-description': t('zones.keys'),
                     onKeyDown: (event: KeyboardEvent) => onKeyDown(event, index),
                   }
@@ -402,12 +426,12 @@ export function ZoneLayer({
             }
           >
             <span class="zone-label">
-              <span class="zone-number">{index + 1}</span>
+              {!single && <span class="zone-number">{index + 1}</span>}
               <span class="zone-size">{said}</span>
             </span>
             {editable &&
               CORNERS.map((corner) => <span key={corner} class="zone-handle" data-corner={corner} aria-hidden="true" />)}
-            {editable && (
+            {editable && !single && (
               <span class="zone-remove-place">
                 <IconButton
                   icon="removeZone"
@@ -429,23 +453,41 @@ export function ZoneLayer({
  * The box of one zone. When it goes while it has the focus (the map or its
  * rooms changed, a clean started, Zones was left, the full screen closed), the
  * focus goes on (`useChoiceFocusFallback`: Zones, the Clean section, the map) instead
- * of to the page.
+ * of to the page. With `focusBack` a box that comes takes the focus that one that went
+ * gave away, if the user left it there.
  */
 function ZoneBox({
   index,
+  area,
+  focusBack,
   invalid,
   style,
   attributes,
   children,
 }: {
   index: number;
+  area: MapEdit;
+  focusBack?: { current: HTMLElement | null };
   invalid: boolean;
   style: Record<string, string>;
   attributes: Record<string, unknown>;
   children: ComponentChildren;
 }) {
   const self = useRef<HTMLDivElement>(null);
-  useChoiceFocusFallback(self, 'zones', 'zone');
+  useLayoutEffect(() => {
+    const kept = focusBack?.current;
+    if (kept && holdsFocus(kept)) {
+      self.current!.focus({ preventScroll: true });
+    }
+    if (focusBack) {
+      focusBack.current = null;
+    }
+  }, []);
+  useChoiceFocusFallback(self, area, 'zone', (next) => {
+    if (focusBack) {
+      focusBack.current = next;
+    }
+  });
   return (
     <div ref={self} class={`map-zone${invalid ? ' invalid' : ''}`} data-zone={index} style={style} {...attributes}>
       {children}
@@ -475,27 +517,30 @@ export function visiblePart(element: Element | null): Zone {
  * where the zones are edited on the map (disabled at five, and while the
  * settings wait), Edit zones on the phone's tab, which opens them full screen.
  * It is pressed with the part of the map on the screen (`visiblePart`). When it
- * goes while it has the focus, the focus goes on as from a zone.
+ * goes while it has the focus, the focus goes on as from a zone. With `area` it
+ * is Add an area, for the area added to a clean.
  */
 export function ZoneTool({
   kind,
+  area = 'zones',
   disabled,
   onPress,
   t,
 }: {
   kind: 'add' | 'edit';
+  area?: 'zones' | 'area';
   disabled: boolean;
   onPress(view: Zone): void;
   t: Translate;
 }) {
   const self = useRef<HTMLButtonElement>(null);
-  useChoiceFocusFallback(self, 'zones', kind === 'add' ? 'Add zone' : 'Edit zones');
+  useChoiceFocusFallback(self, area, kind === 'add' ? 'Add zone' : 'Edit zones');
   return (
     <ActionButton
       class={`control map-tool map-tool-${kind}`}
       icon={kind === 'add' ? 'addZone' : 'editZones'}
       size={20}
-      label={t(kind === 'add' ? 'zones.add' : 'zones.edit')}
+      label={t(area === 'area' ? 'area.add' : kind === 'add' ? 'zones.add' : 'zones.edit')}
       disabled={disabled}
       pending={false}
       buttonRef={self}
@@ -519,6 +564,63 @@ export function addZone(grid: RoomGrid, frame: MapFrame, zones: readonly Zone[],
   const next = placeZone(grid, frame, zones, view);
   console.debug('roborock-dashboard-card: zones: added in the part of the map on the screen; %s drawn', zones.length + 1);
   return [...zones, next];
+}
+
+/**
+ * A map drawn on over the whole window of a phone, in the one modal of the
+ * card: its head, the map in all the height left, and what stands under it.
+ * What it draws, and what closing it does, are the caller's. However it closed,
+ * a focus with nothing to go back to goes on as from what was drawn (`area`).
+ */
+export function MapDialog({
+  dialogRef,
+  name,
+  area,
+  wanted,
+  showing,
+  onClose,
+  head,
+  map,
+  foot,
+}: {
+  dialogRef: { current: HTMLDialogElement | null };
+  /** What the debug lines call it. */
+  name: string;
+  area: 'zones' | 'area';
+  wanted: boolean;
+  showing: number;
+  onClose(): void;
+  /** The head; its `h2` has the id `<area>-dialog-title`. */
+  head: ComponentChildren;
+  map: ComponentChildren;
+  foot: ComponentChildren;
+}) {
+  // Gone while it has the focus (a wider card, another map, Zones left): the focus goes on.
+  useChoiceFocusFallback(dialogRef, area, 'full screen');
+  return (
+    <ModalDialog
+      dialogRef={dialogRef}
+      name={name}
+      wanted={wanted}
+      showing={showing}
+      onClose={(_, element) => {
+        onClose();
+        // Closed (a button, Escape) with nothing to give the focus back to: it goes on.
+        const root = element.getRootNode() as Document | ShadowRoot;
+        queueMicrotask(() => focusFirstIfLost(choiceFallbacks(root, area)));
+      }}
+      class="zones-dialog"
+      labelledBy={`${area}-dialog-title`}
+    >
+      {wanted && (
+        <div class="zones-full">
+          <div class="sheet-head zones-head">{head}</div>
+          <div class="zones-map">{map}</div>
+          {foot}
+        </div>
+      )}
+    </ModalDialog>
+  );
 }
 
 /**
@@ -562,61 +664,48 @@ export function ZonesDialog({
   const current = draft.showing === showing ? draft.zones : [...zones];
   const set = (next: Zone[]) => setDraft({ showing, zones: next });
   const full = current.length >= MAX_ZONES;
-  // Gone while it has the focus (a wider card, another map, Zones left): the focus goes on.
-  useChoiceFocusFallback(dialogRef, 'zones', 'full screen');
   return (
-    <ModalDialog
+    <MapDialog
       dialogRef={dialogRef}
       name="zones"
+      area="zones"
       wanted={wanted}
       showing={showing}
-      onClose={(_, element) => {
-        onClose();
-        // Closed (Close, Done, Escape) with nothing to give the focus back to: it goes on.
-        const root = element.getRootNode() as Document | ShadowRoot;
-        queueMicrotask(() => focusFirstIfLost(choiceFallbacks(root, 'zones')));
-      }}
-      class="zones-dialog"
-      labelledBy="zones-dialog-title"
-    >
-      {wanted && (
-        <div class="zones-full">
-          <div class="sheet-head zones-head">
-            <IconButton icon="close" label={t('zones.close')} onClick={() => dialogRef.current?.close()} autofocus />
-            <h2 id="zones-dialog-title">
-              {current.length > 0 ? t('zones.tab_count', { count: current.length }) : t('zones.tab')}
-            </h2>
-            <ActionButton
-              class="control control-main zones-done"
-              label={t('zones.done')}
-              disabled={false}
-              pending={false}
-              onPress={() => {
-                console.debug('roborock-dashboard-card: zones: done; %s kept', current.length);
-                onDone(current);
-                dialogRef.current?.close();
-              }}
-            />
-          </div>
-          <div class="zones-map">
-            {map(
-              <ZoneLayer
-                zones={current}
-                grid={grid}
-                frame={frame}
-                editable
-                disabled={disabled}
-                onChange={set}
-                language={language}
-                t={t}
-              />,
-              full ? t('zones.hint_full') : t('zones.hint_touch'),
-              <ZoneTool kind="add" disabled={disabled || full} onPress={(view) => set(addZone(grid, frame, current, view)!)} t={t} />,
-            )}
-          </div>
-          <p class="zones-note">{t('zones.note')}</p>
-        </div>
+      onClose={onClose}
+      head={
+        <>
+          <IconButton icon="close" label={t('zones.close')} onClick={() => dialogRef.current?.close()} autofocus />
+          <h2 id="zones-dialog-title">
+            {current.length > 0 ? t('zones.tab_count', { count: current.length }) : t('zones.tab')}
+          </h2>
+          <ActionButton
+            class="control control-main zones-done"
+            label={t('zones.done')}
+            disabled={false}
+            pending={false}
+            onPress={() => {
+              console.debug('roborock-dashboard-card: zones: done; %s kept', current.length);
+              onDone(current);
+              dialogRef.current?.close();
+            }}
+          />
+        </>
+      }
+      map={map(
+        <ZoneLayer
+          zones={current}
+          grid={grid}
+          frame={frame}
+          editable
+          disabled={disabled}
+          onChange={set}
+          language={language}
+          t={t}
+        />,
+        full ? t('zones.hint_full') : t('zones.hint_touch'),
+        <ZoneTool kind="add" disabled={disabled || full} onPress={(view) => set(addZone(grid, frame, current, view)!)} t={t} />,
       )}
-    </ModalDialog>
+      foot={<p class="zones-note">{t('zones.note')}</p>}
+    />
   );
 }

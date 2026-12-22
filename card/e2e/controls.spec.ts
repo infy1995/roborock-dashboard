@@ -518,6 +518,44 @@ test('a drag draws instead of panning in Zones mode', { tag: '@desktop' }, async
   expect(await transform()).toBe(still);
 });
 
+// The area is placed by the grid of the map, which is renewed while the vacuum
+// cleans: a browser says where the drag, the grid and the rectangle on the page
+// meet. What a grid does to the drawing otherwise is in src/data/added-area.test.tsx.
+test('an area drawn during a clean stays in its place of the home with a new grid, and that is sent', { tag: '@desktop' }, async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const lines = await keepLog(page);
+  const card = await openDemo(page, { state: 'new-grid', view: 'panel' });
+  await loadedMap(card);
+  await card.getByRole('button', { name: 'Add an area', exact: true }).click();
+  await expect(card.locator('.map-hint')).toHaveText('Drag on the map to draw an area');
+  const image = (await card.locator('img.map').boundingBox())!;
+  // From a quarter to 40% of the picture each way.
+  const at = (part: number) => [image.x + part * image.width, image.y + part * image.height] as const;
+  await page.mouse.move(...at(0.25));
+  await page.mouse.down();
+  await page.mouse.move(...at(0.33));
+  await page.mouse.move(...at(0.4));
+  await page.mouse.up();
+  const zone = card.locator('.map-zone');
+  await expect(zone).toHaveCount(1);
+  const before = (await zone.boundingBox())!;
+  expect(Math.abs(before.x - at(0.25)[0])).toBeLessThanOrEqual(4);
+  expect(Math.abs(before.y - at(0.25)[1])).toBeLessThanOrEqual(4);
+  // The next grid begins 4 of its 184 columns further to the right.
+  await page.locator('#next').click();
+  const column = image.width / 184;
+  await expect.poll(async () => Math.round((await zone.boundingBox())!.x - before.x)).toBe(Math.round(-4 * column));
+  const after = (await zone.boundingBox())!;
+  expect(Math.abs(after.width - before.width)).toBeLessThanOrEqual(1);
+  await card.getByRole('button', { name: 'Clean this area', exact: true }).click();
+  await expect(zone).toHaveCount(0);
+  // The first grid: 184 columns from 20000 mm, 124 rows down from 26150 mm, 50 mm each;
+  // the robot's y is one cell above.
+  expect((await lines()).filter((line) => line.includes('/control add_area'))).toEqual([
+    'answered roborock_dashboard/control add_area 22300 23700 23700 24650',
+  ]);
+});
+
 test('drawing with a finger on the phone happens full screen and its handles are hit', { tag: '@phone' }, async ({ page }) => {
   const card = await openDemo(page, { state: 'long-clean' });
   await loadedMap(card);
