@@ -21,15 +21,11 @@ def test_triggers_on_pull_requests_into_develop_only() -> None:
     required check waiting for ever."""
     trigger = WORKFLOW.split("\non:\n", 1)[1].split("\nconcurrency:", 1)[0]
     assert trigger.startswith("  pull_request:\n    branches: [develop]\n")
-    for event in (
-        "opened",
-        "synchronize",
-        "reopened",
-        "edited",
-        "labeled",
-        "unlabeled",
-    ):
-        assert event in trigger.split("types:", 1)[1]
+    # `edited` also covers a changed base, which starts no other run.
+    assert (
+        "\n    types: [opened, synchronize, reopened, edited, labeled, unlabeled]\n"
+        in trigger
+    )
     assert "paths" not in trigger
     assert "push" not in trigger
     assert "pull_request_target" not in WORKFLOW

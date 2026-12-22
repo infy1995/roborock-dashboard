@@ -7,9 +7,11 @@ on:
     branches: [main, develop]
     types: [opened, synchronize, reopened, edited]
 
+# None is cancelled (it would show as a failure): the runs of one pull request go
+# one at a time, and each reads the current title.
 concurrency:
   group: pr-title-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+  queue: max
 
 permissions:
   contents: read
@@ -19,6 +21,7 @@ jobs:
   pr-title:
     name: pr-title
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       # A third-party action, pinned to a commit; Dependabot keeps it current.
       # It only reads the title of the pull request and runs nothing from it.

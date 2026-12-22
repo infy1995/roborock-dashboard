@@ -126,7 +126,9 @@ in strict mode; its settings are in `pyproject.toml` and its version is pinned i
 
 CI (`.github/workflows`) runs ruff, mypy, the Python tests, the card checks and
 the [browser tests](#browser-tests) of the card. The hassfest and HACS
-validation workflows run only on GitHub; they cannot be run locally.
+validation workflows run only on GitHub; they cannot be run locally. A new push
+to a pull request cancels the older runs of CI, CodeQL, hassfest and HACS; their
+runs on `develop` and `main` are not cancelled. Every job has a `timeout-minutes`.
 
 CodeQL scans the workflows, the card and the Python code
 (`.github/workflows/codeql.yml`: pushes and pull requests of `main` and
@@ -490,9 +492,9 @@ about it is described in this file, [ARCHITECTURE.md](ARCHITECTURE.md) or
 The `changelog` check passes when the pull request changes `CHANGELOG.md`, has
 the `no-changelog` label (adding or removing the label runs the check again) or
 was opened by a bot account such as `dependabot[bot]`; if a bot's update reaches
-users, add the entry yourself. The runs of this check and of `e2e-updated` for one
-pull request wait for each other (`queue: max`) instead of cancelling one
-another. The release bump and the pull request from
+users, add the entry yourself. The runs of this check, of `e2e-updated` and of
+`pr-title` for one pull request wait for each other (`queue: max`) instead of
+cancelling one another. The release bump and the pull request from
 `develop` into `main` change the changelog, so they need no label (for a fix of
 a failed release see [Releasing](#releasing)).
 

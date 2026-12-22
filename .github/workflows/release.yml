@@ -25,6 +25,7 @@ jobs:
     # Read-only: decides whether to release and runs all third-party code
     # (pinned test dependencies, npm packages) without a write token.
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     outputs:
       version: ${{ steps.decide.outputs.version }}
       release_needed: ${{ steps.decide.outputs.release_needed }}
@@ -130,6 +131,7 @@ jobs:
       needs.build.outputs.release_needed == 'true' &&
       github.actor == github.repository_owner
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: write
     steps:

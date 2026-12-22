@@ -20,15 +20,11 @@ def test_triggers_on_pull_request_never_pull_request_target() -> None:
     """The workflow runs with the PR's own read-only token, without secrets."""
     assert re.search(r"^on:\n  pull_request:\n", WORKFLOW, re.M)
     assert "pull_request_target" not in WORKFLOW
-    for event in (
-        "opened",
-        "synchronize",
-        "reopened",
-        "edited",
-        "labeled",
-        "unlabeled",
-    ):
-        assert event in WORKFLOW.split("types:", 1)[1].split("\n", 1)[0]
+    # `edited` also covers a changed base, which starts no other run.
+    assert (
+        "\n    types: [opened, synchronize, reopened, edited, labeled, unlabeled]\n"
+        in WORKFLOW
+    )
     assert "secrets." not in WORKFLOW
 
 
