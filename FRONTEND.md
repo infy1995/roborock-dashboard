@@ -363,7 +363,10 @@ Checking) and does not renumber this rule as 6. -->
    first of the page), and in a fixed view they stay at the top of List while
    the rest scrolls, never over the focus. The one
    notice outside them is Find the robot's, under the tabs, as its button is on
-   every tab.
+   every tab. A warning whose cause the card names may carry advice, what to do
+   first: a second line of 12px in the same ink, under its name and part of the
+   same item (`format/advice.ts`, `advice.*`). Only warnings have it, not
+   notices, History or a timeline; without advice a warning is its name alone.
 
 - Texts live in the card's translations, in English and Polish, the same keys in
   both. States of the vacuum are worded by Home Assistant, errors by the card

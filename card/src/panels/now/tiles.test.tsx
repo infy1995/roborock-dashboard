@@ -21,7 +21,7 @@ const ALL: VacuumFacts = {
   charging: true,
   station: [],
   drying: '1.5 h',
-  warnings: [{ key: 'dirty_water_full' }, { error: 'vacuum', text: 'Wheels jammed' }],
+  warnings: [{ key: 'dirty_water_full' }, { error: 'vacuum', code: 'wheels_jammed', text: 'Wheels jammed' }],
   parts: [
     { key: 'filter', percent: 93, used: 1234, life: 150, left: 0.922, text: null, overdue: false, soon: false },
     { key: 'side_brush', percent: 0, used: 210, life: 200, left: 0, text: null, overdue: true, soon: false },
@@ -544,18 +544,19 @@ describe('the warnings', () => {
     { key: 'water_shortage' },
     { key: 'clean_water_empty' },
     { key: 'dirty_water_full' },
-    { error: 'vacuum', text: 'Wheels jammed' },
-    { error: 'dock', text: 'Duct blockage' },
+    { error: 'vacuum', code: 'x', text: 'Wheels jammed' },
+    { error: 'dock', code: 'x', text: 'Duct blockage' },
   ];
 
   it('the warnings are one block without a title, each with its own icon, the battery for low battery', async () => {
-    const root = await mount(warn([...EVERY, { error: 'vacuum', text: 'Low battery', low: true }]));
+    const root = await mount(warn([...EVERY, { error: 'vacuum', code: 'x', text: 'Low battery', low: true }]));
     const block = root.querySelector('.now-warnings')!;
     expect(block.querySelector('h3, .section-head')).toBeNull();
     expect(texts(root, '.now-warnings li')).toEqual([
-      'Not enough clean water',
-      'Clean water tank empty',
-      'Dirty water tank full',
+      // Each name, with its advice right after it.
+      'Not enough clean waterAdd water and seat the tank firmly.',
+      'Clean water tank emptyAdd water and seat the tank firmly.',
+      'Dirty water tank fullEmpty the tank and seat it firmly.',
       'Vacuum: Wheels jammed',
       'Dock: Duct blockage',
       'Vacuum: Low battery',
@@ -574,13 +575,16 @@ describe('the warnings', () => {
   });
 
   it('name only the dock in Polish: error names there begin with "Robot" already', async () => {
-    const root = await mount(warn([{ error: 'vacuum', text: 'Robot utknął' }, { error: 'dock', text: 'Zator' }], 'pl'));
+    const root = await mount(warn([{ error: 'vacuum', code: 'x', text: 'Robot utknął' }, { error: 'dock', code: 'x', text: 'Zator' }], 'pl'));
     expect(texts(root, '.now-warnings li')).toEqual(['Robot utknął', 'Stacja: Zator']);
   });
 
   it('speak Polish, and never scroll on their own', async () => {
     const root = await mount(warn(ALL.warnings, 'pl'));
-    expect(texts(root, '.now-warnings li')).toEqual(['Pełny zbiornik brudnej wody', 'Wheels jammed']);
+    expect(texts(root, '.now-warnings li')).toEqual([
+      'Pełny zbiornik brudnej wodyOpróżnij zbiornik i dobrze go osadź.',
+      'Wheels jammedUsuń to, co blokuje koła, i postaw robota w innym miejscu.',
+    ]);
     const warnings = root.querySelector('.now-warnings')!;
     expect(['tabindex', 'role', 'aria-label'].map((name) => warnings.getAttribute(name))).toEqual([
       null,

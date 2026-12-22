@@ -31,8 +31,11 @@ const SOON_PERCENT = 20;
 export type WarningKey = 'water_shortage' | 'clean_water_empty' | 'dirty_water_full';
 export type Warning =
   | { key: WarningKey }
-  /** `low`: the robot's own error of a low battery, which has an icon of its own. */
-  | { error: 'vacuum' | 'dock'; text: string; low?: true }
+  /**
+   * `code`: the name of the error without its namespace, as core's sensor gives it.
+   * `low`: the robot's own error of a low battery, which has an icon of its own.
+   */
+  | { error: 'vacuum' | 'dock'; code: string; text: string; low?: true }
   /** An error with a code the library does not know (`unknown_errors` of the live payload). */
   | { error: 'vacuum' | 'dock'; unknown: true };
 /** What the dock can be told to do, each with core's switch for it. */
@@ -334,6 +337,7 @@ export function vacuumFacts(
       const text = hasMessage(key) ? t(key) : hass.formatEntityState(entity);
       warnings.push({
         error,
+        code: entity.state,
         text: text === entity.state ? text.replace(/_/g, ' ') : text,
         ...(entity.state === 'low_battery' ? { low: true as const } : {}),
       });

@@ -148,25 +148,14 @@ the card does not have them yet, so a comparison skips them:
   drying): every `now-docked-*` board. On a phone What to clean below the
   action row with Whole home, Rooms and Zones, the Settings line and the
   settings sheet How to clean (`now-settings-sheet-phone`) are built.
-- the regions that release 0.13.0 adds, which the card does not have yet,
-  each marked "0.13.0, later pull request" until the pull request that builds it
-  removes the mark:
-  the advice line under
-  an error or a warning in the warnings block (`now-cleaning-*`, `now-docked-*`,
-  `now-dock-work-wide`, `now-no-map-*`, `now-paused-phone`,
-  `now-unfinished-phone`, `now-controls-states-wide`, `system`; 0.13.0, later
-  pull request: PR 8), the quiet row of the floor cleaning solution in the Dock
-  section (`now-warnings-states-wide`; 0.13.0, later pull request: PR 8), and
-  one of the three boards that draw their states, below: the advice and
-  the solution row (PR 8). The Parts rows of the other boards are
-  drawn plain, without the chevron, as the card shows them with
-  `controls: false`: where the card makes a part a
-  button (`now-parts-states-wide`) that board wins.
+- the Parts rows of the boards other than `now-parts-states-wide` are drawn
+  plain, without the chevron, as the card shows them with `controls: false`:
+  where the card makes a part a button that board wins.
 
 ## The 0.13.0 boards
 
 Three boards of states, each at 1440 wide in columns of 340 px, with no demo state
-to compare with (a made board, compared by hand once the card has them):
+to compare with (a made board, compared by hand):
 
 - `now-parts-states-wide`: the Parts section. A part whose counter can be reset
   is a button that ends in a chevron (also while a clean runs); a part at 20% or

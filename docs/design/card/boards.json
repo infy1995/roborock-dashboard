@@ -7,7 +7,7 @@
       "width": 1440,
       "height": 900,
       "stage": "now",
-      "later": "The advice line under a warning (release 0.13.0, a later stage).",
+      "later": "Nothing: all is built.",
       "demo": [{ "state": "cleaning", "view": "panel" }]
     },
     {
@@ -16,7 +16,7 @@
       "width": 900,
       "height": 1000,
       "stage": "now",
-      "later": "The advice line under a warning (release 0.13.0, a later stage).",
+      "later": "Nothing: all is built.",
       "demo": [{ "state": "cleaning", "view": "panel" }]
     },
     {
@@ -25,7 +25,7 @@
       "width": 390,
       "height": null,
       "stage": "now",
-      "later": "The rest of the Clean section, with the controls (a later stage). The advice line under a warning (release 0.13.0, a later stage).",
+      "later": "The rest of the Clean section, with the controls (a later stage).",
       "demo": [{ "state": "cleaning", "view": "card" }]
     },
     {
@@ -34,7 +34,7 @@
       "width": 1440,
       "height": null,
       "stage": "now",
-      "later": "The rest of the Clean section, with the controls (a later stage). The advice line under a warning (release 0.13.0, a later stage).",
+      "later": "The rest of the Clean section, with the controls (a later stage).",
       "demo": [{ "state": "cleaning", "view": "card", "width": 500, "window": 900 }]
     },
     {
@@ -43,7 +43,7 @@
       "width": 1440,
       "height": 1402,
       "stage": "now",
-      "later": "The advice line under a warning (release 0.13.0, a later stage).",
+      "later": "Nothing: all is built.",
       "demo": [{ "state": "cleaning", "view": "card", "width": 1200, "window": 900 }]
     },
     {
@@ -52,7 +52,7 @@
       "width": 390,
       "height": null,
       "stage": "now",
-      "later": "The rest of the Clean section (a later stage). The advice line under a warning (release 0.13.0, a later stage).",
+      "later": "The rest of the Clean section (a later stage).",
       "demo": [{ "state": "paused", "view": "card" }]
     },
     {
@@ -61,7 +61,7 @@
       "width": 900,
       "height": 1000,
       "stage": "now",
-      "later": "The advice line under a warning (release 0.13.0, a later stage).",
+      "later": "Nothing: all is built.",
       "demo": [{ "state": "no-map", "view": "panel" }]
     },
     {
@@ -70,7 +70,7 @@
       "width": 390,
       "height": null,
       "stage": "now",
-      "later": "The rest of the Clean section, with the controls (a later stage). The advice line under a warning (release 0.13.0, a later stage).",
+      "later": "The rest of the Clean section, with the controls (a later stage).",
       "demo": [{ "state": "no-map", "view": "card" }]
     },
     {
@@ -79,7 +79,7 @@
       "width": 1440,
       "height": 900,
       "stage": "now",
-      "later": "The order numbers of the chosen rooms and their hint (Cleaning order, C11b: the card marks a chosen room with a check) and the station buttons of the Dock section. The advice line under a warning (release 0.13.0, a later stage).",
+      "later": "The order numbers of the chosen rooms and their hint (Cleaning order, C11b: the card marks a chosen room with a check) and the station buttons of the Dock section.",
       "demo": [{ "state": "long-clean", "view": "panel", "wait": ".last-clean .step" }]
     },
     {
@@ -88,7 +88,7 @@
       "width": 900,
       "height": 1000,
       "stage": "now",
-      "later": "The order numbers of the chosen rooms and their hint (Cleaning order, C11b: the card marks a chosen room with a check) and the station buttons of the Dock section. The advice line under a warning (release 0.13.0, a later stage).",
+      "later": "The order numbers of the chosen rooms and their hint (Cleaning order, C11b: the card marks a chosen room with a check) and the station buttons of the Dock section.",
       "demo": [{ "state": "long-clean", "view": "panel", "wait": ".last-clean .step" }]
     },
     {
@@ -97,7 +97,7 @@
       "width": 1280,
       "height": 644,
       "stage": "now",
-      "later": "The order numbers of the chosen rooms and their hint (Cleaning order, C11b: the card marks a chosen room with a check) and the station buttons of the Dock section. The advice line under a warning (release 0.13.0, a later stage).",
+      "later": "The order numbers of the chosen rooms and their hint (Cleaning order, C11b: the card marks a chosen room with a check) and the station buttons of the Dock section.",
       "demo": [{ "state": "long-clean", "view": "panel", "wait": ".last-clean .step" }]
     },
     {
@@ -106,7 +106,7 @@
       "width": 390,
       "height": null,
       "stage": "now",
-      "later": "The order numbers of the chosen rooms and their hint (Cleaning order, C11b: the card marks a chosen room with a check) and the station buttons of the Dock section. The advice line under a warning (release 0.13.0, a later stage).",
+      "later": "The order numbers of the chosen rooms and their hint (Cleaning order, C11b: the card marks a chosen room with a check) and the station buttons of the Dock section.",
       "demo": [{ "state": "long-clean", "view": "card", "wait": ".last-clean .step" }]
     },
     {
@@ -115,7 +115,7 @@
       "width": 1440,
       "height": 900,
       "stage": "now",
-      "later": "The rest is built: the rooms of a running room clean in colour, the other rooms dimmed, the ring (white over a near-black halo, the outer edge only) on the room core's sensor puts the robot in; no hint. The advice line under a warning (release 0.13.0, a later stage).",
+      "later": "The rest is built: the rooms of a running room clean in colour, the other rooms dimmed, the ring (white over a near-black halo, the outer edge only) on the room core's sensor puts the robot in; no hint.",
       "demo": [{ "state": "cleaning-rooms", "view": "panel", "wait": ".map-room-ring" }]
     },
     {
@@ -124,7 +124,7 @@
       "width": 1440,
       "height": 900,
       "stage": "now",
-      "later": "The advice line under a warning (release 0.13.0, a later stage).",
+      "later": "Nothing: all is built.",
       "demo": [{ "state": "dock-work", "view": "panel" }]
     },
     {
@@ -133,7 +133,7 @@
       "width": 1440,
       "height": 900,
       "stage": "now",
-      "later": "The rest is built: the zones on the map with their number and size, the handles and the × of each, Add zone, the hint, Zones (2) in What to clean and Clean: 2 zones. The advice line under a warning (release 0.13.0, a later stage).",
+      "later": "The rest is built: the zones on the map with their number and size, the handles and the × of each, Add zone, the hint, Zones (2) in What to clean and Clean: 2 zones.",
       "demo": [{ "state": "long-clean", "view": "panel", "click": [".clean-tab[data-area=\"zones\"] >> visible=true", ".map-tool-add", ".map-tool-add"], "wait": ".map-zone" }]
     },
     {
@@ -142,7 +142,7 @@
       "width": 390,
       "height": null,
       "stage": "now",
-      "later": "The rest is built: the zones drawn read-only on the map with Edit zones (which opens now-zones-fullscreen-phone), Zones (2) in What to clean and Clean: 2 zones. The advice line under a warning (release 0.13.0, a later stage).",
+      "later": "The rest is built: the zones drawn read-only on the map with Edit zones (which opens now-zones-fullscreen-phone), Zones (2) in What to clean and Clean: 2 zones.",
       "demo": [{ "state": "long-clean", "view": "card", "click": [".clean-tab[data-area=\"zones\"] >> visible=true", ".map-tool-edit", ".zones-dialog .map-tool-add", ".zones-dialog .map-tool-add", ".zones-done"], "wait": ".map-zone" }]
     },
     {
@@ -176,7 +176,7 @@
       "width": 1440,
       "height": null,
       "stage": "later",
-      "later": "Built: the buttons (Clean, Pause, Resume, To the dock, End and go to the dock) in every state, pending, the notice and controls: false, the settings rows (a setting pending, dimmed in an error), What to clean and the station buttons. Built and compared by hand with the demo states (this board has no demo): the unfinished clean (Resume instead of Clean: whole home while docked, `unfinished`), Resume and Clean in an error (`error-open`, `error`), the unknown error (`error-unknown`) and the offline note (`offline`). The advice line under a warning (release 0.13.0, a later stage).",
+      "later": "Built: the buttons (Clean, Pause, Resume, To the dock, End and go to the dock) in every state, pending, the notice and controls: false, the settings rows (a setting pending, dimmed in an error), What to clean and the station buttons. Built and compared by hand with the demo states (this board has no demo): the unfinished clean (Resume instead of Clean: whole home while docked, `unfinished`), Resume and Clean in an error (`error-open`, `error`), the unknown error (`error-unknown`) and the offline note (`offline`).",
       "demo": null
     },
     {
@@ -186,7 +186,7 @@
       "height": null,
       "screens": "Two phone screens of 390 px: docked and recharging with a clean still open, and an error with a clean open.",
       "stage": "now",
-      "later": "The advice line under a warning (release 0.13.0, a later stage).",
+      "later": "Nothing: all is built.",
       "demo": [
         { "state": "unfinished", "view": "card" },
         { "state": "error-open", "view": "card" }
@@ -224,8 +224,8 @@
       "title": "Now, the warnings with advice",
       "width": 1440,
       "height": null,
-      "stage": "later",
-      "later": "The whole board (release 0.13.0): the advice line under an error or a warning, an error without advice, two at once, the missing floor cleaning solution as a quiet row in the Dock section, clean water, dirty water, and a phone width.",
+      "stage": "now",
+      "later": "Nothing: all is built. The advice line under an error or a warning, an error without advice, two at once, the missing floor cleaning solution as a quiet row in the Dock section, clean water, dirty water, and a phone width.",
       "demo": null
     },
     {
@@ -376,7 +376,7 @@
       "width": 1440,
       "height": null,
       "stage": "now",
-      "later": "The advice line under a warning (release 0.13.0, a later stage).",
+      "later": "Nothing: all is built.",
       "demo": null
     },
     {

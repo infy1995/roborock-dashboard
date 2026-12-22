@@ -24,6 +24,7 @@ changes bump the minor version.
   later version; it is deleted with the integration.
 - Parts at 20 % or less say so, and a part's counter can be reset from the card
   after a question.
+- Advice under the errors on Now.
 
 ## [0.12.1] - 2026-12-21
 

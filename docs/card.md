@@ -373,6 +373,12 @@ warning, it is shown once. Without a warning nothing takes their place, and a
 warning that comes or goes changes nothing else: the map keeps its zoom and the
 steps stay open.
 
+Many warnings carry a line of advice under their name, what to do first, for
+example "Take the brush out, remove hair and clean its ends." under a jammed
+main brush. The water tank warnings have one too. An error without advice reads
+as its name alone, and History and the timeline show none: the error is past
+there.
+
 ### While the vacuum cleans
 
 - "This clean, since 11:41" is a section of its own: the room being cleaned, or

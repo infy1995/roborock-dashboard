@@ -95,6 +95,27 @@ def test_the_card_quotes_the_photo_option_as_the_options_name_it(
     assert quoted == [options["save_obstacle_photos"]]
 
 
+def test_the_card_advises_on_errors_the_library_has() -> None:
+    """An error the library renames or drops would lose its advice silently."""
+    source = (SOURCES / "format" / "advice.ts").read_text(encoding="utf-8")
+    pairs = re.findall(r"'(error|dock_error|warning)\.(\w+)': '(\w+)'", source)
+    known = {
+        "error": {code.name for code in RoborockErrorCode},
+        "dock_error": {code.name for code in RoborockDockErrorCode},
+        "warning": {"water_shortage", "clean_water_empty", "dirty_water_full"},
+    }
+    assert pairs
+    assert [
+        f"{whose}.{name}" for whose, name, _ in pairs if name not in known[whose]
+    ] == []
+    ids = {advice for _, _, advice in pairs}
+    for language in LANGUAGES:
+        texts = _texts(language)
+        assert {
+            key.removeprefix("advice.") for key in texts if key.startswith("advice.")
+        } == ids
+
+
 def test_the_card_knows_the_error_codes() -> None:
     """The card gets errors as numbers; its table names them like the library."""
     assert _load("format/error_codes.json") == {

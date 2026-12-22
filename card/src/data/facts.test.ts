@@ -107,8 +107,8 @@ describe('vacuum facts', () => {
         { key: 'water_shortage' },
         { key: 'clean_water_empty' },
         { key: 'dirty_water_full' },
-        { error: 'vacuum', text: 'Wheels jammed' },
-        { error: 'dock', text: 'Clean the dust duct of the dock' },
+        { error: 'vacuum', code: 'wheels_jammed', text: 'Wheels jammed' },
+        { error: 'dock', code: 'duct_blockage', text: 'Clean the dust duct of the dock' },
       ],
       parts: [
         { key: 'filter', percent: 50, used: 75, life: 150, left: 0.5, text: null, overdue: false, soon: false },
@@ -197,8 +197,8 @@ describe('vacuum facts', () => {
         ['dock_error', 'none', undefined, 'dock'],
       ]).warnings,
     ).toEqual([
-      { error: 'vacuum', text: '<ok>' },
-      { error: 'dock', text: '<none>' },
+      { error: 'vacuum', code: 'ok', text: '<ok>' },
+      { error: 'dock', code: 'none', text: '<none>' },
     ]);
   });
 
@@ -221,7 +221,7 @@ describe('vacuum facts', () => {
 
   it.each(TANKS)('keeps %s while its sensor does not warn of it', (error, sensor, _key, text) => {
     const dock: Value = ['dock_error', error, undefined, 'dock'];
-    const shown = [{ error: 'dock', text }];
+    const shown = [{ error: 'dock', code: error, text }];
     expect(facts([dock]).warnings).toEqual(shown);
     for (const state of ['off', 'unavailable', 'unknown']) {
       expect(facts([dock, [sensor, state, undefined, 'dock']]).warnings).toEqual(shown);
@@ -238,8 +238,8 @@ describe('vacuum facts', () => {
       ['dock_error', 'duct_blockage', undefined, 'dock'],
     ]).warnings;
     expect(warnings.slice(3)).toEqual([
-      { error: 'vacuum', text: '<water_empty>' },
-      { error: 'dock', text: 'Clean the dust duct of the dock' },
+      { error: 'vacuum', code: 'water_empty', text: '<water_empty>' },
+      { error: 'dock', code: 'duct_blockage', text: 'Clean the dust duct of the dock' },
     ]);
     // Each tank has its own sensor, and a shortage of water is neither.
     expect(
@@ -248,15 +248,15 @@ describe('vacuum facts', () => {
         ['dirty_box_full', 'on', undefined, 'dock'],
         ['dock_error', 'water_empty', undefined, 'dock'],
       ]).warnings,
-    ).toContainEqual({ error: 'dock', text: 'Check the clean water tank' });
+    ).toContainEqual({ error: 'dock', code: 'water_empty', text: 'Check the clean water tank' });
   });
 
   it('marks the error of a low battery, which has an icon of its own', () => {
     expect(facts([['vacuum_error', 'low_battery']]).warnings).toEqual([
-      { error: 'vacuum', text: 'Low battery', low: true },
+      { error: 'vacuum', code: 'low_battery', text: 'Low battery', low: true },
     ]);
     expect(facts([['vacuum_error', 'wheels_jammed']]).warnings).toEqual([
-      { error: 'vacuum', text: 'Wheels jammed' },
+      { error: 'vacuum', code: 'wheels_jammed', text: 'Wheels jammed' },
     ]);
   });
 
@@ -266,21 +266,21 @@ describe('vacuum facts', () => {
       ['dock_error', 'no_dustbin', undefined, 'dock'],
     ]);
     expect(vacuumFacts(hass, VACUUM).warnings).toEqual([
-      { error: 'vacuum', text: 'Main brush jammed' },
+      { error: 'vacuum', code: 'main_brush_jammed', text: 'Main brush jammed' },
       // The robot's own error of that name is another one ("No dustbin").
-      { error: 'dock', text: 'Check the dust bag' },
+      { error: 'dock', code: 'no_dustbin', text: 'Check the dust bag' },
     ]);
     expect(vacuumFacts(hass, VACUUM, [], 'pl').warnings).toEqual([
-      { error: 'vacuum', text: 'Zablokowana szczotka główna' },
-      { error: 'dock', text: 'Sprawdź worek na kurz' },
+      { error: 'vacuum', code: 'main_brush_jammed', text: 'Zablokowana szczotka główna' },
+      { error: 'dock', code: 'no_dustbin', text: 'Sprawdź worek na kurz' },
     ]);
   });
 
   it("keeps Home Assistant's words for an error the card has no name for, else its key with spaces", () => {
     const values: Value[] = [['dock_error', 'a_new_dock_error', undefined, 'dock']];
-    expect(facts(values).warnings).toEqual([{ error: 'dock', text: '<a_new_dock_error>' }]);
+    expect(facts(values).warnings).toEqual([{ error: 'dock', code: 'a_new_dock_error', text: '<a_new_dock_error>' }]);
     expect(facts(values, { formatEntityState: ({ state }) => state }).warnings).toEqual([
-      { error: 'dock', text: 'a new dock error' },
+      { error: 'dock', code: 'a_new_dock_error', text: 'a new dock error' },
     ]);
   });
 
@@ -306,7 +306,7 @@ describe('vacuum facts', () => {
 
     it('never warns of the same error twice: a sensor with a value says it', () => {
       expect(vacuumFacts(home([['vacuum_error', 'wheels_jammed']]), VACUUM, ['vacuum']).warnings).toEqual([
-        { error: 'vacuum', text: 'Wheels jammed' },
+        { error: 'vacuum', code: 'wheels_jammed', text: 'Wheels jammed' },
       ]);
     });
   });

@@ -417,7 +417,7 @@ describe('the zones of Now', () => {
       const before = [...list.children];
       await mount(element({ facts: FULL_FACTS, live: ready(live), mapPicture: () => picture }, {}, 'en', { form: 'wide' }), root);
       expect(list.firstElementChild!.classList.contains('now-warnings')).toBe(true);
-      expect(texts(list, '.now-warnings li')).toEqual(['Dirty water tank full']);
+      expect(texts(list, '.now-warnings li')).toEqual(['Dirty water tank fullEmpty the tank and seat it firmly.']);
       [...list.children].slice(1).forEach((child, index) => expect(child).toBe(before[index]));
       await mount(element({ facts: quiet, live: ready(live), mapPicture: () => picture }, {}, 'en', { form: 'wide' }), root);
       [...list.children].forEach((child, index) => expect(child).toBe(before[index]));
@@ -953,7 +953,7 @@ describe('the controls in Now', () => {
       ...withControls('idle', 'Notice'),
       facts: { ...noFacts(), warnings: [{ key: 'dirty_water_full' }] },
     });
-    expect(texts(root, '.now-warnings li')).toEqual(['Dirty water tank full', 'Notice']);
+    expect(texts(root, '.now-warnings li')).toEqual(['Dirty water tank fullEmpty the tank and seat it firmly.', 'Notice']);
   });
 
   it('gives two notices a row each, with its icon and announced on its own', async () => {
@@ -1262,5 +1262,18 @@ describe('the controls in Now', () => {
         expect(lines()).toContain('roborock-dashboard-card: the rooms of the clean on the map: %s none');
       });
     });
+  });
+});
+
+describe('the advice on Now', () => {
+  it('gives the advice in the warnings and not in the steps of a clean', async () => {
+    const error: TimelineEvent = { time: begin + 1, type: 'error', raw_type: 0, values: { '311': 5 } };
+    const facts = { ...noFacts(), warnings: [{ error: 'vacuum' as const, code: 'main_brush_jammed', text: 'Main brush jammed' }] };
+    const { root } = await show({ live: ready({ ...active, events: [error] }), facts });
+    const advice = t('advice.main_brush');
+    expect(texts(root, '.now-warnings .warning-advice')).toEqual([advice]);
+    expect(labels(root).join()).toContain('Main brush jammed');
+    expect(root.querySelector('.steps')!.textContent).not.toContain(advice);
+    expect(root.textContent!.split(advice)).toHaveLength(2);
   });
 });
