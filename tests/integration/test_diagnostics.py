@@ -190,6 +190,7 @@ async def test_the_diagnostics_of_a_set_up_entry(
                     "dust_count": False,
                     "photos": False,
                     "past_maps": False,
+                    "clean_order": False,
                 },
                 "live": {
                     "supported": True,

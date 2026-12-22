@@ -938,6 +938,9 @@ async def _async_run(
     done = 0
     if rule.cleaning:
         manager.forget_clean_values()
+    if action == "order":
+        # From here on the robot may hold either order, until it confirms.
+        _note_order(manager, data, None)
     # Core's codes just before each command that went through.
     befores: list[dict[str, int | None]] = []
     for name, params in commands:
@@ -951,6 +954,9 @@ async def _async_run(
     else:
         if rule.cleaning:
             _note_control(manager, commands, befores)
+        if action == "order":
+            [(_, stored)] = commands
+            _note_order(manager, data, tuple(cast(list[int], stored)))
         if action in _STARTS:
             # Before the read-back, which still shows the robot on its dock.
             manager.note_start()
@@ -977,6 +983,17 @@ async def _async_run(
         unconfirmed=tuple(
             key for key in _settings_of(commands[done:]) if key not in applied
         ),
+    )
+
+
+def _note_order(
+    manager: VacuumManager,
+    data: Mapping[str, object],
+    segments: tuple[int, ...] | None,
+) -> None:
+    """Tell the manager the order the robot took, or that it is not known now."""
+    manager.note_clean_order(
+        cast(int, data["map"]), cast(str, data["map_rooms_version"]), segments
     )
 
 

@@ -416,6 +416,15 @@ class CleanDataSource(Protocol):
         """
         ...
 
+    async def clean_order(self) -> list[int]:
+        """Read the cleaning order of the rooms, ``get_clean_sequence``: room ids.
+
+        Of the robot's current map; empty when none is stored. Read-only;
+        raises ``RobotTimeout`` without an answer, ``ValueError`` for an answer
+        that is no flat list of integers, and the library's error otherwise.
+        """
+        ...
+
     async def async_send(
         self, command: str, params: list[Any] | dict[str, Any]
     ) -> object:
@@ -950,6 +959,18 @@ class RawCommandSource:
         with _timeouts_told_apart(RobotTimeout, "status"):
             response: object = await self._api.command.send(RoborockCommand.GET_STATUS)
         return parse_clean_status(response)
+
+    async def clean_order(self) -> list[int]:
+        with _timeouts_told_apart(RobotTimeout, "cleaning order"):
+            response: object = await self._api.command.send(
+                RoborockCommand.GET_CLEAN_SEQUENCE
+            )
+        if not isinstance(response, list) or any(
+            type(item) is not int for item in response
+        ):
+            # Nothing of the answer in the message.
+            raise ValueError("no list of rooms")
+        return list(response)
 
     async def async_send(
         self, command: str, params: list[Any] | dict[str, Any]

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable, Iterable, Sequence
+from dataclasses import asdict
 from typing import Any
 
 import probatio
@@ -35,6 +36,7 @@ from .links import SignedLinks, connection_links
 from .live import LiveClean
 from .manager import (
     REASON_SAVING_OFF,
+    CleanOrderAnswer,
     RecordNotListed,
     VacuumManager,
     async_get_managers,
@@ -57,6 +59,7 @@ COMMAND_RECORD = "roborock_dashboard/record"
 COMMAND_RECORD_MAP = "roborock_dashboard/record_map"
 COMMAND_CONTROL = "roborock_dashboard/control"
 COMMAND_READ_CLEANING = "roborock_dashboard/read_cleaning"
+COMMAND_CLEAN_ORDER = "roborock_dashboard/clean_order"
 COMMAND_MAP_ROOMS = "roborock_dashboard/map_rooms"
 COMMAND_REFRESH = "roborock_dashboard/refresh"
 
@@ -303,6 +306,13 @@ def cleaning_payload(cleaning: CleaningSettings | None) -> dict[str, Any] | None
     }
 
 
+def clean_order_payload(answer: CleanOrderAnswer) -> dict[str, Any]:
+    """The answer to a read of the cleaning order; only ``ok`` has rooms."""
+    if answer.segments is None:
+        return {"code": answer.code}
+    return {"code": answer.code, "map": answer.map, "segments": list(answer.segments)}
+
+
 def live_payload(live: LiveClean, photos_tab: bool) -> dict[str, Any]:
     """Return the live clean as plain JSON: no device ids, no raw device dicts.
 
@@ -328,6 +338,7 @@ def live_payload(live: LiveClean, photos_tab: bool) -> dict[str, Any]:
         "unknown_errors": list(live.unknown_errors),
         "dock_tray": live.dock_tray,
         "back_type": live.back_type,
+        "control_features": asdict(live.control_features),
         "events": events_payload(live.timeline.events),
         "cleaning": cleaning_payload(live.cleaning),
     }
@@ -788,6 +799,33 @@ async def ws_read_cleaning(
 
 @websocket_api.websocket_command(
     {
+        probatio.Required("type"): COMMAND_CLEAN_ORDER,
+        probatio.Required("entity_id"): cv.entity_id,
+    }
+)
+@websocket_api.async_response
+async def ws_clean_order(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Read the cleaning order of the rooms of the current map.
+
+    Read-only, on a client's request only: one ``get_clean_sequence``, or the
+    order known from the last seconds. The answer is a code, with the map and
+    the rooms only when the order is known: a read that failed is no empty one.
+    """
+    manager = _find_manager(hass, msg["entity_id"])
+    if manager is None:
+        _LOGGER.debug("clean_order of %s: no vacuum found", msg["entity_id"])
+        answer = CleanOrderAnswer("unavailable")
+    else:
+        answer = await manager.async_read_clean_order()
+    connection.send_result(msg["id"], clean_order_payload(answer))
+
+
+@websocket_api.websocket_command(
+    {
         probatio.Required("type"): COMMAND_MAP_ROOMS,
         probatio.Required("entity_id"): cv.entity_id,
     }
@@ -850,5 +888,6 @@ def async_register_commands(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_record_map)
     websocket_api.async_register_command(hass, ws_control)
     websocket_api.async_register_command(hass, ws_read_cleaning)
+    websocket_api.async_register_command(hass, ws_clean_order)
     websocket_api.async_register_command(hass, ws_map_rooms)
     websocket_api.async_register_command(hass, ws_refresh)

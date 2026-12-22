@@ -313,6 +313,7 @@ class SimulatedVacuum(V1VacuumSimulator):
             "app_zoned_clean": lambda params: ["ok"],
             # The cleaning order of the rooms, kept as it was sent.
             "set_clean_sequence": self._set_clean_sequence,
+            "get_clean_sequence": lambda params: list(self.clean_sequence),
         }
 
     def _set_clean_sequence(self, params: list[int]) -> list[str]:

@@ -73,6 +73,8 @@ READ_ONLY: dict[str, frozenset[Sender]] = {
     "get_rt_clean_detail": OURS,
     "get_clean_record_map": OURS,
     "get_camera_status": OURS,
+    # Ours: the cleaning order of the rooms, on a client's request.
+    "get_clean_sequence": OURS,
     "get_random_pkey": OURS,
     "get_photo": OURS,
     # Both: core reads the last clean, we read every record of the history.

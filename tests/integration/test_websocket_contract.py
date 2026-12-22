@@ -32,6 +32,8 @@ from custom_components.roborock_dashboard.control import (
     RefusalReason,
 )
 from custom_components.roborock_dashboard.manager import (
+    CleanOrderAnswer,
+    CleanOrderCode,
     PastMapStatus,
     PhotoError,
     SequenceRead,
@@ -45,6 +47,7 @@ from custom_components.roborock_dashboard.parsing.clean_modes import (
 from custom_components.roborock_dashboard.source import NO_MAP
 from custom_components.roborock_dashboard.websocket import (
     CONTROL_FIELDS,
+    clean_order_payload,
     cleaning_payload,
     map_rooms_payload,
 )
@@ -119,6 +122,7 @@ async def test_every_request_of_the_card_is_accepted(
         ("control_set_mode", {"last": [102, 235, 300]}),
         ("read_cleaning", {"option": "fan"}),
         ("refresh", {"option": "fan"}),
+        ("clean_order", {"map": 0}),
         ("control_rooms", {"segments": []}),
         ("control_rooms", {"segments": list(range(1, 34))}),
         ("control_rooms", {"segments": [33]}),
@@ -441,6 +445,39 @@ async def test_a_cleaning_read_answers_as_the_example(
     # The test vacuum has no vac then mop: nothing is asked.
     assert answer["result"] == COMMANDS["answers"]["read_cleaning"]["example"]
     assert nothing["result"] == {"read": "unavailable", "cleaning": None}
+    assert len(send.call_args_list) == before
+
+
+def test_the_answers_of_an_order_read_are_the_listed_ones() -> None:
+    answers = COMMANDS["answers"]["clean_order"]
+    assert answers["codes"] == list(get_args(CleanOrderCode.__value__))
+    examples = answers["examples"]
+    assert ERRORS["clean_order"] == []
+    # Only an answer of the robot has rooms: none is no failure.
+    built = {
+        "ok": CleanOrderAnswer("ok", 0, (2, 1, 3)),
+        "none": CleanOrderAnswer("ok", 0, ()),
+        "unsupported": CleanOrderAnswer("unsupported"),
+        "unavailable": CleanOrderAnswer("unavailable"),
+    }
+    assert {name: clean_order_payload(one) for name, one in built.items()} == examples
+
+
+async def test_an_order_read_answers_as_the_examples(
+    hass: HomeAssistant, make_roborock_entry, hass_ws_client
+) -> None:
+    core, _, (entity,) = await _setup(hass, make_roborock_entry, "a")
+    client = await hass_ws_client(hass)
+    examples = COMMANDS["answers"]["clean_order"]["examples"]
+    send = core.runtime_data.v1[0].properties_api.command.send
+    before = len(send.call_args_list)
+
+    answer = await _send(client, REQUESTS["clean_order"], entity)
+    nothing = await _send(client, REQUESTS["clean_order"], "vacuum.nothing")
+
+    # The test vacuum keeps no order: nothing is asked.
+    assert answer["result"] == examples["unsupported"]
+    assert nothing["result"] == examples["unavailable"]
     assert len(send.call_args_list) == before
 
 
