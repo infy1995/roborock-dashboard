@@ -29,6 +29,8 @@ const ICON_OF: Record<ButtonKind, IconName> = {
   // The dock is the station: the glyph of its section.
   dock: 'station',
   end: 'station',
+  // It goes on with the clean, as Resume does.
+  back: 'start',
 };
 
 

@@ -143,7 +143,7 @@ function stationControls(on: StationAction[] = [], more: Partial<Controls> = {})
     pendingPart: null,
     partSending: false,
     resetNotice: null,
-    resetPart: vi.fn(),
+    resetPart: vi.fn(), cleanActions: [], act: vi.fn(), addArea: vi.fn(),
     saveOrder: vi.fn(),
     savingOrder: false,
     tell: vi.fn(),

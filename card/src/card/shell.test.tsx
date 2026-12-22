@@ -1667,11 +1667,8 @@ describe('the cleaning settings of the shell', () => {
 
     // A button's call that core has not answered.
     const service = vi.fn(() => new Promise<void>(() => {})) as unknown as Hass['callService'];
-    const pressed = await showSettings(undefined, 'docked', PANELS, liveActive, service);
-    const clean = [...pressed.root.querySelectorAll<HTMLButtonElement>('button')].find((one) =>
-      one.querySelector('.control-label')?.textContent?.startsWith('Clean: whole home'),
-    )!;
-    await settle(() => clean.click());
+    const pressed = await showSettings(undefined, 'docked', PANELS, liveActive, service, { clean_open: true });
+    await settle(() => pressed.root.querySelector<HTMLButtonElement>('.controls .control-resume')!.click());
     expect(service).toHaveBeenCalledTimes(1);
     await settle(() => pressed.fake.latest('live').send(moved('water', 1)));
     expect(reads(pressed.calls)).toBe(1);
@@ -1705,6 +1702,16 @@ describe('the cleaning settings of the shell', () => {
     await settle(() => tapped.click());
     expect(vi.mocked(service).mock.calls).toEqual([['vacuum', called, {}, { entity_id: VACUUM }, false]]);
     expect(calls.filter((call) => call.type === 'roborock_dashboard/control')).toEqual([]);
+  });
+
+  it('starts the whole home with the integration, never with core', async () => {
+    const service = vi.fn(() => Promise.resolve()) as unknown as Hass['callService'];
+    const { root, calls } = await showSettings(undefined, 'docked', PANELS, liveActive, service);
+    await settle(() => root.querySelector<HTMLButtonElement>('.controls .control-clean')!.click());
+    expect(calls.filter((call) => call.type === 'roborock_dashboard/control')).toEqual([
+      { type: 'roborock_dashboard/control', entity_id: VACUUM, action: 'whole_home' },
+    ]);
+    expect(service).not.toHaveBeenCalled();
   });
 
   it('says on the dock with a clean open that the vacuum may go on by itself while it charges', async () => {
@@ -2299,5 +2306,101 @@ describe('the cleaning order in the shell', () => {
     await state('cleaning');
     expect(controls.order.draft).toBeNull();
     expect(controls.notices).toEqual([]);
+  });
+});
+
+describe('a clean that is over though core still reports it open', () => {
+  const step = (type: string, time: number) => ({ time, type, raw_type: 0, values: {} });
+  const running = {
+    ...liveActive,
+    state: 'segment_cleaning',
+    clean_open: true,
+    returning: false,
+    events: [step('clean_start', 1)],
+  };
+  const way = { ...running, state: 'returning_home', returning: true, room_id: null };
+
+  async function follow() {
+    const callService = vi.fn(() => Promise.resolve()) as unknown as Hass['callService'];
+    const fake = fakeConnection();
+    const hass = fakeHass({
+      connection: fake.connection,
+      callService,
+      callWS: <T,>() => Promise.resolve({ code: 'ok' } as T),
+    });
+    let seen: PanelControls;
+    function Spy(props: PanelProps) {
+      seen = props.data.controls!;
+      return <p />;
+    }
+    const spied: PanelDef[] = [{ ...PANELS[0], component: Spy }, both[1]];
+    const shell = (state: string) => (
+      <Shell hass={hass} entityId={VACUUM} name="Robot" state={state} stateText={state}
+        panels={spied} t={createTranslator('en')} />
+    );
+    const root = await mount(shell('cleaning'));
+    const push = (state: string, live: object) =>
+      settle(async () => {
+        render(shell(state), root);
+        await fake.latest('live').send(live);
+      });
+    const offered = () => ({
+      main: seen.buttons.main && `${seen.buttons.main.kind}${seen.buttons.main.disabled ? ' (off)' : ''}`,
+      back: seen.cleanActions.some((one) => one.kind === 'back'),
+    });
+    await push('cleaning', running);
+    return { root, push, offered, press: () => settle(async () => seen.press('end')), callService };
+  }
+
+  it('offers the way back on a trip of an open clean, and as the main button paused on it', async () => {
+    const { push, offered } = await follow();
+    await push('returning', way);
+    expect(offered()).toEqual({ main: 'pause', back: true });
+    await push('paused', { ...way, state: 'paused' });
+    expect(offered()).toEqual({ main: 'back', back: false });
+  });
+
+  it.each([
+    ['its normal end', [step('clean_start', 1), step('task_end', 14)]],
+    ['an End in the app', [step('clean_start', 1), step('task_end', 123)]],
+  ])('offers no way back after %s', async (_, events) => {
+    const { push, offered } = await follow();
+    await push('returning', { ...way, events });
+    expect(offered()).toEqual({ main: 'pause', back: false });
+    await push('paused', { ...way, state: 'paused', events });
+    expect(offered()).toEqual({ main: 'resume (off)', back: false });
+  });
+
+  it('offers none after an End of the card, through a push that still says cleaning and a tab switch', async () => {
+    const { root, push, offered, press } = await follow();
+    await press();
+    await push('cleaning', { ...running, battery: 41 });
+    await push('returning', way);
+    expect(offered()).toEqual({ main: 'pause', back: false });
+    await settle(() => button(root, 'History')!.click());
+    await settle(() => button(root, 'Now')!.click());
+    expect(offered().back).toBe(false);
+    await push('paused', { ...way, state: 'paused' });
+    expect(offered()).toEqual({ main: 'resume (off)', back: false });
+  });
+
+  it.each([
+    ['a push with no clean open', 'returning', { ...way, clean_open: false }],
+    ['a clean that runs again', 'cleaning', running],
+  ])('offers it again after %s', async (_, state, live) => {
+    const { push, offered, press } = await follow();
+    await press();
+    await push('returning', way);
+    await push(state, live);
+    await push('returning', way);
+    expect(offered().back).toBe(true);
+  });
+
+  it('offers it after an End that was refused', async () => {
+    const { push, offered, press, callService } = await follow();
+    vi.mocked(callService).mockRejectedValue({ message: 'Not allowed' });
+    await press();
+    await push('returning', way);
+    expect(offered().back).toBe(true);
   });
 });

@@ -1,6 +1,7 @@
 // The card of one vacuum: its name and battery, the tabs and the open panel.
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { deletePhoto, requestObstaclePhoto, updatePhoto } from '../data/client';
+import { cleanActions, cleanEnded } from '../data/clean-actions';
 import { controlState, mapName, roomShown, useControls, type LastValues } from '../data/controls';
 import { useCleanOrder } from '../data/order';
 import { rememberLast, useCleaningRead } from '../data/settings';
@@ -52,6 +53,11 @@ export interface CardMemory {
   photoChanges: Map<string, PhotoChanges>;
   /** The suction, water and route of the last regular mode, by vacuum, in memory only: a mode button sends them. */
   last: Map<string, LastValues>;
+  /**
+   * The vacuums whose clean the card ended, in memory only, until the
+   * integration shows that: `left`, once the state was not cleaning since.
+   */
+  ended: Map<string, { left: boolean }>;
 }
 
 export const newCardMemory = (): CardMemory => ({
@@ -62,6 +68,7 @@ export const newCardMemory = (): CardMemory => ({
   pastMapZoom: { places: new Map(), volatile: true },
   photoChanges: new Map(),
   last: new Map(),
+  ended: new Map(),
 });
 
 /** States of the vacuum without the settings: none is known, or core cannot reach it. */
@@ -240,12 +247,26 @@ export function Shell(props: {
   useEffect(() => {
     memory.last.set(entityId, rememberLast(memory.last.get(entityId) ?? {}, cleaning));
   }, [cleaning, entityId]);
+  // An End of the card holds until a push shows no open clean, or one that runs
+  // again after the state had left cleaning: core's status comes with a poll.
+  const end = memory.ended.get(entityId);
+  if (end && ready) {
+    if (ready.clean_open === false || (end.left && props.state === 'cleaning')) {
+      memory.ended.delete(entityId);
+    } else if (props.state !== 'cleaning') {
+      end.left = true;
+    }
+  }
+  const ended = cleanEnded(ready?.events ?? [], memory.ended.has(entityId));
+  const actions = controlsOn && ready ? cleanActions(props.state, ready, facts.station, ended) : [];
   const liveState = {
     state: ready?.state ?? null,
     active: ready?.active ?? false,
     open,
     returning: ready?.returning === true,
     charging,
+    ended,
+    place: ready?.room_id ?? null,
   };
   // Whether Clean is offered and no clean's rooms stand on the map: Rooms and the order need both.
   const clean =
@@ -284,7 +305,13 @@ export function Shell(props: {
       cleaning,
       reading: read.reading,
       last: () => memory.last.get(entityId) ?? {},
-      target: () => choiceTarget(offered, cleaning),
+      // In an error Clean is core's start, as the integration refuses ours then.
+      target: () => (props.state === 'error' ? null : choiceTarget(offered, cleaning)),
+      actions,
+      ends: {
+        sent: (vacuum) => memory.ended.set(vacuum, { left: false }),
+        refused: (vacuum) => memory.ended.delete(vacuum),
+      },
       mapChanged: (version) => choice.clear(version),
       roomsSent: (call, answer) => (answer === undefined ? starting.sent(call) : starting.answered(call, answer)),
       order: {

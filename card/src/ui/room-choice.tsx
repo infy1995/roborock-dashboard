@@ -287,7 +287,7 @@ const NO_ROOMS: readonly number[] = [];
  */
 export function choiceTarget(choice: RoomChoice, cleaning: CleaningPayload | null): CleanTarget {
   if (choice.area === 'whole') {
-    return null;
+    return { action: 'whole_home' };
   }
   const { grid, frame, zones } = choice;
   if (choice.area === 'zones') {

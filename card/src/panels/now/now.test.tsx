@@ -898,7 +898,7 @@ describe('the controls in Now', () => {
       pendingPart: null,
       partSending: false,
       resetNotice: null,
-      resetPart: vi.fn(),
+      resetPart: vi.fn(), cleanActions: [], act: vi.fn(), addArea: vi.fn(),
       saveOrder: vi.fn(),
       savingOrder: false,
       tell: vi.fn(),
@@ -1353,7 +1353,7 @@ describe('the cleaning order in Now', () => {
       buttons: controlState('docked', { state: null, active: false }), station: [], pending: new Set<never>(),
       busy: false, blocked: false, note: null, notices: [], press: vi.fn(), pendingSetting: null,
       settingsDisabled: false, choose: vi.fn(), pendingPart: null, partSending: false, resetNotice: null,
-      resetPart: vi.fn(), saveOrder: vi.fn(), savingOrder: false, tell: vi.fn(), routines: 'hidden' as const,
+      resetPart: vi.fn(), cleanActions: [], act: vi.fn(), addArea: vi.fn(), saveOrder: vi.fn(), savingOrder: false, tell: vi.fn(), routines: 'hidden' as const,
       pendingRoutine: null, pressRoutine: vi.fn(), cleanLabel: 'Clean: whole home', cleaning: null,
       settingsShown: vi.fn(), askMode: vi.fn(), rooms: choice, starting: [], routineList: [],
       order: {
