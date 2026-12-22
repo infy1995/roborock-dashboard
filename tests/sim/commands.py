@@ -29,10 +29,10 @@ type Writer = Literal["core on tap", "ours"]
 # The writes that may reach the robot (AGENTS.md, Scope and safety). The card
 # calls core's `vacuum.start`, `vacuum.pause` and `vacuum.return_to_base` on a
 # user's tap, which core sends as the first three (`vacuum.start` sends the resume
-# commands of a paused zone or room clean instead; they join when a test of the
-# card's tap reaches them), and `vacuum.locate`, sent as `find_me`. `app_start` is
-# ours too: a clean of the whole home (`whole_home`). The routine
-# buttons it presses go to Roborock's cloud, not as a command to the robot, so they
+# commands of a paused zone or room clean instead; as core's they join when a test
+# of the card's tap reaches them), and `vacuum.locate`, sent as `find_me`. Ours
+# sends `app_start` too (`whole_home` and `back_to_clean`). The routine buttons the
+# card presses go to Roborock's cloud, not as a command to the robot, so they
 # have no row. A change that sends another write adds it here, and
 # to the allowlist it belongs to.
 CORE_ON_TAP: frozenset[Writer] = frozenset({"core on tap"})

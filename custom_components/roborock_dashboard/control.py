@@ -17,18 +17,23 @@ sends them; the rules are those of ``parsing/clean_modes.py``), ``rooms``
 ``reset_part`` (a part's counter starts again, as the app resets it),
 ``order`` (the cleaning order of the rooms of the current map, as the app
 stores it), ``whole_home`` (a clean of the whole home, as the app starts it),
-``skip`` (the robot leaves the place it cleans, as the app skips it) and
-``add_area`` (one more area for the clean that runs, as the app adds it).
+``skip`` (the robot leaves the place it cleans, as the app skips it),
+``add_area`` (one more area for the clean that runs, as the app adds it) and
+``back_to_clean`` (a robot on its way to the dock goes on with its open clean, as
+the app's button does).
 """
 
 from __future__ import annotations
 
+import copy
 import logging
 import math
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Final, Literal, cast
+
+from roborock import RoborockInCleaning, RoborockStateCode
 
 from .activity import is_clean_open, is_cleaning, read_attr
 from .const import (
@@ -95,6 +100,7 @@ ACTIONS: Final = (
     "whole_home",
     "skip",
     "add_area",
+    "back_to_clean",
 )
 # The settings of ``set_setting``, named as on both sides.
 SETTING_KEYS: Final = ("mode", "fan", "water", "route", "passes")
@@ -135,6 +141,7 @@ type RefusalReason = Literal[
     "too_small",
     "outside_map",
     "place_changed",
+    "nothing_to_resume",
 ]
 
 # The settings a ``partial`` answer names (the card's ``ControlSetting``).
@@ -209,7 +216,9 @@ class CommandRule:
     ``once``: carried out twice the command would do more than asked, so it is
     given up before the library sends it again (``Source.async_send``).
     ``follow``: one live read follows a command that may have been carried out
-    (``VacuumManager.note_action``).
+    (``VacuumManager.note_action``). ``read_back_unsent``: core is asked for its
+    read-back also when the read before showed that nothing is to be sent, as
+    core's status, and so what the card offers, is then old.
     """
 
     action: str
@@ -221,6 +230,7 @@ class CommandRule:
     before: Callable[[VacuumManager], Awaitable[CleanStatus | bool]] | None = None
     once: bool = False
     follow: bool = False
+    read_back_unsent: bool = False
 
 
 class ControlRefused(Exception):
@@ -924,6 +934,81 @@ def _build_add_area(
     return [(ADD_AREA_COMMAND, {"zones": [corners], "source": 2})]
 
 
+RESUME_ROOMS_COMMAND: Final = "resume_segment_clean"
+RESUME_ZONES_COMMAND: Final = "resume_zoned_clean"
+# The robot's raw states (``CleanStatus.state``) of a clean that runs, and of its
+# way to the dock: returning, docking, going to wash the mop. The app takes the
+# pause on that way (``in_returning``) for it too.
+_RUNNING_CODES: Final = frozenset(
+    {
+        RoborockStateCode.cleaning.value,
+        RoborockStateCode.zoned_cleaning.value,
+        RoborockStateCode.segment_cleaning.value,
+    }
+)
+_ON_THE_WAY_CODES: Final = frozenset(
+    {
+        RoborockStateCode.returning_home.value,
+        RoborockStateCode.docking.value,
+        RoborockStateCode.going_to_wash_the_mop.value,
+    }
+)
+# What goes on with the open clean, by its raw kind (``CleanStatus.in_cleaning``).
+_RESUMES: Final[Mapping[int, RobotCommand]] = MappingProxyType(
+    {
+        RoborockInCleaning.global_clean_not_complete.value: (
+            WHOLE_HOME_COMMAND,
+            [{"clean_mop": 0}],
+        ),
+        RoborockInCleaning.zone_clean_not_complete.value: (RESUME_ZONES_COMMAND, []),
+        RoborockInCleaning.segment_clean_not_complete.value: (
+            RESUME_ROOMS_COMMAND,
+            [],
+        ),
+    }
+)
+_RESUMED: Final[Mapping[str, str]] = MappingProxyType(
+    {
+        WHOLE_HOME_COMMAND: "a whole home clean",
+        RESUME_ZONES_COMMAND: "a clean of zones",
+        RESUME_ROOMS_COMMAND: "a clean of rooms",
+    }
+)
+
+
+def _build_back_to_clean(
+    context: ControlContext, _data: Mapping[str, object]
+) -> list[RobotCommand]:
+    """The command that goes on with the open clean of a robot on its way back.
+
+    Built from the robot's own answer to this very request (``before``), never
+    from core's status: without an open clean the command of the whole home would
+    start a new one (``nothing_to_resume``). A clean that runs already gets
+    nothing (``AlreadySet``); any other state is ``robot_busy``.
+    """
+    answer = context.answer
+    if answer is None:  # the row's read always gives one
+        raise ControlRefused("robot_busy", "no status")
+    if answer.state in _RUNNING_CODES:
+        raise AlreadySet
+    paused_on_the_way = (
+        answer.state == RoborockStateCode.paused.value and answer.in_returning == 1
+    )
+    if answer.state not in _ON_THE_WAY_CODES and not paused_on_the_way:
+        raise ControlRefused("robot_busy", "not on its way to the dock")
+    resumed = _RESUMES.get(-1 if answer.in_cleaning is None else answer.in_cleaning)
+    if resumed is None:
+        raise ControlRefused("nothing_to_resume", "no clean is open")
+    name, params = resumed
+    return [(name, copy.deepcopy(params))]
+
+
+def _describe_back_to_clean(commands: list[RobotCommand]) -> str:
+    """Which kind of clean goes on."""
+    [(name, _)] = commands  # the one command of ``_build_back_to_clean``
+    return f"goes on with {_RESUMED[name]}"
+
+
 # The allowlist, by action.
 COMMANDS: Final[Mapping[str, CommandRule]] = MappingProxyType(
     {
@@ -985,6 +1070,17 @@ COMMANDS: Final[Mapping[str, CommandRule]] = MappingProxyType(
             cleaning=False,
             once=True,
             follow=True,
+        ),
+        "back_to_clean": CommandRule(
+            action="back_to_clean",
+            sends=frozenset(_RESUMED),
+            build=_build_back_to_clean,
+            describe=_describe_back_to_clean,
+            cleaning=False,
+            before=lambda manager: manager.async_read_clean_status(),
+            once=True,
+            follow=True,
+            read_back_unsent=True,
         ),
     }
 )
@@ -1116,6 +1212,9 @@ async def _async_run(
     short = short_id(manager.duid)
     commands = await _async_prepare(manager, rule, data)
     if isinstance(commands, ControlResult):
+        if rule.read_back_unsent and commands.code in {"ok", "refused"}:
+            # The robot answered, and is not as core's status told the card.
+            _read_back(manager, action)
         return commands
     done = 0
     if rule.cleaning:

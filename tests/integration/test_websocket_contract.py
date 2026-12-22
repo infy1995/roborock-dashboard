@@ -161,6 +161,7 @@ async def test_every_request_of_the_card_is_accepted(
         ("control_order", {"repeat": 1}),
         ("control_whole_home", {"map": 0}),
         ("control_whole_home", {"repeat": 1}),
+        ("control_back_to_clean", {"map": 0}),
         ("control_skip", {"place": 0}),
         ("control_skip", {"place": 256}),
         ("control_skip", {"place": "16"}),
@@ -365,6 +366,7 @@ ZONES = {
         ("reset_part", {"part": "dock_brush"}),
         ("order", ORDER | {"segments": []}),
         ("whole_home", {}),
+        ("back_to_clean", {}),
         ("skip", {"place": 1}),
         ("skip", {"place": 255}),
         # Its size and place are the row's to check.

@@ -139,6 +139,7 @@ def test_the_allowlist() -> None:
     """The rows allowed so far; each row comes with its own pull request."""
     assert sorted(COMMANDS) == [
         "add_area",
+        "back_to_clean",
         "order",
         "reset_part",
         "rooms",
@@ -160,6 +161,8 @@ def test_the_allowlist() -> None:
         "app_start_replenish_clean_area",
         "app_zoned_clean",
         "reset_consumable",
+        "resume_segment_clean",
+        "resume_zoned_clean",
         "set_clean_motor_mode",
         "set_clean_repeat_times",
         "set_clean_sequence",
@@ -173,6 +176,7 @@ def test_the_allowlist() -> None:
     # What sent twice would do more than asked goes out once.
     assert sorted(action for action, rule in COMMANDS.items() if rule.once) == [
         "add_area",
+        "back_to_clean",
         "skip",
         "whole_home",
     ]

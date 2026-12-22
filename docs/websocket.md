@@ -13,8 +13,9 @@ for a photo and, with saving on, saves it, and `record_map` may ask the robot
 for the map of a past clean and, with "Keep maps of past cleans" on, keeps it.
 [`control`](#roborock_dashboardcontrol) is the direct websocket control path; it
 may change only what its allowlist holds: the cleaning settings and passes, a
-clean of chosen rooms, a clean of drawn zones, the reset of a part's counter and
-the cleaning order of the rooms.
+clean of chosen rooms, of drawn zones or of the whole home, the reset of a part's
+counter, the cleaning order of the rooms, and during a clean the skip of the place,
+one more area and the way back to the clean.
 [`read_cleaning`](#roborock_dashboardread_cleaning) asks the robot only for its
 cleaning sequence, which it reads and changes nothing, and
 [`clean_order`](#roborock_dashboardclean_order) only for its cleaning order of
@@ -94,7 +95,7 @@ request of this vacuum finds that the library cannot ask for photos (for
 | `unknown_errors` | list of strings | Whose current error has a code the library does not know: `vacuum`, `dock`, both or none (empty). Core's error sensors read `unknown` then, as they do before the first status, when this list is empty. |
 | `dock_tray` | boolean | Whether the dock has a cleaning tray (the library's features of the dock; false until it knows the dock). The card names the dock strainer a cleaning tray then. Missing in an older integration: false. |
 | `back_type` | integer or null | Why the robot goes to its dock, from core's status: 1 wash, 4 empty, 5 charge; any other value, such as 0 or -1, gives no reason the card names; null when not reported. It comes with core's polls. The step `return_to_self_clean` of `events` says the same sooner, in field 512. Missing in an older integration: null. |
-| `control_features` | object | Which actions the robot has, by the library's features, each a boolean: `order`, a cleaning order of the rooms ([`clean_order`](#roborock_dashboardclean_order) and the control [`order`](#order)); `skip` and `add_area`, always false for now. Missing in an older integration: none of them. |
+| `control_features` | object | Which actions the robot has, by the library's features, each a boolean: `order`, a cleaning order of the rooms ([`clean_order`](#roborock_dashboardclean_order) and the control [`order`](#order)); `skip`, during a clean it can leave the place it cleans ([`skip`](#skip)); `add_area`, it takes one more area then ([`add_area`](#add_area)). Missing in an older integration: none of them. |
 | `events` | list | The steps of the timeline, in the order the robot sends them. |
 | `cleaning` | object or null | The cleaning settings as the Roborock app offers them, see [below](#cleaning-settings); null until core reports the robot's suction. |
 
@@ -570,14 +571,16 @@ log lines.
 {"id": 10, "type": "roborock_dashboard/control", "entity_id": "vacuum.my_vacuum", "action": "rooms", "map": 0, "map_rooms_version": "208732d03d5584ab", "segments": [17, 16], "repeat": 1}
 ```
 
-A user's control of the vacuum: settings, passes, rooms, zones, the reset of
-a part's counter and the order of the rooms. Start, pause,
+A user's control of the vacuum: settings, passes, rooms, zones, the whole home,
+the reset of a part's counter, the order of the rooms and the actions during a
+clean. Core's own start, pause,
 resume, the way to the dock, the station's actions, Find the robot and the
 app's routines are not here: the card calls the core Roborock integration's own
 services and buttons for them. The integration
 checks each control itself against its allowlist, as any signed-in client can
 send one, and sends only the robot commands of the allowlist's row. The
-allowlist holds `set_setting`, `rooms`, `zones`, `reset_part` and `order`.
+allowlist holds `set_setting`, `rooms`, `zones`, `reset_part`, `order`,
+`whole_home`, `skip`, `add_area` and `back_to_clean`.
 
 | `action` | Its other fields |
 | --- | --- |
@@ -586,6 +589,10 @@ allowlist holds `set_setting`, `rooms`, `zones`, `reset_part` and `order`.
 | `zones` | `map` and `map_rooms_version`: as for `rooms` (the grid and frame the zones were drawn on); `zones`: 1 to 5 zones, each `[x1, y1, x2, y2]` as fractions from 0 to 1 of the map's picture; `repeat`: as for `rooms`. |
 | `reset_part` | `part`: `filter`, `main_brush`, `side_brush`, `sensor`, `strainer` or `dock_brush`. |
 | `order` | `map` and `map_rooms_version`: as for `rooms`; `segments`: 0 to 16 room ids, each from 1 to 32, each once, in their order; none clears the order. |
+| `whole_home` | None. |
+| `skip` | `place`: the place the user saw the robot at, the `room_id` of the [live payload](#live-payload), an integer from 1 to 255. |
+| `add_area` | `map`: as for `rooms`; `area`: `[x1, y1, x2, y2]` in the robot's millimetres, integers and multiples of 50, `x1` below `x2` and `y1` below `y2`. |
+| `back_to_clean` | None. |
 
 A field of another action, or one out of these bounds, is `invalid_format`.
 The schema does not judge a zone's geometry: the order of its corners, its size
@@ -783,6 +790,87 @@ A robot that refuses the order itself is `failed`, also when it took the order a
 refused only the library's second send of it (a clean started meanwhile). After `timeout` or `failed` ask
 [`clean_order`](#roborock_dashboardclean_order) for what the robot holds.
 
+### `whole_home`
+
+```json
+{"id": 17, "type": "roborock_dashboard/control", "entity_id": "vacuum.my_vacuum", "action": "whole_home"}
+```
+
+Starts a clean of the whole home as the Roborock app does (compared with the app
+plugin): the robot gets `app_start` with `[{"clean_mop": 0}]`, in every mode,
+Customize too. The robot would go on with an open clean on the same command, so it
+is `refused` (`robot_busy`) and sends nothing while a clean is open or was just
+started, while the robot is being located, and in any state but idle, on its dock
+(charging or charged) and asleep off its dock.
+
+### `skip`
+
+```json
+{"id": 18, "type": "roborock_dashboard/control", "entity_id": "vacuum.my_vacuum", "action": "skip", "place": 16}
+```
+
+The robot leaves the place it cleans, a room or an added area, and goes on with the
+next one, as with the app's button (compared with the app plugin): it gets
+`app_skip_current_cleaning_area` with `{"source": 2}`. That command names no
+place, so the integration first reads the robot's live timeline and sends it only
+if the robot is still at `place`. Without an answer to that read the answer is
+`unavailable`. The live payload has the place of that read.
+
+It is `refused`, and sends nothing, with one of these reasons, the first that
+applies; the first two before the robot is asked, too:
+
+| `reason` | When |
+| --- | --- |
+| `not_offered` | The robot does not have it (`control_features.skip` of the [live payload](#live-payload) is false). |
+| `robot_busy` | The robot does not clean right now: no clean is open, or it is paused, on its way to the dock, at the dock's work or being located. |
+| `place_changed` | The robot is at another place by now, or at none (on its way between two). |
+
+### `add_area`
+
+```json
+{"id": 19, "type": "roborock_dashboard/control", "entity_id": "vacuum.my_vacuum", "action": "add_area", "map": 0, "area": [25000, 24000, 25800, 24800]}
+```
+
+Adds one area to the clean that runs, as the Roborock app does (compared with the
+app plugin): the robot gets `app_start_replenish_clean_area` with its four corners.
+The area is in the robot's millimetres (the `frame` of
+[`map_rooms`](#roborock_dashboardmap_rooms) turns a place on the picture into
+them), since the grid changes while the robot cleans.
+
+It is `refused`, and sends nothing, with one of these reasons, the first that
+applies:
+
+| `reason` | When |
+| --- | --- |
+| `not_offered` | The robot does not have it (`control_features.add_area` of the [live payload](#live-payload) is false). |
+| `robot_busy` | As for `skip`. |
+| `map_changed` | `map` is not the robot's current map, or its rooms are not known now. A grid that changed since does not matter. |
+| `too_small` | A side is under 500 mm. |
+| `outside_map` | The area reaches past the edge of the map's picture, or on a map with rooms holds no cell of a room. |
+
+### `back_to_clean`
+
+```json
+{"id": 20, "type": "roborock_dashboard/control", "entity_id": "vacuum.my_vacuum", "action": "back_to_clean"}
+```
+
+A robot on its way to the dock goes on with its open clean, as with the app's
+button (compared with the app plugin). The integration first asks the robot for its
+status and goes by that answer alone: `resume_segment_clean` for a clean of rooms,
+`resume_zoned_clean` for one of zones (both with `[]`), `app_start` with
+`[{"clean_mop": 0}]` for one of the whole home. Without an answer it is
+`unavailable`. If the robot already cleans, the answer is `ok` and nothing is sent.
+
+It is `refused`, and sends nothing, with one of these reasons:
+
+| `reason` | When |
+| --- | --- |
+| `robot_busy` | The robot is not on its way to the dock (nor docking, going to wash the mop, or paused on that way). |
+| `nothing_to_resume` | The robot has no clean open any more, whatever core's status still says. |
+
+When the robot's answer shows that nothing is to be sent, core is asked to read the
+vacuum again, once, as after a control that went through.
+
 ### Answers
 
 Every answer is a result with a `code`, also a refusal, so that it needs no
@@ -794,12 +882,12 @@ message:
 
 | `code` | When |
 | --- | --- |
-| `ok` | All the commands of the control went through. Core is asked to read the vacuum again, once. |
+| `ok` | All the commands of the control went through, or the robot already is as asked and nothing was sent (the vac then mop button, `back_to_clean`). Core is asked to read the vacuum again, once. |
 | `not_allowed` | The action is not in the allowlist, or its row built no command it may send (a mistake of the row). Nothing was sent. |
-| `refused` | The allowlist's row refused it; `reason` says why: `map_changed`, `not_offered`, `custom_per_room`, `robot_busy`, `too_many`, `too_small` or `outside_map` (those of [`set_setting`](#set_setting), [`rooms`](#rooms), [`zones`](#zones), [`reset_part`](#reset_part) and [`order`](#order) above). Nothing was sent. |
+| `refused` | The allowlist's row refused it; `reason` says why: `map_changed`, `not_offered`, `custom_per_room`, `robot_busy`, `too_many`, `too_small`, `outside_map`, `place_changed` or `nothing_to_resume` (those of each action above). Nothing was sent. |
 | `busy` | Another control of this vacuum is in flight, a read of the integration (a live timeline read, core's refresh after dock work, the refresh of the map after a clean, a photo, a past map or a record asked on demand) was still in flight after 5 seconds (these include the wait after the last control, below), or the control needs the cleaning sequence, which was asked less than 10 seconds ago and is not known (no answer, none in it, or a sequence command that did not go through). Nothing was sent. |
-| `unavailable` | The vacuum is not loaded or `entity_id` matches none, the last update of the core Roborock integration failed (also while the control waited, and while it read the cleaning sequence), the robot's features or its cleaning sequence cannot be read, or the integration is stopping or failed before anything was sent. |
-| `timeout` | A command was not answered in time, or the library could not tell whether it reached the robot (a publish that failed, say), or the integration stopped after it was sent: it may have been carried out. It is not sent again. |
+| `unavailable` | The vacuum is not loaded or `entity_id` matches none, the last update of the core Roborock integration failed (also while the control waited, and while it read the cleaning sequence), the robot's features or its cleaning sequence cannot be read, the read before a `skip` or `back_to_clean` got no answer, or the integration is stopping or failed before anything was sent. |
+| `timeout` | A command was not answered in time, or the library could not tell whether it reached the robot (a publish that failed, say), or the integration stopped after it was sent: it may have been carried out. It is not sent again. `whole_home`, `skip`, `add_area` and `back_to_clean` are given up after 9 seconds without an answer, before the library would send them a second time over the cloud. |
 | `partial` | The first of two or three commands went through and a later one was not confirmed. Core is asked to read the vacuum again, once. The answer also holds `applied` and `unconfirmed`: the settings (`fan`, `water`, `route`) the commands that went through wrote, and those of the one that was not confirmed (it failed or timed out, and may still have been carried out) and of the ones not sent. They come from what each command carries, so a route that the button does not send is never named: `{"code": "partial", "applied": ["fan"], "unconfirmed": ["water", "route"]}`. |
 | `failed` | The robot answered with an error. |
 

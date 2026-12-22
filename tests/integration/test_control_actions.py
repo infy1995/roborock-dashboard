@@ -304,6 +304,22 @@ async def test_a_read_that_raises_skips_nothing(
     )
 
 
+async def test_features_that_cannot_be_read_ask_the_robot_nothing(
+    cleaning: Setup, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken() -> object:
+        raise ZeroDivisionError
+
+    monkeypatch.setattr(cleaning.robot, "features", broken)
+
+    assert await skip(cleaning) == ControlResult("unavailable")
+
+    assert cleaning.robot.requests == []
+    assert SKIP_LINE.format("unavailable (features not read: ZeroDivisionError)") in (
+        caplog.messages
+    )
+
+
 async def test_a_state_that_changed_during_the_read_skips_nothing(
     cleaning: Setup,
 ) -> None:

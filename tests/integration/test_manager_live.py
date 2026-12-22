@@ -2298,3 +2298,28 @@ async def test_a_read_after_an_action_that_cannot_start_is_logged(
     assert ACTION_LINE.format("skipped: ZeroDivisionError") in caplog.messages
     monkeypatch.undo()
     await manager.async_stop()
+
+
+async def test_an_action_whose_wait_cannot_start_raises_nothing(
+    hass: HomeAssistant,
+    clock: SimpleNamespace,
+    caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The control that went through keeps its answer; the next read goes as usual."""
+    manager, core, source = make_live_manager(hass, timelines(2))
+    await manager.async_start()
+    await poll_after(hass, clock, core, 0, ACTIVE)
+
+    def broken(*_args: Any, **_kwargs: Any) -> None:
+        raise ZeroDivisionError
+
+    with monkeypatch.context() as patched:
+        patched.setattr(manager.entry, "async_create_background_task", broken)
+        manager.note_action()
+
+    assert manager._action_task is None
+    assert ACTION_LINE.format("not started: ZeroDivisionError") in caplog.messages
+    await poll_after(hass, clock, core, INTERVAL, ACTIVE)
+    assert len(source.calls) == 2
+    await manager.async_stop()

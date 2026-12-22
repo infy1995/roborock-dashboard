@@ -315,7 +315,8 @@ export type RefusalReason =
   | 'too_many'
   | 'too_small'
   | 'outside_map'
-  | 'place_changed';
+  | 'place_changed'
+  | 'nothing_to_resume';
 
 export interface ControlAnswer {
   code: ControlCode;

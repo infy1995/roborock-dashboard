@@ -970,7 +970,8 @@ class VacuumManager:
 
         For a caller in the control slot only, and not within
         ``SEQUENCE_FRESH_SECONDS`` of the previous one (the caller checks
-        ``status_asked_recently``). The time of the attempt is kept whatever
+        ``status_asked_recently``), except for ``back_to_clean``, which needs the
+        robot's answer of this moment. The time of the attempt is kept whatever
         comes of it. Raises what the source raises.
         """
         short = short_id(self.duid)

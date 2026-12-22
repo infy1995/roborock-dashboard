@@ -316,6 +316,8 @@ class SimulatedVacuum(V1VacuumSimulator):
             # The actions during a clean, taken without a change of the clean.
             "app_skip_current_cleaning_area": lambda params: ["ok"],
             "app_start_replenish_clean_area": lambda params: ["ok"],
+            "resume_segment_clean": lambda params: ["ok"],
+            "resume_zoned_clean": lambda params: ["ok"],
             # The cleaning order of the rooms, kept as it was sent.
             "set_clean_sequence": self._set_clean_sequence,
             "get_clean_sequence": lambda params: list(self.clean_sequence),

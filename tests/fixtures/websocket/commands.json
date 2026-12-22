@@ -165,6 +165,11 @@
       "action": "add_area",
       "map": 0,
       "area": [25000, 24000, 25800, 24800]
+    },
+    "control_back_to_clean": {
+      "type": "roborock_dashboard/control",
+      "entity_id": "vacuum.robot",
+      "action": "back_to_clean"
     }
   },
   "answers": {
@@ -178,7 +183,8 @@
         "too_many",
         "too_small",
         "outside_map",
-        "place_changed"
+        "place_changed",
+        "nothing_to_resume"
       ],
       "examples": {
         "ok": { "code": "ok" },

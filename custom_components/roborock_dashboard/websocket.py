@@ -743,6 +743,7 @@ CONTROL_FIELDS: dict[str, probatio.Schema] = {
         }
     ),
     "whole_home": probatio.Schema({}),
+    "back_to_clean": probatio.Schema({}),
     "skip": probatio.Schema(
         {
             # The place the card shows: a room, or an area added during the clean.
