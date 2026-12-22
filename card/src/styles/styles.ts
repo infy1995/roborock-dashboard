@@ -192,6 +192,13 @@ header {
   display: inline-flex;
   align-items: center;
   gap: 4px;
+}
+/* Find the robot and the battery, together at the right edge: on a line of their
+   own where the name and a long state take the first one. */
+.header-end {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   margin-left: auto;
 }
 .battery.low {
@@ -519,11 +526,13 @@ ol, ul {
   padding: 8px;
   border-radius: 8px;
 }
-.cleans .record[aria-current], .photo-filter[aria-pressed='true'], .station-action.station-stop {
-  background: color-mix(in srgb, var(--primary-color) 16%, var(--rr-section));
+.cleans .record[aria-current], .photo-filter[aria-pressed='true'], .station-action.station-stop,
+.part-question .part-reset, .routine.control[aria-busy='true'] {
+  background: color-mix(in srgb, var(--primary-color) 16%, var(--rr-tint-base, var(--rr-section)));
 }
 .cleans .record[aria-current] time, .photo-filter[aria-pressed='true'], .station-action.station-stop,
-.photo-filter[aria-pressed='true'] .photo-filter-count {
+.photo-filter[aria-pressed='true'] .photo-filter-count, .part-question .part-reset,
+.routine.control[aria-busy='true'] {
   color: var(--rr-primary-ink-strong);
 }
 /* The chevron of a row that opens the clean in place of the list: only on a
@@ -1584,14 +1593,18 @@ dialog > .viewer {
 /* The card has one content width: its header, its tabs and what every panel
    shows are at most 100rem wide, in the middle of a wider card, so that their
    edges line up. A panel lays itself out in the width it gets. */
-.shell > :is(header, nav), .panel > :not(dialog) {
+.shell > :is(header, nav, .find-notice), .panel > :not(dialog) {
   box-sizing: border-box;
   width: 100%;
   max-width: 100rem;
   margin-inline: auto;
 }
+/* The notice of Find the robot, under the tabs. */
+.shell > .find-notice {
+  margin-top: 12px;
+}
 /* A warning: its icon (the ink of the warning) and its text, in the strong ink. */
-.now-warnings li, .sheet-notice li {
+.now-warnings li, .sheet-notice li, .part-notice li, .find-notice li {
   display: flex;
   align-items: flex-start;
   gap: 10px;
@@ -1600,7 +1613,18 @@ dialog > .viewer {
 .now-warnings li + li, .sheet-notice li + li {
   margin-top: 4px;
 }
-.now-warnings li > .icon, .sheet-notice li > .icon {
+/* The advice of a warning, a second and smaller line under its name; a warning
+   after one with advice stands further off, so that the two lines read as one item. */
+.warning-advice {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  line-height: 17px;
+}
+.now-warnings li.advised + li {
+  margin-top: 10px;
+}
+.now-warnings li > .icon, .sheet-notice li > .icon, .part-notice li > .icon, .find-notice li > .icon {
   flex: none;
   color: var(--rr-warning-ink);
 }
@@ -1617,9 +1641,54 @@ dialog > .viewer {
 .part > .icon {
   color: var(--secondary-text-color);
 }
-/* A part that is due: its icon and the word in the warning colour. */
-.part.due > .icon {
+/* A part whose counter can be reset: its row is a button that opens the question
+   under it, with a chevron at the right, in every row the last column. */
+button.part {
+  grid-template-columns: 24px minmax(0, 1fr) auto 20px;
+  cursor: pointer;
+}
+button.part[aria-disabled='true'] {
+  cursor: default;
+}
+button.part > .icon:last-of-type {
+  grid-column: 4;
+}
+/* What stands right under a row, on a tile: the question, or the notice of a reset
+   that failed in the tint of the warnings (.section-warning). */
+.part-question, .part-notice {
+  margin: 6px 0;
+  padding: 12px;
+  border-radius: 8px;
+}
+/* The question's first pill has the tint of a pressed chip (above), mixed with the
+   tile it stands on. */
+.part-question {
+  --rr-tint-base: var(--rr-tile);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: var(--rr-tile);
+}
+.part-question p {
+  margin: 0;
+}
+.part-question .station-actions {
+  margin: 0;
+}
+.part-question .part-reset {
+  border-color: transparent;
+}
+.part-question .part-reset[aria-disabled] {
+  color: var(--disabled-text-color, var(--secondary-text-color));
+}
+/* A part that is due, or soon: its icon and the words in the warning colour. */
+.part:is(.due, .soon) > .icon:first-child, .part.soon > .part-left, .part-soon {
   color: var(--rr-warning-ink);
+}
+/* What a part due soon says: a line of its own under the hours used. */
+.part-soon {
+  font-size: 12px;
+  line-height: 18px;
 }
 /* The name with the hours used of its life below, small and quiet; the share
    left at the right whatever the name does. */
@@ -1652,30 +1721,52 @@ dialog > .viewer {
       no-repeat,
     var(--divider-color);
 }
-/* A part that is due: its bar in the warning colour. */
-.part.due .part-bar {
+/* A part that is due, or soon: its bar in the warning colour. */
+.part:is(.due, .soon) .part-bar {
   background:
     linear-gradient(var(--warning-color), var(--warning-color)) 0 0 / calc(var(--left) * 100%) 100%
       no-repeat,
     var(--divider-color);
 }
-/* Beside the last clean: the cleans before it, then the totals. */
+/* Beside the last clean: the cleans before it. */
 .previous-cleans ul {
   margin-top: 4px;
 }
 .previous-cleans li + li {
   border-top: 1px solid var(--divider-color);
 }
-:is(.totals, .station) dl {
+.station dl {
   max-width: none;
   margin-top: 8px;
 }
-:is(.totals, .station) dl > div {
-  grid-template-columns: minmax(0, 1fr) auto;
+/* The label keeps its words on one line; a long value wraps in what is left. */
+.station dl > div {
+  grid-template-columns: auto minmax(0, 1fr);
 }
-:is(.totals, .station) dd {
+.station dd {
   font-variant-numeric: tabular-nums;
   text-align: right;
+}
+/* The totals at the top of History: tiles of one width in a row (the boards
+   history-*). A tile is at least as wide as its label and its value, which
+   never break: a longer one takes its width and the others share the rest, and
+   where they do not fit a row, a tile goes to the next and fills it. Without a clean the notice of the list stands below them, across
+   the panel. */
+.totals .stat-grid {
+  display: flex;
+  flex-wrap: wrap;
+}
+.totals .stat {
+  flex: 1 1 0;
+  padding: 8px;
+}
+.totals .stat-label, .totals .stat-value {
+  white-space: nowrap;
+}
+.history-alone {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
 }
 /* A larger card may show a taller map: as high as the window leaves below the
    header of Home Assistant and what the card has above the map, at least 28rem. */
@@ -1700,17 +1791,23 @@ dialog > .viewer {
   margin-top: 0;
 }
 /* History beside its list (the side column and three columns): the list
-   scrolls on its own, also in a card, as high as the map may be but never
+   scrolls on its own under the totals, also in a card, as high as the map may be but never
    higher than the window; the page scrolls around it. It keeps its place by
    itself (panels/history/list.tsx). The grid of Photos does the same in three
    columns, so that the photo beside it stays in view. In a fixed view each
    fills its row. */
 :is(.medium, .wide) .zones-history > .zone-list, .wide.full .zones-photos > .zone-stage {
   max-height: min(100dvh, max(28rem, 100dvh - 14rem));
+}
+:is(.medium, .wide) .zones-history .history-scroll, .wide.full .zones-photos > .zone-stage {
   overflow: auto;
 }
-:is(.medium, .wide) .zones-history > .zone-list {
+:is(.medium, .wide) .zones-history .history-scroll {
+  min-height: 0;
   overflow-anchor: none;
+}
+:is(.medium, .wide) .zones-history > .zone-list > .totals {
+  flex: none;
 }
 /* The heading of a past clean: 24px, how it ended beside it (CleanHeadline).
    It is not a section. */
@@ -2059,9 +2156,9 @@ dialog > .viewer {
   margin-top: 0;
 }
 /* On a phone the blocks are one column in the order the boards give each state:
-   cleaning, the warnings, the map, This clean, the timeline, Before that, the
-   parts and the totals; docked, the warnings, the map, the last clean, the
-   station, the parts, Before that and the totals. History: the way back and the
+   cleaning, the warnings, the map, This clean, the timeline, Before that and the
+   parts; docked, the warnings, the map, the last clean, the station, the parts
+   and Before that. History: the totals above the list; the way back and the
    heading of the clean (one class stronger than Details' own order, so that it
    wins wherever it stands), the map, the facts, the timeline. Tab still follows
    the zones. */
@@ -2074,7 +2171,7 @@ dialog > .viewer {
 :is(.narrow, .split) .zones .zone-stage > * {
   order: 1;
 }
-:is(.narrow, .split) .zones :is(.part-controls, .part-settings) {
+:is(.narrow, .split) .zones :is(.part-controls, .part-settings, .part-routines) {
   order: 2;
 }
 :is(.narrow, .split) .zones .part-this-clean {
@@ -2094,9 +2191,6 @@ dialog > .viewer {
 }
 :is(.narrow, .split) .zones .part-earlier-b {
   order: 7;
-}
-:is(.narrow, .split) .zones .part-totals {
-  order: 8;
 }
 /* The Clean section: the buttons that start, pause, resume and send the vacuum
    to the dock. A button is never \`disabled\` (that would take its focus away),
@@ -2183,6 +2277,30 @@ dialog > .viewer {
 .station-action.station-stop {
   border-color: transparent;
 }
+/* A routine (ui/routines.tsx): a pill of 13px as the station's, whose long name
+   wraps inside it; the one that is sent takes the look of a pressed chip. */
+.routine.control,
+:is(.narrow, .split) .routine.control {
+  height: auto;
+  min-height: 40px;
+  max-width: 100%;
+  min-width: 0;
+  padding: 6px 14px;
+  border-radius: 20px;
+  gap: 6px;
+  font-size: 13px;
+  text-align: left;
+}
+.routine > .icon {
+  flex: none;
+}
+.routine > .control-label {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+.routine.control[aria-busy='true'] {
+  border-color: transparent;
+}
 /* The setting rows of the Clean section (ui/settings.tsx), above the buttons as
    now-settings-wide draws them: rows of 44px, the icon, the label at the left
    in the secondary colour, the value at the right, the chevron; a thin line
@@ -2255,15 +2373,21 @@ dialog > .viewer {
   grid-template-columns: 24px minmax(0, 1fr) auto 20px;
   gap: 10px;
   align-items: center;
+  padding: 0;
+}
+/* The box of a row that opens something under it. */
+.setting-row, button.part {
   box-sizing: border-box;
   width: 100%;
   min-height: 44px;
-  padding: 0;
   border: 0;
   background: none;
   color: var(--primary-text-color);
   font: inherit;
   text-align: start;
+}
+button.part {
+  line-height: 21px;
 }
 /* The narrower List of a medium card (280px), as on the medium board. */
 .medium .setting-row {
@@ -2691,7 +2815,7 @@ dialog.settings-sheet {
   .shell.fixed .zones > * {
     min-height: 0;
   }
-  .shell.fixed .zone-list, .shell.fixed .zone-details:not(.inner) {
+  .shell.fixed .zone-list:not(.inner), .shell.fixed .zone-details:not(.inner) {
     overflow: auto;
   }
   .shell.fixed .zone-stage {
@@ -2807,6 +2931,9 @@ dialog.settings-sheet {
      "Now" does. */
   .shell.fixed .zones-history > .zone-list, .shell.fixed .zones-photos > .zone-stage {
     max-height: none;
+  }
+  .shell.fixed .zones-history .history-scroll {
+    flex: 1;
   }
   /* The grid of Photos scrolls on its own from its top: there is no map in
      Stage to keep in view. On the medium zones it has the whole column. */

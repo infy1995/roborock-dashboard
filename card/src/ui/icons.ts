@@ -28,11 +28,13 @@ import {
   mdiHomeImportOutline,
   mdiImageMultipleOutline,
   mdiInformationOutline,
+  mdiMapMarkerRadius,
   mdiMinus,
   mdiPause,
   mdiPencil,
   mdiPlay,
   mdiPlayCircleOutline,
+  mdiPlaylistPlay,
   mdiPlus,
   mdiRoutes,
   mdiShapeRectanglePlus,
@@ -58,6 +60,10 @@ export const ICONS = {
   now: mdiRobotVacuum,
   history: mdiHistory,
   photos: mdiImageMultipleOutline,
+  // The header's button that makes the robot say where it is, and the section of
+  // the app's routines.
+  find: mdiMapMarkerRadius,
+  routines: mdiPlaylistPlay,
   // What a clean has.
   currentClean: mdiPlayCircleOutline,
   start: mdiPlay,

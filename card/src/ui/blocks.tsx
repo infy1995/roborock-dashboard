@@ -10,14 +10,14 @@ import type { RecordSummary } from '../data/types';
 import { byDay } from '../format/dates';
 import { formatPercent, formatWhole } from '../format/values';
 import type { MessageKey, Translate } from '../i18n';
-import { Icon } from './icon';
+import { Icon, Spinner } from './icon';
 import type { IconName } from './icons';
 
 /** One number with its label and icon: a tinted tile of a `StatGrid`. */
-export function Stat({ icon, label, value }: { icon: IconName; label: string; value: string }) {
+export function Stat({ icon, label, value }: { icon?: IconName; label: string; value: string }) {
   return (
     <div class="stat">
-      <Icon name={icon} size={20} />
+      {icon && <Icon name={icon} size={20} />}
       <div>
         <div class="stat-label">{label}</div>
         <b class="stat-value">{value}</b>
@@ -140,29 +140,48 @@ const PART_ICONS: Record<PartKey, IconName> = {
   strainer: 'strainer',
 };
 
-/** What an overdue part asks for: the sensors and the strainer (or tray) are cleaned, the others replaced. */
-const CLEANED: readonly PartKey[] = ['sensor', 'strainer'];
+/** What a due part asks for: the sensors and the strainer (or tray) are cleaned, the others replaced. */
+export const isCleaned = (part: PartKey) => part === 'sensor' || part === 'strainer';
 
 /**
  * A part as the maintenance screen of the Roborock app shows it: its icon, its
  * name with the hours used of its life below, the share left (or that it is due)
  * on the right, then the bar. In a unit that is not one of a time, Home
- * Assistant's words of the time left instead.
+ * Assistant's words of the time left instead. A part with little left says so
+ * on a line of its own under the hours used, or under the name without them. With `onToggle` the row is a button that opens and
+ * closes what stands under it (`children`), with a chevron; without, it only
+ * tells.
  */
 export function PartRow({
   part,
   t,
   language,
   tray = false,
+  expanded = false,
+  waiting = false,
+  disabled = false,
+  buttonRef,
+  onToggle,
+  children,
 }: {
   part: Part;
   t: Translate;
   language: string;
   /** The dock has a cleaning tray, which the strainer is called then. */
   tray?: boolean;
+  /** Whether what stands under the row is open. */
+  expanded?: boolean;
+  /** The row waits for its new value: a ring in the place of the chevron, so that nothing moves. */
+  waiting?: boolean;
+  /** A tap does nothing now. */
+  disabled?: boolean;
+  buttonRef?: Ref<HTMLButtonElement>;
+  onToggle?: () => void;
+  children?: ComponentChildren;
 }) {
+  const cleaned = isCleaned(part.key);
   const left = part.overdue
-    ? t(CLEANED.includes(part.key) ? 'part.clean' : 'part.replace')
+    ? t(cleaned ? 'part.clean' : 'part.replace')
     : part.percent === null
       ? null
       : formatPercent(part.percent);
@@ -175,18 +194,39 @@ export function PartRow({
       : part.text !== null
         ? t('tiles.left', { value: part.text })
         : null;
-  return (
-    <li class={part.overdue ? 'part due' : 'part'}>
+  const look = part.overdue ? 'part due' : part.soon ? 'part soon' : 'part';
+  const row = (
+    <>
       <Icon name={PART_ICONS[part.key]} size={20} />
       <span class="part-text">
         <span class="part-name">{t(tray && part.key === 'strainer' ? 'part.tray' : PART_NAMES[part.key])}</span>
         {detail !== null && <span class="part-used">{detail}</span>}
+        {part.soon && <span class="part-soon">{t(cleaned ? 'part.clean_soon' : 'part.replace_soon')}</span>}
       </span>
       {left !== null && <span class={part.overdue ? 'part-left replace' : 'part-left'}>{left}</span>}
+      {onToggle && (waiting ? <Spinner size={20} /> : <Icon name={expanded ? 'collapse' : 'next'} size={20} />)}
       {part.left !== null && (
         <span class="part-bar" aria-hidden="true" style={{ '--left': String(part.left) }} />
       )}
+    </>
+  );
+  return onToggle ? (
+    <li>
+      <button
+        ref={buttonRef}
+        type="button"
+        class={look}
+        aria-expanded={expanded}
+        aria-disabled={disabled || undefined}
+        aria-busy={waiting || undefined}
+        onClick={() => !disabled && onToggle()}
+      >
+        {row}
+      </button>
+      {children}
     </li>
+  ) : (
+    <li class={look}>{row}</li>
   );
 }
 
@@ -314,12 +354,17 @@ export function DayGroups<T>({
  * photo viewer, and its Previous and Next, which are 48px over the picture (44px
  * on a phone). Named by its label; the icon is decoration. `disabled` keeps it focusable (`aria-disabled`, so that the focus
  * never falls to the page at the end of a list) and a press does nothing.
+ * `pending` does the same with a ring in the place of the icon, while what it sent
+ * is on its way. `title` adds a tooltip (the header's Find the robot).
  */
 export function IconButton({
   icon,
   label,
   onClick,
   disabled,
+  pending,
+  title,
+  size = 20,
   class: extra,
   autofocus,
   buttonRef,
@@ -328,6 +373,9 @@ export function IconButton({
   label: string;
   onClick(): void;
   disabled?: boolean;
+  pending?: boolean;
+  title?: string;
+  size?: number;
   class?: string;
   autofocus?: boolean;
   buttonRef?: Ref<HTMLButtonElement>;
@@ -338,15 +386,17 @@ export function IconButton({
       type="button"
       class={['icon-button', extra].filter(Boolean).join(' ')}
       aria-label={label}
-      aria-disabled={disabled ? 'true' : undefined}
+      title={title}
+      aria-disabled={disabled || pending ? 'true' : undefined}
+      aria-busy={pending ? 'true' : undefined}
       autofocus={autofocus}
       onClick={() => {
-        if (!disabled) {
+        if (!disabled && !pending) {
           onClick();
         }
       }}
     >
-      <Icon name={icon} size={20} />
+      {pending ? <Spinner size={size} /> : <Icon name={icon} size={size} />}
     </button>
   );
 }

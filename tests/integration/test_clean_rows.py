@@ -1,0 +1,723 @@
+"""One row of figures per clean: what a row is built from, merged and stored as."""
+
+from __future__ import annotations
+
+import copy
+import json
+import logging
+from datetime import timedelta
+from pathlib import Path
+from typing import Any
+
+import pytest
+from freezegun.api import FrozenDateTimeFactory
+from homeassistant.const import EVENT_HOMEASSISTANT_FINAL_WRITE
+from homeassistant.core import CoreState, HomeAssistant
+from homeassistant.helpers import storage
+from homeassistant.util.file import WriteError
+from pytest_homeassistant.common import async_fire_time_changed
+
+from custom_components.roborock_dashboard.clean_rows import (
+    ROW_FIELDS,
+    UNKNOWN_ERROR,
+    CleanRow,
+    CleanRowStore,
+    RoomRun,
+    async_delete_clean_rows,
+    build_row,
+    from_json,
+    layer_row,
+    merge_rows,
+    to_json,
+)
+from custom_components.roborock_dashboard.const import (
+    CLEAN_ROWS_MAX,
+    CLEAN_ROWS_SAVE_DELAY,
+    DOMAIN,
+)
+from custom_components.roborock_dashboard.parsing import (
+    CleanRecordDetail,
+    CleanTimelineEvent,
+    CleanTimelineEventType,
+    read_layers,
+)
+from custom_components.roborock_dashboard.parsing.map_rooms import room_cells
+from custom_components.roborock_dashboard.past_map_store import StoredMap
+from custom_components.roborock_dashboard.photo_store import vacuum_hash
+from tests.map_helpers import layered_map_file
+
+T = CleanTimelineEventType
+# The real file store, taken before the test fixtures put a mock in its place.
+REAL_STORE_IO = storage._FileStoreIO
+
+
+def event(time: int, kind: CleanTimelineEventType, **values: int) -> CleanTimelineEvent:
+    return CleanTimelineEvent(
+        time, kind, int(kind), {int(key[1:]): value for key, value in values.items()}
+    )
+
+
+def room(time: int, kind: CleanTimelineEventType, room_id: int) -> CleanTimelineEvent:
+    return event(time, kind, f2=room_id)
+
+
+def record(**fields: Any) -> CleanRecordDetail:
+    return CleanRecordDetail(begin=1000, end=2000, **fields)
+
+
+def obstacles(*codes: int | None) -> StoredMap:
+    items = [
+        {
+            "key": f"k{number}",
+            "id": None,
+            "code": code,
+            "accuracy": None,
+            "x": 1,
+            "y": 2,
+        }
+        for number, code in enumerate(codes)
+    ]
+    return StoredMap(5, {"width": 10, "height": 10, "items": items}, 1)
+
+
+def test_the_figures_of_the_record_are_copied_as_raw_codes() -> None:
+    row = build_row(
+        5,
+        record(
+            duration=900,
+            area=40,
+            cleaned_area=38,
+            clean_times=2,
+            complete=1,
+            map_flag=3,
+            error=0,
+            raw_finish_reason=52,
+            raw_start_type=2,
+            raw_clean_type=1,
+        ),
+        None,
+        None,
+        None,
+    )
+
+    assert row == CleanRow(
+        id=5,
+        begin=1000,
+        end=2000,
+        duration=900,
+        area=40,
+        cleaned_area=38,
+        passes=2,
+        complete=1,
+        finish_reason=52,
+        start_type=2,
+        clean_type=1,
+        map_flag=3,
+        error=0,
+    )
+
+
+def test_without_a_timeline_its_counts_are_none_not_zero() -> None:
+    row = build_row(5, record(), None, None, None)
+
+    assert row.emptyings is None
+    assert row.rooms is None
+    assert row.errors is None
+    assert row.mop_washes is None
+    assert row.obstacles is None
+    assert row.map_rooms is None
+
+
+def test_an_empty_timeline_counts_zero() -> None:
+    row = build_row(5, record(), [], None, None)
+
+    assert (row.mop_washes, row.emptyings, row.rooms, row.errors) == (0, 0, (), ())
+
+
+def test_the_wash_count_of_the_record_wins_over_the_timeline() -> None:
+    washes = [event(t, T.mop_wash_start) for t in (1, 2, 3)]
+
+    assert build_row(5, record(wash_count=2), washes, None, None).mop_washes == 2
+    assert build_row(5, record(wash_count=None), washes, None, None).mop_washes == 3
+    assert build_row(5, record(wash_count=0), washes, None, None).mop_washes == 0
+
+
+def test_emptyings_count_the_dust_collections() -> None:
+    steps = [event(1, T.dust_collection_start), event(2, T.dust_collection_start)]
+
+    assert build_row(5, record(), steps, None, None).emptyings == 2
+
+
+def test_rooms_count_their_starts_ends_and_skips_in_the_order_they_appear() -> None:
+    steps = [
+        room(100, T.segment_clean_start, 16),
+        room(160, T.segment_clean_end, 16),
+        room(165, T.segment_skipped, 18),
+        room(170, T.segment_clean_start, 17),
+        room(200, T.segment_clean_end, 17),
+        # Back in room 16 for a second pass.
+        room(210, T.segment_clean_start, 16),
+        room(250, T.segment_clean_end, 16),
+        # Started and cut off.
+        room(260, T.segment_clean_start, 19),
+        event(270, T.state_change),
+        # An event without a room is no room.
+        event(280, T.segment_clean_start),
+    ]
+
+    assert build_row(5, record(), steps, None, None).rooms == (
+        RoomRun(16, 100, 2, 2, 0),
+        RoomRun(18, None, 0, 0, 1),
+        RoomRun(17, 30, 1, 1, 0),
+        RoomRun(19, None, 1, 0, 0),
+    )
+
+
+def test_an_end_without_a_start_counts_as_finished_and_adds_no_time() -> None:
+    steps = [room(100, T.segment_clean_end, 16)]
+
+    assert build_row(5, record(), steps, None, None).rooms == (
+        RoomRun(16, None, 0, 1, 0),
+    )
+
+
+def test_each_count_of_a_room_is_its_own() -> None:
+    steps = [
+        # A pass finished, a pass cut off, a start while one is open, a skip.
+        room(100, T.segment_clean_start, 16),
+        room(160, T.segment_clean_end, 16),
+        room(170, T.segment_clean_start, 16),
+        room(200, T.segment_clean_start, 16),
+        room(230, T.segment_clean_end, 16),
+        room(240, T.segment_skipped, 16),
+        room(250, T.segment_skipped, 16),
+        # A start, then a skip.
+        room(260, T.segment_clean_start, 18),
+        room(270, T.segment_skipped, 18),
+    ]
+
+    assert build_row(5, record(), steps, None, None).rooms == (
+        RoomRun(16, 90, 3, 2, 2),
+        RoomRun(18, None, 1, 0, 1),
+    )
+
+
+def test_errors_are_the_codes_of_the_error_events_in_order() -> None:
+    steps = [
+        event(1, T.error, f311=21),
+        event(2, T.state_change, f311=99),
+        event(4, T.error, f311=5),
+    ]
+
+    assert build_row(5, record(), steps, None, None).errors == (21, 5)
+
+
+def test_an_error_without_its_code_counts_as_an_unknown_one() -> None:
+    steps = [event(1, T.error, f311=21), event(3, T.error)]
+
+    # Not dropped: an empty list would read as a clean without errors.
+    assert build_row(5, record(), steps, None, None).errors == (21, UNKNOWN_ERROR)
+
+
+def test_obstacles_are_counted_by_kind_and_an_unknown_kind_is_minus_one() -> None:
+    row = build_row(5, record(), None, obstacles(13, 15, 13, None), None)
+
+    assert row.obstacles == {13: 2, 15: 1, -1: 1}
+
+
+def test_a_map_without_obstacles_has_none_and_a_rotated_map_is_unknown() -> None:
+    assert build_row(5, record(), None, obstacles(), None).obstacles == {}
+    assert build_row(5, record(), None, StoredMap(5, None, 1), None).obstacles is None
+
+
+def test_the_rooms_of_the_map_are_the_cells_of_the_layer_file() -> None:
+    layers = read_layers(layered_map_file())
+    assert layers is not None
+
+    row = build_row(5, record(), None, None, layers)
+
+    assert row.map_rooms == room_cells(layers)
+    assert row.map_rooms is not None
+    assert set(row.map_rooms) == {1, 2}
+
+
+FULL = CleanRow(
+    id=5,
+    begin=1000,
+    duration=900,
+    rooms=(RoomRun(16, 60, 1, 1, 0),),
+    errors=(21,),
+    obstacles={13: 2},
+    map_rooms={1: 5},
+)
+
+
+def test_a_row_filled_in_later_keeps_what_it_had() -> None:
+    later = CleanRow(id=5, begin=1000, duration=None, rooms=None, errors=None)
+
+    merged = merge_rows(FULL, later)
+
+    assert merged == FULL
+
+
+def test_a_new_value_replaces_an_old_one() -> None:
+    new = CleanRow(id=5, duration=950, rooms=(RoomRun(16, 70, 1, 1, 0),), errors=())
+
+    merged = merge_rows(FULL, new)
+
+    assert merged.duration == 950
+    assert merged.rooms == (RoomRun(16, 70, 1, 1, 0),)
+    assert merged.errors == ()
+    assert merged.obstacles == {13: 2}
+    assert merged.map_rooms == {1: 5}
+    assert merged.begin == 1000
+
+
+def test_json_round_trip_and_nothing_but_numbers_and_states() -> None:
+    row = merge_rows(
+        FULL, CleanRow(id=5, rooms=(RoomRun(16, None, 1, 0, 0), RoomRun(2, 7, 1, 1, 1)))
+    )
+
+    data = to_json(row)
+
+    assert from_json(data) == row
+    assert from_json(to_json(CleanRow(id=9))) == CleanRow(id=9)
+    assert data[ROW_FIELDS.index("obstacles")] == [[13, 2]]
+    assert data[ROW_FIELDS.index("rooms")] == [[16, None, 1, 0, 0], [2, 7, 1, 1, 1]]
+
+
+def test_a_row_is_an_array_of_its_fields_in_a_fixed_order() -> None:
+    assert ROW_FIELDS == (
+        "id",
+        "begin",
+        "end",
+        "duration",
+        "area",
+        "cleaned_area",
+        "passes",
+        "complete",
+        "finish_reason",
+        "start_type",
+        "clean_type",
+        "map_flag",
+        "error",
+        "mop_washes",
+        "emptyings",
+        "rooms",
+        "errors",
+        "obstacles",
+        "map_rooms",
+    )
+    assert to_json(CleanRow(id=9, begin=1000, errors=(3,))) == [
+        9,
+        1000,
+        *[None] * 14,
+        [3],
+        None,
+        None,
+    ]
+
+
+def changed(row: CleanRow, **change: Any) -> list[Any]:
+    data = to_json(row)
+    for name, value in change.items():
+        data[ROW_FIELDS.index(name)] = value
+    return data
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"id": 0},
+        {"id": -3},
+        {"id": True},
+        {"id": 2**63},
+        {"begin": 2**63},
+        {"end": -(2**63) - 1},
+        {"errors": [2**64]},
+        {"rooms": [[1, 2**63, 3, 4, 5]]},
+        {"id": "5"},
+        {"begin": 1.5},
+        {"duration": True},
+        {"rooms": "x"},
+        {"rooms": [[1, 2]]},
+        {"rooms": [[1, 2, 3, 4]]},
+        {"rooms": [[1, 2, 3, 4, "5"]]},
+        {"rooms": [[1, 2, 3, 4, True]]},
+        {"rooms": [[1, "2", 3, 4, 5]]},
+        {"rooms": ["x"]},
+        {"errors": [1, "2"]},
+        {"errors": 3},
+        {"obstacles": {"13": 2}},
+        {"obstacles": [[13]]},
+        {"obstacles": [[13, 1], [13, 2]]},
+        {"obstacles": [[13, True]]},
+        {"map_rooms": "x"},
+    ],
+)
+def test_json_of_a_wrong_shape_raises(change: dict[str, Any]) -> None:
+    with pytest.raises(ValueError, match=r"not a|listed twice"):
+        from_json(changed(FULL, **change))
+
+
+def test_the_widest_numbers_the_writer_takes_are_read() -> None:
+    row = CleanRow(id=2**63 - 1, begin=-(2**63))
+
+    assert from_json(to_json(row)) == row
+
+
+@pytest.mark.parametrize("data", [None, [], {}, {"id": 5}, "row", [5], (5,)])
+def test_json_that_is_no_row_raises(data: object) -> None:
+    with pytest.raises(ValueError, match=r"not a|listed twice"):
+        from_json(data)
+
+
+def test_json_with_an_extra_field_raises() -> None:
+    with pytest.raises(ValueError, match=r"not a|listed twice"):
+        from_json([*to_json(FULL), "Kitchen"])
+
+
+def test_a_layer_row_holds_only_the_cells_per_room() -> None:
+    layers = read_layers(layered_map_file())
+    assert layers is not None
+
+    assert layer_row(5, layers) == CleanRow(id=5, map_rooms=room_cells(layers))
+
+
+# The store.
+
+VACUUM = vacuum_hash("fake-duid-0001")
+KEY = f"{DOMAIN}.cleans.{VACUUM}"
+
+
+def seed(hass_storage: dict[str, Any], data: Any, version: int = 1) -> None:
+    hass_storage[KEY] = {"version": version, "key": KEY, "data": data}
+
+
+def stored_row(row: CleanRow) -> str:
+    return json.dumps(to_json(row), separators=(",", ":"))
+
+
+def first_id(hass_storage: dict[str, Any]) -> int:
+    first: int = json.loads(hass_storage[KEY]["data"]["rows"][0])[0]
+    return first
+
+
+def rows_of(count: int, first: int = 1) -> list[CleanRow]:
+    return [CleanRow(id=first + number, duration=number) for number in range(count)]
+
+
+async def loaded(hass: HomeAssistant) -> CleanRowStore:
+    store = CleanRowStore(hass, VACUUM)
+    await store.async_load()
+    return store
+
+
+async def test_without_a_file_the_store_is_empty_and_readable(
+    hass: HomeAssistant, hass_storage: dict[str, Any]
+) -> None:
+    store = await loaded(hass)
+
+    assert (store.readable, store.count) == (True, 0)
+    assert KEY not in hass_storage
+
+
+async def test_rows_are_written_on_flush_and_read_back(
+    hass: HomeAssistant, hass_storage: dict[str, Any]
+) -> None:
+    store = await loaded(hass)
+
+    assert store.upsert([FULL, CleanRow(id=2)]) == (2, 0)
+    await store.async_flush()
+
+    assert hass_storage[KEY]["version"] == 1
+    # One string of compact JSON per row, by id.
+    assert hass_storage[KEY]["data"]["rows"][0] == "[2" + ",null" * 18 + "]"
+    assert json.loads(hass_storage[KEY]["data"]["rows"][1]) == to_json(FULL)
+    again = await loaded(hass)
+    assert (again.count, again.get(5)) == (2, FULL)
+
+
+async def test_a_flush_without_a_change_writes_nothing(
+    hass: HomeAssistant, hass_storage: dict[str, Any]
+) -> None:
+    store = await loaded(hass)
+
+    await store.async_flush()
+    assert KEY not in hass_storage
+    store.upsert([FULL])
+    await store.async_flush()
+    del hass_storage[KEY]
+    store.upsert([FULL])
+    await store.async_flush()
+
+    assert KEY not in hass_storage
+
+
+async def test_a_known_row_is_filled_in_and_loses_nothing(
+    hass: HomeAssistant,
+) -> None:
+    store = await loaded(hass)
+    store.upsert([FULL])
+
+    assert store.upsert([CleanRow(id=5, rooms=None, mop_washes=2)]) == (0, 1)
+
+    kept = store.get(5)
+    assert kept is not None
+    assert (kept.mop_washes, kept.rooms, kept.map_rooms) == (2, FULL.rooms, {1: 5})
+
+
+@pytest.mark.parametrize(
+    ("data", "version"),
+    [
+        ({"rows": [stored_row(FULL)]}, 2),
+        ({"rows": "x"}, 1),
+        ({"rows": [{"id": 1}]}, 1),
+        ({"rows": [to_json(FULL)]}, 1),
+        ({"rows": ["[1]"]}, 1),
+        ({"rows": ["[5,"]}, 1),
+        ({"rows": [stored_row(FULL), stored_row(FULL)]}, 1),
+        ({"rows": [], "extra": 1}, 1),
+        ([], 1),
+    ],
+)
+async def test_a_file_that_is_not_ours_is_never_written(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    caplog: pytest.LogCaptureFixture,
+    data: Any,
+    version: int,
+) -> None:
+    seed(hass_storage, data, version)
+    before = copy.deepcopy(hass_storage[KEY])
+    caplog.set_level(logging.DEBUG)
+
+    store = await loaded(hass)
+
+    assert (store.readable, store.count) == (False, 0)
+    assert store.upsert(rows_of(3)) == (0, 0)
+    await store.async_flush()
+    await hass.async_block_till_done()
+    assert hass_storage[KEY] == before
+    assert f"Clean rows {VACUUM[:6]}: file unreadable, left as it is: " in caplog.text
+
+
+async def test_a_file_that_home_assistant_moved_aside_reads_as_none(
+    hass: HomeAssistant, hass_storage: dict[str, Any]
+) -> None:
+    hass_storage[KEY] = {"version": 1, "key": KEY, "data": None}
+
+    store = await loaded(hass)
+
+    assert (store.readable, store.count) == (True, 0)
+
+
+async def test_only_the_highest_ids_are_kept(hass: HomeAssistant) -> None:
+    store = await loaded(hass)
+    first = 1000
+
+    store.upsert(rows_of(CLEAN_ROWS_MAX, first))
+    assert store.count == CLEAN_ROWS_MAX
+    assert store.upsert([CleanRow(id=first + CLEAN_ROWS_MAX)]) == (1, 0)
+
+    assert store.count == CLEAN_ROWS_MAX
+    assert store.get(first) is None
+    assert store.get(first + 1) is not None
+    # A row that is lower than all of a full file does not stay either.
+    store.upsert([CleanRow(id=1)])
+    assert store.get(1) is None
+
+
+async def test_a_row_older_than_a_full_file_is_no_change(
+    hass: HomeAssistant, hass_storage: dict[str, Any]
+) -> None:
+    store = await loaded(hass)
+    first = 1000
+    store.upsert(rows_of(CLEAN_ROWS_MAX, first))
+    await store.async_flush()
+    del hass_storage[KEY]
+
+    assert store.upsert([CleanRow(id=1), CleanRow(id=first - 1)]) == (0, 0)
+    await store.async_flush()
+    await hass.async_block_till_done()
+
+    assert KEY not in hass_storage
+    assert store.count == CLEAN_ROWS_MAX
+    # A newer one still counts, and one of the old ones goes.
+    assert store.upsert([CleanRow(id=first + CLEAN_ROWS_MAX)]) == (1, 0)
+    assert store.get(first) is None
+
+
+async def test_a_row_stays_whatever_the_history_does(
+    hass: HomeAssistant, hass_storage: dict[str, Any]
+) -> None:
+    store = await loaded(hass)
+    store.upsert([FULL])
+    await store.async_flush()
+
+    again = await loaded(hass)
+
+    # Nothing in the store depends on the history: the row is there.
+    assert again.get(5) == FULL
+
+
+async def _no_write(store: Any, *args: Any) -> None:
+    raise WriteError("read-only file system")
+
+
+async def test_a_write_that_fails_in_the_store_is_kept_for_later(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """``Store.async_save`` only logs a failed write: the file is read back."""
+    caplog.set_level(logging.DEBUG)
+    store = await loaded(hass)
+    store.upsert([FULL])
+
+    with monkeypatch.context() as patched:
+        patched.setattr(storage.Store, "_async_write_data", _no_write)
+        await store.async_flush()
+    assert KEY not in hass_storage
+    assert f"Clean rows {VACUUM[:6]} not written: the write failed" in caplog.text
+
+    # The rows stayed pending: the next flush writes them.
+    await store.async_flush()
+    assert first_id(hass_storage) == 5
+
+
+async def test_a_read_back_that_fails_is_logged_by_its_type_only(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    store = await loaded(hass)
+    store.upsert([FULL])
+
+    async def unreadable(store: Any) -> None:
+        raise OSError("SECRET-TOKEN-1f9d")
+
+    with monkeypatch.context() as patched:
+        patched.setattr(storage.Store, "async_load", unreadable)
+        await store.async_flush()
+    assert f"Clean rows {VACUUM[:6]} not written: OSError" in caplog.text
+    assert "SECRET-TOKEN-1f9d" not in caplog.text
+
+    del hass_storage[KEY]
+    await store.async_flush()
+    assert first_id(hass_storage) == 5
+
+
+async def test_while_stopping_the_rows_are_left_to_the_final_write(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    store = await loaded(hass)
+    store.upsert([FULL])
+    hass.set_state(CoreState.stopping)
+
+    await store.async_flush()
+    assert KEY not in hass_storage
+    assert f"Clean rows {VACUUM[:6]}: left to Home Assistant's final write" in (
+        caplog.text
+    )
+
+    hass.set_state(CoreState.final_write)
+    hass.bus.async_fire(EVENT_HOMEASSISTANT_FINAL_WRITE)
+    await hass.async_block_till_done()
+    assert first_id(hass_storage) == 5
+
+
+async def test_a_write_that_fails_as_home_assistant_stops_is_said(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """The store has given the data up by then: the final write has none."""
+    caplog.set_level(logging.DEBUG)
+    store = await loaded(hass)
+    store.upsert([FULL])
+
+    async def stops_then_fails(store: Any, *args: Any) -> None:
+        hass.set_state(CoreState.stopping)
+        raise WriteError("read-only file system")
+
+    monkeypatch.setattr(storage.Store, "_async_write_data", stops_then_fails)
+    await store.async_flush()
+
+    assert f"Clean rows {VACUUM[:6]} not written: the write failed" in caplog.text
+    assert "final write" not in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("bad", "why"),
+    [
+        (CleanRow(id=0), "not a record id"),
+        (CleanRow(id=-4), "not a record id"),
+        (CleanRow(id=7, duration=2**64), "not a number"),
+        (CleanRow(id=7, rooms=(RoomRun(1, 2**70, 9, 9, 0),)), "not a room"),
+    ],
+)
+async def test_a_row_that_could_not_be_stored_is_skipped_and_logged(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    caplog: pytest.LogCaptureFixture,
+    bad: CleanRow,
+    why: str,
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    store = await loaded(hass)
+
+    assert store.upsert([bad, FULL]) == (1, 0)
+    assert store.get(bad.id) is None
+    assert f"Clean rows {VACUUM[:6]}: a row skipped: {why}" in caplog.messages
+    await store.async_flush()
+
+    # The file is written, and the next start reads it whole.
+    again = await loaded(hass)
+    assert (again.readable, again.count, again.get(5)) == (True, 1, FULL)
+
+
+@pytest.fixture
+def hass_config_dir(tmp_path: Path) -> str:
+    return str(tmp_path)
+
+
+async def test_the_rows_are_saved_after_the_delay(
+    hass: HomeAssistant,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    monkeypatch.setattr(storage, "_FileStoreIO", REAL_STORE_IO)
+    path = tmp_path / ".storage" / KEY
+    store = await loaded(hass)
+
+    store.upsert([FULL])
+    freezer.tick(timedelta(seconds=CLEAN_ROWS_SAVE_DELAY - 1))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert not path.exists()
+
+    freezer.tick(timedelta(seconds=2))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert json.loads(path.read_text())["data"] == {"rows": [stored_row(FULL)]}
+
+
+async def test_the_file_is_deleted_for_a_vacuum_hash_only(
+    hass: HomeAssistant, hass_storage: dict[str, Any]
+) -> None:
+    seed(hass_storage, {"rows": []})
+
+    await async_delete_clean_rows(hass, "../x")
+    assert KEY in hass_storage
+    await async_delete_clean_rows(hass, VACUUM)
+
+    assert KEY not in hass_storage

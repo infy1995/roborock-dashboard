@@ -6,17 +6,22 @@ import { rememberLast, useCleaningRead } from '../data/settings';
 import { recharging, vacuumFacts } from '../data/facts';
 import { isTemporary, mapPicture, mapSkipReason, type Hass } from '../data/hass';
 import { useHistory, useLive, usePastMap, usePhotos, useRecord } from '../data/hooks';
+import { useLocate, type Locate } from '../data/locate';
 import { useMapRooms } from '../data/map-rooms';
 import { PhotoChanges } from '../data/photo-changes';
+import { findRoutines } from '../data/routines';
 import { cleanTarget, stateLabel } from '../format/labels';
 import { formatPercent } from '../format/values';
 import type { Translate } from '../i18n';
 import { BatteryIcon, LOW_BATTERY } from '../ui/battery';
-import { Chip } from '../ui/blocks';
+import { Chip, IconButton } from '../ui/blocks';
+import { useFocusFallback } from '../ui/focus';
 import { useForm, useTall } from '../ui/form';
 import { Icon } from '../ui/icon';
 import type { ShapeMemory } from '../ui/map-picture';
 import { choiceTarget, roomsLabel, useRoomChoice, useStartingRooms, type RoomChoice } from '../ui/room-choice';
+import { Section } from '../ui/section';
+import { WarningList } from '../ui/warnings';
 import type { ZoomMemory } from '../ui/zoom-store';
 import type { DashboardData, Nav, PanelDef, PanelId } from './panels';
 
@@ -87,6 +92,31 @@ export function toneOf(state: string): 'primary' | 'warning' | 'neutral' {
     return 'primary';
   }
   return state === 'error' ? 'warning' : 'neutral';
+}
+
+/** Find the robot in the header; going while it has the focus, it gives it to the open tab. */
+function FindButton({ find, t }: { find: Locate; t: Translate }) {
+  const self = useRef<HTMLButtonElement>(null);
+  useFocusFallback(
+    self,
+    (root) => [root.querySelector<HTMLElement>('nav button[aria-current="page"]')],
+    (next) => [
+      'roborock-dashboard-card: find: the focused button went; the focus goes to %s',
+      next ? 'the current tab' : 'nothing',
+    ],
+  );
+  return (
+    <IconButton
+      buttonRef={self}
+      class="find-robot"
+      icon="find"
+      size={22}
+      label={t('header.find')}
+      title={t('header.find')}
+      pending={find.pending}
+      onClick={find.press}
+    />
+  );
 }
 
 export function Shell(props: {
@@ -231,8 +261,13 @@ export function Shell(props: {
       mapChanged: (version) => choice.clear(version),
       roomsSent: (call, answer) => (answer === undefined ? starting.sent(call) : starting.answered(call, answer)),
     },
+    facts.parts,
   );
   busy.current = buttons.busy;
+  const find = useLocate(hass, entityId);
+  // Core cannot reach the vacuum, or the robot itself says so: there is nothing to find it by.
+  const findShown =
+    controlsOn && props.state !== 'unavailable' && !(props.state === 'error' && ready?.state === 'device_offline');
   const map = mapName(hass, entityId, ready?.map_entity);
 
   const data: DashboardData = {
@@ -279,6 +314,7 @@ export function Shell(props: {
             cleaning,
             settingsShown: setSettingsOnScreen,
             askMode: read.ask,
+            routineList: findRoutines(hass, entityId),
           },
     photoChanges: photoChangesOf(memory, entityId),
   };
@@ -311,6 +347,10 @@ export function Shell(props: {
     available,
     open: (panel, recordId) => {
       if (available(panel)) {
+        // The notice of Find the robot stays on its tab only.
+        if (panel !== position.panel) {
+          find.clear();
+        }
         setPosition((old) => ({
           panel,
           recordId: recordId === undefined ? old.recordId : recordId,
@@ -329,16 +369,21 @@ export function Shell(props: {
           dot={props.state === 'docked' && !label.work ? 'success' : true}>
           {pillText}
         </Chip>
-        {live.status === 'ready' && (
-          <div
-            class={
-              live.data.battery !== null && live.data.battery <= LOW_BATTERY ? 'battery low' : 'battery'
-            }
-          >
-            <BatteryIcon level={live.data.battery} charging={data.facts.charging === true} />
-            {/* The word is for assistive technology; the percent is what shows. */}
-            <span class="visually-hidden">{t('header.battery_label')} </span>
-            {formatPercent(live.data.battery)}
+        {(findShown || live.status === 'ready') && (
+          <div class="header-end">
+            {findShown && <FindButton find={find} t={t} />}
+            {live.status === 'ready' && (
+              <div
+                class={
+                  live.data.battery !== null && live.data.battery <= LOW_BATTERY ? 'battery low' : 'battery'
+                }
+              >
+                <BatteryIcon level={live.data.battery} charging={data.facts.charging === true} />
+                {/* The word is for assistive technology; the percent is what shows. */}
+                <span class="visually-hidden">{t('header.battery_label')} </span>
+                {formatPercent(live.data.battery)}
+              </div>
+            )}
           </div>
         )}
       </header>
@@ -355,6 +400,12 @@ export function Shell(props: {
           </button>
         ))}
       </nav>
+      {/* Under the tabs, on whichever is open, and not among the warnings of "Now". */}
+      {findShown && find.failed && (
+        <Section class="find-notice" warning role="group" aria-label={t('header.find')}>
+          <WarningList warnings={[]} notices={[t('header.find_unconfirmed')]} t={t} />
+        </Section>
+      )}
       <div class="panel">
         {/* Keyed, because each panel has hooks of its own. */}
         <Panel

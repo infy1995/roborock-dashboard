@@ -1,3 +1,4 @@
+import { STYLES } from '../../styles/styles';
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import history from '../../../../tests/fixtures/websocket/history.json';
@@ -50,7 +51,7 @@ const FULL_FACTS: VacuumFacts = {
   station: [],
   drying: '40 min',
   warnings: [{ key: 'dirty_water_full' }],
-  parts: [{ key: 'filter', percent: 93, used: 12, life: 150, left: 0.92, text: null, overdue: false }],
+  parts: [{ key: 'filter', percent: 93, used: 12, life: 150, left: 0.92, text: null, overdue: false, soon: false }],
   totals: { count: '321', area: '4567 m²', time: '89 h', hours: 89 },
   currentRoom: null,
 };
@@ -111,7 +112,7 @@ async function show(
 
 const headline = (root: ParentNode) => root.querySelector('.this-clean-room')?.textContent;
 const labels = (root: ParentNode) => texts(root, '.step-label');
-const BLOCKS = ['now-warnings', 'controls', 'this-clean', 'station', 'previous-cleans', 'parts', 'totals', 'map-frame', 'no-map', 'steps', 'last-clean'];
+const BLOCKS = ['now-warnings', 'controls', 'routines', 'this-clean', 'station', 'previous-cleans', 'parts', 'map-frame', 'no-map', 'steps', 'last-clean'];
 /** The classes that name the blocks of each zone, in the order of the page. */
 const zones = (root: ParentNode) =>
   ['list', 'stage', 'details'].map((zone) =>
@@ -193,13 +194,12 @@ describe('now panel while cleaning', () => {
     expect(labels(root)).toContain('Kitchen, w trakcie');
   });
 
-  it('while cleaning, totals, parts and earlier cleans stay', async () => {
+  it('while cleaning, parts and earlier cleans stay', async () => {
     const { root } = await show({ facts: FULL_FACTS }, {}, 'en', { form: 'medium' });
     expect(texts(root, '.zone-list h3')).toEqual([
       `This clean, since ${formatTime(begin)}`,
       'Before that',
       'Parts',
-      'In total',
     ]);
     // The station is the docked state's.
     expect(root.querySelector('.station')).toBeNull();
@@ -216,7 +216,6 @@ describe('now panel while cleaning', () => {
     expect(root.querySelector('.previous-cleans')).toBeNull();
     // The History tab says why; Now has no notice of it while cleaning.
     expect(root.querySelector('.notice')).toBeNull();
-    expect(root.querySelector('.totals')).not.toBeNull();
   });
 });
 
@@ -281,30 +280,36 @@ describe('now panel between cleans', () => {
 });
 
 describe('the zones of Now', () => {
+  it.each<Layout['form']>(['narrow', 'split', 'medium', 'wide'])('has no totals, which stand in History (%s)', async (form) => {
+    for (const live of [ready(idle), ready(liveActive as unknown as LivePayload)]) {
+      const { root } = await show({ facts: FULL_FACTS, live }, {}, 'en', { form });
+      expect(root.querySelector('.totals')).toBeNull();
+    }
+  });
+
   it('the blocks of each state are in their zones, in the DOM order of Tab', async () => {
     const facts = FULL_FACTS;
     const mapPicture = () => picture;
     const root = await mount(element({ facts, mapPicture }, {}, 'en', { form: 'medium' }));
     expect(zones(root)).toEqual([
-      ['now-warnings', 'this-clean', 'previous-cleans', 'parts', 'totals'],
+      ['now-warnings', 'this-clean', 'previous-cleans', 'parts'],
       ['map-frame'],
       ['steps'],
     ]);
     await mount(element({ facts, mapPicture, live: ready(idle) }, {}, 'en', { form: 'medium' }), root);
     expect(zones(root)).toEqual([
-      ['now-warnings', 'station', 'parts', 'previous-cleans', 'totals'],
+      ['now-warnings', 'station', 'parts', 'previous-cleans'],
       ['map-frame'],
       ['last-clean'],
     ]);
     // The phone has the same tree; the stylesheet orders its blocks.
     await mount(element({ facts, mapPicture, live: ready(idle) }, {}, 'en', { form: 'narrow' }), root);
-    expect(zones(root)[0]).toEqual(['now-warnings', 'station', 'parts', 'previous-cleans', 'totals']);
+    expect(zones(root)[0]).toEqual(['now-warnings', 'station', 'parts', 'previous-cleans']);
     expect([...root.querySelectorAll('.zones > * > [class*="part-"]')].map((block) => [...block.classList].find((name) => name.startsWith('part-')))).toEqual([
       'part-warnings',
       'part-station',
       'part-parts',
       'part-earlier-b',
-      'part-totals',
       'part-last-clean',
     ]);
     // List and Details are named for when they scroll; Details leaves it to its block.
@@ -412,17 +417,17 @@ describe('the zones of Now', () => {
       const before = [...list.children];
       await mount(element({ facts: FULL_FACTS, live: ready(live), mapPicture: () => picture }, {}, 'en', { form: 'wide' }), root);
       expect(list.firstElementChild!.classList.contains('now-warnings')).toBe(true);
-      expect(texts(list, '.now-warnings li')).toEqual(['Dirty water tank full']);
+      expect(texts(list, '.now-warnings li')).toEqual(['Dirty water tank fullEmpty the tank and seat it firmly.']);
       [...list.children].slice(1).forEach((child, index) => expect(child).toBe(before[index]));
       await mount(element({ facts: quiet, live: ready(live), mapPicture: () => picture }, {}, 'en', { form: 'wide' }), root);
       [...list.children].forEach((child, index) => expect(child).toBe(before[index]));
     }
   });
 
-  it('keeps the zones, the map, the parts and the totals as a clean starts and ends', async () => {
+  it('keeps the zones, the map and the parts as a clean starts and ends', async () => {
     const data = { facts: FULL_FACTS, mapPicture: () => picture };
     const root = await mount(element({ ...data, live: ready(idle) }, {}, 'en', { form: 'wide', fixed: true }));
-    const kept = () => ['.zones', '.zone-details', 'img.map', '.parts', '.totals'].map((selector) => root.querySelector(selector));
+    const kept = () => ['.zones', '.zone-details', 'img.map', '.parts'].map((selector) => root.querySelector(selector));
     const before = kept();
     expect(before).not.toContain(null);
     await mount(element(data, {}, 'en', { form: 'wide', fixed: true }), root);
@@ -448,7 +453,7 @@ describe('the zones of Now', () => {
     await mount(null, root);
     await mount(element({ facts: noFacts(), photoChanges: memory, live: ready(idle), history: list([]) }), root);
     expect(said()).toEqual([
-      'roborock-dashboard-card: Now shows: %s this clean, parts, before that, totals',
+      'roborock-dashboard-card: Now shows: %s this clean, parts, before that',
       'roborock-dashboard-card: Now shows: %s no map',
     ]);
   });
@@ -859,7 +864,7 @@ describe('the controls in Now', () => {
   });
   const withControls = (
     state: string,
-    notice: string | null = null,
+    notices: string | readonly string[] | null = null,
     rooms: RoomChoice = roomChoice(),
     settingsDisabled = false,
     starting: readonly number[] = [],
@@ -871,17 +876,25 @@ describe('the controls in Now', () => {
       busy: false,
       blocked: false,
       note: null,
-      notice,
+      notices: notices === null ? [] : [notices].flat(),
       press: vi.fn(),
       pendingSetting: null,
       settingsDisabled,
       choose: vi.fn(),
+      pendingPart: null,
+      partSending: false,
+      resetNotice: null,
+      resetPart: vi.fn(),
+      routines: 'hidden',
+      pendingRoutine: null,
+      pressRoutine: vi.fn(),
       cleanLabel: 'Clean: whole home',
       cleaning: null,
       settingsShown: vi.fn(),
       askMode: vi.fn(),
       rooms,
       starting,
+      routineList: [],
     },
   });
 
@@ -889,6 +902,24 @@ describe('the controls in Now', () => {
     const facts = { ...noFacts(), warnings: [{ key: 'dirty_water_full' } as const] };
     const { root } = await show({ ...withControls('docked'), facts }, {}, 'en', { form: 'wide' });
     expect(zones(root)[0].slice(0, 3)).toEqual(['now-warnings', 'controls', 'this-clean']);
+  });
+
+  it('puts the routines right under Clean at every width, none without one or without controls', async () => {
+    const controls = withControls('docked').controls!;
+    const given = { ...controls, routines: 'enabled' as const, routineList: [{ entityId: 'button.a', name: 'After dinner' }] };
+    for (const form of ['narrow', 'split', 'medium', 'wide'] as const) {
+      const { root } = await show({ controls: given, facts: noFacts(), live: ready(idle) }, {}, 'en', { form });
+      // After Clean in List; on a phone the stylesheet gives it the order of Clean, so it follows it there too.
+      // The section of the Settings line, which the stylesheet shows on a phone only, stays between them.
+      expect(zones(root)[0].filter(Boolean).slice(0, 2)).toEqual(['controls', 'routines']);
+      expect(texts(root, '.zone-list > .part-routines button')).toEqual(['After dinner']);
+      expect(lines().filter((line) => line.includes('Now shows')).at(-1)).toContain('Now shows: %s routines');
+    }
+    for (const none of [{ ...given, routineList: [] }, { ...given, routines: 'hidden' as const }, null]) {
+      const { root } = await show({ controls: none, facts: noFacts(), live: ready(idle) }, {}, 'en', { form: 'wide' });
+      expect(root.querySelector('.part-routines')).toBeNull();
+    }
+    expect(STYLES).toContain(':is(.narrow, .split) .zones :is(.part-controls, .part-settings, .part-routines) {');
   });
 
   it('draws the Dock section for the station buttons alone, with no drying', async () => {
@@ -922,7 +953,17 @@ describe('the controls in Now', () => {
       ...withControls('idle', 'Notice'),
       facts: { ...noFacts(), warnings: [{ key: 'dirty_water_full' }] },
     });
-    expect(texts(root, '.now-warnings li')).toEqual(['Dirty water tank full', 'Notice']);
+    expect(texts(root, '.now-warnings li')).toEqual(['Dirty water tank fullEmpty the tank and seat it firmly.', 'Notice']);
+  });
+
+  it('gives two notices a row each, with its icon and announced on its own', async () => {
+    const { root } = await show(withControls('idle', ['One', 'Two']));
+    const rows = [...root.querySelectorAll('.now-warnings li')];
+    expect(rows.map((row) => row.textContent)).toEqual(['One', 'Two']);
+    expect(rows.map((row) => [row.getAttribute('role'), row.querySelectorAll('.icon').length])).toEqual([
+      ['status', 1],
+      ['status', 1],
+    ]);
   });
 
   describe('choosing rooms', () => {
@@ -1221,5 +1262,62 @@ describe('the controls in Now', () => {
         expect(lines()).toContain('roborock-dashboard-card: the rooms of the clean on the map: %s none');
       });
     });
+  });
+});
+
+describe('the advice and the cleaning solution on Now', () => {
+  const FLUID_ROW = 'Floor cleaning solution: empty or removed';
+  const row = (root: ParentNode) =>
+    [...root.querySelectorAll('.station dl > div')].map((line) => `${line.querySelector('dt')!.textContent}: ${line.querySelector('dd')!.textContent}`);
+  const docked = { live: ready(idle), stateText: 'Docked' };
+
+  it.each([
+    ['docked', docked, noFacts()],
+    ['idle away from the dock', { live: ready({ ...idle, state: 'idle' }), stateText: 'Idle' }, noFacts()],
+    [
+      'in an error',
+      { live: ready({ ...idle, state: 'error' }), stateText: 'Error' },
+      { ...noFacts(), warnings: [{ error: 'vacuum' as const, code: 'wheels_jammed', text: 'Wheels jammed' }] },
+    ],
+  ])('tells in the Dock, and nowhere else, that the solution is empty (%s)', async (_, state, facts) => {
+    const { root } = await show({ ...state, facts: { ...facts, fluidEmpty: true } });
+    expect(row(root)).toEqual([FLUID_ROW]);
+    // The log names the Dock among what Now shows, also when the row is all it has.
+    expect(lines().filter((line) => line.includes('Now shows')).at(-1)).toContain('station');
+    expect(root.querySelector('.now-warnings')?.textContent ?? '').not.toContain('solution');
+    // A plain row: no icon and no warning's look, without any drying or button.
+    const station = root.querySelector('.station')!;
+    expect(station.querySelector('dl .icon, dl [class*="warning"]')).toBeNull();
+    expect(station.classList.contains('section-warning')).toBe(false);
+    expect(station.querySelector('.station-action')).toBeNull();
+  });
+
+  it('keeps the row beside the drying, also with the controls off', async () => {
+    const { root } = await show({ ...docked, controls: null, facts: { ...noFacts(), drying: '40 min', fluidEmpty: true } });
+    expect(row(root)).toEqual(['Mop drying: 40 min left', FLUID_ROW]);
+  });
+
+  it.each([false, null])('has no row while the sensor says %s', async (fluidEmpty) => {
+    const { root } = await show({ ...docked, facts: { ...noFacts(), fluidEmpty } });
+    expect(root.querySelector('.station')).toBeNull();
+    const drying = await show({ ...docked, facts: { ...noFacts(), drying: '40 min', fluidEmpty } });
+    expect(row(drying.root)).toEqual(['Mop drying: 40 min left']);
+  });
+
+  it('has no Dock, so no row, while the vacuum cleans', async () => {
+    const { root } = await show({ facts: { ...noFacts(), fluidEmpty: true } });
+    expect(root.querySelector('.station')).toBeNull();
+    expect(root.textContent).not.toContain('solution');
+  });
+
+  it('gives the advice in the warnings and not in the steps of a clean', async () => {
+    const error: TimelineEvent = { time: begin + 1, type: 'error', raw_type: 0, values: { '311': 5 } };
+    const facts = { ...noFacts(), warnings: [{ error: 'vacuum' as const, code: 'main_brush_jammed', text: 'Main brush jammed' }] };
+    const { root } = await show({ live: ready({ ...active, events: [error] }), facts });
+    const advice = t('advice.main_brush');
+    expect(texts(root, '.now-warnings .warning-advice')).toEqual([advice]);
+    expect(labels(root).join()).toContain('Main brush jammed');
+    expect(root.querySelector('.steps')!.textContent).not.toContain(advice);
+    expect(root.textContent!.split(advice)).toHaveLength(2);
   });
 });

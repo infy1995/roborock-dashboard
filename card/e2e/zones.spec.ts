@@ -61,12 +61,12 @@ const BLOCKS = {
     list: '.this-clean',
     stage: '.map-frame',
     details: ['.steps'],
-    phone: ['section-warning', 'map-frame', 'controls', 'controls-settings', 'this-clean', 'steps', 'previous-cleans', 'parts', 'totals'],
+    phone: ['section-warning', 'map-frame', 'controls', 'controls-settings', 'this-clean', 'steps', 'previous-cleans', 'parts'],
   },
   // History with a clean opened: on a phone the way back stands in List, and
   // the heading of the clean above its map.
   history: {
-    list: '.history',
+    list: '.history-scroll',
     stage: '.past-map',
     details: ['.clean-head', '.clean-facts', '.past-steps'],
     phone: ['back', 'clean-headline', 'past-map', 'clean-facts', 'past-steps'],
@@ -329,7 +329,7 @@ test.describe('the fade at the bottom edge of a box that scrolls', { tag: '@desk
       // nothing), scrolled to 6 px above the bottom edge while more lies below, gets it.
       const at = await box.evaluate((element) => {
         const bottom = element.getBoundingClientRect().bottom - 6;
-        const rows = [...element.querySelectorAll<HTMLElement>('.part, .totals dl > div, .step')];
+        const rows = [...element.querySelectorAll<HTMLElement>('.part, .step')];
         const row = rows.find((found) => {
           const { top, height } = found.getBoundingClientRect();
           return top + height / 2 > bottom;
@@ -515,13 +515,12 @@ test.describe('the head of a block that scrolls',{ tag: '@desktop' }, () => {
 
 /**
  * Rows of a label and a value in the zones of "Now", each as the boxes that must
- * not meet: a tile's label and value, a part's text and its share, a total's
- * name and number, a clean's time, text and result.
+ * not meet: a tile's label and value, a part's text and its share, a clean's
+ * time, text and result.
  */
 const ROWS: [row: string, parts: string[]][] = [
   ['.stat', ['.stat-label', '.stat-value']],
   ['.part', ['.part-text', '.part-left']],
-  ['.totals dl > div', ['dt', 'dd']],
   ['.clean-facts dl > div', ['dt', 'dd']],
   ['.cleans .record', ['time', '.record-text', '.record-state']],
   ['.previous-clean', ['time', '.record-text', '.record-state']],
@@ -596,29 +595,29 @@ test.describe('labels and values in the narrowest zone', { tag: '@desktop' }, ()
       await loadedMap(card);
       expect((await box(card.locator('.zone-list'))).width).toBe(280);
       await expect(card.locator('.part')).not.toHaveCount(0);
-      await expect(card.locator('.totals dt').first()).toBeVisible();
       expect(await crowded(card)).toEqual([]);
     });
   }
 
-  test('at 900 px in Polish no label overlaps its value (History: the list, the tiles and the rows of a clean)', async ({ page }) => {
+  test('at 900 px in Polish no label overlaps its value (History: the totals, the list, the tiles and the rows of a clean)', async ({ page }) => {
     await page.setViewportSize({ width: 900, height: 1000 });
     const card = await openDemo(page, { view: 'panel', state: 'past-map', lang: 'pl' });
     await card.getByRole('button', { name: 'Historia', exact: true }).click();
     await expect(card.locator('.clean-facts dt').first()).toBeVisible();
     expect((await box(card.locator('.zone-list'))).width).toBe(280);
+    await expect(card.locator('.totals .stat')).toHaveCount(3);
     await expect(card.locator('.clean-facts .stat')).toHaveCount(4);
     expect(await crowded(card)).toEqual([]);
     // A column too narrow for its text does not overlap anything: the text breaks
     // anywhere and runs down one character a line. Each time of the list and each
     // value of the tiles stays on one line.
     await expect(card.locator('.cleans .record time').first()).toBeVisible();
-    expect(await brokenLines(card, '.cleans .record time, .clean-facts .stat-value')).toEqual([]);
+    expect(await brokenLines(card, '.cleans .record time, .totals .stat-label, .totals .stat-value, .clean-facts .stat-value')).toEqual([]);
   });
 });
 
 test.describe('the phone order of a docked Now', { tag: '@desktop' }, () => {
-  test('a card 390 px wide, docked: warnings, map, controls, last clean, station, parts, before that, totals', async ({ page }) => {
+  test('a card 390 px wide, docked: warnings, map, controls, routines, last clean, station, parts, before that', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     const card = await openDemo(page, { state: 'idle' });
     await expect(card.locator('.shell')).toHaveClass('shell narrow');
@@ -630,6 +629,6 @@ test.describe('the phone order of a docked Now', { tag: '@desktop' }, () => {
         .sort((a, b) => a.y - b.y)
         .map((block) => block.name),
     );
-    expect(order).toEqual(['part-warnings', 'map-frame', 'part-controls', 'part-settings', 'part-last-clean', 'part-station', 'part-parts', 'part-earlier-b', 'part-totals']);
+    expect(order).toEqual(['part-warnings', 'map-frame', 'part-controls', 'part-settings', 'part-routines', 'part-last-clean', 'part-station', 'part-parts', 'part-earlier-b']);
   });
 });

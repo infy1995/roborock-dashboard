@@ -144,7 +144,7 @@ def _parse(data: Any) -> tuple[dict[str, SavedPhoto], dict[str, None]]:
     photos = {}
     for item in items:
         # The first photo saving, never released, wrote no accuracy.
-        entry = {"accuracy": None, **item}
+        entry: dict[str, Any] = {"accuracy": None, **item}
         photo = SavedPhoto(**{f.name: entry[f.name] for f in fields(SavedPhoto)})
         if not _is_photo(photo) or photo.uid in photos:
             raise ValueError("not a photo, or one listed twice")

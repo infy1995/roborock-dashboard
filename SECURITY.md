@@ -11,7 +11,9 @@ clean timeline) through the core Roborock integration, and sends only read
 requests to the devices. It changes something on a vacuum only when a signed-in
 user taps a button of the card: Clean, Pause, Resume, To the dock and End and
 go to the dock call the core integration's `vacuum.start`, `vacuum.pause` and
-`vacuum.return_to_base`, and Empty the bin, Wash the mop, Dry the mop and their
+`vacuum.return_to_base`, Find the robot calls its `vacuum.locate`, a routine
+calls `button.press` on the button core made of that routine (core then asks the
+Roborock cloud to run it), and Empty the bin, Wash the mop, Dry the mop and their
 Stop turn its dock switches (`dust_emptying`, `mop_washing`, `mop_drying`) on
 or off with `switch.turn_on` and `switch.turn_off`, as Home Assistant's own
 cards do (the card option `controls: false` hides them). Nothing is sent by an update, a timer, a
@@ -23,8 +25,12 @@ route, passes and the mode buttons), on every model: the single settings as
 the Roborock app sends them on the Saros 10R, the mode buttons by the app's
 and the library's rules; and a clean of chosen rooms or drawn zones of the
 current map (`app_segment_clean` or `app_zoned_clean`, as the app starts one),
-only while the robot is idle or on its dock. Only the Saros 10R was checked on
-a real robot (the room and zone cleans not yet); other models are unverified live. Besides that, the only changes it makes are to what Home
+only while the robot is idle or on its dock; and the reset of one part's
+counter (`reset_consumable`), which any signed-in user can send too, goes in
+any state of the robot, also during a clean, and cannot be undone: only the
+card asks before it, the command does not. Only the Saros 10R was checked on
+a real robot (of the counters only that of the dock's cleaning tray); other
+models are unverified live. Besides that, the only changes it makes are to what Home
 Assistant saved: any signed-in user can add saved
 obstacle photos to favorites, remove them from favorites and delete them. Any
 signed-in user can also make it ask a vacuum for the photo of an obstacle on its

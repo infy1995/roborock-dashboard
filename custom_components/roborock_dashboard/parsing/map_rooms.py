@@ -12,6 +12,7 @@ Nothing here logs or echoes the bytes of a map.
 
 import hashlib
 import re
+from collections import Counter
 from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, replace
 
@@ -25,7 +26,7 @@ from .map_blocks import (
     decode_selected_rooms,
     room_of,
 )
-from .map_file import MapBlock, MapFileParseError, split_map_file
+from .map_file import MapBlock, MapFile, MapFileParseError, split_map_file
 
 # The letter of a room in ``cells``: the first is "no room", then the room
 # numbers 1 to 31 (the grid holds at most 30).
@@ -329,14 +330,20 @@ def map_rooms(
     return found
 
 
+def _without(grid: MapGrid, removed: AbstractSet[int]) -> MapGrid:
+    """Return the grid with the cells whose index is in ``removed`` outside."""
+    if not removed:
+        return grid
+    kept = bytearray(grid.cells)
+    for index in removed:
+        if 0 <= index < len(kept):
+            kept[index] = 0
+    return replace(grid, cells=bytes(kept))
+
+
 def _build_rooms(grid: MapGrid, map_flag: int, removed: AbstractSet[int]) -> MapRooms:
     """Work out the rooms of a grid; see ``map_rooms``."""
-    if removed:
-        kept = bytearray(grid.cells)
-        for index in removed:
-            if 0 <= index < len(kept):
-                kept[index] = 0
-        grid = replace(grid, cells=bytes(kept))
+    grid = _without(grid, removed)
     labels = _labels(grid)
     frame = frame_of(grid)
     cells = _runs(_top_down(grid).translate(_LETTER_OF_VALUE))
@@ -370,6 +377,15 @@ def read_map_rooms(data: bytes, map_flag: int) -> MapRooms:
         map_file = split_map_file(data)
     except MapFileParseError as err:
         raise MapRoomsError("unreadable") from err
+    grid, removed = _grid_of(map_file)
+    return map_rooms(grid, map_flag, removed)
+
+
+def _grid_of(map_file: MapFile) -> tuple[MapGrid, frozenset[int]]:
+    """Return the grid of a map file and the cells the robot marks as removed.
+
+    Raises ``MapRoomsError`` (``no grid`` or ``unreadable``).
+    """
     block = map_file.find(BlockType.GRID)
     if block is None:
         raise MapRoomsError("no grid")
@@ -377,9 +393,25 @@ def read_map_rooms(data: bytes, map_flag: int) -> MapRooms:
         grid = decode_grid(block)
     except MapBlockError as err:
         raise MapRoomsError("unreadable") from err
-    return map_rooms(
-        grid, map_flag, _removed_cells(map_file.find(BlockType.CARPET_FLAGS), grid)
-    )
+    return grid, _removed_cells(map_file.find(BlockType.CARPET_FLAGS), grid)
+
+
+def room_cells(map_file: MapFile) -> dict[int, int] | None:
+    """Return the number of cells of each room of a map file's grid.
+
+    Counted as the rooms of ``read_map_rooms`` are: the removed cells count as
+    outside. ``None`` without a grid or for one that cannot be read.
+    """
+    try:
+        grid, removed = _grid_of(map_file)
+    except MapRoomsError:
+        return None
+    counts: dict[int, int] = {}
+    for value, count in Counter(_without(grid, removed).cells).items():
+        room = room_of(value)
+        if room:
+            counts[room] = counts.get(room, 0) + count
+    return counts
 
 
 def read_selected_rooms(data: bytes) -> frozenset[int]:

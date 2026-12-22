@@ -16,6 +16,7 @@ import {
 } from '../src/data/client';
 import { CONTROL, REFRESH } from '../src/data/controls';
 import { MAP_ROOMS } from '../src/data/map-rooms';
+import type { PartKey } from '../src/data/facts';
 import type { Hass, HassConnection, HassEntity } from '../src/data/hass';
 import { READ_CLEANING } from '../src/data/settings';
 import type {
@@ -75,6 +76,8 @@ export const SCENARIOS = {
   paused: 'Paused, the buttons resume or end the clean',
   'control-fails': 'Controls: the vacuum does not confirm a call',
   warnings: 'Many warnings, gone after the next update',
+  'parts-soon': 'Parts that are due soon, and one that is due',
+  'parts-fails': 'Parts: the vacuum does not confirm a reset',
   'long-clean': 'Resting, the last clean with many steps',
   settings: 'Cleaning settings',
   'settings-unknown': 'Cleaning settings: the mode not read yet',
@@ -269,6 +272,7 @@ type ControlMessage = {
   last?: Partial<Record<'fan' | 'water' | 'route', number>>;
   segments?: number[];
   zones?: number[][];
+  part?: PartKey;
 };
 /** The values the made vacuum holds, by setting: they stay when the mode changes, as on the robot. */
 type Held = Record<'fan' | 'water' | 'route' | 'passes', number>;
@@ -557,6 +561,7 @@ const CORE_VALUES: readonly [key: string, dock: boolean, unit: string | null, re
   ['water_shortage', false, null, 'off', 'off'],
   ['clean_box_empty', true, null, 'off', 'off'],
   ['dirty_box_full', true, null, 'on', 'on'],
+  ['clean_fluid_empty', true, null, 'off', 'off'],
   ['total_cleaning_count', false, null, '318', '318'],
   ['total_cleaning_area', false, 'm²', '4512', '4512'],
   ['total_cleaning_time', false, 'h', '152.5', '152.5'],
@@ -583,6 +588,20 @@ const DOCK_SWITCH_ENTITIES: Hass['entities'] = Object.fromEntries(
   ]),
 );
 
+/**
+ * The buttons core makes of the app's routines, on the vacuum's device: no
+ * translation key and no category, a name the user gave (in the demo, one in each
+ * language, as two users would have typed them).
+ */
+const ROUTINES: readonly (readonly [id: string, en: string, pl: string])[] = [
+  ['button.demo_robot_after_dinner', 'After dinner', 'Po obiedzie'],
+  [
+    'button.demo_robot_before_guests',
+    'Guests are coming: kitchen, hallway and living room',
+    'Przed gośćmi: kuchnia, przedpokój i salon',
+  ],
+];
+
 /** Every warning there is: each water warning and an error of the vacuum and the dock. */
 const ALL_WARNINGS: Record<string, string> = {
   vacuum_error: 'main_brush_jammed',
@@ -590,6 +609,23 @@ const ALL_WARNINGS: Record<string, string> = {
   water_shortage: 'on',
   clean_box_empty: 'on',
   dirty_box_full: 'on',
+};
+/** The dock out of floor cleaning solution. */
+const NO_SOLUTION: Record<string, string> = { clean_fluid_empty: 'on' };
+/** Little left of a part that is replaced and of two that are cleaned: 18%, 17% and 15%. */
+const PARTS_SOON: Record<string, string> = {
+  main_brush_time_left: '52.6',
+  sensor_time_left: '5',
+  strainer_time_left: '21',
+};
+/** The entity of each part and its full life, which a reset gives back. */
+const PART_LIFE: Record<PartKey, readonly [key: string, hours: string]> = {
+  filter: ['filter_time_left', '150'],
+  main_brush: ['main_brush_time_left', '300'],
+  side_brush: ['side_brush_time_left', '200'],
+  sensor: ['sensor_time_left', '30'],
+  dock_brush: ['cleaning_brush_time_left', '300'],
+  strainer: ['strainer_time_left', '150'],
 };
 /** No warning, the mop not drying and no progress: nothing for a tile while cleaning. */
 const NO_TILES: Record<string, string> = {
@@ -652,7 +688,7 @@ function coreStates(cleaning: boolean, scenario: Scenario, updated: boolean): Ha
   // Many warnings, gone after the next update; a robot that reports little has
   // nothing for the tiles while it cleans.
   const changed =
-    scenario === 'warnings' ? (updated ? NO_WARNINGS : ALL_WARNINGS) : scenario === 'sparse' ? NO_TILES : {};
+    scenario === 'warnings' ? (updated ? NO_WARNINGS : { ...ALL_WARNINGS, ...NO_SOLUTION }) : scenario === 'sparse' ? NO_TILES : scenario.startsWith('parts-') ? PARTS_SOON : {};
   return Object.fromEntries(
     CORE_VALUES.map(([key, , unit, rest, during]) => [
       coreId(key),
@@ -722,6 +758,8 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
     acted = true;
     setTimeout(() => livePushes.forEach((push) => push()));
   }
+  /** The parts whose counter was reset: core has their full life from then on. */
+  const resetParts = new Set<PartKey>();
   /** What the dock does, by switch: the mop dries at first, as the sensor of its time says. */
   const dock = new Map<string, boolean>([['mop_drying', scenario !== 'sparse']]);
   const recorded = isRecorded(scenario) ? loadScenario(scenario, new Date(now)) : null;
@@ -755,6 +793,16 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
   }
   /** Takes a choice as the integration does once the robot confirmed it, or answers as the scenario fails. */
   function control(message: ControlMessage): object {
+    if (message.action === 'reset_part') {
+      if (scenario === 'parts-fails') {
+        return { code: 'timeout' };
+      }
+      report(`answered ${CONTROL} reset_part ${message.part}`);
+      resetParts.add(message.part!);
+      // Core reads the counters a moment later.
+      setTimeout(changed, ANSWER_MS);
+      return { code: 'ok' };
+    }
     if (message.action === 'rooms') {
       // As core does once the robot took the room clean: it cleans.
       report(`answered ${CONTROL} rooms ${message.segments!.join(' ')}`);
@@ -1083,6 +1131,23 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
       base.states = { ...base.states, [CURRENT_ROOM]: { entity_id: CURRENT_ROOM, state: ROBOT_ROOM, attributes: {} } };
     }
     const own = base.states[VACUUM];
+    const device = base.entities[VACUUM]?.device_id;
+    if (device) {
+      base.entities = {
+        ...base.entities,
+        ...Object.fromEntries(
+          ROUTINES.map(([id, en, pl]) => [
+            id,
+            { entity_id: id, platform: 'roborock', device_id: device, name: language === 'pl' ? pl : en },
+          ]),
+        ),
+      };
+      // A button never pressed reads `unknown`.
+      base.states = {
+        ...base.states,
+        ...Object.fromEntries(ROUTINES.map(([id]) => [id, { entity_id: id, state: 'unknown', attributes: {} }])),
+      };
+    }
     // A recording holds the dock's switches as they were; a tap changes the ones it touched.
     const touched = recorded
       ? Object.entries(base.entities).flatMap(([id, entry]) =>
@@ -1091,8 +1156,14 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
             : [],
         )
       : [];
+    const full = [...resetParts].flatMap((part) => {
+      const [key, hours] = PART_LIFE[part];
+      const id = Object.keys(base.entities).find((one) => base.entities[one].translation_key === key);
+      return id && base.states[id] ? [[id, { ...base.states[id]!, state: hours }] as const] : [];
+    });
     const states = {
       ...base.states,
+      ...Object.fromEntries(full),
       ...(acted ? {} : madeSensors(base.states, scenario)),
       ...Object.fromEntries(
         touched.map(([id, on]) => [id, { ...base.states[id]!, state: on ? 'on' : 'off' }]),
@@ -1112,6 +1183,10 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
             throw { code: 'home_assistant_error', message: `Error while calling ${service}` };
           }
           report(`answered ${domain}.${service}`);
+          if (service === 'locate') {
+            // The robot says where it is; nothing of its state changes.
+            return;
+          }
           if (domain === 'switch') {
             // The switch is found through the scenario's own registry (a recording has other ids).
             const id = [target?.entity_id].flat()[0] ?? '';
@@ -1122,7 +1197,8 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
             setTimeout(changed);
             return;
           }
-          moveTo(service === 'start' ? 'cleaning' : service === 'pause' ? 'paused' : 'returning');
+          // A routine of the demo starts a clean, as a start does.
+          moveTo(service === 'start' || domain === 'button' ? 'cleaning' : service === 'pause' ? 'paused' : 'returning');
           // Core reads its status a moment later.
           setTimeout(changed);
         });

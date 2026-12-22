@@ -20,7 +20,9 @@ from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 from roborock import RoborockInCleaning, RoborockStateCode
 
+from custom_components.roborock_dashboard import source as source_module
 from tests.sim.core import Simulated
+from tests.sim.history import build_history
 from tests.sim.house import KITCHEN
 from tests.sim.script import RoomSettings, Script
 from tests.sim.vacuum import SimulatedVacuum
@@ -80,6 +82,8 @@ def simulated_vacuum(request: pytest.FixtureRequest) -> SimulatedVacuum:
     vacuum = SimulatedVacuum()
     if getattr(request, "param", None) == "two maps":
         two_maps(vacuum)
+    elif getattr(request, "param", None) == "history":
+        build_history(vacuum, 7)
     return vacuum
 
 
@@ -155,3 +159,54 @@ async def test_a_robot_with_maps_core_does_not_hold_gets_no_request(
     )
     assert caplog.messages.count(skipped) == 1
     assert not vacuum.unknown_commands()
+
+
+@pytest.mark.parametrize("simulated_vacuum", ["history"], indirect=True)
+async def test_a_map_kept_without_its_layers_is_read_once_more(
+    hass: HomeAssistant,
+    simulated: Simulated,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """The one-time back-read of the layers, with core's real channel."""
+    script = Script(hass, simulated, freezer)
+    manager = script.manager()
+    record_id = max(simulated.vacuum.records)
+
+    def broken(data: bytes) -> bytes:
+        raise RuntimeError("cut failed")
+
+    # As by a version before the layers: the map is kept without them.
+    with pytest.MonkeyPatch.context() as patched:
+        patched.setattr(source_module, "cut_layers", broken)
+        for _ in range(100):
+            if manager.past_maps.get(record_id) is not None:
+                break
+            await script.wait(30)
+    path = manager.past_maps.path(record_id)
+    assert path is not None
+    picture = path.read_bytes()
+    assert not manager.layers.has(record_id)
+
+    for _ in range(20):
+        if manager.layers.has(record_id):
+            break
+        await script.wait(30)
+
+    asked = [
+        params
+        for method, params in simulated.vacuum.sent
+        if method == "get_clean_record_map" and params == {"start_time": record_id}
+    ]
+    assert len(asked) == 2
+    layers = await manager.layers.async_read(record_id)
+    assert layers is not None
+    assert layers.find(2) is not None  # the grid
+    assert path.read_bytes() == picture
+    for _ in range(3):
+        await script.wait(30)
+    assert [
+        params
+        for method, params in simulated.vacuum.sent
+        if method == "get_clean_record_map" and params == {"start_time": record_id}
+    ] == asked
+    assert not simulated.vacuum.unknown_commands()

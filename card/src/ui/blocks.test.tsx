@@ -1,7 +1,7 @@
 import type { Part } from '../data/facts';
 import type { RecordSummary } from '../data/types';
 import { createTranslator } from '../i18n';
-import { mount } from '../testing/fake-hass';
+import { mount, texts } from '../testing/fake-hass';
 import {
   Chip,
   CleanHeadline,
@@ -102,6 +102,7 @@ const part = (value: Partial<Part>): Part => ({
   left: 0.72,
   text: null,
   overdue: false,
+  soon: false,
   ...value,
 });
 
@@ -139,6 +140,37 @@ describe('PartRow', () => {
     const overdue = { key, percent: 0, left: 0, overdue: true };
     expect((await show(overdue)).querySelector('.part-left')!.textContent).toBe(english);
     expect((await show(overdue, pl)).querySelector('.part-left')!.textContent).toBe(polish);
+  });
+
+  it.each([
+    ['filter', 'Replace soon', 'Wymień wkrótce'],
+    ['main_brush', 'Replace soon', 'Wymień wkrótce'],
+    ['side_brush', 'Replace soon', 'Wymień wkrótce'],
+    ['dock_brush', 'Replace soon', 'Wymień wkrótce'],
+    ['sensor', 'Clean soon', 'Wyczyść wkrótce'],
+    ['strainer', 'Clean soon', 'Wyczyść wkrótce'],
+  ] as const)('says that a %s with little left is due soon: %s', async (key, english, polish) => {
+    const soon = { key, percent: 18, left: 0.18, soon: true };
+    const root = await show(soon);
+    expect(root.querySelector('.part')!.className).toBe('part soon');
+    // The share alone at the right, the words on a line of their own under the hours; each once.
+    expect(texts(root, '.part-left')).toEqual(['18%']);
+    expect(texts(root, '.part-text > span')).toEqual([expect.any(String), 'used 42 h of 150 h', english]);
+    const own = await show(soon, pl);
+    expect(texts(own, '.part-left')).toEqual(['18%']);
+    expect(texts(own, '.part-soon')).toEqual([polish]);
+    // The dock's parts have no hours: the words follow the name.
+    const uses = await show({ ...soon, used: null });
+    expect(texts(uses, '.part-text > span')).toEqual([expect.any(String), english]);
+  });
+
+  it('says nothing more of a part that is not due soon', async () => {
+    for (const value of [{}, { percent: 0, left: 0, overdue: true }]) {
+      const root = await show(value);
+      expect(root.querySelector('.part')!.classList.contains('soon')).toBe(false);
+      expect(root.querySelectorAll('.part-left')).toHaveLength(1);
+      expect(root.querySelector('.part-soon')).toBeNull();
+    }
   });
 
   it('names the strainer of a dock with a cleaning tray after the tray', async () => {
@@ -337,6 +369,18 @@ describe('an icon button', () => {
     expect(button.hasAttribute('aria-disabled')).toBe(false);
     button.click();
     expect(onClick).toHaveBeenCalledTimes(1);
+  });
+
+  it('has a ring in the place of its icon while pending, takes no press and keeps its focus', async () => {
+    const onClick = vi.fn();
+    const root = await mount(<IconButton icon="find" label="Find" title="Find" size={22} onClick={onClick} pending />);
+    const button = root.querySelector('button')!;
+    expect([button.title, button.getAttribute('aria-busy'), button.getAttribute('aria-disabled')]).toEqual(['Find', 'true', 'true']);
+    expect(button.querySelector('svg')!.classList.contains('control-spinner')).toBe(true);
+    expect(button.querySelector('svg')!.getAttribute('width')).toBe('22');
+    button.click();
+    expect(onClick).not.toHaveBeenCalled();
+    expect(button.disabled).toBe(false);
   });
 
   it('stays focusable when disabled, and a press does nothing', async () => {

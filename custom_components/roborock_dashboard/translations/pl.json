@@ -48,7 +48,7 @@
           "retention_cleans": "Liczba minionych sprzątań przechowywanych w historii każdego odkurzacza. Od 10 do 1000.",
           "save_obstacle_photos": "Przechowuje na tym Home Assistancie (także w kopiach zapasowych) zdjęcia przeszkód i zwierząt robione przez odkurzacz. To zdjęcia z kamery w Twoim domu.",
           "photo_retention_days": "Po tylu dniach zdjęcie jest usuwane (od 1 do 90).",
-          "keep_past_maps": "Odczytuje i przechowuje plan pomieszczeń każdego zakończonego sprzątania, wraz z trasą i znacznikami przeszkód, na tym Home Assistancie (także w kopiach zapasowych). Wyłączone: żadna mapa nie jest odczytywana ani zapisywana. Zapisane już mapy zostają i znikają razem ze swoimi sprzątaniami."
+          "keep_past_maps": "Zachowuje mapę każdego zakończonego sprzątania, z trasą robota, przeszkodami i zabrudzeniami. Mapy są zapisywane w Home Assistancie i w jego kopiach zapasowych. Wyłączone: nic nie jest odczytywane ani zapisywane; zachowane mapy zostają i znikają razem ze swoimi sprzątaniami."
         }
       }
     }

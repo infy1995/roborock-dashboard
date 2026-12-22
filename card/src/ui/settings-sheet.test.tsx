@@ -35,11 +35,18 @@ function controlsOf(state = 'docked', live: LiveState = { state: null, active: f
     busy: false,
     blocked: state === 'error',
     note: controlNote(state, live),
-    notice: null,
+    notices: [],
     press: vi.fn(),
     pendingSetting: null,
     settingsDisabled: state === 'error',
     choose: vi.fn(),
+    pendingPart: null,
+    partSending: false,
+    resetNotice: null,
+    resetPart: vi.fn(),
+    routines: 'hidden',
+    pendingRoutine: null,
+    pressRoutine: vi.fn(),
     ...more,
   };
 }
@@ -137,17 +144,19 @@ describe('the settings sheet', () => {
   });
 
   it('the notice of a setting stands at the top of the open sheet and not in the closed one', async () => {
-    const controls = controlsOf('docked', { state: null, active: false }, { notice: 'The vacuum is busy, try again.' });
+    const controls = controlsOf('docked', { state: null, active: false }, { notices: ['The vacuum is busy, try again.'] });
     await show(saros(), controls);
     expect(sheet().textContent).toBe('');
     await openSheet();
     const notice = sheet().querySelector('.sheet-notice')!;
     expect(notice.textContent).toBe('The vacuum is busy, try again.');
-    expect(notice.querySelector('[role="status"]')).not.toBeNull();
+    expect(notice.querySelectorAll('li[role="status"]')).toHaveLength(1);
     // After the head, before the first group.
     expect(sheet().querySelector('.sheet-head')!.compareDocumentPosition(notice)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect(notice.compareDocumentPosition(sheet().querySelector('.sheet-setting')!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-    await again(saros(), { ...controls, notice: null });
+    await again(saros(), { ...controls, notices: ['One', 'Two'] });
+    expect([...sheet().querySelectorAll('.sheet-notice li')].map((row) => row.textContent)).toEqual(['One', 'Two']);
+    await again(saros(), { ...controls, notices: [] });
     expect(sheet().querySelector('.sheet-notice')).toBeNull();
     await close();
     await later();

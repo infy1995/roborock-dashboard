@@ -148,6 +148,41 @@ the card does not have them yet, so a comparison skips them:
   drying): every `now-docked-*` board. On a phone What to clean below the
   action row with Whole home, Rooms and Zones, the Settings line and the
   settings sheet How to clean (`now-settings-sheet-phone`) are built.
+- the Parts rows of the boards other than `now-parts-states-wide` are drawn
+  plain, without the chevron, as the card shows them with `controls: false`:
+  where the card makes a part a button that board wins.
+
+## The 0.13.0 boards
+
+Three boards of states, each at 1440 wide in columns of 340 px, with no demo state
+to compare with (a made board, compared by hand):
+
+- `now-parts-states-wide`: the Parts section. A part whose counter can be reset
+  is a button that ends in a chevron (also while a clean runs); a part at 20% or
+  less, above 0, turns amber: the icon, the bar, the percent alone at the right
+  and the words "Replace soon" (sensors and the tray: "Clean soon") on a line of
+  their own under the hours used, or right under the name without them, at every
+  width; at 0 the value stays "Replace" or "Clean". A tap opens the question on a
+  tile under the row (one row at a time), with "Reset the counter" and "Cancel";
+  sending shows the ring in the first pill and dims the second; no answer (or a
+  refusal) closes the question and puts the notice in the warnings and on a tile
+  in the warnings' tint under the row, in the question's place, also in the narrow
+  card; `controls: false` draws plain rows.
+- `now-routines-find-wide`: the Routines section (a pill with a play glyph per
+  routine, the pills wrap and a long name wraps in its pill; dimmed while Clean is
+  disabled; the ring while a tap is sent; no section without routines, with a
+  clean open or in an error) and the Find the robot icon: a round 40 px button
+  (`IconButton`) at the right of the header before the battery, in every state
+  and on every tab, the ring while it is sent, the notice "The vacuum didn't
+  confirm; it may have made a sound." in the warnings' look under the tabs (on the tab
+  that is open, until the next try or another tab), and no icon for a vacuum that
+  is offline. The icon is the glyph `mdiMapMarkerRadius`. On a phone a long state
+  pill takes a line of its own, and the icon with the battery follow it.
+- `now-warnings-states-wide`: the advice under an error or a warning, a second
+  12 px line in the same ink, in the warnings block of Now only (History and the
+  timeline show none); an error without advice looks as it does today; one block
+  holds all the items; the missing floor cleaning solution is no warning but a quiet row
+  "Floor cleaning solution: empty or removed" in the Dock section; at a phone width.
 
 ## The controls
 
@@ -345,7 +380,7 @@ redraws a board only for a state it adds.
   7. from a tap on Clean in Rooms until the robot's rooms come (core's map
      refresh, about 30 s), the card draws the rooms sent the same way, a state
      no board draws;
-  8. the board's other regions (In total, its pins and setting rows) belong to
+  8. the board's other regions (its pins and setting rows) belong to
      other stages and are not part of this comparison.
 - **States** (`now-controls-states-wide`): what each state of the robot puts
   in these places, a pending button (Pause and To the dock, or End and go to
@@ -357,7 +392,8 @@ redraws a board only for a state it adds.
   vacuum has no buttons and the note "The vacuum is offline."), the notices, which stand in the warnings first in
   List (rule 7 of [FRONTEND.md](../../../FRONTEND.md)), and the card option
   `controls: false`, which hides every control. No control asks a question
-  first: each button names what it does. No board draws these states, which
+  first: each button names what it does; only the reset of a part's counter
+  asks, as it cannot be undone (`now-parts-states-wide`). No board draws these states, which
   the card shows by the same rules: an error on the way to the dock (To the
   dock, enabled, and neither Clean nor Resume, as core's start would send the
   robot to the dock), idle away from the dock with a clean open (Resume and End
@@ -418,6 +454,9 @@ guard.
 | [now-controls-states-wide](now-controls-states-wide.html) | Now, the states of the controls | 1440 wide | none for the guard; compared by hand with the demo states `unfinished`, `error-open`, `error`, `error-unknown`, `offline` and `dock-work` | later |
 | [now-unfinished-phone](now-unfinished-phone.html) | Now, an unfinished clean and an error, phone | 860 wide (two screens of 390) | `unfinished` and `error-open`, card (a board of two screens: docked and recharging with a clean open, and an error with a clean open) | now |
 | [now-rooms-states-wide](now-rooms-states-wide.html) | Now, choosing rooms | 1440 wide | none | now |
+| [now-parts-states-wide](now-parts-states-wide.html) | Now, the Parts section: resetting a counter | 1440 wide | none for the guard (a made board of states); compared by hand with `parts-soon` (its rows opened, a reset sent) and `parts-fails` (the notice) | now |
+| [now-routines-find-wide](now-routines-find-wide.html) | Now, routines and finding the robot | 1440 wide | none for the guard (a made board of states); compared by hand with `idle` (two routines) and `control-fails` (the notices) | now |
+| [now-warnings-states-wide](now-warnings-states-wide.html) | Now, the warnings with advice | 1440 wide | none for the guard (a made board of states); compared by hand with `warnings` | now |
 | [history-wide](history-wide.html) | History | 1440×900 | `past-map`, panel, History tab | now |
 | [history-wide-cramped](history-wide-cramped.html) | History, three columns in a low window | 1440×644 | `past-map`, panel, History tab (a window 700 px high) | now |
 | [history-wide-no-map](history-wide-no-map.html) | History, a clean without a map | 1440×900 | `no-map`, panel, History tab | now |

@@ -16,17 +16,20 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from pytest_homeassistant.common import MockConfigEntry
 
-from custom_components.roborock_dashboard import _PAST_MAP_STORES
+from custom_components.roborock_dashboard import _LAYER_STORES, _PAST_MAP_STORES
 from custom_components.roborock_dashboard.const import (
     CONF_PHOTO_KEYS,
     CONF_RETENTION,
     DOMAIN,
 )
 from custom_components.roborock_dashboard.history_file import history_store_key
+from custom_components.roborock_dashboard.layer_store import LayerStore
 from custom_components.roborock_dashboard.manager import VacuumManager
+from custom_components.roborock_dashboard.parsing import cut_layers
 from custom_components.roborock_dashboard.past_map_store import PastMapStore
 from custom_components.roborock_dashboard.photo_store import vacuum_hash
 from tests.live_helpers import IDLE, FakeCoordinator, FakeStatus, make_properties_api
+from tests.map_helpers import layered_map_file
 from tests.photo_robot import DUID, DUID_2, VACUUM, WALL, Robot, Setup
 from tests.timeline_helpers import BASE
 
@@ -445,3 +448,221 @@ async def test_a_stop_during_the_prune_ends_the_start(
 
     assert not manager.live.active
     assert manager._unsubscribe_updates is None
+
+
+# The layers of the past cleans go as their maps do.
+
+LAYERS = cut_layers(layered_map_file())
+
+
+def _layer_folder(tmp_path: Path, vacuum: str = VACUUM) -> Path:
+    return tmp_path / DOMAIN / "layers" / vacuum
+
+
+def _layer_files(tmp_path: Path) -> list[str]:
+    folder = _layer_folder(tmp_path)
+    return sorted(path.name for path in folder.iterdir()) if folder.is_dir() else []
+
+
+def _layer_names(record_ids: list[int]) -> list[str]:
+    return sorted(f"{record_id}.v1.map.gz" for record_id in record_ids)
+
+
+async def _layered(hass: HomeAssistant, record_ids: list[int]) -> None:
+    store = LayerStore(hass, VACUUM)
+    await store.async_load()
+    for record_id in record_ids:
+        assert await store.async_write(record_id, LAYERS)
+
+
+async def test_layers_go_with_their_records(
+    hass: HomeAssistant, setup: Setup, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    newest_first = await _filled(setup, 12)
+    await _kept(setup, newest_first)
+    await _layered(hass, [*newest_first, BASE + 999])
+    hass.config_entries.async_update_entry(setup.entry, options={CONF_RETENTION: 10})
+
+    await setup.reload()
+
+    assert _layer_files(tmp_path) == _layer_names(newest_first[:10])
+    assert setup.manager.layers.count == 10
+    assert f"Layers {VACUUM[:6]}: 3 of other records pruned, 10 left" in caplog.text
+
+
+async def test_a_history_without_records_deletes_no_layers(
+    hass: HomeAssistant, setup: Setup, tmp_path: Path
+) -> None:
+    await _kept(setup, [BASE + 1])
+    await _layered(hass, [BASE + 1, BASE + 2])
+
+    await setup.reload()
+
+    assert _layer_files(tmp_path) == _layer_names([BASE + 1, BASE + 2])
+
+
+@pytest.mark.parametrize("broken", ["history", "map index"])
+async def test_a_doubt_about_the_history_or_the_maps_deletes_no_layers(  # noqa: PLR0913, PLR0917 - fixtures
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    tmp_path: Path,
+    clock: SimpleNamespace,
+    options: dict[str, Any],
+    broken: str,
+) -> None:
+    maps = PastMapStore(hass, VACUUM)
+    await maps.async_load()
+    await maps.async_add(BASE + 1, PNG, None, WALL)
+    await _layered(hass, [BASE + 1, BASE + 2])
+    if broken == "history":
+        hass_storage[HISTORY_KEY] = {
+            "key": HISTORY_KEY,
+            "minor_version": 1,
+            "version": 99,
+            "data": {"records": [], "known": []},
+        }
+    else:
+        hass_storage[INDEX_KEY]["version"] = 99
+    entry = MockConfigEntry(domain=DOMAIN, options=options)
+    entry.add_to_hass(hass)
+    setup = Setup(
+        hass,
+        clock,
+        entry,
+        FakeCoordinator(make_properties_api(FakeStatus(**IDLE)), DUID),
+        Robot(),
+    )
+
+    await setup.start()
+
+    assert _layer_files(tmp_path) == _layer_names([BASE + 1, BASE + 2])
+    await setup.manager.async_stop()
+
+
+async def test_the_map_index_leaves_a_layers_folder_alone(
+    hass: HomeAssistant, tmp_path: Path
+) -> None:
+    """An older version, which knows no layers, neither keeps nor deletes them."""
+    maps = PastMapStore(hass, VACUUM)
+    await maps.async_load()
+    await maps.async_add(BASE + 1, PNG, None, WALL)
+    await _layered(hass, [BASE + 1, BASE + 2])
+    (_layer_folder(tmp_path) / "left.tmp").write_bytes(b"x")
+
+    again = PastMapStore(hass, VACUUM)
+    await again.async_load()
+    await again.async_prune({BASE + 1})
+
+    assert again.get(BASE + 1) is not None
+    assert _files(tmp_path) == [f"{BASE + 1}.png"]
+    assert _layer_files(tmp_path) == sorted(
+        [*_layer_names([BASE + 1, BASE + 2]), "left.tmp"]
+    )
+
+
+async def test_stop_flushes_the_layers(setup: Setup) -> None:
+    with patch.object(setup.manager.layers, "async_flush", AsyncMock()) as flush:
+        await setup.manager.async_stop()
+
+    flush.assert_awaited_once()
+
+
+async def test_a_layer_store_of_the_setup_is_used_and_not_loaded_again(
+    hass: HomeAssistant, clock: SimpleNamespace, options: dict[str, Any]
+) -> None:
+    store = LayerStore(hass, VACUUM)
+    entry = MockConfigEntry(domain=DOMAIN, options=options)
+    entry.add_to_hass(hass)
+    core = FakeCoordinator(make_properties_api(FakeStatus(**IDLE)), DUID)
+    manager = VacuumManager(hass, entry, core, layer_store=store)
+
+    with patch.object(store, "async_load", AsyncMock()) as load:
+        await manager.async_start()
+
+    assert manager.layers is store
+    load.assert_not_awaited()
+    await manager.async_stop()
+
+
+async def test_a_stop_during_the_layer_load_ends_the_start(
+    hass: HomeAssistant, clock: SimpleNamespace, options: dict[str, Any]
+) -> None:
+    entry = MockConfigEntry(domain=DOMAIN, options=options)
+    entry.add_to_hass(hass)
+    core = FakeCoordinator(make_properties_api(FakeStatus(**IDLE)), DUID)
+    manager = VacuumManager(hass, entry, core)
+
+    async def stopping() -> None:
+        await manager.async_stop()
+
+    with patch.object(manager.layers, "async_load", stopping):
+        await manager.async_start()
+
+    assert not manager.live.active
+    assert manager._unsubscribe_updates is None
+
+
+async def test_setup_gives_the_manager_the_layer_store_of_its_vacuum(
+    hass: HomeAssistant, clock: SimpleNamespace, make_roborock_entry
+) -> None:
+    make_roborock_entry([vacuum_core()])
+    entry = await set_up(hass)
+
+    manager = entry.runtime_data[0]
+    assert hass.data[_LAYER_STORES][VACUUM] is manager.layers
+    assert manager.layers.readable
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert entry.runtime_data[0].layers is manager.layers
+
+
+async def test_a_layer_store_that_cannot_be_loaded_does_not_stop_the_setup(
+    hass: HomeAssistant,
+    clock: SimpleNamespace,
+    make_roborock_entry,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    make_roborock_entry([vacuum_core()])
+    with patch.object(
+        LayerStore, "async_load", AsyncMock(side_effect=RuntimeError("secret"))
+    ):
+        entry = await set_up(hass, {CONF_PHOTO_KEYS: [VACUUM]})
+
+    assert entry.state is ConfigEntryState.LOADED
+    assert f"Layers {VACUUM[:6]}: not loaded: RuntimeError" in caplog.messages
+    assert "secret" not in caplog.text
+
+
+async def test_remove_entry_deletes_the_layers(
+    hass: HomeAssistant,
+    clock: SimpleNamespace,
+    tmp_path: Path,
+    make_roborock_entry,
+) -> None:
+    make_roborock_entry([vacuum_core()])
+    entry = await set_up(hass)
+    assert await entry.runtime_data[0].layers.async_write(BASE + 1, LAYERS)
+    assert _layer_folder(tmp_path).is_dir()
+
+    await hass.config_entries.async_remove(entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert not _layer_folder(tmp_path).exists()
+
+
+async def test_layers_that_cannot_be_deleted_keep_no_other_vacuums(
+    hass: HomeAssistant, caplog: pytest.LogCaptureFixture
+) -> None:
+    other = vacuum_hash(DUID_2)
+    entry = MockConfigEntry(domain=DOMAIN, data={CONF_PHOTO_KEYS: [VACUUM, other]})
+    entry.add_to_hass(hass)
+    with patch(
+        f"{PACKAGE}.async_delete_layers",
+        AsyncMock(side_effect=[RuntimeError("secret"), None]),
+    ) as delete:
+        await hass.config_entries.async_remove(entry.entry_id)
+        await hass.async_block_till_done()
+
+    assert [call.args[1] for call in delete.await_args_list] == [VACUUM, other]
+    assert f"Layers {VACUUM[:6]}: not deleted: RuntimeError" in caplog.messages
+    assert "secret" not in caplog.text

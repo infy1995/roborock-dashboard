@@ -107,9 +107,9 @@ export function SettingsSheet({
               autofocus
             />
           </div>
-          {controls.notice !== null && (
+          {controls.notices.length > 0 && (
             <Section class="sheet-notice" warning role="group" aria-label={t('tiles.warnings')}>
-              <WarningList warnings={[]} notices={[controls.notice]} t={t} />
+              <WarningList warnings={[]} notices={controls.notices} t={t} />
             </Section>
           )}
           {view.rows.map((row) =>

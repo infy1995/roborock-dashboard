@@ -26,7 +26,7 @@ const facts: VacuumFacts = {
   station: [],
   drying: '1.5 h',
   warnings: [{ key: 'dirty_water_full' }],
-  parts: [{ key: 'filter', percent: 93, used: 1234, life: 150, left: 0.922, text: null, overdue: false }],
+  parts: [{ key: 'filter', percent: 93, used: 1234, life: 150, left: 0.922, text: null, overdue: false, soon: false }],
   totals: { count: '321', area: '4567 m²', time: '89 h', hours: 89 },
   currentRoom: null,
 };
@@ -73,6 +73,7 @@ async function panel(id: 'now' | 'history', change: Partial<DashboardData>, reco
 const shown: Record<string, () => Promise<HTMLElement>> = {
   idle: () => panel('now', {}),
   cleaning: () => panel('now', { live: ready(active) }),
+  list: () => panel('history', {}),
   details: () => panel('history', {}, full.record_id),
 };
 
@@ -87,7 +88,7 @@ afterEach(() => {
 describe('the icons of the sections of Now and History', () => {
   it.each<[string, string, string, IconName]>([
     ['idle', '.previous-cleans', 'Before that', 'history'],
-    ['idle', '.totals', 'In total', 'totals'],
+    ['list', '.totals', 'In total', 'totals'],
     ['idle', '.station', 'Dock', 'station'],
     ['idle', '.last-clean', 'Last clean', 'finish'],
     ['idle', '.parts', 'Parts', 'parts'],

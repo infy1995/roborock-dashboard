@@ -11,6 +11,8 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
+from homeassistant.components.roborock import binary_sensor as binary_sensor_module
+from homeassistant.components.roborock import button as button_module
 from homeassistant.components.roborock import const as core_const
 from homeassistant.components.roborock import image as image_module
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
@@ -31,6 +33,10 @@ from roborock.devices.traits.v1.clean_summary import (
 )
 from roborock.devices.traits.v1.command import CommandTrait
 from roborock.devices.traits.v1.common import merge_trait_values
+from roborock.devices.traits.v1.consumeable import (
+    ConsumableAttribute,
+    ConsumableTrait,
+)
 from roborock.devices.traits.v1.device_features import DeviceFeaturesTrait
 from roborock.devices.traits.v1.home import HomeTrait
 from roborock.devices.traits.v1.map_content import MapContent, MapContentTrait
@@ -58,6 +64,7 @@ from vacuum_map_parser_base.map_data import MapData
 
 from custom_components.roborock_dashboard import source as source_module
 from custom_components.roborock_dashboard.const import PAUSE_AFTER_TIMEOUTS
+from custom_components.roborock_dashboard.control import PART_FIELDS, RESET_COMMAND
 from custom_components.roborock_dashboard.manager import device_model
 from custom_components.roborock_dashboard.parsing.clean_modes import (
     CUSTOM_MODE_UNSUPPORTED_MODELS,
@@ -134,6 +141,43 @@ def test_core_names_the_image_entity_of_a_map_as_the_lookup_expects() -> None:
     assert re.search(r"duid_slug\}_map_\{map_name\}", source)
     assert re.search(r"self\.map_flag\s*=\s*map_flag", source)
     assert re.search(r"map_name\s*=\s*map_name or f.Map \{map_flag\}", source)
+
+
+def test_core_routine_buttons_are_told_apart_as_the_card_expects() -> None:
+    # The card takes for a routine every button of core's on the vacuum's device
+    # that has no translation key and no category (card/src/data/routines.ts).
+    # Core builds a routine's button with its id and name only ...
+    assert re.search(
+        r"ButtonEntityDescription\(\s*key=str\(routine\.id\),"
+        r"\s*name=routine\.name,\s*\)",
+        inspect.getsource(button_module.async_setup_entry),
+    )
+    routine = inspect.getsource(button_module.RoborockRoutineButtonEntity)
+    assert "_attr_translation_key" not in routine
+    assert "_attr_entity_category" not in routine
+    assert "coordinator.device_info" in routine  # the vacuum's device
+    # ... while each of its other buttons has a translation key.
+    others = (
+        *button_module.CONSUMABLE_BUTTON_DESCRIPTIONS,
+        button_module.RESOLVE_DOCK_ERROR_BUTTON_DESCRIPTION,
+        *button_module.ZEO_BUTTON_DESCRIPTIONS,
+        *button_module.Q10_BUTTON_DESCRIPTIONS,
+    )
+    assert all(description.translation_key for description in others)
+
+
+def test_core_has_the_dock_sensor_of_the_cleaning_solution() -> None:
+    # The card finds it by this translation key and reads ``on`` as empty or not
+    # installed, which core cannot tell apart (card/src/data/facts.ts).
+    descriptions = {
+        description.translation_key: description
+        for description in binary_sensor_module.BINARY_SENSOR_DESCRIPTIONS
+    }
+    fluid = descriptions["clean_fluid_empty"]
+    assert fluid.is_dock_entity
+    assert "CleanFluidStatus.empty_not_installed" in inspect.getsource(
+        binary_sensor_module
+    )
 
 
 def test_core_still_announces_new_coordinators_by_dispatcher_signal() -> None:
@@ -378,6 +422,22 @@ def test_library_sends_a_control_over_the_public_command_trait() -> None:
     assert list(inspect.signature(send).parameters) == ["self", "command", "params"]
     assert "self._rpc_channel.send_command(command, params=params)" in (
         inspect.getsource(send)
+    )
+
+
+def test_library_has_the_counters_of_the_parts_a_control_resets() -> None:
+    # ``reset_part`` reads core's consumables trait and sends the counter's name.
+    assert "consumables" in PropertiesApi.__annotations__
+    names = {field.name for field in fields(ConsumableTrait)}
+    assert set(PART_FIELDS.values()) <= names
+    assert len(set(PART_FIELDS.values())) == 6
+    counters = ConsumableTrait()
+    assert [getattr(counters, name) for name in PART_FIELDS.values()] == [None] * 6
+    # The names are those the library's own reset takes, sent as one-item lists.
+    assert set(PART_FIELDS.values()) == {one.value for one in ConsumableAttribute}
+    assert RoborockCommand.RESET_CONSUMABLE.value == RESET_COMMAND
+    assert "RoborockCommand.RESET_CONSUMABLE, params=[consumable.value]" in (
+        inspect.getsource(ConsumableTrait.reset_consumable)
     )
 
 

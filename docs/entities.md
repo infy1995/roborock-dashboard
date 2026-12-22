@@ -7,14 +7,17 @@ what the robot reports step by step, and each clean that finished with its
 record. The integration keeps those records in a
 [clean history](#clean-history). It changes nothing on your vacuum by itself: the
 [card](card.md#controls) starts, pauses and resumes a clean, sends the vacuum
-to the dock and starts or stops the dock's emptying, mop washing and mop drying
+to the dock, makes it say where it is, starts a routine of the app and starts or
+stops the dock's emptying, mop washing and mop drying
 only when you tap a button, through the core integration's own
-services and switches. Its own [control command](websocket.md#roborock_dashboardcontrol)
+services, buttons and switches. Its own [control command](websocket.md#roborock_dashboardcontrol)
 changes the cleaning settings (suction, water, route, passes and the mode),
 only on a signed-in user's request, with the commands the Roborock app sends for
 the model (checked on a real Saros 10R only), and can start a clean of chosen
 rooms or of drawn zones while the robot is idle or on its dock (the card offers
-zones too). Apart from these robot controls, the integration
+zones too). It can also reset a part's counter (`reset_consumable`), in any
+state of the robot; any signed-in user can send that, it cannot be undone, and
+only the card asks first. Apart from these robot controls, the integration
 changes only what Home Assistant saved: any signed-in user can
 add [obstacle photos](photos.md) to favorites, remove them and delete them, and
 with saving on, [selecting an obstacle on the map](photos.md#a-photo-from-the-map)
@@ -468,6 +471,35 @@ Maps of past cleans:
   the record of their clean when the history drops it (at the next start or
   reload) and when the integration is removed. Turning the option off stops the
   reading and keeps what is kept, which is still shown.
+- Beside each map the integration keeps, from the same answer, the layers of
+  that clean: the robot's route, the floor grid, where it found dirt, the dock
+  and the rooms and zones it was asked to clean (no obstacles), for statistics in
+  a later version. They lie in `layers/<hash>/<id>.v1.map.gz` of the same
+  folder, one file per clean, so they are in the backups too, and go with the
+  map. The map of a clean kept before 0.13.0 has none: for each such clean that
+  the robot still lists, the robot is asked once more, in the background, as the
+  last request of an update (with the same rules as a map). An answer, even an
+  error or an empty one, or no answer three times, leaves a file, so it is not
+  asked again, also after a restart; a robot that does not know the request gets
+  no more such requests until Home Assistant restarts. The kept picture is not
+  changed. If you go back to an older version and then remove the
+  integration, that version does not know the folder: delete
+  `roborock_dashboard/layers` by hand.
+- Besides, one small row of figures is kept per finished clean, also for
+  statistics in a later version: the numbers of its record (times, areas,
+  passes, how it started and ended, errors), how many times the mop was washed
+  and the bin emptied, how long each room took (from the robot's start of the
+  room to its end of the room: whatever happens in between counts, such as a
+  pause, or a mop wash if the robot does not end the room first), how many
+  obstacles of each kind
+  the map showed and how many cells each room has. A row holds no room names,
+  photos, positions or the vacuum's id, and is built from what Home Assistant
+  already has, so the robot is never asked for it. Unlike maps, rows are kept
+  for good: they stay when the history drops the clean and when "Keep maps of
+  past cleans" is off (at most 10 000 per vacuum), and are deleted only when the
+  integration is removed. They are in `.storage/roborock_dashboard.cleans.<hash>`,
+  so in the backups. An older version does not know these files either: after going
+  back to one and removing the integration, delete them by hand.
 
 ## Robot support
 
@@ -493,4 +525,4 @@ Dashboard). Changing an option reloads the integration.
 | Cleans to keep per vacuum | 10 to 1000 cleans | 30 | Number of past cleans kept in the [clean history](#clean-history) of each vacuum. |
 | Save obstacle photos | on or off | off | Keeps the photos your vacuum takes of obstacles and pets on this Home Assistant, also in its backups. They are camera pictures of your home. Only the photos of the map in use are saved, one at a time, after the timeline and before the clean history and maps; turning it off keeps what was saved until it expires. A photo you [select on the map](photos.md#a-photo-from-the-map) is asked for and shown also with this off, but not saved. See [Obstacle photos](photos.md). |
 | Keep photos for | 1 to 90 days | 7 | Days until a saved photo is deleted. At most 500 photos outside [favorites](photos.md#favorites-and-delete) per vacuum are kept; favorites do not expire. Removing the integration deletes all of them. |
-| Keep maps of past cleans | on or off | on | Reads and keeps the floor plan of each finished clean, with its path and obstacle pins, on this Home Assistant, also in its backups. Off: no map is read or stored; maps already kept stay and are removed together with their cleans. See [Maps of past cleans](#clean-history). |
+| Keep maps of past cleans | on or off | on | Keeps the map of each finished clean, with the robot's route, the obstacles and the dirt. The maps are saved in Home Assistant and in its backups. Off: nothing is read or stored; maps already kept stay and go with their cleans. See [Maps of past cleans](#clean-history). |

@@ -21,7 +21,13 @@ from .const import (
     ROBOROCK_DOMAIN,
     SIGNAL_MANAGER_ADDED,
 )
-from .control import ACTIONS, SETTING_KEYS, ControlResult, async_control
+from .control import (
+    ACTIONS,
+    PART_FIELDS,
+    SETTING_KEYS,
+    ControlResult,
+    async_control,
+)
 from .history import CleanHistory
 from .history_entry import HistoryEntry
 from .links import SignedLinks, connection_links
@@ -685,6 +691,9 @@ CONTROL_FIELDS: dict[str, probatio.Schema] = {
             ),
             probatio.Required("repeat"): _REPEAT,
         }
+    ),
+    "reset_part": probatio.Schema(
+        {probatio.Required("part"): probatio.In(PART_FIELDS)}
     ),
 }
 # What every control has; the rest is the action's.

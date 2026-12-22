@@ -27,7 +27,7 @@ import {
   type SettingKey,
   type StationAction,
 } from './controls';
-import type { StationSwitch } from './facts';
+import type { Part, PartKey, StationSwitch } from './facts';
 import type { Hass } from './hass';
 import type { CleaningPayload } from './types';
 
@@ -192,6 +192,8 @@ describe('callVacuum', () => {
 
 const t = createTranslator('en');
 let latest: Controls | null = null;
+/** The notice shown, null without one; all of them where there are more. */
+const noticed = () => (latest!.notices.length > 1 ? latest!.notices : (latest!.notices[0] ?? null));
 
 function Probe({
   hass,
@@ -206,7 +208,7 @@ function Probe({
   epoch?: number;
   station?: StationSwitch[];
 }) {
-  latest = useControls(hass, VACUUM, state, live, t, epoch, station);
+  latest = useControls(hass, VACUUM, state, live, t, epoch, station, undefined, []);
   return null;
 }
 
@@ -297,7 +299,7 @@ describe('useControls', () => {
     await mount(<Probe hass={hass} state="idle" />);
     await press('clean');
     await flush();
-    expect(latest!.notice).toBe("The vacuum didn't confirm starting; it may have done it.");
+    expect(noticed()).toBe("The vacuum didn't confirm starting; it may have done it.");
     expect([...latest!.pending]).toEqual([]);
     await act(async () => void (await vi.advanceTimersByTimeAsync(PENDING_MS * 3)));
     expect(callService).toHaveBeenCalledTimes(1);
@@ -313,7 +315,7 @@ describe('useControls', () => {
     await mount(<Probe hass={hass} state={state} live={{ state, active: true }} />);
     await press(kind);
     await flush();
-    expect(latest!.notice).toBe(notice);
+    expect(noticed()).toBe(notice);
   });
 
   it('gives the reason of any other error', async () => {
@@ -322,7 +324,7 @@ describe('useControls', () => {
     await press('clean');
     await flush();
     // Core's English words are not shown to a Polish user: the notice is plain.
-    expect(latest!.notice).toBe("Couldn't send the command.");
+    expect(noticed()).toBe("Couldn't send the command.");
   });
 
   it('gives a plain notice for an error without a message', async () => {
@@ -330,7 +332,7 @@ describe('useControls', () => {
     await mount(<Probe hass={hass} state="idle" />);
     await press('clean');
     await flush();
-    expect(latest!.notice).toBe("Couldn't send the command.");
+    expect(noticed()).toBe("Couldn't send the command.");
   });
 
   it('drops the notice when the state changes or the next button is pressed', async () => {
@@ -338,16 +340,16 @@ describe('useControls', () => {
     const target = await mount(<Probe hass={hass} state="idle" />);
     await press('clean');
     await flush();
-    expect(latest!.notice).not.toBeNull();
+    expect(noticed()).not.toBeNull();
     await press('dock');
-    expect(latest!.notice).toBeNull();
+    expect(noticed()).toBeNull();
     await act(async () => void (await vi.advanceTimersByTimeAsync(PENDING_MS)));
     callService.mockRejectedValueOnce({ message: 'Error while calling start' });
     await press('clean');
     await flush();
-    expect(latest!.notice).not.toBeNull();
+    expect(noticed()).not.toBeNull();
     await act(() => render(<Probe hass={hass} state="docked" />, target));
-    expect(latest!.notice).toBeNull();
+    expect(noticed()).toBeNull();
   });
 
   it('logs what was asked and what came, without ids', async () => {
@@ -430,7 +432,7 @@ describe('useControls with calls in flight together', () => {
     expect(callService.mock.calls.map((call) => call[1])).toEqual(['return_to_base', 'pause']);
     rejectEnd({ message: 'Error while calling return_to_base' });
     await flush();
-    expect(latest!.notice).toBe("The vacuum didn't confirm going to the dock; it may have done it.");
+    expect(noticed()).toBe("The vacuum didn't confirm going to the dock; it may have done it.");
     expect([...latest!.pending]).toEqual(['pause']);
   });
 
@@ -483,7 +485,7 @@ describe('useControls with calls in flight together', () => {
     await mount(<Probe hass={hass} state="idle" />);
     await press('clean');
     await flush();
-    expect(latest!.notice).toBe("The vacuum didn't confirm starting; it may have done it.");
+    expect(noticed()).toBe("The vacuum didn't confirm starting; it may have done it.");
   });
 
   it('keeps the note while a call is pending', async () => {
@@ -570,11 +572,11 @@ describe('useControls: what a change of state or of the connection keeps', () =>
     const target = await mount(<Probe hass={hass} state="idle" />);
     await press('clean');
     await flush();
-    expect(latest!.notice).not.toBeNull();
+    expect(noticed()).not.toBeNull();
     await act(() => render(<Probe hass={hass} state="docked" />, target));
-    expect(latest!.notice).toBeNull();
+    expect(noticed()).toBeNull();
     await act(() => render(<Probe hass={hass} state="idle" />, target));
-    expect(latest!.notice).toBeNull();
+    expect(noticed()).toBeNull();
   });
 
   it('drops a failure that settles after the vacuum left the state of its call', async () => {
@@ -586,7 +588,7 @@ describe('useControls: what a change of state or of the connection keeps', () =>
     await act(() => render(<Probe hass={hass} state="idle" />, target));
     rejectCall({ message: 'Error while calling start' });
     await flush();
-    expect(latest!.notice).toBeNull();
+    expect(noticed()).toBeNull();
   });
 
   it('ends a call made before the live payload came when the finer state then changes', async () => {
@@ -608,7 +610,7 @@ describe('useControls: what a change of state or of the connection keeps', () =>
     await press('pause');
     rejectEnd({ message: 'Error while calling return_to_base' });
     await flush();
-    expect(latest!.notice).not.toBeNull();
+    expect(noticed()).not.toBeNull();
   });
 });
 
@@ -877,7 +879,7 @@ describe('useControls: the station', () => {
     await mount(<Probe hass={hass} state="docked" live={docked} station={switches(...(running ? [action] : []))} />);
     await press(action);
     await flush();
-    expect(latest!.notice).toBe(notice);
+    expect(noticed()).toBe(notice);
     expect([...latest!.pending]).toEqual([]);
     await act(async () => void (await vi.advanceTimersByTimeAsync(PENDING_MS * 3)));
     expect(callService).toHaveBeenCalledTimes(1);
@@ -888,7 +890,7 @@ describe('useControls: the station', () => {
     await mount(<Probe hass={hass} state="docked" live={docked} station={switches()} />);
     await press('empty');
     await flush();
-    expect(latest!.notice).toBe("Couldn't send the command.");
+    expect(noticed()).toBe("Couldn't send the command.");
   });
 
   it('calls nothing on mount, re-render or reconnect, and logs no id', async () => {
@@ -963,7 +965,7 @@ describe('useControls: the settings', () => {
       cleaning,
       reading,
       last: () => ({ fan: 103, water: 230, route: 304 }),
-    });
+    }, []);
     return null;
   }
   let target: HTMLElement;
@@ -1221,7 +1223,7 @@ describe('useControls: the settings', () => {
     expect(latest!.pendingSetting).not.toBeNull();
     await act(async () => void (await vi.advanceTimersByTimeAsync(1)));
     expect(latest!.pendingSetting).toBeNull();
-    expect(latest!.notice).toBeNull();
+    expect(noticed()).toBeNull();
     expect(sent()).toHaveLength(1);
   });
 
@@ -1238,7 +1240,7 @@ describe('useControls: the settings', () => {
     await choose(key, key === 'mode' ? 'vacuum' : '102');
     await answer(0, reply);
     expect(latest!.pendingSetting).toBeNull();
-    expect(latest!.notice).toBe(text);
+    expect(noticed()).toBe(text);
     expect(debug).toHaveBeenCalledWith('roborock-dashboard-card: control %s: answered %s', key, why);
     await act(async () => void (await vi.advanceTimersByTimeAsync(PENDING_MS * 3)));
     expect(sent()).toHaveLength(1);
@@ -1251,7 +1253,7 @@ describe('useControls: the settings', () => {
       ws.calls[0].reject({ error: { code: 3 } });
       await vi.advanceTimersByTimeAsync(0);
     });
-    expect(latest!.notice).toBe("The vacuum didn't confirm the new water level; it may have changed it.");
+    expect(noticed()).toBe("The vacuum didn't confirm the new water level; it may have changed it.");
   });
 
   it('an answer after the state changed says nothing', async () => {
@@ -1259,7 +1261,7 @@ describe('useControls: the settings', () => {
     await choose('fan', '102');
     await again({ state: 'idle' });
     await answer(0, { code: 'busy' });
-    expect(latest!.notice).toBeNull();
+    expect(noticed()).toBeNull();
   });
 
   it('a notice is shown also when a push of the settings ended the pending choice', async () => {
@@ -1269,7 +1271,7 @@ describe('useControls: the settings', () => {
     await again({ cleaning: withFan(103) });
     expect(latest!.pendingSetting).toBeNull();
     await answer(0, { code: 'timeout' });
-    expect(latest!.notice).toBe("The vacuum didn't confirm the new suction; it may have changed it.");
+    expect(noticed()).toBe("The vacuum didn't confirm the new suction; it may have changed it.");
   });
 
   it('a late answer gives no notice once the state moved on, also if it came back', async () => {
@@ -1278,12 +1280,12 @@ describe('useControls: the settings', () => {
     await again({ state: 'cleaning' });
     await again({ state: 'docked' });
     await answer(0, { code: 'timeout' });
-    expect(latest!.notice).toBeNull();
+    expect(noticed()).toBeNull();
     // Nor once the connection was lost and came back to the same state.
     await choose('fan', '101');
     await again({ epoch: 1 });
     await answer(1, { code: 'timeout' });
-    expect(latest!.notice).toBeNull();
+    expect(noticed()).toBeNull();
   });
 
   it('the live state filling in for the same state keeps the notice', async () => {
@@ -1291,10 +1293,10 @@ describe('useControls: the settings', () => {
     await choose('fan', '102');
     await again({ state: 'docked', live: { state: 'charging', active: false } });
     await answer(0, { code: 'timeout' });
-    expect(latest!.notice).toBe("The vacuum didn't confirm the new suction; it may have changed it.");
+    expect(noticed()).toBe("The vacuum didn't confirm the new suction; it may have changed it.");
     // A change of that finer state, the core state the same, ends it.
     await again({ state: 'docked', live: { state: 'idle', active: false } });
-    expect(latest!.notice).toBeNull();
+    expect(noticed()).toBeNull();
   });
 
   it('a notice of a choice a newer tap followed is not shown', async () => {
@@ -1303,7 +1305,7 @@ describe('useControls: the settings', () => {
     await again({ cleaning: withFan(103) });
     await choose('water', '230');
     await answer(0, { code: 'timeout' });
-    expect(latest!.notice).toBeNull();
+    expect(noticed()).toBeNull();
     expect(latest!.pendingSetting).toEqual({ key: 'water', option: '230' });
   });
 
@@ -1315,7 +1317,7 @@ describe('useControls: the settings', () => {
     await choose('fan', '103');
     expect(sent()).toHaveLength(1);
     await answer(0, { code: 'timeout' });
-    expect(latest!.notice).toBeNull();
+    expect(noticed()).toBeNull();
   });
 
   it('the answer of a choice gives no notice once the card shows another vacuum', async () => {
@@ -1323,22 +1325,22 @@ describe('useControls: the settings', () => {
     await choose('fan', '102');
     await again({ cleaning: withFan(103), entityId: 'vacuum.other' });
     await answer(0, { code: 'timeout' });
-    expect(latest!.notice).toBeNull();
+    expect(noticed()).toBeNull();
   });
 
   it('the next tap clears the notice', async () => {
     await show();
     await choose('fan', '102');
     await answer(0, { code: 'busy' });
-    expect(latest!.notice).not.toBeNull();
+    expect(noticed()).not.toBeNull();
     await choose('fan', '101');
-    expect(latest!.notice).toBeNull();
+    expect(noticed()).toBeNull();
     await answer(1, { code: 'busy' });
-    expect(latest!.notice).not.toBeNull();
+    expect(noticed()).not.toBeNull();
     // A tap on a button clears it too.
     callService.mockResolvedValue(undefined);
     await act(() => latest!.press('clean'));
-    expect(latest!.notice).toBeNull();
+    expect(noticed()).toBeNull();
   });
 
   it('nothing is sent on mount, a push, a reconnect or a read answer', async () => {
@@ -1361,7 +1363,7 @@ describe('useControls: the settings', () => {
     await answer(0, { code: 'busy' });
     await choose('fan', '104');
     expect(sent()).toHaveLength(1);
-    expect(latest!.notice).toBeNull();
+    expect(noticed()).toBeNull();
     expect(latest!.pendingSetting).toBeNull();
     expect(debug).toHaveBeenCalledWith('roborock-dashboard-card: control %s: already set', 'fan');
   });
@@ -1406,7 +1408,7 @@ describe('useControls: Clean of the chosen rooms', () => {
       cleaning: null,
       target,
       ...(reading ? { reading } : {}),
-    });
+    }, []);
     return null;
   }
 
@@ -1461,7 +1463,7 @@ describe('useControls: Clean of the chosen rooms', () => {
       cleaning: null,
       target: () => ROOMS,
       mapChanged,
-    });
+    }, []);
     return null;
   }
 
@@ -1479,7 +1481,7 @@ describe('useControls: Clean of the chosen rooms', () => {
       cleaning: null,
       target: () => target,
       roomsSent,
-    });
+    }, []);
     return null;
   }
 
@@ -1513,7 +1515,7 @@ describe('useControls: Clean of the chosen rooms', () => {
     expect(ws.calls).toHaveLength(1);
     await act(async () => ws.calls[0].resolve({ code: 'ok' }));
     await flush();
-    expect(latest!.notice).toBeNull();
+    expect(noticed()).toBeNull();
     await act(async () => void (await vi.advanceTimersByTimeAsync(PENDING_MS)));
     expect([...latest!.pending]).toEqual([]);
     const lines = JSON.stringify(debug.mock.calls);
@@ -1556,7 +1558,7 @@ describe('useControls: Clean of the chosen rooms', () => {
     await press('clean');
     await act(async () => ws.calls[0].resolve({ code: 'refused', reason: 'map_changed' }));
     await flush();
-    expect(latest!.notice).toBe('The map changed. Choose the rooms again.');
+    expect(noticed()).toBe('The map changed. Choose the rooms again.');
     // The choice goes with it.
     expect(mapChanged).toHaveBeenCalledExactlyOnceWith(ROOMS.map_rooms_version);
     expect([...latest!.pending]).toEqual([]);
@@ -1571,7 +1573,7 @@ describe('useControls: Clean of the chosen rooms', () => {
     await act(() => render(<RoomsProbe state="cleaning" target={() => ROOMS} />, target));
     await act(async () => ws.calls[0].resolve({ code: 'timeout' }));
     await flush();
-    expect(latest!.notice).toBeNull();
+    expect(noticed()).toBeNull();
   });
 
   it.each([
@@ -1607,7 +1609,7 @@ describe('useControls: Clean of the chosen rooms', () => {
         cleaning: null,
         target: () => ZONES,
         mapChanged,
-      });
+      }, []);
       return null;
     }
     await mount(<ZonesProbe />);
@@ -1616,7 +1618,7 @@ describe('useControls: Clean of the chosen rooms', () => {
     expect(JSON.stringify(debug.mock.calls)).toContain('sending zones (%s zone(s), %s pass(es))",1,1');
     await act(async () => ws.calls[0].resolve({ code: 'refused', reason: 'map_changed' }));
     await flush();
-    expect(latest!.notice).toBe('The map changed. Draw the zones again.');
+    expect(noticed()).toBe('The map changed. Draw the zones again.');
     expect(mapChanged).toHaveBeenCalledExactlyOnceWith('v1');
   });
 
@@ -1634,6 +1636,503 @@ describe('useControls: Clean of the chosen rooms', () => {
     [{ code: 'timeout' }, "The vacuum didn't confirm starting; it may have done it."],
   ] as const)('words %j of zones for the user, never its code', (answer, text) => {
     expect(roomsNotice(answer as Parameters<typeof roomsNotice>[0], t, 'zones')![0]).toBe(text);
+  });
+});
+
+describe("useControls: the reset of a part's counter", () => {
+  const made = (key: PartKey, percent: number | null): Part => ({
+    key, percent, used: 10, life: 100, left: 0.5, text: null, overdue: false, soon: false,
+  });
+  const FULL = [made('filter', 100), made('main_brush', 18)];
+  let ws: ReturnType<typeof pendingWS>;
+  let hass: Hass;
+  let debug: ReturnType<typeof vi.spyOn>;
+  let target: HTMLElement;
+  type Props = {
+    state?: string;
+    live?: { state: string | null; active: boolean };
+    epoch?: number;
+    parts?: Part[];
+    entityId?: string;
+    cleaning?: CleaningPayload | null;
+  };
+  const resting = { state: null, active: false };
+  const renders: [string, boolean, number][] = [];
+  const RUNNING: Props = { state: 'cleaning', live: { state: 'cleaning', active: true } };
+  function PartProbe({ state = 'docked', live = resting, epoch = 0, parts = FULL, entityId = VACUUM, cleaning = null }: Props) {
+    latest = useControls(hass, entityId, state, live, t, epoch, [], { cleaning }, parts);
+    renders.push([state, latest.resetNotice !== null, latest.notices.length]);
+    return null;
+  }
+  const show = async (props: Props = {}) => {
+    target = await mount(<PartProbe {...props} />);
+  };
+  const again = (props: Props) => act(() => render(<PartProbe {...props} />, target));
+  const wait = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+  const reset = (part: PartKey) => act(() => latest!.resetPart(part));
+  const answer = (data: unknown, index = 0) =>
+    act(async () => {
+      ws.calls[index].resolve(data);
+      await vi.advanceTimersByTimeAsync(0);
+    });
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    ws = pendingWS();
+    hass = fakeHass({
+      callWS: ws.callWS,
+      callService: vi.fn().mockReturnValue(new Promise(() => {})) as unknown as Hass['callService'],
+    });
+    latest = null;
+    debug = vi.spyOn(console, 'debug').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    document.body.replaceChildren();
+  });
+
+  it('is sent once; a second tap while it is pending sends nothing', async () => {
+    await show();
+    // Both before the next render, then one after it.
+    await act(() => {
+      latest!.resetPart('main_brush');
+      latest!.resetPart('main_brush');
+    });
+    await reset('filter');
+    expect(ws.calls.map((call) => call.message)).toEqual([
+      { type: CONTROL, entity_id: VACUUM, action: 'reset_part', part: 'main_brush' },
+    ]);
+    expect([latest!.pendingPart, latest!.partSending, latest!.busy]).toEqual(['main_brush', true, true]);
+    // It is no button of the vacuum that waits.
+    expect(latest!.pending.size).toBe(0);
+    await answer({ code: 'ok' });
+    await reset('main_brush');
+    expect(ws.calls).toHaveLength(1);
+    expect(debug).toHaveBeenCalledWith('roborock-dashboard-card: control reset_part: sending (%s)', 'main_brush');
+    expect(debug).toHaveBeenCalledWith('roborock-dashboard-card: control reset_part: answered %s', 'ok');
+  });
+
+  it('waits for the new share after an ok, and ends as it comes', async () => {
+    await show();
+    await reset('main_brush');
+    await answer({ code: 'ok' });
+    expect([latest!.pendingPart, latest!.partSending]).toEqual(['main_brush', false]);
+    // Another part's share is not its own.
+    await again({ parts: [made('filter', 99), FULL[1]] });
+    expect(latest!.pendingPart).toBe('main_brush');
+    await again({ parts: [FULL[0], made('main_brush', 100)] });
+    expect([latest!.pendingPart, latest!.busy, noticed()]).toEqual([null, false, null]);
+  });
+
+  it('with an unchanged share ends 10 s after the ok, without a notice and without a refresh', async () => {
+    await show();
+    await reset('filter');
+    await wait(PENDING_MS * 2);
+    expect(latest!.pendingPart).toBe('filter');
+    await answer({ code: 'ok' });
+    await wait(PENDING_MS - 1);
+    expect(latest!.pendingPart).toBe('filter');
+    await wait(1);
+    expect([latest!.pendingPart, latest!.busy, noticed()]).toEqual([null, false, null]);
+    await wait(PENDING_MS * 3);
+    expect(ws.calls.filter((call) => call.message.type === REFRESH)).toEqual([]);
+    expect(ws.calls).toHaveLength(1);
+  });
+
+  it('does not end with the state of the vacuum, which it does not depend on', async () => {
+    await show({ state: 'cleaning' });
+    await reset('main_brush');
+    await again({ state: 'returning' });
+    expect(latest!.pendingPart).toBe('main_brush');
+    await answer({ code: 'timeout' });
+    expect(noticed()).toBe("The vacuum didn't confirm the reset. Check whether the value changed.");
+    // As every notice, it goes when the state changes.
+    await again({ state: 'docked' });
+    expect(noticed()).toBeNull();
+  });
+
+  it.each([
+    [{ code: 'timeout' }, "The vacuum didn't confirm the reset. Check whether the value changed.", 'timeout'],
+    [{ code: 'refused', reason: 'not_offered' }, "This counter can't be reset from the card.", 'refused not_offered'],
+    [{ code: 'refused' }, "This counter can't be reset from the card.", 'refused'],
+    [{ code: 'busy' }, "The vacuum is busy now. Try again when it's free.", 'busy'],
+    [{ code: 'unavailable' }, "The counter can't be reset: the vacuum is not available.", 'unavailable'],
+    [{ code: 'failed' }, "Couldn't send the command.", 'failed'],
+    [{ code: 'not_allowed' }, "Couldn't send the command.", 'not_allowed'],
+  ])('%j says so and ends the wait; nothing is sent again', async (data, text, why) => {
+    await show();
+    await reset('filter');
+    await answer(data);
+    expect([latest!.pendingPart, latest!.busy, noticed()]).toEqual([null, false, text]);
+    expect(debug).toHaveBeenCalledWith('roborock-dashboard-card: control reset_part: answered %s', why);
+    await wait(PENDING_MS * 3);
+    expect(ws.calls).toHaveLength(1);
+    // The next tap takes the notice away.
+    await reset('filter');
+    expect(noticed()).toBeNull();
+    expect(ws.calls).toHaveLength(2);
+  });
+
+  it.each([
+    [{ error: { code: 3 } }, "The vacuum didn't confirm the reset. Check whether the value changed."],
+    [3, "The vacuum didn't confirm the reset. Check whether the value changed."],
+    [{ code: 'unknown_command' }, "Couldn't send the command."],
+  ])('a rejection %j says what may have happened', async (error, text) => {
+    await show();
+    await reset('filter');
+    await act(async () => {
+      ws.calls[0].reject(error);
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect([latest!.pendingPart, noticed()]).toEqual([null, text]);
+  });
+
+  const UNSURE = "The vacuum didn't confirm the reset. Check whether the value changed.";
+  const shares = (brush: number | null, filter = 100) => ({ parts: [made('filter', filter), made('main_brush', brush)] });
+  const lost = () =>
+    act(async () => {
+      ws.calls[0].reject({ error: { code: 3 } });
+      await vi.advanceTimersByTimeAsync(0);
+    });
+  const timeout = () => answer({ code: 'timeout' });
+
+  it.each([
+    ['timeout', timeout],
+    ['lost connection', lost],
+  ])('a notice of a %s goes for good when the share of that part rises', async (_, end) => {
+    await show();
+    await reset('main_brush');
+    await end();
+    expect(noticed()).toBe(UNSURE);
+    renders.length = 0;
+    await again(shares(100));
+    // Not even in the render that brings the new share, at the row or in the warnings.
+    expect(renders.map(([, row, count]) => [row, count])).toEqual(renders.map(() => [false, 0]));
+    expect([latest!.resetNotice, noticed()]).toEqual([null, null]);
+    // It does not come back with the old share.
+    await again(shares(18));
+    expect(noticed()).toBeNull();
+  });
+
+  it('keeps that notice while the share does not rise, is not there, or another part rises', async () => {
+    await show(shares(18, 50));
+    await reset('main_brush');
+    await timeout();
+    for (const props of [shares(17, 50), shares(null, 50), { parts: [made('filter', 50)] }, shares(18, 90)]) {
+      await again(props);
+      expect([latest!.resetNotice?.part, noticed()]).toEqual(['main_brush', UNSURE]);
+    }
+  });
+
+  it('gives no notice of a timeout whose new share came before the answer', async () => {
+    await show();
+    await reset('main_brush');
+    await again(shares(100));
+    await timeout();
+    expect([latest!.resetNotice, noticed()]).toEqual([null, null]);
+  });
+
+  it('keeps the notice of a timeout whose share had fallen at the answer', async () => {
+    await show();
+    await reset('main_brush');
+    await again(shares(10));
+    await timeout();
+    expect([latest!.resetNotice?.part, noticed()]).toEqual(['main_brush', UNSURE]);
+  });
+
+  it('does not keep the notice of a timeout whose share had risen at the answer', async () => {
+    const debug = vi.spyOn(console, 'debug').mockImplementation(() => {});
+    await show();
+    await reset('main_brush');
+    await again(shares(100));
+    // The share falls straight back, with no update between the answer and it.
+    await act(async () => {
+      ws.calls[0].resolve({ code: 'timeout' });
+      await vi.advanceTimersByTimeAsync(0);
+      render(<PartProbe {...shares(18)} />, target);
+    });
+    expect([latest!.resetNotice, noticed()]).toEqual([null, null]);
+    expect(debug).toHaveBeenCalledWith(
+      'roborock-dashboard-card: control reset_part: no notice (%s): its share rose',
+      'main_brush',
+    );
+    debug.mockRestore();
+  });
+
+  it('keeps the notice of a refused reset when the share rises', async () => {
+    await show();
+    await reset('main_brush');
+    await answer({ code: 'refused' });
+    await again(shares(100));
+    expect(noticed()).toBe("This counter can't be reset from the card.");
+  });
+
+  it('is not sent for a part that is not there, nor while another control waits', async () => {
+    await show();
+    await reset('sensor');
+    await press('clean');
+    await reset('filter');
+    expect(ws.calls).toEqual([]);
+    expect(latest!.pendingPart).toBeNull();
+  });
+
+  it('gives no notice for another vacuum, after a newer tap, or once the card went', async () => {
+    await show();
+    await reset('filter');
+    await again({ entityId: 'vacuum.other' });
+    await answer({ code: 'timeout' });
+    expect(noticed()).toBeNull();
+
+    await reset('filter');
+    // The connection came back, so the next one may go; the late answer is of the past.
+    await again({ entityId: 'vacuum.other', epoch: 1 });
+    await reset('main_brush');
+    await answer({ code: 'timeout' }, 1);
+    expect([noticed(), latest!.pendingPart]).toEqual([null, 'main_brush']);
+
+    await act(() => render(null, target));
+    const timers = vi.getTimerCount();
+    await answer({ code: 'ok' }, 2);
+    expect(vi.getTimerCount()).toBe(timers);
+  });
+
+  it.each([
+    ['its share ticks', [FULL[0], made('main_brush', 17)]],
+    ['its row is gone for a moment', [FULL[0]]],
+  ])('stays in flight while %s: no second reset goes, and the late notice shows', async (_, parts) => {
+    await show();
+    await reset('main_brush');
+    await again({ parts });
+    expect([latest!.pendingPart, latest!.partSending, latest!.busy]).toEqual(['main_brush', true, true]);
+    await reset('filter');
+    await again({});
+    await reset('main_brush');
+    expect(ws.calls).toHaveLength(1);
+    expect(latest!.partSending).toBe(true);
+    await answer({ code: 'timeout' });
+    expect([latest!.pendingPart, noticed()]).toEqual([
+      null,
+      "The vacuum didn't confirm the reset. Check whether the value changed.",
+    ]);
+  });
+
+  it('after an ok waits from the share of that moment, unless the new one came before', async () => {
+    await show();
+    await reset('main_brush');
+    // A tick is not the reset.
+    await again({ parts: [FULL[0], made('main_brush', 17)] });
+    await answer({ code: 'ok' });
+    expect([latest!.pendingPart, latest!.partSending]).toEqual(['main_brush', false]);
+    const renewed = { parts: [FULL[0], made('main_brush', 100)] };
+    await again(renewed);
+    expect(latest!.pendingPart).toBeNull();
+
+    await again({});
+    await reset('main_brush');
+    await again(renewed);
+    expect(latest!.partSending).toBe(true);
+    await answer({ code: 'ok' }, 1);
+    expect([latest!.pendingPart, latest!.busy]).toEqual([null, false]);
+  });
+
+  it.each(['pause', 'end'] as const)('keeps its notice when %s was tapped meanwhile, which stays usable', async (kind) => {
+    const callService = vi.mocked(hass.callService);
+    await show({ state: 'cleaning', live: { state: 'cleaning', active: true } });
+    await reset('main_brush');
+    await press(kind);
+    expect(callService).toHaveBeenCalledTimes(1);
+    expect(latest!.pending.has(kind)).toBe(true);
+    await answer({ code: 'timeout' });
+    expect(noticed()).toBe("The vacuum didn't confirm the reset. Check whether the value changed.");
+    // Pause and the way to the dock still wait for their own answer.
+    expect(latest!.pending.has(kind)).toBe(true);
+  });
+
+  it('and a Pause that failed meanwhile each keep their notice, whichever comes first', async () => {
+    const running = { state: 'cleaning', live: { state: 'cleaning', active: true } };
+    const paused = "The vacuum didn't confirm pausing; it may have done it.";
+    // Each a notice of its own.
+    const both = ["The vacuum didn't confirm the reset. Check whether the value changed.", paused];
+    let refuse: (error: unknown) => void = () => {};
+    vi.mocked(hass.callService).mockImplementation(() => new Promise((_, reject) => (refuse = reject)));
+    const fail = () =>
+      act(async () => {
+        refuse({ message: 'Error while calling pause' });
+        await vi.advanceTimersByTimeAsync(0);
+      });
+    await show(running);
+    await reset('main_brush');
+    await press('pause');
+    await fail();
+    expect(noticed()).toBe(paused);
+    await answer({ code: 'timeout' });
+    expect(noticed()).toEqual(both);
+    // A newer tap takes both away.
+    await reset('main_brush');
+    expect(noticed()).toBeNull();
+    await press('pause');
+    await answer({ code: 'timeout' }, 1);
+    await fail();
+    expect(noticed()).toEqual(both);
+    // So does the next state.
+    await again({ ...running, state: 'paused' });
+    expect(noticed()).toBeNull();
+    // A reset that went through leaves Pause its own.
+    await again(running);
+    await reset('main_brush');
+    await press('pause');
+    await fail();
+    await answer({ code: 'ok' }, 2);
+    expect(noticed()).toBe(paused);
+  });
+
+  it('says the same words of two failures once', async () => {
+    vi.mocked(hass.callService).mockRejectedValue({ message: 'no' });
+    await show({ state: 'cleaning', live: { state: 'cleaning', active: true } });
+    await reset('main_brush');
+    await press('pause');
+    await answer({ code: 'failed' });
+    expect(latest!.notices).toEqual(["Couldn't send the command."]);
+  });
+
+  it('loses its notice to a tap of Pause and to a change of the state, and it does not come back', async () => {
+    const running = { state: 'cleaning', live: { state: 'cleaning', active: true } };
+    const unconfirmed = "The vacuum didn't confirm the reset. Check whether the value changed.";
+    await show(running);
+    await reset('main_brush');
+    await answer({ code: 'timeout' });
+    expect(noticed()).toBe(unconfirmed);
+    await press('pause');
+    expect(noticed()).toBeNull();
+    await again({ ...running, state: 'paused' });
+    await again(running);
+    await reset('main_brush');
+    await answer({ code: 'timeout' }, 1);
+    expect(noticed()).toBe(unconfirmed);
+    await again({ ...running, state: 'paused' });
+    expect(noticed()).toBeNull();
+    await again(running);
+    expect(noticed()).toBeNull();
+  });
+
+  it.each([
+    ['another option', '102'],
+    ['the option already set', '104'],
+  ])('loses its notice to a choice of a setting: %s', async (_, option) => {
+    const cleaning: CleaningPayload = {
+      mode: 'vacuum',
+      modes: ['vacuum'],
+      settings: [{ key: 'fan', current: 104, options: [102, 104] }],
+      passes_stored: true,
+      editable: true,
+      rooms_take_passes: true,
+    };
+    await show({ cleaning });
+    await reset('main_brush');
+    await answer({ code: 'timeout' });
+    expect(noticed()).not.toBeNull();
+    await act(() => latest!.choose('fan', option));
+    expect(noticed()).toBeNull();
+  });
+
+  it('keeps waiting while its row is gone, at the ok and after it, until the share is new', async () => {
+    await show();
+    await reset('main_brush');
+    await again({ parts: [FULL[0]] });
+    await answer({ code: 'ok' });
+    expect([latest!.pendingPart, latest!.partSending]).toEqual(['main_brush', false]);
+    await again({});
+    expect(latest!.pendingPart).toBe('main_brush');
+    await again({ parts: [FULL[0]] });
+    await again({});
+    expect(latest!.pendingPart).toBe('main_brush');
+    await again({ parts: [FULL[0], made('main_brush', 100)] });
+    expect(latest!.pendingPart).toBeNull();
+  });
+
+  it.each([
+    ['a newer reset', () => reset('filter')],
+    ['a tap of Pause', () => press('pause')],
+    ['a change of the state', () => again({ ...RUNNING, state: 'paused' })],
+    ['the connection ready again', () => again({ ...RUNNING, epoch: 1 })],
+  ])('names the part of its notice, which goes with it: %s', async (_, end) => {
+    await show(RUNNING);
+    expect(latest!.resetNotice).toBeNull();
+    await reset('main_brush');
+    await answer({ code: 'timeout' });
+    expect(latest!.resetNotice).toEqual({ part: 'main_brush', text: noticed() });
+    await end();
+    expect([latest!.resetNotice, noticed()]).toEqual([null, null]);
+  });
+
+  it('shows its notice in no render of another state', async () => {
+    await show(RUNNING);
+    await reset('main_brush');
+    await answer({ code: 'timeout' });
+    expect(renders.at(-1)).toEqual(['cleaning', true, 1]);
+    renders.length = 0;
+    await again({ ...RUNNING, state: 'paused' });
+    expect(renders.length).toBeGreaterThan(0);
+    expect(renders.filter(([, atRow, count]) => atRow || count > 0)).toEqual([]);
+  });
+
+  it('is not taken for the notice of another control', async () => {
+    vi.mocked(hass.callService).mockRejectedValue({ message: 'no' });
+    await show(RUNNING);
+    await press('pause');
+    await wait(0);
+    expect(noticed()).not.toBeNull();
+    expect(latest!.resetNotice).toBeNull();
+  });
+
+  it('loses a notice made before the live state came as that state changes, not as it comes', async () => {
+    await show();
+    await reset('main_brush');
+    await answer({ code: 'timeout' });
+    await again({ live: { state: 'charging', active: false } });
+    expect(noticed()).not.toBeNull();
+    await again({ live: { state: 'idle', active: false } });
+    expect(noticed()).toBeNull();
+  });
+
+  it('does not wait again when the old share is back within the 10 s', async () => {
+    await show();
+    await reset('main_brush');
+    await answer({ code: 'ok' });
+    await again({ parts: [FULL[0], made('main_brush', 100)] });
+    expect(latest!.pendingPart).toBeNull();
+    await again({});
+    expect([latest!.pendingPart, latest!.busy]).toEqual([null, false]);
+  });
+
+  it('waits the full 10 s for a part without a share', async () => {
+    const parts = [made('strainer', null)];
+    await show({ parts });
+    await reset('strainer');
+    await answer({ code: 'ok' });
+    await again({ parts: [made('strainer', null)] });
+    await wait(PENDING_MS - 1);
+    expect(latest!.pendingPart).toBe('strainer');
+    await wait(1);
+    expect([latest!.pendingPart, noticed()]).toEqual([null, null]);
+  });
+
+  it('says in the log why a tap sent nothing', async () => {
+    await show();
+    await reset('sensor');
+    expect(debug).toHaveBeenLastCalledWith('roborock-dashboard-card: control reset_part: not sent (%s): %s', 'sensor', 'the part is not reported');
+    await reset('filter');
+    await reset('main_brush');
+    expect(debug).toHaveBeenLastCalledWith('roborock-dashboard-card: control reset_part: not sent (%s): %s', 'main_brush', 'another control waits');
+  });
+
+  it('is dropped when the connection is ready again', async () => {
+    await show();
+    await reset('filter');
+    await answer({ code: 'ok' });
+    await again({ epoch: 1 });
+    expect([latest!.pendingPart, latest!.busy]).toEqual([null, false]);
   });
 });
 
@@ -1673,7 +2172,7 @@ describe("useControls: one refresh of core's state after a call", () => {
     latest = useControls(hass, entityId, state, live, t, epoch, station, {
       cleaning,
       ...(rooms ? { target: () => ROOMS } : {}),
-    });
+    }, []);
     return null;
   }
   const show = async (props: Props = {}) => {
@@ -1843,12 +2342,166 @@ describe("useControls: one refresh of core's state after a call", () => {
     await press('clean');
     await wait(REFRESH_DELAY_MS);
     await act(async () => ws.calls[0].resolve({ code: 'busy' }));
-    expect(latest!.notice).toBeNull();
+    expect(noticed()).toBeNull();
     await wait(PENDING_MS);
     await press('clean');
     await wait(REFRESH_DELAY_MS);
     await act(async () => ws.calls[1].reject({ code: 'unknown_command' }));
-    expect(latest!.notice).toBeNull();
+    expect(noticed()).toBeNull();
     expect(JSON.stringify(debug.mock.calls)).toContain('state refresh answered %s');
+  });
+});
+
+describe('useControls: the routines', () => {
+  const ROUTINE = 'button.after_dinner';
+  const DOCKED = { state: 'docked', live: { state: null, active: false } };
+  type Props = { state?: string; live?: { state: string | null; active: boolean; open?: boolean }; epoch?: number };
+  let calls: { resolve(): void; reject(error: unknown): void }[];
+  let callService: ReturnType<typeof vi.fn>;
+  let ws: ReturnType<typeof pendingWS>;
+  let hass: Hass;
+  let debug: ReturnType<typeof vi.spyOn>;
+  let target: HTMLElement;
+  function RoutineProbe({ state = DOCKED.state, live = DOCKED.live, epoch = 0 }: Props) {
+    latest = useControls(hass, VACUUM, state, live, t, epoch, [], undefined, []);
+    return null;
+  }
+  const show = async (props: Props = {}) => {
+    target = await mount(<RoutineProbe {...props} />);
+  };
+  const again = (props: Props) => act(() => render(<RoutineProbe {...props} />, target));
+  const wait = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+  const run = (id = ROUTINE) => act(() => latest!.pressRoutine(id));
+  const answer = () =>
+    act(async () => {
+      calls[0].resolve();
+      await vi.advanceTimersByTimeAsync(0);
+    });
+  const fail = (error: unknown) =>
+    act(async () => {
+      calls[0].reject(error);
+      await vi.advanceTimersByTimeAsync(0);
+    });
+  const sent = () => ws.calls.map((call) => (call.message as { type: string }).type);
+  const UNCONFIRMED = 'The routine was not confirmed; it may have started.';
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    calls = [];
+    ws = pendingWS();
+    callService = vi.fn(() => new Promise<void>((resolve, reject) => calls.push({ resolve, reject })));
+    const entry = (id: string) => ({ entity_id: id, platform: 'roborock', device_id: 'dev' });
+    hass = fakeHass({
+      callWS: ws.callWS,
+      callService: callService as unknown as Hass['callService'],
+      entities: { [VACUUM]: entry(VACUUM), [ROUTINE]: entry(ROUTINE), 'button.other': entry('button.other') },
+      states: {
+        [ROUTINE]: { entity_id: ROUTINE, state: 'unknown', attributes: {} },
+        'button.other': { entity_id: 'button.other', state: 'unknown', attributes: {} },
+      },
+    });
+    latest = null;
+    debug = vi.spyOn(console, 'debug').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    document.body.replaceChildren();
+  });
+
+  it('presses its button once; the others wait, with the ring only in that one', async () => {
+    await show();
+    expect([latest!.routines, latest!.pendingRoutine, callService.mock.calls.length]).toEqual(['enabled', null, 0]);
+    await act(() => {
+      latest!.pressRoutine(ROUTINE);
+      latest!.pressRoutine('button.other');
+    });
+    await run();
+    await run('button.other');
+    expect(callService.mock.calls).toEqual([['button', 'press', {}, { entity_id: ROUTINE }, false]]);
+    expect([latest!.routines, latest!.pendingRoutine, latest!.busy]).toEqual(['disabled', ROUTINE, true]);
+    // As a call of Clean: Clean and the settings wait.
+    expect([latest!.buttons.main!.disabled, latest!.settingsDisabled]).toEqual([true, true]);
+    expect(debug).toHaveBeenCalledWith('roborock-dashboard-card: control routine: calling button.press');
+    expect(JSON.stringify(debug.mock.calls)).not.toContain(ROUTINE);
+  });
+
+  it('asks for one refresh 5 s after it went through, and ends 10 s after, without a notice', async () => {
+    await show();
+    await run();
+    await answer();
+    await wait(REFRESH_DELAY_MS - 1);
+    expect(sent()).toEqual([]);
+    await wait(1);
+    expect(sent()).toEqual([REFRESH]);
+    await wait(PENDING_MS - REFRESH_DELAY_MS - 1);
+    expect(latest!.pendingRoutine).toBe(ROUTINE);
+    await wait(1);
+    expect([latest!.pendingRoutine, latest!.routines, noticed()]).toEqual([null, 'enabled', null]);
+    expect(sent()).toEqual([REFRESH]);
+    expect(callService).toHaveBeenCalledTimes(1);
+  });
+
+  it('ends with a change of the state, and then asks for no refresh', async () => {
+    await show();
+    await run();
+    await answer();
+    await again({ state: 'cleaning', live: { state: 'cleaning', active: true } });
+    expect([latest!.pendingRoutine, latest!.busy]).toEqual([null, false]);
+    await wait(PENDING_MS);
+    expect(sent()).toEqual([]);
+  });
+
+  it.each([
+    [{ message: 'Error while calling execute_scene' }, 'refused'],
+    [{ error: { code: 3 } }, 'no reason'],
+    [undefined, 'no reason'],
+  ])('a rejection %j says the routine may have started, and nothing is sent again', async (error, why) => {
+    await show();
+    await run();
+    await fail(error);
+    expect([latest!.pendingRoutine, noticed()]).toEqual([null, UNCONFIRMED]);
+    expect(debug).toHaveBeenCalledWith('roborock-dashboard-card: control %s: failed (%s)', 'routine', why);
+    await wait(PENDING_MS * 3);
+    expect(callService).toHaveBeenCalledTimes(1);
+    expect(sent()).toEqual([]);
+    // The next tap takes the notice away.
+    await run();
+    expect(noticed()).toBeNull();
+  });
+
+  it('gives no notice once the state moved on', async () => {
+    await show();
+    await run();
+    await again({ state: 'cleaning', live: { state: 'cleaning', active: true } });
+    await fail({ message: 'x' });
+    expect(noticed()).toBeNull();
+  });
+
+  it.each<[string, Props]>([
+    ['the dock works', { live: { state: 'washing_the_mop', active: false } }],
+    ['the robot updates', { live: { state: 'updating', active: false } }],
+    ['a clean is open', { live: { state: null, active: false, open: true } }],
+    ['the vacuum cleans', { state: 'cleaning', live: { state: 'cleaning', active: true } }],
+  ])('sends nothing while %s', async (_, props) => {
+    await show(props);
+    await run();
+    expect(callService).not.toHaveBeenCalled();
+  });
+
+  it('sends nothing for an entity that is no routine of the vacuum, nor while another call is pending', async () => {
+    await show();
+    await run('button.gone');
+    expect(callService).not.toHaveBeenCalled();
+    await press('clean');
+    await run();
+    expect(callService).toHaveBeenCalledTimes(1);
+    expect(callService.mock.calls[0][0]).toBe('vacuum');
+  });
+
+  it('is not pressed as a button', async () => {
+    await show();
+    await act(() => latest!.press('routine'));
+    expect(callService).not.toHaveBeenCalled();
   });
 });
