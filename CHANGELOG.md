@@ -9,23 +9,32 @@ changes bump the minor version.
 
 ## [Unreleased]
 
-### Changed
-
-- The totals moved from Now to the top of History.
+## [0.13.0] - 2026-12-22
 
 ### Added
 
-- Find the robot in the card's header, and the routines of the Roborock app under
-  Clean.
-- Each finished clean now also keeps its route and dirt beside its map, for
-  statistics in a later version; maps already kept are completed once in the
-  background while the robot still lists the clean.
-- A small row of figures per clean is now kept for good, for statistics in a
-  later version; it is deleted with the integration.
-- Parts at 20 % or less say so, and a part's counter can be reset from the card
-  after a question.
-- Advice under the errors on Now, and the dock tells when the floor cleaning
-  solution is empty or removed.
+- **Find the robot and run your routines from the card.** A button in the header
+  makes the vacuum say where it is, and the routines of the Roborock app are
+  under Clean.
+- **The card says what to do about a problem.** Many errors and the water tank
+  warnings on Now come with a line of advice, and the Dock tells when the floor
+  cleaning solution is empty or removed.
+- **Look after the parts.** A part with 20 % or less left says so, and after you
+  replace or clean it you can reset its counter from the card (it asks first).
+
+### Changed
+
+- **The totals ("In total") moved from Now to the top of History.**
+- **More is kept about each clean, for statistics in a later version.** With
+  "Keep maps of past cleans" on, the robot's route, the floor plan and where it
+  found dirt are kept beside each map; maps already kept are completed once in
+  the background, while the robot still lists the clean. A small row of figures
+  per clean is kept for good, also with the option off, until you remove the
+  integration. All of it is part of Home Assistant's storage, so of its backups,
+  and the route and floor plan are part of the map of your home. If you go back
+  to an older version and then remove the integration, delete the folder
+  `roborock_dashboard/layers` and the files
+  `.storage/roborock_dashboard.cleans.*` by hand.
 
 ## [0.12.1] - 2026-12-21
 
