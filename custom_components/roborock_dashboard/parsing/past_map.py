@@ -1,6 +1,6 @@
 """The map of a past clean: its picture and where its obstacles are on it."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from .obstacles import MapObstacles, is_rotated_map, map_obstacles
@@ -26,6 +26,12 @@ class PastMap:
     png: bytes
     # ``None`` when none can be placed, as on a rotated map.
     obstacles: MapObstacles | None
+    # The layer file cut from the same answer (``cut_layers``): ``b""`` when it
+    # held none of the layers, ``None`` when it was not cut or the cut failed.
+    # Never shown in a repr: it is the route of a clean.
+    layers: bytes | None = field(default=None, repr=False)
+    # Why the cut failed (an error type), for the log; ``None`` otherwise.
+    layers_error: str | None = field(default=None, compare=False)
 
 
 def past_map_from_content(content: Any, *, other_dock: bool = False) -> PastMap:

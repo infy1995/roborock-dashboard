@@ -35,6 +35,7 @@ from .const import (
     SIGNAL_MANAGER_ADDED,
 )
 from .history_file import async_delete_history, history_store_key
+from .layer_store import LayerStore, async_delete_layers
 from .manager import VacuumManager
 from .options import photo_days, save_photos
 from .past_map_store import PastMapStore, async_delete_past_maps
@@ -59,6 +60,9 @@ _PHOTO_STORES: HassKey[dict[str, PhotoStore]] = HassKey(f"{DOMAIN}_photo_stores"
 _PAST_MAP_STORES: HassKey[dict[str, PastMapStore]] = HassKey(
     f"{DOMAIN}_past_map_stores"
 )
+
+# The layer store of each vacuum hash; see ``_async_load_layers``.
+_LAYER_STORES: HassKey[dict[str, LayerStore]] = HassKey(f"{DOMAIN}_layer_stores")
 
 # The repair issue for a missing core Roborock integration (also its translation key).
 ISSUE_CORE_MISSING = "core_roborock_missing"
@@ -146,6 +150,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: DashboardConfigEntry) ->
     # Before anything can end the setup: without core's entry it is never ready.
     photo_stores = await _async_load_photos(hass, entry)
     past_map_stores = await _async_load_past_maps(hass, entry)
+    layer_stores = await _async_load_layers(hass, entry)
     core_entries = hass.config_entries.async_entries(ROBOROCK_DOMAIN)
     _LOGGER.debug(
         "Setting up entry %s; core Roborock entries: %d (loaded: %d)",
@@ -212,10 +217,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: DashboardConfigEntry) ->
             coordinator,
             photo_stores.get(vacuum),
             past_map_stores.get(vacuum),
+            layer_store=layer_stores.get(vacuum),
         )
         # A later setup takes the ones a new vacuum's manager made.
         hass.data.setdefault(_PHOTO_STORES, {})[vacuum] = manager.photos.store
         hass.data.setdefault(_PAST_MAP_STORES, {})[vacuum] = manager.past_maps
+        hass.data.setdefault(_LAYER_STORES, {})[vacuum] = manager.layers
         managers.append(manager)
         _LOGGER.debug(
             "Attached V1 coordinator %s of core entry %s",
@@ -353,6 +360,27 @@ async def _async_load_past_maps(
     return stores
 
 
+async def _async_load_layers(
+    hass: HomeAssistant, entry: DashboardConfigEntry
+) -> dict[str, LayerStore]:
+    """Load the layer stores of every vacuum the entry noted; never raises.
+
+    As the past maps: one store per vacuum for the whole Home Assistant run,
+    pruned by the manager once it has loaded the history.
+    """
+    known = hass.data.setdefault(_LAYER_STORES, {})
+    stores: dict[str, LayerStore] = {}
+    for vacuum in filter(is_vacuum_hash, _noted_photos(entry)):
+        if (store := known.get(vacuum)) is None:
+            store = known[vacuum] = LayerStore(hass, vacuum)
+        stores[vacuum] = store
+        try:
+            await store.async_load()
+        except Exception as err:
+            _LOGGER.debug("Layers %s: not loaded: %s", vacuum[:6], type(err).__name__)
+    return stores
+
+
 def _noted_photos(entry: DashboardConfigEntry) -> list[Any]:
     """Return the vacuum hashes the entry noted; anything but a list is none."""
     noted = entry.data.get(CONF_PHOTO_KEYS, [])
@@ -412,6 +440,12 @@ async def async_remove_entry(hass: HomeAssistant, entry: DashboardConfigEntry) -
             _LOGGER.debug(
                 "Past maps %s not deleted: %s", vacuum[:6], type(err).__name__
             )
+    _LOGGER.debug("Deleting the layers of %d vacuums", len(vacuums))
+    for vacuum in vacuums:
+        try:
+            await async_delete_layers(hass, vacuum)
+        except Exception as err:
+            _LOGGER.debug("Layers %s: not deleted: %s", vacuum[:6], type(err).__name__)
 
 
 async def _async_options_updated(

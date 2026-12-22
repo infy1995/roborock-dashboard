@@ -33,6 +33,7 @@ from roborock.roborock_typing import RoborockCommand
 from roborock.util import RoborockLoggerAdapter
 from vacuum_map_parser_base.map_data import MapData, Obstacle, ObstacleDetails
 
+from custom_components.roborock_dashboard import source as source_module
 from custom_components.roborock_dashboard.parsing import (
     CleanRecordParseError,
     CleanTimeline,
@@ -40,6 +41,7 @@ from custom_components.roborock_dashboard.parsing import (
     ObstaclePhotoRef,
     PastMap,
     PastMapUnavailable,
+    cut_layers,
     parse_record_response,
 )
 from custom_components.roborock_dashboard.source import (
@@ -64,6 +66,7 @@ from tests.contract import (
     assert_record_contract,
     assert_record_timeline_contract,
 )
+from tests.map_helpers import block, layered_map_file, map_file
 from tests.parsing.test_blob import PART, blob, cut, frame
 from tests.parsing.test_obstacles import at, picture
 from tests.timeline_helpers import BASE, page, stored
@@ -1242,12 +1245,135 @@ async def test_another_map_request_error_passes_through() -> None:
     assert raised.value is error
 
 
+async def test_record_map_cuts_the_layers_of_the_same_answer() -> None:
+    raw = layered_map_file()
+    api, robot = make_map_api(answer=raw, parsed=_past_content())
+
+    found = await RawCommandSource(api).record_map(1700000000)
+
+    assert found.png == PNG
+    assert found.layers == cut_layers(raw)
+    assert found.layers_error is None
+    robot.send.assert_awaited_once()
+    robot.parse.assert_awaited_once_with(raw)
+    # The route of a clean is never shown in a repr.
+    assert repr(cut_layers(raw)) not in repr(found)
+
+
+async def test_record_map_without_any_layer_block_cuts_to_no_data() -> None:
+    api, _ = make_map_api(answer=map_file(block(9, b"zone")), parsed=_past_content())
+
+    found = await RawCommandSource(api).record_map(1)
+
+    assert found.layers == b""
+
+
+async def test_a_cut_that_fails_never_fails_the_picture(
+    caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    caplog.set_level(logging.DEBUG, logger="custom_components.roborock_dashboard")
+
+    def broken(data: bytes) -> bytes:
+        raise RuntimeError("SECRET-PAYLOAD")
+
+    monkeypatch.setattr(source_module, "cut_layers", broken)
+    api, _ = make_map_api(answer=layered_map_file(), parsed=_past_content())
+
+    found = await RawCommandSource(api).record_map(1)
+
+    assert found.png == PNG
+    assert found.layers is None
+    assert found.layers_error == "RuntimeError"
+    assert "Past map layers not cut: RuntimeError" in caplog.messages
+    assert "SECRET-PAYLOAD" not in caplog.text
+
+
+async def test_record_map_of_bytes_that_are_no_map_file_has_no_layers() -> None:
+    api, _ = make_map_api(parsed=_past_content())
+
+    found = await RawCommandSource(api).record_map(1)
+
+    assert found.png == PNG
+    assert found.layers is None
+    assert found.layers_error == "not a map file"
+
+
+async def test_a_cut_off_answer_has_no_layers(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.DEBUG, logger="custom_components.roborock_dashboard")
+    raw = layered_map_file() + (3).to_bytes(2, "little") + (8).to_bytes(2, "little")
+    api, _ = make_map_api(answer=raw, parsed=_past_content())
+
+    found = await RawCommandSource(api).record_map(1)
+    layers = await RawCommandSource(api).record_layers(1)
+
+    assert found.png == PNG
+    assert found.layers is None
+    assert found.layers_error == "truncated"
+    assert layers is None
+    assert caplog.messages.count("Past map layers not cut: truncated") == 2
+
+
+async def test_record_layers_sends_the_same_request_and_never_reads_the_picture() -> (
+    None
+):
+    raw = layered_map_file()
+    api, robot = make_map_api(answer=raw, parse_error=ValueError("not asked"))
+
+    layers = await RawCommandSource(api).record_layers(1712345678)
+
+    assert layers == cut_layers(raw)
+    robot.send.assert_awaited_once_with(
+        RoborockCommand.GET_CLEAN_RECORD_MAP, params={"start_time": 1712345678}
+    )
+    robot.parse.assert_not_awaited()
+    api.command.send.assert_not_awaited()
+
+
+async def test_record_layers_of_bytes_that_are_no_map_file_is_none() -> None:
+    api, _ = make_map_api()
+
+    assert await RawCommandSource(api).record_layers(1) is None
+
+
+@pytest.mark.parametrize(
+    ("answer", "raised"),
+    [
+        (b"", PastMapUnavailable),
+        (RoborockException(TIMED_OUT), RobotTimeout),
+        (RoborockUnsupportedFeature("not recognized"), PastMapsRefused),
+        (
+            RoborockException("No available connection to send command"),
+            RoborockException,
+        ),
+    ],
+)
+async def test_record_layers_raises_as_record_map(
+    answer: object, raised: type[Exception]
+) -> None:
+    api, _ = make_map_api(answer=answer)
+
+    with pytest.raises(raised):
+        await RawCommandSource(api).record_layers(1)
+
+
+async def test_record_layers_unsupported_sends_nothing() -> None:
+    api, robot = make_map_api()
+    del api.map_content
+
+    with pytest.raises(PastMapsUnsupported):
+        await RawCommandSource(api).record_layers(1)
+    robot.send.assert_not_awaited()
+
+
 def test_timeout_is_a_robot_timeout_and_a_photo_timeout_is_still_one() -> None:
     assert RobotTimeout.__bases__ == (Exception,)
     assert PhotoTimeout.__bases__ == (RobotTimeout,)
     assert PastMapsUnsupported.__bases__ == (Exception,)
     assert isinstance(CleanDataSource.supports_past_maps, property)
     assert callable(CleanDataSource.record_map)
+    assert callable(CleanDataSource.record_layers)
 
 
 def test_protocol_declares_the_capture_from_the_status() -> None:

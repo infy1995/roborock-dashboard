@@ -79,6 +79,7 @@ modules = [
   "custom_components/roborock_dashboard/parsing/enums.py",
   "custom_components/roborock_dashboard/parsing/map_blocks.py",
   "custom_components/roborock_dashboard/parsing/map_file.py",
+  "custom_components/roborock_dashboard/parsing/map_layers.py",
   "custom_components/roborock_dashboard/parsing/map_rooms.py",
   "custom_components/roborock_dashboard/parsing/models.py",
   "custom_components/roborock_dashboard/parsing/obstacles.py",
@@ -97,6 +98,7 @@ modules = [
   "custom_components/roborock_dashboard/request_pause.py",
   "custom_components/roborock_dashboard/photo_store.py",
   "custom_components/roborock_dashboard/past_map_store.py",
+  "custom_components/roborock_dashboard/layer_store.py",
   "custom_components/roborock_dashboard/media_source.py",
   # The commands the card sends.
   "custom_components/roborock_dashboard/websocket.py",

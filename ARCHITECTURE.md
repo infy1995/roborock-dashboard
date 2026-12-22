@@ -14,8 +14,8 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 
 | Module | What it does |
 | --- | --- |
-| `__init__.py` | Setup and unload. Registers the card, the websocket commands and the photo and past map views once, attaches a manager to every V1 coordinator of every core Roborock entry (existing and announced later), retries while no core entry is loaded (and shows a repair issue while none is set up or all are disabled), reloads when a core entry unloads or the options change, loads and prunes the saved photos of every vacuum it noted and loads its past map stores, and deletes the histories, photos and maps when the integration is removed. |
-| `manager.py` | `VacuumManager`, one per vacuum: follows core's coordinator, schedules timeline, record and photo requests, including those a user asks for (a record, or the photo of an obstacle on the map, `async_obstacle_photo`), asks core once after a clean for a refresh of its current map (see [Live clean](#live-clean)), runs core's own refresh of the vacuum on a client's request (`async_refresh_state`, see [Writes to the vacuum](#writes-to-the-vacuum)) and once per clean when the dock is done (`_schedule_core_refresh`, see [Live clean](#live-clean)), and notifies its listeners of the live state. It also reads and keeps the map of each finished clean, in the background and for a user's open of a record (`async_past_map`, see [Maps of past cleans](#maps-of-past-cleans)). It holds the vacuum's `PastMapStore` (`past_maps`): it prunes it to the history's records at the start, and flushes it and tells the history's change listeners of a kept map. |
+| `__init__.py` | Setup and unload. Registers the card, the websocket commands and the photo and past map views once, attaches a manager to every V1 coordinator of every core Roborock entry (existing and announced later), retries while no core entry is loaded (and shows a repair issue while none is set up or all are disabled), reloads when a core entry unloads or the options change, loads and prunes the saved photos of every vacuum it noted and loads its past map and layer stores, and deletes the histories, photos, maps and layers when the integration is removed. |
+| `manager.py` | `VacuumManager`, one per vacuum: follows core's coordinator, schedules timeline, record and photo requests, including those a user asks for (a record, or the photo of an obstacle on the map, `async_obstacle_photo`), asks core once after a clean for a refresh of its current map (see [Live clean](#live-clean)), runs core's own refresh of the vacuum on a client's request (`async_refresh_state`, see [Writes to the vacuum](#writes-to-the-vacuum)) and once per clean when the dock is done (`_schedule_core_refresh`, see [Live clean](#live-clean)), and notifies its listeners of the live state. It also reads and keeps the map of each finished clean, in the background and for a user's open of a record (`async_past_map`, see [Maps of past cleans](#maps-of-past-cleans)). It holds the vacuum's `PastMapStore` (`past_maps`) and `LayerStore` (`layers`): it prunes both to the history's records at the start, keeps the layers of a kept map from the same answer and reads them back once for a map kept without them, and flushes both and tells the history's change listeners of a kept map. |
 | `photos.py` | `PhotoCollector`, one per vacuum: which obstacle photo of the current map is asked next (`next_job`, sending nothing), running that one request and keeping the answer (`async_run`), the request of a tap (`async_tap`), the pictures held in memory, expiring old photos, the photo failures counted for the Home Assistant run, and the vacuum's pause of photo and map requests as the requests and core's map show it (`may_send`, `note_timeout`, `note_answer`, `observe_core_map`). |
 | `request_pause.py` | `RequestPause`, one per vacuum in `PhotoRun`: the row of timeouts, the steps of the pause and its probe, the signs that MQTT works, the map timeouts per record and the photos asked again after a timeout (`retry_delay`). Pure state with the time passed in; it sends and logs nothing. |
 | `activity.py` | Clean activity from core's status trait: `is_clean_open` (what core reports), and `CleanActivity` with the start and end of a clean (also one seen from the state before core reports it), the dock tail and the history gate, and `DockMapRefresh`, when the one map refresh after a clean is due (`is_on_dock`). It sends nothing and does not log. |
@@ -31,6 +31,7 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 | `history_file.py` | The persistence of a history: the store key, loading with validation, saving and removal of the `Store`. |
 | `photo_store.py` | `PhotoStore`, the saved obstacle photos of one vacuum: their files, the index of them and of the deleted ones, pruning, and the deletion of all of a vacuum's photos. |
 | `past_map_store.py` | `PastMapStore`, the kept maps of past cleans of one vacuum: the PNG of each and an index with its obstacles, retention by the records the history holds, and the deletion of all of a vacuum's maps. |
+| `layer_store.py` | `LayerStore`, the layers kept of the past cleans of one vacuum (the route, the grid and the dirt, see `parsing/map_layers.py`): one gzip file per clean, no index, never overwritten, files that an interrupted write left deleted at the load, pruning by the records the history holds, and the deletion of all of a vacuum's layers. |
 | `past_map_view.py` | `PastMapView`, the HTTP view that serves the picture of one kept map of a past clean to a signed-in user, for a record the history still holds, and `past_map_url`, its path. |
 | `links.py` | `SignedLinks`, the signed links one websocket connection gets to pictures that Home Assistant serves (photos and maps), kept until half their life is over, and `connection_links`, which keeps them with the connection. |
 | `photo_view.py` | `PhotoView`, the HTTP view that serves one picture, saved or held in memory, to a signed-in user, and `photo_url`, its path. |
@@ -46,17 +47,18 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 | `config_flow.py` | The confirm-only config flow and the options flow. |
 | `const.py` | Domain, option names, defaults and limits, timing constants and signal names. |
 | `util.py` | `short_id`, the form in which device ids appear in logs. |
-| `diagnostics.py` | The diagnostics Home Assistant offers for download, in every state in which it offers them (also while it retries, without managers): the version, the options as `options.py` reads them, the states of core's Roborock entries and, per vacuum under the first characters of its hash (and its `short_id`), the model, the source's features and the flags and counts of the live clean, the history, the photos and the past maps, and the manager's `job_in_flight`. A store that cannot be read gives no count. No ids, times, names, uids, links or bytes; each part of a vacuum that fails gives only its error type, and `async_redact_data` is a second guard. |
+| `diagnostics.py` | The diagnostics Home Assistant offers for download, in every state in which it offers them (also while it retries, without managers): the version, the options as `options.py` reads them, the states of core's Roborock entries and, per vacuum under the first characters of its hash (and its `short_id`), the model, the source's features and the flags and counts of the live clean, the history, the photos, the past maps and their layers, and the manager's `job_in_flight`. A store that cannot be read gives no count. No ids, times, names, uids, links or bytes; each part of a vacuum that fails gives only its error type, and `async_redact_data` is a second guard. |
 | `parsing/__init__.py` | The public names of the parsing package, the map parser's (`split_map_file`, `decode_map` and their records) among them. |
 | `parsing/enums.py` | Timeline event types, payload field numbers and change sources; unlisted codes become `unknown`. |
 | `parsing/models.py` | Timeline models: `CleanTimelineEvent`, `CleanTimeline` and `TimelinePage`. |
 | `parsing/converter.py` | Turns a raw timeline response into a `TimelinePage`, and an event back into its raw form. |
 | `parsing/record.py` | `CleanRecordDetail` and its parser: record responses of the robot, multi-phase merging, and the dict form kept in the store. |
 | `parsing/obstacles.py` | The obstacles of the maps: those with a photo (`ObstaclePhotoRef`, `obstacle_photo_refs`), those of one map placed on its picture (`MapObstacles`, `map_obstacles`), our id of a photo (`photo_uid`) and the translation keys of the obstacle types (`OBSTACLE_KEYS`, `obstacle_type`). |
-| `parsing/past_map.py` | The map of a past clean: `PastMap` (its PNG and the obstacles placed on it, none for a rotated map), `past_map_from_content` which builds it from the library's parsed `MapContent`, and `PastMapUnavailable` with the reasons `empty` and `unparseable`. |
-| `parsing/map_file.py` | The container of the robot's map file: `split_map_file` reads its header and cuts it into `MapBlock`s with every length bounded, and keeps the blocks before any damage (`MapFile.truncated`). Only `parsing/map_rooms.py` uses it. |
+| `parsing/past_map.py` | The map of a past clean: `PastMap` (its PNG and the obstacles placed on it, none for a rotated map, and the layers that `source.py` cut from the same answer), `past_map_from_content` which builds it from the library's parsed `MapContent`, and `PastMapUnavailable` with the reasons `empty` and `unparseable`. |
+| `parsing/map_file.py` | The container of the robot's map file: `split_map_file` reads its header and cuts it into `MapBlock`s with every length bounded, and keeps the blocks before any damage (`MapFile.truncated`). Only `parsing/map_rooms.py` and `parsing/map_layers.py` use it. |
+| `parsing/map_layers.py` | The layers of a past clean's map: `cut_layers` keeps of a map file only the blocks of `LAYER_BLOCKS` (charger, grid, path, clean zones, selected rooms, carpet and dirt flags, mop path flags, dirt rectangles), byte for byte, behind a new 20-byte header (`b""` when none is there; never an obstacle or photo block), `read_layers` splits such a file again, and `has_dirt` says whether block 17 marks dirt (bit 2 or 4; without the block it is no data). `LAYERS_VERSION` names what the file holds. It logs nothing. |
 | `parsing/map_blocks.py` | The blocks of the map file with a known layout, decoded into typed records in millimetres (`decode_map` gives a `MapData`): the grid with its cell kinds, room boxes and the one conversion from millimetres to cells (`MapGrid`, `classify_cell`, `to_cells`), the carpet flags, the positions, paths, zones, walls and obstacles, and the smaller blocks. A block that does not fit its layout, a repeated one that is superseded and every block without a decoder stay as raw bytes in `MapData.raw`, a misfit with a `Problem` that names a fixed reason (`length`, `header`, `size`, or `records` for more than `MAX_RECORDS` of them) and never any bytes. Only the grid is used, by `parsing/map_rooms.py` (through `decode_grid`); the integration does not call `decode_map`. |
-| `parsing/map_rooms.py` | The rooms of the current map for the card: `read_map_rooms` splits the map file bytes core holds and builds `MapRooms` from the grid (`map_rooms`): the room of each cell as compact runs of letters (`ROOM_LETTERS`, top row first; `cell_letters` expands them again, for the zones of a control), one place inside each room for its name (`RoomLabel`, the cell farthest from the room's edge by a two-pass chamfer distance over the grid, ties to the cell nearest the room's centre of mass, then the leftmost, then the highest, so in the middle of an L-shaped room and never outside it), the `MapFrame` that turns a place on the picture (fractions of its width and height) into the robot's millimetres and back (the inverse of the library's `dimensions.to_img` that `parsing/obstacles.py` places pins by), and a `version` that follows the rooms, their labels, the frame and the map flag, not the robot's path. `MapRoomsError` names a file without a usable grid. It logs nothing. `map_rooms` keeps the `MapRooms` of the last 4 grids it built (least recently used out first, keyed by flag, grid and removed cells), so the labels are worked out once per grid however often core refreshes the map; that cache retains those grids' cell bytes (the grid, never the map file or its path). |
+| `parsing/map_rooms.py` | The rooms of the current map for the card: `read_map_rooms` splits the map file bytes core holds and builds `MapRooms` from the grid (`map_rooms`): the room of each cell as compact runs of letters (`ROOM_LETTERS`, top row first; `cell_letters` expands them again, for the zones of a control), one place inside each room for its name (`RoomLabel`, the cell farthest from the room's edge by a two-pass chamfer distance over the grid, ties to the cell nearest the room's centre of mass, then the leftmost, then the highest, so in the middle of an L-shaped room and never outside it), the `MapFrame` that turns a place on the picture (fractions of its width and height) into the robot's millimetres and back (the inverse of the library's `dimensions.to_img` that `parsing/obstacles.py` places pins by), and a `version` that follows the rooms, their labels, the frame and the map flag, not the robot's path. `MapRoomsError` names a file without a usable grid. `room_cells` counts the cells of each room of a split map file the same way (the removed cells outside). It logs nothing. `map_rooms` keeps the `MapRooms` of the last 4 grids it built (least recently used out first, keyed by flag, grid and removed cells), so the labels are worked out once per grid however often core refreshes the map; that cache retains those grids' cell bytes (the grid, never the map file or its path). |
 | `parsing/clean_modes.py` | The Roborock app's rules of the cleaning settings: the library-shaped part with the names, signatures and codes of python-roborock's pull requests 1055 and 1064 (implemented from the app's rules; it goes once core ships a python-roborock with them) and ours on top: the modes the card shows (`get_app_mode`, with vac then mop from the robot's `seq_type`), the options of each setting (`get_setting_options`), what a mode button writes (`get_mode_button_codes`, `get_mode_button_commands`), the settings of the live payload (`get_cleaning_settings`), the sequence of a `get_status` answer and the old water level a slider model pushes (`is_unresolvable_water_level`, the rule of python-roborock 7.29.1; it goes when core ships it). |
 | `parsing/blob.py` | A blob decoder that joins the 300 and 301 frames of a large obstacle photo, with limits on size and on unfinished responses (`create_blob_response_decoder`). |
 
@@ -1082,7 +1084,10 @@ maps of past cleans" on (`_maps_on`, which logs once when it is off). The
 manager runs it in `_map_task`, with the claim of the run that the photos share
 (`PhotoRun.claim(queue=False)`, released in the task's done callback), so at
 most one photo or map job of all vacuums is in flight. A job never abandons
-another request; the same record asked twice shares one.
+another request; the same record asked twice shares one. When it ends, what
+waited for it (a live read, the map refresh after a clean, a photo, a history
+request) goes (`_after_map`), also for a job that ended before it suspended
+(Home Assistant starts tasks eagerly).
 
 In the background (`_schedule_past_maps`) it is the last job of a core update,
 after the live read, the photos and the history. It starts only when:
@@ -1134,6 +1139,55 @@ this request (`_map_timed_out`): then a vacuum that has past maps (one kept, or
 one received in this run) gives up that record, and one without any stops its
 maps for the run (no feature bit tells whether a robot has past maps); neither
 counts towards the pause.
+
+#### The layers of a kept map
+
+Beside the picture the manager keeps the layers of the same clean (`LayerStore`,
+see [Past map storage](#past-map-storage)): `RawCommandSource.record_map` cuts
+the answer with `cut_layers` before it reads the picture (`PastMap.layers`; a
+cut that fails gives `None` and why: the word of a `MapFileParseError`, such as
+`truncated` for a cut-off answer, which would otherwise look whole, or else the
+error type; it never fails the picture),
+and `_keep_past_map` writes them only after `async_add` kept the picture and the
+history still holds the record: bytes as the file, `b""` as a file without data,
+`None` as nothing ("Layers ...: not cut"), which makes the record one for the
+back-read. A write that fails stops the layers, writes on both paths and the
+back-reads, until a restart (`LayerRun.stopped` in `PhotoRun`, so a reload keeps
+it); the picture is kept and nothing is given up.
+
+The back-read reads the layers of a map kept without them (before 0.13.0, or a
+cut that failed), once. In `_schedule_past_maps`, when `_next_past_map` gives
+none, `_next_layer_read` gives the newest record that the history holds, is
+final, the robot lists, has a kept map and no layer file, while the layer folder
+is readable and the layers are not stopped; how many are left is logged on
+change. `_start_layer_read` takes the same slot as a past map (the run's claim
+without queueing, `_map_task`, `_map_record`, `_map_started`, `_map_done`), so
+every gate of a past map holds for it: nothing else due, no clean or dock work,
+one request per core update, the pause; a live read waits for it and abandons
+it, an open is told `busy`, and it abandons nothing. `_fetch_layers` sends
+`record_layers` (the same `get_clean_record_map`, only cut, the picture never
+read or touched) with a probe as a past map does:
+
+- cancelled: the probe is given back, nothing counted;
+- a map: an answer (`note_answer`); its layers, or a file without data when the
+  cut failed, are written (after the history check of `_write_layers`);
+- `PastMapUnavailable` (an error, empty or unreadable answer): an answer, a file
+  without data;
+- `PastMapsRefused` or `PastMapsUnsupported`: the back-reads alone stop for the
+  run (`LayerRun.reads_stopped`), no file; the past maps go on and their layers
+  are still written;
+- `RobotTimeout` (`_layers_timed_out`, on its own `LayerRun.timeouts`): a sign that
+  MQTT works since the record's previous timeout, or its third timeout, ends it
+  with a file without data and no outcome for the pause; otherwise it is asked
+  again after `retry_delay` (`LayerRun.retries`, except as the probe of a pause)
+  and counts towards the pause. The past maps' timeouts, give-ups and stop are
+  never touched;
+- a failure of ours: asked again after `retry_delay`, counting nothing.
+
+Every outcome above that leaves a file (a map, an error, empty or unreadable
+answer, the timeouts that end it) keeps the record from being asked again, also
+after a restart; `unknown_method` and no map channel leave none and only stop
+the back-reads for the run.
 
 A client's `record_map` request (the websocket command; the `record` command only
 reads `past_map_state`; the card sends `record_map` too, once for a clean
@@ -1329,6 +1383,29 @@ nothing is deleted.
   `hass.data`), and a manager takes its vacuum's from there.
 - A listener of the store (the manager's) hears of each change; it makes the
   history call its change listeners, as a kept map changes what a record shows.
+
+The layers of each kept map lie beside the maps, in `layer_store.py` (`LayerStore`,
+one per vacuum, loaded by the setup as `_LAYER_STORES` and given to the manager):
+
+- `<config>/roborock_dashboard/layers/<vacuum>/<record id>.v<LAYERS_VERSION>.map.gz`,
+  the layer file of `parsing/map_layers.py` compressed with gzip (`mtime=0`), no
+  index. A file whose content is empty says that the answer held none of the
+  layers (also one over `LAYERS_MAX_BYTES` after compression); it counts as
+  read. Files of another version are left alone, for a later version.
+- Written under a temporary name and renamed (`photo_store._write`), never
+  overwritten, one change at a time and to its end also for a cancelled caller
+  (the manager's stop waits for it, `async_flush`). Loading deletes the
+  temporary files and any file of this version that is not a whole gzip file
+  (a write cut off by a power loss), so the record is read back again; a folder
+  that cannot be listed, or a file of it that cannot be read, writes and deletes
+  nothing (the store is unreadable until the next reload or restart, which scans again).
+- Pruned with the maps (`_async_prune_past_maps`): only when the history and the
+  map index are readable and the history holds records. The map index knows
+  nothing of the folder, so an older version neither keeps nor deletes it.
+- `async_delete_layers` removes the folder of one vacuum; `async_remove_entry`
+  does it for every noted vacuum.
+- The route, the grid and the dirt are part of a home: a log line names only
+  sizes, counts and which of grid, path and dirt a file holds.
 
 ## Showing the photos
 

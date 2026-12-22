@@ -87,6 +87,9 @@ PAUSE_STEPS_SECONDS = (300, 600, 1200, 1800)
 # A record whose map request timed out this many times is asked after the
 # other records, so that the next one goes as the probe.
 PAST_MAP_TIMEOUTS_TO_THE_BACK = 2
+# The back-read of the layers of a kept map ends without data after this many
+# timeouts of the same record.
+LAYER_READ_TIMEOUTS = 3
 # Only one photo job runs at a time, for all vacuums. Of those refused for that,
 # the one that has waited longest goes first; one not refused again within this
 # long waits no more.
@@ -133,3 +136,6 @@ SIGNAL_MANAGER_ADDED = f"{DOMAIN}_manager_added_{{}}"
 PAST_MAP_STORAGE_VERSION = 1
 # The largest picture of a past clean's map that is kept; a larger one is refused.
 PAST_MAP_MAX_BYTES = 2 * 1024 * 1024
+# The largest layer file of a past clean (after compression) that is kept; a
+# larger one is kept as a file without data, so that it is not asked again.
+LAYERS_MAX_BYTES = 2 * 1024 * 1024
