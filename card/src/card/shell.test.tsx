@@ -2362,7 +2362,9 @@ describe('a clean that is over though core still reports it open', () => {
       back: seen.cleanActions.some((one) => one.kind === 'back'),
     });
     await push('cleaning', running);
-    return { root, push, offered, press: () => settle(async () => seen.press('end')), callService };
+    /** The card drawn again with no push of the live data. */
+    const redraw = (state: string) => settle(() => render(shell(state), root));
+    return { root, push, redraw, offered, press: () => settle(async () => seen.press('end')), callService };
   }
 
   it('offers the way back on a trip of an open clean, and as the main button paused on it', async () => {
@@ -2486,6 +2488,39 @@ describe('a clean that is over though core still reports it open', () => {
     expect(offered().back).toBe(true);
     await push('returning', { ...way, events: [...events, step('task_end', 30)] });
     expect(offered().back).toBe(false);
+    now.mockRestore();
+  });
+
+  const over = { ...home, events: [step('clean_start', 1), step('task_end', 14)] };
+
+  it('does not count a redraw without a new push, however late', async () => {
+    const now = clock();
+    const { push, redraw, offered } = await follow();
+    await push('docked', over);
+    now.mockReturnValue(1000 + CLEAN_OVER_MS);
+    await redraw('docked');
+    expect(offered().main).toBe('resume (off)');
+    now.mockRestore();
+  });
+
+  it('does not count a late push that no longer says the clean is open', async () => {
+    const now = clock();
+    const { push, press } = await follow();
+    await press();
+    now.mockReturnValue(1000 + CLEAN_OVER_MS);
+    await push('docked', { ...home, clean_open: false });
+    expect(console.debug).not.toHaveBeenCalledWith(forgotten, expect.anything());
+    now.mockRestore();
+  });
+
+  it('counts a task end anew after the clean closed', async () => {
+    const now = clock();
+    const { push, offered } = await follow();
+    await push('docked', over);
+    await push('docked', { ...over, clean_open: false });
+    now.mockReturnValue(1000 + CLEAN_OVER_MS);
+    await push('docked', over);
+    expect(offered().main).toBe('resume (off)');
     now.mockRestore();
   });
 

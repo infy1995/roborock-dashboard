@@ -171,8 +171,10 @@ bound for the dock; right after a clean ended, until Home Assistant shows it
 closed; and, paused or in an error, until the vacuum's live data has arrived. It
 comes back with the vacuum's next update that says otherwise. If the clean is
 still reported unfinished two and a half minutes after it seemed to end (an End
-that did not reach the vacuum), the next update gives the button back. A notice that a clean can no longer be resumed stays until
-your next tap or the next clean.
+that did not reach the vacuum), the next update gives the button back. After such
+an End, Resume can therefore stay off until the vacuum next reports a change. A
+notice that a clean can no longer be resumed stays until your next tap or the
+next clean.
 
 The Dock section has a button for each action of the dock where the core
 integration has its switch and it answers: **Empty the bin**, **Wash the mop**

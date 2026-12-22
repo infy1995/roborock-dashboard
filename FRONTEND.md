@@ -720,7 +720,7 @@ are the rules of the controls, which the pull requests that add them keep; where
   timeline, or core's next poll closing the clean. A clean is known to be over by
   the card's own End or by a task end of the timeline, and neither counts for
   good: at the first live push 150 s (`CLEAN_OVER_MS`, longer than core's status
-  can be old) or more after the tap, or after the card first saw the task end,
+  can be old while its polls succeed) or more after the tap, or after the card first saw the task end,
   that still says the clean is open, it stops counting, in any state. The End is
   also forgotten when it was refused, when a push shows no open clean, and when a
   clean runs again after the state had left cleaning. Without a push nothing

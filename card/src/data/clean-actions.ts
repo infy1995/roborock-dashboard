@@ -40,10 +40,9 @@ export function awayFromPlace(live: Pick<LivePayload, 'state' | 'returning'>): b
 
 /**
  * How long the card's End, or a task end in the timeline, says that a clean core
- * still reports open is over. Longer than core's status can be old: its
- * integration polls at most 60 s apart (over the cloud, not cleaning) and keeps
- * the old status through failed polls for 2 minutes; with the time of a read on
- * top. After it an open clean is believed: an End may have done nothing, and no
+ * still reports open is over. Longer than core's status can be old while its
+ * polls succeed: its integration polls at most 60 s apart (over the cloud, not
+ * cleaning), with the time of a read on top. After it an open clean is believed: an End may have done nothing, and no
  * recording shows what a recharge in the middle of a clean writes.
  */
 export const CLEAN_OVER_MS = 150_000;
