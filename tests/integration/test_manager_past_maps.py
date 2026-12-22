@@ -2045,9 +2045,13 @@ async def test_a_record_that_left_the_history_meanwhile_gets_no_layers(
     add = PastMapStore.async_add
 
     async def add_and_forget(store: PastMapStore, record_id: int, *args: Any) -> bool:
+        # Kept: for real after a suspension, or, so that the job cannot
+        # suspend anywhere (the robot here never does), without touching the
+        # store, whose writes may or may not suspend.
+        kept = True
         if suspends:
             await asyncio.sleep(0)
-        kept = await add(store, record_id, *args)
+            kept = await add(store, record_id, *args)
         del setup.manager.history._cache.records[record_id]
         return kept
 
@@ -2070,7 +2074,7 @@ async def test_a_record_that_left_the_history_meanwhile_gets_no_layers(
     # Each variant took its own branch of `_start_map_job`.
     assert done_at_start == [not suspends]
 
-    assert maps(setup).get(N1) is not None
+    assert (maps(setup).get(N1) is not None) is suspends
     assert layer_files(setup) == {}
 
 
