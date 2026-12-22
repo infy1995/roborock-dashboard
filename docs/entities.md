@@ -266,8 +266,8 @@ not an integer or does not fit in 64 bits (signed) is left out.
   emptying the bin, back to cleaning…), the timeline is read at the update from
   core that shows the new state instead of waiting for the 15 seconds, so its
   steps come sooner. Only a state that is the same as at the previous read
-  waits 5 seconds after it. Such a read does not delay the next one of the
-  15 seconds, which also goes at least 5 seconds after it.
+  waits 5 seconds after it. Such a read made before the 15 seconds are over
+  does not delay the next one of them, which also goes at least 5 seconds after it.
 - After the clean it keeps reading while the dock finishes (emptying, mop
   handling), until the robot has shown no dock activity (including the way back
   to the dock) for two minutes, and for 15 minutes after the end of the clean

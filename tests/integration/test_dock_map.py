@@ -136,10 +136,9 @@ async def test_refreshed_once_at_the_first_update_20_s_after_charging(
 ) -> None:
     await docked(setup)
     assert caplog.messages.count(DUE) == 1
-    # The interval read is due: the state read at charging did not move it.
-    assert await setup.poll(seconds=10) == ["live"]
-    # 20 s after charging: the map (the next live read is due 15 s after that one).
-    assert await setup.poll(seconds=10) == [MAP]
+    assert await setup.poll(seconds=10) == []
+    # 20 s after charging: the live read that is due first, then the map.
+    assert await setup.poll(seconds=10) == ["live", MAP]
     assert caplog.messages.count(ASKED.format(20)) == 1
     assert caplog.messages.count(DONE.format(20)) == 1
     for _ in range(3):
@@ -389,7 +388,7 @@ async def test_it_waits_for_a_request_in_flight_and_goes_after_it(
     setup.robot.ids = [OLDER]
     setup.robot.held = {"record"}
     setup.robot.gate = asyncio.Event()
-    assert await setup.poll(seconds=10) == ["live", f"record {OLDER}"]
+    assert await setup.poll(seconds=10) == [f"record {OLDER}"]
     assert await setup.poll(seconds=15) == []
     assert await setup.poll(seconds=5) == []
     # Logged once per reason, not on every update.
@@ -406,7 +405,7 @@ async def test_it_goes_before_the_next_photo_of_a_chain(
     setup.robot.refs = [ObstaclePhotoRef(IDS[0], 49), ObstaclePhotoRef(IDS[1], 49)]
     setup.robot.held = {"photo"}
     setup.robot.gate = asyncio.Event()
-    assert await setup.poll(seconds=10) == ["live", f"photo {IDS[0]}"]
+    assert await setup.poll(seconds=10) == [f"photo {IDS[0]}"]
     assert MAP not in await setup.poll(seconds=15)
     assert WAITS.format("obstacle photo request in flight") in caplog.messages
     after = await setup.release()

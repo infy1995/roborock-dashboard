@@ -195,11 +195,17 @@ describe('why the robot goes to the dock', () => {
     expect(reason([], 5)).toBe('charge');
   });
 
+  it('is the back type when the step gives a reason the card does not know', () => {
+    expect(reason([back(9)], 4)).toBe('empty');
+    expect(reason([back(0)], 1)).toBe('wash');
+  });
+
   it('is none for no reason or one the card does not know', () => {
     expect(reason([])).toBeNull();
     expect(reason([], null)).toBeNull();
     expect(reason([], 0)).toBeNull();
-    expect(reason([back(9)], 4)).toBeNull();
+    expect(reason([back(9)])).toBeNull();
+    expect(reason([back(9)], 9)).toBeNull();
   });
 
   it.each([

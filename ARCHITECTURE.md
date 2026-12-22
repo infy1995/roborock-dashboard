@@ -491,8 +491,8 @@ counts.
 During a clean and in the tail after it, it asks its source for the live
 timeline at core's updates, at least `LIVE_INTERVAL_SECONDS` (15 s) apart (each
 update of core's local and cloud poll). That rhythm is set by the reads that are
-not for a new state of the robot, and by the first read of a clean whatever its
-kind; a read of the rhythm also waits `LIVE_STATE_SPACING_SECONDS` (5 s) after
+not for a new state of the robot, by a read for a new state that goes when the
+read of the rhythm was due anyway, and by the first read of a clean; a read of the rhythm also waits `LIVE_STATE_SPACING_SECONDS` (5 s) after
 any read, and a read abandoned as the vacuum went unavailable does not count. A
 new state of the robot that core shows (a push or a
 poll, from one known state to another; no state and `unknown` are not one) makes

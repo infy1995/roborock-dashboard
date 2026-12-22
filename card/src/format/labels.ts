@@ -139,8 +139,9 @@ const AFTER_THE_WAY_BACK = [
 
 /**
  * Why the robot goes to its dock: what the step that sent it back says, which
- * comes at once, unless it went on since; else the `back_type` of the state,
- * which comes with a poll of core.
+ * comes at once, unless it went on since; else, also for a code of that step the
+ * card does not know, the `back_type` of the state, which comes with a poll of
+ * core.
  */
 export function dockReason({
   events,
@@ -154,7 +155,7 @@ export function dockReason({
       code = undefined;
     }
   }
-  return DOCK_REASONS[code ?? back_type ?? 0] ?? null;
+  return DOCK_REASONS[code ?? 0] ?? DOCK_REASONS[back_type ?? 0] ?? null;
 }
 
 /**

@@ -470,8 +470,9 @@ class VacuumManager:
         # Set when an attempt starts, so failed attempts are throttled too.
         self._last_refresh: float | None = None
         # The time of the last read that set the rhythm of the interval reads: any
-        # but a state read, and the first of a clean; and the value before the
-        # read in flight, given back if it is abandoned.
+        # but a state read made before the interval was over (the first read of a
+        # clean also then); and the value before the read in flight, given back if
+        # it is abandoned.
         self._last_interval_read: float | None = None
         self._interval_read_before: float | None = None
         # Whether the timeline request in flight delivered a timeline.
@@ -2225,7 +2226,7 @@ class VacuumManager:
                 return None
         self._last_refresh = now
         self._interval_read_before = self._last_interval_read
-        if not state_read or self._last_interval_read is None:
+        if not state_read or self._interval_over(now):
             self._last_interval_read = now
         self._refresh_final = final
         self._refresh_state_read = state_read
@@ -2283,6 +2284,13 @@ class VacuumManager:
         }
         return next((holders[kind] for kind, _ in self._own_requests()), None)
 
+    def _interval_over(self, now: float) -> bool:
+        """Whether the read of the rhythm is due (a little early still counts)."""
+        last = self._last_interval_read
+        return last is None or now - last >= (
+            LIVE_INTERVAL_SECONDS - THROTTLE_SLACK_SECONDS
+        )
+
     def _throttled(self, now: float, state_read: bool) -> bool:
         """Whether a live read that is not forced or closing must wait.
 
@@ -2297,11 +2305,7 @@ class VacuumManager:
             return False
         elapsed = now - last
         if not state_read:
-            rhythm = self._last_interval_read
-            return elapsed < LIVE_STATE_SPACING_SECONDS or (
-                rhythm is not None
-                and now - rhythm < LIVE_INTERVAL_SECONDS - THROTTLE_SLACK_SECONDS
-            )
+            return elapsed < LIVE_STATE_SPACING_SECONDS or not self._interval_over(now)
         if self.live.state != self._read_state:
             return False
         if elapsed < LIVE_STATE_SPACING_SECONDS:

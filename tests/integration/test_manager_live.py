@@ -1726,6 +1726,22 @@ async def test_a_state_read_does_not_push_the_next_interval_read_away(
     await manager.async_stop()
 
 
+async def test_a_state_read_when_the_interval_read_is_due_sets_the_rhythm(
+    hass: HomeAssistant, clock: SimpleNamespace
+) -> None:
+    manager, core, source = make_live_manager(hass, timelines(5))
+    await manager.async_start()
+    read_at = []
+    start = clock.now
+    for seconds, values in ((0, ACTIVE), (16, WASHING), (6, WASHING), (9, WASHING)):
+        before = len(source.calls)
+        await poll_after(hass, clock, core, seconds, values)
+        if len(source.calls) > before:
+            read_at.append(clock.now - start)
+    assert read_at == [0, 16, 31]
+    await manager.async_stop()
+
+
 async def test_an_interval_read_waits_5_s_after_any_read(
     hass: HomeAssistant, clock: SimpleNamespace
 ) -> None:
