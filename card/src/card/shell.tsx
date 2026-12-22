@@ -39,6 +39,16 @@ interface OverMark {
   live?: LivePayload;
 }
 
+/**
+ * An End of the card: `left`, once the state was not cleaning since; `before`, the
+ * one it took the place of, which counts again where this one was refused.
+ */
+interface EndMark extends OverMark {
+  left: boolean;
+  before?: EndMark;
+  refused?: boolean;
+}
+
 const FORGOTTEN = 'roborock-dashboard-card: controls: the clean is still open long after %s, which no longer says it is over';
 
 /** Whether this is a new push, `CLEAN_OVER_MS` or later, that still says the clean is open. */
@@ -71,9 +81,9 @@ export interface CardMemory {
   last: Map<string, LastValues>;
   /**
    * The vacuums whose clean the card ended, in memory only, until the
-   * integration shows that: `left`, once the state was not cleaning since.
+   * integration shows that.
    */
-  ended: Map<string, OverMark & { left: boolean }>;
+  ended: Map<string, EndMark>;
   /** The task end of the timeline last seen, by vacuum; `old` once it says nothing any more. */
   finished: Map<string, OverMark & { time: number; old?: boolean }>;
 }
@@ -351,13 +361,26 @@ export function Shell(props: {
       actions,
       ends: {
         sent: (vacuum) => {
-          const mark = { left: false, at: Date.now() };
+          const mark: EndMark = { left: false, at: Date.now(), before: memory.ended.get(vacuum) };
           memory.ended.set(vacuum, mark);
           return mark;
         },
-        // Only its own: a newer End has a mark of its own, which stays.
-        refused: (vacuum, mark) => {
-          if (memory.ended.get(vacuum) === mark) {
+        // Only its own: a newer End has a mark of its own, which stays, and an older
+        // one that was not refused (it may have ended the clean) comes back.
+        refused: (vacuum, sent) => {
+          const mark = sent as EndMark;
+          mark.refused = true;
+          if (memory.ended.get(vacuum) !== mark) {
+            return;
+          }
+          let before = mark.before;
+          while (before?.refused) {
+            before = before.before;
+          }
+          if (before) {
+            before.left ||= mark.left;
+            memory.ended.set(vacuum, before);
+          } else {
             memory.ended.delete(vacuum);
           }
         },

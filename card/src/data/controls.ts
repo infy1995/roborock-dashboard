@@ -481,7 +481,6 @@ export interface SettingsInput {
   last?: () => LastValues;
   /** The actions of the clean that runs; none without them. */
   actions?: readonly CleanAction[];
-  /** An End of the card, sent for a vacuum; `refused` where it was not carried out. */
   /** An End as it goes, and, where it was refused, the same End again by what `sent` gave for it. */
   ends?: { sent(entityId: string): object; refused(entityId: string, mark: object): void };
   /** What Clean cleans, as the user chose it; core's own start without it. */

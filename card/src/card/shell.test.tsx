@@ -2539,6 +2539,29 @@ describe('a clean that is over though core still reports it open', () => {
     expect(offered().back).toBe(false);
   });
 
+  it('keeps the mark of an End that was lost when a second one is refused', async () => {
+    const { push, offered, press, callService } = await follow();
+    vi.mocked(callService).mockRejectedValueOnce(unconfirmed);
+    await press();
+    vi.mocked(callService).mockRejectedValueOnce({ message: 'Not allowed' });
+    await press();
+    await push('returning', way);
+    expect(offered().back).toBe(false);
+  });
+
+  it('drops the marks of two Ends that were both refused, the older one last', async () => {
+    const { push, offered, press, callService } = await follow();
+    const refuse: ((error: unknown) => void)[] = [];
+    vi.mocked(callService).mockImplementation(() => new Promise((_, reject) => refuse.push(reject)));
+    await press();
+    await push('paused', { ...running, state: 'paused' });
+    await press();
+    await settle(() => refuse[0]({ message: 'Not allowed' }));
+    await settle(() => refuse[1]({ message: 'Not allowed' }));
+    await push('returning', way);
+    expect(offered().back).toBe(true);
+  });
+
   it('offers it after a later start or resume in the timeline', async () => {
     const { push, offered } = await follow();
     const over = [step('clean_start', 1), step('task_end', 14)];
