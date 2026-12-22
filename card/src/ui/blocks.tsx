@@ -140,14 +140,16 @@ const PART_ICONS: Record<PartKey, IconName> = {
   strainer: 'strainer',
 };
 
-/** What an overdue part asks for: the sensors and the strainer (or tray) are cleaned, the others replaced. */
+/** What a due part asks for: the sensors and the strainer (or tray) are cleaned, the others replaced. */
 const CLEANED: readonly PartKey[] = ['sensor', 'strainer'];
 
 /**
  * A part as the maintenance screen of the Roborock app shows it: its icon, its
  * name with the hours used of its life below, the share left (or that it is due)
  * on the right, then the bar. In a unit that is not one of a time, Home
- * Assistant's words of the time left instead.
+ * Assistant's words of the time left instead. A part with little left says so
+ * beside the share, in a narrow section on a line of its own (styles.ts shows
+ * the one or the other).
  */
 export function PartRow({
   part,
@@ -161,11 +163,13 @@ export function PartRow({
   /** The dock has a cleaning tray, which the strainer is called then. */
   tray?: boolean;
 }) {
+  const cleaned = CLEANED.includes(part.key);
+  const share = part.percent === null ? null : formatPercent(part.percent);
   const left = part.overdue
-    ? t(CLEANED.includes(part.key) ? 'part.clean' : 'part.replace')
-    : part.percent === null
-      ? null
-      : formatPercent(part.percent);
+    ? t(cleaned ? 'part.clean' : 'part.replace')
+    : part.soon && share !== null
+      ? t(cleaned ? 'part.clean_soon' : 'part.replace_soon', { percent: share })
+      : share;
   const detail =
     part.used !== null
       ? t('part.used_of', {
@@ -176,13 +180,17 @@ export function PartRow({
         ? t('tiles.left', { value: part.text })
         : null;
   return (
-    <li class={part.overdue ? 'part due' : 'part'}>
+    <li class={part.overdue ? 'part due' : part.soon ? 'part soon' : 'part'}>
       <Icon name={PART_ICONS[part.key]} size={20} />
       <span class="part-text">
         <span class="part-name">{t(tray && part.key === 'strainer' ? 'part.tray' : PART_NAMES[part.key])}</span>
         {detail !== null && <span class="part-used">{detail}</span>}
+        {part.soon && (
+          <span class="part-soon-line">{t(cleaned ? 'part.clean_soon_line' : 'part.replace_soon_line')}</span>
+        )}
       </span>
       {left !== null && <span class={part.overdue ? 'part-left replace' : 'part-left'}>{left}</span>}
+      {part.soon && <span class="part-left part-left-short">{share}</span>}
       {part.left !== null && (
         <span class="part-bar" aria-hidden="true" style={{ '--left': String(part.left) }} />
       )}

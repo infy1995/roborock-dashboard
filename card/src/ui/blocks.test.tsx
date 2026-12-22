@@ -1,7 +1,7 @@
 import type { Part } from '../data/facts';
 import type { RecordSummary } from '../data/types';
 import { createTranslator } from '../i18n';
-import { mount } from '../testing/fake-hass';
+import { mount, texts } from '../testing/fake-hass';
 import {
   Chip,
   CleanHeadline,
@@ -102,6 +102,7 @@ const part = (value: Partial<Part>): Part => ({
   left: 0.72,
   text: null,
   overdue: false,
+  soon: false,
   ...value,
 });
 
@@ -139,6 +140,35 @@ describe('PartRow', () => {
     const overdue = { key, percent: 0, left: 0, overdue: true };
     expect((await show(overdue)).querySelector('.part-left')!.textContent).toBe(english);
     expect((await show(overdue, pl)).querySelector('.part-left')!.textContent).toBe(polish);
+  });
+
+  it.each([
+    ['filter', 'replace soon', 'wymień wkrótce', 'Replace soon', 'Wymień wkrótce'],
+    ['main_brush', 'replace soon', 'wymień wkrótce', 'Replace soon', 'Wymień wkrótce'],
+    ['side_brush', 'replace soon', 'wymień wkrótce', 'Replace soon', 'Wymień wkrótce'],
+    ['dock_brush', 'replace soon', 'wymień wkrótce', 'Replace soon', 'Wymień wkrótce'],
+    ['sensor', 'clean soon', 'wyczyść wkrótce', 'Clean soon', 'Wyczyść wkrótce'],
+    ['strainer', 'clean soon', 'wyczyść wkrótce', 'Clean soon', 'Wyczyść wkrótce'],
+  ] as const)('says that a %s with little left is due soon: %s', async (key, english, polish, line, polishLine) => {
+    const soon = { key, percent: 18, left: 0.18, soon: true };
+    const root = await show(soon);
+    expect(root.querySelector('.part')!.className).toBe('part soon');
+    // Beside the name, and for a narrow section the share alone with a line under the hours.
+    expect(texts(root, '.part-left')).toEqual([`18%, ${english}`, '18%']);
+    expect(texts(root, '.part-text > span')).toEqual([expect.any(String), 'used 42 h of 150 h', line]);
+    expect(root.querySelector('.part-soon-line')!.textContent).toBe(line);
+    const own = await show(soon, pl);
+    expect(texts(own, '.part-left')).toEqual([`18%, ${polish}`, '18%']);
+    expect(own.querySelector('.part-soon-line')!.textContent).toBe(polishLine);
+  });
+
+  it('says nothing more of a part that is not due soon', async () => {
+    for (const value of [{}, { percent: 0, left: 0, overdue: true }]) {
+      const root = await show(value);
+      expect(root.querySelector('.part')!.classList.contains('soon')).toBe(false);
+      expect(root.querySelectorAll('.part-left')).toHaveLength(1);
+      expect(root.querySelector('.part-soon-line')).toBeNull();
+    }
   });
 
   it('names the strainer of a dock with a cleaning tray after the tray', async () => {

@@ -50,7 +50,7 @@ const FULL_FACTS: VacuumFacts = {
   station: [],
   drying: '40 min',
   warnings: [{ key: 'dirty_water_full' }],
-  parts: [{ key: 'filter', percent: 93, used: 12, life: 150, left: 0.92, text: null, overdue: false }],
+  parts: [{ key: 'filter', percent: 93, used: 12, life: 150, left: 0.92, text: null, overdue: false, soon: false }],
   totals: { count: '321', area: '4567 m²', time: '89 h', hours: 89 },
   currentRoom: null,
 };

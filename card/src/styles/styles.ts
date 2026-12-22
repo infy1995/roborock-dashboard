@@ -1617,9 +1617,31 @@ dialog > .viewer {
 .part > .icon {
   color: var(--secondary-text-color);
 }
-/* A part that is due: its icon and the word in the warning colour. */
-.part.due > .icon {
+/* A part that is due, or soon: its icon and the words in the warning colour. */
+.part:is(.due, .soon) > .icon, .part.soon > .part-left, .part-soon-line {
   color: var(--rr-warning-ink);
+}
+/* What a part due soon says beside its share would crowd the name in a Parts
+   section under 320px (288px inside its padding): there it stands on a line of
+   its own under the hours used, and the share alone at the right. */
+.parts ul {
+  container: parts / inline-size;
+}
+.part-soon-line {
+  display: none;
+  font-size: 12px;
+  line-height: 18px;
+}
+.part-left.part-left-short {
+  display: none;
+}
+@container parts (width < 288px) {
+  .part.soon > .part-left {
+    display: none;
+  }
+  .part-soon-line, .part.soon > .part-left-short {
+    display: block;
+  }
 }
 /* The name with the hours used of its life below, small and quiet; the share
    left at the right whatever the name does. */
@@ -1652,8 +1674,8 @@ dialog > .viewer {
       no-repeat,
     var(--divider-color);
 }
-/* A part that is due: its bar in the warning colour. */
-.part.due .part-bar {
+/* A part that is due, or soon: its bar in the warning colour. */
+.part:is(.due, .soon) .part-bar {
   background:
     linear-gradient(var(--warning-color), var(--warning-color)) 0 0 / calc(var(--left) * 100%) 100%
       no-repeat,
