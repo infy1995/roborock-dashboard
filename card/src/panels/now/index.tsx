@@ -8,6 +8,7 @@ import type { PanelProps } from '../../card/panels';
 import type { RecordSummary } from '../../data/types';
 import { focusIfLost, holdsFocus } from '../../ui/focus';
 import { ControlsSection } from '../../ui/controls';
+import { Routines } from '../../ui/routines';
 import { MapPicture } from '../../ui/map-picture';
 import { NoMapLine } from '../../ui/no-map-line';
 import { ErrorNotice, Notice } from '../../ui/notice';
@@ -303,7 +304,10 @@ function NowZones(
     )
   ) : undefined;
 
+  const routines =
+    data.controls && data.controls.routines !== 'hidden' && data.controls.routineList.length > 0;
   const shows = [
+    routines && 'routines',
     cleaning ? 'this clean' : stationShown(data.facts.drying, data.controls) && 'station',
     partsToShow(data.facts.parts).length > 0 && 'parts',
     earlier.length > 0 && 'before that',
@@ -344,6 +348,7 @@ function NowZones(
               t={t}
             />
           )}
+          {data.controls && <Routines routines={data.controls.routineList} controls={data.controls} t={t} />}
           {cleaning ? (
             <ThisClean live={live} facts={data.facts} state={data.stateText} t={t} language={language} />
           ) : (

@@ -354,12 +354,17 @@ export function DayGroups<T>({
  * photo viewer, and its Previous and Next, which are 48px over the picture (44px
  * on a phone). Named by its label; the icon is decoration. `disabled` keeps it focusable (`aria-disabled`, so that the focus
  * never falls to the page at the end of a list) and a press does nothing.
+ * `pending` does the same with a ring in the place of the icon, while what it sent
+ * is on its way. `title` adds a tooltip (the header's Find the robot).
  */
 export function IconButton({
   icon,
   label,
   onClick,
   disabled,
+  pending,
+  title,
+  size = 20,
   class: extra,
   autofocus,
   buttonRef,
@@ -368,6 +373,9 @@ export function IconButton({
   label: string;
   onClick(): void;
   disabled?: boolean;
+  pending?: boolean;
+  title?: string;
+  size?: number;
   class?: string;
   autofocus?: boolean;
   buttonRef?: Ref<HTMLButtonElement>;
@@ -378,15 +386,17 @@ export function IconButton({
       type="button"
       class={['icon-button', extra].filter(Boolean).join(' ')}
       aria-label={label}
-      aria-disabled={disabled ? 'true' : undefined}
+      title={title}
+      aria-disabled={disabled || pending ? 'true' : undefined}
+      aria-busy={pending ? 'true' : undefined}
       autofocus={autofocus}
       onClick={() => {
-        if (!disabled) {
+        if (!disabled && !pending) {
           onClick();
         }
       }}
     >
-      <Icon name={icon} size={20} />
+      {pending ? <Spinner size={size} /> : <Icon name={icon} size={size} />}
     </button>
   );
 }

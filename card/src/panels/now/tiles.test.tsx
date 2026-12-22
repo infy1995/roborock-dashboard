@@ -143,6 +143,9 @@ function stationControls(on: StationAction[] = [], more: Partial<Controls> = {})
     partSending: false,
     resetNotice: null,
     resetPart: vi.fn(),
+    routines: 'hidden',
+    pendingRoutine: null,
+    pressRoutine: vi.fn(),
     ...more,
   };
 }

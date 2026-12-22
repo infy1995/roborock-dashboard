@@ -402,3 +402,37 @@ test('the setting options wrap in the medium List, 40 px high and uncovered', { 
   expect(buttons.y).toBeGreaterThanOrEqual(choice.y + choice.height);
   expect(await sideways(page)).toBe(false);
 });
+
+// In the header, with a state long enough to push it onto a line of its own on a phone.
+test('the find button takes a click, and on a phone follows a long state on a second line', async ({
+  page,
+  isMobile,
+}) => {
+  const card = await open(page, { state: 'unfinished' });
+  const find = card.getByRole('button', { name: 'Find the robot' });
+  const pill = card.locator('header .state-pill');
+  await expect(pill).toHaveText('Charging · clean unfinished');
+  const button = await box(find);
+  // What a click at its centre lands on is the button, not something over it.
+  const hit = await find.evaluate(
+    (node, [x, y]) => node.contains((node.getRootNode() as ShadowRoot).elementFromPoint(x, y)),
+    [button.x + button.width / 2, button.y + button.height / 2],
+  );
+  expect(hit).toBe(true);
+  const [header, state, battery] = [
+    await box(card.locator('header')),
+    await box(pill),
+    await box(card.locator('header .battery')),
+  ];
+  for (const one of [button, battery]) {
+    expect(one.x).toBeGreaterThanOrEqual(header.x);
+    expect(one.x + one.width).toBeLessThanOrEqual(header.x + header.width);
+    expect(one.y + one.height).toBeLessThanOrEqual(header.y + header.height);
+    if (isMobile) {
+      // Below the state, on a line of their own.
+      expect(one.y).toBeGreaterThanOrEqual(state.y + state.height);
+    } else {
+      expect(one.x).toBeGreaterThanOrEqual(state.x + state.width);
+    }
+  }
+});

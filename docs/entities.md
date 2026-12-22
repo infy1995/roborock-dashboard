@@ -7,9 +7,10 @@ what the robot reports step by step, and each clean that finished with its
 record. The integration keeps those records in a
 [clean history](#clean-history). It changes nothing on your vacuum by itself: the
 [card](card.md#controls) starts, pauses and resumes a clean, sends the vacuum
-to the dock and starts or stops the dock's emptying, mop washing and mop drying
+to the dock, makes it say where it is, starts a routine of the app and starts or
+stops the dock's emptying, mop washing and mop drying
 only when you tap a button, through the core integration's own
-services and switches. Its own [control command](websocket.md#roborock_dashboardcontrol)
+services, buttons and switches. Its own [control command](websocket.md#roborock_dashboardcontrol)
 changes the cleaning settings (suction, water, route, passes and the mode),
 only on a signed-in user's request, with the commands the Roborock app sends for
 the model (checked on a real Saros 10R only), and can start a clean of chosen

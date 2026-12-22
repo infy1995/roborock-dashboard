@@ -8,7 +8,9 @@ the vacuum to the dock, and run the dock's actions through the core Roborock
 integration's services and switches; the cleaning settings, a clean of chosen
 rooms, a clean of drawn zones and the reset of a part's counter go through the
 integration's own
-[control command](websocket.md#roborock_dashboardcontrol).
+[control command](websocket.md#roborock_dashboardcontrol). The card also makes
+the vacuum say where it is ([Find the robot](#find-the-robot)) and starts the
+[routines](#routines) of the Roborock app.
 `controls: false` hides all controls. The card can also [add photos to
 favorites and delete them](#photos), and with saving on, a photo you open
 [on the map](#obstacles-on-the-map) is saved, except
@@ -163,13 +165,37 @@ sends nothing again, so look at the vacuum or its app before you tap once more.
 The notice goes when the vacuum's state changes or the connection comes back.
 The buttons follow the state that core reports, which it refreshes after a call
 and then on its own schedule. So that the state does not lag, about 5 seconds
-after a call went through (a button, an action of the dock, a clean of rooms or
-zones, never a setting or a part's counter) the card asks the integration once to have core read the
+after a call went through (a button, a routine, an action of the dock, a clean of
+rooms or zones, never a setting, a part's counter or Find the robot) the card asks the integration once to have core read the
 vacuum again, if the call still waits for the state; when that works, the state
 follows within seconds; when the integration declines it (it refuses while core
 does not hold every map of the vacuum, or when core's last update failed) or the
 read fails, the state follows core's normal schedule as before. A button may
 still take a little while to change.
+
+#### Find the robot
+
+The round button in the header, before the battery, is **Find the robot**: it
+calls core's `vacuum.locate` once, and the vacuum says where it is. It is there
+on every tab and in every state, also while the vacuum cleans; not with
+`controls: false`, nor while the vacuum is offline. A ring turns in it until
+Home Assistant answers, and nothing else happens in the card. If the call fails,
+a notice under the tabs says "The vacuum didn't confirm; it may have made a
+sound." until you tap the button again or open another tab.
+
+#### Routines
+
+Under Clean, the **Routines** section has a button for each routine you made in
+the Roborock app, under the name Home Assistant shows, as core's integration
+makes a button entity of each. A tap starts it (`button.press`; core asks the
+Roborock cloud to run it), with no question first. The section shows while the
+vacuum is docked or idle with no clean open, and not with `controls: false`; its
+buttons wait while the vacuum does its dock work, updates or builds a map, and
+while another button waits. A routine whose button you disabled or hid in Home
+Assistant is left out. After you make or rename a routine in the app, reload the
+core Roborock integration (or restart Home Assistant): it reads the routines
+when it starts. If the call fails, a notice in the warnings says "The routine was
+not confirmed; it may have started."
 
 #### Cleaning settings
 

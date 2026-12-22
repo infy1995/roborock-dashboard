@@ -3,7 +3,8 @@
 // station's actions, as calls of core's own dock switches (`press`). The second
 // path, the integration's control command (`sendControl`): the cleaning settings
 // (`choose`, worded and checked by data/settings.ts) and a part's counter
-// (`resetPart`). Only a tap or a key sends
+// (`resetPart`). A routine (`pressRoutine`, data/routines.ts) is a call of core's
+// button, a call of the first path. Only a tap or a key sends
 // anything; a mount, a re-render, a push, a read or a reconnect never does, and
 // nothing is sent again by itself. The one exception: a call that went through
 // (not a setting nor a part's counter) asks once, `REFRESH_DELAY_MS` later, for the integration's refresh of core's state. One call of the settings at a time: while any
@@ -13,7 +14,8 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import type { MessageKey, Translate } from '../i18n';
 import { failed } from './client';
 import type { Part, PartKey, StationAction, StationSwitch } from './facts';
-import type { Hass } from './hass';
+import { nameOnDevice, type Hass } from './hass';
+import { callRoutine, findRoutines, routinesState, type RoutinesState } from './routines';
 import { choosable, rememberLast, settingCall, settingNotice, settingValue } from './settings';
 import type { CleaningPayload } from './types';
 
@@ -343,8 +345,8 @@ export function sendRefresh(hass: Hass, entityId: string): Promise<{ code: Refre
   );
 }
 
-/** What a tap can name: a button of the vacuum, or an action of the station. */
-export type PressKind = ButtonKind | StationAction;
+/** What a tap can name: a button of the vacuum, an action of the station, or a routine. */
+export type PressKind = ButtonKind | StationAction | 'routine';
 
 /** A setting whose choice waits for the vacuum: its key and the option chosen. */
 export interface PendingSetting {
@@ -369,6 +371,12 @@ export interface Controls {
   notices: readonly string[];
   /** The tap of a button: ignored where the button is not there or is disabled. */
   press(kind: PressKind): void;
+  /** Whether the routines are offered, and whether they wait (also while any call is pending). */
+  routines: RoutinesState;
+  /** The entity of the routine whose call is pending, if one is. */
+  pendingRoutine: string | null;
+  /** The tap of a routine: its button is pressed once, unless the routines wait or it is not offered. */
+  pressRoutine(entityId: string): void;
   /** The setting whose choice is pending, if one is. */
   pendingSetting: PendingSetting | null;
   /** Whether the settings wait: the robot updates, builds a map or is in error, or a call is pending. */
@@ -525,7 +533,12 @@ const FAILED_STOP_KEY = {
  * notice says so. Any other error is a plain failure, without core's English
  * words; the kind of it goes to the log.
  */
-function noticeOf(error: unknown, kind: PressKind, stopping: boolean, t: Translate): [string, string] {
+function noticeOf(
+  error: unknown,
+  kind: ButtonKind | StationAction,
+  stopping: boolean,
+  t: Translate,
+): [string, string] {
   const key = stopping && kind in FAILED_STOP_KEY ? FAILED_STOP_KEY[kind as StationAction] : FAILED_KEY[kind];
   const { message, error: inner } = (error ?? {}) as { message?: unknown; error?: { code?: unknown } };
   if (typeof message === 'string' && UNCONFIRMED.test(message)) {
@@ -551,6 +564,8 @@ interface Call extends Moment {
   kind: PressKind | 'setting' | 'part';
   /** For a call of the station: whether its switch was on when the call was made. */
   was?: boolean;
+  /** For a routine: the entity of its button. */
+  routine?: string;
   /** For a setting: which, the option chosen, and its value when the choice was sent. */
   setting?: SettingKey;
   option?: string;
@@ -716,8 +731,12 @@ export function useControls(
   // The settings wait where the robot refuses them (as in the app) and while any call is pending.
   const settingsDisabled = busy || state === 'error' || (live.state !== null && SETTINGS_GATE.has(live.state));
 
-  const latest = useRef({ buttons, stationButtons, station, hass, entityId, now, t, calls, callHolds, settings, settingsDisabled, shareOf });
-  latest.current = { buttons, stationButtons, station, hass, entityId, now, t, calls, callHolds, settings, settingsDisabled, shareOf };
+  // Every routine waits while any call does.
+  const offered = routinesState(state, live);
+  const routines = offered === 'enabled' && busy ? 'disabled' : offered;
+
+  const latest = useRef({ buttons, stationButtons, station, hass, entityId, now, t, calls, callHolds, settings, settingsDisabled, shareOf, routines });
+  latest.current = { buttons, stationButtons, station, hass, entityId, now, t, calls, callHolds, settings, settingsDisabled, shareOf, routines };
   calls.forEach((call) => seen.current.add(call.id));
 
   /** The calls started and not settled that still hold a tap back; those that no longer hold are let go. */
@@ -772,13 +791,62 @@ export function useControls(
     refresh.current = timer;
   };
 
+  /** A call of core's that was answered: one refresh of the state, and the wait for it ends `PENDING_MS` later. */
+  const wentThrough = (mine: Call, entity: string) => {
+    started.current.delete(mine.id);
+    console.debug('roborock-dashboard-card: control %s: answered', mine.kind);
+    askRefresh(mine, entity);
+    const timer = setTimeout(() => {
+      timers.current.delete(timer);
+      drop(mine.id);
+    }, PENDING_MS);
+    timers.current.add(timer);
+  };
+
+  /** A call of core's that was rejected. Nothing is sent again; the buttons follow core's state. */
+  const rejected = (mine: Call, [text, why]: [string, string]) => {
+    started.current.delete(mine.id);
+    console.debug('roborock-dashboard-card: control %s: failed (%s)', mine.kind, why);
+    const alive = latest.current.calls.some((call) => call.id === mine.id);
+    drop(mine.id);
+    // Only where it was made: a call that was dropped meanwhile (the vacuum left
+    // its state, or the connection came back) says nothing now.
+    if (alive) {
+      setFailure({ ...mine, text });
+    }
+  };
+
+  const pressRoutine = (routine: string) => {
+    const now = latest.current;
+    if (
+      now.routines !== 'enabled' ||
+      stillHolding().length > 0 ||
+      !findRoutines(now.hass, now.entityId).some((one) => one.entityId === routine)
+    ) {
+      return;
+    }
+    const mine: Call = { ...now.now, id: ++counter.current, kind: 'routine', routine };
+    started.current.set(mine.id, 'routine');
+    clearFailures();
+    setCalls((old) => [...old, mine]);
+    // Neither the routine's name nor its entity is logged: both are the user's words.
+    console.debug('roborock-dashboard-card: control routine: calling button.press');
+    callRoutine(now.hass, routine).then(
+      () => wentThrough(mine, now.entityId),
+      // Whatever the error, the cloud may have started it.
+      (error: unknown) =>
+        rejected(mine, [now.t('routines.unconfirmed'), (error as { message?: unknown } | null)?.message ? 'refused' : 'no reason']),
+    );
+  };
+
   const press = (pressed: PressKind) => {
     const now = latest.current;
     const action = ACTIONS.find((name) => name === pressed);
     const there = action
       ? now.stationButtons.find((button) => button.action === action)
       : [now.buttons.main, now.buttons.dock].find((button) => button?.kind === pressed);
-    if (!there || there.disabled) {
+    // A routine is none of these: it goes by `pressRoutine`.
+    if (!there || there.disabled || pressed === 'routine') {
       return;
     }
     // Pause and the way to the dock wait only for their own call; every other button for any.
@@ -874,29 +942,8 @@ export function useControls(
       service,
     );
     (action ? callSwitch(now.hass, target, !running) : callVacuum(now.hass, target, SERVICE_OF[pressed as ButtonKind])).then(
-      () => {
-        started.current.delete(mine.id);
-        console.debug('roborock-dashboard-card: control %s: answered', pressed);
-        askRefresh(mine, now.entityId);
-        const timer = setTimeout(() => {
-          timers.current.delete(timer);
-          drop(mine.id);
-        }, PENDING_MS);
-        timers.current.add(timer);
-      },
-      (error: unknown) => {
-        const [text, why] = noticeOf(error, pressed, running === true, now.t);
-        started.current.delete(mine.id);
-        console.debug('roborock-dashboard-card: control %s: failed (%s)', pressed, why);
-        // Nothing is sent again; the buttons follow core's state.
-        const alive = latest.current.calls.some((call) => call.id === mine.id);
-        drop(mine.id);
-        // Only where it was made: a call that was dropped meanwhile (the vacuum left
-        // its state, or the connection came back) says nothing now.
-        if (alive) {
-          setFailure({ ...mine, text });
-        }
-      },
+      () => wentThrough(mine, now.entityId),
+      (error: unknown) => rejected(mine, noticeOf(error, pressed, running === true, now.t)),
     );
   };
 
@@ -1077,6 +1124,9 @@ export function useControls(
     busy,
     blocked: state === 'error' && !isOffline(state, live),
     note: controlNote(state, live),
+    routines,
+    pendingRoutine: holding.find((call) => call.kind === 'routine')?.routine ?? null,
+    pressRoutine,
     // The same words of two failures once.
     notices: [...new Set([failedReset, failed].flatMap((one) => (one ? [one.text] : [])))],
     press,
@@ -1106,6 +1156,5 @@ export function mapName(hass: Hass, entityId: string, mapEntity: string | null |
   if (maps.length < 2 || !name) {
     return null;
   }
-  const own = hass.states[entityId]?.attributes.friendly_name;
-  return own && name.startsWith(`${own} `) && name.length > own.length + 1 ? name.slice(own.length + 1) : name;
+  return nameOnDevice(hass, entityId, name);
 }

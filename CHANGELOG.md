@@ -15,6 +15,8 @@ changes bump the minor version.
 
 ### Added
 
+- Find the robot in the card's header, and the routines of the Roborock app under
+  Clean.
 - Each finished clean now also keeps its route and dirt beside its map, for
   statistics in a later version; maps already kept are completed once in the
   background while the robot still lists the clean.

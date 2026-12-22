@@ -371,6 +371,18 @@ describe('an icon button', () => {
     expect(onClick).toHaveBeenCalledTimes(1);
   });
 
+  it('has a ring in the place of its icon while pending, takes no press and keeps its focus', async () => {
+    const onClick = vi.fn();
+    const root = await mount(<IconButton icon="find" label="Find" title="Find" size={22} onClick={onClick} pending />);
+    const button = root.querySelector('button')!;
+    expect([button.title, button.getAttribute('aria-busy'), button.getAttribute('aria-disabled')]).toEqual(['Find', 'true', 'true']);
+    expect(button.querySelector('svg')!.classList.contains('control-spinner')).toBe(true);
+    expect(button.querySelector('svg')!.getAttribute('width')).toBe('22');
+    button.click();
+    expect(onClick).not.toHaveBeenCalled();
+    expect(button.disabled).toBe(false);
+  });
+
   it('stays focusable when disabled, and a press does nothing', async () => {
     const onClick = vi.fn();
     const root = await mount(<IconButton icon="next" label="Next photo" onClick={onClick} disabled />);

@@ -13,6 +13,7 @@ import type {
   PhotosPayload,
   RecordPayload,
 } from '../data/types';
+import type { Routine } from '../data/routines';
 import type { MessageKey, Translate } from '../i18n';
 import { HistoryPanel } from '../panels/history';
 import { NowPanel } from '../panels/now';
@@ -39,6 +40,8 @@ export type PanelControls = Controls & {
   rooms: RoomChoice;
   /** The rooms a tap on Clean sent, until the robot's own come (`useStartingRooms`). */
   starting: readonly number[];
+  /** The routines of the vacuum (`findRoutines`); `routines` of the controls says whether they are offered. */
+  routineList: readonly Routine[];
 };
 
 export type PanelId = 'now' | 'history' | 'photos';
