@@ -1968,6 +1968,38 @@ describe("useControls: the reset of a part's counter", () => {
     expect(latest!.pendingPart).toBeNull();
   });
 
+  it('loses a notice made before the live state came as that state changes, not as it comes', async () => {
+    await show();
+    await reset('main_brush');
+    await answer({ code: 'timeout' });
+    await again({ live: { state: 'charging', active: false } });
+    expect(noticed()).not.toBeNull();
+    await again({ live: { state: 'idle', active: false } });
+    expect(noticed()).toBeNull();
+  });
+
+  it('does not wait again when the old share is back within the 10 s', async () => {
+    await show();
+    await reset('main_brush');
+    await answer({ code: 'ok' });
+    await again({ parts: [FULL[0], made('main_brush', 100)] });
+    expect(latest!.pendingPart).toBeNull();
+    await again({});
+    expect([latest!.pendingPart, latest!.busy]).toEqual([null, false]);
+  });
+
+  it('waits the full 10 s for a part without a share', async () => {
+    const parts = [made('strainer', null)];
+    await show({ parts });
+    await reset('strainer');
+    await answer({ code: 'ok' });
+    await again({ parts: [made('strainer', null)] });
+    await wait(PENDING_MS - 1);
+    expect(latest!.pendingPart).toBe('strainer');
+    await wait(1);
+    expect([latest!.pendingPart, noticed()]).toEqual([null, null]);
+  });
+
   it('says in the log why a tap sent nothing', async () => {
     await show();
     await reset('sensor');

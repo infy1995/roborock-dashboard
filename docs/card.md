@@ -6,7 +6,8 @@ vacuum with obstacle photos, a "Photos" panel with the saved ones. Its
 controls, on your tap only, start, pause or resume a clean, end it and return
 the vacuum to the dock, and run the dock's actions through the core Roborock
 integration's services and switches; the cleaning settings, a clean of chosen
-rooms and a clean of drawn zones go through the integration's own
+rooms, a clean of drawn zones and the reset of a part's counter go through the
+integration's own
 [control command](websocket.md#roborock_dashboardcontrol).
 `controls: false` hides all controls. The card can also [add photos to
 favorites and delete them](#photos), and with saving on, a photo you open
@@ -474,7 +475,8 @@ actions (see [Controls](#controls)), and the counter of a part can be reset.
   again, and this cannot be undone." with "Reset the counter" and "Cancel"
   (Esc or a second tap on the row also closes it). It is the only control that
   asks first. The row shows a ring until the new value comes, at most about 10
-  seconds after the vacuum confirmed; a part that was at 100% keeps its value.
+  seconds after the vacuum confirmed; a part that was at 100% keeps its value,
+  and a part shown without a share keeps the ring for the full 10 seconds.
   If the vacuum does not confirm, a notice in the warnings says "The robot did
   not confirm the reset. Check whether the value changed."; the card sends
   nothing again. "This counter can't be reset from the card." means that the

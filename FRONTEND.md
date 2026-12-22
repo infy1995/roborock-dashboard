@@ -593,13 +593,17 @@ are the rules of the controls, which the pull requests that add them keep; where
   `reset_part` once: the ring stands in its pill, the question stays and Cancel
   waits until the answer, which closes it. After an `ok` the row waits, with the
   ring in the place of its chevron, until the part's share changes or 10 s after the
-  answer (a part at 100% keeps its value), without a notice; every other answer is
-  a notice (`part.*`; a lost connection as a timeout), which only a newer reset
-  suppresses: Pause and the way to the dock stay usable meanwhile, and where one
-  of them fails too each has its own row in the warnings (rule 3). Until the answer a share that ticks or a
-  row gone for a moment changes nothing. The state of the vacuum
-  neither ends the wait nor hides the question. A focus lost with a row that
-  went goes to the first row.
+  answer (a part at 100% keeps its value, and one without a share, in a unit that
+  is not a time, has none to change: both wait the full 10 s), without a notice;
+  every other answer is a notice (`part.*`; a lost connection as a timeout). A
+  late answer gives it whatever the vacuum did or was told meanwhile, except
+  after a newer reset: Pause and the way to the dock stay usable, and where one
+  of them fails too each has its own row in the warnings (rule 3). Once shown it
+  goes like the other controls' notices: with a newer reset, a tap of another
+  control, a change of the state, or the connection ready again. Until the
+  answer a share that ticks or a row gone for a moment changes nothing. The
+  state of the vacuum neither ends the wait nor hides the question. A focus lost
+  with a row that went goes to the first row.
 - **Pending.** While a call of either path is pending, Clean, Resume, the
   station's actions, What to clean, the settings and the reset of a part's counter are disabled; Pause and To
   the dock (or "End and go to the dock") stay enabled, except the one whose own
@@ -661,7 +665,8 @@ are the rules of the controls, which the pull requests that add them keep; where
   chevron, no choice. A push that removes the open row gives a focus in it to
   Mode; one that removes a focused option of a row that stays gives it to that
   row's button.
-- **One pending and one notice for both paths.** A choice is a call of
+- **One pending and one notice for both paths**, the reset of a part's counter
+  apart, whose notice can stand beside the other. A choice is a call of
   `useControls` like a button's: while it is pending Clean, Resume, the
   station's actions and the other rows are disabled, Pause and the way to the
   dock stay; a pending button disables the rows. A choice stays pending until

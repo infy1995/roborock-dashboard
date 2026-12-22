@@ -327,6 +327,14 @@ describe('the question before a part counter starts again', () => {
     expect(questions()).toEqual([]);
   });
 
+  it('takes no focus as a row goes that did not have it', async () => {
+    root = await mount(view(stationControls()));
+    expect(document.activeElement).toBe(document.body);
+    await again(stationControls(), PARTS.slice(0, 2));
+    expect(root.querySelectorAll('button.part')).toHaveLength(2);
+    expect(document.activeElement).toBe(document.body);
+  });
+
   it('is not there without the controls: plain rows, the amber words stay', async () => {
     root = await mount(view(null));
     expect(root.querySelector('button')).toBeNull();

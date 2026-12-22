@@ -519,11 +519,12 @@ ol, ul {
   padding: 8px;
   border-radius: 8px;
 }
-.cleans .record[aria-current], .photo-filter[aria-pressed='true'], .station-action.station-stop {
-  background: color-mix(in srgb, var(--primary-color) 16%, var(--rr-section));
+.cleans .record[aria-current], .photo-filter[aria-pressed='true'], .station-action.station-stop,
+.part-question .part-reset {
+  background: color-mix(in srgb, var(--primary-color) 16%, var(--rr-tint-base, var(--rr-section)));
 }
 .cleans .record[aria-current] time, .photo-filter[aria-pressed='true'], .station-action.station-stop,
-.photo-filter[aria-pressed='true'] .photo-filter-count {
+.photo-filter[aria-pressed='true'] .photo-filter-count, .part-question .part-reset {
   color: var(--rr-primary-ink-strong);
 }
 /* The chevron of a row that opens the clean in place of the list: only on a
@@ -1629,8 +1630,10 @@ button.part[aria-disabled='true'] {
 button.part > .icon:last-of-type {
   grid-column: 4;
 }
-/* The question, on a tile right under its row. */
+/* The question, on a tile right under its row; its first pill has the tint of a
+   pressed chip (above), mixed with the tile it stands on. */
 .part-question {
+  --rr-tint-base: var(--rr-tile);
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -1647,8 +1650,6 @@ button.part > .icon:last-of-type {
 }
 .part-question .part-reset {
   border-color: transparent;
-  background: color-mix(in srgb, var(--primary-color) 16%, var(--rr-tile));
-  color: var(--rr-primary-ink-strong);
 }
 .part-question .part-reset[aria-disabled] {
   color: var(--disabled-text-color, var(--secondary-text-color));

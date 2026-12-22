@@ -624,7 +624,7 @@ export function useControls(
   // The one waiting refresh of core's state (also in `timers`, which an unmount clears).
   const refresh = useRef<ReturnType<typeof setTimeout> | null>(null);
   const counter = useRef(0);
-  // The newest reset of a part's counter: only a newer one takes its notice away.
+  // The newest reset of a part's counter: the late answer of an older one gives no notice.
   const lastReset = useRef(0);
   const mounted = useRef(true);
   // The calls that have started and not yet settled, by id, set at once (a second
@@ -1039,7 +1039,8 @@ export function useControls(
           drop(mine.id);
           return;
         }
-        // It waits for the new share, which core's read brings; a part at 100% keeps its own.
+        // It waits for the new share, which core's read brings; a part at 100% keeps its
+        // own and one without a share has none, so both wait until the timer.
         setCalls((old) => old.map((one) => (one.id === mine.id ? { ...one, sending: false, share: at ?? share } : one)));
         const timer = setTimeout(() => {
           timers.current.delete(timer);
