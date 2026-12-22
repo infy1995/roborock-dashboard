@@ -100,7 +100,9 @@ def _scan(folder: Path) -> tuple[set[int], int]:
 
     Deleted: what an interrupted write left (``*.tmp``) and a file of this
     version that is not a whole gzip file (a write cut off by a power loss).
-    No folder is no file. Raises ``OSError`` when the folder cannot be listed.
+    No folder is no file. Raises ``OSError`` when the folder cannot be listed
+    or a file of it cannot be read (then nothing is deleted: a file that could
+    not be read is no sign of a cut-off write).
     """
     try:
         paths = list(folder.iterdir())
@@ -115,11 +117,7 @@ def _scan(folder: Path) -> tuple[set[int], int]:
         match = _NAME.fullmatch(path.name)
         if match is None:
             continue
-        try:
-            whole = _unpack(path.read_bytes()) is not None
-        except OSError:
-            whole = False
-        if whole:
+        if _unpack(path.read_bytes()) is not None:
             found.add(int(match.group(1)))
         else:
             damaged.append(path)

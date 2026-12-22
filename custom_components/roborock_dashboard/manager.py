@@ -2984,7 +2984,7 @@ class VacuumManager:
         record that got no answer waits for its time to be asked again, except
         for the probe of a pause. The option is checked by the caller.
         """
-        if not self.layers.readable or self.layers_stopped:
+        if not self.layers.readable or self.layers_stopped or self.back_reads_stopped:
             return None
         listed = set(self.history.read_listed() or ())
         due = [
@@ -3241,14 +3241,12 @@ class VacuumManager:
             return
         except PastMapsRefused:
             self.photos.note_answer(proof=False)
-            self._stop_layers(
-                "Layers %s: back-read stopped: %s",
-                "the robot does not know the command",
-            )
+            self._stop_back_reads("the robot does not know the command")
+
             return
         except PastMapsUnsupported:
             self.photos.give_back(probe)  # nothing was sent
-            self._stop_layers("Layers %s: back-read stopped: %s", "not supported")
+            self._stop_back_reads("not supported")
             return
         except Exception as err:
             # A failure of the library or the connection, no answer: asked again,
@@ -3401,13 +3399,26 @@ class VacuumManager:
 
     @property
     def layers_stopped(self) -> bool:
-        """Whether layers are neither written nor read back until a restart."""
+        """Whether layers are neither written nor read back until a restart.
+
+        A write failed. The back-reads alone stop on ``back_reads_stopped``.
+        """
         return self._layer_run.stopped
+
+    @property
+    def back_reads_stopped(self) -> bool:
+        """Whether the back-reads stopped until a restart; writes go on."""
+        return self._layer_run.reads_stopped
 
     def _stop_layers(self, line: str, reason: str) -> None:
         """No more layer writes or back-reads in this run (also over a reload)."""
         self._layer_run.stopped = True
         _LOGGER.debug(line, self._layers_name, reason)
+
+    def _stop_back_reads(self, reason: str) -> None:
+        """No more back-reads in this run (also over a reload); writes go on."""
+        self._layer_run.reads_stopped = True
+        _LOGGER.debug("Layers %s: back-read stopped: %s", self._layers_name, reason)
 
     async def _write_layers(self, record_id: int, layers: bytes) -> None:
         """Keep the layers of a record the history still holds; never raises.

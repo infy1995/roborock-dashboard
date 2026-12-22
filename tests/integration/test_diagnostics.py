@@ -217,7 +217,12 @@ async def test_the_diagnostics_of_a_set_up_entry(
                     "starred": 2,
                 },
                 "past_maps": {"keep": True, "readable": True, "count": 0},
-                "layers": {"readable": True, "count": 0, "stopped": False},
+                "layers": {
+                    "readable": True,
+                    "count": 0,
+                    "stopped": False,
+                    "back_reads_stopped": False,
+                },
                 "job_in_flight": None,
             }
         },
@@ -305,11 +310,17 @@ async def test_the_layers_show_only_flags_and_a_count(
     manager = entry.runtime_data[0]
     assert await manager.layers.async_write(1_700_000_000, b"")
     manager.photos.layer_run.stopped = True
+    manager.photos.layer_run.reads_stopped = True
 
     data, text = await _download(hass, hass_client, entry)
 
     layers = data["vacuums"][VACUUM[:6]]["layers"]
-    assert layers == {"readable": True, "count": 1, "stopped": True}
+    assert layers == {
+        "readable": True,
+        "count": 1,
+        "stopped": True,
+        "back_reads_stopped": True,
+    }
     assert "1700000000" not in text
     with patch.object(LayerStore, "readable", False):
         data, _ = await _download(hass, hass_client, entry)
@@ -317,6 +328,7 @@ async def test_the_layers_show_only_flags_and_a_count(
         "readable": False,
         "count": None,
         "stopped": True,
+        "back_reads_stopped": True,
     }
 
 

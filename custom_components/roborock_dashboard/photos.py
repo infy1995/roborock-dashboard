@@ -51,8 +51,12 @@ class LayerRun:
     """
 
     # Whether layers are neither written nor read back again until a restart:
-    # a write failed, or the robot does not give past maps.
+    # a write failed.
     stopped: bool = False
+    # Whether the back-reads stopped until a restart: the robot does not know
+    # the command or there is no map channel. Layers of past maps are still
+    # written.
+    reads_stopped: bool = False
     # Back-reads without an answer, by record: how many and when the record may
     # be asked again (``time.monotonic()``).
     retries: dict[int, tuple[int, float]] = field(default_factory=dict)

@@ -1151,8 +1151,9 @@ error type; it never fails the picture),
 and `_keep_past_map` writes them only after `async_add` kept the picture and the
 history still holds the record: bytes as the file, `b""` as a file without data,
 `None` as nothing ("Layers ...: not cut"), which makes the record one for the
-back-read. A write that fails stops the layers until a restart (`LayerRun.stopped`
-in `PhotoRun`, so a reload keeps it); the picture is kept and nothing is given up.
+back-read. A write that fails stops the layers, writes on both paths and the
+back-reads, until a restart (`LayerRun.stopped` in `PhotoRun`, so a reload keeps
+it); the picture is kept and nothing is given up.
 
 The back-read reads the layers of a map kept without them (before 0.13.0, or a
 cut that failed), once. In `_schedule_past_maps`, when `_next_past_map` gives
@@ -1172,8 +1173,9 @@ read or touched) with a probe as a past map does:
   cut failed, are written (after the history check of `_write_layers`);
 - `PastMapUnavailable` (an error, empty or unreadable answer): an answer, a file
   without data;
-- `PastMapsRefused` or `PastMapsUnsupported`: the back-reads stop for the run, no
-  file, the past maps go on;
+- `PastMapsRefused` or `PastMapsUnsupported`: the back-reads alone stop for the
+  run (`LayerRun.reads_stopped`), no file; the past maps go on and their layers
+  are still written;
 - `RobotTimeout` (`_layers_timed_out`, on its own `LayerRun.timeouts`): a sign that
   MQTT works since the record's previous timeout, or its third timeout, ends it
   with a file without data and no outcome for the pause; otherwise it is asked
@@ -1395,7 +1397,8 @@ one per vacuum, loaded by the setup as `_LAYER_STORES` and given to the manager)
   (the manager's stop waits for it, `async_flush`). Loading deletes the
   temporary files and any file of this version that is not a whole gzip file
   (a write cut off by a power loss), so the record is read back again; a folder
-  that cannot be listed writes and deletes nothing.
+  that cannot be listed, or a file of it that cannot be read, writes and deletes
+  nothing (the store is unreadable for the run).
 - Pruned with the maps (`_async_prune_past_maps`): only when the history and the
   map index are readable and the history holds records. The map index knows
   nothing of the folder, so an older version neither keeps nor deletes it.

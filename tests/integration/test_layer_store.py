@@ -142,17 +142,33 @@ async def test_what_an_interrupted_write_left_is_deleted_on_load(
     assert await store.async_write(THIRD, LAYERS)
 
 
-async def test_a_file_that_cannot_be_read_on_load_does_not_count(
-    hass: HomeAssistant, tmp_path: Path
+async def test_a_file_that_cannot_be_read_on_load_makes_the_store_unreadable(
+    hass: HomeAssistant,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
-    # A folder of a file's name cannot be read, nor deleted as a file.
-    (_folder(tmp_path) / _name(FIRST)).mkdir(parents=True)
+    folder = _folder(tmp_path)
+    folder.mkdir(parents=True)
+    (folder / _name(FIRST)).write_bytes(gzip.compress(LAYERS, mtime=0))
+    (folder / _name(SECOND)).write_bytes(b"cut off")
+    read_bytes = Path.read_bytes
+
+    def denied(path: Path) -> bytes:
+        if path.name == _name(FIRST):
+            raise PermissionError("denied")
+        return read_bytes(path)
+
+    monkeypatch.setattr(Path, "read_bytes", denied)
 
     store = await _loaded(hass)
 
-    assert store.readable
-    assert not store.has(FIRST)
+    # Nothing is deleted, the readable file neither, and nothing is written.
+    assert not store.readable
     assert store.count == 0
+    assert _names(tmp_path) == {_name(FIRST), _name(SECOND)}
+    assert f"{PREFIX}folder unreadable: PermissionError" in caplog.text
+    assert not await store.async_write(THIRD, LAYERS)
 
 
 async def test_a_cancelled_caller_still_ends_with_a_whole_file(

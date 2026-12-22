@@ -192,4 +192,5 @@ def _layers(manager: VacuumManager) -> dict[str, Any]:
         "readable": store.readable,
         "count": store.count if store.readable else None,
         "stopped": manager.layers_stopped,
+        "back_reads_stopped": manager.back_reads_stopped,
     }

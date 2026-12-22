@@ -2052,11 +2052,23 @@ async def test_a_record_that_left_the_history_meanwhile_gets_no_layers(
         return kept
 
     monkeypatch.setattr(PastMapStore, "async_add", add_and_forget)
+    create = setup.manager.entry.async_create_background_task
+    done_at_start: list[bool] = []
+
+    def created(*args: Any, **kwargs: Any) -> asyncio.Task[Any]:
+        task = create(*args, **kwargs)
+        if "past map" in args[2]:
+            done_at_start.append(task.done())
+        return task
+
+    monkeypatch.setattr(setup.manager.entry, "async_create_background_task", created)
 
     # The record the robot still lists is read again once the map job ended,
     # also when the job ended before it suspended (Home Assistant starts tasks
     # eagerly).
     assert await setup.poll() == [f"map {N1}", f"record {N1}"]
+    # Each variant took its own branch of `_start_map_job`.
+    assert done_at_start == [not suspends]
 
     assert maps(setup).get(N1) is not None
     assert layer_files(setup) == {}

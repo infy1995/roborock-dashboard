@@ -316,14 +316,16 @@ async def test_a_robot_that_does_not_know_the_command_stops_only_the_back_reads(
     assert await setup.poll() == [f"layers {N2}"]
 
     assert layer_files(setup) == {}
-    assert setup.manager.layers_stopped
+    assert setup.manager.back_reads_stopped
+    assert not setup.manager.layers_stopped
     assert STOPPED.format("the robot does not know the command") in caplog.messages
     assert await setup.poll() == []
-    # The maps of other records are still fetched.
+    # The maps of other records are still fetched, with their layers.
     newer = N2 + 1000
     await news(setup, newer)
     assert await setup.poll() == [f"map {newer}"]
     assert maps(setup).get(newer) is not None
+    assert layer_files(setup) == {newer: LAYERS}
     assert await setup.poll() == []
     not_given_up_or_stopped(setup)
 
@@ -335,8 +337,17 @@ async def test_no_map_channel_stops_the_back_reads(
 
     assert await setup.poll() == [f"layers {N2}"]
 
-    assert setup.manager.layers_stopped
+    assert setup.manager.back_reads_stopped
+    assert not setup.manager.layers_stopped
     assert STOPPED.format("not supported") in caplog.messages
+    assert await setup.poll() == []
+    # Still stopped after a reload; the layers of a new map are written.
+    await setup.reload()
+    assert setup.manager.back_reads_stopped
+    newer = N2 + 1000
+    await news(setup, newer)
+    assert await setup.poll() == [f"map {newer}"]
+    assert layer_files(setup) == {newer: LAYERS}
     assert await setup.poll() == []
 
 
@@ -373,6 +384,7 @@ async def test_a_write_that_fails_ends_the_back_reads(
     async def full(record_id: int, layers: bytes) -> bool:
         raise OSError("disk full")
 
+    write = setup.manager.layers.async_write
     monkeypatch.setattr(setup.manager.layers, "async_write", full)
 
     assert await setup.poll() == [f"layers {N2}"]
@@ -381,6 +393,13 @@ async def test_a_write_that_fails_ends_the_back_reads(
     assert f"{LAYER}writes stopped until a restart: OSError" in caplog.messages
     for _ in range(3):
         assert await setup.poll(seconds=LATER) == []
+    # Nor are the layers of a new map written.
+    monkeypatch.setattr(setup.manager.layers, "async_write", write)  # works again
+    newer = N2 + 1000
+    await news(setup, newer)
+    assert await setup.poll() == [f"map {newer}"]
+    assert maps(setup).get(newer) is not None
+    assert layer_files(setup) == {}
     not_given_up_or_stopped(setup)
 
 
