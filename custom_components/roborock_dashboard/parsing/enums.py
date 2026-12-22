@@ -67,6 +67,7 @@ class CleanTimelineField(IntEnum):
     room_type = 422
     mop_wash_mode = 521
     mop_wash_end_reason = 531
+    dock_reason = 512
     dust_collection_reason = 542
     unknown = -1
 

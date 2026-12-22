@@ -223,6 +223,7 @@ has names for:
 | `252` | Clean type |
 | `311`, `312` | Error code and sub-error code |
 | `422` | Room type |
+| `512` | Why the robot goes back to its dock (1 to wash the mop, 4 to empty the bin, 5 to charge) |
 | `521`, `531` | Mop wash mode (12 to 14 are dock steps: draining, washing, refilling) and reason the wash ended |
 | `542` | Reason for emptying the dust bin |
 

@@ -75,7 +75,7 @@ The pill is in your theme's primary colour while the vacuum cleans or returns,
 in its warning colour for an error and quiet otherwise, with a green dot while it
 is docked; a long state takes a line of its own and is not cut. While the dock works during a
 clean the pill says what it does ("Washing the mop", "Emptying the bin", "Docking", "Going to wash the mop",
-"Attaching the mop", "Detaching the mop") in the primary colour, and "This clean" says the same instead of "Docked";
+"Attaching the mop", "Detaching the mop", "Going to empty the bin") in the primary colour, and "This clean" says the same instead of "Docked";
 a docked vacuum whose mop dries reads "Docked · drying". A docked vacuum in the middle of a clean (it went
 to charge before the clean was done) reads "Charging · clean unfinished", or "Docked · clean unfinished" when it
 is full or does not say that it charges. While the vacuum

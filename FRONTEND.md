@@ -214,7 +214,8 @@ does today.
   state for the pill and for the headline of "This clean" alike (no copy of it): with core's state docked or
   returning and a dock state of the live data that it knows (washing the mop, emptying the bin, docking, going
   to wash the mop, attaching or detaching the mop) it says what the dock does, in the primary tint with the
-  plain dot; docked with core's mop drying switch on (the switch alone, not the time left) it says "Docked ·
+  plain dot (on the way to the dock, "Going to empty the bin" where the reason is to empty it, `dockReason`:
+  the state says "going to wash the mop" for that too); docked with core's mop drying switch on (the switch alone, not the time left) it says "Docked ·
   drying", neutral with the green dot; a docked vacuum with a clean open (the live `clean_open`) says "Charging
   · clean unfinished" while it charges below full (core's sensor of charging on, or the live state `charging`)
   and "Docked · clean unfinished" otherwise (dock work wins over it, it wins over drying); otherwise Home

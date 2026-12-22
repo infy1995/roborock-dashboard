@@ -9,6 +9,17 @@ changes bump the minor version.
 
 ## [Unreleased]
 
+### Changed
+
+- **The room being cleaned shows sooner.** The live timeline is read every 15
+  seconds instead of every 30, so the card and the entities follow the robot
+  within about 15 to 20 seconds on a local connection.
+- **An area added during a clean has a name.** The card says "Added area"
+  instead of a room number, and a skipped place is a plain step, no longer a
+  warning.
+- **The way to empty the bin is named.** The card says "Going to empty the bin"
+  where it said "Going to wash the mop".
+
 ## [0.13.0] - 2026-12-22
 
 ### Added

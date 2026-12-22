@@ -1048,6 +1048,7 @@
       "returning": false,
       "unknown_errors": [],
       "dock_tray": false,
+      "back_type": -1,
       "events": [
        {"time": 1796661900, "type": "clean_start", "raw_type": 25, "values": {"8": 0}},
        {"time": 1796661900, "type": "clean_start", "raw_type": 25, "values": {"251": 2, "252": 3, "3": 4, "4": 2, "5": 1}},

@@ -200,6 +200,22 @@ def test_returning_is_the_flag_core_s_start_goes_by(value: Any, expected: bool) 
     assert status_fields(status, False, False)["returning"] is expected
 
 
+@pytest.mark.parametrize(
+    ("values", "expected"),
+    [
+        ({"back_type": 4}, 4),
+        ({"back_type": 0}, 0),
+        ({"back_type": None}, None),
+        ({}, None),
+    ],
+)
+def test_back_type_says_why_the_robot_goes_to_the_dock(
+    values: dict[str, Any], expected: int | None
+) -> None:
+    status = FakeStatus(**IDLE, **values)
+    assert status_fields(status, False, False)["back_type"] == expected
+
+
 VACUUM_UNKNOWN = RoborockErrorCode.unknown
 DOCK_UNKNOWN = RoborockDockErrorCode.unknown
 

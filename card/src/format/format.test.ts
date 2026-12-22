@@ -4,6 +4,7 @@ import { dayAndTime, dayLabel, formatTime, shortDayLabel } from './dates';
 import {
   addedAreas,
   cleanTarget,
+  dockReason,
   errorName,
   eventLabel,
   formatError,
@@ -166,9 +167,63 @@ describe('mop wash end reasons', () => {
   });
 });
 
+describe('why the robot goes to the dock', () => {
+  const back = (code?: number) => event('return_to_self_clean', code === undefined ? {} : { '512': code });
+  const reason = (events: TimelineEvent[], back_type?: number | null) => dockReason({ events, back_type });
+
+  it('is the reason of the step that sent it back', () => {
+    expect(reason([back(4)], 1)).toBe('empty');
+    expect(reason([back(1)])).toBe('wash');
+    expect(reason([back(5)])).toBe('charge');
+    expect(reason([back(4), back(1)])).toBe('wash');
+  });
+
+  it.each([
+    'clean_resume',
+    'mop_wash_start',
+    'dust_collection_start',
+    'segment_enter',
+    'segment_clean_start',
+  ])('is the back type of the state once %s came after that step', (type) => {
+    expect(reason([back(4), event(type)], 1)).toBe('wash');
+    expect(reason([back(4), event(type)])).toBeNull();
+  });
+
+  it('is the back type without such a step or its reason', () => {
+    expect(reason([], 4)).toBe('empty');
+    expect(reason([back()], 4)).toBe('empty');
+    expect(reason([], 5)).toBe('charge');
+  });
+
+  it('is none for no reason or one the card does not know', () => {
+    expect(reason([])).toBeNull();
+    expect(reason([], null)).toBeNull();
+    expect(reason([], 0)).toBeNull();
+    expect(reason([back(9)], 4)).toBeNull();
+  });
+
+  it.each([
+    ['going_to_wash_the_mop', 4, 'Going to empty the bin'],
+    ['back_to_dock_washing_duster', 4, 'Going to empty the bin'],
+    ['going_to_wash_the_mop', 1, 'Going to wash the mop'],
+    ['going_to_wash_the_mop', undefined, 'Going to wash the mop'],
+    ['washing_the_mop', 4, 'Washing the mop'],
+  ])('words the way to the dock (%s, %s)', (state, code, words) => {
+    const live = { state, events: code === undefined ? [] : [back(code)] };
+    const flags = { drying: false, open: false, charging: false };
+    expect(stateLabel('returning', 'Returning', live, flags, en).text).toBe(words);
+  });
+
+  it('words the way to empty the bin in Polish too', () => {
+    const live = { state: 'going_to_wash_the_mop', events: [], back_type: 4 };
+    const flags = { drying: false, open: false, charging: false };
+    expect(stateLabel('returning', 'Wraca', live, flags, pl).text).toBe('Jedzie opróżnić pojemnik');
+  });
+});
+
 describe('the state label', () => {
   const label = (vacuum: string, text: string, code: string | null, drying = false, open = false, charging = false) =>
-    stateLabel(vacuum, text, { state: code }, { drying, open, charging }, en);
+    stateLabel(vacuum, text, { state: code, events: [] }, { drying, open, charging }, en);
 
   it('names what the dock does, with core docked or returning', () => {
     expect(label('docked', 'Docked', 'washing_the_mop')).toEqual({ text: 'Washing the mop', work: true });

@@ -413,6 +413,15 @@ def test_library_status_has_the_camera_status_the_capture_is_read_from() -> None
     assert StatusV2().camera_status is None
 
 
+def test_library_status_says_why_the_robot_goes_to_the_dock() -> None:
+    # ``back_type`` of core's status: 1 to wash the mop, 4 to empty the bin, 5 to
+    # charge. The robot pushes it as dps 139, which the library does not merge, so
+    # it comes with core's polls.
+    by_name = {field.name: field for field in fields(StatusV2)}
+    assert "int" in str(by_name["back_type"].type)
+    assert StatusV2().back_type is None
+
+
 def test_library_sends_a_control_over_the_public_command_trait() -> None:
     # ``async_send`` hands a control command to core's ``properties_api.command``
     # as it is: no trait state is changed, core's refresh reads it back.
