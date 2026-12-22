@@ -11,6 +11,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
+from homeassistant.components.roborock import binary_sensor as binary_sensor_module
 from homeassistant.components.roborock import button as button_module
 from homeassistant.components.roborock import const as core_const
 from homeassistant.components.roborock import image as image_module
@@ -163,6 +164,20 @@ def test_core_routine_buttons_are_told_apart_as_the_card_expects() -> None:
         *button_module.Q10_BUTTON_DESCRIPTIONS,
     )
     assert all(description.translation_key for description in others)
+
+
+def test_core_has_the_dock_sensor_of_the_cleaning_solution() -> None:
+    # The card finds it by this translation key and reads ``on`` as empty or not
+    # installed, which core cannot tell apart (card/src/data/facts.ts).
+    descriptions = {
+        description.translation_key: description
+        for description in binary_sensor_module.BINARY_SENSOR_DESCRIPTIONS
+    }
+    fluid = descriptions["clean_fluid_empty"]
+    assert fluid.is_dock_entity
+    assert "CleanFluidStatus.empty_not_installed" in inspect.getsource(
+        binary_sensor_module
+    )
 
 
 def test_core_still_announces_new_coordinators_by_dispatcher_signal() -> None:

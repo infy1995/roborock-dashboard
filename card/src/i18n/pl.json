@@ -477,6 +477,8 @@
   "tiles.station": "Stacja",
   "tiles.drying": "Suszenie mopa",
   "tiles.left": "zostało {value}",
+  "tiles.fluid": "Płyn do mycia podłóg",
+  "tiles.fluid_empty": "skończył się albo pojemnik jest wyjęty",
   "tiles.warnings": "Ostrzeżenia",
   "tiles.parts": "Części",
   "advice.lidar": "Sprawdź, czy nic nie zasłania wieżyczki lasera na górze robota.",

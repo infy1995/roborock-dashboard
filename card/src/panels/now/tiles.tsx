@@ -80,30 +80,40 @@ export function ThisClean({
   );
 }
 
-/** Whether the Dock section has anything to show: the mop drying, or a button of the station. */
-export const stationShown = (drying: string | null, controls: Controls | null | undefined) =>
-  drying !== null || (controls?.station.length ?? 0) > 0;
+/**
+ * Whether the Dock section has anything to show: the mop drying, the floor
+ * cleaning solution missing, or a button of the station.
+ */
+export const stationShown = (drying: string | null, controls: Controls | null | undefined, fluidEmpty: boolean | null) =>
+  drying !== null || fluidEmpty === true || (controls?.station.length ?? 0) > 0;
 
 /**
  * The dock while the vacuum rests: how long the mop still dries, while it does,
- * and the buttons of its actions (Empty the bin, Wash the mop, Dry the mop, each
+ * that the floor cleaning solution is empty or removed, while core says so (a
+ * plain row, not a warning), and the buttons of its actions (Empty the bin, Wash the mop, Dry the mop, each
  * with its Stop) where core has their switches and the controls are on.
  */
 export function Station({
   drying,
+  fluidEmpty,
   controls,
   t,
 }: {
   drying: string | null;
+  fluidEmpty: boolean | null;
   controls: Controls | null | undefined;
   t: Translate;
 }) {
-  if (!stationShown(drying, controls)) {
+  if (!stationShown(drying, controls, fluidEmpty)) {
     return null;
   }
+  const rows: [string, string | null][] = [
+    [t('tiles.drying'), drying === null ? null : t('tiles.left', { value: drying })],
+    [t('tiles.fluid'), fluidEmpty ? t('tiles.fluid_empty') : null],
+  ];
   return (
     <Section class="station part-station" icon="station" title={t('tiles.station')}>
-      {drying !== null && <FactList rows={[[t('tiles.drying'), t('tiles.left', { value: drying })]]} />}
+      {rows.some(([, value]) => value !== null) && <FactList rows={rows} />}
       {controls && controls.station.length > 0 && (
         <StationButtons buttons={controls.station} controls={controls} t={t} />
       )}

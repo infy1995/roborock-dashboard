@@ -477,6 +477,8 @@
   "tiles.station": "Dock",
   "tiles.drying": "Mop drying",
   "tiles.left": "{value} left",
+  "tiles.fluid": "Floor cleaning solution",
+  "tiles.fluid_empty": "empty or removed",
   "tiles.warnings": "Warnings",
   "tiles.parts": "Parts",
   "advice.lidar": "Check that nothing blocks the laser turret on top of the robot.",

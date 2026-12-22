@@ -367,6 +367,12 @@ Checking) and does not renumber this rule as 6. -->
    first: a second line of 12px in the same ink, under its name and part of the
    same item (`format/advice.ts`, `advice.*`). Only warnings have it, not
    notices, History or a timeline; without advice a warning is its name alone.
+   What is not a fault is not a warning: the missing floor cleaning solution,
+   which a home may never use, is a plain row of the Dock section.
+- **The Dock section** shows whenever the vacuum is not cleaning and it has
+  something to say: the time left of drying the mop, the row "Floor cleaning
+  solution: empty or removed" while core's sensor says so (no colour, no icon,
+  no advice; no row without the sensor or its value), and the station's buttons.
 
 - Texts live in the card's translations, in English and Polish, the same keys in
   both. States of the vacuum are worded by Home Assistant, errors by the card

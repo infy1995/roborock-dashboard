@@ -1265,7 +1265,49 @@ describe('the controls in Now', () => {
   });
 });
 
-describe('the advice on Now', () => {
+describe('the advice and the cleaning solution on Now', () => {
+  const FLUID_ROW = 'Floor cleaning solution: empty or removed';
+  const row = (root: ParentNode) =>
+    [...root.querySelectorAll('.station dl > div')].map((line) => `${line.querySelector('dt')!.textContent}: ${line.querySelector('dd')!.textContent}`);
+  const docked = { live: ready(idle), stateText: 'Docked' };
+
+  it.each([
+    ['docked', docked, noFacts()],
+    ['idle away from the dock', { live: ready({ ...idle, state: 'idle' }), stateText: 'Idle' }, noFacts()],
+    [
+      'in an error',
+      { live: ready({ ...idle, state: 'error' }), stateText: 'Error' },
+      { ...noFacts(), warnings: [{ error: 'vacuum' as const, code: 'wheels_jammed', text: 'Wheels jammed' }] },
+    ],
+  ])('tells in the Dock, and nowhere else, that the solution is empty (%s)', async (_, state, facts) => {
+    const { root } = await show({ ...state, facts: { ...facts, fluidEmpty: true } });
+    expect(row(root)).toEqual([FLUID_ROW]);
+    expect(root.querySelector('.now-warnings')?.textContent ?? '').not.toContain('solution');
+    // A plain row: no icon and no warning's look, without any drying or button.
+    const station = root.querySelector('.station')!;
+    expect(station.querySelector('dl .icon, dl [class*="warning"]')).toBeNull();
+    expect(station.classList.contains('section-warning')).toBe(false);
+    expect(station.querySelector('.station-action')).toBeNull();
+  });
+
+  it('keeps the row beside the drying, also with the controls off', async () => {
+    const { root } = await show({ ...docked, controls: null, facts: { ...noFacts(), drying: '40 min', fluidEmpty: true } });
+    expect(row(root)).toEqual(['Mop drying: 40 min left', FLUID_ROW]);
+  });
+
+  it.each([false, null])('has no row while the sensor says %s', async (fluidEmpty) => {
+    const { root } = await show({ ...docked, facts: { ...noFacts(), fluidEmpty } });
+    expect(root.querySelector('.station')).toBeNull();
+    const drying = await show({ ...docked, facts: { ...noFacts(), drying: '40 min', fluidEmpty } });
+    expect(row(drying.root)).toEqual(['Mop drying: 40 min left']);
+  });
+
+  it('has no Dock, so no row, while the vacuum cleans', async () => {
+    const { root } = await show({ facts: { ...noFacts(), fluidEmpty: true } });
+    expect(root.querySelector('.station')).toBeNull();
+    expect(root.textContent).not.toContain('solution');
+  });
+
   it('gives the advice in the warnings and not in the steps of a clean', async () => {
     const error: TimelineEvent = { time: begin + 1, type: 'error', raw_type: 0, values: { '311': 5 } };
     const facts = { ...noFacts(), warnings: [{ error: 'vacuum' as const, code: 'main_brush_jammed', text: 'Main brush jammed' }] };

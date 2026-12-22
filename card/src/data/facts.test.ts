@@ -103,6 +103,7 @@ describe('vacuum facts', () => {
       station: [],
       // The time shows only while core's switch says the dock dries (there is none here).
       drying: null,
+      fluidEmpty: null,
       warnings: [
         { key: 'water_shortage' },
         { key: 'clean_water_empty' },
@@ -506,9 +507,9 @@ describe('vacuum facts', () => {
     const hass = home(ALL);
     vacuumFacts(hass, VACUUM);
     vacuumFacts({ ...hass }, VACUUM);
-    expect(logged()).toEqual(['roborock-dashboard-card: values of core found: %s of 16 16']);
+    expect(logged()).toEqual(['roborock-dashboard-card: values of core found: %s of 17 16']);
     vacuumFacts({ ...hass, states: {} }, VACUUM);
-    expect(logged().at(-1)).toBe('roborock-dashboard-card: values of core found: %s of 16 0');
+    expect(logged().at(-1)).toBe('roborock-dashboard-card: values of core found: %s of 17 0');
     expect(logged()).toHaveLength(2);
   });
 
@@ -668,5 +669,41 @@ describe('recharging', () => {
   it('goes by the sensor before the live data came', () => {
     expect(recharging(true, null)).toBe(true);
     expect(recharging(null, null)).toBe(false);
+  });
+});
+
+describe('the floor cleaning solution', () => {
+  const sensor = (state: string): Value => ['clean_fluid_empty', state, undefined, 'dock'];
+
+  it.each([
+    ['on', true],
+    ['off', false],
+    ['unavailable', null],
+    ['unknown', null],
+    [' ', null],
+  ])("reads core's sensor of the dock at %j as %s", (state, fluidEmpty) => {
+    const result = facts([sensor(state)]);
+    expect(result.fluidEmpty).toBe(fluidEmpty);
+    // It is no warning, whatever it says.
+    expect(result.warnings).toEqual([]);
+  });
+
+  it('knows nothing without the sensor, also a disabled one, which the registry does not list', () => {
+    expect(facts([]).fluidEmpty).toBeNull();
+    const hass = home([sensor('on')]);
+    const { [VACUUM]: vacuum } = hass.entities;
+    expect(vacuumFacts({ ...hass, entities: { [VACUUM]: vacuum! } }, VACUUM).fluidEmpty).toBeNull();
+    // Only the sensor of the vacuum's own dock.
+    expect(facts([['clean_fluid_empty', 'on', undefined, 'other_dock']]).fluidEmpty).toBeNull();
+  });
+
+  it('logs that it is missing, once', () => {
+    const debug = vi.spyOn(console, 'debug').mockImplementation(() => {});
+    const hass = home([sensor('on')]);
+    vacuumFacts(hass, VACUUM);
+    vacuumFacts({ ...hass }, VACUUM);
+    const said = debug.mock.calls.filter(([message]) => String(message).includes('cleaning solution'));
+    expect(said).toEqual([['roborock-dashboard-card: the floor cleaning solution is empty or removed']]);
+    debug.mockRestore();
   });
 });

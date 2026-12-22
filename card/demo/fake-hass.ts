@@ -561,6 +561,7 @@ const CORE_VALUES: readonly [key: string, dock: boolean, unit: string | null, re
   ['water_shortage', false, null, 'off', 'off'],
   ['clean_box_empty', true, null, 'off', 'off'],
   ['dirty_box_full', true, null, 'on', 'on'],
+  ['clean_fluid_empty', true, null, 'off', 'off'],
   ['total_cleaning_count', false, null, '318', '318'],
   ['total_cleaning_area', false, 'm²', '4512', '4512'],
   ['total_cleaning_time', false, 'h', '152.5', '152.5'],
@@ -609,6 +610,8 @@ const ALL_WARNINGS: Record<string, string> = {
   clean_box_empty: 'on',
   dirty_box_full: 'on',
 };
+/** The dock out of floor cleaning solution. */
+const NO_SOLUTION: Record<string, string> = { clean_fluid_empty: 'on' };
 /** Little left of a part that is replaced and of two that are cleaned: 18%, 17% and 15%. */
 const PARTS_SOON: Record<string, string> = {
   main_brush_time_left: '52.6',
@@ -685,7 +688,7 @@ function coreStates(cleaning: boolean, scenario: Scenario, updated: boolean): Ha
   // Many warnings, gone after the next update; a robot that reports little has
   // nothing for the tiles while it cleans.
   const changed =
-    scenario === 'warnings' ? (updated ? NO_WARNINGS : ALL_WARNINGS) : scenario === 'sparse' ? NO_TILES : scenario.startsWith('parts-') ? PARTS_SOON : {};
+    scenario === 'warnings' ? (updated ? NO_WARNINGS : { ...ALL_WARNINGS, ...NO_SOLUTION }) : scenario === 'sparse' ? NO_TILES : scenario.startsWith('parts-') ? PARTS_SOON : {};
   return Object.fromEntries(
     CORE_VALUES.map(([key, , unit, rest, during]) => [
       coreId(key),

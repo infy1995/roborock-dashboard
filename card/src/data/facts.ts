@@ -57,6 +57,11 @@ export interface VacuumFacts {
   station: StationSwitch[];
   /** The time left of drying the mop, only while there is some. */
   drying: string | null;
+  /**
+   * Whether the floor cleaning solution is empty or removed, as core's sensor
+   * says (it cannot tell the two apart); null without the sensor or its value.
+   */
+  fluidEmpty: boolean | null;
   warnings: Warning[];
   parts: Part[];
   /** The time also in whole hours, from one hour on. */
@@ -94,6 +99,7 @@ const KEYS = [
   'water_shortage',
   'clean_box_empty',
   'dirty_box_full',
+  'clean_fluid_empty',
   'total_cleaning_count',
   'total_cleaning_area',
   'total_cleaning_time',
@@ -270,7 +276,7 @@ export function vacuumFacts(
   }
   log(
     'count',
-    found ? 'roborock-dashboard-card: values of core found: %s of 16' : null,
+    found ? 'roborock-dashboard-card: values of core found: %s of 17' : null,
     values.size,
   );
 
@@ -366,6 +372,9 @@ export function vacuumFacts(
   const drying =
     Number(values.get('mop_drying_remaining_time')?.state) > 0 &&
     station.find((one) => one.action === 'dry')?.on === true;
+  const fluid = values.get('clean_fluid_empty')?.state;
+  const fluidEmpty = fluid === 'on' ? true : fluid === 'off' ? false : null;
+  log('fluid', fluidEmpty ? 'roborock-dashboard-card: the floor cleaning solution is empty or removed' : null);
   // Core's sensor of charging has a device class instead of a translation key.
   const charger = found?.untitled
     .map((id) => hass.states[id])
@@ -382,6 +391,7 @@ export function vacuumFacts(
     charging,
     station,
     drying: drying ? words('mop_drying_remaining_time') : null,
+    fluidEmpty,
     warnings,
     parts,
     totals: {

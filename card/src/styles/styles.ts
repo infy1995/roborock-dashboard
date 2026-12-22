@@ -1739,8 +1739,9 @@ button.part > .icon:last-of-type {
   max-width: none;
   margin-top: 8px;
 }
+/* The label keeps its words on one line; a long value wraps in what is left. */
 .station dl > div {
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr);
 }
 .station dd {
   font-variant-numeric: tabular-nums;
