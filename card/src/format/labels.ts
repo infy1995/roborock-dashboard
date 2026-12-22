@@ -36,17 +36,44 @@ export function isArea(id: number, rooms: Record<string, string>): boolean {
   return id >= FIRST_AREA_ID && !rooms[String(id)];
 }
 
+/** The steps of a timeline that name the room or area they are about. */
+const SEGMENT_STEPS = ['segment_enter', 'segment_clean_start', 'segment_clean_end', 'segment_skipped'];
+
+/**
+ * The ids of the areas added during a clean: the robot reports each like a
+ * room, between the start (field 611 of 1) and the end of a supplement clean.
+ * An id that is a room of the map, or that steps outside such a span use too,
+ * is none.
+ */
+export function addedAreas(events: TimelineEvent[], rooms: Record<string, string>): Set<number> {
+  const inside = new Set<number>();
+  const outside = new Set<number>();
+  let adding = false;
+  for (const { type, values } of events) {
+    if (type === 'supplement_clean_start') {
+      adding = values['611'] === 1;
+    } else if (type === 'supplement_clean_end') {
+      adding = false;
+    } else if (SEGMENT_STEPS.includes(type) && values['2'] !== undefined) {
+      (adding ? inside : outside).add(values['2']);
+    }
+  }
+  return new Set([...inside].filter((id) => !outside.has(id) && !rooms[String(id)]));
+}
+
 /**
  * The room names of the map, completed for a clean with the areas of a zone
- * clean, worded as the Roborock app words them: numbered if there are several.
+ * clean, worded as the Roborock app words them (numbered if there are several),
+ * and with the areas added during it.
  */
 export function withAreaNames(
   rooms: Record<string, string>,
   events: TimelineEvent[],
   t: Translate,
 ): Record<string, string> {
+  const added = addedAreas(events, rooms);
   const segments = events.map((event) => event.values['2']);
-  const areas = new Set(segments.filter((id) => isArea(id, rooms)));
+  const areas = new Set(segments.filter((id) => isArea(id, rooms) && !added.has(id)));
   const numbered = areas.size > 1;
   const names = { ...rooms };
   for (const id of areas) {
@@ -54,23 +81,33 @@ export function withAreaNames(
       ? t('format.area_numbered', { number: id - FIRST_AREA_ID + 1 })
       : t('format.area');
   }
+  for (const id of added) {
+    names[String(id)] = t('format.added_area');
+  }
   return names;
 }
 
 /**
  * What the clean that runs works on now, from the room of its current step: a
- * zone (a zone clean has no room to name) or the name of the room, else neither.
- * The headline of "This clean" and the state pill both say it, so they agree.
+ * room, an area added during the clean, or a zone (a zone clean has no room to
+ * name), with the name to say (none for a zone); else nothing. The headline of
+ * "This clean" and the state pill both say it, so they agree.
  */
 export function cleanTarget(
   live: Pick<LivePayload, 'room_id' | 'rooms' | 'events'>,
   t: Translate,
-): { zone: boolean; room: string | null } {
-  const rooms = withAreaNames(live.rooms, live.events, t);
-  if (live.room_id !== null && isArea(live.room_id, live.rooms)) {
-    return { zone: true, room: null };
+): { kind: 'room' | 'zone' | 'added' | null; room: string | null } {
+  const id = live.room_id;
+  if (id === null) {
+    return { kind: null, room: null };
   }
-  return { zone: false, room: roomName(live.room_id, rooms, t) };
+  if (addedAreas(live.events, live.rooms).has(id)) {
+    return { kind: 'added', room: t('format.added_area') };
+  }
+  if (isArea(id, live.rooms)) {
+    return { kind: 'zone', room: null };
+  }
+  return { kind: 'room', room: roomName(id, live.rooms, t) };
 }
 
 /**
@@ -205,8 +242,10 @@ export function eventLabel(
       if (room !== null) return t('step.room_end', { room });
       break;
     case 'segment_enter':
-    case 'segment_skipped':
       if (room !== null) return t('step.with_room', { label: t(`event.${type}`), room });
+      break;
+    case 'segment_skipped':
+      if (room !== null) return t('step.skipped', { place: room });
       break;
     case 'error':
       if (values['311']) return errorName(values['311'], t);

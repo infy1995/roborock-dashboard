@@ -532,6 +532,19 @@ describe('the headline of a clean that runs', () => {
     ['a room without a name by number', { room_id: 40 }, 'Cleaning', 'Room 40'],
     ['the label of the state without a room', { room_id: null }, 'Washing the mop', 'Washing the mop'],
     ['a zone clean by what it is', { room_id: 41, events: [] }, 'Cleaning', 'Zone cleaning'],
+    [
+      'an added area by its name',
+      {
+        room_id: 36,
+        rooms: {},
+        events: [
+          { time: 1, type: 'supplement_clean_start', raw_type: 61, values: { '611': 1 } },
+          { time: 2, type: 'segment_clean_start', raw_type: 42, values: { '2': 36 } },
+        ],
+      },
+      'Cleaning',
+      'Added area',
+    ],
   ])('a zone clean is headed by what it is: %s', (_, live, state, headline) => {
     expect(cleanHeadline({ ...active, ...live }, state, t)).toBe(headline);
   });

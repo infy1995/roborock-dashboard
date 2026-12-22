@@ -432,7 +432,10 @@ there.
 The robot reports far more steps than are worth reading, so the card follows
 what the Roborock app shows. It also points out problems, marked in your theme's
 warning colour (darker in a light theme, so that it can be read): a robot error
-by name, a mop wash that did not finish with the reason, and a skipped room. Some steps carry a second line, such as the mop wash
+by name, and a mop wash that did not finish with the reason. A skipped room, zone
+or added area is a plain step ("Skipped: Kitchen"), as the robot does not say
+who skipped it. An area added during a clean reads "Added area" in the header,
+in "This clean" and in the timelines. Some steps carry a second line, such as the mop wash
 mode or the settings of a clean or a room. The mop water of a room shows as its
 range name and the step of the robot's slider, for example "low, 5", as the
 setting rows name it; a value outside the slider shows its name or its number. A mop wash mode the app does not name gets no second line.

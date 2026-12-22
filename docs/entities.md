@@ -194,6 +194,10 @@ A type this version does not know appears as `unknown` on the event entity and
 as `unknown_event` ("Unknown event") on the sensor; `raw_type` still holds its
 number.
 
+An area added during a clean (`supplement_clean_start` with field 611 of 1, up
+to `supplement_clean_end`) is reported like a room: its steps carry segment 36
+in `segment_id`. It is no room of the map.
+
 ## Raw fields
 
 The keys of the `values` attribute are field numbers. The ones the integration
@@ -492,7 +496,8 @@ Maps of past cleans:
   room to its end of the room: whatever happens in between counts, such as a
   pause, or a mop wash if the robot does not end the room first), how many
   obstacles of each kind
-  the map showed and how many cells each room has. A row holds no room names,
+  the map showed and how many cells each room has. A room number above 32 in a
+  row is no room (an added area is 36). A row holds no room names,
   photos, positions or the vacuum's id, and is built from what Home Assistant
   already has, so the robot is never asked for it. Unlike maps, rows are kept
   for good: they stay when the history drops the clean and when "Keep maps of

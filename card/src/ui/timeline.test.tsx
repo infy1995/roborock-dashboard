@@ -46,7 +46,7 @@ describe('timeline', () => {
       'Switch cleaning mode manually',
       'Mop wash',
       'Check the clean water tank',
-      'Room skipped: Living room',
+      'Skipped: Living room',
       'Unknown step (99)',
     ]);
     const items = root.querySelectorAll('ol.timeline > li');
@@ -74,7 +74,6 @@ describe('timeline', () => {
     const root = await mount(<Timeline groups={[kitchen]} rooms={rooms} t={t} />);
     expect(texts(root, '.step.warning .step-label')).toEqual([
       'Check the clean water tank',
-      'Room skipped: Living room',
     ]);
   });
 
@@ -100,7 +99,7 @@ describe('timeline', () => {
   it('a warning step is marked by colour, not underlined', async () => {
     const root = await mount(<Timeline groups={[kitchen]} rooms={rooms} t={t} />);
     const warnings = [...root.querySelectorAll('.step.warning')];
-    expect(warnings).toHaveLength(2);
+    expect(warnings).toHaveLength(1);
     for (const step of warnings) {
       expect(step.querySelector('.node')!.className).toBe('node warning');
       expect(step.querySelector('.node path')!.getAttribute('d')).toBe(ICONS.warning);
@@ -160,7 +159,7 @@ describe('timeline', () => {
       'Start: Kitchen',
       'Mop wash',
       'Check the clean water tank',
-      'Room skipped: Living room',
+      'Skipped: Living room',
       'Unknown step (99)',
     ];
     expect(labels(root)).toEqual(short);

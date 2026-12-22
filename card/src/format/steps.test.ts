@@ -280,10 +280,9 @@ describe('isWarning', () => {
     expect(isWarning(event('state_change', { '112': 39 }))).toBe(false);
   });
 
-  it('marks errors, failed mop washes and skipped rooms', () => {
+  it('marks errors and failed mop washes', () => {
     expect(isWarning(event('error'))).toBe(true);
     expect(isWarning(event('mop_wash_end', { '531': 10 }))).toBe(true);
-    expect(isWarning(event('segment_skipped'))).toBe(true);
   });
 
   it('leaves other steps alone', () => {
@@ -304,9 +303,14 @@ describe('stepIcon', () => {
     expect(stepIcon(event('clean_start', { '252': 1 }))).toBe('start');
   });
 
+  it('gives a skipped place the icon of a small step, as the step does not say who skipped', () => {
+    const skipped = event('segment_skipped', { '2': 17 });
+    expect(isWarning(skipped)).toBe(false);
+    expect(stepIcon(skipped)).toBe('step');
+  });
+
   it('gives a problem the warning icon, whatever its type', () => {
     expect(stepIcon(event('error', { '311': 38 }))).toBe('warning');
-    expect(stepIcon(event('segment_skipped', { '2': 17 }))).toBe('warning');
     expect(stepIcon(event('mop_wash_end', { '531': 3 }))).toBe('warning');
     expect(stepIcon(event('mop_wash_end', { '531': 0 }))).toBe('step');
   });

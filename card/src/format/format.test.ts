@@ -2,6 +2,8 @@ import type { TimelineEvent } from '../data/types';
 import { createTranslator } from '../i18n';
 import { dayAndTime, dayLabel, formatTime, shortDayLabel } from './dates';
 import {
+  addedAreas,
+  cleanTarget,
   errorName,
   eventLabel,
   formatError,
@@ -287,13 +289,84 @@ describe('rooms and errors', () => {
   });
 });
 
+/** An area added during a clean, as the robot reported it: its "room" is 36. */
+const added = (kind: number, id = 36) => [
+  event('supplement_clean_start', { '611': kind }),
+  event('segment_enter', { '2': id }),
+  event('segment_clean_start', { '2': id }),
+  event('segment_skipped', { '2': id }),
+  event('segment_clean_end', { '2': id }),
+  event('supplement_clean_end'),
+];
+
+describe('an added area', () => {
+  it('is the ids of the rooms between the start and the end of an added area', () => {
+    expect(addedAreas(added(1), {})).toEqual(new Set([36]));
+    expect(addedAreas(added(1), rooms)).toEqual(new Set([36]));
+  });
+
+  it('lasts to the end of the steps while it runs', () => {
+    expect(addedAreas(added(1).slice(0, 3), {})).toEqual(new Set([36]));
+  });
+
+  it('is no room of the map, nor an id also used outside it', () => {
+    expect(addedAreas(added(1, 16), rooms)).toEqual(new Set());
+    const zone = event('segment_clean_start', { '2': 36 });
+    expect(addedAreas([zone, ...added(1)], {})).toEqual(new Set());
+    expect(addedAreas([...added(1), zone], {})).toEqual(new Set());
+  });
+
+  it('is not another kind of supplement clean', () => {
+    expect(addedAreas(added(5), {})).toEqual(new Set());
+    expect(cleanTarget({ room_id: 36, rooms: {}, events: added(5) }, en)).toEqual({
+      kind: 'room',
+      room: 'Room 36',
+    });
+    expect(eventLabel(added(5)[2], withAreaNames({}, added(5), en), en)).toBe('Start: Room 36');
+  });
+
+  it.each([
+    ['en', en, 'Added area', ['Entering room: Added area', 'Start: Added area', 'Skipped: Added area', 'End: Added area']],
+    ['pl', pl, 'Dodany obszar', [
+      'Wjazd do pokoju: Dodany obszar',
+      'Początek: Dodany obszar',
+      'Pominięto: Dodany obszar',
+      'Koniec: Dodany obszar',
+    ]],
+  ])('is what the clean works on and names its steps (%s)', (_, t, name, steps) => {
+    for (const map of [rooms, {}]) {
+      const events = added(1);
+      expect(cleanTarget({ room_id: 36, rooms: map, events }, t)).toEqual({ kind: 'added', room: name });
+      const names = withAreaNames(map, events, t);
+      expect(events.slice(1, 5).map((step) => eventLabel(step, names, t))).toEqual(steps);
+    }
+  });
+
+  it('leaves an id outside it a zone', () => {
+    const events = [event('segment_clean_start', { '2': 41 }), ...added(1)];
+    expect(cleanTarget({ room_id: 41, rooms: {}, events }, en)).toEqual({ kind: 'zone', room: null });
+    expect(withAreaNames({}, events, en)).toEqual({ '36': 'Added area', '41': 'Area' });
+  });
+
+  it('is not counted among the areas of a zone clean, whatever its id', () => {
+    const events = [event('segment_clean_start', { '2': 41 }), ...added(1, 42)];
+    expect(withAreaNames({}, events, en)).toEqual({ '41': 'Area', '42': 'Added area' });
+  });
+
+  it('says what a room, or nothing, is', () => {
+    expect(cleanTarget({ room_id: 16, rooms, events: [] }, en)).toEqual({ kind: 'room', room: 'Kitchen' });
+    expect(cleanTarget({ room_id: null, rooms, events: [] }, en)).toEqual({ kind: null, room: null });
+  });
+});
+
 describe('step texts', () => {
   it('names rooms without declining them', () => {
     expect(label('segment_clean_start', { '2': 17 })).toBe('Start: Living room');
     expect(label('segment_clean_end', { '2': 17 })).toBe('End: Living room');
     expect(label('segment_clean_start', { '2': 17 }, pl)).toBe('Początek: Living room');
     expect(label('segment_clean_end', { '2': 18 }, pl)).toBe('Koniec: Pokój 18');
-    expect(label('segment_skipped', { '2': 16 })).toBe('Room skipped: Kitchen');
+    expect(label('segment_skipped', { '2': 16 })).toBe('Skipped: Kitchen');
+    expect(label('segment_skipped', { '2': 16 }, pl)).toBe('Pominięto: Kitchen');
     expect(label('segment_enter', { '2': 16 })).toBe('Entering room: Kitchen');
   });
 
