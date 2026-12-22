@@ -2,16 +2,17 @@
 // resume and the way to the dock, as calls of core's own vacuum services, and the
 // station's actions, as calls of core's own dock switches (`press`). The second
 // path, the integration's control command (`sendControl`): the cleaning settings
-// (`choose`, worded and checked by data/settings.ts). Only a tap or a key sends
+// (`choose`, worded and checked by data/settings.ts) and a part's counter
+// (`resetPart`). Only a tap or a key sends
 // anything; a mount, a re-render, a push, a read or a reconnect never does, and
 // nothing is sent again by itself. The one exception: a call that went through
-// (not a setting) asks once, `REFRESH_DELAY_MS` later, for the integration's refresh of core's state. One call of the settings at a time: while any
+// (not a setting nor a part's counter) asks once, `REFRESH_DELAY_MS` later, for the integration's refresh of core's state. One call of the settings at a time: while any
 // call is pending the settings wait, and a tap during the card's own read of the
 // cleaning settings waits for that read to settle.
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { MessageKey, Translate } from '../i18n';
 import { failed } from './client';
-import type { PartKey, StationAction, StationSwitch } from './facts';
+import type { Part, PartKey, StationAction, StationSwitch } from './facts';
 import type { Hass } from './hass';
 import { choosable, rememberLast, settingCall, settingNotice, settingValue } from './settings';
 import type { CleaningPayload } from './types';
@@ -377,6 +378,12 @@ export interface Controls {
    * it is not offered now, the settings wait, or it is the value already.
    */
   choose(key: SettingKey, option: string): void;
+  /** The part whose counter is being reset: until its share changes, or a while after the answer. */
+  pendingPart: PartKey | null;
+  /** Whether that reset still waits for its answer. */
+  partSending: boolean;
+  /** Resets the counter of a part, once, as `reset_part`; the caller has asked the user, as it cannot be undone. */
+  resetPart(part: PartKey): void;
 }
 
 /** What the controls need of the cleaning settings. */
@@ -457,6 +464,33 @@ export function roomsNotice(
   }
 }
 
+/**
+ * What a reset of a part's counter says, with the word for the log; null when it
+ * went through. A timeout and a lost connection may both have reset it.
+ */
+export function partNotice(answer: ControlAnswer | ControlRejected, t: Translate): [string, string] | null {
+  if (answer.code === 'rejected') {
+    return [
+      t(answer.error === 'connection_lost' ? 'part.reset_unconfirmed' : 'controls.failed_plain'),
+      `rejected ${answer.error}`,
+    ];
+  }
+  switch (answer.code) {
+    case 'ok':
+      return null;
+    case 'timeout':
+      return [t('part.reset_unconfirmed'), 'timeout'];
+    case 'busy':
+      return [t('controls.robot_busy'), 'busy'];
+    case 'unavailable':
+      return [t('part.reset_unavailable'), 'unavailable'];
+    case 'refused':
+      return [t('part.reset_refused'), `refused ${answer.reason ?? ''}`.trim()];
+    default:
+      return [t('controls.failed_plain'), answer.code];
+  }
+}
+
 const NO_SETTINGS: SettingsInput = { cleaning: null };
 
 /** The finer states in which the robot refuses the settings, as the app does: they wait, dimmed. */
@@ -511,8 +545,8 @@ interface Moment {
 
 interface Call extends Moment {
   id: number;
-  /** The button or station action tapped, or `setting` for a choice of a setting. */
-  kind: PressKind | 'setting';
+  /** The button or station action tapped, `setting` for a choice of a setting, `part` for a reset of a counter. */
+  kind: PressKind | 'setting' | 'part';
   /** For a call of the station: whether its switch was on when the call was made. */
   was?: boolean;
   /** For a setting: which, the option chosen, and its value when the choice was sent. */
@@ -521,6 +555,10 @@ interface Call extends Moment {
   from?: string | null;
   /** For a setting: true while it waits for the card's own read; its value is not followed then. */
   waiting?: boolean;
+  /** For a part: which, its share when the reset was sent, and whether the answer is still to come. */
+  part?: PartKey;
+  share?: number | null;
+  sending?: boolean;
 }
 
 /** Whether the moment still holds: the same core state and connection, and the same finer state unless it was not yet known. */
@@ -542,7 +580,9 @@ const valuesOf = (cleaning: CleaningPayload | null) =>
  * is pending. A choice of a setting stays pending until its value changes or
  * its row goes, the state or the connection changes, or `PENDING_MS` after an
  * `ok` (at once where the value already is the choice); any other answer ends
- * it with its notice. Each call has its own pending, its own timer and its own
+ * it with its notice. A reset of a part's counter is pending until the part's
+ * share changes, the connection changes, or `PENDING_MS` after an `ok`; the state
+ * of the vacuum does not matter to it. Each call has its own pending, its own timer and its own
  * failure, so that two calls in flight never hide one another. It lives in
  * memory only.
  */
@@ -555,6 +595,7 @@ export function useControls(
   epoch = 0,
   station: readonly StationSwitch[] = [],
   settings: SettingsInput = NO_SETTINGS,
+  parts: readonly Part[] = [],
 ): Controls {
   // The state the pending calls and the notice belong to: when core's state
   // changes, or the connection is ready again, they go; a live payload that only
@@ -595,7 +636,11 @@ export function useControls(
   const dock = station.map((one) => `${one.action}${one.on ? 1 : 0}`).join(',');
   const { cleaning } = settings;
   const values = valuesOf(cleaning);
+  const shares = parts.map((part) => `${part.key}${part.percent}`).join(',');
+  /** The share of a part: undefined for one that is not there. */
+  const shareOf = (key: PartKey) => parts.find((part) => part.key === key)?.percent;
   const callHolds = (call: Call) =>
+    call.part !== undefined ? call.epoch === now.epoch && shareOf(call.part) === call.share :
     holds(call, now) &&
     (call.was === undefined || switches.get(call.kind as PressKind) === call.was) &&
     // A choice of a setting also ends when its value changes, or its row goes.
@@ -613,11 +658,11 @@ export function useControls(
       );
       setFailure((old) => (old && old.live === '' && holds(old, now) ? { ...old, live: now.live } : old));
     }
-  }, [moment, dock, values]);
+  }, [moment, dock, values, shares]);
 
   const holding = calls.filter(callHolds);
   const kinds = new Set(
-    holding.flatMap((call) => (call.kind === 'setting' ? [] : [call.kind])),
+    holding.flatMap((call) => (call.kind === 'setting' || call.kind === 'part' ? [] : [call.kind])),
   );
   const base = controlState(state, live);
   const busy = holding.length > 0;
@@ -641,11 +686,12 @@ export function useControls(
   }));
   const chosen = holding.find((call) => call.kind === 'setting');
   const pendingSetting = chosen ? { key: chosen.setting!, option: chosen.option! } : null;
+  const resetting = holding.find((call) => call.kind === 'part');
   // The settings wait where the robot refuses them (as in the app) and while any call is pending.
   const settingsDisabled = busy || state === 'error' || (live.state !== null && SETTINGS_GATE.has(live.state));
 
-  const latest = useRef({ buttons, stationButtons, station, hass, entityId, now, t, calls, callHolds, settings, settingsDisabled });
-  latest.current = { buttons, stationButtons, station, hass, entityId, now, t, calls, callHolds, settings, settingsDisabled };
+  const latest = useRef({ buttons, stationButtons, station, hass, entityId, now, t, calls, callHolds, settings, settingsDisabled, shareOf });
+  latest.current = { buttons, stationButtons, station, hass, entityId, now, t, calls, callHolds, settings, settingsDisabled, shareOf };
   calls.forEach((call) => seen.current.add(call.id));
 
   /** The calls started and not settled that still hold a tap back; those that no longer hold are let go. */
@@ -668,7 +714,7 @@ export function useControls(
 
   /**
    * One refresh of core's state, `REFRESH_DELAY_MS` after a call of ours went
-   * through (a setting never asks): sent only if that call still holds when the
+   * through (a setting and a part's counter never ask): sent only if that call still holds when the
    * timer fires (core's state, the connection and, for the station, its switch
    * unchanged). A newer call replaces the waiting one; an unmount or a
    * reconnect drops it. Its answer shows nothing.
@@ -943,6 +989,44 @@ export function useControls(
     }
   };
 
+  const resetPart = (part: PartKey) => {
+    const now = latest.current;
+    const share = now.shareOf(part);
+    if (share === undefined || now.calls.some(now.callHolds) || stillHolding().length > 0) {
+      return;
+    }
+    const mine: Call = { ...now.now, id: ++counter.current, kind: 'part', part, share, sending: true };
+    started.current.set(mine.id, 'part');
+    setFailure(null);
+    setCalls((old) => [...old, mine]);
+    console.debug('roborock-dashboard-card: control reset_part: sending (%s)', part);
+    sendControl(now.hass, now.entityId, { action: 'reset_part', part }).then((answer) => {
+      started.current.delete(mine.id);
+      const done = latest.current;
+      const notice = partNotice(answer, done.t);
+      console.debug('roborock-dashboard-card: control reset_part: answered %s', notice ? notice[1] : 'ok');
+      if (!mounted.current) {
+        return;
+      }
+      if (notice === null) {
+        // It waits for the new share, which core's read brings; a part at 100% keeps its own.
+        setCalls((old) => old.map((one) => (one.id === mine.id ? { ...one, sending: false } : one)));
+        const timer = setTimeout(() => {
+          timers.current.delete(timer);
+          drop(mine.id);
+        }, PENDING_MS);
+        timers.current.add(timer);
+        return;
+      }
+      drop(mine.id);
+      // Whatever the vacuum did meanwhile: a counter does not depend on its state.
+      // Not for another vacuum, nor after a newer tap.
+      if (done.entityId === now.entityId && counter.current === mine.id) {
+        setFailure({ ...done.now, text: notice[0] });
+      }
+    });
+  };
+
   return {
     buttons,
     station: stationButtons,
@@ -955,6 +1039,9 @@ export function useControls(
     pendingSetting,
     settingsDisabled,
     choose,
+    pendingPart: resetting?.part ?? null,
+    partSending: resetting?.sending === true,
+    resetPart,
   };
 }
 

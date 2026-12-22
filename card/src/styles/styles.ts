@@ -1617,8 +1617,44 @@ dialog > .viewer {
 .part > .icon {
   color: var(--secondary-text-color);
 }
+/* A part whose counter can be reset: its row is a button that opens the question
+   under it, with a chevron at the right, in every row the last column. */
+button.part {
+  grid-template-columns: 24px minmax(0, 1fr) auto 20px;
+  cursor: pointer;
+}
+button.part[aria-disabled='true'] {
+  cursor: default;
+}
+button.part > .icon:last-of-type {
+  grid-column: 4;
+}
+/* The question, on a tile right under its row. */
+.part-question {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 6px 0;
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--rr-tile);
+}
+.part-question p {
+  margin: 0;
+}
+.part-question .station-actions {
+  margin: 0;
+}
+.part-question .part-reset {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--primary-color) 16%, var(--rr-tile));
+  color: var(--rr-primary-ink-strong);
+}
+.part-question .part-reset[aria-disabled] {
+  color: var(--disabled-text-color, var(--secondary-text-color));
+}
 /* A part that is due, or soon: its icon and the words in the warning colour. */
-.part:is(.due, .soon) > .icon, .part.soon > .part-left, .part-soon-line {
+.part:is(.due, .soon) > .icon:first-child, .part.soon > .part-left, .part-soon-line {
   color: var(--rr-warning-ink);
 }
 /* What a part due soon says beside its share would crowd the name in a Parts
@@ -1648,6 +1684,10 @@ dialog > .viewer {
 .part-text {
   display: flex;
   flex-direction: column;
+}
+.part-left .icon {
+  margin-inline-end: 6px;
+  vertical-align: -3px;
 }
 .part-left {
   white-space: nowrap;
@@ -2301,15 +2341,21 @@ dialog > .viewer {
   grid-template-columns: 24px minmax(0, 1fr) auto 20px;
   gap: 10px;
   align-items: center;
+  padding: 0;
+}
+/* The box of a row that opens something under it. */
+.setting-row, button.part {
   box-sizing: border-box;
   width: 100%;
   min-height: 44px;
-  padding: 0;
   border: 0;
   background: none;
   color: var(--primary-text-color);
   font: inherit;
   text-align: start;
+}
+button.part {
+  line-height: 21px;
 }
 /* The narrower List of a medium card (280px), as on the medium board. */
 .medium .setting-row {

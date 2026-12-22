@@ -160,10 +160,11 @@ the card does not have them yet, so a comparison skips them:
   `now-unfinished-phone`, `now-controls-states-wide`, `system`; 0.13.0, later
   pull request: PR 8), the quiet row of the floor cleaning solution in the Dock
   section (`now-warnings-states-wide`; 0.13.0, later pull request: PR 8), and
-  the three boards that draw their states, below: the parts states (0.13.0,
-  later pull request: PR 6), the find icon and routines (PR 7), the advice and
+  two of the three boards that draw their states, below: the find icon and
+  routines (0.13.0, later pull request: PR 7), the advice and
   the solution row (PR 8). The Parts rows of the other boards are
-  drawn plain, as the card shows them today: where the card makes a part a
+  drawn plain, without the chevron, as the card shows them with
+  `controls: false`: where the card makes a part a
   button (`now-parts-states-wide`) that board wins.
 
 ## The 0.13.0 boards
@@ -405,7 +406,8 @@ redraws a board only for a state it adds.
   vacuum has no buttons and the note "The vacuum is offline."), the notices, which stand in the warnings first in
   List (rule 7 of [FRONTEND.md](../../../FRONTEND.md)), and the card option
   `controls: false`, which hides every control. No control asks a question
-  first: each button names what it does. No board draws these states, which
+  first: each button names what it does; only the reset of a part's counter
+  asks, as it cannot be undone (`now-parts-states-wide`). No board draws these states, which
   the card shows by the same rules: an error on the way to the dock (To the
   dock, enabled, and neither Clean nor Resume, as core's start would send the
   robot to the dock), idle away from the dock with a clean open (Resume and End
@@ -466,7 +468,7 @@ guard.
 | [now-controls-states-wide](now-controls-states-wide.html) | Now, the states of the controls | 1440 wide | none for the guard; compared by hand with the demo states `unfinished`, `error-open`, `error`, `error-unknown`, `offline` and `dock-work` | later |
 | [now-unfinished-phone](now-unfinished-phone.html) | Now, an unfinished clean and an error, phone | 860 wide (two screens of 390) | `unfinished` and `error-open`, card (a board of two screens: docked and recharging with a clean open, and an error with a clean open) | now |
 | [now-rooms-states-wide](now-rooms-states-wide.html) | Now, choosing rooms | 1440 wide | none | now |
-| [now-parts-states-wide](now-parts-states-wide.html) | Now, the Parts section: resetting a counter | 1440 wide | none for the guard; a made board of states | later |
+| [now-parts-states-wide](now-parts-states-wide.html) | Now, the Parts section: resetting a counter | 1440 wide | none for the guard (a made board of states); compared by hand with `parts-soon` (its rows opened, a reset sent) and `parts-fails` (the notice) | now |
 | [now-routines-find-wide](now-routines-find-wide.html) | Now, routines and finding the robot | 1440 wide | none for the guard; a made board of states | later |
 | [now-warnings-states-wide](now-warnings-states-wide.html) | Now, the warnings with advice | 1440 wide | none for the guard; a made board of states | later |
 | [history-wide](history-wide.html) | History | 1440×900 | `past-map`, panel, History tab | now |

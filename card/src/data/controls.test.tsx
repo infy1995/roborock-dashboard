@@ -27,7 +27,7 @@ import {
   type SettingKey,
   type StationAction,
 } from './controls';
-import type { StationSwitch } from './facts';
+import type { Part, PartKey, StationSwitch } from './facts';
 import type { Hass } from './hass';
 import type { CleaningPayload } from './types';
 
@@ -1634,6 +1634,182 @@ describe('useControls: Clean of the chosen rooms', () => {
     [{ code: 'timeout' }, "The vacuum didn't confirm starting; it may have done it."],
   ] as const)('words %j of zones for the user, never its code', (answer, text) => {
     expect(roomsNotice(answer as Parameters<typeof roomsNotice>[0], t, 'zones')![0]).toBe(text);
+  });
+});
+
+describe("useControls: the reset of a part's counter", () => {
+  const made = (key: PartKey, percent: number | null): Part => ({
+    key, percent, used: 10, life: 100, left: 0.5, text: null, overdue: false, soon: false,
+  });
+  const FULL = [made('filter', 100), made('main_brush', 18)];
+  let ws: ReturnType<typeof pendingWS>;
+  let hass: Hass;
+  let debug: ReturnType<typeof vi.spyOn>;
+  let target: HTMLElement;
+  type Props = { state?: string; epoch?: number; parts?: Part[]; entityId?: string };
+  function PartProbe({ state = 'docked', epoch = 0, parts = FULL, entityId = VACUUM }: Props) {
+    latest = useControls(hass, entityId, state, { state: null, active: false }, t, epoch, [], undefined, parts);
+    return null;
+  }
+  const show = async (props: Props = {}) => {
+    target = await mount(<PartProbe {...props} />);
+  };
+  const again = (props: Props) => act(() => render(<PartProbe {...props} />, target));
+  const wait = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+  const reset = (part: PartKey) => act(() => latest!.resetPart(part));
+  const answer = (data: unknown, index = 0) =>
+    act(async () => {
+      ws.calls[index].resolve(data);
+      await vi.advanceTimersByTimeAsync(0);
+    });
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    ws = pendingWS();
+    hass = fakeHass({
+      callWS: ws.callWS,
+      callService: vi.fn().mockReturnValue(new Promise(() => {})) as unknown as Hass['callService'],
+    });
+    latest = null;
+    debug = vi.spyOn(console, 'debug').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    document.body.replaceChildren();
+  });
+
+  it('is sent once; a second tap while it is pending sends nothing', async () => {
+    await show();
+    // Both before the next render, then one after it.
+    await act(() => {
+      latest!.resetPart('main_brush');
+      latest!.resetPart('main_brush');
+    });
+    await reset('filter');
+    expect(ws.calls.map((call) => call.message)).toEqual([
+      { type: CONTROL, entity_id: VACUUM, action: 'reset_part', part: 'main_brush' },
+    ]);
+    expect([latest!.pendingPart, latest!.partSending, latest!.busy]).toEqual(['main_brush', true, true]);
+    // It is no button of the vacuum that waits.
+    expect(latest!.pending.size).toBe(0);
+    await answer({ code: 'ok' });
+    await reset('main_brush');
+    expect(ws.calls).toHaveLength(1);
+    expect(debug).toHaveBeenCalledWith('roborock-dashboard-card: control reset_part: sending (%s)', 'main_brush');
+    expect(debug).toHaveBeenCalledWith('roborock-dashboard-card: control reset_part: answered %s', 'ok');
+  });
+
+  it('waits for the new share after an ok, and ends as it comes', async () => {
+    await show();
+    await reset('main_brush');
+    await answer({ code: 'ok' });
+    expect([latest!.pendingPart, latest!.partSending]).toEqual(['main_brush', false]);
+    // Another part's share is not its own.
+    await again({ parts: [made('filter', 99), FULL[1]] });
+    expect(latest!.pendingPart).toBe('main_brush');
+    await again({ parts: [FULL[0], made('main_brush', 100)] });
+    expect([latest!.pendingPart, latest!.busy, latest!.notice]).toEqual([null, false, null]);
+  });
+
+  it('with an unchanged share ends 10 s after the ok, without a notice and without a refresh', async () => {
+    await show();
+    await reset('filter');
+    await wait(PENDING_MS * 2);
+    expect(latest!.pendingPart).toBe('filter');
+    await answer({ code: 'ok' });
+    await wait(PENDING_MS - 1);
+    expect(latest!.pendingPart).toBe('filter');
+    await wait(1);
+    expect([latest!.pendingPart, latest!.busy, latest!.notice]).toEqual([null, false, null]);
+    await wait(PENDING_MS * 3);
+    expect(ws.calls.filter((call) => call.message.type === REFRESH)).toEqual([]);
+    expect(ws.calls).toHaveLength(1);
+  });
+
+  it('does not end with the state of the vacuum, which it does not depend on', async () => {
+    await show({ state: 'cleaning' });
+    await reset('main_brush');
+    await again({ state: 'returning' });
+    expect(latest!.pendingPart).toBe('main_brush');
+    await answer({ code: 'timeout' });
+    expect(latest!.notice).toBe('The robot did not confirm the reset. Check whether the value changed.');
+    // As every notice, it goes when the state changes.
+    await again({ state: 'docked' });
+    expect(latest!.notice).toBeNull();
+  });
+
+  it.each([
+    [{ code: 'timeout' }, 'The robot did not confirm the reset. Check whether the value changed.', 'timeout'],
+    [{ code: 'refused', reason: 'not_offered' }, "This counter can't be reset from the card.", 'refused not_offered'],
+    [{ code: 'refused' }, "This counter can't be reset from the card.", 'refused'],
+    [{ code: 'busy' }, "The vacuum is busy now. Try again when it's free.", 'busy'],
+    [{ code: 'unavailable' }, "The counter can't be reset: the vacuum is not available.", 'unavailable'],
+    [{ code: 'failed' }, "Couldn't send the command.", 'failed'],
+    [{ code: 'not_allowed' }, "Couldn't send the command.", 'not_allowed'],
+  ])('%j says so and ends the wait; nothing is sent again', async (data, text, why) => {
+    await show();
+    await reset('filter');
+    await answer(data);
+    expect([latest!.pendingPart, latest!.busy, latest!.notice]).toEqual([null, false, text]);
+    expect(debug).toHaveBeenCalledWith('roborock-dashboard-card: control reset_part: answered %s', why);
+    await wait(PENDING_MS * 3);
+    expect(ws.calls).toHaveLength(1);
+    // The next tap takes the notice away.
+    await reset('filter');
+    expect(latest!.notice).toBeNull();
+    expect(ws.calls).toHaveLength(2);
+  });
+
+  it.each([
+    [{ error: { code: 3 } }, 'The robot did not confirm the reset. Check whether the value changed.'],
+    [3, 'The robot did not confirm the reset. Check whether the value changed.'],
+    [{ code: 'unknown_command' }, "Couldn't send the command."],
+  ])('a rejection %j says what may have happened', async (error, text) => {
+    await show();
+    await reset('filter');
+    await act(async () => {
+      ws.calls[0].reject(error);
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect([latest!.pendingPart, latest!.notice]).toEqual([null, text]);
+  });
+
+  it('is not sent for a part that is not there, nor while another control waits', async () => {
+    await show();
+    await reset('sensor');
+    await press('clean');
+    await reset('filter');
+    expect(ws.calls).toEqual([]);
+    expect(latest!.pendingPart).toBeNull();
+  });
+
+  it('gives no notice for another vacuum, after a newer tap, or once the card went', async () => {
+    await show();
+    await reset('filter');
+    await again({ entityId: 'vacuum.other' });
+    await answer({ code: 'timeout' });
+    expect(latest!.notice).toBeNull();
+
+    await reset('filter');
+    // Its share changed, so the next one may go; the late answer is of the past.
+    await again({ entityId: 'vacuum.other', parts: [made('filter', 99), FULL[1]] });
+    await reset('main_brush');
+    await answer({ code: 'timeout' }, 1);
+    expect([latest!.notice, latest!.pendingPart]).toEqual([null, 'main_brush']);
+
+    await act(() => render(null, target));
+    const timers = vi.getTimerCount();
+    await answer({ code: 'ok' }, 2);
+    expect(vi.getTimerCount()).toBe(timers);
+  });
+
+  it('is dropped when the connection is ready again', async () => {
+    await show();
+    await reset('filter');
+    await answer({ code: 'ok' });
+    await again({ epoch: 1 });
+    expect([latest!.pendingPart, latest!.busy]).toEqual([null, false]);
   });
 });
 

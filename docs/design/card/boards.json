@@ -206,8 +206,8 @@
       "title": "Now, the Parts section: resetting a counter",
       "width": 1440,
       "height": null,
-      "stage": "later",
-      "later": "The whole board (release 0.13.0): the Parts rows as buttons with a chevron, the amber row at 20% or less with \"replace soon\" or \"clean soon\", the question under a row, sending, the notice after no answer and controls: false.",
+      "stage": "now",
+      "later": "Nothing: all is built. The Parts rows as buttons with a chevron, the amber row at 20% or less with \"replace soon\" or \"clean soon\", the question under a row, sending, the notice after no answer and controls: false.",
       "demo": null
     },
     {

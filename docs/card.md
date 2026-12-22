@@ -163,7 +163,7 @@ The notice goes when the vacuum's state changes or the connection comes back.
 The buttons follow the state that core reports, which it refreshes after a call
 and then on its own schedule. So that the state does not lag, about 5 seconds
 after a call went through (a button, an action of the dock, a clean of rooms or
-zones, never a setting) the card asks the integration once to have core read the
+zones, never a setting or a part's counter) the card asks the integration once to have core read the
 vacuum again, if the call still waits for the state; when that works, the state
 follows within seconds; when the integration declines it (it refuses while core
 does not hold every map of the vacuum, or when core's last update failed) or the
@@ -448,8 +448,8 @@ History tab the rows are not buttons and there is no link.
 
 "Now" shows what the core Roborock integration's own entities tell about the
 vacuum and its dock in sections of their own: "This clean" while it cleans, the
-Dock and the parts. These sections show read-only values; only the
-Dock has buttons for dock actions (see [Controls](#controls)).
+Dock and the parts. The values are read-only; the Dock has buttons for dock
+actions (see [Controls](#controls)), and the counter of a part can be reset.
 
 | Section | While the vacuum cleans | Between cleans |
 | --- | --- | --- |
@@ -467,6 +467,20 @@ Dock has buttons for dock actions (see [Controls](#controls)).
   dock with a cleaning tray, going by the library's description of the dock
   type, the strainer is called "Cleaning tray". A time in a unit the card does not know is shown as Home Assistant words
   it, without a share. Parts stay while the vacuum cleans.
+- A part with 20% or less left turns amber and says so: "18%, replace soon", for
+  the sensors and the strainer or tray "17%, clean soon". In a narrow section
+  the words stand on a line of their own under the hours used.
+- **Resetting a counter.** After you replaced or cleaned a part, tap its row (on
+  the dock or during a clean): the card asks "Part replaced? The counter starts
+  again, and this cannot be undone." with "Reset the counter" and "Cancel"
+  (Esc or a second tap on the row also closes it). It is the only control that
+  asks first. The row shows a ring until the new value comes, at most about 10
+  seconds after the vacuum confirmed; a part that was at 100% keeps its value.
+  If the vacuum does not confirm, a notice in the warnings says "The robot did
+  not confirm the reset. Check whether the value changed."; the card sends
+  nothing again. "This counter can't be reset from the card." means that the
+  core Roborock integration gives no counter of that part. With
+  `controls: false` the rows only show the values.
 - A value that Home Assistant does not have (no such entity on your vacuum, or
   one that is disabled, unavailable or unknown) is left out, and so is a section
   with nothing in it. The state and the battery are not repeated: they are in

@@ -10,7 +10,7 @@ import type { RecordSummary } from '../data/types';
 import { byDay } from '../format/dates';
 import { formatPercent, formatWhole } from '../format/values';
 import type { MessageKey, Translate } from '../i18n';
-import { Icon } from './icon';
+import { Icon, Spinner } from './icon';
 import type { IconName } from './icons';
 
 /** One number with its label and icon: a tinted tile of a `StatGrid`. */
@@ -141,7 +141,7 @@ const PART_ICONS: Record<PartKey, IconName> = {
 };
 
 /** What a due part asks for: the sensors and the strainer (or tray) are cleaned, the others replaced. */
-const CLEANED: readonly PartKey[] = ['sensor', 'strainer'];
+export const isCleaned = (part: PartKey) => part === 'sensor' || part === 'strainer';
 
 /**
  * A part as the maintenance screen of the Roborock app shows it: its icon, its
@@ -149,21 +149,38 @@ const CLEANED: readonly PartKey[] = ['sensor', 'strainer'];
  * on the right, then the bar. In a unit that is not one of a time, Home
  * Assistant's words of the time left instead. A part with little left says so
  * beside the share, in a narrow section on a line of its own (styles.ts shows
- * the one or the other).
+ * the one or the other). With `onToggle` the row is a button that opens and
+ * closes what stands under it (`children`), with a chevron; without, it only
+ * tells.
  */
 export function PartRow({
   part,
   t,
   language,
   tray = false,
+  expanded = false,
+  waiting = false,
+  disabled = false,
+  buttonRef,
+  onToggle,
+  children,
 }: {
   part: Part;
   t: Translate;
   language: string;
   /** The dock has a cleaning tray, which the strainer is called then. */
   tray?: boolean;
+  /** Whether what stands under the row is open. */
+  expanded?: boolean;
+  /** The row waits for its new value: a ring beside the old one. */
+  waiting?: boolean;
+  /** A tap does nothing now. */
+  disabled?: boolean;
+  buttonRef?: Ref<HTMLButtonElement>;
+  onToggle?: () => void;
+  children?: ComponentChildren;
 }) {
-  const cleaned = CLEANED.includes(part.key);
+  const cleaned = isCleaned(part.key);
   const share = part.percent === null ? null : formatPercent(part.percent);
   const left = part.overdue
     ? t(cleaned ? 'part.clean' : 'part.replace')
@@ -179,8 +196,9 @@ export function PartRow({
       : part.text !== null
         ? t('tiles.left', { value: part.text })
         : null;
-  return (
-    <li class={part.overdue ? 'part due' : part.soon ? 'part soon' : 'part'}>
+  const look = part.overdue ? 'part due' : part.soon ? 'part soon' : 'part';
+  const row = (
+    <>
       <Icon name={PART_ICONS[part.key]} size={20} />
       <span class="part-text">
         <span class="part-name">{t(tray && part.key === 'strainer' ? 'part.tray' : PART_NAMES[part.key])}</span>
@@ -189,12 +207,41 @@ export function PartRow({
           <span class="part-soon-line">{t(cleaned ? 'part.clean_soon_line' : 'part.replace_soon_line')}</span>
         )}
       </span>
-      {left !== null && <span class={part.overdue ? 'part-left replace' : 'part-left'}>{left}</span>}
-      {part.soon && <span class="part-left part-left-short">{share}</span>}
+      {left !== null && (
+        <span class={part.overdue ? 'part-left replace' : 'part-left'}>
+          {waiting && <Spinner size={16} />}
+          {left}
+        </span>
+      )}
+      {part.soon && (
+        <span class="part-left part-left-short">
+          {waiting && <Spinner size={16} />}
+          {share}
+        </span>
+      )}
+      {onToggle && <Icon name={expanded ? 'collapse' : 'next'} size={20} />}
       {part.left !== null && (
         <span class="part-bar" aria-hidden="true" style={{ '--left': String(part.left) }} />
       )}
+    </>
+  );
+  return onToggle ? (
+    <li>
+      <button
+        ref={buttonRef}
+        type="button"
+        class={look}
+        aria-expanded={expanded}
+        aria-disabled={disabled || undefined}
+        aria-busy={waiting || undefined}
+        onClick={() => !disabled && onToggle()}
+      >
+        {row}
+      </button>
+      {children}
     </li>
+  ) : (
+    <li class={look}>{row}</li>
   );
 }
 

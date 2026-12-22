@@ -89,6 +89,27 @@ test('a map picture that cannot be loaded gives its room back', async ({ page })
   await expectNoMap(card);
 });
 
+// Real focus: the unit tests move it by hand.
+test('Esc closes the question of a part and gives the focus back to its row', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const card = await openDemo(page);
+  const row = card.locator('button.part').nth(1);
+  await expect(row).toHaveAttribute('aria-expanded', 'false');
+  // From the row before it, as the keyboard comes to it.
+  await card.locator('button.part').first().focus();
+  await page.keyboard.press('Tab');
+  await expect(row).toBeFocused();
+  await page.keyboard.press('Enter');
+  const question = card.getByRole('group', { name: 'Reset the counter' });
+  await expect(question).toHaveText(/^Part replaced\?/);
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
+  await expect(question.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(question).toHaveCount(0);
+  await expect(row).toBeFocused();
+});
+
 test('the keyboard reaches the tabs, and shows where it is', async ({ page }) => {
   const card = await openDemo(page);
   await expect(card.locator('.this-clean-room')).toHaveText('Hallway');

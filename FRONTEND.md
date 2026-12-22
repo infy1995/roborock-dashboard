@@ -175,6 +175,12 @@ does today.
   where not reported) and then the rows (Started from, Type, Finish reason,
   Passes, Error), the tiles in one row and the rows in two columns under the map
   of three columns, 2×2 and one column elsewhere.
+- A part with 20% or less left, and more than none, is due soon (`soon` of
+  `data/facts.ts`): its icon, value and bar turn amber and the value says so
+  ("18%, replace soon"; the sensors and the strainer or tray "17%, clean soon").
+  In a Parts section under 320px the value is the percent alone and the words
+  stand on a 12px line under the hours used. At none left it says "Replace" or
+  "Clean". These words stay with `controls: false`.
 - The days of a list (`DayGroups` of `ui/blocks.tsx`, History's cleans and
   Photos' tiles) are groups under a quiet 12px label in the secondary colour (a
   group label, not a heading), with a divider above every day but the first.
@@ -571,16 +577,28 @@ are the rules of the controls, which the pull requests that add them keep; where
   to the vacuum no other way.
 - **Only on a tap or a key.** Nothing is sent on mount, re-render, a push or a
   reconnect, and nothing is sent again by itself. The one exception: 5 s after a
-  call that went through (not a setting; a partial answer of rooms or zones
+  call that went through (not a setting nor a part's counter; a partial answer of rooms or zones
   counts, judged by its moment), if it still waits for core's state, the card
   asks once for `roborock_dashboard/refresh`; a newer call replaces it, an
   unmount or a reconnect drops it, its answer shows nothing.
 - **No question first.** Each button names what it does: "To the dock" while the
   robot is idle, "End and go to the dock" while a clean runs or is paused, Clean
   with what it cleans and, with several maps, the map. A setting applies when it
-  is chosen. A running clean can always be paused at once.
+  is chosen. A running clean can always be paused at once. The one exception:
+  the reset of a part's counter asks first, as it cannot be undone.
+- **A part's counter** (the board `now-parts-states-wide`): with controls every
+  row of Parts is a button with a chevron, also while a clean runs; a tap opens
+  the question on a tile under it, one row at a time. Cancel, Esc and a second
+  tap close it, the focus back on the row. "Reset the counter" sends
+  `reset_part` once: the ring stands in its pill, the question stays and Cancel
+  waits until the answer, which closes it. After an `ok` the row waits, with the
+  ring beside its old value, until the part's share changes or 10 s after the
+  answer (a part at 100% keeps its value), without a notice; every other answer is
+  a notice (`part.*`; a lost connection as a timeout). The state of the vacuum
+  neither ends the wait nor hides the question. A focus lost with a row that
+  went goes to the first row.
 - **Pending.** While a call of either path is pending, Clean, Resume, the
-  station's actions, What to clean and the settings are disabled; Pause and To
+  station's actions, What to clean, the settings and the reset of a part's counter are disabled; Pause and To
   the dock (or "End and go to the dock") stay enabled, except the one whose own
   call is pending: a pending button takes no second tap. A button stays pending
   until the state of core or the setting changes, or 10 s after its call ends.
@@ -622,8 +640,9 @@ are the rules of the controls, which the pull requests that add them keep; where
   warnings (rule 7) that names what may have happened. It is the only notice:
   a service call asks the frontend for no toast of its own.
 - **Read-only dashboards.** Controls are shown by default; the card option
-  `controls: false` hides every one of them, the setting rows included, and the
-  card then reads nothing for them.
+  `controls: false` hides every one of them, the setting rows and the buttons of
+  the parts included (their rows then only tell), and the card then reads
+  nothing for them.
 - **The setting rows** (the boards' `now-settings-wide`): Mode, Suction, Water
   and one row of Passes and route (Route or Passes alone where only one is
   there), above the buttons of Clean, as the payload's `cleaning` lists them
