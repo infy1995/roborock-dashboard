@@ -10,19 +10,34 @@ length and the option to keep maps do not prune them.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+import logging
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, fields, replace
 from typing import Any, Literal, get_args
 
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.storage import Store
+
+from .const import (
+    CLEAN_ROWS_MAX,
+    CLEAN_ROWS_SAVE_DELAY,
+    CLEAN_ROWS_STORAGE_VERSION,
+    DOMAIN,
+)
 from .parsing import CleanRecordDetail, CleanTimelineEvent, CleanTimelineEventType
 from .parsing.map_file import MapFile
 from .parsing.map_rooms import room_cells
 from .past_map_store import StoredMap
+from .photo_store import is_vacuum_hash
+
+_LOGGER = logging.getLogger(__name__)
 
 RoomState = Literal["done", "cut", "skipped"]
 _ROOM_STATES: tuple[str, ...] = get_args(RoomState)
 # The codebase's "unknown" for an obstacle that has no kind.
 UNKNOWN_OBSTACLE = -1
+_PAIR = 2
+_ROOM_FIELDS = 3
 
 
 @dataclass(frozen=True)
@@ -178,7 +193,7 @@ def build_row(
 
 
 def merge_rows(old: CleanRow, new: CleanRow) -> CleanRow:
-    """Return ``new`` over ``old``, field by field: a ``None`` never replaces a value."""
+    """Return ``new`` over ``old`` by field; a ``None`` never replaces a value."""
     return replace(
         new,
         **{
@@ -223,7 +238,7 @@ def _to_pairs(value: Any) -> dict[int, int] | None:
     for pair in value:
         if (
             not isinstance(pair, list)
-            or len(pair) != 2
+            or len(pair) != _PAIR
             or not all(map(_is_int, pair))
             or pair[0] in found
         ):
@@ -241,7 +256,7 @@ def _to_rooms(value: Any) -> tuple[RoomRun, ...] | None:
     for item in value:
         if (
             not isinstance(item, list)
-            or len(item) != 3
+            or len(item) != _ROOM_FIELDS
             or not _is_int(item[0])
             or not (item[1] is None or _is_int(item[1]))
             or item[2] not in _ROOM_STATES
@@ -276,3 +291,133 @@ def from_json(data: object) -> CleanRow:
         obstacles=_to_pairs(data["obstacles"]),
         map_rooms=_to_pairs(data["map_rooms"]),
     )
+
+
+def _store(hass: HomeAssistant, vacuum: str) -> Store[dict[str, Any]]:
+    return Store(
+        hass,
+        CLEAN_ROWS_STORAGE_VERSION,
+        f"{DOMAIN}.cleans.{vacuum}",
+        atomic_writes=True,
+    )
+
+
+def _parse(data: Any) -> dict[int, CleanRow]:
+    """Return the rows of a stored file; raise if anything is not ours.
+
+    Nothing is skipped: a row left out would be lost with the next save.
+    """
+    if not isinstance(data, dict) or data.keys() != {"rows"}:
+        raise ValueError("not a rows file")
+    items = data["rows"]
+    if not isinstance(items, list):
+        raise ValueError("not a list of rows")
+    rows: dict[int, CleanRow] = {}
+    for item in items:
+        row = from_json(item)
+        if row.id in rows:
+            raise ValueError("a row listed twice")
+        rows[row.id] = row
+    return rows
+
+
+class CleanRowStore:
+    """The rows of one vacuum.
+
+    Nothing is written before ``async_load`` read the file whole: a file of
+    another version, or of a shape that is not ours, is left as it is for the
+    whole run. Rows are never pruned by the history; only ``CLEAN_ROWS_MAX``
+    limits them.
+    """
+
+    def __init__(self, hass: HomeAssistant, vacuum: str) -> None:
+        """``vacuum`` is the ``vacuum_hash`` of the vacuum."""
+        self._hass = hass
+        # Enough to tell the vacuums apart in the log.
+        self._name = vacuum[:6]
+        self._store = _store(hass, vacuum)
+        self._rows: dict[int, CleanRow] = {}
+        self._readable = False
+        # Whether a change is not written yet.
+        self._unwritten = False
+
+    @property
+    def readable(self) -> bool:
+        """Whether the file was read whole; without it nothing is written."""
+        return self._readable
+
+    @property
+    def count(self) -> int:
+        """How many rows are kept."""
+        return len(self._rows)
+
+    def get(self, record_id: int) -> CleanRow | None:
+        """Return the row of a record, if there is one."""
+        return self._rows.get(record_id)
+
+    async def async_load(self) -> None:
+        """Read the file; no file, or one Home Assistant moved aside, is no rows."""
+        self._rows, self._readable, self._unwritten = {}, False, False
+        try:
+            data = await self._store.async_load()
+            rows = {} if data is None else _parse(data)
+        except Exception as err:
+            _LOGGER.debug(
+                "Clean rows %s: file unreadable, left as it is: %s",
+                self._name,
+                type(err).__name__,
+            )
+            return
+        self._rows, self._readable = rows, True
+
+    def upsert(self, rows: Iterable[CleanRow]) -> tuple[int, int]:
+        """Add the rows and fill in the known ones; return how many of each.
+
+        A known row takes the new values over the old ones and loses none
+        (``merge_rows``); one that does not change is not counted. The
+        ``CLEAN_ROWS_MAX`` rows with the highest ids are kept. Nothing happens
+        while the file is not readable.
+        """
+        if not self._readable:
+            return 0, 0
+        added = filled = 0
+        for row in rows:
+            old = self._rows.get(row.id)
+            if old is None:
+                self._rows[row.id] = row
+                added += 1
+            elif (merged := merge_rows(old, row)) != old:
+                self._rows[row.id] = merged
+                filled += 1
+        if len(self._rows) > CLEAN_ROWS_MAX:
+            for record_id in sorted(self._rows)[: len(self._rows) - CLEAN_ROWS_MAX]:
+                del self._rows[record_id]
+        if added or filled:
+            self._unwritten = True
+            self._store.async_delay_save(self._data, CLEAN_ROWS_SAVE_DELAY)
+        return added, filled
+
+    async def async_flush(self) -> None:
+        """Write what is not written yet, at once; never raises."""
+        if not self._readable or not self._unwritten:
+            return
+        try:
+            await self._store.async_save(self._data())
+        except Exception as err:
+            _LOGGER.debug(
+                "Clean rows %s not written: %s", self._name, type(err).__name__
+            )
+            return
+        self._unwritten = False
+
+    def _data(self) -> dict[str, Any]:
+        return {"rows": [to_json(self._rows[key]) for key in sorted(self._rows)]}
+
+
+async def async_delete_clean_rows(hass: HomeAssistant, vacuum: str) -> None:
+    """Delete the rows file of a vacuum."""
+    if not is_vacuum_hash(vacuum):
+        _LOGGER.debug("Not deleting clean rows: not a vacuum hash")
+        return
+    await _store(hass, vacuum).async_remove()
+    _LOGGER.debug("Clean rows %s: deleted", vacuum[:6])

@@ -2,18 +2,25 @@
 
 from __future__ import annotations
 
+import copy
+import logging
 from typing import Any
 
 import pytest
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.storage import Store
 
 from custom_components.roborock_dashboard.clean_rows import (
     CleanRow,
+    CleanRowStore,
     RoomRun,
+    async_delete_clean_rows,
     build_row,
     from_json,
     merge_rows,
     to_json,
 )
+from custom_components.roborock_dashboard.const import CLEAN_ROWS_MAX, DOMAIN
 from custom_components.roborock_dashboard.parsing import (
     CleanRecordDetail,
     CleanTimelineEvent,
@@ -22,6 +29,7 @@ from custom_components.roborock_dashboard.parsing import (
 )
 from custom_components.roborock_dashboard.parsing.map_rooms import room_cells
 from custom_components.roborock_dashboard.past_map_store import StoredMap
+from custom_components.roborock_dashboard.photo_store import vacuum_hash
 from tests.map_helpers import layered_map_file
 
 T = CleanTimelineEventType
@@ -255,16 +263,194 @@ def test_json_round_trip_and_nothing_but_numbers_and_states() -> None:
     ],
 )
 def test_json_of_a_wrong_shape_raises(change: dict[str, Any]) -> None:
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match=r"not a|listed twice"):
         from_json({**to_json(FULL), **change})
 
 
 @pytest.mark.parametrize("data", [None, [], {}, {"id": 5}, "row"])
 def test_json_that_is_no_row_raises(data: object) -> None:
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match=r"not a|listed twice"):
         from_json(data)
 
 
 def test_json_with_an_extra_key_raises() -> None:
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match=r"not a|listed twice"):
         from_json({**to_json(FULL), "name": "Kitchen"})
+
+
+# The store.
+
+VACUUM = vacuum_hash("fake-duid-0001")
+KEY = f"{DOMAIN}.cleans.{VACUUM}"
+
+
+def seed(hass_storage: dict[str, Any], data: Any, version: int = 1) -> None:
+    hass_storage[KEY] = {"version": version, "key": KEY, "data": data}
+
+
+def rows_of(count: int, first: int = 1) -> list[CleanRow]:
+    return [CleanRow(id=first + number, duration=number) for number in range(count)]
+
+
+async def loaded(hass: HomeAssistant) -> CleanRowStore:
+    store = CleanRowStore(hass, VACUUM)
+    await store.async_load()
+    return store
+
+
+async def test_without_a_file_the_store_is_empty_and_readable(
+    hass: HomeAssistant, hass_storage: dict[str, Any]
+) -> None:
+    store = await loaded(hass)
+
+    assert (store.readable, store.count) == (True, 0)
+    assert KEY not in hass_storage
+
+
+async def test_rows_are_written_on_flush_and_read_back(
+    hass: HomeAssistant, hass_storage: dict[str, Any]
+) -> None:
+    store = await loaded(hass)
+
+    assert store.upsert([FULL, CleanRow(id=2)]) == (2, 0)
+    await store.async_flush()
+
+    assert hass_storage[KEY]["version"] == 1
+    assert hass_storage[KEY]["data"]["rows"][0]["id"] == 2
+    again = await loaded(hass)
+    assert (again.count, again.get(5)) == (2, FULL)
+
+
+async def test_a_flush_without_a_change_writes_nothing(
+    hass: HomeAssistant, hass_storage: dict[str, Any]
+) -> None:
+    store = await loaded(hass)
+
+    await store.async_flush()
+    assert KEY not in hass_storage
+    store.upsert([FULL])
+    await store.async_flush()
+    del hass_storage[KEY]
+    store.upsert([FULL])
+    await store.async_flush()
+
+    assert KEY not in hass_storage
+
+
+async def test_a_known_row_is_filled_in_and_loses_nothing(
+    hass: HomeAssistant,
+) -> None:
+    store = await loaded(hass)
+    store.upsert([FULL])
+
+    assert store.upsert([CleanRow(id=5, rooms=None, mop_washes=2)]) == (0, 1)
+
+    kept = store.get(5)
+    assert kept is not None
+    assert (kept.mop_washes, kept.rooms, kept.map_rooms) == (2, FULL.rooms, {1: 5})
+
+
+@pytest.mark.parametrize(
+    ("data", "version"),
+    [
+        ({"rows": [to_json(FULL)]}, 2),
+        ({"rows": "x"}, 1),
+        ({"rows": [{"id": 1}]}, 1),
+        ({"rows": [to_json(FULL), to_json(FULL)]}, 1),
+        ({"rows": [], "extra": 1}, 1),
+        ([], 1),
+    ],
+)
+async def test_a_file_that_is_not_ours_is_never_written(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    caplog: pytest.LogCaptureFixture,
+    data: Any,
+    version: int,
+) -> None:
+    seed(hass_storage, data, version)
+    before = copy.deepcopy(hass_storage[KEY])
+    caplog.set_level(logging.DEBUG)
+
+    store = await loaded(hass)
+
+    assert (store.readable, store.count) == (False, 0)
+    assert store.upsert(rows_of(3)) == (0, 0)
+    await store.async_flush()
+    await hass.async_block_till_done()
+    assert hass_storage[KEY] == before
+    assert f"Clean rows {VACUUM[:6]}: file unreadable, left as it is: " in caplog.text
+
+
+async def test_a_file_that_home_assistant_moved_aside_reads_as_none(
+    hass: HomeAssistant, hass_storage: dict[str, Any]
+) -> None:
+    hass_storage[KEY] = {"version": 1, "key": KEY, "data": None}
+
+    store = await loaded(hass)
+
+    assert (store.readable, store.count) == (True, 0)
+
+
+async def test_only_the_highest_ids_are_kept(hass: HomeAssistant) -> None:
+    store = await loaded(hass)
+    first = 1000
+
+    store.upsert(rows_of(CLEAN_ROWS_MAX, first))
+    assert store.count == CLEAN_ROWS_MAX
+    assert store.upsert([CleanRow(id=first + CLEAN_ROWS_MAX)]) == (1, 0)
+
+    assert store.count == CLEAN_ROWS_MAX
+    assert store.get(first) is None
+    assert store.get(first + 1) is not None
+    # A row that is lower than all of a full file does not stay either.
+    store.upsert([CleanRow(id=1)])
+    assert store.get(1) is None
+
+
+async def test_a_row_stays_whatever_the_history_does(
+    hass: HomeAssistant, hass_storage: dict[str, Any]
+) -> None:
+    store = await loaded(hass)
+    store.upsert([FULL])
+    await store.async_flush()
+
+    again = await loaded(hass)
+
+    # Nothing in the store depends on the history: the row is there.
+    assert again.get(5) == FULL
+
+
+async def test_a_write_that_fails_is_logged_by_its_type_and_kept_for_later(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    store = await loaded(hass)
+    store.upsert([FULL])
+
+    async def fail(*args: Any, **kwargs: Any) -> None:
+        raise OSError("disk full")
+
+    monkeypatch.setattr(Store, "async_save", fail)
+    await store.async_flush()
+    assert f"Clean rows {VACUUM[:6]} not written: OSError" in caplog.text
+    assert "disk full" not in caplog.text
+    monkeypatch.undo()
+    await store.async_flush()
+
+    assert hass_storage[KEY]["data"]["rows"][0]["id"] == 5
+
+
+async def test_the_file_is_deleted_for_a_vacuum_hash_only(
+    hass: HomeAssistant, hass_storage: dict[str, Any]
+) -> None:
+    seed(hass_storage, {"rows": []})
+
+    await async_delete_clean_rows(hass, "../x")
+    assert KEY in hass_storage
+    await async_delete_clean_rows(hass, VACUUM)
+
+    assert KEY not in hass_storage
