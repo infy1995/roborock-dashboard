@@ -2366,7 +2366,15 @@ describe('a clean that is over though core still reports it open', () => {
     await push('cleaning', running);
     /** The card drawn again with no push of the live data. */
     const redraw = (state: string) => settle(() => render(shell(state), root));
-    return { root, shell, push, redraw, offered, press: () => settle(async () => seen.press('end')), callService };
+    return { root, shell, push, redraw, offered, callService,
+      /** Presses End; `then`: the state the card is drawn with at once after it. */
+      press: (then?: string) => settle(async () => {
+        seen.press('end');
+        if (then) {
+          render(shell(then), root);
+        }
+      }),
+    };
   }
 
   it('offers the way back on a trip of an open clean, and as the main button paused on it', async () => {
@@ -2566,6 +2574,23 @@ describe('a clean that is over though core still reports it open', () => {
       await new Promise((done) => setTimeout(done));
       render(shell('cleaning'), root);
     });
+    await push('returning', way);
+    expect(offered().back).toBe(true);
+  });
+
+  it('drops the mark of a lost End once the vacuum cleans again, with two refused ones after it', async () => {
+    const { push, offered, press, callService } = await follow();
+    vi.mocked(callService).mockRejectedValueOnce(unconfirmed);
+    await press();
+    const refuse: ((error: unknown) => void)[] = [];
+    vi.mocked(callService).mockImplementation(() => new Promise((_, reject) => refuse.push(reject)));
+    await press();
+    await push('paused', { ...running, state: 'paused' });
+    // The third is sent while paused, and the next thing drawn is a clean that runs.
+    await press('cleaning');
+    expect(refuse).toHaveLength(2);
+    await settle(() => refuse[0]({ message: 'Not allowed' }));
+    await settle(() => refuse[1]({ message: 'Not allowed' }));
     await push('returning', way);
     expect(offered().back).toBe(true);
   });

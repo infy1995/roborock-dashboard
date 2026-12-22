@@ -42,13 +42,25 @@ interface OverMark {
 }
 
 /**
- * An End of the card: `left`, once the state was not cleaning since; `before`, the
- * one it took the place of, which counts again where this one was refused.
+ * An End of the card: `left`, once the state was not cleaning since; `void`, once
+ * it was refused or the vacuum cleaned again after it had left; `before`, the one it
+ * took the place of, which counts again where this one was refused.
  */
 interface EndMark extends OverMark {
   left: boolean;
+  void?: boolean;
   before?: EndMark;
-  refused?: boolean;
+}
+
+/** Tells an End, and each one before it, which may count again, whether the vacuum cleans now. */
+function followState(end: EndMark, cleaning: boolean): void {
+  for (let one: EndMark | undefined = end; one; one = one.before) {
+    if (!cleaning) {
+      one.left = true;
+    } else if (one.left) {
+      one.void = true;
+    }
+  }
 }
 
 const FORGOTTEN = 'roborock-dashboard-card: controls: the clean is still open long after %s, which no longer says it is over';
@@ -293,10 +305,9 @@ export function Shell(props: {
       if (old) {
         console.debug(FORGOTTEN, 'the End of the card');
       }
-      if (old || ready.clean_open === false || (end.left && props.state === 'cleaning')) {
+      followState(end, props.state === 'cleaning');
+      if (old || ready.clean_open === false || end.void) {
         memory.ended.delete(entityId);
-      } else if (props.state !== 'cleaning') {
-        end.left = true;
       }
     }
     const seen = memory.finished.get(entityId);
@@ -376,19 +387,18 @@ export function Shell(props: {
           return mark;
         },
         // Only its own: a newer End has a mark of its own, which stays, and an older
-        // one that was not refused (it may have ended the clean) comes back.
+        // one that still counts (it may have ended the clean) comes back.
         refused: (vacuum, sent) => {
           const mark = sent as EndMark;
-          mark.refused = true;
+          mark.void = true;
           if (memory.ended.get(vacuum) !== mark) {
             return;
           }
           let before = mark.before;
-          while (before?.refused) {
+          while (before?.void) {
             before = before.before;
           }
           if (before) {
-            before.left ||= mark.left;
             memory.ended.set(vacuum, before);
           } else {
             memory.ended.delete(vacuum);

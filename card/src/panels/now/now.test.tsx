@@ -1879,6 +1879,37 @@ describe('adding an area to a clean', () => {
       expect(area.cancel).toHaveBeenCalledTimes(1);
     });
 
+    it('waits for its own picture: that of the tab under it does not count for it', async () => {
+      const area = drawing({ zone: ROOM_ZONE });
+      const root = await showArea(area, { form: 'narrow' });
+      await again(root, area, { form: 'narrow', grid: renewed, url: '1' });
+      const dialog = dialogOf(root)!;
+      const [tab] = [...root.querySelectorAll('img.map')].filter((image) => !dialog.contains(image));
+      await load(tab.parentElement!);
+      expect(layers(dialog)).toBe(0);
+      const clean = at(dialog, 'Clean this area');
+      expect(off(clean)).toBe(true);
+      const image = dialog.querySelector('img.map')!;
+      await act(() => {
+        for (const [type, place] of [['pointerdown', 40], ['pointermove', 200], ['pointerup', 200]] as const) {
+          image.dispatchEvent(new MouseEvent(type, { bubbles: true, clientX: place, clientY: place }));
+        }
+        clean.click();
+      });
+      expect([area.set, area.send].map((call) => vi.mocked(call).mock.calls.length)).toEqual([0, 0]);
+      await load(dialog);
+      expect([layers(dialog), off(at(dialog, 'Clean this area'))]).toEqual([1, false]);
+    });
+
+    it('opens with the size of the map of the tab, before its own picture loaded', async () => {
+      const root = await showArea(areaOf(), { form: 'narrow' });
+      await again(root, drawing(), { form: 'narrow' });
+      const styles = [...root.querySelectorAll<HTMLElement>('.map-view')].map((view) => view.getAttribute('style'));
+      expect(styles).toHaveLength(2);
+      expect(styles[0]).toContain('--');
+      expect(styles[1]).toBe(styles[0]);
+    });
+
     it('stays without the grid, and goes with the drawing', async () => {
       const root = await showArea(drawing({ zone: ROOM_ZONE }), { form: 'narrow' });
       await again(root, drawing({ ready: false }), { form: 'narrow', grid: null, controls: { cleanActions: [] } });

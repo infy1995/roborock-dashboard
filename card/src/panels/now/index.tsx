@@ -11,7 +11,7 @@ import { focusIfLost, holdsFocus } from '../../ui/focus';
 import { AreaDialog, AreaPills, useAreaView, usePictureOfGrid } from '../../ui/added-area';
 import { ControlsSection } from '../../ui/controls';
 import { Routines } from '../../ui/routines';
-import { MapPicture } from '../../ui/map-picture';
+import { MapPicture, type ShapeMemory } from '../../ui/map-picture';
 import { NoMapLine } from '../../ui/no-map-line';
 import { ErrorNotice, Notice } from '../../ui/notice';
 import { DETAILS_FLOOR as FLOOR, fitMap, PanelLayout, px, sceneLine } from '../../ui/panel-layout';
@@ -214,11 +214,18 @@ function NowZones(
   const failed = picture !== null && picture !== 'held' && data.failedPictures.has(picture.url);
   const noMap = picture === null || failed;
   const phone = props.form === 'narrow' || props.form === 'split';
+  // On a phone the area is drawn full screen, on a picture that loads by itself: each
+  // opening has a memory of its own, with the size of the tab's until then.
+  const areaFull = phone && controls?.area.drawing === true;
+  const areaShape = useMemo<ShapeMemory>(
+    () => (areaFull ? { current: data.mapShape.current, whole: data.mapShape.whole } : data.mapShape),
+    [areaFull, data.mapShape],
+  );
   // The area being drawn to add to the clean, only on a picture of the grid it is
   // placed by; then nothing else is chosen on the map.
   const area = useAreaView(
     controls,
-    usePictureOfGrid(data.mapShape, noMap || picture === 'held' ? null : picture.url, controls?.rooms.grid ?? null),
+    usePictureOfGrid(areaShape, noMap || picture === 'held' ? null : picture.url, controls?.rooms.grid ?? null),
     live,
     language,
     t,
@@ -328,11 +335,11 @@ function NowZones(
     );
   };
   // The map full screen on a phone, with what is drawn there over it.
-  const fullScreen = (layer: ComponentChildren, hint: string | undefined, tools: ComponentChildren) => (
+  const fullScreen = (shape: ShapeMemory, layer: ComponentChildren, hint: string | undefined, tools: ComponentChildren) => (
     <MapPicture
       picture={picture}
       failed={data.failedPictures}
-      shape={data.mapShape}
+      shape={shape}
       entity={live.map_entity ?? ''}
       zoom={dialogZoom}
       fixed
@@ -510,7 +517,7 @@ function NowZones(
               view={area}
               notices={controls!.notices}
               onCancel={controls!.area.cancel}
-              map={(view) => fullScreen(view.layer, view.hint, view.tool)}
+              map={(view) => fullScreen(areaShape, view.layer, view.hint, view.tool)}
               t={t}
             />
           )}
@@ -525,7 +532,7 @@ function NowZones(
               disabled={zoning.controls.settingsDisabled}
               onDone={(next) => zoning.controls.rooms.setZones(next)}
               onClose={() => setEditing(null)}
-              map={fullScreen}
+              map={(layer, hint, tools) => fullScreen(data.mapShape, layer, hint, tools)}
               language={language}
               t={t}
             />

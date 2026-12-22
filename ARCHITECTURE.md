@@ -811,7 +811,8 @@ with the grid), and for the area added to a clean (`card/src/data/added-area.ts`
 keeps it in the shell in the robot's mm, which outlive the grid they were drawn
 on, and gives the zone they cover on the grid of now, none while there is no
 grid of the live version; `card/src/ui/added-area.tsx` draws it with the zones'
-layer, only on a loaded picture of that grid, told by the picture's URL, which
+layer, only on a loaded picture of that grid (on a phone the full screen's own),
+told by the picture's URL, which
 carries the time of core's image entity, and by its size; what is sent is computed
 from the zone shown). Known limit: after a start or a reload of core its first
 refresh of the map may keep the old URL, and then the card cannot tell a new cut
