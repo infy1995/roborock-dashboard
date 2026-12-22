@@ -28,18 +28,20 @@ state of a board says so (FRONTEND rule 10).
 
 - The integration changes something on a vacuum only on a signed-in user's
   request (the card's `roborock_dashboard/control`), and only through the
-  allowlist of `control.py` (settings, passes, rooms, zones): never on an
-  update, a timer, a reconnect, a reload or a retry, one control at a time per
+  allowlist of `control.py` (settings, passes, rooms, zones, a part's counter):
+  never on an update, a timer, a reconnect, a reload or a retry, one control at a time per
   vacuum, and with one read-back after success, also a partial one (the first
   of two or three commands went through). Any signed-in client can send the request, so the integration checks the robot's state itself and does not
   rely on what the card disables. A control may wait a few seconds for a
   request of ours in flight, and for the rest of the 2 s after the last control:
   a wait on the user's request, not a timer. The
   card may call core's `vacuum.start`, `vacuum.pause`,
-  `vacuum.return_to_base` and core's dock switches (`dust_emptying`,
-  `mop_washing`, `mop_drying`) on a user's tap, and nothing else of core that
-  writes. About 5 s after a call of either path went through (a button, a
-  station action, rooms or zones, also a partial answer of them, not a setting),
+  `vacuum.return_to_base`, `vacuum.locate`, `button.press` on a routine button of
+  the vacuum's device (the ones core makes of the app's routines) and core's dock
+  switches (`dust_emptying`, `mop_washing`, `mop_drying`) on a user's tap, and
+  nothing else of core that writes. About 5 s after a call of either path went
+  through (a button, a routine, a station action, rooms or zones, also a partial
+  answer of them, not a setting, a part's counter or Find the robot),
   while that call still waits for core's state, the card may send
   `roborock_dashboard/refresh` once, from a timer of the card; the integration
   then runs core's own refresh of the vacuum (`async_refresh`), at most one per
@@ -96,7 +98,9 @@ state of a board says so (FRONTEND rule 10).
   then `set_water_box_custom_mode`, and the route with `set_mop_mode` where
   the shake mop does not carry it), except that entering or leaving vac then
   mop sends only `app_set_clean_sequence_type`; rooms with `app_segment_clean`
-  and zones with `app_zoned_clean`.
+  and zones with `app_zoned_clean`; `reset_consumable` with one part's field,
+  on a user's tap confirmed in the card, only for a part whose counter core
+  gives, without a check of the robot's state (as the app).
 - No second connection and no account or credentials of our own: reads and
   writes go over the core Roborock integration's objects.
 - No polling timers of our own: work is triggered by core's updates. During a
@@ -204,7 +208,25 @@ state of a board says so (FRONTEND rule 10).
   only with the option "Keep maps of past cleans" on (default on); off, nothing
   is fetched or stored, in the background or on a user's open, and the maps
   already kept stay, are served and are pruned with their records. A map that
-  its record no longer has is not served.
+  its record no longer has is not served. Beside its picture the integration
+  keeps, from the same answer and only with a kept picture, the map file's
+  blocks of the path, the grid, the dirt flags, the dock, the asked zones and
+  rooms and the dirt rectangles (no obstacle block), gzip, one file per clean
+  under `layers/<hash>`, pruned and deleted with the picture. For a picture
+  kept without them (before 0.13.0, or a cut that failed) the robot is asked
+  once more (`get_clean_record_map`), as the last job, in the map's slot and
+  under its gates; a map, an error, empty or unreadable answer, a cut that
+  failed (also a cut-off answer), three timeouts, or a timeout after a sign
+  that MQTT works since the record's previous timeout leaves a file, so it is
+  not asked again; `unknown_method` or no map channel leaves none and stops the
+  back-reads for the run.
+- The integration keeps one row of figures per finished clean
+  (`roborock_dashboard.cleans.<hash>`): the record's raw codes and numbers,
+  counts from its timeline, the obstacles of its kept map by kind and the cells
+  per room of its layer file; no names, photo ids, positions or device id. Rows
+  are built from what the history holds, never asked of the robot, kept for good
+  whatever the option and the history's length, at most 10 000, and deleted only
+  with the integration.
 - In the background the map is the last job of a core update, after live reads,
   core's refresh when the dock is done, the map refresh after a clean, the
   photos and the history, and only when nothing else is due, with no clean

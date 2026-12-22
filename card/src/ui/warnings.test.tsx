@@ -11,12 +11,12 @@ describe('warning list', () => {
     const host = document.body.appendChild(document.createElement('div'));
     const warnings = [
       { key: 'water_shortage' },
-      { error: 'vacuum', text: 'Low battery', low: true },
-      { error: 'dock', text: 'Stuck' },
+      { error: 'vacuum', code: 'a_new_error', text: 'Low battery', low: true },
+      { error: 'dock', code: 'a_new_error', text: 'Stuck' },
     ] satisfies Warning[];
     await act(() => render(<WarningList warnings={warnings} notices={['It may have changed.']} t={t} />, host));
     const items = [...host.querySelectorAll('li')];
-    expect(items.map((item) => item.querySelector('span')!.textContent)).toEqual([
+    expect(items.map((item) => item.querySelector('span')!.firstChild!.textContent)).toEqual([
       t('warning.water_shortage'),
       t('warning.vacuum_error', { error: 'Low battery' }),
       t('warning.dock_error', { error: 'Stuck' }),
@@ -30,9 +30,44 @@ describe('warning list', () => {
     await act(() => render(null, host));
   });
 
+  it('says the advice once under its warning, and nothing under the others or a notice', async () => {
+    const host = document.body.appendChild(document.createElement('div'));
+    const warnings: Warning[] = [
+      { error: 'vacuum', code: 'side_brush_jammed', text: 'Side brush jammed' },
+      { error: 'dock', code: 'waste_water_tank_full', text: 'Check the dirty water tank' },
+      { error: 'dock', code: 'no_dustbin', text: 'Check the dust bag' },
+    ];
+    await act(() => render(<WarningList warnings={warnings} notices={['It may have changed.']} t={t} />, host));
+    // The order in which a screen reader reads each item: the warning, then its advice.
+    const read = [...host.querySelectorAll('li')].map((item) =>
+      [...item.querySelector(':scope > span')!.childNodes].map((node) => node.textContent),
+    );
+    expect(read).toEqual([
+      [t('warning.vacuum_error', { error: 'Side brush jammed' }), 'Take the brush off and remove the hair.'],
+      [t('warning.dock_error', { error: 'Check the dirty water tank' }), 'Empty the tank and seat it firmly.'],
+      [t('warning.dock_error', { error: 'Check the dust bag' })],
+      ['It may have changed.'],
+    ]);
+    expect(host.querySelectorAll('.warning-advice')).toHaveLength(2);
+    expect([...host.querySelectorAll('li')].map((item) => item.className)).toEqual(['advised', 'advised', '', '']);
+    expect(host.querySelector('[aria-label], [aria-describedby], [title]')).toBeNull();
+    await act(() => render(null, host));
+  });
+
+  it('says the advice of the water warnings in the language of the card', async () => {
+    const host = document.body.appendChild(document.createElement('div'));
+    const warnings: Warning[] = [{ key: 'water_shortage' }, { key: 'dirty_water_full' }];
+    await act(() => render(<WarningList warnings={warnings} t={createTranslator('pl')} />, host));
+    expect([...host.querySelectorAll('.warning-advice')].map((line) => line.textContent)).toEqual([
+      'Dolej wody i dobrze osadź zbiornik.',
+      'Opróżnij zbiornik i dobrze go osadź.',
+    ]);
+    await act(() => render(null, host));
+  });
+
   it('names a warning by its key or its error', () => {
     expect(warningName({ key: 'water_shortage' })).toBe('water_shortage');
-    expect(warningName({ error: 'vacuum', text: 'x' })).toBe('vacuum error');
+    expect(warningName({ error: 'vacuum', code: 'x', text: 'x' })).toBe('vacuum error');
     expect(warningName({ error: 'dock', unknown: true })).toBe('unknown dock error');
   });
 

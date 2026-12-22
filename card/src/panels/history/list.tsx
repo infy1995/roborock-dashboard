@@ -84,11 +84,12 @@ function Cleans({
   const older = moreError !== undefined || records.length < total;
   const root = useRef<HTMLDivElement>(null);
   const rows = () => root.current!.querySelectorAll<HTMLButtonElement>('.record');
-  // The box that scrolls the list: the zone List around it, where the
-  // stylesheet lets it scroll; on a phone none, as the page scrolls it.
+  // The box that scrolls the list: the one around it in the zone List, below the
+  // totals, where the stylesheet lets it scroll; on a phone none, as the page
+  // scrolls it.
   const scroller = () => {
-    const zone = root.current?.closest<HTMLElement>('.zone-list');
-    return zone && scrollsOnItsOwn(zone) ? zone : null;
+    const box = root.current?.closest<HTMLElement>('.history-scroll');
+    return box && scrollsOnItsOwn(box) ? box : null;
   };
   useLayoutEffect(() => {
     const row = root.current!.querySelector<HTMLElement>(`[data-record="${returnTo}"]`);

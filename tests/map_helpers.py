@@ -40,18 +40,68 @@ def map_file(
     minor: int = 0,
     index: int = 1,
     sequence: int = 1,
+    header_extra: bytes = b"",
 ) -> bytes:
-    """Return a map file: its 20 byte header and the blocks."""
+    """Return a map file: its 20 byte header, ``header_extra`` and the blocks."""
     body = b"".join(blocks)
     return (
         b"rr"
-        + le(20, 2)
+        + le(20 + len(header_extra), 2)
         + le(len(body), 4)
         + le(major, 2)
         + le(minor, 2)
         + le(index, 4)
         + le(sequence, 4)
+        + header_extra
         + body
+    )
+
+
+# A made-up grid of 4 by 3 cells: room 1 (value 15) left, room 2 (23) right,
+# a wall (1) in the middle of the top row. Rows from the bottom.
+LAYER_GRID_ROWS = [[15, 15, 23, 23], [15, 15, 23, 23], [15, 1, 1, 23]]
+LAYER_GRID_CELLS = bytes(value for row in LAYER_GRID_ROWS for value in row)
+# Carpet and dirt flags of that grid with no bit set.
+NO_DIRT = bytes(12)
+
+
+def layered_map_file(
+    *,
+    dirt: bytes | None = NO_DIRT,
+    obstacles: bool = True,
+    header_extra: bytes = b"",
+    **header: int,
+) -> bytes:
+    """Return a made-up map file with every block a layer file keeps.
+
+    The charger (1), the grid (2), the path (3), the clean zones (6), the
+    selected rooms (11), the carpet and dirt flags (17, left out for
+    ``dirt=None``), the mop path flags (18) and the dirt rectangles (42), with
+    a block the layers drop (9, no-go zones) between them and, with
+    ``obstacles``, the obstacle blocks (13, 15) that are never kept.
+    ``header`` is the major, minor, index and sequence of ``map_file``.
+    """
+    blocks = [
+        block(1, le(2500, 4) + le(3100, 4) + le(90, 4)),
+        grid_block(4, 3, LAYER_GRID_CELLS, origin=(3, 5)),
+        block(3, le(1, 4) * 4, count=2, header_extra=le(2, 4) + le(5, 4)),
+        block(6, le(100, 2) * 4 + le(1, 2), count=1),
+        block(9, le(7, 2) * 8, count=1),
+        block(11, bytes([16, 17]), count=2),
+    ]
+    if obstacles:
+        blocks.append(block(13, le(3, 2) * 3, count=1))
+        blocks.append(
+            photo_obstacles_block(photo_obstacle(10, 20, 3, b"P" * PHOTO_NAME_SIZE))
+        )
+    if dirt is not None:
+        blocks.append(block(17, dirt))
+    blocks.append(block(18, bytes([0, 1, 1, 0]), count=4))
+    blocks.append(block(42, le(4, 2) * 4, count=1))
+    return map_file(
+        *blocks,
+        header_extra=header_extra,
+        **header,
     )
 
 

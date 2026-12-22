@@ -23,12 +23,19 @@ export interface Part {
   /** The time left in Home Assistant's words, only for a part of the vacuum in another unit. */
   text: string | null;
   overdue: boolean;
+  /** Little is left, `SOON_PERCENT` or less, but the part is not overdue. */
+  soon: boolean;
 }
+/** The share left, in whole percent, from which a part says that it is due soon. */
+const SOON_PERCENT = 20;
 export type WarningKey = 'water_shortage' | 'clean_water_empty' | 'dirty_water_full';
 export type Warning =
   | { key: WarningKey }
-  /** `low`: the robot's own error of a low battery, which has an icon of its own. */
-  | { error: 'vacuum' | 'dock'; text: string; low?: true }
+  /**
+   * `code`: the name of the error without its namespace, as core's sensor gives it.
+   * `low`: the robot's own error of a low battery, which has an icon of its own.
+   */
+  | { error: 'vacuum' | 'dock'; code: string; text: string; low?: true }
   /** An error with a code the library does not know (`unknown_errors` of the live payload). */
   | { error: 'vacuum' | 'dock'; unknown: true };
 /** What the dock can be told to do, each with core's switch for it. */
@@ -50,6 +57,11 @@ export interface VacuumFacts {
   station: StationSwitch[];
   /** The time left of drying the mop, only while there is some. */
   drying: string | null;
+  /**
+   * Whether the floor cleaning solution is empty or removed, as core's sensor
+   * says (it cannot tell the two apart); null without the sensor or its value.
+   */
+  fluidEmpty: boolean | null;
   warnings: Warning[];
   parts: Part[];
   /** The time also in whole hours, from one hour on. */
@@ -87,6 +99,7 @@ const KEYS = [
   'water_shortage',
   'clean_box_empty',
   'dirty_box_full',
+  'clean_fluid_empty',
   'total_cleaning_count',
   'total_cleaning_area',
   'total_cleaning_time',
@@ -263,7 +276,7 @@ export function vacuumFacts(
   }
   log(
     'count',
-    found ? 'roborock-dashboard-card: values of core found: %s of 16' : null,
+    found ? 'roborock-dashboard-card: values of core found: %s of 17' : null,
     values.size,
   );
 
@@ -305,7 +318,8 @@ export function vacuumFacts(
       unit || 'none',
     );
     const text = hours === undefined && !uses ? words(from) : null;
-    parts.push({ key, percent, used, life, left, text, overdue });
+    const soon = !overdue && percent !== null && percent <= SOON_PERCENT;
+    parts.push({ key, percent, used, life, left, text, overdue, soon });
   }
 
   const warnings: Warning[] = WARNINGS.filter(({ from }) => values.get(from)?.state === 'on').map(
@@ -329,6 +343,7 @@ export function vacuumFacts(
       const text = hasMessage(key) ? t(key) : hass.formatEntityState(entity);
       warnings.push({
         error,
+        code: entity.state,
         text: text === entity.state ? text.replace(/_/g, ' ') : text,
         ...(entity.state === 'low_battery' ? { low: true as const } : {}),
       });
@@ -357,6 +372,9 @@ export function vacuumFacts(
   const drying =
     Number(values.get('mop_drying_remaining_time')?.state) > 0 &&
     station.find((one) => one.action === 'dry')?.on === true;
+  const fluid = values.get('clean_fluid_empty')?.state;
+  const fluidEmpty = fluid === 'on' ? true : fluid === 'off' ? false : null;
+  log('fluid', fluidEmpty ? 'roborock-dashboard-card: the floor cleaning solution is empty or removed' : null);
   // Core's sensor of charging has a device class instead of a translation key.
   const charger = found?.untitled
     .map((id) => hass.states[id])
@@ -373,6 +391,7 @@ export function vacuumFacts(
     charging,
     station,
     drying: drying ? words('mop_drying_remaining_time') : null,
+    fluidEmpty,
     warnings,
     parts,
     totals: {

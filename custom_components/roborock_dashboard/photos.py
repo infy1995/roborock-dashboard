@@ -44,6 +44,28 @@ type PhotoJob = tuple[PhotoJobKind, ObstaclePhotoRef | None]
 
 
 @dataclass
+class LayerRun:
+    """What the layers of one vacuum's past cleans showed in this run.
+
+    Kept with ``PhotoRun``, so that a reload does not reset it.
+    """
+
+    # Whether layers are neither written nor read back again until a restart:
+    # a write failed.
+    stopped: bool = False
+    # Whether the back-reads stopped until a restart: the robot does not know
+    # the command or there is no map channel. Layers of past maps are still
+    # written.
+    reads_stopped: bool = False
+    # Back-reads without an answer, by record: how many and when the record may
+    # be asked again (``time.monotonic()``).
+    retries: dict[int, tuple[int, float]] = field(default_factory=dict)
+    # Back-reads that timed out, by record: how many, and the vacuum's signs that
+    # MQTT works at the last one.
+    timeouts: dict[int, tuple[int, int]] = field(default_factory=dict)
+
+
+@dataclass
 class PhotoRun:
     """What the photo requests of this Home Assistant run showed, for all vacuums.
 
@@ -69,6 +91,8 @@ class PhotoRun:
     # the command, or has no past maps).
     maps_given_up: dict[str, dict[int, str]] = field(default_factory=dict)
     maps_stopped: set[str] = field(default_factory=set)
+    # What the layers of past cleans showed, by vacuum hash.
+    layers: dict[str, LayerRun] = field(default_factory=dict)
 
     def claim(self, vacuum: str, now: float, queue: bool = True) -> object | None:
         """Take the one photo job of the run for a vacuum, if it is free.
@@ -162,6 +186,7 @@ class PhotoCollector:
         self._run = store.hass.data.setdefault(PHOTO_RUN, PhotoRun())
         self._attempts = self._run.attempts.setdefault(self.vacuum, {})
         self.maps_given_up = self._run.maps_given_up.setdefault(self.vacuum, {})
+        self.layer_run = self._run.layers.setdefault(self.vacuum, LayerRun())
         self._pause = self._run.pauses.setdefault(self.vacuum, RequestPause())
         # Whether photos may be asked now: whether the robot takes photos (core's
         # status, or the answer to the question), ``None`` after a question that

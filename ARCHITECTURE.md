@@ -14,8 +14,8 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 
 | Module | What it does |
 | --- | --- |
-| `__init__.py` | Setup and unload. Registers the card, the websocket commands and the photo and past map views once, attaches a manager to every V1 coordinator of every core Roborock entry (existing and announced later), retries while no core entry is loaded (and shows a repair issue while none is set up or all are disabled), reloads when a core entry unloads or the options change, loads and prunes the saved photos of every vacuum it noted and loads its past map stores, and deletes the histories, photos and maps when the integration is removed. |
-| `manager.py` | `VacuumManager`, one per vacuum: follows core's coordinator, schedules timeline, record and photo requests, including those a user asks for (a record, or the photo of an obstacle on the map, `async_obstacle_photo`), asks core once after a clean for a refresh of its current map (see [Live clean](#live-clean)), runs core's own refresh of the vacuum on a client's request (`async_refresh_state`, see [Writes to the vacuum](#writes-to-the-vacuum)) and once per clean when the dock is done (`_schedule_core_refresh`, see [Live clean](#live-clean)), and notifies its listeners of the live state. It also reads and keeps the map of each finished clean, in the background and for a user's open of a record (`async_past_map`, see [Maps of past cleans](#maps-of-past-cleans)). It holds the vacuum's `PastMapStore` (`past_maps`): it prunes it to the history's records at the start, and flushes it and tells the history's change listeners of a kept map. |
+| `__init__.py` | Setup and unload. Registers the card, the websocket commands and the photo and past map views once, attaches a manager to every V1 coordinator of every core Roborock entry (existing and announced later), retries while no core entry is loaded (and shows a repair issue while none is set up or all are disabled), reloads when a core entry unloads or the options change, loads and prunes the saved photos of every vacuum it noted and loads its past map and layer stores, and deletes the histories, photos, maps, layers and clean rows when the integration is removed. |
+| `manager.py` | `VacuumManager`, one per vacuum: follows core's coordinator, schedules timeline, record and photo requests, including those a user asks for (a record, or the photo of an obstacle on the map, `async_obstacle_photo`), asks core once after a clean for a refresh of its current map (see [Live clean](#live-clean)), runs core's own refresh of the vacuum on a client's request (`async_refresh_state`, see [Writes to the vacuum](#writes-to-the-vacuum)) and once per clean when the dock is done (`_schedule_core_refresh`, see [Live clean](#live-clean)), and notifies its listeners of the live state. It also reads and keeps the map of each finished clean, in the background and for a user's open of a record (`async_past_map`, see [Maps of past cleans](#maps-of-past-cleans)). It holds the vacuum's `PastMapStore` (`past_maps`) and `LayerStore` (`layers`): it prunes both to the history's records at the start, keeps the layers of a kept map from the same answer and reads them back once for a map kept without them, and flushes both and tells the history's change listeners of a kept map. It also holds the vacuum's `CleanRowStore` (`clean_rows`) and keeps it up in the background (`_request_rows_sync`, see [Clean rows storage](#clean-rows-storage)). |
 | `photos.py` | `PhotoCollector`, one per vacuum: which obstacle photo of the current map is asked next (`next_job`, sending nothing), running that one request and keeping the answer (`async_run`), the request of a tap (`async_tap`), the pictures held in memory, expiring old photos, the photo failures counted for the Home Assistant run, and the vacuum's pause of photo and map requests as the requests and core's map show it (`may_send`, `note_timeout`, `note_answer`, `observe_core_map`). |
 | `request_pause.py` | `RequestPause`, one per vacuum in `PhotoRun`: the row of timeouts, the steps of the pause and its probe, the signs that MQTT works, the map timeouts per record and the photos asked again after a timeout (`retry_delay`). Pure state with the time passed in; it sends and logs nothing. |
 | `activity.py` | Clean activity from core's status trait: `is_clean_open` (what core reports), and `CleanActivity` with the start and end of a clean (also one seen from the state before core reports it), the dock tail and the history gate, and `DockMapRefresh`, when the one map refresh after a clean is due (`is_on_dock`). It sends nothing and does not log. |
@@ -31,6 +31,8 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 | `history_file.py` | The persistence of a history: the store key, loading with validation, saving and removal of the `Store`. |
 | `photo_store.py` | `PhotoStore`, the saved obstacle photos of one vacuum: their files, the index of them and of the deleted ones, pruning, and the deletion of all of a vacuum's photos. |
 | `past_map_store.py` | `PastMapStore`, the kept maps of past cleans of one vacuum: the PNG of each and an index with its obstacles, retention by the records the history holds, and the deletion of all of a vacuum's maps. |
+| `clean_rows.py` | One row of figures per finished clean (`CleanRow`): `build_row` works it out of a record, its timeline, its kept map and its layer file, `merge_rows` fills a known row in without losing a value, `to_json` and `from_json` store it, and `CleanRowStore` keeps the rows of one vacuum for good in a Home Assistant store (see [Clean rows storage](#clean-rows-storage)). |
+| `layer_store.py` | `LayerStore`, the layers kept of the past cleans of one vacuum (the route, the grid and the dirt, see `parsing/map_layers.py`): one gzip file per clean, no index, never overwritten, files that an interrupted write left deleted at the load, pruning by the records the history holds, and the deletion of all of a vacuum's layers. |
 | `past_map_view.py` | `PastMapView`, the HTTP view that serves the picture of one kept map of a past clean to a signed-in user, for a record the history still holds, and `past_map_url`, its path. |
 | `links.py` | `SignedLinks`, the signed links one websocket connection gets to pictures that Home Assistant serves (photos and maps), kept until half their life is over, and `connection_links`, which keeps them with the connection. |
 | `photo_view.py` | `PhotoView`, the HTTP view that serves one picture, saved or held in memory, to a signed-in user, and `photo_url`, its path. |
@@ -46,17 +48,18 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 | `config_flow.py` | The confirm-only config flow and the options flow. |
 | `const.py` | Domain, option names, defaults and limits, timing constants and signal names. |
 | `util.py` | `short_id`, the form in which device ids appear in logs. |
-| `diagnostics.py` | The diagnostics Home Assistant offers for download, in every state in which it offers them (also while it retries, without managers): the version, the options as `options.py` reads them, the states of core's Roborock entries and, per vacuum under the first characters of its hash (and its `short_id`), the model, the source's features and the flags and counts of the live clean, the history, the photos and the past maps, and the manager's `job_in_flight`. A store that cannot be read gives no count. No ids, times, names, uids, links or bytes; each part of a vacuum that fails gives only its error type, and `async_redact_data` is a second guard. |
+| `diagnostics.py` | The diagnostics Home Assistant offers for download, in every state in which it offers them (also while it retries, without managers): the version, the options as `options.py` reads them, the states of core's Roborock entries and, per vacuum under the first characters of its hash (and its `short_id`), the model, the source's features and the flags and counts of the live clean, the history, the photos, the past maps and their layers, the clean rows, and the manager's `job_in_flight`. A store that cannot be read gives no count. No ids, times, names, uids, links or bytes; each part of a vacuum that fails gives only its error type, and `async_redact_data` is a second guard. |
 | `parsing/__init__.py` | The public names of the parsing package, the map parser's (`split_map_file`, `decode_map` and their records) among them. |
 | `parsing/enums.py` | Timeline event types, payload field numbers and change sources; unlisted codes become `unknown`. |
 | `parsing/models.py` | Timeline models: `CleanTimelineEvent`, `CleanTimeline` and `TimelinePage`. |
 | `parsing/converter.py` | Turns a raw timeline response into a `TimelinePage`, and an event back into its raw form. |
 | `parsing/record.py` | `CleanRecordDetail` and its parser: record responses of the robot, multi-phase merging, and the dict form kept in the store. |
 | `parsing/obstacles.py` | The obstacles of the maps: those with a photo (`ObstaclePhotoRef`, `obstacle_photo_refs`), those of one map placed on its picture (`MapObstacles`, `map_obstacles`), our id of a photo (`photo_uid`) and the translation keys of the obstacle types (`OBSTACLE_KEYS`, `obstacle_type`). |
-| `parsing/past_map.py` | The map of a past clean: `PastMap` (its PNG and the obstacles placed on it, none for a rotated map), `past_map_from_content` which builds it from the library's parsed `MapContent`, and `PastMapUnavailable` with the reasons `empty` and `unparseable`. |
-| `parsing/map_file.py` | The container of the robot's map file: `split_map_file` reads its header and cuts it into `MapBlock`s with every length bounded, and keeps the blocks before any damage (`MapFile.truncated`). Only `parsing/map_rooms.py` uses it. |
+| `parsing/past_map.py` | The map of a past clean: `PastMap` (its PNG and the obstacles placed on it, none for a rotated map, and the layers that `source.py` cut from the same answer), `past_map_from_content` which builds it from the library's parsed `MapContent`, and `PastMapUnavailable` with the reasons `empty` and `unparseable`. |
+| `parsing/map_file.py` | The container of the robot's map file: `split_map_file` reads its header and cuts it into `MapBlock`s with every length bounded, and keeps the blocks before any damage (`MapFile.truncated`). Only `parsing/map_rooms.py` and `parsing/map_layers.py` use it. |
+| `parsing/map_layers.py` | The layers of a past clean's map: `cut_layers` keeps of a map file only the blocks of `LAYER_BLOCKS` (charger, grid, path, clean zones, selected rooms, carpet and dirt flags, mop path flags, dirt rectangles), byte for byte, behind a new 20-byte header (`b""` when none is there; never an obstacle or photo block), `read_layers` splits such a file again, and `has_dirt` says whether block 17 marks dirt (bit 2 or 4; without the block it is no data). `LAYERS_VERSION` names what the file holds. It logs nothing. |
 | `parsing/map_blocks.py` | The blocks of the map file with a known layout, decoded into typed records in millimetres (`decode_map` gives a `MapData`): the grid with its cell kinds, room boxes and the one conversion from millimetres to cells (`MapGrid`, `classify_cell`, `to_cells`), the carpet flags, the positions, paths, zones, walls and obstacles, and the smaller blocks. A block that does not fit its layout, a repeated one that is superseded and every block without a decoder stay as raw bytes in `MapData.raw`, a misfit with a `Problem` that names a fixed reason (`length`, `header`, `size`, or `records` for more than `MAX_RECORDS` of them) and never any bytes. Only the grid is used, by `parsing/map_rooms.py` (through `decode_grid`); the integration does not call `decode_map`. |
-| `parsing/map_rooms.py` | The rooms of the current map for the card: `read_map_rooms` splits the map file bytes core holds and builds `MapRooms` from the grid (`map_rooms`): the room of each cell as compact runs of letters (`ROOM_LETTERS`, top row first; `cell_letters` expands them again, for the zones of a control), one place inside each room for its name (`RoomLabel`, the cell farthest from the room's edge by a two-pass chamfer distance over the grid, ties to the cell nearest the room's centre of mass, then the leftmost, then the highest, so in the middle of an L-shaped room and never outside it), the `MapFrame` that turns a place on the picture (fractions of its width and height) into the robot's millimetres and back (the inverse of the library's `dimensions.to_img` that `parsing/obstacles.py` places pins by), and a `version` that follows the rooms, their labels, the frame and the map flag, not the robot's path. `MapRoomsError` names a file without a usable grid. It logs nothing. `map_rooms` keeps the `MapRooms` of the last 4 grids it built (least recently used out first, keyed by flag, grid and removed cells), so the labels are worked out once per grid however often core refreshes the map; that cache retains those grids' cell bytes (the grid, never the map file or its path). |
+| `parsing/map_rooms.py` | The rooms of the current map for the card: `read_map_rooms` splits the map file bytes core holds and builds `MapRooms` from the grid (`map_rooms`): the room of each cell as compact runs of letters (`ROOM_LETTERS`, top row first; `cell_letters` expands them again, for the zones of a control), one place inside each room for its name (`RoomLabel`, the cell farthest from the room's edge by a two-pass chamfer distance over the grid, ties to the cell nearest the room's centre of mass, then the leftmost, then the highest, so in the middle of an L-shaped room and never outside it), the `MapFrame` that turns a place on the picture (fractions of its width and height) into the robot's millimetres and back (the inverse of the library's `dimensions.to_img` that `parsing/obstacles.py` places pins by), and a `version` that follows the rooms, their labels, the frame and the map flag, not the robot's path. `MapRoomsError` names a file without a usable grid. `room_cells` counts the cells of each room of a split map file the same way (the removed cells outside). It logs nothing. `map_rooms` keeps the `MapRooms` of the last 4 grids it built (least recently used out first, keyed by flag, grid and removed cells), so the labels are worked out once per grid however often core refreshes the map; that cache retains those grids' cell bytes (the grid, never the map file or its path). |
 | `parsing/clean_modes.py` | The Roborock app's rules of the cleaning settings: the library-shaped part with the names, signatures and codes of python-roborock's pull requests 1055 and 1064 (implemented from the app's rules; it goes once core ships a python-roborock with them) and ours on top: the modes the card shows (`get_app_mode`, with vac then mop from the robot's `seq_type`), the options of each setting (`get_setting_options`), what a mode button writes (`get_mode_button_codes`, `get_mode_button_commands`), the settings of the live payload (`get_cleaning_settings`), the sequence of a `get_status` answer and the old water level a slider model pushes (`is_unresolvable_water_level`, the rule of python-roborock 7.29.1; it goes when core ships it). |
 | `parsing/blob.py` | A blob decoder that joins the 300 and 301 frames of a large obstacle photo, with limits on size and on unfinished responses (`create_blob_response_decoder`). |
 
@@ -79,6 +82,9 @@ core Roborock coordinator
        -> past map job -> CleanDataSource -> parsing -> PastMapStore (files and Store)
             -> websocket (record, record_map), past map view (HTTP);
                pruned to the records the history holds
+       -> rows sync (history changes, final records and layer writes) -> CleanRowStore (Store);
+            built from what the history, the past maps and the layers hold,
+            sends nothing, never pruned
 
 card tap on a map obstacle -> websocket -> VacuumManager -> PhotoCollector
   -> PhotoStore, or memory -> signed link -> photo view (HTTP)
@@ -87,10 +93,12 @@ card tap on a map obstacle -> websocket -> VacuumManager -> PhotoCollector
 ### Writes to the vacuum
 
 The requests above only read. The first path of the writes is built (the card's
-start, pause, resume, the way to the dock and the station's actions). Of the
+start, pause, resume, the way to the dock, the station's actions, Find the robot
+and the app's routines). Of the
 second, the command, the control slot and the allowlist are built; the
 allowlist holds the settings and the passes (`set_setting`), a clean of
-the chosen rooms (`rooms`) and a clean of drawn zones (`zones`). The rules are in
+the chosen rooms (`rooms`), a clean of drawn zones (`zones`) and the reset of a
+part's counter (`reset_part`). The rules are in
 [AGENTS.md](AGENTS.md#scope-and-safety), the card's side in
 [FRONTEND.md](FRONTEND.md#controls).
 
@@ -99,15 +107,16 @@ card, the second by a request of any signed-in websocket client, which the card
 is.
 
 ```text
-start, pause, resume, to the dock, the station's actions:
-  card -> hass.callService -> core's vacuum entity and dock switches -> robot
+start, pause, resume, to the dock, the station's actions, Find the robot, a routine:
+  card -> hass.callService -> core's vacuum entity, dock switches
+       and routine buttons -> robot (a routine: through the Roborock cloud)
 
-settings, passes, rooms, zones:
+settings, passes, rooms, zones, a part's counter:
   card -> websocket roborock_dashboard/control -> VacuumManager (control slot)
        -> control module (allowlist, checks, command builders)
        -> source.py -> core's properties_api.command.send -> robot
 
-the state after a call of either path (not a setting):
+the state after a call of either path (not a setting, a part's counter or Find the robot):
   card -(5 s after the call went through)-> websocket roborock_dashboard/refresh
        -> VacuumManager.async_refresh_state -> core's coordinator.async_refresh
 
@@ -124,12 +133,20 @@ warnings, and the buttons wait for core's state; `card/src/ui/controls.tsx`
 draws them): core sends the
 app's commands, refreshes its status and reports a robot that does not answer
 as a Home Assistant error. It adds no request of ours, so nothing of the
-integration's request rules changes for it.
+integration's request rules changes for it. Find the robot is core's
+`vacuum.locate` (`card/src/data/locate.ts`: a pending of its own, outside the
+slot of calls of `useControls`, as it changes no state and so blocks nothing).
+A routine is `button.press` on the button core makes of it
+(`card/src/data/routines.ts` finds them in the registry: a button of core on the
+vacuum's device with neither a translation key nor a category, as every other
+button of core has one); core asks the Roborock cloud to run it, so it is sent
+as a button of Clean is, in the same slot of calls.
 
 Core refreshes its state at the moment a call is answered, before the robot
 changed state, and then waits for its next poll, so the card showed the old
-state for up to a minute. After a call that went through (a button, a station
-action, rooms or zones; never a setting, which changes no state) the card asks
+state for up to a minute. After a call that went through (a button, a routine, a station
+action, rooms or zones; never a setting, a part's counter or Find the robot,
+which change no state) the card asks
 once for `roborock_dashboard/refresh`: `useControls` keeps one one-shot timer
 (`REFRESH_DELAY_MS`, 5 s, in `timers` beside the pending timers) that a newer call
 replaces and an unmount clears, and sends only if the call still holds when it
@@ -296,6 +313,17 @@ rounding (`too_small`, `MIN_ZONE_MM`: the app has no minimum, this one is
 ours), and on a map with rooms each zone holding at least one cell of a room
 (`outside_map`; `cell_letters` of `parsing/map_rooms.py` expands the grid's
 runs). Its `describe` logs the counts of zones and passes, never a place.
+
+The row `reset_part` (`_build_reset_part`) starts a part's counter again as the
+app does (compared with the app plugin): `reset_consumable` with the one field
+of `PART_FIELDS` that belongs to the card's part. Its one check is that core's
+consumables trait holds that counter (`ControlContext.consumables`, else
+`not_offered`); the robot's state is not checked, as the app does not, and
+nothing is read first. The card asks the user before it sends it, since a reset
+cannot be undone. A counter is no cleaning setting: the row's `cleaning` is
+`False`, so the runner leaves what is known of the settings alone (our answer of
+a moment ago, the held codes, the pushed `cleaning`). Core's one read-back brings
+the new value to core's own sensors, from which the card draws the part.
 
 The cleaning sequence (`seq_type`, vac then mop) is not in core's status, so
 the manager reads it with our own `get_status` (`source.clean_status`, a
@@ -1082,7 +1110,10 @@ maps of past cleans" on (`_maps_on`, which logs once when it is off). The
 manager runs it in `_map_task`, with the claim of the run that the photos share
 (`PhotoRun.claim(queue=False)`, released in the task's done callback), so at
 most one photo or map job of all vacuums is in flight. A job never abandons
-another request; the same record asked twice shares one.
+another request; the same record asked twice shares one. When it ends, what
+waited for it (a live read, the map refresh after a clean, a photo, a history
+request) goes (`_after_map`), also for a job that ended before it suspended
+(Home Assistant starts tasks eagerly).
 
 In the background (`_schedule_past_maps`) it is the last job of a core update,
 after the live read, the photos and the history. It starts only when:
@@ -1134,6 +1165,55 @@ this request (`_map_timed_out`): then a vacuum that has past maps (one kept, or
 one received in this run) gives up that record, and one without any stops its
 maps for the run (no feature bit tells whether a robot has past maps); neither
 counts towards the pause.
+
+#### The layers of a kept map
+
+Beside the picture the manager keeps the layers of the same clean (`LayerStore`,
+see [Past map storage](#past-map-storage)): `RawCommandSource.record_map` cuts
+the answer with `cut_layers` before it reads the picture (`PastMap.layers`; a
+cut that fails gives `None` and why: the word of a `MapFileParseError`, such as
+`truncated` for a cut-off answer, which would otherwise look whole, or else the
+error type; it never fails the picture),
+and `_keep_past_map` writes them only after `async_add` kept the picture and the
+history still holds the record: bytes as the file, `b""` as a file without data,
+`None` as nothing ("Layers ...: not cut"), which makes the record one for the
+back-read. A write that fails stops the layers, writes on both paths and the
+back-reads, until a restart (`LayerRun.stopped` in `PhotoRun`, so a reload keeps
+it); the picture is kept and nothing is given up.
+
+The back-read reads the layers of a map kept without them (before 0.13.0, or a
+cut that failed), once. In `_schedule_past_maps`, when `_next_past_map` gives
+none, `_next_layer_read` gives the newest record that the history holds, is
+final, the robot lists, has a kept map and no layer file, while the layer folder
+is readable and the layers are not stopped; how many are left is logged on
+change. `_start_layer_read` takes the same slot as a past map (the run's claim
+without queueing, `_map_task`, `_map_record`, `_map_started`, `_map_done`), so
+every gate of a past map holds for it: nothing else due, no clean or dock work,
+one request per core update, the pause; a live read waits for it and abandons
+it, an open is told `busy`, and it abandons nothing. `_fetch_layers` sends
+`record_layers` (the same `get_clean_record_map`, only cut, the picture never
+read or touched) with a probe as a past map does:
+
+- cancelled: the probe is given back, nothing counted;
+- a map: an answer (`note_answer`); its layers, or a file without data when the
+  cut failed, are written (after the history check of `_write_layers`);
+- `PastMapUnavailable` (an error, empty or unreadable answer): an answer, a file
+  without data;
+- `PastMapsRefused` or `PastMapsUnsupported`: the back-reads alone stop for the
+  run (`LayerRun.reads_stopped`), no file; the past maps go on and their layers
+  are still written;
+- `RobotTimeout` (`_layers_timed_out`, on its own `LayerRun.timeouts`): a sign that
+  MQTT works since the record's previous timeout, or its third timeout, ends it
+  with a file without data and no outcome for the pause; otherwise it is asked
+  again after `retry_delay` (`LayerRun.retries`, except as the probe of a pause)
+  and counts towards the pause. The past maps' timeouts, give-ups and stop are
+  never touched;
+- a failure of ours: asked again after `retry_delay`, counting nothing.
+
+Every outcome above that leaves a file (a map, an error, empty or unreadable
+answer, the timeouts that end it) keeps the record from being asked again, also
+after a restart; `unknown_method` and no map channel leave none and only stop
+the back-reads for the run.
 
 A client's `record_map` request (the websocket command; the `record` command only
 reads `past_map_state`; the card sends `record_map` too, once for a clean
@@ -1330,6 +1410,98 @@ nothing is deleted.
 - A listener of the store (the manager's) hears of each change; it makes the
   history call its change listeners, as a kept map changes what a record shows.
 
+The layers of each kept map lie beside the maps, in `layer_store.py` (`LayerStore`,
+one per vacuum, loaded by the setup as `_LAYER_STORES` and given to the manager):
+
+- `<config>/roborock_dashboard/layers/<vacuum>/<record id>.v<LAYERS_VERSION>.map.gz`,
+  the layer file of `parsing/map_layers.py` compressed with gzip (`mtime=0`), no
+  index. A file whose content is empty says that the answer held none of the
+  layers (also one over `LAYERS_MAX_BYTES` after compression); it counts as
+  read. Files of another version are left alone, for a later version.
+- Written under a temporary name and renamed (`photo_store._write`), never
+  overwritten, one change at a time and to its end also for a cancelled caller
+  (the manager's stop waits for it, `async_flush`). Loading deletes the
+  temporary files and any file of this version that is not a whole gzip file
+  (a write cut off by a power loss), so the record is read back again; a folder
+  that cannot be listed, or a file of it that cannot be read, writes and deletes
+  nothing (the store is unreadable until the next reload or restart, which scans again).
+- Pruned with the maps (`_async_prune_past_maps`): only when the history and the
+  map index are readable and the history holds records. The map index knows
+  nothing of the folder, so an older version neither keeps nor deletes it.
+- `async_delete_layers` removes the folder of one vacuum; `async_remove_entry`
+  does it for every noted vacuum.
+- The route, the grid and the dirt are part of a home: a log line names only
+  sizes, counts and which of grid, path and dirt a file holds.
+
+## Clean rows storage
+
+`clean_rows.py` keeps one row of figures per finished clean, for statistics in a
+later version; the manager fills it.
+
+- The file is a Home Assistant `Store` (`roborock_dashboard.cleans.<vacuum
+  hash>`, version `CLEAN_ROWS_STORAGE_VERSION`, atomic writes): `{"rows": [...]}`,
+  by id, with the record's raw codes and numbers, counts from its timeline, its
+  obstacles by kind and the cells per room of its layer file. No names, photo
+  ids, positions or device id are in a row.
+- A row is a JSON array of its fields in a fixed order (`ROW_FIELDS`): `id`,
+  `begin`, `end`, `duration`, `area`, `cleaned_area`, `passes`, `complete`,
+  `finish_reason`, `start_type`, `clean_type`, `map_flag`, `error`,
+  `mop_washes`, `emptyings`, `rooms` (arrays of `[room, seconds, started,
+  finished, skipped]`), `errors`, `obstacles` and `map_rooms` (arrays of `[key,
+  count]`). The store keeps each array as one string of compact JSON, because
+  Home Assistant's store indents every value of an array on a line of its own:
+  a row of 8 rooms takes about 0.3 KB instead of 1.7 KB, 10 000 rows about
+  3.2 MB, written in about 40 ms of the event loop.
+- `upsert` skips (and logs) a row that the load would refuse or the JSON writer
+  could not take (an id that is not positive, a number outside a signed 64-bit
+  integer), so that one row never makes the file unreadable or every save fail.
+- `async_flush` reads the file back after the write, as the history does:
+  `Store.async_save` only logs a failed write. Rows that are not on disk stay
+  pending in the store object, but the flush runs at the manager's stop, so in
+  practice the next start rebuilds them from the records the history still holds
+  (rows of records that left it are lost); while Home Assistant stops, the write
+  is left to its final write.
+- An error event of the timeline without its code (field 311) counts as an
+  unknown error (`-1`), so that an empty `errors` means a clean without one.
+- `build_row` gives `None` for a figure that needs a timeline, a kept map or a
+  layer file that is not there, never 0; `merge_rows` takes the new row over the
+  old one field by field, so a row filled in later never loses a value, also
+  when the record is read again with fewer fields.
+- The rooms of a row come from the timeline's room events, in the order they
+  first appear, as raw counts and no single label (`RoomRun`): how many passes
+  started (event 42), finished (43) and were skipped (63), and the summed time of
+  the finished passes that had a start (`None` when none). An end without a
+  start counts as finished and adds no time. What a count means for a statistic
+  is decided by the version that reads it.
+- The manager's `_request_rows_sync` runs at the history's change listeners (a
+  kept map reaches them through the store) and its final listeners (a record
+  turning final, also by a second read that changed nothing or one dropped
+  because the robot no longer lists the record, which the card is not told of)
+  and after a layer write, and once at the start. One sync
+  runs at a time (`_rows_running`): a request meanwhile makes it run once more
+  when it ends (`_rows_again`). It is a background task of the entry, built only
+  from what is held (final records only; a layer file is read at most once per
+  record per run), sends nothing to the robot. It stores the rows of all final
+  records first, from one look at the history with no wait in between, and only
+  then reads the layer files and fills their cells in (`layer_row`), also into
+  the row of a record that left the history meanwhile; a record without a kept
+  row is not marked as read, so its cells come once it has one. A record whose
+  row or layer file fails is skipped, the others go on, and the skipped records
+  are logged by the errors' types when they change; any other failure ends the
+  sync (`sync stopped`).
+  It catches and logs every error, is
+  cancelled by the manager's stop and its delayed save is then written
+  (`async_flush`). The task may end before it is stored, as Home Assistant starts
+  tasks eagerly: its done callback and its `finally` both clear the running flag.
+- Rows are never pruned by the history or the options: a row stays when its
+  record leaves the history or the maps are off. Only `CLEAN_ROWS_MAX` rows
+  (the highest ids) are kept. A file of another version, or of a shape that is
+  not ours, is not readable: nothing is written in that run and the file is left
+  as it is (logged once). A file Home Assistant moved aside reads as no rows,
+  which the next sync rebuilds from the history.
+- `async_delete_clean_rows` removes the file of one vacuum; `async_remove_entry`
+  does it for every noted vacuum.
+
 ## Showing the photos
 
 The view, the websocket commands and the media source read the stores of the
@@ -1519,12 +1691,12 @@ how it is built.
 | Folder in `card/src/` | What it holds |
 | --- | --- |
 | `card/` | The custom element (`card/src/card/element.tsx`), the configuration and editor form (`card/src/card/config.ts`), the header (the name, the state in a pill, the battery) and tabs, each with the icon its panel names (`card/src/card/shell.tsx`) and the panel registry, where a panel names its title and its tab icon (`card/src/card/panels.ts`). |
-| `data/` | What talks to `hass`: the part of it the card uses (`card/src/data/hass.ts`), the websocket commands (`card/src/data/client.ts`, among them `requestRecordMap`, the `record_map` call), their payload types (`card/src/data/types.ts`) the hooks that hold the data (`card/src/data/hooks.ts`, among them `usePastMap`), the photo changes on their way and refused (`card/src/data/photo-changes.ts`), and what core's entities say about the vacuum and its dock, found in the registry by translation key (the charging sensor, which has none, by its device class `battery_charging`) and read from `hass.states` (`card/src/data/facts.ts`, which also finds core's dock switches `dust_emptying`, `mop_washing` and `mop_drying` where the dock has them and they answer; `useControls` turns them on or off with `switch.turn_on` and `switch.turn_off`, on a tap only), and the cleaning settings: their rows, words, calls and answers and the card's read of the cleaning sequence while they are on screen (`card/src/data/settings.ts`; `useControls` sends a choice, on a tap only), and the rooms of the current map: `map_rooms`, asked when the controls first show (also when they turn on), on every reconnect, when the card switches to another vacuum and when `map_rooms_version` changes (never the vacuum), its grid decoded, the room under a spot, the dimming of the rooms not chosen and the `rooms` call that Clean sends (`card/src/data/map-rooms.ts`). |
-| `panels/now/` | The "Now" panel on the three zones (`card/src/panels/now/index.tsx`, with its `arrange`): the timeline of the current clean (`card/src/panels/now/current-clean.tsx`), or the last one (`card/src/panels/now/last-clean.tsx`) with its steps; "Before that" and the totals (`card/src/panels/now/recent.tsx`); the warnings, "This clean", the station and the parts from what core's entities say (`card/src/panels/now/tiles.tsx`, from `facts` of `DashboardData`). What a panel last logged is kept with the vacuum's `photoChanges` so that a line is logged on change only (`card/src/ui/said.ts`, also for the zones' line of `card/src/ui/panel-layout.tsx`). |
-| `panels/history/` | The "History" panel on the three zones (`card/src/panels/history/index.tsx`, which owns the one `PanelLayout`: the list in List, or on a phone with a clean open the way back; the shown clean in Stage and Details, the newest one in a medium or wide card until one is opened; the notice of the list alone while no clean is shown and none is listed): the past cleans in one section, grouped per day under a quiet label, each row with a chevron on a phone (`card/src/panels/history/list.tsx`), one clean, which draws Stage and Details itself with `Zone` in every state of its record (`card/src/panels/history/details.tsx`: its heading with how it ended, its facts as tiles and rows and its timeline in Details), the map of that clean in Stage (`card/src/panels/history/past-map.tsx`); its `arrange` measures whether the heading and the facts fit under the map in three columns (`cramped`). |
+| `data/` | What talks to `hass`: the part of it the card uses (`card/src/data/hass.ts`), the websocket commands (`card/src/data/client.ts`, among them `requestRecordMap`, the `record_map` call), their payload types (`card/src/data/types.ts`) the hooks that hold the data (`card/src/data/hooks.ts`, among them `usePastMap`), the photo changes on their way and refused (`card/src/data/photo-changes.ts`), Find the robot (`useLocate`, `card/src/data/locate.ts`), the app's routines and when they are offered (`card/src/data/routines.ts`), and what core's entities say about the vacuum and its dock, found in the registry by translation key (the charging sensor, which has none, by its device class `battery_charging`) and read from `hass.states` (`card/src/data/facts.ts`, which also finds core's dock switches `dust_emptying`, `mop_washing` and `mop_drying` where the dock has them and they answer, and its sensor of the floor cleaning solution, `clean_fluid_empty`; `useControls` turns them on or off with `switch.turn_on` and `switch.turn_off`, on a tap only), and the cleaning settings: their rows, words, calls and answers and the card's read of the cleaning sequence while they are on screen (`card/src/data/settings.ts`; `useControls` sends a choice, on a tap only), and the rooms of the current map: `map_rooms`, asked when the controls first show (also when they turn on), on every reconnect, when the card switches to another vacuum and when `map_rooms_version` changes (never the vacuum), its grid decoded, the room under a spot, the dimming of the rooms not chosen and the `rooms` call that Clean sends (`card/src/data/map-rooms.ts`). |
+| `panels/now/` | The "Now" panel on the three zones (`card/src/panels/now/index.tsx`, with its `arrange`): the timeline of the current clean (`card/src/panels/now/current-clean.tsx`), or the last one (`card/src/panels/now/last-clean.tsx`) with its steps; "Before that" (`card/src/panels/now/recent.tsx`); the warnings, "This clean", the station and the parts from what core's entities say (`card/src/panels/now/tiles.tsx`, from `facts` of `DashboardData`). What a panel last logged is kept with the vacuum's `photoChanges` so that a line is logged on change only (`card/src/ui/said.ts`, also for the zones' line of `card/src/ui/panel-layout.tsx`). |
+| `panels/history/` | The "History" panel on the three zones (`card/src/panels/history/index.tsx`, which owns the one `PanelLayout`: the list in List, or on a phone with a clean open the way back; the shown clean in Stage and Details, the newest one in a medium or wide card until one is opened; the notice of the list alone while no clean is shown and none is listed): the totals of all cleans (`card/src/panels/history/totals.tsx`) above the past cleans in one section, grouped per day under a quiet label, each row with a chevron on a phone (`card/src/panels/history/list.tsx`), one clean, which draws Stage and Details itself with `Zone` in every state of its record (`card/src/panels/history/details.tsx`: its heading with how it ended, its facts as tiles and rows and its timeline in Details), the map of that clean in Stage (`card/src/panels/history/past-map.tsx`); its `arrange` measures whether the heading and the facts fit under the map in three columns (`cramped`). |
 | `panels/photos/` | The "Photos" panel on the three zones (`PanelLayout`, the class `zones-photos`): the filters by kind with their counts in List and the saved photos by day in Stage, in the shared day groups (`card/src/panels/photos/grid.tsx`), in three columns the photo shown beside the grid in Details (`MediaViewer` inline, one selection with the overlay: the newest of the filter by itself, a tap, the arrow keys, the next after a delete, the overlay of "Open full view"), the filter of a kind that loses its last photo falling back to All, and the photo viewer over the grid (`MediaViewer` of `card/src/ui/media-viewer.tsx`) with the photos of the shown filter, new links for pictures that fail, the refusals shown over the grid (those whose photo is not open), the photo shown next after a delete, and the focus on the tile of the photo shown last when it closes, also when a photo closed during its change goes (`card/src/panels/photos/index.tsx`). Whether removing a star lets the next cleanup delete a photo is `card/src/data/photos.ts`. The changes on their way and the refused ones, by photo, are kept for the life of the card element in `CardMemory.photoChanges`, one `PhotoChanges` (`card/src/data/photo-changes.ts`) for each vacuum entity, so they outlast a switch of tabs and of the card's vacuum. |
-| `ui/` | Parts panels share: the one section of every panel, its frame, spacing and title (`card/src/ui/section.tsx`), the icons, one per meaning, as Material Design Icons paths (`card/src/ui/icons.ts`, the `IconName` type) and the `Icon` that draws one by name, or an obstacle kind by its glyph (`card/src/ui/icon.tsx`), the blocks sections hold, the same in "Now" and "History": the round button of an icon (`IconButton`), the days of a list, History's cleans and Photos' tiles, each a group named by its label (`DayGroups`, over `byDay` of `card/src/format/dates.ts`), the pill (`Chip`), number tiles, rows of a label and a value, a part with its bar, a clean of a list with the result as an icon (`RecordRow`, with a chevron where it opens the clean in place of the list) and how a clean ended beside its headline (`ResultMark`, `CleanHeadline`) (`card/src/ui/blocks.tsx`), the battery icon of the header (`card/src/ui/battery.tsx`), the time line of steps, oldest on top, where wanted folded to the newest ones until asked for all, and the section "Timeline" whose head stays while its list of steps may scroll (`StepsSection`, the clean in progress and a past clean) (`card/src/ui/timeline.tsx`), notices (`card/src/ui/notice.tsx`), the list of warnings and notices that "Now" shows (`WarningList`, `card/src/ui/warnings.tsx`), the setting rows of the Clean section and the one choice of a setting, chips or the water slider (`SettingRows`, `SettingChoice`, `card/src/ui/settings.tsx`), the line that stands in Stage where there is no map, the same in "Now" and "History" (`card/src/ui/no-map-line.tsx`), keeping the keyboard focus and telling where it is (`card/src/ui/focus.ts`), the three zones every panel is laid out in, List, Stage and Details, which the stylesheet places by the form of the card, and what scrolls in them (`card/src/ui/panel-layout.tsx`: `PanelLayout`, with `Zone` and `pair` for a panel that draws Stage and Details itself, `zonesRef`, the class `zones-<panel>`, the word its `arrange` returns, logged once per change, and `fitMap`, where the map gives way on the medium zones), the picture of a map (`card/src/ui/map-picture.tsx`), which part of that picture holds the map (`card/src/ui/map-shape.ts`), the arithmetic of a zoomed map (`card/src/ui/zoom.ts`), what the mouse and fingers do with it (`card/src/ui/zoom-gestures.ts`) and where the zoom of each map is kept (`card/src/ui/zoom-store.ts`), which layout the width of the card has room for and whether the window is high enough (`card/src/ui/form.ts`), what a box that scrolls on its own is for the keyboard, never a wrapper without a box (`card/src/ui/region.ts`), keeping such a box at its newest content (`card/src/ui/stick.ts`), whether the card can be seen (`card/src/ui/visible.ts`), the pins of the obstacles on a map and the focus that stays with them (`card/src/ui/obstacles.tsx`), what Clean cleans, the whole home or the rooms chosen on Now's map: the choice, held against the grid of the live `map_rooms_version` and cleared by another map, a new version or the loss of the grid, What to clean and the rooms' names (always on the map: buttons in Rooms, read only elsewhere, clear of the pins) and dimming on the map (`card/src/ui/room-choice.tsx`), the state around them that "Now" and "History" share (`card/src/ui/use-obstacle-view.tsx`), the viewer of a pin's obstacles, which asks the robot for a photo on a tap or a step only and tells from the list of saved photos, held while it is open, whether a photo is saved (`PinViewer`, `card/src/ui/pin-viewer.tsx`), the one photo viewer of pins and Photos, a native modal dialog (the one modal of the card, `ModalDialog` of `card/src/ui/dialog.tsx`: shown modal while wanted and made modal again, closed by a click beside it, deaf to the click that opened it; or in place, `inline`, beside the grid of Photos: no steps, position or strip, the arrow keys step, "Open full view" in the picture's corner, the refusals it showed cleared when it shows another photo or goes, and neither counted nor cleared while an overlay covers it) with its guards against the click that opened it, the steps, keys, swipe and strip, star and delete of a saved photo, and the one `Picture` of the card (`MediaViewer`, `card/src/ui/media-viewer.tsx`), which pins join into one (`card/src/ui/cluster.ts`) and the symbol and colour of each kind (`card/src/ui/kinds.ts`). |
-| `format/` | Areas, durations, times and days, the texts of steps and codes, and which steps are shown and how they group (`card/src/format/steps.ts`), which also gives a clean start the fields of the clean-start event sent in the same second. `card/src/format/settings.ts` decodes what a settings step changed, without texts. `card/src/format/starts.ts` decides what the start of a clean or a room shows, without texts. |
+| `ui/` | Parts panels share: the one section of every panel, its frame, spacing and title (`card/src/ui/section.tsx`), the icons, one per meaning, as Material Design Icons paths (`card/src/ui/icons.ts`, the `IconName` type) and the `Icon` that draws one by name, or an obstacle kind by its glyph (`card/src/ui/icon.tsx`), the blocks sections hold, the same in "Now" and "History": the round button of an icon (`IconButton`), the days of a list, History's cleans and Photos' tiles, each a group named by its label (`DayGroups`, over `byDay` of `card/src/format/dates.ts`), the pill (`Chip`), number tiles, rows of a label and a value, a part with its bar, as a button where its counter can be reset (`PartRow`; the question under it is of `card/src/panels/now/tiles.tsx`), a clean of a list with the result as an icon (`RecordRow`, with a chevron where it opens the clean in place of the list) and how a clean ended beside its headline (`ResultMark`, `CleanHeadline`) (`card/src/ui/blocks.tsx`), the battery icon of the header (`card/src/ui/battery.tsx`), the Routines section under Clean (`card/src/ui/routines.tsx`), the time line of steps, oldest on top, where wanted folded to the newest ones until asked for all, and the section "Timeline" whose head stays while its list of steps may scroll (`StepsSection`, the clean in progress and a past clean) (`card/src/ui/timeline.tsx`), notices (`card/src/ui/notice.tsx`), the list of warnings and notices that "Now" shows, and the notice of a failed reset under the row of its part, a warning with its advice where it has one (`WarningList`, `card/src/ui/warnings.tsx`), the setting rows of the Clean section and the one choice of a setting, chips or the water slider (`SettingRows`, `SettingChoice`, `card/src/ui/settings.tsx`), the line that stands in Stage where there is no map, the same in "Now" and "History" (`card/src/ui/no-map-line.tsx`), keeping the keyboard focus and telling where it is (`card/src/ui/focus.ts`), the three zones every panel is laid out in, List, Stage and Details, which the stylesheet places by the form of the card, and what scrolls in them (`card/src/ui/panel-layout.tsx`: `PanelLayout`, with `Zone` and `pair` for a panel that draws Stage and Details itself, `zonesRef`, the class `zones-<panel>`, the word its `arrange` returns, logged once per change, and `fitMap`, where the map gives way on the medium zones), the picture of a map (`card/src/ui/map-picture.tsx`), which part of that picture holds the map (`card/src/ui/map-shape.ts`), the arithmetic of a zoomed map (`card/src/ui/zoom.ts`), what the mouse and fingers do with it (`card/src/ui/zoom-gestures.ts`) and where the zoom of each map is kept (`card/src/ui/zoom-store.ts`), which layout the width of the card has room for and whether the window is high enough (`card/src/ui/form.ts`), what a box that scrolls on its own is for the keyboard, never a wrapper without a box (`card/src/ui/region.ts`), keeping such a box at its newest content (`card/src/ui/stick.ts`), whether the card can be seen (`card/src/ui/visible.ts`), the pins of the obstacles on a map and the focus that stays with them (`card/src/ui/obstacles.tsx`), what Clean cleans, the whole home or the rooms chosen on Now's map: the choice, held against the grid of the live `map_rooms_version` and cleared by another map, a new version or the loss of the grid, What to clean and the rooms' names (always on the map: buttons in Rooms, read only elsewhere, clear of the pins) and dimming on the map (`card/src/ui/room-choice.tsx`), the state around them that "Now" and "History" share (`card/src/ui/use-obstacle-view.tsx`), the viewer of a pin's obstacles, which asks the robot for a photo on a tap or a step only and tells from the list of saved photos, held while it is open, whether a photo is saved (`PinViewer`, `card/src/ui/pin-viewer.tsx`), the one photo viewer of pins and Photos, a native modal dialog (the one modal of the card, `ModalDialog` of `card/src/ui/dialog.tsx`: shown modal while wanted and made modal again, closed by a click beside it, deaf to the click that opened it; or in place, `inline`, beside the grid of Photos: no steps, position or strip, the arrow keys step, "Open full view" in the picture's corner, the refusals it showed cleared when it shows another photo or goes, and neither counted nor cleared while an overlay covers it) with its guards against the click that opened it, the steps, keys, swipe and strip, star and delete of a saved photo, and the one `Picture` of the card (`MediaViewer`, `card/src/ui/media-viewer.tsx`), which pins join into one (`card/src/ui/cluster.ts`) and the symbol and colour of each kind (`card/src/ui/kinds.ts`). |
+| `format/` | Areas, durations, times and days, the texts of steps and codes, and which steps are shown and how they group (`card/src/format/steps.ts`), which also gives a clean start the fields of the clean-start event sent in the same second. `card/src/format/settings.ts` decodes what a settings step changed, without texts. `card/src/format/advice.ts` names the advice under a warning, by the error's or warning's message key. `card/src/format/starts.ts` decides what the start of a clean or a room shows, without texts. |
 | `i18n/` | The texts, in English and Polish. |
 | `styles/` | The styles of the shadow root. |
 
@@ -1589,7 +1761,7 @@ render, on a change of size and when boxes inside are added or taken away. The
 steps of the running clean stay at their end until the user scrolls away from
 them (`useStickToEnd`). "Now" is one tree in every form, laid out in the three zones of `PanelLayout`
 (`card/src/ui/panel-layout.tsx`): List (the warnings, "This clean" or the Dock,
-the parts, the totals, and "Before that" below three columns), Stage (the map,
+the parts, and "Before that" below three columns), Stage (the map,
 or the line "No map") and Details (the timeline of the running clean or the
 last clean, and "Before that" in three columns). The zones always render, in
 this order, so a clean that starts or ends remounts none of the map and the
@@ -1621,9 +1793,10 @@ last one said. History stands on the same zones: `HistoryPanel` owns the one
 keyed `Details` of the shown clean, the one caller of `useRecord`, draws Stage
 and Details itself through `pair` and `Zone`, in every state of its record,
 so that a record that comes changes what is in them, never the wrappers; another
-clean draws them anew (its key). List scrolls on its own beside the clean, in
-a card too (capped at the height of the window), and the list keeps its place
-and shows the row of the shown clean on that box; Stage holds the map, which
+clean draws them anew (its key). In List the box of the list (`.history-scroll`,
+below the totals) scrolls on its own beside the clean, in a card too (the zone
+capped at the height of the window), and the list keeps its place and shows the
+row of the shown clean on that box; Stage holds the map, which
 fills it in a fixed view, or a line at its top (the record's notice, or a map
 without a frame, `no-frame`); Details holds the heading (`CleanHeadline`), the
 facts (tiles and rows, one section) and the timeline (`StepsSection`, the same
@@ -1647,9 +1820,9 @@ flips at the edge; it returns `cramped` or `not cramped` for the log
 (`history details: %s`), nothing while the record loads. A clean without a past
 timeline takes two columns (the stylesheet: a ready clean without
 `.past-steps`). While no
-clean is shown and none is listed, the list's notice stands alone, without
-zones. The steps of the running clean stay at their
-end until the user scrolls away from them (`useStickToEnd` on the list, only
+clean is shown and none is listed, the totals (when there are any) and the
+list's notice stand alone, without zones. The steps of the running clean
+stay at their end until the user scrolls away from them (`useStickToEnd` on the list, only
 while it cleans; a scroll at rest does not count). Whether the user left them
 at the end is shared by the list and Details (a `StickMemory` of `NowPanel`),
 so that the last scroll of either counts when the width makes the other scroll;
@@ -1746,7 +1919,7 @@ Rules of the card:
 - "Now" has one tree in every form, in the three zones of `PanelLayout`:
   `.zone-list` (the warnings `.now-warnings`, nothing without one, then "This
   clean" `.this-clean` or the Dock `.station`, "Before that" `.previous-cleans`
-  while it is in List, the parts `.parts`, the totals `.totals`), `.zone-stage`
+  while it is in List, the parts `.parts`), `.zone-stage`
   (the map frame, or the line `.no-map`) and `.zone-details` (the timeline
   `.steps` or the last clean `.last-clean`, and "Before that" in three columns).
   The zones are in this order, which is the order of reading and of the Tab key;
@@ -1756,8 +1929,10 @@ Rules of the card:
   or the other blocks come and go. The blocks only show `facts`, the live clean
   and the records; they have no buttons but "Details" and the link to
   History in "Before that".
-- History has the same three zones (`.zones-history`): `.zone-list` (the list
-  `.history`, or on a phone with a clean open the way back `button.back`),
+- History has the same three zones (`.zones-history`): `.zone-list` (the
+  totals `.totals` and the box `.history-scroll` with the list `.history`, which
+  is what scrolls of this zone, under the totals; or on a phone with a clean
+  open the way back `button.back` alone),
   `.zone-stage` (`.past-map`, or the record's notice while it loads or failed)
   and `.zone-details` (the facts `.clean-facts` and the timeline
   `.past-steps`). The wrappers are there without a clean too, on the phone's

@@ -22,7 +22,7 @@ import type { CleaningPayload, MapFrame } from '../data/types';
 import { zoneFrame, zonesCall, zonesLabel, zonesProblem, type Zone } from '../data/zones';
 import { roomName } from '../format/labels';
 import type { Translate } from '../i18n';
-import { useFocusFallback } from './focus';
+import { useChoiceFocusFallback } from './focus';
 import { Icon } from './icon';
 import { spotStyle, type OverlayPlace } from './map-picture';
 import { PIN_RATIO } from './obstacles';
@@ -708,7 +708,7 @@ export function RoomLayer({
  * The button of a room's name: its name whole as its label, also where it is
  * cut, and a check before it when chosen. When it goes while it has the focus
  * (the rooms were lost, or the map no longer shows them), the focus goes on
- * (`useFocusFallback`: Rooms, the Clean section, the map) instead of to the page; a focus elsewhere stays where it is.
+ * (`useChoiceFocusFallback`: Rooms, the Clean section, the map) instead of to the page; a focus elsewhere stays where it is.
  */
 function RoomName({
   id,
@@ -728,7 +728,7 @@ function RoomName({
   toggle: () => void;
 }) {
   const self = useRef<HTMLButtonElement>(null);
-  useFocusFallback(self, 'rooms', 'room');
+  useChoiceFocusFallback(self, 'rooms', 'room');
   return (
     <button
       ref={self}

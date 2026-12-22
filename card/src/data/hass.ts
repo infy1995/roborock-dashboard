@@ -29,7 +29,18 @@ export interface Hass {
   /** The entity registry, as far as the frontend gets it. */
   entities: Record<
     string,
-    { entity_id: string; platform?: string; device_id?: string; translation_key?: string }
+    {
+      entity_id: string;
+      platform?: string;
+      device_id?: string;
+      translation_key?: string;
+      /** The entity's own name, without the device's. */
+      name?: string | null;
+      /** Whether the user or the integration hid it. */
+      hidden?: boolean;
+      /** `config` or `diagnostic`; missing for a plain entity. */
+      entity_category?: string | null;
+    }
   >;
   /** The device registry, by device id. */
   devices?: Record<string, { identifiers: [string, string][] } | undefined>;
@@ -55,6 +66,15 @@ export interface Hass {
   connection: HassConnection;
   /** False while the frontend has lost its connection; missing counts as connected. */
   connected?: boolean;
+}
+
+/**
+ * The name of an entity of a vacuum's device without the device's name in front,
+ * as core builds the friendly name; the vacuum's own name is the device's.
+ */
+export function nameOnDevice(hass: Hass, vacuumId: string, name: string): string {
+  const own = hass.states[vacuumId]?.attributes.friendly_name;
+  return own && name.startsWith(`${own} `) && name.length > own.length + 1 ? name.slice(own.length + 1) : name;
 }
 
 /** The first vacuum of the core Roborock integration. */

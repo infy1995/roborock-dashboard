@@ -1,16 +1,15 @@
-// The history in "Now": the steps of the last clean, the cleans before it ("Before
-// that") and what core counts of all cleans.
+// The history in "Now": the steps of the last clean and the cleans before it
+// ("Before that").
 import type { Ref } from 'preact';
 import { useEffect, useMemo } from 'preact/hooks';
 import type { DashboardData, Nav } from '../../card/panels';
-import type { VacuumFacts } from '../../data/facts';
 import type { RecordSummary } from '../../data/types';
 import { beganAt, dayAndTime } from '../../format/dates';
 import { typeName, withAreaNames } from '../../format/labels';
 import { groupSteps } from '../../format/steps';
-import { formatArea, formatDuration, formatWhole } from '../../format/values';
-import type { MessageKey, Translate } from '../../i18n';
-import { FactList, RecordRow } from '../../ui/blocks';
+import { formatArea, formatDuration } from '../../format/values';
+import type { Translate } from '../../i18n';
+import { RecordRow } from '../../ui/blocks';
 import { sayOnChange } from '../../ui/said';
 import { Section } from '../../ui/section';
 import { Timeline } from '../../ui/timeline';
@@ -161,35 +160,6 @@ export function PreviousCleans({
           </li>
         ))}
       </ul>
-    </Section>
-  );
-}
-
-/** What core counts of all cleans; left out without any of it. */
-export function Totals({
-  totals,
-  t,
-  language,
-}: {
-  totals: VacuumFacts['totals'];
-  t: Translate;
-  language: string;
-}) {
-  // In whole hours, as the Roborock app counts them, from one hour on.
-  const time =
-    totals.hours === null ? totals.time : t('totals.hours', { hours: formatWhole(totals.hours, language) });
-  const rows: [MessageKey, string | null][] = [
-    ['totals.count', totals.count],
-    ['totals.area', totals.area],
-    ['totals.time', time],
-  ];
-  const shown = rows.filter(([, value]) => value !== null);
-  if (shown.length === 0) {
-    return null;
-  }
-  return (
-    <Section class="totals part-totals" icon="totals" title={t('now.totals')}>
-      <FactList rows={shown.map(([label, value]) => [t(label), value])} />
     </Section>
   );
 }

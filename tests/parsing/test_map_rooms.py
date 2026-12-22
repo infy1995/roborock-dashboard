@@ -14,7 +14,9 @@ from custom_components.roborock_dashboard.parsing import (
     map_rooms,
     read_map_rooms,
     read_selected_rooms,
+    room_cells,
     room_of,
+    split_map_file,
 )
 from custom_components.roborock_dashboard.parsing.map_blocks import MapGrid
 from custom_components.roborock_dashboard.parsing.map_rooms import ROOM_LETTERS
@@ -338,6 +340,35 @@ def test_cells_the_robot_marks_as_removed_count_as_outside() -> None:
     assert [m.id for m in read_map_rooms(removal_file(None), 0).labels] == [1, 2, 3]
     carpet = read_map_rooms(removal_file(bytes([1] * 12)), 0)
     assert carpet == read_map_rooms(removal_file(None), 0)
+
+
+def counted(cells: str) -> dict[int, int]:
+    """Cells per room of ``MapRooms.cells``, rooms only."""
+    counts: dict[int, int] = {}
+    for room in expand(cells):
+        if room:
+            counts[room] = counts.get(room, 0) + 1
+    return counts
+
+
+@pytest.mark.parametrize("removed", [False, True])
+def test_room_cells_counts_as_the_rooms_do(removed: bool) -> None:
+    flags = bytearray(12)
+    if removed:
+        flags[10] = flags[11] = 8
+        flags[4] = 16
+    data = removal_file(bytes(flags))
+
+    found = room_cells(split_map_file(data))
+
+    assert found == counted(read_map_rooms(data, 0).cells)
+    assert found == ({1: 5, 2: 4} if removed else {1: 6, 2: 4, 3: 2})
+
+
+def test_room_cells_without_a_usable_grid_is_none() -> None:
+    assert room_cells(split_map_file(map_file(block(1, b"dock")))) is None
+    unreadable = map_file(block(2, b"\0" * 4, header_extra=b"\0" * 4))
+    assert room_cells(split_map_file(unreadable)) is None
 
 
 def test_a_carpet_block_of_another_size_removes_nothing() -> None:

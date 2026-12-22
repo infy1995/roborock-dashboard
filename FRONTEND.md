@@ -15,7 +15,9 @@ does today.
 
 1. **One width.** The header, the tabs and every panel live inside one content
    width, at most 100rem, centred. A panel never sets its own page width; it
-   lays itself out by the width it gets.
+   lays itself out by the width it gets. The header holds the name, the state
+   and, at its right end, Find the robot and the battery, which take a line of
+   their own where the name and the state leave no room (a phone, a long state).
 2. **Scrolling.** A column has one scrolling area, never two scrollbars stacked.
    Where a column has room, opening more of one section does not move the
    others.
@@ -33,20 +35,22 @@ does today.
   wrapper stays, one tree). While the photos load, failed or cannot be read, the
   notice stands alone across the panel, without zones; with none saved the
   filters stay and Stage says why. In History
-  List holds the list of cleans (on a phone, with a clean open, the way back
-  instead), Stage the map of the shown clean, or a line at its top (no map, or
+  List holds the totals of all cleans and below them the list of cleans, which
+  scrolls under them (on a phone, with a clean open, the way back instead of
+  both), Stage the map of the shown clean, or a line at its top (no map, or
   the notice of a record that loads or failed), and Details its heading, its
   facts and its timeline, in this order; while no clean is shown and none is listed (the history loads,
-  failed or is empty), the notice of the list stands alone across the panel,
-  without zones, and a clean opened meanwhile keeps its zones. In "Now" List holds what is to be read
-  (the warnings first, then "This clean" or the Dock, the parts, the totals and
-  "Before that" below the three columns); Stage the map, or
+  failed or is empty), the totals and the notice of the list stand alone
+  across the panel, without zones, and a clean opened meanwhile keeps its
+  zones. In "Now" List holds what is to be read
+  (the warnings first, then Clean and the routines under it, then "This clean" or the Dock, the parts and "Before
+  that" below the three columns); Stage the map, or
   the line "No map" where there is none; Details the timeline of the running
   clean or the last clean, and "Before that" in three columns. Their forms:
   - one column (`narrow`, `split`): no box of its own, the blocks in the order
     the boards give each state. Cleaning: the warnings, the map, "This clean", the
-    timeline, "Before that", the parts, the totals. Docked: the warnings, the
-    map, the last clean, the Dock, the parts, "Before that", the totals;
+    timeline, "Before that", the parts. Docked: the warnings, the map, the last
+    clean, the Dock, the parts, "Before that";
   - the side column (`medium`, and `wide` below 1300px): List on the left
     (30% of the width, 280 to 340px), the map above Details on the right;
   - three columns (`wide` and `full`): List and Details 340px, the map in
@@ -87,9 +91,10 @@ does today.
   Details of three columns follows the end of the steps, and "Before that" below
   them is there to scroll to. A timeline without steps yet shows its notice, which
   is no list that scrolls and needs no floor. A box of the zones that scrolls fades out at its bottom edge (24px, to what lies behind it, in a light and a dark theme; a mask, so it takes no click and adds no scrolling box) while more lies below it, and not at its end or where all fits (`data-more` of `ui/region.ts`).
-  "History": List, the list of cleans (the region "List of cleans"), which
-  scrolls on its own beside the clean also in a card, at most as high as the
-  window less 14rem (at least 28rem, never more than the window), the page
+  "History": List, the totals and the list of cleans (the region "List of
+  cleans"), which scrolls on its own under the totals beside the clean also in a
+  card, the two at most as high as the window less 14rem (at least 28rem, never
+  more than the window), the page
   scrolling around it, and grows by 20 with every "Show older"; Stage never,
   the map fills it and stays in view, and the wheel over it zooms, as on "Now".
   In three columns only the steps of the timeline scroll (the region
@@ -160,7 +165,8 @@ does today.
    it is a named group, not a landmark and not a live region. Lists inside a
    section may have thin lines between their rows. The one exception to "no
    frame inside a frame": a tile (`StatGrid`) in a section is a tinted area
-   without a border (`--rr-tile`, a little more towards the text), radius 8px.
+   without a border (`--rr-tile`, a little more towards the text), radius 8px;
+   the tile under a part's row that says its reset failed has the warnings' tint.
    Not sections: the header and the tabs, the heading and summary of a panel,
    the map, the photo viewer (over the card or in its place), and the heading
    of a clean in History.
@@ -172,6 +178,12 @@ does today.
   where not reported) and then the rows (Started from, Type, Finish reason,
   Passes, Error), the tiles in one row and the rows in two columns under the map
   of three columns, 2×2 and one column elsewhere.
+- A part with 20% or less left, and more than none, is due soon (`soon` of
+  `data/facts.ts`): its icon, percent and bar turn amber, the percent stands
+  alone at the right, and an amber 12px line of its own says "Replace soon" (the
+  sensors and the strainer or tray "Clean soon"), under the hours used or right
+  under the name of a part without them. One form at every width. At none left
+  it says "Replace" or "Clean". These words stay with `controls: false`.
 - The days of a list (`DayGroups` of `ui/blocks.tsx`, History's cleans and
   Photos' tiles) are groups under a quiet 12px label in the secondary colour (a
   group label, not a heading), with a divider above every day but the first.
@@ -332,7 +344,7 @@ Checking) and does not renumber this rule as 6. -->
     warnings and notices `WarningList` (`ui/warnings.tsx`), the one choice of a
     setting `SettingChoice` (`ui/settings.tsx`: chips or the water slider, for
     the rows and the phone's sheet `SettingsSheet`), the ring and the button of the controls
-    `Spinner` and `ActionButton` (`ui/controls.tsx`), the one zone editor
+    `Spinner` (`ui/icon.tsx`) and `ActionButton` (`ui/controls.tsx`), the one zone editor
     `ZoneLayer` with its full screen `ZonesDialog` (`ui/zone-editor.tsx`, over
     `MapPicture`'s overlay and its corner of tools)
     and the focus and scroll helpers (`ui/focus.ts`, `ui/stick.ts`). When a panel needs something that
@@ -349,7 +361,18 @@ Checking) and does not renumber this rule as 6. -->
 7. **Warnings.** Warnings are visible without scrolling and take no space when
    there are none. In "Now" they are the first block of List (on a phone, the
    first of the page), and in a fixed view they stay at the top of List while
-   the rest scrolls, never over the focus.
+   the rest scrolls, never over the focus. The one
+   notice outside them is Find the robot's, under the tabs, as its button is on
+   every tab. A warning whose cause the card names may carry advice, what to do
+   first: a second line of 12px in the same ink, under its name and part of the
+   same item (`format/advice.ts`, `advice.*`). Only warnings have it, not
+   notices, History or a timeline; without advice a warning is its name alone.
+   What is not a fault is not a warning: the missing floor cleaning solution,
+   which a home may never use, is a plain row of the Dock section.
+- **The Dock section** shows whenever the vacuum is not cleaning and it has
+  something to say: the time left of drying the mop, the row "Floor cleaning
+  solution: empty or removed" while core's sensor says so (no colour, no icon,
+  no advice; no row without the sensor or its value), and the station's buttons.
 
 - Texts live in the card's translations, in English and Polish, the same keys in
   both. States of the vacuum are worded by Home Assistant, errors by the card
@@ -470,7 +493,12 @@ What the card does today, in every panel:
   box that scrolls now, not to the page; the steps of a last clean that a newer
   clean replaces give it to
   "Details" (to the headline of the last clean without a History tab), if they
-  had it, and so does "Show earlier" that a wider card takes away.
+  had it, and so does "Show earlier" that a wider card takes away; a routine's
+  button that goes while it has it (alone, or with the section, as a routine
+  started a clean) gives it to the Clean section, else the map, and never to
+  another routine, also where one stays: a repeated or second Enter would start
+  it and send the robot out; Find the robot that leaves the header while it has it
+  gives it to the open tab.
 - **Nothing jumps:** "Show earlier" opens below its button; the steps of a
   running clean stay at their end until the user scrolls away, also the timeline
   beside the map in two columns; the user's last scroll of either counts when
@@ -553,7 +581,8 @@ What the card does today, in every panel:
 
 The card has the controls of the first path (start, pause, resume and the way to
 the dock and the station's actions, `card/src/ui/controls.tsx` and
-`card/src/data/controls.ts`) and, of the second path, the cleaning settings on
+`card/src/data/controls.ts`; Find the robot, `card/src/data/locate.ts`; the
+routines, `card/src/ui/routines.tsx`) and, of the second path, the cleaning settings on
 wide and medium cards (the rows of `card/src/ui/settings.tsx`, their words, calls
 and read in `card/src/data/settings.ts`) and on a phone (the Settings line and its
 sheet, `card/src/ui/settings-sheet.tsx`), and the choice of rooms on the map
@@ -563,26 +592,69 @@ are the rules of the controls, which the pull requests that add them keep; where
 [the boards' README](docs/design/card/README.md#the-controls).
 
 - **Two paths.** Start, pause, resume, to the dock and the station's actions
-  call core's services with `hass.callService`; settings, passes, rooms and
-  zones go through `roborock_dashboard/control`. The card writes to the vacuum
-  no other way.
+  call core's services with `hass.callService`, as do Find the robot
+  (`vacuum.locate`) and a routine (`button.press`); settings, passes, rooms, zones
+  and a part's counter go through `roborock_dashboard/control`. The card writes
+  to the vacuum no other way.
 - **Only on a tap or a key.** Nothing is sent on mount, re-render, a push or a
   reconnect, and nothing is sent again by itself. The one exception: 5 s after a
-  call that went through (not a setting; a partial answer of rooms or zones
+  call that went through (not a setting, a part's counter nor Find the robot; a partial answer of rooms or zones
   counts, judged by its moment), if it still waits for core's state, the card
   asks once for `roborock_dashboard/refresh`; a newer call replaces it, an
   unmount or a reconnect drops it, its answer shows nothing.
 - **No question first.** Each button names what it does: "To the dock" while the
   robot is idle, "End and go to the dock" while a clean runs or is paused, Clean
   with what it cleans and, with several maps, the map. A setting applies when it
-  is chosen. A running clean can always be paused at once.
+  is chosen. A running clean can always be paused at once. The one exception:
+  the reset of a part's counter asks first, as it cannot be undone.
+- **A part's counter** (the board `now-parts-states-wide`): with controls every
+  row of Parts is a button with a chevron, also while a clean runs; a tap opens
+  the question on a tile under it, one row at a time. Cancel, Esc and a second
+  tap close it, the focus back on the row. "Reset the counter" sends
+  `reset_part` once: the ring stands in its pill, the question stays and Cancel
+  waits until the answer, which closes it. After an `ok` the row waits, with the
+  ring in the place of its chevron, until the part's share changes or 10 s after the
+  answer (a part at 100% keeps its value, and one without a share, in a unit that
+  is not a time, has none to change: both wait the full 10 s), without a notice;
+  every other answer is a notice (`part.*`; a lost connection as a timeout). A
+  late answer gives it whatever the vacuum did or was told meanwhile, except
+  after a newer reset: Pause and the way to the dock stay usable, and where one
+  of them fails too each has its own row in the warnings (rule 3). Once shown it
+  goes like the other controls' notices: with a newer reset, a tap of another
+  control, a change of the state, or the connection ready again. One of a reset
+  not confirmed (a timeout or a lost connection) also goes, at the row and in the
+  warnings, once that part's share is higher than when the reset was sent: the
+  counter did start again. While it lasts
+  it also stands under the row of its part (`resetNotice`), where the question
+  stood, at every width: on a phone the warnings are far above the row that was
+  tapped. It is the same `WarningList` on a tile in the warnings' tint, without
+  `role="status"`, as the warnings announce it, and outside the button, whose
+  name and focus stay. An open question of that row takes its place, and closing
+  it gives the place back; where the row is gone only the warnings say it. Until
+  the answer a share that ticks or a row gone for a moment changes nothing. The
+  state of the vacuum neither ends the wait nor hides the question. A focus lost
+  with a row that went goes to the first row.
 - **Pending.** While a call of either path is pending, Clean, Resume, the
-  station's actions, What to clean and the settings are disabled; Pause and To
+  station's actions, the routines, What to clean, the settings and the reset of a part's counter are disabled; Pause and To
   the dock (or "End and go to the dock") stay enabled, except the one whose own
   call is pending: a pending button takes no second tap. A button stays pending
   until the state of core or the setting changes, or 10 s after its call ends.
   Pending lives in memory only: after a remount or a reconnect the buttons
   follow core's state.
+- **Find the robot** (the board `now-routines-find-wide`): a round button in the
+  header, before the battery, on every tab and in every state; none with
+  `controls: false` or for a vacuum that is offline. It changes no state, so it
+  stands outside the shared pending: it disables nothing, nothing disables it,
+  its ring turns until the call settles (one call at a time), a success says
+  nothing and asks for no refresh. A rejection is a notice under the tabs, on the
+  open tab, until the next tap of it or another tab.
+- **Routines** (the same board): the section under Clean, one pill per routine of
+  the Roborock app; none without routines, outside docked and idle, while a clean
+  is open or with `controls: false`. A routine is a call as Clean is: the same
+  pending (its ring in its pill; it ends at a change of state or after 10 s), the
+  same refresh, and the pills wait while Clean waits for the robot (dock work,
+  updating, building a map) or while any call is pending. A rejected call says
+  that the routine may have started.
 - **The gates** follow the Roborock app. No Clean or Resume while the robot is
   updating, building a map, emptying the bin, washing the mop or going to wash:
   during dock work Clean (Resume while a clean is open) and To the dock stay,
@@ -619,8 +691,9 @@ are the rules of the controls, which the pull requests that add them keep; where
   warnings (rule 7) that names what may have happened. It is the only notice:
   a service call asks the frontend for no toast of its own.
 - **Read-only dashboards.** Controls are shown by default; the card option
-  `controls: false` hides every one of them, the setting rows included, and the
-  card then reads nothing for them.
+  `controls: false` hides every one of them, the setting rows and the buttons of
+  the parts included (their rows then only tell), and the card then reads
+  nothing for them.
 - **The setting rows** (the boards' `now-settings-wide`): Mode, Suction, Water
   and one row of Passes and route (Route or Passes alone where only one is
   there), above the buttons of Clean, as the payload's `cleaning` lists them
@@ -636,7 +709,8 @@ are the rules of the controls, which the pull requests that add them keep; where
   chevron, no choice. A push that removes the open row gives a focus in it to
   Mode; one that removes a focused option of a row that stays gives it to that
   row's button.
-- **One pending and one notice for both paths.** A choice is a call of
+- **One pending and one notice for both paths**, the reset of a part's counter
+  apart, whose notice can stand beside the other. A choice is a call of
   `useControls` like a button's: while it is pending Clean, Resume, the
   station's actions and the other rows are disabled, Pause and the way to the
   dock stay; a pending button disables the rows. A choice stays pending until
@@ -808,7 +882,7 @@ are the rules of the controls, which the pull requests that add them keep; where
   place, else to Add zone. A zone, Add zone or Edit zones that goes while it
   has the focus for another reason (another map or rooms, a reconnect, a clean
   that starts, Zones left, the full screen closed) gives it to Zones of What to
-  clean, else the Clean section, else the map (`useFocusFallback` of
+  clean, else the Clean section, else the map (`useChoiceFocusFallback` of
   `ui/focus.ts`, as a room's name gives it to Rooms). On a phone the zones stand read-only on the tab's map,
   with Edit zones in its corner, which opens the map over the whole window in the
   card's one modal (Close, "Zones (n)", Done; the hint "Drag a finger to draw a

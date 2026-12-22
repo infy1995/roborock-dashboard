@@ -12,8 +12,9 @@ Each row comes with its own pull request, the owner's yes on it, and its pins
 in ``tests/integration/test_control.py`` and ``tests/sim/commands.py``. The rows
 now: ``set_setting`` (the cleaning settings and the passes, as the Roborock app
 sends them; the rules are those of ``parsing/clean_modes.py``), ``rooms``
-(a clean of the chosen rooms of the current map, as the app starts it) and
-``zones`` (a clean of zones drawn on the current map, as the app starts it).
+(a clean of the chosen rooms of the current map, as the app starts it),
+``zones`` (a clean of zones drawn on the current map, as the app starts it) and
+``reset_part`` (a part's counter starts again, as the app resets it).
 """
 
 from __future__ import annotations
@@ -21,7 +22,7 @@ from __future__ import annotations
 import logging
 import math
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Final, Literal, cast
 
@@ -58,6 +59,7 @@ if TYPE_CHECKING:
 __all__ = [
     "ACTIONS",
     "COMMANDS",
+    "PART_FIELDS",
     "SETTING_KEYS",
     "CommandRule",
     "ControlCode",
@@ -73,9 +75,21 @@ __all__ = [
 _LOGGER = logging.getLogger(__name__)
 
 # The actions a client may ask for; each has its schema in ``websocket.py``.
-ACTIONS: Final = ("set_setting", "rooms", "zones")
+ACTIONS: Final = ("set_setting", "rooms", "zones", "reset_part")
 # The settings of ``set_setting``, named as on both sides.
 SETTING_KEYS: Final = ("mode", "fan", "water", "route", "passes")
+# The parts of ``reset_part``, named as the card names them, and the robot's
+# counter of each (the library's consumables).
+PART_FIELDS: Final[Mapping[str, str]] = MappingProxyType(
+    {
+        "filter": "filter_work_time",
+        "main_brush": "main_brush_work_time",
+        "side_brush": "side_brush_work_time",
+        "sensor": "sensor_dirty_time",
+        "strainer": "strainer_work_times",
+        "dock_brush": "cleaning_brush_work_times",
+    }
+)
 
 # The answer of a control. ``timeout``: it may have been carried out, also after
 # a failure of the library (delivery unknown); never retried. ``partial``: the
@@ -125,6 +139,8 @@ class ControlContext:
     last update (those the card was given), ``None`` without them.
     ``start_watched``: a room or zone start of ours went through and neither
     core nor the robot's state shows its clean yet.
+    ``consumables``: the counters of the parts that core holds, by the robot's
+    field; ``None`` for one the robot does not report.
     """
 
     features: ControlFeatures
@@ -136,6 +152,7 @@ class ControlContext:
     start_watched: bool = False
     known: ShownCodes | None = None
     maybe: ShownCodes | None = None
+    consumables: Mapping[str, int | None] = field(default_factory=dict)
 
     @property
     def codes(self) -> tuple[int | None, int | None, int | None]:
@@ -160,12 +177,15 @@ class CommandRule:
     ``SequenceNeeded`` when it needs the robot's cleaning sequence read first.
     ``describe``: how the built commands go, for the debug log (counts only,
     no value of the request); ``None`` logs nothing.
+    ``cleaning``: whether the row may change the cleaning settings. One that
+    may not (``reset_part``) leaves what is known of them alone.
     """
 
     action: str
     sends: frozenset[str]
     build: Callable[[ControlContext, Mapping[str, object]], list[RobotCommand]]
     describe: Callable[[list[RobotCommand]], str] | None = None
+    cleaning: bool = True
 
 
 class ControlRefused(Exception):
@@ -671,6 +691,31 @@ def _describe_zones(commands: list[RobotCommand]) -> str:
     return f"{len(zones)} zone(s), {zones[0][4]} pass(es)"
 
 
+RESET_COMMAND: Final = "reset_consumable"
+
+
+def _build_reset_part(
+    context: ControlContext, data: Mapping[str, object]
+) -> list[RobotCommand]:
+    """The command that starts a part's counter again, as the app sends it.
+
+    Refused (``not_offered``) for a part whose counter core does not give. The
+    robot's state is not checked, as the app does not; the card asks the user
+    first, since a reset cannot be undone.
+    """
+    counter = PART_FIELDS[cast(str, data["part"])]
+    if context.consumables.get(counter) is None:
+        raise ControlRefused("not_offered", "no counter")
+    return [(RESET_COMMAND, [counter])]
+
+
+def _describe_reset_part(commands: list[RobotCommand]) -> str:
+    """Which counter starts again: a name of the library's, no value."""
+    [(_, params)] = commands  # the one command of ``_build_reset_part``
+    [counter] = cast(list[str], params)
+    return f"counter {counter}"
+
+
 # The allowlist, by action.
 COMMANDS: Final[Mapping[str, CommandRule]] = MappingProxyType(
     {
@@ -690,6 +735,13 @@ COMMANDS: Final[Mapping[str, CommandRule]] = MappingProxyType(
             sends=frozenset({ZONES_COMMAND}),
             build=_build_zones,
             describe=_describe_zones,
+        ),
+        "reset_part": CommandRule(
+            action="reset_part",
+            sends=frozenset({RESET_COMMAND}),
+            build=_build_reset_part,
+            describe=_describe_reset_part,
+            cleaning=False,
         ),
     }
 )
@@ -772,6 +824,15 @@ async def async_control(
     return ControlResult(answer.code)
 
 
+def _consumables(manager: VacuumManager) -> dict[str, int | None]:
+    """The counters of the parts as core holds them; ``None`` for one it lacks."""
+    trait = read_attr(manager.coordinator.properties_api, "consumables")
+    counters = {name: read_attr(trait, name) for name in PART_FIELDS.values()}
+    return {
+        name: value if type(value) is int else None for name, value in counters.items()
+    }
+
+
 def _context(manager: VacuumManager) -> ControlContext:
     """Read what the rules check, from what core and the library hold; no request."""
     source = manager.source
@@ -785,6 +846,7 @@ def _context(manager: VacuumManager) -> ControlContext:
         start_watched=manager.start_watched,
         known=manager.known_codes(),
         maybe=manager.known_codes(unsure=True),
+        consumables=_consumables(manager),
     )
 
 
@@ -797,7 +859,9 @@ async def _async_run(
     """Build the commands of a rule and send them, one after the other.
 
     The first that fails ends it: nothing is retried, and nothing after it is
-    sent. A control that sent something asks core for one read-back.
+    sent. A control that sent something asks core for one read-back. A row that
+    is no cleaning setting (``CommandRule.cleaning``) changes nothing of what is
+    known of the settings.
     """
     action = rule.action
     short = short_id(manager.duid)
@@ -805,7 +869,8 @@ async def _async_run(
     if isinstance(commands, ControlResult):
         return commands
     done = 0
-    manager.forget_clean_values()
+    if rule.cleaning:
+        manager.forget_clean_values()
     # Core's codes just before each command that went through.
     befores: list[dict[str, int | None]] = []
     for name, params in commands:
@@ -817,14 +882,16 @@ async def _async_run(
         befores.append(before)
         done += 1
     else:
-        _note_control(manager, commands, befores)
+        if rule.cleaning:
+            _note_control(manager, commands, befores)
         if action in _STARTS:
             # Before the read-back, which still shows the robot on its dock.
             manager.note_start()
         _read_back(manager, action)
         _LOGGER.debug("Control %s of %s: ok", action, short)
         return ControlResult("ok")
-    _note_control(manager, commands, befores, unanswered=outcome == "timeout")
+    if rule.cleaning:
+        _note_control(manager, commands, befores, unanswered=outcome == "timeout")
     if done == 0:
         return ControlResult(outcome)
     _read_back(manager, action)

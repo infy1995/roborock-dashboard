@@ -88,6 +88,8 @@ def _vacuum(hass: HomeAssistant, manager: VacuumManager) -> dict[str, Any]:
         "history": lambda: _history(manager),
         "photos": lambda: _photos(manager),
         "past_maps": lambda: _past_maps(manager),
+        "layers": lambda: _layers(manager),
+        "clean_rows": lambda: _clean_rows(manager),
         "job_in_flight": lambda: manager.job_in_flight,
     }
     return {
@@ -180,6 +182,24 @@ def _past_maps(manager: VacuumManager) -> dict[str, Any]:
     store = manager.past_maps
     return {
         "keep": keep_past_maps(manager.entry.options),
+        "readable": store.readable,
+        "count": store.count if store.readable else None,
+    }
+
+
+def _layers(manager: VacuumManager) -> dict[str, Any]:
+    store = manager.layers
+    return {
+        "readable": store.readable,
+        "count": store.count if store.readable else None,
+        "stopped": manager.layers_stopped,
+        "back_reads_stopped": manager.back_reads_stopped,
+    }
+
+
+def _clean_rows(manager: VacuumManager) -> dict[str, Any]:
+    store = manager.clean_rows
+    return {
         "readable": store.readable,
         "count": store.count if store.readable else None,
     }

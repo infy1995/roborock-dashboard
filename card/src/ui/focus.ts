@@ -41,6 +41,20 @@ export function holdsFocus(element: Element | null): boolean {
   return !!element && element.contains((element.getRootNode() as Document | ShadowRoot).activeElement);
 }
 
+/** A part of the card as a place for the focus, out of the tab order. */
+function held(root: Document | ShadowRoot, selector: string): HTMLElement | null {
+  const element = root.querySelector<HTMLElement>(selector);
+  if (element && !element.hasAttribute('tabindex')) {
+    element.tabIndex = -1;
+  }
+  return element;
+}
+
+/** The Clean section, else the map, for a focus whose own part went. */
+export function sectionFallbacks(root: Document | ShadowRoot): (HTMLElement | null)[] {
+  return [held(root, '.part-controls'), held(root, '.map-view')];
+}
+
 /**
  * Where the focus of a part of What to clean that went goes, in this order: its
  * tab of What to clean, Rooms or Zones (each of its places, one of which a form
@@ -48,26 +62,20 @@ export function holdsFocus(element: Element | null): boolean {
  * tab order (`tabIndex` -1, as a section the focus moves to elsewhere).
  */
 export function choiceFallbacks(root: Document | ShadowRoot, area: 'rooms' | 'zones'): (HTMLElement | null)[] {
-  const held = (element: HTMLElement | null) => {
-    if (element && !element.hasAttribute('tabindex')) {
-      element.tabIndex = -1;
-    }
-    return element;
-  };
-  return [
-    ...root.querySelectorAll<HTMLElement>(`.clean-tab[data-area="${area}"]`),
-    held(root.querySelector<HTMLElement>('.part-controls')),
-    held(root.querySelector<HTMLElement>('.map-view')),
-  ];
+  return [...root.querySelectorAll<HTMLElement>(`.clean-tab[data-area="${area}"]`), ...sectionFallbacks(root)];
 }
 
 /**
- * Keeps the focus on the card when this element goes while it has it (a room's
- * name, a zone, the button of the zones): once it is gone, the focus goes on
- * (`choiceFallbacks` of `area`) instead of to the page; a focus elsewhere stays
- * where it is. `what` names it in the log.
+ * Keeps the focus on the card when this element goes while it has it: once it
+ * is gone, the focus goes to the first of `targets` that takes it, instead of
+ * to the page; a focus elsewhere stays where it is. `said` words the debug line
+ * by the target that took it (null: none did). Both are of the first render.
  */
-export function useFocusFallback(self: RefObject<HTMLElement | null>, area: 'rooms' | 'zones', what: string): void {
+export function useFocusFallback(
+  self: RefObject<HTMLElement | null>,
+  targets: (root: Document | ShadowRoot) => readonly (HTMLElement | null)[],
+  said: (next: HTMLElement | null) => [format: string, ...words: string[]],
+): void {
   useLayoutEffect(() => {
     const element = self.current!;
     return () => {
@@ -78,14 +86,30 @@ export function useFocusFallback(self: RefObject<HTMLElement | null>, area: 'roo
       }
       // Once it is gone: it still has the focus while it goes.
       queueMicrotask(() => {
-        const next = focusFirstIfLost(choiceFallbacks(root, area));
-        console.debug(
-          'roborock-dashboard-card: %s: the focused %s went; the focus goes to %s',
-          area,
-          what,
-          next ? (next.dataset.area ? (area === 'rooms' ? 'Rooms' : 'Zones') : next.classList.contains('map-view') ? 'the map' : 'the Clean section') : 'nothing',
-        );
+        console.debug(...said(focusFirstIfLost(targets(root))));
       });
     };
   }, []);
+}
+
+/**
+ * `useFocusFallback` of a part of What to clean (a room's name, a zone, the
+ * button of the zones), with the targets of its `area` (`choiceFallbacks`);
+ * `what` names it in the log.
+ */
+export function useChoiceFocusFallback(
+  self: RefObject<HTMLElement | null>,
+  area: 'rooms' | 'zones',
+  what: string,
+): void {
+  useFocusFallback(
+    self,
+    (root) => choiceFallbacks(root, area),
+    (next) => [
+      'roborock-dashboard-card: %s: the focused %s went; the focus goes to %s',
+      area,
+      what,
+      next ? (next.dataset.area ? (area === 'rooms' ? 'Rooms' : 'Zones') : next.classList.contains('map-view') ? 'the map' : 'the Clean section') : 'nothing',
+    ],
+  );
 }

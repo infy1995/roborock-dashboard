@@ -103,20 +103,21 @@ describe('vacuum facts', () => {
       station: [],
       // The time shows only while core's switch says the dock dries (there is none here).
       drying: null,
+      fluidEmpty: null,
       warnings: [
         { key: 'water_shortage' },
         { key: 'clean_water_empty' },
         { key: 'dirty_water_full' },
-        { error: 'vacuum', text: 'Wheels jammed' },
-        { error: 'dock', text: 'Clean the dust duct of the dock' },
+        { error: 'vacuum', code: 'wheels_jammed', text: 'Wheels jammed' },
+        { error: 'dock', code: 'duct_blockage', text: 'Clean the dust duct of the dock' },
       ],
       parts: [
-        { key: 'filter', percent: 50, used: 75, life: 150, left: 0.5, text: null, overdue: false },
-        { key: 'main_brush', percent: 50, used: 150, life: 300, left: 0.5, text: null, overdue: false },
-        { key: 'side_brush', percent: 25, used: 150, life: 200, left: 0.25, text: null, overdue: false },
-        { key: 'sensor', percent: 100, used: 0, life: 30, left: 1, text: null, overdue: false },
-        { key: 'dock_brush', percent: 20, used: null, life: 300, left: 0.2, text: null, overdue: false },
-        { key: 'strainer', percent: 100, used: null, life: 150, left: 1, text: null, overdue: false },
+        { key: 'filter', percent: 50, used: 75, life: 150, left: 0.5, text: null, overdue: false, soon: false },
+        { key: 'main_brush', percent: 50, used: 150, life: 300, left: 0.5, text: null, overdue: false, soon: false },
+        { key: 'side_brush', percent: 25, used: 150, life: 200, left: 0.25, text: null, overdue: false, soon: false },
+        { key: 'sensor', percent: 100, used: 0, life: 30, left: 1, text: null, overdue: false, soon: false },
+        { key: 'dock_brush', percent: 20, used: null, life: 300, left: 0.2, text: null, overdue: false, soon: true },
+        { key: 'strainer', percent: 100, used: null, life: 150, left: 1, text: null, overdue: false, soon: false },
       ],
       totals: { count: '<321>', area: '4567 m²', time: '89 h', hours: 89 },
       currentRoom: null,
@@ -197,8 +198,8 @@ describe('vacuum facts', () => {
         ['dock_error', 'none', undefined, 'dock'],
       ]).warnings,
     ).toEqual([
-      { error: 'vacuum', text: '<ok>' },
-      { error: 'dock', text: '<none>' },
+      { error: 'vacuum', code: 'ok', text: '<ok>' },
+      { error: 'dock', code: 'none', text: '<none>' },
     ]);
   });
 
@@ -221,7 +222,7 @@ describe('vacuum facts', () => {
 
   it.each(TANKS)('keeps %s while its sensor does not warn of it', (error, sensor, _key, text) => {
     const dock: Value = ['dock_error', error, undefined, 'dock'];
-    const shown = [{ error: 'dock', text }];
+    const shown = [{ error: 'dock', code: error, text }];
     expect(facts([dock]).warnings).toEqual(shown);
     for (const state of ['off', 'unavailable', 'unknown']) {
       expect(facts([dock, [sensor, state, undefined, 'dock']]).warnings).toEqual(shown);
@@ -238,8 +239,8 @@ describe('vacuum facts', () => {
       ['dock_error', 'duct_blockage', undefined, 'dock'],
     ]).warnings;
     expect(warnings.slice(3)).toEqual([
-      { error: 'vacuum', text: '<water_empty>' },
-      { error: 'dock', text: 'Clean the dust duct of the dock' },
+      { error: 'vacuum', code: 'water_empty', text: '<water_empty>' },
+      { error: 'dock', code: 'duct_blockage', text: 'Clean the dust duct of the dock' },
     ]);
     // Each tank has its own sensor, and a shortage of water is neither.
     expect(
@@ -248,15 +249,15 @@ describe('vacuum facts', () => {
         ['dirty_box_full', 'on', undefined, 'dock'],
         ['dock_error', 'water_empty', undefined, 'dock'],
       ]).warnings,
-    ).toContainEqual({ error: 'dock', text: 'Check the clean water tank' });
+    ).toContainEqual({ error: 'dock', code: 'water_empty', text: 'Check the clean water tank' });
   });
 
   it('marks the error of a low battery, which has an icon of its own', () => {
     expect(facts([['vacuum_error', 'low_battery']]).warnings).toEqual([
-      { error: 'vacuum', text: 'Low battery', low: true },
+      { error: 'vacuum', code: 'low_battery', text: 'Low battery', low: true },
     ]);
     expect(facts([['vacuum_error', 'wheels_jammed']]).warnings).toEqual([
-      { error: 'vacuum', text: 'Wheels jammed' },
+      { error: 'vacuum', code: 'wheels_jammed', text: 'Wheels jammed' },
     ]);
   });
 
@@ -266,21 +267,21 @@ describe('vacuum facts', () => {
       ['dock_error', 'no_dustbin', undefined, 'dock'],
     ]);
     expect(vacuumFacts(hass, VACUUM).warnings).toEqual([
-      { error: 'vacuum', text: 'Main brush jammed' },
+      { error: 'vacuum', code: 'main_brush_jammed', text: 'Main brush jammed' },
       // The robot's own error of that name is another one ("No dustbin").
-      { error: 'dock', text: 'Check the dust bag' },
+      { error: 'dock', code: 'no_dustbin', text: 'Check the dust bag' },
     ]);
     expect(vacuumFacts(hass, VACUUM, [], 'pl').warnings).toEqual([
-      { error: 'vacuum', text: 'Zablokowana szczotka główna' },
-      { error: 'dock', text: 'Sprawdź worek na kurz' },
+      { error: 'vacuum', code: 'main_brush_jammed', text: 'Zablokowana szczotka główna' },
+      { error: 'dock', code: 'no_dustbin', text: 'Sprawdź worek na kurz' },
     ]);
   });
 
   it("keeps Home Assistant's words for an error the card has no name for, else its key with spaces", () => {
     const values: Value[] = [['dock_error', 'a_new_dock_error', undefined, 'dock']];
-    expect(facts(values).warnings).toEqual([{ error: 'dock', text: '<a_new_dock_error>' }]);
+    expect(facts(values).warnings).toEqual([{ error: 'dock', code: 'a_new_dock_error', text: '<a_new_dock_error>' }]);
     expect(facts(values, { formatEntityState: ({ state }) => state }).warnings).toEqual([
-      { error: 'dock', text: 'a new dock error' },
+      { error: 'dock', code: 'a_new_dock_error', text: 'a new dock error' },
     ]);
   });
 
@@ -306,7 +307,7 @@ describe('vacuum facts', () => {
 
     it('never warns of the same error twice: a sensor with a value says it', () => {
       expect(vacuumFacts(home([['vacuum_error', 'wheels_jammed']]), VACUUM, ['vacuum']).warnings).toEqual([
-        { error: 'vacuum', text: 'Wheels jammed' },
+        { error: 'vacuum', code: 'wheels_jammed', text: 'Wheels jammed' },
       ]);
     });
   });
@@ -319,9 +320,9 @@ describe('vacuum facts', () => {
     ]).parts;
     const over = Number(state);
     expect(parts).toEqual([
-      { key: 'filter', percent: 0, used: Math.round(150 - over), life: 150, left: 0, text: null, overdue: true },
-      { key: 'sensor', percent: 0, used: Math.round(30 - over * 168), life: 30, left: 0, text: null, overdue: true },
-      { key: 'strainer', percent: 0, used: null, life: 150, left: 0, text: null, overdue: true },
+      { key: 'filter', percent: 0, used: Math.round(150 - over), life: 150, left: 0, text: null, overdue: true, soon: false },
+      { key: 'sensor', percent: 0, used: Math.round(30 - over * 168), life: 30, left: 0, text: null, overdue: true, soon: false },
+      { key: 'strainer', percent: 0, used: null, life: 150, left: 0, text: null, overdue: true, soon: false },
     ]);
   });
 
@@ -333,6 +334,17 @@ describe('vacuum facts', () => {
     ['sensor_time_left', '17.3', 13, 58],
   ])('counts %s as the Roborock app does', (key, state, used, percent) => {
     expect(facts([[key, state, 'h']]).parts[0]).toMatchObject({ used, percent });
+  });
+
+  // 150 h of a filter: 20% is 30 h, 21% begins above it, 1% is anything above 0.
+  it.each([
+    ['0', 'h', 0, false],
+    ['0.5', 'h', 1, true],
+    ['30', 'h', 20, true],
+    ['30.1', 'h', 21, false],
+    ['2', 'y', null, false],
+  ])('a filter with %s %s left has the share %s and is due soon: %s', (state, unit, percent, soon) => {
+    expect(facts([['filter_time_left', state, unit]]).parts[0]).toMatchObject({ percent, soon });
   });
 
   // The dock's parts count uses: the share of the uses left, from those spent, rounded up.
@@ -353,7 +365,7 @@ describe('vacuum facts', () => {
     ['d', '3.125'],
   ])('measures the time left in %s', (unit, state) => {
     expect(facts([['filter_time_left', state, unit]]).parts).toEqual([
-      { key: 'filter', percent: 50, used: 75, life: 150, left: 0.5, text: null, overdue: false },
+      { key: 'filter', percent: 50, used: 75, life: 150, left: 0.5, text: null, overdue: false, soon: false },
     ]);
   });
 
@@ -369,14 +381,14 @@ describe('vacuum facts', () => {
 
   it('keeps the words of Home Assistant, without a share or hours, for another unit', () => {
     expect(facts([['filter_time_left', '2', 'y']]).parts).toEqual([
-      { key: 'filter', percent: null, used: null, life: 150, left: null, text: '2 y', overdue: false },
+      { key: 'filter', percent: null, used: null, life: 150, left: null, text: '2 y', overdue: false, soon: false },
     ]);
     expect(facts([['filter_time_left', '2']]).parts).toEqual([
-      { key: 'filter', percent: null, used: null, life: 150, left: null, text: '<2>', overdue: false },
+      { key: 'filter', percent: null, used: null, life: 150, left: null, text: '<2>', overdue: false, soon: false },
     ]);
     // The number of a dock part says nothing then.
     expect(facts([['strainer_time_left', '2', 'y', 'dock']]).parts).toEqual([
-      { key: 'strainer', percent: null, used: null, life: 150, left: null, text: null, overdue: false },
+      { key: 'strainer', percent: null, used: null, life: 150, left: null, text: null, overdue: false, soon: false },
     ]);
   });
 
@@ -495,9 +507,9 @@ describe('vacuum facts', () => {
     const hass = home(ALL);
     vacuumFacts(hass, VACUUM);
     vacuumFacts({ ...hass }, VACUUM);
-    expect(logged()).toEqual(['roborock-dashboard-card: values of core found: %s of 16 16']);
+    expect(logged()).toEqual(['roborock-dashboard-card: values of core found: %s of 17 16']);
     vacuumFacts({ ...hass, states: {} }, VACUUM);
-    expect(logged().at(-1)).toBe('roborock-dashboard-card: values of core found: %s of 16 0');
+    expect(logged().at(-1)).toBe('roborock-dashboard-card: values of core found: %s of 17 0');
     expect(logged()).toHaveLength(2);
   });
 
@@ -657,5 +669,41 @@ describe('recharging', () => {
   it('goes by the sensor before the live data came', () => {
     expect(recharging(true, null)).toBe(true);
     expect(recharging(null, null)).toBe(false);
+  });
+});
+
+describe('the floor cleaning solution', () => {
+  const sensor = (state: string): Value => ['clean_fluid_empty', state, undefined, 'dock'];
+
+  it.each([
+    ['on', true],
+    ['off', false],
+    ['unavailable', null],
+    ['unknown', null],
+    [' ', null],
+  ])("reads core's sensor of the dock at %j as %s", (state, fluidEmpty) => {
+    const result = facts([sensor(state)]);
+    expect(result.fluidEmpty).toBe(fluidEmpty);
+    // It is no warning, whatever it says.
+    expect(result.warnings).toEqual([]);
+  });
+
+  it('knows nothing without the sensor, also a disabled one, which the registry does not list', () => {
+    expect(facts([]).fluidEmpty).toBeNull();
+    const hass = home([sensor('on')]);
+    const { [VACUUM]: vacuum } = hass.entities;
+    expect(vacuumFacts({ ...hass, entities: { [VACUUM]: vacuum! } }, VACUUM).fluidEmpty).toBeNull();
+    // Only the sensor of the vacuum's own dock.
+    expect(facts([['clean_fluid_empty', 'on', undefined, 'other_dock']]).fluidEmpty).toBeNull();
+  });
+
+  it('logs that it is missing, once', () => {
+    const debug = vi.spyOn(console, 'debug').mockImplementation(() => {});
+    const hass = home([sensor('on')]);
+    vacuumFacts(hass, VACUUM);
+    vacuumFacts({ ...hass }, VACUUM);
+    const said = debug.mock.calls.filter(([message]) => String(message).includes('cleaning solution'));
+    expect(said).toEqual([['roborock-dashboard-card: the floor cleaning solution is empty or removed']]);
+    debug.mockRestore();
   });
 });

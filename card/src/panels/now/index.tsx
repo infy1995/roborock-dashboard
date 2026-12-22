@@ -1,13 +1,14 @@
 // "Now": the clean in progress while the vacuum cleans, otherwise the last one, on
 // the three zones of the card (ui/panel-layout.tsx). List holds the warnings,
-// "This clean" or the station, the parts, "Before that" below three columns and
-// the totals; Stage the map; Details the timeline or the last clean, and
-// "Before that" in three columns.
+// "This clean" or the station, the parts and "Before that" below three columns;
+// Stage the map; Details the timeline or the last clean, and "Before that" in
+// three columns.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { PanelProps } from '../../card/panels';
 import type { RecordSummary } from '../../data/types';
 import { focusIfLost, holdsFocus } from '../../ui/focus';
 import { ControlsSection } from '../../ui/controls';
+import { Routines } from '../../ui/routines';
 import { MapPicture } from '../../ui/map-picture';
 import { NoMapLine } from '../../ui/no-map-line';
 import { ErrorNotice, Notice } from '../../ui/notice';
@@ -23,7 +24,7 @@ import { forClean, type StickMemory, useStickToEnd } from '../../ui/stick';
 import { useObstacleView } from '../../ui/use-obstacle-view';
 import { CleanSteps, stepsKey } from './current-clean';
 import { LastClean } from './last-clean';
-import { earlierCleans, PreviousCleans, Totals } from './recent';
+import { earlierCleans, PreviousCleans } from './recent';
 import { Parts, partsToShow, Station, stationShown, ThisClean, Warnings } from './tiles';
 
 /**
@@ -303,11 +304,13 @@ function NowZones(
     )
   ) : undefined;
 
+  const routines =
+    data.controls && data.controls.routines !== 'hidden' && data.controls.routineList.length > 0;
   const shows = [
-    cleaning ? 'this clean' : stationShown(data.facts.drying, data.controls) && 'station',
+    routines && 'routines',
+    cleaning ? 'this clean' : stationShown(data.facts.drying, data.controls, data.facts.fluidEmpty) && 'station',
     partsToShow(data.facts.parts).length > 0 && 'parts',
     earlier.length > 0 && 'before that',
-    Object.values(data.facts.totals).some((value) => value !== null) && 'totals',
     noMap && 'no map',
   ].filter((name): name is string => typeof name === 'string');
   const said = shows.join(', ') || 'none';
@@ -329,7 +332,7 @@ function NowZones(
           {/* Always there, so that a warning that comes or goes moves nothing after it in the tree. */}
           <Warnings
             warnings={data.facts.warnings}
-            notices={data.controls?.notice ? [data.controls.notice] : []}
+            notices={data.controls?.notices}
             t={t}
             memory={data.photoChanges}
           />
@@ -345,15 +348,15 @@ function NowZones(
               t={t}
             />
           )}
+          {data.controls && <Routines routines={data.controls.routineList} controls={data.controls} t={t} />}
           {cleaning ? (
             <ThisClean live={live} facts={data.facts} state={data.stateText} t={t} language={language} />
           ) : (
-            <Station drying={data.facts.drying} controls={data.controls} t={t} />
+            <Station drying={data.facts.drying} fluidEmpty={data.facts.fluidEmpty} controls={data.controls} t={t} />
           )}
           {before('a')}
-          <Parts parts={data.facts.parts} t={t} language={language} tray={live.dock_tray === true} />
+          <Parts parts={data.facts.parts} controls={data.controls} t={t} language={language} tray={live.dock_tray === true} />
           {before('b')}
-          <Totals totals={data.facts.totals} t={t} language={language} />
         </>
       }
       stage={

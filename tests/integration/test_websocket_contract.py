@@ -143,6 +143,11 @@ async def test_every_request_of_the_card_is_accepted(
         ("control_zones", {"zones": [[0.1, 0.2, 0.4, "0.5"]]}),
         ("control_zones", {"repeat": 4}),
         ("control_zones", {"map_rooms_version": None}),
+        ("control_reset_part", {"part": "battery"}),
+        ("control_reset_part", {"part": None}),
+        # The robot's name of a counter is not the card's name of a part.
+        ("control_reset_part", {"part": "filter_work_time"}),
+        ("control_reset_part", {"repeat": 1}),
     ],
 )
 async def test_a_request_beyond_the_contract_is_refused(
@@ -201,6 +206,11 @@ def test_the_answers_of_a_control_are_the_listed_ones() -> None:
         # told.
         ("control_rooms", {"code": "refused", "reason": "robot_busy"}),
         ("control_zones", {"code": "refused", "reason": "robot_busy"}),
+        # The mocked core gives no counter of a part.
+        (
+            "control_reset_part",
+            COMMANDS["answers"]["control"]["reset_part"]["refused"],
+        ),
     ],
 )
 async def test_a_control_of_the_card_writes_nothing_here(
@@ -292,6 +302,7 @@ ZONES = {
         ("rooms", ROOMS | {"segments": list(range(32, 0, -1))}),
         ("rooms", ROOMS | {"map": NO_MAP - 1, "repeat": 3}),
         ("zones", ZONES | {"zones": [[0, 0, 1, 1]] * 5, "repeat": 3}),
+        ("reset_part", {"part": "dock_brush"}),
         # Geometry is the rows' to check (too_small, outside_map), not the schema's.
         ("zones", ZONES | {"zones": [[0.5, 0.5, 0.5, 0.5], [0.9, 0.9, 0.1, 0.1]]}),
     ],
@@ -322,6 +333,9 @@ def test_the_schema_takes_each_action_up_to_its_limits(
         ("zones", ZONES | {"segments": [16]}),
         # The grid the zones were drawn on is required.
         ("zones", {key: v for key, v in ZONES.items() if key != "map_rooms_version"}),
+        ("reset_part", {}),
+        # One part at a time.
+        ("reset_part", {"part": ["filter", "sensor"]}),
     ],
 )
 def test_the_schema_refuses_each_action_beyond_its_limits(

@@ -11,9 +11,8 @@ import { settingRows, settingsSummary, type RowId, type SettingGroup, type Setti
 import type { CleaningPayload } from '../data/types';
 import type { Translate } from '../i18n';
 import { DASH } from '../format/values';
-import { Spinner } from './controls';
 import { focusIfLost, holdsFocus } from './focus';
-import { Icon } from './icon';
+import { Icon, Spinner } from './icon';
 import type { IconName } from './icons';
 import { useVisible } from './visible';
 

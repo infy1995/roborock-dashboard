@@ -229,6 +229,7 @@ describe('the control command', () => {
       },
       requests.control_zones,
     ],
+    [{ action: 'reset_part', part: 'main_brush' }, requests.control_reset_part],
   ];
 
   it('sends each action as the integration expects', async () => {

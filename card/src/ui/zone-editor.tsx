@@ -27,7 +27,7 @@ import type { Translate } from '../i18n';
 import { IconButton } from './blocks';
 import { ActionButton } from './controls';
 import { ModalDialog } from './dialog';
-import { choiceFallbacks, focusFirstIfLost, holdsFocus, useFocusFallback } from './focus';
+import { choiceFallbacks, focusFirstIfLost, holdsFocus, useChoiceFocusFallback } from './focus';
 import { STILL } from './zoom-gestures';
 
 /** How far an arrow key moves or resizes a zone, in mm. */
@@ -428,7 +428,7 @@ export function ZoneLayer({
 /**
  * The box of one zone. When it goes while it has the focus (the map or its
  * rooms changed, a clean started, Zones was left, the full screen closed), the
- * focus goes on (`useFocusFallback`: Zones, the Clean section, the map) instead
+ * focus goes on (`useChoiceFocusFallback`: Zones, the Clean section, the map) instead
  * of to the page.
  */
 function ZoneBox({
@@ -445,7 +445,7 @@ function ZoneBox({
   children: ComponentChildren;
 }) {
   const self = useRef<HTMLDivElement>(null);
-  useFocusFallback(self, 'zones', 'zone');
+  useChoiceFocusFallback(self, 'zones', 'zone');
   return (
     <div ref={self} class={`map-zone${invalid ? ' invalid' : ''}`} data-zone={index} style={style} {...attributes}>
       {children}
@@ -489,7 +489,7 @@ export function ZoneTool({
   t: Translate;
 }) {
   const self = useRef<HTMLButtonElement>(null);
-  useFocusFallback(self, 'zones', kind === 'add' ? 'Add zone' : 'Edit zones');
+  useChoiceFocusFallback(self, 'zones', kind === 'add' ? 'Add zone' : 'Edit zones');
   return (
     <ActionButton
       class={`control map-tool map-tool-${kind}`}
@@ -563,7 +563,7 @@ export function ZonesDialog({
   const set = (next: Zone[]) => setDraft({ showing, zones: next });
   const full = current.length >= MAX_ZONES;
   // Gone while it has the focus (a wider card, another map, Zones left): the focus goes on.
-  useFocusFallback(dialogRef, 'zones', 'full screen');
+  useChoiceFocusFallback(dialogRef, 'zones', 'full screen');
   return (
     <ModalDialog
       dialogRef={dialogRef}
