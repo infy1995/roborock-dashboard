@@ -212,6 +212,22 @@ describe('useControls: skip and add an area', () => {
     expect([...latest.pending]).toEqual([]);
   });
 
+  it('after an ok ends at once where the new place is already shown', async () => {
+    await show();
+    await act(() => latest.act('skip'));
+    await again({ live: { ...CLEANING, place: 17 } });
+    await answer({ code: 'ok' });
+    expect([...latest.pending]).toEqual([]);
+  });
+
+  it('after an ok waits while the robot is between two places', async () => {
+    await show();
+    await act(() => latest.act('skip'));
+    await again({ live: { ...CLEANING, place: null } });
+    await answer({ code: 'ok' });
+    expect([...latest.pending]).toEqual(['skip']);
+  });
+
   it('tells a refusal that comes after the new place was pushed', async () => {
     await show();
     await act(() => latest.act('skip'));
@@ -383,5 +399,55 @@ describe('useControls: an End of the card', () => {
     await act(async () => latest.press('end'));
     await wait(0);
     expect(ends.refused).toHaveBeenCalledTimes(times);
+  });
+});
+
+describe('useControls: the notice of the way back', () => {
+  const going: Props = { state: 'returning', live: WAY, actions: [{ kind: 'back' }] };
+  const gone = 'This clean can no longer be resumed.';
+  const docked: Props = { state: 'docked', live: { ...WAY, state: 'charging', returning: false }, actions: [] };
+
+  it('belongs to the moment of the answer, not of the tap', async () => {
+    await show(going);
+    await act(() => latest.press('back'));
+    await again({ state: 'paused', live: PAUSED_WAY, actions: [] });
+    await answer({ code: 'timeout' });
+    expect(latest.notices).toEqual(["The vacuum didn't confirm going back to cleaning; it may have done it."]);
+  });
+
+  it('is not told for another vacuum', async () => {
+    await show(going);
+    await act(() => latest.press('back'));
+    await again({ ...going, entityId: 'vacuum.other' });
+    await answer({ code: 'timeout' });
+    expect(latest.notices).toEqual([]);
+  });
+
+  async function refused() {
+    await show(going);
+    await act(() => latest.press('back'));
+    await answer({ code: 'refused', reason: 'nothing_to_resume' });
+  }
+
+  it('that the clean is gone stays over a change of state', async () => {
+    await refused();
+    await again(docked);
+    await again({ state: 'idle', live: { ...docked.live!, state: 'idle' }, actions: [] });
+    expect(latest.notices).toEqual([gone]);
+  });
+
+  it.each([
+    ['the next tap', () => act(async () => latest.press('end'))],
+    ['a running clean', () => again({ state: 'cleaning', live: CLEANING })],
+    ['a reconnect', () => again({ ...docked, epoch: 1 })],
+    ['another vacuum', () => again({ ...docked, entityId: 'vacuum.other' })],
+  ])('that the clean is gone goes with %s', async (_, ending) => {
+    await refused();
+    await again({ ...docked, state: 'idle' });
+    await ending();
+    expect(latest.notices).toEqual([]);
+    // Gone for good.
+    await again(docked);
+    expect(latest.notices).toEqual([]);
   });
 });

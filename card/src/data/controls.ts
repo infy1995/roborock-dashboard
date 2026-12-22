@@ -74,6 +74,8 @@ export interface LiveState {
   charging?: boolean;
   /** Whether the clean is known to be over, though still reported open (`cleanEnded`); missing counts as false. */
   ended?: boolean;
+  /** Whether the live data has not arrived yet: nothing is known of the two above; missing counts as false. */
+  unread?: boolean;
   /** The place the card shows the robot at, the `room_id` of the live payload; missing counts as none. */
   place?: number | null;
 }
@@ -134,7 +136,10 @@ export const roomShown = (vacuum: string, live: Pick<LiveState, 'active'>): bool
  * the dock where the state has them; none without a state. Where a clean is open
  * Resume stands for Clean, as core's start continues that clean; but not paused
  * on the way to the dock, where core's start would end it: Back to cleaning
- * then, or a Resume that waits once the clean is known to be over. In an error the
+ * then, or a Resume that waits once the clean is known to be over. Resume also
+ * waits, docked or idle, while core's start would send the vacuum to the dock;
+ * wherever the clean is over; and, paused or in an error, until the live data
+ * says which of these holds (`unread`, for Clean too). In an error the
  * start stays, except on the way back to the dock, where core's start would send
  * the vacuum there: To the dock then. Pending calls are applied by `useControls`.
  */
@@ -144,9 +149,12 @@ export function controlState(vacuum: string, live: LiveState): ControlButtons {
   if (isOffline(vacuum, live)) {
     return { main: null, dock: null };
   }
-  const start = live.open ? resume : clean;
+  const over = live.open === true && live.ended === true;
+  const start = (off = false) => (live.open ? resume(off || over) : clean(off));
+  // Docked or idle: core's start would send the vacuum to the dock.
+  const bound = live.open === true && live.returning === true;
   if (vacuum === 'error') {
-    return live.returning ? { main: null, dock: dock() } : { main: start(), dock: null };
+    return live.returning ? { main: null, dock: dock() } : { main: start(live.unread), dock: null };
   }
   // Building a map can be paused, and nothing else.
   if (name === 'mapping') {
@@ -161,16 +169,16 @@ export function controlState(vacuum: string, live: LiveState): ControlButtons {
   }
   switch (vacuum) {
     case 'docked':
-      return { main: start(), dock: dock(true) };
+      return { main: start(bound), dock: dock(true) };
     case 'idle':
-      return { main: start(), dock: live.open ? end() : dock() };
+      return { main: start(bound), dock: live.open ? end() : dock() };
     case 'cleaning':
       return { main: pause(), dock: end() };
     case 'paused':
       // Core reports a paused return as paused as well; without a clean open
       // there is nothing to end, and Resume goes on to the dock.
       return {
-        main: live.returning && live.open ? (live.ended ? resume(true) : back()) : resume(),
+        main: bound ? (over ? resume(true) : back()) : resume(live.unread || over),
         dock: pausedClean(vacuum, live) ? end() : null,
       };
     case 'returning':
@@ -474,7 +482,7 @@ export interface SettingsInput {
   /** The actions of the clean that runs; none without them. */
   actions?: readonly CleanAction[];
   /** An End of the card, sent for a vacuum; `refused` where it was not carried out. */
-  ends?: { sent(entityId: string): void; refused(entityId: string): void };
+  ends?: { sent(entityId: string): void; refused(entityId: string): void; unconfirmed?(entityId: string): void };
   /** What Clean cleans, as the user chose it; core's own start without it. */
   target?: () => CleanTarget;
   /**
@@ -791,7 +799,8 @@ export function useControls(
   lastMoment.current = now;
   const [calls, setCalls] = useState<Call[]>([]);
   // `rise` is the share of a part when a reset that may have gone through was sent: a higher one since says it did.
-  type Failure = (Moment & { text: string; part?: PartKey; rise?: number }) | null;
+  // `keeps`, the vacuum: the notice stays over a change of state (the clean is gone).
+  type Failure = (Moment & { text: string; part?: PartKey; rise?: number; keeps?: string }) | null;
   const [failure, setFailure] = useState<Failure>(null);
   // Of a skip, an added area or the way back, answered whatever the vacuum did
   // meanwhile: Pause and the way to the dock stay usable, and fail on their own.
@@ -854,7 +863,11 @@ export function useControls(
     (call.setting === undefined || call.waiting === true || settingValue(cleaning, call.setting) === call.from);
   /** A notice stands while its moment holds, and, of a reset not confirmed, while the part's share has not risen. */
   const stands = (notice: NonNullable<Failure>) =>
-    holds(notice, now) &&
+    (notice.keeps === undefined
+      ? holds(notice, now)
+      : notice.keeps === entityId &&
+        notice.epoch === now.epoch &&
+        (now.state !== 'cleaning' || notice.state === 'cleaning')) &&
     !(notice.part !== undefined && notice.rise !== undefined && (shareOf(notice.part) ?? notice.rise) > notice.rise);
   useEffect(() => {
     // What no longer holds goes for good, so that it does not come back with the state.
@@ -863,6 +876,10 @@ export function useControls(
     setFailure(gone);
     setResetFailure(gone);
     setActionFailure(gone);
+    // One that stays follows core's state, so that a clean that runs after it takes it away.
+    if (now.state !== 'cleaning') {
+      setActionFailure((old) => (old?.keeps !== undefined && old.state !== now.state ? { ...old, state: now.state } : old));
+    }
     // The robot's finer state that fills in after a call was made is adopted once, so that a later change of it ends the call.
     if (now.live !== '') {
       setCalls((old) =>
@@ -1106,7 +1123,8 @@ export function useControls(
           if (call.action === 'back_to_clean') {
             // Whatever the vacuum did meanwhile: it says why the clean did not go on.
             if (mounted.current && done.entityId === now.entityId && lastAction.current === mine.id) {
-              setActionFailure({ ...done.now, text: notice[0] });
+              const over = answer.code === 'refused' && answer.reason === 'nothing_to_resume';
+              setActionFailure({ ...done.now, text: notice[0], ...(over ? { keeps: now.entityId } : {}) });
             }
           } else if (alive) {
             setFailure({ ...mine, text: notice[0] });
@@ -1164,8 +1182,9 @@ export function useControls(
       (error: unknown) => {
         const notice = noticeOf(error, pressed as ServiceKind | StationAction, running === true, now.t);
         // A refusal leaves the clean as it was; anything else may have ended it.
-        if (pressed === 'end' && (notice[1] === 'refused' || notice[1] === 'no reason')) {
-          latest.current.settings.ends?.refused(now.entityId);
+        if (pressed === 'end') {
+          const refused = notice[1] === 'refused' || notice[1] === 'no reason';
+          latest.current.settings.ends?.[refused ? 'refused' : 'unconfirmed']?.(now.entityId);
         }
         rejected(mine, notice);
       },
@@ -1200,7 +1219,9 @@ export function useControls(
       if (!mounted.current) {
         return;
       }
-      if (notice === null) {
+      // The new place was shown before the answer: there is nothing left to wait for.
+      const moved = call.action === 'skip' && done.place !== null && done.place !== call.place;
+      if (notice === null && !moved) {
         setCalls((old) =>
           old.map((one) => (one.id === mine.id ? { ...one, ...done.now, sending: false, place: done.place } : one)),
         );
@@ -1212,7 +1233,7 @@ export function useControls(
         return;
       }
       drop(mine.id);
-      if (done.entityId === now.entityId && lastAction.current === mine.id) {
+      if (notice !== null && done.entityId === now.entityId && lastAction.current === mine.id) {
         setActionFailure({ ...done.now, text: notice[0] });
       }
     });

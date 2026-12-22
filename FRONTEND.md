@@ -616,12 +616,12 @@ are the rules of the controls, which the pull requests that add them keep; where
   clean ends it. Paused, only emptying and washing. While the dock works, only
   the Stop of what it does. On the way to the dock, one pill, "Back to
   cleaning"; paused on that way the main button reads "Back to cleaning" in
-  Resume's place and there is no pill. Once the clean is known to be over (the
-  card's own End until a push shows no open clean or a clean that runs again, or
-  the timeline's last end of the task) there is no way back, and a pause on the
-  way keeps Resume, disabled, until core shows the clean closed. Away from its
-  room (a trip to the dock, the dock's work) the headline says the state, not
-  the room. Skip and an added area go through the control: they wait for their
+  Resume's place, there is no pill, and the header pill names no room. Once the
+  clean is known to be over (the card's own End, or the timeline's last end of
+  the task) there is no way back. Away from its room (a trip to the dock, the
+  dock's work) the headline and the header pill say the state, not the room. A
+  pill that goes while it has the focus gives it to the first pill left, else to
+  the main button. Skip and an added area go through the control: they wait for their
   answer whatever is pushed, then until the place or the state changes, 10 s at
   most. "Add an area" is not drawn yet.
 - **No question first.** Each button names what it does: "To the dock" while the
@@ -712,9 +712,21 @@ are the rules of the controls, which the pull requests that add them keep; where
   card and give the `refused` notice.
   The gates are for the user's sake: the integration checks its own command
   again, and core and the robot check core's services.
+- **Where core's start must not go**, Resume is disabled: docked or idle while
+  core's start would send the vacuum to the dock; while the open clean is known
+  to be over (docked, idle, paused, error); and paused or in an error (there
+  Clean too) until the live data is there. It comes back with a push that says
+  otherwise: the live data, the way over, a later start or resume in the
+  timeline, or core's next poll closing the clean. The card's own End is
+  forgotten when a push shows no open clean, or a clean that runs again after the
+  state had left cleaning, when it was refused, and at a push 10 s or more after
+  it that shows it did nothing: the robot still cleans, or, after an End that was
+  not confirmed, waits paused and not bound for the dock.
 - **Notices.** A refusal, failure, timeout or partial change is a notice in the
   warnings (rule 7) that names what may have happened. It is the only notice:
-  a service call asks the frontend for no toast of its own.
+  a service call asks the frontend for no toast of its own. "This clean can no
+  longer be resumed." stays over a change of state, until the next tap, a clean
+  that runs, a reconnect or another vacuum.
 - **Read-only dashboards.** Controls are shown by default; the card option
   `controls: false` hides every one of them, the setting rows and the buttons of
   the parts included (their rows then only tell), and the card then reads

@@ -22,6 +22,7 @@ import type { PanelControls } from './panels';
 import { PANELS, type DashboardData, type PanelDef, type PanelProps } from './panels';
 import { MapPicture } from '../ui/map-picture';
 import type { RoomChoice } from '../ui/room-choice';
+import { PENDING_MS } from '../data/controls';
 import { newCardMemory, Shell } from './shell';
 import { STYLES } from '../styles/styles';
 
@@ -430,8 +431,15 @@ describe('shell', () => {
     });
 
     it('heads a clean away from its room by the trip, not by the room', async () => {
-      const { pill, headline } = await dock('returning', 'going_to_wash_the_mop', null);
+      const open = { clean_open: true, active: true, room_id: 16 };
+      const { pill, headline } = await dock('returning', 'going_to_wash_the_mop', null, 'en', open);
       expect([pill.textContent, headline]).toEqual(['Going to wash the mop', 'Going to wash the mop']);
+    });
+
+    it('names no room in the pill of a clean paused on its way to the dock', async () => {
+      const open = { clean_open: true, active: true, room_id: 16, returning: true };
+      const { pill, headline } = await dock('paused', 'returning_home', null, 'en', open);
+      expect([pill.textContent, headline]).toEqual(['Paused', 'Paused']);
     });
 
     it('keeps naming the room while it cleans', async () => {
@@ -2401,11 +2409,101 @@ describe('a clean that is over though core still reports it open', () => {
     expect(offered().back).toBe(true);
   });
 
+  it.each([
+    ['cleaning', 'cleaning', running, 'pause'],
+    ['paused away from the way', 'paused', { ...running, state: 'paused' }, 'resume'],
+  ])('forgets an End that did nothing, at a push 10 s later that still says %s', async (_, state, live, main) => {
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1000);
+    const { push, offered, press, callService } = await follow();
+    vi.mocked(callService).mockRejectedValue({ message: 'Error while calling return_to_base' });
+    await press();
+    now.mockReturnValue(1000 + PENDING_MS);
+    await push(state, { ...live, battery: 40 });
+    expect(offered().main).toBe(main);
+    await push('returning', way);
+    expect(offered().back).toBe(true);
+  });
+
+  it('offers it after a later start or resume in the timeline', async () => {
+    const { push, offered } = await follow();
+    const over = [step('clean_start', 1), step('task_end', 14)];
+    await push('returning', { ...way, events: over });
+    await push('returning', { ...way, events: [...over, step('clean_resume', 20)] });
+    expect(offered().back).toBe(true);
+  });
+
   it('offers it after an End that was refused', async () => {
     const { push, offered, press, callService } = await follow();
     vi.mocked(callService).mockRejectedValue({ message: 'Not allowed' });
     await press();
     await push('returning', way);
     expect(offered().back).toBe(true);
+  });
+});
+
+describe('core’s start where it must not go', () => {
+  beforeEach(() => {
+    vi.spyOn(console, 'debug').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  const ended = [{ time: 1, type: 'task_end', raw_type: 0, values: {} }];
+  const open = { ...liveActive, clean_open: true, returning: false, events: [] };
+
+  async function card(state: string) {
+    const callService = vi.fn(() => Promise.resolve()) as unknown as Hass['callService'];
+    const callWS = vi.fn(() => Promise.resolve({ code: 'ok' }));
+    const fake = fakeConnection();
+    const hass = fakeHass({ connection: fake.connection, callService, callWS: callWS as Hass['callWS'] });
+    const root = await mount(
+      <Shell hass={hass} entityId={VACUUM} name="Robot" state={state} stateText={state}
+        panels={PANELS} t={createTranslator('en')} />,
+    );
+    const main = () => root.querySelector<HTMLButtonElement>('.control-main')!;
+    const sent = () =>
+      vi.mocked(callService).mock.calls.length +
+      callWS.mock.calls.filter((call) => (call as unknown[])[0] && JSON.stringify(call).includes('/control')).length;
+    const push = (live: object) => settle(() => fake.latest('live').send(live));
+    const tap = () => settle(() => main().click());
+    return { main, sent, push, tap };
+  }
+
+  // The Now tab shows no button at all until then; `controlState` holds its own back too.
+  it.each(['paused', 'error'])('offers nothing to tap when %s, before the live data', async (state) => {
+    const { main, sent } = await card(state);
+    expect(main()).toBeNull();
+    expect(sent()).toBe(0);
+  });
+
+  it.each([
+    ['docked, on its way there by the robot', 'docked', { ...open, state: 'charging', returning: true }],
+    ['idle, on its way there by the robot', 'idle', { ...open, state: 'idle', returning: true }],
+    ['docked after the clean ended', 'docked', { ...open, state: 'charging', events: ended }],
+    ['idle after the clean ended', 'idle', { ...open, state: 'idle', events: ended }],
+    ['paused after the clean ended', 'paused', { ...open, state: 'paused', events: ended }],
+    ['in an error after the clean ended', 'error', { ...open, state: 'error', events: ended }],
+  ])('sends nothing on a tap %s', async (_, state, live) => {
+    const { main, sent, push, tap } = await card(state);
+    if (live) {
+      await push(live);
+    }
+    expect(main().getAttribute('aria-disabled')).toBe('true');
+    await tap();
+    expect(sent()).toBe(0);
+  });
+
+  it.each([
+    ['the live data arrives', 'paused', null, { ...open, state: 'paused' }],
+    ['the robot says the way is over', 'docked', { ...open, state: 'charging', returning: true }, { ...open, state: 'charging' }],
+    ['core shows the clean closed', 'docked', { ...open, state: 'charging', events: ended }, { ...open, clean_open: false, state: 'charging' }],
+  ])('offers its button again once %s', async (_, state, before, after) => {
+    const { main, push } = await card(state);
+    if (before) {
+      await push(before);
+    }
+    await push(after);
+    expect(main().getAttribute('aria-disabled')).toBeNull();
   });
 });

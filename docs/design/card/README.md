@@ -499,7 +499,7 @@ guard.
 | [now-controls-states-wide](now-controls-states-wide.html) | Now, the states of the controls | 1440 wide | none for the guard; compared by hand with the demo states `unfinished`, `error-open`, `error`, `error-unknown`, `offline` and `dock-work` | later |
 | [now-unfinished-phone](now-unfinished-phone.html) | Now, an unfinished clean and an error, phone | 860 wide (two screens of 390) | `unfinished` and `error-open`, card (a board of two screens: docked and recharging with a clean open, and an error with a clean open) | now |
 | [now-rooms-states-wide](now-rooms-states-wide.html) | Now, choosing rooms | 1440 wide | none | now |
-| [now-clean-actions-wide](now-clean-actions-wide.html) | Now, actions during a clean | 1440 wide | none for the guard (a made board of states) | redesign |
+| [now-clean-actions-wide](now-clean-actions-wide.html) | Now, actions during a clean | 1440 wide | none for the guard (a made board of states) | now |
 | [now-order-wide](now-order-wide.html) | Now, cleaning order | 1440 wide | none for the guard (a made board of states) | now |
 | [now-order-phone](now-order-phone.html) | Cleaning order on a phone | 1266 wide (six screens of 390×844) | none for the guard (a made board of states) | now |
 | [now-add-area-wide](now-add-area-wide.html) | Now, adding an area | 1440 wide | none for the guard (a made board of states) | redesign |

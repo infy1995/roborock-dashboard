@@ -2,7 +2,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { deletePhoto, requestObstaclePhoto, updatePhoto } from '../data/client';
 import { awayFromPlace, cleanActions, cleanEnded } from '../data/clean-actions';
-import { controlState, mapName, roomShown, useControls, type LastValues } from '../data/controls';
+import type { LivePayload } from '../data/types';
+import { PENDING_MS, controlState, mapName, roomShown, useControls, type LastValues } from '../data/controls';
 import { useCleanOrder } from '../data/order';
 import { rememberLast, useCleaningRead } from '../data/settings';
 import { recharging, vacuumFacts } from '../data/facts';
@@ -57,7 +58,7 @@ export interface CardMemory {
    * The vacuums whose clean the card ended, in memory only, until the
    * integration shows that: `left`, once the state was not cleaning since.
    */
-  ended: Map<string, { left: boolean }>;
+  ended: Map<string, { left: boolean; at: number; unconfirmed?: boolean; live?: LivePayload }>;
 }
 
 export const newCardMemory = (): CardMemory => ({
@@ -202,7 +203,10 @@ export function Shell(props: {
   const facts = vacuumFacts(hass, entityId, unknownErrors, t);
   // The room of the clean's current step, the one "This clean" names: only while a clean is open and
   // the vacuum cleans or is paused (not after the clean ended), and none in a zone clean.
-  const room = ready && roomShown(props.state, ready) ? cleanTarget(ready, t).room : null;
+  // Away from the place (a trip to the dock, the dock's work) no room is named; core may say cleaning
+  // while a finer state of before still holds.
+  const away = props.state !== 'cleaning' && !!ready && awayFromPlace(ready);
+  const room = ready && !away && roomShown(props.state, ready) ? cleanTarget(ready, t).room : null;
   const open = ready?.clean_open === true;
   const charging = recharging(facts.charging, ready);
   // One label for the pill and for the headline of "This clean": what the dock does while it works.
@@ -249,9 +253,15 @@ export function Shell(props: {
   }, [cleaning, entityId]);
   // An End of the card holds until a push shows no open clean, or one that runs
   // again after the state had left cleaning: core's status comes with a poll.
+  // Nor past a push `PENDING_MS` after it that shows it did nothing: the robot
+  // still cleans, or, where the End was not confirmed, still waits paused.
   const end = memory.ended.get(entityId);
   if (end && ready) {
-    if (ready.clean_open === false || (end.left && props.state === 'cleaning')) {
+    const late = ready !== end.live && Date.now() - end.at >= PENDING_MS;
+    end.live = ready;
+    const nothing =
+      props.state === 'cleaning' || (end.unconfirmed === true && props.state === 'paused' && ready.returning !== true);
+    if (ready.clean_open === false || (end.left && props.state === 'cleaning') || (late && nothing)) {
       memory.ended.delete(entityId);
     } else if (props.state !== 'cleaning') {
       end.left = true;
@@ -266,6 +276,7 @@ export function Shell(props: {
     returning: ready?.returning === true,
     charging,
     ended,
+    unread: ready === null,
     place: ready?.room_id ?? null,
   };
   // Whether Clean is offered and no clean's rooms stand on the map: Rooms and the order need both.
@@ -309,7 +320,13 @@ export function Shell(props: {
       target: () => (props.state === 'error' ? null : choiceTarget(offered, cleaning)),
       actions,
       ends: {
-        sent: (vacuum) => memory.ended.set(vacuum, { left: false }),
+        sent: (vacuum) => memory.ended.set(vacuum, { left: false, at: Date.now() }),
+        unconfirmed: (vacuum) => {
+          const mark = memory.ended.get(vacuum);
+          if (mark) {
+            mark.unconfirmed = true;
+          }
+        },
         refused: (vacuum) => memory.ended.delete(vacuum),
       },
       mapChanged: (version) => choice.clear(version),
@@ -345,8 +362,7 @@ export function Shell(props: {
     live,
     history,
     stateText: label.text,
-    // Core may say cleaning while a finer state of before still holds.
-    away: props.state !== 'cleaning' && !!ready && awayFromPlace(ready),
+    away,
     facts,
     loadMore: () => setLimit((old) => Math.min(old + HISTORY_PAGE, HISTORY_MAX)),
     retryMore: () => setRetries((old) => old + 1),

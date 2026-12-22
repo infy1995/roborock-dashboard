@@ -575,6 +575,31 @@ describe('the actions of This clean', () => {
     expect(line(root)).toBeNull();
   });
 
+  it('turns a ring in Back to cleaning while it is sent', async () => {
+    const root = await clean(controlsFor(['back'], { pending: new Set(['back']) }));
+    expect(pills(root)[0].getAttribute('aria-busy')).toBe('true');
+    expect(pills(root)[0].querySelector('.control-spinner')).not.toBeNull();
+  });
+
+  it.each<[string, CleanActionKind[], CleanActionKind[], string]>([
+    ['the next pill', ['skip', 'empty'], ['empty'], 'Empty the bin'],
+    ['the main button', ['back'], [], 'Main'],
+  ])('gives the focus of a pill that went to %s', async (_, before, after, focused) => {
+    vi.spyOn(console, 'debug').mockImplementation(() => {});
+    const view = (kinds: CleanActionKind[]) => (
+      <div>
+        <button type="button" class="control control-main">Main</button>
+        <ThisClean live={{ ...active, task_rooms: null }} facts={noFacts()} controls={controlsFor(kinds)}
+          state="Cleaning" t={createTranslator('en')} language="en" />
+      </div>
+    );
+    const root = await mount(view(before));
+    pills(root)[0].focus();
+    await act(() => render(view(after), root));
+    expect(document.activeElement?.textContent).toBe(focused);
+    vi.restoreAllMocks();
+  });
+
   it.each([
     [['empty!'], 'Stop emptying'],
     [['wash!'], 'Stop washing'],

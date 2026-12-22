@@ -11,7 +11,7 @@
 // (ui/order-section.tsx) stands in the place of Clean.
 import type { ComponentChildren, Ref } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { focusFirstIfLost, focusIfLost, holdsFocus, sectionFallbacks } from './focus';
+import { focusFirstIfLost, focusIfLost, holdsFocus, sectionFallbacks, useFocusFallback } from './focus';
 import type { ButtonKind, ControlButton, Controls, StationAction, StationButton } from '../data/controls';
 import type { CleanAction } from '../data/clean-actions';
 import type { CleaningPayload, LivePayload } from '../data/types';
@@ -120,12 +120,35 @@ interface Pill {
   onPress(): void;
 }
 
-/** The wrapping row of the pills of actions. */
-function ActionPills({ pills }: { pills: readonly Pill[] }) {
+/**
+ * A pill of a clean that runs, which may go while it has the focus (Skip with
+ * no place known, the way back once the robot cleans): the focus then goes to
+ * the first pill left, else to the main button.
+ */
+function HeldPill(props: Omit<Parameters<typeof ActionButton>[0], 'buttonRef'>) {
+  const self = useRef<HTMLButtonElement>(null);
+  useFocusFallback(
+    self,
+    (root) => [
+      ...root.querySelectorAll<HTMLElement>('.this-clean .station-action'),
+      root.querySelector<HTMLElement>('.control-main'),
+      ...sectionFallbacks(root),
+    ],
+    (next) => [
+      'roborock-dashboard-card: controls: the focused action went; the focus goes to %s',
+      next ? (next.classList.contains('station-action') ? 'the next action' : 'the controls') : 'nothing',
+    ],
+  );
+  return <ActionButton {...props} buttonRef={self} />;
+}
+
+/** The wrapping row of the pills of actions; `held`: they keep the focus when they go. */
+function ActionPills({ pills, held = false }: { pills: readonly Pill[]; held?: boolean }) {
+  const View = held ? HeldPill : ActionButton;
   return (
     <div class="station-actions">
       {pills.map(({ key, stop, ...pill }) => (
-        <ActionButton
+        <View
           key={key}
           class={`control control-secondary station-action${stop ? ' station-stop' : ''}`}
           size={18}
@@ -215,7 +238,7 @@ export function CleanPills({ live, controls, t }: { live: LivePayload; controls:
     cleanTarget(live, t).kind === 'room';
   return (
     <>
-      <ActionPills pills={pills} />
+      <ActionPills pills={pills} held />
       {only && <p class="control-note">{t('controls.only_room')}</p>}
     </>
   );

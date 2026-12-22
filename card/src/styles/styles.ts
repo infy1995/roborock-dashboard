@@ -539,12 +539,13 @@ ol, ul {
   border-radius: 8px;
 }
 .cleans .record[aria-current], .photo-filter[aria-pressed='true'], .station-action.station-stop,
-.part-question .part-reset, .routine.control[aria-busy='true'] {
+.part-question .part-reset, .routine.control[aria-busy='true'],
+.station-action.control[aria-busy='true'] {
   background: color-mix(in srgb, var(--primary-color) 16%, var(--rr-tint-base, var(--rr-section)));
 }
 .cleans .record[aria-current] time, .photo-filter[aria-pressed='true'], .station-action.station-stop,
 .photo-filter[aria-pressed='true'] .photo-filter-count, .part-question .part-reset,
-.routine.control[aria-busy='true'] {
+.routine.control[aria-busy='true'], .station-action.control[aria-busy='true'] {
   color: var(--rr-primary-ink-strong);
 }
 /* The chevron of a row that opens the clean in place of the list: only on a
@@ -2314,8 +2315,9 @@ button.part > .icon:last-of-type {
 .station-action.station-stop {
   border-color: transparent;
 }
-/* A routine that is sent takes the look of a pressed chip. */
-.routine.control[aria-busy='true'] {
+/* A routine or a pill that is sent takes the look of a pressed chip. */
+.routine.control[aria-busy='true'],
+.station-action.control[aria-busy='true'] {
   border-color: transparent;
 }
 /* The setting rows of the Clean section (ui/settings.tsx), above the buttons as

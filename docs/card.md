@@ -141,8 +141,8 @@ names what it does.
 | Docked, a clean unfinished | Resume (it continues that clean; no choice of what to clean); To the dock, off; a note says what Resume does |
 | Idle away from the dock | Clean (Resume while a clean is unfinished); To the dock (End and go to the dock while a clean is unfinished) |
 | Cleaning | Pause; End and go to the dock, which ends the clean |
-| Paused | Resume; End and go to the dock (only Resume when no clean is open, or while the robot's own state has not arrived) |
-| Paused on the way to the dock with a clean unfinished (to wash, empty or charge) | Back to cleaning (the robot goes on with that clean); End and go to the dock. Right after the clean ended, a Resume that is off until Home Assistant shows it closed |
+| Paused | Resume; End and go to the dock (only Resume when no clean is open, or while the robot's own state has not arrived; it is off until that arrives) |
+| Paused on the way to the dock with a clean unfinished (to wash, empty or charge) | Back to cleaning (the robot goes on with that clean); End and go to the dock. Once the clean is known to be over, a Resume that is off |
 | Returning to the dock | Pause (Resume goes on to the dock where core reports a pause) |
 | Updating, emptying the bin, washing the mop | Clean (Resume while a clean is unfinished) and To the dock, off |
 | On its way to wash the mop | Pause; End and go to the dock |
@@ -163,6 +163,14 @@ During a clean, [This clean](#while-the-vacuum-cleans) holds its own buttons:
 Skipping the only room of a clean ends the clean, and a line under the buttons
 says so. Emptying and washing need the dock's switch of the core integration, as
 the Dock section does.
+
+The card's Resume and Clean call core's start, which goes by what Home
+Assistant last read of the vacuum and can be seconds old. So the button is off
+where that could do the wrong thing: docked or idle while the vacuum is still
+bound for the dock; right after a clean ended, until Home Assistant shows it
+closed; and, paused or in an error, until the vacuum's live data has arrived. It
+comes back by itself. A notice that a clean can no longer be resumed stays until
+your next tap or the next clean.
 
 The Dock section has a button for each action of the dock where the core
 integration has its switch and it answers: **Empty the bin**, **Wash the mop**

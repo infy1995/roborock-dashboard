@@ -338,9 +338,12 @@ test('on a phone the action buttons sit right under the map and are not covered'
   expect(place.y).toBeLessThan((await box(card.locator('.part-this-clean'))).y);
   // Each button is what a touch at its middle hits, and none is shorter than 44 px.
   // The pills of This clean are 40 px, as those of the Dock (below).
-  for (const control of await card.locator('.control:not(.station-action)').all()) {
+  for (const control of await card.locator('.control').all()) {
+    // The pills stand below the fold: a point outside the window hits nothing.
+    await control.scrollIntoViewIfNeeded();
     const { x, y, width, height } = await box(control);
-    expect(height).toBeGreaterThanOrEqual(44);
+    const pill = await control.evaluate((button) => button.classList.contains('station-action'));
+    expect(height).toBeGreaterThanOrEqual(pill ? 40 : 44);
     const hit = await control.evaluate(
       (button, [px, py]) => {
         const top = (button.getRootNode() as ShadowRoot).elementFromPoint(px, py);
