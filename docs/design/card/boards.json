@@ -7,7 +7,7 @@
       "width": 1440,
       "height": 900,
       "stage": "now",
-      "later": "Nothing: all is built.",
+      "later": "The actions of This clean (release 0.14.0, not built yet).",
       "demo": [{ "state": "cleaning", "view": "panel" }]
     },
     {
@@ -16,7 +16,7 @@
       "width": 900,
       "height": 1000,
       "stage": "now",
-      "later": "Nothing: all is built.",
+      "later": "The actions of This clean (release 0.14.0, not built yet).",
       "demo": [{ "state": "cleaning", "view": "panel" }]
     },
     {
@@ -25,7 +25,7 @@
       "width": 390,
       "height": null,
       "stage": "now",
-      "later": "The rest of the Clean section, with the controls (a later stage).",
+      "later": "The rest of the Clean section, with the controls (a later stage). The actions of This clean (release 0.14.0, not built yet).",
       "demo": [{ "state": "cleaning", "view": "card" }]
     },
     {
@@ -34,16 +34,16 @@
       "width": 1440,
       "height": null,
       "stage": "now",
-      "later": "The rest of the Clean section, with the controls (a later stage).",
+      "later": "The rest of the Clean section, with the controls (a later stage). The actions of This clean (release 0.14.0, not built yet).",
       "demo": [{ "state": "cleaning", "view": "card", "width": 500, "window": 900 }]
     },
     {
       "file": "now-cleaning-section-wide.html",
       "title": "Now in a wide section of a dashboard, medium arrangement",
       "width": 1440,
-      "height": 1402,
+      "height": 1535,
       "stage": "now",
-      "later": "Nothing: all is built.",
+      "later": "The actions of This clean (release 0.14.0, not built yet).",
       "demo": [{ "state": "cleaning", "view": "card", "width": 1200, "window": 900 }]
     },
     {
@@ -52,7 +52,7 @@
       "width": 390,
       "height": null,
       "stage": "now",
-      "later": "The rest of the Clean section (a later stage).",
+      "later": "The rest of the Clean section (a later stage). The actions of This clean (release 0.14.0, not built yet).",
       "demo": [{ "state": "paused", "view": "card" }]
     },
     {
@@ -61,7 +61,7 @@
       "width": 900,
       "height": 1000,
       "stage": "now",
-      "later": "Nothing: all is built.",
+      "later": "The actions of This clean (release 0.14.0, not built yet).",
       "demo": [{ "state": "no-map", "view": "panel" }]
     },
     {
@@ -70,7 +70,7 @@
       "width": 390,
       "height": null,
       "stage": "now",
-      "later": "The rest of the Clean section, with the controls (a later stage).",
+      "later": "The rest of the Clean section, with the controls (a later stage). The actions of This clean (release 0.14.0, not built yet).",
       "demo": [{ "state": "no-map", "view": "card" }]
     },
     {
@@ -79,7 +79,7 @@
       "width": 1440,
       "height": 900,
       "stage": "now",
-      "later": "The order numbers of the chosen rooms and their hint (Cleaning order, C11b: the card marks a chosen room with a check) and the station buttons of the Dock section.",
+      "later": "The order numbers of the chosen rooms (release 0.14.0: until then the card marks a chosen room with a check) and the station buttons of the Dock section. Order at the head of the Clean section (release 0.14.0, not built yet).",
       "demo": [{ "state": "long-clean", "view": "panel", "wait": ".last-clean .step" }]
     },
     {
@@ -88,7 +88,7 @@
       "width": 900,
       "height": 1000,
       "stage": "now",
-      "later": "The order numbers of the chosen rooms and their hint (Cleaning order, C11b: the card marks a chosen room with a check) and the station buttons of the Dock section.",
+      "later": "The order numbers of the chosen rooms (release 0.14.0: until then the card marks a chosen room with a check) and the station buttons of the Dock section. Order at the head of the Clean section (release 0.14.0, not built yet).",
       "demo": [{ "state": "long-clean", "view": "panel", "wait": ".last-clean .step" }]
     },
     {
@@ -97,7 +97,7 @@
       "width": 1280,
       "height": 644,
       "stage": "now",
-      "later": "The order numbers of the chosen rooms and their hint (Cleaning order, C11b: the card marks a chosen room with a check) and the station buttons of the Dock section.",
+      "later": "The order numbers of the chosen rooms (release 0.14.0: until then the card marks a chosen room with a check) and the station buttons of the Dock section. Order at the head of the Clean section (release 0.14.0, not built yet).",
       "demo": [{ "state": "long-clean", "view": "panel", "wait": ".last-clean .step" }]
     },
     {
@@ -106,7 +106,7 @@
       "width": 390,
       "height": null,
       "stage": "now",
-      "later": "The order numbers of the chosen rooms and their hint (Cleaning order, C11b: the card marks a chosen room with a check) and the station buttons of the Dock section.",
+      "later": "The order numbers of the chosen rooms (release 0.14.0: until then the card marks a chosen room with a check) and the station buttons of the Dock section. Order at the head of the Clean section (release 0.14.0, not built yet).",
       "demo": [{ "state": "long-clean", "view": "card", "wait": ".last-clean .step" }]
     },
     {
@@ -115,7 +115,7 @@
       "width": 1440,
       "height": 900,
       "stage": "now",
-      "later": "The rest is built: the rooms of a running room clean in colour, the other rooms dimmed, the ring (white over a near-black halo, the outer edge only) on the room core's sensor puts the robot in; no hint.",
+      "later": "The rest is built: the rooms of a running room clean in colour, the other rooms dimmed, the ring (white over a near-black halo, the outer edge only) on the room core's sensor puts the robot in; no hint. The actions of This clean (release 0.14.0, not built yet).",
       "demo": [{ "state": "cleaning-rooms", "view": "panel", "wait": ".map-room-ring" }]
     },
     {
@@ -124,7 +124,7 @@
       "width": 1440,
       "height": 900,
       "stage": "now",
-      "later": "Nothing: all is built.",
+      "later": "The actions of This clean (release 0.14.0, not built yet).",
       "demo": [{ "state": "dock-work", "view": "panel" }]
     },
     {
@@ -133,7 +133,7 @@
       "width": 1440,
       "height": 900,
       "stage": "now",
-      "later": "The rest is built: the zones on the map with their number and size, the handles and the × of each, Add zone, the hint, Zones (2) in What to clean and Clean: 2 zones.",
+      "later": "The rest is built: the zones on the map with their number and size, the handles and the \u00d7 of each, Add zone, the hint, Zones (2) in What to clean and Clean: 2 zones. Order at the head of the Clean section (release 0.14.0, not built yet).",
       "demo": [{ "state": "long-clean", "view": "panel", "click": [".clean-tab[data-area=\"zones\"] >> visible=true", ".map-tool-add", ".map-tool-add"], "wait": ".map-zone" }]
     },
     {
@@ -142,7 +142,7 @@
       "width": 390,
       "height": null,
       "stage": "now",
-      "later": "The rest is built: the zones drawn read-only on the map with Edit zones (which opens now-zones-fullscreen-phone), Zones (2) in What to clean and Clean: 2 zones.",
+      "later": "The rest is built: the zones drawn read-only on the map with Edit zones (which opens now-zones-fullscreen-phone), Zones (2) in What to clean and Clean: 2 zones. Order at the head of the Clean section (release 0.14.0, not built yet).",
       "demo": [{ "state": "long-clean", "view": "card", "click": [".clean-tab[data-area=\"zones\"] >> visible=true", ".map-tool-edit", ".zones-dialog .map-tool-add", ".zones-dialog .map-tool-add", ".zones-done"], "wait": ".map-zone" }]
     },
     {
@@ -160,6 +160,7 @@
       "width": 1440,
       "height": null,
       "stage": "now",
+      "later": "Order at the head of the Clean section (release 0.14.0, not built yet).",
       "demo": null
     },
     {
@@ -176,7 +177,7 @@
       "width": 1440,
       "height": null,
       "stage": "later",
-      "later": "Built: the buttons (Clean, Pause, Resume, To the dock, End and go to the dock) in every state, pending, the notice and controls: false, the settings rows (a setting pending, dimmed in an error), What to clean and the station buttons. Built and compared by hand with the demo states (this board has no demo): the unfinished clean (Resume instead of Clean: whole home while docked, `unfinished`), Resume and Clean in an error (`error-open`, `error`), the unknown error (`error-unknown`) and the offline note (`offline`).",
+      "later": "Built: the buttons (Clean, Pause, Resume, To the dock, End and go to the dock) in every state, pending, the notice and controls: false, the settings rows (a setting pending, dimmed in an error), What to clean and the station buttons. Built and compared by hand with the demo states (this board has no demo): the unfinished clean (Resume instead of Clean: whole home while docked, `unfinished`), Resume and Clean in an error (`error-open`, `error`), the unknown error (`error-unknown`) and the offline note (`offline`). Order at the head of the Clean section (release 0.14.0, not built yet).",
       "demo": null
     },
     {
@@ -198,7 +199,7 @@
       "width": 1440,
       "height": null,
       "stage": "now",
-      "later": "Nothing: all is built. Choosing rooms on the map (Whole home, Rooms with none chosen, two rooms chosen with the focus on a room, three rooms or more, the rooms not known yet); a chosen room has a check, no number: the order of the taps does not count, as in the Roborock app, which sends the same command.",
+      "later": "Order at the head of the Clean section and the two states with numbers (release 0.14.0, not built yet). The rest is built: Whole home, Rooms with none chosen, two rooms chosen with the focus on a room, three rooms or more, the rooms not known yet; with no order stored a chosen room has a check.",
       "demo": null
     },
     {
@@ -216,7 +217,7 @@
       "width": 1440,
       "height": null,
       "stage": "now",
-      "later": "Nothing: all is built. The Routines section (plain, a long name, the dock works, sending, none) and the Find the robot icon of the header (plain, while it cleans, sending, not confirmed under the tabs of History, offline).",
+      "later": "All but Order is built. The Routines section (plain, a long name, the dock works, sending, none) and the Find the robot icon of the header (plain, while it cleans, sending, not confirmed under the tabs of History, offline). Order at the head of the Clean section (release 0.14.0, not built yet).",
       "demo": null
     },
     {
@@ -226,6 +227,51 @@
       "height": null,
       "stage": "now",
       "later": "Nothing: all is built. The advice line under an error or a warning, an error without advice, two at once, the missing floor cleaning solution as a quiet row in the Dock section, clean water, dirty water, and a phone width.",
+      "demo": null
+    },
+    {
+      "file": "now-clean-actions-wide.html",
+      "title": "Now, actions during a clean",
+      "width": 1440,
+      "height": null,
+      "stage": "redesign",
+      "later": "Release 0.14.0: the whole board.",
+      "demo": null
+    },
+    {
+      "file": "now-order-wide.html",
+      "title": "Now, cleaning order",
+      "width": 1440,
+      "height": null,
+      "stage": "redesign",
+      "later": "Release 0.14.0: the whole board.",
+      "demo": null
+    },
+    {
+      "file": "now-order-phone.html",
+      "title": "Cleaning order on a phone",
+      "width": 1266,
+      "height": null,
+      "stage": "redesign",
+      "later": "Release 0.14.0: the whole board.",
+      "demo": null
+    },
+    {
+      "file": "now-add-area-wide.html",
+      "title": "Now, adding an area",
+      "width": 1440,
+      "height": null,
+      "stage": "redesign",
+      "later": "Release 0.14.0: the whole board.",
+      "demo": null
+    },
+    {
+      "file": "now-add-area-phone.html",
+      "title": "Adding an area on a phone",
+      "width": 852,
+      "height": null,
+      "stage": "redesign",
+      "later": "Release 0.14.0: the whole board.",
       "demo": null
     },
     {

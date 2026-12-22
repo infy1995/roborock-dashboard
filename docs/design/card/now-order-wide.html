@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Now, cleaning order</title>
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#111111}
+button{font:inherit}
+</style>
+</head>
+<body>
+<!-- Mockup board of the card (docs/design/card/README.md). Invented data. Cleaning order on wide and medium cards: the map in its place with the numbers, and the Order section where the Clean section stands (340 px). -->
+<div style="width:1440px;box-sizing:border-box;padding:24px;background:#1c1c1c;color:#e1e1e1;font-family:Roboto,system-ui,sans-serif;font-size:14px;line-height:1.45;display:flex;flex-direction:column;gap:32px">
+<h1 style="margin:0;font-size:16px;font-weight:500">Cleaning order</h1>
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:40px 32px;align-items:start">
+<div style="display:flex;flex-direction:column;gap:12px;min-width:0">
+<div><h2 style="margin:0;font-size:14px;font-weight:500">Where Order stands</h2><p style="margin:4px 0 0;font-size:12px;color:#a8a8a8">At the right of the head of the Clean section, over What to clean, as History stands on Before that: only docked or idle, when What to clean shows, so the three segments keep their width. 340 px and the narrowest List, 280 px. It is not there on a robot without cleaning order, and is dimmed while the rooms of the map are not known.</p></div>
+<div style="width:340px;max-width:100%">
+<section style="background:#262626;border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:12px">
+<div style="display:flex;align-items:center;gap:8px;color:#a8a8a8"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M8,5.14V19.14L19,12.14L8,5.14Z"/></svg><h2 style="margin:0;font-size:14px;font-weight:500;color:#e1e1e1">Clean</h2><button type="button" style="margin:-11px 0 -11px auto;min-height:40px;border:0;padding:0 0 0 12px;background:none;color:#03a9f4;font-size:13px;white-space:nowrap">Order</button></div>
+<div role="radiogroup" aria-label="What to clean" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:4px;border-radius:999px;background:#303030"><button type="button" role="radio" aria-checked="true" style="height:36px;border:0;border-radius:999px;background:#3a3a3a;color:#e1e1e1">Whole home</button><button type="button" role="radio" aria-checked="false" style="height:36px;border:0;border-radius:999px;background:none;color:#a8a8a8">Rooms</button><button type="button" role="radio" aria-checked="false" style="height:36px;border:0;border-radius:999px;background:none;color:#a8a8a8">Zones</button></div>
+<p style="margin:0;font-size:12px;color:#a8a8a8">The setting rows and the buttons follow, as on now-docked-wide.</p>
+</section>
+</div>
+<div style="width:280px;max-width:100%">
+<section style="background:#262626;border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:12px">
+<div style="display:flex;align-items:center;gap:8px;color:#a8a8a8"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M8,5.14V19.14L19,12.14L8,5.14Z"/></svg><h2 style="margin:0;font-size:14px;font-weight:500;color:#e1e1e1">Clean</h2><button type="button" style="margin:-11px 0 -11px auto;min-height:40px;border:0;padding:0 0 0 12px;background:none;color:#03a9f4;font-size:13px;white-space:nowrap">Order</button></div>
+<div role="radiogroup" aria-label="What to clean" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:4px;border-radius:999px;background:#303030"><button type="button" role="radio" aria-checked="true" style="padding:0;height:36px;border:0;border-radius:999px;background:#3a3a3a;color:#e1e1e1">Whole home</button><button type="button" role="radio" aria-checked="false" style="padding:0;height:36px;border:0;border-radius:999px;background:none;color:#a8a8a8">Rooms</button><button type="button" role="radio" aria-checked="false" style="padding:0;height:36px;border:0;border-radius:999px;background:none;color:#a8a8a8">Zones</button></div>
+<p style="margin:0;font-size:12px;color:#a8a8a8">The setting rows and the buttons follow, as on now-docked-wide.</p>
+</section>
+</div>
+</div>
+<div style="display:flex;flex-direction:column;gap:12px;min-width:0">
+<div><h2 style="margin:0;font-size:14px;font-weight:500">A stored order</h2><p style="margin:4px 0 0;font-size:12px;color:#a8a8a8">Order shows the map with the numbers of the order stored in the vacuum. A tap on a room without a number gives it the next one; a tap on a numbered room takes it, and the later ones move up. No room is dimmed. Each room is reached with Tab, as in the choice.</p></div>
+<div style="display:flex;gap:16px;align-items:start">
+<div style="position:relative;width:320px;height:320px;flex:none">
+<svg viewBox="0 0 600 600" width="320" height="320" role="img" aria-label="Map: the cleaning order of the rooms, vacuum docked" style="display:block">
+<g stroke="#3d4b5c" stroke-width="6" stroke-linejoin="round">
+<path d="M90 70 H470 V250 H330 V210 H250 V250 H90 Z" fill="#d9776d"/>
+<path d="M60 70 H90 V330 H60 Z" fill="#f0a63a"/>
+<path d="M90 250 H250 V330 H90 Z" fill="#8cc4ee"/>
+<path d="M250 250 H330 V210 H470 V370 H250 Z" fill="#3d97dc"/>
+<path d="M60 330 H250 V380 H170 V470 H60 Z" fill="#f0a63a"/>
+<path d="M250 370 H470 V560 H330 V420 H250 Z" fill="#8cc4ee"/>
+<path d="M60 470 H220 V560 H60 Z" fill="#f2b483"/>
+</g>
+<g font-family="Roboto,sans-serif" font-size="26">
+<circle cx="124" cy="158" r="22" fill="#03a9f4"/>
+<text x="124" y="167" text-anchor="middle" fill="#0b0b0b" font-weight="700">4</text>
+<text style="filter:drop-shadow(0 0 1.5px rgba(0,0,0,.85)) drop-shadow(0 1px 1px rgba(0,0,0,.85))" x="154" y="167" fill="#fff">Bedroom</text>
+<circle cx="120" cy="290" r="22" fill="#03a9f4"/>
+<text x="120" y="299" text-anchor="middle" fill="#0b0b0b" font-weight="700">3</text>
+<text style="filter:drop-shadow(0 0 1.5px rgba(0,0,0,.85)) drop-shadow(0 1px 1px rgba(0,0,0,.85))" x="150" y="299" fill="#fff">Hallway</text>
+<circle cx="317" cy="293" r="22" fill="#03a9f4"/>
+<text x="317" y="302" text-anchor="middle" fill="#0b0b0b" font-weight="700">1</text>
+<text style="filter:drop-shadow(0 0 1.5px rgba(0,0,0,.85)) drop-shadow(0 1px 1px rgba(0,0,0,.85))" x="347" y="302" fill="#fff">Living room</text>
+<circle cx="348" cy="442" r="22" fill="#03a9f4"/>
+<text x="348" y="451" text-anchor="middle" fill="#0b0b0b" font-weight="700">2</text>
+<text style="filter:drop-shadow(0 0 1.5px rgba(0,0,0,.85)) drop-shadow(0 1px 1px rgba(0,0,0,.85))" x="378" y="451" fill="#fff">Kitchen</text>
+<circle cx="75" cy="515" r="22" fill="#03a9f4"/>
+<text x="75" y="524" text-anchor="middle" fill="#0b0b0b" font-weight="700">5</text>
+<text style="filter:drop-shadow(0 0 1.5px rgba(0,0,0,.85)) drop-shadow(0 1px 1px rgba(0,0,0,.85))" x="105" y="524" fill="#fff">Bathroom</text>
+</g>
+<rect x="282" y="196" width="36" height="16" rx="4" fill="#43a047"/>
+<circle cx="300" cy="226" r="16" fill="#fff" stroke="#2b2b2b" stroke-width="3"/>
+</svg>
+<span style="position:absolute;left:8px;top:8px;max-width:calc(100% - 16px);box-sizing:border-box;padding:6px 12px;border-radius:16px;background:rgba(38,38,38,.92);font-size:13px;color:#e1e1e1">Tap the rooms in cleaning order</span></div>
+<div style="width:340px;flex:none;display:flex;flex-direction:column;gap:12px">
+<section style="background:#262626;border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:12px">
+<div style="display:flex;align-items:center;gap:8px;color:#a8a8a8"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M7,13V11H21V13H7M7,19V17H21V19H7M7,7V5H21V7H7M3,8V5H2V4H4V8H3M2,17V16H5V20H2V19H4V18.5H3V17.5H4V17H2M4.25,10A0.75,0.75 0 0,1 5,10.75C5,10.95 4.92,11.14 4.79,11.27L3.12,13H5V14H2V13.08L4,11H2V10H4.25Z"/></svg><h2 style="margin:0;font-size:14px;font-weight:500;color:#e1e1e1">Order</h2></div>
+<button type="button" style="height:48px;border:0;background:#03a9f4;color:#0b0b0b;font-weight:500;border-radius:999px;display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:0 12px;text-align:center"><svg style="flex:none" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M21,7L9,19L3.5,13.5L4.91,12.09L9,16.17L19.59,5.59L21,7Z"/></svg>Save</button>
+<button type="button" style="height:44px;border:1px solid #3a3a3a;background:none;color:#e1e1e1;border-radius:999px;display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:0 12px;text-align:center"><svg style="flex:none" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12,5V1L7,6L12,11V7A6,6 0 0,1 18,13A6,6 0 0,1 12,19A6,6 0 0,1 6,13H4A8,8 0 0,0 12,21A8,8 0 0,0 20,13A8,8 0 0,0 12,5Z"/></svg>Start over</button>
+<button type="button" style="height:44px;border:1px solid #3a3a3a;background:none;color:#e1e1e1;border-radius:999px;display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:0 12px;text-align:center"><svg style="flex:none" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12L19,6.41Z"/></svg>Cancel</button>
+</section>
+</div>
+</div>
+</div>
+<div style="display:flex;flex-direction:column;gap:12px;min-width:0">
+<div><h2 style="margin:0;font-size:14px;font-weight:500">Some rooms without a number</h2><p style="margin:4px 0 0;font-size:12px;color:#a8a8a8">The note says where they come.</p></div>
+<div style="display:flex;gap:16px;align-items:start">
+<div style="position:relative;width:320px;height:320px;flex:none">
+<svg viewBox="0 0 600 600" width="320" height="320" role="img" aria-label="Map: the cleaning order of the rooms, vacuum docked" style="display:block">
+<g stroke="#3d4b5c" stroke-width="6" stroke-linejoin="round">
+<path d="M90 70 H470 V250 H330 V210 H250 V250 H90 Z" fill="#d9776d"/>
+<path d="M60 70 H90 V330 H60 Z" fill="#f0a63a"/>
+<path d="M90 250 H250 V330 H90 Z" fill="#8cc4ee"/>
+<path d="M250 250 H330 V210 H470 V370 H250 Z" fill="#3d97dc"/>
+<path d="M60 330 H250 V380 H170 V470 H60 Z" fill="#f0a63a"/>
+<path d="M250 370 H470 V560 H330 V420 H250 Z" fill="#8cc4ee"/>
+<path d="M60 470 H220 V560 H60 Z" fill="#f2b483"/>
+</g>
+<g font-family="Roboto,sans-serif" font-size="26">
+<text style="filter:drop-shadow(0 0 1.5px rgba(0,0,0,.85)) drop-shadow(0 1px 1px rgba(0,0,0,.85))" x="178" y="167" text-anchor="middle" fill="#fff">Bedroom</text>
+<text style="filter:drop-shadow(0 0 1.5px rgba(0,0,0,.85)) drop-shadow(0 1px 1px rgba(0,0,0,.85))" x="170" y="299" text-anchor="middle" fill="#fff">Hallway</text>
+<circle cx="317" cy="293" r="22" fill="#03a9f4"/>
+<text x="317" y="302" text-anchor="middle" fill="#0b0b0b" font-weight="700">1</text>
+<text style="filter:drop-shadow(0 0 1.5px rgba(0,0,0,.85)) drop-shadow(0 1px 1px rgba(0,0,0,.85))" x="347" y="302" fill="#fff">Living room</text>
+<circle cx="348" cy="442" r="22" fill="#03a9f4"/>
+<text x="348" y="451" text-anchor="middle" fill="#0b0b0b" font-weight="700">2</text>
+<text style="filter:drop-shadow(0 0 1.5px rgba(0,0,0,.85)) drop-shadow(0 1px 1px rgba(0,0,0,.85))" x="378" y="451" fill="#fff">Kitchen</text>
+<text style="filter:drop-shadow(0 0 1.5px rgba(0,0,0,.85)) drop-shadow(0 1px 1px rgba(0,0,0,.85))" x="140" y="524" text-anchor="middle" fill="#fff">Bathroom</text>
+</g>
+<rect x="282" y="196" width="36" height="16" rx="4" fill="#43a047"/>
+<circle cx="300" cy="226" r="16" fill="#fff" stroke="#2b2b2b" stroke-width="3"/>
+</svg>
+<span style="position:absolute;left:8px;top:8px;max-width:calc(100% - 16px);box-sizing:border-box;padding:6px 12px;border-radius:16px;background:rgba(38,38,38,.92);font-size:13px;color:#e1e1e1">Tap the rooms in cleaning order</span></div>
+<div style="width:340px;flex:none;display:flex;flex-direction:column;gap:12px">
+<section style="background:#262626;border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:12px">
+<div style="display:flex;align-items:center;gap:8px;color:#a8a8a8"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M7,13V11H21V13H7M7,19V17H21V19H7M7,7V5H21V7H7M3,8V5H2V4H4V8H3M2,17V16H5V20H2V19H4V18.5H3V17.5H4V17H2M4.25,10A0.75,0.75 0 0,1 5,10.75C5,10.95 4.92,11.14 4.79,11.27L3.12,13H5V14H2V13.08L4,11H2V10H4.25Z"/></svg><h2 style="margin:0;font-size:14px;font-weight:500;color:#e1e1e1">Order</h2></div>
+<p style="margin:0;font-size:12px;color:#a8a8a8">The vacuum cleans rooms without a number last.</p>
+<button type="button" style="height:48px;border:0;background:#03a9f4;color:#0b0b0b;font-weight:500;border-radius:999px;display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:0 12px;text-align:center"><svg style="flex:none" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M21,7L9,19L3.5,13.5L4.91,12.09L9,16.17L19.59,5.59L21,7Z"/></svg>Save</button>
+<button type="button" style="height:44px;border:1px solid #3a3a3a;background:none;color:#e1e1e1;border-radius:999px;display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:0 12px;text-align:center"><svg style="flex:none" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12,5V1L7,6L12,11V7A6,6 0 0,1 18,13A6,6 0 0,1 12,19A6,6 0 0,1 6,13H4A8,8 0 0,0 12,21A8,8 0 0,0 20,13A8,8 0 0,0 12,5Z"/></svg>Start over</button>
+<button type="button" style="height:44px;border:1px solid #3a3a3a;background:none;color:#e1e1e1;border-radius:999px;display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:0 12px;text-align:center"><svg style="flex:none" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12L19,6.41Z"/></svg>Cancel</button>
+</section>
+</div>
+</div>
+</div>
+<div style="display:flex;flex-direction:column;gap:12px;min-width:0">
+<div><h2 style="margin:0;font-size:14px;font-weight:500">No room with a number</h2><p style="margin:4px 0 0;font-size:12px;color:#a8a8a8">Also after Start over.</p></div>
+<div style="display:flex;gap:16px;align-items:start">
+<div style="position:relative;width:320px;height:320px;flex:none">
+<svg viewBox="0 0 600 600" width="320" height="320" role="img" aria-label="Map: the cleaning order of the rooms, vacuum docked" style="display:block">
+<g stroke="#3d4b5c" stroke-width="6" stroke-linejoin="round">
+<path d="M90 70 H470 V250 H330 V210 H250 V250 H90 Z" fill="#d9776d"/>
+<path d="M60 70 H90 V330 H60 Z" fill="#f0a63a"/>
+<path d="M90 250 H250 V330 H90 Z" fill="#8cc4ee"/>
+<path d="M250 250 H330 V210 H470 V370 H250 Z" fill="#3d97dc"/>
+<path d="M60 330 H250 V380 H170 V470 H60 Z" fill="#f0a63a"/>
+<path d="M250 370 H470 V560 H330 V420 H250 Z" fill="#8cc4ee"/>
+<path d="M60 470 H220 V560 H60 Z" fill="#f2b483"/>
+</g>
+<g font-family="Roboto,sans-serif" font-size="26">
+<text style="filter:drop-shadow(0 0 1.5px rgba(0,0,0,.85)) drop-shadow(0 1px 1px rgba(0,0,0,.85))" x="178" y="167" text-anchor="middle" fill="#fff">Bedroom</text>
+<text style="filter:drop-shadow(0 0 1.5px rgba(0,0,0,.85)) drop-shadow(0 1px 1px rgba(0,0,0,.85))" x="170" y="299" text-anchor="middle" fill="#fff">Hallway</text>
+<text style="filter:drop-shadow(0 0 1.5px rgba(0,0,0,.85)) drop-shadow(0 1px 1px rgba(0,0,0,.85))" x="393" y="302" text-anchor="middle" fill="#fff">Living room</text>
+<text style="filter:drop-shadow(0 0 1.5px rgba(0,0,0,.85)) drop-shadow(0 1px 1px rgba(0,0,0,.85))" x="398" y="451" text-anchor="middle" fill="#fff">Kitchen</text>
+<text style="filter:drop-shadow(0 0 1.5px rgba(0,0,0,.85)) drop-shadow(0 1px 1px rgba(0,0,0,.85))" x="140" y="524" text-anchor="middle" fill="#fff">Bathroom</text>
+</g>
+<rect x="282" y="196" width="36" height="16" rx="4" fill="#43a047"/>
+<circle cx="300" cy="226" r="16" fill="#fff" stroke="#2b2b2b" stroke-width="3"/>
+</svg>
+<span style="position:absolute;left:8px;top:8px;max-width:calc(100% - 16px);box-sizing:border-box;padding:6px 12px;border-radius:16px;background:rgba(38,38,38,.92);font-size:13px;color:#e1e1e1">Tap the rooms in cleaning order</span></div>
+<div style="width:340px;flex:none;display:flex;flex-direction:column;gap:12px">
+<section style="background:#262626;border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:12px">
+<div style="display:flex;align-items:center;gap:8px;color:#a8a8a8"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M7,13V11H21V13H7M7,19V17H21V19H7M7,7V5H21V7H7M3,8V5H2V4H4V8H3M2,17V16H5V20H2V19H4V18.5H3V17.5H4V17H2M4.25,10A0.75,0.75 0 0,1 5,10.75C5,10.95 4.92,11.14 4.79,11.27L3.12,13H5V14H2V13.08L4,11H2V10H4.25Z"/></svg><h2 style="margin:0;font-size:14px;font-weight:500;color:#e1e1e1">Order</h2></div>
+<p style="margin:0;font-size:12px;color:#a8a8a8">The vacuum chooses the order itself.</p>
+<button type="button" style="height:48px;border:0;background:#03a9f4;color:#0b0b0b;font-weight:500;border-radius:999px;display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:0 12px;text-align:center"><svg style="flex:none" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M21,7L9,19L3.5,13.5L4.91,12.09L9,16.17L19.59,5.59L21,7Z"/></svg>Save</button>
+<button type="button" style="height:44px;border:1px solid #3a3a3a;background:none;color:#e1e1e1;border-radius:999px;display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:0 12px;text-align:center"><svg style="flex:none" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12,5V1L7,6L12,11V7A6,6 0 0,1 18,13A6,6 0 0,1 12,19A6,6 0 0,1 6,13H4A8,8 0 0,0 12,21A8,8 0 0,0 20,13A8,8 0 0,0 12,5Z"/></svg>Start over</button>
+<button type="button" style="height:44px;border:1px solid #3a3a3a;background:none;color:#e1e1e1;border-radius:999px;display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:0 12px;text-align:center"><svg style="flex:none" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12L19,6.41Z"/></svg>Cancel</button>
+</section>
+</div>
+</div>
+</div>
+<div style="display:flex;flex-direction:column;gap:12px;min-width:0">
+<div><h2 style="margin:0;font-size:14px;font-weight:500">Saving</h2><p style="margin:4px 0 0;font-size:12px;color:#a8a8a8">About 10 s: the ring on Save; Start over, Cancel and the rooms wait.</p></div>
+<div style="display:flex;gap:16px;align-items:start">
+<div style="position:relative;width:320px;height:320px;flex:none">
+<svg viewBox="0 0 600 600" width="320" height="320" role="img" aria-label="Map: the cleaning order of the rooms, vacuum docked" style="display:block">
+<g stroke="#3d4b5c" stroke-width="6" stroke-linejoin="round">
+<path d="M90 70 H470 V250 H330 V210 H250 V250 H90 Z" fill="#d9776d"/>
+<path d="M60 70 H90 V330 H60 Z" fill="#f0a63a"/>
+<path d="M90 250 H250 V330 H90 Z" fill="#8cc4ee"/>
+<path d="M250 250 H330 V210 H470 V370 H250 Z" fill="#3d97dc"/>
+<path d="M60 330 H250 V380 H170 V470 H60 Z" fill="#f0a63a"/>
+<path d="M250 370 H470 V560 H330 V420 H250 Z" fill="#8cc4ee"/>
+<path d="M60 470 H220 V560 H60 Z" fill="#f2b483"/>
+</g>
+<g font-family="Roboto,sans-serif" font-size="26">
+<circle cx="124" cy="158" r="22" fill="#03a9f4"/>
+<text x="124" y="167" text-anchor="middle" fill="#0b0b0b" font-weight="700">4</text>
+<text style="filter:drop-shadow(0 0 1.5px rgba(0,0,0,.85)) drop-shadow(0 1px 1px rgba(0,0,0,.85))" x="154" y="167" fill="#fff">Bedroom</text>
+<circle cx="120" cy="290" r="22" fill="#03a9f4"/>
+<text x="120" y="299" text-anchor="middle" fill="#0b0b0b" font-weight="700">3</text>
+<text style="filter:drop-shadow(0 0 1.5px rgba(0,0,0,.85)) drop-shadow(0 1px 1px rgba(0,0,0,.85))" x="150" y="299" fill="#fff">Hallway</text>
+<circle cx="317" cy="293" r="22" fill="#03a9f4"/>
+<text x="317" y="302" text-anchor="middle" fill="#0b0b0b" font-weight="700">1</text>
+<text style="filter:drop-shadow(0 0 1.5px rgba(0,0,0,.85)) drop-shadow(0 1px 1px rgba(0,0,0,.85))" x="347" y="302" fill="#fff">Living room</text>
+<circle cx="348" cy="442" r="22" fill="#03a9f4"/>
+<text x="348" y="451" text-anchor="middle" fill="#0b0b0b" font-weight="700">2</text>
+<text style="filter:drop-shadow(0 0 1.5px rgba(0,0,0,.85)) drop-shadow(0 1px 1px rgba(0,0,0,.85))" x="378" y="451" fill="#fff">Kitchen</text>
+<circle cx="75" cy="515" r="22" fill="#03a9f4"/>
+<text x="75" y="524" text-anchor="middle" fill="#0b0b0b" font-weight="700">5</text>
+<text style="filter:drop-shadow(0 0 1.5px rgba(0,0,0,.85)) drop-shadow(0 1px 1px rgba(0,0,0,.85))" x="105" y="524" fill="#fff">Bathroom</text>
+</g>
+<rect x="282" y="196" width="36" height="16" rx="4" fill="#43a047"/>
+<circle cx="300" cy="226" r="16" fill="#fff" stroke="#2b2b2b" stroke-width="3"/>
+</svg>
+<span style="position:absolute;left:8px;top:8px;max-width:calc(100% - 16px);box-sizing:border-box;padding:6px 12px;border-radius:16px;background:rgba(38,38,38,.92);font-size:13px;color:#e1e1e1">Tap the rooms in cleaning order</span></div>
+<div style="width:340px;flex:none;display:flex;flex-direction:column;gap:12px">
+<section style="background:#262626;border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:12px">
+<div style="display:flex;align-items:center;gap:8px;color:#a8a8a8"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M7,13V11H21V13H7M7,19V17H21V19H7M7,7V5H21V7H7M3,8V5H2V4H4V8H3M2,17V16H5V20H2V19H4V18.5H3V17.5H4V17H2M4.25,10A0.75,0.75 0 0,1 5,10.75C5,10.95 4.92,11.14 4.79,11.27L3.12,13H5V14H2V13.08L4,11H2V10H4.25Z"/></svg><h2 style="margin:0;font-size:14px;font-weight:500;color:#e1e1e1">Order</h2></div>
+<button type="button" aria-busy="true" style="height:48px;border:0;border-radius:999px;background:#03a9f4;color:#0b0b0b;font-weight:500;display:inline-flex;align-items:center;justify-content:center;gap:8px"><svg style="flex:none" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-opacity=".3" stroke-width="2.5"/><path d="M12 3a9 9 0 0 1 9 9" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg>Save</button>
+<button type="button" disabled style="height:44px;border:1px solid #3a3a3a;background:none;color:#5f5f5f;border-radius:999px;display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:0 12px;text-align:center"><svg style="flex:none" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12,5V1L7,6L12,11V7A6,6 0 0,1 18,13A6,6 0 0,1 12,19A6,6 0 0,1 6,13H4A8,8 0 0,0 12,21A8,8 0 0,0 20,13A8,8 0 0,0 12,5Z"/></svg>Start over</button>
+<button type="button" disabled style="height:44px;border:1px solid #3a3a3a;background:none;color:#5f5f5f;border-radius:999px;display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:0 12px;text-align:center"><svg style="flex:none" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12L19,6.41Z"/></svg>Cancel</button>
+</section>
+</div>
+</div>
+</div>
+<div style="display:flex;flex-direction:column;gap:12px;min-width:0">
+<div><h2 style="margin:0;font-size:14px;font-weight:500">Not confirmed</h2><p style="margin:4px 0 0;font-size:12px;color:#a8a8a8">The map leaves the order, the Clean section comes back and the warning stands first in List. Order opens it again, read from the vacuum.</p></div>
+<div style="display:flex;gap:16px;align-items:start">
+<div style="position:relative;width:320px;height:320px;flex:none">
+<svg viewBox="0 0 600 600" width="320" height="320" role="img" aria-label="Map, vacuum docked" style="display:block">
+<g stroke="#3d4b5c" stroke-width="6" stroke-linejoin="round">
+<path d="M90 70 H470 V250 H330 V210 H250 V250 H90 Z" fill="#d9776d"/>
+<path d="M60 70 H90 V330 H60 Z" fill="#f0a63a"/>
+<path d="M90 250 H250 V330 H90 Z" fill="#8cc4ee"/>
+<path d="M250 250 H330 V210 H470 V370 H250 Z" fill="#3d97dc"/>
+<path d="M60 330 H250 V380 H170 V470 H60 Z" fill="#f0a63a"/>
+<path d="M250 370 H470 V560 H330 V420 H250 Z" fill="#8cc4ee"/>
+<path d="M60 470 H220 V560 H60 Z" fill="#f2b483"/>
+</g>
+<g font-family="Roboto,sans-serif" font-size="26">
+<text style="filter:drop-shadow(0 0 1.5px rgba(0,0,0,.85)) drop-shadow(0 1px 1px rgba(0,0,0,.85))" x="178" y="167" text-anchor="middle" fill="#fff">Bedroom</text>
+<text style="filter:drop-shadow(0 0 1.5px rgba(0,0,0,.85)) drop-shadow(0 1px 1px rgba(0,0,0,.85))" x="170" y="299" text-anchor="middle" fill="#fff">Hallway</text>
+<text style="filter:drop-shadow(0 0 1.5px rgba(0,0,0,.85)) drop-shadow(0 1px 1px rgba(0,0,0,.85))" x="393" y="302" text-anchor="middle" fill="#fff">Living room</text>
+<text style="filter:drop-shadow(0 0 1.5px rgba(0,0,0,.85)) drop-shadow(0 1px 1px rgba(0,0,0,.85))" x="398" y="451" text-anchor="middle" fill="#fff">Kitchen</text>
+<text style="filter:drop-shadow(0 0 1.5px rgba(0,0,0,.85)) drop-shadow(0 1px 1px rgba(0,0,0,.85))" x="140" y="524" text-anchor="middle" fill="#fff">Bathroom</text>
+</g>
+<rect x="282" y="196" width="36" height="16" rx="4" fill="#43a047"/>
+<circle cx="300" cy="226" r="16" fill="#fff" stroke="#2b2b2b" stroke-width="3"/>
+</svg>
+</div>
+<div style="width:340px;flex:none;display:flex;flex-direction:column;gap:12px">
+<div style="display:flex;gap:10px;align-items:flex-start;padding:16px;border-radius:12px;background:#403521;color:#ffa600"><svg style="flex:none;color:#ffa600" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12,2L1,21H23M12,6L19.53,19H4.47M11,10V14H13V10M11,16V18H13V16"/></svg><span>The vacuum didn't confirm the order. Open it again to check.</span></div>
+<div style="width:340px;max-width:100%">
+<section style="background:#262626;border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:12px">
+<div style="display:flex;align-items:center;gap:8px;color:#a8a8a8"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M8,5.14V19.14L19,12.14L8,5.14Z"/></svg><h2 style="margin:0;font-size:14px;font-weight:500;color:#e1e1e1">Clean</h2><button type="button" style="margin:-11px 0 -11px auto;min-height:40px;border:0;padding:0 0 0 12px;background:none;color:#03a9f4;font-size:13px;white-space:nowrap">Order</button></div>
+<div role="radiogroup" aria-label="What to clean" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:4px;border-radius:999px;background:#303030"><button type="button" role="radio" aria-checked="true" style="height:36px;border:0;border-radius:999px;background:#3a3a3a;color:#e1e1e1">Whole home</button><button type="button" role="radio" aria-checked="false" style="height:36px;border:0;border-radius:999px;background:none;color:#a8a8a8">Rooms</button><button type="button" role="radio" aria-checked="false" style="height:36px;border:0;border-radius:999px;background:none;color:#a8a8a8">Zones</button></div>
+<p style="margin:0;font-size:12px;color:#a8a8a8">The setting rows and the buttons follow, as on now-docked-wide.</p>
+</section>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</body>
+</html>
