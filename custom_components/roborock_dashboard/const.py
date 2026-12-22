@@ -139,3 +139,11 @@ PAST_MAP_MAX_BYTES = 2 * 1024 * 1024
 # The largest layer file of a past clean (after compression) that is kept; a
 # larger one is kept as a file without data, so that it is not asked again.
 LAYERS_MAX_BYTES = 2 * 1024 * 1024
+
+# Version of the files of clean rows (one row of figures per clean, kept for
+# good). As above: another version is left untouched.
+CLEAN_ROWS_STORAGE_VERSION = 1
+# The most rows kept per vacuum; past it the rows with the lowest ids go.
+CLEAN_ROWS_MAX = 10_000
+# How long a change of the rows waits before it is written, as the history's.
+CLEAN_ROWS_SAVE_DELAY = 10

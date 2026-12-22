@@ -20,7 +20,9 @@ from pytest_homeassistant.common import MockConfigEntry
 from pytest_homeassistant.typing import ClientSessionGenerator
 
 from custom_components.roborock_dashboard import diagnostics as diagnostics_module
+from custom_components.roborock_dashboard.clean_rows import CleanRow
 from custom_components.roborock_dashboard.const import (
+    CLEAN_ROWS_STORAGE_VERSION,
     CONF_SAVE_PHOTOS,
     DOMAIN,
     PAST_MAP_STORAGE_VERSION,
@@ -223,6 +225,7 @@ async def test_the_diagnostics_of_a_set_up_entry(
                     "stopped": False,
                     "back_reads_stopped": False,
                 },
+                "clean_rows": {"readable": True, "count": 1},
                 "job_in_flight": None,
             }
         },
@@ -287,6 +290,7 @@ async def test_unreadable_stores_have_no_counts(
 ) -> None:
     _unreadable(hass_storage, "photos", PHOTO_STORAGE_VERSION)
     _unreadable(hass_storage, "maps", PAST_MAP_STORAGE_VERSION)
+    _unreadable(hass_storage, "cleans", CLEAN_ROWS_STORAGE_VERSION)
     key = history_store_key(DUID)
     hass_storage[key] = {"version": STORAGE_VERSION + 1, "key": key, "data": {}}
     entry = await _setup(hass, make_roborock_entry, {})
@@ -299,6 +303,7 @@ async def test_unreadable_stores_have_no_counts(
     assert vacuum["photos"]["saved"] is None
     assert vacuum["photos"]["starred"] is None
     assert vacuum["past_maps"] == {"keep": True, "readable": False, "count": None}
+    assert vacuum["clean_rows"] == {"readable": False, "count": None}
 
 
 async def test_the_layers_show_only_flags_and_a_count(
@@ -330,6 +335,23 @@ async def test_the_layers_show_only_flags_and_a_count(
         "stopped": True,
         "back_reads_stopped": True,
     }
+
+
+async def test_the_clean_rows_show_only_a_flag_and_a_count(
+    hass: HomeAssistant,
+    hass_client: ClientSessionGenerator,
+    make_roborock_entry: Any,
+) -> None:
+    entry = await _setup(hass, make_roborock_entry, {})
+    assert entry.runtime_data[0].clean_rows.upsert([CleanRow(id=RECORD_ID)]) == (1, 0)
+
+    data, text = await _download(hass, hass_client, entry)
+
+    assert data["vacuums"][VACUUM[:6]]["clean_rows"] == {
+        "readable": True,
+        "count": 1,
+    }
+    assert str(RECORD_ID) not in text
 
 
 async def test_a_failing_part_is_reported_by_its_type(

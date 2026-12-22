@@ -75,6 +75,9 @@ class CleanHistory:
         self._file = HistoryFile(hass, duid, self._cache.contents)
         self._listeners: list[HistoryListener] = []
         self._change_listeners: list[Callable[[], None]] = []
+        self._final_listeners: list[Callable[[], None]] = []
+        # The records read for good when the final listeners were last called.
+        self._last_final: frozenset[int] = frozenset()
         # As before the load, so that what the load brings counts as a change.
         self._last_change_state: _ChangeState = ((), (), False)
         self._lock = asyncio.Lock()
@@ -303,6 +306,21 @@ class CleanHistory:
         def remove() -> None:
             if listener in self._change_listeners:
                 self._change_listeners.remove(listener)
+
+        return remove
+
+    def add_final_listener(self, listener: Callable[[], None]) -> Callable[[], None]:
+        """Call ``listener()`` when the set of records read for good changes.
+
+        Unlike the change listeners it also hears of a second read that changed
+        nothing (which the card is not told of), and of one dropped because the
+        robot no longer lists the record.
+        """
+        self._final_listeners.append(listener)
+
+        def remove() -> None:
+            if listener in self._final_listeners:
+                self._final_listeners.remove(listener)
 
         return remove
 
@@ -757,7 +775,19 @@ class CleanHistory:
             self.complete,
         )
 
+    def _notify_final_if_changed(self) -> None:
+        final = frozenset(self._cache.records.keys() - self._cache.reread)
+        if final == self._last_final:
+            return
+        self._last_final = final
+        for listener in tuple(self._final_listeners):
+            try:
+                listener()
+            except Exception:
+                _LOGGER.exception("A clean history final listener failed")
+
     def _notify_if_changed(self) -> None:
+        self._notify_final_if_changed()
         state = self._snapshot()
         if state == self._last_change_state:
             return

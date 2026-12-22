@@ -24,6 +24,7 @@ from homeassistant.helpers.typing import ConfigType
 from homeassistant.util.hass_dict import HassKey
 
 from .card import async_register_card
+from .clean_rows import async_delete_clean_rows
 from .const import (
     CONF_HISTORY_KEYS,
     CONF_PHOTO_KEYS,
@@ -446,6 +447,14 @@ async def async_remove_entry(hass: HomeAssistant, entry: DashboardConfigEntry) -
             await async_delete_layers(hass, vacuum)
         except Exception as err:
             _LOGGER.debug("Layers %s: not deleted: %s", vacuum[:6], type(err).__name__)
+    _LOGGER.debug("Deleting the clean rows of %d vacuums", len(vacuums))
+    for vacuum in vacuums:
+        try:
+            await async_delete_clean_rows(hass, vacuum)
+        except Exception as err:
+            _LOGGER.debug(
+                "Clean rows %s: not deleted: %s", vacuum[:6], type(err).__name__
+            )
 
 
 async def _async_options_updated(

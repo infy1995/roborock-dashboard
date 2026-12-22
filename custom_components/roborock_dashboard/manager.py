@@ -24,6 +24,7 @@ from .activity import (
     begin_matches,
     read_attr,
 )
+from .clean_rows import CleanRow, CleanRowStore, build_row, layer_row
 from .const import (
     CONTROL_SPACING_SECONDS,
     CONTROL_WAIT_SECONDS,
@@ -305,6 +306,24 @@ class VacuumManager:
         self._layers_loaded = layer_store is not None
         self.layers = layer_store or LayerStore(hass, vacuum_hash(self.duid))
         self._layers_name = vacuum_hash(self.duid)[:6]
+        # One row of figures per finished clean, kept for good, and the sync that
+        # keeps it up (see ``_request_rows_sync``).
+        self.clean_rows = CleanRowStore(hass, vacuum_hash(self.duid))
+        self._rows_name = vacuum_hash(self.duid)[:6]
+        self._rows_started = False
+        self._rows_running = False
+        self._rows_again = False
+        self._rows_task: asyncio.Task[None] | None = None
+        # Records whose layer file the rows read in this run, and whether the
+        # unreadable file was logged.
+        self._rows_layers_done: set[int] = set()
+        self._rows_unreadable_logged = False
+        # The records whose row or layer file failed in the last sync that said so.
+        self._rows_skipped: frozenset[int] = frozenset()
+        self._unsubscribe_rows: list[Callable[[], None]] = [
+            self.history.add_change_listener(self._request_rows_sync),
+            self.history.add_final_listener(self._request_rows_sync),
+        ]
         self._photos_loaded = photo_store is not None
         self.photos = PhotoCollector(
             self.duid,
@@ -1495,12 +1514,182 @@ class VacuumManager:
         # the first update, so no question goes and the tab is right after a reload.
         self.photos.observe_core_status()
         _LOGGER.debug("Manager for %s started", short_id(self.duid))
+        self._rows_started = True
+        self._request_rows_sync()
         if self.live.active:
             self._handled.baseline_pending = True
             self._schedule()
 
+    @callback
+    def _request_rows_sync(self) -> None:
+        """Bring the rows up to date in the background; never raises.
+
+        One sync runs at a time: a request while it runs makes it run once more
+        when it ends. A kept map reaches it through the history's change
+        listeners (the store tells the history), a record turning final through
+        its final listeners. A task that cannot be started is
+        logged by its error type and left for the next request.
+        """
+        if self._stopped or not self._rows_started:
+            return
+        if self._rows_running:
+            self._rows_again = True
+            return
+        self._rows_running = True
+        run = self._run_rows_sync()
+        try:
+            task = self.entry.async_create_background_task(
+                self.hass, run, f"{DOMAIN} clean rows {self._rows_name}"
+            )
+        except Exception as err:
+            run.close()
+            self._rows_running = False
+            _LOGGER.debug(
+                "Clean rows %s: sync not started: %s",
+                self._rows_name,
+                type(err).__name__,
+            )
+            return
+        self._rows_task = task
+        task.add_done_callback(self._rows_done)
+
+    async def _run_rows_sync(self) -> None:
+        """Sync the rows, again for each request that came while it ran."""
+        try:
+            while True:
+                self._rows_again = False
+                await self._async_sync_rows()
+                if self._stopped or not self._rows_again:
+                    return
+        finally:
+            self._rows_running = False
+
+    def _rows_done(self, task: asyncio.Task[None]) -> None:
+        # The task may end before it is stored (it is started eagerly), or never
+        # start (cancelled): either way nothing runs any more.
+        if self._rows_task is task:
+            self._rows_task = None
+            self._rows_running = False
+
+    async def _async_sync_rows(self) -> None:
+        """Build the rows of the final records from what is held; never raises.
+
+        Sends nothing to the robot. The rows are built and stored first, from
+        one look at the history with no wait in between, so that a record the
+        history drops while a layer file is read still gets its row; the cells
+        of the layer files are filled in after. A layer file is read at most
+        once per record in a run, only for a record whose row is kept. A record
+        whose row or layer file fails is skipped and the others go on; the
+        skipped records are logged by the errors' types when they change. Any
+        other failure ends the sync, logged by its type. The history's own
+        length and the option to keep maps do not matter: rows of records that
+        left the history stay in the store.
+        """
+        rows = self.clean_rows
+        if not rows.readable:
+            if not self._rows_unreadable_logged:
+                self._rows_unreadable_logged = True
+                _LOGGER.debug(
+                    "Clean rows %s: file not readable, not written", self._rows_name
+                )
+            return
+        skipped: dict[int, str] = {}
+        built: list[CleanRow] = []
+        try:
+            final = [
+                entry.record_id
+                for entry in self.history.entries()
+                if self.history.is_final(entry.record_id)
+            ]
+        except Exception as err:
+            _LOGGER.debug(
+                "Clean rows %s: sync stopped: %s", self._rows_name, type(err).__name__
+            )
+            return
+        for record_id in final:
+            try:
+                record = self.history.get(record_id)
+                if record is None:
+                    continue
+                built.append(
+                    build_row(
+                        record_id,
+                        record,
+                        self.history.timeline(record_id),
+                        self.past_maps.get(record_id),
+                        None,
+                    )
+                )
+            except Exception as err:
+                skipped[record_id] = type(err).__name__
+        try:
+            added, filled = rows.upsert(built)
+            for record_id in final:
+                # A record without a kept row (its row failed) is not marked
+                # done: its cells are filled in once it has one.
+                if (
+                    record_id in self._rows_layers_done
+                    or rows.get(record_id) is None
+                    or not self.layers.has(record_id)
+                ):
+                    continue
+                self._rows_layers_done.add(record_id)
+                cells = await self._async_layer_row(record_id, skipped)
+                if cells is not None:
+                    filled += rows.upsert([cells])[1]
+        except Exception as err:
+            _LOGGER.debug(
+                "Clean rows %s: sync stopped: %s", self._rows_name, type(err).__name__
+            )
+            return
+        self._log_rows_skipped(skipped)
+        if added or filled:
+            _LOGGER.debug(
+                "Clean rows %s: %d added, %d filled in, %d now",
+                self._rows_name,
+                added,
+                filled,
+                rows.count,
+            )
+
+    async def _async_layer_row(
+        self, record_id: int, skipped: dict[int, str]
+    ) -> CleanRow | None:
+        """Return the row with the cells of a record's layer file, if any.
+
+        A failure is noted in ``skipped``. Only a row that is kept is filled in,
+        also when its record left the history while the file was read.
+        """
+        try:
+            layers = await self.layers.async_read(record_id)
+            if layers is None or self.clean_rows.get(record_id) is None:
+                return None
+            return layer_row(record_id, layers)
+        except Exception as err:
+            skipped[record_id] = type(err).__name__
+            return None
+
+    def _log_rows_skipped(self, skipped: dict[int, str]) -> None:
+        """Say which kinds of failure skipped records, when the records change."""
+        ids = frozenset(skipped)
+        if ids == self._rows_skipped:
+            return
+        self._rows_skipped = ids
+        if not ids:
+            return
+        _LOGGER.debug(
+            "Clean rows %s: %d %s skipped: %s",
+            self._rows_name,
+            len(ids),
+            "record" if len(ids) == 1 else "records",
+            ", ".join(sorted(set(skipped.values()))),
+        )
+
     async def _async_load_map_stores(self) -> None:
-        """Load the past map and layer stores the setup did not give; a stop ends it."""
+        """Load the past map, layer and rows stores; a stop ends it.
+
+        The setup gives the first two when it has loaded them.
+        """
         stores: tuple[tuple[bool, PastMapStore | LayerStore], ...] = (
             (self._past_maps_loaded, self.past_maps),
             (self._layers_loaded, self.layers),
@@ -1510,6 +1699,8 @@ class VacuumManager:
                 await store.async_load()
                 if self._stopped:
                     return
+        if not self._stopped:
+            await self.clean_rows.async_load()
 
     async def _async_prune_past_maps(self) -> None:
         """Keep the maps and layers of the records the history holds, and no other.
@@ -3428,11 +3619,14 @@ class VacuumManager:
         if self._stopped or self.layers_stopped or self.history.get(record_id) is None:
             return
         try:
-            await self.layers.async_write(record_id, layers)
+            written = await self.layers.async_write(record_id, layers)
         except Exception as err:
             self._stop_layers(
                 "Layers %s: writes stopped until a restart: %s", type(err).__name__
             )
+            return
+        if written:
+            self._request_rows_sync()
 
     def _cancel_map(self, reason: str) -> None:
         """Abandon the past map request in flight; nothing of it is counted."""
@@ -4160,6 +4354,10 @@ class VacuumManager:
         if unsubscribe is not None:
             unsubscribe()
         expire, self._expire_task = self._expire_task, None
+        rows, self._rows_task = self._rows_task, None
+        for unsubscribe_rows in self._unsubscribe_rows:
+            unsubscribe_rows()
+        self._unsubscribe_rows = []
         own = dict(self._own_requests())
         dock_map, self._dock_map_task = self._dock_map_task, None
         # Core's refresh is waited for, not cancelled: a cancel inside core's
@@ -4174,6 +4372,7 @@ class VacuumManager:
                 self._photo_task,
                 self._map_task,
                 expire,
+                rows,
             )
             if task
         }
@@ -4190,6 +4389,8 @@ class VacuumManager:
             control.cancel()
         if expire is not None:
             expire.cancel()
+        if rows is not None:
+            rows.cancel()
         self.photos.clear_held()
         if tasks:
             await asyncio.wait(tasks)
@@ -4201,6 +4402,7 @@ class VacuumManager:
         await self.photos.store.async_flush()
         await self.past_maps.async_flush()
         await self.layers.async_flush()
+        await self.clean_rows.async_flush()
         await self.history.async_stop()
         _LOGGER.debug("Manager for %s stopped", short_id(self.duid))
 
