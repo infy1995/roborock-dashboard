@@ -14,7 +14,7 @@
 // cleaning settings waits for that read to settle.
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { MessageKey, Translate } from '../i18n';
-import type { CleanAction, CleanActionKind } from './clean-actions';
+import { awayFromPlace, type CleanAction, type CleanActionKind } from './clean-actions';
 import { failed } from './client';
 import type { Part, PartKey, StationAction, StationSwitch } from './facts';
 import { nameOnDevice, type Hass } from './hass';
@@ -482,7 +482,8 @@ export interface SettingsInput {
   /** The actions of the clean that runs; none without them. */
   actions?: readonly CleanAction[];
   /** An End of the card, sent for a vacuum; `refused` where it was not carried out. */
-  ends?: { sent(entityId: string): void; refused(entityId: string): void };
+  /** An End as it goes, and, where it was refused, the same End again by what `sent` gave for it. */
+  ends?: { sent(entityId: string): object; refused(entityId: string, mark: object): void };
   /** What Clean cleans, as the user chose it; core's own start without it. */
   target?: () => CleanTarget;
   /**
@@ -1124,7 +1125,12 @@ export function useControls(
             // Whatever the vacuum did meanwhile: it says why the clean did not go on.
             if (mounted.current && done.entityId === now.entityId && lastAction.current === mine.id) {
               const over = answer.code === 'refused' && answer.reason === 'nothing_to_resume';
-              setActionFailure({ ...done.now, text: notice[0], ...(over ? { keeps: now.entityId } : {}) });
+              // Not that the clean is gone over one that runs again (core may still say
+              // cleaning on the way to the dock, which the finer state then tells).
+              const cleans = done.now.state === 'cleaning' && !awayFromPlace({ state: done.now.live, returning: false });
+              if (!(over && cleans)) {
+                setActionFailure({ ...done.now, text: notice[0], ...(over ? { keeps: now.entityId } : {}) });
+              }
             }
           } else if (alive) {
             setFailure({ ...mine, text: notice[0] });
@@ -1169,9 +1175,7 @@ export function useControls(
     const target = action ? now.station.find((one) => one.action === action)!.entityId : now.entityId;
     const service = action ? (running ? 'turn_off' : 'turn_on') : SERVICE_OF[pressed as ServiceKind];
     // Told as it goes, not once it is answered: the state may be pushed first.
-    if (pressed === 'end') {
-      now.settings.ends?.sent(now.entityId);
-    }
+    const mark = pressed === 'end' ? now.settings.ends?.sent(now.entityId) : undefined;
     console.debug(
       `roborock-dashboard-card: control %s: calling ${action ? 'switch' : 'vacuum'}.%s`,
       pressed,
@@ -1182,8 +1186,8 @@ export function useControls(
       (error: unknown) => {
         const notice = noticeOf(error, pressed as ServiceKind | StationAction, running === true, now.t);
         // A refusal leaves the clean as it was; anything else may have ended it.
-        if (pressed === 'end' && (notice[1] === 'refused' || notice[1] === 'no reason')) {
-          latest.current.settings.ends?.refused(now.entityId);
+        if (mark && (notice[1] === 'refused' || notice[1] === 'no reason')) {
+          latest.current.settings.ends?.refused(now.entityId, mark);
         }
         rejected(mine, notice);
       },

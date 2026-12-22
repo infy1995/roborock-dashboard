@@ -350,8 +350,17 @@ export function Shell(props: {
       target: () => (props.state === 'error' ? null : choiceTarget(offered, cleaning)),
       actions,
       ends: {
-        sent: (vacuum) => memory.ended.set(vacuum, { left: false, at: Date.now() }),
-        refused: (vacuum) => memory.ended.delete(vacuum),
+        sent: (vacuum) => {
+          const mark = { left: false, at: Date.now() };
+          memory.ended.set(vacuum, mark);
+          return mark;
+        },
+        // Only its own: a newer End has a mark of its own, which stays.
+        refused: (vacuum, mark) => {
+          if (memory.ended.get(vacuum) === mark) {
+            memory.ended.delete(vacuum);
+          }
+        },
       },
       mapChanged: (version) => choice.clear(version),
       roomsSent: (call, answer) => (answer === undefined ? starting.sent(call) : starting.answered(call, answer)),

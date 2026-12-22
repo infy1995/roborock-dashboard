@@ -2419,6 +2419,9 @@ describe('a clean that is over though core still reports it open', () => {
   beforeEach(() => {
     vi.spyOn(console, 'debug').mockImplementation(() => {});
   });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
 
   it('keeps Resume off while core is old after an End that was not confirmed and was carried out', async () => {
     const now = clock();
@@ -2524,6 +2527,18 @@ describe('a clean that is over though core still reports it open', () => {
     now.mockRestore();
   });
 
+  it('keeps the mark of a newer End when an older one is refused late', async () => {
+    const { push, offered, press, callService } = await follow();
+    let refuse!: (error: unknown) => void;
+    vi.mocked(callService).mockImplementationOnce(() => new Promise((_, reject) => (refuse = reject)));
+    await press();
+    await push('paused', { ...running, state: 'paused' });
+    await press();
+    await settle(() => refuse({ message: 'Not allowed' }));
+    await push('returning', way);
+    expect(offered().back).toBe(false);
+  });
+
   it('offers it after a later start or resume in the timeline', async () => {
     const { push, offered } = await follow();
     const over = [step('clean_start', 1), step('task_end', 14)];
@@ -2592,6 +2607,13 @@ describe('core’s start where it must not go', () => {
     expect(main().getAttribute('aria-disabled')).toBe('true');
     await tap();
     expect(sent()).toBe(0);
+  });
+
+  it('gives Back to cleaning the look of the main button, where the focus of a pill can go', async () => {
+    const { main, push } = await card('paused');
+    await push({ ...open, state: 'returning_home', returning: true });
+    expect(main().textContent).toBe('Back to cleaning');
+    expect(main().classList.contains('control-secondary')).toBe(false);
   });
 
   it.each([

@@ -45,7 +45,11 @@ let callService: ReturnType<typeof vi.fn>;
 let debug: ReturnType<typeof vi.spyOn>;
 let hass: Hass;
 let root: HTMLElement;
-let ends: { sent: ReturnType<typeof vi.fn<(vacuum: string) => void>>; refused: ReturnType<typeof vi.fn<(vacuum: string) => void>> };
+const MARK = {};
+let ends: {
+  sent: ReturnType<typeof vi.fn<(vacuum: string) => object>>;
+  refused: ReturnType<typeof vi.fn<(vacuum: string, mark: object) => void>>;
+};
 let reading: Promise<unknown> | null;
 
 function Probe({
@@ -94,7 +98,7 @@ beforeEach(() => {
   ws = pendingWS();
   callService = vi.fn().mockResolvedValue(undefined);
   hass = fakeHass({ callWS: ws.callWS, callService: callService as Hass['callService'] });
-  ends = { sent: vi.fn<(vacuum: string) => void>(), refused: vi.fn<(vacuum: string) => void>() };
+  ends = { sent: vi.fn<(vacuum: string) => object>(() => MARK), refused: vi.fn<(vacuum: string, mark: object) => void>() };
   reading = null;
 });
 afterEach(() => {
@@ -398,7 +402,7 @@ describe('useControls: an End of the card', () => {
     await show();
     await act(async () => latest.press('end'));
     await wait(0);
-    expect(ends.refused).toHaveBeenCalledTimes(times);
+    expect(ends.refused.mock.calls).toEqual(Array(times).fill([VACUUM, MARK]));
   });
 });
 
@@ -421,6 +425,22 @@ describe('useControls: the notice of the way back', () => {
     await again({ ...going, entityId: 'vacuum.other' });
     await answer({ code: 'timeout' });
     expect(latest.notices).toEqual([]);
+  });
+
+  it('that the clean is gone is not told over one that runs again', async () => {
+    await show(going);
+    await act(() => latest.press('back'));
+    await again({ state: 'cleaning', live: CLEANING, actions: [] });
+    await answer({ code: 'refused', reason: 'nothing_to_resume' });
+    expect(latest.notices).toEqual([]);
+  });
+
+  it('that the clean is gone is told where core still says cleaning on the way', async () => {
+    const stale: Props = { state: 'cleaning', live: WAY, actions: [{ kind: 'back' }] };
+    await show(stale);
+    await act(() => latest.press('back'));
+    await answer({ code: 'refused', reason: 'nothing_to_resume' });
+    expect(latest.notices).toEqual([gone]);
   });
 
   async function refused() {

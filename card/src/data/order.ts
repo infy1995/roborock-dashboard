@@ -261,9 +261,10 @@ export function useCleanOrder(hass: Hass, entityId: string, input: OrderInput): 
       const now = latest.current;
       close();
       // Of rooms that are gone: what is read, or being read, for the new ones stays.
-      // By the order held, not by the grid shown, which may be away for a moment.
+      // By the order held, not by the grid shown, which may be away for a moment;
+      // by the grid shown where none is held, as after a read a reconnect dropped.
       const of = keyOf(now.entityId, call.map, call.map_rooms_version);
-      if (now.held.key !== of) {
+      if ((now.held.key ?? now.key) !== of) {
         return;
       }
       turn.current += 1;

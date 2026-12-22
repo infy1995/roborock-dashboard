@@ -813,6 +813,9 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
       return { code: 'ok' };
     }
     if (message.action === 'whole_home' || message.action === 'back_to_clean') {
+      if (scenario === 'control-fails') {
+        return { code: 'timeout' };
+      }
       // As core does once the robot took it: it cleans.
       report(`answered ${CONTROL} ${message.action}`);
       moveTo('cleaning');

@@ -92,7 +92,8 @@ function ControlButtonView({
   controls: Controls;
   t: Translate;
 }) {
-  const main = button.kind === 'clean' || button.kind === 'resume' || button.kind === 'pause';
+  // Back to cleaning stands in Resume's place; as a pill of This clean it is no button of this kind.
+  const main = button.kind === 'clean' || button.kind === 'resume' || button.kind === 'pause' || button.kind === 'back';
   return (
     <ActionButton
       class={`control ${main ? 'control-main' : 'control-secondary'} control-${button.kind}`}

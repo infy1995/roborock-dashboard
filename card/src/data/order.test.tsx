@@ -389,6 +389,18 @@ describe('useCleanOrder', () => {
     expect([shown.status, shown.segments]).toEqual(expected);
   });
 
+  it('takes a confirmed save where a read dropped by a reconnect had cleared the order', async () => {
+    const { set, answer } = await edited();
+    await act(() => {
+      void shown.read();
+    });
+    await set({ epoch: 1 });
+    await answer(ORDERED);
+    expect(shown.status).toBe('unknown');
+    await act(() => shown.stored(call([3, 1])));
+    expect([shown.status, shown.segments]).toEqual(['ready', [3, 1]]);
+  });
+
   it('forgets the order and the draft, and drops a read in flight', async () => {
     const { set, answer } = await edited();
     await set({ wanted: true });
