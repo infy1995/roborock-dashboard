@@ -26,6 +26,10 @@ LIVE_STATE_SPACING_SECONDS = 5
 # robot cleans, without the interval and the spacing: the robot reports a change
 # of the place itself only in its timeline, a moment after the action.
 ACTION_READ_DELAY_SECONDS = 2
+# A command that must reach the robot once is given up after this: the library
+# waits 10 s for an answer on the local connection, then sends it again over the
+# cloud.
+SEND_ONCE_SECONDS = 9
 # After a clean the dock keeps working. The timeline is read until the robot has
 # shown no dock activity for the quiet time, at most for the maximum after the
 # end of the clean.
@@ -113,6 +117,8 @@ CONTROL_SPACING_SECONDS = 2
 # The highest room id a map has (the app's limit of rooms on a map); a room
 # clean names each room once, so at most this many.
 MAX_ROOM_ID = 32
+# The highest id of a place a clean is at: a room, or an area added to it.
+MAX_PLACE_ID = 255
 # The most rooms a cleaning order names.
 MAX_ORDER_ROOMS = 16
 # The app sends at most five zones at once.

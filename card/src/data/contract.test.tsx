@@ -282,6 +282,7 @@ describe('the control command', () => {
       too_many: true,
       too_small: true,
       outside_map: true,
+      place_changed: true,
     };
     expect(Object.keys(codes)).toEqual(answers.codes);
     expect(Object.keys(reasons)).toEqual(answers.reasons);

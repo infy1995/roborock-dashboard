@@ -152,6 +152,19 @@
       "type": "roborock_dashboard/control",
       "entity_id": "vacuum.robot",
       "action": "whole_home"
+    },
+    "control_skip": {
+      "type": "roborock_dashboard/control",
+      "entity_id": "vacuum.robot",
+      "action": "skip",
+      "place": 16
+    },
+    "control_add_area": {
+      "type": "roborock_dashboard/control",
+      "entity_id": "vacuum.robot",
+      "action": "add_area",
+      "map": 0,
+      "area": [25000, 24000, 25800, 24800]
     }
   },
   "answers": {
@@ -164,7 +177,8 @@
         "robot_busy",
         "too_many",
         "too_small",
-        "outside_map"
+        "outside_map",
+        "place_changed"
       ],
       "examples": {
         "ok": { "code": "ok" },

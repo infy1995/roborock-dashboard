@@ -17,6 +17,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
 from .const import (
     MAX_ORDER_ROOMS,
+    MAX_PLACE_ID,
     MAX_RETENTION,
     MAX_ROOM_ID,
     MAX_ZONES,
@@ -42,7 +43,13 @@ from .manager import (
     async_get_managers,
 )
 from .options import save_photos
-from .parsing import CleanTimelineEvent, MapObstacles, MapRooms, obstacle_type
+from .parsing import (
+    MM_PER_CELL,
+    CleanTimelineEvent,
+    MapObstacles,
+    MapRooms,
+    obstacle_type,
+)
 from .parsing.clean_modes import CleaningSettings
 from .past_map_store import StoredMap
 from .past_map_view import past_map_url
@@ -654,6 +661,16 @@ def _ids(value: list[int]) -> list[int]:
     return value
 
 
+def _area(value: list[int]) -> list[int]:
+    """An added area in the robot's mm: whole cells, the lower left corner first."""
+    if any(mm % MM_PER_CELL for mm in value):
+        raise probatio.Invalid("not in whole cells")
+    x1, y1, x2, y2 = value
+    if not (x1 < x2 and y1 < y2):
+        raise probatio.Invalid("corners not in order")
+    return value
+
+
 # The fields of each action, bounded; a field of another action is refused.
 # The last values of a mode button, as the card kept them: the codes of the
 # robot's suction (101-110), water (200-250) and route (300-306).
@@ -726,6 +743,22 @@ CONTROL_FIELDS: dict[str, probatio.Schema] = {
         }
     ),
     "whole_home": probatio.Schema({}),
+    "skip": probatio.Schema(
+        {
+            # The place the card shows: a room, or an area added during the clean.
+            probatio.Required("place"): probatio.All(
+                _integer, probatio.Range(min=1, max=MAX_PLACE_ID)
+            ),
+        }
+    ),
+    "add_area": probatio.Schema(
+        {
+            probatio.Required("map"): _MAP,
+            probatio.Required("area"): probatio.All(
+                probatio.ExactSequence([_integer] * 4), _area
+            ),
+        }
+    ),
 }
 # What every control has; the rest is the action's.
 _CONTROL_BASE = ("id", "type", "entity_id", "action")

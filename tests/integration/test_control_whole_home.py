@@ -103,6 +103,7 @@ async def test_a_waiting_robot_gets_the_start(
     await docked.settle()
 
     assert docked.robot.sent == [START]
+    assert docked.robot.sent_once == ["app_start"]
     assert docked.core.refreshes == 1
     assert docked.manager.start_watched is True
     assert LINE.format("the whole home") in caplog.messages

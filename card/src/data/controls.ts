@@ -314,7 +314,8 @@ export type RefusalReason =
   | 'robot_busy'
   | 'too_many'
   | 'too_small'
-  | 'outside_map';
+  | 'outside_map'
+  | 'place_changed';
 
 export interface ControlAnswer {
   code: ControlCode;

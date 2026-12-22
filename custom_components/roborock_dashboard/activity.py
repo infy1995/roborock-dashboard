@@ -137,6 +137,11 @@ def is_clean_open(status: Any) -> bool:
     return in_cleaning is not None and in_cleaning != RoborockInCleaning.complete
 
 
+def is_cleaning(status: Any) -> bool:
+    """Whether the robot's state is one of cleaning (not paused, nor on its way)."""
+    return _state_in(status, _CLEANING_STATES)
+
+
 def is_dock_busy(status: Any) -> bool:
     """Whether the robot's state is a dock activity (or the way to the dock).
 

@@ -1,5 +1,6 @@
 """Seam between the integration and where clean data comes from."""
 
+import asyncio
 import logging
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -20,6 +21,7 @@ from roborock.roborock_message import RoborockMessage
 from roborock.roborock_typing import RoborockCommand
 
 from .activity import read_attr
+from .const import SEND_ONCE_SECONDS
 from .parsing import (
     CleanRecordDetail,
     CleanTimeline,
@@ -131,6 +133,10 @@ class ControlFeatures:
     mode with each room's own settings, by a command not on the allowlist.
     ``is_order_clean_supported``: the library's field of that name (robot
     feature 123): the robot keeps a cleaning order of the rooms.
+    ``is_dynamically_skip_clean_zone_supported`` and
+    ``is_dynamically_add_clean_zones_supported``: the library's fields of those
+    names (two bits of the new feature string): during a clean the robot skips the
+    place it cleans, and takes one more area.
     """
 
     segment_clean_options: bool
@@ -138,6 +144,8 @@ class ControlFeatures:
     model: str | None
     is_exact_custom_mode_supported: bool = False
     is_order_clean_supported: bool = False
+    is_dynamically_skip_clean_zone_supported: bool = False
+    is_dynamically_add_clean_zones_supported: bool = False
 
 
 # Robot features (the app's ``isSupportFeature``), listed in ``feature_info``.
@@ -426,7 +434,7 @@ class CleanDataSource(Protocol):
         ...
 
     async def async_send(
-        self, command: str, params: list[Any] | dict[str, Any]
+        self, command: str, params: list[Any] | dict[str, Any], *, once: bool = False
     ) -> object:
         """Send one control command over core's command channel; return the answer.
 
@@ -435,6 +443,13 @@ class CleanDataSource(Protocol):
         been carried out), ``ControlAnswerError`` for the robot's error answer
         (``robot_answered``); other errors, failures of the library or the
         connection, pass through. Nothing of the answer is logged.
+
+        ``once``: for a command that would do more when carried out twice. The
+        library sends a command over the local connection and, after 10 s of
+        silence, again over the cloud; this gives up before that, after
+        ``SEND_ONCE_SECONDS``. Only silence is cut off: after a local connection
+        that fails at once, an error answer or one the library cannot take for a
+        result the library still asks over the cloud.
         """
         ...
 
@@ -952,6 +967,14 @@ class RawCommandSource:
                 features, "is_order_clean_supported", False
             )
             is True,
+            is_dynamically_skip_clean_zone_supported=getattr(
+                features, "is_dynamically_skip_clean_zone_supported", False
+            )
+            is True,
+            is_dynamically_add_clean_zones_supported=getattr(
+                features, "is_dynamically_add_clean_zones_supported", False
+            )
+            is True,
         )
 
     async def clean_status(self) -> CleanStatus:
@@ -973,11 +996,14 @@ class RawCommandSource:
         return list(response)
 
     async def async_send(
-        self, command: str, params: list[Any] | dict[str, Any]
+        self, command: str, params: list[Any] | dict[str, Any], *, once: bool = False
     ) -> object:
         with _timeouts_told_apart(ControlTimeout, "control"):
             try:
-                response: object = await self._api.command.send(command, params)
+                async with asyncio.timeout(SEND_ONCE_SECONDS if once else None):
+                    response: object = await self._api.command.send(command, params)
+            except TimeoutError as err:
+                raise ControlTimeout("a control request timed out") from err
             except RoborockException as err:
                 if not robot_answered(err):
                     raise

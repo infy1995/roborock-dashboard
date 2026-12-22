@@ -16,24 +16,27 @@ sends them; the rules are those of ``parsing/clean_modes.py``), ``rooms``
 ``zones`` (a clean of zones drawn on the current map, as the app starts it),
 ``reset_part`` (a part's counter starts again, as the app resets it),
 ``order`` (the cleaning order of the rooms of the current map, as the app
-stores it) and ``whole_home`` (a clean of the whole home, as the app starts it).
+stores it), ``whole_home`` (a clean of the whole home, as the app starts it),
+``skip`` (the robot leaves the place it cleans, as the app skips it) and
+``add_area`` (one more area for the clean that runs, as the app adds it).
 """
 
 from __future__ import annotations
 
 import logging
 import math
-from collections.abc import Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Final, Literal, cast
 
-from .activity import is_clean_open, read_attr
+from .activity import is_clean_open, is_cleaning, read_attr
 from .const import (
     MAX_ORDER_ROOMS,
     MAX_ROOM_ID,
     MAX_ZONES,
     MIN_ZONE_MM,
+    SEND_ONCE_SECONDS,
     SEQUENCE_FRESH_SECONDS,
 )
 from .live import cleaning_values
@@ -90,6 +93,8 @@ ACTIONS: Final = (
     "reset_part",
     "order",
     "whole_home",
+    "skip",
+    "add_area",
 )
 # The settings of ``set_setting``, named as on both sides.
 SETTING_KEYS: Final = ("mode", "fan", "water", "route", "passes")
@@ -129,6 +134,7 @@ type RefusalReason = Literal[
     "too_many",
     "too_small",
     "outside_map",
+    "place_changed",
 ]
 
 # The settings a ``partial`` answer names (the card's ``ControlSetting``).
@@ -156,6 +162,7 @@ class ControlContext:
     went through and neither core nor the robot's state shows its clean yet.
     ``consumables``: the counters of the parts that core holds, by the robot's
     field; ``None`` for one the robot does not report.
+    ``place``: where the last live read found the robot, a room or an added area.
     """
 
     features: ControlFeatures
@@ -168,6 +175,7 @@ class ControlContext:
     known: ShownCodes | None = None
     maybe: ShownCodes | None = None
     consumables: Mapping[str, int | None] = field(default_factory=dict)
+    place: int | None = None
 
     @property
     def codes(self) -> tuple[int | None, int | None, int | None]:
@@ -194,6 +202,14 @@ class CommandRule:
     no value of the request); ``None`` logs nothing.
     ``cleaning``: whether the row may change the cleaning settings. One that
     may not (``reset_part``, say) leaves what is known of them alone.
+    ``before``: a read of the robot that must succeed before the build; without
+    an answer the request is ``unavailable`` and nothing goes. A status it gives
+    is the context's ``answer``, whatever its age. ``check``: what core's status
+    refuses already, before that read is made; ``build`` checks it again after it.
+    ``once``: carried out twice the command would do more than asked, so it is
+    given up before the library sends it again (``Source.async_send``).
+    ``follow``: one live read follows a command that may have been carried out
+    (``VacuumManager.note_action``).
     """
 
     action: str
@@ -201,6 +217,10 @@ class CommandRule:
     build: Callable[[ControlContext, Mapping[str, object]], list[RobotCommand]]
     describe: Callable[[list[RobotCommand]], str] | None = None
     cleaning: bool = True
+    check: Callable[[ControlContext], None] | None = None
+    before: Callable[[VacuumManager], Awaitable[CleanStatus | bool]] | None = None
+    once: bool = False
+    follow: bool = False
 
 
 class ControlRefused(Exception):
@@ -287,6 +307,27 @@ def _last(data: Mapping[str, object]) -> tuple[int | None, int | None, int | Non
     return value("fan"), value("water"), value("route")
 
 
+def _state_name(context: ControlContext) -> str | None:
+    """The robot's state in core's status: a name of the library's, or ``None``."""
+    state = read_attr(read_attr(context.status, "state"), "name")
+    return state if isinstance(state, str) else None
+
+
+def _is_located(context: ControlContext) -> bool:
+    """Whether the robot is being located: by our own fresh answer, else by core's."""
+    answer = context.answer
+    if answer is not None and answer.is_locating is not None:
+        return answer.is_locating == 1
+    return bool(read_attr(context.status, "is_locating") == 1)
+
+
+def _state_refused(state: str | None) -> ControlRefused:
+    """``robot_busy`` for a state, told by its name only."""
+    return ControlRefused(
+        "robot_busy", "no state" if state is None else f"state {state}"
+    )
+
+
 def _check_request(context: ControlContext, setting: str, option: object) -> int:
     """The checks that need no robot; the code of a single setting (0 for a mode).
 
@@ -297,17 +338,11 @@ def _check_request(context: ControlContext, setting: str, option: object) -> int
     robot does not keep.
     """
     features = context.features.clean_modes
-    state = read_attr(read_attr(context.status, "state"), "name")
-    answer = context.answer
-    locating = (
-        answer.is_locating
-        if answer is not None and answer.is_locating is not None
-        else read_attr(context.status, "is_locating")
-    )
+    state = _state_name(context)
     if (
-        not isinstance(state, str)
+        state is None
         or state in _BUSY_STATES
-        or locating == 1
+        or _is_located(context)
         or cleaning_values(context.status)[0] is None
     ):
         raise ControlRefused("robot_busy")
@@ -416,22 +451,14 @@ def _check_waiting_robot(context: ControlContext, states: frozenset[str]) -> Non
     the middle of one), while a start of ours is watched (the robot may still
     be on its dock, preparing), or while being located.
     """
-    state = read_attr(read_attr(context.status, "state"), "name")
-    answer = context.answer
-    locating = (
-        answer.is_locating
-        if answer is not None and answer.is_locating is not None
-        else read_attr(context.status, "is_locating")
-    )
+    state = _state_name(context)
     if state not in states:
-        # The state's name only: one of the library's.
-        detail = f"state {state}" if isinstance(state, str) else "no state"
-        raise ControlRefused("robot_busy", detail)
+        raise _state_refused(state)
     if is_clean_open(context.status):
         raise ControlRefused("robot_busy", "a clean is open")
     if context.start_watched:
         raise ControlRefused("robot_busy", "a start is being watched")
-    if locating == 1:
+    if _is_located(context):
         raise ControlRefused("robot_busy", "being located")
 
 
@@ -501,15 +528,23 @@ def _current_rooms(context: ControlContext, data: Mapping[str, object]) -> MapRo
     ``map_rooms_version``: the rooms of the same floor may have been divided or
     merged in the app since, and the frame changes with the grid).
     """
+    rooms = _rooms_of_current_map(context, data)
+    if data.get("map_rooms_version") != rooms.version:
+        # The same map, but its rooms (or frame) changed since the card's grid.
+        raise ControlRefused("map_changed", "an older grid of the map")
+    return rooms
+
+
+def _rooms_of_current_map(
+    context: ControlContext, data: Mapping[str, object]
+) -> MapRooms:
+    """The rooms of the current map, if the request names it; any grid of it."""
     flag = data.get("map")
     rooms = context.rooms
     if type(flag) is not int or flag != context.map_flag:
         raise ControlRefused("map_changed", "not the current map")
     if rooms is None or rooms.map != flag:
         raise ControlRefused("map_changed", "no rooms of the current map")
-    if data.get("map_rooms_version") != rooms.version:
-        # The same map, but its rooms (or frame) changed since the card's grid.
-        raise ControlRefused("map_changed", "an older grid of the map")
     return rooms
 
 
@@ -806,6 +841,89 @@ def _build_whole_home(
     return [(WHOLE_HOME_COMMAND, [{"clean_mop": 0}])]
 
 
+def _check_running_clean(context: ControlContext, *, supported: bool) -> None:
+    """Refuse an action of a clean unless the robot has it and cleans now.
+
+    ``not_offered`` without its feature; ``robot_busy`` in any state that is no
+    cleaning (a pause, the way to the dock and its work too), without an open
+    clean, or while being located.
+    """
+    if not supported:
+        raise ControlRefused("not_offered", "no such feature")
+    if not is_cleaning(context.status):
+        raise _state_refused(_state_name(context))
+    if not is_clean_open(context.status):
+        raise ControlRefused("robot_busy", "no clean is open")
+    if _is_located(context):
+        raise ControlRefused("robot_busy", "being located")
+
+
+SKIP_COMMAND: Final = "app_skip_current_cleaning_area"
+
+
+def _check_skip(context: ControlContext) -> None:
+    _check_running_clean(
+        context, supported=context.features.is_dynamically_skip_clean_zone_supported
+    )
+
+
+def _build_skip(
+    context: ControlContext, data: Mapping[str, object]
+) -> list[RobotCommand]:
+    """The command that ends the place the robot cleans, as the app sends it.
+
+    It names no place: the robot leaves the one it is at when it arrives. So the
+    row reads the live timeline first (``before``) and refuses
+    (``place_changed``) unless the robot is still at the place the user saw.
+    """
+    _check_skip(context)
+    if context.place is None:
+        raise ControlRefused("place_changed", "no place is known")
+    if data.get("place") != context.place:
+        raise ControlRefused("place_changed", "the robot is at another place")
+    return [(SKIP_COMMAND, {"source": 2})]
+
+
+ADD_AREA_COMMAND: Final = "app_start_replenish_clean_area"
+
+
+def _build_add_area(
+    context: ControlContext, data: Mapping[str, object]
+) -> list[RobotCommand]:
+    """The command that adds one area to the clean that runs, as the app sends it.
+
+    The area comes in the robot's mm, whole cells (the websocket checks it), and
+    goes as its four corners. It must be on the current map (``map_changed``);
+    not on the grid it was drawn on, which changes while the robot cleans.
+    ``too_small`` for a side under ``MIN_ZONE_MM``; ``outside_map`` past the edge
+    of the picture, or on no room of a map that has rooms.
+    """
+    _check_running_clean(
+        context, supported=context.features.is_dynamically_add_clean_zones_supported
+    )
+    rooms = _rooms_of_current_map(context, data)
+    x1, y1, x2, y2 = cast(list[int], data["area"])
+    if min(x2 - x1, y2 - y1) < MIN_ZONE_MM:
+        raise ControlRefused("too_small", f"a side under {MIN_ZONE_MM} mm")
+    picture = _zone_cells(rooms, [0.0, 0.0, 1.0, 1.0])
+    left, bottom, right, top = picture
+    box = (
+        x1 // MM_PER_CELL,
+        y1 // MM_PER_CELL,
+        x2 // MM_PER_CELL,
+        y2 // MM_PER_CELL,
+    )
+    # Before the cells are looked at: ``_covers_a_room`` slices by offsets.
+    if not (left <= box[0] and bottom <= box[1] and box[2] <= right and box[3] <= top):
+        raise ControlRefused("outside_map", "an area past the edge of the map")
+    if rooms.labels and not _covers_a_room(
+        rooms.width, cell_letters(rooms.cells), picture, box
+    ):
+        raise ControlRefused("outside_map", "an area on no room")
+    corners = [x1, y2, x2, y2, x2, y1, x1, y1]
+    return [(ADD_AREA_COMMAND, {"zones": [corners], "source": 2})]
+
+
 # The allowlist, by action.
 COMMANDS: Final[Mapping[str, CommandRule]] = MappingProxyType(
     {
@@ -846,6 +964,27 @@ COMMANDS: Final[Mapping[str, CommandRule]] = MappingProxyType(
             build=_build_whole_home,
             describe=lambda _commands: "the whole home",
             cleaning=False,
+            once=True,
+        ),
+        "skip": CommandRule(
+            action="skip",
+            sends=frozenset({SKIP_COMMAND}),
+            build=_build_skip,
+            describe=lambda _commands: "skip",
+            cleaning=False,
+            check=_check_skip,
+            before=lambda manager: manager.async_read_live_for_control(),
+            once=True,
+            follow=True,
+        ),
+        "add_area": CommandRule(
+            action="add_area",
+            sends=frozenset({ADD_AREA_COMMAND}),
+            build=_build_add_area,
+            describe=lambda _commands: "1 area",
+            cleaning=False,
+            once=True,
+            follow=True,
         ),
     }
 )
@@ -937,20 +1076,26 @@ def _consumables(manager: VacuumManager) -> dict[str, int | None]:
     }
 
 
-def _context(manager: VacuumManager) -> ControlContext:
-    """Read what the rules check, from what core and the library hold; no request."""
+def _context(
+    manager: VacuumManager, answer: CleanStatus | None = None
+) -> ControlContext:
+    """Read what the rules check, from what core and the library hold; no request.
+
+    ``answer``: what the row's own read before the build gave, if it gave one.
+    """
     source = manager.source
     return ControlContext(
         features=source.features(),
         status=manager.coordinator.properties_api.status,
         map_flag=source.current_map_flag(),
         sequence=manager.clean_sequence,
-        answer=manager.clean_status,
+        answer=manager.clean_status if answer is None else answer,
         rooms=manager.map_rooms,
         start_watched=manager.start_watched,
         known=manager.known_codes(),
         maybe=manager.known_codes(unsure=True),
         consumables=_consumables(manager),
+        place=manager.live.room_id,
     )
 
 
@@ -969,7 +1114,7 @@ async def _async_run(
     """
     action = rule.action
     short = short_id(manager.duid)
-    commands = await _async_build(manager, rule, data)
+    commands = await _async_prepare(manager, rule, data)
     if isinstance(commands, ControlResult):
         return commands
     done = 0
@@ -983,7 +1128,7 @@ async def _async_run(
     for name, params in commands:
         progress.sent = True
         before = manager.core_setting_codes()
-        outcome = await _async_send(manager, action, name, params)
+        outcome = await _async_send(manager, action, name, params, once=rule.once)
         if outcome is not None:
             break
         befores.append(before)
@@ -991,17 +1136,15 @@ async def _async_run(
     else:
         if rule.cleaning:
             _note_control(manager, commands, befores)
-        if action == "order":
-            [(_, stored)] = commands
-            _note_order(manager, data, tuple(cast(list[int], stored)))
-        if action in _STARTS:
-            # Before the read-back, which still shows the robot on its dock.
-            manager.note_start()
+        _note_done(manager, rule, data, commands)
         _read_back(manager, action)
         _LOGGER.debug("Control %s of %s: ok", action, short)
         return ControlResult("ok")
     if rule.cleaning:
         _note_control(manager, commands, befores, unanswered=outcome == "timeout")
+    if rule.follow and outcome == "timeout":
+        # It may have been carried out: the robot tells where it goes.
+        manager.note_action()
     if done == 0:
         return ControlResult(outcome)
     _read_back(manager, action)
@@ -1021,6 +1164,23 @@ async def _async_run(
             key for key in _settings_of(commands[done:]) if key not in applied
         ),
     )
+
+
+def _note_done(
+    manager: VacuumManager,
+    rule: CommandRule,
+    data: Mapping[str, object],
+    commands: list[RobotCommand],
+) -> None:
+    """Tell the manager what a control that went through changed on the robot."""
+    if rule.action == "order":
+        [(_, stored)] = commands
+        _note_order(manager, data, tuple(cast(list[int], stored)))
+    if rule.action in _STARTS:
+        # Before the read-back, which still shows the robot on its dock.
+        manager.note_start()
+    if rule.follow:
+        manager.note_action()
 
 
 def _note_order(
@@ -1090,8 +1250,88 @@ def _sent_values(commands: list[RobotCommand]) -> dict[str, int]:
     return values
 
 
-async def _async_build(
+async def _async_prepare(
     manager: VacuumManager, rule: CommandRule, data: Mapping[str, object]
+) -> list[RobotCommand] | ControlResult:
+    """The commands of a rule, after the read it needs first, if it needs one."""
+    answer: CleanStatus | None = None
+    if rule.before is not None:
+        read = await _async_before(manager, rule, rule.before)
+        if isinstance(read, ControlResult):
+            return read
+        answer = read
+    return await _async_build(manager, rule, data, answer)
+
+
+async def _async_before(
+    manager: VacuumManager,
+    rule: CommandRule,
+    read: Callable[[VacuumManager], Awaitable[CleanStatus | bool]],
+) -> CleanStatus | ControlResult | None:
+    """Make the read a row needs before its build, or say why nothing goes.
+
+    Not made when core's status refuses the request already (``check``). The
+    status it gave, ``None`` for a read of another kind that succeeded.
+    """
+    action = rule.action
+    short = short_id(manager.duid)
+    if rule.check is not None and (refused := _checked(manager, rule, rule.check)):
+        return refused
+    failed: str | None = None
+    try:
+        found = await read(manager)
+    except Exception as err:
+        failed = f"the read before it failed: {type(err).__name__}"
+    else:
+        if found is False:
+            failed = "the read before it failed"
+        elif not manager.core_available:
+            # Core's update failed while the robot was asked: nothing goes.
+            failed = "last core update failed"
+    if failed is not None:
+        _LOGGER.debug("Control %s of %s: unavailable (%s)", action, short, failed)
+        return ControlResult("unavailable")
+    return found if isinstance(found, CleanStatus) else None
+
+
+def _checked(
+    manager: VacuumManager,
+    rule: CommandRule,
+    check: Callable[[ControlContext], None],
+) -> ControlResult | None:
+    """Run a row's check of what core's status says; why it refuses, or ``None``."""
+    short = short_id(manager.duid)
+    try:
+        check(_context(manager))
+    except ControlRefused as err:
+        return _refused(rule.action, short, err)
+    except Exception as err:
+        _LOGGER.debug(
+            "Control %s of %s: unavailable (features not read: %s)",
+            rule.action,
+            short,
+            type(err).__name__,
+        )
+        return ControlResult("unavailable")
+    return None
+
+
+def _refused(action: str, short: str, err: ControlRefused) -> ControlResult:
+    """Log why a rule refused a request; its answer."""
+    if err.detail is None:
+        _LOGGER.debug("Control %s of %s: refused (%s)", action, short, err.reason)
+    else:
+        _LOGGER.debug(
+            "Control %s of %s: refused (%s: %s)", action, short, err.reason, err.detail
+        )
+    return ControlResult("refused", err.reason)
+
+
+async def _async_build(
+    manager: VacuumManager,
+    rule: CommandRule,
+    data: Mapping[str, object],
+    answer: CleanStatus | None = None,
 ) -> list[RobotCommand] | ControlResult:
     """The commands of a rule, reading the cleaning sequence first if it needs it.
 
@@ -1100,7 +1340,7 @@ async def _async_build(
     """
     action = rule.action
     short = short_id(manager.duid)
-    commands = _build(manager, rule, data)
+    commands = _build(manager, rule, data, answer)
     if isinstance(commands, str):
         # Read the cleaning sequence (one ``get_status``), then build again.
         if manager.status_asked_recently:
@@ -1184,7 +1424,10 @@ def _note_sequence(
 
 
 def _build(
-    manager: VacuumManager, rule: CommandRule, data: Mapping[str, object]
+    manager: VacuumManager,
+    rule: CommandRule,
+    data: Mapping[str, object],
+    answer: CleanStatus | None = None,
 ) -> list[RobotCommand] | ControlResult | ReadFirst:
     """The commands of a rule, or why nothing goes; never raises.
 
@@ -1193,7 +1436,7 @@ def _build(
     action = rule.action
     short = short_id(manager.duid)
     try:
-        context = _context(manager)
+        context = _context(manager, answer)
     except Exception as err:
         _LOGGER.debug(
             "Control %s of %s: unavailable (features not read: %s)",
@@ -1245,17 +1488,7 @@ def _built(
     try:
         return rule.build(context, data)
     except ControlRefused as err:
-        if err.detail is None:
-            _LOGGER.debug("Control %s of %s: refused (%s)", action, short, err.reason)
-        else:
-            _LOGGER.debug(
-                "Control %s of %s: refused (%s: %s)",
-                action,
-                short,
-                err.reason,
-                err.detail,
-            )
-        return ControlResult("refused", err.reason)
+        return _refused(action, short, err)
     except WaterNeeded:
         _LOGGER.debug(
             "Control %s of %s: reads the robot's status first (core's water is "
@@ -1318,14 +1551,16 @@ def _read_back(manager: VacuumManager, action: str) -> None:
 
 
 async def _async_send(
-    manager: VacuumManager, action: str, name: str, params: Params
+    manager: VacuumManager, action: str, name: str, params: Params, *, once: bool
 ) -> Literal["timeout", "failed"] | None:
     """Send one command; ``None`` once it went through, else what became of it."""
     short = short_id(manager.duid)
     try:
-        await manager.source.async_send(name, params)
+        await manager.source.async_send(name, params, once=once)
     except ControlTimeout:
         why = "the robot did not answer"
+        if once:
+            why += f" in {SEND_ONCE_SECONDS} s, given up before a second send"
     except ControlAnswerError as err:
         # The type of the error only, never what the robot sent.
         _LOGGER.debug("Control %s of %s: failed (%s)", action, short, err)

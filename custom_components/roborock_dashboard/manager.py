@@ -386,7 +386,7 @@ class VacuumManager:
         # (``time.monotonic()``, a read also when it failed).
         self._order: _KeptOrder | None = None
         self._order_asked: float | None = None
-        self._control_features_logged: bool | None = None
+        self._control_features_logged: ActionFeatures | None = None
         # The refresh of core's state a client asked for: when it was last asked
         # (``time.monotonic()``, answered or not) and whether one runs.
         self._state_refresh_asked: float | None = None
@@ -637,15 +637,30 @@ class VacuumManager:
         No request. What was told before stays when they cannot be read.
         """
         try:
-            order = self.source.features().is_order_clean_supported
+            features = self.source.features()
         except Exception:  # logged with the cleaning settings, which read them too
             return self.live.control_features
-        if order != self._control_features_logged:
-            self._control_features_logged = order
+        found = ActionFeatures(
+            order=features.is_order_clean_supported,
+            skip=features.is_dynamically_skip_clean_zone_supported,
+            add_area=features.is_dynamically_add_clean_zones_supported,
+        )
+        logged, self._control_features_logged = self._control_features_logged, found
+        if logged is None or found.order != logged.order:
             _LOGGER.debug(
-                "Cleaning order of %s supported: %s", short_id(self.duid), order
+                "Cleaning order of %s supported: %s", short_id(self.duid), found.order
             )
-        return ActionFeatures(order=order)
+        if logged is None or (found.skip, found.add_area) != (
+            logged.skip,
+            logged.add_area,
+        ):
+            _LOGGER.debug(
+                "Actions during a clean of %s: skip %s, add an area %s",
+                short_id(self.duid),
+                found.skip,
+                found.add_area,
+            )
+        return found
 
     def _cleaning(self) -> CleaningSettings | None:
         """The cleaning settings as the card shows them.
