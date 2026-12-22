@@ -137,7 +137,8 @@ state of a board says so (FRONTEND rule 10).
   off: after a local connection that fails at once, an error answer or one the
   library cannot take for a result, it still asks over the cloud.
 - Two of these rows read the robot first, in the control slot, and send nothing
-  without an answer to that very read: a skip reads the live timeline (it names no
+  without an answer to that very read: a skip reads the live timeline to its end
+  (an answer cut short is shown, but sends nothing; the command names no
   place, so the robot must still be at the place the user saw, else
   `place_changed`), back to the clean reads our own `get_status`, also within the
   10 s after the previous one, and goes by that answer alone, never by core's
@@ -158,7 +159,9 @@ state of a board says so (FRONTEND rule 10).
   made before the 15 s are over does not move their rhythm, and the next read of
   that rhythm goes at least 5 s after it. After a read that failed the next one
   of that rhythm waits 30 s. The reads around a user's action are the exception to
-  the 15 s and the 5 s, and do not move that rhythm: the one before a skip (above),
+  the 15 s and the 5 s, and do not move that rhythm (only one after an action that
+  goes when the interval's read is due takes its place, so that one request serves
+  both): the one before a skip (above),
   and after a skip, an added area or back to the clean that went through or was not
   answered one read 2 s later (`ACTION_READ_DELAY_SECONDS`: one wait per action,
   never repeated, replaced by the next action, dropped at the end of the clean, at

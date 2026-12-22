@@ -1,6 +1,6 @@
 """Data models for the Roborock V1 clean timeline."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
 from roborock import RoborockStateCode
@@ -67,10 +67,16 @@ class CleanTimelineEvent:
 
 @dataclass
 class CleanTimeline:
-    """All events of one clean, identified by its begin timestamp."""
+    """All events of one clean, identified by its begin timestamp.
+
+    ``complete``: whether the robot's answer was read to its end; without its last
+    events it does not tell where the robot is now. It says how the events were
+    read, not what they are, so it does not count when timelines are compared.
+    """
 
     begin: int | None
     events: list[CleanTimelineEvent]
+    complete: bool = field(default=True, compare=False)
 
 
 @dataclass(frozen=True)

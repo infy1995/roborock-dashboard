@@ -361,7 +361,7 @@ The actions during a clean are compared with the app plugin too:
   leaves the one it is at when the command arrives. So the request names the place
   the user saw, and the row's `before` reads the live timeline
   (`async_read_live_for_control`) in the slot; it goes only if that read was
-  answered and still finds the robot there (`ControlContext.place`), else it is
+  answered to its end and still finds the robot there (`ControlContext.place`), else it is
   `unavailable` or `place_changed`;
 - `add_area` sends `app_start_replenish_clean_area` with the four corners of one
   area in the robot's mm. The current map must be the one it was drawn on, but not
@@ -377,7 +377,7 @@ The actions during a clean are compared with the app plugin too:
   clean. Its `before` is one `get_status` of our own, always asked, and the row is
   built from that answer alone, whatever its age, since core's status may still
   say that a clean is open that has ended (`app_start` would start a new one:
-  `nothing_to_resume`). A clean that runs already is `ok` with nothing sent; a
+  `nothing_to_resume`). A clean that runs already (`CLEANING_STATES`) is `ok` with nothing sent; a
   robot that is being located by that answer is `robot_busy`. When nothing is sent,
   core is asked for its read-back only while its status still shows a way to the
   dock or an open clean that the answer denies (`read_back_unsent`), so that the
@@ -609,11 +609,16 @@ their yield, and is never forced. It stays due when the vacuum goes unavailable
 during it, as the closing read does.
 
 Two reads belong to a user's action during a clean, past the interval and the 5 s
-and outside that rhythm. `async_read_live_for_control` is the read before a skip:
+and outside that rhythm, except that a read after an action that goes when the read
+of the rhythm is due takes its place, as a read for a new state does. `async_read_live_for_control` is the read before a skip:
 a control that holds the slot starts it as the read in flight, by the same helper
 as `_schedule` (`_start_live_read`), so that a new clean, an outage and a stop
 abandon it as any other, and it is true only when the robot answered that very
-read. `note_action` is the read after one: a single wait of
+read, with this clean's timeline and to its end (`CleanTimeline.complete`: no page
+missing after one with more to come, no page limit, lost steps, page out of step or
+without a begin, and the last step about a room names it; a page that cannot be
+parsed fails the read). A timeline cut short is shown and counts as delivered for
+the ordinary reads. `note_action` is the read after one: a single wait of
 `ACTION_READ_DELAY_SECONDS` (2 s, a background task of the entry, as the robot
 needs a moment to change its place), then a due read (`_action_due`) that
 `_schedule` starts as soon as nothing holds the slot. If no place is known after

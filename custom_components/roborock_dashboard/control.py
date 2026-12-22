@@ -35,7 +35,7 @@ from typing import TYPE_CHECKING, Final, Literal, cast
 
 from roborock import RoborockInCleaning, RoborockStateCode
 
-from .activity import is_clean_open, is_cleaning, read_attr
+from .activity import CLEANING_STATES, is_clean_open, is_cleaning, read_attr
 from .const import (
     MAX_ORDER_ROOMS,
     MAX_ROOM_ID,
@@ -937,16 +937,9 @@ def _build_add_area(
 
 RESUME_ROOMS_COMMAND: Final = "resume_segment_clean"
 RESUME_ZONES_COMMAND: Final = "resume_zoned_clean"
-# The robot's raw states (``CleanStatus.state``) of a clean that runs, and of its
-# way to the dock: returning, docking, going to wash the mop. The app takes the
-# pause on that way (``in_returning``) for it too.
-_RUNNING_CODES: Final = frozenset(
-    {
-        RoborockStateCode.cleaning.value,
-        RoborockStateCode.zoned_cleaning.value,
-        RoborockStateCode.segment_cleaning.value,
-    }
-)
+# The robot's raw states (``CleanStatus.state``) on its way to the dock:
+# returning, docking, going to wash the mop. The app takes the pause on that way
+# (``in_returning``) for it too. None of them is one of ``CLEANING_STATES``.
 _ON_THE_WAY_CODES: Final = frozenset(
     {
         RoborockStateCode.returning_home.value,
@@ -1014,7 +1007,7 @@ def _build_back_to_clean(
     answer = context.answer
     if answer is None:  # the row's read always gives one
         raise ControlRefused("robot_busy", "no status")
-    if answer.state in _RUNNING_CODES:
+    if answer.state in CLEANING_STATES:
         raise AlreadySet
     if answer.is_locating == 1:
         raise ControlRefused("robot_busy", "being located")

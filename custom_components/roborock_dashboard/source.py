@@ -26,6 +26,7 @@ from .parsing import (
     CleanRecordDetail,
     CleanTimeline,
     CleanTimelineEvent,
+    CleanTimelineEventType,
     CleanTimelineParseError,
     MapFileParseError,
     MapObstacles,
@@ -33,6 +34,7 @@ from .parsing import (
     ObstaclePhotoRef,
     PastMap,
     PastMapUnavailable,
+    TimelinePage,
     create_blob_response_decoder,
     cut_layers,
     is_rotated_map,
@@ -200,7 +202,10 @@ class CleanDataSource(Protocol):
         ...
 
     async def live_timeline(self, current: CleanTimeline | None) -> CleanTimeline:
-        """Return the live timeline updated from ``current`` (incremental)."""
+        """Return the live timeline updated from ``current`` (incremental).
+
+        An answer cut short is returned as far as it came, not ``complete``.
+        """
         ...
 
     async def record_map(self, begin: int) -> PastMap:
@@ -572,6 +577,43 @@ def _named_rooms(rooms: Any) -> dict[int, str]:
     return result
 
 
+# The steps that say in which room the robot is.
+_ROOM_STEPS = frozenset(
+    {
+        CleanTimelineEventType.segment_enter,
+        CleanTimelineEventType.segment_clean_start,
+        CleanTimelineEventType.segment_clean_end,
+    }
+)
+
+
+def _page_cut(page: TimelinePage, response: dict[str, Any], held: int) -> str | None:
+    """Why steps are missing around a live page, or ``None``.
+
+    ``held``: how many steps came before it.
+    """
+    if page.begin is None:
+        return "a page without a begin"
+    if page.offset != held:
+        return "a page out of step"
+    # ``num`` is the page's own count, and only a 0 says that there are none.
+    if page.num != len(page.events) or (
+        "events" not in response and response.get("num") != 0
+    ):
+        return "a page with another count of steps"
+    if page.more and not page.events:
+        return "an empty page with more to come"
+    return None
+
+
+def _last_room_unnamed(events: list[CleanTimelineEvent]) -> bool:
+    """Whether the last step about a room does not say which one."""
+    for event in reversed(events):
+        if event.event_type in _ROOM_STEPS:
+            return event.segment_id is None
+    return False
+
+
 def _incomplete(begin: int, reason: str) -> TimelineIncomplete:
     _LOGGER.debug("Timeline of the clean begun at %s incomplete: %s", begin, reason)
     return TimelineIncomplete(reason)
@@ -622,11 +664,14 @@ class RawCommandSource:
         begin = None if current is None else current.begin
         events = [] if current is None else list(current.events)
         changed = False
+        cut: str | None = None  # why steps are missing, the first reason
         for _ in range(MAX_PAGES):
             response = await self._api.command.send(
                 LIVE_COMMAND, {"type": 0, "from": len(events)}
             )
             if response == {}:
+                if changed:
+                    cut = cut or "no page after one with more to come"
                 break
             page = parse_timeline_page(response)
             if events and (
@@ -636,19 +681,26 @@ class RawCommandSource:
                 # cannot replace it, so ask again from the start.
                 events = []
                 begin = None
+                cut = None
                 changed = True
                 if page.offset > 0:
                     continue
+            cut = cut or _page_cut(page, response, len(events))
             begin = page.begin
             events.extend(page.events)
             changed = True
             if not page.more or not page.events:
                 break
         else:
-            _LOGGER.debug("Live timeline paging stopped at %s pages", MAX_PAGES)
+            cut = cut or f"paging stopped at {MAX_PAGES} pages"
         if not changed:
             return current if current is not None else CleanTimeline(None, [])
-        return CleanTimeline(begin=begin, events=events)
+        if cut is None and _last_room_unnamed(events):
+            cut = "a room step without its room"
+        # On change only: the same cut may come with every read.
+        if cut is not None and (current is None or current.complete):
+            _LOGGER.debug("Live timeline cut short: %s", cut)
+        return CleanTimeline(begin=begin, events=events, complete=cut is None)
 
     def record_ids(self) -> list[int]:
         # Core keeps the summary up to date; its list may be missing or unsorted.

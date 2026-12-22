@@ -20,6 +20,7 @@ from roborock.data.v1.v1_code_mappings import RoborockStateCode
 
 from custom_components.roborock_dashboard import control
 from custom_components.roborock_dashboard import manager as manager_module
+from custom_components.roborock_dashboard.activity import CLEANING_STATES
 from custom_components.roborock_dashboard.control import (
     COMMANDS,
     ControlRefused,
@@ -211,7 +212,7 @@ async def test_without_an_open_clean_there_is_nothing_to_go_on_with(
     assert LINE.format("read back asked") in caplog.messages
 
 
-@pytest.mark.parametrize("state", [5, 17, 18])
+@pytest.mark.parametrize("state", sorted(CLEANING_STATES))
 async def test_a_clean_that_runs_is_left_alone(
     returning: Setup, caplog: pytest.LogCaptureFixture, state: int
 ) -> None:
@@ -224,6 +225,12 @@ async def test_a_clean_that_runs_is_left_alone(
     assert returning.robot.requests == [READ]
     assert returning.core.refreshes == 1
     assert LINE.format("ok (already so, nothing sent)") in caplog.messages
+
+
+def test_no_running_state_is_one_of_the_way_back() -> None:
+    way = {values["state"] for values in ON_THE_WAY}
+    assert way == {6, 10, 15, 26}
+    assert not way & CLEANING_STATES
 
 
 @pytest.mark.parametrize(

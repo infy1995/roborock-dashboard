@@ -24,7 +24,7 @@ from .parsing import CleanTimeline, CleanTimelineEventType
 
 # States of a robot that cleans. At the start of a clean the robot pushes its
 # state well before core's next poll sets ``in_cleaning``.
-_CLEANING_STATES = frozenset(
+CLEANING_STATES = frozenset(
     {
         RoborockStateCode.cleaning,
         RoborockStateCode.spot_cleaning,
@@ -139,7 +139,7 @@ def is_clean_open(status: Any) -> bool:
 
 def is_cleaning(status: Any) -> bool:
     """Whether the robot's state is one of cleaning (not paused, nor on its way)."""
-    return _state_in(status, _CLEANING_STATES)
+    return _state_in(status, CLEANING_STATES)
 
 
 def is_dock_busy(status: Any) -> bool:
@@ -324,7 +324,7 @@ class CleanActivity:
             and read_attr(status, "in_cleaning") == RoborockInCleaning.complete
             and isinstance(state, int)
             and state != RoborockStateCode.unknown
-            and not _state_in(status, _STOPPED_STATES | _CLEANING_STATES)
+            and not _state_in(status, _STOPPED_STATES | CLEANING_STATES)
         )
 
     def _follow_start(self, status: Any, now: float) -> None:
@@ -338,7 +338,7 @@ class CleanActivity:
         name = name if isinstance(name, str) else "no state"
         if is_clean_open(status):
             change = ("taken", "core reports it")
-        elif _state_in(status, _CLEANING_STATES):
+        elif _state_in(status, CLEANING_STATES):
             # The clean goes on as one seen from the state, still unconfirmed.
             self._state_seen = now
             change = ("taken", f"state {name}")
@@ -372,7 +372,7 @@ class CleanActivity:
             return False
         if self.was_active and not self.unconfirmed:
             return False  # core ends the clean it reported
-        if _state_in(status, _CLEANING_STATES):
+        if _state_in(status, CLEANING_STATES):
             return not self.left_over
         return self._watching or (
             self._state_seen is not None
@@ -389,7 +389,7 @@ class CleanActivity:
         self._follow_start(status, now)
         active = self._shows_clean(status, now)
         opened = is_clean_open(status)
-        cleaning = _state_in(status, _CLEANING_STATES)
+        cleaning = _state_in(status, CLEANING_STATES)
         if opened or not cleaning:
             self.left_over = False
         elif self.was_active and not self.unconfirmed and not active:

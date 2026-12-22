@@ -1,4 +1,5 @@
 import asyncio
+import dataclasses
 import logging
 from types import SimpleNamespace
 from typing import Any
@@ -2029,6 +2030,45 @@ async def test_a_control_s_read_abandoned_publishes_nothing_old(
     await manager.async_stop()
 
 
+async def test_a_control_s_read_cut_short_is_shown_but_false(
+    hass: HomeAssistant, clock: SimpleNamespace
+) -> None:
+    cut = dataclasses.replace(in_room(2, 17), complete=False)
+    results = [in_room(1, 16), cut, in_room(3, 18), in_room(4, 18)]
+    manager, core, source = make_live_manager(hass, results)
+    await manager.async_start()
+    await poll_after(hass, clock, core, 0, ACTIVE)
+    clock.now += 5
+
+    assert await read_in_the_slot(manager) is False
+
+    assert manager.live.room_id == 17
+    # For the ordinary reads it delivered: the interval, not the 30 s of a failure.
+    await poll_after(hass, clock, core, 10, ACTIVE)
+    assert len(source.calls) == 3
+    assert await read_in_the_slot(manager) is True
+    await manager.async_stop()
+
+
+async def test_a_control_s_read_of_the_clean_before_is_false(
+    hass: HomeAssistant, clock: SimpleNamespace
+) -> None:
+    """An ignored answer names no place of this clean."""
+    old = in_room(2, 16)
+    manager, core, _ = make_live_manager(hass, [old] * 5)
+    await manager.async_start()
+    await poll_after(hass, clock, core, 0, ACTIVE)
+    await poll_after(hass, clock, core, 1, END)
+    seen = {"in_cleaning": DONE, "state": RoborockStateCode.segment_cleaning}
+    await poll_after(hass, clock, core, 1, seen)
+    await poll_after(hass, clock, core, 1, ACTIVE)
+
+    assert await read_in_the_slot(manager) is False
+
+    assert manager.live.room_id is None
+    await manager.async_stop()
+
+
 async def test_a_control_s_read_that_fails_is_false_after_one_that_delivered(
     hass: HomeAssistant, clock: SimpleNamespace
 ) -> None:
@@ -2070,6 +2110,26 @@ async def test_a_read_follows_an_action_past_the_interval_and_the_spacing(
     await poll_after(hass, clock, core, 7, ACTIVE)  # 15 s after the first
     assert len(source.calls) == 3
     assert AGAIN_LINE not in caplog.messages
+    await manager.async_stop()
+
+
+async def test_a_read_after_an_action_takes_the_place_of_the_interval_read_due(
+    hass: HomeAssistant, clock: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """One request for both; the next of the rhythm goes 15 s after it."""
+    quick_action_reads(monkeypatch)
+    results = [in_room(count, 16) for count in range(1, 5)]
+    manager, core, source = make_live_manager(hass, results)
+    await manager.async_start()
+    await poll_after(hass, clock, core, 0, ACTIVE)
+    clock.now += INTERVAL
+    manager.note_action()
+    await settle(hass)
+    assert len(source.calls) == 2
+    await poll_after(hass, clock, core, 5, ACTIVE)
+    assert len(source.calls) == 2
+    await poll_after(hass, clock, core, 10, ACTIVE)
+    assert len(source.calls) == 3
     await manager.async_stop()
 
 

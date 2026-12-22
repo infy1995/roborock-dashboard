@@ -269,6 +269,28 @@ async def test_a_read_without_an_answer_skips_nothing(
     )
 
 
+async def test_a_read_cut_short_skips_nothing(
+    cleaning: Setup, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The robot may be further than the last step that came: in the next room."""
+    cleaning.robot.current = dataclasses.replace(in_room(16), complete=False)
+
+    assert await skip(cleaning) == ControlResult("unavailable")
+
+    await cleaning.settle()
+    assert cleaning.robot.sent == []
+    assert cleaning.robot.requests == ["live"]
+    # What came is still shown.
+    assert cleaning.manager.live.room_id == 16
+    assert SKIP_LINE.format("unavailable (the read before it failed)") in (
+        caplog.messages
+    )
+    assert (
+        f"Live timeline of {SHORT}: the read before a control was not complete"
+        in caplog.messages
+    )
+
+
 async def test_core_without_the_vacuum_after_the_read_skips_nothing(
     cleaning: Setup, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
 ) -> None:

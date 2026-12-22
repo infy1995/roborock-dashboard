@@ -536,6 +536,8 @@ class VacuumManager:
         self._read_failed = False
         # Whether the timeline request in flight delivered a timeline.
         self._delivered = False
+        # Whether the last live read came to the end of this clean's timeline.
+        self._read_to_end = False
         # Whether the history sent its request since the last core update.
         self._history_sent = False
         # Whether an answer with the previous timeline was logged for this clean.
@@ -2587,6 +2589,7 @@ class VacuumManager:
         ):
             self._action_read_at = None  # this read is the one more
         self._delivered = False
+        self._read_to_end = False
         task = self.entry.async_create_background_task(
             self.hass, self._refresh(), f"{DOMAIN} live timeline {short_id(self.duid)}"
         )
@@ -2601,17 +2604,26 @@ class VacuumManager:
     async def async_read_live_for_control(self) -> bool:
         """Read the live timeline now, for a job in the control slot only.
 
-        Whether the robot answered this very read and it was not abandoned (a new
-        clean, an outage or a stop abandon it as any live read): only then the
-        place in ``live`` is the robot's of this moment. The control holds the
-        slot, so nothing of ours is in flight. It leaves the rhythm of the
-        interval reads alone.
+        Whether the robot answered this very read to its end, with the timeline
+        of this clean, and it was not abandoned (a new clean, an outage or a stop
+        abandon it as any live read): only then the place in ``live`` is the
+        robot's of this moment. An answer cut short is shown all the same.
+
+        The control holds the slot, so nothing of ours is in flight. It leaves the
+        rhythm of the interval reads alone.
         """
         if self._stopped or not self.source.supports_live or not self.core_available:
             return False
         task = self._start_live_read(time.monotonic(), rhythm=False)
         await self._wait_for(task)
-        return not task.cancelled() and self._delivered
+        if task.cancelled() or not self._delivered:
+            return False
+        if not self._read_to_end:
+            _LOGGER.debug(
+                "Live timeline of %s: the read before a control was not complete",
+                short_id(self.duid),
+            )
+        return self._read_to_end
 
     def _own_requests(self) -> list[tuple[OwnRequest, asyncio.Task[Any]]]:
         """The requests of ours in flight that hold the vacuum's request slot.
@@ -4681,6 +4693,7 @@ class VacuumManager:
             last_event=timeline.events[-1] if timeline.events else None,
             room_id=current_room(timeline),
         )
+        self._read_to_end = timeline.complete
         _LOGGER.debug(
             "Live timeline of %s: %d events, %d new",
             short_id(self.duid),
