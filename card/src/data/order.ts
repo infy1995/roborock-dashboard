@@ -115,8 +115,8 @@ export function useCleanOrder(hass: Hass, entityId: string, input: OrderInput): 
   const [held, setHeld] = useState<Held>(NOTHING);
   const [draft, setDraft] = useState<Draft | null>(null);
   const current = held.key === key && held.epoch === epoch ? held : NOTHING;
-  const latest = useRef({ hass, entityId, key, grid, current, input });
-  latest.current = { hass, entityId, key, grid, current, input };
+  const latest = useRef({ hass, entityId, key, grid, held, current, input });
+  latest.current = { hass, entityId, key, grid, held, current, input };
   // The newest read: an older one, or one overtaken by a save, changes nothing.
   const turn = useRef(0);
   const inFlight = useRef<{ mark: string; done: Promise<readonly number[] | null> } | null>(null);
@@ -261,17 +261,20 @@ export function useCleanOrder(hass: Hass, entityId: string, input: OrderInput): 
       const now = latest.current;
       close();
       // Of rooms that are gone: what is read, or being read, for the new ones stays.
-      if (keyOf(now.entityId, call.map, call.map_rooms_version) !== now.key) {
+      // By the order held, not by the grid shown, which may be away for a moment;
+      // by the grid shown where none is held, as after a read a reconnect dropped.
+      const of = keyOf(now.entityId, call.map, call.map_rooms_version);
+      if ((now.held.key ?? now.key) !== of) {
         return;
       }
       turn.current += 1;
       inFlight.current = null;
-      setHeld({ key: now.key, epoch: now.input.epoch, status: 'ready', segments: [...call.segments] });
+      setHeld({ key: of, epoch: now.input.epoch, status: 'ready', segments: [...call.segments] });
     },
     forget(call) {
       const now = latest.current;
       close();
-      if (keyOf(now.entityId, call.map, call.map_rooms_version) !== now.key) {
+      if (now.held.key !== keyOf(now.entityId, call.map, call.map_rooms_version)) {
         return;
       }
       turn.current += 1;

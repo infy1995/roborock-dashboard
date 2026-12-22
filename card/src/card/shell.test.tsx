@@ -22,6 +22,7 @@ import type { PanelControls } from './panels';
 import { PANELS, type DashboardData, type PanelDef, type PanelProps } from './panels';
 import { MapPicture } from '../ui/map-picture';
 import type { RoomChoice } from '../ui/room-choice';
+import { CLEAN_OVER_MS } from '../data/clean-actions';
 import { newCardMemory, Shell } from './shell';
 import { STYLES } from '../styles/styles';
 
@@ -427,6 +428,18 @@ describe('shell', () => {
       const { pill, headline } = await dock('docked', 'washing_the_mop', 'on');
       expect(pill.textContent).toBe('Washing the mop');
       expect(headline).toBe('Washing the mop');
+    });
+
+    it('heads a clean away from its room by the trip, not by the room', async () => {
+      const open = { clean_open: true, active: true, room_id: 16 };
+      const { pill, headline } = await dock('returning', 'going_to_wash_the_mop', null, 'en', open);
+      expect([pill.textContent, headline]).toEqual(['Going to wash the mop', 'Going to wash the mop']);
+    });
+
+    it('names no room in the pill of a clean paused on its way to the dock', async () => {
+      const open = { clean_open: true, active: true, room_id: 16, returning: true };
+      const { pill, headline } = await dock('paused', 'returning_home', null, 'en', open);
+      expect([pill.textContent, headline]).toEqual(['Paused', 'Paused']);
     });
 
     it('keeps naming the room while it cleans', async () => {
@@ -1667,11 +1680,8 @@ describe('the cleaning settings of the shell', () => {
 
     // A button's call that core has not answered.
     const service = vi.fn(() => new Promise<void>(() => {})) as unknown as Hass['callService'];
-    const pressed = await showSettings(undefined, 'docked', PANELS, liveActive, service);
-    const clean = [...pressed.root.querySelectorAll<HTMLButtonElement>('button')].find((one) =>
-      one.querySelector('.control-label')?.textContent?.startsWith('Clean: whole home'),
-    )!;
-    await settle(() => clean.click());
+    const pressed = await showSettings(undefined, 'docked', PANELS, liveActive, service, { clean_open: true });
+    await settle(() => pressed.root.querySelector<HTMLButtonElement>('.controls .control-resume')!.click());
     expect(service).toHaveBeenCalledTimes(1);
     await settle(() => pressed.fake.latest('live').send(moved('water', 1)));
     expect(reads(pressed.calls)).toBe(1);
@@ -1705,6 +1715,16 @@ describe('the cleaning settings of the shell', () => {
     await settle(() => tapped.click());
     expect(vi.mocked(service).mock.calls).toEqual([['vacuum', called, {}, { entity_id: VACUUM }, false]]);
     expect(calls.filter((call) => call.type === 'roborock_dashboard/control')).toEqual([]);
+  });
+
+  it('starts the whole home with the integration, never with core', async () => {
+    const service = vi.fn(() => Promise.resolve()) as unknown as Hass['callService'];
+    const { root, calls } = await showSettings(undefined, 'docked', PANELS, liveActive, service);
+    await settle(() => root.querySelector<HTMLButtonElement>('.controls .control-clean')!.click());
+    expect(calls.filter((call) => call.type === 'roborock_dashboard/control')).toEqual([
+      { type: 'roborock_dashboard/control', entity_id: VACUUM, action: 'whole_home' },
+    ]);
+    expect(service).not.toHaveBeenCalled();
   });
 
   it('says on the dock with a clean open that the vacuum may go on by itself while it charges', async () => {
@@ -2299,5 +2319,313 @@ describe('the cleaning order in the shell', () => {
     await state('cleaning');
     expect(controls.order.draft).toBeNull();
     expect(controls.notices).toEqual([]);
+  });
+});
+
+describe('a clean that is over though core still reports it open', () => {
+  const step = (type: string, time: number) => ({ time, type, raw_type: 0, values: {} });
+  const running = {
+    ...liveActive,
+    state: 'segment_cleaning',
+    clean_open: true,
+    returning: false,
+    events: [step('clean_start', 1)],
+  };
+  const way = { ...running, state: 'returning_home', returning: true, room_id: null };
+
+  async function follow() {
+    const callService = vi.fn(() => Promise.resolve()) as unknown as Hass['callService'];
+    const fake = fakeConnection();
+    const hass = fakeHass({
+      connection: fake.connection,
+      callService,
+      callWS: <T,>() => Promise.resolve({ code: 'ok' } as T),
+    });
+    let seen: PanelControls;
+    function Spy(props: PanelProps) {
+      seen = props.data.controls!;
+      return <p />;
+    }
+    const spied: PanelDef[] = [{ ...PANELS[0], component: Spy }, both[1]];
+    const shell = (state: string) => (
+      <Shell hass={hass} entityId={VACUUM} name="Robot" state={state} stateText={state}
+        panels={spied} t={createTranslator('en')} />
+    );
+    const root = await mount(shell('cleaning'));
+    const push = (state: string, live: object) =>
+      settle(async () => {
+        render(shell(state), root);
+        await fake.latest('live').send(live);
+      });
+    const offered = () => ({
+      main: seen.buttons.main && `${seen.buttons.main.kind}${seen.buttons.main.disabled ? ' (off)' : ''}`,
+      back: seen.cleanActions.some((one) => one.kind === 'back'),
+    });
+    await push('cleaning', running);
+    /** The card drawn again with no push of the live data. */
+    const redraw = (state: string) => settle(() => render(shell(state), root));
+    return { root, push, redraw, offered, press: () => settle(async () => seen.press('end')), callService };
+  }
+
+  it('offers the way back on a trip of an open clean, and as the main button paused on it', async () => {
+    const { push, offered } = await follow();
+    await push('returning', way);
+    expect(offered()).toEqual({ main: 'pause', back: true });
+    await push('paused', { ...way, state: 'paused' });
+    expect(offered()).toEqual({ main: 'back', back: false });
+  });
+
+  it.each([
+    ['its normal end', [step('clean_start', 1), step('task_end', 14)]],
+    ['an End in the app', [step('clean_start', 1), step('task_end', 123)]],
+  ])('offers no way back after %s', async (_, events) => {
+    const { push, offered } = await follow();
+    await push('returning', { ...way, events });
+    expect(offered()).toEqual({ main: 'pause', back: false });
+    await push('paused', { ...way, state: 'paused', events });
+    expect(offered()).toEqual({ main: 'resume (off)', back: false });
+  });
+
+  it('offers none after an End of the card, through a push that still says cleaning and a tab switch', async () => {
+    const { root, push, offered, press } = await follow();
+    await press();
+    await push('cleaning', { ...running, battery: 41 });
+    await push('returning', way);
+    expect(offered()).toEqual({ main: 'pause', back: false });
+    await settle(() => button(root, 'History')!.click());
+    await settle(() => button(root, 'Now')!.click());
+    expect(offered().back).toBe(false);
+    await push('paused', { ...way, state: 'paused' });
+    expect(offered()).toEqual({ main: 'resume (off)', back: false });
+  });
+
+  it.each([
+    ['a push with no clean open', 'returning', { ...way, clean_open: false }],
+    ['a clean that runs again', 'cleaning', running],
+  ])('offers it again after %s', async (_, state, live) => {
+    const { push, offered, press } = await follow();
+    await press();
+    await push('returning', way);
+    await push(state, live);
+    await push('returning', way);
+    expect(offered().back).toBe(true);
+  });
+
+  // What says a clean is over counts for CLEAN_OVER_MS, then until a push still says it is open.
+  const home = { ...running, state: 'charging' };
+  const clock = () => vi.spyOn(Date, 'now').mockReturnValue(1000);
+  const unconfirmed = { message: 'Error while calling return_to_base' };
+  const forgotten = 'roborock-dashboard-card: controls: the clean is still open long after %s, which no longer says it is over';
+  beforeEach(() => {
+    vi.spyOn(console, 'debug').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('keeps Resume off while core is old after an End that was not confirmed and was carried out', async () => {
+    const now = clock();
+    const { push, offered, press, callService } = await follow();
+    vi.mocked(callService).mockRejectedValue(unconfirmed);
+    await press();
+    now.mockReturnValue(1000 + 12_000);
+    await push('docked', home);
+    expect(offered().main).toBe('resume (off)');
+    now.mockReturnValue(1000 + CLEAN_OVER_MS - 1);
+    await push('idle', { ...home, battery: 40 });
+    expect(offered().main).toBe('resume (off)');
+    now.mockRestore();
+  });
+
+  it.each([
+    ['idle, not confirmed', 'idle', true],
+    ['docked after a wash, not confirmed', 'docked', true],
+    ['idle, confirmed', 'idle', false],
+    ['paused, confirmed', 'paused', false],
+  ])('gives Resume back after an End that did nothing: %s', async (_, state, lost) => {
+    const now = clock();
+    const { push, offered, press, callService } = await follow();
+    if (lost) {
+      vi.mocked(callService).mockRejectedValue(unconfirmed);
+    }
+    await press();
+    await push(state, home);
+    now.mockReturnValue(1000 + CLEAN_OVER_MS - 1);
+    await push(state, { ...home, battery: 41 });
+    expect(offered().main).toBe('resume (off)');
+    now.mockReturnValue(1000 + CLEAN_OVER_MS);
+    await push(state, { ...home, battery: 42 });
+    expect(offered().main).toBe('resume');
+    expect(console.debug).toHaveBeenCalledWith(forgotten, 'the End of the card');
+    now.mockRestore();
+  });
+
+  it.each(['docked', 'idle', 'paused', 'error'])(
+    'does not let a task end of the timeline hold Resume for good, %s with the clean still open',
+    async (state) => {
+      const now = clock();
+      const { push, offered } = await follow();
+      const over = { ...home, events: [step('clean_start', 1), step('task_end', 14)] };
+      await push(state, over);
+      now.mockReturnValue(1000 + CLEAN_OVER_MS - 1);
+      await push(state, { ...over, battery: 41 });
+      expect(offered().main).toBe('resume (off)');
+      now.mockReturnValue(1000 + CLEAN_OVER_MS);
+      await push(state, { ...over, battery: 42 });
+      await push(state, { ...over, battery: 43 });
+      expect(offered().main).toBe('resume');
+      expect(vi.mocked(console.debug).mock.calls.filter(([format]) => format === forgotten)).toEqual([
+        [forgotten, 'the task end'],
+      ]);
+      now.mockRestore();
+    },
+  );
+
+  it('offers the way back again once a task end is that old, and counts a newer one anew', async () => {
+    const now = clock();
+    const { push, offered } = await follow();
+    const events = [step('clean_start', 1), step('task_end', 14)];
+    await push('returning', { ...way, events });
+    now.mockReturnValue(1000 + CLEAN_OVER_MS);
+    await push('returning', { ...way, events, battery: 41 });
+    expect(offered().back).toBe(true);
+    await push('returning', { ...way, events: [...events, step('task_end', 30)] });
+    expect(offered().back).toBe(false);
+    now.mockRestore();
+  });
+
+  const over = { ...home, events: [step('clean_start', 1), step('task_end', 14)] };
+
+  it('does not count a redraw without a new push, however late', async () => {
+    const now = clock();
+    const { push, redraw, offered } = await follow();
+    await push('docked', over);
+    now.mockReturnValue(1000 + CLEAN_OVER_MS);
+    await redraw('docked');
+    expect(offered().main).toBe('resume (off)');
+    now.mockRestore();
+  });
+
+  it('does not count a late push that no longer says the clean is open', async () => {
+    const now = clock();
+    const { push, press } = await follow();
+    await press();
+    now.mockReturnValue(1000 + CLEAN_OVER_MS);
+    await push('docked', { ...home, clean_open: false });
+    expect(console.debug).not.toHaveBeenCalledWith(forgotten, expect.anything());
+    now.mockRestore();
+  });
+
+  it('counts a task end anew after the clean closed', async () => {
+    const now = clock();
+    const { push, offered } = await follow();
+    await push('docked', over);
+    await push('docked', { ...over, clean_open: false });
+    now.mockReturnValue(1000 + CLEAN_OVER_MS);
+    await push('docked', over);
+    expect(offered().main).toBe('resume (off)');
+    now.mockRestore();
+  });
+
+  it('keeps the mark of a newer End when an older one is refused late', async () => {
+    const { push, offered, press, callService } = await follow();
+    let refuse!: (error: unknown) => void;
+    vi.mocked(callService).mockImplementationOnce(() => new Promise((_, reject) => (refuse = reject)));
+    await press();
+    await push('paused', { ...running, state: 'paused' });
+    await press();
+    await settle(() => refuse({ message: 'Not allowed' }));
+    await push('returning', way);
+    expect(offered().back).toBe(false);
+  });
+
+  it('offers it after a later start or resume in the timeline', async () => {
+    const { push, offered } = await follow();
+    const over = [step('clean_start', 1), step('task_end', 14)];
+    await push('returning', { ...way, events: over });
+    await push('returning', { ...way, events: [...over, step('clean_resume', 20)] });
+    expect(offered().back).toBe(true);
+  });
+
+  it('offers it after an End that was refused', async () => {
+    const { push, offered, press, callService } = await follow();
+    vi.mocked(callService).mockRejectedValue({ message: 'Not allowed' });
+    await press();
+    await push('returning', way);
+    expect(offered().back).toBe(true);
+  });
+});
+
+describe('core’s start where it must not go', () => {
+  beforeEach(() => {
+    vi.spyOn(console, 'debug').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  const ended = [{ time: 1, type: 'task_end', raw_type: 0, values: {} }];
+  const open = { ...liveActive, clean_open: true, returning: false, events: [] };
+
+  async function card(state: string) {
+    const callService = vi.fn(() => Promise.resolve()) as unknown as Hass['callService'];
+    const callWS = vi.fn(() => Promise.resolve({ code: 'ok' }));
+    const fake = fakeConnection();
+    const hass = fakeHass({ connection: fake.connection, callService, callWS: callWS as Hass['callWS'] });
+    const root = await mount(
+      <Shell hass={hass} entityId={VACUUM} name="Robot" state={state} stateText={state}
+        panels={PANELS} t={createTranslator('en')} />,
+    );
+    const main = () => root.querySelector<HTMLButtonElement>('.control-main')!;
+    const sent = () =>
+      vi.mocked(callService).mock.calls.length +
+      callWS.mock.calls.filter((call) => (call as unknown[])[0] && JSON.stringify(call).includes('/control')).length;
+    const push = (live: object) => settle(() => fake.latest('live').send(live));
+    const tap = () => settle(() => main().click());
+    return { main, sent, push, tap };
+  }
+
+  // The Now tab shows no button at all until then; `controlState` holds its own back too.
+  it.each(['paused', 'error'])('offers nothing to tap when %s, before the live data', async (state) => {
+    const { main, sent } = await card(state);
+    expect(main()).toBeNull();
+    expect(sent()).toBe(0);
+  });
+
+  it.each([
+    ['docked, on its way there by the robot', 'docked', { ...open, state: 'charging', returning: true }],
+    ['idle, on its way there by the robot', 'idle', { ...open, state: 'idle', returning: true }],
+    ['docked after the clean ended', 'docked', { ...open, state: 'charging', events: ended }],
+    ['idle after the clean ended', 'idle', { ...open, state: 'idle', events: ended }],
+    ['paused after the clean ended', 'paused', { ...open, state: 'paused', events: ended }],
+    ['in an error after the clean ended', 'error', { ...open, state: 'error', events: ended }],
+  ])('sends nothing on a tap %s', async (_, state, live) => {
+    const { main, sent, push, tap } = await card(state);
+    if (live) {
+      await push(live);
+    }
+    expect(main().getAttribute('aria-disabled')).toBe('true');
+    await tap();
+    expect(sent()).toBe(0);
+  });
+
+  it('gives Back to cleaning the look of the main button, where the focus of a pill can go', async () => {
+    const { main, push } = await card('paused');
+    await push({ ...open, state: 'returning_home', returning: true });
+    expect(main().textContent).toBe('Back to cleaning');
+    expect(main().classList.contains('control-secondary')).toBe(false);
+  });
+
+  it.each([
+    ['the live data arrives', 'paused', null, { ...open, state: 'paused' }],
+    ['the robot says the way is over', 'docked', { ...open, state: 'charging', returning: true }, { ...open, state: 'charging' }],
+    ['core shows the clean closed', 'docked', { ...open, state: 'charging', events: ended }, { ...open, clean_open: false, state: 'charging' }],
+  ])('offers its button again once %s', async (_, state, before, after) => {
+    const { main, push } = await card(state);
+    if (before) {
+      await push(before);
+    }
+    await push(after);
+    expect(main().getAttribute('aria-disabled')).toBeNull();
   });
 });

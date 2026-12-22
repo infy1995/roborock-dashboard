@@ -2,7 +2,8 @@
 // the vacuum and its dock: the clean that runs, the station, the parts and the
 // warnings. Only what is there: a value that is not reported is left out, and
 // so is a block with nothing in it. What a tap changes on the vacuum (the
-// station's buttons, a part's counter) goes through the `Controls`.
+// station's buttons, the actions of the clean, a part's counter) goes through the
+// `Controls`.
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { Controls } from '../../data/controls';
 import type { Part, PartKey, VacuumFacts, Warning } from '../../data/facts';
@@ -12,7 +13,7 @@ import { cleanTarget } from '../../format/labels';
 import { DASH, formatArea, formatDuration } from '../../format/values';
 import type { Translate } from '../../i18n';
 import { FactList, isCleaned, PartRow, Stat, StatGrid } from '../../ui/blocks';
-import { ActionButton, StationButtons } from '../../ui/controls';
+import { ActionButton, CleanPills, StationButtons } from '../../ui/controls';
 import { focusIfLost, holdsFocus } from '../../ui/focus';
 import { Section } from '../../ui/section';
 import { sayOnChange } from '../../ui/said';
@@ -20,9 +21,13 @@ import { WarningList, warningName } from '../../ui/warnings';
 
 /**
  * What heads the clean that runs: the room it cleans, "Zone cleaning" in a zone
- * clean (as the Roborock app does), or else the state of the vacuum.
+ * clean (as the Roborock app does), or else the state of the vacuum. `away`, on a
+ * trip to the dock and during the dock's work: the state says it, not the room left.
  */
-export function cleanHeadline(live: LivePayload, state: string | null, t: Translate): string {
+export function cleanHeadline(live: LivePayload, state: string | null, t: Translate, away = false): string {
+  if (away) {
+    return state ?? DASH;
+  }
   const { kind, room } = cleanTarget(live, t);
   return (kind === 'zone' ? t('now.zone_cleaning') : room) ?? state ?? DASH;
 }
@@ -30,17 +35,23 @@ export function cleanHeadline(live: LivePayload, state: string | null, t: Transl
 /**
  * "This clean": what it cleans now and how far it is, as a share with its bar,
  * and its area and time as tiles. The share only where core reports it, the bar
- * only with its number, and each tile only with its value.
+ * only with its number, and each tile only with its value. Under them the actions
+ * of the clean, where the controls offer some.
  */
 export function ThisClean({
   live,
   facts,
+  controls,
   state,
+  away = false,
   t,
   language,
 }: {
   live: LivePayload;
   facts: VacuumFacts;
+  controls?: Controls | null;
+  /** The vacuum is away from the place it cleans (`awayFromPlace`), which the headline then does not name. */
+  away?: boolean;
   /** The state of the vacuum in words, the headline without a room. */
   state: string | null;
   t: Translate;
@@ -65,7 +76,7 @@ export function ThisClean({
       }
     >
       <p class="this-clean-headline">
-        <span class="this-clean-room">{cleanHeadline(live, state, t)}</span>
+        <span class="this-clean-room">{cleanHeadline(live, state, t, away)}</span>
         {facts.progress !== null && <span class="this-clean-share">{facts.progress}</span>}
       </p>
       {facts.progressValue !== null && (
@@ -76,6 +87,7 @@ export function ThisClean({
         />
       )}
       {stats.length > 0 && <StatGrid>{stats}</StatGrid>}
+      {controls && <CleanPills live={live} controls={controls} t={t} />}
     </Section>
   );
 }

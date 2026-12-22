@@ -233,6 +233,17 @@ describe('the control command', () => {
     [{ action: 'reset_part', part: 'main_brush' }, requests.control_reset_part],
     [{ action: 'order', map: 0, map_rooms_version: '208732d03d5584ab', segments: [2, 1, 3] }, requests.control_order],
     [{ action: 'order', map: 0, map_rooms_version: '208732d03d5584ab', segments: [] }, requests.control_order_none],
+    [{ action: 'whole_home' }, requests.control_whole_home],
+    [{ action: 'skip', place: requests.control_skip.place }, requests.control_skip],
+    [
+      {
+        action: 'add_area',
+        map: requests.control_add_area.map,
+        area: requests.control_add_area.area as [number, number, number, number],
+      },
+      requests.control_add_area,
+    ],
+    [{ action: 'back_to_clean' }, requests.control_back_to_clean],
   ];
 
   it('sends each action as the integration expects', async () => {

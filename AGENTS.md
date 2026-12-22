@@ -42,7 +42,14 @@ state of a board says so (FRONTEND rule 10).
   `vacuum.return_to_base`, `vacuum.locate`, `button.press` on a routine button of
   the vacuum's device (the ones core makes of the app's routines) and core's dock
   switches (`dust_emptying`, `mop_washing`, `mop_drying`) on a user's tap, and
-  nothing else of core that writes. About 5 s after a call of either path went
+  nothing else of core that writes; during a clean only the emptying and washing
+  switches of the dock. Its `vacuum.start` is Resume, and Clean in an
+  error; never the start of the whole home (that is our `whole_home`), and never
+  for a robot on its way to the dock with an open clean, also when it was paused
+  on that way, where core's start would send it to the dock and end the clean:
+  paused on the way the card sends `back_to_clean`, docked or idle while bound
+  for the dock its Resume is off. While the card knows the clean is over (its own
+  End, or the timeline's end of the task) it offers neither. About 5 s after a call of either path went
   through (a button, a routine, a station action, rooms, zones, the whole home or
   back to the clean, also a partial answer of them, not a setting, a part's
   counter, the order of the rooms, a skip, an added area or Find the robot),

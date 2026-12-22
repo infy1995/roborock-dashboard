@@ -22,7 +22,7 @@ can store that order (`set_clean_sequence`) while the robot is idle or on its
 dock, on a signed-in user's request. It can also start a clean of the whole home,
 and during a clean skip the place the robot cleans, add an area (both on a robot
 that has them) and send a robot on its way to the dock back to its clean; the card
-does not offer these yet. Apart from these robot controls, the integration
+does not offer adding an area yet. Apart from these robot controls, the integration
 changes only what Home Assistant saved: any signed-in user can
 add [obstacle photos](photos.md) to favorites, remove them and delete them, and
 with saving on, [selecting an obstacle on the map](photos.md#a-photo-from-the-map)

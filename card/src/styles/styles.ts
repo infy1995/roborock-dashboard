@@ -539,12 +539,13 @@ ol, ul {
   border-radius: 8px;
 }
 .cleans .record[aria-current], .photo-filter[aria-pressed='true'], .station-action.station-stop,
-.part-question .part-reset, .routine.control[aria-busy='true'] {
+.part-question .part-reset, .routine.control[aria-busy='true'],
+.station-action.control[aria-busy='true'] {
   background: color-mix(in srgb, var(--primary-color) 16%, var(--rr-tint-base, var(--rr-section)));
 }
 .cleans .record[aria-current] time, .photo-filter[aria-pressed='true'], .station-action.station-stop,
 .photo-filter[aria-pressed='true'] .photo-filter-count, .part-question .part-reset,
-.routine.control[aria-busy='true'] {
+.routine.control[aria-busy='true'], .station-action.control[aria-busy='true'] {
   color: var(--rr-primary-ink-strong);
 }
 /* The chevron of a row that opens the clean in place of the list: only on a
@@ -2272,10 +2273,11 @@ button.part > .icon:last-of-type {
   }
 }
 /* The Dock section's buttons (empty the bin, wash the mop, dry the mop, and the
-   Stop of the one that runs) are \`.control-secondary\` pills (\`aria-disabled\`,
-   never \`disabled\`) of 40px and 13px that wrap, as on the boards; the Stop takes
-   the look of a pressed chip (above), its border kept so that it is as wide as
-   the others. */
+   Stop of the one that runs) and the actions of This clean are
+   \`.control-secondary\` pills (\`aria-disabled\`, never \`disabled\`) of at least
+   40px and 13px that wrap, as on the boards, as are the routines
+   (ui/routines.tsx); a long name wraps inside its pill. The Stop takes the look
+   of a pressed chip (above), its border kept so that it is as wide as the others. */
 .station-actions {
   display: flex;
   flex-wrap: wrap;
@@ -2284,37 +2286,38 @@ button.part > .icon:last-of-type {
 }
 /* Both selectors out-rank the 52px of a phone's \`.control\` further down. */
 .station-action.control,
-:is(.narrow, .split) .station-action.control {
-  height: 40px;
-  gap: 6px;
-  font-size: 13px;
-  white-space: nowrap;
-}
-.station-action.station-stop {
-  border-color: transparent;
-}
-/* A routine (ui/routines.tsx): a pill of 13px as the station's, whose long name
-   wraps inside it; the one that is sent takes the look of a pressed chip. */
+:is(.narrow, .split) .station-action.control,
 .routine.control,
 :is(.narrow, .split) .routine.control {
   height: auto;
   min-height: 40px;
   max-width: 100%;
   min-width: 0;
-  padding: 6px 14px;
+  padding: 6px 12px;
   border-radius: 20px;
   gap: 6px;
   font-size: 13px;
   text-align: left;
 }
+.routine.control,
+:is(.narrow, .split) .routine.control {
+  padding: 6px 14px;
+}
+.station-action > .icon,
 .routine > .icon {
   flex: none;
 }
+.station-action > .control-label,
 .routine > .control-label {
   min-width: 0;
   overflow-wrap: break-word;
 }
-.routine.control[aria-busy='true'] {
+.station-action.station-stop {
+  border-color: transparent;
+}
+/* A routine or a pill that is sent takes the look of a pressed chip. */
+.routine.control[aria-busy='true'],
+.station-action.control[aria-busy='true'] {
   border-color: transparent;
 }
 /* The setting rows of the Clean section (ui/settings.tsx), above the buttons as
@@ -2752,8 +2755,13 @@ dialog.settings-sheet {
       no-repeat,
     var(--divider-color);
 }
-.this-clean .stat-grid {
+.this-clean .stat-grid,
+.this-clean .station-actions,
+.this-clean .control-note {
   margin-top: 12px;
+}
+.this-clean .control-note {
+  margin-bottom: 0;
 }
 /* The last clean: a 16px headline with how it ended, its icon and word. */
 .last-clean-headline {

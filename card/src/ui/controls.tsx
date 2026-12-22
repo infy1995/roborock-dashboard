@@ -5,14 +5,17 @@
 // above the buttons; on a phone the rows give way to the Settings line, the row of
 // a Clean section of its own after the buttons, which opens the settings sheet
 // (ui/settings-sheet.tsx): one tree, the stylesheet shows the rows or that section. The station's
-// buttons (empty, wash, dry and their Stop) are drawn by the same button, in the
-// Dock section. While the cleaning order is edited, its section
+// buttons (empty, wash, dry and their Stop) and the actions of a clean that runs
+// (skip, emptying, washing, back to cleaning) are drawn by the same button, as the
+// same pills, in the Dock section and in "This clean". While the cleaning order is edited, its section
 // (ui/order-section.tsx) stands in the place of Clean.
 import type { ComponentChildren, Ref } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { focusFirstIfLost, focusIfLost, holdsFocus, sectionFallbacks } from './focus';
+import { focusFirstIfLost, focusIfLost, holdsFocus, sectionFallbacks, useFocusFallback } from './focus';
 import type { ButtonKind, ControlButton, Controls, StationAction, StationButton } from '../data/controls';
-import type { CleaningPayload } from '../data/types';
+import type { CleanAction } from '../data/clean-actions';
+import type { CleaningPayload, LivePayload } from '../data/types';
+import { cleanTarget } from '../format/labels';
 import type { MessageKey, Translate } from '../i18n';
 import { Icon, Spinner } from './icon';
 import type { IconName } from './icons';
@@ -29,6 +32,8 @@ const ICON_OF: Record<ButtonKind, IconName> = {
   // The dock is the station: the glyph of its section.
   dock: 'station',
   end: 'station',
+  // It goes on with the clean, as Resume does.
+  back: 'start',
 };
 
 
@@ -87,7 +92,8 @@ function ControlButtonView({
   controls: Controls;
   t: Translate;
 }) {
-  const main = button.kind === 'clean' || button.kind === 'resume' || button.kind === 'pause';
+  // Back to cleaning stands in Resume's place; as a pill of This clean it is no button of this kind.
+  const main = button.kind === 'clean' || button.kind === 'resume' || button.kind === 'pause' || button.kind === 'back';
   return (
     <ActionButton
       class={`control ${main ? 'control-main' : 'control-secondary'} control-${button.kind}`}
@@ -103,26 +109,139 @@ function ControlButtonView({
 
 const STATION_ICON: Record<StationAction, IconName> = { empty: 'dustEmpty', wash: 'mopWash', dry: 'mopDry' };
 
+/** One pill of an action: of the dock, or of the clean that runs. */
+interface Pill {
+  key: string;
+  icon: IconName;
+  label: string;
+  /** The Stop of what runs, which takes the look of a pressed chip. */
+  stop?: boolean;
+  disabled: boolean;
+  pending: boolean;
+  onPress(): void;
+}
+
+/**
+ * A pill of a clean that runs, which may go while it has the focus (Skip with
+ * no place known, the way back once the robot cleans): the focus then goes to
+ * the first pill left, else to the main button.
+ */
+function HeldPill(props: Omit<Parameters<typeof ActionButton>[0], 'buttonRef'>) {
+  const self = useRef<HTMLButtonElement>(null);
+  useFocusFallback(
+    self,
+    (root) => [
+      ...root.querySelectorAll<HTMLElement>('.this-clean .station-action'),
+      root.querySelector<HTMLElement>('.control-main'),
+      ...sectionFallbacks(root),
+    ],
+    (next) => [
+      'roborock-dashboard-card: controls: the focused action went; the focus goes to %s',
+      next ? (next.classList.contains('station-action') ? 'the next action' : 'the controls') : 'nothing',
+    ],
+  );
+  return <ActionButton {...props} buttonRef={self} />;
+}
+
+/** The wrapping row of the pills of actions; `held`: they keep the focus when they go. */
+function ActionPills({ pills, held = false }: { pills: readonly Pill[]; held?: boolean }) {
+  const View = held ? HeldPill : ActionButton;
+  return (
+    <div class="station-actions">
+      {pills.map(({ key, stop, ...pill }) => (
+        <View
+          key={key}
+          class={`control control-secondary station-action${stop ? ' station-stop' : ''}`}
+          size={18}
+          {...pill}
+        />
+      ))}
+    </div>
+  );
+}
+
+/** The pill of a dock action, its Stop while the dock does it. */
+function dockPill(action: StationAction, running: boolean, disabled: boolean, controls: Controls, t: Translate): Pill {
+  return {
+    key: action,
+    icon: running ? 'stop' : STATION_ICON[action],
+    label: t(`controls.${running ? 'stop_' : ''}${action}` satisfies MessageKey),
+    stop: running,
+    disabled,
+    pending: controls.pending.has(action),
+    onPress: () => controls.press(action),
+  };
+}
+
 /**
  * The station's buttons: Empty the bin, Wash the mop, Dry the mop, each turning
  * into its Stop while the dock does it. Placed by the Dock section of Now.
  */
 export function StationButtons({ buttons, controls, t }: { buttons: readonly StationButton[]; controls: Controls; t: Translate }) {
   return (
-    <div class="station-actions">
-      {buttons.map((button) => (
-        <ActionButton
-          key={button.action}
-          class={`control control-secondary station-action${button.running ? ' station-stop' : ''}`}
-          icon={button.running ? 'stop' : STATION_ICON[button.action]}
-          size={18}
-          label={t(`controls.${button.running ? 'stop_' : ''}${button.action}` satisfies MessageKey)}
-          disabled={button.disabled}
-          pending={controls.pending.has(button.action)}
-          onPress={() => controls.press(button.action)}
-        />
-      ))}
-    </div>
+    <ActionPills
+      pills={buttons.map((button) => dockPill(button.action, button.running, button.disabled, controls, t))}
+    />
+  );
+}
+
+/** What Skip says, by the place the vacuum is at. */
+function skipLabel(live: LivePayload, t: Translate): string {
+  const { kind, room } = cleanTarget(live, t);
+  if (kind === 'zone') {
+    return t('controls.skip_zone');
+  }
+  return kind === 'added' ? t('controls.skip_added') : t('controls.skip_room', { room: room! });
+}
+
+/** The pill of an action of the clean; none for Add an area, which the card does not draw yet. */
+function cleanPill(one: CleanAction & { disabled: boolean }, live: LivePayload, controls: Controls, t: Translate): Pill | null {
+  switch (one.kind) {
+    case 'add_area':
+      return null;
+    case 'skip':
+      return {
+        key: one.kind,
+        icon: 'skip',
+        label: skipLabel(live, t),
+        disabled: one.disabled,
+        pending: controls.pending.has(one.kind),
+        onPress: () => controls.act('skip'),
+      };
+    case 'back':
+      return {
+        key: one.kind,
+        icon: ICON_OF.back,
+        label: t('controls.back'),
+        disabled: one.disabled,
+        pending: controls.pending.has(one.kind),
+        onPress: () => controls.press('back'),
+      };
+    default:
+      return dockPill(one.kind, one.running === true, one.disabled, controls, t);
+  }
+}
+
+/**
+ * The actions of the clean that runs, in "This clean", and, under Skip of the
+ * only room of the clean, that the clean will end. Nothing without one.
+ */
+export function CleanPills({ live, controls, t }: { live: LivePayload; controls: Controls; t: Translate }) {
+  const pills = controls.cleanActions.flatMap((one) => cleanPill(one, live, controls, t) ?? []);
+  if (pills.length === 0) {
+    return null;
+  }
+  const rooms = live.task_rooms;
+  const only =
+    pills.some((pill) => pill.key === 'skip') &&
+    rooms?.length === 1 &&
+    rooms[0] === live.room_id &&
+    cleanTarget(live, t).kind === 'room';
+  return (
+    <>
+      <ActionPills pills={pills} held />
+      {only && <p class="control-note">{t('controls.only_room')}</p>}
+    </>
   );
 }
 

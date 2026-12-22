@@ -7,7 +7,7 @@
       "width": 1440,
       "height": 900,
       "stage": "now",
-      "later": "The actions of This clean (release 0.14.0, not built yet).",
+      "later": "Add an area in This clean (release 0.14.0, not built yet).",
       "demo": [{ "state": "cleaning", "view": "panel" }]
     },
     {
@@ -16,7 +16,7 @@
       "width": 900,
       "height": 1000,
       "stage": "now",
-      "later": "The actions of This clean (release 0.14.0, not built yet).",
+      "later": "Add an area in This clean (release 0.14.0, not built yet).",
       "demo": [{ "state": "cleaning", "view": "panel" }]
     },
     {
@@ -25,7 +25,7 @@
       "width": 390,
       "height": null,
       "stage": "now",
-      "later": "The rest of the Clean section, with the controls (a later stage). The actions of This clean (release 0.14.0, not built yet).",
+      "later": "The rest of the Clean section, with the controls (a later stage). Add an area in This clean (release 0.14.0, not built yet).",
       "demo": [{ "state": "cleaning", "view": "card" }]
     },
     {
@@ -34,7 +34,7 @@
       "width": 1440,
       "height": null,
       "stage": "now",
-      "later": "The rest of the Clean section, with the controls (a later stage). The actions of This clean (release 0.14.0, not built yet).",
+      "later": "The rest of the Clean section, with the controls (a later stage). Add an area in This clean (release 0.14.0, not built yet).",
       "demo": [{ "state": "cleaning", "view": "card", "width": 500, "window": 900 }]
     },
     {
@@ -43,7 +43,7 @@
       "width": 1440,
       "height": 1535,
       "stage": "now",
-      "later": "The actions of This clean (release 0.14.0, not built yet).",
+      "later": "Add an area in This clean (release 0.14.0, not built yet).",
       "demo": [{ "state": "cleaning", "view": "card", "width": 1200, "window": 900 }]
     },
     {
@@ -52,7 +52,7 @@
       "width": 390,
       "height": null,
       "stage": "now",
-      "later": "The rest of the Clean section (a later stage). The actions of This clean (release 0.14.0, not built yet).",
+      "later": "The rest of the Clean section (a later stage). Add an area in This clean (release 0.14.0, not built yet).",
       "demo": [{ "state": "paused", "view": "card" }]
     },
     {
@@ -61,7 +61,7 @@
       "width": 900,
       "height": 1000,
       "stage": "now",
-      "later": "The actions of This clean (release 0.14.0, not built yet).",
+      "later": "Add an area in This clean (release 0.14.0, not built yet).",
       "demo": [{ "state": "no-map", "view": "panel" }]
     },
     {
@@ -70,7 +70,7 @@
       "width": 390,
       "height": null,
       "stage": "now",
-      "later": "The rest of the Clean section, with the controls (a later stage). The actions of This clean (release 0.14.0, not built yet).",
+      "later": "The rest of the Clean section, with the controls (a later stage). Add an area in This clean (release 0.14.0, not built yet).",
       "demo": [{ "state": "no-map", "view": "card" }]
     },
     {
@@ -115,7 +115,7 @@
       "width": 1440,
       "height": 900,
       "stage": "now",
-      "later": "The rest is built: the rooms of a running room clean in colour, the other rooms dimmed, the ring (white over a near-black halo, the outer edge only) on the room core's sensor puts the robot in; no hint. The actions of This clean (release 0.14.0, not built yet).",
+      "later": "The rest is built: the rooms of a running room clean in colour, the other rooms dimmed, the ring (white over a near-black halo, the outer edge only) on the room core's sensor puts the robot in; no hint. Add an area in This clean (release 0.14.0, not built yet).",
       "demo": [{ "state": "cleaning-rooms", "view": "panel", "wait": ".map-room-ring" }]
     },
     {
@@ -124,7 +124,7 @@
       "width": 1440,
       "height": 900,
       "stage": "now",
-      "later": "The actions of This clean (release 0.14.0, not built yet).",
+      "later": "Add an area in This clean (release 0.14.0, not built yet).",
       "demo": [{ "state": "dock-work", "view": "panel" }]
     },
     {
@@ -199,7 +199,7 @@
       "width": 1440,
       "height": null,
       "stage": "now",
-      "later": "Order at the head of the Clean section and the two states with numbers (release 0.14.0, not built yet). The rest is built: Whole home, Rooms with none chosen, two rooms chosen with the focus on a room, three rooms or more, the rooms not known yet; with no order stored a chosen room has a check.",
+      "later": "All is built: Order at the head of the Clean section, the two states with numbers, Whole home, Rooms with none chosen, two rooms chosen with the focus on a room, three rooms or more, the rooms not known yet; with no order stored a chosen room has a check.",
       "demo": null
     },
     {
@@ -217,7 +217,7 @@
       "width": 1440,
       "height": null,
       "stage": "now",
-      "later": "All but Order is built. The Routines section (plain, a long name, the dock works, sending, none) and the Find the robot icon of the header (plain, while it cleans, sending, not confirmed under the tabs of History, offline).",
+      "later": "All is built. The Routines section (plain, a long name, the dock works, sending, none) and the Find the robot icon of the header (plain, while it cleans, sending, not confirmed under the tabs of History, offline).",
       "demo": null
     },
     {
@@ -234,8 +234,8 @@
       "title": "Now, actions during a clean",
       "width": 1440,
       "height": null,
-      "stage": "redesign",
-      "later": "Release 0.14.0: the whole board.",
+      "stage": "now",
+      "later": "\"Add an area\" (release 0.14.0, not built yet). The rest is built.",
       "demo": null
     },
     {

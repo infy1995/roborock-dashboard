@@ -129,7 +129,10 @@ The first block of the list after the warnings (on a phone a row right under the
 map) is "Clean". It starts, pauses and resumes a clean and sends the vacuum to
 the dock by calling the core integration's own services, `vacuum.start`,
 `vacuum.pause` and `vacuum.return_to_base`, as Home Assistant's vacuum card
-does. Nothing is sent until you tap a button, and no button asks a question: each
+does. A clean of the whole home and "Back to cleaning" go through the
+integration's own command instead, so the card follows the clean from the
+vacuum's first move; core's start is used for Resume, and for Clean in an
+error. Nothing is sent until you tap a button, and no button asks a question: each
 names what it does.
 
 | State | Buttons |
@@ -138,13 +141,40 @@ names what it does.
 | Docked, a clean unfinished | Resume (it continues that clean; no choice of what to clean); To the dock, off; a note says what Resume does |
 | Idle away from the dock | Clean (Resume while a clean is unfinished); To the dock (End and go to the dock while a clean is unfinished) |
 | Cleaning | Pause; End and go to the dock, which ends the clean |
-| Paused | Resume; End and go to the dock (only Resume when no clean is open, or while the robot's own state has not arrived) |
+| Paused | Resume; End and go to the dock (only Resume when no clean is open, or while the robot's own state has not arrived; it is off until that arrives) |
+| Paused on the way to the dock with a clean unfinished (to wash, empty or charge) | Back to cleaning (the robot goes on with that clean); End and go to the dock. Once the clean is known to be over, a Resume that is off |
 | Returning to the dock | Pause (Resume goes on to the dock where core reports a pause) |
 | Updating, emptying the bin, washing the mop | Clean (Resume while a clean is unfinished) and To the dock, off |
 | On its way to wash the mop | Pause; End and go to the dock |
 | Building a map | Pause |
 | Error | Resume where a clean is unfinished, else Clean: whole home (it starts the whole home, whatever you chose before), with the note "Fix the problem first, then tap Resume." (or "…tap Clean."); the error stands in the warnings. On its way to the dock: To the dock, no Clean or Resume |
 | Offline (also when the robot itself reports it, which Home Assistant shows as an error) | no buttons; the note "The vacuum is offline." |
+
+During a clean, [This clean](#while-the-vacuum-cleans) holds its own buttons:
+
+| State | Buttons in This clean |
+| --- | --- |
+| Cleaning | Skip: the room (or "Skip this zone", "Skip the added area"), on a vacuum that can, once the place is known; Empty the bin (not while only mopping); Wash the mop (not while only vacuuming) |
+| Paused | Empty the bin; Wash the mop |
+| The dock empties the bin or washes the mop | Stop emptying or Stop washing |
+| On the way to the dock, the clean unfinished | Back to cleaning, not after you ended the clean |
+| Anything else | none |
+
+Skipping the only room of a clean ends the clean, and a line under the buttons
+says so. Emptying and washing need the dock's switch of the core integration, as
+the Dock section does.
+
+The card's Resume and Clean call core's start, which goes by what Home
+Assistant last read of the vacuum and can be seconds old. So the button is off
+where that could do the wrong thing: docked or idle while the vacuum is still
+bound for the dock; right after a clean ended, until Home Assistant shows it
+closed; and, paused or in an error, until the vacuum's live data has arrived. It
+comes back with the vacuum's next update that says otherwise. If the clean is
+still reported unfinished two and a half minutes after it seemed to end (an End
+that did not reach the vacuum), the next update gives the button back. After such
+an End, Resume can therefore stay off until the vacuum next reports a change. A
+notice that a clean can no longer be resumed stays until your next tap or the
+next clean.
 
 The Dock section has a button for each action of the dock where the core
 integration has its switch and it answers: **Empty the bin**, **Wash the mop**
@@ -168,7 +198,7 @@ The notice goes when the vacuum's state changes or the connection comes back.
 The buttons follow the state that core reports, which it refreshes after a call
 and then on its own schedule. So that the state does not lag, about 5 seconds
 after a call went through (a button, a routine, an action of the dock, a clean of
-rooms or zones, never a setting, a part's counter or Find the robot) the card asks the integration once to have core read the
+rooms or zones, the whole home or the way back to a clean, never a setting, a part's counter, a skip or Find the robot) the card asks the integration once to have core read the
 vacuum again, if the call still waits for the state; when that works, the state
 follows within seconds; when the integration declines it (it refuses while core
 does not hold every map of the vacuum, or when core's last update failed) or the
@@ -417,7 +447,14 @@ there.
   of the vacuum in large type and the dock's steps in the timeline, while the
   pill of the header may still read Docked, as the core Roborock integration
   reports it. If the robot does not start after all (it goes back to charging
-  or reports an error), the card shows what it showed before.
+  or reports an error), the card shows what it showed before. On a trip to the
+  dock and while the dock works, the large line says that instead of the room
+  ("Going to wash the mop", "Going to empty the bin").
+- Under them stand the [buttons of the clean](#controls): skipping the place,
+  emptying the bin, washing the mop and going back to cleaning. A tap sends one
+  command for what the card showed. After Skip the buttons come back with the new
+  place, at most 10 seconds after the answer. If the vacuum is already somewhere
+  else, nothing is skipped and a notice says so.
 - The "Timeline" section shows the steps of the clean, with their times, running
   down in time: the oldest on top, the newest at the bottom, with the note
   "since 11:41, all steps". A step such as the start of a room

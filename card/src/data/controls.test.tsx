@@ -85,6 +85,26 @@ describe('controlState', () => {
     expect(kinds(state, live, true, { open: true })).toEqual(expected);
   });
 
+  it.each([
+    // Until the live data is there core's start is not offered where it may be wrong.
+    ['paused', { unread: true }, ['resume (off)', null]],
+    ['error', { unread: true }, ['clean (off)', null]],
+    ['docked', { unread: true }, ['clean', 'dock (off)']],
+    ['idle', { unread: true }, ['clean', 'dock']],
+    // Core's start would send the vacuum to the dock.
+    ['docked', { open: true, returning: true }, ['resume (off)', 'dock (off)']],
+    ['idle', { open: true, returning: true }, ['resume (off)', 'end']],
+    ['docked', { returning: true }, ['clean', 'dock (off)']],
+    // The clean is over though core still reports it open.
+    ['docked', { open: true, ended: true }, ['resume (off)', 'dock (off)']],
+    ['idle', { open: true, ended: true }, ['resume (off)', 'end']],
+    ['paused', { open: true, ended: true }, ['resume (off)', null]],
+    ['error', { open: true, ended: true }, ['resume (off)', null]],
+    ['docked', { ended: true }, ['clean', 'dock (off)']],
+  ] as const)('%s with %j gives %j', (state, more, expected) => {
+    expect(kinds(state, null, false, more)).toEqual(expected);
+  });
+
   it('gives Clean on the dock while only a start of ours says a clean is on', () => {
     expect(kinds('docked', 'charging', true, { open: false })).toEqual(['clean', 'dock (off)']);
     expect(controlNote('docked', { state: 'charging', active: true, open: false, charging: true })).toBeNull();

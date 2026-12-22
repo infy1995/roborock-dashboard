@@ -7,6 +7,7 @@ import { PhotoChanges } from '../../data/photo-changes';
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import type { Part, PartKey } from '../../data/facts';
+import { awayFromPlace, type CleanActionKind } from '../../data/clean-actions';
 import { mount, noFacts, texts } from '../../testing/fake-hass';
 import { ICONS } from '../../ui/icons';
 import { controlState, stationState, type Controls, type StationAction } from '../../data/controls';
@@ -143,7 +144,7 @@ function stationControls(on: StationAction[] = [], more: Partial<Controls> = {})
     pendingPart: null,
     partSending: false,
     resetNotice: null,
-    resetPart: vi.fn(),
+    resetPart: vi.fn(), cleanActions: [], act: vi.fn(), addArea: vi.fn(),
     saveOrder: vi.fn(),
     savingOrder: false,
     tell: vi.fn(),
@@ -527,6 +528,135 @@ describe('This clean', () => {
   });
 });
 
+describe('the actions of This clean', () => {
+  const ALL_ACTIONS = ['skip', 'add_area', 'empty', 'wash'] as const;
+  const controlsFor = (kinds: readonly (CleanActionKind | 'empty!' | 'wash!')[], more: Partial<Controls> = {}) =>
+    stationControls([], {
+      cleanActions: kinds.map((name) => ({
+        kind: name.replace('!', '') as CleanActionKind,
+        running: name.endsWith('!'),
+        disabled: false,
+      })),
+      ...more,
+    });
+  const clean = (controls: Controls | null, live: Partial<LivePayload> = {}, state = 'Cleaning', language = 'en') =>
+    mount(
+      <ThisClean live={{ ...active, task_rooms: null, ...live }} facts={noFacts()} controls={controls} state={state}
+        t={createTranslator(language)} language={language} />,
+    );
+  const pills = (root: ParentNode) => [...root.querySelectorAll<HTMLButtonElement>('.this-clean .station-action')];
+  const names = (root: ParentNode) => pills(root).map((pill) => pill.textContent);
+  const glyphs = (root: ParentNode) => pills(root).map((pill) => pill.querySelector('.icon path')!.getAttribute('d'));
+  const line = (root: ParentNode) => root.querySelector('.this-clean .control-note')?.textContent ?? null;
+  const zone: Partial<LivePayload> = { room_id: 41, events: [] };
+  const added: Partial<LivePayload> = {
+    room_id: 36,
+    rooms: {},
+    events: [
+      { time: 1, type: 'supplement_clean_start', raw_type: 61, values: { '611': 1 } },
+      { time: 2, type: 'segment_clean_start', raw_type: 42, values: { '2': 36 } },
+    ],
+  };
+
+  it.each<[string, Partial<LivePayload>, string, string]>([
+    ['a room', {}, 'Skip: Kitchen', 'Pomiń: Kitchen'],
+    ['a zone', zone, 'Skip this zone', 'Pomiń strefę'],
+    ['the added area', added, 'Skip the added area', 'Pomiń dodany obszar'],
+  ])('names what Skip leaves: %s', async (_, live, english, polish) => {
+    expect(names(await clean(controlsFor(['skip']), live))).toEqual([english]);
+    expect(names(await clean(controlsFor(['skip']), live, 'Sprząta', 'pl'))).toEqual([polish]);
+  });
+
+  it('draws the pills of the Dock section, in their order, and no Add an area yet', async () => {
+    const root = await clean(controlsFor(ALL_ACTIONS));
+    expect(names(root)).toEqual(['Skip: Kitchen', 'Empty the bin', 'Wash the mop']);
+    expect(glyphs(root)).toEqual([ICONS.skip, ICONS.dustEmpty, ICONS.mopWash]);
+    expect(pills(root).every((pill) => pill.classList.contains('control-secondary'))).toBe(true);
+    expect(line(root)).toBeNull();
+  });
+
+  it('turns a ring in Back to cleaning while it is sent', async () => {
+    const root = await clean(controlsFor(['back'], { pending: new Set(['back']) }));
+    expect(pills(root)[0].getAttribute('aria-busy')).toBe('true');
+    expect(pills(root)[0].querySelector('.control-spinner')).not.toBeNull();
+  });
+
+  it.each<[string, CleanActionKind[], CleanActionKind[], string]>([
+    ['the next pill', ['skip', 'empty'], ['empty'], 'Empty the bin'],
+    ['the main button', ['back'], [], 'Main'],
+  ])('gives the focus of a pill that went to %s', async (_, before, after, focused) => {
+    vi.spyOn(console, 'debug').mockImplementation(() => {});
+    const view = (kinds: CleanActionKind[]) => (
+      <div>
+        <button type="button" class="control control-main">Main</button>
+        <ThisClean live={{ ...active, task_rooms: null }} facts={noFacts()} controls={controlsFor(kinds)}
+          state="Cleaning" t={createTranslator('en')} language="en" />
+      </div>
+    );
+    const root = await mount(view(before));
+    pills(root)[0].focus();
+    await act(() => render(view(after), root));
+    expect(document.activeElement?.textContent).toBe(focused);
+    vi.restoreAllMocks();
+  });
+
+  it.each([
+    [['empty!'], 'Stop emptying'],
+    [['wash!'], 'Stop washing'],
+    [['back'], 'Back to cleaning'],
+  ] as const)('draws %j as one pill, %s', async (kinds, label) => {
+    const root = await clean(controlsFor(kinds));
+    expect(names(root)).toEqual([label]);
+    expect(pills(root)[0].classList.contains('station-stop')).toBe(label.startsWith('Stop'));
+  });
+
+  it('sends a tap to the controls', async () => {
+    const act_ = vi.fn();
+    const press = vi.fn();
+    const root = await clean(controlsFor(ALL_ACTIONS, { act: act_, press }));
+    const [skip, empty, wash] = pills(root);
+    expect([act_.mock.calls, press.mock.calls]).toEqual([[], []]);
+    await act(() => skip.click());
+    await act(() => empty.click());
+    await act(() => wash.click());
+    expect(act_.mock.calls).toEqual([['skip']]);
+    expect(press.mock.calls).toEqual([['empty'], ['wash']]);
+  });
+
+  it('sends the tap of Back to cleaning to the controls', async () => {
+    const press = vi.fn();
+    const root = await clean(controlsFor(['back'], { press }));
+    await act(() => pills(root)[0].click());
+    expect(press.mock.calls).toEqual([['back']]);
+  });
+
+  it('has the ring on the tapped pill while the others wait', async () => {
+    const waiting = controlsFor(ALL_ACTIONS, { pending: new Set(['skip']) });
+    const root = await clean({ ...waiting, cleanActions: waiting.cleanActions.map((one) => ({ ...one, disabled: true })) });
+    expect(pills(root).map((pill) => pill.getAttribute('aria-busy'))).toEqual(['true', null, null]);
+    expect(pills(root).map((pill) => pill.getAttribute('aria-disabled'))).toEqual(['true', 'true', 'true']);
+  });
+
+  it.each<[string, Partial<LivePayload>, boolean]>([
+    ['one room, the place now', { task_rooms: [16] }, true],
+    ['one room, not the place now', { task_rooms: [17] }, false],
+    ['two rooms', { task_rooms: [16, 17] }, false],
+    ['no rooms told', {}, false],
+  ])('says that Skip ends the clean of the only room: %s', async (_, live, said) => {
+    const root = await clean(controlsFor(['skip']), live);
+    expect(line(root)).toBe(said ? 'This is the only room, so the clean will end.' : null);
+    // Not without Skip.
+    expect(line(await clean(controlsFor(['empty']), live))).toBeNull();
+  });
+
+  it('draws nothing without controls or actions', async () => {
+    for (const controls of [null, controlsFor([]), controlsFor(['add_area'])]) {
+      const root = await clean(controls, { task_rooms: [16] });
+      expect(root.querySelector('button, .station-actions, .control-note')).toBeNull();
+    }
+  });
+});
+
 describe('the headline of a clean that runs', () => {
   const t = createTranslator('en');
   it.each<[string, Partial<LivePayload>, string | null, string]>([
@@ -548,8 +678,15 @@ describe('the headline of a clean that runs', () => {
       'Cleaning',
       'Added area',
     ],
+    ['a trip to the dock by the trip', { state: 'going_to_wash_the_mop' }, 'Going to wash the mop', 'Going to wash the mop'],
+    ['a trip to charge by the trip', { state: 'returning_home' }, 'Returning', 'Returning'],
+    ['docking by the trip', { state: 'docking' }, 'Docking', 'Docking'],
+    ['the work of the dock by it', { state: 'emptying_the_bin' }, 'Emptying the bin', 'Emptying the bin'],
+    ['a pause on the way by the pause', { state: 'paused', returning: true }, 'Paused', 'Paused'],
+    ['a pause elsewhere by the room', { state: 'paused', returning: false }, 'Paused', 'Kitchen'],
+    ['a clean that goes on by the room, whatever core still says of a way back', { state: 'segment_cleaning', returning: true }, 'Cleaning', 'Kitchen'],
   ])('a zone clean is headed by what it is: %s', (_, live, state, headline) => {
-    expect(cleanHeadline({ ...active, ...live }, state, t)).toBe(headline);
+    expect(cleanHeadline({ ...active, ...live }, state, t, awayFromPlace({ ...active, ...live }))).toBe(headline);
   });
 });
 

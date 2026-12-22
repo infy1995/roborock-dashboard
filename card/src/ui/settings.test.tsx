@@ -48,7 +48,7 @@ function controlsOf(state = 'docked', live: LiveState = { state: null, active: f
     pendingPart: null,
     partSending: false,
     resetNotice: null,
-    resetPart: vi.fn(),
+    resetPart: vi.fn(), cleanActions: [], act: vi.fn(), addArea: vi.fn(),
     saveOrder: vi.fn(),
     savingOrder: false,
     tell: vi.fn(),

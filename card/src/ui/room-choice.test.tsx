@@ -120,7 +120,7 @@ describe('What to clean', () => {
     expect(target.querySelector('[role="radiogroup"]')!.getAttribute('aria-label')).toBe('What to clean');
     expect(target.querySelector('.map-room')).toBeNull();
     expect(roomsLabel(choice, t)).toBeNull();
-    expect(choiceTarget(choice, null)).toBeNull();
+    expect(choiceTarget(choice, null)).toEqual({ action: 'whole_home' });
     // One stop for the group: the chosen one.
     expect([tab('whole').tabIndex, tab('rooms').tabIndex]).toEqual([0, -1]);
   });

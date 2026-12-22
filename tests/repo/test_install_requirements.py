@@ -6,6 +6,7 @@ import os
 import shutil
 import subprocess
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import install_requirements
@@ -59,7 +60,9 @@ def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 def waits(monkeypatch: pytest.MonkeyPatch) -> list[float]:
     """Record the waits instead of waiting."""
     seconds: list[float] = []
-    monkeypatch.setattr(install_requirements.time, "sleep", seconds.append)
+    # Only the module: subprocess sleeps too, in wait(timeout), and would be counted.
+    stand_in = SimpleNamespace(sleep=seconds.append)
+    monkeypatch.setattr(install_requirements, "time", stand_in)
     return seconds
 
 

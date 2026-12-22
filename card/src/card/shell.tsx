@@ -1,6 +1,8 @@
 // The card of one vacuum: its name and battery, the tabs and the open panel.
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { deletePhoto, requestObstaclePhoto, updatePhoto } from '../data/client';
+import { CLEAN_OVER_MS, awayFromPlace, cleanActions, taskEnd } from '../data/clean-actions';
+import type { LivePayload } from '../data/types';
 import { controlState, mapName, roomShown, useControls, type LastValues } from '../data/controls';
 import { useCleanOrder } from '../data/order';
 import { rememberLast, useCleaningRead } from '../data/settings';
@@ -31,6 +33,21 @@ const HISTORY_PAGE = 20;
 /** The most the integration serves. */
 const HISTORY_MAX = 1000;
 
+/** Something that said a clean was over: since when, and the last live push that was judged by it. */
+interface OverMark {
+  at: number;
+  live?: LivePayload;
+}
+
+const FORGOTTEN = 'roborock-dashboard-card: controls: the clean is still open long after %s, which no longer says it is over';
+
+/** Whether this is a new push, `CLEAN_OVER_MS` or later, that still says the clean is open. */
+function outlived(mark: OverMark, live: LivePayload): boolean {
+  const fresh = live !== mark.live;
+  mark.live = live;
+  return fresh && live.clean_open === true && Date.now() - mark.at >= CLEAN_OVER_MS;
+}
+
 /** What a card keeps of its map for as long as its element lives. */
 export interface CardMemory {
   /** The `states` of a time without a connection; see `mapSkipReason`. */
@@ -52,6 +69,13 @@ export interface CardMemory {
   photoChanges: Map<string, PhotoChanges>;
   /** The suction, water and route of the last regular mode, by vacuum, in memory only: a mode button sends them. */
   last: Map<string, LastValues>;
+  /**
+   * The vacuums whose clean the card ended, in memory only, until the
+   * integration shows that: `left`, once the state was not cleaning since.
+   */
+  ended: Map<string, OverMark & { left: boolean }>;
+  /** The task end of the timeline last seen, by vacuum; `old` once it says nothing any more. */
+  finished: Map<string, OverMark & { time: number; old?: boolean }>;
 }
 
 export const newCardMemory = (): CardMemory => ({
@@ -62,6 +86,8 @@ export const newCardMemory = (): CardMemory => ({
   pastMapZoom: { places: new Map(), volatile: true },
   photoChanges: new Map(),
   last: new Map(),
+  ended: new Map(),
+  finished: new Map(),
 });
 
 /** States of the vacuum without the settings: none is known, or core cannot reach it. */
@@ -195,7 +221,10 @@ export function Shell(props: {
   const facts = vacuumFacts(hass, entityId, unknownErrors, t);
   // The room of the clean's current step, the one "This clean" names: only while a clean is open and
   // the vacuum cleans or is paused (not after the clean ended), and none in a zone clean.
-  const room = ready && roomShown(props.state, ready) ? cleanTarget(ready, t).room : null;
+  // Away from the place (a trip to the dock, the dock's work) no room is named; core may say cleaning
+  // while a finer state of before still holds.
+  const away = props.state !== 'cleaning' && !!ready && awayFromPlace(ready);
+  const room = ready && !away && roomShown(props.state, ready) ? cleanTarget(ready, t).room : null;
   const open = ready?.clean_open === true;
   const charging = recharging(facts.charging, ready);
   // One label for the pill and for the headline of "This clean": what the dock does while it works.
@@ -240,12 +269,45 @@ export function Shell(props: {
   useEffect(() => {
     memory.last.set(entityId, rememberLast(memory.last.get(entityId) ?? {}, cleaning));
   }, [cleaning, entityId]);
+  // The clean is known over by an End of the card, or by a task end of the
+  // timeline, though core may still report it open: its status comes with a poll.
+  // Neither counts for good (`outlived`). An End also goes with a push that shows
+  // no open clean, or one that runs again after the state had left cleaning.
+  const end = memory.ended.get(entityId);
+  const finished = ready ? taskEnd(ready.events) : null;
+  if (ready) {
+    if (end) {
+      const old = outlived(end, ready);
+      if (old) {
+        console.debug(FORGOTTEN, 'the End of the card');
+      }
+      if (old || ready.clean_open === false || (end.left && props.state === 'cleaning')) {
+        memory.ended.delete(entityId);
+      } else if (props.state !== 'cleaning') {
+        end.left = true;
+      }
+    }
+    const seen = memory.finished.get(entityId);
+    if (finished === null || ready.clean_open === false) {
+      memory.finished.delete(entityId);
+    } else if (seen?.time !== finished) {
+      memory.finished.set(entityId, { time: finished, at: Date.now(), live: ready });
+    } else if (outlived(seen, ready) && !seen.old) {
+      seen.old = true;
+      console.debug(FORGOTTEN, 'the task end');
+    }
+  }
+  const ended = memory.ended.has(entityId) || (finished !== null && !memory.finished.get(entityId)?.old);
+  const actions = controlsOn && ready ? cleanActions(props.state, ready, facts.station, ended) : [];
   const liveState = {
     state: ready?.state ?? null,
     active: ready?.active ?? false,
     open,
     returning: ready?.returning === true,
     charging,
+    ended,
+    unread: ready === null,
+    place: ready?.room_id ?? null,
   };
   // Whether Clean is offered and no clean's rooms stand on the map: Rooms and the order need both.
   const clean =
@@ -284,7 +346,22 @@ export function Shell(props: {
       cleaning,
       reading: read.reading,
       last: () => memory.last.get(entityId) ?? {},
-      target: () => choiceTarget(offered, cleaning),
+      // In an error Clean is core's start, as the integration refuses ours then.
+      target: () => (props.state === 'error' ? null : choiceTarget(offered, cleaning)),
+      actions,
+      ends: {
+        sent: (vacuum) => {
+          const mark = { left: false, at: Date.now() };
+          memory.ended.set(vacuum, mark);
+          return mark;
+        },
+        // Only its own: a newer End has a mark of its own, which stays.
+        refused: (vacuum, mark) => {
+          if (memory.ended.get(vacuum) === mark) {
+            memory.ended.delete(vacuum);
+          }
+        },
+      },
       mapChanged: (version) => choice.clear(version),
       roomsSent: (call, answer) => (answer === undefined ? starting.sent(call) : starting.answered(call, answer)),
       order: {
@@ -318,6 +395,7 @@ export function Shell(props: {
     live,
     history,
     stateText: label.text,
+    away,
     facts,
     loadMore: () => setLimit((old) => Math.min(old + HISTORY_PAGE, HISTORY_MAX)),
     retryMore: () => setRetries((old) => old + 1),

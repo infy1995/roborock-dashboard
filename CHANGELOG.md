@@ -11,6 +11,9 @@ changes bump the minor version.
 
 ### Added
 
+- **Buttons during a clean.** In "This clean" you can skip the room or zone (on
+  a vacuum that can), empty the bin, wash the mop, and send a vacuum on its way
+  to the dock back to cleaning.
 - **The order of the rooms.** On a vacuum that keeps one, "Order" in the Clean
   section numbers the rooms on the map; tap them in the order to clean and save.
   In Rooms the chosen rooms show their numbers.
@@ -25,6 +28,14 @@ changes bump the minor version.
   warning.
 - **The way to empty the bin is named.** The card says "Going to empty the bin"
   where it said "Going to wash the mop".
+- **"Clean: whole home" is followed from the start.** The card starts it itself,
+  so "This clean" shows from the vacuum's first move, also while the dock still
+  prepares it.
+
+### Fixed
+
+- **Resume no longer ends a clean that was paused on the way to the dock.** The
+  button is "Back to cleaning" there.
 
 ## [0.13.0] - 2026-12-22
 

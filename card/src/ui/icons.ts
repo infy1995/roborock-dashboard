@@ -42,6 +42,7 @@ import {
   mdiShapeRectanglePlus,
   mdiRobotVacuum,
   mdiSigma,
+  mdiSkipNext,
   mdiStar,
   mdiStarOutline,
   mdiStop,
@@ -75,6 +76,8 @@ export const ICONS = {
   timeline: mdiTimelineClockOutline,
   mopWash: mdiWater,
   dustEmpty: mdiTrayArrowUp,
+  // Leaving the place being cleaned for the next one.
+  skip: mdiSkipNext,
   // The station's third action, and the Stop of each of its actions.
   mopDry: mdiWeatherWindy,
   stop: mdiStop,
