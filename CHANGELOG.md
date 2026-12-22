@@ -9,6 +9,10 @@ changes bump the minor version.
 
 ## [Unreleased]
 
+### Changed
+
+- The totals moved from Now to the top of History.
+
 ### Added
 
 - Each finished clean now also keeps its route and dirt beside its map, for

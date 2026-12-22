@@ -5,6 +5,7 @@ import { act } from 'preact/test-utils';
 import { PANELS, type DashboardData, type Nav } from '../../card/panels';
 import { newCardMemory, Shell } from '../../card/shell';
 import { type Loadable, type PastMapView, usePastMap, useRecord } from '../../data/hooks';
+import type { VacuumFacts } from '../../data/facts';
 import { PhotoChanges } from '../../data/photo-changes';
 import type {
   HistoryPayload,
@@ -319,6 +320,76 @@ describe('history list', () => {
       'Nie udało się wczytać starszych sprzątań. Ta lista może być nieaktualna.',
     );
     expect(button(root, 'Spróbuj ponownie')).toBeDefined();
+  });
+});
+
+describe('the totals', () => {
+  const totals = (value: Partial<VacuumFacts['totals']>): Partial<DashboardData> => ({
+    facts: { ...noFacts(), totals: { count: null, area: null, time: null, hours: null, ...value } },
+  });
+  const all = totals({ count: '321', area: '4567 m²', time: '89 h' });
+  const values = (root: ParentNode) =>
+    [...root.querySelectorAll('.totals .stat')].map((tile) => texts(tile, '.stat-label, .stat-value'));
+  /** Whether the totals come before the first element of `selector`, outside the box that scrolls the list. */
+  const above = (root: ParentNode, selector: string) => {
+    const section = root.querySelector('.totals')!;
+    expect(section.closest('[data-scroll-name]:not(.zone-list)')).toBeNull();
+    return Boolean(section.compareDocumentPosition(root.querySelector(selector)!) & Node.DOCUMENT_POSITION_FOLLOWING);
+  };
+
+  it('sums up every clean core counted', async () => {
+    const { root } = await show(all);
+    expect(root.querySelector('.totals h3')?.textContent).toBe('In total');
+    expect(values(root)).toEqual([
+      ['Cleans', '321'],
+      ['Area', '4567 m²'],
+      ['Time', '89 h'],
+    ]);
+  });
+
+  it.each<Form>(['narrow', 'split', 'medium', 'wide'])('stands above the first record (%s)', async (form) => {
+    const root = await mount(element(all, {}, 'en', form));
+    expect(above(root, '.record')).toBe(true);
+    // Not in the box of the list, which scrolls under it.
+    expect(root.querySelector('.totals')!.closest('.history-scroll')).toBeNull();
+    expect(root.querySelector('.history-scroll .history')).not.toBeNull();
+  });
+
+  it.each([
+    ['loads', { status: 'loading' as const }],
+    ['failed', { status: 'error' as const, code: 'unavailable' }],
+    ['is empty', page([])],
+  ])('stands above the notice while the history %s', async (_name, state) => {
+    for (const form of ['narrow', 'wide'] as const) {
+      const root = await mount(element({ ...all, history: state }, {}, 'en', form));
+      expect(values(root)).toHaveLength(3);
+      expect(above(root, '.notice')).toBe(true);
+    }
+  });
+
+  it('leaves a phone with a clean open with neither the list nor the totals', async () => {
+    const root = await mount(element(all, { recordId: interrupted.record_id }, 'en', 'narrow'));
+    expect(back(root)).toBeDefined();
+    expect(root.querySelector('.history')).toBeNull();
+    expect(root.querySelector('.totals')).toBeNull();
+  });
+
+  it('gives the time in whole hours when it is one hour or more', async () => {
+    const { root } = await show(totals({ time: '1234 h i 22 min', hours: 1234 }), {}, 'pl');
+    expect(values(root)).toEqual([['Czas', '1234 h']]);
+    await mount(element(totals({ time: '1,234h 22m', hours: 1234 })), root);
+    expect(values(root)).toEqual([['Time', '1,234 h']]);
+    await mount(element(totals({ time: '35m' })), root);
+    expect(values(root)).toEqual([['Time', '35m']]);
+  });
+
+  it('leaves out what core does not give, and the whole without any', async () => {
+    const { root } = await show(totals({ area: '4567 m²' }), {}, 'pl');
+    expect(root.querySelector('.totals h3')?.textContent).toBe('Łącznie');
+    expect(values(root)).toEqual([['Powierzchnia', '4567 m²']]);
+    await mount(element(totals({}), {}, 'pl'), root);
+    expect(root.querySelector('.totals')).toBeNull();
+    expect(rows(root)).toHaveLength(3);
   });
 });
 
@@ -947,7 +1018,7 @@ describe('history in columns', () => {
       const { root, send, messages, said } = await wide(width);
       // Not in the order of the payload: the one that began last.
       await send(some([interrupted, completed, empty]));
-      expect(root.querySelector('.zone-list > .history')).not.toBeNull();
+      expect(root.querySelector('.zone-list > .history-scroll > .history')).not.toBeNull();
       expect(rows(root)).toHaveLength(3);
       expect(root.querySelector('.zone-details dl')).not.toBeNull();
       expect(current(root)).toEqual([completed.record_id]);
@@ -1019,7 +1090,7 @@ describe('history in columns', () => {
     await mount(element({}, nav, 'en', 'narrow'), root);
     expect(rows(root)).toHaveLength(0);
     const way = back(root)!;
-    expect(way.parentElement!.className).toBe('zone-list');
+    expect(way.parentElement!.className).toBe('zone-list inner');
     expect(document.activeElement).toBe(way);
   });
 
@@ -1042,7 +1113,7 @@ describe('history in columns', () => {
     for (const form of ['narrow', 'split'] as const) {
       const root = await mount(element({}, {}, 'en', form));
       expect([...root.querySelector('.zones-history')!.children].map((zone) => zone.className)).toEqual([
-        'zone-list',
+        'zone-list inner',
         'zone-stage',
         'zone-details',
       ]);
@@ -1176,7 +1247,7 @@ describe('history in columns', () => {
     // The list shows 100 px, the rows are 60 px high.
     // The box that scrolls is the zone around the list.
     beforeEach(() => {
-      scrolling('.zone-list');
+      scrolling('.history-scroll');
       Object.defineProperty(Element.prototype, 'scrollTop', {
         configurable: true,
         writable: true,
@@ -1185,7 +1256,7 @@ describe('history in columns', () => {
       vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
         this: Element,
       ) {
-        const list = this.closest<HTMLElement>('.zone-list')!;
+        const list = this.closest<HTMLElement>('.history-scroll')!;
         const index = [...list.querySelectorAll('.record')].indexOf(this);
         const top = index < 0 ? 0 : index * 60 - list.scrollTop;
         return { top, bottom: top + (index < 0 ? 100 : 60) } as DOMRect;
@@ -1202,7 +1273,7 @@ describe('history in columns', () => {
 
     const scrolledTo = async (record: RecordSummary, form: Form = 'medium') => {
       const root = await mount(element({}, { recordId: record.record_id }, 'en', form));
-      return root.querySelector('.zone-list')?.scrollTop;
+      return root.querySelector('.history-scroll')?.scrollTop;
     };
 
     it('is scrolled into view in the list', async () => {
@@ -1353,7 +1424,7 @@ describe('history in columns', () => {
     const root = await mount(element({}, { recordId: interrupted.record_id }, 'en', 'medium'));
     expect(current(root)).toEqual([interrupted.record_id]);
     expect(back(root)).toBeUndefined();
-    expect([...root.querySelector('.zone-list')!.children].map((child) => child.className)).toEqual(['history']);
+    expect([...root.querySelector('.zone-list')!.children].map((child) => child.className)).toEqual(['history-scroll']);
   });
 
   it('marks no row in one column', async () => {
@@ -1377,7 +1448,7 @@ describe('history in columns', () => {
       vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
         this: Element,
       ) {
-        const list = this.closest<HTMLElement>('.zone-list') ?? (this as HTMLElement);
+        const list = this.closest<HTMLElement>('.history-scroll') ?? (this as HTMLElement);
         const index = [...list.querySelectorAll('.record')].indexOf(this);
         const top = index < 0 ? 0 : index * 50 - (list.scrollTop || 0);
         return { top, bottom: top + 50 } as DOMRect;
@@ -1387,12 +1458,12 @@ describe('history in columns', () => {
     async function scrolled(to: number, records = fixture.records, form: Form = 'medium') {
       layOut();
       if (form === 'medium') {
-        scrolling('.zone-list');
+        scrolling('.history-scroll');
       }
       const show = (next: RecordSummary[]) =>
         element({ history: page(next, { total: 40 }) }, {}, 'en', form);
       const root = await mount(show(records));
-      const list = root.querySelector<HTMLElement>('.zone-list')!;
+      const list = root.querySelector<HTMLElement>('.history-scroll')!;
       Object.defineProperty(list, 'scrollTop', { writable: true, value: to });
       return { list, update: (next: RecordSummary[]) => mount(show(next), root) };
     }
@@ -1445,13 +1516,13 @@ describe('history in columns', () => {
 
     it('copes with a list that had no clean yet', async () => {
       layOut();
-      scrolling('.zone-list');
+      scrolling('.history-scroll');
       const show = (next: RecordSummary[]) => element({ history: page(next) }, {}, 'en', 'medium');
       const root = await mount(show([]));
       // The notice alone, then the zones with the list at its top.
       expect(root.querySelector('.zone-list')).toBeNull();
       await mount(show(fixture.records), root);
-      expect(root.querySelector('.zone-list')!.scrollTop).toBe(0);
+      expect(root.querySelector('.history-scroll')!.scrollTop).toBe(0);
     });
   });
 });
@@ -1467,18 +1538,18 @@ describe('history in a fixed card', () => {
 
   // With a map or without one, the clean scrolls as a whole: the zone Details.
   it.each<[Form, string, boolean, [string, string, string][]]>([
-    ['wide', 'en', true, [['zone-list', 'List of cleans', '0'], ['zone-details', 'Clean', '0']]],
-    ['wide', 'pl', true, [['zone-list', 'Lista sprzątań', '0'], ['zone-details', 'Sprzątanie', '0']]],
-    ['wide', 'en', false, [['zone-list', 'List of cleans', '0'], ['zone-details', 'Clean', '0']]],
-    ['medium', 'pl', false, [['zone-list', 'Lista sprzątań', '0'], ['zone-details', 'Sprzątanie', '0']]],
+    ['wide', 'en', true, [['history-scroll', 'List of cleans', '0'], ['zone-details', 'Clean', '0']]],
+    ['wide', 'pl', true, [['history-scroll', 'Lista sprzątań', '0'], ['zone-details', 'Sprzątanie', '0']]],
+    ['wide', 'en', false, [['history-scroll', 'List of cleans', '0'], ['zone-details', 'Clean', '0']]],
+    ['medium', 'pl', false, [['history-scroll', 'Lista sprzątań', '0'], ['zone-details', 'Sprzątanie', '0']]],
   ])('names the zones that scroll in a %s card (%s, with a map: %s)', async (form, language, mapped, expected) => {
-    scrolling('.zone-list, .zone-details');
+    scrolling('.history-scroll, .zone-details');
     const data = mapped ? {} : { usePastMap: () => ({ kind: 'fallback' as const, reason: 'missing' as const }) };
     const root = await mount(element(data, {}, language, form, true));
     expect(regions(root)).toEqual(expected);
     // Nothing inside them is a region of its own: the steps have a name for
     // where they scroll, but do not here.
-    expect(root.querySelectorAll('[data-scroll-name]')).toHaveLength(3);
+    expect(root.querySelectorAll('[data-scroll-name]')).toHaveLength(4);
     expect(root.querySelector('.steps-list')!.hasAttribute('role')).toBe(false);
   });
 
@@ -1489,7 +1560,7 @@ describe('history in a fixed card', () => {
 
   // The notice alone: no zones, nothing that scrolls on its own.
   it('names nothing without a clean to show', async () => {
-    scrolling('.zone-list, .zone-details');
+    scrolling('.history-scroll, .zone-details');
     const root = await mount(element({ history: page([]) }, {}, 'en', 'wide', true));
     expect(root.querySelector('.history')).not.toBeNull();
     expect(regions(root)).toEqual([]);

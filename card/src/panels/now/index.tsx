@@ -1,8 +1,8 @@
 // "Now": the clean in progress while the vacuum cleans, otherwise the last one, on
 // the three zones of the card (ui/panel-layout.tsx). List holds the warnings,
-// "This clean" or the station, the parts, "Before that" below three columns and
-// the totals; Stage the map; Details the timeline or the last clean, and
-// "Before that" in three columns.
+// "This clean" or the station, the parts and "Before that" below three columns;
+// Stage the map; Details the timeline or the last clean, and "Before that" in
+// three columns.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { PanelProps } from '../../card/panels';
 import type { RecordSummary } from '../../data/types';
@@ -23,7 +23,7 @@ import { forClean, type StickMemory, useStickToEnd } from '../../ui/stick';
 import { useObstacleView } from '../../ui/use-obstacle-view';
 import { CleanSteps, stepsKey } from './current-clean';
 import { LastClean } from './last-clean';
-import { earlierCleans, PreviousCleans, Totals } from './recent';
+import { earlierCleans, PreviousCleans } from './recent';
 import { Parts, partsToShow, Station, stationShown, ThisClean, Warnings } from './tiles';
 
 /**
@@ -307,7 +307,6 @@ function NowZones(
     cleaning ? 'this clean' : stationShown(data.facts.drying, data.controls) && 'station',
     partsToShow(data.facts.parts).length > 0 && 'parts',
     earlier.length > 0 && 'before that',
-    Object.values(data.facts.totals).some((value) => value !== null) && 'totals',
     noMap && 'no map',
   ].filter((name): name is string => typeof name === 'string');
   const said = shows.join(', ') || 'none';
@@ -353,7 +352,6 @@ function NowZones(
           {before('a')}
           <Parts parts={data.facts.parts} t={t} language={language} tray={live.dock_tray === true} />
           {before('b')}
-          <Totals totals={data.facts.totals} t={t} language={language} />
         </>
       }
       stage={

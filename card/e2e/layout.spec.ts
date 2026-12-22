@@ -239,7 +239,7 @@ for (const screen of [
     // The newest clean: the map of the clean over its heading and facts, its steps beside them.
     await card.locator('.record').first().click();
     await expect(card.locator('dt').filter({ visible: true })).toHaveCount(5);
-    await expect(card.locator('.stat', { hasText: 'Time' }).locator('.stat-value')).toHaveText(
+    await expect(card.locator('.clean-facts .stat', { hasText: 'Time' }).locator('.stat-value')).toHaveText(
       /^5 min, until \d\d:\d\d$/,
     );
     await expect(card.locator('.past-steps .step').filter({ visible: true })).toHaveCount(8);

@@ -104,15 +104,15 @@ cleans, and otherwise the last one.
 
 "Now" has three zones, by the width of the card (not of the screen): the list
 on the left (the warnings first, then, while the vacuum cleans, "This clean",
-"Before that", the parts and the totals; between cleans the Dock, the parts,
-"Before that" and the totals; in three columns "Before that" is not in the list
+"Before that" and the parts; between cleans the Dock, the parts and
+"Before that"; in three columns "Before that" is not in the list
 but under the timeline), the map in the middle, and the timeline or the last
 clean (the details) on the right.
 
 | Width inside the card | Layout |
 | --- | --- |
-| below 700 px (a phone, most columns of a dashboard) | One column: the warnings, the map, then, while cleaning, "This clean", the timeline, "Before that", the parts and the totals; between cleans the last clean, the Dock, the parts, "Before that" and the totals. |
-| 700 to 1299 px (for example a panel view on a laptop) | The list on the left (30% of the width, 280 to 340 px), on its right the map, and below the map (in this side column) the timeline or the last clean. "Before that" is in the list: above the parts while the vacuum cleans, between the parts and the totals between cleans. |
+| below 700 px (a phone, most columns of a dashboard) | One column: the warnings, the map, then, while cleaning, "This clean", the timeline, "Before that" and the parts; between cleans the last clean, the Dock, the parts and "Before that". |
+| 700 to 1299 px (for example a panel view on a laptop) | The list on the left (30% of the width, 280 to 340 px), on its right the map, and below the map (in this side column) the timeline or the last clean. "Before that" is in the list: above the parts while the vacuum cleans, below the parts between cleans. |
 | from 1300 px (for example a panel view on a monitor, or on a laptop with the side bar of Home Assistant closed) | Three columns: the list (340 px) on the left, the map in the middle, the timeline or the last clean (340 px) on the right, with "Before that" under it. "Now" is then at most 100rem wide (1600 px at the default text size), in the middle of the card. |
 
 Without a map, the line "No map" stands where the map was and the timeline or
@@ -372,8 +372,8 @@ steps stay open.
   left out. The start of the room being cleaned reads "Kitchen, in progress".
 - All steps are shown, without a button for earlier ones. Where the list scrolls
   it follows the newest step, and its title stays in place.
-- "Before that" (the cleans before this one), the parts and the totals stay
-  while the vacuum cleans; see [Parts, Dock and totals](#parts-dock-and-totals).
+- "Before that" (the cleans before this one) and the parts stay while the
+  vacuum cleans; see [Parts and Dock](#parts-and-dock).
 - During a clean of chosen rooms, also while it is paused, the map dims (takes the colour out of) the
   rooms that are not among the rooms the robot reports for the clean and rings
   the room the vacuum is in with a white line over a dark edge, along the
@@ -442,17 +442,13 @@ start time (today, yesterday, or a short date such as "Sat 13.06, 10:00", with
 the year at the end for an older year), area and duration, how it was started,
 and an icon for how it ended (a check mark or a warning triangle); select one to
 open it in the history. A "History" link beside the title opens the tab. With no
-History tab the rows are not buttons and there is no link. "In total"
-shows the number of cleans, the area and the time that the core Roborock
-integration counts over the life of the vacuum, each only if Home Assistant has it.
-The time is in whole hours, as in the Roborock app, from one hour on; below that,
-and in a unit the card does not know, it is worded as Home Assistant words it.
+History tab the rows are not buttons and there is no link.
 
-### Parts, Dock and totals
+### Parts and Dock
 
 "Now" shows what the core Roborock integration's own entities tell about the
 vacuum and its dock in sections of their own: "This clean" while it cleans, the
-Dock, the parts and the totals. These sections show read-only values; only the
+Dock and the parts. These sections show read-only values; only the
 Dock has buttons for dock actions (see [Controls](#controls)).
 
 | Section | While the vacuum cleans | Between cleans |
@@ -460,7 +456,6 @@ Dock has buttons for dock actions (see [Controls](#controls)).
 | This clean | The room, how far the clean is, its area and duration | – |
 | Dock | – | Time left of drying the mop, while it dries; the buttons of the dock's actions (see [Controls](#controls)) |
 | Parts | Time left of each part | The same |
-| In total | The number of cleans, the area and the time | The same |
 
 - **Parts** read as in the maintenance screen of the Roborock app. The filter,
   the main brush, the side brush and the sensors show the share of their life
@@ -471,7 +466,7 @@ Dock has buttons for dock actions (see [Controls](#controls)).
   bar; for the sensors and the strainer it reads "Clean", as in the app. On a
   dock with a cleaning tray, going by the library's description of the dock
   type, the strainer is called "Cleaning tray". A time in a unit the card does not know is shown as Home Assistant words
-  it, without a share. Parts and the totals stay while the vacuum cleans.
+  it, without a share. Parts stay while the vacuum cleans.
 - A value that Home Assistant does not have (no such entity on your vacuum, or
   one that is disabled, unavailable or unknown) is left out, and so is a section
   with nothing in it. The state and the battery are not repeated: they are in
@@ -609,6 +604,15 @@ turned them on and they double the pins, turn them off there.
 
 ## History
 
+Above the list, "In total" shows the number of cleans, the area and the time
+that the core Roborock integration counts over the life of the vacuum, each only
+if Home Assistant has it (with none of them there is no such section). The time
+is in whole hours, as in the Roborock app, from one hour on; below that, and in a
+unit the card does not know, it is worded as Home Assistant words it. It stays
+in place while the list scrolls under it; in a card narrower than 700 px, where
+the page scrolls, it is simply the first thing, and it goes with the list when
+a clean is open.
+
 The past cleans of the [clean history](entities.md#clean-history), in one list
 grouped by day under a small label (Today, Yesterday, then the date), the newest
 first. A row shows the time the clean began, the area including
@@ -636,8 +640,8 @@ side by side, on the same [three zones](#where-things-stand) as "Now":
 | from 1300 px | Three columns: the list; the map of the clean with its day and time and its details under it; the timeline. A clean without a timeline takes the two right columns. |
 
 As with the [map](#map), the card returns to fewer columns only 24 px below
-those widths. The list scrolls by itself, also in a card, at most as high as
-the window less 14 rem (at least 28 rem, never higher than the window), and stays
+those widths. The list scrolls by itself under "In total", also in a card, the
+two at most as high as the window less 14 rem (at least 28 rem, never higher than the window), and stays
 where you scrolled it when a new clean arrives; when you open the history again,
 it shows the row of the clean you opened. In a [panel view](#panel-view) the map
 stays in view while the details scroll. In three columns of a panel view whose
@@ -905,7 +909,7 @@ it fills the window below the header of Home Assistant and the page does not
 scroll. What does not fit scrolls on its own:
 
 - "Now": the [three zones](#where-things-stand) scroll as follows. The list on
-  the left (warnings, "This clean" or the Dock, the parts, the totals) scrolls
+  the left (warnings, "This clean" or the Dock, the parts) scrolls
   as one, the warnings staying at its top; what you reach with the Tab key
   comes into view below them. The map stays where it is: its frame fills its
   place, and the whole map in it is as large as the place holds and stays wholly

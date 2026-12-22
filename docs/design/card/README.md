@@ -393,7 +393,7 @@ redraws a board only for a state it adds.
   7. from a tap on Clean in Rooms until the robot's rooms come (core's map
      refresh, about 30 s), the card draws the rooms sent the same way, a state
      no board draws;
-  8. the board's other regions (In total, its pins and setting rows) belong to
+  8. the board's other regions (its pins and setting rows) belong to
      other stages and are not part of this comparison.
 - **States** (`now-controls-states-wide`): what each state of the robot puts
   in these places, a pending button (Pause and To the dock, or End and go to

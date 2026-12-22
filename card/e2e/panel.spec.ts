@@ -132,8 +132,8 @@ for (const screen of [
       await card.getByRole('button', { name: 'Show older', exact: true }).click();
       await expect(card.locator('.record')).toHaveCount(24);
       await expectStill(page, card);
-      // The zone List is the box that scrolls the list.
-      const list = card.locator('.zones-history > .zone-list');
+      // The box that scrolls the list, in the zone List below the totals.
+      const list = card.locator('.zones-history .history-scroll');
       expect(await overflows(list)).toBe(true);
       // The list scrolls with the wheel both ways; where its rows nearly fit,
       // "Show older" may leave it at its top, so down first.
@@ -165,7 +165,7 @@ test.describe('the columns of a low panel view', { tag: '@desktop' }, () => {
     await expect.poll(() => card.locator('.past-steps .step').count()).toBeGreaterThan(5);
     await expectStill(page, card);
     // The list, and the steps of the timeline below its head that stays.
-    const regions = [card.locator('.zones-history > .zone-list'), card.locator('.past-steps > .steps-list')];
+    const regions = [card.locator('.zones-history .history-scroll'), card.locator('.past-steps > .steps-list')];
     for (const part of ['.clean-facts', '.past-steps']) {
       expect(await overflows(card.locator(part))).toBe(false);
     }

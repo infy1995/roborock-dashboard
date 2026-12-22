@@ -1659,23 +1659,40 @@ dialog > .viewer {
       no-repeat,
     var(--divider-color);
 }
-/* Beside the last clean: the cleans before it, then the totals. */
+/* Beside the last clean: the cleans before it. */
 .previous-cleans ul {
   margin-top: 4px;
 }
 .previous-cleans li + li {
   border-top: 1px solid var(--divider-color);
 }
-:is(.totals, .station) dl {
+.station dl {
   max-width: none;
   margin-top: 8px;
 }
-:is(.totals, .station) dl > div {
+.station dl > div {
   grid-template-columns: minmax(0, 1fr) auto;
 }
-:is(.totals, .station) dd {
+.station dd {
   font-variant-numeric: tabular-nums;
   text-align: right;
+}
+/* The totals at the top of History: three tiles in a row (the boards
+   history-*). Without a clean the notice of the list stands below them, across
+   the panel. */
+.totals .stat-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.totals .stat {
+  padding: 8px 10px;
+}
+.totals .stat-value {
+  white-space: nowrap;
+}
+.history-alone {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
 }
 /* A larger card may show a taller map: as high as the window leaves below the
    header of Home Assistant and what the card has above the map, at least 28rem. */
@@ -1700,17 +1717,23 @@ dialog > .viewer {
   margin-top: 0;
 }
 /* History beside its list (the side column and three columns): the list
-   scrolls on its own, also in a card, as high as the map may be but never
+   scrolls on its own under the totals, also in a card, as high as the map may be but never
    higher than the window; the page scrolls around it. It keeps its place by
    itself (panels/history/list.tsx). The grid of Photos does the same in three
    columns, so that the photo beside it stays in view. In a fixed view each
    fills its row. */
 :is(.medium, .wide) .zones-history > .zone-list, .wide.full .zones-photos > .zone-stage {
   max-height: min(100dvh, max(28rem, 100dvh - 14rem));
+}
+:is(.medium, .wide) .zones-history .history-scroll, .wide.full .zones-photos > .zone-stage {
   overflow: auto;
 }
-:is(.medium, .wide) .zones-history > .zone-list {
+:is(.medium, .wide) .zones-history .history-scroll {
+  min-height: 0;
   overflow-anchor: none;
+}
+:is(.medium, .wide) .zones-history > .zone-list > .totals {
+  flex: none;
 }
 /* The heading of a past clean: 24px, how it ended beside it (CleanHeadline).
    It is not a section. */
@@ -2059,9 +2082,9 @@ dialog > .viewer {
   margin-top: 0;
 }
 /* On a phone the blocks are one column in the order the boards give each state:
-   cleaning, the warnings, the map, This clean, the timeline, Before that, the
-   parts and the totals; docked, the warnings, the map, the last clean, the
-   station, the parts, Before that and the totals. History: the way back and the
+   cleaning, the warnings, the map, This clean, the timeline, Before that and the
+   parts; docked, the warnings, the map, the last clean, the station, the parts
+   and Before that. History: the totals above the list; the way back and the
    heading of the clean (one class stronger than Details' own order, so that it
    wins wherever it stands), the map, the facts, the timeline. Tab still follows
    the zones. */
@@ -2094,9 +2117,6 @@ dialog > .viewer {
 }
 :is(.narrow, .split) .zones .part-earlier-b {
   order: 7;
-}
-:is(.narrow, .split) .zones .part-totals {
-  order: 8;
 }
 /* The Clean section: the buttons that start, pause, resume and send the vacuum
    to the dock. A button is never \`disabled\` (that would take its focus away),
@@ -2691,7 +2711,7 @@ dialog.settings-sheet {
   .shell.fixed .zones > * {
     min-height: 0;
   }
-  .shell.fixed .zone-list, .shell.fixed .zone-details:not(.inner) {
+  .shell.fixed .zone-list:not(.inner), .shell.fixed .zone-details:not(.inner) {
     overflow: auto;
   }
   .shell.fixed .zone-stage {
@@ -2807,6 +2827,9 @@ dialog.settings-sheet {
      "Now" does. */
   .shell.fixed .zones-history > .zone-list, .shell.fixed .zones-photos > .zone-stage {
     max-height: none;
+  }
+  .shell.fixed .zones-history .history-scroll {
+    flex: 1;
   }
   /* The grid of Photos scrolls on its own from its top: there is no map in
      Stage to keep in view. On the medium zones it has the whole column. */

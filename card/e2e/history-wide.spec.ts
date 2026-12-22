@@ -19,8 +19,8 @@ import {
  */
 const ROW = { zones: 2, noTimeline: 5 };
 
-/** The box that scrolls the list: the zone List. */
-const listOf = (card: Locator) => card.locator('.zones-history > .zone-list');
+/** The box that scrolls the list, in the zone List below the totals. */
+const listOf = (card: Locator) => card.locator('.zones-history .history-scroll');
 
 /** No background: a row that is not the shown one, on its section. */
 const CLEAR = 'rgba(0, 0, 0, 0)';
@@ -77,13 +77,30 @@ test.describe('in columns', { tag: '@desktop' }, () => {
     await expect(card.locator('.record')).toHaveCount(22);
     await expect(card.locator('.record').nth(20)).toBeFocused();
     // As high as the window of 900 px leaves, 14rem less, and no higher.
-    await expect.poll(async () => (await list.boundingBox())!.height).toBe(900 - 224);
+    const zone = card.locator('.zones-history > .zone-list');
+    await expect.poll(async () => (await zone.boundingBox())!.height).toBe(900 - 224);
     const facts = (await card.locator('.clean-facts').boundingBox())!;
     const scrollY = await page.evaluate(() => window.scrollY);
     await list.evaluate((element) => (element.scrollTop = element.scrollHeight));
     expect(await list.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
     expect((await card.locator('.clean-facts').boundingBox())!.y).toBe(facts.y);
     expect(await page.evaluate(() => window.scrollY)).toBe(scrollY);
+  });
+
+  test('the totals stay above the list while it scrolls under them', async ({ page }) => {
+    const card = await openHistory(page, { view: 'panel' });
+    await expect(card.locator('.record')).toHaveCount(20);
+    const list = listOf(card);
+    const totals = card.locator('.totals');
+    await expect(totals).toBeVisible();
+    await expect(list.locator('.totals')).toHaveCount(0);
+    const place = (await totals.boundingBox())!;
+    const first = card.locator('.record').first();
+    const top = (await first.boundingBox())!.y;
+    await list.evaluate((element) => (element.scrollTop = 300));
+    expect(await list.evaluate((element) => element.scrollTop)).toBe(300);
+    expect(await totals.boundingBox()).toEqual(place);
+    expect((await first.boundingBox())!.y).toBeCloseTo(top - 300, 0);
   });
 
   test('the list is no taller than a low window', async ({ page }) => {
@@ -93,7 +110,8 @@ test.describe('in columns', { tag: '@desktop' }, () => {
     await expect(card.locator('.shell')).toHaveClass('shell medium');
     await expect(card.locator('.record')).toHaveCount(20);
     const list = listOf(card);
-    await expect.poll(async () => (await list.boundingBox())!.height).toBe(390);
+    const zone = card.locator('.zones-history > .zone-list');
+    await expect.poll(async () => (await zone.boundingBox())!.height).toBe(390);
     expect(await list.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(
       true,
     );
