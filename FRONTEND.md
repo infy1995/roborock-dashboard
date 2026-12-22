@@ -990,7 +990,9 @@ are the rules of the controls, which the pull requests that add them keep; where
   minute or so while the robot cleans: it is kept in the robot's mm
   (`useAddedArea` of `data/added-area.ts`, in the shell), and the rectangle on
   the map is worked out from them on the grid of now. While there is no grid of
-  the live version, or the picture is not of its size (`pictureFits`), nothing
+  the live version, or the picture on the page is not of it (`usePictureOfGrid`:
+  the loaded picture has the URL of now, or was first seen with this grid, and
+  has a whole number of pixels for each cell on both sides), nothing
   is drawn, no gesture is taken and "Clean this area" waits; then the rectangle
   comes back, with the focus it had. A drag under way as a grid comes is cut off
   and the rectangle before it stays. "Clean this area" sends once the mm of the

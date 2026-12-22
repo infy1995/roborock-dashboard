@@ -1532,8 +1532,10 @@ describe('adding an area to a clean', () => {
     live?: Partial<LivePayload>;
     language?: string;
     controls?: Partial<NonNullable<DashboardData['controls']>>;
+    /** What the URL of the picture ends in: the state of core's image entity. */
+    url?: string;
   }
-  function given(area: Area, { form = 'wide', grid = houseGrid, live = {}, language = 'en', controls = {} }: Given = {}) {
+  function given(area: Area, { form = 'wide', grid = houseGrid, live = {}, language = 'en', controls = {}, url = '' }: Given = {}) {
     const rooms = {
       area: 'whole', grid, chosen: [], zones: [], frame: grid && HOUSE_FRAME, names: {},
       choose: vi.fn(), toggle: vi.fn(), setZones: vi.fn(), clear: vi.fn(),
@@ -1553,14 +1555,16 @@ describe('adding an area to a clean', () => {
       ...controls,
     };
     // The memory of the picture is the card's: it stays over a redraw.
-    return { data: { controls: all, mapPicture: () => picture, mapShape: shape, live: ready({ ...active, task_rooms: null, ...live }) }, form, language };
+    return { data: { controls: all, mapPicture: () => ({ ...picture, url: picture.url + url }), mapShape: shape, failedPictures: failed, live: ready({ ...active, task_rooms: null, ...live }) }, form, language };
   }
   let shape: DashboardData['mapShape'];
+  let failed: Set<string>;
   beforeEach(() => {
     shape = {};
+    failed = new Set();
   });
-  /** Loads the picture of each map: of the size of the grid's cells times 2.5, unless said otherwise. */
-  const load = (root: ParentNode, width = 400, height = 300) =>
+  /** Loads the picture of each map: 4 pixels for each cell of the grid, unless said otherwise. */
+  const load = (root: ParentNode, width = 640, height = 480) =>
     act(() => {
       for (const img of root.querySelectorAll<HTMLImageElement>('img.map')) {
         Object.defineProperty(img, 'naturalWidth', { value: width, configurable: true });
@@ -1659,7 +1663,7 @@ describe('adding an area to a clean', () => {
 
   it.each<[string, Partial<Area>, Given, [number, number]?]>([
     ['the grid is read', { ready: false }, { grid: null }],
-    ['the picture is not of the size of the grid', { zone: ROOM_ZONE }, {}, [420, 300]],
+    ['the picture is not of the size of the grid', { zone: ROOM_ZONE }, {}, [660, 480]],
   ])('draws and takes nothing while %s', async (_, more, props, size) => {
     const area = drawing(more);
     const root = await showArea(area, props, size);
@@ -1672,10 +1676,71 @@ describe('adding an area to a clean', () => {
 
   it('has the rectangle back once the picture of the new grid loaded', async () => {
     const area = drawing({ zone: ROOM_ZONE });
-    const root = await showArea(area, {}, [420, 300]);
+    const root = await showArea(area, {}, [660, 480]);
     await load(root);
     expect(root.querySelectorAll('.map-zone')).toHaveLength(1);
     expect(off(pills(root)[0])).toBe(false);
+  });
+
+  /** The grid after it was renewed; the test's picture of it has the same size. */
+  const renewed = { ...houseGrid, payload: { ...houseGrid.payload, version: 'v2' } };
+  const layers = (root: ParentNode) => root.querySelectorAll('.zone-layer').length;
+
+  it.each([
+    ['together', false],
+    ['the grid first', true],
+  ])('draws and takes nothing on the old picture once the new grid and the new picture came (%s)', async (_, apart) => {
+    const area = drawing({ zone: ROOM_ZONE });
+    const root = await showArea(area);
+    if (apart) {
+      await again(root, area, { grid: renewed });
+    }
+    await again(root, area, { grid: renewed, url: '1' });
+    expect(root.querySelector('.zone-layer, .map-tools button, .map-hint')).toBeNull();
+    expect(off(pills(root)[0])).toBe(true);
+    const image = root.querySelector('img.map')!;
+    await act(() => {
+      for (const [type, at] of [['pointerdown', 40], ['pointermove', 200], ['pointerup', 200]] as const) {
+        image.dispatchEvent(new MouseEvent(type, { bubbles: true, clientX: at, clientY: at }));
+      }
+      pills(root)[0].click();
+    });
+    expect([area.set, area.send].map((call) => vi.mocked(call).mock.calls.length)).toEqual([0, 0]);
+    await load(root);
+    expect([layers(root), off(pills(root)[0])]).toEqual([1, false]);
+    expect(texts(root, '.map-zone .zone-label')).toEqual(['2.0 × 2.4 m']);
+    await act(() => pills(root)[0].click());
+    expect(area.send).toHaveBeenCalledTimes(1);
+  });
+
+  it('stays while the next picture of the same grid loads, and with a new grid whose picture keeps its URL', async () => {
+    const area = drawing({ zone: ROOM_ZONE });
+    const root = await showArea(area);
+    await again(root, area, { url: '1' });
+    expect([layers(root), off(pills(root)[0])]).toEqual([1, false]);
+    await load(root);
+    await again(root, area, { url: '1', grid: renewed });
+    expect([layers(root), off(pills(root)[0])]).toEqual([1, false]);
+  });
+
+  it('waits after a picture that did not load, until the next one has', async () => {
+    const area = drawing({ zone: ROOM_ZONE });
+    const root = await showArea(area);
+    await again(root, area, { url: '1' });
+    await act(() => void root.querySelector('img.map')!.dispatchEvent(new Event('error')));
+    expect([layers(root), off(pills(root)[0])]).toEqual([0, true]);
+    await again(root, area, { url: '2' });
+    expect([layers(root), off(pills(root)[0])]).toEqual([0, true]);
+    await load(root);
+    expect([layers(root), off(pills(root)[0])]).toEqual([1, false]);
+  });
+
+  it('dims Clean this area while another control is on its way', async () => {
+    const area = drawing({ zone: ROOM_ZONE });
+    const root = await showArea(area, { controls: { pending: new Set(['skip']), cleanActions: [{ ...ADD, disabled: true }] } });
+    expect(off(pills(root)[0])).toBe(true);
+    await act(() => pills(root)[0].click());
+    expect(area.send).not.toHaveBeenCalled();
   });
 
   it('waits while the vacuum is paused or on its way, and keeps the rectangle', async () => {

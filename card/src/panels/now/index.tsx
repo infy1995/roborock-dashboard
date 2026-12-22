@@ -8,7 +8,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/ho
 import type { PanelProps } from '../../card/panels';
 import type { RecordSummary } from '../../data/types';
 import { focusIfLost, holdsFocus } from '../../ui/focus';
-import { AreaDialog, AreaPills, pictureFits, useAreaView } from '../../ui/added-area';
+import { AreaDialog, AreaPills, useAreaView, usePictureOfGrid } from '../../ui/added-area';
 import { ControlsSection } from '../../ui/controls';
 import { Routines } from '../../ui/routines';
 import { MapPicture } from '../../ui/map-picture';
@@ -216,10 +216,9 @@ function NowZones(
   const phone = props.form === 'narrow' || props.form === 'split';
   // The area being drawn to add to the clean, only on a picture of the grid it is
   // placed by; then nothing else is chosen on the map.
-  const mapGrid = controls?.rooms.grid ?? null;
   const area = useAreaView(
     controls,
-    !noMap && picture !== 'held' && mapGrid !== null && pictureFits(data.mapShape.current, mapGrid),
+    usePictureOfGrid(data.mapShape, noMap || picture === 'held' ? null : picture.url, controls?.rooms.grid ?? null),
     live,
     language,
     t,

@@ -425,7 +425,7 @@ map has no picture.
   to the dock. **Cancel** drops the area; Pause and End stay where they were (on
   a phone after Cancel).
 - The area stays in its place of your home while the map grows. While the card
-  waits for the rooms of a new map, the area is hidden for a moment and nothing
+  waits for the rooms or the picture of a new map, the area is hidden for a moment and nothing
   can be sent.
 - While an added area is being cleaned, the new one replaces it; the card says so.
 - If the vacuum refuses it or does not answer, a notice says why and the area

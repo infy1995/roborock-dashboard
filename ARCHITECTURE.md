@@ -811,7 +811,11 @@ with the grid), and for the area added to a clean (`card/src/data/added-area.ts`
 keeps it in the shell in the robot's mm, which outlive the grid they were drawn
 on, and gives the zone they cover on the grid of now, none while there is no
 grid of the live version; `card/src/ui/added-area.tsx` draws it with the zones'
-layer; what is sent is computed from the zone shown). A rotated map, no map flag or bytes, or bytes without a usable
+layer, only on a loaded picture of that grid, told by the picture's URL, which
+carries the time of core's image entity, and by its size; what is sent is computed
+from the zone shown). Known limit: after a start or a reload of core its first
+refresh of the map may keep the old URL, and then the card cannot tell a new cut
+of the map of the same size from the old picture. A rotated map, no map flag or bytes, or bytes without a usable
 grid give none (logged on change, with the reason).
 
 Until the robot's rooms come, the card shows the rooms a tap on Clean sent as

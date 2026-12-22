@@ -5,31 +5,52 @@
 // take the place of the actions in "This clean"; on a phone the map opens over
 // the whole window, with them under it.
 import type { ComponentChildren } from 'preact';
-import { useRef, useState } from 'preact/hooks';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { PanelControls } from '../card/panels';
 import type { RoomGrid } from '../data/map-rooms';
 import type { LivePayload, MapFrame } from '../data/types';
 import { cleanTarget } from '../format/labels';
 import type { Translate } from '../i18n';
 import { ActionButton, ActionPills } from './controls';
+import type { ShapeMemory } from './map-picture';
 import type { MapShape } from './map-shape';
 import { Section } from './section';
 import { WarningList } from './warnings';
 import { addZone, MapDialog, ZoneLayer, ZoneTool } from './zone-editor';
 
 /**
- * Whether the loaded picture is of this grid, as far as their sizes tell: core
- * draws each cell as a square of so many pixels. The picture and the grid of a
- * map that grew come one after the other, and an area placed by the one on the
- * other would stand in another place of the home.
+ * Whether the loaded picture is of the size of this grid: core draws each cell
+ * as a square of a whole number of pixels, with no border, trim or rotation
+ * (python-roborock's map parser; core's scale is 4).
  */
 export function pictureFits(shape: MapShape | undefined, grid: RoomGrid): boolean {
   if (!shape) {
     return false;
   }
   const { width, height } = grid.payload;
-  // A pixel for the rounding; one more column of cells is several.
-  return Math.abs(shape.width - (shape.height * width) / height) <= 1;
+  const pixels = shape.width / width;
+  return pixels >= 1 && Number.isInteger(pixels) && shape.height === height * pixels;
+}
+
+/**
+ * Whether the picture on the page is of this grid: an area placed by the grid of
+ * one cut of the map on the picture of another would stand in another place of
+ * the home. `url` is the picture there is now (null for none), which carries the
+ * time of core's image entity, so another picture has another URL. While that one
+ * loads, the picture before it is on the page: it counts for the grid it was
+ * first seen with, and for no newer one. A loaded picture with the URL of now is
+ * taken for the grid of now, also a new grid, as core may keep its URL.
+ */
+export function usePictureOfGrid(memory: ShapeMemory, url: string | null, grid: RoomGrid | null): boolean {
+  const key = grid && `${grid.payload.map} ${grid.payload.version}`;
+  const fits = url !== null && memory.url !== undefined && grid !== null && pictureFits(memory.current, grid);
+  const current = memory.url === url;
+  useLayoutEffect(() => {
+    if (fits && current && key) {
+      memory.grid ??= key;
+    }
+  });
+  return fits && (current || memory.grid === key);
 }
 
 /** What the drawing of an area shows, on the map and beside it. */
@@ -47,7 +68,7 @@ export interface AreaView {
 
 /**
  * The drawing of an area, while there is one (null without). `seen`: the map's
- * picture is on the page and fits the grid. Nothing is drawn or taken, and Clean
+ * picture on the page is of the grid (`usePictureOfGrid`). Nothing is drawn or taken, and Clean
  * this area waits, while it is not; the latter also while the vacuum cannot take
  * an area (paused, on its way to the dock) and during a drag, whose rectangle is
  * not the one that would be sent.

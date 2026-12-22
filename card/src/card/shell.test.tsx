@@ -2366,7 +2366,7 @@ describe('a clean that is over though core still reports it open', () => {
     await push('cleaning', running);
     /** The card drawn again with no push of the live data. */
     const redraw = (state: string) => settle(() => render(shell(state), root));
-    return { root, push, redraw, offered, press: () => settle(async () => seen.press('end')), callService };
+    return { root, shell, push, redraw, offered, press: () => settle(async () => seen.press('end')), callService };
   }
 
   it('offers the way back on a trip of an open clean, and as the main button paused on it', async () => {
@@ -2551,6 +2551,25 @@ describe('a clean that is over though core still reports it open', () => {
     expect(offered().back).toBe(false);
   });
 
+  it('drops the mark of a lost End once the vacuum cleans again, also when it left cleaning under a second, refused one', async () => {
+    const { root, shell, push, offered, press, callService } = await follow();
+    vi.mocked(callService).mockRejectedValueOnce(unconfirmed);
+    await press();
+    let refuse!: (error: unknown) => void;
+    vi.mocked(callService).mockImplementationOnce(() => new Promise((_, reject) => (refuse = reject)));
+    await press();
+    await push('returning', way);
+    // The vacuum cleans again before the card was drawn with the refusal, so that
+    // only what the refused End saw tells that it had left.
+    await settle(async () => {
+      refuse({ message: 'Not allowed' });
+      await new Promise((done) => setTimeout(done));
+      render(shell('cleaning'), root);
+    });
+    await push('returning', way);
+    expect(offered().back).toBe(true);
+  });
+
   it('drops the marks of two Ends that were both refused, the older one last', async () => {
     const { push, offered, press, callService } = await follow();
     const refuse: ((error: unknown) => void)[] = [];
@@ -2731,6 +2750,17 @@ describe('an area added to a clean, in the shell', () => {
     await settle();
     expect([now().area.drawing, now().area.ready, now().area.zone]).toEqual([true, true, expect.any(Array)]);
     expect(sent).toEqual([]);
+  });
+
+  it('is kept while the live data fails, and is there again once it is back', async () => {
+    const { now, push, fake } = await drawing();
+    await settle(() => fake.reconnect());
+    await settle(() => fake.latest('live').reject({ code: 'unavailable' }));
+    expect(now()?.area.closed ?? null).toBeNull();
+    await settle(() => fake.reconnect());
+    await push('cleaning', { battery: 40 });
+    await settle();
+    expect([now().area.drawing, now().area.zone === null, now().notices]).toEqual([true, false, []]);
   });
 
   it('sends once the mm of what is shown, on the newest grid, and closes once the vacuum took it', async () => {
