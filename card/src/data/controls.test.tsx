@@ -1833,6 +1833,14 @@ describe("useControls: the reset of a part's counter", () => {
     expect([latest!.resetNotice, noticed()]).toEqual([null, null]);
   });
 
+  it('keeps the notice of a timeout whose share had fallen at the answer', async () => {
+    await show();
+    await reset('main_brush');
+    await again(shares(10));
+    await timeout();
+    expect([latest!.resetNotice?.part, noticed()]).toEqual(['main_brush', UNSURE]);
+  });
+
   it('does not keep the notice of a timeout whose share had risen at the answer', async () => {
     const debug = vi.spyOn(console, 'debug').mockImplementation(() => {});
     await show();

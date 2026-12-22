@@ -71,7 +71,7 @@ describe('Routines', () => {
     ['pending', { routines: 'disabled', pendingRoutine: 'button.b' }],
     ['dimmed', { routines: 'disabled' }],
     ['as it is', {}],
-  ] as const)('gives the focus of a routine that goes to one that stays, %s', async (_, more) => {
+  ] as const)('gives the focus of a routine that goes to the Clean section, never to one that stays, %s', async (_, more) => {
     const debug = vi.spyOn(console, 'debug').mockImplementation(() => {});
     const page = (given: Controls, routines = ROUTINES) => (
       <div>
@@ -84,14 +84,16 @@ describe('Routines', () => {
     pills()[0].focus();
     await settle(() => act(() => render(page(controls(more), [ROUTINES[1]]), root)));
     expect(pills()).toHaveLength(1);
-    expect(document.activeElement).toBe(pills()[0]);
+    // Not a button: a second Enter must not send the robot out.
+    expect(document.activeElement).toBe(root.querySelector('.part-controls'));
     expect(debug).toHaveBeenCalledWith(
       'roborock-dashboard-card: routines: the focused routine went; the focus goes to %s',
-      'another routine',
+      'the Clean section',
     );
     // One that stays keeps it, whatever goes beside it.
     debug.mockClear();
     await settle(() => act(() => render(page(controls(more), ROUTINES), root)));
+    pills()[1].focus();
     await settle(() => act(() => render(page(controls(more), [ROUTINES[1]]), root)));
     expect(document.activeElement?.textContent).toBe('Whole flat');
     expect(debug).not.toHaveBeenCalled();

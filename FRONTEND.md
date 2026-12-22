@@ -485,9 +485,10 @@ What the card does today, in every panel:
   clean replaces give it to
   "Details" (to the headline of the last clean without a History tab), if they
   had it, and so does "Show earlier" that a wider card takes away; a routine's
-  button that goes while it has it gives it to a routine that stays, else (also
-  when the whole section goes, as a routine started a clean) to the Clean
-  section, else the map; Find the robot that leaves the header while it has it
+  button that goes while it has it (alone, or with the section, as a routine
+  started a clean) gives it to the Clean section, else the map, and never to
+  another routine, also where one stays: a repeated or second Enter would start
+  it and send the robot out; Find the robot that leaves the header while it has it
   gives it to the open tab.
 - **Nothing jumps:** "Show earlier" opens below its button; the steps of a
   running clean stay at their end until the user scrolls away, also the timeline

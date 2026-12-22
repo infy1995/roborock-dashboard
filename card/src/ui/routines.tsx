@@ -10,23 +10,16 @@ import { ActionButton } from './controls';
 import { sectionFallbacks, useFocusFallback } from './focus';
 import { Section } from './section';
 
-/** A pill that stays, else the Clean section, else the map. */
-function pillFallbacks(root: Document | ShadowRoot): (HTMLElement | null)[] {
-  return [...root.querySelectorAll<HTMLElement>('button.routine'), ...sectionFallbacks(root)];
-}
-
-/** One routine; going, alone or with the section, it hands on a focus it holds. */
+/**
+ * One routine; going, alone or with the section, it hands a focus it holds to
+ * the Clean section, else the map. Never to another routine, though one may
+ * stay: a repeated or second Enter would start it and send the robot out.
+ */
 function Pill({ entityId, name, controls }: Routine & { controls: Controls }) {
   const self = useRef<HTMLButtonElement>(null);
-  useFocusFallback(self, pillFallbacks, (next) => [
+  useFocusFallback(self, sectionFallbacks, (next) => [
     'roborock-dashboard-card: routines: the focused routine went; the focus goes to %s',
-    next
-      ? next.classList.contains('routine')
-        ? 'another routine'
-        : next.classList.contains('map-view')
-          ? 'the map'
-          : 'the Clean section'
-      : 'nothing',
+    next ? (next.classList.contains('map-view') ? 'the map' : 'the Clean section') : 'nothing',
   ]);
   return (
     <ActionButton
