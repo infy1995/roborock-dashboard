@@ -45,8 +45,10 @@ MAP_NAME = "Downstairs"
 # NewFeatureStrBit: 76 CLEAN_HISTORY_TIME_LINE and 91 CLEAN_TIME_LINE (the
 # library's is_clean_history_time_line_supported and is_clean_time_line_supported,
 # which the integration needs to read the history and live timelines) and 100
-# COLLECT_DUST_COUNT_SHOW. Nothing else, so core polls no more than it must.
-NEW_FEATURE_INFO_STR = "00000010080010000000000000002000"
+# COLLECT_DUST_COUNT_SHOW; and the two bits of the actions during a clean, 0x02000000
+# (skip a place) and 0x04000000 (add an area). Nothing else, so core polls no more
+# than it must.
+NEW_FEATURE_INFO_STR = "00000010080010000000000006002000"
 
 
 class Room(NamedTuple):
@@ -311,6 +313,11 @@ class SimulatedVacuum(V1VacuumSimulator):
             # sent at all is `check_received`'s question (tests/sim/commands.py).
             "app_segment_clean": lambda params: ["ok"],
             "app_zoned_clean": lambda params: ["ok"],
+            # The actions during a clean, taken without a change of the clean.
+            "app_skip_current_cleaning_area": lambda params: ["ok"],
+            "app_start_replenish_clean_area": lambda params: ["ok"],
+            "resume_segment_clean": lambda params: ["ok"],
+            "resume_zoned_clean": lambda params: ["ok"],
             # The cleaning order of the rooms, kept as it was sent.
             "set_clean_sequence": self._set_clean_sequence,
             "get_clean_sequence": lambda params: list(self.clean_sequence),

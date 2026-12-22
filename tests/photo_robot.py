@@ -83,6 +83,8 @@ class Robot:
         self.live_suspends = False
         # The writes of a control that reached the robot, with their parameters.
         self.sent: list[tuple[str, object]] = []
+        # The names of those asked to go out once (``async_send(once=True)``).
+        self.sent_once: list[str] = []
         self.control_features = ControlFeatures(
             segment_clean_options=False,
             clean_modes=CleanModeFeatures(),
@@ -153,11 +155,13 @@ class Robot:
         return await self._answer("enabled", "enabled", self.enabled)
 
     async def async_send(
-        self, command: str, params: list[Any] | dict[str, Any]
+        self, command: str, params: list[Any] | dict[str, Any], *, once: bool = False
     ) -> object:
         # A real request suspends, as a photo does.
         await asyncio.sleep(0)
         self.sent.append((command, params))
+        if once:
+            self.sent_once.append(command)
         return await self._answer("control", f"control {command}", ["ok"])
 
     def features(self) -> ControlFeatures:

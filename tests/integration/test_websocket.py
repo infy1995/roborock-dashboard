@@ -630,8 +630,8 @@ async def test_live_websocket_fixtures_match_manager_payload(
             ),
         ],
     )
-    # A robot that keeps an order of the rooms.
-    manager.live.control_features = ActionFeatures(order=True)
+    # A robot that keeps an order of the rooms and takes the actions of a clean.
+    manager.live.control_features = ActionFeatures(order=True, skip=True, add_area=True)
     # A Saros 10R in vac then mop, whose settings may be changed.
     vac_then_mop = get_cleaning_settings(
         SAROS_10R,

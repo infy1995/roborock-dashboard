@@ -29,10 +29,12 @@ state of a board says so (FRONTEND rule 10).
 - The integration changes something on a vacuum only on a signed-in user's
   request (the card's `roborock_dashboard/control`), and only through the
   allowlist of `control.py` (settings, passes, rooms, zones, a part's counter, the
-  order of the rooms):
+  order of the rooms, the whole home, and during a clean: skip the place, add an
+  area, go back to the clean):
   never on an update, a timer, a reconnect, a reload or a retry, one control at a time per
   vacuum, and with one read-back after success, also a partial one (the first
-  of two or three commands went through). Any signed-in client can send the request, so the integration checks the robot's state itself and does not
+  of two or three commands went through); in one case also when nothing was sent
+  (back to the clean, below). Any signed-in client can send the request, so the integration checks the robot's state itself and does not
   rely on what the card disables. A control may wait a few seconds for a
   request of ours in flight, and for the rest of the 2 s after the last control:
   a wait on the user's request, not a timer. The
@@ -41,9 +43,9 @@ state of a board says so (FRONTEND rule 10).
   the vacuum's device (the ones core makes of the app's routines) and core's dock
   switches (`dust_emptying`, `mop_washing`, `mop_drying`) on a user's tap, and
   nothing else of core that writes. About 5 s after a call of either path went
-  through (a button, a routine, a station action, rooms or zones, also a partial
-  answer of them, not a setting, a part's counter, the order of the rooms or
-  Find the robot),
+  through (a button, a routine, a station action, rooms, zones, the whole home or
+  back to the clean, also a partial answer of them, not a setting, a part's
+  counter, the order of the rooms, a skip, an added area or Find the robot),
   while that call still waits for core's state, the card may send
   `roborock_dashboard/refresh` once, from a timer of the card; the integration
   then runs core's own refresh of the vacuum (`async_refresh`), at most one per
@@ -117,23 +119,61 @@ state of a board says so (FRONTEND rule 10).
   to 13 s, so the library sends it a second time by itself; we send it once. The
   same order stored twice is the same order, but `failed` may also mean that only
   that second send was refused (a clean started meanwhile), so the next read
-  asks the robot.
+  asks the robot; the whole home with `app_start` and `[{"clean_mop": 0}]`, also in
+  custom mode, only while the robot waits idle, on its dock or asleep off it,
+  without an open clean (the same command would resume it) or a start watched;
+  during a clean `app_skip_current_cleaning_area` with `{"source": 2}`, only on a
+  robot with that feature, while it cleans and is still at the place the user saw;
+  `app_start_replenish_clean_area` with one area as its four corners in mm and
+  `source` 2, only on a robot with that feature, while it cleans, for an area on
+  the current map; and back to the clean for a robot on its way to the dock:
+  `resume_segment_clean` or `resume_zoned_clean` with `[]`, or `app_start` as
+  above, by the kind of its open clean.
+- The library sends a command over the local connection and, after 10 s without an
+  answer, again over the cloud. The whole home, a skip, an added area and back to
+  the clean would do more than asked when carried out twice, so they go out once
+  (`CommandRule.once`): we stop waiting after `SEND_ONCE_SECONDS` (9 s) and answer
+  `timeout` (the log says `given up before a second send`). Only silence is cut
+  off: after a local connection that fails at once, an error answer or one the
+  library cannot take for a result, it still asks over the cloud.
+- Two of these rows read the robot first, in the control slot, and send nothing
+  without an answer to that very read: a skip reads the live timeline to its end
+  (an answer cut short is shown, but sends nothing; the command names no
+  place, so the robot must still be at the place the user saw, else
+  `place_changed`), back to the clean reads our own `get_status`, also within the
+  10 s after the previous one, and goes by that answer alone, never by core's
+  status (without an open clean `app_start` would start a new one, so
+  `nothing_to_resume`). What core's status refuses already asks nothing for a skip.
+  When back to the clean sends nothing after that answer, core is asked for its
+  read-back only while core's status still shows what the answer denies: a way to
+  the dock or an open clean (`CommandRule.read_back_unsent`). Core's own limit of
+  one asked refresh every 10 s bounds it.
 - No second connection and no account or credentials of our own: reads and
   writes go over the core Roborock integration's objects.
-- No polling timers of our own: work is triggered by core's updates. During a
+- No polling timers of our own: work is triggered by core's updates (the one
+  exception is a single wait after a user's action, below). During a
   clean and its dock tail the live timeline is read at core's updates at least
   15 s apart, and, when core shows a new state of the robot, at the first core
   update (or as a request of ours that held it back ends), a read of the same
   state as the previous read only at least 5 s after it. A read for a new state
   made before the 15 s are over does not move their rhythm, and the next read of
   that rhythm goes at least 5 s after it. After a read that failed the next one
-  of that rhythm waits 30 s. A room or zone start
+  of that rhythm waits 30 s. The reads around a user's action are the exception to
+  the 15 s and the 5 s, and do not move that rhythm (only one after an action that
+  goes when the interval's read is due takes its place, so that one request serves
+  both): the one before a skip (above),
+  and after a skip, an added area or back to the clean that went through or was not
+  answered one read 2 s later (`ACTION_READ_DELAY_SECONDS`: one wait per action,
+  never repeated, replaced by the next action, dropped at the end of the clean, at
+  a new one and on a stop), which waits for what holds the slot; when it finds no
+  place while the clean runs, one more goes at the first core update at least 5 s
+  after it. A room, zone or whole home start
   that the card's control sent and that went through opens the watch at the
   robot's next state, so its preparation is read (also one a core update
   showed while the command went; none when such an update already showed the
   clean); until core or the robot's state shows the clean, it is dropped at the
   first core update 120 s or more after the start, and a stop in between
-  restores what was shown. A repeat room or zone start is refused while the
+  restores what was shown. A repeat start of these is refused while the
   watch lasts, and is let through 120 s after the start also when no core
   update came, judged at the request. A
   user-initiated websocket request may also fetch one missing record, its
@@ -141,8 +181,9 @@ state of a board says so (FRONTEND rule 10).
   the same gates as background reads (the map: see its rules below; a record or
   timeline given up after repeated failures is asked without the six hours the
   background waits for it). Our own `get_status` for the cleaning sequence
-  (above) and core's refresh of the vacuum (`roborock_dashboard/refresh`,
-  above) are the other reads a client may set off; the refresh is a full poll
+  (above), the reads around an action during a clean, the `get_status` before back to
+  the clean and core's read-back when it sent nothing (above) and core's refresh of
+  the vacuum (`roborock_dashboard/refresh`, above) are the other reads a client may set off; the refresh is a full poll
   of core's (about 13 reads), which any signed-in client can bring forward at
   most once per vacuum every 10 s, and which the integration brings forward
   itself once per clean when the dock is done (above), at a core update, not

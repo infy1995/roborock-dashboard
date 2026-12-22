@@ -159,6 +159,26 @@ async def test_every_request_of_the_card_is_accepted(
         ("control_order", {"segments": None}),
         ("control_order", {"map_rooms_version": None}),
         ("control_order", {"repeat": 1}),
+        ("control_whole_home", {"map": 0}),
+        ("control_whole_home", {"repeat": 1}),
+        ("control_back_to_clean", {"map": 0}),
+        ("control_skip", {"place": 0}),
+        ("control_skip", {"place": 256}),
+        ("control_skip", {"place": "16"}),
+        ("control_skip", {"place": True}),
+        ("control_skip", {"place": None}),
+        ("control_skip", {"map": 0}),
+        # An area: four mm, multiples of 50, the lower left corner first.
+        ("control_add_area", {"area": [25000, 24000, 25800]}),
+        ("control_add_area", {"area": [25000, 24000, 25800, 24800, 2]}),
+        ("control_add_area", {"area": [25010, 24000, 25800, 24800]}),
+        ("control_add_area", {"area": [25000.0, 24000, 25800, 24800]}),
+        ("control_add_area", {"area": [25800, 24000, 25000, 24800]}),
+        ("control_add_area", {"area": [25000, 24800, 25800, 24000]}),
+        ("control_add_area", {"area": [25000, 24000, 25000, 24800]}),
+        ("control_add_area", {"area": None}),
+        ("control_add_area", {"map": NO_MAP}),
+        ("control_add_area", {"map_rooms_version": "208732d03d5584ab"}),
     ],
 )
 async def test_a_request_beyond_the_contract_is_refused(
@@ -225,6 +245,9 @@ def test_the_answers_of_a_control_are_the_listed_ones() -> None:
         # The test vacuum does not keep an order of the rooms.
         ("control_order", {"code": "refused", "reason": "not_offered"}),
         ("control_order_none", {"code": "refused", "reason": "not_offered"}),
+        # Nor is it a robot that takes an action during a clean.
+        ("control_skip", {"code": "refused", "reason": "not_offered"}),
+        ("control_add_area", {"code": "refused", "reason": "not_offered"}),
     ],
 )
 async def test_a_control_of_the_card_writes_nothing_here(
@@ -248,6 +271,25 @@ async def test_a_control_of_the_card_writes_nothing_here(
         if not str(call.args[0]).startswith("get_")
     ]
     assert writes == []
+
+
+async def test_the_whole_home_goes_to_a_vacuum_that_waits(
+    hass: HomeAssistant, make_roborock_entry, hass_ws_client
+) -> None:
+    """The mocked vacuum charges without a clean: the one start goes, once."""
+    core, _, (entity,) = await _setup(hass, make_roborock_entry, "a")
+    client = await hass_ws_client(hass)
+    send = core.runtime_data.v1[0].properties_api.command.send
+
+    answer = await _send(client, REQUESTS["control_whole_home"], entity)
+
+    assert answer["result"] == COMMANDS["answers"]["control"]["examples"]["ok"]
+    writes = [
+        call.args
+        for call in send.call_args_list
+        if not str(call.args[0]).startswith("get_")
+    ]
+    assert writes == [("app_start", [{"clean_mop": 0}])]
 
 
 async def test_a_control_of_no_vacuum_is_unavailable(
@@ -323,6 +365,12 @@ ZONES = {
         ("zones", ZONES | {"zones": [[0, 0, 1, 1]] * 5, "repeat": 3}),
         ("reset_part", {"part": "dock_brush"}),
         ("order", ORDER | {"segments": []}),
+        ("whole_home", {}),
+        ("back_to_clean", {}),
+        ("skip", {"place": 1}),
+        ("skip", {"place": 255}),
+        # Its size and place are the row's to check.
+        ("add_area", {"map": NO_MAP - 1, "area": [-50, 0, 0, 50]}),
         ("order", ORDER | {"map": NO_MAP - 1, "segments": list(range(32, 16, -1))}),
         # Geometry is the rows' to check (too_small, outside_map), not the schema's.
         ("zones", ZONES | {"zones": [[0.5, 0.5, 0.5, 0.5], [0.9, 0.9, 0.1, 0.1]]}),

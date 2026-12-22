@@ -137,7 +137,17 @@ def later(setup: Setup) -> None:
 
 def test_the_allowlist() -> None:
     """The rows allowed so far; each row comes with its own pull request."""
-    assert sorted(COMMANDS) == ["order", "reset_part", "rooms", "set_setting", "zones"]
+    assert sorted(COMMANDS) == [
+        "add_area",
+        "back_to_clean",
+        "order",
+        "reset_part",
+        "rooms",
+        "set_setting",
+        "skip",
+        "whole_home",
+        "zones",
+    ]
     assert all(action == rule.action for action, rule in COMMANDS.items())
     assert isinstance(COMMANDS, MappingProxyType)
     # The robot commands the rows may send, and so the writes of ours the
@@ -146,8 +156,13 @@ def test_the_allowlist() -> None:
     ours: list[str] = [
         "app_segment_clean",
         "app_set_clean_sequence_type",
+        "app_skip_current_cleaning_area",
+        "app_start",
+        "app_start_replenish_clean_area",
         "app_zoned_clean",
         "reset_consumable",
+        "resume_segment_clean",
+        "resume_zoned_clean",
         "set_clean_motor_mode",
         "set_clean_repeat_times",
         "set_clean_sequence",
@@ -155,9 +170,16 @@ def test_the_allowlist() -> None:
         "set_mop_mode",
         "set_water_box_custom_mode",
     ]
-    assert sorted(name for rule in COMMANDS.values() for name in rule.sends) == ours
+    assert sorted({name for rule in COMMANDS.values() for name in rule.sends}) == ours
     assert sorted(CONTROL_WRITES) == ours
     assert sorted(name for name, who in WRITES.items() if "ours" in who) == ours
+    # What sent twice would do more than asked goes out once.
+    assert sorted(action for action, rule in COMMANDS.items() if rule.once) == [
+        "add_area",
+        "back_to_clean",
+        "skip",
+        "whole_home",
+    ]
 
 
 @pytest.mark.parametrize("action", ["app_stop", "app_zoned_clean"])
@@ -302,9 +324,9 @@ async def test_success_asks_one_refresh(
 
 @pytest.mark.parametrize(
     ("action", "watched"),
-    [("rooms", True), ("zones", True), ("set_setting", False)],
+    [("rooms", True), ("zones", True), ("whole_home", True), ("set_setting", False)],
 )
-async def test_only_a_room_or_zone_start_that_went_through_is_watched(
+async def test_only_a_start_that_went_through_is_watched(
     setup: Setup,
     allow: Callable[..., CommandRule],
     caplog: pytest.LogCaptureFixture,
@@ -667,9 +689,9 @@ async def test_a_second_control_waits_for_the_rest_of_the_spacing(
     robot_send = setup.robot.async_send
     went: list[float] = []
 
-    async def timed(command: str, params: Any) -> object:
+    async def timed(command: str, params: Any, *, once: bool = False) -> object:
         went.append(loop.time())
-        return await robot_send(command, params)
+        return await robot_send(command, params, once=once)
 
     monkeypatch.setattr(setup.robot, "async_send", timed)
     assert await send(setup) == ControlResult("ok")
@@ -862,9 +884,9 @@ async def test_the_control_goes_only_once_the_abandoned_read_is_cancelled(
     robot_send = setup.robot.async_send
     read_done: list[bool] = []
 
-    async def checked(command: str, params: Any) -> object:
+    async def checked(command: str, params: Any, *, once: bool = False) -> object:
         read_done.append(fill.done())
-        return await robot_send(command, params)
+        return await robot_send(command, params, once=once)
 
     monkeypatch.setattr(setup.robot, "async_send", checked)
 

@@ -23,7 +23,8 @@ class ActionFeatures:
     """Which actions of the card this robot has; no request.
 
     ``order``: it keeps a cleaning order of the rooms. ``skip`` and
-    ``add_area``: none is offered yet.
+    ``add_area``: during a clean it skips the place it cleans, and takes one more
+    area.
     """
 
     order: bool = False

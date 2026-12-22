@@ -1173,9 +1173,12 @@ def is_unresolvable_water_level(code: int | None, features: CleanModeFeatures) -
 
 @dataclass(frozen=True)
 class CleanStatus:
-    """The cleaning values of one ``get_status`` answer; ``None`` where missing.
+    """What we use of one ``get_status`` answer; ``None`` where missing.
 
     ``is_locating``: whether the robot is being located (no change then).
+    ``state``, ``in_cleaning`` and ``in_returning``: the robot's raw codes of its
+    state, of the clean that is open (0 none, 1 whole home, 2 zones, 3 rooms) and
+    whether it is on its way to the dock (1).
     """
 
     seq_type: int | None = None
@@ -1184,6 +1187,9 @@ class CleanStatus:
     mop_mode: int | None = None
     repeat: int | None = None
     is_locating: int | None = None
+    state: int | None = None
+    in_cleaning: int | None = None
+    in_returning: int | None = None
 
 
 def parse_clean_status(response: object) -> CleanStatus:
@@ -1208,4 +1214,7 @@ def parse_clean_status(response: object) -> CleanStatus:
         mop_mode=code("mop_mode"),
         repeat=code("repeat"),
         is_locating=code("is_locating"),
+        state=code("state"),
+        in_cleaning=code("in_cleaning"),
+        in_returning=code("in_returning"),
     )

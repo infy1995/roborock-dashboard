@@ -24,7 +24,7 @@ from .parsing import CleanTimeline, CleanTimelineEventType
 
 # States of a robot that cleans. At the start of a clean the robot pushes its
 # state well before core's next poll sets ``in_cleaning``.
-_CLEANING_STATES = frozenset(
+CLEANING_STATES = frozenset(
     {
         RoborockStateCode.cleaning,
         RoborockStateCode.spot_cleaning,
@@ -68,11 +68,12 @@ _ON_DOCK_STATES = frozenset(
 )
 
 # States in which a start of ours has not begun yet, or after which its
-# preparation stopped: idle, on the dock, or in error. A room or zone start goes
-# only from idle or the dock (``control._ROOMS_STATES``).
+# preparation stopped: idle, on the dock, asleep off it, or in error. A start goes
+# only from the first of these (``control._WHOLE_HOME_STATES``).
 _STOPPED_STATES = frozenset(
     {
         RoborockStateCode.idle,
+        RoborockStateCode.charger_disconnected,
         RoborockStateCode.charging,
         RoborockStateCode.charging_complete,
         RoborockStateCode.error,
@@ -134,6 +135,11 @@ def is_clean_open(status: Any) -> bool:
     """
     in_cleaning = read_attr(status, "in_cleaning")
     return in_cleaning is not None and in_cleaning != RoborockInCleaning.complete
+
+
+def is_cleaning(status: Any) -> bool:
+    """Whether the robot's state is one of cleaning (not paused, nor on its way)."""
+    return _state_in(status, CLEANING_STATES)
 
 
 def is_dock_busy(status: Any) -> bool:
@@ -227,13 +233,13 @@ class CleanActivity:
     ``complete``. Such a clean is unconfirmed until core reports it; until then
     it lasts while the robot cleans, and for a short while paused or in error.
 
-    A room or zone start of ours that went through (``start_requested``) begins
-    an unconfirmed clean at the robot's first new state that is neither idle, on
-    the dock nor an error (its preparation, such as attaching the mop), so that
-    the preparation is read. That watch ends when core or a cleaning state shows
-    the clean, and is dropped at idle, on the dock or in error, or at the first
-    status ``START_WATCH_SECONDS`` after the start: judged at core's updates
-    only, no timer. A start that never began is forgotten at that bound.
+    A start of ours (rooms, zones, the whole home) that went through
+    (``start_requested``) begins an unconfirmed clean at the robot's first new
+    state that is none of ``_STOPPED_STATES`` (its preparation, such as attaching
+    the mop), so that the preparation is read. That watch ends when core or a
+    cleaning state shows the clean, and is dropped at a stopped state, or at the
+    first status ``START_WATCH_SECONDS`` after the start: judged at core's
+    updates only, no timer. A start that never began is forgotten at that bound.
     """
 
     def __init__(self) -> None:
@@ -260,7 +266,7 @@ class CleanActivity:
         # The events that were handled when the current clean started: the
         # timeline they belong to and their number.
         self._before_clean: tuple[int | None, int] = (None, 0)
-        # When a room or zone start of ours went through (the caller's clock);
+        # When a start of ours went through (the caller's clock);
         # ``None`` without one. Memory only.
         self._start: float | None = None
         # Whether that start began a clean that nothing else shows yet.
@@ -288,10 +294,10 @@ class CleanActivity:
         return detail if kind == "dropped" else None
 
     def start_requested(self, now: float) -> bool:
-        """A room or zone start of ours went through: watch the robot's next state.
+        """A start of ours went through: watch the robot's next state.
 
-        It goes only from idle or the dock (``control._ROOMS_STATES``), all of
-        them ``_STOPPED_STATES``: the robot's next state outside them is new.
+        It goes only from ``control._WHOLE_HOME_STATES``, all of them
+        ``_STOPPED_STATES``: the robot's next state outside them is new.
         ``False``, and nothing is watched, when a core update while the command
         went already showed the clean (a cleaning state or an open clean).
         """
@@ -318,7 +324,7 @@ class CleanActivity:
             and read_attr(status, "in_cleaning") == RoborockInCleaning.complete
             and isinstance(state, int)
             and state != RoborockStateCode.unknown
-            and not _state_in(status, _STOPPED_STATES | _CLEANING_STATES)
+            and not _state_in(status, _STOPPED_STATES | CLEANING_STATES)
         )
 
     def _follow_start(self, status: Any, now: float) -> None:
@@ -332,7 +338,7 @@ class CleanActivity:
         name = name if isinstance(name, str) else "no state"
         if is_clean_open(status):
             change = ("taken", "core reports it")
-        elif _state_in(status, _CLEANING_STATES):
+        elif _state_in(status, CLEANING_STATES):
             # The clean goes on as one seen from the state, still unconfirmed.
             self._state_seen = now
             change = ("taken", f"state {name}")
@@ -366,7 +372,7 @@ class CleanActivity:
             return False
         if self.was_active and not self.unconfirmed:
             return False  # core ends the clean it reported
-        if _state_in(status, _CLEANING_STATES):
+        if _state_in(status, CLEANING_STATES):
             return not self.left_over
         return self._watching or (
             self._state_seen is not None
@@ -383,7 +389,7 @@ class CleanActivity:
         self._follow_start(status, now)
         active = self._shows_clean(status, now)
         opened = is_clean_open(status)
-        cleaning = _state_in(status, _CLEANING_STATES)
+        cleaning = _state_in(status, CLEANING_STATES)
         if opened or not cleaning:
             self.left_over = False
         elif self.was_active and not self.unconfirmed and not active:

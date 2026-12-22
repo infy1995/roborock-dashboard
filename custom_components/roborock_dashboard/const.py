@@ -22,6 +22,14 @@ THROTTLE_SLACK_SECONDS = 1.0
 # due at once, without the interval. A read of the same state as the previous
 # read, and a read that is not for a new state, wait this long after any read.
 LIVE_STATE_SPACING_SECONDS = 5
+# One live read goes this long after an action of the user that changes where the
+# robot cleans, without the interval and the spacing: the robot reports a change
+# of the place itself only in its timeline, a moment after the action.
+ACTION_READ_DELAY_SECONDS = 2
+# A command that must reach the robot once is given up after this: the library
+# waits 10 s for an answer on the local connection, then sends it again over the
+# cloud.
+SEND_ONCE_SECONDS = 9
 # After a clean the dock keeps working. The timeline is read until the robot has
 # shown no dock activity for the quiet time, at most for the maximum after the
 # end of the clean.
@@ -30,9 +38,10 @@ LIVE_TAIL_MAX_SECONDS = 900
 # A clean seen from the state only (core has not set ``in_cleaning`` yet) is
 # dropped when it stays paused or in error this long after it last cleaned.
 STATE_CLEAN_PAUSE_MAX_SECONDS = 120
-# A room or zone start of ours that went through is watched this long, judged
-# at core's updates: from the robot's first new state (its preparation, such as
-# attaching the mop) until core or a cleaning state shows the clean.
+# A start of ours (rooms, zones, the whole home) that went through is watched
+# this long, judged at core's updates: from the robot's first new state
+# (its preparation, such as attaching the mop) until core or a cleaning state
+# shows the clean.
 START_WATCH_SECONDS = 120
 # After a clean the robot's map lags its state by some seconds: core's map read
 # at the state change to charging may still show the robot away from the dock.
@@ -108,6 +117,8 @@ CONTROL_SPACING_SECONDS = 2
 # The highest room id a map has (the app's limit of rooms on a map); a room
 # clean names each room once, so at most this many.
 MAX_ROOM_ID = 32
+# The highest id of a place a clean is at: a room, or an area added to it.
+MAX_PLACE_ID = 255
 # The most rooms a cleaning order names.
 MAX_ORDER_ROOMS = 16
 # The app sends at most five zones at once.

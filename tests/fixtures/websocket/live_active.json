@@ -43,7 +43,7 @@
   "returning": false,
   "dock_tray": false,
   "back_type": null,
-  "control_features": { "order": true, "skip": false, "add_area": false },
+  "control_features": { "order": true, "skip": true, "add_area": true },
   "unknown_errors": [],
   "events": [
     {

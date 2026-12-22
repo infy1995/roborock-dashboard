@@ -66,7 +66,7 @@ export interface LivePayload {
   back_type?: number | null;
   /**
    * Which actions this robot has: a cleaning order of the rooms, and `skip` and
-   * `add_area`, which are false for now. Missing in an older integration: none.
+   * `add_area`, the actions during a clean. Missing in an older integration: none.
    */
   control_features?: { order: boolean; skip: boolean; add_area: boolean };
   /**

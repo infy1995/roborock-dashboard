@@ -19,7 +19,10 @@ zones too). It can also reset a part's counter (`reset_consumable`), in any
 state of the robot; any signed-in user can send that, it cannot be undone, and
 only the card asks first. On a robot that keeps a cleaning order of the rooms it
 can store that order (`set_clean_sequence`) while the robot is idle or on its
-dock, on a signed-in user's request. Apart from these robot controls, the integration
+dock, on a signed-in user's request. It can also start a clean of the whole home,
+and during a clean skip the place the robot cleans, add an area (both on a robot
+that has them) and send a robot on its way to the dock back to its clean; the card
+does not offer these yet. Apart from these robot controls, the integration
 changes only what Home Assistant saved: any signed-in user can
 add [obstacle photos](photos.md) to favorites, remove them and delete them, and
 with saving on, [selecting an obstacle on the map](photos.md#a-photo-from-the-map)
@@ -238,17 +241,18 @@ not an integer or does not fit in 64 bits (signed) is left out.
   robot sends its new state first, and the integration already takes a cleaning
   state (vacuuming or mopping, of the whole home, rooms or zones) as the start,
   usually about half a minute earlier. What the dock does before, such as taking
-  the mop off, does not start a clean, except after a room or zone clean
-  started from the card.
-- A room or zone clean started from the card (and accepted by the robot) is
-  followed from the robot's first new state, also while the dock prepares it
+  the mop off, does not start a clean, except after a clean started
+  from the card.
+- A clean of rooms, zones or the whole home started from the card with the
+  integration's own command (and accepted by the robot) is followed from the
+  robot's first new state, also while the dock prepares it
   (attaching or washing the mop before it leaves), so those steps are read
   too. Until the core integration or a cleaning state shows the clean, this
   lasts at most two minutes, checked when core updates the vacuum. If the robot
   goes back to idle, charging or an error in that time (for example when it
-  refuses to start), the steps shown before come back. Until then another room
-  or zone clean from the card is refused as "robot busy". The card's Start
-  button, the Roborock app and the vacuum's own button work as before.
+  refuses to start), the steps shown before come back. Until then another such
+  start from the card is refused as "robot busy". The start of the core
+  integration, the Roborock app and the vacuum's own button work as before.
 - Until the core integration reports the clean, it ends when the robot stops
   cleaning; paused or in error it is kept for up to two minutes, checked when
   core updates the vacuum. Its area and duration are not known yet.
@@ -258,7 +262,7 @@ not an integer or does not fit in 64 bits (signed) is left out.
 ## When the timeline is read
 
 - The timeline is read when the core Roborock integration updates the vacuum,
-  while a clean runs. The integration has no timers of its own.
+  while a clean runs. The integration has no repeating timers of its own.
 - Reads follow core's updates, at least 15 seconds apart per vacuum (give or
   take a second; core updates a cleaning
   vacuum every 15 seconds on a local connection and every 30 on a cloud one),
@@ -270,6 +274,9 @@ not an integer or does not fit in 64 bits (signed) is left out.
   steps come sooner. Only a state that is the same as at the previous read
   waits 5 seconds after it. Such a read made before the 15 seconds are over
   does not delay the next one of them, which also goes at least 5 seconds after it.
+- Around an action during a clean it is read out of turn: just before a skip, and
+  2 seconds after a skip, an added area or the way back to the clean. If the robot
+  is between two places then, once more, at least 5 seconds later.
 - After the clean it keeps reading while the dock finishes (emptying, mop
   handling), until the robot has shown no dock activity (including the way back
   to the dock) for two minutes, and for 15 minutes after the end of the clean

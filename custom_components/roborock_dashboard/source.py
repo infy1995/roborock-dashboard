@@ -1,5 +1,6 @@
 """Seam between the integration and where clean data comes from."""
 
+import asyncio
 import logging
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -20,10 +21,12 @@ from roborock.roborock_message import RoborockMessage
 from roborock.roborock_typing import RoborockCommand
 
 from .activity import read_attr
+from .const import SEND_ONCE_SECONDS
 from .parsing import (
     CleanRecordDetail,
     CleanTimeline,
     CleanTimelineEvent,
+    CleanTimelineEventType,
     CleanTimelineParseError,
     MapFileParseError,
     MapObstacles,
@@ -31,6 +34,7 @@ from .parsing import (
     ObstaclePhotoRef,
     PastMap,
     PastMapUnavailable,
+    TimelinePage,
     create_blob_response_decoder,
     cut_layers,
     is_rotated_map,
@@ -131,6 +135,10 @@ class ControlFeatures:
     mode with each room's own settings, by a command not on the allowlist.
     ``is_order_clean_supported``: the library's field of that name (robot
     feature 123): the robot keeps a cleaning order of the rooms.
+    ``is_dynamically_skip_clean_zone_supported`` and
+    ``is_dynamically_add_clean_zones_supported``: the library's fields of those
+    names (two bits of the new feature string): during a clean the robot skips the
+    place it cleans, and takes one more area.
     """
 
     segment_clean_options: bool
@@ -138,6 +146,8 @@ class ControlFeatures:
     model: str | None
     is_exact_custom_mode_supported: bool = False
     is_order_clean_supported: bool = False
+    is_dynamically_skip_clean_zone_supported: bool = False
+    is_dynamically_add_clean_zones_supported: bool = False
 
 
 # Robot features (the app's ``isSupportFeature``), listed in ``feature_info``.
@@ -192,7 +202,10 @@ class CleanDataSource(Protocol):
         ...
 
     async def live_timeline(self, current: CleanTimeline | None) -> CleanTimeline:
-        """Return the live timeline updated from ``current`` (incremental)."""
+        """Return the live timeline updated from ``current`` (incremental).
+
+        An answer cut short is returned as far as it came, not ``complete``.
+        """
         ...
 
     async def record_map(self, begin: int) -> PastMap:
@@ -426,7 +439,7 @@ class CleanDataSource(Protocol):
         ...
 
     async def async_send(
-        self, command: str, params: list[Any] | dict[str, Any]
+        self, command: str, params: list[Any] | dict[str, Any], *, once: bool = False
     ) -> object:
         """Send one control command over core's command channel; return the answer.
 
@@ -435,6 +448,13 @@ class CleanDataSource(Protocol):
         been carried out), ``ControlAnswerError`` for the robot's error answer
         (``robot_answered``); other errors, failures of the library or the
         connection, pass through. Nothing of the answer is logged.
+
+        ``once``: for a command that would do more when carried out twice. The
+        library sends a command over the local connection and, after 10 s of
+        silence, again over the cloud; this gives up before that, after
+        ``SEND_ONCE_SECONDS``. Only silence is cut off: after a local connection
+        that fails at once, an error answer or one the library cannot take for a
+        result the library still asks over the cloud.
         """
         ...
 
@@ -557,6 +577,43 @@ def _named_rooms(rooms: Any) -> dict[int, str]:
     return result
 
 
+# The steps that say in which room the robot is.
+_ROOM_STEPS = frozenset(
+    {
+        CleanTimelineEventType.segment_enter,
+        CleanTimelineEventType.segment_clean_start,
+        CleanTimelineEventType.segment_clean_end,
+    }
+)
+
+
+def _page_cut(page: TimelinePage, response: dict[str, Any], held: int) -> str | None:
+    """Why steps are missing around a live page, or ``None``.
+
+    ``held``: how many steps came before it.
+    """
+    if page.begin is None:
+        return "a page without a begin"
+    if page.offset != held:
+        return "a page out of step"
+    # ``num`` is the page's own count, and only a 0 says that there are none.
+    if page.num != len(page.events) or (
+        "events" not in response and response.get("num") != 0
+    ):
+        return "a page with another count of steps"
+    if page.more and not page.events:
+        return "an empty page with more to come"
+    return None
+
+
+def _last_room_unnamed(events: list[CleanTimelineEvent]) -> bool:
+    """Whether the last step about a room does not say which one."""
+    for event in reversed(events):
+        if event.event_type in _ROOM_STEPS:
+            return event.segment_id is None
+    return False
+
+
 def _incomplete(begin: int, reason: str) -> TimelineIncomplete:
     _LOGGER.debug("Timeline of the clean begun at %s incomplete: %s", begin, reason)
     return TimelineIncomplete(reason)
@@ -607,11 +664,14 @@ class RawCommandSource:
         begin = None if current is None else current.begin
         events = [] if current is None else list(current.events)
         changed = False
+        cut: str | None = None  # why steps are missing, the first reason
         for _ in range(MAX_PAGES):
             response = await self._api.command.send(
                 LIVE_COMMAND, {"type": 0, "from": len(events)}
             )
             if response == {}:
+                if changed:
+                    cut = cut or "no page after one with more to come"
                 break
             page = parse_timeline_page(response)
             if events and (
@@ -621,19 +681,26 @@ class RawCommandSource:
                 # cannot replace it, so ask again from the start.
                 events = []
                 begin = None
+                cut = None
                 changed = True
                 if page.offset > 0:
                     continue
+            cut = cut or _page_cut(page, response, len(events))
             begin = page.begin
             events.extend(page.events)
             changed = True
             if not page.more or not page.events:
                 break
         else:
-            _LOGGER.debug("Live timeline paging stopped at %s pages", MAX_PAGES)
+            cut = cut or f"paging stopped at {MAX_PAGES} pages"
         if not changed:
             return current if current is not None else CleanTimeline(None, [])
-        return CleanTimeline(begin=begin, events=events)
+        if cut is None and _last_room_unnamed(events):
+            cut = "a room step without its room"
+        # On change only: the same cut may come with every read.
+        if cut is not None and (current is None or current.complete):
+            _LOGGER.debug("Live timeline cut short: %s", cut)
+        return CleanTimeline(begin=begin, events=events, complete=cut is None)
 
     def record_ids(self) -> list[int]:
         # Core keeps the summary up to date; its list may be missing or unsorted.
@@ -952,6 +1019,14 @@ class RawCommandSource:
                 features, "is_order_clean_supported", False
             )
             is True,
+            is_dynamically_skip_clean_zone_supported=getattr(
+                features, "is_dynamically_skip_clean_zone_supported", False
+            )
+            is True,
+            is_dynamically_add_clean_zones_supported=getattr(
+                features, "is_dynamically_add_clean_zones_supported", False
+            )
+            is True,
         )
 
     async def clean_status(self) -> CleanStatus:
@@ -973,11 +1048,14 @@ class RawCommandSource:
         return list(response)
 
     async def async_send(
-        self, command: str, params: list[Any] | dict[str, Any]
+        self, command: str, params: list[Any] | dict[str, Any], *, once: bool = False
     ) -> object:
         with _timeouts_told_apart(ControlTimeout, "control"):
             try:
-                response: object = await self._api.command.send(command, params)
+                async with asyncio.timeout(SEND_ONCE_SECONDS if once else None):
+                    response: object = await self._api.command.send(command, params)
+            except TimeoutError as err:
+                raise ControlTimeout("a control request timed out") from err
             except RoborockException as err:
                 if not robot_answered(err):
                     raise

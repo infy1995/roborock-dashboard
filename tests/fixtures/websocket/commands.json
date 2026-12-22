@@ -147,6 +147,29 @@
       "map": 0,
       "map_rooms_version": "208732d03d5584ab",
       "segments": []
+    },
+    "control_whole_home": {
+      "type": "roborock_dashboard/control",
+      "entity_id": "vacuum.robot",
+      "action": "whole_home"
+    },
+    "control_skip": {
+      "type": "roborock_dashboard/control",
+      "entity_id": "vacuum.robot",
+      "action": "skip",
+      "place": 16
+    },
+    "control_add_area": {
+      "type": "roborock_dashboard/control",
+      "entity_id": "vacuum.robot",
+      "action": "add_area",
+      "map": 0,
+      "area": [25000, 24000, 25800, 24800]
+    },
+    "control_back_to_clean": {
+      "type": "roborock_dashboard/control",
+      "entity_id": "vacuum.robot",
+      "action": "back_to_clean"
     }
   },
   "answers": {
@@ -159,7 +182,9 @@
         "robot_busy",
         "too_many",
         "too_small",
-        "outside_map"
+        "outside_map",
+        "place_changed",
+        "nothing_to_resume"
       ],
       "examples": {
         "ok": { "code": "ok" },
