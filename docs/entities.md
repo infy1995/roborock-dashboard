@@ -498,7 +498,8 @@ Maps of past cleans:
   for good: they stay when the history drops the clean and when "Keep maps of
   past cleans" is off (at most 10 000 per vacuum), and are deleted only when the
   integration is removed. They are in `.storage/roborock_dashboard.cleans.<hash>`,
-  so in the backups.
+  so in the backups. An older version does not know these files either: after going
+  back to one and removing the integration, delete them by hand.
 
 ## Robot support
 

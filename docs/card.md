@@ -39,7 +39,8 @@ Choosing rooms on the map before a clean (the Clean section shows the chosen roo
 
 ![Choosing rooms on the map](images/card-rooms-wide.png)
 
-History: past cleans, the map of the selected clean with its obstacles, and its facts:
+History: the totals and past cleans, the map of the selected clean with its
+obstacles, and its facts:
 
 ![History, wide layout](images/card-history-wide.png)
 
@@ -1075,5 +1076,5 @@ Settings > Dashboards > Resources.
 
 Features arrive in later versions. Planned, not available yet:
 
-- reset buttons for the parts (from the core integration) and more statistics;
+- more statistics;
 - the cleaning order of selected rooms.

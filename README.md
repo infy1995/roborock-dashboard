@@ -20,13 +20,17 @@ the live clean timeline as entities, plus a card with **Now**, **History** and
 
 - **A live clean.** The map with the rooms being cleaned, the progress, the
   timeline of every step (mop washes included), the dock and the parts.
+- **Advice and upkeep.** What to do about many errors and the water tanks, which
+  parts are due soon, and a reset of a part's counter.
 - **Every past clean.** Area, time, how it started and its steps, with the map
-  of that clean and the obstacles the robot found.
+  of that clean and the obstacles the robot found, and the totals over the
+  vacuum's life.
 - **Obstacle photos.** If your robot takes them, they are saved in Home Assistant
   by kind and day, with favorites and delete.
-- **Control on the map.** On supported robots: start, pause and send the vacuum
-  to the dock, change suction, water, route and passes, and clean rooms or drawn
-  zones.
+- **Control from the card.** On supported robots: start, pause and send the
+  vacuum to the dock, change suction, water, route and passes, and clean rooms or
+  drawn zones. The card also finds the robot and runs the routines of the
+  Roborock app.
 - **Entities for automations.** Events for a finished clean and for each step of
   a live clean, and a sensor for the latest step.
 
@@ -71,9 +75,10 @@ kept).
 
 The integration reads core's data and, over core's own connection, asks the robot
 for the live timeline and the records. Clean history and, if enabled, obstacle
-photos (camera pictures of your home) and maps of past cleans are kept in Home
-Assistant and its backups. No token or credential is stored, and no service of
-its own is contacted.
+photos (camera pictures of your home) and maps of past cleans (with the robot's
+route and where it found dirt) are kept in Home Assistant and its backups, and so
+is a row of figures per clean. No token or credential is stored, and no service
+of its own is contacted.
 
 ## Documentation
 
