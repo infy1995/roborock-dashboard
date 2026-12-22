@@ -125,6 +125,13 @@ CI (`.github/workflows`) runs ruff, mypy, the Python tests, the card checks and
 the [browser tests](#browser-tests) of the card. The hassfest and HACS
 validation workflows run only on GitHub; they cannot be run locally.
 
+CodeQL scans the workflows, the card and the Python code
+(`.github/workflows/codeql.yml`: pushes and pull requests of `main` and
+`develop`, and weekly); GitHub's code scanning posts the required check
+`CodeQL` from its results. The repository's CodeQL **default setup** (Settings,
+code security) must stay off: while it is on, GitHub rejects the results of a
+workflow.
+
 Optional [pre-commit](https://pre-commit.com/) hooks (`.pre-commit-config.yaml`)
 run ruff (with fixes), ruff format, mypy, `scripts/check_versions.py` and basic
 file checks. The ruff, mypy and version hooks use the tools of the active
