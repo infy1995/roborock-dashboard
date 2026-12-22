@@ -163,12 +163,13 @@ async def test_write_outside_the_allowlist_fails(
     finally:
         unsubscribe()
         vacuum.close()
-    # The three that core sends for the card's start, pause and dock, and the
+    # The four that core sends for the card's start, pause, dock and locate, and the
     # writes of our allowlist.
     assert {
         "app_start": frozenset({"core on tap"}),
         "app_pause": frozenset({"core on tap"}),
         "app_charge": frozenset({"core on tap"}),
+        "find_me": frozenset({"core on tap"}),
         **dict.fromkeys(CONTROL_WRITES, frozenset({"ours"})),
     } == WRITES
     assert "app_stop" not in WRITES
@@ -306,6 +307,33 @@ async def test_core_services_of_the_card_reach_the_robot(
     await hass.services.async_call("vacuum", "return_to_base", target, blocking=True)
     methods = [method for method, _ in sent if method in WRITES]
     assert methods == ["app_start", "app_pause", "app_charge"]
+    check_received(simulated.vacuum)
+
+
+async def test_find_the_robot_of_the_card_reaches_it_once_then_core_reads(
+    hass: HomeAssistant, simulated: Simulated
+) -> None:
+    """``vacuum.locate`` of core sends ``find_me`` once, then core reads the status.
+
+    The card calls it on a user's tap and asks for no refresh of its own: core
+    brings its poll forward itself after the command.
+    """
+    # The simulator has no handler for it: answer plainly, as a robot does.
+    simulated.vacuum.handle("find_me", lambda params: ["ok"])
+    sent = simulated.vacuum.sent
+    before = len(sent)
+
+    await hass.services.async_call(
+        "vacuum",
+        "locate",
+        {"entity_id": simulated.vacuum_entity_id},
+        blocking=True,
+    )
+
+    methods = [method for method, _ in sent[before:]]
+    assert methods.count("find_me") == 1
+    assert "get_status" in methods[methods.index("find_me") + 1 :]
+    assert [method for method in methods if method in WRITES] == ["find_me"]
     check_received(simulated.vacuum)
 
 
