@@ -2147,6 +2147,7 @@ type-checks and lints them.
 | `scripts/check_changelog.py` | The pull request check for a changelog entry. |
 | `scripts/check_e2e.py` | The pull request check that a change of the card updates its browser tests. |
 | `scripts/check_coverage.py` | Checks the Python coverage report against the minimums of `pyproject.toml`, lines and branches apart. |
+| `scripts/install_requirements.py` | Installs `requirements_test.txt` in the CI and release workflows, with Home Assistant's constraints fetched through GitHub's API. |
 | `scripts/version_changed.py` | Tells the release workflow whether the version was bumped. |
 | `scripts/changelog_section.py` | Extracts the changelog section of a release. |
 | `scripts/release_notes.py` | Composes the release body. |
