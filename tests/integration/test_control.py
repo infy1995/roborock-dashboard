@@ -2,8 +2,8 @@
 
 Most tests register a stub rule of their own; which robot commands the real
 rows send is pinned by their own tests (``test_control_settings.py``,
-``test_control_rooms.py``,
-``test_control_zones.py``).
+``test_control_rooms.py``, ``test_control_zones.py``,
+``test_control_parts.py``).
 """
 
 from __future__ import annotations
@@ -137,7 +137,7 @@ def later(setup: Setup) -> None:
 
 def test_the_allowlist() -> None:
     """The rows allowed so far; each row comes with its own pull request."""
-    assert sorted(COMMANDS) == ["rooms", "set_setting", "zones"]
+    assert sorted(COMMANDS) == ["reset_part", "rooms", "set_setting", "zones"]
     assert all(action == rule.action for action, rule in COMMANDS.items())
     assert isinstance(COMMANDS, MappingProxyType)
     # The robot commands the rows may send, and so the writes of ours the
@@ -147,6 +147,7 @@ def test_the_allowlist() -> None:
         "app_segment_clean",
         "app_set_clean_sequence_type",
         "app_zoned_clean",
+        "reset_consumable",
         "set_clean_motor_mode",
         "set_clean_repeat_times",
         "set_custom_mode",

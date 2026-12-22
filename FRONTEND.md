@@ -566,9 +566,9 @@ are the rules of the controls, which the pull requests that add them keep; where
 [the boards' README](docs/design/card/README.md#the-controls).
 
 - **Two paths.** Start, pause, resume, to the dock and the station's actions
-  call core's services with `hass.callService`; settings, passes, rooms and
-  zones go through `roborock_dashboard/control`. The card writes to the vacuum
-  no other way.
+  call core's services with `hass.callService`; settings, passes, rooms, zones
+  and a part's counter go through `roborock_dashboard/control`. The card writes
+  to the vacuum no other way.
 - **Only on a tap or a key.** Nothing is sent on mount, re-render, a push or a
   reconnect, and nothing is sent again by itself. The one exception: 5 s after a
   call that went through (not a setting; a partial answer of rooms or zones

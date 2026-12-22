@@ -11,7 +11,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { MessageKey, Translate } from '../i18n';
 import { failed } from './client';
-import type { StationAction, StationSwitch } from './facts';
+import type { PartKey, StationAction, StationSwitch } from './facts';
 import type { Hass } from './hass';
 import { choosable, rememberLast, settingCall, settingNotice, settingValue } from './settings';
 import type { CleaningPayload } from './types';
@@ -209,7 +209,7 @@ export function callSwitch(hass: Hass, entityId: string, on: boolean): Promise<u
   return hass.callService('switch', on ? 'turn_on' : 'turn_off', {}, { entity_id: entityId }, false);
 }
 
-/** The integration's control command: the second path of the writes (settings, passes, rooms, zones). */
+/** The integration's control command: the second path of the writes (settings, passes, rooms, zones, a part's counter). */
 export const CONTROL = 'roborock_dashboard/control';
 /** The integration's one refresh of core's state of the vacuum, asked a few seconds after a call went through. */
 export const REFRESH = 'roborock_dashboard/refresh';
@@ -255,6 +255,11 @@ export type ControlCall =
       map_rooms_version: string;
       zones: [number, number, number, number][];
       repeat: number;
+    }
+  | {
+      action: 'reset_part';
+      /** The part whose counter starts again. */
+      part: PartKey;
     };
 
 /** A clean of the chosen rooms. */

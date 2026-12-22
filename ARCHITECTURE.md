@@ -96,7 +96,8 @@ The requests above only read. The first path of the writes is built (the card's
 start, pause, resume, the way to the dock and the station's actions). Of the
 second, the command, the control slot and the allowlist are built; the
 allowlist holds the settings and the passes (`set_setting`), a clean of
-the chosen rooms (`rooms`) and a clean of drawn zones (`zones`). The rules are in
+the chosen rooms (`rooms`), a clean of drawn zones (`zones`) and the reset of a
+part's counter (`reset_part`). The rules are in
 [AGENTS.md](AGENTS.md#scope-and-safety), the card's side in
 [FRONTEND.md](FRONTEND.md#controls).
 
@@ -108,12 +109,12 @@ is.
 start, pause, resume, to the dock, the station's actions:
   card -> hass.callService -> core's vacuum entity and dock switches -> robot
 
-settings, passes, rooms, zones:
+settings, passes, rooms, zones, a part's counter:
   card -> websocket roborock_dashboard/control -> VacuumManager (control slot)
        -> control module (allowlist, checks, command builders)
        -> source.py -> core's properties_api.command.send -> robot
 
-the state after a call of either path (not a setting):
+the state after a call of either path (not a setting, not a part's counter):
   card -(5 s after the call went through)-> websocket roborock_dashboard/refresh
        -> VacuumManager.async_refresh_state -> core's coordinator.async_refresh
 
@@ -302,6 +303,17 @@ rounding (`too_small`, `MIN_ZONE_MM`: the app has no minimum, this one is
 ours), and on a map with rooms each zone holding at least one cell of a room
 (`outside_map`; `cell_letters` of `parsing/map_rooms.py` expands the grid's
 runs). Its `describe` logs the counts of zones and passes, never a place.
+
+The row `reset_part` (`_build_reset_part`) starts a part's counter again as the
+app does (compared with the app plugin): `reset_consumable` with the one field
+of `PART_FIELDS` that belongs to the card's part. Its one check is that core's
+consumables trait holds that counter (`ControlContext.consumables`, else
+`not_offered`); the robot's state is not checked, as the app does not, and
+nothing is read first. The card asks the user before it sends it, since a reset
+cannot be undone. A counter is no cleaning setting: the row's `cleaning` is
+`False`, so the runner leaves what is known of the settings alone (our answer of
+a moment ago, the held codes, the pushed `cleaning`). Core's one read-back brings
+the new value to core's own sensors, from which the card draws the part.
 
 The cleaning sequence (`seq_type`, vac then mop) is not in core's status, so
 the manager reads it with our own `get_status` (`source.clean_status`, a
