@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 from dataclasses import replace
 from pathlib import Path
@@ -105,7 +106,7 @@ def rows(setup: Setup) -> Any:
 
 
 def stored(hass_storage: dict[str, Any]) -> list[int]:
-    return [row["id"] for row in hass_storage[KEY]["data"]["rows"]]
+    return [json.loads(row)[0] for row in hass_storage[KEY]["data"]["rows"]]
 
 
 async def sync(setup: Setup) -> None:
@@ -473,3 +474,104 @@ async def test_updates_that_change_no_finality_tell_no_final_listener(
     history._notify_if_changed()
 
     assert (told, syncs) == ([], [])
+
+
+def first_backfill(setup: Setup) -> None:
+    """As before the first sync of a vacuum: no row yet."""
+    rows(setup)._rows.clear()
+
+
+async def test_a_record_dropped_while_a_layer_file_is_read_still_gets_its_row(
+    setup: Setup, gated: SimpleNamespace
+) -> None:
+    manager = setup.manager
+    assert await manager.layers.async_write(IDS[2], LAYERS)
+    await setup.settle()
+    first_backfill(setup)
+
+    manager._request_rows_sync()
+    await asyncio.sleep(0)
+    assert gated.reads == [IDS[2]]
+    history = manager.history
+    history.retention = 2
+    history._cache.prune()
+    assert history.get(IDS[0]) is None
+    gated.gate.set()
+    await setup.settle()
+
+    assert rows(setup).count == 5
+    assert rows(setup).get(IDS[0]) is not None
+
+
+async def test_the_cells_of_a_layer_file_reach_a_row_whose_record_left(
+    setup: Setup, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    manager = setup.manager
+    assert await manager.layers.async_write(IDS[0], LAYERS)
+    await setup.settle()
+    first_backfill(setup)
+    manager._rows_layers_done.clear()
+    gate = asyncio.Event()
+    read = manager.layers.async_read
+
+    async def gated_read(record_id: int) -> Any:
+        await gate.wait()
+        return await read(record_id)
+
+    monkeypatch.setattr(manager.layers, "async_read", gated_read)
+    manager._request_rows_sync()
+    await asyncio.sleep(0)
+    history = manager.history
+    history.retention = 2
+    history._cache.prune()
+    gate.set()
+    await setup.settle()
+
+    row = rows(setup).get(IDS[0])
+    assert row is not None
+    assert row.begin == IDS[0]
+    layers = read_layers(LAYERS)
+    assert layers is not None
+    assert row.map_rooms == room_cells(layers)
+
+
+async def test_a_record_whose_row_fails_is_skipped_and_the_others_go_on(
+    setup: Setup,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    manager = setup.manager
+    assert await manager.layers.async_write(IDS[1], LAYERS)
+    assert await manager.layers.async_write(IDS[3], LAYERS)
+    await setup.settle()
+    first_backfill(setup)
+    manager._rows_layers_done.clear()
+    get = manager.past_maps.get
+
+    def broken_map(record_id: int) -> Any:
+        if record_id == NEWEST:
+            raise RuntimeError("SECRET-TOKEN-1f9d")
+        return get(record_id)
+
+    read = manager.layers.async_read
+
+    async def broken_read(record_id: int) -> Any:
+        if record_id == IDS[3]:
+            raise OSError("SECRET-TOKEN-1f9d")
+        return await read(record_id)
+
+    monkeypatch.setattr(manager.past_maps, "get", broken_map)
+    monkeypatch.setattr(manager.layers, "async_read", broken_read)
+    caplog.clear()
+    await sync(setup)
+
+    assert rows(setup).get(NEWEST) is None
+    assert rows(setup).count == 4
+    row = rows(setup).get(IDS[1])
+    assert row is not None
+    assert row.map_rooms
+    assert (
+        f"Clean rows {VACUUM[:6]}: 2 records skipped: OSError, RuntimeError"
+        in caplog.messages
+    )
+    assert "SECRET-TOKEN-1f9d" not in caplog.text

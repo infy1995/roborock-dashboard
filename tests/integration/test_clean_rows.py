@@ -3,24 +3,38 @@
 from __future__ import annotations
 
 import copy
+import json
 import logging
+from datetime import timedelta
+from pathlib import Path
 from typing import Any
 
 import pytest
-from homeassistant.core import HomeAssistant
-from homeassistant.helpers.storage import Store
+from freezegun.api import FrozenDateTimeFactory
+from homeassistant.const import EVENT_HOMEASSISTANT_FINAL_WRITE
+from homeassistant.core import CoreState, HomeAssistant
+from homeassistant.helpers import storage
+from homeassistant.util.file import WriteError
+from pytest_homeassistant.common import async_fire_time_changed
 
 from custom_components.roborock_dashboard.clean_rows import (
+    ROW_FIELDS,
+    UNKNOWN_ERROR,
     CleanRow,
     CleanRowStore,
     RoomRun,
     async_delete_clean_rows,
     build_row,
     from_json,
+    layer_row,
     merge_rows,
     to_json,
 )
-from custom_components.roborock_dashboard.const import CLEAN_ROWS_MAX, DOMAIN
+from custom_components.roborock_dashboard.const import (
+    CLEAN_ROWS_MAX,
+    CLEAN_ROWS_SAVE_DELAY,
+    DOMAIN,
+)
 from custom_components.roborock_dashboard.parsing import (
     CleanRecordDetail,
     CleanTimelineEvent,
@@ -33,6 +47,8 @@ from custom_components.roborock_dashboard.photo_store import vacuum_hash
 from tests.map_helpers import layered_map_file
 
 T = CleanTimelineEventType
+# The real file store, taken before the test fixtures put a mock in its place.
+REAL_STORE_IO = storage._FileStoreIO
 
 
 def event(time: int, kind: CleanTimelineEventType, **values: int) -> CleanTimelineEvent:
@@ -190,11 +206,17 @@ def test_errors_are_the_codes_of_the_error_events_in_order() -> None:
     steps = [
         event(1, T.error, f311=21),
         event(2, T.state_change, f311=99),
-        event(3, T.error),
         event(4, T.error, f311=5),
     ]
 
     assert build_row(5, record(), steps, None, None).errors == (21, 5)
+
+
+def test_an_error_without_its_code_counts_as_an_unknown_one() -> None:
+    steps = [event(1, T.error, f311=21), event(3, T.error)]
+
+    # Not dropped: an empty list would read as a clean without errors.
+    assert build_row(5, record(), steps, None, None).errors == (21, UNKNOWN_ERROR)
 
 
 def test_obstacles_are_counted_by_kind_and_an_unknown_kind_is_minus_one() -> None:
@@ -260,15 +282,60 @@ def test_json_round_trip_and_nothing_but_numbers_and_states() -> None:
 
     assert from_json(data) == row
     assert from_json(to_json(CleanRow(id=9))) == CleanRow(id=9)
-    assert data["obstacles"] == [[13, 2]]
-    assert data["rooms"] == [[16, None, 1, 0, 0], [2, 7, 1, 1, 1]]
+    assert data[ROW_FIELDS.index("obstacles")] == [[13, 2]]
+    assert data[ROW_FIELDS.index("rooms")] == [[16, None, 1, 0, 0], [2, 7, 1, 1, 1]]
+
+
+def test_a_row_is_an_array_of_its_fields_in_a_fixed_order() -> None:
+    assert ROW_FIELDS == (
+        "id",
+        "begin",
+        "end",
+        "duration",
+        "area",
+        "cleaned_area",
+        "passes",
+        "complete",
+        "finish_reason",
+        "start_type",
+        "clean_type",
+        "map_flag",
+        "error",
+        "mop_washes",
+        "emptyings",
+        "rooms",
+        "errors",
+        "obstacles",
+        "map_rooms",
+    )
+    assert to_json(CleanRow(id=9, begin=1000, errors=(3,))) == [
+        9,
+        1000,
+        *[None] * 14,
+        [3],
+        None,
+        None,
+    ]
+
+
+def changed(row: CleanRow, **change: Any) -> list[Any]:
+    data = to_json(row)
+    for name, value in change.items():
+        data[ROW_FIELDS.index(name)] = value
+    return data
 
 
 @pytest.mark.parametrize(
     "change",
     [
         {"id": 0},
+        {"id": -3},
         {"id": True},
+        {"id": 2**63},
+        {"begin": 2**63},
+        {"end": -(2**63) - 1},
+        {"errors": [2**64]},
+        {"rooms": [[1, 2**63, 3, 4, 5]]},
         {"id": "5"},
         {"begin": 1.5},
         {"duration": True},
@@ -290,18 +357,31 @@ def test_json_round_trip_and_nothing_but_numbers_and_states() -> None:
 )
 def test_json_of_a_wrong_shape_raises(change: dict[str, Any]) -> None:
     with pytest.raises(ValueError, match=r"not a|listed twice"):
-        from_json({**to_json(FULL), **change})
+        from_json(changed(FULL, **change))
 
 
-@pytest.mark.parametrize("data", [None, [], {}, {"id": 5}, "row"])
+def test_the_widest_numbers_the_writer_takes_are_read() -> None:
+    row = CleanRow(id=2**63 - 1, begin=-(2**63))
+
+    assert from_json(to_json(row)) == row
+
+
+@pytest.mark.parametrize("data", [None, [], {}, {"id": 5}, "row", [5], (5,)])
 def test_json_that_is_no_row_raises(data: object) -> None:
     with pytest.raises(ValueError, match=r"not a|listed twice"):
         from_json(data)
 
 
-def test_json_with_an_extra_key_raises() -> None:
+def test_json_with_an_extra_field_raises() -> None:
     with pytest.raises(ValueError, match=r"not a|listed twice"):
-        from_json({**to_json(FULL), "name": "Kitchen"})
+        from_json([*to_json(FULL), "Kitchen"])
+
+
+def test_a_layer_row_holds_only_the_cells_per_room() -> None:
+    layers = read_layers(layered_map_file())
+    assert layers is not None
+
+    assert layer_row(5, layers) == CleanRow(id=5, map_rooms=room_cells(layers))
 
 
 # The store.
@@ -312,6 +392,15 @@ KEY = f"{DOMAIN}.cleans.{VACUUM}"
 
 def seed(hass_storage: dict[str, Any], data: Any, version: int = 1) -> None:
     hass_storage[KEY] = {"version": version, "key": KEY, "data": data}
+
+
+def stored_row(row: CleanRow) -> str:
+    return json.dumps(to_json(row), separators=(",", ":"))
+
+
+def first_id(hass_storage: dict[str, Any]) -> int:
+    first: int = json.loads(hass_storage[KEY]["data"]["rows"][0])[0]
+    return first
 
 
 def rows_of(count: int, first: int = 1) -> list[CleanRow]:
@@ -342,7 +431,9 @@ async def test_rows_are_written_on_flush_and_read_back(
     await store.async_flush()
 
     assert hass_storage[KEY]["version"] == 1
-    assert hass_storage[KEY]["data"]["rows"][0]["id"] == 2
+    # One string of compact JSON per row, by id.
+    assert hass_storage[KEY]["data"]["rows"][0] == "[2" + ",null" * 18 + "]"
+    assert json.loads(hass_storage[KEY]["data"]["rows"][1]) == to_json(FULL)
     again = await loaded(hass)
     assert (again.count, again.get(5)) == (2, FULL)
 
@@ -379,10 +470,13 @@ async def test_a_known_row_is_filled_in_and_loses_nothing(
 @pytest.mark.parametrize(
     ("data", "version"),
     [
-        ({"rows": [to_json(FULL)]}, 2),
+        ({"rows": [stored_row(FULL)]}, 2),
         ({"rows": "x"}, 1),
         ({"rows": [{"id": 1}]}, 1),
-        ({"rows": [to_json(FULL), to_json(FULL)]}, 1),
+        ({"rows": [to_json(FULL)]}, 1),
+        ({"rows": ["[1]"]}, 1),
+        ({"rows": ["[5,"]}, 1),
+        ({"rows": [stored_row(FULL), stored_row(FULL)]}, 1),
         ({"rows": [], "extra": 1}, 1),
         ([], 1),
     ],
@@ -467,7 +561,33 @@ async def test_a_row_stays_whatever_the_history_does(
     assert again.get(5) == FULL
 
 
-async def test_a_write_that_fails_is_logged_by_its_type_and_kept_for_later(
+async def _no_write(store: Any, *args: Any) -> None:
+    raise WriteError("read-only file system")
+
+
+async def test_a_write_that_fails_in_the_store_is_kept_for_later(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """``Store.async_save`` only logs a failed write: the file is read back."""
+    caplog.set_level(logging.DEBUG)
+    store = await loaded(hass)
+    store.upsert([FULL])
+
+    with monkeypatch.context() as patched:
+        patched.setattr(storage.Store, "_async_write_data", _no_write)
+        await store.async_flush()
+    assert KEY not in hass_storage
+    assert f"Clean rows {VACUUM[:6]} not written: the write failed" in caplog.text
+
+    # The rows stayed pending: the next flush writes them.
+    await store.async_flush()
+    assert first_id(hass_storage) == 5
+
+
+async def test_a_read_back_that_fails_is_logged_by_its_type_only(
     hass: HomeAssistant,
     hass_storage: dict[str, Any],
     monkeypatch: pytest.MonkeyPatch,
@@ -477,17 +597,118 @@ async def test_a_write_that_fails_is_logged_by_its_type_and_kept_for_later(
     store = await loaded(hass)
     store.upsert([FULL])
 
-    async def fail(*args: Any, **kwargs: Any) -> None:
-        raise OSError("disk full")
+    async def unreadable(store: Any) -> None:
+        raise OSError("SECRET-TOKEN-1f9d")
 
-    monkeypatch.setattr(Store, "async_save", fail)
-    await store.async_flush()
+    with monkeypatch.context() as patched:
+        patched.setattr(storage.Store, "async_load", unreadable)
+        await store.async_flush()
     assert f"Clean rows {VACUUM[:6]} not written: OSError" in caplog.text
-    assert "disk full" not in caplog.text
-    monkeypatch.undo()
+    assert "SECRET-TOKEN-1f9d" not in caplog.text
+
+    del hass_storage[KEY]
+    await store.async_flush()
+    assert first_id(hass_storage) == 5
+
+
+async def test_while_stopping_the_rows_are_left_to_the_final_write(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    store = await loaded(hass)
+    store.upsert([FULL])
+    hass.set_state(CoreState.stopping)
+
+    await store.async_flush()
+    assert KEY not in hass_storage
+    assert f"Clean rows {VACUUM[:6]}: left to Home Assistant's final write" in (
+        caplog.text
+    )
+
+    hass.set_state(CoreState.final_write)
+    hass.bus.async_fire(EVENT_HOMEASSISTANT_FINAL_WRITE)
+    await hass.async_block_till_done()
+    assert first_id(hass_storage) == 5
+
+
+async def test_a_write_that_fails_as_home_assistant_stops_is_said(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """The store has given the data up by then: the final write has none."""
+    caplog.set_level(logging.DEBUG)
+    store = await loaded(hass)
+    store.upsert([FULL])
+
+    async def stops_then_fails(store: Any, *args: Any) -> None:
+        hass.set_state(CoreState.stopping)
+        raise WriteError("read-only file system")
+
+    monkeypatch.setattr(storage.Store, "_async_write_data", stops_then_fails)
     await store.async_flush()
 
-    assert hass_storage[KEY]["data"]["rows"][0]["id"] == 5
+    assert f"Clean rows {VACUUM[:6]} not written: the write failed" in caplog.text
+    assert "final write" not in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("bad", "why"),
+    [
+        (CleanRow(id=0), "not a record id"),
+        (CleanRow(id=-4), "not a record id"),
+        (CleanRow(id=7, duration=2**64), "not a number"),
+        (CleanRow(id=7, rooms=(RoomRun(1, 2**70, 9, 9, 0),)), "not a room"),
+    ],
+)
+async def test_a_row_that_could_not_be_stored_is_skipped_and_logged(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    caplog: pytest.LogCaptureFixture,
+    bad: CleanRow,
+    why: str,
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    store = await loaded(hass)
+
+    assert store.upsert([bad, FULL]) == (1, 0)
+    assert store.get(bad.id) is None
+    assert f"Clean rows {VACUUM[:6]}: a row skipped: {why}" in caplog.messages
+    await store.async_flush()
+
+    # The file is written, and the next start reads it whole.
+    again = await loaded(hass)
+    assert (again.readable, again.count, again.get(5)) == (True, 1, FULL)
+
+
+@pytest.fixture
+def hass_config_dir(tmp_path: Path) -> str:
+    return str(tmp_path)
+
+
+async def test_the_rows_are_saved_after_the_delay(
+    hass: HomeAssistant,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    monkeypatch.setattr(storage, "_FileStoreIO", REAL_STORE_IO)
+    path = tmp_path / ".storage" / KEY
+    store = await loaded(hass)
+
+    store.upsert([FULL])
+    freezer.tick(timedelta(seconds=CLEAN_ROWS_SAVE_DELAY - 1))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert not path.exists()
+
+    freezer.tick(timedelta(seconds=2))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert json.loads(path.read_text())["data"] == {"rows": [stored_row(FULL)]}
 
 
 async def test_the_file_is_deleted_for_a_vacuum_hash_only(

@@ -1418,9 +1418,26 @@ later version; the manager fills it.
 
 - The file is a Home Assistant `Store` (`roborock_dashboard.cleans.<vacuum
   hash>`, version `CLEAN_ROWS_STORAGE_VERSION`, atomic writes): `{"rows": [...]}`,
-  one object per row with the record's raw codes and numbers, counts from its
-  timeline, its obstacles by kind and the cells per room of its layer file. No
-  names, photo ids, positions or device id are in a row.
+  by id, with the record's raw codes and numbers, counts from its timeline, its
+  obstacles by kind and the cells per room of its layer file. No names, photo
+  ids, positions or device id are in a row.
+- A row is a JSON array of its fields in a fixed order (`ROW_FIELDS`): `id`,
+  `begin`, `end`, `duration`, `area`, `cleaned_area`, `passes`, `complete`,
+  `finish_reason`, `start_type`, `clean_type`, `map_flag`, `error`,
+  `mop_washes`, `emptyings`, `rooms` (arrays of `[room, seconds, started,
+  finished, skipped]`), `errors`, `obstacles` and `map_rooms` (arrays of `[key,
+  count]`). The store keeps each array as one string of compact JSON, because
+  Home Assistant's store indents every value of an array on a line of its own:
+  a row of 8 rooms takes about 0.3 KB instead of 1.7 KB, 10 000 rows about
+  3.2 MB, written in about 40 ms of the event loop.
+- `upsert` skips (and logs) a row that the load would refuse or the JSON writer
+  could not take (an id that is not positive, a number outside a signed 64-bit
+  integer), so that one row never makes the file unreadable or every save fail.
+- `async_flush` reads the file back after the write, as the history does:
+  `Store.async_save` only logs a failed write. Rows that are not on disk stay
+  pending; while Home Assistant stops, the write is left to its final write.
+- An error event of the timeline without its code (field 311) counts as an
+  unknown error (`-1`), so that an empty `errors` means a clean without one.
 - `build_row` gives `None` for a figure that needs a timeline, a kept map or a
   layer file that is not there, never 0; `merge_rows` takes the new row over the
   old one field by field, so a row filled in later never loses a value, also
@@ -1439,7 +1456,12 @@ later version; the manager fills it.
   runs at a time (`_rows_running`): a request meanwhile makes it run once more
   when it ends (`_rows_again`). It is a background task of the entry, built only
   from what is held (final records only; a layer file is read at most once per
-  record per run), sends nothing to the robot, catches and logs every error, is
+  record per run), sends nothing to the robot. It stores the rows of all final
+  records first, from one look at the history with no wait in between, and only
+  then reads the layer files and fills their cells in (`layer_row`), also into
+  the row of a record that left the history meanwhile. A record whose row or
+  layer file fails is skipped and logged by the error's type; the others go on.
+  It catches and logs every error, is
   cancelled by the manager's stop and its delayed save is then written
   (`async_flush`). The task may end before it is stored, as Home Assistant starts
   tasks eagerly: its done callback and its `finally` both clear the running flag.

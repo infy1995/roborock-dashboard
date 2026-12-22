@@ -15,8 +15,10 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, fields, replace
 from typing import Any
 
-from homeassistant.core import HomeAssistant
+from homeassistant.core import CoreState, HomeAssistant
+from homeassistant.helpers.json import json_dumps
 from homeassistant.helpers.storage import Store
+from homeassistant.util.json import json_loads
 
 from .const import (
     CLEAN_ROWS_MAX,
@@ -34,8 +36,14 @@ _LOGGER = logging.getLogger(__name__)
 
 # The codebase's "unknown" for an obstacle that has no kind.
 UNKNOWN_OBSTACLE = -1
+# The same "unknown" for an error event without its code (field 311): the error
+# is counted, so that an empty list still means "no error".
+UNKNOWN_ERROR = -1
 _PAIR = 2
 _ROOM_FIELDS = 5
+# What the JSON writer takes: a number outside a signed 64-bit integer would
+# make every save of the file fail.
+_INT_MIN, _INT_MAX = -(2**63), 2**63 - 1
 
 
 @dataclass(frozen=True)
@@ -56,7 +64,16 @@ class RoomRun:
 
 @dataclass(frozen=True)
 class CleanRow:
-    """The figures of one finished clean; ``None`` where they are not known."""
+    """The figures of one finished clean; ``None`` where they are not known.
+
+    Stored as a JSON array of its fields in this order (``ROW_FIELDS``): id,
+    begin, end, duration, area, cleaned_area, passes, complete, finish_reason,
+    start_type, clean_type, map_flag, error, mop_washes, emptyings, rooms,
+    errors, obstacles, map_rooms. ``rooms`` is an array of ``[room, seconds,
+    started, finished, skipped]``, ``obstacles`` and ``map_rooms`` are arrays of
+    ``[key, count]``. The store keeps each array as one string of compact JSON
+    (``CleanRowStore``).
+    """
 
     id: int
     begin: int | None = None
@@ -180,15 +197,22 @@ def build_row(
             None
             if timeline is None
             else tuple(
-                code
+                event.values.get(311, UNKNOWN_ERROR)
                 for event in timeline
                 if event.event_type is CleanTimelineEventType.error
-                if (code := event.values.get(311)) is not None
             )
         ),
         obstacles=_obstacles(stored),
         map_rooms=None if layers is None else room_cells(layers),
     )
+
+
+def layer_row(record_id: int, layers: MapFile) -> CleanRow:
+    """Return a row with only the cells per room of a layer file.
+
+    It fills in the known row of the record (``merge_rows``) and loses nothing.
+    """
+    return CleanRow(id=record_id, map_rooms=room_cells(layers))
 
 
 def merge_rows(old: CleanRow, new: CleanRow) -> CleanRow:
@@ -207,11 +231,13 @@ def _pairs(value: dict[int, int] | None) -> list[list[int]] | None:
     return None if value is None else [[key, count] for key, count in value.items()]
 
 
-def to_json(row: CleanRow) -> dict[str, Any]:
-    """Return the row as plain JSON."""
-    data: dict[str, Any] = {
-        field.name: getattr(row, field.name) for field in fields(row)
-    }
+ROW_FIELDS = tuple(field.name for field in fields(CleanRow))
+_LISTS = frozenset({"rooms", "errors", "obstacles", "map_rooms"})
+
+
+def to_json(row: CleanRow) -> list[Any]:
+    """Return the row as a JSON array of its fields in ``ROW_FIELDS`` order."""
+    data: dict[str, Any] = {name: getattr(row, name) for name in ROW_FIELDS}
     data["rooms"] = (
         None
         if row.rooms is None
@@ -223,12 +249,12 @@ def to_json(row: CleanRow) -> dict[str, Any]:
     data["errors"] = None if row.errors is None else list(row.errors)
     data["obstacles"] = _pairs(row.obstacles)
     data["map_rooms"] = _pairs(row.map_rooms)
-    return data
+    return [data[name] for name in ROW_FIELDS]
 
 
 def _is_int(value: Any) -> bool:
     # ``type``: a boolean is no number of ours.
-    return type(value) is int
+    return type(value) is int and _INT_MIN <= value <= _INT_MAX
 
 
 def _to_pairs(value: Any) -> dict[int, int] | None:
@@ -269,30 +295,42 @@ def _to_rooms(value: Any) -> tuple[RoomRun, ...] | None:
 
 
 def from_json(data: object) -> CleanRow:
-    """Return the row of stored JSON; raise ``ValueError`` for another shape."""
-    names = {field.name for field in fields(CleanRow)}
-    if not isinstance(data, dict) or data.keys() != names:
+    """Return the row of a stored array; raise ``ValueError`` for another shape."""
+    if not isinstance(data, list) or len(data) != len(ROW_FIELDS):
         raise ValueError("not a row")
-    if not _is_int(data["id"]) or data["id"] <= 0:
+    named = dict(zip(ROW_FIELDS, data, strict=True))
+    if not _is_int(named["id"]) or named["id"] <= 0:
         raise ValueError("not a record id")
-    plain = {
-        name: data[name]
-        for name in names - {"rooms", "errors", "obstacles", "map_rooms"}
-    }
+    plain = {name: value for name, value in named.items() if name not in _LISTS}
     if not all(value is None or _is_int(value) for value in plain.values()):
         raise ValueError("not a number")
-    errors = data["errors"]
+    errors = named["errors"]
     if errors is not None and not (
         isinstance(errors, list) and all(map(_is_int, errors))
     ):
         raise ValueError("not a list of errors")
     return CleanRow(
         **plain,
-        rooms=_to_rooms(data["rooms"]),
+        rooms=_to_rooms(named["rooms"]),
         errors=None if errors is None else tuple(errors),
-        obstacles=_to_pairs(data["obstacles"]),
-        map_rooms=_to_pairs(data["map_rooms"]),
+        obstacles=_to_pairs(named["obstacles"]),
+        map_rooms=_to_pairs(named["map_rooms"]),
     )
+
+
+def _storable(row: CleanRow) -> str | None:
+    """Return why the row cannot be stored, or ``None``.
+
+    A row is kept only when the load takes it: one that it would refuse would
+    make the whole file unreadable on every later start, and a number that the
+    JSON writer cannot take would make every save fail.
+    """
+    try:
+        from_json(to_json(row))
+    except ValueError as err:
+        # Our own fixed reasons: they hold no value of the row.
+        return str(err)
+    return None
 
 
 def _store(hass: HomeAssistant, vacuum: str) -> Store[dict[str, Any]]:
@@ -307,7 +345,8 @@ def _store(hass: HomeAssistant, vacuum: str) -> Store[dict[str, Any]]:
 def _parse(data: Any) -> dict[int, CleanRow]:
     """Return the rows of a stored file; raise if anything is not ours.
 
-    Nothing is skipped: a row left out would be lost with the next save.
+    Each row is a string of compact JSON (``to_json``). Nothing is skipped: a
+    row left out would be lost with the next save.
     """
     if not isinstance(data, dict) or data.keys() != {"rows"}:
         raise ValueError("not a rows file")
@@ -316,7 +355,9 @@ def _parse(data: Any) -> dict[int, CleanRow]:
         raise ValueError("not a list of rows")
     rows: dict[int, CleanRow] = {}
     for item in items:
-        row = from_json(item)
+        if not isinstance(item, str):
+            raise ValueError("not a row")
+        row = from_json(json_loads(item))
         if row.id in rows:
             raise ValueError("a row listed twice")
         rows[row.id] = row
@@ -326,7 +367,10 @@ def _parse(data: Any) -> dict[int, CleanRow]:
 class CleanRowStore:
     """The rows of one vacuum.
 
-    Nothing is written before ``async_load`` read the file whole: a file of
+    The file is ``{"rows": [...]}`` with one string of compact JSON per row,
+    ordered by id: Home Assistant's store indents every value of an array on a
+    line of its own, which made a row of 8 rooms about 1.7 KB instead of about
+    0.3 KB. Nothing is written before ``async_load`` read the file whole: a file of
     another version, or of a shape that is not ours, is left as it is for the
     whole run. Rows are never pruned by the history; only ``CLEAN_ROWS_MAX``
     limits them.
@@ -376,7 +420,9 @@ class CleanRowStore:
         """Add the rows and fill in the known ones; return how many of each.
 
         A known row takes the new values over the old ones and loses none
-        (``merge_rows``); one that does not change is not counted. The
+        (``merge_rows``); one that does not change is not counted. A row that
+        could not be stored as it is (an id that is not positive, a number the
+        JSON writer cannot take) is skipped and logged. The
         ``CLEAN_ROWS_MAX`` rows with the highest ids are kept. Nothing happens
         while the file is not readable.
         """
@@ -385,6 +431,9 @@ class CleanRowStore:
         new_ids: list[int] = []
         filled = 0
         for row in rows:
+            if (why := _storable(row)) is not None:
+                _LOGGER.debug("Clean rows %s: a row skipped: %s", self._name, why)
+                continue
             old = self._rows.get(row.id)
             if old is None:
                 self._rows[row.id] = row
@@ -404,20 +453,42 @@ class CleanRowStore:
         return added, filled
 
     async def async_flush(self) -> None:
-        """Write what is not written yet, at once; never raises."""
+        """Write what is not written yet, at once; never raises.
+
+        ``Store.async_save`` only logs a failed write, so the file is read back;
+        rows that are not on disk stay pending for the next flush. While Home
+        Assistant stops, the store writes at its final write: nothing to read
+        back then.
+        """
         if not self._readable or not self._unwritten:
             return
+        data = self._data()
+        # Read before the write: the store decides when it is called whether to
+        # defer it, and a state that changed meanwhile must not hide a failure.
+        stopping = self._hass.state is CoreState.stopping
         try:
-            await self._store.async_save(self._data())
+            # Replaces a pending delayed save and waits for one being written.
+            await self._store.async_save(data)
+            if stopping:
+                _LOGGER.debug(
+                    "Clean rows %s: left to Home Assistant's final write", self._name
+                )
+                return
+            written = await self._store.async_load() == data
         except Exception as err:
             _LOGGER.debug(
                 "Clean rows %s not written: %s", self._name, type(err).__name__
             )
             return
+        if not written:
+            _LOGGER.debug("Clean rows %s not written: the write failed", self._name)
+            return
         self._unwritten = False
 
     def _data(self) -> dict[str, Any]:
-        return {"rows": [to_json(self._rows[key]) for key in sorted(self._rows)]}
+        return {
+            "rows": [json_dumps(to_json(self._rows[key])) for key in sorted(self._rows)]
+        }
 
 
 async def async_delete_clean_rows(hass: HomeAssistant, vacuum: str) -> None:

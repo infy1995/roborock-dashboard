@@ -24,7 +24,7 @@ from .activity import (
     begin_matches,
     read_attr,
 )
-from .clean_rows import CleanRowStore, build_row
+from .clean_rows import CleanRow, CleanRowStore, build_row, layer_row
 from .const import (
     CONTROL_SPACING_SECONDS,
     CONTROL_WAIT_SECONDS,
@@ -1572,9 +1572,14 @@ class VacuumManager:
     async def _async_sync_rows(self) -> None:
         """Build the rows of the final records from what is held; never raises.
 
-        Sends nothing to the robot. A layer file is read at most once per record
-        in a run. The history's own length and the option to keep maps do not
-        matter: rows of records that left the history stay in the store.
+        Sends nothing to the robot. The rows are built and stored first, from
+        one look at the history with no wait in between, so that a record the
+        history drops while a layer file is read still gets its row; the cells
+        of the layer files are filled in after. A layer file is read at most
+        once per record in a run. A record whose row cannot be built is skipped
+        (logged by the error's type) and the others go on. The history's own
+        length and the option to keep maps do not matter: rows of records that
+        left the history stay in the store.
         """
         rows = self.clean_rows
         if not rows.readable:
@@ -1584,37 +1589,57 @@ class VacuumManager:
                     "Clean rows %s: file not readable, not written", self._rows_name
                 )
             return
-        added = filled = 0
+        skipped: list[str] = []
+        built: list[CleanRow] = []
         try:
             final = [
                 entry.record_id
                 for entry in self.history.entries()
                 if self.history.is_final(entry.record_id)
             ]
-            for record_id in final:
-                layers = None
-                if record_id not in self._rows_layers_done and self.layers.has(
-                    record_id
-                ):
-                    self._rows_layers_done.add(record_id)
-                    layers = await self.layers.async_read(record_id)
-                # Taken after the read: the history may have moved meanwhile.
-                record = self.history.get(record_id)
-                if record is None or not self.history.is_final(record_id):
-                    continue
-                row = build_row(
-                    record_id,
-                    record,
-                    self.history.timeline(record_id),
-                    self.past_maps.get(record_id),
-                    layers,
-                )
-                one, other = rows.upsert([row])
-                added += one
-                filled += other
         except Exception as err:
             _LOGGER.debug(
                 "Clean rows %s: sync stopped: %s", self._rows_name, type(err).__name__
+            )
+            return
+        for record_id in final:
+            try:
+                record = self.history.get(record_id)
+                if record is None:
+                    continue
+                built.append(
+                    build_row(
+                        record_id,
+                        record,
+                        self.history.timeline(record_id),
+                        self.past_maps.get(record_id),
+                        None,
+                    )
+                )
+            except Exception as err:
+                skipped.append(type(err).__name__)
+        added, filled = rows.upsert(built)
+        for record_id in final:
+            if record_id in self._rows_layers_done or not self.layers.has(record_id):
+                continue
+            self._rows_layers_done.add(record_id)
+            try:
+                layers = await self.layers.async_read(record_id)
+                # Only a row that is kept is filled in, also when its record
+                # left the history meanwhile.
+                if layers is None or rows.get(record_id) is None:
+                    continue
+                cells = layer_row(record_id, layers)
+            except Exception as err:
+                skipped.append(type(err).__name__)
+                continue
+            filled += rows.upsert([cells])[1]
+        if skipped:
+            _LOGGER.debug(
+                "Clean rows %s: %d records skipped: %s",
+                self._rows_name,
+                len(skipped),
+                ", ".join(sorted(set(skipped))),
             )
         if added or filled:
             _LOGGER.debug(
