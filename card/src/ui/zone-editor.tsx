@@ -394,7 +394,7 @@ export function ZoneLayer({
         const problem = zoneProblem(grid, frame, zone);
         const size = sizeText(frame, zone, language, t);
         const said = problem
-          ? t(problem === 'too_small' ? 'zones.size_too_small' : 'zones.size_outside', { size })
+          ? t(problem === 'outside_map' ? 'zones.size_outside' : single ? 'area.size_too_small' : 'zones.size_too_small', { size })
           : size;
         const [x1, y1, x2, y2] = zone;
         const style = {
@@ -419,7 +419,7 @@ export function ZoneLayer({
                     'aria-label': single
                       ? `${t('format.added_area')}, ${said}`
                       : t('zones.zone', { number: index + 1, size: said }),
-                    'aria-description': t('zones.keys'),
+                    'aria-description': t(single ? 'area.keys' : 'zones.keys'),
                     onKeyDown: (event: KeyboardEvent) => onKeyDown(event, index),
                   }
                 : { 'aria-hidden': 'true' }

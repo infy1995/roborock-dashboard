@@ -221,12 +221,14 @@ function Field({
   disabled = false,
   on = grid,
   single = false,
+  language = 'en',
 }: {
   start?: Zone[];
   editable?: boolean;
   disabled?: boolean;
   on?: typeof grid;
   single?: boolean;
+  language?: string;
 }) {
   const [zones, setZones] = useState<Zone[]>(start);
   return (
@@ -245,8 +247,8 @@ function Field({
             changes.push([next, why]);
             setZones(next);
           }}
-          language="en"
-          t={t}
+          language={language}
+          t={createTranslator(language)}
         />
       </div>
       <ZoneTool kind="add" disabled={disabled || zones.length >= MAX_ZONES} onPress={(view) => setZones(addZone(grid, FRAME, zones, view)!)} t={t} />
@@ -634,6 +636,15 @@ describe('the one area added to a clean', () => {
     expect([shownZones(root), dragging]).toEqual([[[...ROOM_ZONE]], false]);
     await pointer(layer(root), 'pointerup', 340, 240);
     expect(changes).toEqual([]);
+  });
+
+  it('speaks of an area, not of a zone', async () => {
+    const root = await field({ single: true, start: [ROOM_ZONE], language: 'pl' });
+    expect(zone(root, 0).getAttribute('aria-description')).toBe(
+      'Strzałki go przesuwają, Shift ze strzałkami zmienia jego rozmiar, Delete go usuwa',
+    );
+    await drag(handle(root, 0, 'se'), [140, 150], [60, 60]);
+    expect(root.querySelector('.zone-label')!.textContent).toBe('0,4 × 0,6 m, za mały');
   });
 
   it('is resized, moved and removed as a zone is', async () => {

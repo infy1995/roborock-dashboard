@@ -1651,8 +1651,8 @@ describe('adding an area to a clean', () => {
   });
 
   it.each([
-    ['too_small', 'A zone is too small'],
-    ['outside_map', 'A zone covers no room'],
+    ['too_small', 'The area is too small'],
+    ['outside_map', 'The area covers no room'],
   ] as const)('a rectangle that is %s says so and is not sent', async (problem, label) => {
     const area = drawing({ zone: ROOM_ZONE, problem });
     const root = await showArea(area);

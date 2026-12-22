@@ -120,7 +120,7 @@ export function useAreaView(
     notes: [t('area.note'), ...(cleanTarget(live, t).kind === 'added' ? [t('area.replaces')] : [])],
     clean: {
       label: t(
-        on && area.problem ? (area.problem === 'too_small' ? 'zones.label_too_small' : 'zones.label_outside') : 'area.clean',
+        on && area.problem ? (area.problem === 'too_small' ? 'area.label_too_small' : 'area.label_outside') : 'area.clean',
       ),
       disabled,
       pending,

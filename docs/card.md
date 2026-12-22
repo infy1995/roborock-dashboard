@@ -420,8 +420,8 @@ map has no picture.
   touch and the keyboard. On a phone the map opens full screen for it.
 - **Clean this area** sends it through the integration
   (`roborock_dashboard/control`, `app_start_replenish_clean_area`). It is off
-  without an area, for one with a side under 0.5 m ("A zone is too small") or on
-  no room ("A zone covers no room"), and while the vacuum is paused or on its way
+  without an area, for one with a side under 0.5 m ("The area is too small") or on
+  no room ("The area covers no room"), and while the vacuum is paused or on its way
   to the dock. **Cancel** drops the area; Pause and End stay where they were (on
   a phone after Cancel).
 - The area stays in its place of your home while the map grows. While the card
