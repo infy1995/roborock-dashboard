@@ -612,7 +612,7 @@ test.describe('labels and values in the narrowest zone', { tag: '@desktop' }, ()
     // anywhere and runs down one character a line. Each time of the list and each
     // value of the tiles stays on one line.
     await expect(card.locator('.cleans .record time').first()).toBeVisible();
-    expect(await brokenLines(card, '.cleans .record time, .totals .stat-value, .clean-facts .stat-value')).toEqual([]);
+    expect(await brokenLines(card, '.cleans .record time, .totals .stat-label, .totals .stat-value, .clean-facts .stat-value')).toEqual([]);
   });
 });
 

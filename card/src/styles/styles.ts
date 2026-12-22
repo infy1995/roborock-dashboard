@@ -1677,16 +1677,20 @@ dialog > .viewer {
   font-variant-numeric: tabular-nums;
   text-align: right;
 }
-/* The totals at the top of History: three tiles in a row (the boards
-   history-*). Without a clean the notice of the list stands below them, across
+/* The totals at the top of History: tiles of one width in a row (the boards
+   history-*). A tile is at least as wide as its label and its value, which
+   never break: a longer one takes its width and the others share the rest, and
+   where they do not fit a row, a tile goes to the next and fills it. Without a clean the notice of the list stands below them, across
    the panel. */
 .totals .stat-grid {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  display: flex;
+  flex-wrap: wrap;
 }
 .totals .stat {
-  padding: 8px 10px;
+  flex: 1 1 0;
+  padding: 8px;
 }
-.totals .stat-value {
+.totals .stat-label, .totals .stat-value {
   white-space: nowrap;
 }
 .history-alone {
