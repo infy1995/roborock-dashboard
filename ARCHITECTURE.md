@@ -377,9 +377,12 @@ The actions during a clean are compared with the app plugin too:
   clean. Its `before` is one `get_status` of our own, always asked, and the row is
   built from that answer alone, whatever its age, since core's status may still
   say that a clean is open that has ended (`app_start` would start a new one:
-  `nothing_to_resume`). A clean that runs already is `ok` with nothing sent. When
-  the answer shows nothing to send, core is asked for its read-back all the same
-  (`read_back_unsent`), so that the card stops offering it.
+  `nothing_to_resume`). A clean that runs already is `ok` with nothing sent; a
+  robot that is being located by that answer is `robot_busy`. When nothing is sent,
+  core is asked for its read-back only while its status still shows a way to the
+  dock or an open clean that the answer denies (`read_back_unsent`), so that the
+  card stops offering it; a refused request brings no poll of core's forward
+  otherwise.
 
 `before` that fails, gives `False` or ends with core without the vacuum is
 `unavailable`. These three rows and `whole_home` are `once`: carried out twice they

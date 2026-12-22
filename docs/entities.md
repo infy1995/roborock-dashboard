@@ -241,17 +241,18 @@ not an integer or does not fit in 64 bits (signed) is left out.
   robot sends its new state first, and the integration already takes a cleaning
   state (vacuuming or mopping, of the whole home, rooms or zones) as the start,
   usually about half a minute earlier. What the dock does before, such as taking
-  the mop off, does not start a clean, except after a room or zone clean
-  started from the card.
-- A room or zone clean started from the card (and accepted by the robot) is
-  followed from the robot's first new state, also while the dock prepares it
+  the mop off, does not start a clean, except after a clean started
+  from the card.
+- A clean of rooms, zones or the whole home started from the card with the
+  integration's own command (and accepted by the robot) is followed from the
+  robot's first new state, also while the dock prepares it
   (attaching or washing the mop before it leaves), so those steps are read
   too. Until the core integration or a cleaning state shows the clean, this
   lasts at most two minutes, checked when core updates the vacuum. If the robot
   goes back to idle, charging or an error in that time (for example when it
-  refuses to start), the steps shown before come back. Until then another room
-  or zone clean from the card is refused as "robot busy". The card's Start
-  button, the Roborock app and the vacuum's own button work as before.
+  refuses to start), the steps shown before come back. Until then another such
+  start from the card is refused as "robot busy". The start of the core
+  integration, the Roborock app and the vacuum's own button work as before.
 - Until the core integration reports the clean, it ends when the robot stops
   cleaning; paused or in error it is kept for up to two minutes, checked when
   core updates the vacuum. Its area and duration are not known yet.

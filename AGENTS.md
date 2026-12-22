@@ -33,7 +33,8 @@ state of a board says so (FRONTEND rule 10).
   area, go back to the clean):
   never on an update, a timer, a reconnect, a reload or a retry, one control at a time per
   vacuum, and with one read-back after success, also a partial one (the first
-  of two or three commands went through). Any signed-in client can send the request, so the integration checks the robot's state itself and does not
+  of two or three commands went through); in one case also when nothing was sent
+  (back to the clean, below). Any signed-in client can send the request, so the integration checks the robot's state itself and does not
   rely on what the card disables. A control may wait a few seconds for a
   request of ours in flight, and for the rest of the 2 s after the last control:
   a wait on the user's request, not a timer. The
@@ -142,6 +143,10 @@ state of a board says so (FRONTEND rule 10).
   10 s after the previous one, and goes by that answer alone, never by core's
   status (without an open clean `app_start` would start a new one, so
   `nothing_to_resume`). What core's status refuses already asks nothing for a skip.
+  When back to the clean sends nothing after that answer, core is asked for its
+  read-back only while core's status still shows what the answer denies: a way to
+  the dock or an open clean (`CommandRule.read_back_unsent`). Core's own limit of
+  one asked refresh every 10 s bounds it.
 - No second connection and no account or credentials of our own: reads and
   writes go over the core Roborock integration's objects.
 - No polling timers of our own: work is triggered by core's updates (the one
@@ -173,7 +178,8 @@ state of a board says so (FRONTEND rule 10).
   the same gates as background reads (the map: see its rules below; a record or
   timeline given up after repeated failures is asked without the six hours the
   background waits for it). Our own `get_status` for the cleaning sequence
-  (above), the reads around an action during a clean (above) and core's refresh of
+  (above), the reads around an action during a clean, the `get_status` before back to
+  the clean and core's read-back when it sent nothing (above) and core's refresh of
   the vacuum (`roborock_dashboard/refresh`, above) are the other reads a client may set off; the refresh is a full poll
   of core's (about 13 reads), which any signed-in client can bring forward at
   most once per vacuum every 10 s, and which the integration brings forward

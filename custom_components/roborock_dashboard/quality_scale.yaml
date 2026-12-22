@@ -14,7 +14,8 @@ rules:
       state read last at least 5 s after it; made before the 15 s are over it
       does not move the rhythm, and the next read goes at least 5 s after it),
       one when the clean ends, one when reading stops, the reads around a
-      user's action (one before a skip, one or two after it), and once per clean
+      user's action (one before a skip, one or two after it; before going back
+      to the clean one status read), and once per clean
       one refresh of the current map on the dock; a client may
       bring one of core's polls forward, at most once per vacuum every 10 s,
       and the integration brings one forward itself once per clean, at the

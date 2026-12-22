@@ -256,6 +256,124 @@ async def test_in_any_other_state_it_is_busy(
     )
 
 
+# Core's status against the robot's answer: what core shows, what the robot says,
+# the answer to the request, and whether core is asked for its read-back.
+IDLE_ANSWER: dict[str, int | None] = {"state": 8, "in_cleaning": 0, "in_returning": 0}
+CLOSED = RoborockInCleaning.complete
+OPEN = RoborockInCleaning.segment_clean_not_complete
+
+
+@pytest.mark.parametrize(
+    ("core", "answer", "result", "asked"),
+    [
+        # An old way to the dock, also paused on it, and an old open clean.
+        (
+            {"state": RoborockStateCode.returning_home, "in_cleaning": CLOSED},
+            IDLE_ANSWER,
+            ControlResult("refused", "robot_busy"),
+            1,
+        ),
+        (
+            {
+                "state": RoborockStateCode.paused,
+                "in_cleaning": CLOSED,
+                "in_returning": 1,
+            },
+            IDLE_ANSWER,
+            ControlResult("refused", "robot_busy"),
+            1,
+        ),
+        (
+            {"state": RoborockStateCode.charging, "in_cleaning": OPEN},
+            IDLE_ANSWER,
+            ControlResult("refused", "robot_busy"),
+            1,
+        ),
+        # Core says the same: a read would tell nothing new.
+        (
+            {"state": RoborockStateCode.paused, "in_cleaning": OPEN, "in_returning": 0},
+            {"state": 10, "in_cleaning": 3, "in_returning": 0},
+            ControlResult("refused", "robot_busy"),
+            0,
+        ),
+        (
+            {"state": RoborockStateCode.returning_home, "in_cleaning": CLOSED},
+            {"state": 6, "in_cleaning": 0},
+            ControlResult("refused", "nothing_to_resume"),
+            0,
+        ),
+        (
+            {"state": RoborockStateCode.segment_cleaning, "in_cleaning": OPEN},
+            {"state": 18, "in_cleaning": 3},
+            ControlResult("ok"),
+            0,
+        ),
+    ],
+)
+async def test_core_is_asked_only_while_its_status_is_old(
+    returning: Setup,
+    core: dict[str, Any],
+    answer: dict[str, int | None],
+    result: ControlResult,
+    asked: int,
+) -> None:
+    await returning.poll(RETURNING | core)
+    returning.core.refreshes = 0
+    answers(returning, **answer)
+
+    assert await back(returning) == result
+
+    await returning.settle()
+    assert returning.robot.sent == []
+    assert returning.core.refreshes == asked
+
+
+async def test_refused_requests_do_not_bring_core_s_poll_forward(
+    returning: Setup, caplog: pytest.LogCaptureFixture
+) -> None:
+    """An idle robot on its dock, as core shows it: any client may ask, in vain."""
+    await returning.poll(
+        RETURNING | {"state": RoborockStateCode.charging, "in_cleaning": CLOSED}
+    )
+    returning.core.refreshes = 0
+    answers(returning, **IDLE_ANSWER)
+
+    for _ in range(3):
+        assert await back(returning) == ControlResult("refused", "robot_busy")
+        returning.clock.now += 11  # past the 10 s of core's own bound
+
+    await returning.settle()
+    assert returning.robot.requests.count(READ) == 3
+    assert returning.core.refreshes == 0
+    assert LINE.format("read back asked") not in caplog.messages
+
+
+@pytest.mark.parametrize("state", [6, 18])
+async def test_a_robot_being_located_is_not_sent_back(
+    returning: Setup, caplog: pytest.LogCaptureFixture, state: int
+) -> None:
+    """By its own answer; one that cleans already needs nothing."""
+    answers(returning, state=state, in_cleaning=3, is_locating=1)
+
+    result = await back(returning)
+
+    await returning.settle()
+    assert returning.robot.sent == []
+    if state == 18:
+        assert result == ControlResult("ok")
+    else:
+        assert result == ControlResult("refused", "robot_busy")
+        assert LINE.format("refused (robot_busy: being located)") in caplog.messages
+
+
+async def test_core_s_older_locating_does_not_count(returning: Setup) -> None:
+    await returning.poll(RETURNING | {"is_locating": 1})
+    answers(returning, state=6, in_cleaning=3)
+
+    assert await back(returning) == ControlResult("ok")
+    assert returning.robot.sent == [ROOMS]
+
+
 def test_it_is_never_built_from_core_s_status_alone(returning: Setup) -> None:
     """Without the robot's own answer there is no command, whatever core shows."""
     context = control._context(returning.manager)

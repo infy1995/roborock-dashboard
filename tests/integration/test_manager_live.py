@@ -2204,21 +2204,29 @@ async def test_the_end_of_the_clean_drops_the_read_after_an_action(
     await manager.async_stop()
 
 
-async def test_a_new_clean_drops_the_second_read_after_an_action(
-    hass: HomeAssistant, clock: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+async def test_a_new_clean_drops_the_read_after_an_action(
+    hass: HomeAssistant,
+    clock: SimpleNamespace,
+    caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    quick_action_reads(monkeypatch)
+    """An action in the dock's work after a clean, then the next clean begins."""
+    quick_action_reads(monkeypatch, 0.05)
     manager, core, source = make_live_manager(hass, timelines(6))
     await manager.async_start()
     await poll_after(hass, clock, core, 0, ACTIVE)
+    await poll_after(hass, clock, core, 1, END)
     clock.now += 1
-    manager.note_action()
+    manager.note_action()  # its wait runs in the tail
+    core.poll(**ACTIVE)
+    assert ACTION_LINE.format("dropped: a new clean began") in caplog.messages
     await settle(hass)
-    await poll_after(hass, clock, core, 1, dock(RoborockStateCode.charging))
-    await poll_after(hass, clock, core, 1, ACTIVE)
-    assert len(source.calls) == 4
-    await poll_after(hass, clock, core, 5, ACTIVE)
-    assert len(source.calls) == 4
+    reads = len(source.calls)
+    await asyncio.sleep(0.1)
+    await settle(hass)
+
+    assert len(source.calls) == reads
+    assert "Live timeline of ...1234 due: after an action" not in caplog.messages
     await manager.async_stop()
 
 
@@ -2258,11 +2266,13 @@ async def test_an_unload_leaves_no_read_after_an_action(
 
 
 async def test_an_outage_keeps_the_read_after_an_action_due(
-    hass: HomeAssistant, clock: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+    hass: HomeAssistant,
+    clock: SimpleNamespace,
+    caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     quick_action_reads(monkeypatch)
-    results = [in_room(1, 16), in_room(2, 16), in_room(3, 17)]
-    manager, core, source = make_live_manager(hass, results)
+    manager, core, source = make_live_manager(hass, timelines(5))
     await manager.async_start()
     await poll_after(hass, clock, core, 0, ACTIVE)
     source.gate = asyncio.Event()
@@ -2274,10 +2284,48 @@ async def test_an_outage_keeps_the_read_after_an_action_due(
     core.poll(**ACTIVE)
     await settle(hass)
     assert source.cancelled
+    assert (
+        "Live timeline read of ...1234 abandoned: vacuum unavailable "
+        "(the read after an action stays due)"
+    ) in caplog.messages
     source.gate = None
     core.last_update_success = True
     await poll_after(hass, clock, core, 1, ACTIVE)
     assert len(source.calls) == 3
+    # It is still the one after the action: without a place one more follows it.
+    await poll_after(hass, clock, core, 4, ACTIVE)
+    assert len(source.calls) == 3
+    await poll_after(hass, clock, core, 1, ACTIVE)
+    assert len(source.calls) == 4
+    assert caplog.messages.count(AGAIN_LINE) == 1
+    await manager.async_stop()
+
+
+async def test_a_control_s_read_is_the_one_more_after_an_action(
+    hass: HomeAssistant,
+    clock: SimpleNamespace,
+    caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A second skip asks the place itself, before core's next update."""
+    quick_action_reads(monkeypatch)
+    manager, core, source = make_live_manager(hass, timelines(5))
+    await manager.async_start()
+    await poll_after(hass, clock, core, 0, ACTIVE)
+    clock.now += 1
+    manager.note_action()
+    await settle(hass)
+    assert len(source.calls) == 2
+    clock.now += 6
+
+    assert await read_in_the_slot(manager) is True
+
+    await settle(hass)
+    assert len(source.calls) == 3
+    await poll_after(hass, clock, core, 1, ACTIVE)
+    await poll_after(hass, clock, core, 5, ACTIVE)
+    assert len(source.calls) == 3
+    assert AGAIN_LINE not in caplog.messages
     await manager.async_stop()
 
 

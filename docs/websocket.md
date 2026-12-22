@@ -692,7 +692,7 @@ holds now. It is
 
 | `reason` | When |
 | --- | --- |
-| `robot_busy` | The robot is neither idle nor on its dock charging or charged (also off its dock with the charger disconnected): it cleans, is paused, returns, docks, empties the bin, washes the mop or goes to wash it, updates, builds a map, is in error, or its state is unknown; or a clean is still open (also on the dock in the middle of one), a room or zone clean of this command went through less than 120 s ago and neither core nor the robot's state shows it yet (the robot may prepare on its dock), the robot is being located, or core or the robot's answer has no suction of it. |
+| `robot_busy` | The robot is neither idle nor on its dock charging or charged (also off its dock with the charger disconnected): it cleans, is paused, returns, docks, empties the bin, washes the mop or goes to wash it, updates, builds a map, is in error, or its state is unknown; or a clean is still open (also on the dock in the middle of one), a clean started by this command (rooms, zones or the whole home) went through less than 120 s ago and neither core nor the robot's state shows it yet (the robot may prepare on its dock), the robot is being located, or core or the robot's answer has no suction of it. |
 | `map_changed` | `map` is not the robot's current map, or the integration holds no rooms of it (`map_rooms` answers `null`, or the map changed since core's last update), or `map_rooms_version` is not the version of the rooms it holds now (the rooms or the frame changed since the client's `map_rooms`). Ask `map_rooms` again. |
 | `not_offered` | An id that is no room of the map, a room twice, `repeat` out of 1 to 2 on a robot that keeps its passes or out of 1 to 3 on another, or more than one pass on a robot whose room clean takes no passes (no feature 114) or in vac then mop. |
 | `custom_per_room` | The robot is in custom mode (any of its suction, water and route is custom's) and has the exact custom mode: the app then cleans each room with that room's own settings, by a command the integration does not send. Choose another mode first. |
@@ -733,7 +733,7 @@ nothing:
 
 | `reason` | When |
 | --- | --- |
-| `robot_busy` | As for `rooms`: the robot is neither idle nor on its dock charging or charged (also off its dock with the charger disconnected), a clean is still open, a room or zone clean of this command is still watched, it is being located, or there is no suction of it. |
+| `robot_busy` | As for `rooms`: the robot is neither idle nor on its dock charging or charged (also off its dock with the charger disconnected), a clean is still open, a clean started by this command (rooms, zones or the whole home) is still watched, it is being located, or there is no suction of it. |
 | `map_changed` | As for `rooms`: not the current map, no rooms (and so no frame) of it, or another `map_rooms_version` (the grid and its frame changed since the zones were drawn). Ask `map_rooms` again. |
 | `not_offered` | `repeat` is out of range for the robot as for `rooms` (3 on a robot that keeps its passes), or more than one pass in vac then mop. |
 | `too_small` | A zone narrower or lower than 500 mm after the rounding. The app has no minimum; this one is the integration's. |
@@ -865,11 +865,12 @@ It is `refused`, and sends nothing, with one of these reasons:
 
 | `reason` | When |
 | --- | --- |
-| `robot_busy` | The robot is not on its way to the dock (nor docking, going to wash the mop, or paused on that way). |
+| `robot_busy` | The robot is being located, or is not on its way to the dock (nor docking, going to wash the mop, or paused on that way). |
 | `nothing_to_resume` | The robot has no clean open any more, whatever core's status still says. |
 
-When the robot's answer shows that nothing is to be sent, core is asked to read the
-vacuum again, once, as after a control that went through.
+When nothing is sent after the robot's answer, core is asked to read the vacuum
+again, once, only while its status still shows what that answer denies: a robot on
+its way to the dock, or an open clean.
 
 ### Answers
 
@@ -882,7 +883,7 @@ message:
 
 | `code` | When |
 | --- | --- |
-| `ok` | All the commands of the control went through, or the robot already is as asked and nothing was sent (the vac then mop button, `back_to_clean`). Core is asked to read the vacuum again, once. |
+| `ok` | All the commands of the control went through, or the robot already is as asked and nothing was sent (the vac then mop button, `back_to_clean`). Core is asked to read the vacuum again, once, except after the vac then mop button that sent nothing; after a `back_to_clean` that sent nothing only [while its status is old](#back_to_clean). |
 | `not_allowed` | The action is not in the allowlist, or its row built no command it may send (a mistake of the row). Nothing was sent. |
 | `refused` | The allowlist's row refused it; `reason` says why: `map_changed`, `not_offered`, `custom_per_room`, `robot_busy`, `too_many`, `too_small`, `outside_map`, `place_changed` or `nothing_to_resume` (those of each action above). Nothing was sent. |
 | `busy` | Another control of this vacuum is in flight, a read of the integration (a live timeline read, core's refresh after dock work, the refresh of the map after a clean, a photo, a past map or a record asked on demand) was still in flight after 5 seconds (these include the wait after the last control, below), or the control needs the cleaning sequence, which was asked less than 10 seconds ago and is not known (no answer, none in it, or a sequence command that did not go through). Nothing was sent. |

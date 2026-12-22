@@ -216,9 +216,10 @@ class CommandRule:
     ``once``: carried out twice the command would do more than asked, so it is
     given up before the library sends it again (``Source.async_send``).
     ``follow``: one live read follows a command that may have been carried out
-    (``VacuumManager.note_action``). ``read_back_unsent``: core is asked for its
-    read-back also when the read before showed that nothing is to be sent, as
-    core's status, and so what the card offers, is then old.
+    (``VacuumManager.note_action``). ``read_back_unsent``: whether core is asked
+    for its read-back also when nothing is to be sent, by core's status and the
+    answer of the read before: only while the first still shows what the second
+    denies, so that refused requests do not bring core's poll forward.
     """
 
     action: str
@@ -230,7 +231,7 @@ class CommandRule:
     before: Callable[[VacuumManager], Awaitable[CleanStatus | bool]] | None = None
     once: bool = False
     follow: bool = False
-    read_back_unsent: bool = False
+    read_back_unsent: Callable[[object, CleanStatus], bool] | None = None
 
 
 class ControlRefused(Exception):
@@ -976,6 +977,29 @@ _RESUMED: Final[Mapping[str, str]] = MappingProxyType(
 )
 
 
+def _on_the_way(state: object, in_returning: object) -> bool:
+    """Whether a robot is on its way to the dock, also paused on that way."""
+    if state == RoborockStateCode.paused.value:
+        return in_returning == 1
+    return state in _ON_THE_WAY_CODES
+
+
+def _core_shows_old_way_back(status: object, answer: CleanStatus) -> bool:
+    """Whether core's status still shows what the robot's own answer denies.
+
+    That is a way to the dock or an open clean, for which the card offers to go
+    back to the clean: core's read-back then takes the offer away.
+    """
+    old_way = _on_the_way(
+        read_attr(status, "state"), read_attr(status, "in_returning")
+    ) and not _on_the_way(answer.state, answer.in_returning)
+    old_clean = (
+        read_attr(status, "in_cleaning") in _RESUMES
+        and answer.in_cleaning not in _RESUMES
+    )
+    return old_way or old_clean
+
+
 def _build_back_to_clean(
     context: ControlContext, _data: Mapping[str, object]
 ) -> list[RobotCommand]:
@@ -984,17 +1008,17 @@ def _build_back_to_clean(
     Built from the robot's own answer to this very request (``before``), never
     from core's status: without an open clean the command of the whole home would
     start a new one (``nothing_to_resume``). A clean that runs already gets
-    nothing (``AlreadySet``); any other state is ``robot_busy``.
+    nothing (``AlreadySet``); any other state is ``robot_busy``, as is a robot
+    that is being located by that answer.
     """
     answer = context.answer
     if answer is None:  # the row's read always gives one
         raise ControlRefused("robot_busy", "no status")
     if answer.state in _RUNNING_CODES:
         raise AlreadySet
-    paused_on_the_way = (
-        answer.state == RoborockStateCode.paused.value and answer.in_returning == 1
-    )
-    if answer.state not in _ON_THE_WAY_CODES and not paused_on_the_way:
+    if answer.is_locating == 1:
+        raise ControlRefused("robot_busy", "being located")
+    if not _on_the_way(answer.state, answer.in_returning):
         raise ControlRefused("robot_busy", "not on its way to the dock")
     resumed = _RESUMES.get(-1 if answer.in_cleaning is None else answer.in_cleaning)
     if resumed is None:
@@ -1080,7 +1104,7 @@ COMMANDS: Final[Mapping[str, CommandRule]] = MappingProxyType(
             before=lambda manager: manager.async_read_clean_status(),
             once=True,
             follow=True,
-            read_back_unsent=True,
+            read_back_unsent=_core_shows_old_way_back,
         ),
     }
 )
@@ -1212,9 +1236,6 @@ async def _async_run(
     short = short_id(manager.duid)
     commands = await _async_prepare(manager, rule, data)
     if isinstance(commands, ControlResult):
-        if rule.read_back_unsent and commands.code in {"ok", "refused"}:
-            # The robot answered, and is not as core's status told the card.
-            _read_back(manager, action)
         return commands
     done = 0
     if rule.cleaning:
@@ -1359,7 +1380,16 @@ async def _async_prepare(
         if isinstance(read, ControlResult):
             return read
         answer = read
-    return await _async_build(manager, rule, data, answer)
+    built = await _async_build(manager, rule, data, answer)
+    if (
+        isinstance(built, ControlResult)
+        and rule.read_back_unsent is not None
+        and answer is not None
+        and rule.read_back_unsent(manager.coordinator.properties_api.status, answer)
+    ):
+        # The robot is not as core's status still tells the card.
+        _read_back(manager, rule.action)
+    return built
 
 
 async def _async_before(
@@ -1602,7 +1632,8 @@ def _built(
         )
         return _READ_FIRST
     except AlreadySet:
-        # As the app: the robot is in the mode already. Nothing goes, no read-back.
+        # As the app: the robot is as asked already (in the mode, or cleaning).
+        # Nothing goes. A read-back only by the row's ``read_back_unsent``.
         _LOGGER.debug("Control %s of %s: ok (already so, nothing sent)", action, short)
         return ControlResult("ok")
     except Exception as err:
