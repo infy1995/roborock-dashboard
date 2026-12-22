@@ -365,8 +365,8 @@ export interface Controls {
   blocked: boolean;
   /** The note under the buttons, if there is one; a pending call does not take it away. */
   note: ControlNote | null;
-  /** What a refused, failed or unconfirmed call may have done, until the state changes, the connection is ready again, or the next tap. */
-  notice: string | null;
+  /** What each refused, failed or unconfirmed call may have done, until the state changes, the connection is ready again, or the next tap. */
+  notices: readonly string[];
   /** The tap of a button: ignored where the button is not there or is disabled. */
   press(kind: PressKind): void;
   /** The setting whose choice is pending, if one is. */
@@ -651,8 +651,8 @@ export function useControls(
   const shareOf = (key: PartKey) => parts.find((part) => part.key === key)?.percent;
   const callHolds = (call: Call) =>
     call.part !== undefined
-      ? // Until the answer whatever its share does: it may tick, or be gone for a moment.
-        call.epoch === now.epoch && (call.sending === true || shareOf(call.part) === call.share)
+      ? // Until the answer whatever its share does, then until it is a new one; a row gone for a moment has none.
+        call.epoch === now.epoch && (call.sending === true || (shareOf(call.part) ?? call.share) === call.share)
       : holds(call, now) &&
     (call.was === undefined || switches.get(call.kind as PressKind) === call.was) &&
     // A choice of a setting also ends when its value changes, or its row goes.
@@ -1040,7 +1040,7 @@ export function useControls(
           return;
         }
         // It waits for the new share, which core's read brings; a part at 100% keeps its own.
-        setCalls((old) => old.map((one) => (one.id === mine.id ? { ...one, sending: false, share: at } : one)));
+        setCalls((old) => old.map((one) => (one.id === mine.id ? { ...one, sending: false, share: at ?? share } : one)));
         const timer = setTimeout(() => {
           timers.current.delete(timer);
           drop(mine.id);
@@ -1065,8 +1065,8 @@ export function useControls(
     busy,
     blocked: state === 'error' && !isOffline(state, live),
     note: controlNote(state, live),
-    notice:
-      [resetFailure, failure].flatMap((one) => (one && holds(one, now) ? [one.text] : [])).join(' ') || null,
+    // The same words of two failures once.
+    notices: [...new Set([resetFailure, failure].flatMap((one) => (one && holds(one, now) ? [one.text] : [])))],
     press,
     pendingSetting,
     settingsDisabled,

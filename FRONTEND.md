@@ -596,7 +596,7 @@ are the rules of the controls, which the pull requests that add them keep; where
   answer (a part at 100% keeps its value), without a notice; every other answer is
   a notice (`part.*`; a lost connection as a timeout), which only a newer reset
   suppresses: Pause and the way to the dock stay usable meanwhile, and where one
-  of them fails too both notices show. Until the answer a share that ticks or a
+  of them fails too each has its own row in the warnings (rule 3). Until the answer a share that ticks or a
   row gone for a moment changes nothing. The state of the vacuum
   neither ends the wait nor hides the question. A focus lost with a row that
   went goes to the first row.

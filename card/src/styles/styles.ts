@@ -1685,7 +1685,6 @@ button.part > .icon:last-of-type {
   display: flex;
   flex-direction: column;
 }
-
 .part-left {
   white-space: nowrap;
   font-variant-numeric: tabular-nums;

@@ -863,7 +863,7 @@ describe('the controls in Now', () => {
   });
   const withControls = (
     state: string,
-    notice: string | null = null,
+    notices: string | readonly string[] | null = null,
     rooms: RoomChoice = roomChoice(),
     settingsDisabled = false,
     starting: readonly number[] = [],
@@ -875,7 +875,7 @@ describe('the controls in Now', () => {
       busy: false,
       blocked: false,
       note: null,
-      notice,
+      notices: notices === null ? [] : [notices].flat(),
       press: vi.fn(),
       pendingSetting: null,
       settingsDisabled,
@@ -930,6 +930,16 @@ describe('the controls in Now', () => {
       facts: { ...noFacts(), warnings: [{ key: 'dirty_water_full' }] },
     });
     expect(texts(root, '.now-warnings li')).toEqual(['Dirty water tank full', 'Notice']);
+  });
+
+  it('gives two notices a row each, with its icon and announced on its own', async () => {
+    const { root } = await show(withControls('idle', ['One', 'Two']));
+    const rows = [...root.querySelectorAll('.now-warnings li')];
+    expect(rows.map((row) => row.textContent)).toEqual(['One', 'Two']);
+    expect(rows.map((row) => [row.getAttribute('role'), row.querySelectorAll('.icon').length])).toEqual([
+      ['status', 1],
+      ['status', 1],
+    ]);
   });
 
   describe('choosing rooms', () => {

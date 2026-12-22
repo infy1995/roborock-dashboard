@@ -328,7 +328,7 @@ function NowZones(
           {/* Always there, so that a warning that comes or goes moves nothing after it in the tree. */}
           <Warnings
             warnings={data.facts.warnings}
-            notices={data.controls?.notice ? [data.controls.notice] : []}
+            notices={data.controls?.notices}
             t={t}
             memory={data.photoChanges}
           />

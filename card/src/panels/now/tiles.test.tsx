@@ -134,7 +134,7 @@ function stationControls(on: StationAction[] = [], more: Partial<Controls> = {})
     busy: false,
     blocked: false,
     note: null,
-    notice: null,
+    notices: [],
     press: vi.fn(),
     pendingSetting: null,
     settingsDisabled: false,
