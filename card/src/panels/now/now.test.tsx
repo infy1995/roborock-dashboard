@@ -1282,6 +1282,8 @@ describe('the advice and the cleaning solution on Now', () => {
   ])('tells in the Dock, and nowhere else, that the solution is empty (%s)', async (_, state, facts) => {
     const { root } = await show({ ...state, facts: { ...facts, fluidEmpty: true } });
     expect(row(root)).toEqual([FLUID_ROW]);
+    // The log names the Dock among what Now shows, also when the row is all it has.
+    expect(lines().filter((line) => line.includes('Now shows')).at(-1)).toContain('station');
     expect(root.querySelector('.now-warnings')?.textContent ?? '').not.toContain('solution');
     // A plain row: no icon and no warning's look, without any drying or button.
     const station = root.querySelector('.station')!;

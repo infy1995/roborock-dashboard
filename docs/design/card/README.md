@@ -456,7 +456,7 @@ guard.
 | [now-rooms-states-wide](now-rooms-states-wide.html) | Now, choosing rooms | 1440 wide | none | now |
 | [now-parts-states-wide](now-parts-states-wide.html) | Now, the Parts section: resetting a counter | 1440 wide | none for the guard (a made board of states); compared by hand with `parts-soon` (its rows opened, a reset sent) and `parts-fails` (the notice) | now |
 | [now-routines-find-wide](now-routines-find-wide.html) | Now, routines and finding the robot | 1440 wide | none for the guard (a made board of states); compared by hand with `idle` (two routines) and `control-fails` (the notices) | now |
-| [now-warnings-states-wide](now-warnings-states-wide.html) | Now, the warnings with advice | 1440 wide | none for the guard; a made board of states | later |
+| [now-warnings-states-wide](now-warnings-states-wide.html) | Now, the warnings with advice | 1440 wide | none for the guard (a made board of states); compared by hand with `warnings` | now |
 | [history-wide](history-wide.html) | History | 1440×900 | `past-map`, panel, History tab | now |
 | [history-wide-cramped](history-wide-cramped.html) | History, three columns in a low window | 1440×644 | `past-map`, panel, History tab (a window 700 px high) | now |
 | [history-wide-no-map](history-wide-no-map.html) | History, a clean without a map | 1440×900 | `no-map`, panel, History tab | now |
