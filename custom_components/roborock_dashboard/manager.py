@@ -519,6 +519,10 @@ class VacuumManager:
         # The control slot: taken as a user's control arrives, before it waits
         # for a read in flight, so that no read of ours starts until it ends.
         self._control_pending = False
+        # The one control that waits for the slot while a job holds it: resolved
+        # with ``True`` as the slot is handed to it (from then on it owns the
+        # slot, whatever its wait does), with ``False`` on a stop.
+        self._control_waiter: asyncio.Future[bool] | None = None
         # The control's own job once it runs (its commands), and when the last
         # control ended (``time.monotonic()``), for the spacing of controls.
         self._control_task: asyncio.Task[Any] | None = None
@@ -4239,19 +4243,27 @@ class VacuumManager:
         return PastMapAnswer(status, reason)
 
     async def async_control[T](
-        self, job: Callable[[], Coroutine[Any, Any, T]], *, kind: str = "control"
+        self,
+        job: Callable[[], Coroutine[Any, Any, T]],
+        *,
+        kind: str = "control",
+        waits: bool = False,
     ) -> T | ControlSlotRefusal:
         """Run a user's control in the control slot of this vacuum.
 
-        One control at a time: a second one meanwhile is ``busy``. The slot is
+        One control at a time. While another holds the slot, one that may wait
+        (``waits``) takes the one waiting place and is handed the slot as that
+        one ends; any other is ``busy``. A read for the card in the slot is
+        waited for by every control. The slot is
         taken as the control arrives, before any wait: from then on no read of
         ours starts. The control then waits until ``CONTROL_SPACING_SECONDS``
         passed since the last one ended. A background history
         request is abandoned, and the control waits for it to end; a live read,
         the map refresh after a clean, a photo (background or tap), a past map
-        or a record on demand is waited for, all within the same
-        ``CONTROL_WAIT_SECONDS`` budget as the spacing (a wait on the user's
-        request, not a timer), else the answer is ``busy``. A stop or core's
+        or a record on demand is waited for, all within one budget of
+        ``CONTROL_WAIT_SECONDS`` from the arrival, the wait for the slot and the
+        spacing included (a wait on the user's request, not a timer), else the
+        answer is ``busy``; a spacing once begun is kept in full. A stop or core's
         loss of the vacuum meanwhile sends nothing, and the job checks the
         robot's state itself, so after the wait. The pause of
         photo and map requests does not hold a control back, and nothing of a
@@ -4261,17 +4273,18 @@ class VacuumManager:
 
         ``kind``: another job than a control (the card's read of the cleaning
         sequence) holds the slot the same way, but is not spaced from a control,
-        does not space the next one and abandons no history request.
+        does not space the next one, abandons no history request and never waits
+        for the slot.
         """
         control = kind == "control"
-        if (refusal := self._control_refusal()) is not None:
+        end = asyncio.get_running_loop().time() + CONTROL_WAIT_SECONDS
+        if (refusal := await self._control_take(kind, waits, end)) is not None:
             return refusal
-        self._control_pending = True
-        self._control_kind = kind
+        # From here on the slot is ours, until ``_control_release``.
         try:
             if control and not self._history_on_demand:
                 self._abandon_history()
-            reason = await self._control_wait(spaced=control)
+            reason = await self._control_wait(end, spaced=control)
         except BaseException:
             self._control_release()
             raise
@@ -4313,9 +4326,57 @@ class VacuumManager:
             return ControlSlotRefusal("unavailable", "stopping")
         if not self.core_available:
             return ControlSlotRefusal("unavailable", "last core update failed")
-        if self._control_pending:
-            return ControlSlotRefusal("busy", "another control in flight")
         return None
+
+    async def _control_take(
+        self, kind: str, waits: bool, end: float
+    ) -> ControlSlotRefusal | None:
+        """Take the slot at once, or in turn where the job may wait; else why not."""
+        if (refusal := self._control_refusal()) is not None:
+            return refusal
+        if not self._control_pending:
+            self._control_pending = True
+            self._control_kind = kind
+            return None
+        if kind == "control" and (waits or self._control_kind != "control"):
+            return await self._control_turn(end)
+        return ControlSlotRefusal("busy", "another control in flight")
+
+    async def _control_turn(self, end: float) -> ControlSlotRefusal | None:
+        """Wait in the one waiting place until the slot is handed over.
+
+        ``None``: this control owns the slot now. ``end``: when it gives up, on
+        the event loop's clock. Whether it owns the slot is told by its future,
+        never by how the wait ended: the slot may be handed over in the same
+        turn of the loop as the timeout or the cancel.
+        """
+        if self._control_waiter is not None:
+            return ControlSlotRefusal("busy", "another control waits")
+        loop = asyncio.get_running_loop()
+        waiter: asyncio.Future[bool] = loop.create_future()
+        self._control_waiter = waiter
+        holder = self._control_kind
+        what = "another control" if holder == "control" else holder
+        _LOGGER.debug("Control of %s waits for %s", short_id(self.duid), what)
+        try:
+            await asyncio.wait({waiter}, timeout=end - loop.time())
+        except BaseException:
+            if self._control_handed(waiter):
+                self._control_release(ran=False)
+            raise
+        if self._control_handed(waiter):
+            return None
+        # Stopping or core lost, else out of time.
+        return self._control_refusal() or ControlSlotRefusal(
+            "busy", f"{what} in flight"
+        )
+
+    def _control_handed(self, waiter: asyncio.Future[bool]) -> bool:
+        """Whether the slot was handed to this waiter; if not, it waits no more."""
+        if waiter.done():
+            return waiter.result()
+        self._control_waiter = None
+        return False
 
     def _abandon_history(self) -> None:
         """Abandon the background history request for a control, if one runs.
@@ -4356,15 +4417,14 @@ class VacuumManager:
             kind: task for kind, task in reads if task is not None and not task.done()
         }
 
-    async def _control_wait(self, *, spaced: bool = True) -> str | None:
+    async def _control_wait(self, end: float, *, spaced: bool = True) -> str | None:
         """Wait for the spacing (``spaced``), then for the reads in flight.
 
         ``None`` once the control may go, else why not: the first kind still in
-        flight at the end of the one budget of both waits, or ``stopping``.
+        flight at ``end``, the end of the control's one budget, or ``stopping``.
         Measured on the event loop's clock, not the manager's.
         """
         loop = asyncio.get_running_loop()
-        end = loop.time() + CONTROL_WAIT_SECONDS
         if spaced:
             await self._control_space()
         while not self._stopped and (pending := self._control_waits_for()):
@@ -4393,12 +4453,22 @@ class VacuumManager:
             self._control_task = None
         self._control_release()
 
-    def _control_release(self) -> None:
-        """Free the control slot (once per control); what waited for it starts now."""
-        self._control_pending = False
-        if self._control_kind == "control":
+    def _control_release(self, *, ran: bool = True) -> None:
+        """Give the slot to the control that waits, else free it (once per control).
+
+        Handed over it is never free in between, so that no request of ours slips
+        in. Freed, what waited for it starts now. ``ran``: whether the spacing of
+        the next control counts from now; not from a control that went away as it
+        was handed the slot.
+        """
+        if ran and self._control_kind == "control":
             self._control_ended = time.monotonic()
-        self._control_kind = "control"
+        self._control_kind = "control"  # only a control waits
+        waiter, self._control_waiter = self._control_waiter, None
+        if waiter is not None and not waiter.done():
+            waiter.set_result(True)
+            return
+        self._control_pending = False
         if not self._stopped:
             self._control_done()
 
@@ -4786,6 +4856,8 @@ class VacuumManager:
         """Stop collecting. Safe to call more than once or before the start ends."""
         self._stopped = True
         self._stopping.set()
+        if self._control_waiter is not None and not self._control_waiter.done():
+            self._control_waiter.set_result(False)  # it answers at once
         self._activity.stop()
         self._dock_map.disarm()
         self._core_refresh_due = False

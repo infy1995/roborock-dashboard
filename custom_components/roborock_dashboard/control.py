@@ -220,6 +220,9 @@ class CommandRule:
     for its read-back also when nothing is to be sent, by core's status and the
     answer of the read before: only while the first still shows what the second
     denies, so that refused requests do not bring core's poll forward.
+    ``waits``: while another control holds the slot, the request may wait for it
+    within its 5 s instead of being ``busy`` at once. Only for a setting, which
+    done later still does what the user chose; a start or an action does not.
     """
 
     action: str
@@ -232,6 +235,7 @@ class CommandRule:
     once: bool = False
     follow: bool = False
     read_back_unsent: Callable[[object, CleanStatus], bool] | None = None
+    waits: bool = False
 
 
 class ControlRefused(Exception):
@@ -1033,6 +1037,7 @@ COMMANDS: Final[Mapping[str, CommandRule]] = MappingProxyType(
             action="set_setting",
             sends=_SETTING_COMMANDS,
             build=_build_set_setting,
+            waits=True,
         ),
         "rooms": CommandRule(
             action="rooms",
@@ -1153,7 +1158,7 @@ async def async_control(
     progress = _Progress()
     try:
         answer = await manager.async_control(
-            lambda: _async_run(manager, rule, data, progress)
+            lambda: _async_run(manager, rule, data, progress), waits=rule.waits
         )
     except Exception as err:
         # Never raised into the websocket: what went out may have been done.

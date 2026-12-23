@@ -812,9 +812,7 @@ async def test_the_card_s_read_that_cannot_read_the_features_is_unavailable(
     )
 
 
-async def test_the_card_s_read_waits_its_turn_and_holds_the_slot(
-    saros: Setup, caplog: pytest.LogCaptureFixture
-) -> None:
+async def test_a_control_waits_for_the_card_s_read(saros: Setup) -> None:
     saros.robot.held = {"sequence"}
     saros.robot.gate = asyncio.Event()
     task = asyncio.ensure_future(saros.manager.async_read_cleaning())
@@ -822,12 +820,40 @@ async def test_the_card_s_read_waits_its_turn_and_holds_the_slot(
         await asyncio.sleep(0)
 
     assert saros.manager.job_in_flight == "cleaning sequence read"
-    # A control meanwhile is busy; the read is no control, so after it a control
-    # goes at once.
-    assert await send(saros, "fan", "102") == ControlResult("busy")
+    # A control meanwhile waits for it; the read is no control, so nothing is
+    # spaced from it, and its answer serves the control.
+    control = asyncio.ensure_future(send(saros, "fan", "102"))
+    for _ in range(10):
+        await asyncio.sleep(0)
+    assert not control.done()
+    assert saros.robot.sent == []
     await saros.release()
     assert await task == "ok"
-    assert await send(saros, "fan", "102") == ControlResult("ok")
+    assert await control == ControlResult("ok")
+    assert reads(saros) == ["sequence"]
+
+
+async def test_waiter_is_checked_after_the_wait(
+    saros: Setup, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The robot begins to update while the setting waits: it is refused."""
+    monkeypatch.setattr(manager_module, "CONTROL_SPACING_SECONDS", 0)
+    saros.robot.held = {"control"}
+    saros.robot.gate = asyncio.Event()
+    first = asyncio.ensure_future(send(saros, "fan", "102"))
+    for _ in range(10):
+        await asyncio.sleep(0)
+    second = asyncio.ensure_future(send(saros, "water", "240"))
+    for _ in range(10):
+        await asyncio.sleep(0)
+    assert not second.done()
+
+    await saros.poll(VAC_AND_MOP | {"state": RoborockStateCode.updating}, seconds=0)
+    await saros.release()
+
+    assert await first == ControlResult("ok")
+    assert await second == ControlResult("refused", "robot_busy")
+    assert saros.robot.sent == [("set_custom_mode", [102])]
 
 
 async def test_the_card_s_read_during_a_control_is_busy(

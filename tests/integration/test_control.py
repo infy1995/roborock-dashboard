@@ -89,11 +89,14 @@ def quiet(setup: Setup) -> None:
 def allow(monkeypatch: pytest.MonkeyPatch) -> Callable[..., CommandRule]:
     """Put a stub rule for ``rooms`` into the allowlist that sends these commands."""
 
-    def allow_(*commands: str, action: str = "rooms") -> CommandRule:
+    def allow_(
+        *commands: str, action: str = "rooms", waits: bool = False
+    ) -> CommandRule:
         rule = CommandRule(
             action=action,
             sends=frozenset(commands),
             build=lambda _context, _data: [(name, [1]) for name in commands],
+            waits=waits,
         )
         monkeypatch.setattr(control, "COMMANDS", MappingProxyType({action: rule}))
         return rule
@@ -180,6 +183,11 @@ def test_the_allowlist() -> None:
         "back_to_clean",
         "skip",
         "whole_home",
+    ]
+    # Only a setting waits for another control: a start or an action done later
+    # is not what the user asked for.
+    assert [action for action, rule in COMMANDS.items() if rule.waits] == [
+        "set_setting"
     ]
 
 
@@ -469,7 +477,7 @@ async def test_an_error_of_the_slot_is_an_answer_not_a_raise(
     allow("app_segment_clean")
     manager_control = setup.manager.async_control
 
-    async def failing(job: Callable[[], Any]) -> Any:
+    async def failing(job: Callable[[], Any], *, waits: bool) -> Any:
         if sent_first:
             await manager_control(job)
         raise RuntimeError("SECRET")
@@ -855,6 +863,377 @@ async def test_a_control_while_another_is_in_flight_is_busy(
     assert await first == ControlResult("ok")
     assert sent(setup) == ["app_segment_clean"]
     assert setup.manager.job_in_flight is None
+
+
+# The waiting place
+
+
+WAITS_FOR = f"Control of {SHORT} waits for {{}}"
+
+
+async def test_setting_waits_for_another_control(
+    setup: Setup,
+    allow: Callable[..., CommandRule],
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """It goes once, the whole spacing after the first one ended."""
+    spacing(monkeypatch, SHORT_SPACING)
+    allow("app_segment_clean", waits=True)
+    first = held_control(setup)
+    await steps()
+    second = started(setup)
+    await steps()
+    assert not second.done()
+    assert WAITS_FOR.format("another control") in caplog.messages
+    assert sent(setup) == ["app_segment_clean"]
+
+    loop = asyncio.get_running_loop()
+    ended = loop.time()
+    assert setup.robot.gate is not None
+    setup.robot.gate.set()
+    setup.robot.gate = None
+    assert await first == ControlResult("ok")
+    assert sent(setup) == ["app_segment_clean"]
+    assert await second == ControlResult("ok")
+
+    assert loop.time() - ended >= SHORT_SPACING - CLOCK_RESOLUTION
+    assert WAITS.format(SHORT_SPACING) in caplog.messages
+    assert sent(setup) == ["app_segment_clean"] * 2
+    assert setup.manager.job_in_flight is None
+
+
+async def test_setting_gives_up_waiting_at_the_end_of_its_budget(
+    setup: Setup,
+    allow: Callable[..., CommandRule],
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    assert CONTROL_WAIT_SECONDS == 5
+    monkeypatch.setattr(manager_module, "CONTROL_WAIT_SECONDS", 0.05)
+    allow("app_segment_clean", waits=True)
+    first = held_control(setup)
+    await steps()
+
+    assert await send(setup) == ControlResult("busy")
+
+    assert LINE.format("rooms", "busy (another control in flight)") in caplog.messages
+    await setup.release()
+    assert await first == ControlResult("ok")
+    assert sent(setup) == ["app_segment_clean"]
+    assert setup.manager.job_in_flight is None
+
+
+async def test_the_wait_for_the_slot_uses_up_the_budget_of_the_reads(
+    setup: Setup, allow: Callable[..., CommandRule], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """One budget from the arrival: a read after the wait gets no new one."""
+    budget = SHORT_SPACING * 2
+    monkeypatch.setattr(manager_module, "CONTROL_WAIT_SECONDS", budget)
+    spacing(monkeypatch, 0)
+    allow("app_segment_clean", waits=True)
+    first = held_control(setup)
+    await steps()
+    loop = asyncio.get_running_loop()
+    asked = loop.time()
+    second = started(setup)
+    await asyncio.sleep(SHORT_SPACING)
+    read: asyncio.Future[None] = loop.create_future()
+    monkeypatch.setattr(setup.manager, "_photo_task", read)
+    assert setup.robot.gate is not None
+    setup.robot.gate.set()
+    setup.robot.gate = None
+    assert await first == ControlResult("ok")
+
+    try:
+        assert await second == ControlResult("busy")
+        assert loop.time() - asked < budget + SHORT_SPACING / 2
+    finally:
+        read.set_result(None)
+
+
+async def test_second_waiter_is_busy(
+    setup: Setup,
+    allow: Callable[..., CommandRule],
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    spacing(monkeypatch, 0)
+    allow("app_segment_clean", waits=True)
+    first = held_control(setup)
+    await steps()
+    second = started(setup)
+    await steps()
+
+    assert await send(setup) == ControlResult("busy")
+
+    assert LINE.format("rooms", "busy (another control waits)") in caplog.messages
+    await setup.release()
+    assert await first == await second == ControlResult("ok")
+    assert sent(setup) == ["app_segment_clean"] * 2
+
+
+@pytest.mark.parametrize("action", sorted(set(COMMANDS) - {"set_setting"}))
+async def test_start_is_refused_while_a_control_runs(
+    setup: Setup, caplog: pytest.LogCaptureFixture, action: str
+) -> None:
+    """The real rows: at once, so that nothing is done later or twice."""
+    ends = asyncio.Event()
+    running = asyncio.ensure_future(setup.manager.async_control(ends.wait))
+    await steps()
+
+    answer = started(setup, action)
+    await steps()
+
+    assert answer.done()
+    assert await answer == ControlResult("busy")
+    assert LINE.format(action, "busy (another control in flight)") in caplog.messages
+    ends.set()
+    await running
+    assert sent(setup) == []
+
+
+@pytest.mark.parametrize("waits", [True, False])
+async def test_start_waits_for_a_card_read(
+    setup: Setup,
+    allow: Callable[..., CommandRule],
+    caplog: pytest.LogCaptureFixture,
+    waits: bool,
+) -> None:
+    """A read for the card holds no start back but for its own length."""
+    allow("app_segment_clean", waits=waits)
+    ends = asyncio.Event()
+    read = asyncio.ensure_future(
+        setup.manager.async_control(ends.wait, kind="cleaning order read")
+    )
+    await steps()
+    # Another read for the card does not wait.
+    other = AsyncMock()
+    asked = asyncio.ensure_future(
+        setup.manager.async_control(other, kind="cleaning sequence read")
+    )
+    await steps()
+    assert asked.done()
+    assert asked.result().code == "busy"
+    waiting = started(setup)
+    await steps()
+    assert not waiting.done()
+    assert WAITS_FOR.format("cleaning order read") in caplog.messages
+
+    ends.set()
+
+    assert await waiting == ControlResult("ok")
+    assert await read is True
+    other.assert_not_called()
+    # The read is no control: nothing is spaced from it.
+    assert not [m for m in caplog.messages if " after the last one" in m]
+
+
+async def test_stop_ends_the_wait_for_another_control(
+    setup: Setup, allow: Callable[..., CommandRule], caplog: pytest.LogCaptureFixture
+) -> None:
+    """At once, also when the control that holds the slot is slow to be cancelled."""
+    allow("app_segment_clean", waits=True)
+    ends = asyncio.Event()
+
+    async def slow() -> None:
+        with contextlib.suppress(asyncio.CancelledError):
+            await ends.wait()
+        await ends.wait()
+
+    holder = asyncio.ensure_future(setup.manager.async_control(slow))
+    await steps()
+    waiting = started(setup)
+    await steps()
+
+    await setup.manager.async_stop()
+    await steps()
+
+    assert waiting.done()
+    assert await waiting == ControlResult("unavailable")
+    assert LINE.format("rooms", "unavailable (stopping)") in caplog.messages
+    ends.set()
+    await holder
+    assert sent(setup) == []
+    assert setup.manager.job_in_flight is None
+
+
+@pytest.mark.parametrize("in_time", [True, False])
+async def test_core_lost_during_the_wait_for_another_control_is_unavailable(
+    setup: Setup,
+    allow: Callable[..., CommandRule],
+    monkeypatch: pytest.MonkeyPatch,
+    in_time: bool,
+) -> None:
+    if not in_time:
+        monkeypatch.setattr(manager_module, "CONTROL_WAIT_SECONDS", 0.05)
+    allow("app_segment_clean", waits=True)
+    first = held_control(setup)
+    await steps()
+    waiting = started(setup)
+    await steps()
+
+    set_update_success(setup.core, False)
+    if not in_time:
+        assert await waiting == ControlResult("unavailable")
+    await setup.release()
+
+    assert await waiting == ControlResult("unavailable")
+    await first
+    assert sent(setup) == ["app_segment_clean"]
+    assert setup.manager.job_in_flight is None
+
+
+async def test_a_caller_that_goes_away_frees_the_waiting_place(
+    setup: Setup, allow: Callable[..., CommandRule], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    spacing(monkeypatch, 0)
+    allow("app_segment_clean", waits=True)
+    first = held_control(setup)
+    await steps()
+    gone = started(setup)
+    await steps()
+
+    gone.cancel()
+    await steps()
+    assert gone.cancelled()
+    # The slot is still the first one's, and the place is free again.
+    assert setup.manager.job_in_flight == "control"
+    second = started(setup)
+    await steps()
+    assert not second.done()
+
+    await setup.release()
+    assert await first == await second == ControlResult("ok")
+    assert sent(setup) == ["app_segment_clean"] * 2
+
+
+async def test_nothing_slips_in_before_the_waiter(
+    setup: Setup, allow: Callable[..., CommandRule], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    spacing(monkeypatch, 0)
+    allow("app_segment_clean", waits=True)
+    photos_due(setup)
+    setup.robot.current = make_timeline(1, BASE)
+    first = held_control(setup)
+    await steps()
+    assert await setup.poll(ACTIVE) == []
+    second = started(setup)
+    await steps()
+    first_done: list[object] = []
+    read = AsyncMock()
+
+    async def card_read() -> None:
+        # In the turn the first one ends: the slot is not seen free.
+        await first
+        first_done.append(
+            await setup.manager.async_control(read, kind="cleaning order read")
+        )
+
+    asking = asyncio.ensure_future(card_read())
+    before = len(setup.robot.requests)
+    await setup.release()
+
+    assert await second == ControlResult("ok")
+    await asking
+    await setup.settle()
+    after = setup.robot.requests[before:]
+    assert after[0] == "control app_segment_clean"
+    assert after[1] == "live"
+    assert f"photo {IDS[0]}" in after
+    assert first_done == [
+        manager_module.ControlSlotRefusal("busy", "another control in flight")
+    ]
+    read.assert_not_called()
+
+
+async def slot_works(setup: Setup) -> None:
+    """The slot is not lost: a due live read goes, and then a control."""
+    assert setup.manager.job_in_flight is None
+    assert await setup.poll(ACTIVE) == ["live"]
+    assert await send(setup) == ControlResult("ok")
+    await setup.settle()
+
+
+@pytest.mark.parametrize("release_first", [True, False])
+async def test_waiter_cancelled_as_the_slot_is_handed_over(
+    setup: Setup,
+    allow: Callable[..., CommandRule],
+    monkeypatch: pytest.MonkeyPatch,
+    release_first: bool,
+) -> None:
+    spacing(monkeypatch, 0)
+    allow("app_segment_clean", waits=True)
+    setup.robot.current = make_timeline(1, BASE)
+    first = held_control(setup)
+    await steps()
+    waiting = started(setup)
+    await steps()
+    release = setup.manager._control_release
+    ended: list[float] = []
+
+    def both(**kwargs: Any) -> None:
+        monkeypatch.setattr(setup.manager, "_control_release", release)
+        ended.append(setup.clock.now)
+        if not release_first:
+            waiting.cancel()
+        release(**kwargs)
+        if release_first:
+            waiting.cancel()
+        setup.clock.now += 1
+
+    monkeypatch.setattr(setup.manager, "_control_release", both)
+    await setup.release()
+
+    assert await first == ControlResult("ok")
+    assert waiting.cancelled()
+    assert sent(setup) == ["app_segment_clean"]
+    # The spacing counts from the control that ran, not from the one that left.
+    assert setup.manager._control_ended == ended[0]
+    await slot_works(setup)
+
+
+@pytest.mark.parametrize("release_first", [True, False])
+async def test_waiter_times_out_as_the_slot_is_handed_over(
+    setup: Setup,
+    allow: Callable[..., CommandRule],
+    monkeypatch: pytest.MonkeyPatch,
+    release_first: bool,
+) -> None:
+    """The timeout ends the wait, but the slot is its own: it goes on."""
+    spacing(monkeypatch, 0)
+    allow("app_segment_clean", waits=True)
+    setup.robot.current = make_timeline(1, BASE)
+    timed_out: asyncio.Future[None] = asyncio.get_running_loop().create_future()
+    wait = asyncio.wait
+
+    async def timing_out(tasks: Any, *, timeout: float | None = None) -> Any:  # noqa: ASYNC109 - asyncio's own
+        if setup.manager._control_waiter in tasks:
+            await timed_out
+            return set(), tasks
+        return await wait(tasks, timeout=timeout)
+
+    monkeypatch.setattr(asyncio, "wait", timing_out)
+    first = held_control(setup)
+    await steps()
+    waiting = started(setup)
+    await steps()
+    release = setup.manager._control_release
+
+    def both(**kwargs: Any) -> None:
+        monkeypatch.setattr(setup.manager, "_control_release", release)
+        if not release_first:
+            timed_out.set_result(None)
+        release(**kwargs)
+        if release_first:
+            timed_out.set_result(None)
+
+    monkeypatch.setattr(setup.manager, "_control_release", both)
+    await setup.release()
+
+    assert await first == await waiting == ControlResult("ok")
+    assert sent(setup) == ["app_segment_clean"] * 2
+    await slot_works(setup)
 
 
 async def test_a_background_history_read_is_abandoned(
@@ -1438,7 +1817,7 @@ async def test_a_cancellation_inside_the_slot_is_not_answered(
     """A stop cancels the task: it propagates, never an unavailable or a timeout."""
     allow("app_segment_clean")
 
-    async def cancelled(_job: object) -> object:
+    async def cancelled(_job: object, *, waits: bool) -> object:
         raise asyncio.CancelledError
 
     monkeypatch.setattr(setup.manager, "async_control", cancelled)
