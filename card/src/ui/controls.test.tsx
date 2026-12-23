@@ -1,8 +1,9 @@
 import { render, type Ref } from 'preact';
 import { act } from 'preact/test-utils';
-import { controlNote, controlState, type ButtonKind, type Controls, type LiveState, type StationAction } from '../data/controls';
+import { controlNote, controlState, useControls, type ButtonKind, type Controls, type LiveState, type StationAction } from '../data/controls';
 import { createTranslator } from '../i18n';
-import { mount } from '../testing/fake-hass';
+import type { Hass } from '../data/hass';
+import { fakeHass, mount } from '../testing/fake-hass';
 import { CleanPills, ControlsSection, StationButtons } from './controls';
 import type { CleaningPayload, LivePayload } from '../data/types';
 import liveActive from '../../../tests/fixtures/websocket/live_active.json';
@@ -14,7 +15,7 @@ function controlsOf(
   live: LiveState = { state: null, active: false },
   more: Partial<Controls> = {},
 ): Controls {
-  return { buttons: controlState(state, live), station: [], pending: new Set(), busy: false, blocked: state === 'error', note: controlNote(state, live), notices: [], press: vi.fn(), stop: vi.fn(), pendingSettings: new Map(), disabledSettings: new Set(), settingsBlocked: () => state === 'error', choiceDisabled: state === 'error', choose: vi.fn(), pendingPart: null, partSending: false, resetNotice: null, resetPart: vi.fn(), cleanActions: [], act: vi.fn(), addArea: vi.fn(), saveOrder: vi.fn(), savingOrder: false, tell: vi.fn(), routines: 'hidden', pendingRoutine: null, pressRoutine: vi.fn(), ...more };
+  return { buttons: controlState(state, live), station: [], pending: new Set(), busy: false, blocked: state === 'error', note: controlNote(state, live), notices: [], press: vi.fn(), stop: vi.fn(), justStopped: () => false, pendingSettings: new Map(), disabledSettings: new Set(), settingsBlocked: () => state === 'error', choiceDisabled: state === 'error', choose: vi.fn(), pendingPart: null, partSending: false, resetNotice: null, resetPart: vi.fn(), cleanActions: [], act: vi.fn(), addArea: vi.fn(), saveOrder: vi.fn(), savingOrder: false, tell: vi.fn(), routines: 'hidden', pendingRoutine: null, pressRoutine: vi.fn(), ...more };
 }
 
 const show = (controls: Controls, clean = 'Clean: whole home') =>
@@ -216,8 +217,7 @@ describe('a tap on a pill of the dock', () => {
     await act(() => render(view(place, controls, [action], []), root));
     await fire(pill(root, action), 'click');
     expect([vi.mocked(controls.press).mock.calls, vi.mocked(controls.stop).mock.calls]).toEqual([[], []]);
-    // The next tap counts for what it is now, once the Stop is a second gone.
-    vi.advanceTimersByTime(1000);
+    // The next tap counts for what it is now.
     await fire(pill(root, action), 'pointerdown');
     await fire(pill(root, action), 'click', { detail: 1 });
     expect([vi.mocked(controls.press).mock.calls, vi.mocked(controls.stop).mock.calls]).toEqual([[[action]], []]);
@@ -234,16 +234,48 @@ describe('a tap on a pill of the dock', () => {
     expect([vi.mocked(controls.press).mock.calls, vi.mocked(controls.stop).mock.calls]).toEqual([[], [[action]]]);
   });
 
-  it.each(
-    PLACES.flatMap(([place, action]) => [
-      [place, action, 'a tap', 'pointerdown', { detail: 1 }] as const,
-      [place, action, 'Enter', 'keydown', { detail: 0 }] as const,
-      // Assistive technology presses nothing first.
-      [place, action, 'a click alone', null, { detail: 0 }] as const,
+  // The time is kept by `useControls`, so these run on the real one.
+  const Placed = ({ place, action, on, hass, entityId = 'vacuum.one' }: { place: Place; action: StationAction; on: boolean; hass: Hass; entityId?: string }) => {
+    const clean = place === 'This clean';
+    const controls = useControls(
+      hass,
+      entityId,
+      clean ? 'cleaning' : 'docked',
+      { state: null, active: clean },
+      t,
+      0,
+      [{ action, entityId: `switch.${action}`, on }],
+      { cleaning: null, actions: clean ? [{ kind: action as 'empty' | 'wash', running: on }] : [] },
+      [],
+    );
+    return clean ? (
+      <CleanPills key="clean" live={liveActive as unknown as LivePayload} controls={controls} t={t} />
+    ) : (
+      <StationButtons key="dock" buttons={controls.station} controls={controls} t={t} />
+    );
+  };
+  const MOVES = [
+    ...ALL.map((action) => ['the Dock section', 'the Dock section', action] as const),
+    ...(['empty', 'wash'] as const).flatMap((action) => [
+      ['This clean', 'This clean', action] as const,
+      // As the dock finishes the clean ends too, and the pill moves.
+      ['This clean', 'the Dock section', action] as const,
+      ['the Dock section', 'This clean', action] as const,
     ]),
-  )('in %s, %s: %s starts nothing for a second after its Stop went', async (place, action, _, down, click) => {
-    const controls = controlsOf('docked');
-    const root = await mount(view(place, controls, [action], [action]));
+  ];
+
+  it.each(
+    MOVES.flatMap(([from, to, action]) => [
+      [from, to, action, 'a tap', 'pointerdown', { detail: 1 }] as const,
+      [from, to, action, 'Enter', 'keydown', { detail: 0 }] as const,
+      // Assistive technology presses nothing first.
+      [from, to, action, 'a click alone', null, { detail: 0 }] as const,
+    ]),
+  )('from %s to %s, %s: %s starts nothing for a second after its Stop went', async (from, to, action, _, down, click) => {
+    const callService = vi.fn().mockResolvedValue(undefined);
+    const hass = fakeHass({ callService: callService as Hass['callService'] });
+    const root = await mount(<Placed place={from} action={action} on hass={hass} />);
+    const services = () => callService.mock.calls.map((call) => call[1]);
     const tap = async (heldFor = 0) => {
       if (down) {
         await fire(pill(root, action), down, { key: 'Enter' });
@@ -252,17 +284,27 @@ describe('a tap on a pill of the dock', () => {
       await fire(pill(root, action), 'click', click);
     };
     await tap();
-    vi.advanceTimersByTime(5000);
-    await act(() => render(view(place, controls, [action], []), root));
+    vi.advanceTimersByTime(3000);
+    await act(() => render(<Placed place={to} action={action} on={false} hass={hass} />, root));
     await tap();
     vi.advanceTimersByTime(999);
     // Judged at the press: one held past the second does not start it either.
     await tap(down ? 500 : 0);
-    expect([vi.mocked(controls.press).mock.calls, vi.mocked(controls.stop).mock.calls]).toEqual([[], [[action]]]);
+    expect(services()).toEqual(['turn_off']);
     expect(console.debug).toHaveBeenLastCalledWith('roborock-dashboard-card: controls: a tap ignored (%s)', 'its Stop just went');
     vi.advanceTimersByTime(1);
     await tap();
-    expect(controls.press).toHaveBeenCalledExactlyOnceWith(action);
+    expect(services()).toEqual(['turn_off', 'turn_on']);
+  });
+
+  it('the Stop of one vacuum holds back no start of another', async () => {
+    const callService = vi.fn().mockResolvedValue(undefined);
+    const hass = fakeHass({ callService: callService as Hass['callService'] });
+    const root = await mount(<Placed place="the Dock section" action="dry" on hass={hass} />);
+    await act(() => render(<Placed place="the Dock section" action="dry" on={false} hass={hass} entityId="vacuum.two" />, root));
+    await fire(pill(root, 'dry'), 'pointerdown');
+    await fire(pill(root, 'dry'), 'click', { detail: 1 });
+    expect(callService.mock.calls.map((call) => call[1])).toEqual(['turn_on']);
   });
 
   it('nor does it start another action that came under the finger', async () => {

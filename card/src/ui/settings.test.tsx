@@ -42,7 +42,7 @@ function controlsOf(state = 'docked', live: LiveState = { state: null, active: f
     note: controlNote(state, live),
     notices: [],
     press: vi.fn(),
-    stop: vi.fn(),
+    stop: vi.fn(), justStopped: () => false,
     pendingSettings: new Map(),
     disabledSettings: new Set(),
     settingsBlocked: () => state === 'error', choiceDisabled: state === 'error',

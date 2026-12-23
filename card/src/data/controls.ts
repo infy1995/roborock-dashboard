@@ -13,7 +13,7 @@
 // wait in a queue (data/setting-queue.ts), one on its way at a time, each sent for
 // the tap that made it; a tap during the card's own read of the cleaning settings
 // waits for that read to settle.
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { MessageKey, Translate } from '../i18n';
 import { awayFromPlace, type CleanAction, type CleanActionKind } from './clean-actions';
 import { failed } from './client';
@@ -453,6 +453,8 @@ export interface Controls {
   press(kind: PressKind): void;
   /** The tap of a Stop of the dock: turns its switch off, and does nothing where it is off already; it never starts anything. */
   stop(action: StationAction): void;
+  /** Whether the dock stopped doing it less than `AFTER_STOP_MS` ago: a press then was aimed at its Stop, wherever the button stands. */
+  justStopped(action: StationAction): boolean;
   /** The actions of the clean that runs (data/clean-actions.ts), each waiting while any call does, a Stop of the dock only for its own. */
   cleanActions: readonly (CleanAction & { disabled: boolean })[];
   /** Skips the place the card shows the robot at, once, as `skip`, where it is offered. */
@@ -700,6 +702,9 @@ function orderNotice(
 
 const NO_SETTINGS: SettingsInput = { cleaning: null };
 
+/** How long after an action of the dock ended a press of its button starts nothing. */
+const AFTER_STOP_MS = 1000;
+
 /** The finer states in which the robot refuses the settings, as the app does: they wait, dimmed. */
 const SETTINGS_GATE = new Set(['updating', 'mapping']);
 
@@ -903,6 +908,19 @@ export function useControls(
   // A call of the station also ends when its own switch changes (or goes).
   const switches = new Map(station.map((one) => [one.action as PressKind, one.on]));
   const dock = station.map((one) => `${one.action}${one.on ? 1 : 0}`).join(',');
+  // The actions the dock does, and when each of the others last ended, of the vacuum shown.
+  const doing = useRef({ entityId, on: new Set<StationAction>(), ended: new Map<StationAction, number>() });
+  useLayoutEffect(() => {
+    const on = new Set(station.filter((one) => one.on).map((one) => one.action));
+    const before = doing.current;
+    const ended = before.entityId === entityId ? before.ended : new Map<StationAction, number>();
+    if (before.entityId === entityId) {
+      before.on.forEach((action) => !on.has(action) && ended.set(action, performance.now()));
+    }
+    doing.current = { entityId, on, ended };
+  }, [dock, entityId]);
+  const justStopped = (action: StationAction) =>
+    performance.now() - (doing.current.ended.get(action) ?? -Infinity) < AFTER_STOP_MS;
   const { cleaning } = settings;
   const values = valuesOf(cleaning);
   const shares = parts.map((part) => `${part.key}${part.percent}`).join(',');
@@ -1688,6 +1706,7 @@ export function useControls(
     notices: [...new Set([failedReset, failedAction, failed, ...failedSettings].flatMap((one) => (one ? [one.text] : [])))],
     press,
     stop,
+    justStopped,
     pendingSettings,
     settingsBlocked,
     disabledSettings,

@@ -122,6 +122,8 @@ interface Pill {
   stop?: boolean;
   disabled: boolean;
   pending: boolean;
+  /** Whether it was a Stop a moment ago, so that a press of it starts nothing. */
+  justStopped?(): boolean;
   onPress(): void;
 }
 
@@ -157,30 +159,17 @@ function AreaPill(props: Omit<Parameters<typeof ActionButton>[0], 'buttonRef'>) 
 /** What draws a pill, by what it is of; those of a clean and of an area keep the focus when they go. */
 const PILL_VIEW = { dock: ActionButton, clean: CleanPill, area: AreaPill };
 
-/** How long after a pill was a Stop a press of it starts nothing. */
-const AFTER_STOP_MS = 1000;
-
 /**
  * A pill turns from an action into its Stop and back under the finger, so a tap
  * counts for what the pill was as it went down: a click of a pill that changed
  * since is ignored, and so are the second click of a double tap on a Stop (also
- * where another pill took its place) and a key that repeats. For `AFTER_STOP_MS`
- * after a pill was last a Stop a press of it starts nothing: it was aimed at the Stop.
+ * where another pill took its place) and a key that repeats. A press just after
+ * the Stop went starts nothing either (`justStopped` of the controls, which know it
+ * wherever the pill stands now).
  */
 function useStopGuard(pills: readonly Pill[]) {
-  // The pills that are a Stop, and when each of the others was last one.
-  const stops = useRef(new Set<string>());
-  const ended = useRef(new Map<string, number>());
-  useLayoutEffect(() => {
-    const now = new Set(pills.filter((one) => one.stop).map((one) => one.key));
-    stops.current.forEach((key) => !now.has(key) && ended.current.set(key, performance.now()));
-    stops.current = now;
-  });
-  const justStopped = (button: Element) => {
-    const key = pills.find((one) => button.classList.contains(`action-${one.key}`))?.key;
-    const at = key === undefined ? undefined : ended.current.get(key);
-    return !isStop(button) && at !== undefined && performance.now() - at < AFTER_STOP_MS;
-  };
+  const justStopped = (button: Element) =>
+    !isStop(button) && pills.find((one) => button.classList.contains(`action-${one.key}`))?.justStopped?.() === true;
   const down = useRef<{ key: boolean; button: Element; stop: boolean; early: boolean } | null>(null);
   const stopped = useRef(false);
   const pillOf = (event: Event) => (event.target as Element).closest('button');
@@ -233,12 +222,12 @@ export function ActionPills({ pills, of }: { pills: readonly Pill[]; of: keyof t
   const guard = useStopGuard(pills);
   return (
     <div class="station-actions" {...guard}>
-      {pills.map(({ key, stop, ...pill }) => (
+      {pills.map(({ key, stop, icon, label, disabled, pending, onPress }) => (
         <View
           key={key}
           class={`control control-secondary station-action action-${key}${stop ? ' station-stop' : ''}`}
           size={18}
-          {...pill}
+          {...{ icon, label, disabled, pending, onPress }}
         />
       ))}
     </div>
@@ -254,6 +243,7 @@ function dockPill(action: StationAction, running: boolean, disabled: boolean, co
     stop: running,
     disabled,
     pending: controls.pending.has(action),
+    justStopped: () => controls.justStopped(action),
     onPress: () => (running ? controls.stop(action) : controls.press(action)),
   };
 }
