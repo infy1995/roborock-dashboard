@@ -1,6 +1,6 @@
 """Pure parsing of clean timelines, clean records, the obstacles of the maps,
-the map of a past clean, the map file and blob responses, shaped like a future
-python-roborock module.
+the map of a past clean, the map file, blob responses and the settings of the
+dock, shaped like a future python-roborock module.
 
 Must not import anything from Home Assistant. The map file parser is read for
 the rooms of the current map (``map_rooms``) and the rooms of its task
@@ -14,6 +14,19 @@ from .converter import (
     event_to_raw,
     parse_event,
     parse_timeline_page,
+)
+from .device_settings import (
+    DEVICE_SETTINGS,
+    DeviceFacts,
+    DeviceSetting,
+    DeviceValues,
+    DryerSetting,
+    ReadName,
+    build_dryer,
+    get_device_settings,
+    parse_cleaning_fluid,
+    parse_dryer,
+    parse_water_temperature,
 )
 from .enums import (
     CleanTimelineChangeSource,
@@ -86,6 +99,7 @@ from .past_map import PastMap, PastMapUnavailable, past_map_from_content
 from .record import CleanRecordDetail, CleanRecordParseError, parse_record_response
 
 __all__ = [
+    "DEVICE_SETTINGS",
     "LAYERS_VERSION",
     "LAYER_BLOCKS",
     "MAX_BLOCKS",
@@ -107,6 +121,10 @@ __all__ = [
     "CleanTimelineEventType",
     "CleanTimelineField",
     "CleanTimelineParseError",
+    "DeviceFacts",
+    "DeviceSetting",
+    "DeviceValues",
+    "DryerSetting",
     "Furniture",
     "MapBlock",
     "MapBlockError",
@@ -131,9 +149,11 @@ __all__ = [
     "PastMapUnavailable",
     "PlankDirection",
     "Problem",
+    "ReadName",
     "RoomLabel",
     "SkippedObstacles",
     "TimelinePage",
+    "build_dryer",
     "cell_letters",
     "classify_cell",
     "create_blob_response_decoder",
@@ -142,15 +162,19 @@ __all__ = [
     "event_to_raw",
     "floor_material",
     "frame_of",
+    "get_device_settings",
     "has_dirt",
     "is_rotated_map",
     "map_obstacles",
     "map_rooms",
     "obstacle_photo_refs",
     "obstacle_type",
+    "parse_cleaning_fluid",
+    "parse_dryer",
     "parse_event",
     "parse_record_response",
     "parse_timeline_page",
+    "parse_water_temperature",
     "past_map_from_content",
     "photo_uid",
     "read_layers",

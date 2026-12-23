@@ -16,12 +16,16 @@ from homeassistant.components.roborock import button as button_module
 from homeassistant.components.roborock import const as core_const
 from homeassistant.components.roborock import image as image_module
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
-from roborock import RoborockDockErrorCode, RoborockErrorCode
+from roborock import RoborockDockErrorCode, RoborockErrorCode, WashTowelModes
 from roborock.data.code_mappings import RoborockProductNickname
-from roborock.data.v1 import RoborockDockTypeCode
+from roborock.data.v1 import (
+    RoborockDockDustCollectionModeCode,
+    RoborockDockTypeCode,
+)
 from roborock.data.v1.v1_containers import (
     MultiMapsList,
     MultiMapsListMapInfo,
+    SmartWashParams,
     StatusV2,
 )
 from roborock.device_features import DeviceFeatures, RoborockDockFeatures
@@ -38,6 +42,7 @@ from roborock.devices.traits.v1.consumeable import (
     ConsumableTrait,
 )
 from roborock.devices.traits.v1.device_features import DeviceFeaturesTrait
+from roborock.devices.traits.v1.dust_collection_mode import DustCollectionModeTrait
 from roborock.devices.traits.v1.home import HomeTrait
 from roborock.devices.traits.v1.map_content import MapContent, MapContentTrait
 from roborock.devices.traits.v1.maps import MapsTrait
@@ -45,6 +50,7 @@ from roborock.devices.traits.v1.obstacle_photos import (
     ObstaclePhotoTrait,
     parse_photo_data,
 )
+from roborock.devices.traits.v1.wash_towel_mode import WashTowelModeTrait
 from roborock.devices.transport import local_channel, mqtt_channel
 from roborock.exceptions import (
     RoborockException,
@@ -80,7 +86,12 @@ from custom_components.roborock_dashboard.parsing.clean_modes import (
     CleanStatus,
     product_nickname,
 )
+from custom_components.roborock_dashboard.parsing.device_settings import (
+    DeviceFacts,
+    DeviceValues,
+)
 from custom_components.roborock_dashboard.source import (
+    DEVICE_READS,
     FEATURE_CLEAN_MOTOR_MODE,
     FEATURE_SEGMENT_CLEAN_OPTIONS,
     RawCommandSource,
@@ -617,3 +628,121 @@ def test_library_keeps_the_dock_features_the_tray_is_read_from() -> None:
             RawCommandSource(SimpleNamespace(device_features=trait)).dock_has_tray
             is tray
         )
+
+
+def _dock_api(
+    dock_type: int, *, bits: tuple[int, ...] = (), status: StatusV2 | None = None
+) -> SimpleNamespace:
+    """Core's properties of a robot on a dock, built from the library's classes."""
+    flags = DeviceFeatures.from_feature_flags(
+        # Bit 25 (the dust settings) and bit 15 of the upper half (drying).
+        new_feature_info=(1 << 25) | (1 << 47),
+        new_feature_info_str=f"{sum(1 << bit for bit in bits):032x}",
+        feature_info=[],
+        product_nickname=RoborockProductNickname.CORALPRO,
+    )
+    trait = DeviceFeaturesTrait(SimpleNamespace(), SimpleNamespace())
+    merge_trait_values(trait, flags)
+    status = status or StatusV2()
+    trait.dock_features = RoborockDockFeatures.from_dock_type(
+        RoborockDockTypeCode(dock_type), has_am=status.has_am
+    )
+    return SimpleNamespace(
+        device_features=trait,
+        status=status,
+        wash_towel_mode=WashTowelModeTrait(trait),
+        smart_wash_params=SmartWashParams(),
+        dust_collection_mode=DustCollectionModeTrait(),
+    )
+
+
+def test_library_has_what_the_settings_of_the_dock_depend_on() -> None:
+    """``device_facts`` reads these on real objects: a wrong name reads as no."""
+    # The app's features 41, 53, 83 and 112 are bits of the new feature string.
+    api = _dock_api(
+        16, bits=(41, 53, 83, 112), status=StatusV2(lab_status=1, dss=2 << 10)
+    )
+    facts = RawCommandSource(api, "roborock.vacuum.a144").device_facts()
+    assert facts == DeviceFacts(
+        model="roborock.vacuum.a144",
+        dock_type=16,
+        is_washable=True,
+        is_collectable=True,
+        is_dryable=True,
+        is_simple_wash_mode_supported=False,
+        is_high_tmp_water_supported=False,
+        is_steam_wash_supported=False,
+        is_clean_fluid_auto_delivery_supported=True,
+        is_hot_wash_towel_supported=True,
+        is_auto_collection_2_supported=True,
+        is_dry_interval_timer_supported=True,
+        is_clean_fluid_delivery_supported=True,
+        is_dust_collection_setting_supported=True,
+        is_collect_dust_mode_supported=True,
+        is_supported_drying=True,
+        wash_towel_modes=(0, 1, 2),
+        has_cleaning_fluid=True,
+        saves_map=True,
+    )
+    without = RawCommandSource(_dock_api(16)).device_facts()
+    assert not without.is_hot_wash_towel_supported
+    assert not without.is_auto_collection_2_supported
+    assert not without.is_dry_interval_timer_supported
+    assert not without.is_clean_fluid_delivery_supported
+    assert not without.has_cleaning_fluid
+
+
+def test_library_has_the_dock_kinds_the_settings_tell_apart() -> None:
+    def facts(dock_type: int) -> DeviceFacts:
+        return RawCommandSource(_dock_api(dock_type)).device_facts()
+
+    assert facts(41).is_simple_wash_mode_supported
+    assert facts(41).is_high_tmp_water_supported
+    steam = [t for t in RoborockDockTypeCode if facts(t).is_steam_wash_supported]
+    assert steam == [RoborockDockTypeCode.o7h_dock]
+    assert (facts(1).is_collectable, facts(1).is_washable) == (True, False)
+    assert (facts(3).is_washable, facts(3).is_dryable) == (True, False)
+    # A dock the library does not know has nothing, and no type to go by.
+    assert RoborockDockTypeCode(9999) is RoborockDockTypeCode.unknown
+    unknown = facts(9999)
+    assert unknown.dock_type is None
+    has = (unknown.is_washable, unknown.is_collectable, unknown.is_dryable)
+    assert has == (False, False, False)
+
+
+def test_library_lists_the_water_amounts_of_a_model() -> None:
+    api = _dock_api(16)
+    api.device_features.is_dirty_replenish_clean_supported = True
+    assert RawCommandSource(api).device_facts().wash_towel_modes == (0, 1, 2, 10)
+    api = _dock_api(16)
+    api.device_features.is_super_deep_wash_supported = True
+    assert RawCommandSource(api).device_facts().wash_towel_modes == (0, 1, 2, 8)
+
+
+def test_core_has_the_values_of_four_settings_of_the_dock() -> None:
+    # Core's coordinator refreshes these traits; each value is the robot's code.
+    source = inspect.getsource(coordinator_module)
+    for name in ("smart_wash_params", "wash_towel_mode", "dust_collection_mode"):
+        assert name in PropertiesApi.__annotations__
+        assert f"self.properties_api.{name}" in source
+    api = _dock_api(16, status=StatusV2.from_dict({"auto_dust_collection": 2}))
+    assert RawCommandSource(api).core_device_values() == DeviceValues(dust_switch=2)
+    api.smart_wash_params = SmartWashParams.from_dict(
+        {"smart_wash": 1, "wash_interval": 1200}
+    )
+    api.wash_towel_mode.wash_mode = WashTowelModes.SMART
+    api.dust_collection_mode.mode = RoborockDockDustCollectionModeCode(4)
+    assert RawCommandSource(api).core_device_values() == DeviceValues(
+        smart_wash=1, wash_interval=1200, wash_mode=10, dust_switch=2, dust_mode=4
+    )
+    # A code the library lacks is its own placeholder, never the robot's value.
+    api.dust_collection_mode.mode = RoborockDockDustCollectionModeCode(77)
+    assert RawCommandSource(api).core_device_values().dust_mode is None
+
+
+def test_library_names_the_commands_of_the_dock_s_settings() -> None:
+    assert {name: command.value for name, (command, _) in DEVICE_READS.items()} == {
+        "wash_water_temperature": "get_wash_water_temperature",
+        "cleaning_fluid": "get_auto_delivery_cleaning_fluid",
+        "dryer": "app_get_dryer_setting",
+    }
