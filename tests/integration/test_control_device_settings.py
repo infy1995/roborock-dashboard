@@ -190,7 +190,6 @@ def hass_config_dir(tmp_path: Path) -> str:
 @pytest.fixture
 async def unread(setup: Setup, monkeypatch: pytest.MonkeyPatch) -> Setup:
     """A Saros 10R on its dock; nobody asked for its own settings yet."""
-    monkeypatch.setattr(manager_module, "DEVICE_READ_GAP_SECONDS", 0)
     monkeypatch.setattr(manager_module, "CONTROL_SPACING_SECONDS", 0)
     robot = setup.robot
     robot.refs = []
@@ -777,7 +776,7 @@ async def test_what_core_showed_during_the_command_is_newer(
 
     assert shown(dock, "dust_collection_mode") == "2"
     assert (
-        f"Dock settings of {SHORT}: core showed a newer value (dust_collection_mode)"
+        f"Settings (dock) of {SHORT}: core showed a newer value (dust_collection_mode)"
         in caplog.messages
     )
     # For good: the app may set the old one again.
@@ -824,6 +823,16 @@ async def test_nor_does_it_end_the_unanswered_interval_after_it(
         "smart_wash": 1,
         "wash_interval": 900,
     }
+
+
+async def test_a_held_change_names_only_its_own_fields(dock: Setup) -> None:
+    await last_params(dock, "dust_collection_mode", "1")
+
+    await core_shows(dock, smart_wash=0, wash_interval=900)
+
+    # What another row shows is core's, at once, and the change is still held.
+    assert shown(dock, "smart_wash") == "900"
+    assert shown(dock, "dust_collection_mode") == "1"
 
 
 async def test_the_app_s_interval_shows_though_the_mode_was_changed_by_us(
@@ -874,7 +883,7 @@ async def test_wash_interval_after_a_timeout(
     assert shown(dock, "smart_wash") == "room"
     assert dock.robot.requests == ["control set_smart_wash_params"]
     assert (
-        f"Dock settings of {SHORT}: smart_wash without an answer, its interval "
+        f"Settings (dock) of {SHORT}: smart_wash without an answer, its interval "
         "is kept for the next change" in caplog.messages
     )
 
@@ -932,7 +941,7 @@ async def test_an_interval_core_showed_during_the_command_ends_it_for_good(
     result = await change_while_core_shows(dock, "smart_wash", "600", wash_interval=900)
     assert result == ControlResult("timeout")
     assert (
-        f"Dock settings of {SHORT}: core showed a newer value (smart_wash)"
+        f"Settings (dock) of {SHORT}: core showed a newer value (smart_wash)"
         in caplog.messages
     )
 
@@ -1040,7 +1049,7 @@ class TestSimulated:
             for _tick in range(200):
                 if answer.done():
                     break
-                # The spacing of the controls and the gap of the reads.
+                # The spacing of the controls.
                 freezer.tick(timedelta(seconds=1))
                 async_fire_time_changed(hass)
                 for _ in range(10):

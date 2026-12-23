@@ -1214,17 +1214,18 @@ def _device_rule(setting: DeviceSetting) -> CommandRule:
         if option not in setting.options(facts, values):
             raise ControlRefused("not_offered", "no such option")
         try:
-            return [cast(RobotCommand, setting.build(option, time, values))]
+            commands = setting.build(option, time, facts, values)
         except ValueError:
             raise ControlRefused("not_offered", "not to be built") from None
+        return list(commands)
 
     def read(manager: VacuumManager) -> Awaitable[object]:
-        assert setting.read is not None  # a row that is read first has its read
-        return manager.async_read_device_setting(setting.read)
+        [name] = setting.reads(manager.source.device_facts())
+        return manager.async_read_device_setting(name)
 
     return CommandRule(
         action="set_device_setting",
-        sends=frozenset({setting.command}),
+        sends=setting.commands,
         build=build,
         describe=lambda _commands: f"building {setting.key}",
         cleaning=False,
@@ -1536,16 +1537,15 @@ async def _async_run_device(
     taken the value.
     """
     [(name, params)] = commands
-    params = cast(dict[str, object], params)
     before = manager.device_values_before(setting)
     progress.sent = True
     outcome = await _async_send(manager, rule.action, name, params, once=rule.once)
     if outcome is None:
-        manager.note_device_values(setting, params, before)
+        manager.note_device_values(setting, commands, before)
     elif outcome == "timeout":
-        manager.note_device_unanswered(setting, params, before)
-    if setting.read is not None:
-        manager.request_device_read(setting.read)
+        manager.note_device_unanswered(setting, commands, before)
+    if before.read_back:
+        manager.request_device_reads(before.read_back)
         _LOGGER.debug(
             "Control %s of %s: read back asked", rule.action, short_id(manager.duid)
         )

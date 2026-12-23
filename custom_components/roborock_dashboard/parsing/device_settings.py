@@ -2,8 +2,8 @@
 
 Pure Python, no Home Assistant; nothing here sends or logs anything. One table,
 ``DEVICE_SETTINGS``, says of each setting when a robot has it, where its value is
-read, which values it takes and the command that changes it. The reads, the check
-of a request, the command and the rows of the card all come from it, so that a
+read, which values it takes and the commands that change it. The reads, the check
+of a request, the commands and the rows of the card all come from it, so that a
 new group of settings is new entries.
 
 Values are the robot's own codes under python-roborock's names, and texts on the
@@ -14,7 +14,7 @@ is not certain, the setting shows its value without a choice.
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Any, Final, Literal, cast
 
@@ -29,22 +29,30 @@ __all__ = [
     "OTHER_DRY_TIMES_MODELS",
     "READ_FIELDS",
     "ROOM_WASH_MODELS",
+    "DeviceCommand",
     "DeviceFacts",
+    "DeviceGroup",
     "DeviceSetting",
     "DeviceValues",
     "DryerSetting",
     "ReadName",
     "build_dryer",
     "get_device_settings",
+    "groups_reading",
     "parse_cleaning_fluid",
     "parse_dryer",
     "parse_water_temperature",
+    "robot_settings",
+    "setting_groups",
     "with_answers",
 ]
 
+# The groups of settings; each is read on its own.
+type DeviceGroup = Literal["dock"]
 # The reads of our own; core has the other values.
 type ReadName = Literal["wash_water_temperature", "cleaning_fluid", "dryer"]
-type DeviceCommand = tuple[str, dict[str, object]]
+type DeviceParams = dict[str, object] | list[object]
+type DeviceCommand = tuple[str, DeviceParams]
 # Where the answer of each read goes in ``DeviceValues``.
 READ_FIELDS: Final[Mapping[ReadName, str]] = {
     "wash_water_temperature": "water_temperature",
@@ -179,36 +187,74 @@ def _no_time(_values: DeviceValues) -> str | None:
     return None
 
 
+def _always(_facts: DeviceFacts, _values: DeviceValues) -> bool:
+    return True
+
+
+def _core_has_it(_facts: DeviceFacts) -> tuple[ReadName, ...]:
+    return ()
+
+
 @dataclass(frozen=True)
 class DeviceSetting:
-    """One setting: when it is there, its values and its command.
+    """One setting: when it is there, its values and its commands.
 
-    ``read``: the read of our own its value comes from, ``None`` when core has it.
-    ``command``: the one command that changes it.
+    ``reads``: the reads of our own its value comes from, none when core has it.
+    ``commands``: the names of those that change it.
     ``options``: what may be chosen now, in the app's order; empty when the value
     is unknown or none of them, so that nothing the card cannot show is replaced.
-    ``build``: the command for one of the options, with the time of day (``07:05``)
-    of a drying schedule; ``ValueError`` when it cannot be built. It does not check
-    the option: ask ``options`` first. ``sent``: the values the robot has once it
-    took those parameters. ``once``: it may not go out a second time. ``fresh``:
-    its read goes right before the write, into the values of ``build``. ``time``:
-    the time of day it keeps (``07:05``), also while another value is chosen.
-    ``timed``: the option that is chosen with a time of day, and no other is.
+    ``build``: the commands for one of the options, in the order to send them, with
+    the time of day (``07:05``) of a drying schedule; ``ValueError`` when they cannot
+    be built. It does not check the option: ask ``options`` first. ``sent``: the
+    values the robot has once it took those commands. ``once``: it may not go out a
+    second time. ``fresh``: its one read goes right before the write, into the values
+    of ``build``. ``time``: the time of day it keeps (``07:05``), also while another
+    value is chosen. ``timed``: the option that is chosen with a time of day, and no
+    other is. ``read_back``: the reads of our own after a change, of which those the
+    robot has go; ``None``: ``reads``. ``shown``: whether the card shows it now; a
+    hidden row is still read, so that it has its value once it shows.
     """
 
-    group: Literal["dock"]
+    group: DeviceGroup
     key: str
-    read: ReadName | None
-    command: str
+    reads: Callable[[DeviceFacts], tuple[ReadName, ...]]
+    commands: frozenset[str]
     present: Callable[[DeviceFacts], bool]
     options: Callable[[DeviceFacts, DeviceValues], tuple[str, ...]]
     value: Callable[[DeviceValues], str | None]
-    build: Callable[[str, str | None, DeviceValues], DeviceCommand]
-    sent: Callable[[DeviceValues, dict[str, object]], DeviceValues]
+    build: Callable[
+        [str, str | None, DeviceFacts, DeviceValues], tuple[DeviceCommand, ...]
+    ]
+    sent: Callable[[DeviceValues, Sequence[DeviceCommand]], DeviceValues]
     once: bool = False
     fresh: bool = False
     time: Callable[[DeviceValues], str | None] = _no_time
     timed: str | None = None
+    read_back: tuple[ReadName, ...] | None = None
+    shown: Callable[[DeviceFacts, DeviceValues], bool] = _always
+
+
+def setting_groups() -> tuple[DeviceGroup, ...]:
+    """The groups of the table, in its order."""
+    return tuple(dict.fromkeys(setting.group for setting in DEVICE_SETTINGS))
+
+
+def groups_reading(
+    facts: DeviceFacts, names: Collection[ReadName]
+) -> tuple[DeviceGroup, ...]:
+    """The groups with a row that any of these reads is for."""
+    return tuple(
+        dict.fromkeys(
+            setting.group
+            for setting in DEVICE_SETTINGS
+            if any(name in names for name in setting.reads(facts))
+        )
+    )
+
+
+def robot_settings(facts: DeviceFacts) -> tuple[DeviceSetting, ...]:
+    """The settings the robot has, also those hidden now: what is read for them."""
+    return tuple(setting for setting in DEVICE_SETTINGS if setting.present(facts))
 
 
 def get_device_settings(
@@ -216,14 +262,14 @@ def get_device_settings(
 ) -> tuple[DeviceSetting, ...]:
     """The settings to show, in the card's order.
 
-    Those the robot has; one whose value core should have but does not is left
-    out, one of our own reads stays while it is not read.
+    Those the robot has and that are not hidden; one whose value core should have
+    but does not is left out, one of our own reads stays while it is not read.
     """
     return tuple(
         setting
-        for setting in DEVICE_SETTINGS
-        if setting.present(facts)
-        and (setting.read is not None or setting.value(values) is not None)
+        for setting in robot_settings(facts)
+        if setting.shown(facts, values)
+        and (setting.reads(facts) or setting.value(values) is not None)
     )
 
 
@@ -261,21 +307,23 @@ def _smart_wash_options(facts: DeviceFacts, values: DeviceValues) -> tuple[str, 
 
 
 def _build_smart_wash(
-    option: str, _time: str | None, values: DeviceValues
-) -> DeviceCommand:
+    option: str, _time: str | None, _facts: DeviceFacts, values: DeviceValues
+) -> tuple[DeviceCommand, ...]:
     if option == ROOM:
         # The command carries both: the interval goes back as the robot has it.
         kept = values.wash_interval
         smart, interval = 1, _DEFAULT_WASH_INTERVAL if kept is None else kept
     else:
         smart, interval = 0, int(option)
-    return (
-        RoborockCommand.SET_SMART_WASH_PARAMS.value,
-        {"smart_wash": smart, "wash_interval": interval},
-    )
+    params: DeviceParams = {"smart_wash": smart, "wash_interval": interval}
+    return ((RoborockCommand.SET_SMART_WASH_PARAMS.value, params),)
 
 
-def _smart_wash_sent(values: DeviceValues, params: dict[str, object]) -> DeviceValues:
+def _smart_wash_sent(
+    values: DeviceValues, commands: Sequence[DeviceCommand]
+) -> DeviceValues:
+    [(_, sent)] = commands
+    params = _answer(sent)
     return replace(
         values,
         smart_wash=cast(int, params["smart_wash"]),
@@ -287,16 +335,20 @@ def _smart_wash_sent(values: DeviceValues, params: dict[str, object]) -> DeviceV
 
 
 def _code_setting(  # noqa: PLR0913 - one argument per column of the table
+    group: DeviceGroup,
     key: str,
     field: str,
-    command: RoborockCommand,
-    param: str,
+    command: str,
+    params: Callable[[int], DeviceParams],
     *,
     present: Callable[[DeviceFacts], bool],
     offered: Callable[[DeviceFacts], list[int]],
     read: ReadName | None = None,
 ) -> DeviceSetting:
-    """A setting that is one code: ``field`` of the values, ``param`` when sent."""
+    """A setting that is one code: ``field`` of the values, in ``params`` when sent.
+
+    ``params``: an object, or a list with one, in which the code is the only number.
+    """
 
     def value(values: DeviceValues) -> str | None:
         return _text(getattr(values, field))
@@ -304,15 +356,27 @@ def _code_setting(  # noqa: PLR0913 - one argument per column of the table
     def options(facts: DeviceFacts, values: DeviceValues) -> tuple[str, ...]:
         return _choice(value(values), [str(code) for code in offered(facts)])
 
-    def build(option: str, _time: str | None, _values: DeviceValues) -> DeviceCommand:
-        return command.value, {param: int(option)}
+    def build(
+        option: str, _time: str | None, _facts: DeviceFacts, _values: DeviceValues
+    ) -> tuple[DeviceCommand, ...]:
+        return ((command, params(int(option))),)
 
-    def sent(values: DeviceValues, params: dict[str, object]) -> DeviceValues:
-        change: dict[str, Any] = {field: params[param]}
+    def sent(values: DeviceValues, commands: Sequence[DeviceCommand]) -> DeviceValues:
+        [(_, taken)] = commands
+        [code] = [item for item in _answer(taken).values() if type(item) is int]
+        change: dict[str, Any] = {field: code}
         return replace(values, **change)
 
     return DeviceSetting(
-        "dock", key, read, command.value, present, options, value, build, sent
+        group=group,
+        key=key,
+        reads=_core_has_it if read is None else lambda _facts: (read,),
+        commands=frozenset({command}),
+        present=present,
+        options=options,
+        value=value,
+        build=build,
+        sent=sent,
     )
 
 
@@ -426,11 +490,11 @@ def _dry_status_options(facts: DeviceFacts, values: DeviceValues) -> tuple[str, 
 
 
 def _build_dry_status(
-    option: str, time: str | None, values: DeviceValues
-) -> DeviceCommand:
+    option: str, time: str | None, _facts: DeviceFacts, values: DeviceValues
+) -> tuple[DeviceCommand, ...]:
     status = int(option)
     at = time if status == _DRY_SCHEDULED else None
-    return build_dryer(_dryer_of(values), status=status, at=at)
+    return (build_dryer(_dryer_of(values), status=status, at=at),)
 
 
 def _dry_time_value(values: DeviceValues) -> str | None:
@@ -444,12 +508,16 @@ def _dry_time_options(facts: DeviceFacts, values: DeviceValues) -> tuple[str, ..
 
 
 def _build_dry_time(
-    option: str, _time: str | None, values: DeviceValues
-) -> DeviceCommand:
-    return build_dryer(_dryer_of(values), dry_time=int(option))
+    option: str, _time: str | None, _facts: DeviceFacts, values: DeviceValues
+) -> tuple[DeviceCommand, ...]:
+    return (build_dryer(_dryer_of(values), dry_time=int(option)),)
 
 
-def _dryer_sent(values: DeviceValues, params: dict[str, object]) -> DeviceValues:
+def _dryer_sent(
+    values: DeviceValues, commands: Sequence[DeviceCommand]
+) -> DeviceValues:
+    [(_, sent)] = commands
+    params = _answer(sent)
     on = cast(Mapping[str, int], params["on"])
     return replace(
         values,
@@ -466,8 +534,8 @@ DEVICE_SETTINGS: Final[tuple[DeviceSetting, ...]] = (
     DeviceSetting(
         group="dock",
         key="smart_wash",
-        read=None,
-        command=RoborockCommand.SET_SMART_WASH_PARAMS.value,
+        reads=_core_has_it,
+        commands=frozenset({RoborockCommand.SET_SMART_WASH_PARAMS.value}),
         present=lambda facts: facts.is_washable,
         options=_smart_wash_options,
         value=_smart_wash_value,
@@ -475,27 +543,31 @@ DEVICE_SETTINGS: Final[tuple[DeviceSetting, ...]] = (
         sent=_smart_wash_sent,
     ),
     _code_setting(
+        "dock",
         "wash_towel_mode",
         "wash_mode",
-        RoborockCommand.SET_WASH_TOWEL_MODE,
-        "wash_mode",
+        RoborockCommand.SET_WASH_TOWEL_MODE.value,
+        lambda code: {"wash_mode": code},
         present=lambda facts: facts.is_washable,
         offered=_wash_modes,
     ),
     _code_setting(
+        "dock",
         "wash_water_temperature",
         "water_temperature",
-        RoborockCommand.SET_WASH_WATER_TEMPERATURE,
-        "values",  # the answer of the read says wash_water_temperature
+        RoborockCommand.SET_WASH_WATER_TEMPERATURE.value,
+        # The answer of the read says wash_water_temperature.
+        lambda code: {"values": code},
         present=_has_water_temperature,
         offered=_water_temperatures,
         read="wash_water_temperature",
     ),
     _code_setting(
+        "dock",
         "cleaning_fluid",
         "cleaning_fluid",
-        RoborockCommand.SET_AUTO_DELIVERY_CLEANING_FLUID,
-        "status",
+        RoborockCommand.SET_AUTO_DELIVERY_CLEANING_FLUID.value,
+        lambda code: {"status": code},
         present=_has_cleaning_fluid,
         offered=lambda facts: (
             [0, 1, 3] if facts.is_clean_fluid_delivery_supported else [0, 1]
@@ -503,28 +575,30 @@ DEVICE_SETTINGS: Final[tuple[DeviceSetting, ...]] = (
         read="cleaning_fluid",
     ),
     _code_setting(
+        "dock",
         "dust_collection_switch",
         "dust_switch",
-        RoborockCommand.SET_DUST_COLLECTION_SWITCH_STATUS,
-        "status",
+        RoborockCommand.SET_DUST_COLLECTION_SWITCH_STATUS.value,
+        lambda code: {"status": code},
         present=lambda facts: facts.is_collectable,
         offered=lambda facts: (
             [0, 1, 2] if facts.is_auto_collection_2_supported else [0, 1]
         ),
     ),
     _code_setting(
+        "dock",
         "dust_collection_mode",
         "dust_mode",
-        RoborockCommand.SET_DUST_COLLECTION_MODE,
-        "mode",
+        RoborockCommand.SET_DUST_COLLECTION_MODE.value,
+        lambda code: {"mode": code},
         present=_has_dust_modes,
         offered=lambda _facts: [0, 1, 2, 4],
     ),
     DeviceSetting(
         group="dock",
         key="dry_status",
-        read="dryer",
-        command=RoborockCommand.APP_SET_DRYER_SETTING.value,
+        reads=lambda _facts: ("dryer",),
+        commands=frozenset({RoborockCommand.APP_SET_DRYER_SETTING.value}),
         present=_has_drying,
         options=_dry_status_options,
         value=_dry_status_value,
@@ -538,8 +612,8 @@ DEVICE_SETTINGS: Final[tuple[DeviceSetting, ...]] = (
     DeviceSetting(
         group="dock",
         key="dry_time",
-        read="dryer",
-        command=RoborockCommand.APP_SET_DRYER_SETTING.value,
+        reads=lambda _facts: ("dryer",),
+        commands=frozenset({RoborockCommand.APP_SET_DRYER_SETTING.value}),
         present=_has_drying,
         options=_dry_time_options,
         value=_dry_time_value,
@@ -556,7 +630,7 @@ DEVICE_SETTINGS: Final[tuple[DeviceSetting, ...]] = (
 
 
 def _answer(response: object) -> dict[str, object]:
-    """The one object of an answer, empty when it has none."""
+    """The one object of an answer or of parameters, empty when it has none."""
     if isinstance(response, list) and len(response) == 1:
         response = response[0]
     return response if isinstance(response, dict) else {}

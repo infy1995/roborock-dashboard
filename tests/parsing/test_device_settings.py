@@ -7,9 +7,11 @@ robots; nothing here is real data.
 from __future__ import annotations
 
 from dataclasses import replace
+from typing import Any
 
 import pytest
 
+from custom_components.roborock_dashboard.parsing import device_settings
 from custom_components.roborock_dashboard.parsing.device_settings import (
     DEVICE_SETTINGS,
     OTHER_DRY_TIMES_MODELS,
@@ -21,9 +23,12 @@ from custom_components.roborock_dashboard.parsing.device_settings import (
     DryerSetting,
     build_dryer,
     get_device_settings,
+    groups_reading,
     parse_cleaning_fluid,
     parse_dryer,
     parse_water_temperature,
+    robot_settings,
+    setting_groups,
     with_answers,
 )
 
@@ -98,12 +103,60 @@ def keys(settings: tuple[DeviceSetting, ...]) -> list[str]:
 def test_the_rows_are_in_the_card_s_order_with_their_reads() -> None:
     assert keys(DEVICE_SETTINGS) == ALL_KEYS
     assert {setting.group for setting in DEVICE_SETTINGS} == {"dock"}
-    assert {s.key: s.read for s in DEVICE_SETTINGS if s.read is not None} == {
-        "wash_water_temperature": "wash_water_temperature",
-        "cleaning_fluid": "cleaning_fluid",
-        "dry_status": "dryer",
-        "dry_time": "dryer",
+    reads = {s.key: s.reads(SAROS_10R) for s in DEVICE_SETTINGS}
+    assert {key: names for key, names in reads.items() if names} == {
+        "wash_water_temperature": ("wash_water_temperature",),
+        "cleaning_fluid": ("cleaning_fluid",),
+        "dry_status": ("dryer",),
+        "dry_time": ("dryer",),
     }
+    # A change is read back with the row's own reads.
+    assert {s.read_back for s in DEVICE_SETTINGS} == {None}
+
+
+def test_the_groups_and_whose_reads_are_whose() -> None:
+    assert setting_groups() == ("dock",)
+    assert groups_reading(SAROS_10R, ["dryer"]) == ("dock",)
+    assert groups_reading(SAROS_10R, []) == ()
+
+
+def test_a_hidden_row_is_one_the_robot_has(monkeypatch: pytest.MonkeyPatch) -> None:
+    hidden = replace(
+        SETTINGS["cleaning_fluid"], shown=lambda _facts, values: values.wash_mode == 0
+    )
+    monkeypatch.setattr(device_settings, "DEVICE_SETTINGS", (hidden,))
+
+    assert robot_settings(SAROS_10R) == (hidden,)
+    assert robot_settings(NO_DOCK) == ()
+    assert get_device_settings(SAROS_10R, VALUES) == ()
+    assert get_device_settings(SAROS_10R, replace(VALUES, wash_mode=0)) == (hidden,)
+
+
+@pytest.mark.parametrize(
+    "params",
+    [
+        lambda code: {"status": code},
+        lambda code: {"name": "a_name", "status": code},
+        lambda code: [{"enable": code}],
+    ],
+    ids=["an object", "with a name", "a list"],
+)
+def test_a_setting_of_one_code_in_every_form_of_parameters(params: Any) -> None:
+    setting = device_settings._code_setting(
+        "dock",
+        "a_key",
+        "wash_mode",
+        "set_something",
+        params,
+        present=lambda _facts: True,
+        offered=lambda _facts: [0, 1, 2],
+    )
+    assert setting.commands == {"set_something"}
+
+    commands = setting.build("2", None, SAROS_10R, VALUES)
+
+    assert commands == (("set_something", params(2)),)
+    assert setting.sent(VALUES, commands) == replace(VALUES, wash_mode=2)
 
 
 def test_only_drying_goes_once_and_after_a_fresh_read() -> None:
@@ -421,9 +474,11 @@ def test_the_command_of_every_option(
 ) -> None:
     setting = SETTINGS[key]
     values = replace(VALUES, wash_interval=900)
-    assert setting.build(option, None, values) == (command, params)
+    commands = setting.build(option, None, SAROS_10R, values)
+    assert commands == ((command, params),)
+    assert setting.commands == {command}
     # What was sent is what the robot has then, and nothing else changed.
-    after = setting.sent(values, params)
+    after = setting.sent(values, commands)
     assert setting.value(after) == option
     others = [other for other in DEVICE_SETTINGS if other.key != key]
     assert [o.value(after) for o in others] == [o.value(values) for o in others]
@@ -431,33 +486,35 @@ def test_the_command_of_every_option(
 
 def test_after_each_room_sends_the_interval_just_set_back() -> None:
     wash = SETTINGS["smart_wash"]
-    _, params = wash.build("600", None, VALUES)
-    _, params = wash.build("room", None, wash.sent(VALUES, params))
+    commands = wash.build("600", None, SAROS_10R, VALUES)
+    [(_, params)] = wash.build("room", None, SAROS_10R, wash.sent(VALUES, commands))
     assert params == {"smart_wash": 1, "wash_interval": 600}
 
 
 def test_after_each_room_takes_20_minutes_only_without_an_interval() -> None:
     values = replace(VALUES, wash_interval=None)
-    _, params = SETTINGS["smart_wash"].build("room", None, values)
+    [(_, params)] = SETTINGS["smart_wash"].build("room", None, SAROS_10R, values)
     assert params == {"smart_wash": 1, "wash_interval": 1200}
 
 
 def test_a_time_of_day_is_sent_as_the_robot_s_schedule() -> None:
     setting = SETTINGS["dry_status"]
-    command, params = setting.build("2", "07:05", VALUES)
+    commands = setting.build("2", "07:05", SAROS_10R, VALUES)
+    [(command, params)] = commands
     assert command == "app_set_dryer_setting"
     assert params == {"on": {"dry_time": 10800}, "status": 2, "cron": "5 7 * * *"}
-    after = setting.sent(VALUES, params)
+    after = setting.sent(VALUES, commands)
     assert after.dryer == DryerSetting(status=2, dry_time=10800, cron="5 7 * * *")
     # The other choices have no time: one that came with them changes nothing.
-    _, params = setting.build("1", "07:05", VALUES)
+    [(_, params)] = setting.build("1", "07:05", SAROS_10R, VALUES)
+    assert isinstance(params, dict)
     assert params["cron"] == "33 13 * * *"
 
 
 @pytest.mark.parametrize("key", ["dry_status", "dry_time"])
 def test_drying_is_not_built_without_its_read(key: str) -> None:
     with pytest.raises(ValueError, match="not read"):
-        SETTINGS[key].build("7200", None, DeviceValues())
+        SETTINGS[key].build("7200", None, SAROS_10R, DeviceValues())
 
 
 @pytest.mark.parametrize("cron", [None, COMPLEX, "33 13 * * *", ""])
@@ -585,7 +642,7 @@ def test_an_answer_without_the_single_value_is_refused(response: object) -> None
 
 
 def test_each_answer_goes_to_its_own_value() -> None:
-    assert set(READ_FIELDS) == {s.read for s in DEVICE_SETTINGS if s.read is not None}
+    assert set(READ_FIELDS) == {n for s in DEVICE_SETTINGS for n in s.reads(SAROS_10R)}
     core = DeviceValues(wash_mode=10, water_temperature=0)
     assert with_answers(core, {}) == core
     assert with_answers(
