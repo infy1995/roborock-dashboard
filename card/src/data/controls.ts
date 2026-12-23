@@ -1229,8 +1229,7 @@ export function useControls(
       const at = latest.current;
       // A call that was dropped meanwhile (its notice, or the end of its wait) is still judged by its moment.
       const kept = at.calls.find((one) => one.id === mine.id) ?? mine;
-      const waits = isDockTask(mine.kind) ? mine.epoch === at.now.epoch && at.task === null : at.callHolds(kept);
-      if (at.entityId !== entity || !waits) {
+      if (at.entityId !== entity || !at.callHolds(kept)) {
         console.debug('roborock-dashboard-card: control %s: state refresh not sent, the call ended', mine.kind);
         return;
       }
