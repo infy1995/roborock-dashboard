@@ -9,6 +9,13 @@ changes bump the minor version.
 
 ## [Unreleased]
 
+### Added
+
+- **A Settings tab for the dock.** Set when the dock washes the mop, with how much
+  water, how warm and with how much cleaning solution, when and how strongly it
+  empties the bin, and when and how long it dries the mop, also every day at a set
+  time. You see the settings your vacuum and its dock have.
+
 ### Changed
 
 - **Change several cleaning settings one after another.** You no longer wait for

@@ -2651,7 +2651,7 @@ button.setting-row {
 }
 /* The rows of the Settings tab (ui/setting-list.tsx), on every width: no icon, as
    their section has one. A row not read says so in the ink of what can be tapped. */
-.setting-list {
+.section > .setting-list {
   margin: -6px 0 -8px;
 }
 .setting-list .setting-row {

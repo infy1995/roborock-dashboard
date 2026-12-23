@@ -421,31 +421,35 @@
       "title": "Settings on a phone",
       "width": 390,
       "height": null,
-      "stage": "redesign",
-      "demo": null
+      "stage": "now",
+      "later": "The Maintenance section and its two actions.",
+      "demo": [{ "state": "dock-settings", "view": "card", "tab": "Settings" }]
     },
     {
       "file": "settings-medium.html",
       "title": "Settings, medium layout",
       "width": 900,
       "height": 1000,
-      "stage": "redesign",
-      "demo": null
+      "stage": "now",
+      "later": "The Maintenance section and its two actions.",
+      "demo": [{ "state": "dock-settings", "view": "panel", "tab": "Settings" }]
     },
     {
       "file": "settings-wide.html",
       "title": "Settings",
       "width": 1440,
       "height": 900,
-      "stage": "redesign",
-      "demo": null
+      "stage": "now",
+      "later": "The Maintenance section and its two actions.",
+      "demo": [{ "state": "dock-settings", "view": "panel", "tab": "Settings", "click": ".settings-emptying .setting-item:first-child .setting-row" }]
     },
     {
       "file": "settings-states-wide.html",
       "title": "Settings, the states",
       "width": 1440,
       "height": null,
-      "stage": "redesign",
+      "stage": "now",
+      "later": "The states of the Maintenance section.",
       "demo": null
     },
     {
@@ -453,7 +457,7 @@
       "title": "The tab bar on a phone",
       "width": 852,
       "height": null,
-      "stage": "redesign",
+      "stage": "now",
       "later": "The Statistics tab.",
       "demo": null
     },

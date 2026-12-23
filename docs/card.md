@@ -7,8 +7,8 @@ controls, on your tap only, pause or resume a clean (and start one in an error),
 end it and return the vacuum to the dock, and run the dock's actions through the core Roborock
 integration's services and switches; the cleaning settings, a clean of the whole
 home, of chosen rooms or of drawn zones, the order of the rooms, a skip, an added
-area, the way back to a clean and the reset of a part's counter go through the
-integration's own
+area, the way back to a clean, the reset of a part's counter and the
+[settings of the dock](#settings) go through the integration's own
 [control command](websocket.md#roborock_dashboardcontrol). The card also makes
 the vacuum say where it is ([Find the robot](#find-the-robot)) and starts the
 [routines](#routines) of the Roborock app.
@@ -91,8 +91,8 @@ the way to the dock), and without a room. A pause within an open clean, also on
 the way to the dock, still names its room. At 20% and below the battery takes your theme's
 warning colour, and it shows a bolt while the core Roborock integration's
 "Charging" sensor says the vacuum charges. Without a level it shows "–" and an
-empty icon. Each tab has an icon before its name; on a phone the tabs share the
-row equally.
+empty icon. Each tab has an icon before its name; on a phone the icon is above it and
+the tabs share the row equally.
 
 Every part of a panel is a filled area without a border (your card's colour a
 little darker or lighter), with corners as round as your theme's cards up to
@@ -1057,6 +1057,51 @@ A photo from a pin that is shown but not saved says "This photo is not saved" in
 their row, under the picture. A pin without a picture (on the map of a past
 clean, one whose photo is not saved) says only "No photo". While the card cannot tell (the list of saved photos loads, failed or
 cannot be read), it shows neither.
+
+## Settings
+
+The last tab holds the settings of the dock, the ones the Roborock app has for it.
+The card shows the tab when your vacuum has at least one of them, and only the
+settings your vacuum and its dock have:
+
+| Section | Setting | What it is |
+| --- | --- | --- |
+| Mop washing | When to wash | After each room, or every so many minutes of a clean. |
+| | Water amount | How much water a wash uses. |
+| | Water temperature | Whether the dock heats that water. |
+| | Floor cleaning solution | How much solution the dock adds. |
+| Emptying the bin | When to empty | Never by itself, after a clean, or during a clean too. |
+| | Strength | How strongly the dock empties the bin. |
+| Mop drying | When to dry | Only by hand, after washing the mop, or every day at a time you set. |
+| | Drying time | How long it dries. |
+
+A tap on a row opens its values under it, and a tap on a value applies it at once;
+there is no Save. Only "At a set time" asks for a time first and is sent with "Set".
+You can change several settings one after another, as with the
+[cleaning settings](#cleaning-settings): each shows a ring until the vacuum has taken
+it. They can be changed during a clean too, not while the vacuum updates or is
+offline. When the vacuum does not confirm a change, a notice at the top of the tab
+says so and the row shows what the vacuum reports.
+
+Home Assistant's own integration has four of these values. The water temperature, the
+solution and the two of the drying are read from the vacuum when you open the tab, one after another; a row
+shows a dash until its value comes. "Not read" means it did not: tap the row to ask
+again. With `controls: false` the tab shows the values only.
+
+Good to know:
+
+- A change made in the Roborock app while the tab is open shows for the four values
+  that Home Assistant has within about 30 seconds, and for the others only when you
+  open the tab again.
+- The time of drying is the vacuum's own time of day; the card sends no time zone.
+- When the vacuum does not answer on the local network within 10 seconds, the setting is sent
+  again over the cloud. It is the same value, but it would undo a newer change made in the
+  app within those seconds. The settings of the drying are sent once.
+- "Floor cleaning solution" may also show on a dock that can take the solution module but
+  does not have it; the setting then does nothing.
+- While the mop dries by a schedule that the card cannot show, such as one for some
+  days of the week only, "When to dry" has no time and cannot be changed here. Change
+  it in the Roborock app.
 
 ## Panel view
 
