@@ -15,7 +15,7 @@ changes bump the minor version.
   the vacuum to take each one: the card sends them in turn and shows which are
   still waiting. Pause and "End and go to the dock" cancel those not sent yet.
 - **The dock's Stop can be tapped while something else is being sent**, and it
-  only ever stops: a tap that comes just after the dock finished no longer
+  only ever stops: a tap within a second after the dock finished no longer
   starts it again.
 
 ### Fixed

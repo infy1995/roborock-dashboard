@@ -170,9 +170,11 @@ describe('controls section', () => {
 
 describe('a tap on a pill of the dock', () => {
   beforeEach(() => {
+    vi.useFakeTimers();
     vi.spyOn(console, 'debug').mockImplementation(() => {});
   });
   afterEach(() => {
+    vi.useRealTimers();
     vi.restoreAllMocks();
     document.body.replaceChildren();
   });
@@ -214,7 +216,8 @@ describe('a tap on a pill of the dock', () => {
     await act(() => render(view(place, controls, [action], []), root));
     await fire(pill(root, action), 'click');
     expect([vi.mocked(controls.press).mock.calls, vi.mocked(controls.stop).mock.calls]).toEqual([[], []]);
-    // The next tap counts for what it is now.
+    // The next tap counts for what it is now, once the Stop is a second gone.
+    vi.advanceTimersByTime(1000);
     await fire(pill(root, action), 'pointerdown');
     await fire(pill(root, action), 'click', { detail: 1 });
     expect([vi.mocked(controls.press).mock.calls, vi.mocked(controls.stop).mock.calls]).toEqual([[[action]], []]);
@@ -229,6 +232,37 @@ describe('a tap on a pill of the dock', () => {
     await fire(pill(root, action), 'pointerdown');
     await fire(pill(root, action), 'click', { detail: 2 });
     expect([vi.mocked(controls.press).mock.calls, vi.mocked(controls.stop).mock.calls]).toEqual([[], [[action]]]);
+  });
+
+  it.each(
+    PLACES.flatMap(([place, action]) => [
+      [place, action, 'a tap', 'pointerdown', { detail: 1 }] as const,
+      [place, action, 'Enter', 'keydown', { detail: 0 }] as const,
+      // Assistive technology presses nothing first.
+      [place, action, 'a click alone', null, { detail: 0 }] as const,
+    ]),
+  )('in %s, %s: %s starts nothing for a second after its Stop went', async (place, action, _, down, click) => {
+    const controls = controlsOf('docked');
+    const root = await mount(view(place, controls, [action], [action]));
+    const tap = async (heldFor = 0) => {
+      if (down) {
+        await fire(pill(root, action), down, { key: 'Enter' });
+      }
+      vi.advanceTimersByTime(heldFor);
+      await fire(pill(root, action), 'click', click);
+    };
+    await tap();
+    vi.advanceTimersByTime(5000);
+    await act(() => render(view(place, controls, [action], []), root));
+    await tap();
+    vi.advanceTimersByTime(999);
+    // Judged at the press: one held past the second does not start it either.
+    await tap(down ? 500 : 0);
+    expect([vi.mocked(controls.press).mock.calls, vi.mocked(controls.stop).mock.calls]).toEqual([[], [[action]]]);
+    expect(console.debug).toHaveBeenLastCalledWith('roborock-dashboard-card: controls: a tap ignored (%s)', 'its Stop just went');
+    vi.advanceTimersByTime(1);
+    await tap();
+    expect(controls.press).toHaveBeenCalledExactlyOnceWith(action);
   });
 
   it('nor does it start another action that came under the finger', async () => {

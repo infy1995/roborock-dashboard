@@ -157,20 +157,37 @@ function AreaPill(props: Omit<Parameters<typeof ActionButton>[0], 'buttonRef'>) 
 /** What draws a pill, by what it is of; those of a clean and of an area keep the focus when they go. */
 const PILL_VIEW = { dock: ActionButton, clean: CleanPill, area: AreaPill };
 
+/** How long after a pill was a Stop a press of it starts nothing. */
+const AFTER_STOP_MS = 1000;
+
 /**
  * A pill turns from an action into its Stop and back under the finger, so a tap
  * counts for what the pill was as it went down: a click of a pill that changed
  * since is ignored, and so are the second click of a double tap on a Stop (also
- * where another pill took its place) and a key that repeats.
+ * where another pill took its place) and a key that repeats. For `AFTER_STOP_MS`
+ * after a pill was last a Stop a press of it starts nothing: it was aimed at the Stop.
  */
-function useStopGuard() {
-  const down = useRef<{ key: boolean; button: Element; stop: boolean } | null>(null);
+function useStopGuard(pills: readonly Pill[]) {
+  // The pills that are a Stop, and when each of the others was last one.
+  const stops = useRef(new Set<string>());
+  const ended = useRef(new Map<string, number>());
+  useLayoutEffect(() => {
+    const now = new Set(pills.filter((one) => one.stop).map((one) => one.key));
+    stops.current.forEach((key) => !now.has(key) && ended.current.set(key, performance.now()));
+    stops.current = now;
+  });
+  const justStopped = (button: Element) => {
+    const key = pills.find((one) => button.classList.contains(`action-${one.key}`))?.key;
+    const at = key === undefined ? undefined : ended.current.get(key);
+    return !isStop(button) && at !== undefined && performance.now() - at < AFTER_STOP_MS;
+  };
+  const down = useRef<{ key: boolean; button: Element; stop: boolean; early: boolean } | null>(null);
   const stopped = useRef(false);
   const pillOf = (event: Event) => (event.target as Element).closest('button');
   const isStop = (button: Element) => button.classList.contains('station-stop');
   const note = (event: Event, key: boolean) => {
     const button = pillOf(event);
-    down.current = button && { key, button, stop: isStop(button) };
+    down.current = button && { key, button, stop: isStop(button), early: justStopped(button) };
   };
   return {
     onPointerDownCapture: (event: PointerEvent) => note(event, false),
@@ -194,13 +211,16 @@ function useStopGuard() {
       }
       const stop = isStop(button);
       // A click without a count came from the keyboard, or from assistive technology, which presses nothing first.
-      const changed = pressed?.button === button && pressed.key === (event.detail === 0) && pressed.stop !== stop;
+      const own = pressed?.button === button && pressed.key === (event.detail === 0) ? pressed : null;
+      const changed = own !== null && own.stop !== stop;
+      const early = own ? own.early : justStopped(button);
       const again = event.detail > 1 && stopped.current;
       if (event.detail <= 1) {
-        stopped.current = changed ? pressed.stop : stop;
+        stopped.current = changed ? own.stop : stop;
       }
-      if (changed || again) {
-        console.debug('roborock-dashboard-card: controls: a tap ignored (%s)', changed ? 'its button changed' : 'a second one after Stop');
+      const why = changed ? 'its button changed' : again ? 'a second one after Stop' : early ? 'its Stop just went' : null;
+      if (why) {
+        console.debug('roborock-dashboard-card: controls: a tap ignored (%s)', why);
         event.stopPropagation();
       }
     },
@@ -210,7 +230,7 @@ function useStopGuard() {
 /** The wrapping row of the pills of actions. */
 export function ActionPills({ pills, of }: { pills: readonly Pill[]; of: keyof typeof PILL_VIEW }) {
   const View = PILL_VIEW[of];
-  const guard = useStopGuard();
+  const guard = useStopGuard(pills);
   return (
     <div class="station-actions" {...guard}>
       {pills.map(({ key, stop, ...pill }) => (

@@ -709,8 +709,9 @@ are the rules of the controls, which the pull requests that add them keep; where
   "Stop drying", in the primary tint) and turns the switch off. A Stop never
   starts and a start never stops (`stop` and `press` of `useControls`, each checking
   the switch), and a tap does what the button read when it was pressed: a button that changed under the
-  finger, the second click of a double click on a Stop and a held Enter do nothing
-  (`useStopGuard`). They are
+  finger, the second click of a double click on a Stop, a held Enter and,
+  for 1 s after a button was a Stop, any press of it do nothing (`useStopGuard`; judged at the
+  press, nothing is drawn for it). They are
   disabled (as Clean is) while the robot updates or builds a map. There is no
   "Mop drying off" row: the time left shows only while the dry switch is on, the
   moment its button reads "Stop drying".

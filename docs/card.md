@@ -194,7 +194,8 @@ of the Dock, its switch) changes, or
 10 seconds after the call ended. While one waits, Clean, Resume and the Dock's
 buttons that start something are off; the settings, Pause, the way to the dock and
 the Dock's Stop stay on, so a running clean or dock action can always be stopped at
-once. A Stop never starts anything, also when the dock finished just before the tap. If the vacuum does not confirm, a notice in the warnings says what may have
+once. A Stop never starts anything: when the dock finishes just before your tap,
+the button takes no start for a second. If the vacuum does not confirm, a notice in the warnings says what may have
 happened ("The vacuum didn't confirm pausing; it may have done it."): the card
 sends nothing again, so look at the vacuum or its app before you tap once more.
 The notice goes when the vacuum's state changes or the connection comes back.
