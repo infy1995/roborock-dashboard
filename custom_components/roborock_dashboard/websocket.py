@@ -349,6 +349,7 @@ def device_settings_payload(
                 "value": row.value,
                 "options": list(row.options),
                 "time": row.time,
+                "blocked": row.blocked,
             }
         )
     return groups or None

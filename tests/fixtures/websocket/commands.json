@@ -269,6 +269,7 @@
     },
     "device_settings": {
       "codes": ["ok", "busy", "not_offered", "unavailable"],
+      "blocks": ["map_not_saved", "recognition_off", "task_running"],
       "examples": {
         "ok": { "code": "ok" },
         "busy": { "code": "busy" },

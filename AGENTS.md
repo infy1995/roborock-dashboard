@@ -128,12 +128,16 @@ state of a board says so (FRONTEND rule 10).
   (`get_wash_water_temperature`), the cleaning solution
   (`get_auto_delivery_cleaning_fluid`) and the drying (`app_get_dryer_setting`). They
   are read on a client's request only (`roborock_dashboard/device_settings`), each
-  only on a robot that has the setting, one by one in the control slot, each at
-  least 1 s after the one before it ended: a series of them at most once per vacuum
-  every 10 s from its end, the read of a single row without a value at most every
-  10 s from its own end. A control and a live read that is due go first. A read that
-  waits for its turn holds and abandons nothing; only the next background photo or
-  history request waits for it, as a chain of them would never let it in. One that
+  only on a robot that has the setting, one by one in the control slot: a series of
+  the reads of one group of settings (the dock is the only group) at most once per
+  vacuum and group every 10 s from its end, without the reads that ended less than
+  10 s ago or are asked for already; the read of a single row without a value at most
+  every 10 s from its own end. The reads of a series follow
+  one another at once, but the slot is free between them, so a control, a live read
+  that is due and the card's other reads that wait go first. A read that waits for
+  its turn holds and abandons nothing; the background photos, the history and the
+  background past maps wait until the whole series is over, as a chain of them would
+  never let it in. One that
   found no turn 60 s after it was asked for is given up, and all that wait are when
   core loses the vacuum. Two reads belong to a change of such a setting: the drying
   is read right before each write of it (below), and the setting that was changed
@@ -232,8 +236,9 @@ state of a board says so (FRONTEND rule 10).
 - No second connection and no account or credentials of our own: reads and
   writes go over the core Roborock integration's objects.
 - No polling timers of our own: work is triggered by core's updates (the
-  exceptions are single waits: one after a user's action, below, and the 1 s between
-  the reads of the dock's settings that a client set off, above). During a
+  exceptions are single waits: one after a user's action, below, and 1 s before a
+  read of the dock's settings that a client set off is tried again, when it gave way
+  to a live read that then did not start). During a
   clean and its dock tail the live timeline is read at core's updates at least
   15 s apart, and, when core shows a new state of the robot, at the first core
   update (or as a request of ours that held it back ends), a read of the same
@@ -311,8 +316,8 @@ state of a board says so (FRONTEND rule 10).
   clean runs, one at a time, only with the option to save them on. They go after
   live reads, core's refresh when the dock is done and the one map refresh after
   a clean, and before the history and
-  the past maps (while a read of the dock's settings waits for its turn, the next
-  photo and the history wait for it): the robot serves only the
+  the past maps (while a series of reads of the dock's settings is under way, all
+  three wait for its end): the robot serves only the
   photos of its newest clean, while records, timelines and maps stay readable as
   long as it lists the clean. A photo that got an answer lets the next one go at
   once, one without an answer waits for core's next update, and a live read

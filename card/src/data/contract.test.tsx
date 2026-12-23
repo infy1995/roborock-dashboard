@@ -45,6 +45,7 @@ import { usePastMap, type PastMapView } from './hooks';
 import type {
   HistoryPayload,
   CleanOrderAnswer,
+  DeviceBlock,
   DeviceRowStatus,
   DeviceSettingRow,
   DockAction,
@@ -397,6 +398,10 @@ describe('the control command', () => {
       expect(Object.keys(known)).toContain(row.status);
       return { ...row, status: row.status as DeviceRowStatus };
     });
+    // No row of the dock is ever blocked.
+    expect(rows.map((row) => row.blocked)).toEqual(rows.map(() => null));
+    const blocks: Record<DeviceBlock, true> = { map_not_saved: true, recognition_off: true, task_running: true };
+    expect(Object.keys(blocks)).toEqual(commands.answers.device_settings.blocks);
     // As strings in JSON too: every job, and every reason of a job or none.
     const jobs: Record<DockAction['key'], true> = { clean_tray: true, drain_tank: true };
     const reasons: Record<NonNullable<DockAction['blocked']>, true> = {

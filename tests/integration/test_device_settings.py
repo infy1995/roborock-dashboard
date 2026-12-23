@@ -1,7 +1,7 @@
 """The reads of the dock's settings that core does not have, for the card.
 
 On a client's request only: one command after another in the control slot, a
-second apart, a user's command and a due live read first; at most one series in
+user's command and a due live read between them; at most one series of a group in
 ten seconds. The rows and their values go with the live payload.
 """
 
@@ -12,19 +12,16 @@ import json
 import logging
 from collections.abc import Callable
 from dataclasses import replace
-from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
 import pytest
-from freezegun.api import FrozenDateTimeFactory
 from homeassistant.core import HomeAssistant
-from pytest_homeassistant.common import async_fire_time_changed
 
 from custom_components.roborock_dashboard import manager as manager_module
 from custom_components.roborock_dashboard.const import (
     DEVICE_FRESH_SECONDS,
-    DEVICE_READ_GAP_SECONDS,
+    DEVICE_GIVE_WAY_SECONDS,
     DEVICE_SERIES_SECONDS,
     HISTORY_YIELD_SECONDS,
 )
@@ -35,13 +32,21 @@ from custom_components.roborock_dashboard.manager import (
     ControlSlotRefusal,
     async_get_managers,
 )
-from custom_components.roborock_dashboard.parsing import ObstaclePhotoRef
+from custom_components.roborock_dashboard.parsing import (
+    ObstaclePhotoRef,
+    device_settings,
+)
 from custom_components.roborock_dashboard.parsing.device_settings import (
+    DEVICE_SETTINGS,
+    DeviceSetting,
     DeviceValues,
     DryerSetting,
 )
 from custom_components.roborock_dashboard.source import RobotTimeout
-from custom_components.roborock_dashboard.websocket import live_payload
+from custom_components.roborock_dashboard.websocket import (
+    device_settings_payload,
+    live_payload,
+)
 from tests.integration.test_control_order import FEATURES, ROOMS, show_map
 from tests.integration.test_control_settings import saros_features
 from tests.json_helpers import as_json
@@ -60,17 +65,15 @@ from tests.sim.vacuum import SimulatedVacuum
 from tests.sim.websocket import within
 
 PACKAGE = "custom_components.roborock_dashboard"
-LINE = "Dock settings of " + SHORT + ": {}"
+LINE = "Settings (dock) of " + SHORT + ": {}"
 FIXTURES = Path(__file__).parents[1] / "fixtures" / "websocket"
 READS = ["device wash_water_temperature", "device cleaning_fluid", "device dryer"]
 OWN_ROWS = ["wash_water_temperature", "cleaning_fluid", "dry_status", "dry_time"]
 CORE = DeviceValues(
     smart_wash=1, wash_interval=1200, wash_mode=10, dust_switch=2, dust_mode=4
 )
-# The pause between two reads in these tests, in real seconds.
-GAP = 0.05
-# The event loop may fire a timer earlier by its clock's resolution.
-CLOCK_RESOLUTION = 0.01
+# How long a read that gave way waits in these tests, in real seconds.
+GIVE_WAY = 0.05
 
 
 @pytest.fixture(autouse=True)
@@ -87,7 +90,7 @@ def hass_config_dir(tmp_path: Path) -> str:
 @pytest.fixture
 async def dock(setup: Setup, monkeypatch: pytest.MonkeyPatch) -> Setup:
     """A Saros 10R on its dock, whose settings nobody asked for yet."""
-    monkeypatch.setattr(manager_module, "DEVICE_READ_GAP_SECONDS", GAP)
+    monkeypatch.setattr(manager_module, "DEVICE_GIVE_WAY_SECONDS", GIVE_WAY)
     monkeypatch.setattr(manager_module, "CONTROL_SPACING_SECONDS", 0)
     robot = setup.robot
     robot.refs = []
@@ -117,8 +120,24 @@ async def until(what: Callable[[], object]) -> None:
     raise AssertionError("waited in vain")
 
 
-def ask(setup: Setup, row: str | None = None) -> str:
-    return setup.manager.async_read_device_settings("dock", row)
+def when(setup: Setup, shown: Callable[[], bool], act: Callable[[], object]) -> None:
+    """Do this once, right after the push that first shows that.
+
+    A read pushes its answer while it still holds the slot, so this runs before the
+    next read is sent.
+    """
+    done: list[bool] = []
+
+    def pushed(_live: object, _events: object) -> None:
+        if not done and shown():
+            done.append(True)
+            asyncio.get_running_loop().call_soon(act)
+
+    setup.manager.add_live_listener(pushed)
+
+
+def ask(setup: Setup, row: str | None = None, group: str = "dock") -> str:
+    return setup.manager.async_read_device_settings(group, row)  # type: ignore[arg-type]
 
 
 def statuses(setup: Setup) -> dict[str, str]:
@@ -171,24 +190,31 @@ def later(setup: Setup, seconds: float = DEVICE_FRESH_SECONDS) -> None:
 # The series
 
 
-async def test_the_reads_go_one_by_one_a_gap_apart(
+async def test_reads_follow_at_once(
     dock: Setup, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    assert DEVICE_READ_GAP_SECONDS == 1
-    loop = asyncio.get_running_loop()
-    begun: list[float] = []
-    ended: list[float] = []
+    slept: list[float] = []
+    sleep = asyncio.sleep
+
+    async def noted(delay: float, *args: Any) -> Any:
+        if delay > 0:
+            slept.append(delay)
+        return await sleep(delay, *args)
+
+    monkeypatch.setattr(asyncio, "sleep", noted)
+    running: list[str] = []
     kinds: list[str | None] = []
     read = dock.robot.async_read_device
 
-    async def timed(name: Any) -> Any:
-        begun.append(loop.time())
+    async def alone(name: Any) -> Any:
+        assert running == []
+        running.append(name)
         kinds.append(dock.manager.job_in_flight)
         answer = await read(name)
-        ended.append(loop.time())
+        running.remove(name)
         return answer
 
-    monkeypatch.setattr(dock.robot, "async_read_device", timed)
+    monkeypatch.setattr(dock.robot, "async_read_device", alone)
     pushed: list[list[str]] = []
     dock.manager.add_live_listener(lambda _live, _events: pushed.append(own(dock)))
     assert own(dock) == ["unasked"] * 4
@@ -202,10 +228,9 @@ async def test_the_reads_go_one_by_one_a_gap_apart(
     assert dock.robot.requests == []
     await dock.settle()
 
+    assert slept == []
     assert dock.robot.requests == READS
-    assert kinds == ["dock setting read"] * 3
-    for end, begin in zip(ended, begun[1:], strict=False):
-        assert begin - end >= GAP - CLOCK_RESOLUTION
+    assert kinds == ["setting read"] * 3
     # Each answer is shown at once; the drying one gives two rows.
     assert pushed[1:] == [
         ["ready", "reading", "reading", "reading"],
@@ -221,7 +246,7 @@ async def test_the_reads_go_one_by_one_a_gap_apart(
     )
     assert dock.manager.job_in_flight is None
     assert dock.manager._device_read_task is None
-    lines = [m for m in caplog.messages if m.startswith("Dock settings")]
+    lines = [m for m in caplog.messages if m.startswith("Settings (")]
     assert lines == [
         LINE.format("reading 3"),
         LINE.format("wash_water_temperature read"),
@@ -230,9 +255,12 @@ async def test_the_reads_go_one_by_one_a_gap_apart(
     ]
 
 
-async def test_a_control_sent_during_a_read_goes_before_the_next(dock: Setup) -> None:
+@pytest.mark.parametrize("waits", [False, True], ids=["a command", "a setting"])
+async def test_a_control_goes_between_two_reads_without_a_pause(
+    dock: Setup, waits: bool
+) -> None:
     await held_read(dock)
-    sent = control(dock)
+    sent = control(dock, waits=waits)
     await steps()
     assert not sent.done()
 
@@ -243,15 +271,80 @@ async def test_a_control_sent_during_a_read_goes_before_the_next(dock: Setup) ->
     assert dock.robot.requests == [READS[0], "a control", *READS[1:]]
 
 
-async def test_a_control_in_the_gap_goes_at_once(dock: Setup) -> None:
+async def test_a_control_asked_as_a_value_shows_goes_before_the_next_read(
+    dock: Setup,
+) -> None:
+    sent: list[asyncio.Future[Any]] = []
+    when(
+        dock,
+        lambda: own(dock)[0] == "ready",
+        lambda: sent.append(control(dock, waits=False)),
+    )
     ask(dock)
-    await until(lambda: own(dock)[0] == "ready")
-
-    assert await control(dock) == "sent"
-
-    assert dock.robot.requests == [READS[0], "a control"]
     await dock.settle()
+
+    assert await sent[0] == "sent"
     assert dock.robot.requests == [READS[0], "a control", *READS[1:]]
+
+
+async def test_giving_way_does_not_spin(
+    dock: Setup, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A live read that is due and does not start holds a read back, not the loop."""
+    assert DEVICE_GIVE_WAY_SECONDS == 1
+    slept: list[float] = []
+    wakes = asyncio.Event()
+    sleep = asyncio.sleep
+
+    async def held(delay: float, *args: Any) -> Any:
+        if delay == 0:
+            return await sleep(0, *args)
+        slept.append(delay)
+        wakes.clear()
+        return await wakes.wait()
+
+    def told() -> int:
+        line = LINE.format("wash_water_temperature waits (a live read goes first)")
+        return caplog.messages.count(line)
+
+    with monkeypatch.context() as patched:
+        patched.setattr(asyncio, "sleep", held)
+        patched.setattr(dock.manager, "_live_read_due", lambda _now: True)
+        patched.setattr(dock.manager, "_schedule", lambda: None)
+        ask(dock)
+        for count in (1, 2, 3):
+            await steps()
+            await steps()
+            # One wait per attempt; the reason, which stays the same, is told once.
+            assert (told(), slept) == (1, [GIVE_WAY] * count)
+            wakes.set()
+        await steps()
+        await steps()
+        assert dock.robot.requests == []
+    wakes.set()
+    await dock.settle()
+
+    assert dock.robot.requests == READS
+
+
+@pytest.mark.parametrize("dropped", [False, True])
+async def test_photos_and_history_wait_for_the_whole_series(
+    dock: Setup, caplog: pytest.LogCaptureFixture, dropped: bool
+) -> None:
+    await held_read(dock)
+    dock.robot.refs = [ObstaclePhotoRef(IDS[0], 49)]
+    dock.robot.ids = [OLDER]
+    # Both are due from this update on.
+    assert await dock.poll() == []
+    if dropped:
+        dock.robot.facts = NO_DOCK
+
+    let_go(dock)
+    await dock.settle()
+
+    reads = READS[:1] if dropped else READS
+    assert dock.robot.requests == [*reads, f"photo {IDS[0]}", f"record {OLDER}"]
+    assert "fetch waits: settings first" in caplog.text
 
 
 async def test_a_series_waits_for_a_control_without_its_waiting_place(
@@ -327,7 +420,7 @@ async def test_a_series_abandons_no_history_request(
     history = dock.manager._history_task
     assert history is not None
     ask(dock)
-    await asyncio.sleep(GAP * 3)
+    await asyncio.sleep(0.15)
 
     assert not history.done()
     assert dock.robot.requests == [f"record {OLDER}"]
@@ -354,10 +447,7 @@ async def test_background_photos_do_not_keep_a_waiting_read_from_its_turn(
     await dock.release()
 
     # The photo that was in flight, not the one after it nor the history.
-    assert dock.robot.requests[:2] == [first, READS[0]]
-    assert sorted(dock.robot.requests[2:]) == sorted(
-        [second, f"record {OLDER}", *READS[1:]]
-    )
+    assert dock.robot.requests == [first, *READS, second, f"record {OLDER}"]
 
 
 async def test_the_wait_for_a_silent_request_ends_with_a_stop(dock: Setup) -> None:
@@ -418,7 +508,7 @@ async def test_the_wait_for_a_silent_request_ends_in_time(
 async def test_a_photo_that_a_series_held_back_goes_once_it_gave_up(
     dock: Setup, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(manager_module, "DEVICE_SERIES_SECONDS", GAP)
+    monkeypatch.setattr(manager_module, "DEVICE_SERIES_SECONDS", 0.05)
     other: asyncio.Future[None] = asyncio.get_running_loop().create_future()
     monkeypatch.setattr(dock.manager, "_map_task", other)
     dock.robot.refs = [ObstaclePhotoRef(IDS[0], 49)]
@@ -509,6 +599,25 @@ async def test_only_what_the_robot_has_is_asked(
     assert dock.robot.requests == asked
 
 
+async def test_a_group_with_nothing_to_read_says_so(
+    dock: Setup, caplog: pytest.LogCaptureFixture
+) -> None:
+    nothing = LINE.format("not asked: nothing to read")
+    assert ask(dock, "smart_wash") == "ok"
+    assert caplog.messages.count(nothing) == 1
+
+    # A row whose read waits already is another thing.
+    ask(dock)
+    assert ask(dock, "dry_time") == "ok"
+    assert LINE.format("its reads are asked already") in caplog.messages
+    await dock.settle()
+
+    dock.robot.facts = EMPTIES_ONLY
+    later(dock)
+    assert ask(dock) == "ok"
+    assert caplog.messages.count(nothing) == 2
+
+
 async def test_a_robot_without_a_dock_offers_nothing(
     dock: Setup, caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -578,13 +687,18 @@ async def test_a_second_client_joins_the_series(
 ) -> None:
     await held_read(dock)
     assert ask(dock) == "ok"
+    answers: list[str] = []
+
+    def again() -> None:
+        # Also when its first read is long over.
+        later(dock)
+        answers.append(ask(dock))
+
+    when(dock, lambda: own(dock)[1] == "ready", again)
     let_go(dock)
-    await until(lambda: own(dock)[1] == "ready")
-    # Also when its first read is long over.
-    later(dock)
-    assert ask(dock) == "ok"
     await dock.settle()
 
+    assert answers == ["ok"]
     assert dock.robot.requests == READS
     assert LINE.format("not asked: a series runs") in caplog.messages
 
@@ -611,9 +725,8 @@ async def test_within_ten_seconds_of_a_series_nothing_is_asked(
 
 
 async def test_the_ten_seconds_run_from_the_end_of_the_series(dock: Setup) -> None:
+    when(dock, lambda: own(dock)[1] == "ready", lambda: later(dock))
     ask(dock)
-    await until(lambda: own(dock)[1] == "ready")
-    later(dock)
     await dock.settle()
 
     later(dock, 9.9)
@@ -743,15 +856,22 @@ async def test_a_read_asked_as_the_task_ends_goes_too(
 # An end of the series
 
 
-async def test_a_stop_in_the_gap_sends_nothing_more(dock: Setup) -> None:
+async def test_a_stop_between_two_reads_sends_nothing_more(dock: Setup) -> None:
+    stops: list[asyncio.Future[None]] = []
+    when(
+        dock,
+        lambda: own(dock)[0] == "ready",
+        lambda: stops.append(asyncio.ensure_future(dock.manager.async_stop())),
+    )
     ask(dock)
-    await until(lambda: own(dock)[0] == "ready")
     task = dock.manager._device_read_task
     assert task is not None
 
-    await dock.manager.async_stop()
+    await until(lambda: stops)
+    await stops[0]
     assert task.done()
-    await asyncio.sleep(GAP * 2)
+    assert dock.manager._device_series == {}
+    await asyncio.sleep(0.05)
 
     assert dock.robot.requests == READS[:1]
     assert ask(dock) == "unavailable"
@@ -768,7 +888,7 @@ async def test_a_stop_during_a_read_frees_the_slot(dock: Setup) -> None:
     assert task.done()
     assert dock.manager.job_in_flight is None
     let_go(dock)
-    await asyncio.sleep(GAP * 2)
+    await asyncio.sleep(0.05)
     assert dock.robot.requests == READS[:1]
 
 
@@ -779,7 +899,7 @@ async def test_a_stop_before_the_first_read_sends_nothing(dock: Setup) -> None:
 
     await dock.manager.async_stop()
     assert task.done()
-    await asyncio.sleep(GAP * 2)
+    await asyncio.sleep(0.05)
 
     assert dock.robot.requests == []
 
@@ -787,9 +907,12 @@ async def test_a_stop_before_the_first_read_sends_nothing(dock: Setup) -> None:
 async def test_a_lost_vacuum_ends_the_series(
     dock: Setup, caplog: pytest.LogCaptureFixture
 ) -> None:
+    when(
+        dock,
+        lambda: own(dock)[0] == "ready",
+        lambda: set_update_success(dock.core, False),
+    )
     ask(dock)
-    await until(lambda: own(dock)[0] == "ready")
-    set_update_success(dock.core, False)
     await dock.settle()
 
     assert dock.robot.requests == READS[:1]
@@ -832,7 +955,7 @@ async def test_a_vacuum_lost_during_a_read_keeps_the_slot_until_its_answer(
     await steps()
 
     assert own(dock) == ["unread"] * 4
-    assert dock.manager.job_in_flight == "dock setting read"
+    assert dock.manager.job_in_flight == "setting read"
     # Back again before the answer: the next read waits for it.
     set_update_success(dock.core, True)
     assert ask(dock, "dry_time") == "ok"
@@ -877,6 +1000,27 @@ async def test_a_series_that_fails_leaves_its_rows_unread(
     assert own(dock) == ["unread"] * 4
     assert LINE.format("not asked: ZeroDivisionError") in caplog.messages
     assert dock.manager._device_read_task is None
+
+
+async def test_facts_that_cannot_be_read_during_a_series_end_it(
+    dock: Setup, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken() -> object:
+        raise ZeroDivisionError
+
+    await held_read(dock)
+    with monkeypatch.context() as patched:
+        patched.setattr(dock.robot, "device_facts", broken)
+        let_go(dock)
+        await dock.settle()
+
+    # The lines of the log need the facts too, and must not fail with them.
+    assert LINE.format("wash_water_temperature read") in caplog.messages
+    assert LINE.format("not asked: ZeroDivisionError") in caplog.messages
+    assert dock.robot.requests == READS[:1]
+    assert dock.manager._device_queue == dock.manager._device_series == {}
+    await dock.poll()
+    assert own(dock) == ["ready", "unread", "unread", "unread"]
 
 
 async def test_a_series_cancelled_from_outside_leaves_its_rows_unread(
@@ -949,15 +1093,59 @@ async def test_a_control_may_read_a_setting_that_waits_its_turn(dock: Setup) -> 
     assert dock.robot.requests == READS
 
 
+@pytest.mark.parametrize("again", [False, True], ids=["read", "and asked again"])
+async def test_a_read_whose_time_ran_out_after_a_control_made_it_keeps_its_answer(
+    dock: Setup,
+    caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
+    again: bool,
+) -> None:
+    """A change of the drying reads it first, and asks for its read-back."""
+    begins, time_over = asyncio.Event(), asyncio.Event()
+    turn = dock.manager._device_turn
+    ends: list[float] = []
+
+    async def first_without_a_turn(name: Any, end: float) -> bool:
+        ends.append(end)
+        if len(ends) > 1:
+            return await turn(name, end)
+        await time_over.wait()
+        return False
+
+    monkeypatch.setattr(dock.manager, "_device_turn", first_without_a_turn)
+
+    async def job() -> None:
+        await begins.wait()
+        await dock.manager.async_read_device_setting("dryer")
+        if again:
+            # Later than the first request, so with a later end.
+            monkeypatch.setattr(manager_module, "DEVICE_SERIES_SECONDS", 90)
+            dock.manager.request_device_reads(["dryer"])
+        time_over.set()
+        await steps()
+
+    running = asyncio.ensure_future(dock.manager.async_control(job))
+    await steps()
+    ask(dock, "dry_time")
+    await steps()
+    assert len(ends) == 1
+    begins.set()
+    await running
+    await dock.settle()
+
+    assert row(dock, "dry_time").status == "ready"
+    assert dock.robot.requests == READS[2:] * (2 if again else 1)
+    assert LINE.format("not asked: no turn in time") not in caplog.messages
+
+
 async def test_a_control_may_read_the_last_setting_of_the_series(dock: Setup) -> None:
     ask(dock, "dry_time")
     await dock.settle()
     dock.robot.requests.clear()
-    # Asked again at once, as after a write: it waits for the gap.
-    dock.manager._queue_device_reads(["dryer"])
+    # Asked again at once, as after a write; the control comes before its turn.
+    dock.manager.request_device_reads(["dryer"])
     task = dock.manager._device_read_task
     assert task is not None
-    await steps()
 
     async def job() -> DryerSetting | int:
         return await dock.manager.async_read_device_setting("dryer")
@@ -968,6 +1156,225 @@ async def test_a_control_may_read_the_last_setting_of_the_series(dock: Setup) ->
     assert dock.robot.requests == READS[2:]
     assert task.done()
     assert task.exception() is None
+
+
+# Several groups
+
+
+def _second(key: str, *reads: str) -> DeviceSetting:
+    """A row of a second group, which is there only in these tests.
+
+    Its value is all of its reads together. The read ``extra`` answers into the
+    wash interval, which no row of the dock shows while it washes after each room.
+    """
+    fields = {"cleaning_fluid": "cleaning_fluid", "extra": "wash_interval"}
+
+    def value(values: DeviceValues) -> str | None:
+        codes = [getattr(values, fields[name]) for name in reads]
+        return None if None in codes else "-".join(map(str, codes))
+
+    def sent(values: DeviceValues, commands: Any) -> DeviceValues:
+        # One bit of a number, as known before.
+        [(_, [bit])] = commands
+        return replace(values, cleaning_fluid=(values.cleaning_fluid or 0) | bit)
+
+    return DeviceSetting(
+        group="second",  # type: ignore[arg-type]
+        key=key,
+        reads=lambda _facts: reads,  # type: ignore[arg-type, return-value]
+        commands=frozenset({"set_second"}),
+        present=lambda facts: facts.is_washable,
+        options=lambda _facts, _values: (),
+        value=value,
+        build=lambda _option, _time, _facts, _values: (),
+        sent=sent,
+    )
+
+
+FLUID_TOO = _second("fluid_too", "cleaning_fluid")
+PAIR = _second("pair", "cleaning_fluid", "extra")
+EXTRA = "device extra"
+
+
+@pytest.fixture
+async def groups(dock: Setup, monkeypatch: pytest.MonkeyPatch) -> Setup:
+    """The robot whose table has a second group, with a read of the dock's too."""
+    monkeypatch.setattr(
+        device_settings, "DEVICE_SETTINGS", (*DEVICE_SETTINGS, FLUID_TOO, PAIR)
+    )
+    monkeypatch.setitem(
+        device_settings.READ_FIELDS,  # type: ignore[arg-type]
+        "extra",
+        "wash_interval",
+    )
+    dock.robot.core_values = replace(CORE, wash_interval=None)
+    dock.robot.device_answers["extra"] = 900  # type: ignore[index]
+    await dock.poll()
+    dock.robot.requests.clear()
+    return dock
+
+
+async def test_a_second_group_joins_the_end_of_the_queue(
+    groups: Setup, caplog: pytest.LogCaptureFixture
+) -> None:
+    await held_read(groups)
+
+    assert ask(groups, group="second") == "ok"
+    assert ask(groups, group="second") == "ok"
+    let_go(groups)
+    await groups.settle()
+
+    # The read of both groups once.
+    assert groups.robot.requests == [*READS, EXTRA]
+    assert set(statuses(groups).values()) == {"ready"}
+    assert groups.manager._device_series == {}
+    assert groups.manager._device_series_ended.keys() == {"dock", "second"}
+    second = LINE.replace("dock", "second")
+    both = LINE.replace("dock", "dock, second")
+    for line in (
+        second.format("reading 1"),
+        second.format("not asked: a series runs"),
+        both.format("cleaning_fluid read"),
+        second.format("extra read"),
+    ):
+        assert line in caplog.messages
+
+
+async def test_a_group_whose_reads_all_wait_already_asks_nothing_more(
+    groups: Setup, caplog: pytest.LogCaptureFixture
+) -> None:
+    hold(groups, "device")
+    ask(groups, "pair", "second")
+
+    assert ask(groups, group="second") == "ok"
+    line = LINE.replace("dock", "second").format("its reads are asked already")
+    assert line in caplog.messages
+    let_go(groups)
+    await groups.settle()
+
+    assert groups.robot.requests == [READS[1], EXTRA]
+    # A series all the same: its ten seconds count.
+    assert groups.manager._device_series_ended.keys() == {"second"}
+
+
+async def test_each_group_has_its_own_ten_seconds(groups: Setup) -> None:
+    ask(groups)
+    await groups.settle()
+    assert groups.robot.requests == READS
+
+    later(groups, 1)
+    assert ask(groups, group="second") == "ok"
+    await groups.settle()
+    # Not the read that ended a second ago.
+    assert groups.robot.requests == [*READS, EXTRA]
+    groups.robot.requests.clear()
+
+    later(groups, 8.9)
+    assert ask(groups) == "ok"
+    await groups.settle()
+    assert groups.robot.requests == []
+
+    later(groups, 0.1)
+    assert ask(groups) == ask(groups, group="second") == "ok"
+    await groups.settle()
+    assert groups.robot.requests == READS
+
+
+async def test_core_losing_the_vacuum_ends_every_series(groups: Setup) -> None:
+    await held_read(groups)
+    ask(groups, group="second")
+
+    set_update_success(groups.core, False)
+    await steps()
+
+    assert groups.manager._device_queue == {}
+    assert groups.manager._device_series == {}
+    assert groups.manager._device_series_ended.keys() == {"dock", "second"}
+    assert own(groups) == ["unread"] * 4
+    assert [statuses(groups)[key] for key in ("fluid_too", "pair")] == ["unread"] * 2
+    let_go(groups)
+    await groups.settle()
+    assert groups.robot.requests == READS[:1]
+
+
+async def test_a_row_with_two_reads_is_ready_with_both(groups: Setup) -> None:
+    pushed: list[tuple[str, str | None]] = []
+
+    def note(_live: object, _events: object) -> None:
+        pair = row(groups, "pair")
+        pushed.append((pair.status, pair.value))
+
+    assert statuses(groups)["pair"] == "unasked"
+    groups.manager.add_live_listener(note)
+
+    assert ask(groups, "pair", "second") == "ok"
+    await groups.settle()
+
+    assert groups.robot.requests == [READS[1], EXTRA]
+    assert pushed == [("reading", None), ("reading", None), ("ready", "1-900")]
+
+
+async def test_a_tap_on_a_row_with_two_reads_asks_for_the_missing_one(
+    groups: Setup,
+) -> None:
+    groups.robot.errors["device"] = [RobotTimeout("timed out")]
+    ask(groups, "pair", "second")
+    await groups.settle()
+    assert groups.robot.requests == [READS[1], EXTRA]
+    assert row(groups, "pair").status == "unread"
+
+    assert ask(groups, "pair", "second") == "busy"
+    later(groups)
+    assert ask(groups, "pair", "second") == "ok"
+    await groups.settle()
+
+    assert groups.robot.requests == [READS[1], EXTRA, READS[1]]
+    assert row(groups, "pair").value == "1-900"
+
+
+async def test_a_change_of_a_row_with_two_reads_shows_in_both(groups: Setup) -> None:
+    ask(groups, group="second")
+    await groups.settle()
+    before = groups.manager.device_values_before(PAIR)
+
+    # One of the two changes; the other stays as known.
+    groups.manager.note_device_values(PAIR, [("set_second", [2])], before)
+
+    assert row(groups, "pair").value == "3-900"
+    assert row(groups, "fluid_too").value == "3"
+    assert row(groups, "cleaning_fluid").value == "3"
+    assert before.read_back == ("cleaning_fluid", "extra")
+
+
+async def test_a_row_reads_back_what_it_names_and_the_robot_has(groups: Setup) -> None:
+    names = replace(PAIR, read_back=("dryer", "extra"))
+    assert groups.manager.device_values_before(names).read_back == ("dryer", "extra")
+
+    groups.robot.facts = replace(SAROS_10R, is_dryable=False, is_supported_drying=False)
+
+    assert groups.manager.device_values_before(names).read_back == ("extra",)
+
+
+async def test_a_hidden_row_is_read_and_not_shown(
+    groups: Setup, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    hidden = replace(PAIR, shown=lambda _facts, values: values.cleaning_fluid == 3)
+    monkeypatch.setattr(device_settings, "DEVICE_SETTINGS", (FLUID_TOO, hidden))
+    ask(groups, group="second")
+    await groups.settle()
+    assert groups.robot.requests == [READS[1], EXTRA]
+    assert list(statuses(groups)) == ["fluid_too"]
+    assert groups.manager.device_read_counts() == {"read": 2, "unread": 0}
+
+    line = LINE.replace("dock", "second").format("rows fluid_too")
+    assert line in caplog.messages
+
+    groups.robot.device_answers["cleaning_fluid"] = 3
+    groups.manager.request_device_reads(["cleaning_fluid"])
+    await groups.settle()
+
+    # At once, as its other read has its answer.
+    assert row(groups, "pair").value == "3-900"
 
 
 # The card's other reads
@@ -1101,6 +1508,24 @@ async def test_the_example_of_the_live_payload_is_what_the_integration_sends(
     assert found == {"ready", "reading", "unread"}
 
 
+def test_the_reason_of_a_blocked_row_goes_with_it() -> None:
+    row = DeviceRow("dock", "a_key", "ready", "0", ("0", "1"), blocked="task_running")
+
+    payload = device_settings_payload([row])
+
+    assert payload is not None
+    assert payload["dock"]["rows"] == [
+        {
+            "key": "a_key",
+            "status": "ready",
+            "value": "0",
+            "options": ["0", "1"],
+            "time": None,
+            "blocked": "task_running",
+        }
+    ]
+
+
 async def test_the_diagnostics_only_count(hass: HomeAssistant, dock: Setup) -> None:
     dock.robot.errors["device"] = [RobotTimeout("timed out")]
     ask(dock)
@@ -1123,7 +1548,6 @@ class TestSimulated:
         self,
         hass: HomeAssistant,
         simulated: Simulated,
-        freezer: FrozenDateTimeFactory,
         subscribe: Any,
         hass_ws_client: Any,
     ) -> None:
@@ -1164,21 +1588,21 @@ class TestSimulated:
         )
         answer = await within(client.receive_json(), lambda: "the answer")
         assert answer["result"] == {"code": "ok"}
-        for count, (key, value) in enumerate(
-            (
-                ("wash_water_temperature", "2"),
-                ("cleaning_fluid", "1"),
-                ("dry_time", "10800"),
-            ),
-            start=1,
-        ):
-            await live.until(lambda p, k=key, v=value: found(p)[k] == ("ready", v), key)
-            # The next one only after the gap on the frozen clock.
-            await steps()
-            assert asked() == commands[:count]
-            freezer.tick(timedelta(seconds=1))
-            async_fire_time_changed(hass)
+        # Without a tick of the clock.
+        rows = [
+            ("wash_water_temperature", "2"),
+            ("cleaning_fluid", "1"),
+            ("dry_time", "10800"),
+        ]
+        for count, (key, value) in enumerate(rows, start=1):
+            payload = await live.until(
+                lambda p, k=key, v=value: found(p)[k] == ("ready", v), key
+            )
+            assert [found(payload)[k][0] for k, _ in rows[count:]] == ["reading"] * (
+                len(rows) - count
+            )
         await hass.async_block_till_done(wait_background_tasks=False)
+        assert asked() == commands
 
         (manager,) = async_get_managers(hass)
         dry = next(r for r in manager.live.device_settings if r.key == "dry_status")

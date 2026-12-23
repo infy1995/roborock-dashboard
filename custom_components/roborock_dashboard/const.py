@@ -137,12 +137,11 @@ ORDER_FRESH_SECONDS = 10
 # The least time between two refreshes of core's state that a client asks for
 # (`roborock_dashboard/refresh`), per vacuum, answered or not.
 STATE_REFRESH_SPACING_SECONDS = 10
-# The reads of the dock's settings that a client asks for go one by one. After
-# each the request slot stays free this long, for a user's command or a live read
-# that is due.
-DEVICE_READ_GAP_SECONDS = 1
-# Within this long after a series of them nothing is asked, and a setting that was
-# not read is asked again only this long after its own last read.
+# A read of the vacuum's settings that gave way to a live read which then did not
+# start is tried again after this long.
+DEVICE_GIVE_WAY_SECONDS = 1
+# Within this long after a series of reads of a group of settings that group is not
+# asked again, and a read not again this long after its own end.
 DEVICE_FRESH_SECONDS = 10
 # A value of core's that a control changed is held while core still shows the old
 # one, until core's first update this long after the change.
