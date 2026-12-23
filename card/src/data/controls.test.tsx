@@ -1373,15 +1373,19 @@ describe('useControls: the settings', () => {
     expect(sent()).toHaveLength(2);
   });
 
-  it('a tap on the option on its way also ends the notice of an older choice', async () => {
+  it.each([
+    ['tapped twice', ['102', '102']],
+    // 103 waited and is not sent.
+    ['tapped again after another', ['102', '103', '102']],
+  ])('the option on its way, %s, tells of its failure', async (_, taps) => {
     await show();
-    await choose('fan', '102');
-    await choose('fan', '103');
-    // Back to 102, which is on its way: 103 is not sent.
-    await choose('fan', '102');
+    for (const option of taps) {
+      await choose('fan', option);
+    }
+    expect(pendingRows()).toEqual({ 'cleaning.fan': '102' });
     await answer(0, { code: 'timeout' });
     expect(sent()).toHaveLength(1);
-    expect(noticed()).toBeNull();
+    expect(noticed()).toBe("The vacuum didn't confirm the new suction; it may have changed it.");
   });
 
   it('the answer of a choice gives no notice once the card shows another vacuum', async () => {
@@ -1444,6 +1448,20 @@ describe('useControls: the settings', () => {
     // Clean is free again, and does not start by itself.
     expect(latest!.buttons.main).toMatchObject({ kind: 'clean', disabled: false });
     expect([callService.mock.calls, sent().length]).toEqual([[], 3]);
+  });
+
+  it('a burst of five changes sends five commands, in the order of the taps', async () => {
+    await show();
+    const burst = [['fan', '102'], ['water', '230'], ['route', '304'], ['passes', '2'], ['mode', 'vacuum']] as const;
+    for (const [key, option] of burst) {
+      await choose(key, option);
+    }
+    for (let at = 0; at < burst.length; at += 1) {
+      expect(sent()).toHaveLength(at + 1);
+      await answer(at, { code: 'ok' });
+    }
+    expect(sent().map((one) => [one.setting, one.option])).toEqual(burst);
+    expect(noticed()).toBeNull();
   });
 
   it('a newer choice takes the place of one that waits, and goes back to the value shown before it', async () => {

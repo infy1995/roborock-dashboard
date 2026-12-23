@@ -568,6 +568,39 @@ describe('the water slider', () => {
     expect(slider(root).value).toBe('14');
   });
 
+  it('dragged away and back to the step on its way, it shows the vacuum\x27s step once that failed', async () => {
+    const controls = controlsOf();
+    const waiting = { ...controls, pendingSettings: new Map([['cleaning.water', { option: '245', sending: true }]]) };
+    const { root, input } = await water(controls);
+    const drag = async (...steps: number[]) => {
+      await fire(input, 'pointerdown');
+      for (const step of steps) {
+        await move(input, step);
+      }
+    };
+    await drag(24);
+    await fire(input, 'pointerup');
+    await again(saros(), waiting);
+    await drag(20, 24);
+    await fire(input, 'pointerup');
+    await again(saros(), controls);
+    expect(slider(root).value).toBe('4');
+    // A press that is on then keeps its step, and so do keys that wait to be sent.
+    await again(saros(), waiting);
+    await drag(20);
+    await again(saros(), controls);
+    expect(slider(root).value).toBe('20');
+    await fire(input, 'pointerup');
+    expect(controls.choose).toHaveBeenLastCalledWith('water', '241');
+    await again(saros(), waiting);
+    await key(input, 'ArrowRight');
+    await move(input, 21);
+    await again(saros(), controls);
+    expect(slider(root).value).toBe('21');
+    await wait(KEY_WAIT_MS);
+    expect(controls.choose).toHaveBeenLastCalledWith('water', '242');
+  });
+
   it('keys after a press that a push ended send the step they moved to', async () => {
     const controls = controlsOf();
     const { root, input } = await water(controls);

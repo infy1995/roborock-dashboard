@@ -126,6 +126,10 @@ function WaterSlider({
   useLayoutEffect(() => {
     if (pending === null) {
       mine.current.clear();
+      // It ended, also as a failure: the vacuum's step is shown, unless a move goes on.
+      if (!pressing.current && wait.current === null) {
+        setLocal(null);
+      }
     } else if (!pressing.current && local !== null && steps[local]?.value === pending) {
       setLocal(null);
     }

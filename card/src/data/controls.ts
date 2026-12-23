@@ -1518,6 +1518,11 @@ export function useControls(
     const value = settingValue(shown, key) ?? null;
     if (settled(out, change, value === null ? null : { option: value })) {
       console.debug('roborock-dashboard-card: control %s: already set', key);
+      // The user still wants the one on its way: its answer is told.
+      const sending = out.find((one) => one.stage === 'sending' && rowKey(one) === row);
+      if (sending) {
+        lastTap.current.set(row, sending.id);
+      }
       setQueue(withoutWaiting(out, row));
       return;
     }
