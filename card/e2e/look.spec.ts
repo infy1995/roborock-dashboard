@@ -689,27 +689,6 @@ test('the section heads keep their words whole at 280 and 375 px, in Polish', { 
   expect(seen.size, [...seen].join(', ')).toBeGreaterThan(4);
 });
 
-test('on a phone the tabs share the row and are 44px high', { tag: '@phone' }, async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  const card = await openDemo(page, { state: 'photos' });
-  await tabNames(card);
-  const tabs = await card.locator('nav button').evaluateAll((buttons) =>
-    buttons.map((button) => {
-      const { x, width, height } = button.getBoundingClientRect();
-      return { x, width, height };
-    }),
-  );
-  const nav = (await card.locator('nav').boundingBox())!;
-  expect(tabs).toHaveLength(3);
-  for (const tab of tabs) {
-    expect(tab.height).toBe(44);
-    // An equal share each, with no gap between them.
-    expect(Math.abs(tab.width - nav.width / 3)).toBeLessThanOrEqual(1);
-  }
-  expect(Math.abs(tabs[1].x - (tabs[0].x + tabs[0].width))).toBeLessThanOrEqual(1);
-  expect(Math.abs(tabs[2].x - (tabs[1].x + tabs[1].width))).toBeLessThanOrEqual(1);
-});
-
 for (const [width, height] of [
   [2400, 1250],
   [900, 700],

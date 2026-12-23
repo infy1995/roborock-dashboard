@@ -233,9 +233,9 @@ header {
   color: var(--secondary-text-color);
   font-size: 13px;
 }
-/* The tabs: 44px high, 4px apart and 14px of padding each; on a phone each takes an
-   equal share of the row. The icon of a tab before its label, both in the
-   colour of the tab; the current one in the primary ink with a 2px line (the
+/* The tabs: one line of 44px, 4px apart and 14px of padding each, the icon of a
+   tab before its label; on a phone 52px, the icon above the label (below). Both in
+   the colour of the tab; the current one in the primary ink with a 2px line (the
    raw colour: a line is decoration). */
 nav {
   display: flex;
@@ -260,11 +260,22 @@ nav button[aria-current] {
 :is(.narrow, .split) nav {
   gap: 0;
 }
+/* An equal share of the row each, and never less than its label, so that five tabs
+   fit a phone of 320px with their names whole. */
 :is(.narrow, .split) nav button {
-  flex: 1;
-  min-width: 0;
+  flex: 1 1 0;
+  flex-direction: column;
   justify-content: center;
-  padding: 0;
+  gap: 2px;
+  min-width: max-content;
+  height: 52px;
+  padding: 0 4px;
+  font-size: 12px;
+  line-height: 16px;
+}
+:is(.narrow, .split) nav button .icon {
+  width: 20px;
+  height: 20px;
 }
 /* 12px between the tabs and the first block of every tab. A docked "Now" starts
    with its columns, whose first block has no margin of its own, so that the gap
