@@ -50,6 +50,7 @@ from custom_components.roborock_dashboard.parsing.device_settings import (
     DeviceValues,
     DryerSetting,
     ReadName,
+    RobotStatus,
 )
 from custom_components.roborock_dashboard.source import (
     MAX_PAGES,
@@ -1587,6 +1588,14 @@ ROBOT_FLAGS = (
     "is_dust_collection_setting_supported",
     "is_collect_dust_mode_supported",
     "is_supported_drying",
+    "is_carpet_supported",
+    "is_carpet_custom_clean_supported",
+    "is_setting_carpet_first_supported",
+    "is_no_need_carpet_press_set_supported",
+    "is_carpet_deep_clean_supported",
+    "is_side_brush_lift_carpet_supported",
+    "is_carpet_shape_type_supported",
+    "is_detect_wire_carpet_supported",
 )
 DOCK_FLAGS = (
     "is_washable",
@@ -1624,14 +1633,25 @@ def test_device_facts_take_each_feature_from_its_own_field(name: str) -> None:
 
 @pytest.mark.parametrize(
     ("lab_status", "saves"),
-    [(0, False), (1, True), (2, False), (3, True), (None, False), (True, False)],
+    [(0, False), (1, True), (2, False), (3, True), (None, None), (True, None)],
 )
 def test_device_facts_say_whether_the_map_is_saved(
-    lab_status: object, saves: bool
+    lab_status: object, saves: bool | None
 ) -> None:
     api = _facts_api()
     api.status = SimpleNamespace(lab_status=lab_status)
     assert RawCommandSource(api).device_facts().saves_map is saves
+
+
+@pytest.mark.parametrize(
+    ("camera_status", "on"), [(0x401, True), (0x400, False), (None, None)]
+)
+def test_device_facts_say_whether_obstacles_are_recognized(
+    camera_status: int | None, on: bool | None
+) -> None:
+    api = _facts_api()
+    api.status = SimpleNamespace(camera_status=camera_status)
+    assert RawCommandSource(api).device_facts().recognizes_obstacles is on
 
 
 def test_without_a_dock_the_facts_and_values_are_empty() -> None:
@@ -1642,7 +1662,7 @@ def test_without_a_dock_the_facts_and_values_are_empty() -> None:
         dock_type=None,
         wash_towel_modes=(),
         has_cleaning_fluid=False,
-        saves_map=False,
+        saves_map=None,
         **dict.fromkeys((*ROBOT_FLAGS, *DOCK_FLAGS), False),
     )
     assert source.device_facts() == empty
@@ -1661,30 +1681,105 @@ def test_an_odd_value_of_core_is_not_known(odd: object) -> None:
     assert RawCommandSource(api).core_device_values() == DeviceValues()
 
 
-DEVICE_READS: list[tuple[ReadName, str, object, object]] = [
+ROBOT_SETTING = "app_get_robot_setting"
+DEVICE_READS: list[tuple[ReadName, str, object, object, object]] = [
     (
         "wash_water_temperature",
         "get_wash_water_temperature",
+        None,
         {"wash_water_temperature": 2},
         2,
     ),
-    ("cleaning_fluid", "get_auto_delivery_cleaning_fluid", {"status": 1}, 1),
+    ("cleaning_fluid", "get_auto_delivery_cleaning_fluid", None, {"status": 1}, 1),
     (
         "dryer",
         "app_get_dryer_setting",
+        None,
         {"status": 1, "on": {"dry_time": 10800}},
         DryerSetting(status=1, dry_time=10800),
+    ),
+    (
+        "robot_location",
+        "app_get_init_status",
+        [],
+        [{"local_info": {"location": "DE"}}],
+        "de",
+    ),
+    ("carpet_clean_mode", "get_carpet_clean_mode", [], [{"carpet_clean_mode": 3}], 3),
+    (
+        "switch_status",
+        "get_prop",
+        ["get_status"],
+        [{"state": 8, "switch_status": 19}],
+        19,
+    ),
+    ("carpet_boost", "get_carpet_mode", [], [{"enable": 1}], 1),
+    (
+        "carpet_deep_clean",
+        "app_get_carpet_deep_clean_status",
+        {},
+        {"status": 0},
+        0,
+    ),
+    (
+        "carpet_side_brush",
+        ROBOT_SETTING,
+        {"name": "disable_sidebrush_lift_status"},
+        {"status": 0},
+        0,
+    ),
+    (
+        "carpet_wires",
+        ROBOT_SETTING,
+        {"name": "nearbycarpet_detecting_wire_status"},
+        {"status": 1},
+        1,
     ),
 ]
 
 
-@pytest.mark.parametrize(("name", "command", "answer", "expected"), DEVICE_READS)
+def test_every_device_read_is_tried_here() -> None:
+    assert [name for name, *_ in DEVICE_READS] == list(source_module.DEVICE_READS)
+
+
+@pytest.mark.parametrize(
+    ("name", "command", "params", "answer", "expected"), DEVICE_READS
+)
 async def test_a_device_read_sends_its_one_command(
-    name: ReadName, command: str, answer: dict[str, Any], expected: object
+    name: ReadName, command: str, params: object, answer: object, expected: object
 ) -> None:
     api, send = make_api([answer])
     assert await RawCommandSource(api).async_read_device(name) == expected
-    send.assert_awaited_once_with(command)
+    send.assert_awaited_once_with(command, params)
+
+
+async def test_the_source_keeps_the_location_and_nothing_wipes_it() -> None:
+    api, send = make_api(
+        [[{"local_info": {"location": "US"}}], {}, [{"carpet_clean_mode": 3}]]
+    )
+    api.device_features = None
+    source = RawCommandSource(api, "roborock.vacuum.a144")
+    assert source.device_facts().location is None
+
+    await source.async_read_device("robot_location")
+    assert source.device_facts().location == "us"
+
+    with pytest.raises(ValueError, match=r"^no carpet boost$"):
+        await source.async_read_device("carpet_boost")
+    await source.async_read_device("carpet_clean_mode")
+    send.side_effect = RoborockException("Command timed out after 10.0s")
+    with pytest.raises(RobotTimeout):
+        await source.async_read_device("switch_status")
+    assert source.device_facts().location == "us"
+
+
+async def test_a_location_that_was_not_answered_stays_unknown() -> None:
+    api, _ = make_api([[{"local_info": {}}]])
+    api.device_features = None
+    source = RawCommandSource(api)
+    with pytest.raises(ValueError, match=r"^no location$"):
+        await source.async_read_device("robot_location")
+    assert source.device_facts().location is None
 
 
 async def test_an_unanswered_device_read_is_a_robot_timeout() -> None:
@@ -1694,6 +1789,24 @@ async def test_an_unanswered_device_read_is_a_robot_timeout() -> None:
         await RawCommandSource(api).async_read_device("dryer")
     # Not a photo's: it counts towards no pause of the photos and maps.
     assert type(caught.value) is RobotTimeout
+
+
+async def test_the_robot_s_own_status_is_one_request() -> None:
+    answer = {
+        "state": 8,
+        "in_cleaning": 0,
+        "in_fresh_state": 1,
+        "switch_status": 19,
+        "battery": 100,
+    }
+    api, send = make_api([[answer]])
+    source = RawCommandSource(api)
+    assert await source.async_robot_status() == RobotStatus(8, 0, 1, 19)
+    send.assert_awaited_once_with("get_prop", ["get_status"])
+
+    send.side_effect = RoborockException("Command timed out after 10.0s")
+    with pytest.raises(RobotTimeout, match=r"^a status request timed out$"):
+        await source.async_robot_status()
 
 
 async def test_other_errors_of_a_device_read_pass_through() -> None:

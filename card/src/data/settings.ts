@@ -409,8 +409,10 @@ export function settingNotice(
       const list = new Intl.ListFormat(localeFor(language), { type: 'conjunction' });
       const names = (settings: readonly ControlSetting[] | undefined) =>
         capitalize(list.format((settings ?? []).map((name) => t(`settings.name_${name}` satisfies MessageKey))));
+      // A cleaning mode never names a setting of the vacuum: narrowed for the type.
+      const ofMode = answer.unconfirmed?.filter((name) => name !== 'carpet_mode');
       return answer.applied && answer.applied.length > 0
-        ? [t('settings.partial', { done: names(answer.applied), missing: names(answer.unconfirmed) }), 'partial']
+        ? [t('settings.partial', { done: names(answer.applied), missing: names(ofMode) }), 'partial']
         : [unconfirmed, 'partial'];
     }
     case 'timeout':

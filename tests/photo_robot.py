@@ -7,9 +7,10 @@ fixtures are in ``tests/integration/conftest.py``.
 from __future__ import annotations
 
 import asyncio
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, cast
 
 from homeassistant.core import HomeAssistant
 from pytest_homeassistant.common import MockConfigEntry
@@ -29,9 +30,10 @@ from custom_components.roborock_dashboard.parsing.clean_modes import (
     CleanStatus,
 )
 from custom_components.roborock_dashboard.parsing.device_settings import (
+    DeviceAnswer,
     DeviceFacts,
     DeviceValues,
-    DryerSetting,
+    RobotStatus,
 )
 from custom_components.roborock_dashboard.photo_store import (
     PhotoStore,
@@ -108,7 +110,9 @@ class Robot:
         # our own reads.
         self.facts: DeviceFacts = NO_DOCK
         self.core_values = DeviceValues()
-        self.device_answers: dict[ReadName, int | DryerSetting] = {}
+        self.device_answers: dict[ReadName, DeviceAnswer] = {}
+        # Its own status before a change: docked, no clean.
+        self.own_status = RobotStatus(8, 0, 1, 19)
 
     def record_ids(self) -> list[int]:
         return sorted(self.ids, reverse=True)
@@ -202,9 +206,18 @@ class Robot:
     def core_device_values(self) -> DeviceValues:
         return self.core_values
 
-    async def async_read_device(self, name: ReadName) -> int | DryerSetting:
+    async def async_read_device(self, name: ReadName) -> DeviceAnswer:
         await asyncio.sleep(0)
-        return await self._answer("device", f"device {name}", self.device_answers[name])
+        answer = await self._answer(
+            "device", f"device {name}", self.device_answers[name]
+        )
+        if name == "robot_location":  # a fact, kept by the source
+            self.facts = replace(self.facts, location=cast(str, answer))
+        return answer
+
+    async def async_robot_status(self) -> RobotStatus:
+        await asyncio.sleep(0)
+        return await self._answer("status", "status", self.own_status)
 
     def camera_status(self) -> int | None:
         return self.camera

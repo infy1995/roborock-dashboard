@@ -20,7 +20,7 @@ from .const import (
     START_WATCH_SECONDS,
     STATE_CLEAN_PAUSE_MAX_SECONDS,
 )
-from .parsing import CleanTimeline, CleanTimelineEventType
+from .parsing import CleanTimeline, CleanTimelineEventType, RobotStatus
 
 # States of a robot that cleans. At the start of a clean the robot pushes its
 # state well before core's next poll sets ``in_cleaning``.
@@ -140,6 +140,29 @@ def is_clean_open(status: Any) -> bool:
 def is_cleaning(status: Any) -> bool:
     """Whether the robot's state is one of cleaning (not paused, nor on its way)."""
     return _state_in(status, CLEANING_STATES)
+
+
+def tells_task(status: Any) -> bool:
+    """Whether core's status trait tells of a task: a clean, open or going on.
+
+    ``in_fresh_state`` is 1 while the robot could begin a new one. Core brings it and
+    the open clean only with its polls, the state also in between.
+    """
+    fresh = read_attr(status, "in_fresh_state")
+    return (
+        is_cleaning(status)
+        or is_clean_open(status)
+        or (type(fresh) is int and fresh != 1)
+    )
+
+
+def answers_task(status: RobotStatus) -> bool:
+    """Whether the robot's own answer tells of a task, or does not deny one."""
+    if status.state in CLEANING_STATES or status.in_cleaning:
+        return True
+    if status.in_fresh_state is None:
+        return status.in_cleaning is None
+    return status.in_fresh_state != 1
 
 
 def is_dock_busy(status: Any) -> bool:

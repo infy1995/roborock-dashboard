@@ -15,14 +15,14 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 | Module | What it does |
 | --- | --- |
 | `__init__.py` | Setup and unload. Registers the card, the websocket commands and the photo and past map views once, attaches a manager to every V1 coordinator of every core Roborock entry (existing and announced later), retries while no core entry is loaded (and shows a repair issue while none is set up or all are disabled), reloads when a core entry unloads or the options change, loads and prunes the saved photos of every vacuum it noted and loads its past map and layer stores, and deletes the histories, photos, maps, layers and clean rows when the integration is removed. |
-| `manager.py` | `VacuumManager`, one per vacuum: follows core's coordinator, schedules timeline, record and photo requests, including those a user asks for (a record, or the photo of an obstacle on the map, `async_obstacle_photo`), asks core once after a clean for a refresh of its current map (see [Live clean](#live-clean)), runs core's own refresh of the vacuum on a client's request (`async_refresh_state`, see [Writes to the vacuum](#writes-to-the-vacuum)) and once per clean when the dock is done (`_schedule_core_refresh`, see [Live clean](#live-clean)), and notifies its listeners of the live state. It also reads and keeps the map of each finished clean, in the background and for a user's open of a record (`async_past_map`, see [Maps of past cleans](#maps-of-past-cleans)). It holds the vacuum's `PastMapStore` (`past_maps`) and `LayerStore` (`layers`): it prunes both to the history's records at the start, keeps the layers of a kept map from the same answer and reads them back once for a map kept without them, and flushes both and tells the history's change listeners of a kept map. It also holds the vacuum's `CleanRowStore` (`clean_rows`) and keeps it up in the background (`_request_rows_sync`, see [Clean rows storage](#clean-rows-storage)). It also reads the settings of the dock that core does not have, for a client (`async_read_device_settings`), and holds what our controls set of them (see [Settings of the dock](#settings-of-the-dock)). It says which job of its own the dock does (`_follow_dock_task`, see [Live clean](#live-clean)) and watches one that we started (`note_dock_action`, see [Jobs of the dock](#jobs-of-the-dock)). |
+| `manager.py` | `VacuumManager`, one per vacuum: follows core's coordinator, schedules timeline, record and photo requests, including those a user asks for (a record, or the photo of an obstacle on the map, `async_obstacle_photo`), asks core once after a clean for a refresh of its current map (see [Live clean](#live-clean)), runs core's own refresh of the vacuum on a client's request (`async_refresh_state`, see [Writes to the vacuum](#writes-to-the-vacuum)) and once per clean when the dock is done (`_schedule_core_refresh`, see [Live clean](#live-clean)), and notifies its listeners of the live state. It also reads and keeps the map of each finished clean, in the background and for a user's open of a record (`async_past_map`, see [Maps of past cleans](#maps-of-past-cleans)). It holds the vacuum's `PastMapStore` (`past_maps`) and `LayerStore` (`layers`): it prunes both to the history's records at the start, keeps the layers of a kept map from the same answer and reads them back once for a map kept without them, and flushes both and tells the history's change listeners of a kept map. It also holds the vacuum's `CleanRowStore` (`clean_rows`) and keeps it up in the background (`_request_rows_sync`, see [Clean rows storage](#clean-rows-storage)). It also reads the settings of the vacuum and the dock that core does not have, for a client (`async_read_device_settings`), holds what our controls set of them, tells whether a clean runs (`task_running`) and keeps what is learned of a robot once per run (`ROBOT_RUNS`; see [Settings of the vacuum and the dock](#settings-of-the-vacuum-and-the-dock)). It says which job of its own the dock does (`_follow_dock_task`, see [Live clean](#live-clean)) and watches one that we started (`note_dock_action`, see [Jobs of the dock](#jobs-of-the-dock)). |
 | `photos.py` | `PhotoCollector`, one per vacuum: which obstacle photo of the current map is asked next (`next_job`, sending nothing), running that one request and keeping the answer (`async_run`), the request of a tap (`async_tap`), the pictures held in memory, expiring old photos, the photo failures counted for the Home Assistant run, and the vacuum's pause of photo and map requests as the requests and core's map show it (`may_send`, `note_timeout`, `note_answer`, `observe_core_map`). |
 | `request_pause.py` | `RequestPause`, one per vacuum in `PhotoRun`: the row of timeouts, the steps of the pause and its probe, the signs that MQTT works, the map timeouts per record and the photos asked again after a timeout (`retry_delay`). Pure state with the time passed in; it sends and logs nothing. |
 | `activity.py` | Clean activity from core's status trait: `is_clean_open` (what core reports), and `CleanActivity` with the start and end of a clean (also one seen from the state before core reports it), the dock tail and the history gate, and `DockMapRefresh`, when the one map refresh after a clean is due (`is_on_dock`). It sends nothing and does not log. |
-| `live.py` | `LiveClean`, the state the listeners receive: its fields from the status trait, the current room, the obstacles of the map, the version of its rooms (`map_rooms_version`), the rooms of a room clean that runs (`task_rooms`), what the card's buttons and warnings need of core's status (`clean_open`, core's open clean, which `active` may run ahead of; `returning`; `unknown_errors`; `dock_tray`, whether the dock has a cleaning tray, from the library's dock features on `source.py`'s `dock_has_tray`; `back_type`, why the robot goes to its dock; `control_features`, which actions the robot has), the rows of the dock's settings (`DeviceRow`, which the manager fills), the job the dock does (`dock_task`) and those it can be told to do (`DockAction`, both from the manager), and which timeline events are new. |
+| `live.py` | `LiveClean`, the state the listeners receive: its fields from the status trait, the current room, the obstacles of the map, the version of its rooms (`map_rooms_version`), the rooms of a room clean that runs (`task_rooms`), what the card's buttons and warnings need of core's status (`clean_open`, core's open clean, which `active` may run ahead of; `returning`; `unknown_errors`; `dock_tray`, whether the dock has a cleaning tray, from the library's dock features on `source.py`'s `dock_has_tray`; `back_type`, why the robot goes to its dock; `control_features`, which actions the robot has), the rows of the settings of the vacuum and the dock (`DeviceRow`, which the manager fills), the job the dock does (`dock_task`) and those it can be told to do (`DockAction`, both from the manager), and which timeline events are new. |
 | `options.py` | The options of the options flow as the integration reads them: the numbers with their defaults and limits, the switch "Save obstacle photos", on only when it is true, and the switch "Keep maps of past cleans", on unless it is false. |
-| `source.py` | `CleanDataSource`, the protocol for where clean data comes from, and `RawCommandSource`, which implements it with core's properties and command channel; also the one door for a control's commands (`async_send`) and the features the controls depend on (`features`), and for the settings of the dock what the robot and its dock can do (`device_facts`), the values core has (`core_device_values`) and our own reads of the others (`async_read_device`). |
-| `control.py` | The control command of the second path of the writes: the allowlist `RULES`, that is `COMMANDS` (the rows by action: `set_setting`, the cleaning settings and the passes, `rooms`, a clean of the chosen rooms, `zones`, a clean of drawn zones, `reset_part`, a part's counter, `order`, the cleaning order of the rooms, `whole_home`, a clean of the whole home, `clean_tray` and `drain_tank`, the jobs of the dock, and during a clean `skip`, `add_area` and `back_to_clean`) and `DEVICE_RULES` (a row for each setting of the dock, for the action `set_device_setting`), its rows (`CommandRule`, found by `rule_of`), what a row checks against (`ControlContext`), the answers (`ControlResult`) and `async_control`, which builds and sends in the manager's control slot. |
+| `source.py` | `CleanDataSource`, the protocol for where clean data comes from, and `RawCommandSource`, which implements it with core's properties and command channel; also the one door for a control's commands (`async_send`) and the features the controls depend on (`features`), and for the settings of the vacuum and the dock what the two can do (`device_facts`), the values core has (`core_device_values`) and our own reads of the others (`async_read_device`) and of the robot's status before a change (`async_robot_status`), with `RobotRun`, what is read once per run of Home Assistant (the robot's region). |
+| `control.py` | The control command of the second path of the writes: the allowlist `RULES`, that is `COMMANDS` (the rows by action: `set_setting`, the cleaning settings and the passes, `rooms`, a clean of the chosen rooms, `zones`, a clean of drawn zones, `reset_part`, a part's counter, `order`, the cleaning order of the rooms, `whole_home`, a clean of the whole home, `clean_tray` and `drain_tank`, the jobs of the dock, and during a clean `skip`, `add_area` and `back_to_clean`) and `DEVICE_RULES` (a row for each setting of the vacuum and the dock, for the action `set_device_setting`), its rows (`CommandRule`, found by `rule_of`), what a row checks against (`ControlContext`), the answers (`ControlResult`) and `async_control`, which builds and sends in the manager's control slot. |
 | `history.py` | `CleanHistory`, the history of finished cleans of one vacuum: sending one request at a time (a record or its timeline), by the fill or on demand, second reads of early records and notifying listeners. |
 | `history_jobs.py` | The order of the requests: which record or timeline comes next. |
 | `history_cache.py` | `HistoryCache`, the records, their timelines, silent ids and second reads held in memory: which ids belong in it, the request order of missing records and pruning. |
@@ -43,12 +43,12 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 | `entity.py` | `DashboardEntity`, the base of the entities, linked to the vacuum device core registered, available exactly when the vacuum is (writing its state on a change), and `LiveDashboardEntity` for those following the live clean; adds the entities of each manager once that device exists. |
 | `event.py` | The event entities: "Clean timeline", one event per new timeline step, and "Clean finished", one per clean newly added to the history. |
 | `sensor.py` | The "Last clean event" and "Live timeline events" sensors. |
-| `websocket.py` | The commands that serve the live clean and the clean history to the card, among them `record_map` and the `past_map` of a record, `control` with one schema per action, `map_rooms`, the room grid and frame of the current map, `clean_order`, the cleaning order of its rooms, `device_settings`, which starts the reads of the dock's settings, and `refresh`, which has core read the vacuum once more ([docs/websocket.md](docs/websocket.md)). |
+| `websocket.py` | The commands that serve the live clean and the clean history to the card, among them `record_map` and the `past_map` of a record, `control` with one schema per action, `map_rooms`, the room grid and frame of the current map, `clean_order`, the cleaning order of its rooms, `device_settings`, which starts the reads of the settings of the vacuum or the dock, and `refresh`, which has core read the vacuum once more ([docs/websocket.md](docs/websocket.md)). |
 | `card.py` | Serves the built card bundle and registers it as a dashboard resource, or as an extra JavaScript URL with YAML-mode resources. |
 | `config_flow.py` | The confirm-only config flow and the options flow. |
 | `const.py` | Domain, option names, defaults and limits, timing constants and signal names. |
 | `util.py` | `short_id`, the form in which device ids appear in logs. |
-| `diagnostics.py` | The diagnostics Home Assistant offers for download, in every state in which it offers them (also while it retries, without managers): the version, the options as `options.py` reads them, the states of core's Roborock entries and, per vacuum under the first characters of its hash (and its `short_id`), the model, the source's features and the flags and counts of the live clean, the history, the photos, the past maps and their layers, the clean rows, how many of our reads of the dock's settings have a value or failed, and the manager's `job_in_flight`. A store that cannot be read gives no count. No ids, times, names, uids, links or bytes; each part of a vacuum that fails gives only its error type, and `async_redact_data` is a second guard. |
+| `diagnostics.py` | The diagnostics Home Assistant offers for download, in every state in which it offers them (also while it retries, without managers): the version, the options as `options.py` reads them, the states of core's Roborock entries and, per vacuum under the first characters of its hash (and its `short_id`), the model, the source's features and the flags and counts of the live clean, the history, the photos, the past maps and their layers, the clean rows, how many of our reads of the settings of the vacuum and the dock have a value or failed, and the manager's `job_in_flight`. A store that cannot be read gives no count. No ids, times, names, uids, links or bytes; each part of a vacuum that fails gives only its error type, and `async_redact_data` is a second guard. |
 | `parsing/__init__.py` | The public names of the parsing package, the map parser's (`split_map_file`, `decode_map` and their records) among them. |
 | `parsing/enums.py` | Timeline event types, payload field numbers and change sources; unlisted codes become `unknown`. |
 | `parsing/models.py` | Timeline models: `CleanTimelineEvent`, `CleanTimeline` and `TimelinePage`. |
@@ -61,7 +61,7 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 | `parsing/map_blocks.py` | The blocks of the map file with a known layout, decoded into typed records in millimetres (`decode_map` gives a `MapData`): the grid with its cell kinds, room boxes and the one conversion from millimetres to cells (`MapGrid`, `classify_cell`, `to_cells`), the carpet flags, the positions, paths, zones, walls and obstacles, and the smaller blocks. A block that does not fit its layout, a repeated one that is superseded and every block without a decoder stay as raw bytes in `MapData.raw`, a misfit with a `Problem` that names a fixed reason (`length`, `header`, `size`, or `records` for more than `MAX_RECORDS` of them) and never any bytes. Only the grid is used, by `parsing/map_rooms.py` (through `decode_grid`); the integration does not call `decode_map`. |
 | `parsing/map_rooms.py` | The rooms of the current map for the card: `read_map_rooms` splits the map file bytes core holds and builds `MapRooms` from the grid (`map_rooms`): the room of each cell as compact runs of letters (`ROOM_LETTERS`, top row first; `cell_letters` expands them again, for the zones of a control), one place inside each room for its name (`RoomLabel`, the cell farthest from the room's edge by a two-pass chamfer distance over the grid, ties to the cell nearest the room's centre of mass, then the leftmost, then the highest, so in the middle of an L-shaped room and never outside it), the `MapFrame` that turns a place on the picture (fractions of its width and height) into the robot's millimetres and back (the inverse of the library's `dimensions.to_img` that `parsing/obstacles.py` places pins by), and a `version` that follows the rooms, their labels, the frame and the map flag, not the robot's path. `MapRoomsError` names a file without a usable grid. `room_cells` counts the cells of each room of a split map file the same way (the removed cells outside). It logs nothing. `map_rooms` keeps the `MapRooms` of the last 4 grids it built (least recently used out first, keyed by flag, grid and removed cells), so the labels are worked out once per grid however often core refreshes the map; that cache retains those grids' cell bytes (the grid, never the map file or its path). |
 | `parsing/clean_modes.py` | The Roborock app's rules of the cleaning settings: the library-shaped part with the names, signatures and codes of python-roborock's pull requests 1055 and 1064 (implemented from the app's rules; it goes once core ships a python-roborock with them) and ours on top: the modes the card shows (`get_app_mode`, with vac then mop from the robot's `seq_type`), the options of each setting (`get_setting_options`), what a mode button writes (`get_mode_button_codes`, `get_mode_button_commands`), the settings of the live payload (`get_cleaning_settings`), what we use of a `get_status` answer (`parse_clean_status`: the sequence, the settings, the state and the dock's `wash_status` and `dss`) and the old water level a slider model pushes (`is_unresolvable_water_level`, the rule of python-roborock 7.29.1; it goes when core ships it). |
-| `parsing/device_settings.py` | The settings of the dock (when and how the mop is washed and dried, the cleaning solution, emptying the bin) as one table, `DEVICE_SETTINGS`: when a robot has the setting (`DeviceFacts`), where its value is read (core or a read of our own), the values it takes by model and dock (the app's rules), its commands, and what the robot has once it took them. `robot_settings` gives the ones the robot has, `get_device_settings` those to show, `build_dryer` changes one half of the drying and sends the other back as read, and the `parse_*` functions check the answers of the three reads. |
+| `parsing/device_settings.py` | The settings of the vacuum (what it does on carpets) and of the dock (when and how the mop is washed and dried, the cleaning solution, emptying the bin) as one table, `DEVICE_SETTINGS`: when a robot has the setting (`DeviceFacts`), where its value is read (core or a read of our own), the values it takes by model and dock (the app's rules), its commands, and what the robot has once it took them. `robot_settings` gives the ones the robot has, `get_device_settings` those to show, `blocked` tells why one cannot be changed now, `build_dryer` changes one half of the drying and sends the other back as read, and the `parse_*` functions check the answers of the reads. |
 | `parsing/dock_task.py` | What the dock does while the robot says it washes the mop: `dock_task` names the cleaning of its tray (`clean_tray`) or the draining of the robot's tank (`drain_tank`) from the codes of `state` and `wash_status`. How old the `wash_status` of core is, the manager judges (`_follow_dock_task`). `action_refusal` says why the dock cannot be told to do one of them now. |
 | `parsing/blob.py` | A blob decoder that joins the 300 and 301 frames of a large obstacle photo, with limits on size and on unfinished responses (`create_blob_response_decoder`). |
 
@@ -99,7 +99,7 @@ start, pause, resume, the way to the dock, the station's actions, Find the robot
 and the app's routines). Of the
 second, the command, the control slot and the allowlist are built; the
 allowlist holds the settings and the passes (`set_setting`), the settings of the
-dock (`set_device_setting`), a clean of
+vacuum and the dock (`set_device_setting`), a clean of
 the chosen rooms (`rooms`), a clean of drawn zones (`zones`), the reset of a
 part's counter (`reset_part`), the cleaning order of the rooms (`order`), a clean
 of the whole home (`whole_home`), two jobs of the dock (`clean_tray`, `drain_tank`),
@@ -118,7 +118,7 @@ start, pause, resume, to the dock, the station's actions, Find the robot, a rout
   card -> hass.callService -> core's vacuum entity, dock switches
        and routine buttons -> robot (a routine: through the Roborock cloud)
 
-settings (also of the dock), passes, rooms, zones, the whole home, a part's counter,
+settings (also of the vacuum and the dock), passes, rooms, zones, the whole home, a part's counter,
 the order of the rooms, skip, an added area, back to the clean, the jobs of the dock:
   card -> websocket roborock_dashboard/control -> VacuumManager (control slot)
        -> control module (allowlist, checks, command builders)
@@ -225,7 +225,7 @@ changed in the Roborock app while the robot is docked, with equal values, shows
 the old mode until the settings are opened again or a clean starts.
 
 On the second path `control.py` holds the allowlist `RULES` (`COMMANDS` by action, and
-`DEVICE_RULES` by the setting of the dock): each row
+`DEVICE_RULES` by the setting of the vacuum or the dock): each row
 (`CommandRule`) has its action, the robot commands it may send (`sends`) and
 its builder, which checks the request against a `ControlContext` (the robot's
 features from `source.features()`, core's status, the current map) and returns
@@ -254,7 +254,8 @@ vacuum for it (`VacuumManager.async_control`):
   or a `set_device_setting` (`CommandRule.waits`): it takes the one waiting place (`_control_waiter`) and is
   handed the slot as the one before it ends, before any read of ours can start; a
   second one that would wait is `busy`. Every control waits in that place for a read
-  of the card's in the slot (the cleaning sequence, the order, a setting of the dock).
+  of the card's in the slot (the cleaning sequence, the order, a setting of the vacuum
+  or the dock).
   One budget of
   `CONTROL_WAIT_SECONDS` from the arrival covers this wait, the
   spacing below and the reads in flight; a spacing once begun is kept in full, so
@@ -282,8 +283,8 @@ vacuum for it (`VacuumManager.async_control`):
   collector;
 - a success, also a partial one, asks one
   `coordinator.async_request_refresh()` in the background, a failure none (a setting
-  of the dock that core does not have is read back by us instead, see
-  [Settings of the dock](#settings-of-the-dock)).
+  of the vacuum or the dock that core does not have is read back by us instead, see
+  [Settings of the vacuum and the dock](#settings-of-the-vacuum-and-the-dock)).
 
 The answers are results with a `code`: `ok`, `not_allowed`, `refused` with a
 `reason`, `busy`, `unavailable` (no such vacuum, not a V1 robot, or offline),
@@ -423,8 +424,9 @@ The actions during a clean are compared with the app plugin too:
 
 `before` that fails, gives `False` or ends with core without the vacuum is
 `unavailable`. These three rows, `whole_home` and the two jobs of the dock are `once`, and so are the two of the
-dock's drying: carried out twice the six would do more than asked, a late second send
-of the drying could undo a newer change, and the library sends a command again over the cloud
+dock's drying and those of the carpets: carried out twice the six would do more than
+asked, a late second send of the drying could undo a newer change, one of a carpet
+setting could fall into a clean, and the library sends a command again over the cloud
 after 10 s without an answer on the local connection. `source.async_send(once=True)`
 stops waiting after `SEND_ONCE_SECONDS` (9 s), which is a `ControlTimeout`. Only
 silence is cut off so: a local connection that fails at once, an error answer and
@@ -577,7 +579,7 @@ be an old state which an update of another field repeats, so core has to show an
 known state first, one that is no washing. Emptying the bin and the way to a wash never end the watch.
 It ends in any case after `DOCK_WATCH_SECONDS` (60 s), judged at core's updates and in
 `dock_watched()` at a request. Meanwhile no second job and no clean of ours starts; the
-order of the rooms and the dock's settings are not held back.
+order of the rooms and the settings of the vacuum and the dock are not held back.
 
 What the watch does not see:
 
@@ -593,20 +595,22 @@ The live payload carries each job with why not now (`_dock_actions`, by core's s
 and the watch, no request). It may stay `dock_busy` after the 60 s until core's next
 update (30 s apart on a local connection, 60 s over the cloud) or a control request.
 
-### Settings of the dock
+### Settings of the vacuum and the dock
 
 `DEVICE_SETTINGS` of `parsing/device_settings.py` is the one table: each
 `DeviceSetting` says when a robot has it (`present`), where its value is read
 (`reads`, or core), its values and commands, and what the robot has once it took
 them. The reads, the rows of the live payload, the schema of the websocket and the
-rows of the allowlist (`DEVICE_RULES`) all come from it. There are seven settings
-in eight rows: the drying is one command with two (`dry_status`, `dry_time`). A row
+rows of the allowlist (`DEVICE_RULES`) all come from it. The group `dock` has seven
+settings in eight rows: the drying is one command with two (`dry_status`,
+`dry_time`). The group `carpet` has six, of which five show only while the robot
+vacuums carpets only (`carpet_mode`). A row
 whose value core should have but does not is left out; one of our own reads stays,
 with where its value stands (`DeviceRowStatus`). A value that is not among those the
 model takes is shown without a choice, so it can never be replaced. A row that is
 hidden for now (`shown`) is still read: what is read goes by `robot_settings`, what is
-shown by `get_device_settings`. `DeviceRow.blocked` is for a reason why a row cannot be
-changed now (`DeviceBlock`); no setting of the dock has one.
+shown by `get_device_settings`. `DeviceRow.blocked` is the reason why a row cannot be
+changed now (`DeviceBlock`, see below); no setting of the dock has one.
 
 **The reads.** `async_read_device_settings` answers a client at once and puts the
 reads into a queue (`_device_queue`), which one background task works off
@@ -632,6 +636,9 @@ reads into a queue (`_device_queue`), which one background task works off
   waits for it, and a tap or an opened clean is refused. If a live read is due it sends
   nothing and tries again after it, or after `DEVICE_GIVE_WAY_SECONDS` (1 s) when that
   one did not start;
+- a read of what never changes in a run (the robot's region, `robot_location`) is
+  asked only until the robot told it. It is kept in `RobotRun`, one per vacuum hash in
+  `hass.data[ROBOT_RUNS]`, in memory only: a reload keeps it, a restart clears it;
 - a read without a turn `DEVICE_SERIES_SECONDS` (60 s) after it was asked for is given
   up, and all that wait are when core loses the vacuum (one in flight ends, and its
   answer is kept) or at a stop. A read given up or failed forgets the value before it
@@ -644,6 +651,37 @@ and a time of day that is missing or not wanted; it runs again in the build, aft
 the waits, which also refuses a value not offered. A row with `fresh` (the drying)
 reads first (`before`) and is judged and built by that answer (`ControlContext.dryer`):
 `build_dryer` changes one half and sends the other back as read.
+
+**A change that can be blocked.** `blocked` is the one rule for the row of the card
+and for the refusal of its change: `needs`, what the robot must have on (`map`: it
+saves its map; `recognition`, which no row uses yet), and `idle_only`, not while a
+clean runs. All six settings of the carpets have both `idle_only` and `map`.
+
+```text
+request -> check: row, state, blocked (core's status, no request), time, option
+        -> before: the robot's own status (`async_read_robot_status`, in the slot)
+        -> build: check again, now also by that answer; the commands
+        -> send, each once -> our read-back
+```
+
+- `VacuumManager.task_running` says whether a clean runs: a start of ours that is
+  watched, the clean that is followed (also paused), or core's status. The rows are
+  worked out after the clean is followed in `_on_update`, and with each start of ours
+  that is noted or restored;
+- the read before serves two purposes: it judges this change, and it is the group's
+  read of `switch_status`, so it leaves the queue, its 10 s begin and its other bits
+  are taken from it. It is asked whatever its age, never twice; without an answer the
+  control is `unavailable`. An answer that tells neither `in_fresh_state` nor
+  `in_cleaning` counts as a clean (`answers_task`);
+- nothing is awaited between the last judgement and the send. A clean that starts after
+  the robot's answer is not seen, also between the two commands of a pair;
+- the reads of the robot's status do not change core's. After a clean the rows stay
+  blocked until core's next poll (about 30 s, up to 1 min after a failed one), and after a refusal by the
+  robot's own answer the row may show free until then;
+- the two commands of `carpet_mode` go in one control. When the second does not go
+  through the answer is `partial`: nothing is noted as shown, and the read-back tells.
+  Such a control may hold the slot for the status read (up to about 20 s) and twice
+  9 s; the 2 s of spacing count from its end.
 
 **What is shown after it** (`note_device_values`):
 
@@ -658,31 +696,33 @@ reads first (`before`) and is judged and built by that answer (`ControlContext.d
 - a value of our own reads is the one sent until its read-back
   (`request_device_reads`: those of `read_back` that the robot has, else the row's
   own), which goes through the same queue without the 10 s, after an
-  `ok`, a `timeout` and a `failed`;
+  `ok`, a `timeout`, a `failed` and a `partial`;
 - after a change of `smart_wash` without an answer its interval is not shown, but the
   next "after each room" sends it along (`note_device_unanswered`), until core shows a
   new interval, a change of `smart_wash` goes through, or
   `WASH_INTERVAL_UNSURE_SECONDS` (60 s) are over.
 
-**To add a group** of settings (of the robot, say):
+**To add a group** of settings:
 
 1. the group's name in `DeviceGroup` and its entries in `DEVICE_SETTINGS`
-   (`_code_setting` makes those of one code), and what they need in `DeviceFacts` and
+   (`_code_setting` makes those of one code; `idle_only`, `needs`, `shown` and
+   `read_back` where they apply), and what they need in `DeviceFacts` and
    `DeviceValues`, filled in `source.py`
    (`device_facts`, `core_device_values`, pinned in
    `tests/integration/test_core_compat.py`);
 2. for a read of our own its name in `ReadName` and `READ_FIELDS`, a parser, and its
-   command in `DEVICE_READS` of `source.py`. `fresh` knows only the drying
+   command, parameters and parser in `DEVICE_READS` of `source.py`; what is read once
+   per run goes into `RobotRun`. `fresh` knows only the drying
    (`ControlContext.dryer`);
 3. the new commands in [AGENTS.md](AGENTS.md#scope-and-safety), after the owner's yes,
    and in `tests/integration/test_control.py`, the reads in `tests/sim/commands.py`,
-   the answers in `tests/sim/vacuum.py`;
+   the answers in `tests/sim/vacuum.py`, and the scenario `settings` of
+   `tests/sim/scenarios.py` with its snapshot;
 4. the group in `DeviceSettingsGroup` of `card/src/data/types.ts`, the examples in
    `tests/fixtures/websocket/`, and [docs/websocket.md](docs/websocket.md).
 
-The checks, the hold, the series, the schema and the payload need no change. Two things
-do for a row that has them: a change of more than one command, as `_async_run_device`
-sends one, and a reason in `DeviceRow.blocked`, which nothing fills yet.
+The checks, the hold, the series, the schema, the payload, a change of more than one
+command and the reasons of `blocked` need no change.
 
 ### Attaching
 
@@ -1031,7 +1071,7 @@ same coordinator listener, and right after a live timeline read that delivered,
 the manager calls `async_fetch_next` while something is due (`async_next_due`),
 the begin of a clean in progress is known (if one is), the tail is over or the
 history gate is open, no other request of that vacuum is in flight and core's
-last update succeeded, no reads of the [dock's settings](#settings-of-the-dock) are
+last update succeeded, no reads of the [settings of the vacuum and the dock](#settings-of-the-vacuum-and-the-dock) are
 queued (`settings first`), and no [obstacle photo](#obstacle-photos) could
 start now (`obstacle photos first`, see there). At most one history request, for a
 record or for the timeline of a cached record, is sent per core update.
@@ -1321,7 +1361,7 @@ or photo request ends, and before the history in each case. After a failed live
 read the photo waits for the next core update, so that none is put to a robot
 that just did not answer. It starts a job only if the manager is not stopping,
 no live read, history, photo or map request of this vacuum is in flight, no reads of
-the [dock's settings](#settings-of-the-dock) are queued, no
+the [settings of the vacuum and the dock](#settings-of-the-vacuum-and-the-dock) are queued, no
 photo went without an answer since the last core update (`_photo_unanswered`),
 core's last update did not fail and the claim of the run is free (see above);
 also during a clean and in the tail.
@@ -1462,7 +1502,7 @@ after the live read, the photos and the history. It starts only when:
   again only when the count or the ids change. It does not depend on a
   record's timeline;
 - no other request of this vacuum is in flight or was sent since the last
-  update, no reads of the [dock's settings](#settings-of-the-dock) are queued, no
+  update, no reads of the [settings of the vacuum and the dock](#settings-of-the-vacuum-and-the-dock) are queued, no
   photo could start now (`_photo_could_start`, see [Obstacle
   photos](#obstacle-photos)), nothing else is due (`async_next_due`), no clean
   or dock work is on, and core's last update did not fail;
@@ -1889,9 +1929,9 @@ history only through `CleanDataSource`: `supports_live`, `supports_history`,
 obstacles and their photos `supports_photos`, `obstacle_photos`,
 `map_obstacles`, `photo` and `photos_enabled`, and for the map of a past clean
 `supports_past_maps` and `record_map`, and for the map refresh after a clean
-`core_holds_every_map` (sends nothing), and for the settings of the dock
-`device_facts`, `core_device_values` (both send nothing) and `async_read_device`. The
-seam does not cover the rest:
+`core_holds_every_map` (sends nothing), and for the settings of the vacuum
+and the dock `device_facts`, `core_device_values` (both send nothing), `async_read_device` and
+`async_robot_status`. The seam does not cover the rest:
 `manager.py` reads core's status trait (through `activity.py` and `live.py`) and
 the coordinator's `last_update_success` and `last_home_update` itself, calls the
 coordinator's `update_map` once after a clean (see

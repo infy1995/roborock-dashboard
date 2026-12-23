@@ -1,0 +1,80 @@
+{
+  "has_photos_tab": false,
+  "supports_live": true,
+  "active": false,
+  "state": "charging",
+  "battery": null,
+  "area_m2": null,
+  "duration_s": null,
+  "begin": null,
+  "room_id": null,
+  "rooms": {},
+  "map_entity": null,
+  "obstacles": null,
+  "map_rooms_version": null,
+  "task_rooms": null,
+  "clean_open": false,
+  "returning": false,
+  "dock_tray": false,
+  "back_type": null,
+  "dock_task": null,
+  "control_features": { "order": false, "skip": false, "add_area": false },
+  "unknown_errors": [],
+  "events": [],
+  "cleaning": null,
+  "device_settings": {
+    "carpet": {
+      "rows": [
+        {
+          "key": "carpet_mode",
+          "status": "ready",
+          "value": "vacuum",
+          "options": ["vacuum", "mop", "cross", "avoid"],
+          "time": null,
+          "blocked": "task_running"
+        },
+        {
+          "key": "carpet_first",
+          "status": "ready",
+          "value": "0",
+          "options": ["0", "1"],
+          "time": null,
+          "blocked": "task_running"
+        },
+        {
+          "key": "carpet_boost",
+          "status": "ready",
+          "value": "1",
+          "options": ["0", "1"],
+          "time": null,
+          "blocked": "task_running"
+        },
+        {
+          "key": "carpet_deep_clean",
+          "status": "ready",
+          "value": "0",
+          "options": ["0", "1"],
+          "time": null,
+          "blocked": "task_running"
+        },
+        {
+          "key": "carpet_side_brush",
+          "status": "ready",
+          "value": "1",
+          "options": ["0", "1"],
+          "time": null,
+          "blocked": "task_running"
+        },
+        {
+          "key": "carpet_wires",
+          "status": "ready",
+          "value": "0",
+          "options": ["0", "1"],
+          "time": null,
+          "blocked": "task_running"
+        }
+      ],
+      "actions": []
+    }
+  }
+}

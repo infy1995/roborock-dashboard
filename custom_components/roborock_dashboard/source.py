@@ -5,7 +5,7 @@ import logging
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, fields, replace
-from typing import Any, Final, Protocol
+from typing import Any, Final, Protocol, cast
 
 from roborock.data.v1.v1_code_mappings import RoborockDockTypeCode
 from roborock.devices.rpc.v1_channel import BlobRpcChannel, RpcChannel, RpcStrategy
@@ -54,12 +54,22 @@ from .parsing.clean_modes import (
     product_nickname,
 )
 from .parsing.device_settings import (
+    SIDE_BRUSH_SETTING,
+    WIRES_SETTING,
+    DeviceAnswer,
     DeviceFacts,
+    DeviceParams,
     DeviceValues,
-    DryerSetting,
     ReadName,
+    RobotStatus,
+    parse_carpet_boost,
+    parse_carpet_clean_mode,
     parse_cleaning_fluid,
     parse_dryer,
+    parse_robot_location,
+    parse_robot_status,
+    parse_setting_status,
+    parse_switch_status,
     parse_water_temperature,
 )
 from .parsing.dock_task import DockTask
@@ -69,25 +79,68 @@ _LOGGER = logging.getLogger(__name__)
 LARGE_PHOTO_TYPE = 0  # The app's large view; the library only asks for the small one.
 # Bit 10 of the status's camera_status: the app's obstacle photo setting.
 OBSTACLE_PHOTOS_BIT = 1 << 10
+# Bit 0 of it: whether the robot recognizes obstacles at all.
+RECOGNITION_BIT = 1
 LIVE_COMMAND = "get_rt_clean_detail"
 MAX_PAGES = 20
 NO_MAP = 63  # The map flag of "no map".
 RECORD_COMMAND = "get_clean_record"
 TIMELINE_COMMAND = "get_clean_detail"
-# The settings of the dock that core does not read: the command and its parser.
+# The settings that core does not read, and the robot's location: the command, its
+# parameters and the parser of the answer.
 DEVICE_READS: Final[
-    dict[ReadName, tuple[RoborockCommand, Callable[[object], int | DryerSetting]]]
+    dict[
+        ReadName,
+        tuple[RoborockCommand, DeviceParams | None, Callable[[object], DeviceAnswer]],
+    ]
 ] = {
     "wash_water_temperature": (
         RoborockCommand.GET_WASH_WATER_TEMPERATURE,
+        None,
         parse_water_temperature,
     ),
     "cleaning_fluid": (
         RoborockCommand.GET_AUTO_DELIVERY_CLEANING_FLUID,
+        None,
         parse_cleaning_fluid,
     ),
-    "dryer": (RoborockCommand.APP_GET_DRYER_SETTING, parse_dryer),
+    "dryer": (RoborockCommand.APP_GET_DRYER_SETTING, None, parse_dryer),
+    "robot_location": (RoborockCommand.APP_GET_INIT_STATUS, [], parse_robot_location),
+    "carpet_clean_mode": (
+        RoborockCommand.GET_CARPET_CLEAN_MODE,
+        [],
+        parse_carpet_clean_mode,
+    ),
+    "switch_status": (RoborockCommand.GET_PROP, ["get_status"], parse_switch_status),
+    "carpet_boost": (RoborockCommand.GET_CARPET_MODE, [], parse_carpet_boost),
+    "carpet_deep_clean": (
+        RoborockCommand.APP_GET_CARPET_DEEP_CLEAN_STATUS,
+        {},
+        parse_setting_status,
+    ),
+    "carpet_side_brush": (
+        RoborockCommand.APP_GET_ROBOT_SETTING,
+        {"name": SIDE_BRUSH_SETTING},
+        parse_setting_status,
+    ),
+    "carpet_wires": (
+        RoborockCommand.APP_GET_ROBOT_SETTING,
+        {"name": WIRES_SETTING},
+        parse_setting_status,
+    ),
 }
+
+
+@dataclass
+class RobotRun:
+    """What a source learned of its robot for the whole run of Home Assistant.
+
+    Made by the manager, in ``hass.data`` by vacuum hash and in memory only: a reload
+    keeps it and a restart clears it.
+    """
+
+    # The robot's region (``de``), from the one ``app_get_init_status`` of the run.
+    location: str | None = None
 
 
 class HistoryTimelineUnsupported(Exception):
@@ -477,22 +530,35 @@ class CleanDataSource(Protocol):
         ...
 
     def device_facts(self) -> DeviceFacts:
-        """What the dock and the robot can do for the dock's settings; no request."""
+        """What the robot and its dock can do for their settings; no request.
+
+        With the location of the robot once a read of ours answered it.
+        """
         ...
 
     def core_device_values(self) -> DeviceValues:
-        """The values of the dock's settings that core has; no request.
+        """The values of the vacuum's settings that core has; no request.
 
         ``None`` where core has none or one the library does not know, and for
         those of our own reads.
         """
         ...
 
-    async def async_read_device(self, name: ReadName) -> int | DryerSetting:
-        """Read one setting of the dock that core does not read, one request.
+    async def async_read_device(self, name: ReadName) -> DeviceAnswer:
+        """Read one setting that core does not read, one request.
 
+        ``robot_location`` is no setting: it is kept for ``device_facts``, for
+        the run of Home Assistant.
         Read-only; raises ``RobotTimeout`` without an answer, ``ValueError`` for
         an answer that is not complete, and the library's error otherwise.
+        """
+        ...
+
+    async def async_robot_status(self) -> RobotStatus:
+        """Read the robot's own status before a change, ``get_status``; one request.
+
+        Read-only; raises ``RobotTimeout`` without an answer, ``ValueError`` for one
+        that is no whole status, and the library's error otherwise.
         """
         ...
 
@@ -691,10 +757,19 @@ def _incomplete(begin: int, reason: str) -> TimelineIncomplete:
 class RawCommandSource:
     """Reads clean data through core's Roborock properties and command channel."""
 
-    def __init__(self, properties_api: Any, model: str | None = None) -> None:
-        """``model``: the product model as core registered it, if known."""
+    def __init__(
+        self,
+        properties_api: Any,
+        model: str | None = None,
+        run: RobotRun | None = None,
+    ) -> None:
+        """``model``: the product model as core registered it, if known.
+
+        ``run``: what an earlier source of this robot learned in the same run.
+        """
         self._api = properties_api
         self._model = model
+        self._run = RobotRun() if run is None else run
 
     @property
     def supports_live(self) -> bool:
@@ -1136,6 +1211,9 @@ class RawCommandSource:
             read_attr(self._api, "wash_towel_mode"), "wash_towel_mode_options"
         )
 
+        lab_status = _code(read_attr(status, "lab_status"))
+        camera = self.camera_status()
+
         def robot(name: str) -> bool:
             return read_attr(features, name) is True
 
@@ -1168,7 +1246,25 @@ class RawCommandSource:
             wash_towel_modes=tuple(mode.code for mode in modes or ()),
             # The library gives ``None`` for a dock that reports no solution.
             has_cleaning_fluid=read_attr(status, "clean_fluid_status") is not None,
-            saves_map=_code(read_attr(status, "lab_status")) in (1, 3),
+            saves_map=None if lab_status is None else lab_status in (1, 3),
+            is_carpet_supported=robot("is_carpet_supported"),
+            is_carpet_custom_clean_supported=robot("is_carpet_custom_clean_supported"),
+            is_setting_carpet_first_supported=robot(
+                "is_setting_carpet_first_supported"
+            ),
+            is_no_need_carpet_press_set_supported=robot(
+                "is_no_need_carpet_press_set_supported"
+            ),
+            is_carpet_deep_clean_supported=robot("is_carpet_deep_clean_supported"),
+            is_side_brush_lift_carpet_supported=robot(
+                "is_side_brush_lift_carpet_supported"
+            ),
+            is_carpet_shape_type_supported=robot("is_carpet_shape_type_supported"),
+            is_detect_wire_carpet_supported=robot("is_detect_wire_carpet_supported"),
+            recognizes_obstacles=(
+                None if camera is None else camera & RECOGNITION_BIT != 0
+            ),
+            location=self._run.location,
         )
 
     def core_device_values(self) -> DeviceValues:
@@ -1184,11 +1280,20 @@ class RawCommandSource:
             dust_mode=_code(read_attr(dust, "mode")),
         )
 
-    async def async_read_device(self, name: ReadName) -> int | DryerSetting:
-        command, parse = DEVICE_READS[name]
-        with _timeouts_told_apart(RobotTimeout, "dock setting"):
-            response: object = await self._api.command.send(command)
-        return parse(response)
+    async def async_read_device(self, name: ReadName) -> DeviceAnswer:
+        command, params, parse = DEVICE_READS[name]
+        with _timeouts_told_apart(RobotTimeout, "setting"):
+            response: object = await self._api.command.send(command, params)
+        answer = parse(response)
+        if name == "robot_location":
+            self._run.location = cast(str, answer)
+        return answer
+
+    async def async_robot_status(self) -> RobotStatus:
+        command, params, _ = DEVICE_READS["switch_status"]
+        with _timeouts_told_apart(RobotTimeout, "status"):
+            response: object = await self._api.command.send(command, params)
+        return parse_robot_status(response)
 
     async def async_send(
         self, command: str, params: list[Any] | dict[str, Any], *, once: bool = False

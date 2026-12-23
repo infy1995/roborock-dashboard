@@ -1,7 +1,7 @@
-"""The settings of the dock as the Roborock app offers them, Saros 10R first.
+"""The settings of the vacuum and its dock as the Roborock app offers them.
 
-The tables are the app's (compared with the app plugin). Made-up values of the
-robots; nothing here is real data.
+Saros 10R first. The tables are the app's (compared with the app plugin). Made-up
+values of the robots; nothing here is real data.
 """
 
 from __future__ import annotations
@@ -21,18 +21,36 @@ from custom_components.roborock_dashboard.parsing.device_settings import (
     DeviceSetting,
     DeviceValues,
     DryerSetting,
+    RobotStatus,
+    blocked,
     build_dryer,
     get_device_settings,
     groups_reading,
+    parse_carpet_boost,
+    parse_carpet_clean_mode,
     parse_cleaning_fluid,
     parse_dryer,
+    parse_robot_location,
+    parse_robot_status,
+    parse_setting_status,
+    parse_switch_status,
     parse_water_temperature,
     robot_settings,
     setting_groups,
+    vacuum_only_code,
     with_answers,
 )
 
+CARPET_KEYS = [
+    "carpet_mode",
+    "carpet_first",
+    "carpet_boost",
+    "carpet_deep_clean",
+    "carpet_side_brush",
+    "carpet_wires",
+]
 SETTINGS = {setting.key: setting for setting in DEVICE_SETTINGS}
+# Of the dock.
 ALL_KEYS = [
     "smart_wash",
     "wash_towel_mode",
@@ -44,7 +62,8 @@ ALL_KEYS = [
     "dry_time",
 ]
 
-# A dock that washes, empties and dries, with everything of a Saros 10R.
+# A dock that washes, empties and dries, with everything of a Saros 10R. What the
+# robot does on carpets is left out here: `CARPETS` has it.
 SAROS_10R = DeviceFacts(
     model="roborock.vacuum.a144",
     dock_type=16,
@@ -65,6 +84,34 @@ SAROS_10R = DeviceFacts(
     wash_towel_modes=(0, 1, 2, 10),
     has_cleaning_fluid=True,
     saves_map=True,
+    is_carpet_supported=False,
+    is_carpet_custom_clean_supported=False,
+    is_setting_carpet_first_supported=False,
+    is_no_need_carpet_press_set_supported=False,
+    is_carpet_deep_clean_supported=False,
+    is_side_brush_lift_carpet_supported=False,
+    is_carpet_shape_type_supported=False,
+    is_detect_wire_carpet_supported=False,
+)
+# The same robot in Europe with its settings of the carpets.
+CARPETS = replace(
+    SAROS_10R,
+    is_carpet_supported=True,
+    is_carpet_custom_clean_supported=True,
+    is_setting_carpet_first_supported=True,
+    is_no_need_carpet_press_set_supported=True,
+    is_carpet_deep_clean_supported=True,
+    is_side_brush_lift_carpet_supported=True,
+    is_detect_wire_carpet_supported=True,
+    location="de",
+)
+CARPET_VALUES = DeviceValues(
+    carpet_clean_mode=3,
+    switch_status=19,
+    carpet_boost=1,
+    carpet_deep_clean=0,
+    carpet_side_brush=1,
+    carpet_wires=0,
 )
 DRYER = DryerSetting(status=1, dry_time=10800, cron="33 13 * * *")
 VALUES = DeviceValues(
@@ -101,23 +148,47 @@ def keys(settings: tuple[DeviceSetting, ...]) -> list[str]:
 
 
 def test_the_rows_are_in_the_card_s_order_with_their_reads() -> None:
-    assert keys(DEVICE_SETTINGS) == ALL_KEYS
-    assert {setting.group for setting in DEVICE_SETTINGS} == {"dock"}
-    reads = {s.key: s.reads(SAROS_10R) for s in DEVICE_SETTINGS}
+    assert keys(DEVICE_SETTINGS) == ALL_KEYS + CARPET_KEYS
+    groups = {
+        group: [s.key for s in DEVICE_SETTINGS if s.group == group]
+        for group in setting_groups()
+    }
+    assert groups == {"dock": ALL_KEYS, "carpet": CARPET_KEYS}
+    reads = {s.key: s.reads(CARPETS) for s in DEVICE_SETTINGS}
     assert {key: names for key, names in reads.items() if names} == {
         "wash_water_temperature": ("wash_water_temperature",),
         "cleaning_fluid": ("cleaning_fluid",),
         "dry_status": ("dryer",),
         "dry_time": ("dryer",),
+        "carpet_mode": ("carpet_clean_mode", "switch_status"),
+        "carpet_first": ("switch_status",),
+        "carpet_boost": ("carpet_boost",),
+        "carpet_deep_clean": ("carpet_deep_clean",),
+        "carpet_side_brush": ("carpet_side_brush",),
+        "carpet_wires": ("carpet_wires",),
     }
-    # A change is read back with the row's own reads.
-    assert {s.read_back for s in DEVICE_SETTINGS} == {None}
+    # A change is read back with the row's own reads; another carpet mode may turn the
+    # other options off.
+    assert {s.key: s.read_back for s in DEVICE_SETTINGS if s.read_back} == {
+        "carpet_mode": (
+            "carpet_clean_mode",
+            "switch_status",
+            "carpet_side_brush",
+            "carpet_wires",
+        )
+    }
+
+
+# The rows of the dock that are there although nothing of the dock is known.
+UNREAD_KEYS = ["wash_water_temperature", "cleaning_fluid", "dry_status", "dry_time"]
 
 
 def test_the_groups_and_whose_reads_are_whose() -> None:
-    assert setting_groups() == ("dock",)
+    assert setting_groups() == ("dock", "carpet")
     assert groups_reading(SAROS_10R, ["dryer"]) == ("dock",)
     assert groups_reading(SAROS_10R, []) == ()
+    assert groups_reading(SAROS_10R, ["switch_status"]) == ()
+    assert groups_reading(CARPETS, ["dryer", "switch_status"]) == ("dock", "carpet")
 
 
 def test_a_shared_read_names_only_the_groups_of_the_robot(
@@ -171,6 +242,49 @@ def test_a_setting_of_one_code_in_every_form_of_parameters(params: Any) -> None:
     assert setting.sent(VALUES, commands) == replace(VALUES, wash_mode=2)
 
 
+def test_only_the_carpets_are_held_back() -> None:
+    assert {s.group for s in DEVICE_SETTINGS if s.idle_only} == {"carpet"}
+    assert {s.group for s in DEVICE_SETTINGS if s.needs is not None} == {"carpet"}
+    assert {(s.idle_only, s.needs) for s in DEVICE_SETTINGS if s.group == "carpet"} == {
+        (True, "map")
+    }
+
+
+@pytest.mark.parametrize(
+    ("facts", "running", "map_row", "recognition_row", "dock_row"),
+    [
+        ({}, False, None, None, None),
+        ({}, True, "task_running", "task_running", None),
+        ({"saves_map": False}, False, "map_not_saved", None, None),
+        ({"saves_map": False}, True, "map_not_saved", "task_running", None),
+        (
+            {"recognizes_obstacles": False},
+            True,
+            "task_running",
+            "recognition_off",
+            None,
+        ),
+        # What the robot does not tell blocks nothing.
+        ({"saves_map": None, "recognizes_obstacles": None}, False, None, None, None),
+    ],
+)
+def test_why_a_setting_is_blocked(
+    facts: dict[str, Any],
+    running: bool,
+    map_row: str | None,
+    recognition_row: str | None,
+    dock_row: str | None,
+) -> None:
+    known = replace(CARPETS, **{"recognizes_obstacles": True, **facts})
+    carpets = SETTINGS["carpet_mode"]
+    for setting, reason in (
+        (carpets, map_row),
+        (replace(carpets, needs="recognition"), recognition_row),
+        (SETTINGS["smart_wash"], dock_row),
+    ):
+        assert blocked(setting, known, task_running=running) == reason
+
+
 def test_only_drying_goes_once_and_after_a_fresh_read() -> None:
     assert {s.key for s in DEVICE_SETTINGS if s.once} == {"dry_status", "dry_time"}
     assert {s.key for s in DEVICE_SETTINGS if s.fresh} == {"dry_status", "dry_time"}
@@ -192,7 +306,7 @@ def test_only_drying_goes_once_and_after_a_fresh_read() -> None:
 def test_a_saros_10r_has_every_row(key: str, offered: list[str], value: str) -> None:
     assert SETTINGS[key].present(SAROS_10R)
     assert options(key) == offered
-    assert SETTINGS[key].value(VALUES) == value
+    assert SETTINGS[key].value(SAROS_10R, VALUES) == value
 
 
 @pytest.mark.parametrize(
@@ -219,7 +333,7 @@ def test_what_core_does_not_know_leaves_the_row_out_and_an_unread_one_stays() ->
 
 @pytest.mark.parametrize("key", ALL_KEYS)
 def test_an_unknown_value_gives_no_choice(key: str) -> None:
-    assert SETTINGS[key].value(DeviceValues()) is None
+    assert SETTINGS[key].value(SAROS_10R, DeviceValues()) is None
     assert SETTINGS[key].options(SAROS_10R, DeviceValues()) == ()
 
 
@@ -313,14 +427,15 @@ def test_the_value_of_when_to_wash(
     smart_wash: int, interval: int | None, value: str | None, choice: bool
 ) -> None:
     values = replace(VALUES, smart_wash=smart_wash, wash_interval=interval)
-    assert SETTINGS["smart_wash"].value(values) == value
+    assert SETTINGS["smart_wash"].value(SAROS_10R, values) == value
     assert bool(SETTINGS["smart_wash"].options(SAROS_10R, values)) is choice
 
 
 def test_the_water_amounts_are_the_library_s_without_the_very_deep_one() -> None:
     older = replace(SAROS_10R, wash_towel_modes=(0, 1, 2, 8))
     assert options("wash_towel_mode", older, wash_mode=1) == ["0", "1", "2"]
-    assert SETTINGS["wash_towel_mode"].value(replace(VALUES, wash_mode=8)) == "8"
+    very_deep = replace(VALUES, wash_mode=8)
+    assert SETTINGS["wash_towel_mode"].value(SAROS_10R, very_deep) == "8"
     assert options("wash_towel_mode", older, wash_mode=8) == []
     simple = replace(SAROS_10R, is_simple_wash_mode_supported=True)
     assert options("wash_towel_mode", simple) == []
@@ -354,7 +469,7 @@ def test_the_values_that_need_a_feature_of_the_robot() -> None:
 def test_the_drying_times_by_model(model: str, choice: bool) -> None:
     facts = replace(SAROS_10R, model=f"roborock.vacuum.{model}")
     assert bool(options("dry_time", facts)) is choice
-    assert SETTINGS["dry_time"].value(VALUES) == "10800"
+    assert SETTINGS["dry_time"].value(SAROS_10R, VALUES) == "10800"
 
 
 def test_the_model_lists() -> None:
@@ -491,9 +606,11 @@ def test_the_command_of_every_option(
     assert setting.commands == {command}
     # What was sent is what the robot has then, and nothing else changed.
     after = setting.sent(values, commands)
-    assert setting.value(after) == option
+    assert setting.value(SAROS_10R, after) == option
     others = [other for other in DEVICE_SETTINGS if other.key != key]
-    assert [o.value(after) for o in others] == [o.value(values) for o in others]
+    assert [o.value(SAROS_10R, after) for o in others] == [
+        o.value(SAROS_10R, values) for o in others
+    ]
 
 
 def test_after_each_room_sends_the_interval_just_set_back() -> None:
@@ -654,7 +771,11 @@ def test_an_answer_without_the_single_value_is_refused(response: object) -> None
 
 
 def test_each_answer_goes_to_its_own_value() -> None:
-    assert set(READ_FIELDS) == {n for s in DEVICE_SETTINGS for n in s.reads(SAROS_10R)}
+    # The location is a fact, not a value.
+    unread = replace(CARPETS, location=None)
+    reads = {n for s in DEVICE_SETTINGS for n in s.reads(unread)}
+    assert reads - set(READ_FIELDS) == {"robot_location"}
+    assert set(READ_FIELDS) < reads
     core = DeviceValues(wash_mode=10, water_temperature=0)
     assert with_answers(core, {}) == core
     assert with_answers(
@@ -665,9 +786,345 @@ def test_each_answer_goes_to_its_own_value() -> None:
 def test_only_when_to_dry_has_a_time() -> None:
     # The stored one, also while another value is chosen (the status is 1).
     assert {key: setting.time(VALUES) for key, setting in SETTINGS.items()} == {
-        **dict.fromkeys(ALL_KEYS),
+        **dict.fromkeys(ALL_KEYS + CARPET_KEYS),
         "dry_status": "13:33",
     }
     assert SETTINGS["dry_status"].time(DeviceValues()) is None
     other = replace(VALUES, dryer=replace(DRYER, cron=COMPLEX))
     assert SETTINGS["dry_status"].time(other) is None
+
+
+# The carpets
+
+
+def carpet(key: str, facts: DeviceFacts = CARPETS, **values: object) -> list[str]:
+    changed = replace(CARPET_VALUES, **values)  # type: ignore[arg-type]
+    return list(SETTINGS[key].options(facts, changed))
+
+
+def carpet_mode(facts: DeviceFacts = CARPETS, **values: object) -> str | None:
+    changed = replace(CARPET_VALUES, **values)  # type: ignore[arg-type]
+    return SETTINGS["carpet_mode"].value(facts, changed)
+
+
+@pytest.mark.parametrize(
+    ("key", "offered", "value"),
+    [
+        ("carpet_mode", ["vacuum", "mop", "cross", "avoid"], "vacuum"),
+        ("carpet_first", ["0", "1"], "0"),
+        ("carpet_boost", ["0", "1"], "1"),
+        ("carpet_deep_clean", ["0", "1"], "0"),
+        ("carpet_side_brush", ["0", "1"], "1"),
+        ("carpet_wires", ["0", "1"], "0"),
+    ],
+)
+def test_a_saros_10r_has_every_carpet_row(
+    key: str, offered: list[str], value: str
+) -> None:
+    assert SETTINGS[key].present(CARPETS)
+    assert carpet(key) == offered
+    assert SETTINGS[key].value(CARPETS, CARPET_VALUES) == value
+    assert SETTINGS[key].value(CARPETS, DeviceValues()) is None
+    assert SETTINGS[key].options(CARPETS, DeviceValues()) == ()
+
+
+@pytest.mark.parametrize(
+    ("change", "gone"),
+    [
+        ({"is_carpet_supported": False}, CARPET_KEYS),
+        ({"model": "roborock.vacuum.a37", "location": "us"}, CARPET_KEYS),
+        ({"model": "roborock.vacuum.a38", "location": "us"}, CARPET_KEYS),
+        ({"model": "roborock.vacuum.a38", "location": "de"}, []),
+        # Shown until the location is known.
+        ({"model": "roborock.vacuum.a38", "location": None}, []),
+        ({"location": "us"}, []),
+        ({"is_setting_carpet_first_supported": False}, ["carpet_first"]),
+        ({"model": "roborock.vacuum.t4"}, ["carpet_boost"]),
+        ({"model": "roborock.vacuum.s4"}, ["carpet_boost"]),
+        ({"model": None}, []),
+        # Without it the boost is shown without a choice.
+        ({"is_no_need_carpet_press_set_supported": False}, []),
+        ({"is_carpet_deep_clean_supported": False}, ["carpet_deep_clean"]),
+        ({"is_side_brush_lift_carpet_supported": False}, ["carpet_side_brush"]),
+        ({"is_carpet_shape_type_supported": True}, ["carpet_side_brush"]),
+        ({"is_detect_wire_carpet_supported": False}, ["carpet_wires"]),
+        ({"is_carpet_custom_clean_supported": False}, []),
+    ],
+)
+def test_which_robot_has_which_carpet_row(
+    change: dict[str, Any], gone: list[str]
+) -> None:
+    has = keys(robot_settings(replace(CARPETS, **change)))
+    assert [key for key in CARPET_KEYS if key not in has] == gone
+
+
+@pytest.mark.parametrize(
+    ("values", "expected"),
+    [
+        ({}, CARPET_KEYS),
+        ({"carpet_clean_mode": 1}, CARPET_KEYS),
+        ({"carpet_clean_mode": 2}, ["carpet_mode"]),
+        ({"carpet_clean_mode": 0}, ["carpet_mode"]),
+        ({"switch_status": 32}, ["carpet_mode"]),
+        ({"carpet_clean_mode": None}, ["carpet_mode"]),
+    ],
+)
+def test_the_other_carpet_rows_show_only_while_it_only_vacuums(
+    values: dict[str, Any], expected: list[str]
+) -> None:
+    known = replace(CARPET_VALUES, **values)
+    assert keys(get_device_settings(CARPETS, known)) == UNREAD_KEYS + expected
+    # Read all the same, so that a change to `vacuum` shows them at once.
+    assert keys(robot_settings(CARPETS)) == ALL_KEYS + CARPET_KEYS
+
+
+@pytest.mark.parametrize(
+    ("mode", "switch", "custom", "value"),
+    [
+        (0, 0, True, "avoid"),
+        (1, 0, True, "vacuum"),
+        (2, 0, True, "mop"),
+        (3, 0, True, "vacuum"),
+        (7, 0, True, "mode_7"),
+        (3, 32, True, "cross"),
+        (0, 51, True, "cross"),
+        # Without the feature the bit is not looked at.
+        (3, 32, False, "vacuum"),
+        (3, None, False, "vacuum"),
+        (3, None, True, None),
+        (None, 32, True, None),
+        (None, 0, False, None),
+    ],
+)
+def test_the_carpet_mode_comes_from_both_of_its_reads(
+    mode: int | None, switch: int | None, custom: bool, value: str | None
+) -> None:
+    facts = replace(CARPETS, is_carpet_custom_clean_supported=custom)
+    assert carpet_mode(facts, carpet_clean_mode=mode, switch_status=switch) == value
+
+
+def test_the_carpet_mode_waits_for_the_location_and_asks_for_it_once() -> None:
+    row = SETTINGS["carpet_mode"]
+    unread = replace(CARPETS, location=None)
+    assert row.reads(unread) == ("robot_location", "carpet_clean_mode", "switch_status")
+    assert row.value(unread, CARPET_VALUES) is None
+    assert carpet("carpet_mode", unread) == []
+    assert keys(get_device_settings(unread, CARPET_VALUES))[-1] == "carpet_mode"
+    assert "robot_location" not in row.reads(CARPETS)
+
+    without = replace(unread, is_carpet_custom_clean_supported=False)
+    assert row.reads(without) == ("robot_location", "carpet_clean_mode")
+
+
+def test_what_the_carpet_mode_offers() -> None:
+    plain = replace(CARPETS, is_carpet_custom_clean_supported=False)
+    assert carpet("carpet_mode", plain) == ["vacuum", "mop", "avoid"]
+    # A value the card cannot show is never replaced.
+    assert carpet("carpet_mode", carpet_clean_mode=7) == []
+
+    # The app has no way to vacuum only on this robot.
+    without = replace(CARPETS, is_carpet_deep_clean_supported=False)
+    for mode in (1, 3):
+        assert carpet_mode(without, carpet_clean_mode=mode) == "vacuum"
+        assert carpet("carpet_mode", without, carpet_clean_mode=mode) == []
+    offered = carpet("carpet_mode", without, carpet_clean_mode=0)
+    assert offered == ["mop", "cross", "avoid"]
+    with pytest.raises(ValueError, match=r"^no code of this mode$"):
+        SETTINGS["carpet_mode"].build("vacuum", None, without, CARPET_VALUES)
+
+
+DE_ONE = "a14 a15 a23 a24 a29 a30 a76 a46 a47 a66 a62 a26 a27".split()
+US_THREE = "a26 a27 a64 a65 a50 a51 a68 a69 a70 a74 a75".split()
+
+
+@pytest.mark.parametrize(
+    ("location", "models", "deep_clean", "code"),
+    [
+        ("de", DE_ONE, True, 1),
+        ("de", DE_ONE, False, 1),
+        # A Saros 10R among them.
+        ("de", ["a144", "a64", "a75"], True, 3),
+        ("de", ["a144", "a64", "a75"], False, None),
+        ("us", US_THREE, True, 3),
+        ("us", US_THREE, False, 3),
+        ("us", ["a144", "a14"], True, 1),
+        ("cn", ["a144", "a26", "a14"], True, 1),
+        ("cn", ["a144", "a26", "a14"], False, 1),
+        (None, ["a144", "a26", "a14"], True, None),
+    ],
+)
+def test_vacuum_only_is_a_code_of_the_region_and_the_model(
+    location: str | None, models: list[str], deep_clean: bool, code: int | None
+) -> None:
+    for model in models:
+        facts = replace(
+            CARPETS,
+            model=f"roborock.vacuum.{model}",
+            location=location,
+            is_carpet_deep_clean_supported=deep_clean,
+        )
+        assert vacuum_only_code(facts) == code, model
+
+
+MODE_COMMAND = "set_carpet_clean_mode"
+CROSS_COMMAND = "app_set_cross_carpet_cleaning_status"
+
+
+@pytest.mark.parametrize(
+    ("key", "option", "commands"),
+    [
+        (
+            "carpet_mode",
+            "vacuum",
+            ((MODE_COMMAND, {"carpet_clean_mode": 3}), (CROSS_COMMAND, {"status": 0})),
+        ),
+        (
+            "carpet_mode",
+            "mop",
+            ((MODE_COMMAND, {"carpet_clean_mode": 2}), (CROSS_COMMAND, {"status": 0})),
+        ),
+        (
+            "carpet_mode",
+            "avoid",
+            ((MODE_COMMAND, {"carpet_clean_mode": 0}), (CROSS_COMMAND, {"status": 0})),
+        ),
+        ("carpet_mode", "cross", ((CROSS_COMMAND, {"status": 1}),)),
+        *(
+            (key, str(code), ((command, params(code)),))
+            for key, command, params in (
+                (
+                    "carpet_first",
+                    "app_set_priority_carpet_cleaning_status",
+                    lambda code: {"status": code},
+                ),
+                ("carpet_boost", "set_carpet_mode", lambda code: [{"enable": code}]),
+                (
+                    "carpet_deep_clean",
+                    "app_set_carpet_deep_clean_status",
+                    lambda code: {"status": code},
+                ),
+                (
+                    "carpet_side_brush",
+                    "app_set_robot_setting",
+                    lambda code: {
+                        "name": "disable_sidebrush_lift_status",
+                        "status": code,
+                    },
+                ),
+                (
+                    "carpet_wires",
+                    "app_set_robot_setting",
+                    lambda code: {
+                        "name": "nearbycarpet_detecting_wire_status",
+                        "status": code,
+                    },
+                ),
+            )
+            for code in (0, 1)
+        ),
+    ],
+)
+def test_every_option_of_the_carpets_has_its_commands(
+    key: str, option: str, commands: tuple[tuple[str, object], ...]
+) -> None:
+    row = SETTINGS[key]
+    assert row.build(option, None, CARPETS, CARPET_VALUES) == commands
+    assert {name for name, _ in commands} <= row.commands
+    # Once taken, the row shows it.
+    assert row.value(CARPETS, row.sent(CARPET_VALUES, commands)) == option
+
+
+def test_the_carpet_mode_without_crossing_is_one_command() -> None:
+    plain = replace(CARPETS, is_carpet_custom_clean_supported=False)
+    row = SETTINGS["carpet_mode"]
+    assert row.commands == {MODE_COMMAND, CROSS_COMMAND}
+    for option, code in (("vacuum", 3), ("mop", 2), ("avoid", 0)):
+        commands = row.build(option, None, plain, CARPET_VALUES)
+        assert commands == ((MODE_COMMAND, {"carpet_clean_mode": code}),)
+
+
+def test_avoid_and_back() -> None:
+    row, values = SETTINGS["carpet_mode"], CARPET_VALUES
+    for option in ("avoid", "vacuum", "cross", "mop", "cross", "vacuum"):
+        assert option in row.options(CARPETS, values)
+        values = row.sent(values, row.build(option, None, CARPETS, values))
+        assert row.value(CARPETS, values) == option
+    assert values == CARPET_VALUES
+
+
+def test_the_boost_has_a_choice_only_where_it_can_be_set() -> None:
+    facts = replace(CARPETS, is_no_need_carpet_press_set_supported=False)
+    assert SETTINGS["carpet_boost"].value(facts, CARPET_VALUES) == "1"
+    assert carpet("carpet_boost", facts) == []
+
+
+def test_a_change_of_one_bit_keeps_the_others() -> None:
+    first = SETTINGS["carpet_first"]
+
+    on = first.sent(CARPET_VALUES, first.build("1", None, CARPETS, CARPET_VALUES))
+    assert on == replace(CARPET_VALUES, switch_status=27)
+    assert first.value(CARPETS, on) == "1"
+    off = first.sent(on, first.build("0", None, CARPETS, on))
+    assert off == CARPET_VALUES
+
+    # A number that is not known stays so.
+    commands = first.build("1", None, CARPETS, DeviceValues())
+    assert first.sent(DeviceValues(), commands) == DeviceValues()
+
+
+CODE_PARSERS = [
+    (parse_carpet_clean_mode, "carpet_clean_mode", "carpet mode"),
+    (parse_carpet_boost, "enable", "carpet boost"),
+    (parse_setting_status, "status", "status of a setting"),
+]
+BROKEN: list[object] = ["ok", "", [], {}, None, 3, [{}, {}], [[3]]]
+
+
+@pytest.mark.parametrize(("parse", "key", "what"), CODE_PARSERS)
+def test_the_code_of_a_carpet_answer(parse: Any, key: str, what: str) -> None:
+    assert parse([{key: 3}]) == 3
+    assert parse({key: 0}) == 0
+    for answer in [*BROKEN, *({key: odd} for odd in (True, "1", None, 1.0, [1]))]:
+        with pytest.raises(ValueError, match=rf"^no {what}$"):
+            parse(answer)
+
+
+def test_the_switches_are_a_number_of_a_whole_status() -> None:
+    assert parse_switch_status([{"state": 8, "switch_status": 19}]) == 19
+    assert parse_switch_status({"state": 8, "switch_status": 0}) == 0
+    # The robot leaves the field out while it is 0.
+    assert parse_switch_status([{"state": 8}]) == 0
+    broken = [
+        *BROKEN,
+        [{"switch_status": 19}],
+        [{"state": True, "switch_status": 19}],
+        [{"state": "8", "switch_status": 19}],
+        *([{"state": 8, "switch_status": odd}] for odd in (True, "19", None)),
+    ]
+    for answer in broken:
+        with pytest.raises(ValueError, match=r"^no whole status$"):
+            parse_switch_status(answer)
+
+
+def test_the_robot_s_own_status() -> None:
+    whole = {"state": 8, "in_cleaning": 0, "in_fresh_state": 1, "switch_status": 19}
+    assert parse_robot_status([whole]) == RobotStatus(8, 0, 1, 19)
+    assert parse_robot_status({"state": 8}) == RobotStatus(8, None, None, 0)
+    odd = {"state": 8, "in_cleaning": True, "in_fresh_state": "1"}
+    assert parse_robot_status(odd) == RobotStatus(8, None, None, 0)
+    with pytest.raises(ValueError, match=r"^no whole status$"):
+        parse_robot_status([{"in_cleaning": 0, "in_fresh_state": 1}])
+
+
+def test_the_location_is_all_that_is_taken_of_the_init_status() -> None:
+    answer = [{"local_info": {"location": "DE", "name": "x"}, "feature_info": [1]}]
+    assert parse_robot_location(answer) == "de"
+    broken = [
+        *BROKEN,
+        [{"local_info": None}],
+        [{"local_info": "de"}],
+        *([{"local_info": {"location": odd}}] for odd in (None, "", True, 1, ["de"])),
+    ]
+    for wrong in broken:
+        with pytest.raises(ValueError, match=r"^no location$"):
+            parse_robot_location(wrong)

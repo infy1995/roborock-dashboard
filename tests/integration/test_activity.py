@@ -1,12 +1,17 @@
 """The clean activity state on its own: the dock tail and the history gate."""
 
+from typing import Any
+
 import pytest
+from roborock import RoborockInCleaning, RoborockStateCode
 
 from custom_components.roborock_dashboard.activity import (
     RECORD_BEGIN_SKEW_SECONDS,
     CleanActivity,
+    answers_task,
     begin_matches,
     begin_skew,
+    tells_task,
 )
 from custom_components.roborock_dashboard.const import (
     LIVE_TAIL_MAX_SECONDS,
@@ -16,7 +21,9 @@ from custom_components.roborock_dashboard.parsing import (
     CleanTimeline,
     CleanTimelineEventType,
 )
+from custom_components.roborock_dashboard.parsing.device_settings import RobotStatus
 from tests.live_helpers import FakeStatus, timeline_event
+from tests.photo_robot import Setup
 from tests.timeline_helpers import BASE
 
 ENDED = CleanTimeline(BASE, [timeline_event(CleanTimelineEventType.task_end, BASE)])
@@ -91,3 +98,86 @@ def test_the_early_gate_takes_the_skew_too() -> None:
     activity = CleanActivity()
     assert activity.why_not_ended(ENDED, BASE + 1) is None
     assert activity.why_not_ended(ENDED, BASE - 1) is not None
+
+
+DONE, OPEN = RoborockInCleaning.complete, RoborockInCleaning.segment_clean_not_complete
+DOCKED: dict[str, Any] = {
+    "state": RoborockStateCode.charging,
+    "in_cleaning": DONE,
+    "in_fresh_state": 1,
+}
+CLEANING = RoborockStateCode.segment_cleaning
+
+
+@pytest.mark.parametrize(
+    ("change", "task"),
+    [
+        ({}, False),
+        ({"in_fresh_state": None}, False),
+        ({"in_fresh_state": True}, False),
+        ({"state": RoborockStateCode.washing_the_mop}, False),
+        ({"in_fresh_state": 0}, True),
+        ({"in_cleaning": OPEN}, True),
+        ({"state": CLEANING}, True),
+        # In the middle of a clean.
+        ({"state": RoborockStateCode.washing_the_mop, "in_cleaning": OPEN}, True),
+    ],
+)
+def test_each_field_of_core_s_status_tells_a_task_alone(
+    change: dict[str, Any], task: bool
+) -> None:
+    assert tells_task(FakeStatus(**DOCKED | change)) is task
+
+
+@pytest.mark.parametrize(
+    ("answer", "task"),
+    [
+        (RobotStatus(8, 0, 1, 0), False),
+        (RobotStatus(23, 0, 1, 0), False),
+        (RobotStatus(8, None, 1, 0), False),
+        (RobotStatus(8, 0, None, 0), False),
+        (RobotStatus(8, 0, 0, 0), True),
+        (RobotStatus(33, 0, 0, 0), True),
+        (RobotStatus(18, 0, 1, 0), True),
+        (RobotStatus(8, 3, 1, 0), True),
+        (RobotStatus(8, 3, None, 0), True),
+        # It does not say that no clean is open.
+        (RobotStatus(8, None, None, 0), True),
+    ],
+)
+def test_what_the_robot_s_own_status_tells(answer: RobotStatus, task: bool) -> None:
+    assert answers_task(answer) is task
+
+
+async def test_task_running(setup: Setup) -> None:
+    manager = setup.manager
+    await setup.poll(DOCKED)
+    assert not manager.task_running
+
+    for change in ({"in_fresh_state": 0}, {"in_cleaning": OPEN}):
+        await setup.poll(DOCKED | change)
+        assert manager.task_running
+        await setup.poll(DOCKED)
+        assert not manager.task_running
+
+    # Seen from its state only, then paused before core's next poll: the clean that
+    # is followed is all that tells it.
+    await setup.poll(DOCKED | {"state": CLEANING})
+    await setup.poll(DOCKED | {"state": RoborockStateCode.paused}, seconds=5)
+    assert not tells_task(setup.core.properties_api.status)
+    assert manager.task_running
+    await setup.poll(DOCKED)
+    assert not manager.task_running
+
+    # Core ended a clean while the state still reads cleaning: the state alone.
+    await setup.poll(DOCKED | {"state": CLEANING, "in_cleaning": OPEN})
+    await setup.poll(DOCKED | {"state": CLEANING})
+    assert not manager.live.active
+    assert manager.task_running
+    await setup.poll(DOCKED)
+
+    # A start of ours, which nothing shows yet.
+    manager.note_start()
+    assert not tells_task(setup.core.properties_api.status)
+    assert not manager.live.active
+    assert manager.task_running

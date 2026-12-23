@@ -11,9 +11,10 @@ import asyncio
 import json
 import logging
 from collections.abc import Callable
-from dataclasses import replace
+from dataclasses import asdict, replace
 from pathlib import Path
 from typing import Any
+from unittest.mock import AsyncMock
 
 import pytest
 from homeassistant.core import HomeAssistant
@@ -38,10 +39,12 @@ from custom_components.roborock_dashboard.parsing import (
 )
 from custom_components.roborock_dashboard.parsing.device_settings import (
     DEVICE_SETTINGS,
+    DeviceFacts,
     DeviceSetting,
     DeviceValues,
     DryerSetting,
 )
+from custom_components.roborock_dashboard.photo_store import vacuum_hash
 from custom_components.roborock_dashboard.source import RobotTimeout
 from custom_components.roborock_dashboard.websocket import (
     device_settings_payload,
@@ -50,9 +53,18 @@ from custom_components.roborock_dashboard.websocket import (
 from tests.integration.test_control_order import FEATURES, ROOMS, show_map
 from tests.integration.test_control_settings import saros_features
 from tests.json_helpers import as_json
-from tests.live_helpers import ACTIVE, IDLE, set_update_success
+from tests.live_helpers import (
+    ACTIVE,
+    IDLE,
+    FakeCoordinator,
+    FakeStatus,
+    make_properties_api,
+    set_update_success,
+)
 from tests.parsing.test_device_settings import (
     ALL_KEYS,
+    CARPET_KEYS,
+    CARPETS,
     DRYER,
     EMPTIES_ONLY,
     NO_DOCK,
@@ -67,6 +79,8 @@ from tests.sim.websocket import within
 PACKAGE = "custom_components.roborock_dashboard"
 LINE = "Settings (dock) of " + SHORT + ": {}"
 FIXTURES = Path(__file__).parents[1] / "fixtures" / "websocket"
+# A line that cannot name the groups of its reads names all of them.
+ALL_GROUPS = LINE.replace("dock", "dock, carpet")
 READS = ["device wash_water_temperature", "device cleaning_fluid", "device dryer"]
 OWN_ROWS = ["wash_water_temperature", "cleaning_fluid", "dry_status", "dry_time"]
 CORE = DeviceValues(
@@ -676,7 +690,8 @@ async def test_a_row_that_goes_during_the_series_is_not_asked(
     await dock.settle()
 
     assert dock.robot.requests == [READS[0], READS[2]]
-    assert LINE.format("not asked: the robot has no such row now") in caplog.messages
+    line = ALL_GROUPS.format("not asked: the robot has no such row now")
+    assert line in caplog.messages
 
 
 # The limits
@@ -1016,7 +1031,7 @@ async def test_facts_that_cannot_be_read_during_a_series_end_it(
 
     # The lines of the log need the facts too, and must not fail with them.
     assert LINE.format("wash_water_temperature read") in caplog.messages
-    assert LINE.format("not asked: ZeroDivisionError") in caplog.messages
+    assert ALL_GROUPS.format("not asked: ZeroDivisionError") in caplog.messages
     assert dock.robot.requests == READS[:1]
     assert dock.manager._device_queue == dock.manager._device_series == {}
     await dock.poll()
@@ -1065,7 +1080,7 @@ async def test_rows_that_cannot_be_read_stay_as_they_were(
     await dock.poll()
 
     assert dock.manager.live.device_settings == before
-    line = LINE.format("rows not known: ZeroDivisionError")
+    line = ALL_GROUPS.format("rows not known: ZeroDivisionError")
     assert caplog.messages.count(line) == 1
     assert ask(dock) == "unavailable"
     assert (
@@ -1169,7 +1184,7 @@ def _second(key: str, *reads: str) -> DeviceSetting:
     """
     fields = {"cleaning_fluid": "cleaning_fluid", "extra": "wash_interval"}
 
-    def value(values: DeviceValues) -> str | None:
+    def value(_facts: DeviceFacts, values: DeviceValues) -> str | None:
         codes = [getattr(values, fields[name]) for name in reads]
         return None if None in codes else "-".join(map(str, codes))
 
@@ -1377,6 +1392,167 @@ async def test_a_hidden_row_is_read_and_not_shown(
     assert row(groups, "pair").value == "3-900"
 
 
+# The carpets
+
+
+CARPET_READS = [
+    "device robot_location",
+    "device carpet_clean_mode",
+    "device switch_status",
+    "device carpet_boost",
+    "device carpet_deep_clean",
+    "device carpet_side_brush",
+    "device carpet_wires",
+]
+
+
+@pytest.fixture
+async def carpets(dock: Setup) -> Setup:
+    """The robot with its settings of the carpets, whose location nobody read."""
+    dock.robot.facts = replace(CARPETS, location=None)
+    dock.robot.device_answers |= {
+        "robot_location": "de",
+        "carpet_clean_mode": 3,
+        "switch_status": 19,
+        "carpet_boost": 1,
+        "carpet_deep_clean": 0,
+        "carpet_side_brush": 1,
+        "carpet_wires": 0,
+    }
+    await dock.poll()
+    dock.robot.requests.clear()
+    return dock
+
+
+def carpet_rows(setup: Setup) -> dict[str, str | None]:
+    rows = setup.manager.live.device_settings
+    return {r.key: r.value for r in rows if r.group == "carpet"}
+
+
+async def test_the_carpets_are_read_with_the_location_once(
+    carpets: Setup, caplog: pytest.LogCaptureFixture
+) -> None:
+    assert carpet_rows(carpets) == {"carpet_mode": None}
+
+    assert ask(carpets, group="carpet") == "ok"
+    await carpets.settle()
+
+    assert carpets.robot.requests == CARPET_READS
+    values = ["vacuum", "0", "1", "0", "1", "0"]
+    assert carpet_rows(carpets) == dict(zip(CARPET_KEYS, values, strict=True))
+    assert row(carpets, "carpet_mode").options == ("vacuum", "mop", "cross", "avoid")
+    line = LINE.replace("dock", "carpet")
+    assert line.format("rows " + ", ".join(CARPET_KEYS)) in caplog.messages
+    # Which read, never what it answered; the location too with its group.
+    assert line.format("robot_location read") in caplog.messages
+    assert line.format("carpet_clean_mode read") in caplog.messages
+    assert not [m for m in caplog.messages if "'de'" in m or "location de" in m]
+
+    # Neither a later series nor a tap asks for the location again.
+    later(carpets)
+    carpets.robot.requests.clear()
+    ask(carpets, group="carpet")
+    await carpets.settle()
+    assert carpets.robot.requests == CARPET_READS[1:]
+
+
+async def test_a_failed_read_of_the_carpets_leaves_the_location_known(
+    carpets: Setup,
+) -> None:
+    carpets.robot.errors["device"] = [None, RobotTimeout("timed out")]
+    ask(carpets, group="carpet")
+    await carpets.settle()
+    assert row(carpets, "carpet_mode").status == "unread"
+    later(carpets)
+    carpets.robot.requests.clear()
+
+    assert ask(carpets, "carpet_mode", "carpet") == "ok"
+    await carpets.settle()
+
+    assert carpets.robot.requests == ["device carpet_clean_mode"]
+    assert carpet_rows(carpets)["carpet_mode"] == "vacuum"
+
+    # Nor does core losing the vacuum.
+    later(carpets)
+    set_update_success(carpets.core, False)
+    await steps()
+    set_update_success(carpets.core, True)
+    await carpets.poll()
+    carpets.robot.requests.clear()
+    ask(carpets, group="carpet")
+    await carpets.settle()
+    assert carpets.robot.requests == CARPET_READS[1:]
+
+
+async def test_a_location_that_failed_is_read_by_a_tap(carpets: Setup) -> None:
+    carpets.robot.errors["device"] = [RobotTimeout("timed out")]
+    ask(carpets, group="carpet")
+    await carpets.settle()
+    assert carpets.robot.requests == CARPET_READS
+    # The mode alone: no choice whose way back is not known.
+    assert carpet_rows(carpets) == {"carpet_mode": None}
+    assert row(carpets, "carpet_mode").status == "unread"
+    later(carpets)
+    carpets.robot.requests.clear()
+
+    assert ask(carpets, "carpet_mode", "carpet") == "ok"
+    await carpets.settle()
+
+    assert carpets.robot.requests == ["device robot_location"]
+    # The others were read, and show at once.
+    assert list(carpet_rows(carpets)) == CARPET_KEYS
+
+
+async def test_a_reload_does_not_ask_for_the_location_again(
+    hass: HomeAssistant, setup: Setup
+) -> None:
+    """Of the real source: kept for the run by the vacuum's hash, never its id."""
+
+    async def answered(command: str, _params: object = None) -> object:
+        if command == "app_get_init_status":
+            return [{"local_info": {"location": "DE"}}]
+        raise RobotTimeout("timed out")
+
+    api = make_properties_api(FakeStatus(**IDLE))
+    api.device_features.is_carpet_supported = True
+    api.command.send = AsyncMock(side_effect=answered)
+
+    async def opened(duid: str) -> tuple[str | None, int]:
+        """What the group knows after one read of it, and the questions so far."""
+        core = FakeCoordinator(api, duid)
+        manager = manager_module.VacuumManager(hass, setup.entry, core)
+        await manager.async_start()
+        assert manager.async_read_device_settings("carpet") == "ok"
+        await setup.settle()
+        await manager.async_stop()
+        asked = [call.args[0] for call in api.command.send.await_args_list]
+        location = manager.source.device_facts().location
+        return location, asked.count("app_get_init_status")
+
+    assert await opened("fake-duid-a") == ("de", 1)
+    assert await opened("fake-duid-a") == ("de", 1)
+    # Another robot is asked for its own.
+    assert await opened("fake-duid-b") == ("de", 2)
+
+    runs = hass.data[manager_module.ROBOT_RUNS]
+    assert {vacuum_hash("fake-duid-a"), vacuum_hash("fake-duid-b")} <= set(runs)
+    assert "fake-duid" not in str(runs)
+
+
+async def test_the_group_goes_with_a_location_that_has_no_carpets(
+    carpets: Setup, caplog: pytest.LogCaptureFixture
+) -> None:
+    carpets.robot.facts = replace(carpets.robot.facts, model="roborock.vacuum.a38")
+    carpets.robot.device_answers["robot_location"] = "us"
+    ask(carpets, group="carpet")
+    await carpets.settle()
+
+    assert carpets.robot.requests == CARPET_READS[:1]
+    assert carpet_rows(carpets) == {}
+    assert LINE.replace("dock", "carpet").format("rows none") in caplog.messages
+    assert ask(carpets, group="carpet") == "not_offered"
+
+
 # The card's other reads
 
 
@@ -1506,6 +1682,29 @@ async def test_the_example_of_the_live_payload_is_what_the_integration_sends(
     assert as_json(sent) == as_json(example)
     found = {r["status"] for r in example["device_settings"]["dock"]["rows"]}
     assert found == {"ready", "reading", "unread"}
+
+
+async def test_the_example_of_the_carpets_is_what_the_integration_sends(
+    carpets: Setup,
+) -> None:
+    """On its dock in the middle of a clean, on a dock without settings."""
+    example = json.loads((FIXTURES / "live_carpet_settings.json").read_text())
+    ask(carpets, group="carpet")
+    await carpets.settle()
+    of_carpets = {
+        name: value
+        for name, value in asdict(CARPETS).items()
+        if "carpet" in name or name == "location"
+    }
+    carpets.robot.facts = replace(NO_DOCK, **of_carpets)
+    await carpets.poll(IDLE | {"in_fresh_state": 0})
+
+    sent = live_payload(carpets.manager.live, photos_tab=False)
+
+    assert as_json(sent) == as_json(example)
+    rows = example["device_settings"]["carpet"]["rows"]
+    assert [r["key"] for r in rows] == CARPET_KEYS
+    assert {r["blocked"] for r in rows} == {"task_running"}
 
 
 def test_the_reason_of_a_blocked_row_goes_with_it() -> None:
