@@ -172,6 +172,7 @@ async def test_write_outside_the_allowlist_fails(
         "app_pause": frozenset({"core on tap"}),
         "app_charge": frozenset({"core on tap"}),
         "find_me": frozenset({"core on tap"}),
+        "app_stop_wash": frozenset({"core on tap"}),
         **dict.fromkeys(CONTROL_WRITES, frozenset({"ours"})),
         # Core starts (and resumes) with it, and our whole home clean.
         "app_start": frozenset({"core on tap", "ours"}),

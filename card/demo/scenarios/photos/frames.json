@@ -756,6 +756,7 @@
       "unknown_errors": [],
       "dock_tray": false,
       "back_type": -1,
+      "dock_task": null,
       "control_features": {"order": true, "skip": true, "add_area": true},
       "events": [
        {"time": 1796667000, "type": "clean_start", "raw_type": 25, "values": {"8": 0}},
@@ -795,7 +796,8 @@
          {"key": "dust_collection_switch", "status": "ready", "value": "1", "options": ["0", "1"], "time": null},
          {"key": "dry_status", "status": "unasked", "value": null, "options": [], "time": null},
          {"key": "dry_time", "status": "unasked", "value": null, "options": [], "time": null}
-        ]
+        ],
+        "actions": []
        }
       }
      }

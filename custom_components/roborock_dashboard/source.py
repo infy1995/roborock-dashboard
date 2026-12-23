@@ -62,6 +62,7 @@ from .parsing.device_settings import (
     parse_dryer,
     parse_water_temperature,
 )
+from .parsing.dock_task import DockTask
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -162,6 +163,9 @@ class ControlFeatures:
     ``is_dynamically_add_clean_zones_supported``: the library's fields of those
     names (two bits of the new feature string): during a clean the robot skips the
     place it cleans, and takes one more area.
+    ``is_clean_carousel_self_clean_supported``, of the dock's features, and
+    ``is_left_water_drain_supported``, of the robot's: the library's fields of those
+    names: the dock cleans its tray, and the robot drains its tank into the dock.
     """
 
     segment_clean_options: bool
@@ -171,6 +175,17 @@ class ControlFeatures:
     is_order_clean_supported: bool = False
     is_dynamically_skip_clean_zone_supported: bool = False
     is_dynamically_add_clean_zones_supported: bool = False
+    is_clean_carousel_self_clean_supported: bool = False
+    is_left_water_drain_supported: bool = False
+
+    @property
+    def dock_tasks(self) -> tuple[DockTask, ...]:
+        """The jobs the dock can be told to do, in the order to show them."""
+        has: dict[DockTask, bool] = {
+            "clean_tray": self.is_clean_carousel_self_clean_supported,
+            "drain_tank": self.is_left_water_drain_supported,
+        }
+        return tuple(task for task, supported in has.items() if supported)
 
 
 # Robot features (the app's ``isSupportFeature``), listed in ``feature_info``.
@@ -1079,6 +1094,15 @@ class RawCommandSource:
             is True,
             is_dynamically_add_clean_zones_supported=getattr(
                 features, "is_dynamically_add_clean_zones_supported", False
+            )
+            is True,
+            is_clean_carousel_self_clean_supported=read_attr(
+                read_attr(features, "dock_features"),
+                "is_clean_carousel_self_clean_supported",
+            )
+            is True,
+            is_left_water_drain_supported=read_attr(
+                features, "is_left_water_drain_supported"
             )
             is True,
         )

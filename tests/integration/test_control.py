@@ -146,6 +146,8 @@ def test_the_allowlist() -> None:
     assert sorted(COMMANDS) == [
         "add_area",
         "back_to_clean",
+        "clean_tray",
+        "drain_tank",
         "order",
         "reset_part",
         "rooms",
@@ -173,6 +175,8 @@ def test_the_allowlist() -> None:
     # simulated vacuum takes, written out here: every row adds its commands to
     # this literal list, so a new write is a visible edit.
     ours: list[str] = [
+        "app_amethyst_self_check",
+        "app_empty_inbuilt_water_tank",
         "app_segment_clean",
         "app_set_clean_sequence_type",
         "app_set_dryer_setting",
@@ -203,6 +207,8 @@ def test_the_allowlist() -> None:
     assert sorted(action for action, rule in COMMANDS.items() if rule.once) == [
         "add_area",
         "back_to_clean",
+        "clean_tray",
+        "drain_tank",
         "skip",
         "whole_home",
     ]

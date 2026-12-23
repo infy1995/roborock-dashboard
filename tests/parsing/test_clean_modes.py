@@ -646,6 +646,11 @@ def test_no_settings_before_core_read_the_status() -> None:
             CleanStatus(state=26, in_cleaning=3, in_returning=0),
         ),
         ([{"state": "6", "in_cleaning": True, "in_returning": None}], CleanStatus()),
+        (
+            [{"state": 23, "wash_status": 1538, "dss": 168}],
+            CleanStatus(state=23, wash_status=1538, dss=168),
+        ),
+        ([{"wash_status": "1538", "dss": True}], CleanStatus()),
     ],
 )
 def test_the_cleaning_values_of_a_status_answer(

@@ -35,6 +35,7 @@ from .const import (
     DEVICE_READ_GAP_SECONDS,
     DEVICE_SERIES_SECONDS,
     DOCK_MAP_DELAY_SECONDS,
+    DOCK_WATCH_SECONDS,
     DOMAIN,
     HISTORY_YIELD_SECONDS,
     LAYER_READ_TIMEOUTS,
@@ -54,10 +55,13 @@ from .live import (
     ActionFeatures,
     DeviceRow,
     DeviceRowStatus,
+    DockAction,
     HandledEvents,
     LiveClean,
     cleaning_values,
     current_room,
+    dock_action_codes,
+    dock_work_codes,
     status_fields,
 )
 from .options import (
@@ -95,6 +99,14 @@ from .parsing.clean_modes import (
     get_cleaning_settings,
     has_vac_then_mop,
     is_unresolvable_water_level,
+)
+from .parsing.dock_task import (
+    DOCK_WORK_STATES,
+    WASHING_STATES,
+    DockTask,
+    action_refusal,
+    dock_task,
+    has_wash_step,
 )
 from .past_map_store import PastMapStore, StoredMap
 from .photo_store import PhotoStore, vacuum_hash
@@ -362,6 +374,20 @@ class DeviceValuesBefore:
 _KEPT_INTERVAL: Final = "wash_interval"
 
 
+@dataclass
+class _DockWatch:
+    """An action of the dock that was sent and that core does not show yet.
+
+    ``sent``: when it went (``time.monotonic()``). ``state``: core's state then.
+    ``news``: whether a washing state of core's is of this action: not while core may
+    still show an older one.
+    """
+
+    sent: float
+    state: int | None
+    news: bool
+
+
 def device_model(coordinator: Any) -> str | None:
     """The product model core registered the vacuum with, if it has one."""
     # Home Assistant's device info is a dataclass: its attribute, not a key.
@@ -493,6 +519,24 @@ class VacuumManager:
         self._rooms_passes_logged: bool | None = None
         self._unknown_errors_logged: tuple[str, ...] = ()
         self._dock_tray_logged: bool | None = None
+        # What the dock does (``_follow_dock_task``): whether the robot was last
+        # seen washing (``None`` before the first look), how often it was seen to
+        # stop (so that a refresh knows whether it did meanwhile) and the
+        # ``wash_status`` of a job that is over, while core still holds that
+        # number; the task last logged.
+        self._washing: bool | None = None
+        self._washes_ended = 0
+        self._old_wash_status: int | None = None
+        self._dock_task_logged: DockTask | None = None
+        # An action of the dock that was sent, until core shows it or it is late
+        # (``note_dock_action``), and the actions last logged.
+        self._dock_watch: _DockWatch | None = None
+        self._dock_actions_logged: tuple[DockAction, ...] | None = None
+        # Core's data as of its last update, and whether that update brought new
+        # data: core's coordinator hands out a new object after a poll that went
+        # through and after a push, and the same one after a failure it hides.
+        self._core_data: object = None
+        self._core_data_new = False
         self.live = LiveClean(
             **self._status_fields(), supports_live=self.source.supports_live
         )
@@ -728,7 +772,179 @@ class VacuumManager:
                 short_id(self.duid),
                 ", ".join(unknown) or "none",
             )
-        return fields | {"cleaning": self._cleaning()}
+        return fields | {
+            "cleaning": self._cleaning(),
+            "dock_task": self._follow_dock_task(),
+        }
+
+    def _follow_dock_task(self) -> DockTask | None:
+        """What the dock does, by core's status now; no request.
+
+        The robot's ``wash_status`` comes only with core's polls, the state also
+        with a push, and a poll cannot be told from a push. So a number that core
+        holds while the robot does not wash is of a job that is over: it is
+        remembered, and while core still holds it, it names nothing, as a job that
+        began since may be another one. Another number while it washes is news. The
+        same number of a second job of the kind counts after a refresh of ours
+        (``_trust_wash_status``). Logged on change.
+        """
+        state, wash_status = dock_work_codes(self.coordinator.properties_api.status)
+        short = short_id(self.duid)
+        if self._old_wash_status not in (None, wash_status):
+            self._old_wash_status = None
+            _LOGGER.debug("Dock work of %s: core has a new wash status", short)
+        washing = state in WASHING_STATES
+        if self._washing is not False and not washing:
+            self._washes_ended += 1
+        if not washing and has_wash_step(wash_status) and self._old_wash_status is None:
+            self._old_wash_status = wash_status
+            _LOGGER.debug(
+                "Dock work of %s: the wash status is of a job that is over", short
+            )
+        self._washing = washing
+        task = (
+            None if self._old_wash_status is not None else dock_task(state, wash_status)
+        )
+        if task != self._dock_task_logged:
+            self._dock_task_logged = task
+            _LOGGER.debug("Dock work of %s: %s", short, task or "none of its own")
+        return task
+
+    def _trust_wash_status(self, washes_ended: int | None) -> None:
+        """Take core's ``wash_status`` as this job's after a refresh of ours.
+
+        Only one that began while the robot was washing (``washes_ended``: how
+        often it had stopped by then, ``None`` when it was not washing), did not
+        see it stop since, and brought core's data: core hides a failure of its
+        poll for a while, and its number is then an old one.
+        """
+        if self._stopped or washes_ended is None or self._old_wash_status is None:
+            return
+        why = None
+        if not self._core_data_new:
+            why = "core's refresh failed"
+        elif not self._washing or washes_ended != self._washes_ended:
+            why = "the robot stopped washing meanwhile"
+        if why is not None:
+            _LOGGER.debug(
+                "Dock work of %s: the refresh does not tell it (%s)",
+                short_id(self.duid),
+                why,
+            )
+            return
+        self._old_wash_status = None
+        _LOGGER.debug(
+            "Dock work of %s: the wash status is of this work, core read it again",
+            short_id(self.duid),
+        )
+        task = self._follow_dock_task()
+        if task != self.live.dock_task:
+            self.live = replace(self.live, dock_task=task)
+            self._notify(())
+
+    def note_dock_action(self, task: DockTask) -> None:
+        """An action of the dock is about to be sent: watch until core shows it.
+
+        Called right before the command goes, as core may show the action while the
+        robot's answer is still awaited; kept after success and after no answer (it
+        may have been carried out), taken back only after the robot's own refusal
+        (``drop_dock_action``). Meanwhile no second action and no clean of ours is
+        started. Memory only: a reload forgets it.
+        """
+        state, _wash_status = dock_work_codes(self.coordinator.properties_api.status)
+        self._dock_watch = _DockWatch(
+            sent=time.monotonic(), state=state, news=state not in DOCK_WORK_STATES
+        )
+        _LOGGER.debug("Dock action of %s watched: %s", short_id(self.duid), task)
+        self._refresh_dock_actions()
+
+    def drop_dock_action(self) -> None:
+        """The robot refused the action: nothing is watched."""
+        if self._dock_watch is not None:
+            self._end_dock_watch("not watched: the robot refused it")
+            self._refresh_dock_actions()
+
+    def dock_watched(self) -> bool:
+        """Whether an action of the dock is watched, judged now, for a request.
+
+        One that is late ends here too, without an update of core's.
+        """
+        if self._dock_watch_late():
+            self._refresh_dock_actions()
+        return self._dock_watch is not None
+
+    def _end_dock_watch(self, why: str) -> None:
+        self._dock_watch = None
+        _LOGGER.debug("Dock action of %s %s", short_id(self.duid), why)
+
+    def _dock_watch_late(self) -> bool:
+        """End a watch that lasted ``DOCK_WATCH_SECONDS``; whether it did."""
+        watch = self._dock_watch
+        if watch is None or time.monotonic() - watch.sent < DOCK_WATCH_SECONDS:
+            return False
+        self._end_dock_watch(f"not shown in {DOCK_WATCH_SECONDS} s")
+        return True
+
+    def _follow_dock_watch(self) -> None:
+        """Core updated: end the watch when core shows the action, or when late.
+
+        A washing state shows it, unless core showed dock work as the action went:
+        that state is from before it, and an update of another field repeats it. Then
+        core has to show another state first. Emptying the bin or the way to a wash
+        is no sign of the action, nor is a state that is missing or not known.
+        """
+        watch = self._dock_watch
+        if watch is None:
+            return
+        state, _wash_status = dock_work_codes(self.coordinator.properties_api.status)
+        if state in WASHING_STATES and watch.news:
+            self._end_dock_watch("shown by the robot")
+        elif not self._dock_watch_late() and state not in (
+            None,
+            int(RoborockStateCode.unknown),
+            watch.state,
+            *WASHING_STATES,
+        ):
+            watch.news = True
+
+    def _dock_actions(self) -> tuple[DockAction, ...]:
+        """The jobs of the dock this robot can be told to do; no request.
+
+        Each with why not now, by core's status and the watch. What was told before
+        stays when the features cannot be read. Logged on change.
+        """
+        try:
+            tasks = self.source.features().dock_tasks
+        except Exception:  # logged with the cleaning settings, which read them too
+            return self.live.dock_actions
+        state, in_cleaning, dss = dock_action_codes(
+            self.coordinator.properties_api.status
+        )
+        watched = self._dock_watch is not None
+        found = tuple(
+            DockAction(
+                task, action_refusal(task, state, in_cleaning, dss, watched=watched)
+            )
+            for task in tasks
+        )
+        if found != self._dock_actions_logged:
+            self._dock_actions_logged = found
+            _LOGGER.debug(
+                "Dock actions of %s: %s",
+                short_id(self.duid),
+                ", ".join(f"{one.key} ({one.blocked or 'free'})" for one in found)
+                or "none",
+            )
+        return found
+
+    def _refresh_dock_actions(self) -> None:
+        """Tell the clients of a change of the dock's actions, if any."""
+        if self._stopped:
+            return
+        actions = self._dock_actions()
+        if actions != self.live.dock_actions:
+            self.live = replace(self.live, dock_actions=actions)
+            self._notify(())
 
     def _dock_tray(self) -> bool:
         """Whether the dock has a cleaning tray, per the library's dock features.
@@ -1089,8 +1305,9 @@ class VacuumManager:
 
         For a caller in the control slot only, and not within
         ``SEQUENCE_FRESH_SECONDS`` of the previous one (the caller checks
-        ``status_asked_recently``), except for ``back_to_clean``, which needs the
-        robot's answer of this moment. The time of the attempt is kept whatever
+        ``status_asked_recently``), except for ``back_to_clean`` and the actions of
+        the dock, ``clean_tray`` and ``drain_tank``, which need the robot's answer of
+        this moment. The time of the attempt is kept whatever
         comes of it. Raises what the source raises.
         """
         short = short_id(self.duid)
@@ -1906,6 +2123,10 @@ class VacuumManager:
         one.
         """
         before = self._state_name()
+        self._follow_dock_task()
+        washes_ended = self._washes_ended if self._washing else None
+        self._core_data = read_attr(self.coordinator, "data")
+        self._core_data_new = False
         try:
             await self.coordinator.async_refresh()
         except Exception as err:  # core logs its own failures; never raise
@@ -1919,6 +2140,7 @@ class VacuumManager:
             before,
             self._state_name(),
         )
+        self._trust_wash_status(washes_ended)
         return "ok"
 
     def _state_name(self) -> str | None:
@@ -2371,6 +2593,7 @@ class VacuumManager:
             dock_tray=self._dock_tray(),
             control_features=self._control_features(),
             device_settings=self._device_rows(),
+            dock_actions=self._dock_actions(),
         )
         # Sends nothing: what core's status says about the photos is known before
         # the first update, so no question goes and the tab is right after a reload.
@@ -2613,8 +2836,13 @@ class VacuumManager:
         """Track the status after a core update (runs on the event loop)."""
         if self._stopped:
             return
+        data = read_attr(self.coordinator, "data")
+        self._core_data, self._core_data_new = data, data is not self._core_data
         self._core_status_is_newest()
         self._follow_device_values()
+        # Here too, so that nothing that fails below hides the end of a wash.
+        self._follow_dock_task()
+        self._follow_dock_watch()
         self._history_sent = False
         self._photo_sent = False
         self._photo_unanswered = False
@@ -2635,6 +2863,7 @@ class VacuumManager:
                 "dock_tray": self._dock_tray(),
                 "control_features": self._control_features(),
                 "device_settings": self._device_rows(),
+                "dock_actions": self._dock_actions(),
             }
             now = time.monotonic()
             activity = self._activity

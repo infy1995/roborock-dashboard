@@ -386,7 +386,10 @@ export type RefusalReason =
   | 'too_small'
   | 'outside_map'
   | 'place_changed'
-  | 'nothing_to_resume';
+  | 'nothing_to_resume'
+  | 'not_docked'
+  | 'dock_busy'
+  | 'dirty_tank';
 
 export interface ControlAnswer {
   code: ControlCode;

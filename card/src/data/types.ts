@@ -65,6 +65,12 @@ export interface LivePayload {
   /** Why the robot goes to its dock: 1 wash, 4 empty, 5 charge; any other value, such as 0 or -1, gives no reason the card names. Missing in an older integration: null. */
   back_type?: number | null;
   /**
+   * What the dock does while `state` says it washes the mop: it cleans its tray or
+   * drains the vacuum's tank. Null for a wash of the mop, for no such work and while
+   * it is not known. Missing in an older integration, which counts as null.
+   */
+  dock_task?: 'clean_tray' | 'drain_tank' | null;
+  /**
    * Which actions this robot has: a cleaning order of the rooms, and `skip` and
    * `add_area`, the actions during a clean. Missing in an older integration: none.
    */
@@ -75,8 +81,8 @@ export interface LivePayload {
    */
   cleaning?: CleaningPayload | null;
   /**
-   * The settings of the dock by group; null for a robot without any. Missing in an
-   * older integration, which counts as null.
+   * The settings of the dock by group, with the jobs it can do; null for a robot
+   * without any of both. Missing in an older integration, which counts as null.
    */
   device_settings?: DeviceSettingsPayload | null;
 }
@@ -99,8 +105,20 @@ export interface DeviceSettingRow {
   time: string | null;
 }
 
-/** The settings of the dock of the live payload, in the order to show them. */
-export type DeviceSettingsPayload = Partial<Record<DeviceSettingsGroup, { rows: DeviceSettingRow[] }>>;
+/** A job of the dock that the vacuum can be told to do. */
+export interface DockAction {
+  key: 'clean_tray' | 'drain_tank';
+  /** Why not now, as far as Home Assistant knows; null when nothing is against it. */
+  blocked: 'not_docked' | 'dock_busy' | 'dirty_tank' | null;
+}
+
+/**
+ * The settings of the dock of the live payload and the jobs it can do, in the order
+ * to show them. There may be jobs without a setting.
+ */
+export type DeviceSettingsPayload = Partial<
+  Record<DeviceSettingsGroup, { rows: DeviceSettingRow[]; actions: DockAction[] }>
+>;
 
 export type DeviceSettingsGroup = 'dock';
 

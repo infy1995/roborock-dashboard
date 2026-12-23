@@ -1178,7 +1178,8 @@ class CleanStatus:
     ``is_locating``: whether the robot is being located (no change then).
     ``state``, ``in_cleaning`` and ``in_returning``: the robot's raw codes of its
     state, of the clean that is open (0 none, 1 whole home, 2 zones, 3 rooms) and
-    whether it is on its way to the dock (1).
+    whether it is on its way to the dock (1). ``wash_status`` and ``dss``: the job
+    of the dock and the state of its tanks (``parsing/dock_task.py``).
     """
 
     seq_type: int | None = None
@@ -1190,6 +1191,8 @@ class CleanStatus:
     state: int | None = None
     in_cleaning: int | None = None
     in_returning: int | None = None
+    wash_status: int | None = None
+    dss: int | None = None
 
 
 def parse_clean_status(response: object) -> CleanStatus:
@@ -1217,4 +1220,6 @@ def parse_clean_status(response: object) -> CleanStatus:
         state=code("state"),
         in_cleaning=code("in_cleaning"),
         in_returning=code("in_returning"),
+        wash_status=code("wash_status"),
+        dss=code("dss"),
     )

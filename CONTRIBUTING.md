@@ -371,7 +371,8 @@ The critical modules are those where a bug costs most or shows least:
   `diagnostics.py` (the download a user attaches to a public issue),
   `control.py` (the allowlist of what may be written to a vacuum),
   `parsing/clean_modes.py` and `parsing/device_settings.py` (the app's setting
-  rules, which decide the values a control writes).
+  rules, which decide the values a control writes), and `parsing/dock_task.py`
+  (whether the dock may be told to do a job).
 - Python, critical: setup and unload (`__init__.py`), the state of the robot
   and the request gates (`manager.py`, `live.py`, `activity.py`,
   `record_retries.py`, `options.py`), the one door to `python-roborock`
