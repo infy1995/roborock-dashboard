@@ -248,8 +248,9 @@ vacuum for it (`VacuumManager.async_control`):
   handed the slot as the one before it ends, before any read of ours can start; a
   second one that would wait is `busy`. Every control waits in that place for a read
   of the card's in the slot (the cleaning sequence, the order). One budget of
-  `CONTROL_WAIT_SECONDS` from the arrival covers this wait, the spacing below and the
-  reads in flight;
+  `CONTROL_WAIT_SECONDS` from the arrival covers this wait, the
+  spacing below and the reads in flight; a spacing once begun is kept in full, so
+  it can come to about 7 s;
 - one that comes within
   `CONTROL_SPACING_SECONDS` (2 s) of the end of the last takes the slot and waits
   for the rest first (`_control_space`), within the same `CONTROL_WAIT_SECONDS`;

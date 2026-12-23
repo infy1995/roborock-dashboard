@@ -898,7 +898,8 @@ is not refused: it waits for the rest of them, then is checked and sent. One
 that comes while another is in flight, or waits so, is `busy`, except a
 `set_setting`: one of them may wait until that control ended, and goes next. All its waiting
 together (for the other control, the 2 seconds after it, and a read of the
-integration) is at most about 5 seconds from its arrival, else it is `busy`; a second one that
+integration) is at most about 5 seconds from its arrival, else it is `busy`; only the
+2 seconds after the other control, once begun, are kept in full, so it can be up to about 7; a second one that
 would wait is `busy` at once. The mode and values it is checked against
 are core's, with those that the controls before it set and core does not show
 yet.

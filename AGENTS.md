@@ -38,7 +38,8 @@ state of a board says so (FRONTEND rule 10).
   rely on what the card disables. A control may wait a few seconds for a
   request of ours in flight, and for the rest of the 2 s after the last control:
   a wait on the user's request, not a timer. One change of a setting may also wait
-  for a control in flight, within the same 5 s from its arrival; every other
+  for a control in flight, within the same 5 s from its arrival (up to about 7 s, as the 2 s
+  after that control, once begun, are kept in full); every other
   control, and a second one that would wait, is `busy` at once. The card keeps the
   further changes of settings, in memory only, and sends the next one once the one
   before it is answered, never one of an earlier connection, of another vacuum or tapped more than 60 s ago. The
