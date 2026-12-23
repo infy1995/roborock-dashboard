@@ -676,7 +676,7 @@ request -> check: row, state, blocked (core's status, no request), time, option
 - nothing is awaited between the last judgement and the send. A clean that starts after
   the robot's answer is not seen, also between the two commands of a pair;
 - the reads of the robot's status do not change core's. After a clean the rows stay
-  blocked until core's next poll (up to about 30 s), and after a refusal by the
+  blocked until core's next poll (about 30 s, up to 1 min after a failed one), and after a refusal by the
   robot's own answer the row may show free until then;
 - the two commands of `carpet_mode` go in one control. When the second does not go
   through the answer is `partial`: nothing is noted as shown, and the read-back tells.

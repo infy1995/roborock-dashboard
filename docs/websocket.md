@@ -220,7 +220,7 @@ simulated vacuum only.
 
 `blocked` goes by what core and the integration know, while a change of a `carpet`
 row also asks the robot, so the two may differ. After a clean the rows stay
-`task_running` until core's next poll (up to about 30 seconds), and after a change
+`task_running` until core's next poll (about 30 seconds, up to 1 minute after a failed one), and after a change
 that was refused by the robot's own answer the row may show null until then.
 
 Each item of `actions`, only for a job that the robot and its dock have:
