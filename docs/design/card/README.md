@@ -226,6 +226,34 @@ by hand).
   the shown part of the map, for touch and the keyboard; one at a time, so it is
   not drawn once a rectangle exists.
 
+## The 0.15.0 boards
+
+The Settings tab, the last tab: the settings of the dock and its maintenance. The
+boards have no demo state yet. The boards of the other tabs get the Settings tab,
+and on a phone the new tab bar, when it is built.
+
+- `settings-phone`, `settings-medium`, `settings-wide`: four sections, Mop washing,
+  Emptying the bin, Mop drying and Maintenance, in one column, in two (Mop washing
+  beside the rest) and in three (Maintenance alone in the third). A row names a
+  setting and its value and opens its values right under it, at every width, one
+  row at a time; a value may have a 12 px description, the current one has a check.
+  A tap applies it at once, with no Save. Rows and values are at least 44 px high.
+- `settings-states-wide`: the states. Drying at a set time is sent by "Set" only.
+  Changes made one after another go in turn: the row being sent has the ring, a row
+  that waits its turn has it dimmed, and the other rows stay usable. A value being read is a dash in a dimmed row; one that
+  was not read says "Not read", and a tap asks again. A notice stands at the top of
+  the tab, over all columns. In Maintenance each action has its sentence above its
+  pill and asks no question first; while it runs, a line over that sentence says
+  what happens, the pill is Stop and the other action is dimmed. One line at the bottom of the section
+  says why the actions are dimmed, or that drying starts over. What the vacuum does
+  not have is not shown; `controls: false` draws plain rows and no Maintenance.
+- `tabs-phone`: the tab bar of a phone and a narrow card, 52 px high, with the icon
+  (20 px) above the label (12 px) and the 2 px line under the current tab; also with
+  five tabs (Statistics comes later) and at 320 px. The tabs have equal shares; a
+  tab grows past its share only when its label, with 4 px at each side, needs it, and
+  the others share the rest, so that no label is cut or touches the next one. From the medium form the
+  bar stays as it is, with Settings last.
+
 ## The controls
 
 The controls (start, pause, resume, to the dock, the station's actions, then
@@ -520,6 +548,11 @@ guard.
 | [photo-viewer-wide](photo-viewer-wide.html) | Obstacle photo | 1440×900 | `photos`, panel, Photos tab, the first photo opened | now |
 | [photo-viewer-pin-phone](photo-viewer-pin-phone.html) | Obstacle photos of a pin on a phone | 390 wide | `obstacles`, card, the grouped pin opened, then Next | now |
 | [photos-wide-states](photos-wide-states.html) | Photos, the states of the viewer and of the tab | 1440 wide | none | now |
+| [settings-phone](settings-phone.html) | Settings on a phone | 390 wide | none yet (the tab is not built) | redesign |
+| [settings-medium](settings-medium.html) | Settings, medium layout | 900×1000 | none yet (the tab is not built) | redesign |
+| [settings-wide](settings-wide.html) | Settings | 1440×900 | none yet (the tab is not built) | redesign |
+| [settings-states-wide](settings-states-wide.html) | Settings, the states | 1440 wide | none for the guard (a made board of states) | redesign |
+| [tabs-phone](tabs-phone.html) | The tab bar on a phone | 852 wide (bars of 390 and 320) | none for the guard (a made board); Statistics comes in a later stage | redesign |
 | [system](system.html) | Card system | 1440 wide | none | now |
 | [system-light](system-light.html) | Card system, light theme only | 1440 wide | none | now |
 

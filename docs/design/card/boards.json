@@ -417,6 +417,47 @@
       "demo": null
     },
     {
+      "file": "settings-phone.html",
+      "title": "Settings on a phone",
+      "width": 390,
+      "height": null,
+      "stage": "redesign",
+      "demo": null
+    },
+    {
+      "file": "settings-medium.html",
+      "title": "Settings, medium layout",
+      "width": 900,
+      "height": 1000,
+      "stage": "redesign",
+      "demo": null
+    },
+    {
+      "file": "settings-wide.html",
+      "title": "Settings",
+      "width": 1440,
+      "height": 900,
+      "stage": "redesign",
+      "demo": null
+    },
+    {
+      "file": "settings-states-wide.html",
+      "title": "Settings, the states",
+      "width": 1440,
+      "height": null,
+      "stage": "redesign",
+      "demo": null
+    },
+    {
+      "file": "tabs-phone.html",
+      "title": "The tab bar on a phone",
+      "width": 852,
+      "height": null,
+      "stage": "redesign",
+      "later": "The Statistics tab.",
+      "demo": null
+    },
+    {
       "file": "system.html",
       "title": "Card system",
       "width": 1440,
