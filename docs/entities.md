@@ -23,7 +23,9 @@ dock, on a signed-in user's request. It can also start a clean of the whole home
 and during a clean skip the place the robot cleans, add an area (both on a robot
 that has them) and send a robot on its way to the dock back to its clean. It can
 change seven settings of the dock (when and how the mop is washed and dried, the
-cleaning solution and emptying the bin), and have the dock clean its tray or drain
+cleaning solution and emptying the bin) and six settings of how the vacuum treats
+carpets (not while a clean runs; tried on the simulated vacuum only, and the card does
+not show them yet), and have the dock clean its tray or drain
 the vacuum's tank, on a robot and a dock that can. Apart from these robot controls, the integration
 changes only what Home Assistant saved: any signed-in user can
 add [obstacle photos](photos.md) to favorites, remove them and delete them, and

@@ -9,7 +9,8 @@ rules:
       30 s on a cloud one, while a clean runs), and have no timer of their own (the
       one-shot delay of the card's refresh after a tap is the card's; a user's
       action during a clean waits 2 s once for the one read that follows it, and
-      a read of the dock's settings that a client asked for waits 1 s when it
+      a read of the settings of the vacuum or the dock that a client asked for
+      waits 1 s when it
       gave way to a live read that then did not start).
       While a clean runs and the dock works after it they are at least 15 s
       apart, apart from one read when core shows a new state (a read of the
@@ -17,7 +18,8 @@ rules:
       does not move the rhythm, and the next read goes at least 5 s after it),
       one when the clean ends, one when reading stops, the reads around a
       user's action (one before a skip, one or two after it; before going back
-      to the clean one status read, as before a job of the dock), and once per clean
+      to the clean one status read, as before a job of the dock; a carpet setting
+      changes only without a clean, after one status read), and once per clean
       one refresh of the current map on the dock; a client may
       bring one of core's polls forward, at most once per vacuum every 10 s,
       and the integration brings one forward itself once per clean, at the
