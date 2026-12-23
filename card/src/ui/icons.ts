@@ -37,6 +37,7 @@ import {
   mdiPlayCircleOutline,
   mdiPlaylistPlay,
   mdiPlus,
+  mdiRefresh,
   mdiReplay,
   mdiRoutes,
   mdiShapeRectanglePlus,
@@ -49,6 +50,7 @@ import {
   mdiTimelineClockOutline,
   mdiTimerOutline,
   mdiTrayArrowUp,
+  mdiTune,
   mdiTuneVariant,
   mdiVacuumOutline,
   mdiWater,
@@ -63,6 +65,7 @@ export const ICONS = {
   now: mdiRobotVacuum,
   history: mdiHistory,
   photos: mdiImageMultipleOutline,
+  settings: mdiTune,
   // The header's button that makes the robot say where it is, and the section of
   // the app's routines.
   find: mdiMapMarkerRadius,
@@ -124,8 +127,11 @@ export const ICONS = {
   suction: mdiVacuumOutline,
   water: mdiWaterOutline,
   route: mdiRoutes,
+  // A setting that was not read: a tap on its row asks for it again.
+  readAgain: mdiRefresh,
   // A room chosen on the map that has no place in the cleaning order
-  // (ui/room-choice.tsx), and what is kept: Save of the order.
+  // (ui/room-choice.tsx), what is kept (Save of the order), and the value a setting
+  // has in its list (ui/setting-list.tsx).
   chosen: mdiCheck,
   // The cleaning order of the rooms (ui/order-section.tsx), and starting it over.
   order: mdiFormatListNumbered,

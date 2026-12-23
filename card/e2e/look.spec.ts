@@ -701,7 +701,7 @@ for (const [width, height] of [
     await page.setViewportSize({ width, height });
     /** How many boxes scroll on each tab, to show that the walk saw some. */
     const scrolling: Record<string, number> = {};
-    for (const state of ['photos', 'cleaning'] as const) {
+    for (const state of ['photos', 'cleaning', 'dock-settings'] as const) {
       const card = await openDemo(page, { view: 'panel', state });
       await expect(card.locator('.shell')).toHaveClass(/fixed/);
       if (state === 'photos') {
@@ -710,8 +710,8 @@ for (const [width, height] of [
       }
       const tabs = card.locator('nav button');
       const names = await tabNames(card);
-      if (state === 'photos') {
-        expect(names).toContain('Photos');
+      if (state !== 'cleaning') {
+        expect(names).toContain(state === 'photos' ? 'Photos' : 'Settings');
       }
       for (const name of names) {
         await tabs.filter({ hasText: name }).click();

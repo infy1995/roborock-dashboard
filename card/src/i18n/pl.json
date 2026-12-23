@@ -710,7 +710,7 @@
   "device.dry_status_2": "O stałej godzinie",
   "device.dry_status_2_note": "Jeśli mop był myty, suszenie zacznie się o tej godzinie.",
   "device.dry_status_daily": "Codziennie o {time}",
-  "device.dry_status_set": "Ustaw",
+  "settings.set_time": "Ustaw",
   "device.dry_time": "Czas suszenia",
   "device.dry_time_hours": "{n} godz.",
   "device.unread": "Nie odczytano",

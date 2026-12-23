@@ -75,6 +75,7 @@ function element(
         retryMore: () => {},
         useRecord: () => ({ status: 'loading' }),
         usePhotos: () => ({ status: 'loading' }),
+        useDeviceSettings: () => ({ retry: () => {}, opening: false, retrying: new Set() }),
         starPhoto: () => Promise.resolve(null),
         deletePhoto: () => Promise.resolve(null),
         obstaclePhoto: () => Promise.resolve({ code: 'not_found' }),

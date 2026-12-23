@@ -20,6 +20,7 @@ from datetime import datetime, timedelta
 from typing import Any
 
 from freezegun.api import FrozenDateTimeFactory
+from pytest_homeassistant.common import async_fire_time_changed
 
 from custom_components.roborock_dashboard.const import CONF_SAVE_PHOTOS
 from custom_components.roborock_dashboard.manager import PastMapAnswer
@@ -431,6 +432,34 @@ def _obstacle_robot() -> SimulatedVacuum:
     return vacuum
 
 
+# --- dock-settings ---------------------------------------------------------
+
+
+def _dock_robot() -> SimulatedVacuum:
+    vacuum = _robot(days=7, board=True)
+    vacuum.map_state.obstacles = ()
+    return vacuum.with_dock()
+
+
+async def _dock_settings(script: Script, freezer: FrozenDateTimeFactory) -> None:
+    """On the dock, its settings read as a client that opens the tab has them read."""
+    await _fill(script)
+    await _at(script, freezer, INSTANT - timedelta(seconds=30))
+    manager = script.manager()
+    assert manager.async_read_device_settings("dock") == "ok"
+    for _ in range(10):
+        await script.hass.async_block_till_done()
+        rows = manager.live.device_settings or ()
+        if rows and all(row.status == "ready" for row in rows):
+            break
+        # The next read goes a second after the one before it.
+        freezer.tick(timedelta(seconds=1))
+        async_fire_time_changed(script.hass)
+    else:
+        raise AssertionError(f"not every setting was read: {rows}")
+    await _at(script, freezer, INSTANT)
+
+
 SAVING = {CONF_SAVE_PHOTOS: True}
 
 SCENARIOS: dict[str, Scenario] = {
@@ -467,5 +496,8 @@ SCENARIOS: dict[str, Scenario] = {
         _obstacles,
         (Frame(_nothing), Frame(_clean_over), Frame(_wire_moved)),
         options=SAVING,
+    ),
+    "dock-settings": Scenario(
+        _dock_robot, _dock_settings, (Frame(_nothing),), options=SAVING
     ),
 }

@@ -1,0 +1,288 @@
+import { useState } from 'preact/hooks';
+import { render } from 'preact';
+import { act } from 'preact/test-utils';
+import { createTranslator } from '../i18n';
+import { mount, texts } from '../testing/fake-hass';
+import { ICONS, type IconName } from './icons';
+import { SettingList, type ListRow } from './setting-list';
+
+const t = createTranslator('en');
+const row = (key: string, more: Partial<ListRow> = {}): ListRow => ({
+  key,
+  label: `Row ${key}`,
+  value: 'First',
+  stands: 'value',
+  options: [
+    { option: '1', label: 'First', note: 'What it means.' },
+    { option: '2', label: 'Second' },
+  ],
+  current: '1',
+  time: null,
+  pending: null,
+  ...more,
+});
+const timed = (more: Partial<ListRow> = {}) =>
+  row('t', {
+    options: [{ option: '1', label: 'First' }, { option: '2', label: 'At a time', timed: true }],
+    ...more,
+  });
+
+const onChoose = vi.fn<(key: string, option: string, time?: string) => void>();
+const onRetry = vi.fn<(key: string) => void>();
+type Props = { rows: ListRow[]; blocked?: boolean; plain?: boolean };
+/** Two lists that share the open row, as the sections of a tab do. */
+function Lists({ rows, ...more }: Props) {
+  const [open, setOpen] = useState<string | null>(null);
+  const shared = { t, open, onOpen: setOpen, onChoose, onRetry, ...more };
+  return (
+    <>
+      <SettingList rows={rows.slice(0, 1)} {...shared} />
+      <SettingList rows={rows.slice(1)} {...shared} />
+    </>
+  );
+}
+
+let root: HTMLElement;
+const show = async (...rows: ListRow[]) => {
+  root = await mount(<Lists rows={rows} />);
+};
+const again = (rows: ListRow[], more: Omit<Props, 'rows'> = {}) => act(() => render(<Lists rows={rows} {...more} />, root));
+const head = (index = 0) => root.querySelectorAll<HTMLElement>('.setting-row')[index];
+const tap = (element: Element) => act(() => (element as HTMLElement).click());
+const values = () => [...root.querySelectorAll<HTMLButtonElement>('.setting-list-option')];
+const glyph = (element: Element) => {
+  const d = element.querySelector(':scope > svg.icon:last-child path')?.getAttribute('d');
+  return (Object.keys(ICONS) as IconName[]).find((name) => ICONS[name] === d);
+};
+const input = () => root.querySelector<HTMLInputElement>('input[type="time"]');
+const set = () => root.querySelector<HTMLButtonElement>('.setting-time button')!;
+const type = (time: string) =>
+  act(() => {
+    input()!.value = time;
+    input()!.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+const key = (element: Element, name: string) =>
+  act(() => void element.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true })));
+
+describe('SettingList', () => {
+  beforeEach(() => {
+    vi.spyOn(console, 'debug').mockImplementation(() => {});
+    onChoose.mockClear();
+    onRetry.mockClear();
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    document.body.replaceChildren();
+  });
+
+  it('a row opens its values under it, one at a time also across lists', async () => {
+    await show(row('a'), row('b'));
+    expect(head().tagName).toBe('BUTTON');
+    expect(head().getAttribute('aria-expanded')).toBe('false');
+    expect(glyph(head())).toBe('next');
+    await tap(head());
+    expect(head().getAttribute('aria-expanded')).toBe('true');
+    expect(glyph(head())).toBe('collapse');
+    expect(root.querySelector('[role="group"]')?.getAttribute('aria-label')).toBe('Row a');
+    // The note is part of the button, and the one set has the check.
+    expect(values().map((one) => [one.textContent, one.getAttribute('aria-pressed'), glyph(one)])).toEqual([
+      ['FirstWhat it means.', 'true', 'chosen'],
+      ['Second', 'false', undefined],
+    ]);
+    expect(texts(root, '.setting-option-note')).toEqual(['What it means.']);
+    await tap(head(1));
+    expect([head(0), head(1)].map((one) => one.getAttribute('aria-expanded'))).toEqual(['false', 'true']);
+    await tap(head(1));
+    expect(values()).toEqual([]);
+  });
+
+  it('a tap on a value applies it and closes the row, with the focus back on it', async () => {
+    await show(row('a'), row('b'));
+    await tap(head(1));
+    values()[1].focus();
+    await tap(values()[1]);
+    expect(onChoose.mock.calls).toEqual([['b', '2', undefined]]);
+    expect(values()).toEqual([]);
+    expect(document.activeElement).toBe(head(1));
+  });
+
+  it('Esc closes the open row, with the focus back on it, and nothing else hears it', async () => {
+    await show(row('a'));
+    const heard = vi.fn();
+    root.addEventListener('keydown', heard);
+    await key(head(), 'Escape');
+    // A closed row has nothing to close.
+    expect(heard).toHaveBeenCalledTimes(1);
+    await tap(head());
+    values()[1].focus();
+    await key(values()[1], 'a');
+    expect(values()).toHaveLength(2);
+    await key(values()[1], 'Escape');
+    expect(values()).toEqual([]);
+    expect(document.activeElement).toBe(head());
+    expect(heard).toHaveBeenCalledTimes(2);
+    expect(onChoose).not.toHaveBeenCalled();
+  });
+
+  it('a row without options is plain, with its value', async () => {
+    await show(row('a', { options: [] }));
+    expect(head().tagName).toBe('DIV');
+    expect(head().textContent).toBe('Row aFirst');
+    expect(head().querySelector('svg')).toBeNull();
+    await tap(head());
+    expect(values()).toEqual([]);
+  });
+
+  it('a row being read is dimmed and no button', async () => {
+    await show(row('a', { stands: 'reading', value: '–', options: [], current: null }));
+    expect(head().tagName).toBe('DIV');
+    expect(head().classList.contains('dim')).toBe(true);
+    await tap(head());
+    expect(onRetry).not.toHaveBeenCalled();
+  });
+
+  it('a row not read asks for its value and opens nothing; the focus stays on it until its value is there', async () => {
+    const unread = row('a', { stands: 'unread', value: 'Not read', options: [], current: null });
+    await show(unread);
+    expect(head().tagName).toBe('BUTTON');
+    expect(head().hasAttribute('aria-expanded')).toBe(false);
+    expect(glyph(head())).toBe('readAgain');
+    head().focus();
+    await tap(head());
+    expect(onRetry.mock.calls).toEqual([['a']]);
+    expect(values()).toEqual([]);
+    await again([row('a', { stands: 'reading', value: '–', options: [], current: null })]);
+    expect(document.activeElement).toBe(head());
+    expect(head().tagName).toBe('DIV');
+    await again([row('a')]);
+    expect(document.activeElement).toBe(head());
+    expect(head().tagName).toBe('BUTTON');
+  });
+
+  it('takes no focus that is elsewhere', async () => {
+    await show(row('a', { stands: 'unread', value: 'Not read', options: [] }));
+    const other = document.body.appendChild(document.createElement('button'));
+    other.focus();
+    await again([row('a', { stands: 'reading', value: '–', options: [] })]);
+    expect(document.activeElement).toBe(other);
+  });
+
+  it('while blocked the rows keep their values, dimmed, neither open nor ask, and an open one closes for good', async () => {
+    const rows = [row('a'), row('b', { stands: 'unread', value: 'Not read', options: [] })];
+    await show(...rows);
+    await tap(head());
+    values()[1].focus();
+    await again(rows, { blocked: true });
+    expect(values()).toEqual([]);
+    expect(document.activeElement).toBe(head());
+    expect(console.debug).toHaveBeenCalledWith('roborock-dashboard-card: settings: the open row %s closed (%s)', 'a', 'blocked');
+    expect([head(0), head(1)].map((one) => [one.getAttribute('aria-disabled'), one.classList.contains('dim')])).toEqual([
+      ['true', true],
+      ['true', true],
+    ]);
+    expect(texts(root, '.setting-value')).toEqual(['First', 'Not read']);
+    await tap(head(0));
+    await tap(head(1));
+    expect(values()).toEqual([]);
+    expect(onRetry).not.toHaveBeenCalled();
+    await again(rows);
+    expect(values()).toEqual([]);
+  });
+
+  it('a push that leaves nothing to choose closes the row, and the focus stays on it', async () => {
+    await show(row('a'));
+    await tap(head());
+    values()[1].focus();
+    await again([row('a', { options: [] })]);
+    expect(values()).toEqual([]);
+    expect(document.activeElement).toBe(head());
+    expect(console.debug).toHaveBeenCalledWith(
+      'roborock-dashboard-card: settings: the open row %s closed (%s)',
+      'a',
+      'nothing to choose',
+    );
+  });
+
+  it('a change that waits has the ring in its row and at its value, dimmed until it is sent', async () => {
+    const waits = (sending: boolean) => row('a', { value: 'Second', pending: { option: '2', sending } });
+    await show(waits(false));
+    expect(head().getAttribute('aria-busy')).toBe('true');
+    expect(head().querySelector('.control-spinner')?.classList.contains('waiting')).toBe(true);
+    // Another one can be taken meanwhile.
+    await tap(head());
+    expect(values().map((one) => [one.getAttribute('aria-pressed'), one.getAttribute('aria-busy')])).toEqual([
+      ['true', null],
+      ['false', 'true'],
+    ]);
+    expect(values()[1].querySelector('.control-spinner.waiting')).not.toBeNull();
+    await again([waits(true)]);
+    expect(root.querySelectorAll('.control-spinner')).toHaveLength(2);
+    expect(root.querySelector('.control-spinner.waiting')).toBeNull();
+    // It is not dimmed: it still says what is wanted.
+    await again([waits(true)], { blocked: true });
+    expect(head().classList.contains('dim')).toBe(false);
+  });
+
+  it('plain rows show the values only', async () => {
+    await show();
+    await again([row('a'), row('b', { stands: 'unread', value: 'Not read' }), row('c', { stands: 'reading', value: '–' })], { plain: true });
+    expect(root.querySelector('button')).toBeNull();
+    expect(root.querySelector('svg')).toBeNull();
+    expect(texts(root, '.setting-value')).toEqual(['First', 'Not read', '–']);
+    await tap(head(1));
+    expect(onRetry).not.toHaveBeenCalled();
+  });
+
+  describe('a value with a time', () => {
+    it('opens its field; only Set sends it, and the check stays until then', async () => {
+      await show(timed());
+      await tap(head());
+      expect(input()).toBeNull();
+      expect(values()[1].getAttribute('aria-expanded')).toBe('false');
+      expect(values()[0].hasAttribute('aria-expanded')).toBe(false);
+      await tap(values()[1]);
+      expect(values()[1].getAttribute('aria-expanded')).toBe('true');
+      expect(onChoose).not.toHaveBeenCalled();
+      expect(values().map((one) => one.getAttribute('aria-pressed'))).toEqual(['true', 'false']);
+      expect(input()!.getAttribute('aria-label')).toBe('At a time');
+      // Empty without a stored time: nothing to set yet.
+      expect(input()!.value).toBe('');
+      expect(set().getAttribute('aria-disabled')).toBe('true');
+      await tap(set());
+      expect(onChoose).not.toHaveBeenCalled();
+      await type('06:30');
+      expect(set().hasAttribute('aria-disabled')).toBe(false);
+      await tap(set());
+      expect(onChoose.mock.calls).toEqual([['t', '2', '06:30']]);
+      expect(values()).toEqual([]);
+      expect(document.activeElement).toBe(head());
+    });
+
+    it('starts from the stored time, and a push does not change what is typed', async () => {
+      await show(timed({ time: '13:33' }));
+      await tap(head());
+      await tap(values()[1]);
+      expect(input()!.value).toBe('13:33');
+      await type('06:30');
+      await again([timed({ time: '22:00' })]);
+      expect(input()!.value).toBe('06:30');
+      // Emptied by the user: not filled again.
+      await type('');
+      await again([timed({ time: '23:00' })]);
+      expect(input()!.value).toBe('');
+      expect(set().getAttribute('aria-disabled')).toBe('true');
+    });
+
+    it('is opened again by a tap on the value that is set', async () => {
+      await show(timed({ current: '2', value: 'Daily at 13:33', time: '13:33' }));
+      await tap(head());
+      expect(input()).toBeNull();
+      expect(glyph(values()[1])).toBe('chosen');
+      await tap(values()[1]);
+      expect(input()!.value).toBe('13:33');
+      // Another value closes the row without it.
+      await tap(values()[0]);
+      expect(onChoose.mock.calls).toEqual([['t', '1', undefined]]);
+    });
+  });
+});

@@ -15,6 +15,7 @@ import { DASH } from '../format/values';
 import { focusIfLost, holdsFocus } from './focus';
 import { Icon, Spinner } from './icon';
 import type { IconName } from './icons';
+import { SettingRow } from './setting-list';
 import { useVisible } from './visible';
 
 const ROW_ICON: Record<RowId, IconName> = {
@@ -475,7 +476,7 @@ export function SettingRows({
   // What the water slider was moved to: the row shows it until the robot's value comes.
   const [draft, setDraft] = useState<string | null>(null);
   const items = useRef(new Map<RowId, HTMLElement>());
-  const buttons = useRef(new Map<RowId, HTMLButtonElement>());
+  const buttons = useRef(new Map<RowId, HTMLElement>());
   // An open row that a push took away closes; a focus in it goes to Mode, what took
   // its place. A focused option that a push took away from a row that stays gives
   // the focus to that row's button.
@@ -508,16 +509,11 @@ export function SettingRows({
         const pending = row.groups.flatMap((group) => pendingOf(controls, group) ?? []);
         const waits = pending.length > 0;
         const off = row.waiting || row.groups.every((group) => groupBlocked(controls, group));
-        const head = [
-          <Icon key="icon" name={ROW_ICON[row.id]} size={20} />,
-          <span key="label" class="setting-label">
-            {row.label}
-          </span>,
-          <span key="value" class="setting-value">
-            {waits && <Spinner size={16} waiting={!pending.some((one) => one.sending)} />}
-            {(row.id === 'water' && isOpen && draft) || rowValue(row, controls.pendingSettings, t)}
-          </span>,
-        ];
+        const head = {
+          icon: ROW_ICON[row.id],
+          label: row.label,
+          value: (row.id === 'water' && isOpen && draft) || rowValue(row, controls.pendingSettings, t),
+        };
         return (
           <div
             key={row.id}
@@ -527,31 +523,25 @@ export function SettingRows({
             }}
           >
             {view.editable ? (
-              <button
-                type="button"
-                class={`setting-row${off && !waits ? ' dim' : ''}`}
-                aria-expanded={isOpen}
-                aria-disabled={off || undefined}
-                aria-busy={waits || undefined}
-                ref={(element) => {
+              <SettingRow
+                {...head}
+                pending={waits ? { sending: pending.some((one) => one.sending) } : null}
+                off={off}
+                open={isOpen}
+                end={isOpen ? 'collapse' : 'next'}
+                rowRef={(element) => {
                   if (element) buttons.current.set(row.id, element);
                 }}
-                onClick={() => {
+                onTap={() => {
                   if (!off) {
                     setOpen(isOpen ? null : row.id);
                   } else if (row.id === 'mode') {
                     askMode();
                   }
                 }}
-              >
-                {head}
-                <Icon name={isOpen ? 'collapse' : 'next'} size={20} />
-              </button>
+              />
             ) : (
-              <div class="setting-row">
-                {head}
-                <span />
-              </div>
+              <SettingRow {...head} />
             )}
             {row.id === 'mode' && view.line !== null && (
               // A tap on the line asks as the row does; the row is what the keyboard reaches.

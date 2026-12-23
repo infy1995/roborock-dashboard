@@ -710,7 +710,7 @@
   "device.dry_status_2": "At a set time",
   "device.dry_status_2_note": "If the mop was washed, drying starts at this time.",
   "device.dry_status_daily": "Daily at {time}",
-  "device.dry_status_set": "Set",
+  "settings.set_time": "Set",
   "device.dry_time": "Drying time",
   "device.dry_time_hours": "{n} h",
   "device.unread": "Not read",

@@ -66,11 +66,8 @@ const addTab = (card: Locator, name: string) =>
 
 // The Polish names, the longest; the fifth is of a later stage (the board `tabs-phone`).
 test('a phone has the icon of a tab above its name, also with five tabs', { tag: '@phone' }, async ({ page }) => {
-  const card = await openDemo(page, { state: 'photos', lang: 'pl' });
-  const names = await tabNames(card);
-  if (!names.includes('Ustawienia')) {
-    await addTab(card, 'Ustawienia');
-  }
+  const card = await openDemo(page, { state: 'dock-settings', lang: 'pl' });
+  expect(await tabNames(card)).toEqual(['Teraz', 'Historia', 'Zdjęcia', 'Ustawienia']);
   for (const count of [4, 5]) {
     if (count === 5) {
       await addTab(card, 'Statystyka');
