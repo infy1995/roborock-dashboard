@@ -9,6 +9,11 @@ changes bump the minor version.
 
 ## [Unreleased]
 
+### Changed
+
+- **Settings opens faster.** The values of the dock's settings appear one right after
+  another; before, there was a second between them.
+
 ## [0.15.0] - 2026-12-23
 
 ### Added

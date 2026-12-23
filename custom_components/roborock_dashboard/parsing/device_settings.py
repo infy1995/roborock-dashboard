@@ -29,6 +29,7 @@ __all__ = [
     "OTHER_DRY_TIMES_MODELS",
     "READ_FIELDS",
     "ROOM_WASH_MODELS",
+    "DeviceBlock",
     "DeviceCommand",
     "DeviceFacts",
     "DeviceGroup",
@@ -49,6 +50,9 @@ __all__ = [
 
 # The groups of settings; each is read on its own.
 type DeviceGroup = Literal["dock"]
+# Why a setting the robot has cannot be changed now: the robot keeps no map, does not
+# recognize obstacles, or has a clean on. No setting of the dock has such a reason.
+type DeviceBlock = Literal["map_not_saved", "recognition_off", "task_running"]
 # The reads of our own; core has the other values.
 type ReadName = Literal["wash_water_temperature", "cleaning_fluid", "dryer"]
 type DeviceParams = dict[str, object] | list[object]

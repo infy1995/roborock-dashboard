@@ -1885,11 +1885,11 @@
       "device_settings": {
        "dock": {
         "rows": [
-         {"key": "smart_wash", "status": "ready", "value": "1500", "options": ["room", "600", "900", "1200", "1500"], "time": null},
-         {"key": "wash_towel_mode", "status": "ready", "value": "0", "options": ["0", "1", "2"], "time": null},
-         {"key": "dust_collection_switch", "status": "ready", "value": "1", "options": ["0", "1"], "time": null},
-         {"key": "dry_status", "status": "unasked", "value": null, "options": [], "time": null},
-         {"key": "dry_time", "status": "unasked", "value": null, "options": [], "time": null}
+         {"key": "smart_wash", "status": "ready", "value": "1500", "options": ["room", "600", "900", "1200", "1500"], "time": null, "blocked": null},
+         {"key": "wash_towel_mode", "status": "ready", "value": "0", "options": ["0", "1", "2"], "time": null, "blocked": null},
+         {"key": "dust_collection_switch", "status": "ready", "value": "1", "options": ["0", "1"], "time": null, "blocked": null},
+         {"key": "dry_status", "status": "unasked", "value": null, "options": [], "time": null, "blocked": null},
+         {"key": "dry_time", "status": "unasked", "value": null, "options": [], "time": null, "blocked": null}
         ],
         "actions": []
        }
@@ -2385,11 +2385,11 @@
       "device_settings": {
        "dock": {
         "rows": [
-         {"key": "smart_wash", "status": "ready", "value": "1500", "options": ["room", "600", "900", "1200", "1500"], "time": null},
-         {"key": "wash_towel_mode", "status": "ready", "value": "0", "options": ["0", "1", "2"], "time": null},
-         {"key": "dust_collection_switch", "status": "ready", "value": "1", "options": ["0", "1"], "time": null},
-         {"key": "dry_status", "status": "unasked", "value": null, "options": [], "time": null},
-         {"key": "dry_time", "status": "unasked", "value": null, "options": [], "time": null}
+         {"key": "smart_wash", "status": "ready", "value": "1500", "options": ["room", "600", "900", "1200", "1500"], "time": null, "blocked": null},
+         {"key": "wash_towel_mode", "status": "ready", "value": "0", "options": ["0", "1", "2"], "time": null, "blocked": null},
+         {"key": "dust_collection_switch", "status": "ready", "value": "1", "options": ["0", "1"], "time": null, "blocked": null},
+         {"key": "dry_status", "status": "unasked", "value": null, "options": [], "time": null, "blocked": null},
+         {"key": "dry_time", "status": "unasked", "value": null, "options": [], "time": null, "blocked": null}
         ],
         "actions": []
        }
@@ -2599,11 +2599,11 @@
       "device_settings": {
        "dock": {
         "rows": [
-         {"key": "smart_wash", "status": "ready", "value": "1500", "options": ["room", "600", "900", "1200", "1500"], "time": null},
-         {"key": "wash_towel_mode", "status": "ready", "value": "0", "options": ["0", "1", "2"], "time": null},
-         {"key": "dust_collection_switch", "status": "ready", "value": "1", "options": ["0", "1"], "time": null},
-         {"key": "dry_status", "status": "unasked", "value": null, "options": [], "time": null},
-         {"key": "dry_time", "status": "unasked", "value": null, "options": [], "time": null}
+         {"key": "smart_wash", "status": "ready", "value": "1500", "options": ["room", "600", "900", "1200", "1500"], "time": null, "blocked": null},
+         {"key": "wash_towel_mode", "status": "ready", "value": "0", "options": ["0", "1", "2"], "time": null, "blocked": null},
+         {"key": "dust_collection_switch", "status": "ready", "value": "1", "options": ["0", "1"], "time": null, "blocked": null},
+         {"key": "dry_status", "status": "unasked", "value": null, "options": [], "time": null, "blocked": null},
+         {"key": "dry_time", "status": "unasked", "value": null, "options": [], "time": null, "blocked": null}
         ],
         "actions": []
        }

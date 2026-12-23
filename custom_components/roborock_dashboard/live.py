@@ -16,6 +16,7 @@ from .parsing import (
     MapObstacles,
 )
 from .parsing.clean_modes import CleaningSettings
+from .parsing.device_settings import DeviceBlock
 from .parsing.dock_task import DockActionRefusal, DockTask
 
 
@@ -41,10 +42,11 @@ type DeviceRowStatus = Literal["ready", "reading", "unread", "unasked"]
 
 @dataclass(frozen=True)
 class DeviceRow:
-    """One setting of the dock as the card shows it: the robot's codes as texts.
+    """One setting of the vacuum as the card shows it: the robot's codes as texts.
 
     ``options``: what may be chosen now; none without a value. ``time``: the time
-    of day a drying schedule has.
+    of day a drying schedule has. ``blocked``: why it cannot be changed now; ``None``
+    when nothing is against it.
     """
 
     group: str
@@ -53,6 +55,7 @@ class DeviceRow:
     value: str | None = None
     options: tuple[str, ...] = ()
     time: str | None = None
+    blocked: DeviceBlock | None = None
 
 
 @dataclass(frozen=True)

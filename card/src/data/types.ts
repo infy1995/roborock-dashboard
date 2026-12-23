@@ -93,6 +93,12 @@ export interface LivePayload {
  */
 export type DeviceRowStatus = 'ready' | 'reading' | 'unread' | 'unasked';
 
+/**
+ * Why a setting cannot be changed now: the vacuum saves no map, does not recognize
+ * obstacles, or a clean is on. No setting of the dock has such a reason.
+ */
+export type DeviceBlock = 'map_not_saved' | 'recognition_off' | 'task_running';
+
 /** One setting of the dock, by the robot's codes as texts. */
 export interface DeviceSettingRow {
   key: string;
@@ -103,6 +109,8 @@ export interface DeviceSettingRow {
   options: string[];
   /** The time of day of the drying schedule (`07:05`), only with `dry_status`. */
   time: string | null;
+  /** Null when nothing is against a change. Missing in an older integration: null. */
+  blocked?: DeviceBlock | null;
 }
 
 /** The jobs of its own that the dock does: it cleans its tray, or drains the vacuum's tank. */

@@ -172,7 +172,7 @@ although `active` is true.
 `actions` the jobs the dock can be told to do. Either list may be empty:
 
 ```json
-{"dock": {"rows": [{"key": "dry_status", "status": "ready", "value": "2", "options": ["0", "1", "2"], "time": "07:05"}], "actions": [{"key": "clean_tray", "blocked": null}, {"key": "drain_tank", "blocked": "dirty_tank"}]}}
+{"dock": {"rows": [{"key": "dry_status", "status": "ready", "value": "2", "options": ["0", "1", "2"], "time": "07:05", "blocked": null}], "actions": [{"key": "clean_tray", "blocked": null}, {"key": "drain_tank", "blocked": "dirty_tank"}]}}
 ```
 
 Each item of `rows`:
@@ -184,6 +184,7 @@ Each item of `rows`:
 | `value` | string or null | The robot's code as a text; null while it is not known. |
 | `options` | list of strings | What may be chosen now. Empty when the value is not known or is none the model is known to take: then show the value without a choice. |
 | `time` | string or null | With `dry_status` only: the time of day of the stored schedule (`07:05`), also while it is not used; null without one, or when it is not one time a day. |
+| `blocked` | string or null | Why it cannot be changed now, while its value still shows: `map_not_saved` (the vacuum saves no map), `recognition_off` (it does not recognize obstacles) or `task_running` (a clean is on); null when nothing is against it, which is so for every setting of the dock. Missing in an older integration: null. |
 
 | `key` | Its values |
 | --- | --- |
@@ -1145,10 +1146,9 @@ answer comes before the reads and holds no values: these come with the live payl
 row by row. `row`, optional, is the `key` of one row (a text of 1 to 64 characters):
 then only its read goes, and only if it has no value.
 
-The reads go one by one, each at least 1 second after the end of the one before.
-Controls and live timeline reads that are due go first; a read that waits holds no
-control back and abandons nothing, only the next background photo and history request wait
-for it. One that finds no turn within 60 seconds is given up (`unread`). Nothing is
+The reads go one by one, each right after the one before. Controls and live timeline
+reads that are due go between them; a read that waits holds no control back and abandons
+nothing, and the background photos and the history wait until all of them are over. One that finds no turn within 60 seconds is given up (`unread`). Nothing is
 read without a request, except around a change
 ([`set_device_setting`](#set_device_setting)), and nothing is kept through a reload.
 
@@ -1158,7 +1158,7 @@ read without a request, except around a change
 
 | `code` | When |
 | --- | --- |
-| `ok` | The reads start, or run already; or none is needed: the last series ended less than 10 seconds ago (also one cut short, whose rows stay `unread`), that row has a value, or core has all of the values. |
+| `ok` | The reads start, or run already; or none is needed: the last series of that group ended less than 10 seconds ago (also one cut short, whose rows stay `unread`), that row has a value, or core has all of the values. |
 | `busy` | With `row` only: it has no value and was read less than 10 seconds ago. |
 | `not_offered` | The robot has no such row, or none of the group. |
 | `unavailable` | The vacuum is not loaded or `entity_id` matches none, the last update of the core Roborock integration failed, what the dock can do cannot be read, or the integration is stopping. |

@@ -43,7 +43,10 @@ from custom_components.roborock_dashboard.parsing.device_settings import (
     DryerSetting,
 )
 from custom_components.roborock_dashboard.source import RobotTimeout
-from custom_components.roborock_dashboard.websocket import live_payload
+from custom_components.roborock_dashboard.websocket import (
+    device_settings_payload,
+    live_payload,
+)
 from tests.integration.test_control_order import FEATURES, ROOMS, show_map
 from tests.integration.test_control_settings import saros_features
 from tests.json_helpers import as_json
@@ -1470,6 +1473,24 @@ async def test_the_example_of_the_live_payload_is_what_the_integration_sends(
     assert as_json(sent) == as_json(example)
     found = {r["status"] for r in example["device_settings"]["dock"]["rows"]}
     assert found == {"ready", "reading", "unread"}
+
+
+def test_the_reason_of_a_blocked_row_goes_with_it() -> None:
+    row = DeviceRow("dock", "a_key", "ready", "0", ("0", "1"), blocked="task_running")
+
+    payload = device_settings_payload([row])
+
+    assert payload is not None
+    assert payload["dock"]["rows"] == [
+        {
+            "key": "a_key",
+            "status": "ready",
+            "value": "0",
+            "options": ["0", "1"],
+            "time": None,
+            "blocked": "task_running",
+        }
+    ]
 
 
 async def test_the_diagnostics_only_count(hass: HomeAssistant, dock: Setup) -> None:

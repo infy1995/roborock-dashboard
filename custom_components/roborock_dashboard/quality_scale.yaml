@@ -9,7 +9,8 @@ rules:
       30 s on a cloud one, while a clean runs), and have no timer of their own (the
       one-shot delay of the card's refresh after a tap is the card's; a user's
       action during a clean waits 2 s once for the one read that follows it, and
-      the reads of the dock's settings that a client asks for are 1 s apart).
+      a read of the dock's settings that a client asked for waits 1 s when it
+      gave way to a live read that then did not start).
       While a clean runs and the dock works after it they are at least 15 s
       apart, apart from one read when core shows a new state (a read of the
       state read last at least 5 s after it; made before the 15 s are over it
