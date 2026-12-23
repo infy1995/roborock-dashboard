@@ -28,16 +28,18 @@ state of a board says so (FRONTEND rule 10).
 
 - The integration changes something on a vacuum only on a signed-in user's
   request (the card's `roborock_dashboard/control`), and only through the
-  allowlist of `control.py` (settings, passes, rooms, zones, a part's counter, the
-  order of the rooms, the whole home, and during a clean: skip the place, add an
-  area, go back to the clean):
+  allowlist of `control.py` (settings of the cleaning and of the dock, passes, rooms,
+  zones, a part's counter, the order of the rooms, the whole home, and during a
+  clean: skip the place, add an area, go back to the clean):
   never on an update, a timer, a reconnect, a reload or a retry, one control at a time per
   vacuum, and with one read-back after success, also a partial one (the first
   of two or three commands went through); in one case also when nothing was sent
-  (back to the clean, below). Any signed-in client can send the request, so the integration checks the robot's state itself and does not
+  (back to the clean, below), and for a setting of the dock that core does not have
+  also after a timeout or a failure. Any signed-in client can send the request, so the integration checks the robot's state itself and does not
   rely on what the card disables. A control may wait a few seconds for a
   request of ours in flight, and for the rest of the 2 s after the last control:
-  a wait on the user's request, not a timer. One change of a setting may also wait
+  a wait on the user's request, not a timer. One change of a setting, of the cleaning
+  or of the dock, may also wait
   for a control in flight, within the same 5 s from its arrival (up to about 7 s, as the 2 s
   after that control, once begun, are kept in full); every other
   control, and a second one that would wait, is `busy` at once. The card keeps the
@@ -86,8 +88,9 @@ state of a board says so (FRONTEND rule 10).
   as a failed login. No photo uid, record id or link goes into a log line of
   them, and the past map view serves a map only while the history still holds
   its record.
-- `python-roborock` is the copy core ships. Reads are read-only `get_*`
-  commands, among them `get_clean_record_map` with a record's start time, which
+- `python-roborock` is the copy core ships. Reads are read-only
+  commands (`get_*`, and `app_get_dryer_setting` for the drying of the dock), among
+  them `get_clean_record_map` with a record's start time, which
   reads the map of a past clean and changes nothing of core's own map, and, when
   the card shows the cleaning settings: as they come on screen, on a change of
   the settings or when core's vacuum turns to cleaning (also on a resume from a
@@ -110,11 +113,30 @@ state of a board says so (FRONTEND rule 10).
   or whose map or rooms changed meanwhile, may the next read go sooner). It is
   kept in memory only, with the map and the version of its rooms it was read or
   stored for, and never given for another; a read that failed is told as failed,
-  never as no order. Writes are only the
+  never as no order. The card's reads of the sequence and of the order wait for a
+  read of the dock's settings (below) within their 5 s; while anything else holds the
+  control slot they are `busy`. Writes are only the
   allowlisted commands of `control.py`, each pinned with its builder in
-  `tests/integration/test_control.py` and `tests/sim/commands.py`. A new write
+  `tests/integration/test_control.py` (the dock's settings in
+  `test_control_device_settings.py`) and `tests/sim/commands.py`. A new write
   command or a new action needs the owner's yes on its row and its
   confirmation before it is implemented.
+- Three settings of the dock are not in core: the water temperature
+  (`get_wash_water_temperature`), the cleaning solution
+  (`get_auto_delivery_cleaning_fluid`) and the drying (`app_get_dryer_setting`). They
+  are read on a client's request only (`roborock_dashboard/device_settings`), each
+  only on a robot that has the setting, one by one in the control slot, each at
+  least 1 s after the one before it ended: a series of them at most once per vacuum
+  every 10 s from its end, the read of a single row without a value at most every
+  10 s from its own end. A control and a live read that is due go first. A read that
+  waits for its turn holds and abandons nothing; only the next background photo or
+  history request waits for it, as a chain of them would never let it in. One that
+  found no turn 60 s after it was asked for is given up, and all that wait are when
+  core loses the vacuum. Two reads belong to a change of such a setting: the drying
+  is read right before each write of it (below), and the setting that was changed
+  once after the write, also after a timeout or a failure (the robot may have taken
+  it), in its turn but without the 10 s. The answers are kept in memory only; a read
+  that failed forgets the value before it and is told as not read.
 - The writes the owner approved, sent as the Roborock app sends them (compared
   with the app plugin): one setting with its own command, on every model
   (`set_custom_mode` suction, `set_water_box_custom_mode` water, `set_mop_mode`
@@ -142,15 +164,35 @@ state of a board says so (FRONTEND rule 10).
   the current map; and back to the clean for a robot on its way to the dock:
   `resume_segment_clean` or `resume_zoned_clean` with `[]`, or `app_start` as
   above, by the kind of its open clean.
+- The seven settings of the dock, approved and compared the same way, each with one
+  command and only with a value that `parsing/device_settings.py` offers for the
+  robot: when the mop is washed with `set_smart_wash_params` (`smart_wash` 1 after
+  each room, with the `wash_interval` the robot has, 1200 when it is not known; or 0
+  with the interval chosen), the water with `set_wash_towel_mode` (`wash_mode`), its
+  temperature with `set_wash_water_temperature` (`values`), the cleaning solution with
+  `set_auto_delivery_cleaning_fluid` (`status`), when the bin is emptied with
+  `set_dust_collection_switch_status` (`status`) and how with
+  `set_dust_collection_mode` (`mode`), and the drying with `app_set_dryer_setting`
+  (`on` with `dry_time`, `status`, and `cron` when the robot has a schedule or the
+  change sets one). They are refused while the robot's state is not known, during an
+  update and while the robot is offline (`robot_busy`), and for a row, a value or a
+  time of day it does not offer (`not_offered`); a clean, an error or the dock's work
+  does not hold them back. The command of the drying carries when and how long, so it
+  is built from a read right before it, every time: the half that the user did not
+  change goes back as read, without a complete answer nothing is sent, and a stored
+  schedule that the card cannot show (not one time a day) is never overwritten or
+  switched on.
 - The library sends a command over the local connection and, after 10 s without an
   answer, again over the cloud. The whole home, a skip, an added area and back to
-  the clean would do more than asked when carried out twice, so they go out once
+  the clean would do more than asked when carried out twice, and a late second send of
+  the dock's drying could undo a newer change, so these go out once
   (`CommandRule.once`): we stop waiting after `SEND_ONCE_SECONDS` (9 s) and answer
   `timeout` (the log says `given up before a second send`). Only silence is cut
   off: after a local connection that fails at once, an error answer or one the
   library cannot take for a result, it still asks over the cloud.
-- Two of these rows read the robot first, in the control slot, and send nothing
-  without an answer to that very read: a skip reads the live timeline to its end
+- A skip and back to the clean, as the dock's drying (above), read the robot first, in
+  the control slot, and send nothing without an answer to that very read: a skip reads
+  the live timeline to its end
   (an answer cut short is shown, but sends nothing; the command names no
   place, so the robot must still be at the place the user saw, else
   `place_changed`), back to the clean reads our own `get_status`, also within the
@@ -163,8 +205,9 @@ state of a board says so (FRONTEND rule 10).
   one asked refresh every 10 s bounds it.
 - No second connection and no account or credentials of our own: reads and
   writes go over the core Roborock integration's objects.
-- No polling timers of our own: work is triggered by core's updates (the one
-  exception is a single wait after a user's action, below). During a
+- No polling timers of our own: work is triggered by core's updates (the
+  exceptions are single waits: one after a user's action, below, and the 1 s between
+  the reads of the dock's settings that a client set off, above). During a
   clean and its dock tail the live timeline is read at core's updates at least
   15 s apart, and, when core shows a new state of the robot, at the first core
   update (or as a request of ours that held it back ends), a read of the same
@@ -193,8 +236,9 @@ state of a board says so (FRONTEND rule 10).
   missing timeline (all its pages) and the map of a past clean on demand, under
   the same gates as background reads (the map: see its rules below; a record or
   timeline given up after repeated failures is asked without the six hours the
-  background waits for it). Our own `get_status` for the cleaning sequence
-  (above), the reads around an action during a clean, the `get_status` before back to
+  background waits for it). Our own `get_status` for the cleaning sequence,
+  the cleaning order and the reads of the dock's settings (above), the reads around an
+  action during a clean, the `get_status` before back to
   the clean and core's read-back when it sent nothing (above) and core's refresh of
   the vacuum (`roborock_dashboard/refresh`, above) are the other reads a client may set off; the refresh is a full poll
   of core's (about 13 reads), which any signed-in client can bring forward at
@@ -241,7 +285,8 @@ state of a board says so (FRONTEND rule 10).
   clean runs, one at a time, only with the option to save them on. They go after
   live reads, core's refresh when the dock is done and the one map refresh after
   a clean, and before the history and
-  the past maps: the robot serves only the
+  the past maps (while a read of the dock's settings waits for its turn, the next
+  photo and the history wait for it): the robot serves only the
   photos of its newest clean, while records, timelines and maps stay readable as
   long as it lists the clean. A photo that got an answer lets the next one go at
   once, one without an answer waits for core's next update, and a live read
@@ -387,10 +432,11 @@ state of a board says so (FRONTEND rule 10).
   (`python-roborock` is the version that release's core roborock manifest
   requires), remove old workarounds, and say in the changelog which version
   older installations stay on.
-- The copy of the Roborock app's setting rules in `parsing/clean_modes.py` (the
-  modes, the options per mode, the command each model takes) is the one
-  exception to "raise the minimum instead of a workaround": it goes when core
-  ships a `python-roborock` with them.
+- The copies of the Roborock app's setting rules in `parsing/clean_modes.py` (the
+  modes, the options per mode, the command each model takes) and
+  `parsing/device_settings.py` (which robot has a setting of the dock, its values and
+  its command) are the two exceptions to "raise the minimum instead of a
+  workaround": each goes when core ships a `python-roborock` with its rules.
 - `quality_scale.yaml` records the integration against Home Assistant's
   quality scale. A pull request that changes how a rule is met updates it; a
   rule is `exempt` only with a reason.
