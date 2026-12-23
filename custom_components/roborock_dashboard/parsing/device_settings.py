@@ -220,7 +220,7 @@ class DeviceFacts:
     ``has_cleaning_fluid``: the dock reports the state of a cleaning solution.
     ``saves_map``: the robot keeps its map (``lab_status`` 1 or 3), ``None`` when it
     does not tell. ``recognizes_obstacles``: its obstacle recognition is on (bit 0 of
-    ``camera_status``), ``None`` as before. ``location``: the
+    ``camera_status``), ``None`` when it does not tell. ``location``: the
     region the robot was made for (``de``), the one fact from a read of our own;
     ``None`` until it was answered.
     """
@@ -896,6 +896,13 @@ DEVICE_SETTINGS: Final[tuple[DeviceSetting, ...]] = (
         value=_carpet_mode_value,
         build=_build_carpet_mode,
         sent=_carpet_mode_sent,
+        # Another mode may turn the other options of the carpets off.
+        read_back=(
+            "carpet_clean_mode",
+            "switch_status",
+            "carpet_side_brush",
+            "carpet_wires",
+        ),
         idle_only=True,
         needs="map",
     ),

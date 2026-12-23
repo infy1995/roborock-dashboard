@@ -179,8 +179,9 @@ type RefusalReason = Literal[
     "task_running",
 ]
 
-# The settings a ``partial`` answer names (the card's ``ControlSetting``).
-type PartialSetting = Literal["fan", "water", "route"]
+# The settings a ``partial`` answer names: those of a cleaning mode (the card's
+# ``ControlSetting``), and the one setting of ``DEVICE_RULES`` with two commands.
+type PartialSetting = Literal["fan", "water", "route", "carpet_mode"]
 type Params = list[object] | dict[str, object]
 type RobotCommand = tuple[str, Params]
 
@@ -1208,11 +1209,12 @@ def _device_rule(setting: DeviceSetting) -> CommandRule:
     Drying is read first, every time: its command carries when and how long, and
     the half the user did not change goes back as the robot has it now.
 
-    A setting that a clean holds back (``idle_only``) is judged three times by the one
-    rule of its row (``blocked``): before anything is asked, by the robot's own status
-    read right before the write, and by what became known meanwhile. Nothing is waited
-    for after that but the send, which goes once, as a late second one could fall into
-    a clean.
+    A setting that a clean holds back (``idle_only``) is judged twice by the one rule
+    of its row (``blocked``): before anything is asked, and in the build, by the robot's
+    own status read right before the write and by what became known meanwhile. Nothing
+    is waited for after that but the send, which goes once, as a late second one could
+    fall into a clean. The second command of a row follows the first at once, without
+    another read or judgement.
     """
 
     def check(context: ControlContext, data: Mapping[str, object]) -> None:
@@ -1551,14 +1553,7 @@ async def _async_run(
     if done == 0:
         return ControlResult(outcome)
     _read_back(manager, action)
-    _LOGGER.debug(
-        "Control %s of %s: partial (%d of %d sent, then %s)",
-        action,
-        short,
-        done,
-        len(commands),
-        outcome,
-    )
+    _log_partial(manager, action, done, len(commands), outcome)
     applied = _settings_of(commands[:done])
     return ControlResult(
         "partial",
@@ -1569,6 +1564,19 @@ async def _async_run(
     )
 
 
+def _log_partial(
+    manager: VacuumManager, action: str, done: int, count: int, outcome: str
+) -> None:
+    _LOGGER.debug(
+        "Control %s of %s: partial (%d of %d sent, then %s)",
+        action,
+        short_id(manager.duid),
+        done,
+        count,
+        outcome,
+    )
+
+
 async def _async_run_device(
     manager: VacuumManager,
     rule: CommandRule,
@@ -1576,16 +1584,23 @@ async def _async_run_device(
     commands: list[RobotCommand],
     progress: _Progress,
 ) -> ControlResult:
-    """Send the one command of a setting of the vacuum and tell the manager of it.
+    """Send the commands of a setting of the vacuum and tell the manager of it.
 
-    One read-back: core's of its own values, after success, as for the cleaning
+    One after the other, in this one control; the first that does not go through ends
+    it. One read-back: core's of its own values, after success, as for the cleaning
     settings; ours of the others also without success, since the robot may have
-    taken the value.
+    taken the value. A change that went through only in part is not noted: until the
+    read-back the row keeps the value it had.
     """
-    [(name, params)] = commands
     before = manager.device_values_before(setting)
     progress.sent = True
-    outcome = await _async_send(manager, rule.action, name, params, once=rule.once)
+    done = 0
+    outcome: Literal["timeout", "failed"] | None = None
+    for name, params in commands:
+        outcome = await _async_send(manager, rule.action, name, params, once=rule.once)
+        if outcome is not None:
+            break
+        done += 1
     if outcome is None:
         manager.note_device_values(setting, commands, before)
     elif outcome == "timeout":
@@ -1597,8 +1612,13 @@ async def _async_run_device(
         )
     elif outcome is None:
         _read_back(manager, rule.action)
-    if outcome is not None:
+    if outcome is not None and done == 0:
         return ControlResult(outcome)
+    if outcome is not None:
+        _log_partial(manager, rule.action, done, len(commands), outcome)
+        return ControlResult(
+            "partial", unconfirmed=(cast(PartialSetting, setting.key),)
+        )
     _LOGGER.debug("Control %s of %s: ok", rule.action, short_id(manager.duid))
     return ControlResult("ok")
 

@@ -5,6 +5,7 @@
 import commands from '../../../tests/fixtures/websocket/commands.json';
 import history from '../../../tests/fixtures/websocket/history.json';
 import liveActive from '../../../tests/fixtures/websocket/live_active.json';
+import liveCarpetSettings from '../../../tests/fixtures/websocket/live_carpet_settings.json';
 import liveDockSettings from '../../../tests/fixtures/websocket/live_dock_settings.json';
 import liveIdle from '../../../tests/fixtures/websocket/live_idle.json';
 import liveModeUnknown from '../../../tests/fixtures/websocket/live_mode_unknown.json';
@@ -36,6 +37,7 @@ import {
   type ControlCall,
   type ControlCode,
   type ControlSetting,
+  type DeviceSettingInParts,
   type RefusalReason,
 } from './controls';
 import { DEVICE_SECTIONS, DEVICE_SETTINGS, requestDeviceSettings, type DeviceReadCode } from './device-settings';
@@ -497,8 +499,28 @@ describe('the control command', () => {
     const answer = (await sendControl(hass, VACUUM, calls[1][0])) as ControlAnswer;
     expect(answer).toEqual({ code: 'partial', applied: ['fan'], unconfirmed: ['water', 'route'] });
     // `npm run typecheck` fails when ControlAnswer lacks either list.
-    const named: ControlSetting[] = [...(answer.applied ?? []), ...(answer.unconfirmed ?? [])];
+    const named: (ControlSetting | DeviceSettingInParts)[] = [...(answer.applied ?? []), ...(answer.unconfirmed ?? [])];
     expect(named).toEqual(['fan', 'water', 'route']);
+  });
+
+  it('the card takes a setting of the vacuum that was changed in part', () => {
+    const answer: Required<Pick<ControlAnswer, 'applied' | 'unconfirmed'>> = commands.answers.control.device_setting
+      .partial as { applied: ControlSetting[]; unconfirmed: DeviceSettingInParts[] };
+    expect(answer).toEqual({ code: 'partial', applied: [], unconfirmed: ['carpet_mode'] });
+  });
+
+  it('the rows of the carpets are typed as the integration builds them', () => {
+    const rows = liveCarpetSettings.device_settings.carpet.rows as DeviceSettingRow[];
+    expect(rows.map(({ key, value }) => [key, value])).toEqual([
+      ['carpet_mode', 'vacuum'],
+      ['carpet_first', '0'],
+      ['carpet_boost', '1'],
+      ['carpet_deep_clean', '0'],
+      ['carpet_side_brush', '1'],
+      ['carpet_wires', '0'],
+    ]);
+    // In the middle of a clean the integration takes none of them.
+    expect(rows.map(({ blocked }) => blocked)).toEqual(rows.map((): DeviceBlock => 'task_running'));
   });
 
   it('passes the answer of the integration on as it is', async () => {

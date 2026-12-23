@@ -9,6 +9,7 @@ core or our own read has the value.
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 from dataclasses import replace
 from datetime import timedelta
@@ -59,6 +60,7 @@ from tests.sim.core import Simulated
 from tests.sim.vacuum import SimulatedVacuum
 
 PACKAGE = "custom_components.roborock_dashboard"
+FIXTURES = Path(__file__).parents[1] / "fixtures" / "websocket"
 LINE = "Control set_device_setting of " + SHORT + ": {}"
 CORE = DeviceValues(
     smart_wash=1, wash_interval=1200, wash_mode=10, dust_switch=2, dust_mode=4
@@ -1025,6 +1027,29 @@ async def test_no_value_goes_into_the_log(
 # On the simulated vacuum
 
 
+async def simulated_change(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    setting: str,
+    option: str,
+    **time: str,
+) -> ControlResult:
+    """The answer of a change on the simulated vacuum, its spacing passed."""
+    [manager] = async_get_managers(hass)
+    group = "carpet" if setting in CARPET_KEYS else "dock"
+    data = {"group": group, "setting": setting, "option": option, **time}
+    answer = asyncio.ensure_future(async_control(manager, "set_device_setting", data))
+    for _tick in range(200):
+        if answer.done():
+            break
+        # The spacing of the controls.
+        freezer.tick(timedelta(seconds=1))
+        async_fire_time_changed(hass)
+        for _ in range(10):
+            await asyncio.sleep(0)
+    return await answer
+
+
 class TestSimulated:
     """Over the real source, on a robot with the whole dock."""
 
@@ -1049,19 +1074,8 @@ class TestSimulated:
         [manager] = async_get_managers(hass)
 
         async def send(setting: str, option: str, **time: str) -> None:
-            data = {"group": "dock", "setting": setting, "option": option, **time}
-            answer = asyncio.ensure_future(
-                async_control(manager, "set_device_setting", data)
-            )
-            for _tick in range(200):
-                if answer.done():
-                    break
-                # The spacing of the controls.
-                freezer.tick(timedelta(seconds=1))
-                async_fire_time_changed(hass)
-                for _ in range(10):
-                    await asyncio.sleep(0)
-            assert await answer == ControlResult("ok")
+            answer = await simulated_change(hass, freezer, setting, option, **time)
+            assert answer == ControlResult("ok")
 
         await send("dry_status", "2", time="07:05")
         await send("dry_time", "7200")
@@ -1093,6 +1107,66 @@ class TestSimulated:
 
 NO_TASK = DOCKED | {"in_fresh_state": 1}
 TASK_BY_CORE = NO_TASK | {"in_fresh_state": 0}
+SET_MODE = "set_carpet_clean_mode"
+SET_CROSS = "app_set_cross_carpet_cleaning_status"
+SIDE_BRUSH = "disable_sidebrush_lift_status"
+WIRES = "nearbycarpet_detecting_wire_status"
+# Every option of every row and exactly what the robot gets for it, in this order.
+CARPET_COMMANDS: list[tuple[str, str, list[tuple[str, Any]]]] = [
+    *(
+        (
+            "carpet_mode",
+            option,
+            [(SET_MODE, {"carpet_clean_mode": code}), (SET_CROSS, {"status": 0})],
+        )
+        for option, code in (("vacuum", 3), ("mop", 2), ("avoid", 0))
+    ),
+    ("carpet_mode", "cross", [(SET_CROSS, {"status": 1})]),
+    *(
+        (key, str(code), [(command, params(code))])
+        for key, command, params in (
+            (
+                "carpet_first",
+                "app_set_priority_carpet_cleaning_status",
+                lambda code: {"status": code},
+            ),
+            ("carpet_boost", "set_carpet_mode", lambda code: [{"enable": code}]),
+            (
+                "carpet_deep_clean",
+                "app_set_carpet_deep_clean_status",
+                lambda code: {"status": code},
+            ),
+            (
+                "carpet_side_brush",
+                "app_set_robot_setting",
+                lambda code: {"name": SIDE_BRUSH, "status": code},
+            ),
+            (
+                "carpet_wires",
+                "app_set_robot_setting",
+                lambda code: {"name": WIRES, "status": code},
+            ),
+        )
+        for code in (0, 1)
+    ),
+]
+# What is read back after a change of each row, whatever became of it: another mode
+# may turn the other rows off.
+CARPET_READ_BACK = {
+    "carpet_mode": [
+        "device carpet_clean_mode",
+        "device switch_status",
+        "device carpet_side_brush",
+        "device carpet_wires",
+    ],
+    "carpet_first": ["device switch_status"],
+    "carpet_boost": ["device carpet_boost"],
+    "carpet_deep_clean": ["device carpet_deep_clean"],
+    "carpet_side_brush": ["device carpet_side_brush"],
+    "carpet_wires": ["device carpet_wires"],
+}
+SILENCE = ControlTimeout("a control request timed out")
+REFUSAL = ControlAnswerError("RoborockException")
 # A change of each row that is one command.
 CARPET_CHANGES = [
     ("carpet_mode", "cross", "app_set_cross_carpet_cleaning_status"),
@@ -1438,3 +1512,289 @@ async def test_a_robot_without_the_switches_keeps_none_of_them(carpets: Setup) -
     assert await change(carpets, "carpet_wires", "1") == ControlResult("ok")
 
     assert carpets.manager.known_device_values().switch_status == 19
+
+
+# What goes to the robot for the carpets, and what is read back
+
+
+@pytest.mark.parametrize(
+    ("setting", "option", "commands"),
+    CARPET_COMMANDS,
+    ids=[f"{c[0]} {c[1]}" for c in CARPET_COMMANDS],
+)
+async def test_every_option_of_the_carpets_sends_its_commands(
+    carpets: Setup, setting: str, option: str, commands: list[tuple[str, Any]]
+) -> None:
+    assert await change(carpets, setting, option) == ControlResult("ok")
+
+    names = [name for name, _ in commands]
+    assert carpets.robot.sent == commands
+    assert carpets.robot.sent_once == names
+    # Shown at once, before the read-back.
+    assert shown(carpets, setting) == option
+    await carpets.settle()
+    # One read before, nothing between the commands, and each read-back once, also
+    # of what the status told a moment ago.
+    assert carpets.robot.requests == [
+        "status",
+        *(f"control {name}" for name in names),
+        *CARPET_READ_BACK[setting],
+    ]
+
+
+def test_every_command_of_a_carpet_row_is_written_out() -> None:
+    for (group, key), rule in control.DEVICE_RULES.items():
+        if group == "carpet":
+            written = [sent for row_, _, sent in CARPET_COMMANDS if row_ == key]
+            assert {name for sent in written for name, _ in sent} == rule.sends
+
+
+async def test_only_what_the_robot_has_is_sent_and_read_back(carpets: Setup) -> None:
+    carpets.robot.facts = replace(
+        CARPETS,
+        is_carpet_custom_clean_supported=False,
+        is_setting_carpet_first_supported=False,
+        is_side_brush_lift_carpet_supported=False,
+    )
+
+    assert await change(carpets, "carpet_mode", "avoid") == ControlResult("ok")
+    await carpets.settle()
+
+    assert carpets.robot.requests == [
+        "status",
+        f"control {SET_MODE}",
+        "device carpet_clean_mode",
+        "device carpet_wires",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("error", "why"), [(SILENCE, "timeout"), (REFUSAL, "failed")], ids=str
+)
+async def test_the_second_command_fails(
+    carpets: Setup, caplog: pytest.LogCaptureFixture, error: Exception, why: str
+) -> None:
+    carpets.robot.errors["control"] = [None, error]
+    # The robot took the mode, and still only crosses the carpets.
+    carpets.robot.device_answers |= {"carpet_clean_mode": 0, "switch_status": 32}
+
+    answer = await change(carpets, "carpet_mode", "avoid")
+
+    commands = json.loads((FIXTURES / "commands.json").read_text())
+    example = commands["answers"]["control"]["device_setting"]["partial"]
+    assert answer.payload() == example
+    assert LINE.format(f"partial (1 of 2 sent, then {why})") in caplog.messages
+    # Nothing is noted: the row keeps what it had until the robot tells.
+    assert shown(carpets, "carpet_mode") == "vacuum"
+    await carpets.settle()
+    assert carpets.robot.requests == [
+        "status",
+        f"control {SET_MODE}",
+        f"control {SET_CROSS}",
+        *CARPET_READ_BACK["carpet_mode"],
+    ]
+    assert carpets.robot.sent_once == [SET_MODE, SET_CROSS]
+    assert shown(carpets, "carpet_mode") == "cross"
+
+
+@pytest.mark.parametrize(
+    ("setting", "option", "commands"),
+    [c for c in CARPET_COMMANDS if c[1] in {"avoid", "cross", "1"}],
+    ids=lambda value: value if isinstance(value, str) else "",
+)
+@pytest.mark.parametrize(
+    ("error", "code"), [(SILENCE, "timeout"), (REFUSAL, "failed")], ids=str
+)
+async def test_the_first_command_does_not_go_through(  # noqa: PLR0913, PLR0917 - a row of the table
+    carpets: Setup,
+    setting: str,
+    option: str,
+    commands: list[tuple[str, Any]],
+    error: Exception,
+    code: Any,
+) -> None:
+    before = shown(carpets, setting)
+    carpets.robot.errors["control"] = [error]
+
+    assert await change(carpets, setting, option) == ControlResult(code)
+
+    assert shown(carpets, setting) == before
+    await carpets.settle()
+    # A second command never goes; the robot tells what became of the first.
+    assert carpets.robot.sent == commands[:1]
+    assert carpets.robot.requests == [
+        "status",
+        f"control {commands[0][0]}",
+        *CARPET_READ_BACK[setting],
+    ]
+    assert shown(carpets, setting) == before
+
+
+async def test_both_commands_are_one_control(carpets: Setup) -> None:
+    carpets.robot.held = {"control"}
+    carpets.robot.gate = gate = asyncio.Event()
+    first = asyncio.ensure_future(change(carpets, "carpet_mode", "avoid"))
+    for _ in range(10):
+        await asyncio.sleep(0)
+    second = asyncio.ensure_future(change(carpets, "smart_wash", "600"))
+    for _ in range(10):
+        await asyncio.sleep(0)
+    # A clean that shows now comes too late: the pair is not judged again between.
+    await carpets.poll(TASK_BY_CORE, settle=False)
+    assert carpets.robot.requests == ["status", f"control {SET_MODE}"]
+
+    gate.set()
+
+    assert await first == await second == ControlResult("ok")
+    assert carpets.robot.requests[1:4] == [
+        f"control {SET_MODE}",
+        f"control {SET_CROSS}",
+        "control set_smart_wash_params",
+    ]
+
+
+@pytest.mark.parametrize("key", [key for key in CARPET_KEYS if key != "carpet_mode"])
+@pytest.mark.parametrize(
+    "answers",
+    [
+        {"carpet_clean_mode": 2},
+        {"carpet_clean_mode": 0},
+        {"switch_status": 51},
+        None,
+    ],
+    ids=["mop", "avoid", "cross", "not read"],
+)
+async def test_the_other_rows_go_only_while_the_robot_vacuums_carpets(
+    carpets: Setup, key: str, answers: dict[str, int] | None
+) -> None:
+    if answers is None:
+        del carpets.manager._device_answers["carpet_clean_mode"]
+    else:
+        carpets.manager._device_answers |= answers  # type: ignore[arg-type]
+
+    assert await change(carpets, key, "1") == refused("not_offered")
+    await carpets.settle()
+
+    assert carpets.robot.requests == []
+
+
+class TestSimulatedCarpets:
+    """Over the real source, on a robot that turns settings off by itself."""
+
+    @pytest.fixture
+    def simulated_vacuum(self) -> SimulatedVacuum:
+        return SimulatedVacuum().with_settings()
+
+    @pytest.fixture
+    async def read(
+        self, hass: HomeAssistant, simulated: Simulated, freezer: FrozenDateTimeFactory
+    ) -> Simulated:
+        [manager] = async_get_managers(hass)
+        assert manager.async_read_device_settings("carpet") == "ok"
+        await self.settled(hass)
+        assert self.rows(hass) == {
+            "carpet_mode": "vacuum",
+            "carpet_first": "1",
+            "carpet_boost": "1",
+            "carpet_deep_clean": "0",
+            "carpet_side_brush": "1",
+            "carpet_wires": "1",
+        }
+        return simulated
+
+    @staticmethod
+    async def settled(hass: HomeAssistant) -> None:
+        [manager] = async_get_managers(hass)
+        async with asyncio.timeout(10):
+            while (task := manager._device_read_task) is not None:
+                await asyncio.wait({task})
+        await hass.async_block_till_done()
+
+    @staticmethod
+    def rows(hass: HomeAssistant) -> dict[str, str | None]:
+        [manager] = async_get_managers(hass)
+        found = manager.live.device_settings
+        return {r.key: r.value for r in found if r.group == "carpet"}
+
+    async def test_avoid_turns_the_other_options_off(
+        self, hass: HomeAssistant, read: Simulated, freezer: FrozenDateTimeFactory
+    ) -> None:
+        vacuum = read.vacuum
+        status = ("get_prop", ["get_status"])
+        reads = [
+            ("get_carpet_clean_mode", []),
+            status,
+            ("app_get_robot_setting", {"name": SIDE_BRUSH}),
+            ("app_get_robot_setting", {"name": WIRES}),
+        ]
+        for option, code in (("avoid", 0), ("vacuum", 3)):
+            before = len(vacuum.sent)
+            answer = await simulated_change(hass, freezer, "carpet_mode", option)
+            assert answer == ControlResult("ok")
+            await self.settled(hass)
+            assert vacuum.sent[before:] == [
+                status,
+                (SET_MODE, {"carpet_clean_mode": code}),
+                (SET_CROSS, {"status": 0}),
+                *reads,
+            ]
+            if option == "avoid":
+                assert self.rows(hass) == {"carpet_mode": "avoid"}
+
+        # The robot did not turn them on again.
+        assert self.rows(hass) == {
+            "carpet_mode": "vacuum",
+            "carpet_first": "0",
+            "carpet_boost": "1",
+            "carpet_deep_clean": "0",
+            "carpet_side_brush": "0",
+            "carpet_wires": "0",
+        }
+        check_received(vacuum)
+
+    async def test_the_robot_refuses_one_row(
+        self, hass: HomeAssistant, read: Simulated, freezer: FrozenDateTimeFactory
+    ) -> None:
+        # The app made it avoid carpets; we still show the mode of before.
+        read.vacuum.custom_handlers[SET_MODE]({"carpet_clean_mode": 0})
+        # Its status, read before the change, tells that carpets first is off.
+        for setting in ("carpet_first", "carpet_side_brush"):
+            answer = await simulated_change(hass, freezer, setting, "1")
+            assert answer == ControlResult("failed")
+            await self.settled(hass)
+            assert self.rows(hass)[setting] == "0"
+        check_received(read.vacuum)
+
+    async def test_nothing_is_sent_during_a_clean_core_does_not_know(
+        self, hass: HomeAssistant, read: Simulated, freezer: FrozenDateTimeFactory
+    ) -> None:
+        read.vacuum.clean_task = RoborockInCleaning.segment_clean_not_complete
+        before = len(read.vacuum.sent)
+
+        answer = await simulated_change(hass, freezer, "carpet_mode", "avoid")
+
+        assert answer == refused("task_running")
+        assert read.vacuum.sent[before:] == [("get_prop", ["get_status"])]
+
+
+@pytest.mark.parametrize(
+    ("task", "state", "fresh"),
+    [
+        (None, RoborockStateCode.charging, 1),
+        (None, RoborockStateCode.cleaning, 0),
+        (
+            RoborockInCleaning.segment_clean_not_complete,
+            RoborockStateCode.washing_the_mop_2,
+            0,
+        ),
+        # Its rooms are done, the task ends on the dock.
+        (RoborockInCleaning.complete, RoborockStateCode.returning_home, 0),
+    ],
+)
+def test_the_simulated_vacuum_tells_that_a_task_runs(
+    task: RoborockInCleaning | None, state: RoborockStateCode, fresh: int
+) -> None:
+    vacuum = SimulatedVacuum()
+    vacuum.clean_task = task
+    vacuum.status.state = state
+    assert vacuum.get_status_dict()["in_fresh_state"] == fresh

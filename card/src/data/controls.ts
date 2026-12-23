@@ -405,11 +405,14 @@ export interface ControlAnswer {
   /** With `partial`: the settings whose command went through. */
   applied?: ControlSetting[];
   /** With `partial`: the settings whose command was not confirmed (it failed or timed out, and may still have been carried out) or was not sent. */
-  unconfirmed?: ControlSetting[];
+  unconfirmed?: (ControlSetting | DeviceSettingInParts)[];
 }
 
 /** A setting a `partial` answer names (`mode` is never one of them). */
 export type ControlSetting = Exclude<SettingKey, 'mode' | 'passes'>;
+
+/** The setting of the vacuum that takes two commands: only the first may go through. */
+export type DeviceSettingInParts = 'carpet_mode';
 
 /**
  * A control the integration never answered: Home Assistant rejected the message

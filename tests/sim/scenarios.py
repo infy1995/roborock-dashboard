@@ -24,6 +24,7 @@ from pytest_homeassistant.common import async_fire_time_changed
 
 from custom_components.roborock_dashboard.const import CONF_SAVE_PHOTOS
 from custom_components.roborock_dashboard.manager import PastMapAnswer
+from custom_components.roborock_dashboard.parsing.device_settings import DeviceGroup
 from custom_components.roborock_dashboard.parsing.obstacles import photo_uid
 from tests.sim.core import FROZEN_AT
 from tests.sim.history import DAILY, DEEP, build_history
@@ -443,11 +444,29 @@ def _dock_robot() -> SimulatedVacuum:
 
 async def _dock_settings(script: Script, freezer: FrozenDateTimeFactory) -> None:
     """On the dock, its settings read as a client that opens the tab has them read."""
+    await _read_settings(script, freezer, "dock")
+
+
+def _settings_robot() -> SimulatedVacuum:
+    vacuum = _robot(days=7, board=True)
+    vacuum.map_state.obstacles = ()
+    return vacuum.with_settings()
+
+
+async def _settings(script: Script, freezer: FrozenDateTimeFactory) -> None:
+    """The same for every group, of a robot that has them all."""
+    await _read_settings(script, freezer, "dock", "carpet")
+
+
+async def _read_settings(
+    script: Script, freezer: FrozenDateTimeFactory, *groups: DeviceGroup
+) -> None:
     await _fill(script)
     await _at(script, freezer, INSTANT - timedelta(seconds=30))
     manager = script.manager()
-    assert manager.async_read_device_settings("dock") == "ok"
-    for _ in range(10):
+    for group in groups:
+        assert manager.async_read_device_settings(group) == "ok"
+    for _ in range(20):
         await script.hass.async_block_till_done()
         rows = manager.live.device_settings or ()
         if rows and all(row.status == "ready" for row in rows):
@@ -499,5 +518,8 @@ SCENARIOS: dict[str, Scenario] = {
     ),
     "dock-settings": Scenario(
         _dock_robot, _dock_settings, (Frame(_nothing),), options=SAVING
+    ),
+    "settings": Scenario(
+        _settings_robot, _settings, (Frame(_nothing),), options=SAVING
     ),
 }

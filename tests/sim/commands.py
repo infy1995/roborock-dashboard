@@ -63,7 +63,8 @@ READ_ONLY: dict[str, frozenset[Sender]] = {
     "get_consumable": CORE,
     "get_dnd_timer": CORE,
     "get_clean_summary": CORE,
-    "app_get_init_status": CORE,
+    # Ours too: the robot's region, once per run, for the carpets.
+    "app_get_init_status": BOTH,
     "get_network_info": CORE,
     "get_map_v1": CORE,
     "get_multi_maps_list": CORE,
@@ -83,6 +84,13 @@ READ_ONLY: dict[str, frozenset[Sender]] = {
     "get_wash_water_temperature": OURS,
     "get_auto_delivery_cleaning_fluid": OURS,
     "app_get_dryer_setting": OURS,
+    # Ours: the same of the carpets; `get_prop` asks for the whole status, which has
+    # `switch_status`, also right before a change of them.
+    "get_carpet_clean_mode": OURS,
+    "get_carpet_mode": OURS,
+    "app_get_carpet_deep_clean_status": OURS,
+    "app_get_robot_setting": OURS,
+    "get_prop": OURS,
     "get_random_pkey": OURS,
     "get_photo": OURS,
     # Both: core reads the last clean, we read every record of the history.

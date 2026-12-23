@@ -11,7 +11,7 @@ import asyncio
 import json
 import logging
 from collections.abc import Callable
-from dataclasses import replace
+from dataclasses import asdict, replace
 from pathlib import Path
 from typing import Any
 from unittest.mock import AsyncMock
@@ -1682,6 +1682,29 @@ async def test_the_example_of_the_live_payload_is_what_the_integration_sends(
     assert as_json(sent) == as_json(example)
     found = {r["status"] for r in example["device_settings"]["dock"]["rows"]}
     assert found == {"ready", "reading", "unread"}
+
+
+async def test_the_example_of_the_carpets_is_what_the_integration_sends(
+    carpets: Setup,
+) -> None:
+    """On its dock in the middle of a clean, on a dock without settings."""
+    example = json.loads((FIXTURES / "live_carpet_settings.json").read_text())
+    ask(carpets, group="carpet")
+    await carpets.settle()
+    of_carpets = {
+        name: value
+        for name, value in asdict(CARPETS).items()
+        if "carpet" in name or name == "location"
+    }
+    carpets.robot.facts = replace(NO_DOCK, **of_carpets)
+    await carpets.poll(IDLE | {"in_fresh_state": 0})
+
+    sent = live_payload(carpets.manager.live, photos_tab=False)
+
+    assert as_json(sent) == as_json(example)
+    rows = example["device_settings"]["carpet"]["rows"]
+    assert [r["key"] for r in rows] == CARPET_KEYS
+    assert {r["blocked"] for r in rows} == {"task_running"}
 
 
 def test_the_reason_of_a_blocked_row_goes_with_it() -> None:

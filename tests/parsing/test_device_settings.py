@@ -167,8 +167,16 @@ def test_the_rows_are_in_the_card_s_order_with_their_reads() -> None:
         "carpet_side_brush": ("carpet_side_brush",),
         "carpet_wires": ("carpet_wires",),
     }
-    # A change is read back with the row's own reads.
-    assert {s.read_back for s in DEVICE_SETTINGS} == {None}
+    # A change is read back with the row's own reads; another carpet mode may turn the
+    # other options off.
+    assert {s.key: s.read_back for s in DEVICE_SETTINGS if s.read_back} == {
+        "carpet_mode": (
+            "carpet_clean_mode",
+            "switch_status",
+            "carpet_side_brush",
+            "carpet_wires",
+        )
+    }
 
 
 # The rows of the dock that are there although nothing of the dock is known.

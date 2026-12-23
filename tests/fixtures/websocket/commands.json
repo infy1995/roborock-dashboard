@@ -240,6 +240,9 @@
         "ok": { "code": "ok" },
         "refused": { "code": "refused", "reason": "not_offered" }
       },
+      "device_setting": {
+        "partial": { "code": "partial", "applied": [], "unconfirmed": ["carpet_mode"] }
+      },
       "dock_action": {
         "not_docked": { "code": "refused", "reason": "not_docked" },
         "dock_busy": { "code": "refused", "reason": "dock_busy" },
