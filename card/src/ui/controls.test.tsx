@@ -4,8 +4,8 @@ import { controlNote, controlState, useControls, type ButtonKind, type Controls,
 import { createTranslator } from '../i18n';
 import type { Hass } from '../data/hass';
 import { fakeHass, mount } from '../testing/fake-hass';
-import { CleanPills, ControlsSection, StationButtons } from './controls';
-import type { CleaningPayload, LivePayload } from '../data/types';
+import { CleanPills, ControlsSection, DockJobs, StationButtons } from './controls';
+import type { CleaningPayload, DockTask, LivePayload } from '../data/types';
 import liveActive from '../../../tests/fixtures/websocket/live_active.json';
 
 const t = createTranslator('en');
@@ -15,7 +15,7 @@ function controlsOf(
   live: LiveState = { state: null, active: false },
   more: Partial<Controls> = {},
 ): Controls {
-  return { buttons: controlState(state, live), station: [], pending: new Set(), busy: false, blocked: state === 'error', note: controlNote(state, live), notices: [], press: vi.fn(), stop: vi.fn(), justStopped: () => false, pendingSettings: new Map(), disabledSettings: new Set(), settingsBlocked: () => state === 'error', choiceDisabled: state === 'error', choose: vi.fn(), chooseDevice: vi.fn(), pendingPart: null, partSending: false, resetNotice: null, resetPart: vi.fn(), cleanActions: [], act: vi.fn(), addArea: vi.fn(), saveOrder: vi.fn(), savingOrder: false, tell: vi.fn(), routines: 'hidden', pendingRoutine: null, pressRoutine: vi.fn(), ...more };
+  return { buttons: controlState(state, live), station: [], pending: new Set(), busy: false, blocked: state === 'error', note: controlNote(state, live), notices: [], press: vi.fn(), stop: vi.fn(), justStopped: () => false, dockTask: null, dockActions: [], runDockAction: vi.fn(), pendingSettings: new Map(), disabledSettings: new Set(), settingsBlocked: () => state === 'error', choiceDisabled: state === 'error', choose: vi.fn(), chooseDevice: vi.fn(), pendingPart: null, partSending: false, resetNotice: null, resetPart: vi.fn(), cleanActions: [], act: vi.fn(), addArea: vi.fn(), saveOrder: vi.fn(), savingOrder: false, tell: vi.fn(), routines: 'hidden', pendingRoutine: null, pressRoutine: vi.fn(), ...more };
 }
 
 const show = (controls: Controls, clean = 'Clean: whole home') =>
@@ -329,6 +329,132 @@ describe('a tap on a pill of the dock', () => {
     expect([await down('Enter', false), await down('Enter', true), await down(' ', true), await down('Tab', true)]).toEqual([
       false, true, false, false,
     ]);
+  });
+});
+
+describe('the jobs of the dock', () => {
+  beforeEach(() => {
+    vi.spyOn(console, 'debug').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    document.body.replaceChildren();
+  });
+  const KEYS = ['clean_tray', 'drain_tank'] as const;
+  const jobsOf = (running: DockTask | null, more: Partial<Controls> = {}) =>
+    controlsOf('docked', undefined, {
+      dockTask: running,
+      dockActions: KEYS.map((key) => ({ key, running: key === running, disabled: running !== null && key !== running })),
+      ...more,
+    });
+  const view = (controls: Controls, language = 'en') => <DockJobs line={null} controls={controls} t={createTranslator(language)} />;
+  const job = (root: ParentNode, key: DockTask) => root.querySelector<HTMLButtonElement>(`.action-${key}`)!;
+  const said = (root: ParentNode) =>
+    [...root.querySelectorAll('.dock-job')].map((one) => [...one.children].map((part) => part.textContent!.replace(/[\u00a0\u2060]/g, (c) => (c === '\u00a0' ? ' ' : ''))));
+  const tap = (button: HTMLElement, detail = 1) =>
+    act(() => {
+      button.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
+      button.dispatchEvent(new MouseEvent('click', { bubbles: true, detail }));
+    });
+
+  it('says what each does over its button, and starts it on a tap, without a question', async () => {
+    const controls = jobsOf(null);
+    const root = await mount(view(controls));
+    expect(said(root)).toEqual([
+      ['Cleans the tray where the mop is washed. Takes about a minute.', 'Clean the tray'],
+      ['Drains the water from the vacuum, for example before moving it. Takes 5–10 minutes.', "Drain the vacuum's tank"],
+    ]);
+    // As on the boards: no icon but the one of Stop.
+    expect(root.querySelector('svg')).toBeNull();
+    for (const key of KEYS) {
+      await tap(job(root, key));
+    }
+    expect(vi.mocked(controls.runDockAction).mock.calls).toEqual([['clean_tray'], ['drain_tank']]);
+    expect(controls.stop).not.toHaveBeenCalled();
+  });
+
+  it('turns the button of the one that runs into Stop, under what happens; the other waits', async () => {
+    const controls = jobsOf('drain_tank');
+    const root = await mount(view(controls, 'pl'));
+    expect(said(root)).toEqual([
+      ['Czyści tacę, na której stacja myje mop. Trwa około minuty.', 'Wyczyść tacę'],
+      ['Opróżnia zbiornik robota', 'Spuszcza wodę z robota, np. przed przenoszeniem. Trwa 5–10 minut.', 'Zatrzymaj'],
+    ]);
+    expect(job(root, 'clean_tray').getAttribute('aria-disabled')).toBe('true');
+    await tap(job(root, 'drain_tank'));
+    expect(controls.stop).toHaveBeenCalledExactlyOnceWith('wash');
+    expect(controls.runDockAction).not.toHaveBeenCalled();
+  });
+
+  it('keeps the button, and so the focus, as it turns into Stop; its ring is that of what it does', async () => {
+    const root = await mount(view(jobsOf(null, { pending: new Set(['clean_tray']) })));
+    const button = job(root, 'clean_tray');
+    button.focus();
+    expect(button.getAttribute('aria-busy')).toBe('true');
+    await act(() => render(view(jobsOf('clean_tray')), root));
+    expect(job(root, 'clean_tray')).toBe(button);
+    expect([document.activeElement, button.getAttribute('aria-busy')]).toEqual([button, null]);
+    await act(() => render(view(jobsOf('clean_tray', { pending: new Set(['wash']) })), root));
+    expect(button.getAttribute('aria-busy')).toBe('true');
+  });
+
+  it('a tap that began on Stop and ends on the start of the job sends nothing, nor the other way round', async () => {
+    const controls = jobsOf('clean_tray');
+    const idle = { ...jobsOf(null), stop: controls.stop, runDockAction: controls.runDockAction };
+    const root = await mount(view(controls));
+    const button = job(root, 'clean_tray');
+    const fire = (type: string) => act(() => void button.dispatchEvent(new MouseEvent(type, { bubbles: true, detail: 1 })));
+    await fire('pointerdown');
+    await act(() => render(view(idle), root));
+    await fire('click');
+    await fire('pointerdown');
+    await act(() => render(view(controls), root));
+    await fire('click');
+    expect([vi.mocked(controls.stop).mock.calls, vi.mocked(controls.runDockAction).mock.calls]).toEqual([[], []]);
+  });
+
+  it('neither job starts right after the Stop of one went, wherever the finger is', async () => {
+    const controls = jobsOf(null, { justStopped: (one) => one === 'clean_tray' });
+    const root = await mount(view(controls));
+    await tap(job(root, 'clean_tray'));
+    await tap(job(root, 'drain_tank'));
+    expect(controls.runDockAction).not.toHaveBeenCalled();
+    // Nor by the second click of a double one.
+    const running = jobsOf('clean_tray');
+    const next = await mount(view(running));
+    await tap(job(next, 'clean_tray'));
+    await act(() => render(view({ ...jobsOf(null), runDockAction: running.runDockAction }), next));
+    await tap(job(next, 'drain_tank'), 2);
+    expect(running.runDockAction).not.toHaveBeenCalled();
+  });
+
+  it('gives a focus that goes with its job to the other one, else to the open tab', async () => {
+    const tab = <nav><button aria-current="page">Settings</button></nav>;
+    const root = await mount(<div>{tab}{view(jobsOf(null))}</div>);
+    job(root, 'clean_tray').focus();
+    const left = jobsOf(null);
+    await act(() => render(<div>{tab}{view({ ...left, dockActions: left.dockActions.slice(1) })}</div>, root));
+    await act(async () => {});
+    expect(document.activeElement).toBe(job(root, 'drain_tank'));
+    await act(() => render(<div>{tab}</div>, root));
+    await act(async () => {});
+    expect(document.activeElement).toBe(root.querySelector('nav button'));
+  });
+
+  it.each([
+    [null, 'Stop washing', 'Stop emptying'],
+    ['clean_tray', 'Stop', 'Stop emptying'],
+    ['drain_tank', 'Stop', 'Stop emptying'],
+  ] as const)('with the job %s the Stop of a wash reads %s, in the Dock section and in This clean', async (dockTask, wash, empty) => {
+    const controls = controlsOf('docked', undefined, {
+      dockTask,
+      cleanActions: [{ kind: 'wash', running: true, disabled: false }, { kind: 'empty', running: true, disabled: false }],
+    });
+    const buttons = (['wash', 'empty'] as const).map((action) => ({ action, running: true, disabled: false }));
+    expect(labels(await mount(<StationButtons buttons={buttons} controls={controls} t={t} />))).toEqual([wash, empty]);
+    expect(labels(await mount(<CleanPills live={liveActive as unknown as LivePayload} controls={controls} t={t} />))).toEqual([wash, empty]);
+    // One that does not run is named as ever.
+    expect(labels(await mount(<StationButtons buttons={[{ action: 'wash', running: false, disabled: false }]} controls={controls} t={t} />))).toEqual(['Wash the mop']);
   });
 });
 

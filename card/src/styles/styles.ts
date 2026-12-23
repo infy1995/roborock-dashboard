@@ -2186,8 +2186,8 @@ button.part > .icon:last-of-type {
   min-height: 0;
 }
 /* "Settings": columns of one width, three on every wide card and two on a medium
-   one, that begin at the same height. The third is free until something stands in
-   it, and has no room on a medium card. */
+   one, that begin at the same height. The third has no room on a medium card, where
+   what stands in it is in the second. */
 .wide .zones.zones-settings {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   grid-template-areas: "list stage details";
@@ -2364,6 +2364,32 @@ button.part > .icon:last-of-type {
 }
 .station-action.station-stop {
   border-color: transparent;
+}
+/* The jobs of the dock in Maintenance: what each does, its pill under it, and a line
+   for them all. The Stop there keeps the look of the other pills, as on the boards. */
+.dock-jobs {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding-top: 4px;
+}
+.dock-job {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+.dock-jobs p {
+  margin: 0;
+}
+.dock-job > .station-action {
+  margin-top: 8px;
+}
+.dock-job > .station-stop:not([aria-busy='true']) {
+  border-color: var(--divider-color);
+  background: none;
+}
+.dock-job > .station-stop:not([aria-busy='true'], [aria-disabled='true']) {
+  color: var(--primary-text-color);
 }
 /* A routine or a pill that is sent takes the look of a pressed chip. */
 .routine.control[aria-busy='true'],
@@ -3144,7 +3170,7 @@ dialog.settings-sheet {
   /* The grid of Photos scrolls on its own from its top: there is no map in
      Stage to keep in view. On the medium zones it has the whole column. The
      same for the columns of Settings. */
-  .shell.fixed :is(.zones-photos, .zones-settings) > .zone-stage {
+  .shell.fixed :is(.zones-photos > .zone-stage, .zones-settings > :is(.zone-stage, .zone-details)) {
     justify-content: flex-start;
     overflow: auto;
   }

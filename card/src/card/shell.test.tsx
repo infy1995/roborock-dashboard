@@ -2955,6 +2955,29 @@ describe('shell and the settings of the dock', () => {
     );
   });
 
+  it('has a tab for the jobs of the dock alone, but not with controls: false', async () => {
+    const alone = { ...DOCK, device_settings: { dock: { rows: [], actions: DOCK.device_settings!.dock!.actions } } };
+    for (const controls of [true, false]) {
+      const { root, fake } = await show(PANELS, {}, { state: 'docked', stateText: 'Docked', controls });
+      await settle(() => fake.latest('live').send(alone));
+      expect(texts(root, 'nav button').includes('Settings')).toBe(controls);
+    }
+  });
+
+  it('starts a job of the dock on a tap, and names it in the header once the dock does it', async () => {
+    const { root, fake, calls } = await show(PANELS, {}, { state: 'docked', stateText: 'Docked' });
+    await settle(() => fake.latest('live').send(DOCK));
+    await settle(() => button(root, 'Settings')!.click());
+    // The fixture has a bad tank: only the tray can be cleaned.
+    root.querySelector<HTMLElement>('.action-drain_tank')!.click();
+    await settle(() => root.querySelector<HTMLElement>('.action-clean_tray')!.click());
+    const controls = calls.filter((call) => (call as { type: string }).type === 'roborock_dashboard/control');
+    expect(controls).toEqual([{ type: 'roborock_dashboard/control', entity_id: VACUUM, action: 'clean_tray' }]);
+    await settle(() => fake.latest('live').send({ ...DOCK, state: 'washing_the_mop', dock_task: 'clean_tray' }));
+    expect(root.querySelector('.state-pill')?.textContent).toBe('Cleaning the tray');
+    expect(root.querySelector('.action-clean_tray')?.textContent).toBe('Stop');
+  });
+
   it('a tap on a value sends it', async () => {
     const { root, fake, calls } = await show(PANELS);
     await settle(() => fake.latest('live').send(DOCK));

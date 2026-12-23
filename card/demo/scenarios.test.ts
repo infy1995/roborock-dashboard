@@ -334,4 +334,30 @@ describe('the demo of the settings of the dock', () => {
     await call('roborock_dashboard/control', { ...change, option: '1', time: undefined });
     expect(row('dry_status')).toMatchObject({ value: '1', time: '06:30' });
   });
+
+  it.each(['dock-settings', 'dock-task'] as const)('does a job of the dock until its Stop (%s)', async (scenario) => {
+    const fake = createFakeHass(scenario, () => {});
+    const pushes: LivePayload[] = [];
+    void fake
+      .hass('en')
+      .connection!.subscribeMessage<LivePayload>((payload) => pushes.push(payload), ask(SUBSCRIBE_LIVE));
+    const washing = () => {
+      const { states, entities } = fake.hass('en');
+      const id = Object.keys(entities).find((one) => entities[one].translation_key === 'mop_washing')!;
+      return { id, on: states[id]!.state };
+    };
+    const shown = async () => {
+      await vi.advanceTimersByTimeAsync(500);
+      const { state, dock_task, device_settings } = pushes.at(-1)!;
+      return [state, dock_task, device_settings!.dock!.actions.map((one) => one.blocked), washing().on];
+    };
+    const idle = ['charging', null, [null, null], 'off'];
+    if (scenario === 'dock-settings') {
+      expect(await shown()).toEqual(idle);
+      void fake.hass('en').callWS(ask('roborock_dashboard/control', { action: 'clean_tray' }));
+    }
+    expect(await shown()).toEqual(['washing_the_mop', 'clean_tray', ['dock_busy', 'dock_busy'], 'on']);
+    void fake.hass('en').callService('switch', 'turn_off', {}, { entity_id: washing().id });
+    expect(await shown()).toEqual(idle);
+  });
 });

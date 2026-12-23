@@ -95,7 +95,9 @@ what the dock does instead of Home Assistant's "Docked" or "Returning to dock":
 with core's state Docked or Returning and a dock state of the live data that
 the card knows, "Washing the mop", "Emptying the bin", "Docking", "Going to
 wash the mop", "Attaching the mop" or "Detaching the mop", in the primary tone
-as cleaning is. Docked with core's mop drying switch on, it reads "Docked ·
+as cleaning is. A job of the dock's own, which the vacuum calls a wash, has its own words, "Cleaning the
+tray" or "Draining the vacuum's tank" (`settings-states-wide`), and the Stop of the Dock
+section reads only "Stop" then. Docked with core's mop drying switch on, it reads "Docked ·
 drying", in the quiet tone with the green dot (every `now-docked-*` board,
 which draws the mop drying). Any other state keeps Home Assistant's words
 ("Docked", "Charging"), as does a dock state the card does not know, except
@@ -231,9 +233,7 @@ by hand).
 ## The 0.15.0 boards
 
 The Settings tab, the last tab: the settings of the dock and its maintenance.
-Built: the settings of the dock and the tab bar. The Maintenance section, which the
-boards draw too, comes later (`later` in `boards.json`); until then its column is
-free on a wide card.
+Built: the settings of the dock, Maintenance and the tab bar.
 
 - `settings-phone`, `settings-medium`, `settings-wide`: four sections, Mop washing,
   Emptying the bin, Mop drying and Maintenance, in one column, in two (Mop washing
@@ -553,10 +553,10 @@ guard.
 | [photo-viewer-wide](photo-viewer-wide.html) | Obstacle photo | 1440×900 | `photos`, panel, Photos tab, the first photo opened | now |
 | [photo-viewer-pin-phone](photo-viewer-pin-phone.html) | Obstacle photos of a pin on a phone | 390 wide | `obstacles`, card, the grouped pin opened, then Next | now |
 | [photos-wide-states](photos-wide-states.html) | Photos, the states of the viewer and of the tab | 1440 wide | none | now |
-| [settings-phone](settings-phone.html) | Settings on a phone | 390 wide | `dock-settings`, card, Settings tab; Maintenance comes later | now |
-| [settings-medium](settings-medium.html) | Settings, medium layout | 900×1000 | `dock-settings`, panel, Settings tab; Maintenance comes later | now |
-| [settings-wide](settings-wide.html) | Settings | 1440×900 | `dock-settings`, panel, Settings tab, "When to empty" opened; Maintenance comes later | now |
-| [settings-states-wide](settings-states-wide.html) | Settings, the states | 1440 wide | none for the guard (a made board of states); the states of Maintenance come later | now |
+| [settings-phone](settings-phone.html) | Settings on a phone | 390 wide | `dock-settings`, card, Settings tab | now |
+| [settings-medium](settings-medium.html) | Settings, medium layout | 900×1000 | `dock-settings`, panel, Settings tab | now |
+| [settings-wide](settings-wide.html) | Settings | 1440×900 | `dock-settings`, panel, Settings tab, "When to empty" opened | now |
+| [settings-states-wide](settings-states-wide.html) | Settings, the states | 1440 wide | none for the guard (a made board of states); compare "The tray is being cleaned" by hand with `dock-task` | now |
 | [tabs-phone](tabs-phone.html) | The tab bar on a phone | 852 wide (bars of 390 and 320) | none for the guard (a made board); Statistics comes in a later stage | now |
 | [system](system.html) | Card system | 1440 wide | none | now |
 | [system-light](system-light.html) | Card system, light theme only | 1440 wide | none | now |

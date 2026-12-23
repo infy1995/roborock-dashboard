@@ -43,9 +43,9 @@ does today.
   failed or is empty), the totals and the notice of the list stand alone
   across the panel, without zones, and a clean opened meanwhile keeps its
   zones. In Settings
-  (the last tab, only while the vacuum has a setting to show; the open tab stays,
+  (the last tab, only while the vacuum has a setting or, with controls, a job of the dock to show; the open tab stays,
   with a notice in place of the rows) a zone is a column of sections: Mop washing,
-  then Emptying the bin and Mop drying. The columns are equal, three on every
+  then Emptying the bin and Mop drying, then Maintenance (on a `medium` card under Mop drying, on a phone last). The columns are equal, three on every
   `wide` card and two on a `medium` one, without the map's proportions; a section
   without rows is not drawn, and a column that is empty lets the next one move to the
   left. The notices stand above the zones, over all columns. In "Now" List holds what is to be read
@@ -221,7 +221,8 @@ does today.
   "Now" (between cleans) has no heading of the state: the pill says it. One function, `stateLabel` of `format/labels.ts`, words the
   state for the pill and for the headline of "This clean" alike (no copy of it): with core's state docked or
   returning and a dock state of the live data that it knows (washing the mop, emptying the bin, docking, going
-  to wash the mop, attaching or detaching the mop) it says what the dock does, in the primary tint with the
+  to wash the mop, attaching or detaching the mop; with the live `dock_task`, "Cleaning the tray" or "Draining the
+  vacuum's tank" in place of washing the mop, which is all the robot says then) it says what the dock does, in the primary tint with the
   plain dot (on the way to the dock, "Going to empty the bin" where the reason is to empty it, `dockReason`:
   the state says "going to wash the mop" for that too); docked with core's mop drying switch on (the switch alone, not the time left) it says "Docked ·
   drying", neutral with the green dot; a docked vacuum with a clean open (the live `clean_open`) says "Charging
@@ -611,14 +612,15 @@ are the rules of the controls, which the pull requests that add them keep; where
 
 - **Two paths.** Start, pause, resume, to the dock and the station's actions
   call core's services with `hass.callService`, as do Find the robot
-  (`vacuum.locate`) and a routine (`button.press`); settings, passes, rooms, zones
-  and a part's counter go through `roborock_dashboard/control`. The card writes
+  (`vacuum.locate`) and a routine (`button.press`); settings, passes, rooms, zones,
+  the jobs of the dock and a part's counter go through `roborock_dashboard/control`. The card writes
   to the vacuum no other way.
 - **Only on a tap or a key.** Nothing is sent on mount, re-render, a push or a
   reconnect, and nothing is sent again by itself. The one exception: 5 s after a
   call that went through (not a setting, a part's counter, the order of the rooms, a skip, an added area nor Find the robot; a partial answer of rooms or zones
   counts, judged by its moment), if it still waits for core's state, the card
-  asks once for `roborock_dashboard/refresh`; a newer call replaces it, an
+  asks once for `roborock_dashboard/refresh` (a job of the dock: unless `dock_task` is known by then, as its
+  state says only that the mop is washed); a newer call replaces it, an
   unmount or a reconnect drops it, its answer shows nothing.
 - **The actions of a clean** (the board `now-clean-actions-wide`) stand in
   "This clean" under the progress and the tiles, as the pills of the Dock
@@ -644,7 +646,8 @@ are the rules of the controls, which the pull requests that add them keep; where
   robot is idle, "End and go to the dock" while a clean runs or is paused, Clean
   with what it cleans and, with several maps, the map. A setting applies when it
   is chosen. A running clean can always be paused at once. The one exception:
-  the reset of a part's counter asks first, as it cannot be undone.
+  the reset of a part's counter asks first, as it cannot be undone. The jobs of the
+  dock ask nothing: the sentence over each button says what it does, and Stop ends it.
 - **A part's counter** (the board `now-parts-states-wide`): with controls every
   row of Parts is a button with a chevron, also while a clean runs; a tap opens
   the question on a tile under it, one row at a time. Cancel, Esc and a second
@@ -679,7 +682,8 @@ are the rules of the controls, which the pull requests that add them keep; where
   call is pending: a pending button takes no second tap. A button stays pending
   until the state of core or the setting changes, or 10 s after its call ends.
   Pending lives in memory only: after a remount or a reconnect the buttons
-  follow core's state.
+  follow core's state. A new `hass.connection` is a reconnect too, also where no event
+  said so: nothing of a call of the one before it acts on it.
 - **Find the robot** (the board `now-routines-find-wide`): a round button in the
   header, before the battery, on every tab and in every state; none with
   `controls: false` or for a vacuum that is offline. It changes no state, so it
@@ -719,7 +723,7 @@ are the rules of the controls, which the pull requests that add them keep; where
   Docked) and no clean is open; it is the Dock section's own pill of 13px (the
   boards' `now-docked-*`), and the same button as Clean and Pause draws it. While
   its switch is on the button is its Stop ("Stop emptying", "Stop washing",
-  "Stop drying", in the primary tint) and turns the switch off. A Stop never
+  "Stop drying"; for a wash only "Stop" while `dock_task` names a job of the dock; in the primary tint) and turns the switch off. A Stop never
   starts and a start never stops (`stop` and `press` of `useControls`, each checking
   the switch), and a tap does what the button read when it was pressed: a button that changed under the
   finger, the second click of a double click on a Stop, a held Enter and,
@@ -806,6 +810,21 @@ are the rules of the controls, which the pull requests that add them keep; where
   an error or dock work do not hold it back. While the vacuum updates or is offline
   the rows keep their values, dimmed, neither open nor ask, and an open one closes;
   the header says why.
+- **The jobs of the dock** (Maintenance on the boards' `settings-*`; `DockJobs` of
+  `ui/controls.tsx`): "Clean the tray" and "Drain the vacuum's tank", each a pill without
+  an icon under a sentence of what it does. A tap sends the control once. The pill waits
+  while the job is `blocked`, while the queue of the settings is not empty, while any
+  other call waits, and while the vacuum updates or is offline; it keeps its ring until
+  `dock_task` names a job or the wash that began is over, or 10 s after the answer. While
+  `dock_task` names the job, a line over the sentence says what happens and the pill is
+  Stop, neutral as on the boards: it turns core's `mop_washing` off, never on, also with a
+  full queue; the other job, Clean, Resume and the routines wait. While the job is not
+  named there is no Stop here, and the Dock section's "Stop washing" ends it. One
+  `useStopGuard` holds both pills, so that neither starts within a second after the Stop of
+  one went. One line at the bottom: why they wait (of two reasons the first of not on the
+  dock, the dock at work, the dirty tank), else, while the mop dries, that the drying starts over. A notice says
+  what an answer means (`actionNotice`); it is left out where the dock is known to do the
+  job by then, and goes once it is. None of it with `controls: false`.
 - **The notices of the settings.** Each setting has one of its own, a newer one in
   the place of its older one; they stand beside the notice of a button and of the
   reset of a part's counter. A choice that waits is pending until it is sent,

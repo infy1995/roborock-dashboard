@@ -1,4 +1,4 @@
-import type { TimelineEvent } from '../data/types';
+import type { DockTask, TimelineEvent } from '../data/types';
 import { createTranslator } from '../i18n';
 import { dayAndTime, dayLabel, formatTime, shortDayLabel } from './dates';
 import {
@@ -240,6 +240,23 @@ describe('the state label', () => {
     expect(label('docked', 'Docked', 'back_to_dock_washing_duster').text).toBe('Going to wash the mop');
     expect(label('docked', 'Docked', 'attaching_the_mop').text).toBe('Attaching the mop');
     expect(label('docked', 'Docked', 'detaching_the_mop').text).toBe('Detaching the mop');
+  });
+
+  it.each([
+    ['clean_tray', 'Cleaning the tray', 'Czyści tacę'],
+    ['drain_tank', "Draining the vacuum's tank", 'Opróżnia zbiornik robota'],
+    [null, 'Washing the mop', 'Mycie mopa'],
+    [undefined, 'Washing the mop', 'Mycie mopa'],
+    // One of a newer integration.
+    ['toString', 'Washing the mop', 'Mycie mopa'],
+  ])('names the job of the dock in place of a wash (%s)', (dock_task, english, polish) => {
+    const words = (state: string, t: typeof en) =>
+      stateLabel('docked', 'Docked', { state, events: [], dock_task: dock_task as DockTask }, { drying: true, open: false, charging: true }, t);
+    expect(words('washing_the_mop', en)).toEqual({ text: english, work: true });
+    expect(words('washing_the_mop_2', pl)).toEqual({ text: polish, work: true });
+    // Never in place of anything else.
+    expect(words('emptying_the_bin', en).text).toBe('Emptying the bin');
+    expect(words('going_to_wash_the_mop', en).text).toBe('Going to wash the mop');
   });
 
   it('is Home Assistant\'s words for any other code, state or no live data', () => {

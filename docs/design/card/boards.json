@@ -422,7 +422,7 @@
       "width": 390,
       "height": null,
       "stage": "now",
-      "later": "The Maintenance section and its two actions.",
+      "later": "Nothing: all is built.",
       "demo": [{ "state": "dock-settings", "view": "card", "tab": "Settings" }]
     },
     {
@@ -431,7 +431,7 @@
       "width": 900,
       "height": 1000,
       "stage": "now",
-      "later": "The Maintenance section and its two actions.",
+      "later": "Nothing: all is built.",
       "demo": [{ "state": "dock-settings", "view": "panel", "tab": "Settings" }]
     },
     {
@@ -440,7 +440,7 @@
       "width": 1440,
       "height": 900,
       "stage": "now",
-      "later": "The Maintenance section and its two actions.",
+      "later": "Nothing: all is built.",
       "demo": [{ "state": "dock-settings", "view": "panel", "tab": "Settings", "click": ".settings-emptying .setting-item:first-child .setting-row" }]
     },
     {
@@ -449,7 +449,7 @@
       "width": 1440,
       "height": null,
       "stage": "now",
-      "later": "The states of the Maintenance section.",
+      "later": "Nothing: all is built.",
       "demo": null
     },
     {

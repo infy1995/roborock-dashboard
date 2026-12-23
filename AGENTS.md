@@ -60,10 +60,11 @@ state of a board says so (FRONTEND rule 10).
   paused on the way the card sends `back_to_clean`, docked or idle while bound
   for the dock its Resume is off. While the card knows the clean is over (its own
   End, or the timeline's end of the task) it offers neither. About 5 s after a call of either path went
-  through (a button, a routine, a station action, rooms, zones, the whole home or
-  back to the clean, also a partial answer of them, not a setting, a part's
+  through (a button, a routine, a station action, rooms, zones, the whole home,
+  back to the clean or a job of the dock, also a partial answer of them, not a setting, a part's
   counter, the order of the rooms, a skip, an added area or Find the robot),
-  while that call still waits for core's state, the card may send
+  while that call still waits for core's state (a job of the dock: while it is not
+  known which job the dock does), the card may send
   `roborock_dashboard/refresh` once, from a timer of the card; the integration
   then runs core's own refresh of the vacuum (`async_refresh`), at most one per
   vacuum every 10 s from the start of the one that ran, answered or not, and
@@ -191,8 +192,8 @@ state of a board says so (FRONTEND rule 10).
   `get_status` read right before (below), the first that applies: a clean that is open or
   not told is `not_docked`; emptying the bin, washing the mop or the way to a wash
   `dock_busy`; any other state than charging or charged, for the tray also a charging
-  problem, `not_docked`; and for the tank a dirty water tank of the dock that is full,
-  missing or not told `dirty_tank` (`parsing/dock_task.py`). Before that read a start of
+  problem, `not_docked`; and for the tank a dirty water tank of the dock that is full
+  or missing, or an answer without the dock's status, `dirty_tank` (`parsing/dock_task.py`). Before that read a start of
   ours that is watched, an update and a robot offline refuse them (`robot_busy`).
   What the dock does (`dock_task`) is never named from a `wash_status` that may be of an
   earlier job: null when it is not sure.

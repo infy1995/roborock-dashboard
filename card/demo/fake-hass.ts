@@ -24,6 +24,7 @@ import { READ_CLEANING } from '../src/data/settings';
 import type {
   CleaningPayload,
   DeviceSettingRow,
+  DockTask,
   HistoryPayload,
   LivePayload,
   MapRoomsPayload,
@@ -89,6 +90,7 @@ export const SCENARIOS = {
   'settings-fails': 'Cleaning settings: the vacuum does not take them',
   'settings-cleaning': 'Cleaning settings during a clean',
   'dock-settings': 'Settings of the dock',
+  'dock-task': 'The dock cleans its tray',
   'cleaning-rooms': 'Cleaning rooms: the rooms of the clean on the map',
   'new-grid': 'Cleaning, a new grid of the map',
   'long-room': 'Cleaning a room with a long name',
@@ -799,9 +801,11 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
   const resetParts = new Set<PartKey>();
   /** What the dock does, by switch: the mop dries at first where the sensor of its time says so. */
   const dock = new Map<string, boolean>([
-    ['mop_drying', scenario !== 'sparse' && scenario !== 'dock-settings'],
-    ['mop_washing', scenario === 'dock-work'],
+    ['mop_drying', scenario !== 'sparse' && scenario !== 'dock-settings' && scenario !== 'dock-task'],
+    ['mop_washing', scenario === 'dock-work' || scenario === 'dock-task'],
   ]);
+  /** The job of its own that the dock does: from the tap on it, until its Stop turns the washing off. */
+  let dockTask: DockTask | null = scenario === 'dock-task' ? 'clean_tray' : null;
   const recorded = isRecorded(scenario) ? loadScenario(scenario, new Date(now)) : null;
   /**
    * What a choice of a setting changed: the mode and the values held, over the
@@ -811,14 +815,16 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
   const held: Held = { ...SAROS_START };
   /** What a choice set of the dock's settings, by row, over those of the recording. */
   const dockChosen = new Map<string, Pick<DeviceSettingRow, 'value' | 'time'>>();
-  /** The dock's settings of a live payload, with what the choices changed. */
+  /** The dock's settings of a live payload, with what the choices changed, and the job it does. */
   const withDockSettings = (live: LivePayload): Partial<LivePayload> =>
-    dockChosen.size === 0
+    dockChosen.size === 0 && dockTask === null
       ? {}
       : {
+          ...(dockTask && { state: 'washing_the_mop', dock_task: dockTask }),
           device_settings: {
             dock: {
               ...live.device_settings!.dock!,
+              ...(dockTask && { actions: live.device_settings!.dock!.actions.map(({ key }) => ({ key, blocked: 'dock_busy' as const })) }),
               rows: live.device_settings!.dock!.rows.map((row) => ({ ...row, ...dockChosen.get(row.key) })),
             },
           },
@@ -864,6 +870,15 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
       // As core does once the robot took it: it cleans.
       report(`answered ${CONTROL} ${message.action}`);
       moveTo('cleaning');
+      setTimeout(changed);
+      return { code: 'ok' };
+    }
+    if (message.action === 'clean_tray' || message.action === 'drain_tank') {
+      // As the robot: it says that it washes the mop, and core's switch is on.
+      report(`answered ${CONTROL} ${message.action}`);
+      dockTask = message.action;
+      dock.set('mop_washing', true);
+      setTimeout(() => livePushes.forEach((push) => push()));
       setTimeout(changed);
       return { code: 'ok' };
     }
@@ -1282,6 +1297,10 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
             const key = (recorded ? recorded.entities : DOCK_SWITCH_ENTITIES)[id]?.translation_key;
             if (key && (DOCK_SWITCHES as readonly string[]).includes(key)) {
               dock.set(key, service === 'turn_on');
+            }
+            if (key === 'mop_washing' && service === 'turn_off' && dockTask) {
+              dockTask = null;
+              setTimeout(() => livePushes.forEach((push) => push()));
             }
             setTimeout(changed);
             return;

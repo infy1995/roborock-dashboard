@@ -1019,7 +1019,7 @@ The vacuum drains its own water tank into the dock: `app_empty_inbuilt_water_tan
 | `reason` | When |
 | --- | --- |
 | `not_docked` | Also with a charging problem. |
-| `dirty_tank` | The last check: the dock's dirty water tank is full or missing, or the robot does not tell. |
+| `dirty_tank` | The last check: the dock's dirty water tank is full or missing, or the robot's answer has no status of the dock. |
 
 ### Answers
 
@@ -1171,9 +1171,11 @@ read without a request, except around a change
 
 Has core's own refresh of the vacuum run once, so that its state shows what the
 robot did after a call. The card sends it about 5 seconds after a call of its
-own went through (a button, an action of the dock, a clean of rooms or zones; not
-a setting), if the call still waits for core's state. It can also settle `dock_task` of
-the [live payload](#live-payload), as it reads which job the dock does. The integration runs it
+own went through (a button, an action of the dock, a clean of rooms or zones, a job of
+the dock ([`clean_tray`](#clean_tray), [`drain_tank`](#drain_tank)); not a setting), if
+the call still waits for core's state. After a job of the dock it goes unless `dock_task`
+of the [live payload](#live-payload) names one already, as it reads which job the dock
+does. The integration runs it
 on its own only once per clean, when the dock is done (see
 [Live clean](../ARCHITECTURE.md#live-clean)); that one counts for the
 10 seconds too, and while it runs this answer is `busy`. It is core's poll

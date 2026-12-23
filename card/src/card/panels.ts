@@ -179,6 +179,6 @@ export const PANELS: readonly PanelDef[] = [
     titleKey: 'tab.settings',
     icon: 'settings',
     component: SettingsPanel,
-    shown: ({ live }) => live.status === 'ready' && hasSettings(live.data),
+    shown: ({ live, controls }) => live.status === 'ready' && hasSettings(live.data, !!controls),
   },
 ];

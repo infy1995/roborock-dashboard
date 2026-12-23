@@ -4,7 +4,8 @@
 // path, the integration's control command (`sendControl`): the cleaning settings
 // (`choose`, worded and checked by data/settings.ts), those of the dock
 // (`chooseDevice`, worded by data/device-settings.ts) and a part's counter
-// (`resetPart`), the cleaning order of the rooms (`saveOrder`), the whole home,
+// (`resetPart`), the cleaning order of the rooms (`saveOrder`), the two jobs of
+// the dock (`runDockAction`), the whole home,
 // the way back to a clean and, during one, the skip of the place (`act`) and an
 // added area (`addArea`). A routine (`pressRoutine`, data/routines.ts) is a call of core's
 // button, a call of the first path. Only a tap or a key sends
@@ -37,7 +38,7 @@ import {
   type SettingGroup,
 } from './setting-queue';
 import { choosable, notSentNotice, rememberLast, settingCall, settingNotice, settingValue, withTaken } from './settings';
-import type { CleaningPayload, DeviceSettingRow, DeviceSettingsGroup } from './types';
+import type { CleaningPayload, DeviceSettingRow, DeviceSettingsGroup, DockAction, DockTask } from './types';
 
 export type { StationAction } from './facts';
 
@@ -313,6 +314,10 @@ export type ControlCall =
       time?: string;
     }
   | { action: 'whole_home' }
+  | {
+      /** A job of the dock, without a field. */
+      action: DockTask;
+    }
   | { action: 'back_to_clean' }
   | {
       action: 'skip';
@@ -440,6 +445,13 @@ export function sendRefresh(hass: Hass, entityId: string): Promise<{ code: Refre
 /** What a tap can name: a button of the vacuum, an action of the station, or a routine. */
 export type PressKind = ButtonKind | StationAction | 'routine';
 
+/** A job of the dock: whether the dock does it now (its button is Stop), and whether the button waits. */
+export interface DockActionButton {
+  key: DockTask;
+  running: boolean;
+  disabled: boolean;
+}
+
 /** A setting whose choice waits for the vacuum: its key and the option chosen. */
 export interface PendingSetting {
   option: string;
@@ -455,7 +467,7 @@ export interface Controls {
   /** The buttons of the station with the pending calls applied. */
   station: readonly StationButton[];
   /** The buttons and the actions of a clean whose call waits. */
-  pending: ReadonlySet<PressKind | CleanActionKind>;
+  pending: ReadonlySet<PressKind | CleanActionKind | DockTask>;
   /** Whether any call is pending, of either path. */
   busy: boolean;
   /** Whether the vacuum is in an error (not offline): the start is there, the settings and What to clean wait. */
@@ -469,7 +481,13 @@ export interface Controls {
   /** The tap of a Stop of the dock: turns its switch off, and does nothing where it is off already; it never starts anything. */
   stop(action: StationAction): void;
   /** Whether the dock stopped doing it less than `AFTER_STOP_MS` ago: a press then was aimed at its Stop, wherever the button stands. */
-  justStopped(action: StationAction): boolean;
+  justStopped(action: StationAction | DockTask): boolean;
+  /** The job of its own that the dock does while the vacuum says it washes the mop; null while none is known. */
+  dockTask: DockTask | null;
+  /** The jobs the dock can be told to do. The Stop of one that runs is `stop('wash')`. */
+  dockActions: readonly DockActionButton[];
+  /** The tap of a job of the dock: sent once, unless it runs, waits or is not there. */
+  runDockAction(key: DockTask): void;
   /** The actions of the clean that runs (data/clean-actions.ts), each waiting while any call does, a Stop of the dock only for its own. */
   cleanActions: readonly (CleanAction & { disabled: boolean })[];
   /** Skips the place the card shows the robot at, once, as `skip`, where it is offered. */
@@ -531,6 +549,10 @@ export interface SettingsInput {
   cleaning: CleaningPayload | null;
   /** The rows of the dock's settings; none without them. */
   dock?: readonly DeviceSettingRow[];
+  /** The jobs the dock can be told to do; none without them. */
+  dockActions?: readonly DockAction[];
+  /** The job the dock does, where it is known. */
+  dockTask?: DockTask | null;
   /** The card's own read of the cleaning settings in flight, which a choice of one waits for. */
   reading?: () => Promise<unknown> | null;
   /** The values kept of the last regular mode, which a mode button sends. */
@@ -619,11 +641,13 @@ export function roomsNotice(
   }
 }
 
-/** The actions of a clean that are a control of the integration, with the words of one not confirmed. */
+/** The actions of a clean and the jobs of the dock that are a control of the integration, with the words of one not confirmed. */
 const UNSURE_ACTION = {
   skip: 'controls.failed_skip',
   add_area: 'controls.failed_area',
   back_to_clean: 'controls.failed_back',
+  clean_tray: 'controls.failed_clean_tray',
+  drain_tank: 'controls.failed_drain_tank',
 } as const;
 
 /** The words of a refusal of such an action, by its reason; any other is `controls.failed_plain`. */
@@ -632,9 +656,14 @@ const ACTION_REFUSED: Partial<Record<RefusalReason, MessageKey>> = {
   nothing_to_resume: 'controls.nothing_to_resume',
   map_changed: 'area.failed_map_changed',
   robot_busy: 'controls.robot_busy',
+  not_docked: 'device.not_docked',
+  dock_busy: 'device.dock_busy',
+  dirty_tank: 'device.dirty_tank',
 };
 
-/** What a skip, an added area or the way back that was not carried out says, as `roomsNotice`. */
+const isDockTask = (kind: string): kind is DockTask => kind === 'clean_tray' || kind === 'drain_tank';
+
+/** What a skip, an added area, the way back or a job of the dock that was not carried out says, as `roomsNotice`. */
 export function actionNotice(
   answer: ControlAnswer | ControlRejected,
   t: Translate,
@@ -659,7 +688,11 @@ export function actionNotice(
         `refused ${answer.reason ?? ''}`.trim(),
       ];
     default:
-      return [t('controls.failed_plain'), answer.code];
+      // A job of the dock goes only by the vacuum's answer to a question right before it.
+      return [
+        t(answer.code === 'unavailable' && isDockTask(action) ? 'controls.nothing_started' : 'controls.failed_plain'),
+        answer.code,
+      ];
   }
 }
 
@@ -730,6 +763,9 @@ const AFTER_STOP_MS = 1000;
 /** The finer states in which the robot refuses the settings, as the app does: they wait, dimmed. */
 const SETTINGS_GATE = new Set(['updating', 'mapping']);
 
+/** The finer states of a wash of the mop, which are those of the dock's own jobs too. */
+const WASHING = new Set(['washing_the_mop', 'washing_the_mop_2']);
+
 /** The settings whose options a mode decides: they wait while one is sent. */
 const OF_THE_MODE: ReadonlySet<SettingKey> = new Set(['fan', 'water', 'passes', 'route']);
 const NO_KEYS: ReadonlySet<SettingKey> = new Set();
@@ -792,8 +828,10 @@ interface Moment {
 interface Call extends Moment {
   id: number;
   /** The button or station action tapped, `part` for a reset of a counter, `order` for a save of the order. */
-  kind: PressKind | 'part' | 'order' | 'skip' | 'add_area';
-  /** For a skip, an added area and the way back: the vacuum it is of. */
+  kind: PressKind | 'part' | 'order' | 'skip' | 'add_area' | DockTask;
+  /** For a job of the dock: whether the vacuum said since that it washes. */
+  washed?: boolean;
+  /** For a skip, an added area, the way back and a job of the dock: the vacuum it is of. */
   vacuum?: string;
   /** For a skip and an added area: the place when it was answered. */
   place?: number | null;
@@ -854,7 +892,9 @@ const notSent = (change: Change, t: Translate): string =>
  * A change stays pending until its value shows, or `PENDING_MS` after an `ok`;
  * any other answer ends it with the notice of its setting. A reset of a part's
  * counter is pending until the part's share changes, the connection changes, or
- * `PENDING_MS` after an `ok`; the state of the vacuum does not matter to it. Each
+ * `PENDING_MS` after an `ok`; the state of the vacuum does not matter to it. A
+ * job of the dock is pending until the dock is known to do it, or to have done it,
+ * or `PENDING_MS` after an `ok`. Each
  * call has its own pending, its own timer and its own failure, so that two calls
  * in flight never hide one another. It lives in memory only.
  */
@@ -864,12 +904,19 @@ export function useControls(
   state: string,
   live: LiveState,
   t: Translate,
-  epoch: number,
+  ready: number,
   station: readonly StationSwitch[],
   settings: SettingsInput = NO_SETTINGS,
   // Required, so that a card that forgets them does not compile: without them no reset is sent.
   parts: readonly Part[],
 ): Controls {
+  // A connection that Home Assistant hands over already ready says no `ready`: it
+  // counts as one, so that nothing of the one before it acts on the new one.
+  const links = useRef({ connection: hass.connection, count: 0 });
+  if (links.current.connection !== hass.connection) {
+    links.current = { connection: hass.connection, count: links.current.count + 1 };
+  }
+  const epoch = ready + links.current.count;
   // The state the pending calls and the notice belong to: when core's state
   // changes, or the connection is ready again, they go; a live payload that only
   // fills in the same state does not end them.
@@ -886,13 +933,16 @@ export function useControls(
   const [calls, setCalls] = useState<Call[]>([]);
   // `rise` is the share of a part when a reset that may have gone through was sent: a higher one since says it did.
   // `keeps`, the vacuum: the notice stays over a change of state (the clean is gone).
-  type Failure = (Moment & { text: string; part?: PartKey; rise?: number; keeps?: string }) | null;
+  // `job`, of the dock: once the dock is known to do it, there is nothing left to say.
+  type Failure = (Moment & { text: string; part?: PartKey; rise?: number; keeps?: string; job?: DockTask }) | null;
   const [failure, setFailure] = useState<Failure>(null);
   // Of a skip, an added area or the way back, answered whatever the vacuum did
   // meanwhile: Pause and the way to the dock stay usable, and fail on their own.
   const [actionFailure, setActionFailure] = useState<Failure>(null);
   // The newest of those: the late answer of an older one gives no notice.
   const lastAction = useRef(0);
+  // The newest job of the dock that was named while its call was on its way: it did start, also if it is over by the answer.
+  const namedJob = useRef(0);
   // Of a reset of a part's counter, which may be answered while Pause is on its way: neither notice hides the other.
   const [resetFailure, setResetFailure] = useState<Failure>(null);
   // Of the settings, by `rowKey`: a newer one of a setting replaces its older one, and none hides another.
@@ -953,18 +1003,23 @@ export function useControls(
   // A call of the station also ends when its own switch changes (or goes).
   const switches = new Map(station.map((one) => [one.action as PressKind, one.on]));
   const dock = station.map((one) => `${one.action}${one.on ? 1 : 0}`).join(',');
-  // The actions the dock does, and when each of the others last ended, of the vacuum shown.
-  const doing = useRef({ entityId, on: new Set<StationAction>(), ended: new Map<StationAction, number>() });
+  const task = settings.dockTask ?? null;
+  const washing = WASHING.has(now.live);
+  // The actions and the job the dock does, and when each of the others last ended, of the vacuum shown.
+  const doing = useRef({ entityId, on: new Set<StationAction | DockTask>(), ended: new Map<StationAction | DockTask, number>() });
   useLayoutEffect(() => {
-    const on = new Set(station.filter((one) => one.on).map((one) => one.action));
+    const on = new Set<StationAction | DockTask>(station.filter((one) => one.on).map((one) => one.action));
+    if (task) {
+      on.add(task);
+    }
     const before = doing.current;
-    const ended = before.entityId === entityId ? before.ended : new Map<StationAction, number>();
+    const ended = before.entityId === entityId ? before.ended : new Map<StationAction | DockTask, number>();
     if (before.entityId === entityId) {
       before.on.forEach((action) => !on.has(action) && ended.set(action, performance.now()));
     }
     doing.current = { entityId, on, ended };
-  }, [dock, entityId]);
-  const justStopped = (action: StationAction) =>
+  }, [dock, task, entityId]);
+  const justStopped = (action: StationAction | DockTask) =>
     performance.now() - (doing.current.ended.get(action) ?? -Infinity) < AFTER_STOP_MS;
   const { cleaning } = settings;
   const values = valuesOf(cleaning) + dockValuesOf(settings.dock);
@@ -973,7 +1028,13 @@ export function useControls(
   const shareOf = (key: PartKey) => parts.find((part) => part.key === key)?.percent;
   const place = live.place ?? null;
   const callHolds = (call: Call) =>
-    call.kind === 'skip' || call.kind === 'add_area'
+    isDockTask(call.kind)
+      ? // Until the dock is known to do a job of its own; else until the answer, then until a wash that began is over.
+        call.vacuum === entityId &&
+        call.epoch === now.epoch &&
+        task === null &&
+        (call.sending === true || !call.washed || washing)
+      : call.kind === 'skip' || call.kind === 'add_area'
       ? // Until the answer, whatever is pushed meanwhile; then until the place or the state changes.
         call.vacuum === entityId &&
         call.epoch === now.epoch &&
@@ -995,8 +1056,9 @@ export function useControls(
     const value = shownOf(settings, change);
     return !sameShown(value, change) && sameShown(value, shownAt.current.get(change.id));
   };
-  /** A notice stands while its moment holds, and, of a reset not confirmed, while the part's share has not risen. */
+  /** A notice stands while its moment holds; of a reset not confirmed, while the part's share has not risen; of a job, until the dock does it. */
   const stands = (notice: NonNullable<Failure>) =>
+    (notice.job === undefined || notice.job !== task) &&
     (notice.keeps === undefined
       ? holds(notice, now)
       : notice.keeps === entityId &&
@@ -1006,6 +1068,13 @@ export function useControls(
   useEffect(() => {
     // What no longer holds goes for good, so that it does not come back with the state.
     setCalls((old) => (old.every(callHolds) ? old : old.filter(callHolds)));
+    if (washing) {
+      const starts = (call: Call) => isDockTask(call.kind) && !call.washed;
+      setCalls((old) => (old.some(starts) ? old.map((call) => (starts(call) ? { ...call, washed: true } : call)) : old));
+    }
+    if (task !== null && started.current.get(lastAction.current) === task) {
+      namedJob.current = lastAction.current;
+    }
     const gone = (old: Failure) => (old && !stands(old) ? null : old);
     setFailure(gone);
     setResetFailure(gone);
@@ -1030,7 +1099,7 @@ export function useControls(
       setActionFailure(filled);
       mapSettingFailures(filled);
     }
-  }, [moment, dock, values, shares, place, entityId]);
+  }, [moment, dock, task, values, shares, place, entityId]);
   const queueOf = useRef({ epoch, entityId });
   useEffect(() => {
     if (queueOf.current.epoch === epoch && queueOf.current.entityId === entityId) {
@@ -1098,12 +1167,25 @@ export function useControls(
       ? live.state === 'updating' || isOffline(state, live)
       : state === 'error' || (live.state !== null && SETTINGS_GATE.has(live.state));
   const choiceDisabled = busy || settingsBlocked('cleaning');
+  // A job waits while any call does; its Stop, as that of a wash, only for its own, and is nothing without core's switch.
+  const dockActions = (settings.dockActions ?? [])
+    .filter((one) => isDockTask(one.key))
+    .map(({ key, blocked }) => {
+      const running = task === key;
+      return {
+        key,
+        running,
+        disabled: running
+          ? kinds.has('wash') || !switches.has('wash')
+          : blocked !== null || task !== null || busy || settingsBlocked('dock'),
+      };
+    });
 
   // Every routine waits while any call does.
   const offered = routinesState(state, live);
   const routines = offered === 'enabled' && busy ? 'disabled' : offered;
 
-  const shown = { buttons, stationButtons, cleanActions, station, place, hass, entityId, now, t, calls, callHolds, changeHolds, settings, settingsBlocked, choiceDisabled, shareOf, routines };
+  const shown = { buttons, stationButtons, cleanActions, dockActions, task, station, place, hass, entityId, now, t, calls, callHolds, changeHolds, settings, settingsBlocked, choiceDisabled, shareOf, routines };
   const latest = useRef(shown);
   latest.current = shown;
   calls.forEach((call) => seen.current.add(call.id));
@@ -1132,10 +1214,12 @@ export function useControls(
 
   /**
    * One refresh of core's state, `REFRESH_DELAY_MS` after a call of ours went
-   * through (a setting, a part's counter, a skip and an added area never ask): sent only if that call still holds when the
-   * timer fires (core's state, the connection and, for the station, its switch
-   * unchanged). A newer call replaces the waiting one; an unmount or a
-   * reconnect drops it. Its answer shows nothing.
+   * through (a setting, a part's counter, a skip and an added area never ask): sent
+   * only if that call still holds when the timer fires (core's state, the connection
+   * and, for the station, its switch unchanged). A job of the dock shows as a wash
+   * first, and this refresh may tell which one it is: it is asked unless that is
+   * known by then. A newer call replaces the waiting one; an unmount or a reconnect
+   * drops it. Its answer shows nothing.
    */
   const askRefresh = (mine: Call, entity: string) => {
     // A call that ended after the card went (its timers are cleared) asks for nothing.
@@ -1216,7 +1300,9 @@ export function useControls(
     const now = latest.current;
     const there =
       now.stationButtons.find((button) => button.action === action && button.running) ??
-      now.cleanActions.find((one) => one.kind === action && one.running);
+      now.cleanActions.find((one) => one.kind === action && one.running) ??
+      // The Stop of a job of the dock is that of a wash.
+      (action === 'wash' ? now.dockActions.find((one) => one.running) : undefined);
     if (!there || !now.station.some((one) => one.action === action && one.on)) {
       console.debug('roborock-dashboard-card: control %s: no stop sent, it is off already', action);
       return;
@@ -1404,18 +1490,21 @@ export function useControls(
   };
 
   /**
-   * A skip or an added area: sent once, where its action is offered and nothing
-   * waits. It waits for its answer whatever is pushed meanwhile, then for the
-   * place or the state to change, `PENDING_MS` at most; no refresh is asked, as
-   * the integration reads the robot itself.
+   * A skip, an added area or a job of the dock: sent once, where its action is
+   * offered and nothing waits. It waits for its answer whatever is pushed meanwhile, then for the
+   * place or the state to change (a job: `callHolds`), `PENDING_MS` at most; no
+   * refresh is asked, as the integration reads the robot itself, except for a job.
    */
-  const sendAction = (call: Extract<ControlCall, { action: 'skip' | 'add_area' }>) => {
+  const sendAction = (call: Extract<ControlCall, { action: 'skip' | 'add_area' | DockTask }>) => {
     const now = latest.current;
-    const offered = now.cleanActions.find((one) => one.kind === call.action);
+    const job = isDockTask(call.action);
+    const offered = job
+      ? now.dockActions.find((one) => one.key === call.action && !one.running)
+      : now.cleanActions.find((one) => one.kind === call.action);
     if (!offered || offered.disabled || othersHold()) {
       return;
     }
-    const kind: CleanActionKind & Call['kind'] = call.action;
+    const kind = call.action;
     const mine: Call = { ...now.now, id: ++counter.current, kind, vacuum: now.entityId, sending: true };
     lastAction.current = mine.id;
     started.current.set(mine.id, kind);
@@ -1428,8 +1517,11 @@ export function useControls(
       const done = latest.current;
       const notice = actionNotice(answer, done.t, call.action);
       console.debug(`roborock-dashboard-card: control ${kind}: answered %s`, notice ? notice[1] : 'ok');
-      if (!mounted.current) {
+      if (!mounted.current || (job && done.now.epoch !== mine.epoch)) {
         return;
+      }
+      if (job && notice === null) {
+        askRefresh(mine, now.entityId);
       }
       if (notice === null && call.action === 'add_area' && done.entityId === now.entityId) {
         done.settings.areaTaken?.();
@@ -1438,7 +1530,9 @@ export function useControls(
       const moved = call.action === 'skip' && done.place !== null && done.place !== call.place;
       if (notice === null && !moved) {
         setCalls((old) =>
-          old.map((one) => (one.id === mine.id ? { ...one, ...done.now, sending: false, place: done.place } : one)),
+          old.map((one) =>
+            one.id === mine.id ? { ...one, ...(job ? {} : { ...done.now, place: done.place }), sending: false } : one,
+          ),
         );
         const timer = setTimeout(() => {
           timers.current.delete(timer);
@@ -1448,8 +1542,10 @@ export function useControls(
         return;
       }
       drop(mine.id);
-      if (notice !== null && done.entityId === now.entityId && lastAction.current === mine.id) {
-        setActionFailure({ ...done.now, text: notice[0] });
+      // The dock does it by now, or did: there is nothing left to doubt.
+      const ran = job && (done.task === call.action || namedJob.current === mine.id);
+      if (notice !== null && !ran && done.entityId === now.entityId && lastAction.current === mine.id) {
+        setActionFailure({ ...done.now, text: notice[0], ...(isDockTask(call.action) ? { job: call.action } : {}) });
       }
     });
   };
@@ -1783,6 +1879,9 @@ export function useControls(
       }
     },
     addArea: (area, map) => sendAction({ action: 'add_area', map, area }),
+    dockTask: task,
+    dockActions,
+    runDockAction: (key) => sendAction({ action: key }),
     station: stationButtons,
     pending: kinds,
     busy,

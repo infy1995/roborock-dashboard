@@ -7,15 +7,19 @@ import type { PendingSetting } from '../../data/controls';
 import type { DeviceReads } from '../../data/device-settings';
 import type { Loadable } from '../../data/hooks';
 import { PhotoChanges } from '../../data/photo-changes';
-import type { DeviceSettingRow, LivePayload } from '../../data/types';
+import type { DeviceSettingRow, DockAction, DockTask, LivePayload } from '../../data/types';
 import { createTranslator } from '../../i18n';
 import { mount, noFacts, texts, VACUUM } from '../../testing/fake-hass';
 import type { Form } from '../../ui/form';
 import { hasSettings, SettingsPanel } from './index';
 
 const ROWS = liveDockSettings.device_settings.dock.rows as DeviceSettingRow[];
-const liveOf = (rows: DeviceSettingRow[] | null): LivePayload =>
-  ({ ...liveIdle, device_settings: rows && { dock: { rows, actions: [] } } }) as unknown as LivePayload;
+const liveOf = (rows: DeviceSettingRow[] | null, actions: DockAction[] = []): LivePayload =>
+  ({ ...liveIdle, device_settings: rows && { dock: { rows, actions } } }) as unknown as LivePayload;
+const jobs = (tray: DockAction['blocked'] = null, tank: DockAction['blocked'] = tray): DockAction[] => [
+  { key: 'clean_tray', blocked: tray },
+  { key: 'drain_tank', blocked: tank },
+];
 const without = (...keys: string[]) => ROWS.filter((row) => !keys.includes(row.key));
 const WASHING = ['smart_wash', 'wash_towel_mode', 'wash_water_temperature', 'cleaning_fluid'];
 
@@ -26,6 +30,11 @@ const controlsOf = (more: Partial<PanelControls> = {}) =>
     pendingSettings: new Map(),
     settingsBlocked: () => false,
     chooseDevice: vi.fn(),
+    pending: new Set(),
+    justStopped: () => false,
+    dockActions: (['clean_tray', 'drain_tank'] as DockTask[]).map((key) => ({ key, running: false, disabled: false })),
+    runDockAction: vi.fn(),
+    stop: vi.fn(),
     ...more,
   }) as unknown as PanelControls;
 
@@ -35,8 +44,9 @@ interface Props {
   asks?: DeviceReads;
   language?: string;
   form?: Form;
+  drying?: boolean;
 }
-const element = ({ live = { status: 'ready', data: liveOf(ROWS) }, controls = controlsOf(), asks = reads(), language = 'en', form = 'wide' }: Props) => (
+const element = ({ live = { status: 'ready', data: liveOf(ROWS) }, controls = controlsOf(), asks = reads(), language = 'en', form = 'wide', drying = false }: Props) => (
   <SettingsPanel
     data={
       {
@@ -45,7 +55,7 @@ const element = ({ live = { status: 'ready', data: liveOf(ROWS) }, controls = co
         useDeviceSettings: () => asks,
         entityId: VACUUM,
         photoChanges: new PhotoChanges(),
-        facts: noFacts(),
+        facts: { ...noFacts(), station: [{ action: 'dry', entityId: 'switch.dry', on: drying }] },
       } as unknown as DashboardData
     }
     nav={{ panel: 'settings', recordId: null, available: () => true, open: () => {} }}
@@ -117,17 +127,62 @@ describe('the Settings panel', () => {
   it('a row the card does not know is not shown, and alone it makes no tab', async () => {
     const newer = { ...ROWS[0], key: 'something_newer' };
     expect(lines(await show({ live: { status: 'ready', data: liveOf([newer, ROWS[0]]) } }))).toEqual(['When to wash: After each room']);
-    expect(hasSettings(liveOf([newer]))).toBe(false);
-    expect(hasSettings(liveOf([ROWS[0]]))).toBe(true);
-    expect(hasSettings(liveOf([]))).toBe(false);
-    expect(hasSettings(liveOf(null))).toBe(false);
-    // Jobs of the dock without a setting make no tab either.
-    const { actions } = liveDockSettings.device_settings.dock;
-    const jobs = { ...liveIdle, device_settings: { dock: { rows: [], actions } } } as unknown as LivePayload;
-    expect(hasSettings(jobs)).toBe(false);
+    expect(hasSettings(liveOf([newer]), true)).toBe(false);
+    expect(hasSettings(liveOf([ROWS[0]]), true)).toBe(true);
+    expect(hasSettings(liveOf([ROWS[0]]), false)).toBe(true);
+    expect(hasSettings(liveOf([]), true)).toBe(false);
+    expect(hasSettings(liveOf(null), true)).toBe(false);
+    // Jobs of the dock alone make a tab only where they can be started.
+    expect(hasSettings(liveOf([], jobs()), true)).toBe(true);
+    expect(hasSettings(liveOf([], jobs()), false)).toBe(false);
     const older = { ...liveIdle } as Record<string, unknown>;
     delete older.device_settings;
-    expect(hasSettings(older as unknown as LivePayload)).toBe(false);
+    expect(hasSettings(older as unknown as LivePayload, true)).toBe(false);
+  });
+
+  const all = { status: 'ready' as const, data: liveOf(ROWS, jobs()) };
+  it.each<[Form, string[][]]>([
+    ['wide', [['Mop washing'], ['Emptying the bin', 'Mop drying'], ['Maintenance']]],
+    ['medium', [['Mop washing'], ['Emptying the bin', 'Mop drying', 'Maintenance'], []]],
+    ['split', [['Mop washing'], ['Emptying the bin', 'Mop drying'], ['Maintenance']]],
+    ['narrow', [['Mop washing'], ['Emptying the bin', 'Mop drying'], ['Maintenance']]],
+  ])('Maintenance stands in its place on a %s card', async (form, expected) => {
+    expect(columns(await show({ live: all, form }))).toEqual(expected);
+    expect(console.debug).toHaveBeenCalledWith('roborock-dashboard-card: settings: sections %s', 'washing, emptying, drying, maintenance');
+  });
+
+  it('a job keeps the focus as its section moves to another column', async () => {
+    const root = await show({ live: all });
+    root.querySelector<HTMLElement>('.action-drain_tank')!.focus();
+    await act(() => render(element({ live: all, form: 'medium' }), root));
+    await act(async () => {});
+    expect(document.activeElement).toBe(root.querySelector('.zone-stage .action-drain_tank'));
+  });
+
+  it('has Maintenance alone for a dock with jobs and no setting, and not with the controls hidden', async () => {
+    const root = await show({ live: { status: 'ready', data: liveOf([], jobs()) } });
+    expect(columns(root)).toEqual([['Maintenance'], [], []]);
+    expect(columns(await show({ live: all, controls: null }))).toEqual([['Mop washing'], ['Emptying the bin', 'Mop drying'], []]);
+  });
+
+  const NOT_DOCKED = 'Available when the vacuum is on its dock with no unfinished clean.';
+  const DOCK_BUSY = 'Wait until the dock has finished.';
+  const DIRTY_TANK = "Check the dock's dirty water tank.";
+  const DRYING = 'Mop drying starts over after either of these.';
+  it.each<[string, DockAction[], boolean, string | null]>([
+    ['nothing against them', jobs(), false, null],
+    ['the mop dries', jobs(), true, DRYING],
+    ['away or a clean open', jobs('not_docked'), true, NOT_DOCKED],
+    ['the dock works', jobs('dock_busy'), true, DOCK_BUSY],
+    ['the tank', jobs(null, 'dirty_tank'), true, DIRTY_TANK],
+    // As a charging problem: the tray may be cleaned.
+    ['one of them', jobs(null, 'not_docked'), false, NOT_DOCKED],
+    // One line, by the order of the reasons and not of the jobs.
+    ['two reasons', jobs('dirty_tank', 'dock_busy'), false, DOCK_BUSY],
+    ['two others', jobs('dock_busy', 'not_docked'), false, NOT_DOCKED],
+  ])('says in one line under the jobs: %s', async (_, actions, drying, line) => {
+    const root = await show({ live: { status: 'ready', data: liveOf(ROWS, actions) }, drying });
+    expect(texts(root, '.dock-jobs > .control-note')).toEqual(line === null ? [] : [line]);
   });
 
   it('a tap on a value is a change of the dock; one row is open across the sections', async () => {

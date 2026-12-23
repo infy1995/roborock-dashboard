@@ -1,7 +1,7 @@
 // The texts of rooms, errors and timeline steps. A code without a text is shown
 // as its number.
-import type { LivePayload, TimelineEvent } from '../data/types';
-import { hasMessage, type Translate } from '../i18n';
+import type { DockTask, LivePayload, TimelineEvent } from '../data/types';
+import { hasMessage, type MessageKey, type Translate } from '../i18n';
 // The names of python-roborock's `RoborockErrorCode`, keyed by code.
 import errorCodes from './error_codes.json';
 import {
@@ -125,6 +125,12 @@ const DOCK_WORK_WORDS = {
   detaching_the_mop: 'header.dock_state.detaching_the_mop',
 } as const;
 
+/** The words of the dock's own jobs, which the robot's state calls a wash of the mop. */
+export const DOCK_TASK_WORDS = {
+  clean_tray: 'header.dock_state.clean_tray',
+  drain_tank: 'header.dock_state.drain_tank',
+} as const satisfies Record<DockTask, MessageKey>;
+
 /** The codes of why the robot goes to its dock (field 512 of a step, `back_type` of the state). */
 const DOCK_REASONS: Record<number, 'empty' | 'wash' | 'charge'> = { 4: 'empty', 1: 'wash', 5: 'charge' };
 
@@ -161,8 +167,8 @@ export function dockReason({
 /**
  * What the vacuum is doing in words, for the state pill and the headline of
  * "This clean" alike. With core's state Docked or Returning and a dock state the
- * card knows, what the dock does ("Washing the mop"; `work`, the tone of
- * cleaning; on the way to the dock to empty the bin, that in place of "Going to
+ * card knows, what the dock does ("Washing the mop", or the job of its own that
+ * `dock_task` names in place of it; `work`, the tone of cleaning; on the way to the dock to empty the bin, that in place of "Going to
  * wash the mop", which the state says for both); Docked with a clean open, that
  * it is unfinished, and "Charging" for "Docked" while the battery charges; Docked with core's mop drying switch on,
  * "Docked · drying" (by the switch alone, which answers at once); otherwise Home
@@ -171,13 +177,17 @@ export function dockReason({
 export function stateLabel(
   vacuum: string,
   stateText: string,
-  live: Pick<LivePayload, 'state' | 'events' | 'back_type'> | null,
+  live: Pick<LivePayload, 'state' | 'events' | 'back_type' | 'dock_task'> | null,
   { drying, open, charging }: { drying: boolean; open: boolean; charging: boolean },
   t: Translate,
 ): { text: string; work: boolean } {
   const code = live?.state ?? null;
   if ((vacuum === 'docked' || vacuum === 'returning') && code !== null && Object.hasOwn(DOCK_WORK_WORDS, code)) {
     const words = DOCK_WORK_WORDS[code as keyof typeof DOCK_WORK_WORDS];
+    const task = words === 'header.dock_state.washing_the_mop' && live?.dock_task;
+    if (task && Object.hasOwn(DOCK_TASK_WORDS, task)) {
+      return { text: t(DOCK_TASK_WORDS[task]), work: true };
+    }
     const emptying = words === 'header.dock_state.going_to_wash_the_mop' && dockReason(live!) === 'empty';
     return { text: t(emptying ? 'header.dock_state.going_to_empty' : words), work: true };
   }

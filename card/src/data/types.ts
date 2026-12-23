@@ -69,7 +69,7 @@ export interface LivePayload {
    * drains the vacuum's tank. Null for a wash of the mop, for no such work and while
    * it is not known. Missing in an older integration, which counts as null.
    */
-  dock_task?: 'clean_tray' | 'drain_tank' | null;
+  dock_task?: DockTask | null;
   /**
    * Which actions this robot has: a cleaning order of the rooms, and `skip` and
    * `add_area`, the actions during a clean. Missing in an older integration: none.
@@ -105,9 +105,12 @@ export interface DeviceSettingRow {
   time: string | null;
 }
 
+/** The jobs of its own that the dock does: it cleans its tray, or drains the vacuum's tank. */
+export type DockTask = 'clean_tray' | 'drain_tank';
+
 /** A job of the dock that the vacuum can be told to do. */
 export interface DockAction {
-  key: 'clean_tray' | 'drain_tank';
+  key: DockTask;
   /** Why not now, as far as Home Assistant knows; null when nothing is against it. */
   blocked: 'not_docked' | 'dock_busy' | 'dirty_tank' | null;
 }

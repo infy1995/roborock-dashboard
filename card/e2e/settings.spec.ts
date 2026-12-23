@@ -17,10 +17,9 @@ const columns = (card: Locator) =>
   });
 
 for (const { form, width, height, titles, share } of [
-  // The third column is free: what comes there later moves nothing.
-  { form: 'wide', width: 1440, height: 900, titles: [['Mop washing'], ['Emptying the bin', 'Mop drying']], share: 1 / 3 },
-  { form: 'medium', width: 900, height: 1000, titles: [['Mop washing'], ['Emptying the bin', 'Mop drying']], share: 1 / 2 },
-  { form: 'narrow', width: 390, height: 844, titles: [['Mop washing', 'Emptying the bin', 'Mop drying']], share: 1 },
+  { form: 'wide', width: 1440, height: 900, titles: [['Mop washing'], ['Emptying the bin', 'Mop drying'], ['Maintenance']], share: 1 / 3 },
+  { form: 'medium', width: 900, height: 1000, titles: [['Mop washing'], ['Emptying the bin', 'Mop drying', 'Maintenance']], share: 1 / 2 },
+  { form: 'narrow', width: 390, height: 844, titles: [['Mop washing', 'Emptying the bin', 'Mop drying', 'Maintenance']], share: 1 },
 ]) {
   test(`the settings stand in their columns, ${form}`, { tag: '@desktop' }, async ({ page }) => {
     await page.setViewportSize({ width, height });
