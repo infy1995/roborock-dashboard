@@ -676,7 +676,7 @@ class VacuumManager:
         self._device_read_ended: dict[ReadName, float] = {}
         # The reads asked for and not ended, in their order, each with the time it
         # is given up (the event loop's clock), and the one task that works them
-        # off. While there are any, no background photo or record starts.
+        # off. While there are any, no background photo, record or map starts.
         self._device_queue: dict[ReadName, float] = {}
         self._device_read_task: asyncio.Task[None] | None = None
         # The groups a client asked for whole, each with those of its reads that
@@ -1887,8 +1887,10 @@ class VacuumManager:
             self._device_series[group] = set(wanted)
         if new := [name for name in wanted if name not in self._device_queue]:
             self._queue_device_reads(new, group)
-        elif wanted:
+        elif any(name in self._device_queue for name in names):
             self._log_device(group, "its reads are asked already")
+        else:
+            self._log_device(group, "not asked: nothing to read")
         return "ok"
 
     def _device_reads_wanted(
@@ -2033,7 +2035,7 @@ class VacuumManager:
         It holds nothing and abandons nothing while it waits, for the control slot
         and for every request of ours in flight: a control or a due live read that
         comes meanwhile goes first, and may abandon the request as it does without
-        a series. Only the next background photo or record waits for the whole queue,
+        a series. Only background photos, records and maps wait for the whole queue,
         as a chain of them would never let a read in. A lost core and a stop cancel
         it. The caller takes the slot at once, before anything else runs. ``end``: on
         the event loop's clock.
@@ -4425,6 +4427,7 @@ class VacuumManager:
             return
         if (
             self._control_pending
+            or self._device_queue
             or self._own_requests()
             or self._history_task is not None
             or self._photo_task is not None

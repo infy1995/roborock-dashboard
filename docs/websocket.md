@@ -1148,8 +1148,9 @@ then only its read goes, and only if it has no value.
 
 The reads go one by one, each right after the one before. Controls and live timeline
 reads that are due go between them; a read that waits holds no control back and abandons
-nothing, and the background photos and the history wait until all of them are over. One that finds no turn within 60 seconds is given up (`unread`). Nothing is
-read without a request, except around a change
+nothing. What the integration asks in the background (photos, the history, maps of past
+cleans) waits until all of them are over. One that finds no turn within 60 seconds is
+given up (`unread`). Nothing is read without a request, except around a change
 ([`set_device_setting`](#set_device_setting)), and nothing is kept through a reload.
 
 ```json
@@ -1158,9 +1159,9 @@ read without a request, except around a change
 
 | `code` | When |
 | --- | --- |
-| `ok` | The reads start, or run already; or none is needed: the last series of that group ended less than 10 seconds ago (also one cut short, whose rows stay `unread`), that row has a value, or core has all of the values. |
+| `ok` | The reads start, or run already; or none is needed: the last series of that group ended less than 10 seconds ago (also one cut short, whose rows stay `unread`), that row has a value, or none of the values of the group or the row needs a read of ours (core has them, or does not know them, and then their rows are left out). |
 | `busy` | With `row` only: it has no value and was read less than 10 seconds ago. |
-| `not_offered` | The robot has no such row, or none of the group. |
+| `not_offered` | The robot has no such setting, or none of the group. |
 | `unavailable` | The vacuum is not loaded or `entity_id` matches none, the last update of the core Roborock integration failed, what the dock can do cannot be read, or the integration is stopping. |
 
 ## `roborock_dashboard/refresh`

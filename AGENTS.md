@@ -135,8 +135,9 @@ state of a board says so (FRONTEND rule 10).
   every 10 s from its own end. The reads of a series follow
   one another at once, but the slot is free between them, so a control, a live read
   that is due and the card's other reads that wait go first. A read that waits for
-  its turn holds and abandons nothing; the background photos and the history wait
-  until the whole series is over, as a chain of them would never let it in. One that
+  its turn holds and abandons nothing; the background photos, the history and the
+  background past maps wait until the whole series is over, as a chain of them would
+  never let it in. One that
   found no turn 60 s after it was asked for is given up, and all that wait are when
   core loses the vacuum. Two reads belong to a change of such a setting: the drying
   is read right before each write of it (below), and the setting that was changed
@@ -315,8 +316,8 @@ state of a board says so (FRONTEND rule 10).
   clean runs, one at a time, only with the option to save them on. They go after
   live reads, core's refresh when the dock is done and the one map refresh after
   a clean, and before the history and
-  the past maps (while a series of reads of the dock's settings is under way, the
-  photos and the history wait for its end): the robot serves only the
+  the past maps (while a series of reads of the dock's settings is under way, all
+  three wait for its end): the robot serves only the
   photos of its newest clean, while records, timelines and maps stay readable as
   long as it lists the clean. A photo that got an answer lets the next one go at
   once, one without an answer waits for core's next update, and a live read

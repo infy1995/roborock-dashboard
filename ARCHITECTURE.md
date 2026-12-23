@@ -625,8 +625,9 @@ reads into a queue (`_device_queue`), which one background task works off
   has it first;
 - `_device_turn` waits until nothing holds the control slot and no request of ours is
   in flight. It takes no slot and abandons nothing;
-- while anything is in the queue no background photo or history request starts; they go
-  as the last read ends or is given up (`_device_reads_done`);
+- while anything is in the queue no background photo, history or past map request
+  starts; the first two go as the last read ends or is given up
+  (`_device_reads_done`), a map at the next core update;
 - the read then runs in the control slot with the kind `setting read`, so a control
   waits for it, and a tap or an opened clean is refused. If a live read is due it sends
   nothing and tries again after it, or after `DEVICE_GIVE_WAY_SECONDS` (1 s) when that
@@ -1461,7 +1462,8 @@ after the live read, the photos and the history. It starts only when:
   again only when the count or the ids change. It does not depend on a
   record's timeline;
 - no other request of this vacuum is in flight or was sent since the last
-  update, no photo could start now (`_photo_could_start`, see [Obstacle
+  update, no reads of the [dock's settings](#settings-of-the-dock) are queued, no
+  photo could start now (`_photo_could_start`, see [Obstacle
   photos](#obstacle-photos)), nothing else is due (`async_next_due`), no clean
   or dock work is on, and core's last update did not fail;
 - the vacuum's maps are not stopped and its requests not paused (or the step

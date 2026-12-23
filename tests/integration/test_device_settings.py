@@ -598,6 +598,25 @@ async def test_only_what_the_robot_has_is_asked(
     assert dock.robot.requests == asked
 
 
+async def test_a_group_with_nothing_to_read_says_so(
+    dock: Setup, caplog: pytest.LogCaptureFixture
+) -> None:
+    nothing = LINE.format("not asked: nothing to read")
+    assert ask(dock, "smart_wash") == "ok"
+    assert caplog.messages.count(nothing) == 1
+
+    # A row whose read waits already is another thing.
+    ask(dock)
+    assert ask(dock, "dry_time") == "ok"
+    assert LINE.format("its reads are asked already") in caplog.messages
+    await dock.settle()
+
+    dock.robot.facts = EMPTIES_ONLY
+    later(dock)
+    assert ask(dock) == "ok"
+    assert caplog.messages.count(nothing) == 2
+
+
 async def test_a_robot_without_a_dock_offers_nothing(
     dock: Setup, caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -1081,21 +1100,34 @@ async def test_a_read_whose_time_ran_out_after_a_control_made_it_keeps_its_answe
     again: bool,
 ) -> None:
     """A change of the drying reads it first, and asks for its read-back."""
-    monkeypatch.setattr(manager_module, "DEVICE_SERIES_SECONDS", 0.02)
-    begins = asyncio.Event()
+    begins, time_over = asyncio.Event(), asyncio.Event()
+    turn = dock.manager._device_turn
+    ends: list[float] = []
+
+    async def first_without_a_turn(name: Any, end: float) -> bool:
+        ends.append(end)
+        if len(ends) > 1:
+            return await turn(name, end)
+        await time_over.wait()
+        return False
+
+    monkeypatch.setattr(dock.manager, "_device_turn", first_without_a_turn)
 
     async def job() -> None:
         await begins.wait()
         await dock.manager.async_read_device_setting("dryer")
-        monkeypatch.setattr(manager_module, "DEVICE_SERIES_SECONDS", 60)
         if again:
+            # Later than the first request, so with a later end.
+            monkeypatch.setattr(manager_module, "DEVICE_SERIES_SECONDS", 90)
             dock.manager.request_device_reads(["dryer"])
-        await asyncio.sleep(0.1)  # the time of the first request runs out
+        time_over.set()
+        await steps()
 
     running = asyncio.ensure_future(dock.manager.async_control(job))
     await steps()
     ask(dock, "dry_time")
     await steps()
+    assert len(ends) == 1
     begins.set()
     await running
     await dock.settle()
