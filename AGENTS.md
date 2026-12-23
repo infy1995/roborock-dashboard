@@ -194,6 +194,8 @@ state of a board says so (FRONTEND rule 10).
   problem, `not_docked`; and for the tank a dirty water tank of the dock that is full,
   missing or not told `dirty_tank` (`parsing/dock_task.py`). Before that read a start of
   ours that is watched, an update and a robot offline refuse them (`robot_busy`).
+  What the dock does (`dock_task`) is never named from a `wash_status` that may be of an
+  earlier job: null when it is not sure.
 - A job of the dock is watched from right before it is sent, also when it was not
   answered, not when the robot refused it, until core shows a washing state that cannot be an
   older one, at most `DOCK_WATCH_SECONDS` (60 s), judged at core's updates or a

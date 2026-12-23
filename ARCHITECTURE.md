@@ -563,7 +563,9 @@ names the job:
   another. The build goes by that answer alone (`action_refusal` of
   `parsing/dock_task.py`), as core's status may be a poll old. Without an answer, or
   with one that names no state, the control is `unavailable`;
-- after an `ok` core is asked for its one read-back; no live read follows.
+- after an `ok` core is asked for its one read-back; no live read of its own follows.
+  In the tail of a clean the job counts as work of the dock, so the timeline is read
+  at the usual rhythm.
 
 The state changes only some time after the command, so the manager watches the job
 (`note_dock_action`, in memory only): from right before the send, as core may show it
