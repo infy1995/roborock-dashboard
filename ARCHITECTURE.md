@@ -198,8 +198,16 @@ In the card the second path is the cleaning settings (`card/src/ui/settings.tsx`
 draws the rows and the Settings line of a phone, `card/src/ui/settings-sheet.tsx` the
 sheet that line opens (a `ModalDialog`), `card/src/data/settings.ts` names the values, builds the
 `set_setting` call with `last` for a mode and words the answer): a choice is
-`useControls().choose`, one call of the same slot of calls as the buttons, sent
-once with `sendControl` on a tap only. The card also asks `read_cleaning` for
+`useControls().choose`, sent once with `sendControl`, on a tap only. Choices go one
+after another through a queue in memory (`card/src/data/setting-queue.ts`, pure
+functions: what is added, replaced in its row, sent next, dropped and why;
+`useControls` holds the queue and calls `sendNext` at a tap, at an answer, at the
+end of the read a choice waited for and when the connection or the vacuum changed,
+never from a timer). Each change is judged again as it goes: one older than 60 s, of
+another connection, vacuum or mode, not offered any more or in a state that
+refuses settings is dropped with a notice; Pause and End drop the ones not sent without
+one. Clean, the dock's starts and the routines wait while a change is out,
+waiting or, for a cleaning setting, not shown yet (`holdsOthers`). The card also asks `read_cleaning` for
 the cleaning sequence (`useCleaningRead`), on a robot with vac then mop only
 and only while the rows are on screen (or, on a phone, the sheet is open): when they come on screen, on a change of
 the values of the live `cleaning` that the last answer did not bring, or when
@@ -228,13 +236,21 @@ vacuum for it (`VacuumManager.async_control`):
   map open), the photo gates, `_schedule_past_maps` and `_tap_busy` see it, so
   the done callbacks of the reads that end meanwhile start nothing;
 - a background history read is abandoned and waited for until its own request
-  is cancelled too; it, a live read, core's refresh when the dock is done, the
+  is cancelled too; it holds the request slot until then, also when the control
+  gave up on it (`abandoned history` in `job_in_flight`), and what is due starts as it ends; it, a live read, core's refresh when the dock is done, the
   map refresh after a clean, a photo
   (background or tap), a past map or a record on demand is waited for, at most
   `CONTROL_WAIT_SECONDS` (5 s, on the
   event loop's clock), else the answer is `busy`; core that failed meanwhile
   makes it `unavailable`, whatever was still in flight;
-- a second control while one holds the slot is `busy`; one that comes within
+- a second control while one holds the slot is `busy`, except a `set_setting`
+  (`CommandRule.waits`): it takes the one waiting place (`_control_waiter`) and is
+  handed the slot as the one before it ends, before any read of ours can start; a
+  second one that would wait is `busy`. Every control waits in that place for a read
+  of the card's in the slot (the cleaning sequence, the order). One budget of
+  `CONTROL_WAIT_SECONDS` from the arrival covers this wait, the spacing below and the
+  reads in flight;
+- one that comes within
   `CONTROL_SPACING_SECONDS` (2 s) of the end of the last takes the slot and waits
   for the rest first (`_control_space`), within the same `CONTROL_WAIT_SECONDS`;
   `async_stop` ends that wait at once (`unavailable`). The card's read of the
@@ -1841,7 +1857,7 @@ how it is built.
 | Folder in `card/src/` | What it holds |
 | --- | --- |
 | `card/` | The custom element (`card/src/card/element.tsx`), the configuration and editor form (`card/src/card/config.ts`), the header (the name, the state in a pill, the battery) and tabs, each with the icon its panel names (`card/src/card/shell.tsx`) and the panel registry, where a panel names its title and its tab icon (`card/src/card/panels.ts`). |
-| `data/` | What talks to `hass`: the part of it the card uses (`card/src/data/hass.ts`), the websocket commands (`card/src/data/client.ts`, among them `requestRecordMap`, the `record_map` call), their payload types (`card/src/data/types.ts`) the hooks that hold the data (`card/src/data/hooks.ts`, among them `usePastMap`), the photo changes on their way and refused (`card/src/data/photo-changes.ts`), Find the robot (`useLocate`, `card/src/data/locate.ts`), the app's routines and when they are offered (`card/src/data/routines.ts`), and what core's entities say about the vacuum and its dock, found in the registry by translation key (the charging sensor, which has none, by its device class `battery_charging`) and read from `hass.states` (`card/src/data/facts.ts`, which also finds core's dock switches `dust_emptying`, `mop_washing` and `mop_drying` where the dock has them and they answer, and its sensor of the floor cleaning solution, `clean_fluid_empty`; `useControls` turns them on or off with `switch.turn_on` and `switch.turn_off`, on a tap only), and the cleaning settings: their rows, words, calls and answers and the card's read of the cleaning sequence while they are on screen (`card/src/data/settings.ts`; `useControls` sends a choice, on a tap only), and the rooms of the current map: `map_rooms`, asked when the controls first show (also when they turn on), on every reconnect, when the card switches to another vacuum and when `map_rooms_version` changes (never the vacuum), its grid decoded, the room under a spot, the dimming of the rooms not chosen and the `rooms` call that Clean sends (`card/src/data/map-rooms.ts`). |
+| `data/` | What talks to `hass`: the part of it the card uses (`card/src/data/hass.ts`), the websocket commands (`card/src/data/client.ts`, among them `requestRecordMap`, the `record_map` call), their payload types (`card/src/data/types.ts`) the hooks that hold the data (`card/src/data/hooks.ts`, among them `usePastMap`), the photo changes on their way and refused (`card/src/data/photo-changes.ts`), Find the robot (`useLocate`, `card/src/data/locate.ts`), the app's routines and when they are offered (`card/src/data/routines.ts`), and what core's entities say about the vacuum and its dock, found in the registry by translation key (the charging sensor, which has none, by its device class `battery_charging`) and read from `hass.states` (`card/src/data/facts.ts`, which also finds core's dock switches `dust_emptying`, `mop_washing` and `mop_drying` where the dock has them and they answer, and its sensor of the floor cleaning solution, `clean_fluid_empty`; `useControls` turns them on or off with `switch.turn_on` and `switch.turn_off`, on a tap only), and the cleaning settings: their rows, words, calls and answers and the card's read of the cleaning sequence while they are on screen (`card/src/data/settings.ts`; `useControls` sends a choice, on a tap only) and the queue of the changes not sent yet (`card/src/data/setting-queue.ts`), and the rooms of the current map: `map_rooms`, asked when the controls first show (also when they turn on), on every reconnect, when the card switches to another vacuum and when `map_rooms_version` changes (never the vacuum), its grid decoded, the room under a spot, the dimming of the rooms not chosen and the `rooms` call that Clean sends (`card/src/data/map-rooms.ts`). |
 | `panels/now/` | The "Now" panel on the three zones (`card/src/panels/now/index.tsx`, with its `arrange`): the timeline of the current clean (`card/src/panels/now/current-clean.tsx`), or the last one (`card/src/panels/now/last-clean.tsx`) with its steps; "Before that" (`card/src/panels/now/recent.tsx`); the warnings, "This clean", the station and the parts from what core's entities say (`card/src/panels/now/tiles.tsx`, from `facts` of `DashboardData`). What a panel last logged is kept with the vacuum's `photoChanges` so that a line is logged on change only (`card/src/ui/said.ts`, also for the zones' line of `card/src/ui/panel-layout.tsx`). |
 | `panels/history/` | The "History" panel on the three zones (`card/src/panels/history/index.tsx`, which owns the one `PanelLayout`: the list in List, or on a phone with a clean open the way back; the shown clean in Stage and Details, the newest one in a medium or wide card until one is opened; the notice of the list alone while no clean is shown and none is listed): the totals of all cleans (`card/src/panels/history/totals.tsx`) above the past cleans in one section, grouped per day under a quiet label, each row with a chevron on a phone (`card/src/panels/history/list.tsx`), one clean, which draws Stage and Details itself with `Zone` in every state of its record (`card/src/panels/history/details.tsx`: its heading with how it ended, its facts as tiles and rows and its timeline in Details), the map of that clean in Stage (`card/src/panels/history/past-map.tsx`); its `arrange` measures whether the heading and the facts fit under the map in three columns (`cramped`). |
 | `panels/photos/` | The "Photos" panel on the three zones (`PanelLayout`, the class `zones-photos`): the filters by kind with their counts in List and the saved photos by day in Stage, in the shared day groups (`card/src/panels/photos/grid.tsx`), in three columns the photo shown beside the grid in Details (`MediaViewer` inline, one selection with the overlay: the newest of the filter by itself, a tap, the arrow keys, the next after a delete, the overlay of "Open full view"), the filter of a kind that loses its last photo falling back to All, and the photo viewer over the grid (`MediaViewer` of `card/src/ui/media-viewer.tsx`) with the photos of the shown filter, new links for pictures that fail, the refusals shown over the grid (those whose photo is not open), the photo shown next after a delete, and the focus on the tile of the photo shown last when it closes, also when a photo closed during its change goes (`card/src/panels/photos/index.tsx`). Whether removing a star lets the next cleanup delete a photo is `card/src/data/photos.ts`. The changes on their way and the refused ones, by photo, are kept for the life of the card element in `CardMemory.photoChanges`, one `PhotoChanges` (`card/src/data/photo-changes.ts`) for each vacuum entity, so they outlast a switch of tabs and of the card's vacuum. |

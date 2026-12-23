@@ -37,12 +37,17 @@ state of a board says so (FRONTEND rule 10).
   (back to the clean, below). Any signed-in client can send the request, so the integration checks the robot's state itself and does not
   rely on what the card disables. A control may wait a few seconds for a
   request of ours in flight, and for the rest of the 2 s after the last control:
-  a wait on the user's request, not a timer. The
+  a wait on the user's request, not a timer. One change of a setting may also wait
+  for a control in flight, within the same 5 s from its arrival; every other
+  control, and a second one that would wait, is `busy` at once. The card keeps the
+  further changes of settings, in memory only, and sends the next one once the one
+  before it is answered, never one of an earlier connection, of another vacuum or tapped more than 60 s ago. The
   card may call core's `vacuum.start`, `vacuum.pause`,
   `vacuum.return_to_base`, `vacuum.locate`, `button.press` on a routine button of
   the vacuum's device (the ones core makes of the app's routines) and core's dock
   switches (`dust_emptying`, `mop_washing`, `mop_drying`) on a user's tap, and
-  nothing else of core that writes; during a clean only the emptying and washing
+  nothing else of core that writes; a dock button that reads Stop only ever turns its
+  switch off, and one that starts only ever turns it on; during a clean only the emptying and washing
   switches of the dock. Its `vacuum.start` is Resume, and Clean in an
   error; never the start of the whole home (that is our `whole_home`), and never
   for a robot on its way to the dock with an open clean, also when it was paused
@@ -214,7 +219,8 @@ state of a board says so (FRONTEND rule 10).
   photos. It keeps the one-request-per-vacuum gate and the one photo request of
   all vacuums, is not queued, during a pause goes only as its probe (below), and
   may abandon a background history request, never a live read or a record on
-  demand. A picture that is not saved is held in
+  demand. A history request that a control abandoned keeps the vacuum's one request
+  until it has ended. A picture that is not saved is held in
   memory only, for a short time, never written to disk or a store, and served by
   the photo view over a signed link; picture bytes never go over the websocket.
 - The room grid and frame of the current map (`roborock_dashboard/map_rooms`)

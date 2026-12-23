@@ -774,7 +774,7 @@ Stores the order in which the robot cleans the rooms of the current map, as the
 Roborock app does (compared with the app plugin): the robot gets
 `set_clean_sequence` with the ids, and keeps the order for the cleans to come. An
 empty list clears it. The robot is slow to confirm: the answer takes 10 to 13
-seconds, and another control meanwhile is `busy`.
+seconds, and another control meanwhile is `busy` (a `set_setting` after about 5 seconds).
 
 It is `refused`, and sends nothing, with one of these reasons, the first that
 applies:
@@ -887,7 +887,7 @@ message:
 | `ok` | All the commands of the control went through, or the robot already is as asked and nothing was sent (the vac then mop button, `back_to_clean`). Core is asked to read the vacuum again, once, except after the vac then mop button that sent nothing; after a `back_to_clean` that sent nothing only [while its status is old](#back_to_clean). |
 | `not_allowed` | The action is not in the allowlist, or its row built no command it may send (a mistake of the row). Nothing was sent. |
 | `refused` | The allowlist's row refused it; `reason` says why: `map_changed`, `not_offered`, `custom_per_room`, `robot_busy`, `too_many`, `too_small`, `outside_map`, `place_changed` or `nothing_to_resume` (those of each action above). Nothing was sent. |
-| `busy` | Another control of this vacuum is in flight, a read of the integration (a live timeline read, core's refresh after dock work, the refresh of the map after a clean, a photo, a past map or a record asked on demand) was still in flight after 5 seconds (these include the wait after the last control, below), or the control needs the cleaning sequence, which was asked less than 10 seconds ago and is not known (no answer, none in it, or a sequence command that did not go through). Nothing was sent. |
+| `busy` | Another control of this vacuum is in flight (a `set_setting` waits for it first, below), a read of the integration (a live timeline read, core's refresh after dock work, the refresh of the map after a clean, a photo, a past map or a record asked on demand) was still in flight after 5 seconds (these include the wait for another control and the one after the last control, below), or the control needs the cleaning sequence, which was asked less than 10 seconds ago and is not known (no answer, none in it, or a sequence command that did not go through). Nothing was sent. |
 | `unavailable` | The vacuum is not loaded or `entity_id` matches none, the last update of the core Roborock integration failed (also while the control waited, and while it read the cleaning sequence), the robot's features or its cleaning sequence cannot be read, the read before a `skip` or `back_to_clean` got no answer (for `skip` also none to its end), or the integration is stopping or failed before anything was sent. |
 | `timeout` | A command was not answered in time, or the library could not tell whether it reached the robot (a publish that failed, say), or the integration stopped after it was sent: it may have been carried out. It is not sent again. `whole_home`, `skip`, `add_area` and `back_to_clean` are given up after 9 seconds without an answer, before the library would send them a second time over the cloud. |
 | `partial` | The first of two or three commands went through and a later one was not confirmed. Core is asked to read the vacuum again, once. The answer also holds `applied` and `unconfirmed`: the settings (`fan`, `water`, `route`) the commands that went through wrote, and those of the one that was not confirmed (it failed or timed out, and may still have been carried out) and of the ones not sent. They come from what each command carries, so a route that the button does not send is never named: `{"code": "partial", "applied": ["fan"], "unconfirmed": ["water", "route"]}`. |
@@ -895,13 +895,17 @@ message:
 
 A control that comes less than 2 seconds after the last one of the vacuum ended
 is not refused: it waits for the rest of them, then is checked and sent. One
-that comes while it waits is `busy`. The mode and values it is checked against
+that comes while another is in flight, or waits so, is `busy`, except a
+`set_setting`: one of them may wait until that control ended, and goes next. All its waiting
+together (for the other control, the 2 seconds after it, and a read of the
+integration) is at most about 5 seconds from its arrival, else it is `busy`; a second one that
+would wait is `busy` at once. The mode and values it is checked against
 are core's, with those that the controls before it set and core does not show
 yet.
 
 While a control is in flight the integration starts no request of its own for
 that vacuum: a background request of the history is abandoned for it (and the
-control goes only once that request is cancelled), the
+control goes only once that request is cancelled; nothing else is asked before that either), the
 reads named under `busy` are waited for, and a record or a past map asked on
 demand, or a photo asked for an obstacle on the map, is refused meanwhile (`unavailable`,
 `busy` and `busy`). Nothing of a control counts towards the pause of photo and

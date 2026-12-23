@@ -200,11 +200,13 @@ by hand).
   "Back to cleaning"; Pause stays, and End too, except on the way to charge; paused there, the main button reads "Back to
   cleaning" instead of Resume and the panel has no pill. While the dock works:
   only "Stop emptying" or "Stop washing". A pill that sends has the ring and the
-  other pills wait. The notices are the warnings of the controls. None with
+  other pills wait, except a Stop. The notices are the warnings of the controls. None with
   `controls: false`. In the timeline a skip is a small step ("Skipped:
   Bedroom") and an added area is a place like a room ("Added area").
-- `now-order-wide`, `now-order-phone`: cleaning order. They draw only the order
-  parts; in the card Routines and the Dock stay below them. "Order" stands at the
+- `now-order-wide`, `now-order-phone`: cleaning order. With the
+  order open Routines and the Dock stay below it (on a phone with Last clean between
+  them, named in a line); while it is saved their starts wait and a Stop does not. The other two states draw only
+  the order parts. "Order" stands at the
   right of the head of the Clean section, over What to clean, as "History" does
   on "Before that": only docked or idle, so it never squeezes the three
   segments, at any width. It opens the map with numbers (the disc of a check,
@@ -345,15 +347,17 @@ redraws a board only for a state it adds.
 - **The notices of a setting** (`now-settings-wide`, `now-settings-sheet-phone`):
   a refusal, failure, busy, timeout or partial change of a setting is the
   notice of the buttons (`now-controls-states-wide`), in the warnings first in
-  List; a setting pending is drawn there too. On a phone the sheet is modal and
+  List; settings pending are drawn there too: the ring in the row being sent, a
+  dimmed ring in one that waits its turn, every row usable, and the rows a mode
+  decides dimmed while a mode is pending. Each setting has its own notice. On a phone the sheet is modal and
   covers the warnings, so while it is open the notice stands at the top of the
   sheet, as the same warning block. A setting pending in the sheet (the third
   screen of `now-settings-sheet-phone`) shows the ring in the option chosen and
-  dims the other groups, as the rows do on wide and medium screens.
+  leaves the other groups usable, as the rows do on wide and medium screens.
 - **The station**: its buttons (Empty the bin, Wash the mop, Dry the mop) are
   the last row of the Dock section, at every width, only with the robot on the
-  dock (hidden while it cleans), disabled while another call waits for the
-  robot, and only where core has the
+  dock (hidden while it cleans), their starts disabled while another call waits for the
+  robot (a Stop only while its own does), and only where core has the
   dock's switch. While an action runs, its button turns into its Stop (Stop
   emptying, Stop washing, Stop drying), which ends it. Only drying has a row
   above them, its time left, shown while it dries. From 0.14.0 Empty the bin,
