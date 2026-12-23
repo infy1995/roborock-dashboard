@@ -9,6 +9,19 @@ changes bump the minor version.
 
 ## [Unreleased]
 
+### Changed
+
+- **Change several cleaning settings one after another.** You no longer wait for
+  the vacuum to take each one: the card sends them in turn and shows which are
+  still waiting. Pause and "End and go to the dock" cancel those not sent yet.
+- **The dock's Stop can be tapped while something else is being sent**, and it
+  only ever stops: a tap within a second after the dock finished no longer
+  starts it again.
+
+### Fixed
+
+- On a phone, screen readers no longer read the heading "Clean" twice.
+
 ## [0.14.0] - 2026-12-23
 
 ### Added

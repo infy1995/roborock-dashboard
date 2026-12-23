@@ -200,11 +200,13 @@ by hand).
   "Back to cleaning"; Pause stays, and End too, except on the way to charge; paused there, the main button reads "Back to
   cleaning" instead of Resume and the panel has no pill. While the dock works:
   only "Stop emptying" or "Stop washing". A pill that sends has the ring and the
-  other pills wait. The notices are the warnings of the controls. None with
+  other pills wait, except a Stop. The notices are the warnings of the controls. None with
   `controls: false`. In the timeline a skip is a small step ("Skipped:
   Bedroom") and an added area is a place like a room ("Added area").
-- `now-order-wide`, `now-order-phone`: cleaning order. They draw only the order
-  parts; in the card Routines and the Dock stay below them. "Order" stands at the
+- `now-order-wide`, `now-order-phone`: cleaning order. With the
+  order open Routines and the Dock stay below it (on a phone with Last clean between
+  them, named in a line); while it is saved their starts wait and a Stop does not. The other two states draw only
+  the order parts. "Order" stands at the
   right of the head of the Clean section, over What to clean, as "History" does
   on "Before that": only docked or idle, so it never squeezes the three
   segments, at any width. It opens the map with numbers (the disc of a check,
@@ -225,6 +227,34 @@ by hand).
   "Add an area" in the map's lower left corner puts a rectangle in the middle of
   the shown part of the map, for touch and the keyboard; one at a time, so it is
   not drawn once a rectangle exists.
+
+## The 0.15.0 boards
+
+The Settings tab, the last tab: the settings of the dock and its maintenance. The
+boards have no demo state yet. The boards of the other tabs get the Settings tab,
+and on a phone the new tab bar, when it is built.
+
+- `settings-phone`, `settings-medium`, `settings-wide`: four sections, Mop washing,
+  Emptying the bin, Mop drying and Maintenance, in one column, in two (Mop washing
+  beside the rest) and in three (Maintenance alone in the third). A row names a
+  setting and its value and opens its values right under it, at every width, one
+  row at a time; a value may have a 12 px description, the current one has a check.
+  A tap applies it at once, with no Save. Rows and values are at least 44 px high.
+- `settings-states-wide`: the states. Drying at a set time is sent by "Set" only.
+  Changes made one after another go in turn: the row being sent has the ring, a row
+  that waits its turn has it dimmed, and the other rows stay usable. A value being read is a dash in a dimmed row; one that
+  was not read says "Not read", and a tap asks again. A notice stands at the top of
+  the tab, over all columns. In Maintenance each action has its sentence above its
+  pill and asks no question first; while it runs, a line over that sentence says
+  what happens, the pill is Stop and the other action is dimmed. One line at the bottom of the section
+  says why the actions are dimmed, or that drying starts over. What the vacuum does
+  not have is not shown; `controls: false` draws plain rows and no Maintenance.
+- `tabs-phone`: the tab bar of a phone and a narrow card, 52 px high, with the icon
+  (20 px) above the label (12 px) and the 2 px line under the current tab; also with
+  five tabs (Statistics comes later) and at 320 px. The tabs have equal shares; a
+  tab grows past its share only when its label, with 4 px at each side, needs it, and
+  the others share the rest, so that no label is cut or touches the next one. From the medium form the
+  bar stays as it is, with Settings last.
 
 ## The controls
 
@@ -317,15 +347,17 @@ redraws a board only for a state it adds.
 - **The notices of a setting** (`now-settings-wide`, `now-settings-sheet-phone`):
   a refusal, failure, busy, timeout or partial change of a setting is the
   notice of the buttons (`now-controls-states-wide`), in the warnings first in
-  List; a setting pending is drawn there too. On a phone the sheet is modal and
+  List; settings pending are drawn there too: the ring in the row being sent, a
+  dimmed ring in one that waits its turn, every row usable, and the rows a mode
+  decides dimmed while a mode is pending. Each setting has its own notice. On a phone the sheet is modal and
   covers the warnings, so while it is open the notice stands at the top of the
   sheet, as the same warning block. A setting pending in the sheet (the third
   screen of `now-settings-sheet-phone`) shows the ring in the option chosen and
-  dims the other groups, as the rows do on wide and medium screens.
+  leaves the other groups usable, as the rows do on wide and medium screens.
 - **The station**: its buttons (Empty the bin, Wash the mop, Dry the mop) are
   the last row of the Dock section, at every width, only with the robot on the
-  dock (hidden while it cleans), disabled while another call waits for the
-  robot, and only where core has the
+  dock (hidden while it cleans), their starts disabled while another call waits for the
+  robot (a Stop only while its own does), and only where core has the
   dock's switch. While an action runs, its button turns into its Stop (Stop
   emptying, Stop washing, Stop drying), which ends it. Only drying has a row
   above them, its time left, shown while it dries. From 0.14.0 Empty the bin,
@@ -520,6 +552,11 @@ guard.
 | [photo-viewer-wide](photo-viewer-wide.html) | Obstacle photo | 1440×900 | `photos`, panel, Photos tab, the first photo opened | now |
 | [photo-viewer-pin-phone](photo-viewer-pin-phone.html) | Obstacle photos of a pin on a phone | 390 wide | `obstacles`, card, the grouped pin opened, then Next | now |
 | [photos-wide-states](photos-wide-states.html) | Photos, the states of the viewer and of the tab | 1440 wide | none | now |
+| [settings-phone](settings-phone.html) | Settings on a phone | 390 wide | none yet (the tab is not built) | redesign |
+| [settings-medium](settings-medium.html) | Settings, medium layout | 900×1000 | none yet (the tab is not built) | redesign |
+| [settings-wide](settings-wide.html) | Settings | 1440×900 | none yet (the tab is not built) | redesign |
+| [settings-states-wide](settings-states-wide.html) | Settings, the states | 1440 wide | none for the guard (a made board of states) | redesign |
+| [tabs-phone](tabs-phone.html) | The tab bar on a phone | 852 wide (bars of 390 and 320) | none for the guard (a made board); Statistics comes in a later stage | redesign |
 | [system](system.html) | Card system | 1440 wide | none | now |
 | [system-light](system-light.html) | Card system, light theme only | 1440 wide | none | now |
 

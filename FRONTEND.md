@@ -554,7 +554,7 @@ What the card does today, in every panel:
 - **The setting rows:** a row is a button (Enter or Space) that opens its choice
   right under it, one row at a time; a second tap closes it. A choice of a chip
   applies at once and closes the row, the focus staying on the row; the water
-  slider keeps its row open. A row that waits is dimmed with `aria-disabled`,
+  slider keeps its row open. A row that takes no change now is dimmed with `aria-disabled`,
   never `disabled`, so that a focus on it stays. A push that takes the open row
   away (another mode) closes it, and a focus in it goes to the Mode row, what
   took its place; a push that keeps it keeps it open with its new options.
@@ -660,8 +660,9 @@ are the rules of the controls, which the pull requests that add them keep; where
   state of the vacuum neither ends the wait nor hides the question. A focus lost
   with a row that went goes to the first row.
 - **Pending.** While a call of either path is pending, Clean, Resume, the
-  station's actions, the routines, What to clean, the settings and the reset of a part's counter are disabled; Pause and To
-  the dock (or "End and go to the dock") stay enabled, except the one whose own
+  starts of the station's actions, the routines, What to clean, Order and the reset of a
+  part's counter are disabled; the settings, Pause, To the dock (or "End and go to
+  the dock") and the Stop of a station's action stay enabled, except the button whose own
   call is pending: a pending button takes no second tap. A button stays pending
   until the state of core or the setting changes, or 10 s after its call ends.
   Pending lives in memory only: after a remount or a reconnect the buttons
@@ -705,7 +706,13 @@ are the rules of the controls, which the pull requests that add them keep; where
   Docked) and no clean is open; it is the Dock section's own pill of 13px (the
   boards' `now-docked-*`), and the same button as Clean and Pause draws it. While
   its switch is on the button is its Stop ("Stop emptying", "Stop washing",
-  "Stop drying", in the primary tint) and turns the switch off. They are
+  "Stop drying", in the primary tint) and turns the switch off. A Stop never
+  starts and a start never stops (`stop` and `press` of `useControls`, each checking
+  the switch), and a tap does what the button read when it was pressed: a button that changed under the
+  finger, the second click of a double click on a Stop, a held Enter and,
+  for 1 s after a button was a Stop, any press of it do nothing (`useStopGuard`, with the
+  time from `justStopped` of `useControls`, so also where the button moved; judged at the
+  press, nothing is drawn for it). They are
   disabled (as Clean is) while the robot updates or builds a map. There is no
   "Mop drying off" row: the time left shows only while the dry switch is on, the
   moment its button reads "Stop drying".
@@ -752,25 +759,35 @@ are the rules of the controls, which the pull requests that add them keep; where
   chevron, no choice. A push that removes the open row gives a focus in it to
   Mode; one that removes a focused option of a row that stays gives it to that
   row's button.
-- **One pending and one notice for both paths**, the reset of a part's counter
-  apart, whose notice can stand beside the other. A choice is a call of
-  `useControls` like a button's: while it is pending Clean, Resume, the
-  station's actions and the other rows are disabled, Pause and the way to the
-  dock stay; a pending button disables the rows. A choice stays pending until
-  the shown value of its setting changes or its row goes, the state or the
-  connection changes, or 10 s after an `ok`; every other answer, `partial`
+- **Several settings in a row** (the boards' `now-controls-states-wide` and
+  `now-settings-sheet-phone`). A choice made while another is on its way waits its
+  turn (`data/setting-queue.ts`), and a newer one of the same row replaces the one
+  that waits. The row shows the last value tapped with the ring, dimmed while that value only waits (also behind
+  another one of its row on its way), and can be tapped again. Only a pending mode dims rows: the suction,
+  water, passes and route, which depend on it. While a choice is pending
+  Clean, Resume, the station's starts, What to clean and the routines are disabled. Pause and End drop the
+  changes not sent, without a notice; any other change dropped says so
+  (`settings.not_sent`).
+- **The notices of the settings.** Each setting has one of its own, a newer one in
+  the place of its older one; they stand beside the notice of a button and of the
+  reset of a part's counter. A choice that waits is pending until it is sent,
+  replaced or dropped (above); one on its way until its answer, a lost connection or
+  another vacuum; one answered `ok` until the shown value of its setting changes, its row
+  goes, the connection or the vacuum changes, or 10 s passed. A change of the
+  vacuum's state ends none of them. Every answer but `ok`, `partial`
   included, ends it at once with its notice (`settings.*`: not confirmed,
-  busy, refused, partial with both lists; a failure and a refusal of Home
+  busy, not changed, not sent, partial with both lists; a failure and a refusal of Home
   Assistant are `controls.failed_plain`, a lost connection as a timeout). The
   notice belongs to the vacuum and the moment of the choice, not to its pending
   entry: a push that ended the pending choice does not hide it; the card gone,
   another vacuum, a change of the state or connection (also one that came back
-  to the same state), or a newer choice or tap
-  does. A tap on the option already pressed sends nothing.
+  to the same state), a newer choice of the same setting
+  or a tap of a button does. A tap on the option already pressed sends nothing.
 - **The unknown mode.** On a robot with Vac followed by Mop whose mode is not
   read (`mode` null), Mode is a dash, dimmed and closed, with the line "The
   vacuum hasn't told the mode yet."; rows with no options are dimmed; the others
-  work. A tap on Mode or on its line (not while the rows wait) asks the read
+  work. A tap on Mode or on its line (not in an error or while the robot
+  updates) asks the read
   once more (`ask`), under its gates; a busy, unavailable or timed-out answer
   leaves Mode as it was and sends nothing more. A tap while the card's own read
   runs waits for it and asks once when it settles, only if it told no mode and
@@ -791,25 +808,25 @@ are the rules of the controls, which the pull requests that add them keep; where
 - **The last values.** A regular mode button sends the suction, water and route
   of the last regular mode the card showed (`last`, per vacuum, in memory
   only), taken when the call goes: the regular mode shown then counts, also
-  one a read that the choice waited for brought. SmartPlan and Customize send
+  one a read that the choice waited for brought, with the values the vacuum took in that mode and does not show yet. SmartPlan and Customize send
   none.
 - **The water slider** sends on release of a pointer; keys move it and send on
   Enter, on blur or 1 s after the last key, at most once per value; a push
   that changes its value (also from one value outside the steps to another),
-  a call that becomes pending, a press of a pointer and an unmount clear that
+  a block of the settings, a press of a pointer and an unmount clear that
   wait, so nothing keyed is sent during a drag, and
   nothing is sent after an unmount. A press that moves nothing fires no change
   (a click on the thumb, a drag back to where it started): its release sends
   the step shown when the keys or a drag moved it, and the first step on a
   click there while the value is outside the steps; `sent` keeps the change that may
   follow from sending twice. Only the release (or the change) of a press of
-  the main button that began on the slider, while no call was pending, sends;
-  a push or a call becoming pending ends the press, so the rest of that drag
+  the main button that began on the slider, while the settings were not blocked, sends;
+  a push or a block of the settings ends the press, so the rest of that drag
   sends nothing, and a cancelled press drops what it moved and sends nothing,
   also by a change after it. Keys during a press start their wait only when the
   press ends, and Enter during a press sends nothing.
   No value reported (a dash) is not outside: a click alone sends nothing.
-  While a press of the main button is on (not while a call is pending), a
+  While a press of the main button is on (not while the settings are blocked), a
   bubble over the thumb (`.setting-bubble`, the pressed chip's surface, 12 px,
   over what lies above the track) shows the step it stands on in the words of
   the row ("Medium, 15"), and the thumb has a ring of the primary colour; the
@@ -818,19 +835,20 @@ are the rules of the controls, which the pull requests that add them keep; where
   leaves the press of the first alone. The Water row
   shows the step the slider was moved to (by a pointer or keys) until the
   robot's value comes; a press that ends without a send (cancelled, or ended
-  by a push or a pending call) shows the robot's value again.
+  by a push or a block) shows the robot's value again.
   `aria-valuetext` is that text too. While the robot's value is none of the
   steps (not reported, or an old level), the slider has no fill and no thumb
   (`.unset`, the boards' "Water not reported") and no bubble until it is
   moved (from there the keyboard starts at step 1, not drawn: ArrowRight gives
   step 2). The bubble's point over the thumb slides from its left edge (step
   1) to its right edge (step 30), so it never passes the ends of the slider.
-  While a call is pending it takes no change; after a send the thumb, its
-  `aria-valuetext` and the row stay on the step sent until that call ends (not
-  on the robot's old step), then show the robot's value. A
+  While the settings are blocked (an error, a pending mode) it takes no change;
+  after a send the thumb, its `aria-valuetext` and the row stay on the step sent
+  until that change ends (not on the robot's old step), then show the robot's
+  value, and another step can be sent meanwhile. A
   chip's `aria-pressed` is the vacuum's value; the pending option has the ring.
 - **A choice that waited for the read** is checked again against the read's
-  answer when it settles: one the mode told does not offer is not sent.
+  answer when it settles: one the mode told does not offer is not sent, with the notice.
 - **Where the section stops.** In an error the section shows the rows dimmed
   beside its buttons and note; while the vacuum is unavailable the section holds
   its note only, no rows, whatever settings are still held, and no read; with

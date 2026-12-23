@@ -288,10 +288,34 @@ describe('useControls: the dock during a clean', () => {
     expect(callService).toHaveBeenLastCalledWith('switch', 'turn_on', {}, { entity_id: 'switch.empty' }, false);
     const station = [SWITCHES[0], { ...SWITCHES[1], on: true }];
     await again({ actions: [{ kind: 'wash', running: true }], station, live: { ...CLEANING, state: 'washing_the_mop' } });
-    await act(() => latest.press('wash'));
+    await act(() => latest.stop('wash'));
     expect(callService).toHaveBeenLastCalledWith('switch', 'turn_off', {}, { entity_id: 'switch.wash' }, false);
     await wait(REFRESH_DELAY_MS);
     expect(refreshes()).toBe(1);
+  });
+
+  it('a Stop never waits for another call and never starts anything; a start never stops', async () => {
+    callService.mockReturnValue(new Promise(() => {}));
+    const washing = [SWITCHES[0], { ...SWITCHES[1], on: true }];
+    const running: CleanAction[] = [{ kind: 'skip' }, { kind: 'empty' }, { kind: 'wash', running: true }];
+    await show({ actions: running, station: washing });
+    await act(() => latest.act('skip'));
+    expect(waiting()).toEqual([true, true, false]);
+    await act(() => {
+      latest.press('wash');
+      latest.stop('empty');
+    });
+    expect(callService).not.toHaveBeenCalled();
+    await act(() => {
+      latest.stop('wash');
+      latest.stop('wash');
+    });
+    expect(callService.mock.calls.map((call) => call[1])).toEqual(['turn_off']);
+    // The switch went off: a late tap on the Stop sends nothing.
+    await again({ actions: [{ kind: 'wash', running: true }], station: SWITCHES });
+    await act(() => latest.stop('wash'));
+    expect(callService).toHaveBeenCalledTimes(1);
+    expect(logged()).toContain('no stop sent, it is off already');
   });
 });
 

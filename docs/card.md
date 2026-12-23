@@ -192,9 +192,10 @@ the card asks nothing first, so tap it when you mean to.
 A button waits (a ring turns in it) until the state of the vacuum (for a button
 of the Dock, its switch) changes, or
 10 seconds after the call ended. While one waits, Clean, Resume and the Dock's
-buttons are off; Pause
-and the way to the dock stay on, so a running clean can always be stopped at
-once. If the vacuum does not confirm, a notice in the warnings says what may have
+buttons that start something are off; the settings, Pause, the way to the dock and
+the Dock's Stop stay on, so a running clean or dock action can always be stopped at
+once. A Stop never starts anything: when the dock finishes just before your tap,
+the button takes no start for a second. If the vacuum does not confirm, a notice in the warnings says what may have
 happened ("The vacuum didn't confirm pausing; it may have done it."): the card
 sends nothing again, so look at the vacuum or its app before you tap once more.
 The notice goes when the vacuum's state changes or the connection comes back.
@@ -290,23 +291,29 @@ the sheet is open, as it does while the rows are on screen.
 - The passes of a vacuum that does not keep them (it takes them with each clean)
   are not shown: a clean of chosen rooms from the card cleans each room once on
   such a vacuum.
-- A choice waits (a ring turns in its row, with the new value) until the
-  vacuum's value changes, at most 10 seconds after the vacuum answered. While it
-  waits, the other rows, Clean, Resume and the Dock's buttons are off; Pause and
-  the way to the dock stay on, and a pending start or dock action keeps the
-  rows off too. The rows are also off, dimmed, while the robot updates, builds
+- A choice shows a ring in its row, with the new value, until the vacuum's
+  value changes, at most 10 seconds after the vacuum took it; one the vacuum does not take ends at its answer. You can
+  change other settings meanwhile: the card sends the changes one after another, in the
+  order of your taps, and the ring of a change that waits its turn is dimmed. Tap
+  another value of the same setting, and only the last one goes. After a change
+  of the mode the suction, water, passes and route wait until the vacuum has taken
+  it, as they depend on the mode. Until all is sent and shown, Clean, Resume and
+  the Dock's buttons that start something are off; Pause, the way to the dock and
+  a Stop stay on. Pause and "End and go to the dock" drop the changes not sent yet.
+  A change is also dropped, with a notice, when it could not go within a minute,
+  the connection was lost, the mode changed or the vacuum does not offer it any more. The rows are also off, dimmed, while the robot updates, builds
   a map or is in an error (then the section shows them beside its buttons and note); dock
   work, a clean and a pause change nothing.
 - When the vacuum does not take a choice, a notice in the warnings says what
   happened: "The vacuum didn't confirm the new suction; it may have changed
-  it.", "The vacuum is busy, try again.", "The vacuum can't change this setting
-  now." (in a state where the robot refuses settings, for example while it is
-  driven by hand), or, for a mode whose values went partly through, "Changed:
+  it.", "The vacuum is busy, try again.", "Couldn't change "Suction"." (in a state where
+  the robot refuses settings, for example while it is driven by hand), "The change
+  of "Water" was not sent. Try again." (it was dropped before it went), or, for a mode whose values went partly through, "Changed:
   Suction. Not confirmed: Water and route.". The card sends nothing again. The
   notice shows also when the value changed meanwhile, and goes with the next
-  choice of a setting or tap of a button, or when the vacuum's state changes or
-  the connection comes back; the answer to a choice that a newer tap followed
-  gives none.
+  choice of that setting or tap of a button, or when the vacuum's state changes or
+  the connection comes back; the answer to a choice that a newer one of the same setting followed
+  gives none. Each setting has its own notice.
 - A mode button also sends the suction, water and route you last had in a
   regular mode, as the app does, so that a mode comes back with them. The card
   keeps them in memory only.

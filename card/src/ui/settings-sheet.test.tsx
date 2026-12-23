@@ -38,8 +38,10 @@ function controlsOf(state = 'docked', live: LiveState = { state: null, active: f
     note: controlNote(state, live),
     notices: [],
     press: vi.fn(),
-    pendingSetting: null,
-    settingsDisabled: state === 'error',
+    stop: vi.fn(), justStopped: () => false,
+    pendingSettings: new Map(),
+    disabledSettings: new Set(),
+    settingsBlocked: () => state === 'error', choiceDisabled: state === 'error',
     choose: vi.fn(),
     pendingPart: null,
     partSending: false,
@@ -141,11 +143,19 @@ describe('the settings sheet', () => {
     expect(controls.choose).toHaveBeenCalledExactlyOnceWith('fan', '101');
     expect(sheet().open).toBe(true);
     expect(sheet().querySelector('.sheet')).not.toBeNull();
-    // The chip's group says what is pending; the others wait.
-    await again(saros(), { ...controls, pendingSetting: { key: 'fan', option: '101' }, settingsDisabled: true, busy: true });
+    // The chip's group says what is pending; the others can still be changed.
+    await again(saros(), { ...controls, pendingSettings: new Map([['cleaning.fan', { option: '101', sending: true }]]), busy: true });
     expect(texts(sheet(), '.setting-group-label')[1]).toBe('Suction: Quiet');
     expect(chip('Quiet').getAttribute('aria-busy')).toBe('true');
-    expect(chip('Standard').closest('.setting-group')!.classList.contains('off')).toBe(true);
+    expect(sheet().querySelectorAll('.setting-group.off')).toHaveLength(0);
+    await act(() => chip('Fast').click());
+    expect(controls.choose).toHaveBeenLastCalledWith('route', '304');
+    // The one that waits for its turn has the ring dimmed.
+    await again(saros(), {
+      ...controls,
+      pendingSettings: new Map([['cleaning.fan', { option: '101', sending: true }], ['cleaning.route', { option: '304', sending: false }]]),
+    });
+    expect([chip('Quiet'), chip('Fast')].map((one) => one.querySelector('.control-spinner')!.classList.contains('waiting'))).toEqual([false, true]);
   });
 
   it('the water label follows the slider while it is moved', async () => {
@@ -238,7 +248,7 @@ describe('the settings sheet', () => {
   });
 
   it('the line dims as the rows do', async () => {
-    const controls = controlsOf('docked', { state: null, active: false }, { settingsDisabled: true });
+    const controls = controlsOf('docked', { state: null, active: false }, { settingsBlocked: () => true });
     await show(saros(), controls);
     expect(line().classList.contains('dim')).toBe(true);
     expect(line().getAttribute('aria-disabled')).toBe('true');
@@ -341,7 +351,7 @@ describe('the settings sheet', () => {
     // Another group's tap asks nothing, and nor does a mode that is read.
     await act(() => sheet().querySelectorAll<HTMLElement>('.sheet-setting')[1].click());
     expect(ask).toHaveBeenCalledTimes(2);
-    await again(saros({ mode: null }), controlsOf('docked', undefined, { settingsDisabled: true }), { onAskMode: ask });
+    await again(saros({ mode: null }), controlsOf('docked', undefined, { settingsBlocked: () => true }), { onAskMode: ask });
     await act(() => sheet().querySelector<HTMLElement>('.setting-line')!.click());
     expect(ask).toHaveBeenCalledTimes(2);
     await again(saros(), controlsOf(), { onAskMode: ask });
@@ -386,7 +396,7 @@ describe('the settings sheet', () => {
     await show(saros({ mode: null }), controls);
     await openSheet();
     expect(sheet().querySelector('.setting-line')!.classList.contains('dim')).toBe(false);
-    await again(saros({ mode: null }), { ...controls, settingsDisabled: true, busy: true });
+    await again(saros({ mode: null }), { ...controls, settingsBlocked: () => true, busy: true });
     expect(sheet().querySelector('.setting-line')!.classList.contains('dim')).toBe(true);
   });
 

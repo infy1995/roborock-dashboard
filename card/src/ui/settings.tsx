@@ -6,8 +6,9 @@
 // the water slider) is shared by the rows and the sheet. What a choice sends is
 // `controls.choose` (data/controls.ts); the words and what is offered are data/settings.ts.
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import type { Controls, PendingSetting, SettingKey } from '../data/controls';
-import { settingRows, settingsSummary, type RowId, type SettingGroup, type SettingRow } from '../data/settings';
+import type { Controls, PendingSetting } from '../data/controls';
+import { rowKey } from '../data/setting-queue';
+import { rowValue, settingRows, settingsSummary, type RowId, type SettingGroup } from '../data/settings';
 import type { CleaningPayload } from '../data/types';
 import type { Translate } from '../i18n';
 import { DASH } from '../format/values';
@@ -23,8 +24,13 @@ const ROW_ICON: Record<RowId, IconName> = {
   passes_route: 'route',
 };
 
-/** The row a setting is in. */
-const rowOf = (key: SettingKey): RowId => (key === 'passes' || key === 'route' ? 'passes_route' : key);
+/** The change of a group's setting that waits or is not shown yet, if any. */
+export const pendingOf = (controls: Controls, group: SettingGroup): PendingSetting | null =>
+  controls.pendingSettings.get(rowKey({ group: 'cleaning', key: group.key })) ?? null;
+
+/** Whether a group takes no change now: the settings are blocked, or a change of the mode decides what it offers. */
+export const groupBlocked = (controls: Controls, group: SettingGroup): boolean =>
+  controls.settingsBlocked('cleaning') || controls.disabledSettings.has(group.key);
 
 /** How long the water slider waits after the last arrow key before it sends. */
 export const KEY_WAIT_MS = 1000;
@@ -33,7 +39,8 @@ export const KEY_WAIT_MS = 1000;
  * The water slider: a native range over the robot's steps, with the app's marks
  * at 5, 15 and 25. A drag sends on release; keys move it here and send on
  * Enter, on leaving it, or a second after the last key, at most once for each
- * value it was moved to. While a call is pending it takes no change and shows
+ * value it was moved to. A step sent keeps the thumb until the robot shows it,
+ * and the next step can be taken meanwhile. While the settings are blocked it takes no change and shows
  * the robot's value; nothing is sent after it went. While a pointer presses it,
  * a bubble over the thumb shows the step it stands on, and what it was moved to
  * (`onDraft`) is the row's value until the robot's comes back.
@@ -49,7 +56,7 @@ function WaterSlider({
   group: SettingGroup;
   name: string;
   disabled: boolean;
-  /** The option of this setting that waits for the vacuum, if any. */
+  /** The newest step sent, or waiting to be, that the vacuum does not show yet. */
   pending?: string | null;
   onChoose(value: string): void;
   /** The text of the step it was moved to and not yet shown by the robot, or null. */
@@ -60,20 +67,11 @@ function WaterSlider({
   // A value outside the steps (an old level): a click on the first step sends it. No
   // value reported (a dash) is not outside: a click alone sends nothing then.
   const outside = found < 0 && group.reported;
-  // The step sent last: the thumb stays there while that call is pending, not on the
-  // robot's old step. A new value of the robot, or no call pending any more, ends it.
-  const [parked, setParked] = useState<number | null>(null);
-  useLayoutEffect(() => setParked(null), [group.current]);
-  useLayoutEffect(() => {
-    if (!disabled) {
-      setParked(null);
-    }
-  }, [disabled]);
-  // Only while the call pending is that step: a choice that `choose` turned down parks nothing.
-  const shownParked = disabled && parked !== null && pending === steps[parked]?.value;
+  // The thumb stays on the step sent until the robot shows it, not on the robot's old one.
+  const out = steps.findIndex((option) => option.value === pending);
   // The step shown without a move of its own; none (no fill, the thumb not drawn)
   // while the robot's value is not one of the steps.
-  const robot = shownParked ? parked : found >= 0 ? found : null;
+  const robot = out >= 0 ? out : found >= 0 ? found : null;
   const [local, setLocal] = useState<number | null>(null);
   // A press of a pointer on it is on: the bubble shows and the thumb has its ring.
   const [held, setHeld] = useState(false);
@@ -86,7 +84,7 @@ function WaterSlider({
   const sent = useRef<string | null>(null);
   // A press of a pointer that began on the slider and has not ended; only its release sends.
   const pressing = useRef(false);
-  // The press began while a call was pending, or a push or a pending call ended it: its change sends nothing either.
+  // The press began while the slider was disabled, or a push or that ended it: its change sends nothing either.
   const pressLost = useRef(false);
   const alive = useRef(true);
   const shown = useRef(local);
@@ -104,10 +102,9 @@ function WaterSlider({
     },
     [],
   );
-  // A push that changes the robot's value (also from one old level outside the steps
-  // to another, which presses the same nothing), and a call that becomes pending, end
-  // what the keys and a press started.
-  useLayoutEffect(() => {
+  // The steps sent since the last time nothing was pending: the robot showing one of them ends nothing.
+  const mine = useRef(new Set<string>());
+  const reset = () => {
     clearWait();
     if (pressing.current) {
       pressLost.current = true;
@@ -115,7 +112,28 @@ function WaterSlider({
     pressing.current = false;
     setLocal(null);
     setHeld(false);
-  }, [group.current, disabled]);
+  };
+  // A push that changes the robot's value to another than a step of ours (also from one
+  // old level outside the steps to another, which presses the same nothing) ends what
+  // the keys and a press started, and so does a slider that becomes disabled.
+  useLayoutEffect(() => {
+    if (group.current === null || !mine.current.has(group.current)) {
+      reset();
+    }
+  }, [group.current]);
+  useLayoutEffect(reset, [disabled]);
+  // What was sent is shown as pending from here, not as a move of its own.
+  useLayoutEffect(() => {
+    if (pending === null) {
+      mine.current.clear();
+      // It ended, also as a failure: the vacuum's step is shown, unless a move goes on.
+      if (!pressing.current && wait.current === null) {
+        setLocal(null);
+      }
+    } else if (!pressing.current && local !== null && steps[local]?.value === pending) {
+      setLocal(null);
+    }
+  }, [pending]);
   // A release away from it (the browser sends no pointerup here then) ends the bubble too.
   useEffect(() => {
     if (!held) {
@@ -140,7 +158,7 @@ function WaterSlider({
       return;
     }
     sent.current = value;
-    setParked(index);
+    mine.current.add(value);
     onChoose(value);
   };
   /** Sends a step the keys moved it to, a second after the last key. */
@@ -154,7 +172,7 @@ function WaterSlider({
   const index = disabled || local === null ? (robot ?? 0) : local;
   // No step to show: the slider is drawn without a thumb or fill until it is moved.
   const unset = (disabled || local === null) && robot === null;
-  const text = shownParked ? steps[parked].text : local === null || disabled ? group.valueText : steps[index].text;
+  const text = local !== null && !disabled ? steps[index].text : out >= 0 ? steps[out].text : group.valueText;
   const draft = local === null || disabled ? null : steps[local].text;
   const told = useRef(onDraft);
   told.current = onDraft;
@@ -189,8 +207,8 @@ function WaterSlider({
           clearWait();
           sent.current = null;
           keyed.current = false;
-          // A press that began while a call was pending sends nothing, also after it
-          // settled; nor does one of another button than the main one (a right click).
+          // A press that began while the slider was disabled sends nothing, also after
+          // that ended; nor does one of another button than the main one (a right click).
           pressing.current = !disabled && event.button === 0 && event.isPrimary;
           pressLost.current = disabled;
           holder.current = event.pointerId;
@@ -220,13 +238,13 @@ function WaterSlider({
           // wait for its end and then send as keys do.
           setHeld(false);
           if (!pressing.current) {
-            // A press that a push or a pending call ended shows the robot's value again.
+            // A press that a push or a disabled slider ended shows the robot's value again.
             if (pressLost.current) {
               setLocal(null);
             }
             return;
           }
-          // No pending call here: one that became pending ended the press (the layout effect).
+          // Not disabled here: that ended the press (the layout effect).
           pressing.current = false;
           if (keyed.current) {
             if (shown.current !== null) {
@@ -250,7 +268,7 @@ function WaterSlider({
         onInput={(event) => {
           const input = event.currentTarget;
           if (disabled) {
-            // It takes no change while a call is pending.
+            // It takes no change while it is disabled.
             input.value = String(index);
             return;
           }
@@ -296,7 +314,8 @@ function WaterSlider({
 
 /**
  * The choice of one setting: its options as chips (the pressed one is the
- * current value, the pending one has the ring), or the water slider. Shared by
+ * current value, the pending one has the ring, dimmed while its change waits
+ * for its turn), or the water slider. Shared by
  * the rows and the phone's settings sheet.
  */
 export function SettingChoice({
@@ -314,8 +333,8 @@ export function SettingChoice({
   /** What is written above it where that is more than its name (the sheet adds the value); its name for assistive technology stays. */
   heading?: string;
   disabled: boolean;
-  /** The option chosen that waits for the vacuum, if it is of this setting. */
-  pending: string | null;
+  /** The change of this setting that the vacuum does not show yet, if any. */
+  pending: PendingSetting | null;
   onChoose(value: string): void;
   /** What the slider was moved to and the robot does not show yet (its text), or null. */
   onDraft?(text: string | null): void;
@@ -328,7 +347,7 @@ export function SettingChoice({
         // Nothing to choose from yet (the mode is not read): a dash, dimmed, not an empty strip.
         <p class="setting-empty">{DASH}</p>
       ) : group.slider ? (
-        <WaterSlider group={group} name={group.label ?? name} disabled={off} onChoose={onChoose} onDraft={onDraft} pending={pending} />
+        <WaterSlider group={group} name={group.label ?? name} disabled={off} onChoose={onChoose} onDraft={onDraft} pending={pending?.option} />
       ) : (
         <div class="setting-options" role="group" aria-label={group.label ?? name} aria-disabled={off || undefined}>
           {group.options.map((option) => (
@@ -338,14 +357,14 @@ export function SettingChoice({
               class="setting-option"
               aria-pressed={option.value === group.pressed}
               aria-disabled={off || undefined}
-              aria-busy={option.value === pending || undefined}
+              aria-busy={option.value === pending?.option || undefined}
               onClick={() => {
                 if (!off) {
                   onChoose(option.value);
                 }
               }}
             >
-              {option.value === pending && <Spinner size={16} />}
+              {option.value === pending?.option && <Spinner size={16} waiting={!pending.sending} />}
               {option.text}
             </button>
           ))}
@@ -353,12 +372,6 @@ export function SettingChoice({
       )}
     </div>
   );
-}
-
-/** The value a row shows: the option chosen while it waits, else the value of the payload. */
-export function rowValue(row: SettingRow, pending: PendingSetting | null): string {
-  const group = pending && row.groups.find((one) => one.key === pending.key);
-  return group?.options.find((option) => option.value === pending!.option)?.text ?? row.value;
 }
 
 /**
@@ -424,9 +437,10 @@ export function SettingsLine({
 /**
  * The setting rows of the Clean section. Each opens its choice under it, one at
  * a time; a choice of a chip applies at once and closes the row, the focus
- * staying on the row. The rows wait (dimmed) while the robot refuses settings
- * and while any call is pending; the pending one shows its new value with the
- * ring. A read-only vacuum (`editable: false`) shows the values only. `onShown`
+ * staying on the row. The rows wait (dimmed) while the robot refuses settings,
+ * and those the mode decides while a change of it is sent; one whose change is
+ * on its way, or waits for its turn, shows its new value with the ring and takes
+ * another. A read-only vacuum (`editable: false`) shows the values only. `onShown`
  * hears whether the rows can be seen, which lets the card read the mode;
  * `onAskMode` a tap on the Mode row, or the line under it, while the vacuum has
  * not told the mode, which asks it once more.
@@ -485,23 +499,23 @@ export function SettingRows({
     }
   });
 
-  const pending = controls.pendingSetting;
-  const disabled = controls.settingsDisabled;
+  const disabled = controls.settingsBlocked('cleaning');
   const askMode = askModeOf(view, disabled, onAskMode);
   return (
     <div class="setting-rows" ref={box}>
       {view.rows.map((row) => {
         const isOpen = view.editable && open === row.id;
-        const waits = pending !== null && rowOf(pending.key) === row.id;
-        const off = disabled || row.waiting;
+        const pending = row.groups.flatMap((group) => pendingOf(controls, group) ?? []);
+        const waits = pending.length > 0;
+        const off = row.waiting || row.groups.every((group) => groupBlocked(controls, group));
         const head = [
           <Icon key="icon" name={ROW_ICON[row.id]} size={20} />,
           <span key="label" class="setting-label">
             {row.label}
           </span>,
           <span key="value" class="setting-value">
-            {waits && <Spinner size={16} />}
-            {(row.id === 'water' && isOpen && !waits && draft) || rowValue(row, waits ? pending : null)}
+            {waits && <Spinner size={16} waiting={!pending.some((one) => one.sending)} />}
+            {(row.id === 'water' && isOpen && draft) || rowValue(row, controls.pendingSettings, t)}
           </span>,
         ];
         return (
@@ -552,8 +566,8 @@ export function SettingRows({
                     key={group.key}
                     group={group}
                     name={row.label}
-                    disabled={disabled}
-                    pending={pending?.key === group.key ? pending.option : null}
+                    disabled={groupBlocked(controls, group)}
+                    pending={pendingOf(controls, group)}
                     onDraft={group.slider ? setDraft : undefined}
                     onChoose={(value) => {
                       controls.choose(group.key, value);

@@ -16,6 +16,7 @@ from typing import Any
 import pytest
 from roborock.data.v1.v1_code_mappings import RoborockStateCode
 
+from custom_components.roborock_dashboard import control as control_module
 from custom_components.roborock_dashboard import manager as manager_module
 from custom_components.roborock_dashboard.const import (
     CONTROL_SPACING_SECONDS,
@@ -28,6 +29,7 @@ from custom_components.roborock_dashboard.control import (
 )
 from custom_components.roborock_dashboard.live import LiveClean
 from custom_components.roborock_dashboard.source import (
+    CleanStatus,
     ControlAnswerError,
     ControlFeatures,
     ControlTimeout,
@@ -658,6 +660,41 @@ async def test_an_answer_without_the_sequence_refuses_rather_than_guesses(
     )
 
 
+@pytest.mark.parametrize(
+    "case",
+    [
+        ({}, "fan", "103", ("set_custom_mode", [103])),
+        # Read for the water too: core's is an old level.
+        ({"water_box_mode": 202}, "mode", "mop", motor(105, 238, 300)),
+    ],
+)
+async def test_a_slow_answer_of_the_status_still_builds_its_control(
+    saros: Setup,
+    monkeypatch: pytest.MonkeyPatch,
+    case: tuple[dict[str, Any], str, str, tuple[str, Any]],
+) -> None:
+    """No local answer: the library asks over the cloud after 10 s."""
+    values, setting, option, sent = case
+    await saros.poll(VAC_AND_MOP | {"fan_power": 104} | values, seconds=0)
+    saros.robot.status_values = {
+        "fan_power": 104,
+        "water_box_mode": 238,
+        "mop_mode": 300,
+    }
+    read = saros.manager.source.clean_status
+
+    async def slow() -> CleanStatus:
+        answer = await read()
+        saros.clock.now += SEQUENCE_FRESH_SECONDS + 1
+        return answer
+
+    monkeypatch.setattr(saros.manager.source, "clean_status", slow)
+
+    assert await send(saros, setting, option) == ControlResult("ok")
+    assert saros.robot.sent == [sent]
+    assert reads(saros) == ["sequence"]
+
+
 async def test_nothing_is_written_on_updates_and_no_sequence_is_read(
     saros: Setup,
 ) -> None:
@@ -812,9 +849,7 @@ async def test_the_card_s_read_that_cannot_read_the_features_is_unavailable(
     )
 
 
-async def test_the_card_s_read_waits_its_turn_and_holds_the_slot(
-    saros: Setup, caplog: pytest.LogCaptureFixture
-) -> None:
+async def test_a_control_waits_for_the_card_s_read(saros: Setup) -> None:
     saros.robot.held = {"sequence"}
     saros.robot.gate = asyncio.Event()
     task = asyncio.ensure_future(saros.manager.async_read_cleaning())
@@ -822,12 +857,40 @@ async def test_the_card_s_read_waits_its_turn_and_holds_the_slot(
         await asyncio.sleep(0)
 
     assert saros.manager.job_in_flight == "cleaning sequence read"
-    # A control meanwhile is busy; the read is no control, so after it a control
-    # goes at once.
-    assert await send(saros, "fan", "102") == ControlResult("busy")
+    # A control meanwhile waits for it; the read is no control, so nothing is
+    # spaced from it, and its answer serves the control.
+    control = asyncio.ensure_future(send(saros, "fan", "102"))
+    for _ in range(10):
+        await asyncio.sleep(0)
+    assert not control.done()
+    assert saros.robot.sent == []
     await saros.release()
     assert await task == "ok"
-    assert await send(saros, "fan", "102") == ControlResult("ok")
+    assert await control == ControlResult("ok")
+    assert reads(saros) == ["sequence"]
+
+
+async def test_waiter_is_checked_after_the_wait(
+    saros: Setup, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The robot begins to update while the setting waits: it is refused."""
+    monkeypatch.setattr(manager_module, "CONTROL_SPACING_SECONDS", 0)
+    saros.robot.held = {"control"}
+    saros.robot.gate = asyncio.Event()
+    first = asyncio.ensure_future(send(saros, "fan", "102"))
+    for _ in range(10):
+        await asyncio.sleep(0)
+    second = asyncio.ensure_future(send(saros, "water", "240"))
+    for _ in range(10):
+        await asyncio.sleep(0)
+    assert not second.done()
+
+    await saros.poll(VAC_AND_MOP | {"state": RoborockStateCode.updating}, seconds=0)
+    await saros.release()
+
+    assert await first == ControlResult("ok")
+    assert await second == ControlResult("refused", "robot_busy")
+    assert saros.robot.sent == [("set_custom_mode", [102])]
 
 
 async def test_the_card_s_read_during_a_control_is_busy(
@@ -1926,3 +1989,71 @@ async def test_a_second_control_starts_the_count_of_core_updates_again(
     # The push after the second control: both values just set stay.
     await saros.poll(VAC_AND_MOP | {"water_box_mode": 202}, seconds=0)
     assert (rows_shown(saros)["fan"], rows_shown(saros)["route"]) == (102, 304)
+
+
+async def test_mode_button_keeps_the_suction_just_set(saros: Setup) -> None:
+    """Core's status still shows the suction from before it."""
+    assert await send(saros, "fan", "103") == ControlResult("ok")
+    later(saros)
+    assert saros.core.properties_api.status.fan_power == 104
+
+    assert control_module._context(saros.manager).codes[0] == 103
+    assert await send(saros, "mode", "vac_and_mop") == ControlResult("ok")
+
+    assert saros.robot.sent[-1] == motor(103, 225, 300)
+
+
+# How long an answer of ours counts
+
+
+async def slow_status(setup: Setup, seconds: float) -> None:
+    """One ``get_status`` for the card whose answer takes these seconds."""
+    setup.robot.held = {"sequence"}
+    setup.robot.gate = asyncio.Event()
+    read = asyncio.ensure_future(setup.manager.async_read_cleaning())
+    for _ in range(10):
+        await asyncio.sleep(0)
+    setup.clock.now += seconds
+    await setup.release()
+    assert await read == "ok"
+
+
+async def test_sequence_expires_with_its_answer(saros: Setup) -> None:
+    """Both count from the request: 10 s after it neither is known."""
+    await slow_status(saros, 4)
+    manager = saros.manager
+    saros.clock.now += SEQUENCE_FRESH_SECONDS - 4 - 0.1
+    assert manager.clean_status is not None
+    assert manager.clean_sequence == 0
+
+    saros.clock.now += 0.1
+
+    assert manager.clean_status is None
+    assert manager.clean_sequence is None
+    # So the next read asks the robot instead of answering from half of it.
+    assert await manager.async_read_cleaning() == "ok"
+    assert reads(saros) == ["sequence"] * 2
+
+
+async def test_a_sequence_set_by_a_control_counts_from_its_command(
+    saros: Setup,
+) -> None:
+    await slow_status(saros, 4)
+    assert await send(saros, "mode", "vac_then_mop") == ControlResult("ok")
+
+    saros.clock.now += SEQUENCE_FRESH_SECONDS - 0.1
+
+    assert saros.manager.clean_sequence == 1
+
+
+async def test_failed_status_read_leaves_no_values(saros: Setup) -> None:
+    """Back to the clean asks again within the 10 s: the older answer is gone."""
+    assert await saros.manager.async_read_cleaning() == "ok"
+    assert saros.manager.clean_status is not None
+    saros.robot.errors["sequence"] = [RobotTimeout("a request timed out")]
+
+    with pytest.raises(RobotTimeout):
+        await saros.manager.async_read_clean_status()
+
+    assert saros.manager.status_asked_recently
+    assert saros.manager.clean_status is None
