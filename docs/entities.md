@@ -13,7 +13,7 @@ only when you tap a button, through the core integration's own
 services, buttons and switches. Its own [control command](websocket.md#roborock_dashboardcontrol)
 changes the cleaning settings (suction, water, route, passes and the mode),
 only on a signed-in user's request, with the commands the Roborock app sends for
-the model (checked on a real Saros 10R only), and can start a clean of chosen
+the model (these settings were checked on a real Saros 10R only), and can start a clean of chosen
 rooms or of drawn zones while the robot is idle or on its dock (the card offers
 zones too). It can also reset a part's counter (`reset_consumable`), in any
 state of the robot; any signed-in user can send that, it cannot be undone, and
