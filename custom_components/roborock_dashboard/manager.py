@@ -758,10 +758,10 @@ class VacuumManager:
         """What the dock does, by core's status now; no request.
 
         The robot's ``wash_status`` comes only with core's polls, the state also
-        with a push, and a poll cannot be told from a push. So when the robot
-        stops washing (or did before our start), the number of that job is
-        remembered, and while core still holds it, it names nothing: a job that
-        began since may be another one. Any other number is news of the robot. The
+        with a push, and a poll cannot be told from a push. So a number that core
+        holds while the robot does not wash is of a job that is over: it is
+        remembered, and while core still holds it, it names nothing, as a job that
+        began since may be another one. Another number while it washes is news. The
         same number of a second job of the kind counts after a refresh of ours
         (``_trust_wash_status``). Logged on change.
         """
@@ -773,12 +773,11 @@ class VacuumManager:
         washing = state in WASHING_STATES
         if self._washing is not False and not washing:
             self._washes_ended += 1
-            if has_wash_step(wash_status) and self._old_wash_status is None:
-                self._old_wash_status = wash_status
-                _LOGGER.debug(
-                    "Dock work of %s ended: its wash status names no other work",
-                    short,
-                )
+        if not washing and has_wash_step(wash_status) and self._old_wash_status is None:
+            self._old_wash_status = wash_status
+            _LOGGER.debug(
+                "Dock work of %s: the wash status is of a job that is over", short
+            )
         self._washing = washing
         task = (
             None if self._old_wash_status is not None else dock_task(state, wash_status)

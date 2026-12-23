@@ -156,7 +156,7 @@ async def test_the_next_job_is_not_named_after_the_one_before(
     dock.push(CHARGING)
     dock.push(WASHING)  # the tank; core still holds the number of the tray
     assert dock.task is None
-    assert f"{LINE} ended: its wash status names no other work" in caplog.messages
+    assert f"{LINE}: the wash status is of a job that is over" in caplog.messages
     await dock.poll(TANK)
 
     assert dock.task == "drain_tank"
@@ -172,6 +172,25 @@ async def test_a_poll_after_the_job_forgets_its_number(dock: Dock) -> None:
     dock.push(WASHING)
     await dock.poll(TRAY)
     assert dock.task == "clean_tray"
+
+
+@pytest.mark.parametrize("first", [None, MOP - 1])
+async def test_a_step_read_after_the_washing_ended_names_no_later_job(
+    dock: Dock, first: int | None
+) -> None:
+    """A robot that tells the step of a job a while after it left washing."""
+    dock.push(WASHING)
+    if first is not None:
+        await dock.poll(first)
+    dock.push(CHARGING)
+    await dock.poll(TRAY)
+
+    dock.push(WASHING)
+
+    assert dock.task is None
+    await dock.poll(MOP)
+    await dock.poll(TANK)
+    assert dock.heard == [None, "drain_tank"]
 
 
 async def test_a_number_left_from_before_the_start_names_nothing(
