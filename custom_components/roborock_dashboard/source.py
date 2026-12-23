@@ -54,6 +54,8 @@ from .parsing.clean_modes import (
     product_nickname,
 )
 from .parsing.device_settings import (
+    CLEAN_DIRECTION_SETTING,
+    REMOVE_MOP_SETTING,
     SIDE_BRUSH_SETTING,
     WIRES_SETTING,
     DeviceAnswer,
@@ -126,6 +128,41 @@ DEVICE_READS: Final[
     "carpet_wires": (
         RoborockCommand.APP_GET_ROBOT_SETTING,
         {"name": WIRES_SETTING},
+        parse_setting_status,
+    ),
+    "clean_direction": (
+        RoborockCommand.APP_GET_ROBOT_SETTING,
+        {"name": CLEAN_DIRECTION_SETTING},
+        parse_setting_status,
+    ),
+    "remove_mop": (
+        RoborockCommand.APP_GET_ROBOT_SETTING,
+        {"name": REMOVE_MOP_SETTING},
+        parse_setting_status,
+    ),
+    "side_brush_reach": (
+        RoborockCommand.GET_RIGHT_BRUSH_STRETCH_STATUS,
+        {},
+        parse_setting_status,
+    ),
+    "mop_reach": (
+        RoborockCommand.GET_STRETCH_TAG_STATUS,
+        {},
+        parse_setting_status,
+    ),
+    "gap_clean": (
+        RoborockCommand.GET_GAP_DEEP_CLEAN_STATUS,
+        {},
+        parse_setting_status,
+    ),
+    "heavy_dirt": (
+        RoborockCommand.GET_DIRTY_OBJECT_DETECT_STATUS,
+        {},
+        parse_setting_status,
+    ),
+    "pet_things": (
+        RoborockCommand.GET_PET_SUPPLIES_DEEP_CLEAN_STATUS,
+        {},
         parse_setting_status,
     ),
 }
@@ -1261,6 +1298,24 @@ class RawCommandSource:
             ),
             is_carpet_shape_type_supported=robot("is_carpet_shape_type_supported"),
             is_detect_wire_carpet_supported=robot("is_detect_wire_carpet_supported"),
+            is_clean_direct_status_supported=robot("is_clean_direct_status_supported"),
+            is_auto_tear_down_mop_supported=robot("is_auto_tear_down_mop_supported"),
+            is_right_brush_stretch_supported=robot("is_right_brush_stretch_supported"),
+            is_corner_mop_stretch_supported=robot("is_corner_mop_stretch_supported"),
+            is_gap_deep_clean_supported=robot("is_gap_deep_clean_supported"),
+            is_dirty_replenish_clean_supported=robot(
+                "is_dirty_replenish_clean_supported"
+            ),
+            is_dirty_object_detect_supported=robot("is_dirty_object_detect_supported"),
+            is_pet_supplies_deep_clean_supported=robot(
+                "is_pet_supplies_deep_clean_supported"
+            ),
+            is_avoid_collision_mode_supported=robot(
+                "is_avoid_collision_mode_supported"
+            ),
+            is_two_gears_no_collision_supported=robot(
+                "is_two_gears_no_collision_supported"
+            ),
             recognizes_obstacles=(
                 None if camera is None else camera & RECOGNITION_BIT != 0
             ),
@@ -1278,6 +1333,7 @@ class RawCommandSource:
             wash_mode=_code(read_attr(read_attr(towel, "wash_mode"), "code")),
             dust_switch=_code(read_attr(status, "auto_dust_collection")),
             dust_mode=_code(read_attr(dust, "mode")),
+            collision=_code(read_attr(status, "collision_avoid_status")),
         )
 
     async def async_read_device(self, name: ReadName) -> DeviceAnswer:

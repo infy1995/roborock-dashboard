@@ -2,8 +2,8 @@
 
 What the robot gets for every option, compared with the app plugin; that drying
 is read right before it is written and its other half goes back as read; when
-nothing goes, for the carpets also while a clean runs; and what the card shows until
-core or our own read has the value.
+nothing goes, for the carpets and some rows of the floors also while a clean runs;
+and what the card shows until core or our own read has the value.
 """
 
 from __future__ import annotations
@@ -51,6 +51,8 @@ from tests.parsing.test_device_settings import (
     COMPLEX,
     DRYER,
     EMPTIES_ONLY,
+    FLOOR_KEYS,
+    FLOORS,
     NO_DOCK,
     SAROS_10R,
 )
@@ -223,11 +225,16 @@ async def dock(unread: Setup) -> Setup:
     return unread
 
 
+def group_of(setting: str) -> str:
+    if setting in FLOOR_KEYS:
+        return "floor"
+    return "carpet" if setting in CARPET_KEYS else "dock"
+
+
 async def change(
     setup: Setup, setting: str, option: str, time: str | None = None
 ) -> ControlResult:
-    group = "carpet" if setting in CARPET_KEYS else "dock"
-    data = {"group": group, "setting": setting, "option": option}
+    data = {"group": group_of(setting), "setting": setting, "option": option}
     if time is not None:
         data["time"] = time
     async with asyncio.timeout(5):
@@ -1036,8 +1043,12 @@ async def simulated_change(
 ) -> ControlResult:
     """The answer of a change on the simulated vacuum, its spacing passed."""
     [manager] = async_get_managers(hass)
-    group = "carpet" if setting in CARPET_KEYS else "dock"
-    data = {"group": group, "setting": setting, "option": option, **time}
+    data = {
+        "group": group_of(setting),
+        "setting": setting,
+        "option": option,
+        **time,
+    }
     answer = asyncio.ensure_future(async_control(manager, "set_device_setting", data))
     for _tick in range(200):
         if answer.done():
@@ -1821,3 +1832,361 @@ def test_the_simulated_vacuum_tells_that_a_task_runs(
     vacuum.clean_task = task
     vacuum.status.state = state
     assert vacuum.get_status_dict()["in_fresh_state"] == fresh
+
+
+# The floors: five rows go at any time, four not while a clean runs
+
+CLEAN_DIRECTION = "clean_direction_status"
+REMOVE_MOP = "enable_remove_mop_status"
+# Every option of every row and the one command the robot gets for it.
+FLOOR_COMMANDS: list[tuple[str, str, str, dict[str, Any]]] = [
+    (key, str(code), command, {**extra, "status": code})
+    for key, codes, command, extra in (
+        (
+            "clean_direction",
+            (0, 1, 2),
+            "app_set_robot_setting",
+            {"name": CLEAN_DIRECTION},
+        ),
+        ("remove_mop", (0, 1), "app_set_robot_setting", {"name": REMOVE_MOP}),
+        ("side_brush_reach", (0, 1), "set_right_brush_stretch_status", {}),
+        ("mop_reach", (0, 1), "set_stretch_tag_status", {}),
+        ("gap_clean", (0, 1), "set_gap_deep_clean_status", {}),
+        ("mop_again", (0, 1), "app_set_dirty_replenish_clean_status", {}),
+        ("heavy_dirt", (0, 1), "set_dirty_object_detect_status", {}),
+        ("pet_things", (0, 1), "set_pet_supplies_deep_clean_status", {}),
+        ("collision", (0, 1, 2), "set_collision_avoid_status", {}),
+    )
+    for code in codes
+]
+FLOOR_IDS = [f"{c[0]} {c[1]}" for c in FLOOR_COMMANDS]
+HELD_BACK = {"gap_clean", "mop_again", "heavy_dirt", "pet_things"}
+# What the robot of the fixture has.
+FLOOR_HAS = {
+    "clean_direction": "2",
+    "remove_mop": "1",
+    "side_brush_reach": "1",
+    "mop_reach": "0",
+    "gap_clean": "0",
+    "mop_again": "1",
+    "heavy_dirt": "1",
+    "pet_things": "0",
+    "collision": "1",
+}
+# One change of each row to what it does not have.
+FLOOR_NEWS = [
+    (key, option, command)
+    for key, option, command, _ in FLOOR_COMMANDS
+    if option == ("0" if FLOOR_HAS[key] != "0" else "1")
+]
+
+
+def floor_read(setting: str) -> list[str]:
+    """Our own read of a row; of the collisions core has the value."""
+    if setting == "collision":
+        return []
+    return [f"device {'switch_status' if setting == 'mop_again' else setting}"]
+
+
+@pytest.fixture
+async def floors(unread: Setup) -> Setup:
+    """The robot on its dock without a task, its carpets and floors read."""
+    robot = unread.robot
+    robot.facts = FLOORS
+    robot.core_values = replace(CORE, collision=1)
+    robot.device_answers |= {
+        "carpet_clean_mode": 3,
+        "switch_status": 19,
+        "carpet_boost": 1,
+        "carpet_deep_clean": 0,
+        "carpet_side_brush": 1,
+        "carpet_wires": 0,
+        "clean_direction": 2,
+        "remove_mop": 1,
+        "side_brush_reach": 1,
+        "mop_reach": 0,
+        "gap_clean": 0,
+        "heavy_dirt": 1,
+        "pet_things": 0,
+    }
+    await unread.poll(NO_TASK)
+    for group in ("carpet", "floor"):
+        assert unread.manager.async_read_device_settings(group) == "ok"  # type: ignore[arg-type]
+    await unread.settle()
+    robot.requests.clear()
+    return unread
+
+
+def floor_blocks(setup: Setup) -> dict[str, str | None]:
+    rows = setup.manager.live.device_settings
+    return {r.key: r.blocked for r in rows if r.group == "floor"}
+
+
+@pytest.mark.parametrize(
+    ("setting", "option", "command", "params"), FLOOR_COMMANDS, ids=FLOOR_IDS
+)
+async def test_every_option_of_the_floors_sends_its_command(
+    floors: Setup, setting: str, option: str, command: str, params: dict[str, Any]
+) -> None:
+    assert shown(floors, setting) == FLOOR_HAS[setting]
+
+    assert await change(floors, setting, option) == ControlResult("ok")
+
+    assert floors.robot.sent == [(command, params)]
+    held = setting in HELD_BACK
+    # A late second send could fall into a clean; the others may go again, as the
+    # plain settings of the dock.
+    assert floors.robot.sent_once == ([command] if held else [])
+    assert shown(floors, setting) == option
+    await floors.settle()
+    assert floors.robot.requests == [
+        *(["status"] if held else []),
+        f"control {command}",
+        *floor_read(setting),
+    ]
+    # Core is asked only for what it has.
+    assert floors.core.refreshes == (1 if setting == "collision" else 0)
+
+
+def test_the_floor_commands_are_written_out() -> None:
+    for (group, key), rule in control.DEVICE_RULES.items():
+        if group == "floor":
+            assert {c[2] for c in FLOOR_COMMANDS if c[0] == key} == rule.sends
+            assert (rule.before is not None) is (key in HELD_BACK)
+    assert [key for key, _, _ in FLOOR_NEWS] == FLOOR_KEYS
+
+
+@pytest.mark.parametrize("by", ["core", "the robot"])
+@pytest.mark.parametrize(("setting", "option", "command"), FLOOR_NEWS)
+async def test_only_four_floor_rows_wait_for_the_end_of_a_clean(  # noqa: PLR0913, PLR0917 - a row of the table
+    floors: Setup,
+    caplog: pytest.LogCaptureFixture,
+    setting: str,
+    option: str,
+    command: str,
+    by: str,
+) -> None:
+    floors.robot.own_status = RobotStatus(18, 3, 0, 19)
+    if by == "core":
+        await floors.poll(TASK_BY_CORE)
+    known = "task_running" if by == "core" else None
+    assert floor_blocks(floors) == {
+        key: known if key in HELD_BACK else None for key in FLOOR_KEYS
+    }
+    floors.robot.requests.clear()
+
+    answer = await change(floors, setting, option)
+
+    if setting not in HELD_BACK:
+        assert answer == ControlResult("ok")
+        # Without a question whether it cleans.
+        assert floors.robot.requests[0] == f"control {command}"
+        return
+    commands = json.loads((FIXTURES / "commands.json").read_text())
+    example = commands["answers"]["control"]["device_setting"]["task_running"]
+    assert answer.payload() == example
+    assert floors.robot.requests == ([] if by == "core" else ["status"])
+    why = "" if by == "core" else ": the robot's own status"
+    assert LINE.format(f"refused (task_running{why})") in caplog.messages
+
+
+@pytest.mark.parametrize("status", [NO_TASK, TASK_BY_CORE], ids=["free", "in a clean"])
+async def test_without_obstacle_recognition_the_collisions_are_blocked(
+    floors: Setup, caplog: pytest.LogCaptureFixture, status: dict[str, Any]
+) -> None:
+    floors.robot.facts = replace(FLOORS, recognizes_obstacles=False)
+    await floors.poll(status)
+    blocked = floor_blocks(floors)
+    assert blocked["collision"] == "recognition_off"
+    assert "recognition_off" not in [blocked[key] for key in FLOOR_KEYS[:-1]]
+    # Its value and its choice are still told.
+    assert shown(floors, "collision") == "1"
+    assert row(floors, "collision").options == ("0", "1", "2")
+    floors.robot.requests.clear()
+
+    answer = await change(floors, "collision", "2")
+    await floors.settle()
+
+    commands = json.loads((FIXTURES / "commands.json").read_text())
+    example = commands["answers"]["control"]["device_setting"]["recognition_off"]
+    assert answer.payload() == example
+
+    assert floors.robot.requests == []
+    assert floors.core.refreshes == 0
+    assert LINE.format("refused (recognition_off)") in caplog.messages
+
+
+@pytest.mark.parametrize("told", [True, None], ids=["on", "not told"])
+async def test_with_recognition_or_no_word_of_it_the_collisions_change(
+    floors: Setup, told: bool | None
+) -> None:
+    floors.robot.facts = replace(FLOORS, recognizes_obstacles=told)
+    await floors.poll(NO_TASK)
+    assert floor_blocks(floors)["collision"] is None
+
+    assert await change(floors, "collision", "2") == ControlResult("ok")
+
+
+async def test_floors_do_not_need_a_saved_map(floors: Setup) -> None:
+    floors.robot.facts = replace(FLOORS, saves_map=False)
+    await floors.poll(NO_TASK)
+    assert set(floor_blocks(floors).values()) == {None}
+    assert await change(floors, "gap_clean", "1") == ControlResult("ok")
+
+
+@pytest.mark.parametrize("state", ["updating", "device_offline"])
+@pytest.mark.parametrize(("setting", "option", "command"), FLOOR_NEWS)
+async def test_a_robot_that_cannot_take_a_floor_setting_gets_nothing(
+    floors: Setup, setting: str, option: str, command: str, state: str
+) -> None:
+    await floors.poll(NO_TASK | {"state": RoborockStateCode[state]})
+    floors.robot.requests.clear()
+    assert await change(floors, setting, option) == refused("robot_busy")
+    assert floors.robot.requests == []
+
+
+@pytest.mark.parametrize("setting", FLOOR_KEYS)
+async def test_a_floor_row_or_option_the_robot_lacks_is_not_offered(
+    floors: Setup, setting: str
+) -> None:
+    assert await change(floors, setting, "3") == refused("not_offered")
+    floors.robot.facts = CARPETS
+    assert await change(floors, setting, "1") == refused("not_offered")
+    assert floors.robot.requests == []
+
+
+async def test_two_gears_with_a_stored_zero_have_no_choice(floors: Setup) -> None:
+    floors.robot.facts = replace(FLOORS, is_two_gears_no_collision_supported=True)
+    floors.robot.core_values = replace(CORE, collision=0)
+    await floors.poll(NO_TASK)
+    assert row(floors, "collision") == DeviceRow("floor", "collision", "ready", "0")
+    for option in ("0", "1"):
+        assert await change(floors, "collision", option) == refused("not_offered")
+
+    floors.robot.core_values = replace(CORE, collision=1)
+    await floors.poll(NO_TASK)
+    assert row(floors, "collision").options == ("1", "2")
+    assert await change(floors, "collision", "0") == refused("not_offered")
+    assert floors.robot.sent == []
+
+
+@pytest.mark.parametrize(
+    ("error", "code"), [(SILENCE, "timeout"), (REFUSAL, "failed")], ids=str
+)
+@pytest.mark.parametrize(("setting", "option", "command"), FLOOR_NEWS)
+async def test_a_floor_change_that_did_not_go_through(  # noqa: PLR0913, PLR0917 - a row of the table
+    floors: Setup, setting: str, option: str, command: str, error: Exception, code: Any
+) -> None:
+    before = shown(floors, setting)
+    assert before != option
+    floors.robot.errors["control"] = [error]
+
+    assert await change(floors, setting, option) == ControlResult(code)
+
+    assert shown(floors, setting) == before
+    await floors.settle()
+    # The robot tells of our own reads what became of it; core's next poll of its.
+    assert floors.robot.requests == [
+        *(["status"] if setting in HELD_BACK else []),
+        f"control {command}",
+        *floor_read(setting),
+    ]
+    assert floors.core.refreshes == 0
+
+
+async def test_the_collisions_are_held_until_core_has_them(floors: Setup) -> None:
+    assert await change(floors, "collision", "2") == ControlResult("ok")
+
+    # Core's poll of before the change, then its own of it.
+    await floors.poll(NO_TASK, seconds=DEVICE_HOLD_SECONDS - 1)
+    assert shown(floors, "collision") == "2"
+    floors.robot.core_values = replace(CORE, collision=0)
+    await floors.poll(NO_TASK, seconds=0)
+    assert shown(floors, "collision") == "0"
+
+    # The robot that never took it: the hold ends.
+    assert await change(floors, "collision", "1") == ControlResult("ok")
+    await floors.poll(NO_TASK, seconds=DEVICE_HOLD_SECONDS)
+    assert shown(floors, "collision") == "0"
+
+
+async def test_a_bit_changed_in_one_group_keeps_the_other_group(floors: Setup) -> None:
+    def switches() -> int | None:
+        return floors.manager.known_device_values().switch_status
+
+    assert await change(floors, "mop_again", "0") == ControlResult("ok")
+    assert switches() == 3
+    assert (shown(floors, "mop_again"), shown(floors, "carpet_first")) == ("0", "0")
+
+    # The other way, from what the robot tells right before.
+    floors.robot.own_status = RobotStatus(8, 0, 1, 19)
+    assert await change(floors, "carpet_first", "1") == ControlResult("ok")
+    assert switches() == 27
+    assert (shown(floors, "mop_again"), shown(floors, "carpet_first")) == ("1", "1")
+
+    # Only crossing the carpets keeps it too.
+    floors.robot.own_status = RobotStatus(8, 0, 1, 27)
+    assert await change(floors, "carpet_mode", "cross") == ControlResult("ok")
+    assert switches() == 59
+    assert shown(floors, "mop_again") == "1"
+
+
+class TestSimulatedFloors:
+    """Over the real source and core's own refresh."""
+
+    @pytest.fixture
+    def simulated_vacuum(self) -> SimulatedVacuum:
+        return SimulatedVacuum().with_settings()
+
+    async def test_every_floor_row_is_read_and_changed(
+        self, hass: HomeAssistant, simulated: Simulated, freezer: FrozenDateTimeFactory
+    ) -> None:
+        vacuum = simulated.vacuum
+        [manager] = async_get_managers(hass)
+
+        def rows() -> dict[str, str | None]:
+            found = manager.live.device_settings
+            return {r.key: r.value for r in found if r.group == "floor"}
+
+        assert manager.async_read_device_settings("floor") == "ok"
+        await TestSimulatedCarpets.settled(hass)
+        assert rows() == {
+            "clean_direction": "2",
+            "remove_mop": "1",
+            "side_brush_reach": "1",
+            "mop_reach": "1",
+            "gap_clean": "0",
+            "mop_again": "1",
+            "heavy_dirt": "1",
+            "pet_things": "0",
+            "collision": "1",
+        }
+
+        wanted = {key: "0" if value != "0" else "1" for key, value in rows().items()}
+        for setting, option in wanted.items():
+            before = len(vacuum.sent)
+            answer = await simulated_change(hass, freezer, setting, option)
+            assert answer == ControlResult("ok"), setting
+            await TestSimulatedCarpets.settled(hass)
+            [(_, _, command, params)] = [
+                c for c in FLOOR_COMMANDS if c[:2] == (setting, option)
+            ]
+            assert (command, params) in vacuum.sent[before:]
+        await simulated.coordinator.async_refresh()
+        # As the robot answers it, also the one that core polls.
+        assert rows() == wanted
+        assert vacuum.status.collision_avoid_status == 0
+        assert vacuum.switch_status == 8
+        check_received(vacuum)
+
+    async def test_the_camera_status_of_core_blocks_the_collisions(
+        self, hass: HomeAssistant, simulated: Simulated, freezer: FrozenDateTimeFactory
+    ) -> None:
+        simulated.vacuum.status.camera_status = 1 << 10
+        await simulated.coordinator.async_refresh()
+
+        answer = await simulated_change(hass, freezer, "collision", "2")
+
+        assert answer == refused("recognition_off")
+        check_received(simulated.vacuum)
+        assert not [m for m, _ in simulated.vacuum.sent if m in WRITES]

@@ -49,6 +49,17 @@ CARPET_KEYS = [
     "carpet_side_brush",
     "carpet_wires",
 ]
+FLOOR_KEYS = [
+    "clean_direction",
+    "remove_mop",
+    "side_brush_reach",
+    "mop_reach",
+    "gap_clean",
+    "mop_again",
+    "heavy_dirt",
+    "pet_things",
+    "collision",
+]
 SETTINGS = {setting.key: setting for setting in DEVICE_SETTINGS}
 # Of the dock.
 ALL_KEYS = [
@@ -63,7 +74,7 @@ ALL_KEYS = [
 ]
 
 # A dock that washes, empties and dries, with everything of a Saros 10R. What the
-# robot does on carpets is left out here: `CARPETS` has it.
+# robot does on carpets and floors is left out here: `CARPETS` and `FLOORS` have it.
 SAROS_10R = DeviceFacts(
     model="roborock.vacuum.a144",
     dock_type=16,
@@ -92,6 +103,16 @@ SAROS_10R = DeviceFacts(
     is_side_brush_lift_carpet_supported=False,
     is_carpet_shape_type_supported=False,
     is_detect_wire_carpet_supported=False,
+    is_clean_direct_status_supported=False,
+    is_auto_tear_down_mop_supported=False,
+    is_right_brush_stretch_supported=False,
+    is_corner_mop_stretch_supported=False,
+    is_gap_deep_clean_supported=False,
+    is_dirty_replenish_clean_supported=False,
+    is_dirty_object_detect_supported=False,
+    is_pet_supplies_deep_clean_supported=False,
+    is_avoid_collision_mode_supported=False,
+    is_two_gears_no_collision_supported=False,
 )
 # The same robot in Europe with its settings of the carpets.
 CARPETS = replace(
@@ -112,6 +133,31 @@ CARPET_VALUES = DeviceValues(
     carpet_deep_clean=0,
     carpet_side_brush=1,
     carpet_wires=0,
+)
+# And with those of the floors too: it recognizes obstacles.
+FLOORS = replace(
+    CARPETS,
+    is_clean_direct_status_supported=True,
+    is_auto_tear_down_mop_supported=True,
+    is_right_brush_stretch_supported=True,
+    is_corner_mop_stretch_supported=True,
+    is_gap_deep_clean_supported=True,
+    is_dirty_replenish_clean_supported=True,
+    is_dirty_object_detect_supported=True,
+    is_pet_supplies_deep_clean_supported=True,
+    is_avoid_collision_mode_supported=True,
+    recognizes_obstacles=True,
+)
+FLOOR_VALUES = replace(
+    CARPET_VALUES,
+    clean_direction=2,
+    remove_mop=1,
+    side_brush_reach=1,
+    mop_reach=0,
+    gap_clean=0,
+    heavy_dirt=1,
+    pet_things=0,
+    collision=1,
 )
 DRYER = DryerSetting(status=1, dry_time=10800, cron="33 13 * * *")
 VALUES = DeviceValues(
@@ -148,13 +194,13 @@ def keys(settings: tuple[DeviceSetting, ...]) -> list[str]:
 
 
 def test_the_rows_are_in_the_card_s_order_with_their_reads() -> None:
-    assert keys(DEVICE_SETTINGS) == ALL_KEYS + CARPET_KEYS
+    assert keys(DEVICE_SETTINGS) == ALL_KEYS + CARPET_KEYS + FLOOR_KEYS
     groups = {
         group: [s.key for s in DEVICE_SETTINGS if s.group == group]
         for group in setting_groups()
     }
-    assert groups == {"dock": ALL_KEYS, "carpet": CARPET_KEYS}
-    reads = {s.key: s.reads(CARPETS) for s in DEVICE_SETTINGS}
+    assert groups == {"dock": ALL_KEYS, "carpet": CARPET_KEYS, "floor": FLOOR_KEYS}
+    reads = {s.key: s.reads(FLOORS) for s in DEVICE_SETTINGS}
     assert {key: names for key, names in reads.items() if names} == {
         "wash_water_temperature": ("wash_water_temperature",),
         "cleaning_fluid": ("cleaning_fluid",),
@@ -166,6 +212,14 @@ def test_the_rows_are_in_the_card_s_order_with_their_reads() -> None:
         "carpet_deep_clean": ("carpet_deep_clean",),
         "carpet_side_brush": ("carpet_side_brush",),
         "carpet_wires": ("carpet_wires",),
+        "clean_direction": ("clean_direction",),
+        "remove_mop": ("remove_mop",),
+        "side_brush_reach": ("side_brush_reach",),
+        "mop_reach": ("mop_reach",),
+        "gap_clean": ("gap_clean",),
+        "mop_again": ("switch_status",),
+        "heavy_dirt": ("heavy_dirt",),
+        "pet_things": ("pet_things",),
     }
     # A change is read back with the row's own reads; another carpet mode may turn the
     # other options off.
@@ -184,11 +238,15 @@ UNREAD_KEYS = ["wash_water_temperature", "cleaning_fluid", "dry_status", "dry_ti
 
 
 def test_the_groups_and_whose_reads_are_whose() -> None:
-    assert setting_groups() == ("dock", "carpet")
+    assert setting_groups() == ("dock", "carpet", "floor")
     assert groups_reading(SAROS_10R, ["dryer"]) == ("dock",)
     assert groups_reading(SAROS_10R, []) == ()
     assert groups_reading(SAROS_10R, ["switch_status"]) == ()
     assert groups_reading(CARPETS, ["dryer", "switch_status"]) == ("dock", "carpet")
+    assert groups_reading(FLOORS, ["switch_status"]) == ("carpet", "floor")
+    # A robot that mops again and has no carpet settings reads it for the floors.
+    only = replace(SAROS_10R, is_dirty_replenish_clean_supported=True)
+    assert groups_reading(only, ["switch_status"]) == ("floor",)
 
 
 def test_a_shared_read_names_only_the_groups_of_the_robot(
@@ -242,37 +300,50 @@ def test_a_setting_of_one_code_in_every_form_of_parameters(params: Any) -> None:
     assert setting.sent(VALUES, commands) == replace(VALUES, wash_mode=2)
 
 
-def test_only_the_carpets_are_held_back() -> None:
-    assert {s.group for s in DEVICE_SETTINGS if s.idle_only} == {"carpet"}
-    assert {s.group for s in DEVICE_SETTINGS if s.needs is not None} == {"carpet"}
-    assert {(s.idle_only, s.needs) for s in DEVICE_SETTINGS if s.group == "carpet"} == {
-        (True, "map")
+def test_what_holds_each_row_back() -> None:
+    held = {s.key: (s.idle_only, s.needs) for s in DEVICE_SETTINGS}
+    assert {key: why for key, why in held.items() if why != (False, None)} == {
+        **dict.fromkeys(CARPET_KEYS, (True, "map")),
+        "gap_clean": (True, None),
+        "mop_again": (True, None),
+        "heavy_dirt": (True, None),
+        "pet_things": (True, None),
+        "collision": (False, "recognition"),
     }
 
 
 @pytest.mark.parametrize(
-    ("facts", "running", "map_row", "recognition_row", "dock_row"),
+    ("facts", "running", "map_row", "recognition_row", "collision_row", "dock_row"),
     [
-        ({}, False, None, None, None),
-        ({}, True, "task_running", "task_running", None),
-        ({"saves_map": False}, False, "map_not_saved", None, None),
-        ({"saves_map": False}, True, "map_not_saved", "task_running", None),
+        ({}, False, None, None, None, None),
+        ({}, True, "task_running", "task_running", None, None),
+        ({"saves_map": False}, False, "map_not_saved", None, None, None),
+        ({"saves_map": False}, True, "map_not_saved", "task_running", None, None),
         (
             {"recognizes_obstacles": False},
             True,
             "task_running",
             "recognition_off",
+            "recognition_off",
             None,
         ),
         # What the robot does not tell blocks nothing.
-        ({"saves_map": None, "recognizes_obstacles": None}, False, None, None, None),
+        (
+            {"saves_map": None, "recognizes_obstacles": None},
+            False,
+            None,
+            None,
+            None,
+            None,
+        ),
     ],
 )
-def test_why_a_setting_is_blocked(
+def test_why_a_setting_is_blocked(  # noqa: PLR0913, PLR0917 - a row of the table
     facts: dict[str, Any],
     running: bool,
     map_row: str | None,
     recognition_row: str | None,
+    collision_row: str | None,
     dock_row: str | None,
 ) -> None:
     known = replace(CARPETS, **{"recognizes_obstacles": True, **facts})
@@ -280,6 +351,7 @@ def test_why_a_setting_is_blocked(
     for setting, reason in (
         (carpets, map_row),
         (replace(carpets, needs="recognition"), recognition_row),
+        (SETTINGS["collision"], collision_row),
         (SETTINGS["smart_wash"], dock_row),
     ):
         assert blocked(setting, known, task_running=running) == reason
@@ -786,7 +858,7 @@ def test_each_answer_goes_to_its_own_value() -> None:
 def test_only_when_to_dry_has_a_time() -> None:
     # The stored one, also while another value is chosen (the status is 1).
     assert {key: setting.time(VALUES) for key, setting in SETTINGS.items()} == {
-        **dict.fromkeys(ALL_KEYS + CARPET_KEYS),
+        **dict.fromkeys(ALL_KEYS + CARPET_KEYS + FLOOR_KEYS),
         "dry_status": "13:33",
     }
     assert SETTINGS["dry_status"].time(DeviceValues()) is None
@@ -1070,6 +1142,131 @@ def test_a_change_of_one_bit_keeps_the_others() -> None:
     # A number that is not known stays so.
     commands = first.build("1", None, CARPETS, DeviceValues())
     assert first.sent(DeviceValues(), commands) == DeviceValues()
+
+
+# The floors
+
+
+def floor(key: str, facts: DeviceFacts = FLOORS, **values: object) -> list[str]:
+    changed = replace(FLOOR_VALUES, **values)  # type: ignore[arg-type]
+    return list(SETTINGS[key].options(facts, changed))
+
+
+@pytest.mark.parametrize(
+    ("key", "offered", "value"),
+    [
+        ("clean_direction", ["0", "1", "2"], "2"),
+        ("remove_mop", ["0", "1"], "1"),
+        ("side_brush_reach", ["0", "1"], "1"),
+        ("mop_reach", ["0", "1"], "0"),
+        ("gap_clean", ["0", "1"], "0"),
+        ("mop_again", ["0", "1"], "1"),
+        ("heavy_dirt", ["0", "1"], "1"),
+        ("pet_things", ["0", "1"], "0"),
+        ("collision", ["0", "1", "2"], "1"),
+    ],
+)
+def test_a_saros_10r_has_every_floor_row(
+    key: str, offered: list[str], value: str
+) -> None:
+    row = SETTINGS[key]
+    assert row.present(FLOORS)
+    assert floor(key) == offered
+    assert row.value(FLOORS, FLOOR_VALUES) == value
+    assert row.value(FLOORS, DeviceValues()) is None
+    assert row.options(FLOORS, DeviceValues()) == ()
+
+
+@pytest.mark.parametrize(
+    ("flag", "gone"),
+    [
+        ("is_clean_direct_status_supported", "clean_direction"),
+        ("is_auto_tear_down_mop_supported", "remove_mop"),
+        ("is_right_brush_stretch_supported", "side_brush_reach"),
+        ("is_corner_mop_stretch_supported", "mop_reach"),
+        ("is_gap_deep_clean_supported", "gap_clean"),
+        ("is_dirty_replenish_clean_supported", "mop_again"),
+        ("is_dirty_object_detect_supported", "heavy_dirt"),
+        ("is_pet_supplies_deep_clean_supported", "pet_things"),
+        ("is_avoid_collision_mode_supported", "collision"),
+    ],
+)
+def test_which_robot_has_which_floor_row(flag: str, gone: str) -> None:
+    has = keys(robot_settings(replace(FLOORS, **{flag: False})))  # type: ignore[arg-type]
+    assert [key for key in FLOOR_KEYS if key not in has] == [gone]
+    # Without anything else it is there alone.
+    alone = keys(robot_settings(replace(SAROS_10R, **{flag: True})))  # type: ignore[arg-type]
+    assert [key for key in alone if key not in ALL_KEYS] == [gone]
+
+
+def test_every_floor_row_shows_whatever_the_carpets_are() -> None:
+    values = replace(FLOOR_VALUES, carpet_clean_mode=0)
+    shown = keys(get_device_settings(FLOORS, values))
+    assert shown[-9:] == FLOOR_KEYS
+    # Core has to know how it avoids collisions; the others come by our reads.
+    unread = keys(get_device_settings(FLOORS, DeviceValues()))
+    assert unread[-8:] == FLOOR_KEYS[:-1]
+
+
+@pytest.mark.parametrize(
+    ("key", "codes", "command", "extra"),
+    [
+        (
+            "clean_direction",
+            (0, 1, 2),
+            "app_set_robot_setting",
+            {"name": "clean_direction_status"},
+        ),
+        (
+            "remove_mop",
+            (0, 1),
+            "app_set_robot_setting",
+            {"name": "enable_remove_mop_status"},
+        ),
+        ("side_brush_reach", (0, 1), "set_right_brush_stretch_status", {}),
+        ("mop_reach", (0, 1), "set_stretch_tag_status", {}),
+        ("gap_clean", (0, 1), "set_gap_deep_clean_status", {}),
+        ("mop_again", (0, 1), "app_set_dirty_replenish_clean_status", {}),
+        ("heavy_dirt", (0, 1), "set_dirty_object_detect_status", {}),
+        ("pet_things", (0, 1), "set_pet_supplies_deep_clean_status", {}),
+        ("collision", (0, 1, 2), "set_collision_avoid_status", {}),
+    ],
+)
+def test_every_option_of_the_floors_has_its_command(
+    key: str, codes: tuple[int, ...], command: str, extra: dict[str, object]
+) -> None:
+    row = SETTINGS[key]
+    assert row.commands == {command}
+    assert floor(key) == [str(code) for code in codes]
+    for code in codes:
+        commands = row.build(str(code), None, FLOORS, FLOOR_VALUES)
+        assert commands == ((command, {**extra, "status": code}),)
+        assert row.value(FLOORS, row.sent(FLOOR_VALUES, commands)) == str(code)
+
+
+def test_two_gears_of_collisions_have_no_zero() -> None:
+    two = replace(FLOORS, is_two_gears_no_collision_supported=True)
+    assert floor("collision", two) == ["1", "2"]
+    assert floor("collision", two, collision=2) == ["1", "2"]
+    # A stored 0 shows, and nothing the card cannot show is replaced.
+    assert SETTINGS["collision"].value(two, replace(FLOOR_VALUES, collision=0)) == "0"
+    assert floor("collision", two, collision=0) == []
+
+
+def test_the_two_groups_change_their_own_bits() -> None:
+    first, again = SETTINGS["carpet_first"], SETTINGS["mop_again"]
+
+    def after(values: DeviceValues, row: DeviceSetting, option: str) -> DeviceValues:
+        return row.sent(values, row.build(option, None, FLOORS, values))
+
+    off = after(FLOOR_VALUES, again, "0")
+    assert off == replace(FLOOR_VALUES, switch_status=3)
+    assert (first.value(FLOORS, off), again.value(FLOORS, off)) == ("0", "0")
+    both = after(after(off, first, "1"), again, "1")
+    assert both.switch_status == 27
+    crossing = after(both, SETTINGS["carpet_mode"], "cross")
+    assert crossing.switch_status == 59
+    assert again.value(FLOORS, crossing) == "1"
 
 
 CODE_PARSERS = [

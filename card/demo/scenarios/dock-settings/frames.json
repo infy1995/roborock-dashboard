@@ -866,7 +866,8 @@
          {"key": "dry_time", "status": "ready", "value": "10800", "options": ["7200", "10800", "14400"], "time": null, "blocked": null}
         ],
         "actions": [{"key": "clean_tray", "blocked": null}, {"key": "drain_tank", "blocked": null}]
-       }
+       },
+       "floor": {"rows": [{"key": "mop_again", "status": "unasked", "value": null, "options": [], "time": null, "blocked": null}], "actions": []}
       }
      }
     },

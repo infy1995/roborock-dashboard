@@ -75,8 +75,16 @@ CARPET_FEATURE_INFO = 1 << 9
 # The bits of `switch_status`: carpets first, and only cross the carpets.
 CARPET_FIRST = 8
 CROSS_CARPETS = 32
+# What it adds for the floors: bits 34 (mopping again), 36 (fewer collisions), 40 (the
+# mop reaches out), 43 (things of pets), 54 (the side brush reaches out), 56 (heavy
+# dirt), 63 (gaps), 70 (the direction) and 80 (taking the mops off).
+FLOOR_FEATURE_BITS = (34, 36, 40, 43, 54, 56, 63, 70, 80)
+# The bit of `switch_status` for mopping again.
+MOP_AGAIN = 16
 SIDE_BRUSH = "disable_sidebrush_lift_status"
 WIRES = "nearbycarpet_detecting_wire_status"
+CLEAN_DIRECTION = "clean_direction_status"
+REMOVE_MOP = "enable_remove_mop_status"
 
 
 class Room(NamedTuple):
@@ -244,7 +252,19 @@ class SimulatedVacuum(V1VacuumSimulator):
         self.switch_status = 0
         self.carpet_boost = 1
         self.carpet_deep_clean = 0
-        self.robot_settings = {SIDE_BRUSH: 1, WIRES: 0}
+        self.robot_settings = {
+            SIDE_BRUSH: 1,
+            WIRES: 0,
+            CLEAN_DIRECTION: 0,
+            REMOVE_MOP: 0,
+        }
+        # Those of the floors with a command of their own; how it avoids collisions is
+        # in the status (`collision_avoid_status`).
+        self.side_brush_reach = 0
+        self.mop_reach = 0
+        self.gap_clean = 0
+        self.heavy_dirt = 0
+        self.pet_things = 0
         # The live timeline: of the clean under way, or of the last one until
         # the next starts (raw events, as `get_rt_clean_detail` pages them).
         self.live_begin: int | None = None
@@ -305,18 +325,20 @@ class SimulatedVacuum(V1VacuumSimulator):
         """Make this a robot with all settings of the integration, not only the dock's.
 
         A European one that vacuums carpets, first of all, with the side brush down
-        and past wires. Call it before core connects.
+        and past wires. On floors it mops heavy dirt again, reaches out with its brush
+        and mop and takes its mops off. Call it before core connects.
         """
         self.with_dock()
         self.app_init.local_info.location = "de"
         self.app_init.new_feature_info |= CARPET_FEATURE_INFO
         flags = self.app_init.new_feature_info_str
         bits = int(flags, 16)
-        for bit in CARPET_FEATURE_BITS:
+        for bit in CARPET_FEATURE_BITS + FLOOR_FEATURE_BITS:
             bits |= 1 << bit
         self.app_init.new_feature_info_str = f"{bits:0{len(flags)}x}"
-        self.switch_status = 16 | CARPET_FIRST
-        self.robot_settings = {SIDE_BRUSH: 1, WIRES: 1}
+        self.switch_status = MOP_AGAIN | CARPET_FIRST
+        self.robot_settings |= {WIRES: 1, CLEAN_DIRECTION: 2, REMOVE_MOP: 1}
+        self.side_brush_reach = self.mop_reach = self.heavy_dirt = 1
         return self
 
     def without_maps(self) -> None:
@@ -415,6 +437,19 @@ class SimulatedVacuum(V1VacuumSimulator):
                 "status": self.robot_settings[params["name"]]
             },
             "app_set_robot_setting": self._set_robot_setting,
+            # The settings of the floors.
+            "get_right_brush_stretch_status": self._status_of("side_brush_reach"),
+            "set_right_brush_stretch_status": self._set_status_of("side_brush_reach"),
+            "get_stretch_tag_status": self._status_of("mop_reach"),
+            "set_stretch_tag_status": self._set_status_of("mop_reach"),
+            "get_gap_deep_clean_status": self._status_of("gap_clean"),
+            "set_gap_deep_clean_status": self._set_status_of("gap_clean"),
+            "get_dirty_object_detect_status": self._status_of("heavy_dirt"),
+            "set_dirty_object_detect_status": self._set_status_of("heavy_dirt"),
+            "get_pet_supplies_deep_clean_status": self._status_of("pet_things"),
+            "set_pet_supplies_deep_clean_status": self._set_status_of("pet_things"),
+            "app_set_dirty_replenish_clean_status": self._set_mop_again,
+            "set_collision_avoid_status": self._set_collision,
             # The timelines of the cleans it keeps (an empty one for any other
             # clean), and the live one (none before a clean has started).
             "get_clean_detail": lambda params: timeline_page(
@@ -464,6 +499,27 @@ class SimulatedVacuum(V1VacuumSimulator):
 
         return keep
 
+    def _status_of(self, name: str) -> Handler:
+        """Return a read that answers the attribute `name` as a `status`."""
+        return lambda params: {"status": getattr(self, name)}
+
+    def _set_status_of(self, name: str) -> Handler:
+        """Return a write that keeps the `status` it is sent as `name`."""
+
+        def keep(params: dict[str, int]) -> list[str]:
+            setattr(self, name, params["status"])
+            return ["ok"]
+
+        return keep
+
+    def _set_mop_again(self, params: dict[str, int]) -> list[str]:
+        self._switch(MOP_AGAIN, params["status"])
+        return ["ok"]
+
+    def _set_collision(self, params: dict[str, int]) -> list[str]:
+        self.status.collision_avoid_status = params["status"]
+        return ["ok"]
+
     def _set_water_temperature(self, params: dict[str, int]) -> list[str]:
         # The robot answers it under another name than it is sent.
         self.water_temperature = {"wash_water_temperature": params["values"]}
@@ -486,7 +542,7 @@ class SimulatedVacuum(V1VacuumSimulator):
         self.carpet_clean_mode = params["carpet_clean_mode"]
         if self.carpet_clean_mode in {0, 2}:
             self._switch(CARPET_FIRST, 0)
-            self.robot_settings = {SIDE_BRUSH: 0, WIRES: 0}
+            self.robot_settings |= {SIDE_BRUSH: 0, WIRES: 0}
         return ["ok"]
 
     def _set_cross_carpets(self, params: dict[str, int]) -> list[str]:
