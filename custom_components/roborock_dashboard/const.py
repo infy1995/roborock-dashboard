@@ -11,17 +11,25 @@ CONF_RETENTION = "retention_cleans"
 DEFAULT_RETENTION = 30
 MIN_RETENTION = 10
 MAX_RETENTION = 1000
-# Minimum seconds between live timeline reads while the robot's state stays the
-# same. Core updates a cleaning vacuum every 15 s on a local connection and every
-# 30 s on a cloud one, and the reads follow those updates: every other one on a
-# local connection, each one on a cloud one.
-LIVE_INTERVAL_SECONDS = 30
+# Minimum seconds between the live timeline reads that set the rhythm: a read for
+# a new state of the robot made earlier than that does not move it. Core updates a
+# cleaning vacuum every 15 s on a local connection and every 30 s on a cloud one,
+# and the reads follow those updates, so each of them brings one.
+LIVE_INTERVAL_SECONDS = 15
 # Core polls at about the live interval; an update this much early still counts.
 THROTTLE_SLACK_SECONDS = 1.0
 # A new state of the robot that core shows (a push or a poll) makes a live read
-# due at once, without the interval; only a read of the same state as the
-# previous read waits this long after it.
+# due at once, without the interval. A read of the same state as the previous
+# read, and a read that is not for a new state, wait this long after any read.
 LIVE_STATE_SPACING_SECONDS = 5
+# One live read goes this long after an action of the user that changes where the
+# robot cleans, without the interval and the spacing: the robot reports a change
+# of the place itself only in its timeline, a moment after the action.
+ACTION_READ_DELAY_SECONDS = 2
+# A command that must reach the robot once is given up after this: the library
+# waits 10 s for an answer on the local connection, then sends it again over the
+# cloud.
+SEND_ONCE_SECONDS = 9
 # After a clean the dock keeps working. The timeline is read until the robot has
 # shown no dock activity for the quiet time, at most for the maximum after the
 # end of the clean.
@@ -30,9 +38,10 @@ LIVE_TAIL_MAX_SECONDS = 900
 # A clean seen from the state only (core has not set ``in_cleaning`` yet) is
 # dropped when it stays paused or in error this long after it last cleaned.
 STATE_CLEAN_PAUSE_MAX_SECONDS = 120
-# A room or zone start of ours that went through is watched this long, judged
-# at core's updates: from the robot's first new state (its preparation, such as
-# attaching the mop) until core or a cleaning state shows the clean.
+# A start of ours (rooms, zones, the whole home) that went through is watched
+# this long, judged at core's updates: from the robot's first new state
+# (its preparation, such as attaching the mop) until core or a cleaning state
+# shows the clean.
 START_WATCH_SECONDS = 120
 # After a clean the robot's map lags its state by some seconds: core's map read
 # at the state change to charging may still show the robot away from the dock.
@@ -108,6 +117,10 @@ CONTROL_SPACING_SECONDS = 2
 # The highest room id a map has (the app's limit of rooms on a map); a room
 # clean names each room once, so at most this many.
 MAX_ROOM_ID = 32
+# The highest id of a place a clean is at: a room, or an area added to it.
+MAX_PLACE_ID = 255
+# The most rooms a cleaning order names.
+MAX_ORDER_ROOMS = 16
 # The app sends at most five zones at once.
 MAX_ZONES = 5
 # The smallest side of a zone the integration sends, in mm after rounding to
@@ -118,6 +131,9 @@ MIN_ZONE_MM = 500
 # control reads it again after this, and the card's read is not sent again
 # within it.
 SEQUENCE_FRESH_SECONDS = 10
+# How long a read of the cleaning order of the rooms counts as current: within
+# it a client is answered from memory, and the robot is not asked again.
+ORDER_FRESH_SECONDS = 10
 # The least time between two refreshes of core's state that a client asks for
 # (`roborock_dashboard/refresh`), per vacuum, answered or not.
 STATE_REFRESH_SPACING_SECONDS = 10

@@ -128,3 +128,35 @@ test('the keyboard reaches the tabs, and shows where it is', async ({ page }) =>
   await page.keyboard.press('Enter');
   await expect(card.locator('.record').first()).toBeVisible();
 });
+
+// The narrowest the pills of This clean get: the List column of 280 px (900 px in
+// the panel view) and a phone. A unit test has no boxes to measure.
+test('the pills of This clean stay inside it, with a long room name too', { tag: '@desktop' }, async ({ page }, testInfo) => {
+  for (const [width, view] of [
+    [900, 'panel'],
+    [320, 'card'],
+  ] as const) {
+    await page.setViewportSize({ width, height: 900 });
+    const card = await openDemo(page, { state: 'long-room', view, lang: 'pl' });
+    const section = card.locator('.this-clean');
+    const pills = section.locator('.station-action');
+    await expect(pills).toHaveText([
+      "Pomiń: Children's room with the big wardrobe and the desk",
+      'Dodaj obszar',
+      'Opróżnij pojemnik',
+      'Umyj mop',
+    ]);
+    const inside = () =>
+      section.evaluate((node) => {
+        const right = node.getBoundingClientRect().right - parseFloat(getComputedStyle(node).paddingRight);
+        return [...node.querySelectorAll<HTMLElement>('.station-action')].map(
+          (pill) =>
+            pill.getBoundingClientRect().right <= right + 0.5 &&
+            pill.scrollWidth <= pill.clientWidth &&
+            pill.scrollHeight <= pill.clientHeight,
+        );
+      });
+    await expect.poll(inside, { message: `at ${width} px` }).toEqual([true, true, true, true]);
+    await shot(card, testInfo, `clean-pills-${width}`);
+  }
+});

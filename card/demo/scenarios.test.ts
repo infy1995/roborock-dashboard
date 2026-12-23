@@ -289,3 +289,11 @@ describe('the card on every state of the demo', () => {
     },
   );
 });
+
+describe('the demo where a call of the vacuum is not confirmed', () => {
+  it.each(['whole_home', 'back_to_clean'])('does not confirm %s either', async (action) => {
+    const fake = createFakeHass('control-fails', () => {});
+    const answer = await fake.hass('en').callWS(ask('roborock_dashboard/control', { action }));
+    expect(answer).toEqual({ code: 'timeout' });
+  });
+});

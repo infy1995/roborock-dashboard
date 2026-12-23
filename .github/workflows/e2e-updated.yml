@@ -4,11 +4,14 @@ name: Browser tests updated
 on:
   pull_request:
     branches: [develop]
+    # `edited` also covers a changed base.
     types: [opened, synchronize, reopened, edited, labeled, unlabeled]
 
+# Opening with a label starts two runs at once. None is cancelled (it would show
+# as a failure): they run one at a time, so the last one reports the newest state.
 concurrency:
   group: e2e-updated-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+  queue: max
 
 permissions:
   contents: read
@@ -18,6 +21,7 @@ jobs:
   e2e-updated:
     name: e2e-updated
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       # The script comes from the base branch: the pull request can change it,
       # and its code must never run in this job.

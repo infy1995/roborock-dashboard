@@ -60,6 +60,8 @@ export default defineConfig(({ command }) => ({
         'src/ui/room-choice.tsx': CRITICAL,
         // The zones Clean sends to the robot: drawn, resized, removed, checked as the integration does.
         'src/ui/zone-editor.tsx': CRITICAL,
+        // The area added to a clean: when it is drawn, and when Clean this area may send it.
+        'src/ui/added-area.tsx': CRITICAL,
         // A tap on an obstacle asks the robot for its photo; star and delete from a pin.
         'src/ui/pin-viewer.tsx': CRITICAL,
         // The one modal of the card: opening, closing, the clicks it ignores.
@@ -85,6 +87,8 @@ export default defineConfig(({ command }) => ({
         'src/ui/panel-layout.tsx': CRITICAL,
         // The Clean section: the buttons that start, pause, resume and send the vacuum to the dock.
         'src/ui/controls.tsx': CRITICAL,
+        // The editor of the cleaning order, the one place that saves it.
+        'src/ui/order-section.tsx': CRITICAL,
         // The routines under Clean: each button starts a clean.
         'src/ui/routines.tsx': CRITICAL,
         // The line that stands in Stage where there is no map, shared by Now and History.

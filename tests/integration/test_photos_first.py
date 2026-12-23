@@ -390,3 +390,12 @@ async def test_a_photo_that_cannot_follow_a_photo_holds_no_history_back(
         f"Obstacle photo request of {SHORT} after the obstacle photo request "
         "skipped: RuntimeError" in caplog.messages
     )
+
+
+async def test_a_photo_goes_between_live_reads_that_fail(setup: Setup) -> None:
+    quick(setup).robot.live_suspends = True
+    setup.robot.errors["live"] = [TimeoutError()] * 3
+    assert await setup.poll(ACTIVE, seconds=15) == ["live"]
+    # The read failed: the next update reads nothing, so the photos go.
+    assert await setup.poll(ACTIVE, seconds=15) == PHOTOS
+    assert await setup.poll(ACTIVE, seconds=15) == ["live"]

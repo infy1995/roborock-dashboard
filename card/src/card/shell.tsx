@@ -1,7 +1,12 @@
 // The card of one vacuum: its name and battery, the tabs and the open panel.
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useAddedArea } from '../data/added-area';
 import { deletePhoto, requestObstaclePhoto, updatePhoto } from '../data/client';
-import { mapName, roomShown, useControls, type LastValues } from '../data/controls';
+import { CLEAN_OVER_MS, awayFromPlace, cleanActions, taskEnd } from '../data/clean-actions';
+import type { LivePayload } from '../data/types';
+import { areaMm } from '../data/zones';
+import { controlState, mapName, roomShown, useControls, type LastValues } from '../data/controls';
+import { useCleanOrder } from '../data/order';
 import { rememberLast, useCleaningRead } from '../data/settings';
 import { recharging, vacuumFacts } from '../data/facts';
 import { isTemporary, mapPicture, mapSkipReason, type Hass } from '../data/hass';
@@ -30,6 +35,43 @@ const HISTORY_PAGE = 20;
 /** The most the integration serves. */
 const HISTORY_MAX = 1000;
 
+/** Something that said a clean was over: since when, and the last live push that was judged by it. */
+interface OverMark {
+  at: number;
+  live?: LivePayload;
+}
+
+/**
+ * An End of the card: `left`, once the state was not cleaning since; `void`, once
+ * it was refused or the vacuum cleaned again after it had left; `before`, the one it
+ * took the place of, which counts again where this one was refused.
+ */
+interface EndMark extends OverMark {
+  left: boolean;
+  void?: boolean;
+  before?: EndMark;
+}
+
+/** Tells an End, and each one before it, which may count again, whether the vacuum cleans now. */
+function followState(end: EndMark, cleaning: boolean): void {
+  for (let one: EndMark | undefined = end; one; one = one.before) {
+    if (!cleaning) {
+      one.left = true;
+    } else if (one.left) {
+      one.void = true;
+    }
+  }
+}
+
+const FORGOTTEN = 'roborock-dashboard-card: controls: the clean is still open long after %s, which no longer says it is over';
+
+/** Whether this is a new push, `CLEAN_OVER_MS` or later, that still says the clean is open. */
+function outlived(mark: OverMark, live: LivePayload): boolean {
+  const fresh = live !== mark.live;
+  mark.live = live;
+  return fresh && live.clean_open === true && Date.now() - mark.at >= CLEAN_OVER_MS;
+}
+
 /** What a card keeps of its map for as long as its element lives. */
 export interface CardMemory {
   /** The `states` of a time without a connection; see `mapSkipReason`. */
@@ -51,6 +93,13 @@ export interface CardMemory {
   photoChanges: Map<string, PhotoChanges>;
   /** The suction, water and route of the last regular mode, by vacuum, in memory only: a mode button sends them. */
   last: Map<string, LastValues>;
+  /**
+   * The vacuums whose clean the card ended, in memory only, until the
+   * integration shows that.
+   */
+  ended: Map<string, EndMark>;
+  /** The task end of the timeline last seen, by vacuum; `old` once it says nothing any more. */
+  finished: Map<string, OverMark & { time: number; old?: boolean }>;
 }
 
 export const newCardMemory = (): CardMemory => ({
@@ -61,6 +110,8 @@ export const newCardMemory = (): CardMemory => ({
   pastMapZoom: { places: new Map(), volatile: true },
   photoChanges: new Map(),
   last: new Map(),
+  ended: new Map(),
+  finished: new Map(),
 });
 
 /** States of the vacuum without the settings: none is known, or core cannot reach it. */
@@ -194,7 +245,10 @@ export function Shell(props: {
   const facts = vacuumFacts(hass, entityId, unknownErrors, t);
   // The room of the clean's current step, the one "This clean" names: only while a clean is open and
   // the vacuum cleans or is paused (not after the clean ended), and none in a zone clean.
-  const room = ready && roomShown(props.state, ready) ? cleanTarget(ready, t).room : null;
+  // Away from the place (a trip to the dock, the dock's work) no room is named; core may say cleaning
+  // while a finer state of before still holds.
+  const away = props.state !== 'cleaning' && !!ready && awayFromPlace(ready);
+  const room = ready && !away && roomShown(props.state, ready) ? cleanTarget(ready, t).room : null;
   const open = ready?.clean_open === true;
   const charging = recharging(facts.charging, ready);
   // One label for the pill and for the headline of "This clean": what the dock does while it works.
@@ -239,17 +293,83 @@ export function Shell(props: {
   useEffect(() => {
     memory.last.set(entityId, rememberLast(memory.last.get(entityId) ?? {}, cleaning));
   }, [cleaning, entityId]);
+  // The clean is known over by an End of the card, or by a task end of the
+  // timeline, though core may still report it open: its status comes with a poll.
+  // Neither counts for good (`outlived`). An End also goes with a push that shows
+  // no open clean, or one that runs again after the state had left cleaning.
+  const end = memory.ended.get(entityId);
+  const finished = ready ? taskEnd(ready.events) : null;
+  if (ready) {
+    if (end) {
+      const old = outlived(end, ready);
+      if (old) {
+        console.debug(FORGOTTEN, 'the End of the card');
+      }
+      followState(end, props.state === 'cleaning');
+      if (old || ready.clean_open === false || end.void) {
+        memory.ended.delete(entityId);
+      }
+    }
+    const seen = memory.finished.get(entityId);
+    if (finished === null || ready.clean_open === false) {
+      memory.finished.delete(entityId);
+    } else if (seen?.time !== finished) {
+      memory.finished.set(entityId, { time: finished, at: Date.now(), live: ready });
+    } else if (outlived(seen, ready) && !seen.old) {
+      seen.old = true;
+      console.debug(FORGOTTEN, 'the task end');
+    }
+  }
+  const ended = memory.ended.has(entityId) || (finished !== null && !memory.finished.get(entityId)?.old);
+  const actions = controlsOn && ready ? cleanActions(props.state, ready, facts.station, ended) : [];
+  const liveState = {
+    state: ready?.state ?? null,
+    active: ready?.active ?? false,
+    open,
+    returning: ready?.returning === true,
+    charging,
+    ended,
+    unread: ready === null,
+    place: ready?.room_id ?? null,
+  };
+  // Whether Clean is offered and no clean's rooms stand on the map: Rooms and the order need both.
+  const clean =
+    controlsOn &&
+    stated &&
+    controlState(props.state, liveState).main?.kind === 'clean' &&
+    !ready?.task_rooms?.length &&
+    starting.rooms.length === 0;
+  // The order is edited only while the robot is free: docked or idle, with no clean begun.
+  const orderAllowed =
+    clean &&
+    ready?.control_features?.order === true &&
+    (props.state === 'docked' || props.state === 'idle') &&
+    !ready.active;
+  // Set below, once the controls are there: the order says what happened to it in their notices.
+  const tell = useRef<(text: string, stays?: boolean) => void>(() => {});
+  const order = useCleanOrder(hass, entityId, {
+    wanted: clean && offered.area === 'rooms' && position.panel === 'now',
+    supported: ready?.control_features?.order === true,
+    grid: choice.grid,
+    epoch,
+    allowed: orderAllowed,
+    version: ready?.map_rooms_version,
+    place: `${position.panel} ${offered.area}`,
+    onMapChanged: () => tell.current(t('rooms.failed_map_changed')),
+  });
+  // The area drawn to add to the clean: kept while the clean is open, also paused
+  // or at the dock, and while the live data is missing for a moment. A task end or
+  // an End closes it only once the vacuum no longer takes an area.
+  const added = useAddedArea(
+    choice.grid,
+    choice.frame,
+    ready === null || (open && (!ended || actions.some((one) => one.kind === 'add_area'))),
+  );
   const buttons = useControls(
     hass,
     entityId,
     props.state,
-    {
-      state: ready?.state ?? null,
-      active: ready?.active ?? false,
-      open,
-      returning: ready?.returning === true,
-      charging,
-    },
+    liveState,
     t,
     epoch,
     facts.station,
@@ -257,13 +377,69 @@ export function Shell(props: {
       cleaning,
       reading: read.reading,
       last: () => memory.last.get(entityId) ?? {},
-      target: () => choiceTarget(offered, cleaning),
+      // In an error Clean is core's start, as the integration refuses ours then.
+      target: () => (props.state === 'error' ? null : choiceTarget(offered, cleaning)),
+      actions,
+      ends: {
+        sent: (vacuum) => {
+          const mark: EndMark = { left: false, at: Date.now(), before: memory.ended.get(vacuum) };
+          memory.ended.set(vacuum, mark);
+          return mark;
+        },
+        // Only its own: a newer End has a mark of its own, which stays, and an older
+        // one that still counts (it may have ended the clean) comes back.
+        refused: (vacuum, sent) => {
+          const mark = sent as EndMark;
+          mark.void = true;
+          if (memory.ended.get(vacuum) !== mark) {
+            return;
+          }
+          let before = mark.before;
+          while (before?.void) {
+            before = before.before;
+          }
+          if (before) {
+            memory.ended.set(vacuum, before);
+          } else {
+            memory.ended.delete(vacuum);
+          }
+        },
+      },
       mapChanged: (version) => choice.clear(version),
       roomsSent: (call, answer) => (answer === undefined ? starting.sent(call) : starting.answered(call, answer)),
+      areaTaken: added.cancel,
+      order: {
+        call: (segments) =>
+          choice.grid && {
+            action: 'order',
+            map: choice.grid.payload.map,
+            map_rooms_version: choice.grid.payload.version,
+            segments,
+          },
+        answered: (call, outcome) => {
+          if (outcome === 'stored') {
+            order.stored(call);
+          } else if (outcome === 'unknown') {
+            order.forget(call);
+          }
+        },
+      },
     },
     facts.parts,
   );
   busy.current = buttons.busy;
+  tell.current = buttons.tell;
+  useEffect(() => {
+    if (added.closed) {
+      tell.current(t(`area.failed_${added.closed}`), added.closed === 'clean_ended');
+    }
+  }, [added.closed]);
+  // What is shown is what is sent: the mm of the area on the grid of this drawing.
+  const sendArea = () => {
+    if (added.zone && !added.problem) {
+      buttons.addArea(areaMm(choice.frame!, added.zone), choice.grid!.payload.map);
+    }
+  };
   const find = useLocate(hass, entityId);
   // Core cannot reach the vacuum, or the robot itself says so: there is nothing to find it by.
   const findShown =
@@ -274,6 +450,7 @@ export function Shell(props: {
     live,
     history,
     stateText: label.text,
+    away,
     facts,
     loadMore: () => setLimit((old) => Math.min(old + HISTORY_PAGE, HISTORY_MAX)),
     retryMore: () => setRetries((old) => old + 1),
@@ -315,6 +492,8 @@ export function Shell(props: {
             settingsShown: setSettingsOnScreen,
             askMode: read.ask,
             routineList: findRoutines(hass, entityId),
+            area: { ...added, send: sendArea },
+            order: { ...order, offered: orderAllowed },
           },
     photoChanges: photoChangesOf(memory, entityId),
   };

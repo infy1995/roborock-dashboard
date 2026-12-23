@@ -19,10 +19,10 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 | `photos.py` | `PhotoCollector`, one per vacuum: which obstacle photo of the current map is asked next (`next_job`, sending nothing), running that one request and keeping the answer (`async_run`), the request of a tap (`async_tap`), the pictures held in memory, expiring old photos, the photo failures counted for the Home Assistant run, and the vacuum's pause of photo and map requests as the requests and core's map show it (`may_send`, `note_timeout`, `note_answer`, `observe_core_map`). |
 | `request_pause.py` | `RequestPause`, one per vacuum in `PhotoRun`: the row of timeouts, the steps of the pause and its probe, the signs that MQTT works, the map timeouts per record and the photos asked again after a timeout (`retry_delay`). Pure state with the time passed in; it sends and logs nothing. |
 | `activity.py` | Clean activity from core's status trait: `is_clean_open` (what core reports), and `CleanActivity` with the start and end of a clean (also one seen from the state before core reports it), the dock tail and the history gate, and `DockMapRefresh`, when the one map refresh after a clean is due (`is_on_dock`). It sends nothing and does not log. |
-| `live.py` | `LiveClean`, the state the listeners receive: its fields from the status trait, the current room, the obstacles of the map, the version of its rooms (`map_rooms_version`), the rooms of a room clean that runs (`task_rooms`), what the card's buttons and warnings need of core's status (`clean_open`, core's open clean, which `active` may run ahead of; `returning`; `unknown_errors`; `dock_tray`, whether the dock has a cleaning tray, from the library's dock features on `source.py`'s `dock_has_tray`), and which timeline events are new. |
+| `live.py` | `LiveClean`, the state the listeners receive: its fields from the status trait, the current room, the obstacles of the map, the version of its rooms (`map_rooms_version`), the rooms of a room clean that runs (`task_rooms`), what the card's buttons and warnings need of core's status (`clean_open`, core's open clean, which `active` may run ahead of; `returning`; `unknown_errors`; `dock_tray`, whether the dock has a cleaning tray, from the library's dock features on `source.py`'s `dock_has_tray`; `back_type`, why the robot goes to its dock; `control_features`, which actions the robot has), and which timeline events are new. |
 | `options.py` | The options of the options flow as the integration reads them: the numbers with their defaults and limits, the switch "Save obstacle photos", on only when it is true, and the switch "Keep maps of past cleans", on unless it is false. |
 | `source.py` | `CleanDataSource`, the protocol for where clean data comes from, and `RawCommandSource`, which implements it with core's properties and command channel; also the one door for a control's commands (`async_send`) and the features the controls depend on (`features`). |
-| `control.py` | The control command of the second path of the writes: the allowlist `COMMANDS` (the rows: `set_setting`, the cleaning settings and the passes, `rooms`, a clean of the chosen rooms, and `zones`, a clean of drawn zones), its rows (`CommandRule`), what a row checks against (`ControlContext`), the answers (`ControlResult`) and `async_control`, which builds and sends in the manager's control slot. |
+| `control.py` | The control command of the second path of the writes: the allowlist `COMMANDS` (the rows: `set_setting`, the cleaning settings and the passes, `rooms`, a clean of the chosen rooms, `zones`, a clean of drawn zones, `reset_part`, a part's counter, `order`, the cleaning order of the rooms, `whole_home`, a clean of the whole home, and during a clean `skip`, `add_area` and `back_to_clean`), its rows (`CommandRule`), what a row checks against (`ControlContext`), the answers (`ControlResult`) and `async_control`, which builds and sends in the manager's control slot. |
 | `history.py` | `CleanHistory`, the history of finished cleans of one vacuum: sending one request at a time (a record or its timeline), by the fill or on demand, second reads of early records and notifying listeners. |
 | `history_jobs.py` | The order of the requests: which record or timeline comes next. |
 | `history_cache.py` | `HistoryCache`, the records, their timelines, silent ids and second reads held in memory: which ids belong in it, the request order of missing records and pruning. |
@@ -43,7 +43,7 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 | `entity.py` | `DashboardEntity`, the base of the entities, linked to the vacuum device core registered, available exactly when the vacuum is (writing its state on a change), and `LiveDashboardEntity` for those following the live clean; adds the entities of each manager once that device exists. |
 | `event.py` | The event entities: "Clean timeline", one event per new timeline step, and "Clean finished", one per clean newly added to the history. |
 | `sensor.py` | The "Last clean event" and "Live timeline events" sensors. |
-| `websocket.py` | The commands that serve the live clean and the clean history to the card, among them `record_map` and the `past_map` of a record, `control` with one schema per action, `map_rooms`, the room grid and frame of the current map, and `refresh`, which has core read the vacuum once more ([docs/websocket.md](docs/websocket.md)). |
+| `websocket.py` | The commands that serve the live clean and the clean history to the card, among them `record_map` and the `past_map` of a record, `control` with one schema per action, `map_rooms`, the room grid and frame of the current map, `clean_order`, the cleaning order of its rooms, and `refresh`, which has core read the vacuum once more ([docs/websocket.md](docs/websocket.md)). |
 | `card.py` | Serves the built card bundle and registers it as a dashboard resource, or as an extra JavaScript URL with YAML-mode resources. |
 | `config_flow.py` | The confirm-only config flow and the options flow. |
 | `const.py` | Domain, option names, defaults and limits, timing constants and signal names. |
@@ -97,8 +97,11 @@ start, pause, resume, the way to the dock, the station's actions, Find the robot
 and the app's routines). Of the
 second, the command, the control slot and the allowlist are built; the
 allowlist holds the settings and the passes (`set_setting`), a clean of
-the chosen rooms (`rooms`), a clean of drawn zones (`zones`) and the reset of a
-part's counter (`reset_part`). The rules are in
+the chosen rooms (`rooms`), a clean of drawn zones (`zones`), the reset of a
+part's counter (`reset_part`), the cleaning order of the rooms (`order`), a clean
+of the whole home (`whole_home`), and the actions during a clean: skip the place
+(`skip`), add an area (`add_area`) and go back to the clean (`back_to_clean`). The
+rules are in
 [AGENTS.md](AGENTS.md#scope-and-safety), the card's side in
 [FRONTEND.md](FRONTEND.md#controls).
 
@@ -111,12 +114,14 @@ start, pause, resume, to the dock, the station's actions, Find the robot, a rout
   card -> hass.callService -> core's vacuum entity, dock switches
        and routine buttons -> robot (a routine: through the Roborock cloud)
 
-settings, passes, rooms, zones, a part's counter:
+settings, passes, rooms, zones, the whole home, a part's counter,
+the order of the rooms, skip, an added area, back to the clean:
   card -> websocket roborock_dashboard/control -> VacuumManager (control slot)
        -> control module (allowlist, checks, command builders)
        -> source.py -> core's properties_api.command.send -> robot
 
-the state after a call of either path (not a setting, a part's counter or Find the robot):
+the state after a call of either path (not a setting, a part's counter,
+the order of the rooms, a skip, an added area or Find the robot):
   card -(5 s after the call went through)-> websocket roborock_dashboard/refresh
        -> VacuumManager.async_refresh_state -> core's coordinator.async_refresh
 
@@ -142,10 +147,21 @@ vacuum's device with neither a translation key nor a category, as every other
 button of core has one); core asks the Roborock cloud to run it, so it is sent
 as a button of Clean is, in the same slot of calls.
 
+Which actions a running clean has is worked out from the live payload, core's
+state and the dock's switches (`cleanActions` of `card/src/data/clean-actions.ts`);
+the shell keeps, per vacuum, that a clean is over (the card's End, or `taskEnd` of the timeline; either for
+`CLEAN_OVER_MS` only: core's
+status comes with a poll, so it still shows the clean open for a while).
+`useControls` sends them: emptying and washing as calls of the switches, the way
+back and Clean of the whole home as controls that wait as a start does, and a
+skip or an added area as a control with a pending of its own (until the answer,
+then until the place or the state changes).
+
 Core refreshes its state at the moment a call is answered, before the robot
 changed state, and then waits for its next poll, so the card showed the old
 state for up to a minute. After a call that went through (a button, a routine, a station
-action, rooms or zones; never a setting, a part's counter or Find the robot,
+action, rooms or zones, the whole home, back to the clean; never a setting, a part's counter, the order of the rooms,
+a skip, an added area or Find the robot,
 which change no state) the card asks
 once for `roborock_dashboard/refresh`: `useControls` keeps one one-shot timer
 (`REFRESH_DELAY_MS`, 5 s, in `timers` beside the pending timers) that a newer call
@@ -325,6 +341,98 @@ cannot be undone. A counter is no cleaning setting: the row's `cleaning` is
 a moment ago, the held codes, the pushed `cleaning`). Core's one read-back brings
 the new value to core's own sensors, from which the card draws the part.
 
+The row `order` (`_build_order`) stores the cleaning order of the rooms as the
+app does (compared with the app plugin): `set_clean_sequence` with the room ids
+in their order, `[]` to clear it. It checks, in this order: robot feature 123
+(`ControlFeatures.is_order_clean_supported`, the library's field, else
+`not_offered`); the robot waiting (`_check_waiting_robot`, the checks of `rooms`
+without the suction: `robot_busy`; on its way to the dock the robot refuses an
+order itself); the map and its grid as for `rooms` (`map_changed`, also for an
+empty order); and at most `MAX_ORDER_ROOMS` (16) rooms of that grid, each once
+(`not_offered`). The robot confirms it over MQTT only, so the library, which asks
+over the local connection first, sends it again after its 10 s and the call takes
+10 to 13 s. The slot is held until then. The same order stored twice is the same
+order, but `failed` may also mean that only the library's second send was refused
+(a clean started meanwhile), so the order is not known then and the next
+read asks the robot.
+It is no cleaning setting (`cleaning` is `False`). Its `describe` logs the count
+of rooms, never which.
+
+The row `whole_home` (`_build_whole_home`) starts a clean of the whole home as the
+app does (compared with the app plugin): `app_start` with `clean_mop` 0, in every
+mode, custom too. The robot goes on with an open clean on the same command, so the
+row checks the robot as `order` does (`_check_waiting_robot`: `robot_busy` with a
+clean open or a start watched), and takes one more state, `charger_disconnected`:
+the robot asleep off its dock. After an `ok` the start is watched as one of rooms.
+
+The actions during a clean are compared with the app plugin too:
+
+- `skip` sends `app_skip_current_cleaning_area`, which names no place: the robot
+  leaves the one it is at when the command arrives. So the request names the place
+  the user saw, and the row's `before` reads the live timeline
+  (`async_read_live_for_control`) in the slot; it goes only if that read was
+  answered to its end and still finds the robot there (`ControlContext.place`), else it is
+  `unavailable` or `place_changed`;
+- `add_area` sends `app_start_replenish_clean_area` with the four corners of one
+  area in the robot's mm. The current map must be the one it was drawn on, but not
+  the same grid, which changes while the robot cleans; the size and the place are
+  checked as for zones, the edges of the picture first;
+- both need the robot's feature (`not_offered`), a cleaning state and an open clean
+  (`_check_running_clean`, `robot_busy`). For `skip` this is also the row's
+  `check`, which runs before the read, so that a request that core's status
+  refuses asks the robot nothing;
+- `back_to_clean` goes on with the open clean of a robot on its way to the dock
+  (returning, docking, going to wash the mop, or paused on that way):
+  `resume_segment_clean`, `resume_zoned_clean` or `app_start`, by the kind of the
+  clean. Its `before` is one `get_status` of our own, always asked, and the row is
+  built from that answer alone, whatever its age, since core's status may still
+  say that a clean is open that has ended (`app_start` would start a new one:
+  `nothing_to_resume`). A clean that runs already (`CLEANING_STATES`) is `ok` with nothing sent; a
+  robot that is being located by that answer is `robot_busy`. When nothing is sent,
+  core is asked for its read-back only while its status still shows a way to the
+  dock or an open clean that the answer denies (`read_back_unsent`), so that the
+  card stops offering it; a refused request brings no poll of core's forward
+  otherwise.
+
+`before` that fails, gives `False` or ends with core without the vacuum is
+`unavailable`. These three rows and `whole_home` are `once`: carried out twice they
+would do more than asked, and the library sends a command again over the cloud
+after 10 s without an answer on the local connection. `source.async_send(once=True)`
+stops waiting after `SEND_ONCE_SECONDS` (9 s), which is a `ControlTimeout`. Only
+silence is cut off so: a local connection that fails at once, an error answer and
+one the library cannot take for a result still go on to the cloud. The rows during
+a clean are also `follow`: after an `ok` or a `timeout` the manager reads the live
+timeline once more (`note_action`, see [Live clean](#live-clean)).
+
+The order is in no status of core's, so the manager reads it for a client
+(`async_read_clean_order`, the command `clean_order`): one `get_clean_sequence`
+(`source.clean_order`, which raises for anything but a flat list of integers) in
+the control slot, with the kind `cleaning order read`, by the rules of the
+sequence read below (not spaced, abandons nothing). It is kept in memory only
+(`_order`), with the map flag and the `version` of the rooms it belongs to, both
+taken as the request starts:
+
+- within `ORDER_FRESH_SECONDS` (10 s) of the end of the last read (an unanswered
+  one lasts up to 20 s), answered or not, nothing
+  is asked: the order comes from memory, or the answer is `busy` when that read
+  failed or its order belongs to another map or version;
+- a map or version that changed during the read keeps nothing (`unavailable`), as
+  does core's flag being ahead of the rooms the manager read;
+- ids that are no room of the map are left out, and only their count is logged;
+  an order that names rooms, but none of the map, is not kept and is
+  `unavailable`, never an empty order (one the robot gives empty is);
+- a control `order` makes it unknown as its command goes (`note_clean_order` with
+  no order), so that no read gives the old one while the robot takes the new; an
+  `ok` then keeps the order sent, if its map and version are still the current
+  ones. After any other end the next read asks the robot, also within the 10 s.
+
+Known limit: the map is the one core knows. A map switched in the app reaches core
+with a later poll; until then the robot answers for its own map, and an order that
+shares a room id with core's map is told for core's. One that shares none is
+`unavailable` (above), at a cost: while a robot keeps a list of rooms that no
+longer exist, the card never learns its order, so it can only be set in the
+Roborock app.
+
 The cleaning sequence (`seq_type`, vac then mop) is not in core's status, so
 the manager reads it with our own `get_status` (`source.clean_status`, a
 read-only command, parsed by `parse_clean_status` into a `CleanStatus`) and
@@ -439,19 +547,20 @@ core still holds the previous clean's values. Only the start and the
 coordinator updates observe the status; a timeline read in between builds the
 live state with the activity observed last.
 
-A room or zone start of ours (`control._async_run` calls `manager.note_start()`
-after an `ok` of `rooms` or `zones`, never after a timeout, a refusal or a
-failure, and before it asks core for the read-back) arms a watch in
-`CleanActivity` with the time of the start (a start goes only from idle or the
-dock, so any state outside those is new). Core's read-back still
+A start of ours (`control._note_done` calls `manager.note_start()`
+after an `ok` of `rooms`, `zones` or `whole_home`, never after a timeout, a
+refusal or a failure, and before core is asked for the read-back) arms a watch in
+`CleanActivity` with the time of the start (a start goes only from idle, the
+dock or asleep off it, so any state outside those is new). Core's read-back still
 shows the robot on its dock, so nothing begins there: the first status with
 `in_cleaning` `complete` and another known state that is neither idle, on the
-dock (`charging`, `charging_complete`) nor `error` begins an unconfirmed clean,
+dock (`charging`, `charging_complete`), asleep off it (`charger_disconnected`) nor
+`error` begins an unconfirmed clean,
 such as `attaching_the_mop` about 2 s later on a Saros, so that the preparation
 on the dock (washing the mop before it leaves) is read like any new state. The
 watch ends when core opens the clean (confirmed, as above) or a cleaning state
 shows it (from then on a clean seen from the state). It is dropped at the first
-status that shows the robot idle, on the dock or in error (or no clean status),
+status that shows the robot idle, on the dock, asleep or in error (or no clean status),
 or the first one `START_WATCH_SECONDS` (120 s) after the start; a start that
 never began is forgotten at that bound. All of it is judged at coordinator
 updates, without a timer, lives in memory only (a reload forgets it) and is
@@ -474,8 +583,8 @@ already showed the clean (a cleaning state or an open clean: the activity is
 active) leaves nothing to watch; one that showed the preparation begins the
 clean as `note_start` arms the watch, with its read due as the control ends.
 
-While a start is watched (also before it began), `rooms` and `zones` are
-refused `robot_busy`: the robot may still sit on its dock, preparing. That
+While a start is watched (also before it began), `rooms`, `zones` and
+`whole_home` are refused `robot_busy`: the robot may still sit on its dock, preparing. That
 check is made at the request against the time of the start
 (`start_pending`), so a repeat start goes again 120 s after the start also when
 no core update came to drop the watch.
@@ -489,9 +598,17 @@ timeline. The first other answer ends that check, so the clean's own task end
 counts.
 
 During a clean and in the tail after it, it asks its source for the live
-timeline at core's updates, at least `LIVE_INTERVAL_SECONDS` (30 s) apart while
-the robot's state stays the same (every other update of core's local poll, each
-one of its cloud poll). A new state of the robot that core shows (a push or a
+timeline at core's updates, at least `LIVE_INTERVAL_SECONDS` (15 s) apart (each
+update of core's local and cloud poll). That rhythm is set by the reads that are
+not for a new state of the robot, by a read for a new state that goes when the
+read of the rhythm was due anyway, and by the first read of a clean; a read of
+the rhythm also waits `LIVE_STATE_SPACING_SECONDS` (5 s) after any read, and a
+read abandoned as the vacuum went unavailable does not count. After a read that
+failed, the next read of the rhythm waits twice the interval, so that on a local
+connection, while it cleans, a core update between is free for photos and
+records; a delivered read, a new clean or an outage ends that, and a state read
+does not wait for it. A
+new state of the robot that core shows (a push or a
 poll, from one known state to another; no state and `unknown` are not one) makes
 a state read due: it goes at the first core update, or as a request of ours that
 held it back ends, without the interval, except that a read of the same state as
@@ -499,12 +616,33 @@ the previous read waits `LIVE_STATE_SPACING_SECONDS` (5 s) after it. A state rea
 is a live read like the others: it waits for a control, core's refresh when the
 dock is done, the map refresh after a clean, the read in flight, a photo answer and the history or a past map within
 their yield, and is never forced. It stays due when the vacuum goes unavailable
-during it, as the closing read does. The tail lasts until the robot has shown no
+during it, as the closing read does.
+
+Two reads belong to a user's action during a clean, past the interval and the 5 s
+and outside that rhythm, except that a read after an action that goes when the read
+of the rhythm is due takes its place, as a read for a new state does. `async_read_live_for_control` is the read before a skip:
+a control that holds the slot starts it as the read in flight, by the same helper
+as `_schedule` (`_start_live_read`), so that a new clean, an outage and a stop
+abandon it as any other, and it is true only when the robot answered that very
+read, with this clean's timeline and to its end (`CleanTimeline.complete`: no page
+missing after one with more to come, no page limit, lost steps, page out of step or
+without a begin, and the last step about a room names it; a page that cannot be
+parsed fails the read). A timeline cut short is shown and counts as delivered for
+the ordinary reads. `note_action` is the read after one: a single wait of
+`ACTION_READ_DELAY_SECONDS` (2 s, a background task of the entry, as the robot
+needs a moment to change its place), then a due read (`_action_due`) that
+`_schedule` starts as soon as nothing holds the slot. If no place is known after
+it while the clean runs, the first core update at least 5 s after it makes one more
+due (`_follow_action_read`; core's own read-back comes sooner and does not use it
+up). The next action replaces what still waits; the end of the clean, a new one
+and a stop drop it; an outage during the read leaves it due.
+
+The tail lasts until the robot has shown no
 dock activity for `LIVE_TAIL_QUIET_SECONDS`, at most `LIVE_TAIL_MAX_SECONDS`
 after the clean. One read right after the clean and one when the tail ends skip
 the throttle.
-The manager has no timers of its own, so the tail also ends on a coordinator
-update.
+The manager has no repeating timers of its own, so the tail also ends on a
+coordinator update.
 
 A read started in the tail also decides the history gate: it opens if the
 timeline holds a `task_end` that was not among the events known when the clean
@@ -658,7 +796,10 @@ robot marks as removed (the carpet block's flags) count as outside, as in the
 library's picture, so a room left with none has no label. The manager keeps
 the last result; the live payload carries only its `version`
 (`map_rooms_version`), never the grid. The card asks `map_rooms` when the
-version changes (`card/src/data/map-rooms.ts`), for the room choice on the map
+version changes (`card/src/data/map-rooms.ts`), for the room choice on the map,
+the editor of the cleaning order (`card/src/data/order.ts` reads and keeps the
+order and its draft in the shell, `card/src/ui/order-section.tsx` is its
+section; the save goes through `useControls`)
 and the zones drawn on it (`card/src/ui/zone-editor.tsx` draws them,
 `card/src/data/zones.ts` holds their maths: a zone is kept in fractions of the
 picture with its edges on the robot's cells, and sent so to six decimals; the
@@ -666,7 +807,16 @@ card reads the frame only to show a zone's size and to disable Clean for a zone
 `control.py` would refuse as `too_small` or `outside_map`, computed from the
 places as sent, by the same rounding to cells; the choice of
 `card/src/ui/room-choice.tsx` holds the zones beside the rooms and clears both
-with the grid). A rotated map, no map flag or bytes, or bytes without a usable
+with the grid), and for the area added to a clean (`card/src/data/added-area.ts`
+keeps it in the shell in the robot's mm, which outlive the grid they were drawn
+on, and gives the zone they cover on the grid of now, none while there is no
+grid of the live version; `card/src/ui/added-area.tsx` draws it with the zones'
+layer, only on a loaded picture of that grid (on a phone the full screen's own),
+told by the picture's URL, which
+carries the time of core's image entity, and by its size; what is sent is computed
+from the zone shown). Known limit: after a start or a reload of core its first
+refresh of the map may keep the old URL, and then the card cannot tell a new cut
+of the map of the same size from the old picture. A rotated map, no map flag or bytes, or bytes without a usable
 grid give none (logged on change, with the reason).
 
 Until the robot's rooms come, the card shows the rooms a tap on Clean sent as
@@ -2147,6 +2297,7 @@ type-checks and lints them.
 | `scripts/check_changelog.py` | The pull request check for a changelog entry. |
 | `scripts/check_e2e.py` | The pull request check that a change of the card updates its browser tests. |
 | `scripts/check_coverage.py` | Checks the Python coverage report against the minimums of `pyproject.toml`, lines and branches apart. |
+| `scripts/install_requirements.py` | Installs `requirements_test.txt` in the CI and release workflows, with Home Assistant's constraints fetched through GitHub's API. |
 | `scripts/version_changed.py` | Tells the release workflow whether the version was bumped. |
 | `scripts/changelog_section.py` | Extracts the changelog section of a release. |
 | `scripts/release_notes.py` | Composes the release body. |

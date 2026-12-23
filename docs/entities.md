@@ -13,11 +13,15 @@ only when you tap a button, through the core integration's own
 services, buttons and switches. Its own [control command](websocket.md#roborock_dashboardcontrol)
 changes the cleaning settings (suction, water, route, passes and the mode),
 only on a signed-in user's request, with the commands the Roborock app sends for
-the model (checked on a real Saros 10R only), and can start a clean of chosen
+the model (these settings were checked on a real Saros 10R only), and can start a clean of chosen
 rooms or of drawn zones while the robot is idle or on its dock (the card offers
 zones too). It can also reset a part's counter (`reset_consumable`), in any
 state of the robot; any signed-in user can send that, it cannot be undone, and
-only the card asks first. Apart from these robot controls, the integration
+only the card asks first. On a robot that keeps a cleaning order of the rooms it
+can store that order (`set_clean_sequence`) while the robot is idle or on its
+dock, on a signed-in user's request. It can also start a clean of the whole home,
+and during a clean skip the place the robot cleans, add an area (both on a robot
+that has them) and send a robot on its way to the dock back to its clean. Apart from these robot controls, the integration
 changes only what Home Assistant saved: any signed-in user can
 add [obstacle photos](photos.md) to favorites, remove them and delete them, and
 with saving on, [selecting an obstacle on the map](photos.md#a-photo-from-the-map)
@@ -194,6 +198,10 @@ A type this version does not know appears as `unknown` on the event entity and
 as `unknown_event` ("Unknown event") on the sensor; `raw_type` still holds its
 number.
 
+An area added during a clean (`supplement_clean_start` with field 611 of 1, up
+to `supplement_clean_end`) is reported like a room: its steps carry segment 36
+in `segment_id`. It is no room of the map.
+
 ## Raw fields
 
 The keys of the `values` attribute are field numbers. The ones the integration
@@ -219,6 +227,7 @@ has names for:
 | `252` | Clean type |
 | `311`, `312` | Error code and sub-error code |
 | `422` | Room type |
+| `512` | Why the robot goes back to its dock (1 to wash the mop, 4 to empty the bin, 5 to charge) |
 | `521`, `531` | Mop wash mode (12 to 14 are dock steps: draining, washing, refilling) and reason the wash ended |
 | `542` | Reason for emptying the dust bin |
 
@@ -231,17 +240,18 @@ not an integer or does not fit in 64 bits (signed) is left out.
   robot sends its new state first, and the integration already takes a cleaning
   state (vacuuming or mopping, of the whole home, rooms or zones) as the start,
   usually about half a minute earlier. What the dock does before, such as taking
-  the mop off, does not start a clean, except after a room or zone clean
-  started from the card.
-- A room or zone clean started from the card (and accepted by the robot) is
-  followed from the robot's first new state, also while the dock prepares it
+  the mop off, does not start a clean, except after a clean started
+  from the card.
+- A clean of rooms, zones or the whole home started from the card with the
+  integration's own command (and accepted by the robot) is followed from the
+  robot's first new state, also while the dock prepares it
   (attaching or washing the mop before it leaves), so those steps are read
   too. Until the core integration or a cleaning state shows the clean, this
   lasts at most two minutes, checked when core updates the vacuum. If the robot
   goes back to idle, charging or an error in that time (for example when it
-  refuses to start), the steps shown before come back. Until then another room
-  or zone clean from the card is refused as "robot busy". The card's Start
-  button, the Roborock app and the vacuum's own button work as before.
+  refuses to start), the steps shown before come back. Until then another such
+  start from the card is refused as "robot busy". The start of the core
+  integration, the Roborock app and the vacuum's own button work as before.
 - Until the core integration reports the clean, it ends when the robot stops
   cleaning; paused or in error it is kept for up to two minutes, checked when
   core updates the vacuum. Its area and duration are not known yet.
@@ -251,18 +261,21 @@ not an integer or does not fit in 64 bits (signed) is left out.
 ## When the timeline is read
 
 - The timeline is read when the core Roborock integration updates the vacuum,
-  while a clean runs. The integration has no timers of its own.
-- Reads follow core's updates, at least 30 seconds apart per vacuum while the
-  robot's state stays the same (give or take a second; core updates a cleaning
+  while a clean runs. The integration has no repeating timers of its own.
+- Reads follow core's updates, at least 15 seconds apart per vacuum (give or
+  take a second; core updates a cleaning
   vacuum every 15 seconds on a local connection and every 30 on a cloud one),
   plus one right after a clean and one when reading stops. A long timeline can
   take several requests in one read.
 - When core shows a new state of the robot (returning, washing the mop,
   emptying the bin, back to cleaning…), the timeline is read at the update from
-  core that shows the new state instead of waiting for the 30 seconds, so its
+  core that shows the new state instead of waiting for the 15 seconds, so its
   steps come sooner. Only a state that is the same as at the previous read
-  waits 5 seconds after it. On a cloud connection this adds reads at each new
-  state; on a local one fewer reads are made between states.
+  waits 5 seconds after it. Such a read made before the 15 seconds are over
+  does not delay the next one of them, which also goes at least 5 seconds after it.
+- Around an action during a clean it is read out of turn: just before a skip, and
+  2 seconds after a skip, an added area or the way back to the clean. If the robot
+  is between two places then, once more, at least 5 seconds later.
 - After the clean it keeps reading while the dock finishes (emptying, mop
   handling), until the robot has shown no dock activity (including the way back
   to the dock) for two minutes, and for 15 minutes after the end of the clean
@@ -492,7 +505,8 @@ Maps of past cleans:
   room to its end of the room: whatever happens in between counts, such as a
   pause, or a mop wash if the robot does not end the room first), how many
   obstacles of each kind
-  the map showed and how many cells each room has. A row holds no room names,
+  the map showed and how many cells each room has. A room number above 32 in a
+  row is no room (an added area is 36). A row holds no room names,
   photos, positions or the vacuum's id, and is built from what Home Assistant
   already has, so the robot is never asked for it. Unlike maps, rows are kept
   for good: they stay when the history drops the clean and when "Keep maps of

@@ -5,7 +5,8 @@ import historyExample from '../../../tests/fixtures/websocket/history.json';
 import liveActive from '../../../tests/fixtures/websocket/live_active.json';
 import liveIdle from '../../../tests/fixtures/websocket/live_idle.json';
 import type { Hass } from '../data/hass';
-import type { LivePayload, PastMapPayload } from '../data/types';
+import type { LivePayload, MapRoomsPayload, PastMapPayload } from '../data/types';
+import { areaMm } from '../data/zones';
 import { createTranslator } from '../i18n';
 import {
   button,
@@ -18,9 +19,12 @@ import {
   texts,
   VACUUM,
 } from '../testing/fake-hass';
+import { EMPTY_ZONE, HOUSE, HOUSE_FRAME, ROOM_ZONE } from '../testing/zones';
+import type { PanelControls } from './panels';
 import { PANELS, type DashboardData, type PanelDef, type PanelProps } from './panels';
 import { MapPicture } from '../ui/map-picture';
 import type { RoomChoice } from '../ui/room-choice';
+import { CLEAN_OVER_MS } from '../data/clean-actions';
 import { newCardMemory, Shell } from './shell';
 import { STYLES } from '../styles/styles';
 
@@ -392,6 +396,18 @@ describe('shell', () => {
       expect((await dock('docked', 'charging', null, 'en', { clean_open: undefined })).pill.textContent).toBe('Docked');
     });
 
+    it('says that the robot goes to empty the bin, in the pill and the headline', async () => {
+      const events = [{ time: 1, type: 'return_to_self_clean', raw_type: 51, values: { '512': 4 } }];
+      for (const [language, words] of [['en', 'Going to empty the bin'], ['pl', 'Jedzie opróżnić pojemnik']]) {
+        const { pill, headline } = await dock('returning', 'going_to_wash_the_mop', null, language, {
+          clean_open: false,
+          events,
+        });
+        expect(pill.textContent).toBe(words);
+        expect(headline).toBe(words);
+      }
+    });
+
     it('says a dock state only while core says docked or returning', async () => {
       expect((await dock('cleaning', 'washing_the_mop', null)).pill.textContent).toBe('Cleaning');
       expect((await dock('idle', 'emptying_the_bin', null)).pill.textContent).toBe('Idle');
@@ -414,6 +430,18 @@ describe('shell', () => {
       const { pill, headline } = await dock('docked', 'washing_the_mop', 'on');
       expect(pill.textContent).toBe('Washing the mop');
       expect(headline).toBe('Washing the mop');
+    });
+
+    it('heads a clean away from its room by the trip, not by the room', async () => {
+      const open = { clean_open: true, active: true, room_id: 16 };
+      const { pill, headline } = await dock('returning', 'going_to_wash_the_mop', null, 'en', open);
+      expect([pill.textContent, headline]).toEqual(['Going to wash the mop', 'Going to wash the mop']);
+    });
+
+    it('names no room in the pill of a clean paused on its way to the dock', async () => {
+      const open = { clean_open: true, active: true, room_id: 16, returning: true };
+      const { pill, headline } = await dock('paused', 'returning_home', null, 'en', open);
+      expect([pill.textContent, headline]).toEqual(['Paused', 'Paused']);
     });
 
     it('keeps naming the room while it cleans', async () => {
@@ -1654,11 +1682,8 @@ describe('the cleaning settings of the shell', () => {
 
     // A button's call that core has not answered.
     const service = vi.fn(() => new Promise<void>(() => {})) as unknown as Hass['callService'];
-    const pressed = await showSettings(undefined, 'docked', PANELS, liveActive, service);
-    const clean = [...pressed.root.querySelectorAll<HTMLButtonElement>('button')].find((one) =>
-      one.querySelector('.control-label')?.textContent?.startsWith('Clean: whole home'),
-    )!;
-    await settle(() => clean.click());
+    const pressed = await showSettings(undefined, 'docked', PANELS, liveActive, service, { clean_open: true });
+    await settle(() => pressed.root.querySelector<HTMLButtonElement>('.controls .control-resume')!.click());
     expect(service).toHaveBeenCalledTimes(1);
     await settle(() => pressed.fake.latest('live').send(moved('water', 1)));
     expect(reads(pressed.calls)).toBe(1);
@@ -1692,6 +1717,16 @@ describe('the cleaning settings of the shell', () => {
     await settle(() => tapped.click());
     expect(vi.mocked(service).mock.calls).toEqual([['vacuum', called, {}, { entity_id: VACUUM }, false]]);
     expect(calls.filter((call) => call.type === 'roborock_dashboard/control')).toEqual([]);
+  });
+
+  it('starts the whole home with the integration, never with core', async () => {
+    const service = vi.fn(() => Promise.resolve()) as unknown as Hass['callService'];
+    const { root, calls } = await showSettings(undefined, 'docked', PANELS, liveActive, service);
+    await settle(() => root.querySelector<HTMLButtonElement>('.controls .control-clean')!.click());
+    expect(calls.filter((call) => call.type === 'roborock_dashboard/control')).toEqual([
+      { type: 'roborock_dashboard/control', entity_id: VACUUM, action: 'whole_home' },
+    ]);
+    expect(service).not.toHaveBeenCalled();
   });
 
   it('says on the dock with a clean open that the vacuum may go on by itself while it charges', async () => {
@@ -2095,5 +2130,756 @@ describe('shell: the routines', () => {
       expect(callService.mock.calls).toEqual([['button', 'press', {}, { entity_id: 'button.a' }, false]]);
       expect(pill().getAttribute('aria-busy')).toBe('true');
     }
+  });
+});
+
+describe('the cleaning order in the shell', () => {
+  beforeEach(() => {
+    vi.spyOn(console, 'debug').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    document.body.replaceChildren();
+  });
+
+  const example = commands.answers.map_rooms.example;
+  let controls: PanelControls;
+  function Probe({ data }: PanelProps) {
+    controls = data.controls!;
+    return <div />;
+  }
+  const panels: PanelDef[] = [
+    { id: 'now', titleKey: 'panel.now', icon: 'now', component: Probe },
+    { id: 'history', titleKey: 'panel.history', icon: 'history', component: Probe },
+  ];
+
+  async function showOrder() {
+    const fake = fakeConnection();
+    const sent: { type: string; action?: string }[] = [];
+    let stored = [2, 1];
+    let grid = example;
+    let late: (() => void)[] | null = null;
+    /** From here the order is answered only when the test says so. */
+    const holdOrder = () => {
+      const held: (() => void)[] = (late = []);
+      return () => settle(() => held.splice(0).forEach((answer) => answer()));
+    };
+    const serveVersion = (version: string) => {
+      grid = { ...example, version };
+    };
+    const answerOrder = (segments: number[]) => {
+      stored = segments;
+    };
+    const hass = fakeHass({
+      connection: fake.connection,
+      callWS: <T,>(message: object) => {
+        sent.push(message as { type: string });
+        const { type } = message as { type: string };
+        const reply =
+          type === 'roborock_dashboard/map_rooms'
+            ? grid
+            : type === 'roborock_dashboard/clean_order'
+              ? { code: 'ok', map: example.map, map_rooms_version: grid.version, segments: stored }
+              : type === 'roborock_dashboard/control'
+                ? { code: 'ok' }
+                : { read: 'busy', cleaning: null };
+        if (late && type === 'roborock_dashboard/clean_order') {
+          return new Promise<T>((resolve) => late!.push(() => resolve(reply as T)));
+        }
+        return Promise.resolve(reply as T);
+      },
+    });
+    const shell = (state: string) => (
+      <Shell hass={hass} entityId={VACUUM} name="Robot" state={state} stateText={state} panels={panels} t={createTranslator('en')} />
+    );
+    const root = await mount(shell('docked'));
+    const live = {
+      ...liveActive, active: false, clean_open: false, state: 'charging', task_rooms: null,
+      map_rooms_version: example.version, control_features: { order: true, skip: false, add_area: false },
+    };
+    const send = (more: object = {}) => settle(() => fake.latest('live').send({ ...live, ...more }));
+    await send();
+    const reads = () => sent.filter((one) => one.type === 'roborock_dashboard/clean_order').length;
+    const state = (next: string) => act(() => { render(shell(next), root); });
+    const open = async () => {
+      await settle(() => void controls.order.open());
+      await settle();
+    };
+    const tab = (name: string) => act(() => button(root, name)!.click());
+    return { root, sent, fake, send, reads, state, open, tab, answerOrder, serveVersion, holdOrder };
+  }
+
+  it('offers the order only to a free robot that keeps one', async () => {
+    const { send, state } = await showOrder();
+    expect(controls.order.offered).toBe(true);
+    await state('idle');
+    expect(controls.order.offered).toBe(true);
+    for (const next of ['cleaning', 'returning', 'error', 'unavailable']) {
+      await state(next);
+      expect([next, controls.order.offered]).toEqual([next, false]);
+    }
+    await state('docked');
+    await send({ clean_open: true });
+    expect(controls.order.offered).toBe(false);
+    await send({ active: true });
+    expect(controls.order.offered).toBe(false);
+    await send({ control_features: { order: false, skip: false, add_area: false } });
+    expect(controls.order.offered).toBe(false);
+  });
+
+  it('reads once as Rooms opens, and not on a push, a re-render or a reconnect', async () => {
+    const { send, reads, state, fake } = await showOrder();
+    expect(reads()).toBe(0);
+    await settle(() => controls.rooms.choose('rooms'));
+    await settle();
+    expect(reads()).toBe(1);
+    expect(controls.order.segments).toEqual([2, 1]);
+    await send({ battery: 50 });
+    await state('docked');
+    await settle(() => fake.reconnect());
+    await send();
+    expect(reads()).toBe(1);
+  });
+
+  it('does not read while another panel shows', async () => {
+    const { send, tab, reads, serveVersion } = await showOrder();
+    await settle(() => controls.rooms.choose('rooms'));
+    await settle();
+    await tab('History');
+    serveVersion('ffffffffffffffff');
+    await send({ map_rooms_version: 'ffffffffffffffff' });
+    await settle();
+    expect(reads()).toBe(1);
+    await tab('Now');
+    await settle();
+    expect(reads()).toBe(2);
+  });
+
+  it('neither offers nor reads the order while the rooms of a clean stand on the map', async () => {
+    const { send, reads } = await showOrder();
+    await send({ task_rooms: [1] });
+    await settle(() => controls.rooms.choose('rooms'));
+    expect([controls.order.offered, reads()]).toEqual([false, 0]);
+  });
+
+  it('neither offers nor reads the order after rooms were sent to be cleaned', async () => {
+    const { reads, tab } = await showOrder();
+    await settle(() => controls.rooms.choose('rooms'));
+    await settle(() => controls.rooms.toggle(1));
+    await settle(() => controls.press('clean'));
+    expect(controls.starting).toEqual([1]);
+    expect(controls.order.offered).toBe(false);
+    const before = reads();
+    await tab('History');
+    await tab('Now');
+    expect(reads()).toBe(before);
+  });
+
+  it('keeps the draft over a tab switch, and stores what was saved', async () => {
+    const { open, tab, sent, reads } = await showOrder();
+    await open();
+    await act(() => controls.order.set([1, 3]));
+    await tab('History');
+    await tab('Now');
+    expect(controls.order.draft).toEqual([1, 3]);
+    await settle(() => controls.saveOrder([1, 3]));
+    expect(sent.filter((one) => one.action === 'order')).toEqual([
+      { type: 'roborock_dashboard/control', entity_id: VACUUM, action: 'order', map: example.map,
+        map_rooms_version: example.version, segments: [1, 3] },
+    ]);
+    expect([controls.order.draft, controls.order.segments, reads()]).toEqual([null, [1, 3], 1]);
+  });
+
+  it('opens no editor for a tap whose answer comes after a tab switch', async () => {
+    const { tab, holdOrder } = await showOrder();
+    const answer = holdOrder();
+    await settle(() => void controls.order.open());
+    expect(controls.order.opening).toBe(true);
+    await tab('History');
+    await tab('Now');
+    await answer();
+    expect([controls.order.opening, controls.order.draft]).toEqual([false, null]);
+  });
+
+  it('reads again on a tap on Order and opens on the newer order', async () => {
+    const { open, reads, answerOrder } = await showOrder();
+    await settle(() => controls.rooms.choose('rooms'));
+    await settle(() => controls.rooms.choose('whole'));
+    answerOrder([3, 2]);
+    await open();
+    expect([reads(), controls.order.draft]).toEqual([2, [3, 2]]);
+  });
+
+  it('closes the editor, with a word, when the rooms change, and silently when a clean starts', async () => {
+    const { open, send, state } = await showOrder();
+    await open();
+    await send({ map_rooms_version: 'ffffffffffffffff' });
+    expect(controls.order.draft).toBeNull();
+    expect(controls.notices).toEqual(['The map changed. Choose the rooms again.']);
+    await send();
+    await open();
+    await state('cleaning');
+    expect(controls.order.draft).toBeNull();
+    expect(controls.notices).toEqual([]);
+  });
+});
+
+describe('a clean that is over though core still reports it open', () => {
+  const step = (type: string, time: number) => ({ time, type, raw_type: 0, values: {} });
+  const running = {
+    ...liveActive,
+    state: 'segment_cleaning',
+    clean_open: true,
+    returning: false,
+    events: [step('clean_start', 1)],
+  };
+  const way = { ...running, state: 'returning_home', returning: true, room_id: null };
+
+  async function follow() {
+    const callService = vi.fn(() => Promise.resolve()) as unknown as Hass['callService'];
+    const fake = fakeConnection();
+    const hass = fakeHass({
+      connection: fake.connection,
+      callService,
+      callWS: <T,>() => Promise.resolve({ code: 'ok' } as T),
+    });
+    let seen: PanelControls;
+    function Spy(props: PanelProps) {
+      seen = props.data.controls!;
+      return <p />;
+    }
+    const spied: PanelDef[] = [{ ...PANELS[0], component: Spy }, both[1]];
+    const shell = (state: string) => (
+      <Shell hass={hass} entityId={VACUUM} name="Robot" state={state} stateText={state}
+        panels={spied} t={createTranslator('en')} />
+    );
+    const root = await mount(shell('cleaning'));
+    const push = (state: string, live: object) =>
+      settle(async () => {
+        render(shell(state), root);
+        await fake.latest('live').send(live);
+      });
+    const offered = () => ({
+      main: seen.buttons.main && `${seen.buttons.main.kind}${seen.buttons.main.disabled ? ' (off)' : ''}`,
+      back: seen.cleanActions.some((one) => one.kind === 'back'),
+    });
+    await push('cleaning', running);
+    /** The card drawn again with no push of the live data. */
+    const redraw = (state: string) => settle(() => render(shell(state), root));
+    return { root, shell, push, redraw, offered, callService,
+      /** Presses End; `then`: the state the card is drawn with at once after it. */
+      press: (then?: string) => settle(async () => {
+        seen.press('end');
+        if (then) {
+          render(shell(then), root);
+        }
+      }),
+    };
+  }
+
+  it('offers the way back on a trip of an open clean, and as the main button paused on it', async () => {
+    const { push, offered } = await follow();
+    await push('returning', way);
+    expect(offered()).toEqual({ main: 'pause', back: true });
+    await push('paused', { ...way, state: 'paused' });
+    expect(offered()).toEqual({ main: 'back', back: false });
+  });
+
+  it.each([
+    ['its normal end', [step('clean_start', 1), step('task_end', 14)]],
+    ['an End in the app', [step('clean_start', 1), step('task_end', 123)]],
+  ])('offers no way back after %s', async (_, events) => {
+    const { push, offered } = await follow();
+    await push('returning', { ...way, events });
+    expect(offered()).toEqual({ main: 'pause', back: false });
+    await push('paused', { ...way, state: 'paused', events });
+    expect(offered()).toEqual({ main: 'resume (off)', back: false });
+  });
+
+  it('offers none after an End of the card, through a push that still says cleaning and a tab switch', async () => {
+    const { root, push, offered, press } = await follow();
+    await press();
+    await push('cleaning', { ...running, battery: 41 });
+    await push('returning', way);
+    expect(offered()).toEqual({ main: 'pause', back: false });
+    await settle(() => button(root, 'History')!.click());
+    await settle(() => button(root, 'Now')!.click());
+    expect(offered().back).toBe(false);
+    await push('paused', { ...way, state: 'paused' });
+    expect(offered()).toEqual({ main: 'resume (off)', back: false });
+  });
+
+  it.each([
+    ['a push with no clean open', 'returning', { ...way, clean_open: false }],
+    ['a clean that runs again', 'cleaning', running],
+  ])('offers it again after %s', async (_, state, live) => {
+    const { push, offered, press } = await follow();
+    await press();
+    await push('returning', way);
+    await push(state, live);
+    await push('returning', way);
+    expect(offered().back).toBe(true);
+  });
+
+  // What says a clean is over counts for CLEAN_OVER_MS, then until a push still says it is open.
+  const home = { ...running, state: 'charging' };
+  const clock = () => vi.spyOn(Date, 'now').mockReturnValue(1000);
+  const unconfirmed = { message: 'Error while calling return_to_base' };
+  const forgotten = 'roborock-dashboard-card: controls: the clean is still open long after %s, which no longer says it is over';
+  beforeEach(() => {
+    vi.spyOn(console, 'debug').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('keeps Resume off while core is old after an End that was not confirmed and was carried out', async () => {
+    const now = clock();
+    const { push, offered, press, callService } = await follow();
+    vi.mocked(callService).mockRejectedValue(unconfirmed);
+    await press();
+    now.mockReturnValue(1000 + 12_000);
+    await push('docked', home);
+    expect(offered().main).toBe('resume (off)');
+    now.mockReturnValue(1000 + CLEAN_OVER_MS - 1);
+    await push('idle', { ...home, battery: 40 });
+    expect(offered().main).toBe('resume (off)');
+    now.mockRestore();
+  });
+
+  it.each([
+    ['idle, not confirmed', 'idle', true],
+    ['docked after a wash, not confirmed', 'docked', true],
+    ['idle, confirmed', 'idle', false],
+    ['paused, confirmed', 'paused', false],
+  ])('gives Resume back after an End that did nothing: %s', async (_, state, lost) => {
+    const now = clock();
+    const { push, offered, press, callService } = await follow();
+    if (lost) {
+      vi.mocked(callService).mockRejectedValue(unconfirmed);
+    }
+    await press();
+    await push(state, home);
+    now.mockReturnValue(1000 + CLEAN_OVER_MS - 1);
+    await push(state, { ...home, battery: 41 });
+    expect(offered().main).toBe('resume (off)');
+    now.mockReturnValue(1000 + CLEAN_OVER_MS);
+    await push(state, { ...home, battery: 42 });
+    expect(offered().main).toBe('resume');
+    expect(console.debug).toHaveBeenCalledWith(forgotten, 'the End of the card');
+    now.mockRestore();
+  });
+
+  it.each(['docked', 'idle', 'paused', 'error'])(
+    'does not let a task end of the timeline hold Resume for good, %s with the clean still open',
+    async (state) => {
+      const now = clock();
+      const { push, offered } = await follow();
+      const over = { ...home, events: [step('clean_start', 1), step('task_end', 14)] };
+      await push(state, over);
+      now.mockReturnValue(1000 + CLEAN_OVER_MS - 1);
+      await push(state, { ...over, battery: 41 });
+      expect(offered().main).toBe('resume (off)');
+      now.mockReturnValue(1000 + CLEAN_OVER_MS);
+      await push(state, { ...over, battery: 42 });
+      await push(state, { ...over, battery: 43 });
+      expect(offered().main).toBe('resume');
+      expect(vi.mocked(console.debug).mock.calls.filter(([format]) => format === forgotten)).toEqual([
+        [forgotten, 'the task end'],
+      ]);
+      now.mockRestore();
+    },
+  );
+
+  it('offers the way back again once a task end is that old, and counts a newer one anew', async () => {
+    const now = clock();
+    const { push, offered } = await follow();
+    const events = [step('clean_start', 1), step('task_end', 14)];
+    await push('returning', { ...way, events });
+    now.mockReturnValue(1000 + CLEAN_OVER_MS);
+    await push('returning', { ...way, events, battery: 41 });
+    expect(offered().back).toBe(true);
+    await push('returning', { ...way, events: [...events, step('task_end', 30)] });
+    expect(offered().back).toBe(false);
+    now.mockRestore();
+  });
+
+  const over = { ...home, events: [step('clean_start', 1), step('task_end', 14)] };
+
+  it('does not count a redraw without a new push, however late', async () => {
+    const now = clock();
+    const { push, redraw, offered } = await follow();
+    await push('docked', over);
+    now.mockReturnValue(1000 + CLEAN_OVER_MS);
+    await redraw('docked');
+    expect(offered().main).toBe('resume (off)');
+    now.mockRestore();
+  });
+
+  it('does not count a late push that no longer says the clean is open', async () => {
+    const now = clock();
+    const { push, press } = await follow();
+    await press();
+    now.mockReturnValue(1000 + CLEAN_OVER_MS);
+    await push('docked', { ...home, clean_open: false });
+    expect(console.debug).not.toHaveBeenCalledWith(forgotten, expect.anything());
+    now.mockRestore();
+  });
+
+  it('counts a task end anew after the clean closed', async () => {
+    const now = clock();
+    const { push, offered } = await follow();
+    await push('docked', over);
+    await push('docked', { ...over, clean_open: false });
+    now.mockReturnValue(1000 + CLEAN_OVER_MS);
+    await push('docked', over);
+    expect(offered().main).toBe('resume (off)');
+    now.mockRestore();
+  });
+
+  it('keeps the mark of a newer End when an older one is refused late', async () => {
+    const { push, offered, press, callService } = await follow();
+    let refuse!: (error: unknown) => void;
+    vi.mocked(callService).mockImplementationOnce(() => new Promise((_, reject) => (refuse = reject)));
+    await press();
+    await push('paused', { ...running, state: 'paused' });
+    await press();
+    await settle(() => refuse({ message: 'Not allowed' }));
+    await push('returning', way);
+    expect(offered().back).toBe(false);
+  });
+
+  it('keeps the mark of an End that was lost when a second one is refused', async () => {
+    const { push, offered, press, callService } = await follow();
+    vi.mocked(callService).mockRejectedValueOnce(unconfirmed);
+    await press();
+    vi.mocked(callService).mockRejectedValueOnce({ message: 'Not allowed' });
+    await press();
+    await push('returning', way);
+    expect(offered().back).toBe(false);
+  });
+
+  it('drops the mark of a lost End once the vacuum cleans again, also when it left cleaning under a second, refused one', async () => {
+    const { root, shell, push, offered, press, callService } = await follow();
+    vi.mocked(callService).mockRejectedValueOnce(unconfirmed);
+    await press();
+    let refuse!: (error: unknown) => void;
+    vi.mocked(callService).mockImplementationOnce(() => new Promise((_, reject) => (refuse = reject)));
+    await press();
+    await push('returning', way);
+    // The vacuum cleans again before the card was drawn with the refusal, so that
+    // only what the refused End saw tells that it had left.
+    await settle(async () => {
+      refuse({ message: 'Not allowed' });
+      await new Promise((done) => setTimeout(done));
+      render(shell('cleaning'), root);
+    });
+    await push('returning', way);
+    expect(offered().back).toBe(true);
+  });
+
+  it.each([2, 3])('keeps the mark of a lost End when %i after it are refused, the oldest first', async (count) => {
+    const { push, offered, press, callService } = await follow();
+    vi.mocked(callService).mockRejectedValueOnce(unconfirmed);
+    await press();
+    const refuse: ((error: unknown) => void)[] = [];
+    vi.mocked(callService).mockImplementation(() => new Promise((_, reject) => refuse.push(reject)));
+    await press();
+    // Another End can be sent once the state changed.
+    for (const state of ['paused', 'idle'].slice(0, count - 1)) {
+      await push(state, { ...running, state });
+      await press();
+    }
+    expect(refuse).toHaveLength(count);
+    for (const one of refuse) {
+      await settle(() => one({ message: 'Not allowed' }));
+    }
+    await push('returning', way);
+    expect(offered().back).toBe(false);
+  });
+
+  it('drops the mark of a lost End once the vacuum cleans again, with two refused ones after it', async () => {
+    const { push, offered, press, callService } = await follow();
+    vi.mocked(callService).mockRejectedValueOnce(unconfirmed);
+    await press();
+    const refuse: ((error: unknown) => void)[] = [];
+    vi.mocked(callService).mockImplementation(() => new Promise((_, reject) => refuse.push(reject)));
+    await press();
+    await push('paused', { ...running, state: 'paused' });
+    // The third is sent while paused, and the next thing drawn is a clean that runs.
+    await press('cleaning');
+    expect(refuse).toHaveLength(2);
+    await settle(() => refuse[0]({ message: 'Not allowed' }));
+    await settle(() => refuse[1]({ message: 'Not allowed' }));
+    await push('returning', way);
+    expect(offered().back).toBe(true);
+  });
+
+  it('drops the marks of two Ends that were both refused, the older one last', async () => {
+    const { push, offered, press, callService } = await follow();
+    const refuse: ((error: unknown) => void)[] = [];
+    vi.mocked(callService).mockImplementation(() => new Promise((_, reject) => refuse.push(reject)));
+    await press();
+    await push('paused', { ...running, state: 'paused' });
+    await press();
+    await settle(() => refuse[0]({ message: 'Not allowed' }));
+    await settle(() => refuse[1]({ message: 'Not allowed' }));
+    await push('returning', way);
+    expect(offered().back).toBe(true);
+  });
+
+  it('offers it after a later start or resume in the timeline', async () => {
+    const { push, offered } = await follow();
+    const over = [step('clean_start', 1), step('task_end', 14)];
+    await push('returning', { ...way, events: over });
+    await push('returning', { ...way, events: [...over, step('clean_resume', 20)] });
+    expect(offered().back).toBe(true);
+  });
+
+  it('offers it after an End that was refused', async () => {
+    const { push, offered, press, callService } = await follow();
+    vi.mocked(callService).mockRejectedValue({ message: 'Not allowed' });
+    await press();
+    await push('returning', way);
+    expect(offered().back).toBe(true);
+  });
+});
+
+describe('core’s start where it must not go', () => {
+  beforeEach(() => {
+    vi.spyOn(console, 'debug').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  const ended = [{ time: 1, type: 'task_end', raw_type: 0, values: {} }];
+  const open = { ...liveActive, clean_open: true, returning: false, events: [] };
+
+  async function card(state: string) {
+    const callService = vi.fn(() => Promise.resolve()) as unknown as Hass['callService'];
+    const callWS = vi.fn(() => Promise.resolve({ code: 'ok' }));
+    const fake = fakeConnection();
+    const hass = fakeHass({ connection: fake.connection, callService, callWS: callWS as Hass['callWS'] });
+    const root = await mount(
+      <Shell hass={hass} entityId={VACUUM} name="Robot" state={state} stateText={state}
+        panels={PANELS} t={createTranslator('en')} />,
+    );
+    const main = () => root.querySelector<HTMLButtonElement>('.control-main')!;
+    const sent = () =>
+      vi.mocked(callService).mock.calls.length +
+      callWS.mock.calls.filter((call) => (call as unknown[])[0] && JSON.stringify(call).includes('/control')).length;
+    const push = (live: object) => settle(() => fake.latest('live').send(live));
+    const tap = () => settle(() => main().click());
+    return { main, sent, push, tap };
+  }
+
+  // The Now tab shows no button at all until then; `controlState` holds its own back too.
+  it.each(['paused', 'error'])('offers nothing to tap when %s, before the live data', async (state) => {
+    const { main, sent } = await card(state);
+    expect(main()).toBeNull();
+    expect(sent()).toBe(0);
+  });
+
+  it.each([
+    ['docked, on its way there by the robot', 'docked', { ...open, state: 'charging', returning: true }],
+    ['idle, on its way there by the robot', 'idle', { ...open, state: 'idle', returning: true }],
+    ['docked after the clean ended', 'docked', { ...open, state: 'charging', events: ended }],
+    ['idle after the clean ended', 'idle', { ...open, state: 'idle', events: ended }],
+    ['paused after the clean ended', 'paused', { ...open, state: 'paused', events: ended }],
+    ['in an error after the clean ended', 'error', { ...open, state: 'error', events: ended }],
+  ])('sends nothing on a tap %s', async (_, state, live) => {
+    const { main, sent, push, tap } = await card(state);
+    if (live) {
+      await push(live);
+    }
+    expect(main().getAttribute('aria-disabled')).toBe('true');
+    await tap();
+    expect(sent()).toBe(0);
+  });
+
+  it('gives Back to cleaning the look of the main button, where the focus of a pill can go', async () => {
+    const { main, push } = await card('paused');
+    await push({ ...open, state: 'returning_home', returning: true });
+    expect(main().textContent).toBe('Back to cleaning');
+    expect(main().classList.contains('control-secondary')).toBe(false);
+  });
+
+  it.each([
+    ['the live data arrives', 'paused', null, { ...open, state: 'paused' }],
+    ['the robot says the way is over', 'docked', { ...open, state: 'charging', returning: true }, { ...open, state: 'charging' }],
+    ['core shows the clean closed', 'docked', { ...open, state: 'charging', events: ended }, { ...open, clean_open: false, state: 'charging' }],
+  ])('offers its button again once %s', async (_, state, before, after) => {
+    const { main, push } = await card(state);
+    if (before) {
+      await push(before);
+    }
+    await push(after);
+    expect(main().getAttribute('aria-disabled')).toBeNull();
+  });
+});
+
+describe('an area added to a clean, in the shell', () => {
+  beforeEach(() => {
+    vi.spyOn(console, 'debug').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    document.body.replaceChildren();
+  });
+
+  /** The house grown by 1 m to the left: the same cells, another version and frame. */
+  const GROWN: MapRoomsPayload = {
+    ...HOUSE, version: 'v2', width: 180, cells: 'a20b80a80'.repeat(60) + 'a20c160'.repeat(60),
+    frame: { ...HOUSE_FRAME, a: 9000, c: 19000 },
+  };
+  const MM = [20800, 23100, 22800, 25500];
+
+  async function drawing() {
+    let controls: PanelControls;
+    function Probe({ data }: PanelProps) {
+      controls = data.controls!;
+      return <div />;
+    }
+    const panels: PanelDef[] = both.map((panel) => ({ ...panel, component: Probe }));
+    const fake = fakeConnection();
+    let grid: MapRoomsPayload | null = HOUSE;
+    let answer: () => Promise<unknown> = () => Promise.resolve({ code: 'ok' });
+    const sent: unknown[] = [];
+    const hass = fakeHass({
+      connection: fake.connection,
+      callWS: <T,>(message: object) => {
+        const { type } = message as { type: string };
+        if (type === 'roborock_dashboard/control') {
+          sent.push(message);
+          return answer() as Promise<T>;
+        }
+        return type === 'roborock_dashboard/map_rooms'
+          ? grid ? Promise.resolve(grid as T) : new Promise<T>(() => {})
+          : Promise.resolve({ code: 'ok', read: 'busy', cleaning: null } as T);
+      },
+    });
+    const shell = (state: string) => (
+      <Shell hass={hass} entityId={VACUUM} name="Robot" state={state} stateText={state} panels={panels} t={createTranslator('en')} />
+    );
+    const root = await mount(shell('cleaning'));
+    let live = {
+      ...liveActive, state: 'segment_cleaning', clean_open: true, returning: false, map_rooms_version: 'v1',
+      control_features: { order: true, skip: true, add_area: true },
+    };
+    const push = (state: string, more: Partial<typeof live> = {}) =>
+      settle(() => {
+        live = { ...live, ...more };
+        render(shell(state), root);
+        fake.latest('live').send(live);
+      });
+    await push('cleaning');
+    await settle();
+    await act(() => controls.area.start());
+    await act(() => controls.area.set(ROOM_ZONE));
+    return {
+      fake, push, sent,
+      now: () => controls,
+      tab: (name: string) => act(() => button(root, name)!.click()),
+      serve: (next: MapRoomsPayload | null) => { grid = next; },
+      answers: (next: () => Promise<unknown>) => { answer = next; },
+    };
+  }
+
+  it('is kept over a tab switch and a reconnect, and sends nothing by itself', async () => {
+    const { now, tab, fake, push, sent } = await drawing();
+    await tab('History');
+    await tab('Now');
+    await settle(() => fake.reconnect());
+    await push('cleaning', { battery: 40 });
+    await settle();
+    expect([now().area.drawing, now().area.ready, now().area.zone]).toEqual([true, true, expect.any(Array)]);
+    expect(sent).toEqual([]);
+  });
+
+  it('is kept while the live data fails, and is there again once it is back', async () => {
+    const { now, push, fake } = await drawing();
+    await settle(() => fake.reconnect());
+    await settle(() => fake.latest('live').reject({ code: 'unavailable' }));
+    expect(now()?.area.closed ?? null).toBeNull();
+    await settle(() => fake.reconnect());
+    await push('cleaning', { battery: 40 });
+    await settle();
+    expect([now().area.drawing, now().area.zone === null, now().notices]).toEqual([true, false, []]);
+  });
+
+  it('sends once the mm of what is shown, on the newest grid, and closes once the vacuum took it', async () => {
+    const { now, push, serve, sent } = await drawing();
+    serve(null);
+    await push('cleaning', { map_rooms_version: 'v2' });
+    await settle(() => now().area.send());
+    expect([now().area.drawing, now().area.zone, sent]).toEqual([true, null, []]);
+    serve(GROWN);
+    await push('cleaning', { map_rooms_version: 'v1' });
+    await push('cleaning', { map_rooms_version: 'v2' });
+    await settle();
+    expect(areaMm(GROWN.frame!, now().area.zone!)).toEqual(MM);
+    await settle(() => {
+      now().area.send();
+      now().area.send();
+    });
+    expect(sent).toEqual([
+      { type: 'roborock_dashboard/control', entity_id: VACUUM, action: 'add_area', map: 0, area: MM },
+    ]);
+    expect([now().area.drawing, now().notices]).toEqual([false, []]);
+  });
+
+  it.each([
+    ['a refusal', () => Promise.resolve({ code: 'refused', reason: 'robot_busy' }), "The vacuum is busy now. Try again when it's free."],
+    ['no answer', () => Promise.resolve({ code: 'timeout' }), "The vacuum didn't confirm the area; it may have taken it."],
+  ])('stays for another tap after %s, which is told', async (_, how, text) => {
+    const { now, answers } = await drawing();
+    answers(how);
+    await settle(() => now().area.send());
+    expect([now().area.drawing, now().area.zone === null, now().notices]).toEqual([true, false, [text]]);
+  });
+
+  it('sends no area that the integration would refuse', async () => {
+    const { now, sent } = await drawing();
+    await act(() => now().area.set(EMPTY_ZONE));
+    await settle(() => now().area.send());
+    expect(sent).toEqual([]);
+  });
+
+  it('stays while the clean is paused or on its way to the dock', async () => {
+    const { now, push } = await drawing();
+    await push('paused', { state: 'paused' });
+    await push('returning', { state: 'going_to_wash_the_mop', returning: true });
+    await push('docked', { state: 'washing_the_mop' });
+    expect(now().area.drawing).toBe(true);
+  });
+
+  it.each([
+    ['core closed it', { state: 'charging', clean_open: false }],
+    ['its timeline ended', { state: 'returning_home', returning: true, events: [{ time: 1, type: 'task_end', raw_type: 14, values: {} }] }],
+  ])('closes as the clean ends (%s), and says so until the vacuum is on its dock', async (_, more) => {
+    const { now, push } = await drawing();
+    await push('returning', more as object);
+    expect(now().area.drawing).toBe(false);
+    const said = ['The clean has ended, so the area was not added.'];
+    expect(now().notices).toEqual(said);
+    await push('docked', { state: 'charging', clean_open: false, returning: false });
+    expect(now().notices).toEqual(said);
+    await push('cleaning', { state: 'segment_cleaning', clean_open: true, events: [] });
+    expect(now().notices).toEqual([]);
+  });
+
+  it('stays through a task end in the timeline while an area can still be added', async () => {
+    const { now, push } = await drawing();
+    await push('cleaning', { events: [{ time: 1, type: 'task_end', raw_type: 14, values: {} }] } as object);
+    expect(now().area.drawing).toBe(true);
+  });
+
+  it('closes on another map, and says so', async () => {
+    const { now, push, serve } = await drawing();
+    serve({ ...HOUSE, map: 1, version: 'v9' });
+    await push('cleaning', { map_rooms_version: 'v9' });
+    await settle();
+    expect([now().area.drawing, now().notices]).toEqual([false, ['The map has changed, so the area was not added.']]);
   });
 });

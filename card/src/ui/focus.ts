@@ -55,14 +55,37 @@ export function sectionFallbacks(root: Document | ShadowRoot): (HTMLElement | nu
   return [held(root, '.part-controls'), held(root, '.map-view')];
 }
 
+/** What is chosen or drawn on the map: rooms or zones of What to clean, or an area added to a clean that runs. */
+export type MapEdit = 'rooms' | 'zones' | 'area';
+
 /**
  * Where the focus of a part of What to clean that went goes, in this order: its
  * tab of What to clean, Rooms or Zones (each of its places, one of which a form
  * hides), else the Clean section, else the map, which hold it while out of the
- * tab order (`tabIndex` -1, as a section the focus moves to elsewhere).
+ * tab order (`tabIndex` -1, as a section the focus moves to elsewhere). For an
+ * added area, instead of the tab: the area drawn, Clean this area, or the pill
+ * Add an area, whichever is there.
  */
-export function choiceFallbacks(root: Document | ShadowRoot, area: 'rooms' | 'zones'): (HTMLElement | null)[] {
-  return [...root.querySelectorAll<HTMLElement>(`.clean-tab[data-area="${area}"]`), ...sectionFallbacks(root)];
+export function choiceFallbacks(root: Document | ShadowRoot, area: MapEdit): (HTMLElement | null)[] {
+  const own =
+    area === 'area'
+      ? ['.zone-layer.editing .map-zone', '.action-area_clean', '.action-add_area']
+      : [`.clean-tab[data-area="${area}"]`];
+  return [...own.flatMap((selector) => [...root.querySelectorAll<HTMLElement>(selector)]), ...sectionFallbacks(root)];
+}
+
+/** What took the focus, for the log. */
+function placeName(next: HTMLElement | null): string {
+  if (!next) {
+    return 'nothing';
+  }
+  if (next.dataset.area) {
+    return next.dataset.area === 'rooms' ? 'Rooms' : 'Zones';
+  }
+  if (next.matches('.map-view')) {
+    return 'the map';
+  }
+  return next.matches('.map-zone, .control') ? 'the added area' : 'the Clean section';
 }
 
 /**
@@ -94,22 +117,22 @@ export function useFocusFallback(
 
 /**
  * `useFocusFallback` of a part of What to clean (a room's name, a zone, the
- * button of the zones), with the targets of its `area` (`choiceFallbacks`);
- * `what` names it in the log.
+ * button of the zones) or of an added area, with the targets of its `area`
+ * (`choiceFallbacks`); `what` names it in the log, and `went` hears what took
+ * the focus.
  */
 export function useChoiceFocusFallback(
   self: RefObject<HTMLElement | null>,
-  area: 'rooms' | 'zones',
+  area: MapEdit,
   what: string,
+  went?: (next: HTMLElement | null) => void,
 ): void {
   useFocusFallback(
     self,
     (root) => choiceFallbacks(root, area),
-    (next) => [
-      'roborock-dashboard-card: %s: the focused %s went; the focus goes to %s',
-      area,
-      what,
-      next ? (next.dataset.area ? (area === 'rooms' ? 'Rooms' : 'Zones') : next.classList.contains('map-view') ? 'the map' : 'the Clean section') : 'nothing',
-    ],
+    (next) => {
+      went?.(next);
+      return ['roborock-dashboard-card: %s: the focused %s went; the focus goes to %s', area, what, placeName(next)];
+    },
   );
 }

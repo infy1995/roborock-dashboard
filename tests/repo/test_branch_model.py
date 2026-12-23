@@ -26,7 +26,9 @@ def _trigger(workflow: str, event: str) -> str:
     return found.group(1)
 
 
-@pytest.mark.parametrize("workflow", ["ci.yml", "hacs.yml", "hassfest.yml"])
+@pytest.mark.parametrize(
+    "workflow", ["ci.yml", "codeql.yml", "hacs.yml", "hassfest.yml"]
+)
 @pytest.mark.parametrize("event", ["push", "pull_request"])
 def test_checks_run_on_both_branches(workflow: str, event: str) -> None:
     assert _trigger(workflow, event) == BOTH

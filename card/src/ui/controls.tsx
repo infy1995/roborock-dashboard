@@ -5,12 +5,17 @@
 // above the buttons; on a phone the rows give way to the Settings line, the row of
 // a Clean section of its own after the buttons, which opens the settings sheet
 // (ui/settings-sheet.tsx): one tree, the stylesheet shows the rows or that section. The station's
-// buttons (empty, wash, dry and their Stop) are drawn by the same button, in the
-// Dock section.
-import type { Ref } from 'preact';
+// buttons (empty, wash, dry and their Stop) and the actions of a clean that runs
+// (skip, emptying, washing, back to cleaning) are drawn by the same button, as the
+// same pills, in the Dock section and in "This clean". While the cleaning order is edited, its section
+// (ui/order-section.tsx) stands in the place of Clean.
+import type { ComponentChildren, Ref } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { focusFirstIfLost, focusIfLost, holdsFocus, sectionFallbacks, useChoiceFocusFallback, useFocusFallback } from './focus';
 import type { ButtonKind, ControlButton, Controls, StationAction, StationButton } from '../data/controls';
-import type { CleaningPayload } from '../data/types';
+import type { CleanAction } from '../data/clean-actions';
+import type { CleaningPayload, LivePayload } from '../data/types';
+import { cleanTarget } from '../format/labels';
 import type { MessageKey, Translate } from '../i18n';
 import { Icon, Spinner } from './icon';
 import type { IconName } from './icons';
@@ -27,6 +32,8 @@ const ICON_OF: Record<ButtonKind, IconName> = {
   // The dock is the station: the glyph of its section.
   dock: 'station',
   end: 'station',
+  // It goes on with the clean, as Resume does.
+  back: 'start',
 };
 
 
@@ -40,6 +47,7 @@ export function ActionButton({
   pending,
   name,
   buttonRef,
+  autofocus,
   onPress,
 }: {
   class: string;
@@ -52,6 +60,8 @@ export function ActionButton({
   name?: string;
   /** The button, for one that keeps the focus when it goes (ui/zone-editor.tsx: ZoneTool). */
   buttonRef?: Ref<HTMLButtonElement>;
+  /** It takes the focus as its dialog opens. */
+  autofocus?: boolean;
   onPress(): void;
 }) {
   // A button is never `disabled`: that would take the focus away from the one
@@ -64,6 +74,7 @@ export function ActionButton({
       aria-disabled={disabled || undefined}
       aria-busy={pending || undefined}
       aria-label={name}
+      autofocus={autofocus}
       onClick={onPress}
     >
       {pending ? <Spinner size={size} /> : icon && <Icon name={icon} size={size} />}
@@ -85,7 +96,8 @@ function ControlButtonView({
   controls: Controls;
   t: Translate;
 }) {
-  const main = button.kind === 'clean' || button.kind === 'resume' || button.kind === 'pause';
+  // Back to cleaning stands in Resume's place; as a pill of This clean it is no button of this kind.
+  const main = button.kind === 'clean' || button.kind === 'resume' || button.kind === 'pause' || button.kind === 'back';
   return (
     <ActionButton
       class={`control ${main ? 'control-main' : 'control-secondary'} control-${button.kind}`}
@@ -101,26 +113,177 @@ function ControlButtonView({
 
 const STATION_ICON: Record<StationAction, IconName> = { empty: 'dustEmpty', wash: 'mopWash', dry: 'mopDry' };
 
+/** One pill of an action: of the dock, or of the clean that runs. */
+interface Pill {
+  key: string;
+  icon: IconName;
+  label: string;
+  /** The Stop of what runs, or Clean this area: it takes the look of a pressed chip. */
+  stop?: boolean;
+  disabled: boolean;
+  pending: boolean;
+  onPress(): void;
+}
+
+/**
+ * A pill of a clean that runs, which may go while it has the focus (Skip with
+ * no place known, the way back once the robot cleans): the focus then goes to
+ * the first pill left, else to the main button.
+ */
+function CleanPill(props: Omit<Parameters<typeof ActionButton>[0], 'buttonRef'>) {
+  const self = useRef<HTMLButtonElement>(null);
+  useFocusFallback(
+    self,
+    (root) => [
+      ...root.querySelectorAll<HTMLElement>('.this-clean .station-action'),
+      root.querySelector<HTMLElement>('.control-main'),
+      ...sectionFallbacks(root),
+    ],
+    (next) => [
+      'roborock-dashboard-card: controls: the focused action went; the focus goes to %s',
+      next ? (next.classList.contains('station-action') ? 'the next action' : 'the controls') : 'nothing',
+    ],
+  );
+  return <ActionButton {...props} buttonRef={self} />;
+}
+
+/** A pill of the area being drawn, whose focus goes on as from the area (`choiceFallbacks`). */
+function AreaPill(props: Omit<Parameters<typeof ActionButton>[0], 'buttonRef'>) {
+  const self = useRef<HTMLButtonElement>(null);
+  useChoiceFocusFallback(self, 'area', 'pill');
+  return <ActionButton {...props} buttonRef={self} />;
+}
+
+/** What draws a pill, by what it is of; those of a clean and of an area keep the focus when they go. */
+const PILL_VIEW = { dock: ActionButton, clean: CleanPill, area: AreaPill };
+
+/** The wrapping row of the pills of actions. */
+export function ActionPills({ pills, of }: { pills: readonly Pill[]; of: keyof typeof PILL_VIEW }) {
+  const View = PILL_VIEW[of];
+  return (
+    <div class="station-actions">
+      {pills.map(({ key, stop, ...pill }) => (
+        <View
+          key={key}
+          class={`control control-secondary station-action action-${key}${stop ? ' station-stop' : ''}`}
+          size={18}
+          {...pill}
+        />
+      ))}
+    </div>
+  );
+}
+
+/** The pill of a dock action, its Stop while the dock does it. */
+function dockPill(action: StationAction, running: boolean, disabled: boolean, controls: Controls, t: Translate): Pill {
+  return {
+    key: action,
+    icon: running ? 'stop' : STATION_ICON[action],
+    label: t(`controls.${running ? 'stop_' : ''}${action}` satisfies MessageKey),
+    stop: running,
+    disabled,
+    pending: controls.pending.has(action),
+    onPress: () => controls.press(action),
+  };
+}
+
 /**
  * The station's buttons: Empty the bin, Wash the mop, Dry the mop, each turning
  * into its Stop while the dock does it. Placed by the Dock section of Now.
  */
 export function StationButtons({ buttons, controls, t }: { buttons: readonly StationButton[]; controls: Controls; t: Translate }) {
   return (
-    <div class="station-actions">
-      {buttons.map((button) => (
-        <ActionButton
-          key={button.action}
-          class={`control control-secondary station-action${button.running ? ' station-stop' : ''}`}
-          icon={button.running ? 'stop' : STATION_ICON[button.action]}
-          size={18}
-          label={t(`controls.${button.running ? 'stop_' : ''}${button.action}` satisfies MessageKey)}
-          disabled={button.disabled}
-          pending={controls.pending.has(button.action)}
-          onPress={() => controls.press(button.action)}
-        />
-      ))}
-    </div>
+    <ActionPills
+      of="dock"
+      pills={buttons.map((button) => dockPill(button.action, button.running, button.disabled, controls, t))}
+    />
+  );
+}
+
+/** What Skip says, by the place the vacuum is at. */
+function skipLabel(live: LivePayload, t: Translate): string {
+  const { kind, room } = cleanTarget(live, t);
+  if (kind === 'zone') {
+    return t('controls.skip_zone');
+  }
+  return kind === 'added' ? t('controls.skip_added') : t('controls.skip_room', { room: room! });
+}
+
+/** How Add an area opens its drawing: dimmed while the map cannot take one (its rooms are read, or it has no picture). */
+export interface AddArea {
+  disabled: boolean;
+  open(): void;
+}
+
+/** The pill of an action of the clean; none for Add an area where the caller cannot draw one. */
+function cleanPill(
+  one: CleanAction & { disabled: boolean },
+  live: LivePayload,
+  controls: Controls,
+  addArea: AddArea | undefined,
+  t: Translate,
+): Pill | null {
+  switch (one.kind) {
+    case 'add_area': {
+      const disabled = one.disabled || !addArea || addArea.disabled;
+      return addArea
+        ? {
+            key: one.kind,
+            icon: 'addZone',
+            label: t('area.add'),
+            disabled,
+            pending: controls.pending.has(one.kind),
+            onPress: () => {
+              if (!disabled) {
+                addArea.open();
+              }
+            },
+          }
+        : null;
+    }
+    case 'skip':
+      return {
+        key: one.kind,
+        icon: 'skip',
+        label: skipLabel(live, t),
+        disabled: one.disabled,
+        pending: controls.pending.has(one.kind),
+        onPress: () => controls.act('skip'),
+      };
+    case 'back':
+      return {
+        key: one.kind,
+        icon: ICON_OF.back,
+        label: t('controls.back'),
+        disabled: one.disabled,
+        pending: controls.pending.has(one.kind),
+        onPress: () => controls.press('back'),
+      };
+    default:
+      return dockPill(one.kind, one.running === true, one.disabled, controls, t);
+  }
+}
+
+/**
+ * The actions of the clean that runs, in "This clean", and, under Skip of the
+ * only room of the clean, that the clean will end. Nothing without one.
+ */
+export function CleanPills({ live, controls, addArea, t }: { live: LivePayload; controls: Controls; addArea?: AddArea; t: Translate }) {
+  const pills = controls.cleanActions.flatMap((one) => cleanPill(one, live, controls, addArea, t) ?? []);
+  if (pills.length === 0) {
+    return null;
+  }
+  const rooms = live.task_rooms;
+  const only =
+    pills.some((pill) => pill.key === 'skip') &&
+    rooms?.length === 1 &&
+    rooms[0] === live.room_id &&
+    cleanTarget(live, t).kind === 'room';
+  return (
+    <>
+      <ActionPills of="clean" pills={pills} />
+      {only && <p class="control-note">{t('controls.only_room')}</p>}
+    </>
   );
 }
 
@@ -133,6 +296,9 @@ export function StationButtons({ buttons, controls, t }: { buttons: readonly Sta
  * whether their rows can be seen, `onAskMode` a tap on the mode not read yet.
  * `rooms` is what Clean cleans: What to clean stands above the rows while the
  * vacuum can start a clean (on a phone in the section of the Settings line).
+ * `order` is the action Order in the head of that section; `editor` draws the
+ * editor of the order in the place of all of it, which takes the focus as it
+ * opens and gives it back to Order as it closes.
  */
 export function ControlsSection({
   controls,
@@ -143,6 +309,8 @@ export function ControlsSection({
   onAskMode,
   form = 'narrow',
   rooms = null,
+  order,
+  editor,
 }: {
   controls: Controls;
   clean: string;
@@ -153,6 +321,8 @@ export function ControlsSection({
   /** The card's form: the sheet and its line are for the phone forms only. */
   form?: Form;
   rooms?: RoomChoice | null;
+  order?: { disabled: boolean; pending?: boolean; open(): void };
+  editor?: (main: Ref<HTMLElement>, settings: Ref<HTMLElement>) => ComponentChildren;
 }) {
   const { main, dock } = controls.buttons;
   // Whether the rows (wide and medium) can be seen; the open sheet counts as on screen too.
@@ -161,6 +331,7 @@ export function ControlsSection({
   const [showing, setShowing] = useState(0);
   const dialog = useRef<HTMLDialogElement>(null);
   const section = useRef<HTMLElement>(null);
+  const settingsSection = useRef<HTMLElement>(null);
   // The Settings line is drawn in the phone forms only: a card that left them closes the sheet.
   const phone = form === 'narrow' || form === 'split';
   const widened = useRef(false);
@@ -168,6 +339,7 @@ export function ControlsSection({
   const sheet = !!cleaning && cleaning.editable && (!!main || !!dock);
   // A card that left the phone forms closes the sheet: the open state alone would keep it.
   const sheetOpen = open && sheet && phone;
+  const editing = !!editor;
   // Noted in a layout effect, in the commit that closes the dialog: its close event
   // can come before a passive effect, and `onClose` must find the note.
   useLayoutEffect(() => {
@@ -176,19 +348,49 @@ export function ControlsSection({
     widened.current = open && sheet && !phone ? true : sheet ? widened.current : false;
   });
   useEffect(() => {
-    if (open && !sheet) {
+    // Nor under the editor of the order, which takes the place of the section.
+    if (open && (!sheet || editing)) {
       setOpen(false);
     } else if (open && !phone) {
       // What opened it is gone from the page: the focus goes where its place is now, the rows.
       console.debug('roborock-dashboard-card: settings sheet: the card is wide now; closed');
       setOpen(false);
     }
-  }, [open, sheet, phone]);
+  }, [open, sheet, phone, editing]);
   const report = useRef(onShown);
   report.current = onShown;
   useEffect(() => {
     report.current?.(rowsOn || sheetOpen);
   }, [rowsOn, sheetOpen]);
+  const wasEditing = useRef(editing);
+  // Read while the editor is still on the page: the root it stands in, if the focus
+  // leaves with it. The section may draw nothing afterwards.
+  const leaving = useRef<ShadowRoot | null>(null);
+  if (wasEditing.current && !editing) {
+    const held = [section.current, settingsSection.current].find((one) => holdsFocus(one));
+    leaving.current = held ? (held.getRootNode() as ShadowRoot) : null;
+  }
+  useLayoutEffect(() => {
+    if (wasEditing.current === editing) {
+      return;
+    }
+    wasEditing.current = editing;
+    // The one the form shows: on a phone the head of the other is hidden.
+    const visible = phone ? settingsSection.current : section.current;
+    if (editing) {
+      if (visible) {
+        visible.tabIndex = -1;
+        focusIfLost(visible);
+      }
+    } else if (leaving.current) {
+      const action = visible?.querySelector<HTMLElement>('.section-action');
+      if (action) {
+        action.focus();
+      } else {
+        focusFirstIfLost(sectionFallbacks(leaving.current));
+      }
+    }
+  }, [editing]);
   useEffect(() => () => report.current?.(false), []);
   // What to clean, only where Clean is offered (not while a clean is open); dimmed in an error.
   const tabs = rooms && main?.kind === 'clean' && (
@@ -241,13 +443,27 @@ export function ControlsSection({
   // other sections, after the action row (the stylesheet hides it elsewhere, where the
   // rows are in the first section).
   // What to clean alone makes that section only where it is shown, on a phone.
+  // Order stands over What to clean, in whichever section shows that.
+  const action =
+    tabs && order
+      ? { label: t('order.title'), disabled: order.disabled, pending: order.pending, onClick: order.open }
+      : undefined;
   const settings = (line || (tabs && phone)) && (
-    <Section class="controls-settings part-settings" icon="start" title={t('controls.title')}>
+    <Section
+      class="controls-settings part-settings"
+      icon="start"
+      title={t('controls.title')}
+      action={phone ? action : undefined}
+      sectionRef={settingsSection}
+    >
       {tabs}
       {tabs && line && <hr class="clean-choice-divider" />}
       {line}
     </Section>
   );
+  if (editor) {
+    return <>{editor(section, settingsSection)}</>;
+  }
   const note = controls.note && (
     <p class="control-note">{t(`controls.note_${controls.note}` satisfies MessageKey)}</p>
   );
@@ -262,7 +478,13 @@ export function ControlsSection({
     button.kind === 'clean' ? clean : t(`controls.${button.kind}` satisfies MessageKey);
   return (
     <>
-      <Section class="controls part-controls" icon="start" title={t('controls.title')} sectionRef={section}>
+      <Section
+        class="controls part-controls"
+        icon="start"
+        title={t('controls.title')}
+        action={phone ? undefined : action}
+        sectionRef={section}
+      >
         {tabs}
         {rows}
         <div class={`control-row${main && dock ? ` has-${dock.kind === 'dock' ? 'dock' : 'end'}` : ''}`}>

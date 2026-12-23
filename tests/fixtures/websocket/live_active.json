@@ -42,6 +42,8 @@
   "clean_open": true,
   "returning": false,
   "dock_tray": false,
+  "back_type": null,
+  "control_features": { "order": true, "skip": true, "add_area": true },
   "unknown_errors": [],
   "events": [
     {

@@ -18,6 +18,20 @@ from .parsing import (
 from .parsing.clean_modes import CleaningSettings
 
 
+@dataclass(frozen=True)
+class ActionFeatures:
+    """Which actions of the card this robot has; no request.
+
+    ``order``: it keeps a cleaning order of the rooms. ``skip`` and
+    ``add_area``: during a clean it skips the place it cleans, and takes one more
+    area.
+    """
+
+    order: bool = False
+    skip: bool = False
+    add_area: bool = False
+
+
 @dataclass
 class LiveClean:
     """What is known about the clean in progress (or the last one)."""
@@ -52,6 +66,12 @@ class LiveClean:
     # Whether the dock has a cleaning tray (the library's dock features): the
     # card then calls the dock strainer the tray.
     dock_tray: bool = False
+    # Why the robot goes to its dock (core's ``back_type``: 1 wash, 4 empty,
+    # 5 charge; any other value, such as 0 or -1, gives no reason the card
+    # names); ``None`` when not reported.
+    back_type: int | None = None
+    # The actions this robot has, from the library's features.
+    control_features: ActionFeatures = ActionFeatures()
     # The cleaning settings as the card shows them, once core read the status.
     cleaning: CleaningSettings | None = None
 
@@ -84,6 +104,7 @@ def status_fields(status: Any, active: bool, unconfirmed: bool) -> dict[str, Any
     battery = read_attr(status, "battery")
     area = read_attr(status, "clean_area")
     duration = read_attr(status, "clean_time")
+    back_type = read_attr(status, "back_type")
     return {
         "active": active,
         "state": name if isinstance(name, str) else None,
@@ -100,6 +121,7 @@ def status_fields(status: Any, active: bool, unconfirmed: bool) -> dict[str, Any
         "clean_open": is_clean_open(status),
         "returning": read_attr(status, "in_returning") == 1,
         "unknown_errors": _unknown_errors(status),
+        "back_type": back_type if isinstance(back_type, int) else None,
     }
 
 

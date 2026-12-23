@@ -37,6 +37,7 @@ from custom_components.roborock_dashboard import source as source_module
 from custom_components.roborock_dashboard.parsing import (
     CleanRecordParseError,
     CleanTimeline,
+    CleanTimelineEventType,
     CleanTimelineParseError,
     ObstaclePhotoRef,
     PastMap,
@@ -308,6 +309,125 @@ async def test_empty_response_leaves_state_unchanged() -> None:
     assert await make_source([{}]).live_timeline(current) is current
     empty = await make_source([{}]).live_timeline(None)
     assert empty == CleanTimeline(begin=None, events=[])
+
+
+def room_step(kind: CleanTimelineEventType, values: dict[str, Any]) -> dict[str, Any]:
+    return {"t": BASE, "i": int(kind), "e": json.dumps(values)}
+
+
+def steps(*events: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "begin": BASE,
+        "from": 0,
+        "num": len(events),
+        "more": 0,
+        "events": [*events],
+    }
+
+
+ENTER = CleanTimelineEventType.segment_enter
+ENDED = CleanTimelineEventType.segment_clean_end
+
+
+@pytest.mark.parametrize(
+    ("pages", "why"),
+    [
+        ([page(0, 3, more=1), {}], "no page after one with more to come"),
+        ([page(0, 3, more=1), page(3, 0, more=1)], "an empty page with more to come"),
+        ([page(0, 0, more=1)], "an empty page with more to come"),
+        ([page(i, 1, more=1) for i in range(20)], "paging stopped at 20 pages"),
+        ([page(0, 3) | {"num": 4}], "a page with another count of steps"),
+        (
+            [page(0, 3, more=1) | {"num": 4}, page(3, 1)],
+            "a page with another count of steps",
+        ),
+        ([{"begin": BASE, "from": 0, "more": 0}], "a page with another count of steps"),
+        ([page(5, 3)], "a page out of step"),
+        ([page(0, 3) | {"begin": None}], "a page without a begin"),
+        (
+            [
+                steps(
+                    room_step(ENTER, {"2": 16}),
+                    room_step(ENDED, {"2": "16"}),
+                )
+            ],
+            "a room step without its room",
+        ),
+    ],
+)
+async def test_a_timeline_cut_short_says_so(
+    caplog: pytest.LogCaptureFixture, pages: list[dict[str, Any]], why: str
+) -> None:
+    """The steps that came stay usable; only what needs the last one is told."""
+    caplog.set_level(logging.DEBUG)
+
+    timeline = await make_source(pages).live_timeline(None)
+
+    assert not timeline.complete
+    assert len(timeline.events) == sum(len(p.get("events", ())) for p in pages)
+    assert f"Live timeline cut short: {why}" in caplog.messages
+
+
+@pytest.mark.parametrize(
+    "answers",
+    [
+        # Answered with nothing after a start over, or by the wrong part again.
+        [page(10, 2, begin=BASE + 5000), {}],
+        [page(10, 2, begin=BASE + 5000), page(10, 2, begin=BASE + 5000)],
+        [page(10, 2, more=1), {}],
+    ],
+)
+async def test_a_later_read_cut_short_says_so(answers: list[dict[str, Any]]) -> None:
+    assert not (await make_source(answers).live_timeline(stored(10))).complete
+
+
+@pytest.mark.parametrize(
+    "answers",
+    [
+        [{}],
+        [page(10, 0)],
+        [{"begin": BASE, "from": 10, "num": 0, "more": 0}],
+        [page(10, 2, more=1), page(12, 1)],
+        [page(10, 2, begin=BASE + 5000), page(0, 12, begin=BASE + 5000)],
+        [page(0, 4)],
+    ],
+)
+async def test_a_timeline_read_to_its_end_is_complete(
+    answers: list[dict[str, Any]],
+) -> None:
+    assert (await make_source(answers).live_timeline(stored(10))).complete
+
+
+async def test_a_room_step_without_its_room_counts_until_the_next_one() -> None:
+    source = make_source(
+        [
+            steps(
+                room_step(ENTER, {"2": 16}),
+                room_step(ENDED, {}),
+                room_step(ENTER, {"2": 17}),
+            )
+        ]
+    )
+    assert (await source.live_timeline(None)).complete
+
+
+async def test_a_cut_stays_until_the_missing_steps_come(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    source = make_source([page(0, 3, more=1), {}, {}, page(3, 0, more=1), page(3, 2)])
+    timeline = await source.live_timeline(None)
+    assert caplog.text.count("cut short") == 1
+    for _ in range(2):
+        timeline = await source.live_timeline(timeline)
+        assert not timeline.complete
+    # The same cut is not logged again.
+    assert caplog.text.count("cut short") == 1
+
+    timeline = await source.live_timeline(timeline)
+
+    assert timeline.complete
+    assert len(timeline.events) == 5
 
 
 async def test_parse_error_propagates() -> None:

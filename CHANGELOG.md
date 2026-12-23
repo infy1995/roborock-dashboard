@@ -9,6 +9,38 @@ changes bump the minor version.
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-23
+
+### Added
+
+- **Buttons during a clean.** Under "This clean" you can skip the room or zone,
+  empty the bin, wash the mop, and send a vacuum on its way to the dock back to
+  cleaning. You see the buttons your vacuum and its dock support. Skipping the
+  only room ends the clean.
+- **Add an area during a clean.** If your vacuum can do it, "Add an area" lets
+  you draw a rectangle on the map while it cleans. The vacuum cleans it right
+  away, then goes on with the rest.
+- **The order of the rooms.** If your vacuum keeps one, "Order" in the Clean
+  section lets you tap the rooms on the map in the order to clean them, and save
+  it. When you then choose rooms to clean, they show their numbers.
+
+### Changed
+
+- **The card and the entities follow a clean faster.** On a local connection a
+  new room usually shows within 15 to 20 seconds; before, it took about 30.
+- **"Clean: whole home" is followed from the start.** "This clean" shows from
+  the vacuum's first move, also while the dock still prepares it.
+- **Clearer names.** An area added during a clean reads "Added area" instead of
+  a room number. On the way to empty the bin the vacuum's state reads "Going to
+  empty the bin" instead of "Going to wash the mop". A skipped place is a plain
+  step in the timeline, no longer a warning.
+
+### Fixed
+
+- **Resume no longer ends a clean that was paused on the way to the dock.** The
+  button there is now "Back to cleaning", which tells the vacuum to go on with
+  the clean.
+
 ## [0.13.0] - 2026-12-22
 
 ### Added

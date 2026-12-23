@@ -297,6 +297,48 @@ test('a tap inside a room chooses it, a tap on a pin still opens its photo', { t
   await expect(card.locator('.map-room[aria-pressed="true"]')).toHaveCount(1);
 });
 
+// The cleaning order: that a tap on a room of the picture, under its name and
+// disc, numbers it needs a real browser. Each state of the editor is in the unit
+// tests (src/panels/now/now.test.tsx, src/ui/order-section.test.tsx).
+test('taps on two rooms in Order number them 1 and 2, and Save sends that order', { tag: '@desktop' }, async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const lines = await keepLog(page);
+  const card = await openDemo(page, { state: 'past-map' });
+  await loadedMap(card);
+  await card.getByRole('button', { name: 'Order', exact: true }).click();
+  await expect(card.locator('.map-hint')).toHaveText('Tap the rooms in cleaning order');
+  const rooms = card.locator('button.map-room');
+  const picked: string[] = [];
+  for (const index of [1, 0]) {
+    const room = rooms.nth(index);
+    picked.push((await room.getAttribute('data-room'))!);
+    await room.click();
+    await expect(room.locator('.map-room-check')).toHaveText(String(picked.length));
+  }
+  await card.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect
+    .poll(async () => (await lines()).filter((line) => line.startsWith('answered roborock_dashboard/control order')))
+    .toEqual([`answered roborock_dashboard/control order ${picked.join(' ')}`]);
+});
+
+// Where the focus goes as the editor of the order opens and closes: the stylesheet
+// hides one of its two sections, and only a browser says which one can take it.
+for (const [form, width, shown] of [
+  ['wide', 1440, '.part-controls'],
+  ['narrow', 390, '.part-settings'],
+] as const) {
+  test(`the focus follows the editor of the order in a ${form} card`, { tag: '@desktop' }, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    const card = await openDemo(page, { state: 'past-map' });
+    await loadedMap(card);
+    const order = card.getByRole('button', { name: 'Order', exact: true });
+    await order.click();
+    await expect(card.locator(shown)).toBeFocused();
+    await card.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await expect(order).toBeFocused();
+  });
+}
+
 // The rooms of a room clean that runs: that the dimming and the ring are drawn
 // over the picture itself, at its size and place, needs a real browser. Which
 // rooms dim and which is ringed is in the unit tests (src/panels/now/now.test.tsx).
@@ -474,6 +516,44 @@ test('a drag draws instead of panning in Zones mode', { tag: '@desktop' }, async
   const moved = (await card.locator('.map-zone').boundingBox())!;
   expect(moved.x - zone.x).toBeGreaterThan(14);
   expect(await transform()).toBe(still);
+});
+
+// The area is placed by the grid of the map, which is renewed while the vacuum
+// cleans: a browser says where the drag, the grid and the rectangle on the page
+// meet. What a grid does to the drawing otherwise is in src/data/added-area.test.tsx.
+test('an area drawn during a clean stays in its place of the home with a new grid, and that is sent', { tag: '@desktop' }, async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const lines = await keepLog(page);
+  const card = await openDemo(page, { state: 'new-grid', view: 'panel' });
+  await loadedMap(card);
+  await card.getByRole('button', { name: 'Add an area', exact: true }).click();
+  await expect(card.locator('.map-hint')).toHaveText('Drag on the map to draw an area');
+  const image = (await card.locator('img.map').boundingBox())!;
+  // From a quarter to 40% of the picture each way.
+  const at = (part: number) => [image.x + part * image.width, image.y + part * image.height] as const;
+  await page.mouse.move(...at(0.25));
+  await page.mouse.down();
+  await page.mouse.move(...at(0.33));
+  await page.mouse.move(...at(0.4));
+  await page.mouse.up();
+  const zone = card.locator('.map-zone');
+  await expect(zone).toHaveCount(1);
+  const before = (await zone.boundingBox())!;
+  expect(Math.abs(before.x - at(0.25)[0])).toBeLessThanOrEqual(4);
+  expect(Math.abs(before.y - at(0.25)[1])).toBeLessThanOrEqual(4);
+  // The next grid begins 4 of its 184 columns further to the right.
+  await page.locator('#next').click();
+  const column = image.width / 184;
+  await expect.poll(async () => Math.round((await zone.boundingBox())!.x - before.x)).toBe(Math.round(-4 * column));
+  const after = (await zone.boundingBox())!;
+  expect(Math.abs(after.width - before.width)).toBeLessThanOrEqual(1);
+  await card.getByRole('button', { name: 'Clean this area', exact: true }).click();
+  await expect(zone).toHaveCount(0);
+  // The first grid: 184 columns from 20000 mm, 124 rows down from 26150 mm, 50 mm each;
+  // the robot's y is one cell above.
+  expect((await lines()).filter((line) => line.includes('/control add_area'))).toEqual([
+    'answered roborock_dashboard/control add_area 22300 23700 23700 24650',
+  ]);
 });
 
 test('drawing with a finger on the phone happens full screen and its handles are hit', { tag: '@phone' }, async ({ page }) => {

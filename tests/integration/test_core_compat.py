@@ -63,8 +63,15 @@ from roborock.roborock_typing import RoborockCommand
 from vacuum_map_parser_base.map_data import MapData
 
 from custom_components.roborock_dashboard import source as source_module
-from custom_components.roborock_dashboard.const import PAUSE_AFTER_TIMEOUTS
-from custom_components.roborock_dashboard.control import PART_FIELDS, RESET_COMMAND
+from custom_components.roborock_dashboard.const import (
+    PAUSE_AFTER_TIMEOUTS,
+    SEND_ONCE_SECONDS,
+)
+from custom_components.roborock_dashboard.control import (
+    ORDER_COMMAND,
+    PART_FIELDS,
+    RESET_COMMAND,
+)
 from custom_components.roborock_dashboard.manager import device_model
 from custom_components.roborock_dashboard.parsing.clean_modes import (
     CUSTOM_MODE_UNSUPPORTED_MODELS,
@@ -251,6 +258,9 @@ def test_library_ends_every_v1_request_after_its_timeout() -> None:
     send = inspect.getsource(v1_channel.RpcChannel._send_rpc)
     assert "asyncio.wait_for(future, timeout=_TIMEOUT)" in send
     assert v1_channel._TIMEOUT == 10.0
+    # A command that must go out once is given up before the library's next
+    # connection gets it.
+    assert SEND_ONCE_SECONDS < v1_channel._TIMEOUT
 
 
 def test_library_offers_the_map_trait_as_the_past_map_read_uses_it() -> None:
@@ -371,9 +381,9 @@ def test_library_summary_says_no_cleans_only_once_read(
 
 
 def test_core_updates_a_cleaning_vacuum_every_15_or_30_seconds() -> None:
-    # The live timeline is read at core's updates, every 30 s
-    # (LIVE_INTERVAL_SECONDS: every other one on a local link, each one on a
-    # cloud link) and at a new state: the docs and the quality scale say so.
+    # The live timeline is read at core's updates, at least 15 s apart
+    # (LIVE_INTERVAL_SECONDS: each one on a local link and on a cloud link) and
+    # at a new state: the docs and the quality scale say so.
     assert timedelta(seconds=15) == core_const.V1_LOCAL_IN_CLEANING_INTERVAL
     assert timedelta(seconds=30) == core_const.V1_CLOUD_IN_CLEANING_INTERVAL
 
@@ -411,6 +421,15 @@ def test_library_status_has_the_camera_status_the_capture_is_read_from() -> None
     assert "camera_status" in by_name, "the status lost camera_status"
     assert "int" in str(by_name["camera_status"].type)
     assert StatusV2().camera_status is None
+
+
+def test_library_status_says_why_the_robot_goes_to_the_dock() -> None:
+    # ``back_type`` of core's status: 1 to wash the mop, 4 to empty the bin, 5 to
+    # charge. The robot pushes it as dps 139, which the library does not merge, so
+    # it comes with core's polls.
+    by_name = {field.name: field for field in fields(StatusV2)}
+    assert "int" in str(by_name["back_type"].type)
+    assert StatusV2().back_type is None
 
 
 def test_library_sends_a_control_over_the_public_command_trait() -> None:
@@ -486,6 +505,41 @@ def test_library_reads_the_features_the_controls_depend_on() -> None:
     assert found.is_exact_custom_mode_supported is False
 
 
+def test_library_knows_a_robot_that_keeps_an_order_of_the_rooms() -> None:
+    # Member 123 of the robot's feature list, under the library's name, and the
+    # two commands of the order, which go over the command channel as they are.
+    by_name = {field.name: field for field in fields(DeviceFeatures)}
+    assert by_name["is_order_clean_supported"].metadata == {"robot_features": 123}
+    for listed, expected in (([123], True), ([114], False)):
+        features = DeviceFeatures.from_feature_flags(
+            new_feature_info=0,
+            new_feature_info_str="",
+            feature_info=listed,
+            product_nickname=None,
+        )
+        source = RawCommandSource(SimpleNamespace(device_features=features))
+        assert source.features().is_order_clean_supported is expected
+    assert RoborockCommand.SET_CLEAN_SEQUENCE.value == ORDER_COMMAND
+    assert RoborockCommand.GET_CLEAN_SEQUENCE.value == "get_clean_sequence"
+
+
+def test_library_knows_a_robot_that_takes_the_actions_during_a_clean() -> None:
+    # Two bits of the new feature string, under the library's names.
+    for bit, name in (
+        (0x02000000, "is_dynamically_skip_clean_zone_supported"),
+        (0x04000000, "is_dynamically_add_clean_zones_supported"),
+    ):
+        for flags, expected in ((f"{bit:08x}", True), ("00000000", False)):
+            features = DeviceFeatures.from_feature_flags(
+                new_feature_info=0,
+                new_feature_info_str=flags,
+                feature_info=[],
+                product_nickname=None,
+            )
+            source = RawCommandSource(SimpleNamespace(device_features=features))
+            assert getattr(source.features(), name) is expected
+
+
 def test_library_has_the_features_of_the_cleaning_settings() -> None:
     # ``features()`` reads each field of ``CleanModeFeatures`` by the library's
     # name: all but feature 118 (read from the feature list, above) are public
@@ -520,7 +574,7 @@ async def test_the_status_command_answers_with_the_cleaning_values() -> None:
     )
     source = RawCommandSource(SimpleNamespace(command=SimpleNamespace(send=send)))
     assert await source.clean_status() == CleanStatus(
-        seq_type=1, fan_power=104, mop_mode=300
+        seq_type=1, fan_power=104, mop_mode=300, state=8
     )
     send.assert_awaited_once_with(RoborockCommand.GET_STATUS)
 

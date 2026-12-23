@@ -10,7 +10,7 @@ the live clean timeline as entities, plus a card with **Now**, **History** and
 **Photos** views. There is no account or connection of its own.
 
 <table align="center"><tr>
-<td valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/card-now-wide-dark.png"><img alt="The Now view in the wide layout during a clean: chosen rooms on the map, the controls, the timeline and the parts" src="docs/images/card-now-wide-light.png" width="640"></picture></td>
+<td valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/card-now-wide-dark.png"><img alt="The Now view in the wide layout during a clean: chosen rooms on the map, the controls, the buttons of the clean, the timeline and the cleans before" src="docs/images/card-now-wide-light.png" width="640"></picture></td>
 <td valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/card-now-phone-dark.png"><img alt="The same view on a phone" src="docs/images/card-now-phone-light.png" width="200"></picture></td>
 </tr></table>
 
@@ -28,9 +28,11 @@ the live clean timeline as entities, plus a card with **Now**, **History** and
 - **Obstacle photos.** If your robot takes them, they are saved in Home Assistant
   by kind and day, with favorites and delete.
 - **Control from the card.** On supported robots: start, pause and send the
-  vacuum to the dock, change suction, water, route and passes, and clean rooms or
-  drawn zones. The card also finds the robot and runs the routines of the
-  Roborock app.
+  vacuum to the dock, change suction, water, route and passes, clean the whole
+  home, rooms or drawn zones, and set the order of the rooms. The card also finds
+  the robot and runs the routines of the Roborock app.
+- **Changes during a clean.** On supported robots: skip a room, add an area, empty
+  the bin, wash the mop, or send the vacuum back to cleaning.
 - **Entities for automations.** Events for a finished clean and for each step of
   a live clean, and a sensor for the latest step.
 

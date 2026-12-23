@@ -62,6 +62,13 @@ export interface LivePayload {
   unknown_errors?: ('vacuum' | 'dock')[];
   /** Whether the dock has a cleaning tray (it replaces the strainer). Missing in an older integration: false. */
   dock_tray?: boolean;
+  /** Why the robot goes to its dock: 1 wash, 4 empty, 5 charge; any other value, such as 0 or -1, gives no reason the card names. Missing in an older integration: null. */
+  back_type?: number | null;
+  /**
+   * Which actions this robot has: a cleaning order of the rooms, and `skip` and
+   * `add_area`, the actions during a clean. Missing in an older integration: none.
+   */
+  control_features?: { order: boolean; skip: boolean; add_area: boolean };
   /**
    * The cleaning settings as the Roborock app offers them; null until core
    * reports the robot's suction. Missing in an older integration.
@@ -144,6 +151,18 @@ export interface MapFrame {
   d: number;
   e: number;
   f: number;
+}
+
+/**
+ * The answer of `clean_order`. `map` and `segments` come with `ok` only; no
+ * room there means that the robot stores no order.
+ */
+export interface CleanOrderAnswer {
+  code: 'ok' | 'unsupported' | 'busy' | 'timeout' | 'failed' | 'unavailable';
+  map?: number;
+  /** The version of the map's rooms the order belongs to. */
+  map_rooms_version?: string;
+  segments?: number[];
 }
 
 /** The answer of `map_rooms`; null for a rotated map or without the map's bytes. */

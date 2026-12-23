@@ -26,6 +26,7 @@ from .activity import (
 )
 from .clean_rows import CleanRow, CleanRowStore, build_row, layer_row
 from .const import (
+    ACTION_READ_DELAY_SECONDS,
     CONTROL_SPACING_SECONDS,
     CONTROL_WAIT_SECONDS,
     DOCK_MAP_DELAY_SECONDS,
@@ -34,6 +35,7 @@ from .const import (
     LAYER_READ_TIMEOUTS,
     LIVE_INTERVAL_SECONDS,
     LIVE_STATE_SPACING_SECONDS,
+    ORDER_FRESH_SECONDS,
     PAST_MAP_TIMEOUTS_TO_THE_BACK,
     ROBOROCK_DOMAIN,
     SEQUENCE_FRESH_SECONDS,
@@ -43,6 +45,7 @@ from .const import (
 from .history import CleanHistory
 from .layer_store import LayerStore
 from .live import (
+    ActionFeatures,
     HandledEvents,
     LiveClean,
     cleaning_values,
@@ -99,6 +102,9 @@ _NOT_TO_FETCH = "the client asked for no request"
 # The state name of a code the library does not know: not a new state.
 _UNKNOWN_STATE = RoborockStateCode.unknown.name
 
+# A read due after an action of the user: the one that follows it, or the one
+# more when that brought no place.
+type ActionRead = Literal["first", "again"]
 type LiveListener = Callable[[LiveClean, tuple[CleanTimelineEvent, ...]], None]
 # Suction, water, route and passes codes, as ``cleaning_values`` reads them.
 type ShownCodes = tuple[int | None, int | None, int | None, int | None]
@@ -239,6 +245,40 @@ type SequenceRead = Literal[
     "ok", "fresh", "not_needed", "busy", "unavailable", "timeout", "failed"
 ]
 
+# The answer of a read of the cleaning order for the card: ``ok`` (read, now or a
+# moment ago, or stored by a control since), ``unsupported`` (the robot keeps no
+# order), ``busy`` (the slot, or asked a moment ago without an order to give),
+# ``timeout`` and ``failed`` (no answer, or an error or unreadable one) and
+# ``unavailable`` (no vacuum, no rooms of its map, they changed meanwhile, or the
+# robot's order names none of them).
+type CleanOrderCode = Literal[
+    "ok", "unsupported", "busy", "timeout", "failed", "unavailable"
+]
+
+
+@dataclass(frozen=True)
+class CleanOrderAnswer:
+    """The cleaning order of the rooms of one map; only ``ok`` has one.
+
+    ``segments``: the room ids in their order, empty when the robot keeps none.
+    ``map_rooms_version``: the version of the map's rooms they belong to.
+    """
+
+    code: CleanOrderCode
+    map: int | None = None
+    segments: tuple[int, ...] | None = None
+    map_rooms_version: str | None = None
+
+
+@dataclass(frozen=True)
+class _KeptOrder:
+    """A cleaning order and the map and version of its rooms it belongs to."""
+
+    map: int
+    version: str
+    segments: tuple[int, ...]
+
+
 # The answer of a refresh of core's state for the card: ``ok`` (core's refresh
 # ran), ``busy`` (one runs, or was asked less than
 # ``STATE_REFRESH_SPACING_SECONDS`` ago) and ``unavailable``.
@@ -341,6 +381,12 @@ class VacuumManager:
         # When our own ``get_status`` was last asked, answered or not, and the
         # cleaning values of its answer until a control may have changed them.
         self._status_asked: float | None = None
+        # The cleaning order of the rooms, as read or as a control stored it, in
+        # memory only, and when it was last read or stored
+        # (``time.monotonic()``, a read also when it failed).
+        self._order: _KeptOrder | None = None
+        self._order_asked: float | None = None
+        self._control_features_logged: ActionFeatures | None = None
         # The refresh of core's state a client asked for: when it was last asked
         # (``time.monotonic()``, answered or not) and whether one runs.
         self._state_refresh_asked: float | None = None
@@ -395,6 +441,15 @@ class VacuumManager:
         self._refresh_state_read = False
         self._read_state: str | None = None
         self._state_read_waits: str | None = None
+        # The read after an action of the user (``note_action``): its one wait
+        # while it lasts, whether it is due and which one, whether the refresh in
+        # flight took it (given back if it is abandoned), when the last first one
+        # started while one more may follow it, and why a due one last waited.
+        self._action_task: asyncio.Task[None] | None = None
+        self._action_due: ActionRead | None = None
+        self._refresh_action: ActionRead | None = None
+        self._action_read_at: float | None = None
+        self._action_waits: str | None = None
         # The history request in flight, if any; never alongside a refresh.
         self._history_task: asyncio.Task[Any] | None = None
         # When the history request in flight started (``time.monotonic()``),
@@ -469,8 +524,20 @@ class VacuumManager:
         self._control_kind = "control"
         # Set when an attempt starts, so failed attempts are throttled too.
         self._last_refresh: float | None = None
+        # The time of the last read that set the rhythm of the interval reads: any
+        # but a state read made before the interval was over (the first read of a
+        # clean also then); and the value before the read in flight, given back if
+        # it is abandoned.
+        self._last_interval_read: float | None = None
+        self._interval_read_before: float | None = None
+        # Whether the last live read that ended failed: the next read of the
+        # interval then waits twice as long, so that core's update between
+        # is free for photos and records.
+        self._read_failed = False
         # Whether the timeline request in flight delivered a timeline.
         self._delivered = False
+        # Whether the last live read came to the end of this clean's timeline.
+        self._read_to_end = False
         # Whether the history sent its request since the last core update.
         self._history_sent = False
         # Whether an answer with the previous timeline was logged for this clean.
@@ -565,6 +632,37 @@ class VacuumManager:
                 "Dock of %s has a cleaning tray: %s", short_id(self.duid), tray
             )
         return tray
+
+    def _control_features(self) -> ActionFeatures:
+        """Which actions of the card this robot has, from the library's features.
+
+        No request. What was told before stays when they cannot be read.
+        """
+        try:
+            features = self.source.features()
+        except Exception:  # logged with the cleaning settings, which read them too
+            return self.live.control_features
+        found = ActionFeatures(
+            order=features.is_order_clean_supported,
+            skip=features.is_dynamically_skip_clean_zone_supported,
+            add_area=features.is_dynamically_add_clean_zones_supported,
+        )
+        logged, self._control_features_logged = self._control_features_logged, found
+        if logged is None or found.order != logged.order:
+            _LOGGER.debug(
+                "Cleaning order of %s supported: %s", short_id(self.duid), found.order
+            )
+        if logged is None or (found.skip, found.add_area) != (
+            logged.skip,
+            logged.add_area,
+        ):
+            _LOGGER.debug(
+                "Actions during a clean of %s: skip %s, add an area %s",
+                short_id(self.duid),
+                found.skip,
+                found.add_area,
+            )
+        return found
 
     def _cleaning(self) -> CleaningSettings | None:
         """The cleaning settings as the card shows them.
@@ -874,7 +972,8 @@ class VacuumManager:
 
         For a caller in the control slot only, and not within
         ``SEQUENCE_FRESH_SECONDS`` of the previous one (the caller checks
-        ``status_asked_recently``). The time of the attempt is kept whatever
+        ``status_asked_recently``), except for ``back_to_clean``, which needs the
+        robot's answer of this moment. The time of the attempt is kept whatever
         comes of it. Raises what the source raises.
         """
         short = short_id(self.duid)
@@ -971,6 +1070,150 @@ class VacuumManager:
             _LOGGER.debug("Cleaning sequence of %s not asked: %s", short, answer.reason)
             return answer.code
         return answer
+
+    def _order_rooms(self) -> MapRooms | None:
+        """The rooms an order belongs to now: those of core's current map."""
+        rooms = self._map_rooms
+        if rooms is None or rooms.map != self.source.current_map_flag():
+            return None
+        return rooms
+
+    def note_clean_order(
+        self, map_flag: int, version: str, segments: tuple[int, ...] | None
+    ) -> None:
+        """Take the cleaning order a control stored; ``None``: it is not known.
+
+        ``map_flag`` and ``version`` are those of the request: the order is kept
+        only while they are the current ones, else nothing is. A client's next
+        read then asks the robot, also within ``ORDER_FRESH_SECONDS``.
+        """
+        self._order = self._order_asked = None
+        if segments is None:
+            return
+        short = short_id(self.duid)
+        rooms = self._order_rooms()
+        if rooms is None or (rooms.map, rooms.version) != (map_flag, version):
+            _LOGGER.debug(
+                "Cleaning order of %s not kept: the map or its rooms changed", short
+            )
+            return
+        self._order = _KeptOrder(map_flag, version, segments)
+        self._order_asked = time.monotonic()
+        _LOGGER.debug(
+            "Cleaning order of %s kept as stored: %d room(s)", short, len(segments)
+        )
+
+    def _order_answer(self) -> CleanOrderAnswer | tuple[CleanOrderCode, str] | None:
+        """The answer to a client's read that asks the robot nothing, if any.
+
+        One without an order comes with why nothing is asked, for the log.
+        """
+        try:
+            supported = self.source.features().is_order_clean_supported
+        except Exception as err:
+            return "unavailable", f"features not read: {type(err).__name__}"
+        if not supported:
+            return "unsupported", "not supported"
+        if not self.core_available:
+            return "unavailable", "last core update failed"
+        rooms = self._order_rooms()
+        if rooms is None:
+            return "unavailable", "no rooms of the current map"
+        return self._recent_order(rooms)
+
+    def _recent_order(
+        self, rooms: MapRooms
+    ) -> CleanOrderAnswer | tuple[CleanOrderCode, str] | None:
+        """The order of these rooms from memory, ``busy``, or ``None``: ask."""
+        asked = self._order_asked
+        if asked is None or time.monotonic() - asked >= ORDER_FRESH_SECONDS:
+            return None
+        kept = self._order
+        if kept is None or (kept.map, kept.version) != (rooms.map, rooms.version):
+            # Failed, or of other rooms: never told as a robot without an order.
+            return "busy", f"asked less than {ORDER_FRESH_SECONDS}s ago"
+        return CleanOrderAnswer("ok", kept.map, kept.segments, kept.version)
+
+    async def async_read_clean_order(self) -> CleanOrderAnswer:
+        """Read the cleaning order of the rooms for the card, on a client's request.
+
+        One ``get_clean_sequence`` in the control slot, as ``async_read_cleaning``
+        reads: not spaced from a control, no history request abandoned. At most
+        one within ``ORDER_FRESH_SECONDS``, answered or not; within them the
+        order comes from memory, for the map and the version of its rooms it
+        was read for only. Never raises.
+        """
+        short = short_id(self.duid)
+        known = self._order_answer()
+        if isinstance(known, CleanOrderAnswer):
+            return known
+        if known is not None:
+            code, reason = known
+            _LOGGER.debug("Cleaning order of %s not asked: %s", short, reason)
+            return CleanOrderAnswer(code)
+        try:
+            answer = await self.async_control(
+                self._read_clean_order, kind="cleaning order read"
+            )
+        except Exception as err:
+            _LOGGER.debug(
+                "Cleaning order of %s not read: %s", short, type(err).__name__
+            )
+            return CleanOrderAnswer("unavailable")
+        if isinstance(answer, ControlSlotRefusal):
+            _LOGGER.debug("Cleaning order of %s not asked: %s", short, answer.reason)
+            return CleanOrderAnswer(answer.code)
+        return answer
+
+    async def _read_clean_order(self) -> CleanOrderAnswer:
+        """Ask the robot for the order and keep it; in the control slot only."""
+        short = short_id(self.duid)
+        rooms = self._order_rooms()
+        if rooms is None:
+            # The map went while the read waited for the slot.
+            _LOGGER.debug(
+                "Cleaning order of %s not asked: no rooms of the current map", short
+            )
+            return CleanOrderAnswer("unavailable")
+        self._order = None
+        self._order_asked = time.monotonic()
+        try:
+            order = await self.source.clean_order()
+        except Exception as err:
+            _LOGGER.debug(
+                "Cleaning order of %s not read: %s", short, type(err).__name__
+            )
+            return CleanOrderAnswer(
+                "timeout" if isinstance(err, RobotTimeout) else "failed"
+            )
+        finally:
+            # An unanswered read lasts longer than the spacing: count from its end.
+            self._order_asked = time.monotonic()
+        now = self._order_rooms()
+        if now is None or (now.map, now.version) != (rooms.map, rooms.version):
+            _LOGGER.debug(
+                "Cleaning order of %s not kept: the map or its rooms changed", short
+            )
+            return CleanOrderAnswer("unavailable")
+        on_map = {label.id for label in rooms.labels}
+        found = dict.fromkeys(order)  # each room once, in their order
+        segments = tuple(room for room in found if room in on_map)
+        if found and not segments:
+            # Another map than core knows, or rooms that are gone: not no order.
+            _LOGGER.debug(
+                "Cleaning order of %s not kept: none of its %d room(s) on the map",
+                short,
+                len(found),
+            )
+            return CleanOrderAnswer("unavailable")
+        self._order = _KeptOrder(rooms.map, rooms.version, segments)
+        _LOGGER.debug(
+            "Cleaning order of %s read: %d room(s), %d not on the map left out",
+            short,
+            len(segments),
+            len(found) - len(segments),
+        )
+        return CleanOrderAnswer("ok", rooms.map, segments, rooms.version)
 
     def _state_refresh_block(self) -> tuple[StateRefresh, str] | None:
         """Why core's refresh may not run now, with its answer; else None.
@@ -1452,6 +1695,7 @@ class VacuumManager:
         self._was_available = available
         self._log_availability(available)
         if not available:
+            self._read_failed = False
             self._abandon_live_read()
         for listener in tuple(self._availability_listeners):
             try:
@@ -1509,6 +1753,7 @@ class VacuumManager:
             map_rooms_version=map_rooms.version if map_rooms else None,
             task_rooms=self._task_rooms(map_rooms),
             dock_tray=self._dock_tray(),
+            control_features=self._control_features(),
         )
         # Sends nothing: what core's status says about the photos is known before
         # the first update, so no question goes and the tab is right after a reload.
@@ -1770,6 +2015,7 @@ class VacuumManager:
                 "map_rooms_version": map_rooms.version if map_rooms else None,
                 "task_rooms": self._task_rooms(map_rooms),
                 "dock_tray": self._dock_tray(),
+                "control_features": self._control_features(),
             }
             now = time.monotonic()
             activity = self._activity
@@ -1788,6 +2034,7 @@ class VacuumManager:
             self.live = replace(self.live, **fields)
             if changed:
                 self._notify(())
+            self._follow_action_read(now)
             self._schedule()
             # After a live read that is due, before photos and the history:
             # core's refresh when the dock is done, then the map refresh.
@@ -1836,6 +2083,7 @@ class VacuumManager:
             activity.follow_tail(status, now)
         elif was_active and not active:
             activity.end_clean(now)
+            self._drop_action_read("the clean ended")
             self._forget_clean_begin()
             self._drop_core_refresh("core ended the clean")
             self._dock_map.arm()
@@ -1870,13 +2118,16 @@ class VacuumManager:
             room_id=None,
         )
         self._handled.baseline_pending = False
+        self._last_interval_read = None
+        self._read_failed = False
         self._state_read_pending = False
+        self._drop_action_read("a new clean began")
         self._disarm_dock_map("a new clean began")
         self._drop_core_refresh("a new clean began")
         self._core_refresh_spent = False
 
     def note_start(self) -> None:
-        """A room or zone start of ours went through: watch the robot's next state.
+        """A start of ours went through: watch the robot's next state.
 
         The read-back that follows still shows the robot on its dock; the clean
         begins at the robot's first new state (``CleanActivity``), judged at
@@ -1965,6 +2216,84 @@ class VacuumManager:
         self._state_read_waits = None
         _LOGGER.debug(
             "Live timeline of %s due: state %s -> %s", short_id(self.duid), old, state
+        )
+
+    def note_action(self) -> None:
+        """An action of the user went: one live read follows it.
+
+        ``ACTION_READ_DELAY_SECONDS`` later, once, past the interval and the
+        spacing (``_schedule``). If no place is known after it while the clean
+        runs, one more goes (``_follow_action_read``). A further action replaces
+        what still waits; the end of the clean, a new one and a stop drop it. The
+        one wait of a user's action, never a repeating timer. Never raises.
+        """
+        self._forget_action_read()
+        if self._stopped or not self.source.supports_live:
+            return
+        wait = self._read_after_action()
+        try:
+            self._action_task = self.entry.async_create_background_task(
+                self.hass, wait, f"{DOMAIN} read after action {short_id(self.duid)}"
+            )
+        except Exception as err:  # a control's answer never fails on it
+            wait.close()
+            self._log_action_read(f"not started: {type(err).__name__}")
+
+    async def _read_after_action(self) -> None:
+        """Wait once, then make the read due; never raises."""
+        await asyncio.sleep(ACTION_READ_DELAY_SECONDS)
+        self._action_task = None
+        if not (self.live.active or self._activity.in_tail):
+            self._log_action_read("dropped: no clean")
+            return
+        self._action_due = "first"
+        _LOGGER.debug("Live timeline of %s due: after an action", short_id(self.duid))
+        try:
+            self._schedule()
+        except Exception as err:  # as in a core update: log, never raise
+            self._log_action_read(f"skipped: {type(err).__name__}")
+
+    def _follow_action_read(self, now: float) -> None:
+        """Make one more read due when the one after an action brought no place.
+
+        The robot may still be on its way between two places. Judged at core's
+        updates, from ``LIVE_STATE_SPACING_SECONDS`` after that read on: core's
+        read-back right after the action does not use it up.
+        """
+        if self._action_read_at is None or self._task is not None:
+            return
+        if not self.live.active or self.live.room_id is not None:
+            self._action_read_at = None
+        elif now - self._action_read_at >= LIVE_STATE_SPACING_SECONDS:
+            self._action_read_at = None
+            self._action_due = "again"
+            self._action_waits = None
+            _LOGGER.debug(
+                "Live timeline of %s due once more after an action: the place is "
+                "not known",
+                short_id(self.duid),
+            )
+
+    def _forget_action_read(self) -> bool:
+        """End the wait and what is due after an action; whether one still was."""
+        task, self._action_task = self._action_task, None
+        if task is not None:
+            task.cancel()
+        waited = task is not None or self._action_due is not None
+        self._action_due = None
+        self._action_read_at = None
+        self._action_waits = None
+        return waited
+
+    def _drop_action_read(self, reason: str) -> None:
+        if self._forget_action_read():
+            self._log_action_read(f"dropped: {reason}")
+
+    def _log_action_read(self, what: str) -> None:
+        _LOGGER.debug(
+            "Live timeline of %s: the read after an action %s",
+            short_id(self.duid),
+            what,
         )
 
     def _observe_dock_done(self, state: str | None, active: bool) -> None:
@@ -2181,7 +2510,7 @@ class VacuumManager:
             return None
         holder = self._slot_holder()
         if holder is not None:
-            self._note_state_read_waits(holder)
+            self._note_reads_wait(holder)
             return None
         # Like core's entities, the robot is likely unreachable. Before the
         # throttle slot and the closing read are taken: a closing read stays due
@@ -2190,14 +2519,16 @@ class VacuumManager:
             return None
         final = self._activity.final_pending
         state_read = self._state_read_pending
+        action_read = self._action_due is not None
         now = time.monotonic()
-        # Otherwise during a clean and in the tail after it, past the throttle.
+        # Otherwise during a clean and in the tail after it, past the throttle,
+        # which a read after an action of the user does not wait for.
         if not (
             force
             or final
             or (
                 (self.live.active or self._activity.in_tail)
-                and not self._throttled(now, state_read)
+                and (action_read or not self._throttled(now, state_read))
             )
         ):
             return None
@@ -2215,15 +2546,8 @@ class VacuumManager:
                 else None
             )
             if waits is not None:
-                self._note_state_read_waits(waits)
+                self._note_reads_wait(waits)
                 return None
-        self._last_refresh = now
-        self._refresh_final = final
-        self._refresh_state_read = state_read
-        self._read_state = self.live.state
-        self._activity.final_pending = False
-        self._state_read_pending = False
-        self._state_read_waits = None
         # One request per vacuum at a time: a forced read abandons it, and so
         # does one that the history or map request yielded to. A photo is only
         # abandoned by a forced read: otherwise it got its answer, and what it
@@ -2232,7 +2556,40 @@ class VacuumManager:
         if force:
             self._cancel_photo("timeline read")
         self._cancel_map("timeline read")
+        extra = state_read or action_read
+        return self._start_live_read(now, rhythm=not extra or self._interval_over(now))
+
+    def _start_live_read(self, now: float, *, rhythm: bool) -> asyncio.Task[None]:
+        """Start one live read as the refresh in flight, with its bookkeeping.
+
+        It takes every read that is due (the closing one, a state read, the one
+        after an action), so that whatever abandons it gives them back. ``rhythm``:
+        whether it sets the rhythm of the interval reads. The caller made sure
+        that no other request of ours is in flight.
+        """
+        action = self._action_due
+        self._last_refresh = now
+        self._interval_read_before = self._last_interval_read
+        if rhythm:
+            self._last_interval_read = now
+        self._refresh_final = self._activity.final_pending
+        self._refresh_state_read = self._state_read_pending
+        self._refresh_action = action
+        self._read_state = self.live.state
+        self._activity.final_pending = False
+        self._state_read_pending = False
+        self._state_read_waits = None
+        self._action_due = None
+        self._action_waits = None
+        if action == "first":
+            self._action_read_at = now
+        elif (
+            self._action_read_at is not None
+            and now - self._action_read_at >= LIVE_STATE_SPACING_SECONDS
+        ):
+            self._action_read_at = None  # this read is the one more
         self._delivered = False
+        self._read_to_end = False
         task = self.entry.async_create_background_task(
             self.hass, self._refresh(), f"{DOMAIN} live timeline {short_id(self.duid)}"
         )
@@ -2243,6 +2600,30 @@ class VacuumManager:
             self._task = task
             task.add_done_callback(self._refresh_done)
         return task
+
+    async def async_read_live_for_control(self) -> bool:
+        """Read the live timeline now, for a job in the control slot only.
+
+        Whether the robot answered this very read to its end, with the timeline
+        of this clean, and it was not abandoned (a new clean, an outage or a stop
+        abandon it as any live read): only then the place in ``live`` is the
+        robot's of this moment. An answer cut short is shown all the same.
+
+        The control holds the slot, so nothing of ours is in flight. It leaves the
+        rhythm of the interval reads alone.
+        """
+        if self._stopped or not self.source.supports_live or not self.core_available:
+            return False
+        task = self._start_live_read(time.monotonic(), rhythm=False)
+        await self._wait_for(task)
+        if task.cancelled() or not self._delivered:
+            return False
+        if not self._read_to_end:
+            _LOGGER.debug(
+                "Live timeline of %s: the read before a control was not complete",
+                short_id(self.duid),
+            )
+        return self._read_to_end
 
     def _own_requests(self) -> list[tuple[OwnRequest, asyncio.Task[Any]]]:
         """The requests of ours in flight that hold the vacuum's request slot.
@@ -2274,26 +2655,47 @@ class VacuumManager:
         }
         return next((holders[kind] for kind, _ in self._own_requests()), None)
 
+    def _interval_over(self, now: float) -> bool:
+        """Whether the read of the rhythm is due (a little early still counts)."""
+        last = self._last_interval_read
+        return last is None or now - last >= (
+            LIVE_INTERVAL_SECONDS - THROTTLE_SLACK_SECONDS
+        )
+
     def _throttled(self, now: float, state_read: bool) -> bool:
         """Whether a live read that is not forced or closing must wait.
 
-        Between reads of the same state of the robot at least the interval
-        (a core update a little early still counts); a state read goes at once
-        for a state other than the one of the previous read, and otherwise at
-        least the spacing after it.
+        A read that is not for a new state waits until the interval has passed
+        since the last read that set the rhythm (a core update a little early
+        still counts), and at least the spacing after any read; after a read that
+        failed also until twice the interval since that one. A state read goes
+        at once for a state other than the one of the previous read, and
+        otherwise at least the spacing after it.
         """
         last = self._last_refresh
         if last is None:
             return False
         elapsed = now - last
         if not state_read:
-            return elapsed < LIVE_INTERVAL_SECONDS - THROTTLE_SLACK_SECONDS
+            failed_wait = 2 * LIVE_INTERVAL_SECONDS - THROTTLE_SLACK_SECONDS
+            return (
+                elapsed < LIVE_STATE_SPACING_SECONDS
+                or not self._interval_over(now)
+                or (self._read_failed and elapsed < failed_wait)
+            )
         if self.live.state != self._read_state:
             return False
         if elapsed < LIVE_STATE_SPACING_SECONDS:
             self._note_state_read_waits("the spacing after a read of this state")
             return True
         return False
+
+    def _note_reads_wait(self, reason: str) -> None:
+        """Log why a due state read or read after an action waits, on change."""
+        self._note_state_read_waits(reason)
+        if self._action_due is not None and self._action_waits != reason:
+            self._action_waits = reason
+            self._log_action_read(f"waits ({reason})")
 
     def _note_state_read_waits(self, reason: str) -> None:
         """Log why a due state read waits, once per reason and state."""
@@ -2438,15 +2840,20 @@ class VacuumManager:
             return
         self._cancel_refresh()
         self._last_refresh = None
+        self._last_interval_read = self._interval_read_before
         if self._refresh_final:
             self._activity.final_pending = True
         if self._refresh_state_read:
             self._state_read_pending = True
+        if self._refresh_action is not None:
+            self._action_due = self._refresh_action
+            self._action_read_at = None
         due = [
             name
             for name, taken in (
                 ("the closing read", self._refresh_final),
                 ("the state read", self._refresh_state_read),
+                ("the read after an action", self._refresh_action is not None),
             )
             if taken
         ]
@@ -2465,11 +2872,14 @@ class VacuumManager:
             self._task = None
         delivered = current and self._delivered
         if (
-            self._activity.final_pending or self._state_read_pending
+            self._activity.final_pending
+            or self._state_read_pending
+            or self._action_due is not None
         ) and not self._stopped:
-            # The clean or its tail ended, or core showed a new state, while
-            # this request was running: read now instead of waiting for another
-            # update (``_schedule`` decides whether a state read may go yet).
+            # The clean or its tail ended, core showed a new state, or the wait
+            # after an action was over, while this request was running: read now
+            # instead of waiting for another update (``_schedule`` decides whether
+            # a state read may go yet).
             self._schedule()
         if delivered:
             # Core's refresh when the dock is done and the map refresh after a
@@ -4238,8 +4648,17 @@ class VacuumManager:
                 short_id(self.duid),
                 type(err).__name__,
             )
+            if not self._read_failed:
+                _LOGGER.debug(
+                    "Live timeline of %s: after a failed read the next one of the "
+                    "interval waits %d s",
+                    short_id(self.duid),
+                    2 * LIVE_INTERVAL_SECONDS,
+                )
+            self._read_failed = True
             return
         self._delivered = True
+        self._read_failed = False
         if self._restored and timeline.begin != self._restored_begin:
             # The steps a dropped start of ours restored stay until a clean.
             if not self._restored_logged:
@@ -4274,6 +4693,7 @@ class VacuumManager:
             last_event=timeline.events[-1] if timeline.events else None,
             room_id=current_room(timeline),
         )
+        self._read_to_end = timeline.complete
         _LOGGER.debug(
             "Live timeline of %s: %d events, %d new",
             short_id(self.duid),
@@ -4350,6 +4770,8 @@ class VacuumManager:
         self._activity.stop()
         self._dock_map.disarm()
         self._core_refresh_due = False
+        action = self._action_task
+        self._forget_action_read()
         unsubscribe, self._unsubscribe_updates = self._unsubscribe_updates, None
         if unsubscribe is not None:
             unsubscribe()
@@ -4373,6 +4795,7 @@ class VacuumManager:
                 self._map_task,
                 expire,
                 rows,
+                action,
             )
             if task
         }

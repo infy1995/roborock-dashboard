@@ -137,8 +137,8 @@ async def test_refreshed_once_at_the_first_update_20_s_after_charging(
     await docked(setup)
     assert caplog.messages.count(DUE) == 1
     assert await setup.poll(seconds=10) == []
-    # 20 s after charging: the map (the next live read is due at 30 s).
-    assert await setup.poll(seconds=10) == [MAP]
+    # 20 s after charging: the live read that is due first, then the map.
+    assert await setup.poll(seconds=10) == ["live", MAP]
     assert caplog.messages.count(ASKED.format(20)) == 1
     assert caplog.messages.count(DONE.format(20)) == 1
     for _ in range(3):
@@ -162,10 +162,10 @@ async def test_charging_is_the_robot_on_the_dock_not_the_end_of_the_clean(
     assert await setup.poll(ACTIVE) == ["live"]
     assert await setup.poll(RETURNING) == ["live"]
     assert DUE not in caplog.messages
-    assert await setup.poll(RETURNING, seconds=25) == []
+    assert await setup.poll(RETURNING, seconds=25) == ["live"]
     assert await setup.poll(IDLE, seconds=25) == ["live"]
     assert caplog.messages.count(DUE) == 1
-    assert await setup.poll(seconds=19) == []
+    assert await setup.poll(seconds=19) == ["live"]
     assert await setup.poll(seconds=1) == [MAP]
 
 

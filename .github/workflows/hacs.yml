@@ -8,12 +8,19 @@ on:
   schedule:
     - cron: "0 4 * * 1"
 
+# A new push to a pull request cancels its older run; every other run has a
+# group of its own.
+concurrency:
+  group: hacs-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
 jobs:
   hacs:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
         with:

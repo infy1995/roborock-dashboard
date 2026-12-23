@@ -1673,8 +1673,8 @@ def push_after_first_command(setup: Setup, values: dict[str, Any]) -> None:
     """Core shows these values once the first command went, before the next."""
     send_command = setup.robot.async_send
 
-    async def sending(command: str, params: Any) -> object:
-        answer = await send_command(command, params)
+    async def sending(command: str, params: Any, *, once: bool = False) -> object:
+        answer = await send_command(command, params, once=once)
         if len(setup.robot.sent) == 1:
             setup.core.poll(**values)
         return answer

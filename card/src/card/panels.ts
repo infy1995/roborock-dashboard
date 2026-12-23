@@ -1,6 +1,7 @@
 // The panels of the card. A new panel is a folder under panels/ and an entry
 // here; panels get their data ready and never see `hass`.
 import type { FunctionComponent } from 'preact';
+import type { AddedArea } from '../data/added-area';
 import type { Controls } from '../data/controls';
 import type { VacuumFacts } from '../data/facts';
 import type { Loadable, PastMapView } from '../data/hooks';
@@ -18,6 +19,7 @@ import type { MessageKey, Translate } from '../i18n';
 import { HistoryPanel } from '../panels/history';
 import { NowPanel } from '../panels/now';
 import { PhotosPanel } from '../panels/photos';
+import type { CleanOrder } from '../data/order';
 import type { Form } from '../ui/form';
 import type { Picture, ShapeMemory } from '../ui/map-picture';
 import type { RoomChoice } from '../ui/room-choice';
@@ -42,6 +44,10 @@ export type PanelControls = Controls & {
   starting: readonly number[];
   /** The routines of the vacuum (`findRoutines`); `routines` of the controls says whether they are offered. */
   routineList: readonly Routine[];
+  /** The area being drawn to add to the clean that runs; `send` sends the one shown, once, on a tap. */
+  area: AddedArea & { send(): void };
+  /** The cleaning order and its editor; `offered` while the editor may be opened. */
+  order: CleanOrder & { offered: boolean };
 };
 
 export type PanelId = 'now' | 'history' | 'photos';
@@ -51,6 +57,8 @@ export interface DashboardData {
   history: Loadable<HistoryPayload>;
   /** The state of the vacuum in words, as the pill says it (what the dock does, else Home Assistant's words). */
   stateText: string | null;
+  /** A clean that runs is away from its place (a trip to the dock, the dock's work); missing counts as false. */
+  away?: boolean;
   /** What core's own entities say about the vacuum and its dock. */
   facts: VacuumFacts;
   /** Adds older cleans to `history`. */

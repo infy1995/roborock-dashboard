@@ -347,6 +347,18 @@ nav button[aria-current] {
   color: var(--rr-primary-ink);
   font-size: 13px;
 }
+.section-action[aria-disabled] {
+  color: var(--disabled-text-color, var(--secondary-text-color));
+  cursor: default;
+}
+/* What waits keeps its ink, as a button that waits. */
+.section-action[aria-busy] {
+  color: var(--rr-primary-ink);
+}
+.section-action > .icon {
+  margin-right: 4px;
+  vertical-align: -3px;
+}
 /* Number tiles: a tinted area without a border, as many in a row as are 120px wide. */
 .stat-grid {
   display: grid;
@@ -527,12 +539,13 @@ ol, ul {
   border-radius: 8px;
 }
 .cleans .record[aria-current], .photo-filter[aria-pressed='true'], .station-action.station-stop,
-.part-question .part-reset, .routine.control[aria-busy='true'] {
+.part-question .part-reset, .routine.control[aria-busy='true'],
+.station-action.control[aria-busy='true'] {
   background: color-mix(in srgb, var(--primary-color) 16%, var(--rr-tint-base, var(--rr-section)));
 }
 .cleans .record[aria-current] time, .photo-filter[aria-pressed='true'], .station-action.station-stop,
 .photo-filter[aria-pressed='true'] .photo-filter-count, .part-question .part-reset,
-.routine.control[aria-busy='true'] {
+.routine.control[aria-busy='true'], .station-action.control[aria-busy='true'] {
   color: var(--rr-primary-ink-strong);
 }
 /* The chevron of a row that opens the clean in place of the list: only on a
@@ -1001,6 +1014,10 @@ dt {
   border-radius: 50%;
   background: var(--primary-color);
   color: #0b0b0b;
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-shadow: none;
 }
 /* Not raised over the pins: they keep their taps. */
 .map-room:focus-visible {
@@ -1235,6 +1252,22 @@ dialog.zones-dialog {
   aspect-ratio: auto;
   max-height: none;
   border-radius: 0;
+}
+/* What stands under the map of an added area (AreaDialog, now-add-area-phone):
+   the notes and the two buttons, the second as high as in List. */
+.zones-head > h2:first-child {
+  min-height: 40px;
+  padding: 0 4px;
+  align-content: center;
+}
+.area-foot {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0 16px;
+}
+.area-foot .control-note {
+  margin: 0;
 }
 .zones-note {
   margin: 0;
@@ -2256,10 +2289,11 @@ button.part > .icon:last-of-type {
   }
 }
 /* The Dock section's buttons (empty the bin, wash the mop, dry the mop, and the
-   Stop of the one that runs) are \`.control-secondary\` pills (\`aria-disabled\`,
-   never \`disabled\`) of 40px and 13px that wrap, as on the boards; the Stop takes
-   the look of a pressed chip (above), its border kept so that it is as wide as
-   the others. */
+   Stop of the one that runs) and the actions of This clean are
+   \`.control-secondary\` pills (\`aria-disabled\`, never \`disabled\`) of at least
+   40px and 13px that wrap, as on the boards, as are the routines
+   (ui/routines.tsx); a long name wraps inside its pill. The Stop takes the look
+   of a pressed chip (above), its border kept so that it is as wide as the others. */
 .station-actions {
   display: flex;
   flex-wrap: wrap;
@@ -2268,37 +2302,38 @@ button.part > .icon:last-of-type {
 }
 /* Both selectors out-rank the 52px of a phone's \`.control\` further down. */
 .station-action.control,
-:is(.narrow, .split) .station-action.control {
-  height: 40px;
-  gap: 6px;
-  font-size: 13px;
-  white-space: nowrap;
-}
-.station-action.station-stop {
-  border-color: transparent;
-}
-/* A routine (ui/routines.tsx): a pill of 13px as the station's, whose long name
-   wraps inside it; the one that is sent takes the look of a pressed chip. */
+:is(.narrow, .split) .station-action.control,
 .routine.control,
 :is(.narrow, .split) .routine.control {
   height: auto;
   min-height: 40px;
   max-width: 100%;
   min-width: 0;
-  padding: 6px 14px;
+  padding: 6px 12px;
   border-radius: 20px;
   gap: 6px;
   font-size: 13px;
   text-align: left;
 }
+.routine.control,
+:is(.narrow, .split) .routine.control {
+  padding: 6px 14px;
+}
+.station-action > .icon,
 .routine > .icon {
   flex: none;
 }
+.station-action > .control-label,
 .routine > .control-label {
   min-width: 0;
   overflow-wrap: break-word;
 }
-.routine.control[aria-busy='true'] {
+.station-action.station-stop {
+  border-color: transparent;
+}
+/* A routine or a pill that is sent takes the look of a pressed chip. */
+.routine.control[aria-busy='true'],
+.station-action.control[aria-busy='true'] {
   border-color: transparent;
 }
 /* The setting rows of the Clean section (ui/settings.tsx), above the buttons as
@@ -2586,6 +2621,15 @@ button.setting-row {
 .settings-line, .part-settings {
   display: none;
 }
+/* The editor of the cleaning order (ui/order-section.tsx): its note stands over
+   what follows it. On a phone Save and Cancel are the row under the map, and the
+   note and Start over stand in the section below. */
+.order-note {
+  margin: 0 0 12px;
+}
+:is(.narrow, .split) .part-controls :is(.order-note, .order-restart) {
+  display: none;
+}
 :is(.narrow, .split) .part-settings {
   display: block;
 }
@@ -2684,6 +2728,9 @@ dialog.settings-sheet {
   grid-template-columns: minmax(0, 1fr);
   gap: 8px;
 }
+:is(.narrow, .split) .control-row.order-row {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
 :is(.narrow, .split) .control-row.has-dock {
   grid-template-columns: minmax(0, 1fr) 52px;
 }
@@ -2694,6 +2741,9 @@ dialog.settings-sheet {
 }
 :is(.narrow, .split) .control {
   height: 52px;
+}
+:is(.narrow, .split) .area-foot .control-secondary {
+  height: 44px;
 }
 /* To the dock beside Clean is only its icon on a phone (\`.visually-hidden\`); its name stays for assistive technology. */
 /* "This clean": the room and the share, 24px, a bar of the share, the tiles. */
@@ -2724,8 +2774,13 @@ dialog.settings-sheet {
       no-repeat,
     var(--divider-color);
 }
-.this-clean .stat-grid {
+.this-clean .stat-grid,
+.this-clean .station-actions,
+.this-clean .control-note {
   margin-top: 12px;
+}
+.this-clean .control-note {
+  margin-bottom: 0;
 }
 /* The last clean: a 16px headline with how it ended, its icon and word. */
 .last-clean-headline {

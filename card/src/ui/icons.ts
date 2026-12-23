@@ -22,6 +22,7 @@ import {
   mdiFilterVariant,
   mdiFitToScreenOutline,
   mdiFloorPlan,
+  mdiFormatListNumbered,
   mdiFullscreen,
   mdiFlagCheckered,
   mdiHistory,
@@ -36,10 +37,12 @@ import {
   mdiPlayCircleOutline,
   mdiPlaylistPlay,
   mdiPlus,
+  mdiReplay,
   mdiRoutes,
   mdiShapeRectanglePlus,
   mdiRobotVacuum,
   mdiSigma,
+  mdiSkipNext,
   mdiStar,
   mdiStarOutline,
   mdiStop,
@@ -73,6 +76,8 @@ export const ICONS = {
   timeline: mdiTimelineClockOutline,
   mopWash: mdiWater,
   dustEmpty: mdiTrayArrowUp,
+  // Leaving the place being cleaned for the next one.
+  skip: mdiSkipNext,
   // The station's third action, and the Stop of each of its actions.
   mopDry: mdiWeatherWindy,
   stop: mdiStop,
@@ -119,8 +124,12 @@ export const ICONS = {
   suction: mdiVacuumOutline,
   water: mdiWaterOutline,
   route: mdiRoutes,
-  // A room chosen on the map (ui/room-choice.tsx): a check, never a number.
+  // A room chosen on the map that has no place in the cleaning order
+  // (ui/room-choice.tsx), and what is kept: Save of the order.
   chosen: mdiCheck,
+  // The cleaning order of the rooms (ui/order-section.tsx), and starting it over.
+  order: mdiFormatListNumbered,
+  restart: mdiReplay,
   // The zones of a zone clean (ui/zone-editor.tsx): a new zone, the editing of the
   // zones on a phone (full screen), and the removal of one zone, which is not the
   // Close of a dialog.

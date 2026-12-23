@@ -3,10 +3,11 @@
 The card shows one vacuum: its name and battery level, a "Now" panel with the
 current clean or the last one, a "History" panel with the past cleans and, for a
 vacuum with obstacle photos, a "Photos" panel with the saved ones. Its
-controls, on your tap only, start, pause or resume a clean, end it and return
-the vacuum to the dock, and run the dock's actions through the core Roborock
-integration's services and switches; the cleaning settings, a clean of chosen
-rooms, a clean of drawn zones and the reset of a part's counter go through the
+controls, on your tap only, pause or resume a clean (and start one in an error),
+end it and return the vacuum to the dock, and run the dock's actions through the core Roborock
+integration's services and switches; the cleaning settings, a clean of the whole
+home, of chosen rooms or of drawn zones, the order of the rooms, a skip, an added
+area, the way back to a clean and the reset of a part's counter go through the
 integration's own
 [control command](websocket.md#roborock_dashboardcontrol). The card also makes
 the vacuum say where it is ([Find the robot](#find-the-robot)) and starts the
@@ -23,7 +24,8 @@ kept yet may make the integration read and keep it (see
 
 Screenshots of the card on the made-up data of the demo.
 
-Now in the wide layout, during a clean of chosen rooms:
+Now in the wide layout, during a clean of chosen rooms, with the buttons of the
+clean under "This clean":
 
 ![Now, wide layout, during a clean](images/card-now-wide-light.png)
 
@@ -35,7 +37,8 @@ Now on a phone:
 
 ![Now on a phone](images/card-now-phone-light.png)
 
-Choosing rooms on the map before a clean (the Clean section shows the chosen room):
+Choosing rooms on the map before a clean (the Clean section shows the chosen room,
+and "Order" opens the [cleaning order](#cleaning-order)):
 
 ![Choosing rooms on the map](images/card-rooms-wide.png)
 
@@ -75,7 +78,7 @@ The pill is in your theme's primary colour while the vacuum cleans or returns,
 in its warning colour for an error and quiet otherwise, with a green dot while it
 is docked; a long state takes a line of its own and is not cut. While the dock works during a
 clean the pill says what it does ("Washing the mop", "Emptying the bin", "Docking", "Going to wash the mop",
-"Attaching the mop", "Detaching the mop") in the primary colour, and "This clean" says the same instead of "Docked";
+"Attaching the mop", "Detaching the mop", "Going to empty the bin") in the primary colour, and "This clean" says the same instead of "Docked";
 a docked vacuum whose mop dries reads "Docked · drying". A docked vacuum in the middle of a clean (it went
 to charge before the clean was done) reads "Charging · clean unfinished", or "Docked · clean unfinished" when it
 is full or does not say that it charges. While the vacuum
@@ -129,7 +132,10 @@ The first block of the list after the warnings (on a phone a row right under the
 map) is "Clean". It starts, pauses and resumes a clean and sends the vacuum to
 the dock by calling the core integration's own services, `vacuum.start`,
 `vacuum.pause` and `vacuum.return_to_base`, as Home Assistant's vacuum card
-does. Nothing is sent until you tap a button, and no button asks a question: each
+does. A clean of the whole home and "Back to cleaning" go through the
+integration's own command instead, so the card follows the clean from the
+vacuum's first move; core's start is used for Resume, and for Clean in an
+error. Nothing is sent until you tap a button, and no button asks a question: each
 names what it does.
 
 | State | Buttons |
@@ -138,13 +144,40 @@ names what it does.
 | Docked, a clean unfinished | Resume (it continues that clean; no choice of what to clean); To the dock, off; a note says what Resume does |
 | Idle away from the dock | Clean (Resume while a clean is unfinished); To the dock (End and go to the dock while a clean is unfinished) |
 | Cleaning | Pause; End and go to the dock, which ends the clean |
-| Paused | Resume; End and go to the dock (only Resume when no clean is open, or while the robot's own state has not arrived) |
+| Paused | Resume; End and go to the dock (only Resume when no clean is open, or while the robot's own state has not arrived; it is off until that arrives) |
+| Paused on the way to the dock with a clean unfinished (to wash, empty or charge) | Back to cleaning (the robot goes on with that clean); End and go to the dock. Once the clean is known to be over, a Resume that is off |
 | Returning to the dock | Pause (Resume goes on to the dock where core reports a pause) |
 | Updating, emptying the bin, washing the mop | Clean (Resume while a clean is unfinished) and To the dock, off |
 | On its way to wash the mop | Pause; End and go to the dock |
 | Building a map | Pause |
 | Error | Resume where a clean is unfinished, else Clean: whole home (it starts the whole home, whatever you chose before), with the note "Fix the problem first, then tap Resume." (or "…tap Clean."); the error stands in the warnings. On its way to the dock: To the dock, no Clean or Resume |
 | Offline (also when the robot itself reports it, which Home Assistant shows as an error) | no buttons; the note "The vacuum is offline." |
+
+During a clean, [This clean](#while-the-vacuum-cleans) holds its own buttons:
+
+| State | Buttons in This clean |
+| --- | --- |
+| Cleaning | Skip: the room (or "Skip this zone", "Skip the added area"), on a vacuum that can, once the place is known; [Add an area](#adding-an-area), on a vacuum that can; Empty the bin (not while only mopping); Wash the mop (not while only vacuuming) |
+| Paused | Empty the bin; Wash the mop |
+| The dock empties the bin or washes the mop | Stop emptying or Stop washing |
+| On the way to the dock, the clean unfinished | Back to cleaning, not after you ended the clean |
+| Anything else | none |
+
+Skipping the only room of a clean ends the clean, and a line under the buttons
+says so. Emptying and washing need the dock's switch of the core integration, as
+the Dock section does.
+
+The card's Resume and Clean call core's start, which goes by what Home
+Assistant last read of the vacuum and can be seconds old. So the button is off
+where that could do the wrong thing: docked or idle while the vacuum is still
+bound for the dock; right after a clean ended, until Home Assistant shows it
+closed; and, paused or in an error, until the vacuum's live data has arrived. It
+comes back with the vacuum's next update that says otherwise. If the clean is
+still reported unfinished two and a half minutes after it seemed to end (an End
+that did not reach the vacuum), the next update gives the button back. After such
+an End, Resume can therefore stay off until the vacuum next reports a change. A
+notice that a clean can no longer be resumed stays until your next tap or the
+next clean.
 
 The Dock section has a button for each action of the dock where the core
 integration has its switch and it answers: **Empty the bin**, **Wash the mop**
@@ -168,7 +201,7 @@ The notice goes when the vacuum's state changes or the connection comes back.
 The buttons follow the state that core reports, which it refreshes after a call
 and then on its own schedule. So that the state does not lag, about 5 seconds
 after a call went through (a button, a routine, an action of the dock, a clean of
-rooms or zones, never a setting, a part's counter or Find the robot) the card asks the integration once to have core read the
+rooms or zones, the whole home or the way back to a clean, never a setting, a part's counter, a skip or Find the robot) the card asks the integration once to have core read the
 vacuum again, if the call still waits for the state; when that works, the state
 follows within seconds; when the integration declines it (it refuses while core
 does not hold every map of the vacuum, or when core's last update failed) or the
@@ -290,9 +323,10 @@ In Rooms:
   them" over its corner. A tap inside a room, or on its name, chooses it; a
   second tap takes it back. A tap on an obstacle's pin still opens its photo.
   With the keyboard, Tab reaches each room's name and Enter or Space chooses it.
-- A chosen room has a check before its name, and the other rooms dim (they lose their colour and darken a little, so the vacuum stays visible). The order
+- A chosen room has a check before its name, or its number in the
+  [cleaning order](#cleaning-order), and the other rooms dim (they lose their colour and darken a little, so the vacuum stays visible). The order
   of the taps does not count, as in the Roborock app, which sends the same
-  command: the vacuum cleans the rooms in its own order.
+  command: the vacuum cleans the rooms in the order stored in it.
 - Clean names what it cleans: "Clean: Bedroom, Living room", from three rooms
   "Clean: 3 rooms". With no room chosen it reads "Choose rooms" and is off.
 - A tap on Clean sends the rooms through the integration
@@ -319,6 +353,27 @@ In Rooms:
 The card asks the integration for the rooms of the map when it first shows the
 controls (also when they turn on), after every reconnect, when it switches to
 another vacuum and when the rooms change; it asks the vacuum nothing for them.
+
+#### Cleaning order
+
+A vacuum that keeps an order of the rooms has **Order** at the right of the head
+of the Clean section (on a phone, of the section with the settings), while it is
+docked or idle. It opens the map with the stored numbers:
+
+- A tap on a room without a number gives it the next one; a tap on a numbered
+  room takes its number, and the later ones move up. With the keyboard, Enter
+  or Space does the same.
+- **Start over** removes all numbers, **Cancel** leaves without saving.
+- Rooms without a number are cleaned last; with no number at all the vacuum
+  chooses the order itself.
+- **Save** sends the order to the vacuum, which takes about 10 to 20 seconds.
+  If the vacuum does not confirm it, open the order again to see what it keeps.
+
+The card asks the vacuum for the order as you tap Order; the ring on it says
+that the editor is coming. Where the order cannot be read, the editor does not open and the card says so.
+If the rooms of the map change while you edit, the editor closes. In Rooms the
+chosen rooms show their numbers instead of the check, counted among the chosen
+ones; a room without a number keeps the check.
 
 #### Drawing zones
 
@@ -355,6 +410,31 @@ the vacuum's own coordinates), "What to clean" also offers **Zones**. In Zones:
   or a clean is not finished) as the rooms or zones reach it, the card says "The
   vacuum is busy now. Try again when it's free."
 
+#### Adding an area
+
+While the vacuum cleans, **Add an area** in "This clean" sends it to one more
+place right away; then it goes on with the rest. A vacuum that cannot do this
+has no such button. It is off while the rooms of the map are not known or the
+map has no picture.
+
+- Drag on the map to draw the area. It has the handles, the size and the keys of
+  a [zone](#drawing-zones); a new drag replaces it. **Add an area** in the map's
+  lower left corner puts one in the middle of the part of the map you see, for
+  touch and the keyboard. On a phone the map opens full screen for it.
+- **Clean this area** sends it through the integration
+  (`roborock_dashboard/control`, `app_start_replenish_clean_area`). It is off
+  without an area, for one with a side under 0.5 m ("The area is too small") or on
+  no room ("The area covers no room"), and while the vacuum is paused or on its way
+  to the dock. **Cancel** drops the area; Pause and End stay where they were (on
+  a phone after Cancel).
+- The area stays in its place of your home while the map grows. While the card
+  waits for the rooms or the picture of a new map, the area is hidden for a moment and nothing
+  can be sent.
+- While an added area is being cleaned, the new one replaces it; the card says so.
+- If the vacuum refuses it or does not answer, a notice says why and the area
+  stays for another try. When the clean ends or the map changes to another one,
+  the drawing closes, also with a notice.
+
 ### Warnings
 
 Warnings come first: at the top of the list, and at the top of the page on a
@@ -389,13 +469,20 @@ there.
   the Roborock app. Under them the area and the duration of the clean, each only
   once the robot reports it: at the [start of a clean](entities.md#when-a-clean-starts)
   they are not known yet, and the section then holds only the room and the start
-  time, if known. After a clean of rooms or zones that you started from the
-  card, the section shows from the robot's first step, also while the dock
+  time, if known. After a clean of the whole home, rooms or zones that you started
+  from the card, the section shows from the robot's first step, also while the dock
   still prepares it (attaching or washing the mop before it leaves): the state
   of the vacuum in large type and the dock's steps in the timeline, while the
   pill of the header may still read Docked, as the core Roborock integration
   reports it. If the robot does not start after all (it goes back to charging
-  or reports an error), the card shows what it showed before.
+  or reports an error), the card shows what it showed before. On a trip to the
+  dock and while the dock works, the large line says that instead of the room
+  ("Going to wash the mop", "Going to empty the bin").
+- Under them stand the [buttons of the clean](#controls): skipping the place,
+  [adding an area](#adding-an-area), emptying the bin, washing the mop and going back to cleaning. A tap sends one
+  command for what the card showed. After Skip the buttons come back with the new
+  place, at most 10 seconds after the answer. If the vacuum is already somewhere
+  else, nothing is skipped and a notice says so.
 - The "Timeline" section shows the steps of the clean, with their times, running
   down in time: the oldest on top, the newest at the bottom, with the note
   "since 11:41, all steps". A step such as the start of a room
@@ -432,7 +519,10 @@ there.
 The robot reports far more steps than are worth reading, so the card follows
 what the Roborock app shows. It also points out problems, marked in your theme's
 warning colour (darker in a light theme, so that it can be read): a robot error
-by name, a mop wash that did not finish with the reason, and a skipped room. Some steps carry a second line, such as the mop wash
+by name, and a mop wash that did not finish with the reason. A skipped room, zone
+or added area is a plain step ("Skipped: Kitchen"), as the robot does not say
+who skipped it. An area added during a clean reads "Added area" in the header,
+in "This clean" and in the timelines. Some steps carry a second line, such as the mop wash
 mode or the settings of a clean or a room. The mop water of a room shows as its
 range name and the step of the robot's slider, for example "low, 5", as the
 setting rows name it; a value outside the slider shows its name or its number. A mop wash mode the app does not name gets no second line.
@@ -488,7 +578,7 @@ actions (see [Controls](#controls)), and the counter of a part can be reset.
 
 | Section | While the vacuum cleans | Between cleans |
 | --- | --- | --- |
-| This clean | The room, how far the clean is, its area and duration | – |
+| This clean | The room, how far the clean is, its area and duration, and the buttons of the clean (see [Controls](#controls)) | – |
 | Dock | – | Time left of drying the mop, while it dries; the floor cleaning solution, while it is empty or removed; the buttons of the dock's actions (see [Controls](#controls)) |
 | Parts | Time left of each part | The same |
 
@@ -1076,5 +1166,4 @@ Settings > Dashboards > Resources.
 
 Features arrive in later versions. Planned, not available yet:
 
-- more statistics;
-- the cleaning order of selected rooms.
+- more statistics.
