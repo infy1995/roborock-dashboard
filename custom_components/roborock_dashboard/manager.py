@@ -575,6 +575,9 @@ class VacuumManager:
         self._device_read_task: asyncio.Task[None] | None = None
         self._device_series = False
         self._device_series_ended: float | None = None
+        # Whether that task waits for its turn: no background photo or record
+        # starts before it.
+        self._device_turn_waits = False
         # The rows last logged, or the type of the error that hid them.
         self._device_rows_logged: tuple[str, ...] | str | None = None
         # Set when an attempt starts, so failed attempts are throttled too.
@@ -1464,6 +1467,8 @@ class VacuumManager:
         task.add_done_callback(self._device_reads_done)
 
     def _device_reads_done(self, task: asyncio.Task[None]) -> None:
+        if self._device_read_task is not task:
+            return  # core lost the vacuum: ended already
         self._device_read_task = None
         if self._stopped:
             return
@@ -1476,6 +1481,11 @@ class VacuumManager:
                 list(self._device_queue),
                 "cancelled" if error is None else type(error).__name__,
             )
+        self._end_device_series()
+        if not self._control_pending:
+            self._control_done()  # what a read that gave up held back goes now
+
+    def _end_device_series(self) -> None:
         if self._device_series:
             self._device_series = False
             self._device_series_ended = time.monotonic()
@@ -1493,12 +1503,10 @@ class VacuumManager:
         """Work the asked reads of the dock's settings off, one by one.
 
         Each in the control slot, ``DEVICE_READ_GAP_SECONDS`` after the one before
-        it, so that a user's command and a due live read go between them. It takes
-        no waiting place: while a control holds the slot it waits until that is
-        free. A read without a turn by its time is given up, and all of them once
-        core lost the vacuum.
+        it, so that a user's command and a due live read go between them. A read
+        without a turn by its time is given up, and all of them once core lost the
+        vacuum.
         """
-        loop = asyncio.get_running_loop()
         while self._device_queue:
             ended = max(self._device_read_ended.values(), default=None)
             if ended is not None:
@@ -1508,39 +1516,80 @@ class VacuumManager:
             name = next(iter(self._device_queue), None)
             if name is None:
                 return  # a control read it meanwhile
+            if not await self._device_turn(name, self._device_queue[name]):
+                self._drop_device_reads([name], "no turn in time")
+                continue
+            if name not in self._device_queue:
+                continue  # as above, while this one waited
             if name not in self._device_names():
                 self._drop_device_reads([name], "the robot has no such row now")
                 continue
-            end = self._device_queue[name]
-            if loop.time() >= end or not await self._control_freed(end):
-                self._drop_device_reads([name], "no turn in time")
-                continue
+            # The slot is free and nothing is in flight: it goes at once.
             done = await self.async_control(
                 partial(self._read_device_in_turn, name), kind=DEVICE_READ
             )
             if isinstance(done, ControlSlotRefusal):
-                if done.code == "unavailable":
-                    self._drop_device_reads(list(self._device_queue), done.reason)
-                    return
-                self._log_device(f"{name} waits ({done.reason})")
-                done = False
-            if not done and not self._control_pending:
+                self._drop_device_reads(list(self._device_queue), done.reason)
+                return
+            if not done:
                 await asyncio.sleep(DEVICE_READ_GAP_SECONDS)
+
+    async def _device_turn(self, name: ReadName, end: float) -> bool:
+        """Wait until a read of the series may go; False when out of time.
+
+        It holds nothing and abandons nothing while it waits, for the control slot
+        and for every request of ours in flight: a control or a due live read that
+        comes meanwhile goes first, and may abandon the request as it does without
+        a series. Only the next background photo or record waits for it
+        (``_device_turn_waits``), as a chain of them would never let it in. A lost
+        core and a stop cancel it. The caller takes the slot at once, before
+        anything else runs. ``end``: on the event loop's clock.
+        """
+        loop = asyncio.get_running_loop()
+        told: str | None = None
+        self._device_turn_waits = True
+        try:
+            while (left := end - loop.time()) > 0:
+                pending = self._control_waits_for()
+                if not self._control_pending and not pending:
+                    return True
+                if (reason := self.job_in_flight) != told:
+                    told = reason
+                    self._log_device(f"{name} waits ({reason})")
+                if self._control_pending:
+                    await self._control_freed(end)
+                else:
+                    await asyncio.wait(set(pending.values()), timeout=left)
+            return False
+        finally:
+            self._device_turn_waits = False
 
     async def _read_device_in_turn(self, name: ReadName) -> bool:
         """One read of the series, in the control slot; False when it gave way.
 
-        A control or a live read that became due while this one waited for
-        another request goes first: nothing is sent, and the slot is given back.
+        A live read that is due goes first: nothing is sent, and it starts as the
+        slot is given back.
         """
-        if name not in self._device_queue:
-            return True  # a control read it meanwhile
-        if self._control_waiter is not None or self._live_read_due(time.monotonic()):
-            self._log_device(f"{name} waits (a control or a live read goes first)")
+        if self._live_read_due(time.monotonic()):
+            self._log_device(f"{name} waits (a live read goes first)")
             return False
         with contextlib.suppress(Exception):  # logged, and its rows are not read
             await self.async_read_device_setting(name)
         return True
+
+    def _lose_device_reads(self) -> None:
+        """Core lost the vacuum: the series ends now, its rows not read.
+
+        A read in flight keeps the slot until it ended, and its answer is kept.
+        """
+        task = self._device_read_task
+        if task is None:
+            return
+        # At once, so that a client that asks as the vacuum is back starts anew.
+        self._device_read_task = None
+        self._end_device_series()
+        task.cancel()
+        self._drop_device_reads(list(self._device_queue), "last core update failed")
 
     async def async_read_device_setting(self, name: ReadName) -> int | DryerSetting:
         """Read one setting of the dock and keep the answer, for its rows too.
@@ -2048,6 +2097,7 @@ class VacuumManager:
         if not available:
             self._read_failed = False
             self._abandon_live_read()
+            self._lose_device_reads()
         for listener in tuple(self._availability_listeners):
             try:
                 listener(available)
@@ -3319,6 +3369,8 @@ class VacuumManager:
             )
         elif self._map_task is not None:
             self.history.async_note_wait("past map request in flight", early, before)
+        elif self._device_turn_waits:
+            self.history.async_note_wait("dock settings first", early, before)
         elif self._photo_could_start():
             self.history.async_note_wait("obstacle photos first", early, before)
         elif self._history_sent:
@@ -3523,6 +3575,7 @@ class VacuumManager:
         return not (
             self._stopped
             or self._control_pending
+            or self._device_turn_waits
             or self._own_requests()
             or self._history_task is not None
             or self._photo_task is not None

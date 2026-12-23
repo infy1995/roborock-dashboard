@@ -26,6 +26,7 @@ from custom_components.roborock_dashboard.const import (
     DEVICE_FRESH_SECONDS,
     DEVICE_READ_GAP_SECONDS,
     DEVICE_SERIES_SECONDS,
+    HISTORY_YIELD_SECONDS,
 )
 from custom_components.roborock_dashboard.diagnostics import _vacuum
 from custom_components.roborock_dashboard.live import DeviceRow
@@ -34,6 +35,7 @@ from custom_components.roborock_dashboard.manager import (
     ControlSlotRefusal,
     async_get_managers,
 )
+from custom_components.roborock_dashboard.parsing import ObstaclePhotoRef
 from custom_components.roborock_dashboard.parsing.device_settings import (
     DeviceValues,
     DryerSetting,
@@ -51,7 +53,7 @@ from tests.parsing.test_device_settings import (
     NO_DOCK,
     SAROS_10R,
 )
-from tests.photo_robot import SHORT, Setup
+from tests.photo_robot import IDS, OLDER, SHORT, Setup
 from tests.sim.commands import READ_ONLY
 from tests.sim.core import Simulated
 from tests.sim.vacuum import SimulatedVacuum
@@ -152,14 +154,14 @@ async def held_read(setup: Setup) -> None:
     assert setup.robot.requests == READS[:1]
 
 
-def control(setup: Setup, name: str = "a control") -> asyncio.Future[Any]:
-    """A user's change of a setting, which may wait for the slot."""
+def control(setup: Setup, *, waits: bool = True) -> asyncio.Future[Any]:
+    """A user's control; ``waits``: a change of a setting, which may wait in turn."""
 
     async def job() -> str:
-        setup.robot.requests.append(name)
+        setup.robot.requests.append("a control")
         return "sent"
 
-    return asyncio.ensure_future(setup.manager.async_control(job, waits=True))
+    return asyncio.ensure_future(setup.manager.async_control(job, waits=waits))
 
 
 def later(setup: Setup, seconds: float = DEVICE_FRESH_SECONDS) -> None:
@@ -274,29 +276,163 @@ async def test_a_series_waits_for_a_control_without_its_waiting_place(
     assert dock.robot.requests == ["a control", *READS]
 
 
-async def test_a_control_that_comes_while_the_read_waits_for_a_photo_goes_first(
-    dock: Setup, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("waits", [False, True], ids=["a command", "a setting"])
+async def test_a_control_abandons_a_silent_history_request_that_a_series_waits_for(
+    dock: Setup, waits: bool
 ) -> None:
-    photo: asyncio.Future[None] = asyncio.get_running_loop().create_future()
-    monkeypatch.setattr(dock.manager, "_photo_task", photo)
-    ask(dock)
+    dock.robot.ids = [OLDER]
+    assert await dock.hold("record") == [f"record {OLDER}"]
+    history = dock.manager._history_task
+    assert history is not None
+    assert ask(dock) == "ok"
     await steps()
-    assert dock.manager.job_in_flight == "dock setting read"
-    sent = control(dock)
+    # The series only waits: the slot is free, also for a tap on an obstacle.
+    assert dock.manager.job_in_flight == "history"
+    assert dock.manager._tap_busy() is None
+
+    sent = control(dock, waits=waits)
     await steps()
 
-    monkeypatch.setattr(dock.manager, "_photo_task", None)
-    photo.set_result(None)
+    # At once, as without a series, which goes on after it.
+    assert history.cancelled()
+    assert dock.robot.requests[:2] == [f"record {OLDER}", "a control"]
     assert await sent == "sent"
     await dock.settle()
+    assert dock.robot.requests == [f"record {OLDER}", "a control", *READS]
 
-    assert dock.robot.requests == ["a control", *READS]
-    assert (
-        LINE.format(
-            "wash_water_temperature waits (a control or a live read goes first)"
-        )
-        in caplog.messages
+
+async def test_a_live_read_abandons_a_silent_history_request_that_a_series_waits_for(
+    dock: Setup,
+) -> None:
+    dock.robot.ids = [OLDER]
+    assert await dock.hold("record") == [f"record {OLDER}"]
+    ask(dock)
+    await steps()
+
+    # Due, and once the history had its time it goes, as without a series.
+    assert await dock.poll(ACTIVE) == []
+    assert (await dock.poll(ACTIVE, seconds=HISTORY_YIELD_SECONDS))[0] == "live"
+    await dock.release()
+
+    assert dock.robot.requests == [f"record {OLDER}", "live", *READS]
+
+
+async def test_a_series_abandons_no_history_request(
+    dock: Setup, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Longer than a control would wait; told once.
+    monkeypatch.setattr(manager_module, "CONTROL_WAIT_SECONDS", 0.02)
+    dock.robot.ids = [OLDER]
+    await dock.hold("record")
+    history = dock.manager._history_task
+    assert history is not None
+    ask(dock)
+    await asyncio.sleep(GAP * 3)
+
+    assert not history.done()
+    assert dock.robot.requests == [f"record {OLDER}"]
+    assert own(dock) == ["reading"] * 4
+    waits = LINE.format("wash_water_temperature waits (history)")
+    assert [m for m in caplog.messages if " waits (" in m] == [waits]
+
+    await dock.release()
+    assert not history.cancelled()
+    assert dock.robot.requests == [f"record {OLDER}", *READS]
+
+
+async def test_background_photos_do_not_keep_a_waiting_read_from_its_turn(
+    dock: Setup,
+) -> None:
+    dock.robot.refs = [ObstaclePhotoRef(photo_id, 49) for photo_id in IDS[:2]]
+    dock.robot.ids = [OLDER]
+    first, second = (f"photo {photo_id}" for photo_id in IDS[:2])
+    assert await dock.hold("photo") == [first]
+    ask(dock)
+    await steps()
+    assert dock.robot.requests == [first]
+
+    await dock.release()
+
+    # The photo that was in flight, not the one after it nor the history.
+    assert dock.robot.requests[:2] == [first, READS[0]]
+    assert sorted(dock.robot.requests[2:]) == sorted(
+        [second, f"record {OLDER}", *READS[1:]]
     )
+
+
+async def test_the_wait_for_a_silent_request_ends_with_a_stop(dock: Setup) -> None:
+    dock.robot.ids = [OLDER]
+    await dock.hold("record")
+    ask(dock)
+    await steps()
+    task = dock.manager._device_read_task
+    assert task is not None
+
+    await dock.manager.async_stop()
+
+    assert task.done()
+    assert dock.robot.requests == [f"record {OLDER}"]
+
+
+async def test_the_wait_for_a_silent_request_ends_with_a_lost_vacuum(
+    dock: Setup, caplog: pytest.LogCaptureFixture
+) -> None:
+    dock.robot.ids = [OLDER]
+    await dock.hold("record")
+    ask(dock)
+    await steps()
+
+    set_update_success(dock.core, False)
+    await steps()
+
+    assert own(dock) == ["unread"] * 4
+    assert dock.manager._device_read_task is None
+    assert LINE.format("not asked: last core update failed") in caplog.messages
+    # Back again, the tab asks anew.
+    set_update_success(dock.core, True)
+    await dock.release()
+    assert ask(dock, "dry_time") == "ok"
+    await dock.settle()
+    assert [r for r in dock.robot.requests if r in READS] == READS[2:]
+
+
+async def test_the_wait_for_a_silent_request_ends_in_time(
+    dock: Setup, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(manager_module, "DEVICE_SERIES_SECONDS", 0.05)
+    dock.robot.ids = [OLDER]
+    await dock.hold("record")
+    ask(dock)
+    task = dock.manager._device_read_task
+    assert task is not None
+
+    async with asyncio.timeout(1):
+        await asyncio.wait({task})
+    await steps()
+
+    assert own(dock) == ["unread"] * 4
+    await dock.release()
+    assert dock.robot.requests == [f"record {OLDER}"]
+
+
+async def test_a_photo_that_a_series_held_back_goes_once_it_gave_up(
+    dock: Setup, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(manager_module, "DEVICE_SERIES_SECONDS", GAP)
+    other: asyncio.Future[None] = asyncio.get_running_loop().create_future()
+    monkeypatch.setattr(dock.manager, "_map_task", other)
+    dock.robot.refs = [ObstaclePhotoRef(IDS[0], 49)]
+    ask(dock)
+    await steps()
+    monkeypatch.setattr(dock.manager, "_map_task", None)
+    dock.manager._schedule_photos()
+    assert dock.robot.requests == []
+
+    # Its request never ends, for the series: it gives up.
+    await dock.settle()
+
+    assert own(dock) == ["unread"] * 4
+    assert dock.robot.requests == [f"photo {IDS[0]}"]
 
 
 async def test_a_live_read_that_became_due_goes_before_the_next_read(
@@ -343,27 +479,6 @@ async def test_a_read_waits_for_the_live_read_in_flight(dock: Setup) -> None:
     await dock.settle()
 
     assert dock.robot.requests == ["live", *READS]
-
-
-async def test_a_slot_that_stays_busy_is_tried_again(
-    dock: Setup, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(manager_module, "CONTROL_WAIT_SECONDS", 0.02)
-    photo: asyncio.Future[None] = asyncio.get_running_loop().create_future()
-    monkeypatch.setattr(dock.manager, "_photo_task", photo)
-    ask(dock)
-    line = LINE.format(
-        "wash_water_temperature waits (obstacle photo request in flight)"
-    )
-    await until(lambda: caplog.messages.count(line) >= 2)
-    assert dock.robot.requests == []
-    assert own(dock) == ["reading"] * 4
-
-    monkeypatch.setattr(dock.manager, "_photo_task", None)
-    photo.set_result(None)
-    await dock.settle()
-
-    assert dock.robot.requests == READS
 
 
 # What is asked
@@ -686,6 +801,27 @@ async def test_a_lost_vacuum_ends_the_series(
     assert ask(dock, "dry_time") == "ok"
     await dock.settle()
     assert dock.robot.requests == [READS[0], READS[2]]
+
+
+async def test_a_vacuum_lost_during_a_read_keeps_the_slot_until_its_answer(
+    dock: Setup,
+) -> None:
+    await held_read(dock)
+
+    set_update_success(dock.core, False)
+    await steps()
+
+    assert own(dock) == ["unread"] * 4
+    assert dock.manager.job_in_flight == "dock setting read"
+    # Back again before the answer: the next read waits for it.
+    set_update_success(dock.core, True)
+    assert ask(dock, "dry_time") == "ok"
+    await steps()
+    assert dock.robot.requests == READS[:1]
+    let_go(dock)
+    await dock.settle()
+    assert dock.robot.requests == [READS[0], READS[2]]
+    assert own(dock) == ["ready", "unread", "ready", "ready"]
 
 
 async def test_a_read_without_a_turn_in_time_is_given_up(

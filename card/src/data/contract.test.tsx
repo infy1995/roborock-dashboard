@@ -389,7 +389,17 @@ describe('the control command', () => {
       events: [],
       device_settings: { dock: { rows } },
     };
-    expect(live.device_settings).toEqual(liveDockSettings.device_settings);
+    // Every state of a row but `unasked`, in the order of the table.
+    expect(live.device_settings?.dock?.rows.map(({ key, status }) => [key, status])).toEqual([
+      ['smart_wash', 'ready'],
+      ['wash_towel_mode', 'ready'],
+      ['wash_water_temperature', 'reading'],
+      ['cleaning_fluid', 'unread'],
+      ['dust_collection_switch', 'ready'],
+      ['dust_collection_mode', 'ready'],
+      ['dry_status', 'ready'],
+      ['dry_time', 'ready'],
+    ]);
     expect(rows.filter(({ time }) => time !== null).map(({ key, time }) => [key, time])).toEqual([
       ['dry_status', '13:33'],
     ]);
