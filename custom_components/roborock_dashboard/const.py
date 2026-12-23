@@ -144,8 +144,8 @@ DEVICE_READ_GAP_SECONDS = 1
 # Within this long after a series of them nothing is asked, and a setting that was
 # not read is asked again only this long after its own last read.
 DEVICE_FRESH_SECONDS = 10
-# A value of core's that a control changed is held at most this long while core
-# still shows the old one.
+# A value of core's that a control changed is held while core still shows the old
+# one, until core's first update this long after the change.
 DEVICE_HOLD_SECONDS = 30
 # After a change of when the mop is washed without an answer, its interval counts as
 # the robot's this long, while core shows none that is new.

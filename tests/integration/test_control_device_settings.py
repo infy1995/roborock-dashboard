@@ -402,6 +402,27 @@ async def test_a_robot_that_cannot_take_it_gets_nothing(
     assert LINE.format(f"refused (robot_busy: {why})") in caplog.messages
 
 
+@pytest.mark.parametrize("setting", ["dust_collection_mode", "dry_time"])
+async def test_a_change_that_waited_while_an_update_began_is_not_sent(
+    dock: Setup, setting: str
+) -> None:
+    ends = asyncio.Event()
+    running = asyncio.ensure_future(dock.manager.async_control(ends.wait))
+    waiting = asyncio.ensure_future(change(dock, setting, dict(ONE_EACH)[setting]))
+    for _ in range(10):
+        await asyncio.sleep(0)
+    assert dock.manager._control_waiter is not None
+
+    await dock.poll(DOCKED | {"state": RoborockStateCode.updating}, settle=False)
+    ends.set()
+    await running
+
+    assert await waiting == refused("robot_busy")
+    await dock.settle()
+    # Neither sent nor read.
+    assert dock.robot.requests == []
+
+
 @pytest.mark.parametrize(("setting", "option"), ONE_EACH)
 async def test_a_robot_without_the_row_gets_nothing(
     dock: Setup, caplog: pytest.LogCaptureFixture, setting: str, option: str
@@ -606,7 +627,7 @@ async def test_a_command_that_cannot_be_built_is_a_refusal(
     ],
 )
 @pytest.mark.parametrize(("setting", "option"), ONE_EACH)
-async def test_a_change_that_did_not_go_through_is_not_shown_nor_repeated(
+async def test_a_change_that_did_not_go_through_is_not_shown_nor_repeated(  # noqa: PLR0913, PLR0917 - fixtures and parameters
     dock: Setup,
     caplog: pytest.LogCaptureFixture,
     setting: str,
@@ -664,10 +685,14 @@ async def test_a_read_back_goes_within_ten_seconds_of_the_last_read(
     await last_params(dock, "wash_water_temperature", "1")
     await dock.settle()
 
-    assert dock.robot.requests == [
-        "control set_wash_water_temperature",
-        "device wash_water_temperature",
-    ] * 2
+    assert (
+        dock.robot.requests
+        == [
+            "control set_wash_water_temperature",
+            "device wash_water_temperature",
+        ]
+        * 2
+    )
 
 
 async def test_two_quick_changes_of_an_own_value_need_one_read_back(
@@ -697,6 +722,20 @@ async def test_the_sent_value_stays_while_core_has_the_old_one(dock: Setup) -> N
     # The robot never took it: the hold ends.
     await core_shows(dock, seconds=1)
     assert shown(dock, "dust_collection_mode") == "4"
+
+
+async def test_without_a_core_update_what_is_shown_is_what_goes_back(
+    dock: Setup,
+) -> None:
+    """The hold ends at a core update only, for the card and the next change alike."""
+    await last_params(dock, "smart_wash", "600")
+    dock.clock.now += DEVICE_HOLD_SECONDS + 5
+
+    assert shown(dock, "smart_wash") == "600"
+    assert await last_params(dock, "smart_wash", "room") == {
+        "smart_wash": 1,
+        "wash_interval": 600,
+    }
 
 
 @pytest.mark.parametrize("value", [1, 2])

@@ -323,20 +323,24 @@ class _SentDeviceValues:
 
     ``sent``: its codes, by their field of ``DeviceValues``. ``old``: the codes of
     these fields that are no news from core: those before the command, and those of
-    the changes before it that core had not shown. ``until``: when it counts no
-    more (``time.monotonic()``).
+    the changes before it that core had not shown. ``until``: when its time is over
+    (``time.monotonic()``); who asks for it says when that is judged.
     """
 
     sent: Mapping[str, int]
     old: tuple[Mapping[str, int | None], ...]
     until: float
 
-    def counts(self, core: DeviceValues, names: Collection[str]) -> bool:
-        """Whether it is in time and core shows no news of these fields yet."""
+    def no_news(self, core: DeviceValues, names: Collection[str]) -> bool:
+        """Whether core shows nothing new of these fields yet."""
         shown = {name: getattr(core, name) for name in names}
-        return time.monotonic() < self.until and any(
+        return any(
             all(old[name] == code for name, code in shown.items()) for old in self.old
         )
+
+    @property
+    def in_time(self) -> bool:
+        return time.monotonic() < self.until
 
 
 # The one value a change of another setting sends along: the wash interval.
@@ -1340,10 +1344,17 @@ class VacuumManager:
         core = self.source.core_device_values()
         known: dict[str, Any] = {}
         for change in self._device_sent.values():
-            if change.counts(core, change.sent):
+            # Its time is judged at core's updates only, as the rows are: a change
+            # is built from what the card shows.
+            if change.no_news(core, change.sent):
                 known |= change.sent
         last = self._device_unanswered
-        if unanswered and last is not None and last.counts(core, (_KEPT_INTERVAL,)):
+        if (
+            unanswered
+            and last is not None
+            and last.in_time
+            and last.no_news(core, (_KEPT_INTERVAL,))
+        ):
             known[_KEPT_INTERVAL] = last.sent[_KEPT_INTERVAL]
         return with_answers(replace(core, **known), self._device_answers)
 
@@ -1367,10 +1378,12 @@ class VacuumManager:
         self._device_sent = {
             key: change
             for key, change in self._device_sent.items()
-            if change.counts(core, change.sent)
+            if change.in_time and change.no_news(core, change.sent)
         }
         last = self._device_unanswered
-        if last is not None and not last.counts(core, (_KEPT_INTERVAL,)):
+        if last is not None and not (
+            last.in_time and last.no_news(core, (_KEPT_INTERVAL,))
+        ):
             self._device_unanswered = None
 
     def _sent_device_values(
@@ -1402,8 +1415,9 @@ class VacuumManager:
         """A control changed a setting of the dock: show what it sent.
 
         ``before``: core's values just before the command. A value of core's stays
-        until core shows one that is new, at most ``DEVICE_HOLD_SECONDS``, one of
-        our own reads until its read-back (``request_device_read``).
+        until core shows one that is new, or until its first update after
+        ``DEVICE_HOLD_SECONDS``; one of our own reads until its read-back
+        (``request_device_read``).
         """
         if setting.read is not None:
             sent = setting.sent(DeviceValues(), params)
