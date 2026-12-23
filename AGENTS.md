@@ -29,7 +29,8 @@ state of a board says so (FRONTEND rule 10).
 - The integration changes something on a vacuum only on a signed-in user's
   request (the card's `roborock_dashboard/control`), and only through the
   allowlist of `control.py` (settings of the cleaning and of the dock, passes, rooms,
-  zones, a part's counter, the order of the rooms, the whole home, and during a
+  zones, a part's counter, the order of the rooms, the whole home, two jobs of the
+  dock: clean its tray and drain the vacuum's tank, and during a
   clean: skip the place, add an area, go back to the clean):
   never on an update, a timer, a reconnect, a reload or a retry, one control at a time per
   vacuum, and with one read-back after success, also a partial one (the first
@@ -51,7 +52,8 @@ state of a board says so (FRONTEND rule 10).
   switches (`dust_emptying`, `mop_washing`, `mop_drying`) on a user's tap, and
   nothing else of core that writes; a dock button that reads Stop only ever turns its
   switch off, and one that starts only ever turns it on; during a clean only the emptying and washing
-  switches of the dock. Its `vacuum.start` is Resume, and Clean in an
+  switches of the dock. `mop_washing` turned off (`app_stop_wash`) stops the two jobs
+  of the dock too (compared with the app plugin, not yet tried on a robot). Its `vacuum.start` is Resume, and Clean in an
   error; never the start of the whole home (that is our `whole_home`), and never
   for a robot on its way to the dock with an open clean, also when it was paused
   on that way, where core's start would send it to the dock and end the clean:
@@ -183,15 +185,34 @@ state of a board says so (FRONTEND rule 10).
   change goes back as read, without a complete answer nothing is sent, and a stored
   schedule that the card cannot show (not one time a day) is never overwritten or
   switched on.
+- The two jobs of the dock, approved and compared the same way: `clean_tray` with
+  `app_amethyst_self_check` and `drain_tank` with `app_empty_inbuilt_water_tank`, both
+  with `[]`, only on a robot with that feature (`not_offered`). They go only by our own
+  `get_status` read right before (below), the first that applies: a clean that is open or
+  not told is `not_docked`; emptying the bin, washing the mop or the way to a wash
+  `dock_busy`; any other state than charging or charged, for the tray also a charging
+  problem, `not_docked`; and for the tank a dirty water tank of the dock that is full,
+  missing or not told `dirty_tank` (`parsing/dock_task.py`). Before that read a start of
+  ours that is watched, an update and a robot offline refuse them (`robot_busy`).
+- A job of the dock is watched from right before it is sent, also when it was not
+  answered, not when the robot refused it, until core shows a washing state that cannot be an
+  older one, at most `DOCK_WATCH_SECONDS` (60 s), judged at core's updates or a
+  request, no timer. Meanwhile both jobs are `dock_busy` and rooms, zones and the whole
+  home `robot_busy`; the order of the rooms and the dock's settings are not held back.
+  The watch is in memory only (a reload forgets it) and knows only our own jobs: a start
+  by core, a routine, the app or another dashboard, a start of ours that timed out, and
+  a job that went although the answer was `failed` are seen only by the `get_status`
+  before the next job.
 - The library sends a command over the local connection and, after 10 s without an
-  answer, again over the cloud. The whole home, a skip, an added area and back to
-  the clean would do more than asked when carried out twice, and a late second send of
+  answer, again over the cloud. The whole home, a skip, an added area, back to
+  the clean and the two jobs of the dock would do more than asked when carried out twice, and a late second send of
   the dock's drying could undo a newer change, so these go out once
   (`CommandRule.once`): we stop waiting after `SEND_ONCE_SECONDS` (9 s) and answer
   `timeout` (the log says `given up before a second send`). Only silence is cut
   off: after a local connection that fails at once, an error answer or one the
   library cannot take for a result, it still asks over the cloud.
-- A skip and back to the clean, as the dock's drying (above), read the robot first, in
+- A skip, back to the clean and the two jobs of the dock, as the dock's drying (above),
+  read the robot first, in
   the control slot, and send nothing without an answer to that very read: a skip reads
   the live timeline to its end
   (an answer cut short is shown, but sends nothing; the command names no
@@ -199,7 +220,8 @@ state of a board says so (FRONTEND rule 10).
   `place_changed`), back to the clean reads our own `get_status`, also within the
   10 s after the previous one, and goes by that answer alone, never by core's
   status (without an open clean `app_start` would start a new one, so
-  `nothing_to_resume`). What core's status refuses already asks nothing for a skip.
+  `nothing_to_resume`), and so does each job of the dock (an answer without a state is
+  none). What core's status refuses already asks nothing for a skip.
   When back to the clean sends nothing after that answer, core is asked for its
   read-back only while core's status still shows what the answer denies: a way to
   the dock or an open clean (`CommandRule.read_back_unsent`). Core's own limit of
@@ -239,8 +261,8 @@ state of a board says so (FRONTEND rule 10).
   timeline given up after repeated failures is asked without the six hours the
   background waits for it). Our own `get_status` for the cleaning sequence,
   the cleaning order and the reads of the dock's settings (above), the reads around an
-  action during a clean, the `get_status` before back to
-  the clean and core's read-back when it sent nothing (above) and core's refresh of
+  action during a clean, the `get_status` before a job of the dock, the one before back to
+  the clean and core's read-back when that sent nothing (above) and core's refresh of
   the vacuum (`roborock_dashboard/refresh`, above) are the other reads a client may set off; the refresh is a full poll
   of core's (about 13 reads), which any signed-in client can bring forward at
   most once per vacuum every 10 s, and which the integration brings forward

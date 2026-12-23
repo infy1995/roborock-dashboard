@@ -42,7 +42,8 @@ CORE_WRITES: dict[str, frozenset[Writer]] = {
     "app_pause": CORE_ON_TAP,
     "app_charge": CORE_ON_TAP,
     "find_me": CORE_ON_TAP,
-    # Core's switch of the dock's washing turned off: it also stops the dock's jobs.
+    # Core's switch of the dock's washing turned off; it stops the dock's jobs too
+    # (compared with the app plugin, not yet tried on a robot).
     "app_stop_wash": CORE_ON_TAP,
 }
 # Ours: exactly what the rows of the allowlist (`control.RULES`) may send
