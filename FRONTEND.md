@@ -26,7 +26,7 @@ does today.
   `wide`) and, for three columns, its width again (`full`: from 1300px of
   content, in the wide form). The stylesheet places one tree (rule 8), so
   nothing loses its state when the width changes.
-- "Now", History and Photos stand on three zones (`PanelLayout` of
+- "Now", History, Photos and Settings stand on three zones (`PanelLayout` of
   `card/src/ui/panel-layout.tsx`). In Photos List holds the section "Show" with
   the filters (on a phone above the photos), Stage the photos by day in tiles
   (the refusals that no viewer shows above them), and Details, in three columns
@@ -42,7 +42,13 @@ does today.
   facts and its timeline, in this order; while no clean is shown and none is listed (the history loads,
   failed or is empty), the totals and the notice of the list stand alone
   across the panel, without zones, and a clean opened meanwhile keeps its
-  zones. In "Now" List holds what is to be read
+  zones. In Settings
+  (the last tab, only while the vacuum has a setting to show; the open tab stays,
+  with a notice in place of the rows) a zone is a column of sections: Mop washing,
+  then Emptying the bin and Mop drying. The columns are equal, three on every
+  `wide` card and two on a `medium` one, without the map's proportions; a section
+  without rows is not drawn, and a column that is empty lets the next one move to the
+  left. The notices stand above the zones, over all columns. In "Now" List holds what is to be read
   (the warnings first, then Clean and the routines under it, then "This clean" or the Dock, the parts and "Before
   that" below the three columns); Stage the map, or
   the line "No map" where there is none; Details the timeline of the running
@@ -123,7 +129,9 @@ does today.
   today makes it scroll). In a card in three columns the grid scrolls on its own beside its
   photo, capped as History's list (one rule), so that the photo stays in view;
   in a card on the side column and on a phone the grid is as tall as its tiles
-  and the page scrolls.
+  and the page scrolls. "Settings": each of its columns on its own, from its top,
+  as a region named by its sections ("Emptying the bin, Mop drying"); it has no
+  map, and the notices of the settings stay above the columns.
 - The whole map is drawn at 0.8 of the size its view fits it in, in the middle,
   with a margin (a tenth of that box) on every side; zooming in goes on from
   there, and the largest magnification on screen is 5 times that box (6.25
@@ -221,9 +229,12 @@ does today.
   and "Docked · clean unfinished" otherwise (dock work wins over it, it wins over drying); otherwise Home
   Assistant's words. While it cleans or is paused the
   headline still names the room or "Zone cleaning"; on a trip to the dock, also paused on it, and while the dock
-  works it says the state (`now-clean-actions-wide`, `now-dock-work-wide`). The tabs are 44px high; on
-  a phone each takes an equal share of the row, from the medium form they have
-  14px of padding, 4px between them and 6px between the icon and the label; the
+  works it says the state (`now-clean-actions-wide`, `now-dock-work-wide`). On a
+  phone (`narrow`, `split`) a tab is 52px high with its icon (20px) above its label
+  (12px), and the tabs share the row equally; one whose label needs more, with 4px at
+  each side, takes it and the others share the rest, so no label is cut
+  (`tabs-phone`). From the medium form they are 44px high, with
+  14px of padding, 4px between them and 6px between the icon and the label. The
   current tab's icon and label are in the primary ink with a 2px line under it.
 - The type has five sizes: 24px for the running room and its share, 16px (the
   name, a headline), 14px (the body, a
@@ -283,8 +294,10 @@ does today.
   Roborock app).
 4. **Theme.** Colours come from theme variables; the colours of marks on the
    map, the favorite yellow (`--rr-favorite`, `#fdd835`, the owner's
-   decision) and the white focus of a photo tile in a dark theme
-   (`--rr-photo-focus`, the owner's decision) are the exceptions. The type takes the theme's family in fixed sizes. The
+   decision), the white focus of a photo tile in a dark theme
+   (`--rr-photo-focus`, the owner's decision) and the border of the time field in
+   Settings (`#8a8a8a` in both themes, as on the boards; no theme variable gives
+   it in both) are the exceptions. The type takes the theme's family in fixed sizes. The
    radius is the theme's card radius, at most 12px; in a panel view, which makes
    its card square, the radius the theme keeps aside. Light and dark both work,
    with text at 4.5:1 and icons and nodes at 3:1 against their background (the
@@ -324,7 +337,7 @@ Checking) and does not renumber this rule as 6. -->
    warning colour in place of the warning triangle. The glyphs of `ui/kinds.ts` (obstacle kinds and their fallback) are
    not reused for another meaning. How a clean ended is an icon (a check in a
    circle, or a warning triangle), never a dot or a text tick. A tab has its icon
-   before its label; the icon is decoration and the label names the tab. The
+   before its label, on a phone above it; the icon is decoration and the label names the tab. The
    battery keeps its drawn icon, which fills to the level. "A room or a clean
    started" (a play triangle) and "this clean, now running" (a play triangle in a
    circle) are two meanings; a step of the timeline without an icon of its own
@@ -743,7 +756,9 @@ are the rules of the controls, which the pull requests that add them keep; where
 - **Read-only dashboards.** Controls are shown by default; the card option
   `controls: false` hides every one of them, the setting rows and the buttons of
   the parts included (their rows then only tell), and the card then reads
-  nothing for them.
+  nothing for them. The one exception is the open Settings tab: its rows are plain
+  too, but it has the integration read the values, as there is nothing to tell
+  without them.
 - **The setting rows** (the boards' `now-settings-wide`): Mode, Suction, Water
   and one row of Passes and route (Route or Passes alone where only one is
   there), above the buttons of Clean, as the payload's `cleaning` lists them
@@ -768,6 +783,29 @@ are the rules of the controls, which the pull requests that add them keep; where
   Clean, Resume, the station's starts, What to clean and the routines are disabled. Pause and End drop the
   changes not sent, without a notice; any other change dropped says so
   (`settings.not_sent`).
+- **The settings of the dock** (the boards' `settings-*`; `ui/setting-list.tsx`, the
+  rows and words of `data/device-settings.ts`). A row names a setting and its value,
+  without an icon (its section has one). A tap opens its values right under it at
+  every width, never a sheet, one row at a time across the tab; each value is a button of at least
+  44px with its note under it, `aria-pressed` and a check at the one the vacuum has.
+  A tap applies it and closes the row, Esc closes it, and the focus goes back to the
+  row both times. A focused row that the vacuum no longer has gives the focus to the
+  next row, else to the one before it, also in another section, and with no row left
+  to the open tab. In the narrowest cards a name keeps its words whole and its
+  value goes under it. A value the vacuum has that is none of the options presses
+  nothing, and a row without options is plain. "At a set time" opens a field and "Set" under it:
+  only "Set" sends, it is off while the field is empty, the check stays where it was
+  until then, and a push does not change what is typed, with one exception: a new
+  read of the row that fails leaves it without a value and so without options, the
+  row closes and what was typed is gone. The field starts from the last
+  time known. Opening the tab, and a new connection while it is open, has the
+  integration read what core does not have (`useDeviceSettings`: no timer): a row
+  being read is a dimmed dash and no button; one not read says "Not read", and
+  a tap asks for that row again and opens nothing. A change goes through the queue of
+  the cleaning settings and waits as they do, but Pause and End keep it, and a clean,
+  an error or dock work do not hold it back. While the vacuum updates or is offline
+  the rows keep their values, dimmed, neither open nor ask, and an open one closes;
+  the header says why.
 - **The notices of the settings.** Each setting has one of its own, a newer one in
   the place of its older one; they stand beside the notice of a button and of the
   reset of a part's counter. A choice that waits is pending until it is sent,
@@ -1092,6 +1130,7 @@ are the rules of the controls, which the pull requests that add them keep; where
   scrolls, the wheel zooms; in a narrow card the page scrolls and Ctrl zooms; a
   tap hits a pin). The width and look specs walk the tabs by their buttons,
   so a new panel is checked by them without editing them.
+  `card/e2e/settings.spec.ts` holds the columns of Settings at each form.
 - `scripts/wsl_mockup_guard.sh` (rule 10) puts each board beside the demo; it
   does not fail on a difference, so whoever runs it looks at the pictures. Which demo
   state, panel and width belong to each board is in the table of the boards'

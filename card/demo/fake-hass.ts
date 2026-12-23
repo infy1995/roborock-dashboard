@@ -15,6 +15,7 @@ import {
   SUBSCRIBE_PHOTOS,
 } from '../src/data/client';
 import { CONTROL, REFRESH } from '../src/data/controls';
+import { DEVICE_SETTINGS } from '../src/data/device-settings';
 import { MAP_ROOMS } from '../src/data/map-rooms';
 import { CLEAN_ORDER } from '../src/data/order';
 import type { PartKey } from '../src/data/facts';
@@ -22,6 +23,7 @@ import type { Hass, HassConnection, HassEntity } from '../src/data/hass';
 import { READ_CLEANING } from '../src/data/settings';
 import type {
   CleaningPayload,
+  DeviceSettingRow,
   HistoryPayload,
   LivePayload,
   MapRoomsPayload,
@@ -86,6 +88,7 @@ export const SCENARIOS = {
   'settings-readonly': 'Cleaning settings that cannot be changed',
   'settings-fails': 'Cleaning settings: the vacuum does not take them',
   'settings-cleaning': 'Cleaning settings during a clean',
+  'dock-settings': 'Settings of the dock',
   'cleaning-rooms': 'Cleaning rooms: the rooms of the clean on the map',
   'new-grid': 'Cleaning, a new grid of the map',
   'long-room': 'Cleaning a room with a long name',
@@ -303,6 +306,8 @@ type ControlMessage = {
   zones?: number[][];
   area?: number[];
   part?: PartKey;
+  /** The time of day of a setting of the dock that has one. */
+  time?: string;
 };
 /** The values the made vacuum holds, by setting: they stay when the mode changes, as on the robot. */
 type Held = Record<'fan' | 'water' | 'route' | 'passes', number>;
@@ -792,9 +797,9 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
   let storedOrder: number[] = [];
   /** The parts whose counter was reset: core has their full life from then on. */
   const resetParts = new Set<PartKey>();
-  /** What the dock does, by switch: the mop dries at first, as the sensor of its time says. */
+  /** What the dock does, by switch: the mop dries at first where the sensor of its time says so. */
   const dock = new Map<string, boolean>([
-    ['mop_drying', scenario !== 'sparse'],
+    ['mop_drying', scenario !== 'sparse' && scenario !== 'dock-settings'],
     ['mop_washing', scenario === 'dock-work'],
   ]);
   const recorded = isRecorded(scenario) ? loadScenario(scenario, new Date(now)) : null;
@@ -804,6 +809,13 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
    */
   let chosenMode: string | null | undefined;
   const held: Held = { ...SAROS_START };
+  /** What a choice set of the dock's settings, by row, over those of the recording. */
+  const dockChosen = new Map<string, Pick<DeviceSettingRow, 'value' | 'time'>>();
+  /** The dock's settings of a live payload, with what the choices changed. */
+  const withDockSettings = (live: LivePayload): Partial<LivePayload> =>
+    dockChosen.size === 0
+      ? {}
+      : { device_settings: { dock: { rows: live.device_settings!.dock!.rows.map((row) => ({ ...row, ...dockChosen.get(row.key) })) } } };
   /** How many times the card read the cleaning settings: the first answer is `ok`, the next `fresh`. */
   let cleaningReads = 0;
   /** The live payload of a recording. */
@@ -872,6 +884,15 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
       return { code: 'ok' };
     }
     report(`answered ${CONTROL} ${message.setting}`);
+    if (message.action === 'set_device_setting') {
+      // As the integration: a choice without a time leaves the one that is set.
+      const before =
+        dockChosen.get(message.setting) ??
+        recordedLive().device_settings?.dock?.rows.find((row) => row.key === message.setting);
+      dockChosen.set(message.setting, { value: message.option, time: message.time ?? before?.time ?? null });
+      setTimeout(() => livePushes.forEach((push) => push()));
+      return { code: 'ok' };
+    }
     if (scenario === 'settings-fails') {
       return FAILING[message.setting] ?? { code: 'failed' };
     }
@@ -1091,7 +1112,7 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
         if (type === SUBSCRIBE_LIVE) {
           // The battery drops with each return, to show that the card asked again.
           const live = payload as LivePayload;
-          payload = { ...live, battery: live.battery === null ? null : live.battery - returns, ...withSettings() };
+          payload = { ...live, battery: live.battery === null ? null : live.battery - returns, ...withSettings(), ...withDockSettings(live) };
           if (scenario === 'dock-work') {
             // The clean is still open while the dock washes the mop: the robot's finer state says so, no room.
             payload = { ...(payload as LivePayload), state: 'washing_the_mop', room_id: null };
@@ -1280,6 +1301,11 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
           }
           if (type === READ_CLEANING) {
             return readCleaning() as T;
+          }
+          if (type === DEVICE_SETTINGS) {
+            // The recording holds the values read already.
+            report(`answered ${type}`);
+            return { code: 'ok' } as T;
           }
           if (type === REFRESH) {
             // Core's refresh of the state: the demo's state moves by its own script.

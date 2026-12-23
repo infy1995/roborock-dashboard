@@ -2,7 +2,8 @@
 // resume and the way to the dock, as calls of core's own vacuum services, and the
 // station's actions, as calls of core's own dock switches (`press`). The second
 // path, the integration's control command (`sendControl`): the cleaning settings
-// (`choose`, worded and checked by data/settings.ts) and a part's counter
+// (`choose`, worded and checked by data/settings.ts), those of the dock
+// (`chooseDevice`, worded by data/device-settings.ts) and a part's counter
 // (`resetPart`), the cleaning order of the rooms (`saveOrder`), the whole home,
 // the way back to a clean and, during one, the skip of the place (`act`) and an
 // added area (`addArea`). A routine (`pressRoutine`, data/routines.ts) is a call of core's
@@ -17,6 +18,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { MessageKey, Translate } from '../i18n';
 import { awayFromPlace, type CleanAction, type CleanActionKind } from './clean-actions';
 import { failed } from './client';
+import { deviceNotice, deviceNotSent, deviceValue, takesTime, type DeviceValue } from './device-settings';
 import type { Part, PartKey, StationAction, StationSwitch } from './facts';
 import { nameOnDevice, type Hass } from './hass';
 import { callRoutine, findRoutines, routinesState, type RoutinesState } from './routines';
@@ -27,6 +29,7 @@ import {
   holdsOthers,
   next,
   rowKey,
+  sameValue,
   settled,
   withoutWaiting,
   type Change,
@@ -34,7 +37,7 @@ import {
   type SettingGroup,
 } from './setting-queue';
 import { choosable, notSentNotice, rememberLast, settingCall, settingNotice, settingValue, withTaken } from './settings';
-import type { CleaningPayload, DeviceSettingsGroup } from './types';
+import type { CleaningPayload, DeviceSettingRow, DeviceSettingsGroup } from './types';
 
 export type { StationAction } from './facts';
 
@@ -495,6 +498,11 @@ export interface Controls {
    * place of one that still waits.
    */
   choose(key: SettingKey, option: string): void;
+  /**
+   * The choice of a value of a setting of the dock (`time` only with drying at a
+   * set time), in the same queue and by the same rules: `set_device_setting`.
+   */
+  chooseDevice(group: DeviceSettingsGroup, key: string, option: string, time?: string): void;
   /** The part whose counter is being reset: until its share changes, or a while after the answer. */
   pendingPart: PartKey | null;
   /** Whether that reset still waits for its answer. */
@@ -518,7 +526,9 @@ export interface Controls {
 export interface SettingsInput {
   /** The settings the card shows. */
   cleaning: CleaningPayload | null;
-  /** The card's own read of them in flight, which a choice waits for. */
+  /** The rows of the dock's settings; none without them. */
+  dock?: readonly DeviceSettingRow[];
+  /** The card's own read of the cleaning settings in flight, which a choice of one waits for. */
   reading?: () => Promise<unknown> | null;
   /** The values kept of the last regular mode, which a mode button sends. */
   last?: () => LastValues;
@@ -807,6 +817,29 @@ function holds(moment: Moment, now: Moment): boolean {
 const valuesOf = (cleaning: CleaningPayload | null) =>
   cleaning ? JSON.stringify([cleaning.mode, cleaning.settings.map((row) => [row.key, row.current])]) : '';
 
+/** What the settings of the dock are set to, for the same. */
+const dockValuesOf = (rows: readonly DeviceSettingRow[] = []) => JSON.stringify(rows.map((row) => [row.key, deviceValue(row)]));
+
+/** What a setting shows: null for no value, undefined where there is no such row. */
+type Shown = DeviceValue | null | undefined;
+
+/** What the row of a change shows now, in either group. */
+function shownOf(settings: SettingsInput, change: Pick<Change, 'group' | 'key'>): Shown {
+  if (change.group === 'dock') {
+    const row = settings.dock?.find((one) => one.key === change.key);
+    return row && deviceValue(row);
+  }
+  const value = settingValue(settings.cleaning, change.key as SettingKey);
+  return typeof value === 'string' ? { option: value } : value;
+}
+
+const sameShown = (one: Shown, other: Shown): boolean =>
+  one && other ? sameValue(one, other) : one === other;
+
+/** What a change that was not sent says. */
+const notSent = (change: Change, t: Translate): string =>
+  change.group === 'dock' ? deviceNotSent(change.key, t) : notSentNotice(change.key as SettingKey, t);
+
 /**
  * The controls of one vacuum. A button stays pending until the state of the
  * vacuum changes, or `PENDING_MS` after its call ended; while any call is
@@ -895,7 +928,7 @@ export function useControls(
     }
   };
   // What each setting showed when its change went out, by the id of the change.
-  const shownAt = useRef(new Map<number, string | null | undefined>());
+  const shownAt = useRef(new Map<number, Shown>());
   // The newest tap of each setting: the late answer of an older one gives no notice.
   const lastTap = useRef(new Map<string, number>());
   // The wait of the queue for the card's own read of the settings, if it waits for one.
@@ -931,7 +964,7 @@ export function useControls(
   const justStopped = (action: StationAction) =>
     performance.now() - (doing.current.ended.get(action) ?? -Infinity) < AFTER_STOP_MS;
   const { cleaning } = settings;
-  const values = valuesOf(cleaning);
+  const values = valuesOf(cleaning) + dockValuesOf(settings.dock);
   const shares = parts.map((part) => `${part.key}${part.percent}`).join(',');
   /** The share of a part: undefined for one that is not there. */
   const shareOf = (key: PartKey) => parts.find((part) => part.key === key)?.percent;
@@ -956,8 +989,8 @@ export function useControls(
     if (change.stage !== 'held') {
       return true;
     }
-    const value = settingValue(cleaning, change.key as SettingKey);
-    return value !== change.option && value === shownAt.current.get(change.id);
+    const value = shownOf(settings, change);
+    return !sameShown(value, change) && sameShown(value, shownAt.current.get(change.id));
   };
   /** A notice stands while its moment holds, and, of a reset not confirmed, while the part's share has not risen. */
   const stands = (notice: NonNullable<Failure>) =>
@@ -1432,9 +1465,7 @@ export function useControls(
   };
   const tellDropped = (dropped: readonly Dropped[]) => {
     logDropped(dropped);
-    dropped.forEach(({ change }) =>
-      tellSetting(rowKey(change), notSentNotice(change.key as SettingKey, latest.current.t)),
-    );
+    dropped.forEach(({ change }) => tellSetting(rowKey(change), notSent(change, latest.current.t)));
   };
 
   /**
@@ -1454,7 +1485,8 @@ export function useControls(
       vacuum: at.entityId,
       epoch: at.now.epoch,
       mode: shown?.mode ?? null,
-      offered: (one) => !!shown && choosable(shown, one.key as SettingKey, one.option),
+      offered: (one) =>
+        one.group === 'dock' ? dockOffers(one.key, one.option) : !!shown && choosable(shown, one.key as SettingKey, one.option),
       blocked: (one) => at.settingsBlocked(one.group),
     });
     setQueue(step.queue);
@@ -1463,8 +1495,14 @@ export function useControls(
     if (!change) {
       return;
     }
+    shownAt.current.set(change.id, shownOf(at.settings, change));
+    if (change.group === 'dock') {
+      const { key: setting, option, time } = change;
+      console.debug('roborock-dashboard-card: control %s: sending set_device_setting', setting);
+      sendChange(change, { action: 'set_device_setting', group: 'dock', setting, option, ...(time === undefined ? {} : { time }) });
+      return;
+    }
     const key = change.key as SettingKey;
-    shownAt.current.set(change.id, settingValue(shown, key));
     // Built when it goes: a mode sends the values of the last regular mode as the
     // card shows them now (the read may have brought newer ones), not as they were
     // at the tap, and without waiting for the card to have kept them. What the
@@ -1483,11 +1521,20 @@ export function useControls(
     } else {
       console.debug('roborock-dashboard-card: control %s: sending set_setting', key);
     }
+    sendChange(change, call);
+  };
+
+  /** Sends a change, once, and has the queue go on once it is answered. */
+  const sendChange = (change: Change, call: ControlCall) => {
+    const at = latest.current;
     const era = eras.current;
     sendControl(at.hass, at.entityId, call).then((answer) => {
       const done = latest.current;
-      const notice = settingNotice(answer, key, done.t, done.hass.language);
-      console.debug('roborock-dashboard-card: control %s: answered %s', key, notice ? notice[1] : 'ok');
+      const notice =
+        change.group === 'dock'
+          ? deviceNotice(answer, change.key, done.t)
+          : settingNotice(answer, change.key as SettingKey, done.t, done.hass.language);
+      console.debug('roborock-dashboard-card: control %s: answered %s', change.key, notice ? notice[1] : 'ok');
       // One the connection or the vacuum left behind changes nothing of the queue any more.
       if (!mounted.current || !queue.current.some((one) => one.id === change.id)) {
         shownAt.current.delete(change.id);
@@ -1519,6 +1566,65 @@ export function useControls(
     });
   };
 
+  /** Whether the dock's row takes this option now, as the payload has it (the integration checks it again). */
+  const dockOffers = (key: string, option: string): boolean =>
+    latest.current.settings.dock?.find((row) => row.key === key)?.options.includes(option) ?? false;
+
+  /**
+   * Puts a tapped change into the queue, in the place of one of its row that
+   * waits. False where the row will be at that value anyway: nothing is sent then.
+   */
+  const enqueue = (tapped: Pick<Change, 'group' | 'key' | 'option' | 'time' | 'mode'>): boolean => {
+    const now = latest.current;
+    const out = queue.current.filter(now.changeHolds);
+    const change: Change = {
+      ...tapped,
+      id: ++counter.current,
+      vacuum: now.entityId,
+      epoch: now.now.epoch,
+      tappedAt: Date.now(),
+      stage: 'waiting',
+    };
+    const { key } = change;
+    const row = rowKey(change);
+    lastTap.current.set(row, change.id);
+    setFailure(null);
+    setResetFailure(null);
+    setActionFailure(null);
+    mapSettingFailures((one, of) => (of === row ? null : one));
+    // The option the setting will be at anyway sends nothing, as the app's tab of the mode in use does.
+    if (settled(out, change, shownOf(now.settings, change) ?? null)) {
+      console.debug('roborock-dashboard-card: control %s: already set', key);
+      // The user still wants the one on its way: its answer is told.
+      const sending = out.find((one) => one.stage === 'sending' && rowKey(one) === row);
+      if (sending) {
+        lastTap.current.set(row, sending.id);
+      }
+      setQueue(withoutWaiting(out, row));
+      return false;
+    }
+    const queued = add(out, change);
+    const waiting = queued.filter((one) => one.stage === 'waiting').length;
+    if (queued.length === out.length) {
+      console.debug('roborock-dashboard-card: control %s: replaced', key);
+    } else if (waiting > 1 || queued.some((one) => one.stage === 'sending')) {
+      console.debug('roborock-dashboard-card: control %s: queued (%s waiting)', key, waiting);
+    }
+    setQueue(queued);
+    return true;
+  };
+
+  const chooseDevice = (group: DeviceSettingsGroup, key: string, option: string, time?: string) => {
+    // A time goes only with the option that takes one, which needs it.
+    if (latest.current.settingsBlocked(group) || !dockOffers(key, option) || takesTime(key, option) !== (time !== undefined)) {
+      return;
+    }
+    // It waits for no read of the cleaning settings but the one that holds the queue already.
+    if (enqueue({ group, key, option, ...(time === undefined ? {} : { time }), mode: null })) {
+      sendNext();
+    }
+  };
+
   const choose = (key: SettingKey, option: string) => {
     const now = latest.current;
     const shown = now.settings.cleaning;
@@ -1531,43 +1637,9 @@ export function useControls(
     ) {
       return;
     }
-    const change: Change = {
-      id: ++counter.current,
-      group: 'cleaning',
-      key,
-      option,
-      vacuum: now.entityId,
-      epoch: now.now.epoch,
-      tappedAt: Date.now(),
-      mode: shown.mode,
-      stage: 'waiting',
-    };
-    const row = rowKey(change);
-    lastTap.current.set(row, change.id);
-    setFailure(null);
-    setResetFailure(null);
-    setActionFailure(null);
-    mapSettingFailures((one, of) => (of === row ? null : one));
-    // The option the setting will be at anyway sends nothing, as the app's tab of the mode in use does.
-    const value = settingValue(shown, key) ?? null;
-    if (settled(out, change, value === null ? null : { option: value })) {
-      console.debug('roborock-dashboard-card: control %s: already set', key);
-      // The user still wants the one on its way: its answer is told.
-      const sending = out.find((one) => one.stage === 'sending' && rowKey(one) === row);
-      if (sending) {
-        lastTap.current.set(row, sending.id);
-      }
-      setQueue(withoutWaiting(out, row));
+    if (!enqueue({ group: 'cleaning', key, option, mode: shown.mode })) {
       return;
     }
-    const queued = add(out, change);
-    const waiting = queued.filter((one) => one.stage === 'waiting').length;
-    if (queued.length === out.length) {
-      console.debug('roborock-dashboard-card: control %s: replaced', key);
-    } else if (waiting > 1 || queued.some((one) => one.stage === 'sending')) {
-      console.debug('roborock-dashboard-card: control %s: queued (%s waiting)', key, waiting);
-    }
-    setQueue(queued);
     const reading = waitsRead.current ? null : (now.settings.reading?.() ?? null);
     if (reading) {
       console.debug('roborock-dashboard-card: control %s: waits for the cleaning read', key);
@@ -1581,9 +1653,7 @@ export function useControls(
         waitsRead.current = null;
         // What the read showed already needs no change.
         const at = latest.current;
-        const done = queue.current.filter(
-          (one) => settingValue(at.settings.cleaning, one.key as SettingKey) === one.option,
-        );
+        const done = queue.current.filter((one) => one.group === 'cleaning' && sameShown(shownOf(at.settings, one), one));
         done.forEach((one) => console.debug('roborock-dashboard-card: control %s: already set', one.key));
         setQueue(queue.current.filter((one) => !done.includes(one)));
         sendNext();
@@ -1728,6 +1798,7 @@ export function useControls(
     disabledSettings,
     choiceDisabled,
     choose,
+    chooseDevice,
     pendingPart: resetting?.part ?? null,
     partSending: resetting?.sending === true,
     resetNotice: failedReset?.part ? { part: failedReset.part, text: failedReset.text } : null,

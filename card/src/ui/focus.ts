@@ -96,7 +96,7 @@ function placeName(next: HTMLElement | null): string {
  */
 export function useFocusFallback(
   self: RefObject<HTMLElement | null>,
-  targets: (root: Document | ShadowRoot) => readonly (HTMLElement | null)[],
+  targets: (root: Document | ShadowRoot) => readonly (HTMLElement | null | undefined)[],
   said: (next: HTMLElement | null) => [format: string, ...words: string[]],
 ): void {
   useLayoutEffect(() => {

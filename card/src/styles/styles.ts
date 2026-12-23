@@ -233,9 +233,9 @@ header {
   color: var(--secondary-text-color);
   font-size: 13px;
 }
-/* The tabs: 44px high, 4px apart and 14px of padding each; on a phone each takes an
-   equal share of the row. The icon of a tab before its label, both in the
-   colour of the tab; the current one in the primary ink with a 2px line (the
+/* The tabs: one line of 44px, 4px apart and 14px of padding each, the icon of a
+   tab before its label; on a phone 52px, the icon above the label (below). Both in
+   the colour of the tab; the current one in the primary ink with a 2px line (the
    raw colour: a line is decoration). */
 nav {
   display: flex;
@@ -260,11 +260,22 @@ nav button[aria-current] {
 :is(.narrow, .split) nav {
   gap: 0;
 }
+/* An equal share of the row each, and never less than its label, so that five tabs
+   fit a phone of 320px with their names whole. */
 :is(.narrow, .split) nav button {
-  flex: 1;
-  min-width: 0;
+  flex: 1 1 0;
+  flex-direction: column;
   justify-content: center;
-  padding: 0;
+  gap: 2px;
+  min-width: max-content;
+  height: 52px;
+  padding: 0 4px;
+  font-size: 12px;
+  line-height: 16px;
+}
+:is(.narrow, .split) nav button .icon {
+  width: 20px;
+  height: 20px;
 }
 /* 12px between the tabs and the first block of every tab. A docked "Now" starts
    with its columns, whose first block has no margin of its own, so that the gap
@@ -1637,13 +1648,13 @@ dialog > .viewer {
   margin-top: 12px;
 }
 /* A warning: its icon (the ink of the warning) and its text, in the strong ink. */
-.now-warnings li, .sheet-notice li, .part-notice li, .find-notice li {
+.now-warnings li, .sheet-notice li, .part-notice li, .find-notice li, .settings-notice li {
   display: flex;
   align-items: flex-start;
   gap: 10px;
   line-height: 20px;
 }
-.now-warnings li + li, .sheet-notice li + li {
+.now-warnings li + li, .sheet-notice li + li, .settings-notice li + li {
   margin-top: 4px;
 }
 /* The advice of a warning, a second and smaller line under its name; a warning
@@ -1657,7 +1668,7 @@ dialog > .viewer {
 .now-warnings li.advised + li {
   margin-top: 10px;
 }
-.now-warnings li > .icon, .sheet-notice li > .icon, .part-notice li > .icon, .find-notice li > .icon {
+.now-warnings li > .icon, .sheet-notice li > .icon, .part-notice li > .icon, .find-notice li > .icon, .settings-notice li > .icon {
   flex: none;
   color: var(--rr-warning-ink);
 }
@@ -2174,6 +2185,25 @@ button.part > .icon:last-of-type {
 .medium .zones > .inner > *, .wide .zones > .inner > * {
   min-height: 0;
 }
+/* "Settings": columns of one width, three on every wide card and two on a medium
+   one, that begin at the same height. The third is free until something stands in
+   it, and has no room on a medium card. */
+.wide .zones.zones-settings {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-areas: "list stage details";
+  grid-template-rows: auto;
+}
+.medium .zones.zones-settings {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-areas: "list stage";
+  grid-template-rows: auto;
+}
+.medium .zones.zones-settings > .zone-details {
+  display: none;
+}
+.settings-notice {
+  margin-bottom: 12px;
+}
 .zone-list {
   grid-area: list;
 }
@@ -2619,6 +2649,123 @@ button.setting-row {
 :is(.narrow, .split) .setting-rows {
   display: none;
 }
+/* The rows of the Settings tab (ui/setting-list.tsx), on every width: no icon, as
+   their section has one. A row not read says so in the ink of what can be tapped. */
+.section > .setting-list {
+  margin: -6px 0 -8px;
+}
+/* The name wraps between words beside its value; where its longest word leaves the
+   value too little, in the narrowest cards, the value goes under it. */
+.setting-list .setting-row {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 10px;
+  padding-inline-end: 30px;
+}
+.setting-list .setting-label {
+  flex: 1;
+  min-width: min-content;
+  overflow-wrap: break-word;
+}
+.setting-list .setting-value {
+  margin-inline-start: auto;
+}
+.setting-list .setting-row > .icon {
+  position: absolute;
+  inset-inline-end: 0;
+  top: calc(50% - 10px);
+}
+.setting-list.plain .setting-row {
+  padding-inline-end: 0;
+}
+.setting-list .setting-row > span:empty {
+  display: none;
+}
+.setting-list div.setting-row:focus:not(:focus-visible) {
+  outline: none;
+}
+.setting-row.unread :is(.setting-value, .icon) {
+  color: var(--rr-primary-ink);
+}
+/* The values of an open row, one under the other on the tile's tint, each with its
+   note; the one that is set looks like a pressed chip and has a check. */
+.setting-values {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--rr-tile);
+}
+.setting-list-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 44px;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--primary-text-color);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.setting-list-option[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--rr-card) 85%, var(--primary-text-color));
+}
+.setting-option-text {
+  flex: 1;
+  min-width: 0;
+}
+.setting-option-note {
+  display: block;
+  color: var(--secondary-text-color);
+  font-size: 12px;
+  line-height: 17px;
+}
+.setting-list-option > .icon {
+  flex: none;
+  color: var(--rr-primary-ink);
+}
+/* The time of day of a value, under it: sent with \`Set\` only. */
+.setting-time {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 2px 12px 8px;
+}
+.setting-time input {
+  box-sizing: border-box;
+  min-width: 96px;
+  height: 44px;
+  margin: 0;
+  padding: 0 12px;
+  /* The boards' grey in both themes: a named exception of FRONTEND rule 4. */
+  border: 1px solid #8a8a8a;
+  border-radius: 8px;
+  background: var(--rr-section);
+  color: var(--primary-text-color);
+  font: inherit;
+}
+/* Without the browser's own clock, which is drawn for its colour scheme and not for
+   the theme: the time is typed, and a touch opens the picker anyway. */
+.setting-time input::-webkit-calendar-picker-indicator {
+  display: none;
+}
+.setting-time .control.control-main {
+  flex: none;
+  white-space: nowrap;
+  height: 44px;
+  padding: 0 20px;
+  border-radius: 22px;
+  font-size: 13px;
+}
 /* The Settings line stands in the place of the rows on a phone: the icon, the
    name over the settings in one line, and the way on. It waits, dimmed, as the
    rows do; read-only it is the same without the way on. */
@@ -2995,12 +3142,13 @@ dialog.settings-sheet {
     flex: 1;
   }
   /* The grid of Photos scrolls on its own from its top: there is no map in
-     Stage to keep in view. On the medium zones it has the whole column. */
-  .shell.fixed .zones-photos > .zone-stage {
+     Stage to keep in view. On the medium zones it has the whole column. The
+     same for the columns of Settings. */
+  .shell.fixed :is(.zones-photos, .zones-settings) > .zone-stage {
     justify-content: flex-start;
     overflow: auto;
   }
-  .shell.fixed:is(.medium, .wide:not(.full)) .zones-photos {
+  .shell.fixed:is(.medium, .wide:not(.full)) :is(.zones-photos, .zones-settings) {
     grid-template-rows: minmax(0, 1fr);
   }
   /* A box of the zones that scrolls fades out at its bottom edge while more lies

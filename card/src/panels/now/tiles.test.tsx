@@ -140,7 +140,7 @@ function stationControls(on: StationAction[] = [], more: Partial<Controls> = {})
     press: vi.fn(),
     stop: vi.fn(), justStopped: () => false, pendingSettings: new Map(), disabledSettings: new Set(),
     settingsBlocked: () => false, choiceDisabled: false,
-    choose: vi.fn(),
+    choose: vi.fn(), chooseDevice: vi.fn(),
     pendingPart: null,
     partSending: false,
     resetNotice: null,

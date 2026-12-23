@@ -46,7 +46,7 @@ function controlsOf(state = 'docked', live: LiveState = { state: null, active: f
     pendingSettings: new Map(),
     disabledSettings: new Set(),
     settingsBlocked: () => state === 'error', choiceDisabled: state === 'error',
-    choose: vi.fn(),
+    choose: vi.fn(), chooseDevice: vi.fn(),
     pendingPart: null,
     partSending: false,
     resetNotice: null,
@@ -95,6 +95,10 @@ describe('the setting rows', () => {
     expect(root.querySelector('.setting-choice')).toBeNull();
     await open(root, 'Suction');
     expect(rowButton(root, 'Suction').getAttribute('aria-expanded')).toBe('true');
+    // The arrow of the open row points up, that of the others on.
+    const arrow = (label: string) => rowButton(root, label).querySelector(':scope > svg:last-child path')?.getAttribute('d');
+    expect(arrow('Suction')).toBe(ICONS.collapse);
+    expect(arrow('Water')).toBe(ICONS.next);
     // Under its own row.
     expect(rowButton(root, 'Suction').parentElement!.querySelector('.setting-choice')).not.toBeNull();
     expect(chips(root)).toEqual(['Quiet', 'Balanced', 'Turbo', 'Max']);

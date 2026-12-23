@@ -6,8 +6,8 @@
 
 A Home Assistant custom integration and dashboard card for your Roborock
 vacuums, built on the core Roborock integration. It adds the clean history and
-the live clean timeline as entities, plus a card with **Now**, **History** and
-**Photos** views. There is no account or connection of its own.
+the live clean timeline as entities, plus a card with **Now**, **History**,
+**Photos** and **Settings** views. There is no account or connection of its own.
 
 <table align="center"><tr>
 <td valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/card-now-wide-dark.png"><img alt="The Now view in the wide layout during a clean: chosen rooms on the map, the controls, the buttons of the clean, the timeline and the cleans before" src="docs/images/card-now-wide-light.png" width="640"></picture></td>
@@ -31,6 +31,8 @@ the live clean timeline as entities, plus a card with **Now**, **History** and
   vacuum to the dock, change suction, water, route and passes, clean the whole
   home, rooms or drawn zones, and set the order of the rooms. The card also finds
   the robot and runs the routines of the Roborock app.
+- **Settings of the dock.** On supported robots: when and how the dock washes and
+  dries the mop and empties the bin.
 - **Changes during a clean.** On supported robots: skip a room, add an area, empty
   the bin, wash the mop, or send the vacuum back to cleaning.
 - **Entities for automations.** Events for a finished clean and for each step of

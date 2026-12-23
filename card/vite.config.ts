@@ -95,6 +95,9 @@ export default defineConfig(({ command }) => ({
         'src/ui/no-map-line.tsx': CRITICAL,
         // The setting rows and the one choice of a setting, shared by the rows and the sheet.
         'src/ui/settings.tsx': CRITICAL,
+        // The rows of the Settings tab that send a setting of the dock, and the tab.
+        'src/ui/setting-list.tsx': CRITICAL,
+        'src/panels/settings/**': CRITICAL,
         // The settings sheet of a phone: its focus, its notices.
         'src/ui/settings-sheet.tsx': CRITICAL,
       },

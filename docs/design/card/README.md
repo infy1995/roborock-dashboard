@@ -230,9 +230,10 @@ by hand).
 
 ## The 0.15.0 boards
 
-The Settings tab, the last tab: the settings of the dock and its maintenance. The
-boards have no demo state yet. The boards of the other tabs get the Settings tab,
-and on a phone the new tab bar, when it is built.
+The Settings tab, the last tab: the settings of the dock and its maintenance.
+Built: the settings of the dock and the tab bar. The Maintenance section, which the
+boards draw too, comes later (`later` in `boards.json`); until then its column is
+free on a wide card.
 
 - `settings-phone`, `settings-medium`, `settings-wide`: four sections, Mop washing,
   Emptying the bin, Mop drying and Maintenance, in one column, in two (Mop washing
@@ -552,11 +553,11 @@ guard.
 | [photo-viewer-wide](photo-viewer-wide.html) | Obstacle photo | 1440×900 | `photos`, panel, Photos tab, the first photo opened | now |
 | [photo-viewer-pin-phone](photo-viewer-pin-phone.html) | Obstacle photos of a pin on a phone | 390 wide | `obstacles`, card, the grouped pin opened, then Next | now |
 | [photos-wide-states](photos-wide-states.html) | Photos, the states of the viewer and of the tab | 1440 wide | none | now |
-| [settings-phone](settings-phone.html) | Settings on a phone | 390 wide | none yet (the tab is not built) | redesign |
-| [settings-medium](settings-medium.html) | Settings, medium layout | 900×1000 | none yet (the tab is not built) | redesign |
-| [settings-wide](settings-wide.html) | Settings | 1440×900 | none yet (the tab is not built) | redesign |
-| [settings-states-wide](settings-states-wide.html) | Settings, the states | 1440 wide | none for the guard (a made board of states) | redesign |
-| [tabs-phone](tabs-phone.html) | The tab bar on a phone | 852 wide (bars of 390 and 320) | none for the guard (a made board); Statistics comes in a later stage | redesign |
+| [settings-phone](settings-phone.html) | Settings on a phone | 390 wide | `dock-settings`, card, Settings tab; Maintenance comes later | now |
+| [settings-medium](settings-medium.html) | Settings, medium layout | 900×1000 | `dock-settings`, panel, Settings tab; Maintenance comes later | now |
+| [settings-wide](settings-wide.html) | Settings | 1440×900 | `dock-settings`, panel, Settings tab, "When to empty" opened; Maintenance comes later | now |
+| [settings-states-wide](settings-states-wide.html) | Settings, the states | 1440 wide | none for the guard (a made board of states); the states of Maintenance come later | now |
+| [tabs-phone](tabs-phone.html) | The tab bar on a phone | 852 wide (bars of 390 and 320) | none for the guard (a made board); Statistics comes in a later stage | now |
 | [system](system.html) | Card system | 1440 wide | none | now |
 | [system-light](system-light.html) | Card system, light theme only | 1440 wide | none | now |
 

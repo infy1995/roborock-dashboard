@@ -52,6 +52,7 @@ const SOURCES = {
   'cleaning-rooms': { folder: 'cleaning', frames: [0] },
   // The clean of the recording whose map got another grid after an update (fake-hass.ts makes it).
   'new-grid': { folder: 'cleaning', frames: [0] },
+  'dock-settings': { folder: 'dock-settings', frames: [0] },
   // The clean of the recording while the dock washes the mop (fake-hass.ts: core's vacuum Docked, the live state).
   'dock-work': { folder: 'cleaning', frames: [0] },
   // The same clean with the robot's state made by fake-hass.ts: unfinished on the dock, in an error, offline.
@@ -68,7 +69,8 @@ export const isRecorded = (name: string): name is RecordedScenario => Object.has
 /**
  * Every field of a payload that holds a time, and is shifted by the gap between
  * the instant of the recording and the demo's now: ISO text, or seconds. The
- * state of an image entity is one too (the time of its picture).
+ * state of an image entity is one too (the time of its picture). The time of day
+ * of a setting (`07:05`) is no moment, and stays.
  */
 export const TIME_FIELDS = ['begin', 'end', 'time', 'seen'] as const;
 /**
@@ -76,6 +78,8 @@ export const TIME_FIELDS = ['begin', 'end', 'time', 'seen'] as const;
  * never shifted, or nothing would be found by them.
  */
 export const ID_FIELDS = ['record_id', 'uid', 'id', 'key', 'task_id'] as const;
+
+const TIME_OF_DAY = /^\d\d:\d\d$/;
 
 /** A file of the recording, which a payload names where Home Assistant gave a link. */
 const FILE = /^(map-\d+|past-map-\d+|photo-[0-9a-f]+)\.(png|jpg)$/;
@@ -137,7 +141,7 @@ export function loadScenario(name: RecordedScenario, now: Date): RecordedScenari
       if (typeof value === 'number') {
         return value + by;
       }
-      return typeof value === 'string' ? later(value) : value;
+      return typeof value === 'string' && !TIME_OF_DAY.test(value) ? later(value) : value;
     }
     return typeof value === 'string' && FILE.test(value) ? picture(value) : value;
   }
