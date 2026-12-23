@@ -242,11 +242,11 @@ def setting_groups() -> tuple[DeviceGroup, ...]:
 def groups_reading(
     facts: DeviceFacts, names: Collection[ReadName]
 ) -> tuple[DeviceGroup, ...]:
-    """The groups with a row that any of these reads is for."""
+    """The groups of the robot with a row that any of these reads is for."""
     return tuple(
         dict.fromkeys(
             setting.group
-            for setting in DEVICE_SETTINGS
+            for setting in robot_settings(facts)
             if any(name in names for name in setting.reads(facts))
         )
     )

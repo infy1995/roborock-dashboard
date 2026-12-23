@@ -120,6 +120,18 @@ def test_the_groups_and_whose_reads_are_whose() -> None:
     assert groups_reading(SAROS_10R, []) == ()
 
 
+def test_a_shared_read_names_only_the_groups_of_the_robot(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fluid = SETTINGS["cleaning_fluid"]
+    second = replace(fluid, group="second", present=lambda facts: facts.is_dryable)  # type: ignore[arg-type]
+    monkeypatch.setattr(device_settings, "DEVICE_SETTINGS", (fluid, second))
+
+    assert groups_reading(SAROS_10R, ["cleaning_fluid"]) == ("dock", "second")
+    without = replace(SAROS_10R, is_dryable=False)
+    assert groups_reading(without, ["cleaning_fluid"]) == ("dock",)
+
+
 def test_a_hidden_row_is_one_the_robot_has(monkeypatch: pytest.MonkeyPatch) -> None:
     hidden = replace(
         SETTINGS["cleaning_fluid"], shown=lambda _facts, values: values.wash_mode == 0

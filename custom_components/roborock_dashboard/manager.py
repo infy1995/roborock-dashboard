@@ -2006,11 +2006,13 @@ class VacuumManager:
         """
         while self._device_queue:
             name = next(iter(self._device_queue))
-            if not await self._device_turn(name, self._device_queue[name]):
+            end = self._device_queue[name]
+            in_time = await self._device_turn(name, end)
+            if self._device_queue.get(name) != end:
+                continue  # a control read it meanwhile, and may have asked again
+            if not in_time:
                 self._drop_device_reads([name], "no turn in time")
                 continue
-            if name not in self._device_queue:
-                continue  # a control read it while this one waited
             if name not in self._device_names():
                 self._drop_device_reads([name], "the robot has no such row now")
                 continue

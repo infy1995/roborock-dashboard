@@ -1070,6 +1070,38 @@ async def test_a_control_may_read_a_setting_that_waits_its_turn(dock: Setup) -> 
     assert dock.robot.requests == READS
 
 
+@pytest.mark.parametrize("again", [False, True], ids=["read", "and asked again"])
+async def test_a_read_whose_time_ran_out_after_a_control_made_it_keeps_its_answer(
+    dock: Setup,
+    caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
+    again: bool,
+) -> None:
+    """A change of the drying reads it first, and asks for its read-back."""
+    monkeypatch.setattr(manager_module, "DEVICE_SERIES_SECONDS", 0.02)
+    begins = asyncio.Event()
+
+    async def job() -> None:
+        await begins.wait()
+        await dock.manager.async_read_device_setting("dryer")
+        monkeypatch.setattr(manager_module, "DEVICE_SERIES_SECONDS", 60)
+        if again:
+            dock.manager.request_device_reads(["dryer"])
+        await asyncio.sleep(0.1)  # the time of the first request runs out
+
+    running = asyncio.ensure_future(dock.manager.async_control(job))
+    await steps()
+    ask(dock, "dry_time")
+    await steps()
+    begins.set()
+    await running
+    await dock.settle()
+
+    assert row(dock, "dry_time").status == "ready"
+    assert dock.robot.requests == READS[2:] * (2 if again else 1)
+    assert LINE.format("not asked: no turn in time") not in caplog.messages
+
+
 async def test_a_control_may_read_the_last_setting_of_the_series(dock: Setup) -> None:
     ask(dock, "dry_time")
     await dock.settle()
