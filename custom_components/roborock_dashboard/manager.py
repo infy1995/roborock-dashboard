@@ -2006,6 +2006,7 @@ class VacuumManager:
         the next one. A read without a turn by its time is given up, and all of them
         once core lost the vacuum.
         """
+        tried: ReadName | None = None  # gave way to a live read that did not start
         while self._device_queue:
             name = next(iter(self._device_queue))
             end = self._device_queue[name]
@@ -2020,13 +2021,16 @@ class VacuumManager:
                 continue
             # The slot is free and nothing is in flight: it goes at once.
             done = await self.async_control(
-                partial(self._read_device_in_turn, name), kind=DEVICE_READ
+                partial(self._read_device_in_turn, name, again=name == tried),
+                kind=DEVICE_READ,
             )
+            tried = None
             if isinstance(done, ControlSlotRefusal):
                 self._drop_device_reads(list(self._device_queue), done.reason)
                 return
             if not done and not self._control_pending and not self._control_waits_for():
                 # The live read it gave way to did not start: no loop without a pause.
+                tried = name
                 await asyncio.sleep(DEVICE_GIVE_WAY_SECONDS)
 
     async def _device_turn(self, name: ReadName, end: float) -> bool:
@@ -2055,14 +2059,15 @@ class VacuumManager:
                 await asyncio.wait(set(pending.values()), timeout=left)
         return False
 
-    async def _read_device_in_turn(self, name: ReadName) -> bool:
+    async def _read_device_in_turn(self, name: ReadName, *, again: bool) -> bool:
         """One read of the series, in the control slot; False when it gave way.
 
         A live read that is due goes first: nothing is sent, and it starts as the
-        slot is given back.
+        slot is given back. ``again``: it gave way a moment ago, which is told once.
         """
         if self._live_read_due(time.monotonic()):
-            self._log_reads([name], f"{name} waits (a live read goes first)")
+            if not again:
+                self._log_reads([name], f"{name} waits (a live read goes first)")
             return False
         with contextlib.suppress(Exception):  # logged, and its rows are not read
             await self.async_read_device_setting(name)

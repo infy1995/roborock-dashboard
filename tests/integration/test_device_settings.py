@@ -303,7 +303,7 @@ async def test_giving_way_does_not_spin(
         wakes.clear()
         return await wakes.wait()
 
-    def attempts() -> int:
+    def told() -> int:
         line = LINE.format("wash_water_temperature waits (a live read goes first)")
         return caplog.messages.count(line)
 
@@ -315,7 +315,8 @@ async def test_giving_way_does_not_spin(
         for count in (1, 2, 3):
             await steps()
             await steps()
-            assert (attempts(), slept) == (count, [GIVE_WAY] * count)
+            # One wait per attempt; the reason, which stays the same, is told once.
+            assert (told(), slept) == (1, [GIVE_WAY] * count)
             wakes.set()
         await steps()
         await steps()
