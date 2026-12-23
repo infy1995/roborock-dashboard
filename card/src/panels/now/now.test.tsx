@@ -880,7 +880,7 @@ describe('the controls in Now', () => {
     state: string,
     notices: string | readonly string[] | null = null,
     rooms: RoomChoice = roomChoice(),
-    settingsDisabled = false,
+    choiceDisabled = false,
     starting: readonly number[] = [],
   ): Partial<DashboardData> => ({
     controls: {
@@ -892,8 +892,9 @@ describe('the controls in Now', () => {
       note: null,
       notices: notices === null ? [] : [notices].flat(),
       press: vi.fn(),
-      pendingSetting: null,
-      settingsDisabled,
+      stop: vi.fn(), pendingSettings: new Map(), disabledSettings: new Set<never>(),
+      settingsBlocked: () => false,
+      choiceDisabled,
       choose: vi.fn(),
       pendingPart: null,
       partSending: false,
@@ -1352,8 +1353,8 @@ describe('the cleaning order in Now', () => {
   function controlsOf(order: Partial<Order> = {}, more: Partial<NonNullable<DashboardData['controls']>> = {}) {
     return {
       buttons: controlState('docked', { state: null, active: false }), station: [], pending: new Set<never>(),
-      busy: false, blocked: false, note: null, notices: [], press: vi.fn(), pendingSetting: null,
-      settingsDisabled: false, choose: vi.fn(), pendingPart: null, partSending: false, resetNotice: null,
+      busy: false, blocked: false, note: null, notices: [], press: vi.fn(), stop: vi.fn(), pendingSettings: new Map(), disabledSettings: new Set<never>(),
+      settingsBlocked: () => false, choiceDisabled: false, choose: vi.fn(), pendingPart: null, partSending: false, resetNotice: null,
       resetPart: vi.fn(), cleanActions: [], act: vi.fn(), addArea: vi.fn(), saveOrder: vi.fn(), savingOrder: false, tell: vi.fn(), routines: 'hidden' as const,
       pendingRoutine: null, pressRoutine: vi.fn(), cleanLabel: 'Clean: whole home', cleaning: null,
       settingsShown: vi.fn(), askMode: vi.fn(), rooms: choice, starting: [], routineList: [], area: areaOf(),
@@ -1411,7 +1412,7 @@ describe('the cleaning order in Now', () => {
 
   it.each([
     ['the grid is not known', controlsOf({}, { rooms: { ...choice, grid: null } })],
-    ['the settings wait', controlsOf({}, { settingsDisabled: true })],
+    ['the settings wait', controlsOf({}, { choiceDisabled: true })],
   ])('dims Order while %s', async (_, controls) => {
     const { root } = await show(given(controls).data, {}, 'en', { form: 'wide' });
     expect(action(root)!.getAttribute('aria-disabled')).toBe('true');
@@ -1448,7 +1449,7 @@ describe('the cleaning order in Now', () => {
   });
 
   it.each([
-    ['the settings wait', { settingsDisabled: true }],
+    ['the settings wait', { choiceDisabled: true }],
     ['the rooms of the map are not known', { rooms: { ...choice, grid: null } }],
   ])('dims Save while %s', async (_, more) => {
     const controls = controlsOf({ draft: [2] }, more);
@@ -1542,8 +1543,8 @@ describe('adding an area to a clean', () => {
     } as RoomChoice;
     const all: NonNullable<DashboardData['controls']> = {
       buttons: controlState('cleaning', { state: 'segment_cleaning', active: true, open: true }), station: [], pending: new Set(),
-      busy: false, blocked: false, note: null, notices: [], press: vi.fn(), pendingSetting: null,
-      settingsDisabled: false, choose: vi.fn(), pendingPart: null, partSending: false, resetNotice: null,
+      busy: false, blocked: false, note: null, notices: [], press: vi.fn(), stop: vi.fn(), pendingSettings: new Map(), disabledSettings: new Set<never>(),
+      settingsBlocked: () => false, choiceDisabled: false, choose: vi.fn(), pendingPart: null, partSending: false, resetNotice: null,
       resetPart: vi.fn(), cleanActions: [{ kind: 'skip', disabled: false }, ADD], act: vi.fn(), addArea: vi.fn(),
       saveOrder: vi.fn(), savingOrder: false, tell: vi.fn(), routines: 'hidden', pendingRoutine: null,
       pressRoutine: vi.fn(), cleanLabel: 'Clean: whole home', cleaning: null, settingsShown: vi.fn(), askMode: vi.fn(),

@@ -157,11 +157,62 @@ function AreaPill(props: Omit<Parameters<typeof ActionButton>[0], 'buttonRef'>) 
 /** What draws a pill, by what it is of; those of a clean and of an area keep the focus when they go. */
 const PILL_VIEW = { dock: ActionButton, clean: CleanPill, area: AreaPill };
 
+/**
+ * A pill turns from an action into its Stop and back under the finger, so a tap
+ * counts for what the pill was as it went down: a click of a pill that changed
+ * since is ignored, and so are the second click of a double tap on a Stop (also
+ * where another pill took its place) and a key that repeats.
+ */
+function useStopGuard() {
+  const down = useRef<{ key: boolean; button: Element; stop: boolean } | null>(null);
+  const stopped = useRef(false);
+  const pillOf = (event: Event) => (event.target as Element).closest('button');
+  const isStop = (button: Element) => button.classList.contains('station-stop');
+  const note = (event: Event, key: boolean) => {
+    const button = pillOf(event);
+    down.current = button && { key, button, stop: isStop(button) };
+  };
+  return {
+    onPointerDownCapture: (event: PointerEvent) => note(event, false),
+    onKeyDownCapture: (event: KeyboardEvent) => {
+      if (event.key !== 'Enter' && event.key !== ' ') {
+        return;
+      }
+      if (!event.repeat) {
+        note(event, true);
+      } else if (event.key === 'Enter') {
+        // A held Enter would click again and again; a held space clicks once, as it is let go.
+        event.preventDefault();
+      }
+    },
+    onClickCapture: (event: MouseEvent) => {
+      const button = pillOf(event);
+      const pressed = down.current;
+      down.current = null;
+      if (!button) {
+        return;
+      }
+      const stop = isStop(button);
+      // A click without a count came from the keyboard, or from assistive technology, which presses nothing first.
+      const changed = pressed?.button === button && pressed.key === (event.detail === 0) && pressed.stop !== stop;
+      const again = event.detail > 1 && stopped.current;
+      if (event.detail <= 1) {
+        stopped.current = changed ? pressed.stop : stop;
+      }
+      if (changed || again) {
+        console.debug('roborock-dashboard-card: controls: a tap ignored (%s)', changed ? 'its button changed' : 'a second one after Stop');
+        event.stopPropagation();
+      }
+    },
+  };
+}
+
 /** The wrapping row of the pills of actions. */
 export function ActionPills({ pills, of }: { pills: readonly Pill[]; of: keyof typeof PILL_VIEW }) {
   const View = PILL_VIEW[of];
+  const guard = useStopGuard();
   return (
-    <div class="station-actions">
+    <div class="station-actions" {...guard}>
       {pills.map(({ key, stop, ...pill }) => (
         <View
           key={key}
@@ -183,7 +234,7 @@ function dockPill(action: StationAction, running: boolean, disabled: boolean, co
     stop: running,
     disabled,
     pending: controls.pending.has(action),
-    onPress: () => controls.press(action),
+    onPress: () => (running ? controls.stop(action) : controls.press(action)),
   };
 }
 
@@ -394,7 +445,7 @@ export function ControlsSection({
   useEffect(() => () => report.current?.(false), []);
   // What to clean, only where Clean is offered (not while a clean is open); dimmed in an error.
   const tabs = rooms && main?.kind === 'clean' && (
-    <RoomTabs choice={rooms} disabled={controls.settingsDisabled} t={t} />
+    <RoomTabs choice={rooms} disabled={controls.choiceDisabled} t={t} />
   );
   const rows = cleaning && <SettingRows cleaning={cleaning} controls={controls} t={t} onShown={setRowsOn} onAskMode={onAskMode} />;
   const line = cleaning && (
@@ -402,7 +453,7 @@ export function ControlsSection({
       <SettingsLine
         cleaning={cleaning}
         t={t}
-        disabled={controls.settingsDisabled}
+        disabled={controls.settingsBlocked('cleaning')}
         onOpen={() => {
           setShowing((count) => count + 1);
           setOpen(true);

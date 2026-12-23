@@ -42,8 +42,10 @@ function controlsOf(state = 'docked', live: LiveState = { state: null, active: f
     note: controlNote(state, live),
     notices: [],
     press: vi.fn(),
-    pendingSetting: null,
-    settingsDisabled: state === 'error',
+    stop: vi.fn(),
+    pendingSettings: new Map(),
+    disabledSettings: new Set(),
+    settingsBlocked: () => state === 'error', choiceDisabled: state === 'error',
     choose: vi.fn(),
     pendingPart: null,
     partSending: false,
@@ -187,8 +189,8 @@ describe('the setting rows', () => {
     expect(paths).not.toContain(ICONS.next);
   });
 
-  it('rows dim while updating, building a map or in error, and while any call is pending', async () => {
-    const controls = controlsOf('docked', { state: 'updating', active: false }, { settingsDisabled: true });
+  it('rows dim while updating, building a map or in error', async () => {
+    const controls = controlsOf('docked', { state: 'updating', active: false }, { settingsBlocked: () => true });
     const root = await show(saros(), controls);
     const rows = [...root.querySelectorAll<HTMLButtonElement>('button.setting-row')];
     expect(rows.every((row) => row.classList.contains('dim') && row.getAttribute('aria-disabled') === 'true')).toBe(true);
@@ -204,7 +206,7 @@ describe('the setting rows', () => {
     const controls = controlsOf();
     const root = await show(saros(), controls);
     await open(root, 'Suction');
-    await again(saros(), { ...controls, settingsDisabled: true });
+    await again(saros(), { ...controls, settingsBlocked: () => true });
     expect(chip(root, 'Quiet').getAttribute('aria-disabled')).toBe('true');
     await act(() => chip(root, 'Quiet').click());
     expect(controls.choose).not.toHaveBeenCalled();
@@ -264,7 +266,7 @@ describe('the setting rows', () => {
     // Not while the rows wait, and not for a dimmed row of another setting.
     await act(() =>
       render(
-        <SettingRows cleaning={unknown} controls={controlsOf('docked', undefined, { settingsDisabled: true })} t={t} onAskMode={asked} />,
+        <SettingRows cleaning={unknown} controls={controlsOf('docked', undefined, { settingsBlocked: () => true })} t={t} onAskMode={asked} />,
         target,
       ),
     );
@@ -292,19 +294,61 @@ describe('the setting rows', () => {
 
   it('the pending row shows the ring', async () => {
     const controls = controlsOf('docked', undefined, {
-      pendingSetting: { key: 'fan', option: '101' },
-      settingsDisabled: true,
+      pendingSettings: new Map([
+        ['cleaning.fan', { option: '101', sending: true }],
+        ['cleaning.water', { option: '230', sending: false }],
+      ]),
       busy: true,
     });
     const root = await show(saros(), controls);
-    const row = rowButton(root, 'Suction');
-    expect(row.getAttribute('aria-busy')).toBe('true');
-    expect(row.querySelector('.control-spinner')).not.toBeNull();
-    expect(row.querySelector('.setting-value')!.textContent).toBe('Quiet');
-    // The pending row is not dimmed; the others are.
-    expect(row.classList.contains('dim')).toBe(false);
-    expect(rowButton(root, 'Water').classList.contains('dim')).toBe(true);
-    expect(root.querySelectorAll('.control-spinner')).toHaveLength(1);
+    /** Of a row: its value, and its ring. */
+    const told = (label: string) => {
+      const row = rowButton(root, label);
+      const ring = row.querySelector('.control-spinner');
+      return [
+        row.querySelector('.setting-value')!.textContent,
+        ring && (ring.classList.contains('waiting') ? 'dimmed' : 'ring'),
+        row.getAttribute('aria-busy'),
+      ];
+    };
+    expect(told('Suction')).toEqual(['Quiet', 'ring', 'true']);
+    expect(told('Water')).toEqual(['Gentle, 10', 'dimmed', 'true']);
+    expect(told('Mode')).toEqual(['Vac & Mop', null, null]);
+    // No row waits for another: each opens and takes a tap, also the ones pending.
+    expect(root.querySelectorAll('.dim, [aria-disabled]')).toHaveLength(0);
+    await open(root, 'Passes and route');
+    await act(() => chip(root, '×2').click());
+    await open(root, 'Suction');
+    await act(() => chip(root, 'Turbo').click());
+    expect(vi.mocked(controls.choose).mock.calls).toEqual([['passes', '2'], ['fan', '103']]);
+  });
+
+  it('the row of passes and route shows what is pending of either beside the value of the other', async () => {
+    const pending = (...rows: [string, string, boolean][]) =>
+      controlsOf('docked', undefined, {
+        pendingSettings: new Map(rows.map(([key, option, sending]) => [`cleaning.${key}`, { option, sending }])),
+      });
+    const value = (root: ParentNode) => rowButton(root, 'Passes and route').querySelector('.setting-value')!;
+    const root = await show(saros(), pending(['route', '304', false]));
+    expect([value(root).textContent, value(root).querySelectorAll('.control-spinner.waiting').length]).toEqual(['×1, fast', 1]);
+    await again(saros(), pending(['passes', '2', true], ['route', '304', false]));
+    expect([value(root).textContent, value(root).querySelectorAll('.control-spinner.waiting').length]).toEqual(['×2, fast', 0]);
+    await again(withRow(saros(), 'route', { current: null }), pending(['passes', '2', true]));
+    expect(value(root).textContent).toBe('×2, –');
+  });
+
+  it('a mode on its way dims the settings it decides, and stays usable itself', async () => {
+    const controls = controlsOf('docked', undefined, {
+      pendingSettings: new Map([['cleaning.mode', { option: 'mop', sending: true }]]),
+      disabledSettings: new Set(['fan', 'water', 'passes', 'route'] as const),
+    });
+    const root = await show(saros(), controls);
+    expect(texts(root, '.setting-row.dim .setting-label')).toEqual(['Suction', 'Water', 'Passes and route']);
+    await open(root, 'Suction');
+    expect(root.querySelector('.setting-choice')).toBeNull();
+    await open(root, 'Mode');
+    await act(() => chip(root, 'Vacuum').click());
+    expect(controls.choose).toHaveBeenCalledExactlyOnceWith('mode', 'vacuum');
   });
 
   it('the pending option has the ring, the pressed one stays the vacuum\x27s value', async () => {
@@ -312,7 +356,7 @@ describe('the setting rows', () => {
     await open(root, 'Suction');
     await again(
       saros(),
-      controlsOf('docked', undefined, { pendingSetting: { key: 'fan', option: '101' }, settingsDisabled: true, busy: true }),
+      controlsOf('docked', undefined, { pendingSettings: new Map([['cleaning.fan', { option: '101', sending: true }]]), busy: true }),
     );
     expect(chip(root, 'Quiet').getAttribute('aria-pressed')).toBe('false');
     expect(chip(root, 'Quiet').getAttribute('aria-busy')).toBe('true');
@@ -445,7 +489,7 @@ describe('the water slider', () => {
     await fire(input, 'pointerup');
     expect(controls.choose).toHaveBeenCalledExactlyOnceWith('water', '235');
     // While that call is pending the thumb stays where it was let go.
-    await again(withRow(saros(), 'water', { current: 201 }), { ...controls, settingsDisabled: true, pendingSetting: { key: 'water', option: '235' } });
+    await again(withRow(saros(), 'water', { current: 201 }), { ...controls, settingsBlocked: () => true, pendingSettings: new Map([['cleaning.water', { option: '235', sending: true }]]) });
     expect([slider(root).value, root.querySelector('.setting-slider')!.classList.contains('unset')]).toEqual(['14', false]);
     // It went without a change of the robot's value: nothing to show again.
     await again(withRow(saros(), 'water', { current: 201 }), controls);
@@ -459,13 +503,43 @@ describe('the water slider', () => {
     await move(input, 24);
     await fire(input, 'pointerup');
     expect(controls.choose).toHaveBeenCalledExactlyOnceWith('water', '245');
-    await again(saros(), { ...controls, settingsDisabled: true, pendingSetting: { key: 'water', option: '245' } });
+    await again(saros(), { ...controls, settingsBlocked: () => true, pendingSettings: new Map([['cleaning.water', { option: '245', sending: true }]]) });
     expect([slider(root).value, slider(root).getAttribute('aria-valuetext')]).toEqual(['24', 'High, 25']);
     // It failed: the robot's step again, and another call pending later keeps it there.
     await again(saros(), controls);
     expect(slider(root).value).toBe('4');
-    await again(saros(), { ...controls, settingsDisabled: true });
+    await again(saros(), { ...controls, settingsBlocked: () => true });
     expect([slider(root).value, slider(root).getAttribute('aria-valuetext')]).toEqual(['4', 'Low, 5']);
+  });
+
+  it('takes a new step while the one before is on its way, and the robot showing that one ends no drag', async () => {
+    const controls = controlsOf();
+    const { root, input } = await water(controls);
+    const out = (option: string) => ({ ...controls, pendingSettings: new Map([['cleaning.water', { option, sending: true }]]) });
+    await fire(input, 'pointerdown');
+    await move(input, 24);
+    await fire(input, 'pointerup');
+    await again(saros(), out('245'));
+    expect(slider(root).getAttribute('aria-disabled')).toBeNull();
+    await fire(input, 'pointerdown');
+    await move(input, 19);
+    expect(rowValue(root)).toBe('Moderate, 20');
+    // The robot shows the first step in the middle of the drag, then its change is over.
+    await again(withRow(saros(), 'water', { current: 245 }), out('245'));
+    await again(withRow(saros(), 'water', { current: 245 }), controls);
+    expect([slider(root).value, held(root)]).toEqual(['19', true]);
+    await fire(input, 'pointerup');
+    expect(vi.mocked(controls.choose).mock.calls).toEqual([['water', '245'], ['water', '240']]);
+    await again(withRow(saros(), 'water', { current: 245 }), out('240'));
+    expect(slider(root).value).toBe('19');
+    // Refused: the robot's own again.
+    await again(withRow(saros(), 'water', { current: 245 }), controls);
+    expect(slider(root).value).toBe('24');
+    // Nothing of ours is out any more: a push of a step sent long ago ends a drag as any other.
+    await fire(input, 'pointerdown');
+    await move(input, 9);
+    await again(withRow(saros(), 'water', { current: 240 }), controls);
+    expect([slider(root).value, held(root)]).toEqual(['19', false]);
   });
 
   it('a step that the controls turned down is not kept when another call is pending', async () => {
@@ -475,20 +549,22 @@ describe('the water slider', () => {
     await fire(input, 'pointerdown');
     await move(input, 24);
     await fire(input, 'pointerup');
-    await again(saros(), { ...controls, settingsDisabled: true, pendingSetting: { key: 'fan', option: '102' } });
+    await again(saros(), { ...controls, settingsBlocked: () => true, pendingSettings: new Map([['cleaning.fan', { option: '102', sending: true }]]) });
     expect([slider(root).value, slider(root).getAttribute('aria-valuetext')]).toEqual(['4', 'Low, 5']);
   });
 
-  it('a new value of the robot while the step sent is still pending shows that value', async () => {
+  it('the step sent stands until its change ends, whatever value the robot shows meanwhile', async () => {
     const controls = controlsOf();
     const { root, input } = await water(controls);
     await fire(input, 'pointerdown');
     await move(input, 24);
     await fire(input, 'pointerup');
-    const waiting = { ...controls, settingsDisabled: true, pendingSetting: { key: 'water' as const, option: '245' } };
+    const waiting = { ...controls, settingsBlocked: () => true, pendingSettings: new Map([['cleaning.water', { option: '245', sending: true }]]) };
     await again(saros(), waiting);
     expect(slider(root).value).toBe('24');
     await again(withRow(saros(), 'water', { current: 235 }), waiting);
+    expect(slider(root).value).toBe('24');
+    await again(withRow(saros(), 'water', { current: 235 }), controls);
     expect(slider(root).value).toBe('14');
   });
 
@@ -534,7 +610,7 @@ describe('the water slider', () => {
   it('no bubble while a call is pending, nor for another button than the main one', async () => {
     const open_ = await water();
     // Another setting was sent meanwhile: the rows wait.
-    await again(saros(), { ...open_.controls, settingsDisabled: true });
+    await again(saros(), { ...open_.controls, settingsBlocked: () => true });
     await fire(slider(open_.root), 'pointerdown');
     expect([bubble(open_.root), held(open_.root)]).toEqual([null, false]);
     document.body.replaceChildren();
@@ -664,15 +740,14 @@ describe('the water slider', () => {
     expect(slider(target).value).toBe('9');
     await key(slider(target), 'ArrowRight');
     await move(slider(target), 10);
-    await again(withRow(saros(), 'water', { current: 230 }), { ...controls, settingsDisabled: true, busy: true });
+    await again(withRow(saros(), 'water', { current: 230 }), { ...controls, settingsBlocked: () => true, busy: true });
     await wait(KEY_WAIT_MS * 2);
     expect(controls.choose).not.toHaveBeenCalled();
   });
 
-  it('the slider takes no change while pending', async () => {
+  it('the slider takes no change while the settings are blocked', async () => {
     const controls = controlsOf('docked', undefined, {
-      pendingSetting: { key: 'water', option: '230' },
-      settingsDisabled: true,
+      settingsBlocked: () => true,
       busy: true,
     });
     const root = await show(saros(), controlsOf());
@@ -750,7 +825,7 @@ describe('the water slider', () => {
     expect(controls.choose).toHaveBeenCalledExactlyOnceWith('water', '226');
     // An old value while a call is pending: nothing.
     const old = withRow(saros(), 'water', { current: 201 });
-    const pending = controlsOf('docked', undefined, { settingsDisabled: true, busy: true });
+    const pending = controlsOf('docked', undefined, { settingsBlocked: () => true, busy: true });
     const shown = await show(old, controlsOf());
     await open(shown, 'Water');
     await again(old, pending);
@@ -788,7 +863,7 @@ describe('the water slider', () => {
     await fire(input, 'pointerup');
     expect(controls.choose).not.toHaveBeenCalled();
     // A press that began while a call was pending, moved and let go after it settled.
-    const pending = controlsOf('docked', undefined, { settingsDisabled: true, busy: true });
+    const pending = controlsOf('docked', undefined, { settingsBlocked: () => true, busy: true });
     await again(old, pending);
     await fire(input, 'pointerdown');
     await again(old, controls);

@@ -1,9 +1,9 @@
 import { render, type Ref } from 'preact';
 import { act } from 'preact/test-utils';
-import { controlNote, controlState, type ButtonKind, type Controls, type LiveState } from '../data/controls';
+import { controlNote, controlState, type ButtonKind, type Controls, type LiveState, type StationAction } from '../data/controls';
 import { createTranslator } from '../i18n';
 import { mount } from '../testing/fake-hass';
-import { ControlsSection } from './controls';
+import { CleanPills, ControlsSection, StationButtons } from './controls';
 import type { LivePayload } from '../data/types';
 import liveActive from '../../../tests/fixtures/websocket/live_active.json';
 
@@ -14,7 +14,7 @@ function controlsOf(
   live: LiveState = { state: null, active: false },
   more: Partial<Controls> = {},
 ): Controls {
-  return { buttons: controlState(state, live), station: [], pending: new Set(), busy: false, blocked: state === 'error', note: controlNote(state, live), notices: [], press: vi.fn(), pendingSetting: null, settingsDisabled: state === 'error', choose: vi.fn(), pendingPart: null, partSending: false, resetNotice: null, resetPart: vi.fn(), cleanActions: [], act: vi.fn(), addArea: vi.fn(), saveOrder: vi.fn(), savingOrder: false, tell: vi.fn(), routines: 'hidden', pendingRoutine: null, pressRoutine: vi.fn(), ...more };
+  return { buttons: controlState(state, live), station: [], pending: new Set(), busy: false, blocked: state === 'error', note: controlNote(state, live), notices: [], press: vi.fn(), stop: vi.fn(), pendingSettings: new Map(), disabledSettings: new Set(), settingsBlocked: () => state === 'error', choiceDisabled: state === 'error', choose: vi.fn(), pendingPart: null, partSending: false, resetNotice: null, resetPart: vi.fn(), cleanActions: [], act: vi.fn(), addArea: vi.fn(), saveOrder: vi.fn(), savingOrder: false, tell: vi.fn(), routines: 'hidden', pendingRoutine: null, pressRoutine: vi.fn(), ...more };
 }
 
 const show = (controls: Controls, clean = 'Clean: whole home') =>
@@ -146,6 +146,94 @@ describe('controls section', () => {
       <ControlsSection controls={controlsOf('idle')} clean="Sprzątaj: cały dom" t={createTranslator('pl')} />,
     );
     expect(labels(root)).toEqual(['Sprzątaj: cały dom', 'Do stacji']);
+  });
+});
+
+describe('a tap on a pill of the dock', () => {
+  beforeEach(() => {
+    vi.spyOn(console, 'debug').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    document.body.replaceChildren();
+  });
+
+  const ALL = ['empty', 'wash', 'dry'] as const;
+  type Place = 'the Dock section' | 'This clean';
+  /** The pills of the dock where they stand, with the actions in `running` as their Stop. */
+  const view = (place: Place, controls: Controls, actions: readonly StationAction[], running: readonly StationAction[]) => {
+    if (place === 'the Dock section') {
+      const buttons = actions.map((action) => ({ action, running: running.includes(action), disabled: false }));
+      return <StationButtons buttons={buttons} controls={controls} t={t} />;
+    }
+    const cleanActions = actions.map((kind) => ({ kind: kind as 'empty' | 'wash', running: running.includes(kind), disabled: false }));
+    return <CleanPills live={liveActive as unknown as LivePayload} controls={{ ...controls, cleanActions }} t={t} />;
+  };
+  const pill = (root: ParentNode, action: StationAction) => root.querySelector<HTMLButtonElement>(`.action-${action}`)!;
+  const fire = (button: HTMLElement, type: string, init: { detail?: number; key?: string; repeat?: boolean } = {}) =>
+    act(() => {
+      const Event_ = type.startsWith('key') ? KeyboardEvent : MouseEvent;
+      button.dispatchEvent(new Event_(type, { bubbles: true, cancelable: true, ...init }));
+    });
+  const PLACES = [
+    ...ALL.map((action) => ['the Dock section', action] as const),
+    ['This clean', 'empty'] as const,
+    ['This clean', 'wash'] as const,
+  ];
+
+  it.each(PLACES)('in %s, %s: a press begun on Stop that ends on the action sends nothing, nor the other way round', async (place, action) => {
+    const controls = controlsOf('docked');
+    const root = await mount(view(place, controls, [action], [action]));
+    await fire(pill(root, action), 'pointerdown');
+    await act(() => render(view(place, controls, [action], []), root));
+    await fire(pill(root, action), 'click', { detail: 1 });
+    await fire(pill(root, action), 'pointerdown');
+    await act(() => render(view(place, controls, [action], [action]), root));
+    await fire(pill(root, action), 'click', { detail: 1 });
+    // A space that went down on the other one, as well.
+    await fire(pill(root, action), 'keydown', { key: ' ' });
+    await act(() => render(view(place, controls, [action], []), root));
+    await fire(pill(root, action), 'click');
+    expect([vi.mocked(controls.press).mock.calls, vi.mocked(controls.stop).mock.calls]).toEqual([[], []]);
+    // The next tap counts for what it is now.
+    await fire(pill(root, action), 'pointerdown');
+    await fire(pill(root, action), 'click', { detail: 1 });
+    expect([vi.mocked(controls.press).mock.calls, vi.mocked(controls.stop).mock.calls]).toEqual([[[action]], []]);
+  });
+
+  it.each(PLACES)('in %s, %s: a double tap on Stop never starts it, though its switch went off between', async (place, action) => {
+    const controls = controlsOf('docked');
+    const root = await mount(view(place, controls, [action], [action]));
+    await fire(pill(root, action), 'pointerdown');
+    await fire(pill(root, action), 'click', { detail: 1 });
+    await act(() => render(view(place, controls, [action], []), root));
+    await fire(pill(root, action), 'pointerdown');
+    await fire(pill(root, action), 'click', { detail: 2 });
+    expect([vi.mocked(controls.press).mock.calls, vi.mocked(controls.stop).mock.calls]).toEqual([[], [[action]]]);
+  });
+
+  it('nor does it start another action that came under the finger', async () => {
+    const controls = controlsOf('docked');
+    const root = await mount(view('This clean', controls, ['wash'], ['wash']));
+    await fire(pill(root, 'wash'), 'click', { detail: 1 });
+    await act(() => render(view('This clean', controls, ['empty', 'wash'], []), root));
+    await fire(pill(root, 'empty'), 'click', { detail: 2 });
+    expect(controls.press).not.toHaveBeenCalled();
+    // A single tap does.
+    await fire(pill(root, 'empty'), 'click', { detail: 1 });
+    expect(controls.press).toHaveBeenCalledExactlyOnceWith('empty');
+  });
+
+  it('a held Enter clicks once', async () => {
+    const root = await mount(view('the Dock section', controlsOf('docked'), ALL, ['wash']));
+    const down = async (key: string, repeat: boolean) => {
+      const event = new KeyboardEvent('keydown', { key, repeat, bubbles: true, cancelable: true });
+      await act(() => void pill(root, 'wash').dispatchEvent(event));
+      return event.defaultPrevented;
+    };
+    expect([await down('Enter', false), await down('Enter', true), await down(' ', true), await down('Tab', true)]).toEqual([
+      false, true, false, false,
+    ]);
   });
 });
 

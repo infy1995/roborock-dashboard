@@ -663,5 +663,6 @@
   "settings.failed_route": "Robot nie potwierdził zmiany trasy; mógł ją wykonać.",
   "settings.failed_passes": "Robot nie potwierdził zmiany liczby przejść; mógł ją wykonać.",
   "settings.busy": "Robot jest zajęty, spróbuj ponownie.",
-  "settings.refused": "Robot nie może teraz zmienić tego ustawienia."
+  "settings.not_changed": "Nie udało się zmienić „{setting}”.",
+  "settings.not_sent": "Nie wysłano zmiany „{setting}”. Spróbuj ponownie."
 }

@@ -2278,6 +2278,10 @@ button.part > .icon:last-of-type {
 .control-spinner {
   animation: control-turn 1s linear infinite;
 }
+/* A change of a setting that waits for the one on its way. */
+.control-spinner.waiting {
+  opacity: 0.45;
+}
 @keyframes control-turn {
   to {
     transform: rotate(360deg);
@@ -2341,7 +2345,7 @@ button.part > .icon:last-of-type {
    in the secondary colour, the value at the right, the chevron; a thin line
    between rows; a row opens its choice under it. A row that waits is dimmed
    (\`aria-disabled\`, never \`disabled\`); the pending one keeps its look and shows
-   its new value with the ring. Not on a phone yet. */
+   its new value with the ring (dimmed until it is sent). Not on a phone yet. */
 /* What to clean (ui/room-choice.tsx), above the setting rows as
    now-rooms-states-wide draws it: a track of two halves, the chosen one raised;
    one that cannot be chosen dimmed, with the line why under the track. On a

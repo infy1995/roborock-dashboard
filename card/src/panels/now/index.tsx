@@ -291,7 +291,7 @@ function NowZones(
         grid={zoning.grid}
         frame={zoning.frame}
         editable={editable}
-        disabled={zoning.controls.settingsDisabled}
+        disabled={zoning.controls.choiceDisabled}
         onChange={(next) => zoning.controls.rooms.setZones(next)}
         language={language}
         t={t}
@@ -309,7 +309,7 @@ function NowZones(
           <RoomLayer
             choice={choosing.rooms}
             place={place}
-            disabled={choosing.settingsDisabled}
+            disabled={choosing.choiceDisabled}
             numbers={numbers(choosing.order.segments, choosing.rooms.chosen)}
             pins={pins}
             pin={pin}
@@ -360,7 +360,7 @@ function NowZones(
     phone ? (
       <ZoneTool
         kind="edit"
-        disabled={zoning.controls.settingsDisabled}
+        disabled={zoning.controls.choiceDisabled}
         onPress={() => {
           openings.current += 1;
           console.debug('roborock-dashboard-card: zones: editing full screen');
@@ -371,7 +371,7 @@ function NowZones(
     ) : (
       <ZoneTool
         kind="add"
-        disabled={zoning.controls.settingsDisabled || zoning.zones.length >= MAX_ZONES}
+        disabled={zoning.controls.choiceDisabled || zoning.zones.length >= MAX_ZONES}
         onPress={(view) => zoning.controls.rooms.setZones(addZone(zoning.grid, zoning.frame, zoning.zones, view)!)}
         t={t}
       />
@@ -380,7 +380,7 @@ function NowZones(
 
   const orderAction = controls?.order.offered
     ? {
-        disabled: controls.settingsDisabled || !controls.rooms.grid,
+        disabled: controls.choiceDisabled || !controls.rooms.grid,
         pending: controls.order.opening,
         open: () =>
           void controls.order.open().then((ok) => {
@@ -397,7 +397,7 @@ function NowZones(
             draft={draft}
             rooms={controls.rooms.grid?.payload.labels.map(({ id }) => id) ?? null}
             saving={saving}
-            disabled={controls.settingsDisabled || !controls.rooms.grid}
+            disabled={controls.choiceDisabled || !controls.rooms.grid}
             onSave={() => controls.saveOrder([...draft])}
             onRestart={() => controls.order.set([])}
             onCancel={() => controls.order.cancel()}
@@ -489,7 +489,7 @@ function NowZones(
             onTap={
               choosing || ordered
                 ? (x, y) => {
-                    if (ordered ? !saving : !choosing!.settingsDisabled) {
+                    if (ordered ? !saving : !choosing!.choiceDisabled) {
                       tapRoom(ordered ?? choosing!.rooms, x, y);
                     }
                   }
@@ -529,7 +529,7 @@ function NowZones(
               zones={zoning.zones}
               grid={zoning.grid}
               frame={zoning.frame}
-              disabled={zoning.controls.settingsDisabled}
+              disabled={zoning.controls.choiceDisabled}
               onDone={(next) => zoning.controls.rooms.setZones(next)}
               onClose={() => setEditing(null)}
               map={(layer, hint, tools) => fullScreen(data.mapShape, layer, hint, tools)}

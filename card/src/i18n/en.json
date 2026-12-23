@@ -663,5 +663,6 @@
   "settings.failed_route": "The vacuum didn't confirm the new route; it may have changed it.",
   "settings.failed_passes": "The vacuum didn't confirm the new passes; it may have changed it.",
   "settings.busy": "The vacuum is busy, try again.",
-  "settings.refused": "The vacuum can't change this setting now."
+  "settings.not_changed": "Couldn't change \"{setting}\".",
+  "settings.not_sent": "The change of \"{setting}\" was not sent. Try again."
 }
