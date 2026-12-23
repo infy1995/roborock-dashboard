@@ -227,6 +227,7 @@ async def test_the_diagnostics_of_a_set_up_entry(
                     "back_reads_stopped": False,
                 },
                 "clean_rows": {"readable": True, "count": 1},
+                "device_settings": {"read": 0, "unread": 0},
                 "job_in_flight": None,
             }
         },

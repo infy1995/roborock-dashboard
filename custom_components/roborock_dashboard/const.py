@@ -137,6 +137,18 @@ ORDER_FRESH_SECONDS = 10
 # The least time between two refreshes of core's state that a client asks for
 # (`roborock_dashboard/refresh`), per vacuum, answered or not.
 STATE_REFRESH_SPACING_SECONDS = 10
+# The reads of the dock's settings that a client asks for go one by one. After
+# each the request slot stays free this long, for a user's command or a live read
+# that is due.
+DEVICE_READ_GAP_SECONDS = 1
+# Within this long after a series of them nothing is asked, and a setting that was
+# not read is asked again only this long after its own last read.
+DEVICE_FRESH_SECONDS = 10
+# A value of core's that a control changed is held at most this long while core
+# still shows the old one.
+DEVICE_HOLD_SECONDS = 30
+# A read that found no turn in the slot this long after it was asked for is given up.
+DEVICE_SERIES_SECONDS = 60
 
 CARD_URL = f"/{DOMAIN}/roborock-dashboard-card.js"
 

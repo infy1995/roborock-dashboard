@@ -13,6 +13,7 @@ import pytest
 from custom_components.roborock_dashboard.parsing.device_settings import (
     DEVICE_SETTINGS,
     OTHER_DRY_TIMES_MODELS,
+    READ_FIELDS,
     ROOM_WASH_MODELS,
     DeviceFacts,
     DeviceSetting,
@@ -23,6 +24,7 @@ from custom_components.roborock_dashboard.parsing.device_settings import (
     parse_cleaning_fluid,
     parse_dryer,
     parse_water_temperature,
+    with_answers,
 )
 
 SETTINGS = {setting.key: setting for setting in DEVICE_SETTINGS}
@@ -580,3 +582,23 @@ def test_an_answer_without_the_single_value_is_refused(response: object) -> None
         parse_water_temperature(response)
     with pytest.raises(ValueError, match=r"^no cleaning fluid setting$"):
         parse_cleaning_fluid(response)
+
+
+def test_each_answer_goes_to_its_own_value() -> None:
+    assert set(READ_FIELDS) == {s.read for s in DEVICE_SETTINGS if s.read is not None}
+    core = DeviceValues(wash_mode=10, water_temperature=0)
+    assert with_answers(core, {}) == core
+    assert with_answers(
+        core, {"wash_water_temperature": 2, "cleaning_fluid": 1, "dryer": DRYER}
+    ) == DeviceValues(wash_mode=10, water_temperature=2, cleaning_fluid=1, dryer=DRYER)
+
+
+def test_only_when_to_dry_has_a_time() -> None:
+    # The stored one, also while another value is chosen (the status is 1).
+    assert {key: setting.time(VALUES) for key, setting in SETTINGS.items()} == {
+        **dict.fromkeys(ALL_KEYS),
+        "dry_status": "13:33",
+    }
+    assert SETTINGS["dry_status"].time(DeviceValues()) is None
+    other = replace(VALUES, dryer=replace(DRYER, cron=COMPLEX))
+    assert SETTINGS["dry_status"].time(other) is None

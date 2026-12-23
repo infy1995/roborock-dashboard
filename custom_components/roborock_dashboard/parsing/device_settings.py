@@ -27,6 +27,7 @@ from .clean_modes import product_nickname
 __all__ = [
     "DEVICE_SETTINGS",
     "OTHER_DRY_TIMES_MODELS",
+    "READ_FIELDS",
     "ROOM_WASH_MODELS",
     "DeviceFacts",
     "DeviceSetting",
@@ -38,11 +39,18 @@ __all__ = [
     "parse_cleaning_fluid",
     "parse_dryer",
     "parse_water_temperature",
+    "with_answers",
 ]
 
 # The reads of our own; core has the other values.
 type ReadName = Literal["wash_water_temperature", "cleaning_fluid", "dryer"]
 type DeviceCommand = tuple[str, dict[str, object]]
+# Where the answer of each read goes in ``DeviceValues``.
+READ_FIELDS: Final[Mapping[ReadName, str]] = {
+    "wash_water_temperature": "water_temperature",
+    "cleaning_fluid": "cleaning_fluid",
+    "dryer": "dryer",
+}
 
 # Compared with the app plugin. A model that is not listed takes the careful
 # side: "after each room" only with map saving, the drying time without a choice.
@@ -157,6 +165,20 @@ class DeviceValues:
     dryer: DryerSetting | None = None
 
 
+def with_answers(
+    values: DeviceValues, answers: Mapping[ReadName, int | DryerSetting]
+) -> DeviceValues:
+    """The values with the answers of our own reads put in."""
+    change: dict[str, Any] = {
+        READ_FIELDS[name]: answer for name, answer in answers.items()
+    }
+    return replace(values, **change)
+
+
+def _no_time(_values: DeviceValues) -> str | None:
+    return None
+
+
 @dataclass(frozen=True)
 class DeviceSetting:
     """One setting: when it is there, its values and its command.
@@ -168,7 +190,8 @@ class DeviceSetting:
     of a drying schedule; ``ValueError`` when it cannot be built. It does not check
     the option: ask ``options`` first. ``sent``: the values the robot has once it
     took those parameters. ``once``: it may not go out a second time. ``fresh``:
-    its read goes right before the write, into the values of ``build``.
+    its read goes right before the write, into the values of ``build``. ``time``:
+    the time of day it keeps (``07:05``), also while another value is chosen.
     """
 
     group: Literal["dock"]
@@ -181,6 +204,7 @@ class DeviceSetting:
     sent: Callable[[DeviceValues, dict[str, object]], DeviceValues]
     once: bool = False
     fresh: bool = False
+    time: Callable[[DeviceValues], str | None] = _no_time
 
 
 def get_device_settings(
@@ -380,6 +404,10 @@ def _dry_status_value(values: DeviceValues) -> str | None:
     return None if values.dryer is None else str(values.dryer.status)
 
 
+def _dry_status_time(values: DeviceValues) -> str | None:
+    return None if values.dryer is None else values.dryer.at
+
+
 def _dry_status_options(facts: DeviceFacts, values: DeviceValues) -> tuple[str, ...]:
     dryer = values.dryer
     if dryer is None or (dryer.status == _DRY_SCHEDULED and dryer.at is None):
@@ -496,6 +524,7 @@ DEVICE_SETTINGS: Final[tuple[DeviceSetting, ...]] = (
         sent=_dryer_sent,
         once=True,
         fresh=True,
+        time=_dry_status_time,
     ),
     DeviceSetting(
         group="dock",

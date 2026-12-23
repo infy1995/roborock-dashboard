@@ -34,6 +34,7 @@ from custom_components.roborock_dashboard.control import (
 from custom_components.roborock_dashboard.manager import (
     CleanOrderAnswer,
     CleanOrderCode,
+    DeviceReadCode,
     PastMapStatus,
     PhotoError,
     SequenceRead,
@@ -122,6 +123,12 @@ async def test_every_request_of_the_card_is_accepted(
         ("control_set_mode", {"last": [102, 235, 300]}),
         ("read_cleaning", {"option": "fan"}),
         ("refresh", {"option": "fan"}),
+        ("device_settings", {"group": "robot"}),
+        ("device_settings", {"group": None}),
+        ("device_settings", {"option": "0"}),
+        ("device_settings_row", {"row": ""}),
+        ("device_settings_row", {"row": "x" * 65}),
+        ("device_settings_row", {"row": None}),
         ("clean_order", {"map": 0}),
         ("control_rooms", {"segments": []}),
         ("control_rooms", {"segments": list(range(1, 34))}),
@@ -477,6 +484,44 @@ async def test_a_refresh_answers_as_the_examples(
     assert first["result"] == examples["ok"]
     assert second["result"] == examples["busy"]
     assert nothing["result"] == examples["unavailable"]
+
+
+def test_the_answers_of_a_dock_settings_read_are_the_listed_ones() -> None:
+    answers = COMMANDS["answers"]["device_settings"]
+    assert answers["codes"] == list(get_args(DeviceReadCode.__value__))
+    assert list(answers["examples"]) == answers["codes"]
+    assert ERRORS["device_settings"] == []
+
+
+async def test_a_dock_settings_read_answers_as_the_examples(
+    hass: HomeAssistant,
+    make_roborock_entry,
+    hass_ws_client,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _core, _, (entity,) = await _setup(hass, make_roborock_entry, "a")
+    client = await hass_ws_client(hass)
+    examples = COMMANDS["answers"]["device_settings"]["examples"]
+    asked: list[tuple[str, str | None]] = []
+    manager = async_get_managers(hass)[0]
+
+    # The test vacuum has no dock.
+    without = await _send(client, REQUESTS["device_settings"], entity)
+    nothing = await _send(client, REQUESTS["device_settings"], "vacuum.nothing")
+
+    def read(group: str, row: str | None) -> str:
+        asked.append((group, row))
+        return "ok" if row is None else "busy"
+
+    monkeypatch.setattr(manager, "async_read_device_settings", read)
+    first = await _send(client, REQUESTS["device_settings"], entity)
+    second = await _send(client, REQUESTS["device_settings_row"], entity)
+
+    assert without["result"] == examples["not_offered"]
+    assert nothing["result"] == examples["unavailable"]
+    assert first["result"] == examples["ok"]
+    assert second["result"] == examples["busy"]
+    assert asked == [("dock", None), ("dock", "dry_time")]
 
 
 async def test_a_cleaning_read_answers_as_the_example(

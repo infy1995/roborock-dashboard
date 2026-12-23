@@ -21,11 +21,17 @@ from custom_components.roborock_dashboard.parsing import (
     CleanRecordDetail,
     CleanTimeline,
     ObstaclePhotoRef,
+    ReadName,
     photo_uid,
 )
 from custom_components.roborock_dashboard.parsing.clean_modes import (
     CleanModeFeatures,
     CleanStatus,
+)
+from custom_components.roborock_dashboard.parsing.device_settings import (
+    DeviceFacts,
+    DeviceValues,
+    DryerSetting,
 )
 from custom_components.roborock_dashboard.photo_store import (
     PhotoStore,
@@ -33,6 +39,7 @@ from custom_components.roborock_dashboard.photo_store import (
 )
 from custom_components.roborock_dashboard.source import ControlFeatures
 from tests.live_helpers import IDLE, FakeCoordinator, make_timeline
+from tests.parsing.test_device_settings import NO_DOCK
 from tests.timeline_helpers import BASE
 
 DUID = "fake-duid-photos-1234"
@@ -97,6 +104,11 @@ class Robot:
         self.status_values: dict[str, int | None] | None = None
         # The cleaning order of the rooms the robot keeps.
         self.order: list[int] = []
+        # What the dock can do, core's values of its settings, and the answers of
+        # our own reads.
+        self.facts: DeviceFacts = NO_DOCK
+        self.core_values = DeviceValues()
+        self.device_answers: dict[ReadName, int | DryerSetting] = {}
 
     def record_ids(self) -> list[int]:
         return sorted(self.ids, reverse=True)
@@ -183,6 +195,16 @@ class Robot:
 
     async def clean_order(self) -> list[int]:
         return await self._answer("order", "order", list(self.order))
+
+    def device_facts(self) -> DeviceFacts:
+        return self.facts
+
+    def core_device_values(self) -> DeviceValues:
+        return self.core_values
+
+    async def async_read_device(self, name: ReadName) -> int | DryerSetting:
+        await asyncio.sleep(0)
+        return await self._answer("device", f"device {name}", self.device_answers[name])
 
     def camera_status(self) -> int | None:
         return self.camera

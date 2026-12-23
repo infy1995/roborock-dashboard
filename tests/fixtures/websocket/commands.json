@@ -108,6 +108,17 @@
       "type": "roborock_dashboard/refresh",
       "entity_id": "vacuum.robot"
     },
+    "device_settings": {
+      "type": "roborock_dashboard/device_settings",
+      "entity_id": "vacuum.robot",
+      "group": "dock"
+    },
+    "device_settings_row": {
+      "type": "roborock_dashboard/device_settings",
+      "entity_id": "vacuum.robot",
+      "group": "dock",
+      "row": "dry_time"
+    },
     "control_rooms": {
       "type": "roborock_dashboard/control",
       "entity_id": "vacuum.robot",
@@ -221,6 +232,15 @@
         "unavailable": { "code": "unavailable" }
       }
     },
+    "device_settings": {
+      "codes": ["ok", "busy", "not_offered", "unavailable"],
+      "examples": {
+        "ok": { "code": "ok" },
+        "busy": { "code": "busy" },
+        "not_offered": { "code": "not_offered" },
+        "unavailable": { "code": "unavailable" }
+      }
+    },
     "clean_order": {
       "codes": ["ok", "unsupported", "busy", "timeout", "failed", "unavailable"],
       "examples": {
@@ -256,6 +276,7 @@
     "read_cleaning": [],
     "clean_order": [],
     "refresh": [],
+    "device_settings": [],
     "map_rooms": ["not_found"],
     "record": ["not_found", "unavailable"],
     "record_map": ["busy", "not_found", "unavailable"],

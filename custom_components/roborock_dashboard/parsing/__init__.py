@@ -27,6 +27,7 @@ from .device_settings import (
     parse_cleaning_fluid,
     parse_dryer,
     parse_water_temperature,
+    with_answers,
 )
 from .enums import (
     CleanTimelineChangeSource,
@@ -184,4 +185,5 @@ __all__ = [
     "room_of",
     "split_map_file",
     "to_cells",
+    "with_answers",
 ]

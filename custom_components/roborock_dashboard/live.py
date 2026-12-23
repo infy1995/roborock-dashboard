@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Literal
 
 from roborock import RoborockDockErrorCode, RoborockErrorCode
 from roborock.data.v1.v1_code_mappings import RoborockDockTypeCode
@@ -30,6 +30,28 @@ class ActionFeatures:
     order: bool = False
     skip: bool = False
     add_area: bool = False
+
+
+# Where the value of a row stands: ``ready`` (known), ``reading`` (asked, none
+# yet), ``unread`` (the read failed or found no turn) and ``unasked`` (no client
+# asked since the start).
+type DeviceRowStatus = Literal["ready", "reading", "unread", "unasked"]
+
+
+@dataclass(frozen=True)
+class DeviceRow:
+    """One setting of the dock as the card shows it: the robot's codes as texts.
+
+    ``options``: what may be chosen now; none without a value. ``time``: the time
+    of day a drying schedule has.
+    """
+
+    group: str
+    key: str
+    status: DeviceRowStatus
+    value: str | None = None
+    options: tuple[str, ...] = ()
+    time: str | None = None
 
 
 @dataclass
@@ -74,6 +96,8 @@ class LiveClean:
     control_features: ActionFeatures = ActionFeatures()
     # The cleaning settings as the card shows them, once core read the status.
     cleaning: CleaningSettings | None = None
+    # The settings of the dock this robot has, in the card's order.
+    device_settings: tuple[DeviceRow, ...] = ()
 
 
 def _unknown_errors(status: Any) -> tuple[str, ...]:

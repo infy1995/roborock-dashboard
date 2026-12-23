@@ -9,6 +9,7 @@ import time
 from collections.abc import Callable, Collection, Coroutine, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
+from functools import partial
 from typing import Any, Final, Literal
 
 from homeassistant.config_entries import ConfigEntry
@@ -29,6 +30,9 @@ from .const import (
     ACTION_READ_DELAY_SECONDS,
     CONTROL_SPACING_SECONDS,
     CONTROL_WAIT_SECONDS,
+    DEVICE_FRESH_SECONDS,
+    DEVICE_READ_GAP_SECONDS,
+    DEVICE_SERIES_SECONDS,
     DOCK_MAP_DELAY_SECONDS,
     DOMAIN,
     HISTORY_YIELD_SECONDS,
@@ -46,6 +50,8 @@ from .history import CleanHistory
 from .layer_store import LayerStore
 from .live import (
     ActionFeatures,
+    DeviceRow,
+    DeviceRowStatus,
     HandledEvents,
     LiveClean,
     cleaning_values,
@@ -62,14 +68,21 @@ from .parsing import (
     CleanRecordDetail,
     CleanTimeline,
     CleanTimelineEvent,
+    DeviceFacts,
+    DeviceSetting,
+    DeviceValues,
+    DryerSetting,
     MapObstacles,
     MapRooms,
     MapRoomsError,
     ObstaclePhotoRef,
     PastMap,
     PastMapUnavailable,
+    ReadName,
+    get_device_settings,
     photo_uid,
     read_selected_rooms,
+    with_answers,
 )
 from .parsing.clean_modes import (
     CleaningSettings,
@@ -287,6 +300,18 @@ class _KeptOrder:
 # ran), ``busy`` (one runs, or was asked less than
 # ``STATE_REFRESH_SPACING_SECONDS`` ago) and ``unavailable``.
 type StateRefresh = Literal["ok", "busy", "unavailable"]
+
+
+# The answer to a client that asks for the settings of the dock, given before the
+# reads: ``ok`` (they start, run already or are fresh), ``busy`` (that row was
+# asked less than ``DEVICE_FRESH_SECONDS`` ago), ``not_offered`` (the robot has no
+# such row) and ``unavailable``.
+type DeviceReadCode = Literal["ok", "busy", "not_offered", "unavailable"]
+
+# The kind of job that reads one setting of the dock in the control slot. A user's
+# control and a live read that is due go before it, and the card's other reads
+# wait for it instead of being told ``busy``.
+DEVICE_READ: Final = "dock setting read"
 
 
 def device_model(coordinator: Any) -> str | None:
@@ -531,9 +556,27 @@ class VacuumManager:
         # own request may outlive the control's wait, and holds the vacuum's
         # request slot as long.
         self._abandoned_task: asyncio.Task[Any] | None = None
-        # What holds the slot: a control, or a read of the cleaning sequence for
-        # the card (which is not spaced and abandons nothing).
+        # What holds the slot: a control, or a read for the card (which is not
+        # spaced and abandons nothing).
         self._control_kind = "control"
+        # Set each time the slot is freed (not when it is handed over), for those
+        # that wait for that without a place of their own.
+        self._control_free = asyncio.Event()
+        # The settings of the dock that core does not have (memory only: a reload
+        # forgets them): the last answer of each read, the reads that failed or
+        # found no turn, and when each last ended (``time.monotonic()``).
+        self._device_answers: dict[ReadName, int | DryerSetting] = {}
+        self._device_unread: set[ReadName] = set()
+        self._device_read_ended: dict[ReadName, float] = {}
+        # The reads asked for and not ended, in their order, each with the time it
+        # is given up (the event loop's clock); the one task that works them off;
+        # whether a client asked for all of them, and when such a series ended.
+        self._device_queue: dict[ReadName, float] = {}
+        self._device_read_task: asyncio.Task[None] | None = None
+        self._device_series = False
+        self._device_series_ended: float | None = None
+        # The rows last logged, or the type of the error that hid them.
+        self._device_rows_logged: tuple[str, ...] | str | None = None
         # Set when an attempt starts, so failed attempts are throttled too.
         self._last_refresh: float | None = None
         # The time of the last read that set the rhythm of the interval reads: any
@@ -1069,6 +1112,9 @@ class VacuumManager:
             return answered
 
         async def read() -> SequenceRead:
+            # Again: another client may have read it while this one waited.
+            if (answered := self._cleaning_read_answer(short)) is not None:
+                return answered
             try:
                 await self.async_read_clean_status()
             except RobotTimeout:
@@ -1121,6 +1167,15 @@ class VacuumManager:
             "Cleaning order of %s kept as stored: %d room(s)", short, len(segments)
         )
 
+    def _known_order(self, short: str) -> CleanOrderAnswer | None:
+        """The answer to a client's read that asks nothing, logged; or None."""
+        known = self._order_answer()
+        if known is None or isinstance(known, CleanOrderAnswer):
+            return known
+        code, reason = known
+        _LOGGER.debug("Cleaning order of %s not asked: %s", short, reason)
+        return CleanOrderAnswer(code)
+
     def _order_answer(self) -> CleanOrderAnswer | tuple[CleanOrderCode, str] | None:
         """The answer to a client's read that asks the robot nothing, if any.
 
@@ -1162,13 +1217,8 @@ class VacuumManager:
         was read for only. Never raises.
         """
         short = short_id(self.duid)
-        known = self._order_answer()
-        if isinstance(known, CleanOrderAnswer):
+        if (known := self._known_order(short)) is not None:
             return known
-        if known is not None:
-            code, reason = known
-            _LOGGER.debug("Cleaning order of %s not asked: %s", short, reason)
-            return CleanOrderAnswer(code)
         try:
             answer = await self.async_control(
                 self._read_clean_order, kind="cleaning order read"
@@ -1186,12 +1236,12 @@ class VacuumManager:
     async def _read_clean_order(self) -> CleanOrderAnswer:
         """Ask the robot for the order and keep it; in the control slot only."""
         short = short_id(self.duid)
+        # Again: while this one waited another client may have read it, or the map
+        # may have gone.
+        if (known := self._known_order(short)) is not None:
+            return known
         rooms = self._order_rooms()
-        if rooms is None:
-            # The map went while the read waited for the slot.
-            _LOGGER.debug(
-                "Cleaning order of %s not asked: no rooms of the current map", short
-            )
+        if rooms is None:  # told by ``_known_order`` already
             return CleanOrderAnswer("unavailable")
         self._order = None
         self._order_asked = time.monotonic()
@@ -1232,6 +1282,289 @@ class VacuumManager:
             len(found) - len(segments),
         )
         return CleanOrderAnswer("ok", rooms.map, segments, rooms.version)
+
+    def _device_settings(
+        self,
+    ) -> tuple[tuple[DeviceSetting, ...], DeviceFacts, DeviceValues]:
+        """The settings of the dock to show, with what they are judged by.
+
+        No request: core's values and the last answers of our own reads. Raises
+        what the source raises.
+        """
+        facts = self.source.device_facts()
+        values = with_answers(self.source.core_device_values(), self._device_answers)
+        return get_device_settings(facts, values), facts, values
+
+    def _device_names(self) -> list[ReadName]:
+        """The reads whose rows the robot has now, in the table's order."""
+        settings, _facts, _values = self._device_settings()
+        return list(dict.fromkeys(s.read for s in settings if s.read is not None))
+
+    def _device_status(
+        self, setting: DeviceSetting, value: str | None
+    ) -> DeviceRowStatus:
+        # A value known before stays shown while it is read again.
+        if value is not None or setting.read is None:
+            return "ready"
+        if setting.read in self._device_queue:
+            return "reading"
+        return "unread" if setting.read in self._device_unread else "unasked"
+
+    def _device_rows(self) -> tuple[DeviceRow, ...]:
+        """The settings of the dock as the card shows them; no request.
+
+        What was told before stays when they cannot be read. Logged on change:
+        which rows there are, never their values.
+        """
+        short = short_id(self.duid)
+        try:
+            settings, facts, values = self._device_settings()
+            rows = []
+            for setting in settings:
+                value = setting.value(values)
+                rows.append(
+                    DeviceRow(
+                        group=setting.group,
+                        key=setting.key,
+                        status=self._device_status(setting, value),
+                        value=value,
+                        options=setting.options(facts, values),
+                        time=setting.time(values),
+                    )
+                )
+        except Exception as err:  # as in a core update: log, never raise
+            error = type(err).__name__
+            if self._device_rows_logged != error:
+                self._device_rows_logged = error
+                _LOGGER.debug("Dock settings of %s: rows not known: %s", short, error)
+            return self.live.device_settings
+        keys = tuple(row.key for row in rows)
+        if keys != self._device_rows_logged:
+            self._device_rows_logged = keys
+            _LOGGER.debug(
+                "Dock settings of %s: rows %s", short, ", ".join(keys) or "none"
+            )
+        return tuple(rows)
+
+    def _refresh_device_settings(self) -> None:
+        """Tell the clients of a change of the dock's settings, if any."""
+        if self._stopped:
+            return
+        rows = self._device_rows()
+        if rows != self.live.device_settings:
+            self.live = replace(self.live, device_settings=rows)
+            self._notify(())
+
+    def device_read_counts(self) -> dict[str, int]:
+        """How many of our own reads of the dock's settings have a value or failed."""
+        names = self._device_names()
+        return {
+            "read": sum(name in self._device_answers for name in names),
+            "unread": sum(name in self._device_unread for name in names),
+        }
+
+    def _log_device(self, what: str) -> None:
+        _LOGGER.debug("Dock settings of %s: %s", short_id(self.duid), what)
+
+    @callback
+    def async_read_device_settings(
+        self, group: str, row: str | None = None
+    ) -> DeviceReadCode:
+        """Start the reads of a group's settings core does not have, for a client.
+
+        Answered before them. The rows and the values come with the live payload.
+        Without ``row`` every read whose row the robot has goes, once within
+        ``DEVICE_FRESH_SECONDS`` of the end of the last series; a client that asks
+        while one runs joins it. With ``row`` only the read of that row goes, if it
+        has no value, at most once within the same time of its own end. Never raises.
+        """
+        if (refusal := self._control_refusal()) is not None:
+            self._log_device(f"not asked: {refusal.reason}")
+            return "unavailable"
+        try:
+            settings, _facts, _values = self._device_settings()
+        except Exception as err:
+            self._log_device(f"not asked: rows not known: {type(err).__name__}")
+            return "unavailable"
+        asked = [
+            s for s in settings if s.group == group and (row is None or s.key == row)
+        ]
+        if not asked:
+            self._log_device("not asked: the robot has no such row")
+            return "not_offered"
+        names = [n for n in dict.fromkeys(s.read for s in asked) if n is not None]
+        wanted = self._device_reads_wanted(names, whole=row is None)
+        if isinstance(wanted, tuple):
+            code, reason = wanted
+            self._log_device(f"not asked: {reason}")
+            return code
+        if wanted:
+            self._device_series = self._device_series or row is None
+            self._queue_device_reads(wanted)
+        return "ok"
+
+    def _device_reads_wanted(
+        self, names: Collection[ReadName], *, whole: bool
+    ) -> list[ReadName] | tuple[DeviceReadCode, str]:
+        """Which of these reads go now, or the answer and why none does.
+
+        ``whole``: all reads of a group, not the one of a row. None of those asked
+        for already.
+        """
+        names = [name for name in names if name not in self._device_queue]
+        recent = {
+            name for name in names if self._fresh(self._device_read_ended.get(name))
+        }
+        if not whole:
+            names = [name for name in names if name not in self._device_answers]
+            if recent.intersection(names):
+                return "busy", f"asked less than {DEVICE_FRESH_SECONDS}s ago"
+            return names
+        if self._device_series:
+            return "ok", "a series runs"
+        if self._fresh(self._device_series_ended):
+            return "ok", f"read less than {DEVICE_FRESH_SECONDS}s ago"
+        return [name for name in names if name not in recent]
+
+    @staticmethod
+    def _fresh(ended: float | None) -> bool:
+        """Whether a read of the dock's settings that ended then is a moment ago."""
+        return ended is not None and time.monotonic() - ended < DEVICE_FRESH_SECONDS
+
+    def _queue_device_reads(self, names: Collection[ReadName]) -> None:
+        """Have these settings of the dock read, each once, without a limit of its own.
+
+        The limits are the caller's (``async_read_device_settings``).
+        """
+        end = asyncio.get_running_loop().time() + DEVICE_SERIES_SECONDS
+        self._device_queue.update(dict.fromkeys(names, end))
+        self._log_device(f"reading {len(names)}")
+        self._refresh_device_settings()
+        if self._device_read_task is None:
+            self._start_device_reads()
+
+    def _start_device_reads(self) -> None:
+        reads = self._read_devices()
+        try:
+            # Not eagerly: the client is answered before the first read.
+            task = self.entry.async_create_background_task(
+                self.hass,
+                reads,
+                f"{DOMAIN} dock settings {short_id(self.duid)}",
+                eager_start=False,
+            )
+        except Exception as err:
+            reads.close()
+            self._device_series = False
+            self._drop_device_reads(
+                list(self._device_queue), f"not started: {type(err).__name__}"
+            )
+            return
+        self._device_read_task = task
+        task.add_done_callback(self._device_reads_done)
+
+    def _device_reads_done(self, task: asyncio.Task[None]) -> None:
+        self._device_read_task = None
+        if self._stopped:
+            return
+        error = None if task.cancelled() else task.exception()
+        if self._device_queue:
+            if not task.cancelled() and error is None:
+                self._start_device_reads()  # asked for as the task was ending
+                return
+            self._drop_device_reads(
+                list(self._device_queue),
+                "cancelled" if error is None else type(error).__name__,
+            )
+        if self._device_series:
+            self._device_series = False
+            self._device_series_ended = time.monotonic()
+
+    def _drop_device_reads(self, names: Collection[ReadName], reason: str) -> None:
+        """These reads do not go: their rows are not read, whatever they had."""
+        for name in names:
+            self._device_queue.pop(name, None)
+            self._device_answers.pop(name, None)
+            self._device_unread.add(name)
+        self._log_device(f"not asked: {reason}")
+        self._refresh_device_settings()
+
+    async def _read_devices(self) -> None:
+        """Work the asked reads of the dock's settings off, one by one.
+
+        Each in the control slot, ``DEVICE_READ_GAP_SECONDS`` after the one before
+        it, so that a user's command and a due live read go between them. It takes
+        no waiting place: while a control holds the slot it waits until that is
+        free. A read without a turn by its time is given up, and all of them once
+        core lost the vacuum.
+        """
+        loop = asyncio.get_running_loop()
+        while self._device_queue:
+            ended = max(self._device_read_ended.values(), default=None)
+            if ended is not None:
+                rest = ended + DEVICE_READ_GAP_SECONDS - time.monotonic()
+                if rest > 0:
+                    await asyncio.sleep(rest)
+            name = next(iter(self._device_queue), None)
+            if name is None:
+                return  # a control read it meanwhile
+            if name not in self._device_names():
+                self._drop_device_reads([name], "the robot has no such row now")
+                continue
+            end = self._device_queue[name]
+            if loop.time() >= end or not await self._control_freed(end):
+                self._drop_device_reads([name], "no turn in time")
+                continue
+            done = await self.async_control(
+                partial(self._read_device_in_turn, name), kind=DEVICE_READ
+            )
+            if isinstance(done, ControlSlotRefusal):
+                if done.code == "unavailable":
+                    self._drop_device_reads(list(self._device_queue), done.reason)
+                    return
+                self._log_device(f"{name} waits ({done.reason})")
+                done = False
+            if not done and not self._control_pending:
+                await asyncio.sleep(DEVICE_READ_GAP_SECONDS)
+
+    async def _read_device_in_turn(self, name: ReadName) -> bool:
+        """One read of the series, in the control slot; False when it gave way.
+
+        A control or a live read that became due while this one waited for
+        another request goes first: nothing is sent, and the slot is given back.
+        """
+        if name not in self._device_queue:
+            return True  # a control read it meanwhile
+        if self._control_waiter is not None or self._live_read_due(time.monotonic()):
+            self._log_device(f"{name} waits (a control or a live read goes first)")
+            return False
+        with contextlib.suppress(Exception):  # logged, and its rows are not read
+            await self.async_read_device_setting(name)
+        return True
+
+    async def async_read_device_setting(self, name: ReadName) -> int | DryerSetting:
+        """Read one setting of the dock and keep the answer, for its rows too.
+
+        For a job in the control slot only. A read that failed forgets the value
+        before it, as the robot may have another one. Raises what the source
+        raises.
+        """
+        try:
+            answer = await self.source.async_read_device(name)
+        except Exception as err:
+            self._device_answers.pop(name, None)
+            self._device_unread.add(name)
+            self._log_device(f"{name} not read: {type(err).__name__}")
+            raise
+        else:
+            self._device_answers[name] = answer
+            self._device_unread.discard(name)
+            self._log_device(f"{name} read")
+            return answer
+        finally:
+            self._device_queue.pop(name, None)
+            self._device_read_ended[name] = time.monotonic()
+            self._refresh_device_settings()
 
     def _state_refresh_block(self) -> tuple[StateRefresh, str] | None:
         """Why core's refresh may not run now, with its answer; else None.
@@ -1772,6 +2105,7 @@ class VacuumManager:
             task_rooms=self._task_rooms(map_rooms),
             dock_tray=self._dock_tray(),
             control_features=self._control_features(),
+            device_settings=self._device_rows(),
         )
         # Sends nothing: what core's status says about the photos is known before
         # the first update, so no question goes and the tab is right after a reload.
@@ -2034,6 +2368,7 @@ class VacuumManager:
                 "task_rooms": self._task_rooms(map_rooms),
                 "dock_tray": self._dock_tray(),
                 "control_features": self._control_features(),
+                "device_settings": self._device_rows(),
             }
             now = time.monotonic()
             activity = self._activity
@@ -2535,20 +2870,10 @@ class VacuumManager:
         # until the vacuum is back. Logged once, on the change of availability.
         if not self.core_available:
             return None
-        final = self._activity.final_pending
         state_read = self._state_read_pending
         action_read = self._action_due is not None
         now = time.monotonic()
-        # Otherwise during a clean and in the tail after it, past the throttle,
-        # which a read after an action of the user does not wait for.
-        if not (
-            force
-            or final
-            or (
-                (self.live.active or self._activity.in_tail)
-                and (action_read or not self._throttled(now, state_read))
-            )
-        ):
+        if not (force or self._live_read_due(now)):
             return None
         # Before the throttle slot and the closing read are taken: a read that
         # waits is still due when the history or photo request ends. A state
@@ -2576,6 +2901,23 @@ class VacuumManager:
         self._cancel_map("timeline read")
         extra = state_read or action_read
         return self._start_live_read(now, rhythm=not extra or self._interval_over(now))
+
+    def _live_read_due(self, now: float) -> bool:
+        """Whether a live read may go now, apart from what holds the slot.
+
+        The closing one always; otherwise during a clean and in the tail after
+        it, past the throttle, which a read after an action of the user does not
+        wait for.
+        """
+        if not self.source.supports_live or not self.core_available:
+            return False
+        return self._activity.final_pending or (
+            (self.live.active or self._activity.in_tail)
+            and (
+                self._action_due is not None
+                or not self._throttled(now, self._state_read_pending)
+            )
+        )
 
     def _start_live_read(self, now: float, *, rhythm: bool) -> asyncio.Task[None]:
         """Start one live read as the refresh in flight, with its bookkeeping.
@@ -4280,7 +4622,8 @@ class VacuumManager:
         ``kind``: another job than a control (the card's read of the cleaning
         sequence) holds the slot the same way, but is not spaced from a control,
         does not space the next one, abandons no history request and never waits
-        for the slot.
+        for the slot, except that the card's other reads wait for a read of the
+        dock's settings, within the same time and without the waiting place.
         """
         control = kind == "control"
         end = asyncio.get_running_loop().time() + CONTROL_WAIT_SECONDS
@@ -4340,6 +4683,14 @@ class VacuumManager:
         """Take the slot at once, or in turn where the job may wait; else why not."""
         if (refusal := self._control_refusal()) is not None:
             return refusal
+        if (
+            self._control_pending
+            and self._control_kind == DEVICE_READ
+            and kind not in {"control", DEVICE_READ}
+            and not await self._control_freed(end)
+        ):
+            return ControlSlotRefusal("busy", f"{DEVICE_READ} in flight")
+        # A stop or a lost core during that wait is told by the caller's checks.
         if not self._control_pending:
             self._control_pending = True
             self._control_kind = kind
@@ -4347,6 +4698,22 @@ class VacuumManager:
         if kind == "control" and (waits or self._control_kind != "control"):
             return await self._control_turn(end)
         return ControlSlotRefusal("busy", "another control in flight")
+
+    async def _control_freed(self, end: float) -> bool:
+        """Wait until nothing holds the control slot; False when out of time.
+
+        Takes no waiting place: a control that waits is handed the slot first, and
+        this goes on waiting. ``end``: on the event loop's clock. The caller takes
+        the slot at once, before anything else runs.
+        """
+        while self._control_pending:
+            self._control_free.clear()
+            try:
+                async with asyncio.timeout_at(end):
+                    await self._control_free.wait()
+            except TimeoutError:
+                return not self._control_pending
+        return True
 
     async def _control_turn(self, end: float) -> ControlSlotRefusal | None:
         """Wait in the one waiting place until the slot is handed over.
@@ -4475,6 +4842,7 @@ class VacuumManager:
             waiter.set_result(True)
             return
         self._control_pending = False
+        self._control_free.set()
         if not self._stopped:
             self._control_done()
 
@@ -4874,6 +5242,8 @@ class VacuumManager:
             unsubscribe()
         expire, self._expire_task = self._expire_task, None
         rows, self._rows_task = self._rows_task, None
+        device_reads = self._device_read_task
+        self._device_queue.clear()
         for unsubscribe_rows in self._unsubscribe_rows:
             unsubscribe_rows()
         self._unsubscribe_rows = []
@@ -4893,6 +5263,7 @@ class VacuumManager:
                 expire,
                 rows,
                 action,
+                device_reads,
             )
             if task
         }
@@ -4911,6 +5282,8 @@ class VacuumManager:
             expire.cancel()
         if rows is not None:
             rows.cancel()
+        if device_reads is not None:
+            device_reads.cancel()
         self.photos.clear_held()
         if tasks:
             await asyncio.wait(tasks)

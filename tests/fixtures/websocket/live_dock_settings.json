@@ -1,0 +1,86 @@
+{
+  "has_photos_tab": false,
+  "supports_live": true,
+  "active": false,
+  "state": "charging",
+  "battery": null,
+  "area_m2": null,
+  "duration_s": null,
+  "begin": null,
+  "room_id": null,
+  "rooms": {},
+  "map_entity": null,
+  "obstacles": null,
+  "map_rooms_version": null,
+  "task_rooms": null,
+  "clean_open": false,
+  "returning": false,
+  "dock_tray": false,
+  "back_type": null,
+  "control_features": { "order": false, "skip": false, "add_area": false },
+  "unknown_errors": [],
+  "events": [],
+  "cleaning": null,
+  "device_settings": {
+    "dock": {
+      "rows": [
+        {
+          "key": "smart_wash",
+          "status": "ready",
+          "value": "room",
+          "options": ["room", "600", "900", "1200", "1500"],
+          "time": null
+        },
+        {
+          "key": "wash_towel_mode",
+          "status": "ready",
+          "value": "10",
+          "options": ["10", "0", "1", "2"],
+          "time": null
+        },
+        {
+          "key": "wash_water_temperature",
+          "status": "reading",
+          "value": null,
+          "options": [],
+          "time": null
+        },
+        {
+          "key": "cleaning_fluid",
+          "status": "unread",
+          "value": null,
+          "options": [],
+          "time": null
+        },
+        {
+          "key": "dust_collection_switch",
+          "status": "ready",
+          "value": "2",
+          "options": ["0", "1", "2"],
+          "time": null
+        },
+        {
+          "key": "dust_collection_mode",
+          "status": "ready",
+          "value": "4",
+          "options": ["0", "1", "2", "4"],
+          "time": null
+        },
+        {
+          "key": "dry_status",
+          "status": "ready",
+          "value": "1",
+          "options": ["0", "1", "2"],
+          "time": "13:33"
+        },
+        {
+          "key": "dry_time",
+          "status": "ready",
+          "value": "10800",
+          "options": ["7200", "10800", "14400"],
+          "time": null
+        }
+      ]
+    }
+  }
+}
