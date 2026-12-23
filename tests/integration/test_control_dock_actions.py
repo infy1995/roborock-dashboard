@@ -158,7 +158,8 @@ REFUSED: list[tuple[DockTask, dict[str, int | None], RefusalReason, str]] = [
 ALLOWED: list[tuple[DockTask, dict[str, int | None]]] = [
     # Charging, also while the mop dries, and charged.
     *((task, {"state": state}) for task in TASKS for state in (8, 100)),
-    # An unsure tank is no bad one, as in the app: only 1 is.
+    # Only code 1 is a full or missing tank; any other counts as in order, as in
+    # the library.
     *(("drain_tank", {"dss": bits << 4}) for bits in (0, 2, 3)),
     ("drain_tank", {"dss": 0b1110_1111}),
     ("clean_tray", {"state": 9}),
