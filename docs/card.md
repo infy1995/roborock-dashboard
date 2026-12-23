@@ -3,10 +3,11 @@
 The card shows one vacuum: its name and battery level, a "Now" panel with the
 current clean or the last one, a "History" panel with the past cleans and, for a
 vacuum with obstacle photos, a "Photos" panel with the saved ones. Its
-controls, on your tap only, start, pause or resume a clean, end it and return
-the vacuum to the dock, and run the dock's actions through the core Roborock
-integration's services and switches; the cleaning settings, a clean of chosen
-rooms, a clean of drawn zones and the reset of a part's counter go through the
+controls, on your tap only, pause or resume a clean (and start one in an error),
+end it and return the vacuum to the dock, and run the dock's actions through the core Roborock
+integration's services and switches; the cleaning settings, a clean of the whole
+home, of chosen rooms or of drawn zones, the order of the rooms, a skip, an added
+area, the way back to a clean and the reset of a part's counter go through the
 integration's own
 [control command](websocket.md#roborock_dashboardcontrol). The card also makes
 the vacuum say where it is ([Find the robot](#find-the-robot)) and starts the
@@ -23,7 +24,8 @@ kept yet may make the integration read and keep it (see
 
 Screenshots of the card on the made-up data of the demo.
 
-Now in the wide layout, during a clean of chosen rooms:
+Now in the wide layout, during a clean of chosen rooms, with the buttons of the
+clean under "This clean":
 
 ![Now, wide layout, during a clean](images/card-now-wide-light.png)
 
@@ -35,7 +37,8 @@ Now on a phone:
 
 ![Now on a phone](images/card-now-phone-light.png)
 
-Choosing rooms on the map before a clean (the Clean section shows the chosen room):
+Choosing rooms on the map before a clean (the Clean section shows the chosen room,
+and "Order" opens the [cleaning order](#cleaning-order)):
 
 ![Choosing rooms on the map](images/card-rooms-wide.png)
 
@@ -466,8 +469,8 @@ there.
   the Roborock app. Under them the area and the duration of the clean, each only
   once the robot reports it: at the [start of a clean](entities.md#when-a-clean-starts)
   they are not known yet, and the section then holds only the room and the start
-  time, if known. After a clean of rooms or zones that you started from the
-  card, the section shows from the robot's first step, also while the dock
+  time, if known. After a clean of the whole home, rooms or zones that you started
+  from the card, the section shows from the robot's first step, also while the dock
   still prepares it (attaching or washing the mop before it leaves): the state
   of the vacuum in large type and the dock's steps in the timeline, while the
   pill of the header may still read Docked, as the core Roborock integration
@@ -575,7 +578,7 @@ actions (see [Controls](#controls)), and the counter of a part can be reset.
 
 | Section | While the vacuum cleans | Between cleans |
 | --- | --- | --- |
-| This clean | The room, how far the clean is, its area and duration | – |
+| This clean | The room, how far the clean is, its area and duration, and the buttons of the clean (see [Controls](#controls)) | – |
 | Dock | – | Time left of drying the mop, while it dries; the floor cleaning solution, while it is empty or removed; the buttons of the dock's actions (see [Controls](#controls)) |
 | Parts | Time left of each part | The same |
 
