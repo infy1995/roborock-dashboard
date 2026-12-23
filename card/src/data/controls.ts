@@ -933,7 +933,8 @@ export function useControls(
   const [calls, setCalls] = useState<Call[]>([]);
   // `rise` is the share of a part when a reset that may have gone through was sent: a higher one since says it did.
   // `keeps`, the vacuum: the notice stays over a change of state (the clean is gone).
-  type Failure = (Moment & { text: string; part?: PartKey; rise?: number; keeps?: string }) | null;
+  // `job`, of the dock: once the dock is known to do it, there is nothing left to say.
+  type Failure = (Moment & { text: string; part?: PartKey; rise?: number; keeps?: string; job?: DockTask }) | null;
   const [failure, setFailure] = useState<Failure>(null);
   // Of a skip, an added area or the way back, answered whatever the vacuum did
   // meanwhile: Pause and the way to the dock stay usable, and fail on their own.
@@ -1053,8 +1054,9 @@ export function useControls(
     const value = shownOf(settings, change);
     return !sameShown(value, change) && sameShown(value, shownAt.current.get(change.id));
   };
-  /** A notice stands while its moment holds, and, of a reset not confirmed, while the part's share has not risen. */
+  /** A notice stands while its moment holds; of a reset not confirmed, while the part's share has not risen; of a job, until the dock does it. */
   const stands = (notice: NonNullable<Failure>) =>
+    (notice.job === undefined || notice.job !== task) &&
     (notice.keeps === undefined
       ? holds(notice, now)
       : notice.keeps === entityId &&
@@ -1538,7 +1540,7 @@ export function useControls(
       // The dock does it by now: there is nothing left to doubt.
       const runs = job && done.task === call.action;
       if (notice !== null && !runs && done.entityId === now.entityId && lastAction.current === mine.id) {
-        setActionFailure({ ...done.now, text: notice[0] });
+        setActionFailure({ ...done.now, text: notice[0], ...(isDockTask(call.action) ? { job: call.action } : {}) });
       }
     });
   };

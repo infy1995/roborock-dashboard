@@ -183,7 +183,8 @@ The Dock section has a button for each action of the dock where the core
 integration has its switch and it answers: **Empty the bin**, **Wash the mop**
 and **Dry the mop**. They show only while the robot rests on its dock and no
 clean is open, and are off while it updates or builds a map, as Clean is. A tap turns core's switch (`switch.turn_on`) on, and while the dock
-does it the button reads **Stop emptying**, **Stop washing** or **Stop drying**
+does it the button reads **Stop emptying**, **Stop washing** (just **Stop** while
+the dock cleans its tray or drains the vacuum's tank) or **Stop drying**
 and turns the switch off. The time left of drying shows beside them only while the dock dries (its
 switch is on). The state of each is the switch's own, which core
 refreshes after a call and then on its own schedule. Emptying the bin is noisy:
@@ -1122,6 +1123,8 @@ A line under the buttons says why they are off: the vacuum has to be on its dock
 no unfinished clean, the dock must have finished what it does, and the dock's dirty water
 tank must not be full or missing, which only draining needs. The integration asks the vacuum
 again right before it starts a job, so a tap may still be refused; a notice then says why.
+They are off without such a line while the vacuum is offline, as the top of the card says,
+and for the moment that another tap or a changed setting is on its way.
 
 Good to know:
 

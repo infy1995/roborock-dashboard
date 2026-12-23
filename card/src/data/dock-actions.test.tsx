@@ -435,5 +435,12 @@ describe('what is said of a job that did not go through', () => {
     await again(working(null));
     await answer({ code: 'timeout' });
     expect(latest.notices).toEqual([TRAY]);
+    // Another job says nothing of this one; its own name does.
+    await again(working('drain_tank'));
+    expect(latest.notices).toEqual([TRAY]);
+    await again(working('clean_tray'));
+    expect(latest.notices).toEqual([]);
+    await again(working(null));
+    expect(latest.notices).toEqual([]);
   });
 });

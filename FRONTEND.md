@@ -823,8 +823,8 @@ are the rules of the controls, which the pull requests that add them keep; where
   `useStopGuard` holds both pills, so that neither starts within a second after the Stop of
   one went. One line at the bottom: why they wait (of two reasons the first of not on the
   dock, the dock at work, the dirty tank), else, while the mop dries, that the drying starts over. A notice says
-  what an answer means (`actionNotice`); one that is not sure is left out where the dock is known to do the
-  job by then. None of it with `controls: false`.
+  what an answer means (`actionNotice`); it is left out where the dock is known to do the
+  job by then, and goes once it is. None of it with `controls: false`.
 - **The notices of the settings.** Each setting has one of its own, a newer one in
   the place of its older one; they stand beside the notice of a button and of the
   reset of a part's counter. A choice that waits is pending until it is sent,
