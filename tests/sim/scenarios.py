@@ -471,7 +471,7 @@ async def _read_settings(
         rows = manager.live.device_settings or ()
         if rows and all(row.status == "ready" for row in rows):
             break
-        # The next read goes a second after the one before it.
+        # The reads follow one another at once; not all are over with one step.
         freezer.tick(timedelta(seconds=1))
         async_fire_time_changed(script.hass)
     else:

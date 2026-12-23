@@ -1165,6 +1165,17 @@ CARPET_READ_BACK = {
     "carpet_side_brush": ["device carpet_side_brush"],
     "carpet_wires": ["device carpet_wires"],
 }
+# Per row what the robot of the fixture does not have, of the modes one of a pair and
+# the one that is a single command.
+CARPET_NEWS = {
+    ("carpet_mode", "avoid"),
+    ("carpet_mode", "cross"),
+    ("carpet_first", "1"),
+    ("carpet_boost", "0"),
+    ("carpet_deep_clean", "1"),
+    ("carpet_side_brush", "0"),
+    ("carpet_wires", "1"),
+}
 SILENCE = ControlTimeout("a control request timed out")
 REFUSAL = ControlAnswerError("RoborockException")
 # A change of each row that is one command.
@@ -1549,6 +1560,17 @@ def test_every_command_of_a_carpet_row_is_written_out() -> None:
             assert {name for sent in written for name, _ in sent} == rule.sends
 
 
+async def test_vacuum_only_has_another_code_elsewhere(carpets: Setup) -> None:
+    carpets.robot.facts = replace(CARPETS, location="cn")
+
+    assert await change(carpets, "carpet_mode", "vacuum") == ControlResult("ok")
+
+    assert carpets.robot.sent == [
+        (SET_MODE, {"carpet_clean_mode": 1}),
+        (SET_CROSS, {"status": 0}),
+    ]
+
+
 async def test_only_what_the_robot_has_is_sent_and_read_back(carpets: Setup) -> None:
     carpets.robot.facts = replace(
         CARPETS,
@@ -1599,7 +1621,7 @@ async def test_the_second_command_fails(
 
 @pytest.mark.parametrize(
     ("setting", "option", "commands"),
-    [c for c in CARPET_COMMANDS if c[1] in {"avoid", "cross", "1"}],
+    [c for c in CARPET_COMMANDS if (c[0], c[1]) in CARPET_NEWS],
     ids=lambda value: value if isinstance(value, str) else "",
 )
 @pytest.mark.parametrize(
@@ -1614,6 +1636,7 @@ async def test_the_first_command_does_not_go_through(  # noqa: PLR0913, PLR0917 
     code: Any,
 ) -> None:
     before = shown(carpets, setting)
+    assert before != option
     carpets.robot.errors["control"] = [error]
 
     assert await change(carpets, setting, option) == ControlResult(code)

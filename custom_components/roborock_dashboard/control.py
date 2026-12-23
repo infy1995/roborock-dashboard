@@ -1588,9 +1588,9 @@ async def _async_run_device(
 
     One after the other, in this one control; the first that does not go through ends
     it. One read-back: core's of its own values, after success, as for the cleaning
-    settings; ours of the others also without success, since the robot may have
-    taken the value. A change that went through only in part is not noted: until the
-    read-back the row keeps the value it had.
+    settings; of the others one series of our own reads (``read_back``), also without
+    success, since the robot may have taken the value. A change that went through only
+    in part is not noted: until the read-back the row keeps the value it had.
     """
     before = manager.device_values_before(setting)
     progress.sent = True
