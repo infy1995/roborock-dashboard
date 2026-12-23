@@ -429,6 +429,19 @@ describe('what is said of a job that did not go through', () => {
     expect(latest.notices).toEqual([]);
   });
 
+  it('doubts nothing where the dock did it and was stopped before the answer', async () => {
+    await show();
+    await run('clean_tray');
+    await again(working('clean_tray'));
+    await again();
+    await answer({ code: 'timeout' });
+    expect(latest.notices).toEqual([]);
+    // Only of that call: the next one, never named, is told.
+    await run('clean_tray');
+    await answer({ code: 'timeout' }, 1);
+    expect(latest.notices).toEqual([TRAY]);
+  });
+
   it('is told where the wash began before the answer and is not named', async () => {
     await show();
     await run('clean_tray');

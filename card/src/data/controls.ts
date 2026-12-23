@@ -941,6 +941,8 @@ export function useControls(
   const [actionFailure, setActionFailure] = useState<Failure>(null);
   // The newest of those: the late answer of an older one gives no notice.
   const lastAction = useRef(0);
+  // The newest job of the dock that was named while its call was on its way: it did start, also if it is over by the answer.
+  const namedJob = useRef(0);
   // Of a reset of a part's counter, which may be answered while Pause is on its way: neither notice hides the other.
   const [resetFailure, setResetFailure] = useState<Failure>(null);
   // Of the settings, by `rowKey`: a newer one of a setting replaces its older one, and none hides another.
@@ -1069,6 +1071,9 @@ export function useControls(
     if (washing) {
       const starts = (call: Call) => isDockTask(call.kind) && !call.washed;
       setCalls((old) => (old.some(starts) ? old.map((call) => (starts(call) ? { ...call, washed: true } : call)) : old));
+    }
+    if (task !== null && started.current.get(lastAction.current) === task) {
+      namedJob.current = lastAction.current;
     }
     const gone = (old: Failure) => (old && !stands(old) ? null : old);
     setFailure(gone);
@@ -1537,9 +1542,9 @@ export function useControls(
         return;
       }
       drop(mine.id);
-      // The dock does it by now: there is nothing left to doubt.
-      const runs = job && done.task === call.action;
-      if (notice !== null && !runs && done.entityId === now.entityId && lastAction.current === mine.id) {
+      // The dock does it by now, or did: there is nothing left to doubt.
+      const ran = job && (done.task === call.action || namedJob.current === mine.id);
+      if (notice !== null && !ran && done.entityId === now.entityId && lastAction.current === mine.id) {
         setActionFailure({ ...done.now, text: notice[0], ...(isDockTask(call.action) ? { job: call.action } : {}) });
       }
     });
