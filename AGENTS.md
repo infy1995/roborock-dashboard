@@ -167,8 +167,9 @@ state of a board says so (FRONTEND rule 10).
 - The seven settings of the dock, approved and compared the same way, each with one
   command and only with a value that `parsing/device_settings.py` offers for the
   robot: when the mop is washed with `set_smart_wash_params` (`smart_wash` 1 after
-  each room, with the `wash_interval` the robot has, 1200 when it is not known; or 0
-  with the interval chosen), the water with `set_wash_towel_mode` (`wash_mode`), its
+  each room, with the `wash_interval` the robot has, or for 60 s after a change that
+  was not answered the one sent then, 1200 when none is known; or 0 with the interval
+  chosen), the water with `set_wash_towel_mode` (`wash_mode`), its
   temperature with `set_wash_water_temperature` (`values`), the cleaning solution with
   `set_auto_delivery_cleaning_fluid` (`status`), when the bin is emptied with
   `set_dust_collection_switch_status` (`status`) and how with

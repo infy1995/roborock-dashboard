@@ -803,6 +803,26 @@ async def test_a_lost_vacuum_ends_the_series(
     assert dock.robot.requests == [READS[0], READS[2]]
 
 
+async def test_a_read_given_up_forgets_the_value_before_it(dock: Setup) -> None:
+    ask(dock)
+    await dock.settle()
+    assert own(dock) == ["ready"] * 4
+    later(dock)
+
+    ask(dock)
+    set_update_success(dock.core, False)
+    await dock.settle()
+
+    # The robot may have other ones by now.
+    assert dock.robot.requests == READS
+    assert own(dock) == ["unread"] * 4
+    # The group is not asked again within ten seconds, not even now.
+    set_update_success(dock.core, True)
+    assert ask(dock) == "ok"
+    await dock.settle()
+    assert dock.robot.requests == READS
+
+
 async def test_a_vacuum_lost_during_a_read_keeps_the_slot_until_its_answer(
     dock: Setup,
 ) -> None:

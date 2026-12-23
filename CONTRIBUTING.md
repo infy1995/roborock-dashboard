@@ -163,7 +163,7 @@ on the simulated core entry: a test updates core with
 `coordinator.async_refresh()`, so a core poll that arrives while one of our
 requests runs is not exercised. A new command core or the integration sends
 goes into `tests/sim/commands.py` (`READ_ONLY`, or for a write `WRITES`: core's
-on a tap by hand, ours taken from the `sends` of the rows of `control.COMMANDS`,
+on a tap by hand, ours taken from the `sends` of the rows of `control.RULES`,
 see [AGENTS.md](AGENTS.md#scope-and-safety)) with an answer in
 `tests/sim/vacuum.py`. The robot starts with no past cleans, unless a module
 overrides the `simulated_vacuum` fixture with one that

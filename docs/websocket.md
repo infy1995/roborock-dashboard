@@ -708,7 +708,7 @@ payload](#settings-of-the-dock).
 
 | `setting` | What the robot gets |
 | --- | --- |
-| `smart_wash` | `set_smart_wash_params`: `{"smart_wash": 0, "wash_interval": <option>}`, or for `room` `{"smart_wash": 1, "wash_interval": <the interval the robot has, 1200 when it is not known>}`. |
+| `smart_wash` | `set_smart_wash_params`: `{"smart_wash": 0, "wash_interval": <option>}`, or for `room` `{"smart_wash": 1, "wash_interval": <the interval the robot has, 1200 when it is not known>}`; for 60 seconds after such a change that was not answered, the interval sent then. |
 | `wash_towel_mode` | `set_wash_towel_mode` with `{"wash_mode": <option>}`. |
 | `wash_water_temperature` | `set_wash_water_temperature` with `{"values": <option>}`. |
 | `cleaning_fluid` | `set_auto_delivery_cleaning_fluid` with `{"status": <option>}`. |
@@ -1086,7 +1086,7 @@ read without a request, except around a change
 
 | `code` | When |
 | --- | --- |
-| `ok` | The reads start, or run already; or none is needed: the last series ended less than 10 seconds ago, that row has a value, or core has all of the values. |
+| `ok` | The reads start, or run already; or none is needed: the last series ended less than 10 seconds ago (also one cut short, whose rows stay `unread`), that row has a value, or core has all of the values. |
 | `busy` | With `row` only: it has no value and was read less than 10 seconds ago. |
 | `not_offered` | The robot has no such row, or none of the group. |
 | `unavailable` | The vacuum is not loaded or `entity_id` matches none, the last update of the core Roborock integration failed, what the dock can do cannot be read, or the integration is stopping. |

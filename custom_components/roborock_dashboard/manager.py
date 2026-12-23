@@ -1748,7 +1748,8 @@ class VacuumManager:
         task = self._device_read_task
         if task is None:
             return
-        # At once, so that a client that asks as the vacuum is back starts anew.
+        # At once, so that a tap on a row asks for it as soon as the vacuum is back; the
+        # group is asked again only `DEVICE_FRESH_SECONDS` after this end.
         self._device_read_task = None
         self._end_device_series()
         task.cancel()
