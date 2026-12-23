@@ -61,11 +61,13 @@ from .parsing.device_settings import (
     DeviceParams,
     DeviceValues,
     ReadName,
+    RobotStatus,
     parse_carpet_boost,
     parse_carpet_clean_mode,
     parse_cleaning_fluid,
     parse_dryer,
     parse_robot_location,
+    parse_robot_status,
     parse_setting_status,
     parse_switch_status,
     parse_water_temperature,
@@ -77,6 +79,8 @@ _LOGGER = logging.getLogger(__name__)
 LARGE_PHOTO_TYPE = 0  # The app's large view; the library only asks for the small one.
 # Bit 10 of the status's camera_status: the app's obstacle photo setting.
 OBSTACLE_PHOTOS_BIT = 1 << 10
+# Bit 0 of it: whether the robot recognizes obstacles at all.
+RECOGNITION_BIT = 1
 LIVE_COMMAND = "get_rt_clean_detail"
 MAX_PAGES = 20
 NO_MAP = 63  # The map flag of "no map".
@@ -547,6 +551,14 @@ class CleanDataSource(Protocol):
         the run of Home Assistant.
         Read-only; raises ``RobotTimeout`` without an answer, ``ValueError`` for
         an answer that is not complete, and the library's error otherwise.
+        """
+        ...
+
+    async def async_robot_status(self) -> RobotStatus:
+        """Read the robot's own status before a change, ``get_status``; one request.
+
+        Read-only; raises ``RobotTimeout`` without an answer, ``ValueError`` for one
+        that is no whole status, and the library's error otherwise.
         """
         ...
 
@@ -1199,6 +1211,9 @@ class RawCommandSource:
             read_attr(self._api, "wash_towel_mode"), "wash_towel_mode_options"
         )
 
+        lab_status = _code(read_attr(status, "lab_status"))
+        camera = self.camera_status()
+
         def robot(name: str) -> bool:
             return read_attr(features, name) is True
 
@@ -1231,7 +1246,7 @@ class RawCommandSource:
             wash_towel_modes=tuple(mode.code for mode in modes or ()),
             # The library gives ``None`` for a dock that reports no solution.
             has_cleaning_fluid=read_attr(status, "clean_fluid_status") is not None,
-            saves_map=_code(read_attr(status, "lab_status")) in (1, 3),
+            saves_map=None if lab_status is None else lab_status in (1, 3),
             is_carpet_supported=robot("is_carpet_supported"),
             is_carpet_custom_clean_supported=robot("is_carpet_custom_clean_supported"),
             is_setting_carpet_first_supported=robot(
@@ -1246,6 +1261,9 @@ class RawCommandSource:
             ),
             is_carpet_shape_type_supported=robot("is_carpet_shape_type_supported"),
             is_detect_wire_carpet_supported=robot("is_detect_wire_carpet_supported"),
+            recognizes_obstacles=(
+                None if camera is None else camera & RECOGNITION_BIT != 0
+            ),
             location=self._run.location,
         )
 
@@ -1270,6 +1288,12 @@ class RawCommandSource:
         if name == "robot_location":
             self._run.location = cast(str, answer)
         return answer
+
+    async def async_robot_status(self) -> RobotStatus:
+        command, params, _ = DEVICE_READS["switch_status"]
+        with _timeouts_told_apart(RobotTimeout, "status"):
+            response: object = await self._api.command.send(command, params)
+        return parse_robot_status(response)
 
     async def async_send(
         self, command: str, params: list[Any] | dict[str, Any], *, once: bool = False

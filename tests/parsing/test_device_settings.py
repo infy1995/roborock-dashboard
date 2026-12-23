@@ -21,6 +21,8 @@ from custom_components.roborock_dashboard.parsing.device_settings import (
     DeviceSetting,
     DeviceValues,
     DryerSetting,
+    RobotStatus,
+    blocked,
     build_dryer,
     get_device_settings,
     groups_reading,
@@ -29,6 +31,7 @@ from custom_components.roborock_dashboard.parsing.device_settings import (
     parse_cleaning_fluid,
     parse_dryer,
     parse_robot_location,
+    parse_robot_status,
     parse_setting_status,
     parse_switch_status,
     parse_water_temperature,
@@ -229,6 +232,49 @@ def test_a_setting_of_one_code_in_every_form_of_parameters(params: Any) -> None:
 
     assert commands == (("set_something", params(2)),)
     assert setting.sent(VALUES, commands) == replace(VALUES, wash_mode=2)
+
+
+def test_only_the_carpets_are_held_back() -> None:
+    assert {s.group for s in DEVICE_SETTINGS if s.idle_only} == {"carpet"}
+    assert {s.group for s in DEVICE_SETTINGS if s.needs is not None} == {"carpet"}
+    assert {(s.idle_only, s.needs) for s in DEVICE_SETTINGS if s.group == "carpet"} == {
+        (True, "map")
+    }
+
+
+@pytest.mark.parametrize(
+    ("facts", "running", "map_row", "recognition_row", "dock_row"),
+    [
+        ({}, False, None, None, None),
+        ({}, True, "task_running", "task_running", None),
+        ({"saves_map": False}, False, "map_not_saved", None, None),
+        ({"saves_map": False}, True, "map_not_saved", "task_running", None),
+        (
+            {"recognizes_obstacles": False},
+            True,
+            "task_running",
+            "recognition_off",
+            None,
+        ),
+        # What the robot does not tell blocks nothing.
+        ({"saves_map": None, "recognizes_obstacles": None}, False, None, None, None),
+    ],
+)
+def test_why_a_setting_is_blocked(
+    facts: dict[str, Any],
+    running: bool,
+    map_row: str | None,
+    recognition_row: str | None,
+    dock_row: str | None,
+) -> None:
+    known = replace(CARPETS, **{"recognizes_obstacles": True, **facts})
+    carpets = SETTINGS["carpet_mode"]
+    for setting, reason in (
+        (carpets, map_row),
+        (replace(carpets, needs="recognition"), recognition_row),
+        (SETTINGS["smart_wash"], dock_row),
+    ):
+        assert blocked(setting, known, task_running=running) == reason
 
 
 def test_only_drying_goes_once_and_after_a_fresh_read() -> None:
@@ -1050,6 +1096,16 @@ def test_the_switches_are_a_number_of_a_whole_status() -> None:
     for answer in broken:
         with pytest.raises(ValueError, match=r"^no whole status$"):
             parse_switch_status(answer)
+
+
+def test_the_robot_s_own_status() -> None:
+    whole = {"state": 8, "in_cleaning": 0, "in_fresh_state": 1, "switch_status": 19}
+    assert parse_robot_status([whole]) == RobotStatus(8, 0, 1, 19)
+    assert parse_robot_status({"state": 8}) == RobotStatus(8, None, None, 0)
+    odd = {"state": 8, "in_cleaning": True, "in_fresh_state": "1"}
+    assert parse_robot_status(odd) == RobotStatus(8, None, None, 0)
+    with pytest.raises(ValueError, match=r"^no whole status$"):
+        parse_robot_status([{"in_cleaning": 0, "in_fresh_state": 1}])
 
 
 def test_the_location_is_all_that_is_taken_of_the_init_status() -> None:

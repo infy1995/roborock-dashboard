@@ -1,8 +1,9 @@
-"""The rows ``set_device_setting``: a setting of the dock changes.
+"""The rows ``set_device_setting``: a setting of the vacuum or its dock changes.
 
 What the robot gets for every option, compared with the app plugin; that drying
 is read right before it is written and its other half goes back as read; when
-nothing goes; and what the card shows until core or our own read has the value.
+nothing goes, for the carpets also while a clean runs; and what the card shows until
+core or our own read has the value.
 """
 
 from __future__ import annotations
@@ -24,8 +25,10 @@ from roborock.data.v1.v1_code_mappings import RoborockStateCode
 from custom_components.roborock_dashboard import control
 from custom_components.roborock_dashboard import manager as manager_module
 from custom_components.roborock_dashboard.const import (
+    DEVICE_FRESH_SECONDS,
     DEVICE_HOLD_SECONDS,
     SEND_ONCE_SECONDS,
+    START_WATCH_SECONDS,
 )
 from custom_components.roborock_dashboard.control import ControlResult, async_control
 from custom_components.roborock_dashboard.live import DeviceRow
@@ -33,6 +36,7 @@ from custom_components.roborock_dashboard.manager import async_get_managers
 from custom_components.roborock_dashboard.parsing.device_settings import (
     DeviceValues,
     DryerSetting,
+    RobotStatus,
 )
 from custom_components.roborock_dashboard.source import (
     ControlAnswerError,
@@ -41,6 +45,8 @@ from custom_components.roborock_dashboard.source import (
 )
 from tests.live_helpers import set_update_success
 from tests.parsing.test_device_settings import (
+    CARPET_KEYS,
+    CARPETS,
     COMPLEX,
     DRYER,
     EMPTIES_ONLY,
@@ -218,7 +224,8 @@ async def dock(unread: Setup) -> Setup:
 async def change(
     setup: Setup, setting: str, option: str, time: str | None = None
 ) -> ControlResult:
-    data = {"group": "dock", "setting": setting, "option": option}
+    group = "carpet" if setting in CARPET_KEYS else "dock"
+    data = {"group": group, "setting": setting, "option": option}
     if time is not None:
         data["time"] = time
     async with asyncio.timeout(5):
@@ -1080,3 +1087,354 @@ class TestSimulated:
         assert (rows["smart_wash"], rows["dust_collection_switch"]) == ("room", "1")
         assert (rows["dry_status"], rows["dry_time"]) == ("2", "7200")
         check_received(vacuum)
+
+
+# The carpets, which a clean holds back
+
+NO_TASK = DOCKED | {"in_fresh_state": 1}
+TASK_BY_CORE = NO_TASK | {"in_fresh_state": 0}
+# A change of each row that is one command.
+CARPET_CHANGES = [
+    ("carpet_mode", "cross", "app_set_cross_carpet_cleaning_status"),
+    ("carpet_first", "1", "app_set_priority_carpet_cleaning_status"),
+    ("carpet_boost", "0", "set_carpet_mode"),
+    ("carpet_deep_clean", "1", "app_set_carpet_deep_clean_status"),
+    ("carpet_side_brush", "0", "app_set_robot_setting"),
+    ("carpet_wires", "1", "app_set_robot_setting"),
+]
+
+
+@pytest.fixture
+async def carpets(unread: Setup) -> Setup:
+    """The robot on its dock without a task, its settings of the carpets read."""
+    robot = unread.robot
+    robot.facts = CARPETS
+    robot.device_answers |= {
+        "carpet_clean_mode": 3,
+        "switch_status": 19,
+        "carpet_boost": 1,
+        "carpet_deep_clean": 0,
+        "carpet_side_brush": 1,
+        "carpet_wires": 0,
+    }
+    await unread.poll(NO_TASK)
+    assert unread.manager.async_read_device_settings("carpet") == "ok"
+    await unread.settle()
+    robot.requests.clear()
+    return unread
+
+
+def blocks(setup: Setup) -> dict[str, set[str | None]]:
+    """The reasons of the rows of each group."""
+    found: dict[str, set[str | None]] = {}
+    for r in setup.manager.live.device_settings:
+        found.setdefault(r.group, set()).add(r.blocked)
+    return found
+
+
+@pytest.mark.parametrize(("setting", "option", "command"), CARPET_CHANGES)
+async def test_a_carpet_row_is_not_changed_while_a_clean_runs(
+    carpets: Setup,
+    caplog: pytest.LogCaptureFixture,
+    setting: str,
+    option: str,
+    command: str,
+) -> None:
+    await carpets.poll(TASK_BY_CORE)
+    assert blocks(carpets) == {"dock": {None}, "carpet": {"task_running"}}
+    # Its value and its choice are still told.
+    assert row(carpets, setting).options != ()
+    carpets.robot.requests.clear()
+
+    assert await change(carpets, setting, option) == refused("task_running")
+    await carpets.settle()
+
+    # Known already: the robot is not even asked.
+    assert carpets.robot.requests == []
+    assert LINE.format("refused (task_running)") in caplog.messages
+
+
+@pytest.mark.parametrize("state", ["charging", "washing_the_mop", "idle"])
+@pytest.mark.parametrize(("setting", "option", "command"), CARPET_CHANGES)
+async def test_a_carpet_row_is_changed_without_a_task(
+    carpets: Setup, setting: str, option: str, command: str, state: str
+) -> None:
+    code = RoborockStateCode[state]
+    await carpets.poll(NO_TASK | {"state": code})
+    carpets.robot.own_status = RobotStatus(code, 0, 1, 19)
+    assert blocks(carpets) == {"dock": {None}, "carpet": {None}}
+    carpets.robot.requests.clear()
+
+    assert await change(carpets, setting, option) == ControlResult("ok")
+
+    # The robot's own status right before the one command, which goes once.
+    assert carpets.robot.requests[:2] == ["status", f"control {command}"]
+    assert [name for name, _ in carpets.robot.sent] == [command]
+    assert carpets.robot.sent_once == [command]
+
+
+@pytest.mark.parametrize("setting", ["carpet_mode", "carpet_wires"])
+@pytest.mark.parametrize(
+    "own",
+    [
+        RobotStatus(8, 0, 0, 19),
+        RobotStatus(33, 0, 0, 19),
+        RobotStatus(18, 0, 1, 19),
+        RobotStatus(8, 3, None, 19),
+        RobotStatus(8, None, None, 19),
+    ],
+    ids=["docked", "attaching", "cleaning", "open", "not told"],
+)
+async def test_a_clean_started_elsewhere_is_seen_by_the_read(
+    carpets: Setup, caplog: pytest.LogCaptureFixture, setting: str, own: RobotStatus
+) -> None:
+    carpets.robot.own_status = own
+    assert not carpets.manager.task_running
+
+    for option in ("mop", "cross") if setting == "carpet_mode" else ("1",):
+        carpets.robot.requests.clear()
+        assert await change(carpets, setting, option) == refused("task_running")
+        await carpets.settle()
+        assert carpets.robot.requests == ["status"]
+
+    line = LINE.format("refused (task_running: the robot's own status)")
+    assert line in caplog.messages
+
+
+@pytest.mark.parametrize("in_read", [False, True], ids=["for the slot", "for the read"])
+async def test_a_change_that_waited_is_judged_again(
+    carpets: Setup, in_read: bool
+) -> None:
+    ends = asyncio.Event()
+    if in_read:
+        carpets.robot.held = {"status"}
+        carpets.robot.gate = ends
+    else:
+        running = asyncio.ensure_future(carpets.manager.async_control(ends.wait))
+        await asyncio.sleep(0)
+    waiting = asyncio.ensure_future(change(carpets, "carpet_wires", "1"))
+    for _ in range(10):
+        await asyncio.sleep(0)
+    assert carpets.robot.requests == (["status"] if in_read else [])
+
+    # The clean shows to core meanwhile, and the robot's answer is older than that.
+    await carpets.poll(TASK_BY_CORE, settle=False)
+    ends.set()
+    if not in_read:
+        await running
+
+    assert await waiting == refused("task_running")
+    await carpets.settle()
+    assert carpets.robot.requests == (["status"] if in_read else [])
+
+
+async def test_a_start_of_ours_blocks_at_once_and_a_dropped_one_frees(
+    carpets: Setup, caplog: pytest.LogCaptureFixture
+) -> None:
+    pushed: list[tuple[bool, dict[str, set[str | None]]]] = []
+    carpets.manager.add_live_listener(
+        lambda live, _events: pushed.append((live.active, blocks(carpets)))
+    )
+    held = {"dock": {None}, "carpet": {"task_running"}}
+    free = {"dock": {None}, "carpet": {None}}
+
+    carpets.manager.note_start()
+    assert pushed == [(False, held)]
+    assert await change(carpets, "carpet_wires", "1") == refused("task_running")
+    assert LINE.format("refused (task_running)") in caplog.messages
+    assert carpets.robot.sent == []
+
+    # It prepares: a clean by our start alone. Then it is back on its dock.
+    pushed.clear()
+    carpets.core.poll(**NO_TASK | {"state": RoborockStateCode.attaching_the_mop})
+    assert pushed[0] == (True, held)
+    pushed.clear()
+    carpets.core.poll(**NO_TASK)
+    assert pushed[0] == (False, free)
+    await carpets.settle()
+    assert await change(carpets, "carpet_wires", "1") == ControlResult("ok")
+
+
+async def test_a_start_that_never_begins_frees_with_its_time(carpets: Setup) -> None:
+    carpets.manager.note_start()
+    await carpets.poll(NO_TASK, seconds=START_WATCH_SECONDS - 1)
+    assert blocks(carpets)["carpet"] == {"task_running"}
+
+    await carpets.poll(NO_TASK, seconds=1)
+
+    assert blocks(carpets)["carpet"] == {None}
+
+
+@pytest.mark.parametrize("state", ["cleaning", "attaching_the_mop"])
+async def test_a_start_the_robot_shows_already_blocks_too(
+    carpets: Setup, state: str
+) -> None:
+    # Shown by core while the command went: the clean, or its preparation.
+    await carpets.poll(NO_TASK | {"state": RoborockStateCode[state]})
+
+    carpets.manager.note_start()
+
+    assert carpets.manager.live.active
+    assert blocks(carpets)["carpet"] == {"task_running"}
+
+
+async def test_a_start_not_begun_at_once_blocks_all_the_same(
+    carpets: Setup, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken(_now: float) -> bool:
+        raise ZeroDivisionError
+
+    await carpets.poll(NO_TASK | {"state": RoborockStateCode.attaching_the_mop})
+    monkeypatch.setattr(carpets.manager, "_follow_clean", broken)
+
+    carpets.manager.note_start()
+
+    assert blocks(carpets)["carpet"] == {"task_running"}
+
+
+async def test_the_update_of_a_clean_pushes_the_blocks_with_it(carpets: Setup) -> None:
+    # The read that a clean begins pushes its steps on its own: held back here.
+    carpets.robot.held = {"live"}
+    carpets.robot.gate = asyncio.Event()
+    pushed: list[tuple[bool, set[str | None]]] = []
+    carpets.manager.add_live_listener(
+        lambda live, _events: pushed.append((live.active, blocks(carpets)["carpet"]))
+    )
+    # Seen from the state alone, so only the clean that is followed tells it.
+    paused = NO_TASK | {"state": RoborockStateCode.paused}
+
+    carpets.core.poll(**NO_TASK)
+    assert pushed == []
+    carpets.core.poll(**NO_TASK | {"state": RoborockStateCode.cleaning})
+    assert pushed == [(True, {"task_running"})]
+    carpets.core.poll(**paused)
+    assert pushed[1:] == [(True, {"task_running"})]
+    carpets.core.poll(**paused)
+    assert len(pushed) == 2
+    carpets.core.poll(**NO_TASK)
+    assert pushed[2:] == [(False, {None})]
+    carpets.core.poll(**NO_TASK)
+    assert len(pushed) == 3
+
+
+@pytest.mark.parametrize(
+    "error", [RobotTimeout("a status request timed out"), ValueError("no whole status")]
+)
+async def test_without_the_robot_s_status_nothing_goes(
+    carpets: Setup, caplog: pytest.LogCaptureFixture, error: Exception
+) -> None:
+    before = carpets.manager.live.device_settings
+    carpets.robot.errors["status"] = [error]
+
+    assert await change(carpets, "carpet_first", "1") == ControlResult("unavailable")
+    await carpets.settle()
+
+    # Asked once, and what was known stays known.
+    assert carpets.robot.requests == ["status"]
+    assert carpets.manager.live.device_settings == before
+    name = type(error).__name__
+    line = LINE.format(f"unavailable (the read before it failed: {name})")
+    assert line in caplog.messages
+
+
+async def test_a_carpet_change_without_an_answer_is_not_sent_again(
+    carpets: Setup,
+) -> None:
+    carpets.robot.errors["control"] = [ControlTimeout("a control request timed out")]
+
+    assert await change(carpets, "carpet_wires", "1") == ControlResult("timeout")
+    await carpets.settle()
+
+    assert carpets.robot.sent_once == ["app_set_robot_setting"]
+    assert len(carpets.robot.sent) == 1
+
+
+async def test_without_saved_maps_the_carpets_are_blocked(carpets: Setup) -> None:
+    carpets.robot.facts = replace(CARPETS, saves_map=False)
+    # Also during a clean: that reason comes first.
+    for status in (NO_TASK, TASK_BY_CORE):
+        await carpets.poll(status)
+        assert blocks(carpets) == {"dock": {None}, "carpet": {"map_not_saved"}}
+        carpets.robot.requests.clear()
+        answer = await change(carpets, "carpet_wires", "1")
+        assert answer == refused("map_not_saved")
+        assert carpets.robot.requests == []
+
+    carpets.robot.facts = replace(CARPETS, saves_map=None)
+    await carpets.poll(NO_TASK)
+    assert blocks(carpets)["carpet"] == {None}
+
+
+async def test_the_order_of_the_refusals(carpets: Setup) -> None:
+    async def answer(option: str = "1") -> ControlResult:
+        return await change(carpets, "carpet_wires", option)
+
+    # An option it does not have is known without a read.
+    assert await answer("7") == refused("not_offered")
+    await carpets.poll(TASK_BY_CORE)
+    assert await answer("7") == refused("task_running")
+    await carpets.poll(TASK_BY_CORE | {"state": RoborockStateCode.updating})
+    assert await answer("7") == refused("robot_busy")
+    carpets.robot.facts = replace(CARPETS, is_detect_wire_carpet_supported=False)
+    assert await answer() == refused("not_offered")
+    assert "status" not in carpets.robot.requests
+    assert carpets.robot.sent == []
+
+
+async def test_the_other_bits_are_those_of_the_status_just_read(
+    carpets: Setup,
+) -> None:
+    # The app cleared a bit since the group was read.
+    carpets.robot.own_status = RobotStatus(8, 0, 1, 1)
+
+    assert await change(carpets, "carpet_first", "1") == ControlResult("ok")
+
+    # Before the read-back.
+    assert carpets.manager.known_device_values().switch_status == 9
+    assert shown(carpets, "carpet_first") == "1"
+
+
+async def test_what_the_status_shows_of_another_setting_counts(carpets: Setup) -> None:
+    # The app let the robot only cross the carpets: carpets first is gone.
+    carpets.robot.own_status = RobotStatus(8, 0, 1, 32)
+
+    assert await change(carpets, "carpet_first", "1") == refused("not_offered")
+
+    assert carpets.robot.requests == ["status"]
+    assert shown(carpets, "carpet_mode") == "cross"
+
+
+async def test_the_status_is_also_the_read_of_the_switches_that_waits(
+    carpets: Setup,
+) -> None:
+    carpets.clock.now += DEVICE_FRESH_SECONDS
+    carpets.robot.held = {"device"}
+    carpets.robot.gate = gate = asyncio.Event()
+    assert carpets.manager.async_read_device_settings("carpet") == "ok"
+    for _ in range(10):
+        await asyncio.sleep(0)
+    assert carpets.robot.requests == ["device carpet_clean_mode"]
+    waiting = asyncio.ensure_future(change(carpets, "carpet_wires", "1"))
+    for _ in range(10):
+        await asyncio.sleep(0)
+
+    gate.set()
+    assert await waiting == ControlResult("ok")
+    await carpets.settle()
+
+    assert carpets.robot.requests[1:3] == ["status", "control app_set_robot_setting"]
+    assert "device switch_status" not in carpets.robot.requests
+    assert carpets.manager._device_series == {}
+
+
+async def test_a_robot_without_the_switches_keeps_none_of_them(carpets: Setup) -> None:
+    carpets.robot.facts = replace(
+        CARPETS,
+        is_carpet_custom_clean_supported=False,
+        is_setting_carpet_first_supported=False,
+    )
+    carpets.robot.own_status = RobotStatus(8, 0, 1, 3)
+
+    assert await change(carpets, "carpet_wires", "1") == ControlResult("ok")
+
+    assert carpets.manager.known_device_values().switch_status == 19

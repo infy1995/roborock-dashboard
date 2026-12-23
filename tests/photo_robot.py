@@ -33,6 +33,7 @@ from custom_components.roborock_dashboard.parsing.device_settings import (
     DeviceAnswer,
     DeviceFacts,
     DeviceValues,
+    RobotStatus,
 )
 from custom_components.roborock_dashboard.photo_store import (
     PhotoStore,
@@ -110,6 +111,8 @@ class Robot:
         self.facts: DeviceFacts = NO_DOCK
         self.core_values = DeviceValues()
         self.device_answers: dict[ReadName, DeviceAnswer] = {}
+        # Its own status before a change: docked, no clean.
+        self.own_status = RobotStatus(8, 0, 1, 19)
 
     def record_ids(self) -> list[int]:
         return sorted(self.ids, reverse=True)
@@ -211,6 +214,10 @@ class Robot:
         if name == "robot_location":  # a fact, kept by the source
             self.facts = replace(self.facts, location=cast(str, answer))
         return answer
+
+    async def async_robot_status(self) -> RobotStatus:
+        await asyncio.sleep(0)
+        return await self._answer("status", "status", self.own_status)
 
     def camera_status(self) -> int | None:
         return self.camera

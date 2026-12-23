@@ -394,7 +394,10 @@ export type RefusalReason =
   | 'nothing_to_resume'
   | 'not_docked'
   | 'dock_busy'
-  | 'dirty_tank';
+  | 'dirty_tank'
+  | 'map_not_saved'
+  | 'recognition_off'
+  | 'task_running';
 
 export interface ControlAnswer {
   code: ControlCode;

@@ -41,6 +41,8 @@ __all__ = [
     "DeviceValues",
     "DryerSetting",
     "ReadName",
+    "RobotStatus",
+    "blocked",
     "build_dryer",
     "get_device_settings",
     "groups_reading",
@@ -49,6 +51,7 @@ __all__ = [
     "parse_cleaning_fluid",
     "parse_dryer",
     "parse_robot_location",
+    "parse_robot_status",
     "parse_setting_status",
     "parse_switch_status",
     "parse_water_temperature",
@@ -215,7 +218,9 @@ class DeviceFacts:
     The flags have the names of the library's features of the robot and of the
     dock. ``wash_towel_modes``: the library's list for the model, as codes.
     ``has_cleaning_fluid``: the dock reports the state of a cleaning solution.
-    ``saves_map``: the robot keeps its map (``lab_status`` 1 or 3). ``location``: the
+    ``saves_map``: the robot keeps its map (``lab_status`` 1 or 3), ``None`` when it
+    does not tell. ``recognizes_obstacles``: its obstacle recognition is on (bit 0 of
+    ``camera_status``), ``None`` as before. ``location``: the
     region the robot was made for (``de``), the one fact from a read of our own;
     ``None`` until it was answered.
     """
@@ -238,7 +243,7 @@ class DeviceFacts:
     is_supported_drying: bool
     wash_towel_modes: tuple[int, ...]
     has_cleaning_fluid: bool
-    saves_map: bool
+    saves_map: bool | None
     is_carpet_supported: bool
     is_carpet_custom_clean_supported: bool  # 49
     is_setting_carpet_first_supported: bool
@@ -247,7 +252,22 @@ class DeviceFacts:
     is_side_brush_lift_carpet_supported: bool  # 104
     is_carpet_shape_type_supported: bool  # 119
     is_detect_wire_carpet_supported: bool  # 105
+    recognizes_obstacles: bool | None = None
     location: str | None = None
+
+
+@dataclass(frozen=True)
+class RobotStatus:
+    """The robot's own status right before a change that a clean holds back.
+
+    ``in_cleaning``: the clean that is open (0: none). ``in_fresh_state``: 1 while the
+    robot could begin a new task. ``None`` for one it does not tell.
+    """
+
+    state: int
+    in_cleaning: int | None
+    in_fresh_state: int | None
+    switch_status: int
 
 
 @dataclass(frozen=True)
@@ -310,7 +330,10 @@ class DeviceSetting:
     value is chosen. ``timed``: the option that is chosen with a time of day, and no
     other is. ``read_back``: the reads of our own after a change, of which those the
     robot has go; ``None``: ``reads``. ``shown``: whether the card shows it now; a
-    hidden row is still read, so that it has its value once it shows.
+    hidden row is still read, so that it has its value once it shows. ``idle_only``: not
+    while a task runs, so the robot's own status is read right before the write, which
+    does not go out a second time. ``needs``: what the robot must have on. ``blocked``
+    judges both.
     """
 
     group: DeviceGroup
@@ -330,6 +353,25 @@ class DeviceSetting:
     timed: str | None = None
     read_back: tuple[ReadName, ...] | None = None
     shown: Callable[[DeviceFacts, DeviceValues], bool] = _always
+    idle_only: bool = False
+    needs: Literal["map", "recognition"] | None = None
+
+
+def blocked(
+    setting: DeviceSetting, facts: DeviceFacts, *, task_running: bool
+) -> DeviceBlock | None:
+    """Why a setting that the robot has cannot be changed now; ``None``: it can.
+
+    The one rule for the row of the card and for the refusal of a change. What the
+    robot does not tell of itself blocks nothing.
+    """
+    if setting.needs == "map" and facts.saves_map is False:
+        return "map_not_saved"
+    if setting.needs == "recognition" and facts.recognizes_obstacles is False:
+        return "recognition_off"
+    if setting.idle_only and task_running:
+        return "task_running"
+    return None
 
 
 def setting_groups() -> tuple[DeviceGroup, ...]:
@@ -443,6 +485,8 @@ def _code_setting(  # noqa: PLR0913 - one argument per column of the table
     offered: Callable[[DeviceFacts], list[int]],
     read: ReadName | None = None,
     shown: Callable[[DeviceFacts, DeviceValues], bool] = _always,
+    idle_only: bool = False,
+    needs: Literal["map", "recognition"] | None = None,
 ) -> DeviceSetting:
     """A setting that is one code: ``field`` of the values, in ``params`` when sent.
 
@@ -477,6 +521,8 @@ def _code_setting(  # noqa: PLR0913 - one argument per column of the table
         build=build,
         sent=sent,
         shown=shown,
+        idle_only=idle_only,
+        needs=needs,
     )
 
 
@@ -850,6 +896,8 @@ DEVICE_SETTINGS: Final[tuple[DeviceSetting, ...]] = (
         value=_carpet_mode_value,
         build=_build_carpet_mode,
         sent=_carpet_mode_sent,
+        idle_only=True,
+        needs="map",
     ),
     DeviceSetting(
         group="carpet",
@@ -868,6 +916,8 @@ DEVICE_SETTINGS: Final[tuple[DeviceSetting, ...]] = (
         ),
         sent=_carpet_first_sent,
         shown=_only_vacuums,
+        idle_only=True,
+        needs="map",
     ),
     _code_setting(
         "carpet",
@@ -884,6 +934,8 @@ DEVICE_SETTINGS: Final[tuple[DeviceSetting, ...]] = (
         ),
         read="carpet_boost",
         shown=_only_vacuums,
+        idle_only=True,
+        needs="map",
     ),
     _code_setting(
         "carpet",
@@ -897,6 +949,8 @@ DEVICE_SETTINGS: Final[tuple[DeviceSetting, ...]] = (
         offered=lambda _facts: [0, 1],
         read="carpet_deep_clean",
         shown=_only_vacuums,
+        idle_only=True,
+        needs="map",
     ),
     _code_setting(
         "carpet",
@@ -913,6 +967,8 @@ DEVICE_SETTINGS: Final[tuple[DeviceSetting, ...]] = (
         offered=lambda _facts: [0, 1],
         read="carpet_side_brush",
         shown=_only_vacuums,
+        idle_only=True,
+        needs="map",
     ),
     _code_setting(
         "carpet",
@@ -926,6 +982,8 @@ DEVICE_SETTINGS: Final[tuple[DeviceSetting, ...]] = (
         offered=lambda _facts: [0, 1],
         read="carpet_wires",
         shown=_only_vacuums,
+        idle_only=True,
+        needs="map",
     ),
 )
 
@@ -978,16 +1036,31 @@ def parse_carpet_clean_mode(response: object) -> int:
     return _parse_code(response, "carpet_clean_mode", "carpet mode")
 
 
-def parse_switch_status(response: object) -> int:
-    """The number of the switches in a whole status, 0 for one that leaves it out.
+def parse_robot_status(response: object) -> RobotStatus:
+    """What a change needs of a whole status; switches it leaves out are 0.
 
     ``ValueError`` for an answer without a ``state``, which is no whole status.
     """
     answer = _answer(response)
-    switches = answer.get("switch_status", 0)
-    if type(answer.get("state")) is not int or type(switches) is not int:
+
+    def code(name: str) -> int | None:
+        value = answer.get(name)
+        return value if type(value) is int else None
+
+    state, switches = code("state"), answer.get("switch_status", 0)
+    if state is None or type(switches) is not int:
         raise ValueError("no whole status")
-    return switches
+    return RobotStatus(
+        state=state,
+        in_cleaning=code("in_cleaning"),
+        in_fresh_state=code("in_fresh_state"),
+        switch_status=switches,
+    )
+
+
+def parse_switch_status(response: object) -> int:
+    """The number of the switches in a whole status, else ``ValueError``."""
+    return parse_robot_status(response).switch_status
 
 
 def parse_carpet_boost(response: object) -> int:

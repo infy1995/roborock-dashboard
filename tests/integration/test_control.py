@@ -225,6 +225,13 @@ def test_the_allowlist() -> None:
         "whole_home",
     ]
     assert sorted(key for key, rule in DEVICE_RULES.items() if rule.once) == [
+        # A late second send could fall into a clean.
+        ("carpet", "carpet_boost"),
+        ("carpet", "carpet_deep_clean"),
+        ("carpet", "carpet_first"),
+        ("carpet", "carpet_mode"),
+        ("carpet", "carpet_side_brush"),
+        ("carpet", "carpet_wires"),
         ("dock", "dry_status"),
         ("dock", "dry_time"),
     ]

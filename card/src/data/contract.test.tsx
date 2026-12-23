@@ -315,6 +315,9 @@ describe('the control command', () => {
       not_docked: true,
       dock_busy: true,
       dirty_tank: true,
+      map_not_saved: true,
+      recognition_off: true,
+      task_running: true,
     };
     expect(Object.keys(codes)).toEqual(answers.codes);
     expect(Object.keys(reasons)).toEqual(answers.reasons);

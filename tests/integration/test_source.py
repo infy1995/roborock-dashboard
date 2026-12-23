@@ -50,6 +50,7 @@ from custom_components.roborock_dashboard.parsing.device_settings import (
     DeviceValues,
     DryerSetting,
     ReadName,
+    RobotStatus,
 )
 from custom_components.roborock_dashboard.source import (
     MAX_PAGES,
@@ -1632,14 +1633,25 @@ def test_device_facts_take_each_feature_from_its_own_field(name: str) -> None:
 
 @pytest.mark.parametrize(
     ("lab_status", "saves"),
-    [(0, False), (1, True), (2, False), (3, True), (None, False), (True, False)],
+    [(0, False), (1, True), (2, False), (3, True), (None, None), (True, None)],
 )
 def test_device_facts_say_whether_the_map_is_saved(
-    lab_status: object, saves: bool
+    lab_status: object, saves: bool | None
 ) -> None:
     api = _facts_api()
     api.status = SimpleNamespace(lab_status=lab_status)
     assert RawCommandSource(api).device_facts().saves_map is saves
+
+
+@pytest.mark.parametrize(
+    ("camera_status", "on"), [(0x401, True), (0x400, False), (None, None)]
+)
+def test_device_facts_say_whether_obstacles_are_recognized(
+    camera_status: int | None, on: bool | None
+) -> None:
+    api = _facts_api()
+    api.status = SimpleNamespace(camera_status=camera_status)
+    assert RawCommandSource(api).device_facts().recognizes_obstacles is on
 
 
 def test_without_a_dock_the_facts_and_values_are_empty() -> None:
@@ -1650,7 +1662,7 @@ def test_without_a_dock_the_facts_and_values_are_empty() -> None:
         dock_type=None,
         wash_towel_modes=(),
         has_cleaning_fluid=False,
-        saves_map=False,
+        saves_map=None,
         **dict.fromkeys((*ROBOT_FLAGS, *DOCK_FLAGS), False),
     )
     assert source.device_facts() == empty
@@ -1777,6 +1789,24 @@ async def test_an_unanswered_device_read_is_a_robot_timeout() -> None:
         await RawCommandSource(api).async_read_device("dryer")
     # Not a photo's: it counts towards no pause of the photos and maps.
     assert type(caught.value) is RobotTimeout
+
+
+async def test_the_robot_s_own_status_is_one_request() -> None:
+    answer = {
+        "state": 8,
+        "in_cleaning": 0,
+        "in_fresh_state": 1,
+        "switch_status": 19,
+        "battery": 100,
+    }
+    api, send = make_api([[answer]])
+    source = RawCommandSource(api)
+    assert await source.async_robot_status() == RobotStatus(8, 0, 1, 19)
+    send.assert_awaited_once_with("get_prop", ["get_status"])
+
+    send.side_effect = RoborockException("Command timed out after 10.0s")
+    with pytest.raises(RobotTimeout, match=r"^a status request timed out$"):
+        await source.async_robot_status()
 
 
 async def test_other_errors_of_a_device_read_pass_through() -> None:

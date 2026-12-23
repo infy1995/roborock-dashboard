@@ -39,7 +39,13 @@ from typing import TYPE_CHECKING, Final, Literal, cast
 
 from roborock import RoborockInCleaning, RoborockStateCode
 
-from .activity import CLEANING_STATES, is_clean_open, is_cleaning, read_attr
+from .activity import (
+    CLEANING_STATES,
+    answers_task,
+    is_clean_open,
+    is_cleaning,
+    read_attr,
+)
 from .const import (
     MAX_ORDER_ROOMS,
     MAX_ROOM_ID,
@@ -58,6 +64,8 @@ from .parsing import (
     DeviceSetting,
     DeviceValues,
     DryerSetting,
+    RobotStatus,
+    blocked,
     cell_letters,
     get_device_settings,
 )
@@ -166,6 +174,9 @@ type RefusalReason = Literal[
     "not_docked",
     "dock_busy",
     "dirty_tank",
+    "map_not_saved",
+    "recognition_off",
+    "task_running",
 ]
 
 # The settings a ``partial`` answer names (the card's ``ControlSetting``).
@@ -198,7 +209,9 @@ class ControlContext:
     ``device_facts`` and ``device``, for a setting of ``DEVICE_RULES`` only: what the
     vacuum and its dock can do, and the values with what our last controls set
     (``VacuumManager.known_device_values``). ``dryer``: the drying as the read of
-    this very request answered it.
+    this very request answered it. ``task_running``, for the same rows: whether a
+    clean runs or begins, by what is known (``VacuumManager.task_running``);
+    ``robot``: the robot's own status as the read of this very request answered it.
     """
 
     features: ControlFeatures
@@ -216,6 +229,8 @@ class ControlContext:
     device_facts: DeviceFacts | None = None
     device: DeviceValues = field(default_factory=DeviceValues)
     dryer: DryerSetting | None = None
+    task_running: bool = False
+    robot: RobotStatus | None = None
 
     @property
     def codes(self) -> tuple[int | None, int | None, int | None]:
@@ -244,7 +259,8 @@ class CommandRule:
     may not (``reset_part``, say) leaves what is known of them alone.
     ``before``: a read of the robot that must succeed before the build; without
     an answer the request is ``unavailable`` and nothing goes. A status it gives
-    is the context's ``answer``, whatever its age, a drying setting its ``dryer``.
+    is the context's ``answer``, whatever its age, a drying setting its ``dryer``, the
+    status before a setting its ``robot``.
     ``check``: what core's status or the request itself refuses already, before
     that read is made; ``build`` checks it again after it.
     ``once``: carried out twice the command would do more than asked, so it is
@@ -1180,6 +1196,10 @@ def _dock_action_rule(task: DockTask) -> CommandRule:
 _NO_DEVICE_STATES: Final = frozenset({"updating", "device_offline"})
 
 
+def _async_read_status(manager: VacuumManager) -> Awaitable[RobotStatus]:
+    return manager.async_read_robot_status()
+
+
 def _device_rule(setting: DeviceSetting) -> CommandRule:
     """The row of one setting of the vacuum or its dock, from its entry in the table.
 
@@ -1187,6 +1207,12 @@ def _device_rule(setting: DeviceSetting) -> CommandRule:
     ``not_offered`` for a row, an option or a time of day the robot does not have.
     Drying is read first, every time: its command carries when and how long, and
     the half the user did not change goes back as the robot has it now.
+
+    A setting that a clean holds back (``idle_only``) is judged three times by the one
+    rule of its row (``blocked``): before anything is asked, by the robot's own status
+    read right before the write, and by what became known meanwhile. Nothing is waited
+    for after that but the send, which goes once, as a late second one could fall into
+    a clean.
     """
 
     def check(context: ControlContext, data: Mapping[str, object]) -> None:
@@ -1196,11 +1222,23 @@ def _device_rule(setting: DeviceSetting) -> CommandRule:
         state = _state_name(context)
         if state is None or state in _NO_DEVICE_STATES:
             raise _state_refused(state)
+        answered = context.robot is not None and answers_task(context.robot)
+        running = context.task_running or answered
+        if (why := blocked(setting, facts, task_running=running)) is not None:
+            only_answered = why == "task_running" and not context.task_running
+            raise ControlRefused(
+                why, "the robot's own status" if only_answered else None
+            )
         timed = data["option"] == setting.timed
         if timed and data.get("time") is None:
             raise ControlRefused("not_offered", "no time of day")
         if not timed and "time" in data:
             raise ControlRefused("not_offered", "a time of day")
+        if setting.idle_only and data["option"] not in setting.options(
+            facts, context.device
+        ):
+            # Known without the read that the build waits for.
+            raise ControlRefused("not_offered", "no such option")
 
     def build(
         context: ControlContext, data: Mapping[str, object]
@@ -1223,6 +1261,11 @@ def _device_rule(setting: DeviceSetting) -> CommandRule:
         [name] = setting.reads(manager.source.device_facts())
         return manager.async_read_device_setting(name)
 
+    before: Callable[[VacuumManager], Awaitable[object]] | None = None
+    if setting.idle_only:
+        before = _async_read_status
+    elif setting.fresh:
+        before = read
     return CommandRule(
         action="set_device_setting",
         sends=setting.commands,
@@ -1230,8 +1273,8 @@ def _device_rule(setting: DeviceSetting) -> CommandRule:
         describe=lambda _commands: f"building {setting.key}",
         cleaning=False,
         check=check,
-        before=read if setting.fresh else None,
-        once=setting.once,
+        before=before,
+        once=setting.once or setting.idle_only,
         waits=True,
         device=setting,
     )
@@ -1419,7 +1462,7 @@ def _consumables(manager: VacuumManager) -> dict[str, int | None]:
 
 def _context(
     manager: VacuumManager,
-    answer: CleanStatus | DryerSetting | None = None,
+    answer: CleanStatus | DryerSetting | RobotStatus | None = None,
     *,
     device: bool = False,
 ) -> ControlContext:
@@ -1432,6 +1475,7 @@ def _context(
     """
     source = manager.source
     dryer = answer if isinstance(answer, DryerSetting) else None
+    robot = answer if isinstance(answer, RobotStatus) else None
     answer = answer if isinstance(answer, CleanStatus) else None
     sequence = None if answer is None else answer.seq_type
     return ControlContext(
@@ -1450,6 +1494,8 @@ def _context(
         device_facts=source.device_facts() if device else None,
         device=manager.known_device_values() if device else DeviceValues(),
         dryer=dryer,
+        task_running=device and manager.task_running,
+        robot=robot,
     )
 
 
@@ -1657,7 +1703,7 @@ async def _async_prepare(
     manager: VacuumManager, rule: CommandRule, data: Mapping[str, object]
 ) -> list[RobotCommand] | ControlResult:
     """The commands of a rule, after the read it needs first, if it needs one."""
-    answer: CleanStatus | DryerSetting | None = None
+    answer: CleanStatus | DryerSetting | RobotStatus | None = None
     if rule.before is not None:
         read = await _async_before(manager, rule, rule.before, data)
         if isinstance(read, ControlResult):
@@ -1680,11 +1726,11 @@ async def _async_before(
     rule: CommandRule,
     read: Callable[[VacuumManager], Awaitable[object]],
     data: Mapping[str, object],
-) -> CleanStatus | DryerSetting | ControlResult | None:
+) -> CleanStatus | DryerSetting | RobotStatus | ControlResult | None:
     """Make the read a row needs before its build, or say why nothing goes.
 
     Not made when core's status refuses the request already (``check``). The
-    status or the drying setting it gave, ``None`` for a read of another kind that
+    status or the setting it gave, ``None`` for a read of another kind that
     succeeded.
     """
     action = rule.action
@@ -1707,7 +1753,8 @@ async def _async_before(
     if failed is not None:
         _LOGGER.debug("Control %s of %s: unavailable (%s)", action, short, failed)
         return ControlResult("unavailable")
-    return found if isinstance(found, (CleanStatus, DryerSetting)) else None
+    kinds = (CleanStatus, DryerSetting, RobotStatus)
+    return found if isinstance(found, kinds) else None
 
 
 def _checked(
@@ -1748,7 +1795,7 @@ async def _async_build(
     manager: VacuumManager,
     rule: CommandRule,
     data: Mapping[str, object],
-    answer: CleanStatus | DryerSetting | None = None,
+    answer: CleanStatus | DryerSetting | RobotStatus | None = None,
 ) -> list[RobotCommand] | ControlResult:
     """The commands of a rule, reading the cleaning sequence first if it needs it.
 
@@ -1844,7 +1891,7 @@ def _build(
     manager: VacuumManager,
     rule: CommandRule,
     data: Mapping[str, object],
-    answer: CleanStatus | DryerSetting | None = None,
+    answer: CleanStatus | DryerSetting | RobotStatus | None = None,
 ) -> list[RobotCommand] | ControlResult | ReadFirst:
     """The commands of a rule, or why nothing goes; never raises.
 

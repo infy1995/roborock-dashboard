@@ -19,6 +19,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from roborock import (
     RoborockDockErrorCode,
     RoborockErrorCode,
+    RoborockInCleaning,
     RoborockStateCode,
     WashTowelModes,
 )
@@ -76,6 +77,7 @@ from roborock.roborock_typing import RoborockCommand
 from vacuum_map_parser_base.map_data import MapData
 
 from custom_components.roborock_dashboard import source as source_module
+from custom_components.roborock_dashboard.activity import tells_task
 from custom_components.roborock_dashboard.const import (
     PAUSE_AFTER_TIMEOUTS,
     SEND_ONCE_SECONDS,
@@ -847,6 +849,23 @@ def test_library_names_the_commands_of_the_vacuum_s_settings() -> None:
         "set_carpet_clean_mode",
         "set_carpet_mode",
     }
+
+
+def test_core_s_status_tells_what_holds_a_setting_back() -> None:
+    names = {field.name for field in fields(StatusV2)}
+    assert {
+        "state",
+        "in_cleaning",
+        "in_fresh_state",
+        "lab_status",
+        "camera_status",
+    } <= names
+    status = StatusV2.from_dict({"state": 8, "in_cleaning": 0, "in_fresh_state": 0})
+    assert tells_task(status)
+    status.in_fresh_state = 1
+    assert not tells_task(status)
+    status.in_cleaning = RoborockInCleaning(3)
+    assert tells_task(status)
 
 
 def test_library_lacks_what_our_reads_of_the_carpets_are_for() -> None:
