@@ -968,15 +968,21 @@ class VacuumManager:
         """A control sends something: the values of the last answer may be old."""
         self._status_values = None
 
-    def note_clean_sequence(self, seq_type: int | None) -> None:
+    def note_clean_sequence(
+        self, seq_type: int | None, asked: float | None = None
+    ) -> None:
         """Take the cleaning sequence: read from the robot, or set by a control.
 
         ``None`` makes it unknown (no ``seq_type`` in the answer, or a control
-        that may or may not have changed it). The card hears of a change of its
-        settings.
+        that may or may not have changed it). ``asked``: when the read was
+        asked, so that the sequence stops counting with the values of the same
+        answer; ``None``, for a command of ours, is now. The card hears of a
+        change of its settings.
         """
         self._clean_sequence = seq_type
-        self._sequence_read = None if seq_type is None else time.monotonic()
+        self._sequence_read = (
+            None if seq_type is None else time.monotonic() if asked is None else asked
+        )
         self._refresh_cleaning()
 
     async def async_read_clean_status(self) -> CleanStatus:
@@ -989,7 +995,7 @@ class VacuumManager:
         comes of it. Raises what the source raises.
         """
         short = short_id(self.duid)
-        self._status_asked = time.monotonic()
+        self._status_asked = asked = time.monotonic()
         self._status_values = None
         try:
             answer = await self.source.clean_status()
@@ -1014,7 +1020,7 @@ class VacuumManager:
             "the status answer",
             answer=True,
         )
-        self.note_clean_sequence(answer.seq_type)
+        self.note_clean_sequence(answer.seq_type, asked)
         return answer
 
     def _cleaning_read_answer(self, short: str) -> SequenceRead | None:
