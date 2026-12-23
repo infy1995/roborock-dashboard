@@ -159,7 +159,7 @@ During a clean, [This clean](#while-the-vacuum-cleans) holds its own buttons:
 | --- | --- |
 | Cleaning | Skip: the room (or "Skip this zone", "Skip the added area"), on a vacuum that can, once the place is known; [Add an area](#adding-an-area), on a vacuum that can; Empty the bin (not while only mopping); Wash the mop (not while only vacuuming) |
 | Paused | Empty the bin; Wash the mop |
-| The dock empties the bin or washes the mop | Stop emptying or Stop washing |
+| The dock empties the bin or washes the mop | Stop emptying or Stop washing ("Stop" while it does a job of its [maintenance](#maintenance)) |
 | On the way to the dock, the clean unfinished | Back to cleaning, not after you ended the clean |
 | Anything else | none |
 
@@ -202,7 +202,7 @@ The notice goes when the vacuum's state changes or the connection comes back.
 The buttons follow the state that core reports, which it refreshes after a call
 and then on its own schedule. So that the state does not lag, about 5 seconds
 after a call went through (a button, a routine, an action of the dock, a clean of
-rooms or zones, the whole home or the way back to a clean, never a setting, a part's counter, a skip or Find the robot) the card asks the integration once to have core read the
+rooms or zones, the whole home, the way back to a clean or a job of the dock's [maintenance](#maintenance), never a setting, a part's counter, a skip or Find the robot) the card asks the integration once to have core read the
 vacuum again, if the call still waits for the state; when that works, the state
 follows within seconds; when the integration declines it (it refuses while core
 does not hold every map of the vacuum, or when core's last update failed) or the
@@ -554,7 +554,9 @@ and says that it reports no steps (see
 
 ### Between cleans
 
-The state of the vacuum is the pill of the header. The [map](#map) is in the
+The state of the vacuum is the pill of the header. While the dock cleans its tray or
+drains the vacuum's tank (see [Maintenance](#maintenance)) it says so, and the Stop in
+the Dock section ends it. The [map](#map) is in the
 middle, and the last clean in the [clean history](entities.md#clean-history) is
 a section of its own on the right: its title "Last clean", a headline with the
 day and time it began, the area including repeated passes and the duration (for
@@ -1061,8 +1063,8 @@ cannot be read), it shows neither.
 ## Settings
 
 The last tab holds the settings of the dock, the ones the Roborock app has for it.
-The card shows the tab when your vacuum has at least one of them, and only the
-settings your vacuum and its dock have:
+The card shows the tab when your vacuum has at least one of them, or a job of
+[Maintenance](#maintenance), and only what your vacuum and its dock have:
 
 | Section | Setting | What it is |
 | --- | --- | --- |
@@ -1102,6 +1104,34 @@ Good to know:
 - While the mop dries by a schedule that the card cannot show, such as one for some
   days of the week only, "When to dry" has no time and cannot be changed here. Change
   it in the Roborock app.
+
+### Maintenance
+
+If your vacuum can do them, two buttons start a job of the dock:
+
+| Button | What it does |
+| --- | --- |
+| Clean the tray | Cleans the tray where the mop is washed. Takes about a minute. |
+| Drain the vacuum's tank | Drains the water from the vacuum, for example before moving it. Takes 5 to 10 minutes. |
+
+A tap starts the job at once, without a question. While it runs, its button is "Stop",
+and the other job, Clean and the routines wait. If the mop is drying, the drying starts
+over after either job.
+
+A line under the buttons says why they are off: the vacuum has to be on its dock with
+no unfinished clean, the dock must have finished what it does, and the dock's dirty water
+tank must not be full or missing, which only draining needs. The integration asks the vacuum
+again right before it starts a job, so a tap may still be refused; a notice then says why.
+
+Good to know:
+
+- While the dock does one of them the vacuum itself says that it washes the mop. The card
+  names the job once Home Assistant has read which one it is, usually within a few seconds. Until then
+  it says "Washing the mop"; the job can be stopped with "Stop washing" in the
+  Dock section of "Now".
+- When the vacuum does not confirm, the job may have started all the same: look at the
+  dock before you tap again. The card sends nothing a second time.
+- With `controls: false` there is no Maintenance.
 
 ## Panel view
 

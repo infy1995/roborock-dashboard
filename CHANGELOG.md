@@ -15,6 +15,10 @@ changes bump the minor version.
   water, how warm and with how much cleaning solution, when and how strongly it
   empties the bin, and when and how long it dries the mop, also every day at a set
   time. You see the settings your vacuum and its dock have.
+- **Clean the dock's tray and drain the vacuum's tank from the card.** Both are
+  under Maintenance in Settings, if your vacuum can do them, and Stop ends them
+  early. While the dock does one of them, the card says so instead of "Washing
+  the mop".
 
 ### Changed
 
