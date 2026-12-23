@@ -878,6 +878,7 @@
       "unknown_errors": [],
       "dock_tray": false,
       "back_type": -1,
+      "dock_task": null,
       "control_features": {"order": true, "skip": true, "add_area": true},
       "events": [
        {"time": 1796670300, "type": "clean_start", "raw_type": 25, "values": {"8": 0}},
@@ -1311,6 +1312,7 @@
       "unknown_errors": [],
       "dock_tray": false,
       "back_type": -1,
+      "dock_task": null,
       "control_features": {"order": true, "skip": true, "add_area": true},
       "events": [
        {"time": 1796670300, "type": "clean_start", "raw_type": 25, "values": {"8": 0}},
@@ -1600,6 +1602,7 @@
       "unknown_errors": [],
       "dock_tray": false,
       "back_type": -1,
+      "dock_task": null,
       "control_features": {"order": true, "skip": true, "add_area": true},
       "events": [
        {"time": 1796672475, "type": "clean_start", "raw_type": 25, "values": {"8": 0}},

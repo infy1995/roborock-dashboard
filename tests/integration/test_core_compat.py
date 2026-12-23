@@ -16,7 +16,12 @@ from homeassistant.components.roborock import button as button_module
 from homeassistant.components.roborock import const as core_const
 from homeassistant.components.roborock import image as image_module
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
-from roborock import RoborockDockErrorCode, RoborockErrorCode, WashTowelModes
+from roborock import (
+    RoborockDockErrorCode,
+    RoborockErrorCode,
+    RoborockStateCode,
+    WashTowelModes,
+)
 from roborock.data.code_mappings import RoborockProductNickname
 from roborock.data.v1 import (
     RoborockDockDustCollectionModeCode,
@@ -78,6 +83,7 @@ from custom_components.roborock_dashboard.control import (
     PART_FIELDS,
     RESET_COMMAND,
 )
+from custom_components.roborock_dashboard.live import dock_work_codes
 from custom_components.roborock_dashboard.manager import device_model
 from custom_components.roborock_dashboard.parsing.clean_modes import (
     CUSTOM_MODE_UNSUPPORTED_MODELS,
@@ -90,6 +96,7 @@ from custom_components.roborock_dashboard.parsing.device_settings import (
     DeviceFacts,
     DeviceValues,
 )
+from custom_components.roborock_dashboard.parsing.dock_task import WASHING_STATES
 from custom_components.roborock_dashboard.source import (
     DEVICE_READS,
     FEATURE_CLEAN_MOTOR_MODE,
@@ -441,6 +448,20 @@ def test_library_status_says_why_the_robot_goes_to_the_dock() -> None:
     by_name = {field.name: field for field in fields(StatusV2)}
     assert "int" in str(by_name["back_type"].type)
     assert StatusV2().back_type is None
+
+
+def test_library_status_says_which_work_of_its_own_the_dock_does() -> None:
+    # ``wash_status`` of core's status, read with its state: the kind of the job in
+    # the high byte. The library merges no push of it, so it comes with core's
+    # polls only: the manager's rule of what it still names rests on that.
+    by_name = {field.name: field for field in fields(StatusV2)}
+    assert "int" in str(by_name["wash_status"].type)
+    assert StatusV2().wash_status is None
+    assert "dps" not in by_name["wash_status"].metadata
+    assert "dps" in by_name["state"].metadata
+    assert sorted(WASHING_STATES) == [23, 25]
+    status = StatusV2(state=RoborockStateCode.washing_the_mop_2, wash_status=1538)
+    assert dock_work_codes(status) == (25, 1538)
 
 
 def test_library_sends_a_control_over_the_public_command_trait() -> None:

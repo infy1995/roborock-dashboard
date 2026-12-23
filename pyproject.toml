@@ -76,6 +76,7 @@ modules = [
   "custom_components/roborock_dashboard/parsing/__init__.py",
   "custom_components/roborock_dashboard/parsing/blob.py",
   "custom_components/roborock_dashboard/parsing/converter.py",
+  "custom_components/roborock_dashboard/parsing/dock_task.py",
   "custom_components/roborock_dashboard/parsing/enums.py",
   "custom_components/roborock_dashboard/parsing/map_blocks.py",
   "custom_components/roborock_dashboard/parsing/map_file.py",

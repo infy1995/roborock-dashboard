@@ -17,6 +17,7 @@
   "returning": false,
   "dock_tray": false,
   "back_type": null,
+  "dock_task": null,
   "control_features": { "order": false, "skip": false, "add_area": false },
   "unknown_errors": [],
   "events": [],

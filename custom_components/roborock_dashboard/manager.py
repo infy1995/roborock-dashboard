@@ -58,6 +58,7 @@ from .live import (
     LiveClean,
     cleaning_values,
     current_room,
+    dock_work_codes,
     status_fields,
 )
 from .options import (
@@ -95,6 +96,12 @@ from .parsing.clean_modes import (
     get_cleaning_settings,
     has_vac_then_mop,
     is_unresolvable_water_level,
+)
+from .parsing.dock_task import (
+    WASHING_STATES,
+    DockTask,
+    dock_task,
+    has_wash_step,
 )
 from .past_map_store import PastMapStore, StoredMap
 from .photo_store import PhotoStore, vacuum_hash
@@ -493,6 +500,20 @@ class VacuumManager:
         self._rooms_passes_logged: bool | None = None
         self._unknown_errors_logged: tuple[str, ...] = ()
         self._dock_tray_logged: bool | None = None
+        # What the dock does (``_follow_dock_task``): whether the robot was last
+        # seen washing (``None`` before the first look), how often it was seen to
+        # stop (so that a refresh knows whether it did meanwhile) and the
+        # ``wash_status`` of a job that is over, while core still holds that
+        # number; the task last logged.
+        self._washing: bool | None = None
+        self._washes_ended = 0
+        self._old_wash_status: int | None = None
+        self._dock_task_logged: DockTask | None = None
+        # Core's data as of its last update, and whether that update brought new
+        # data: core's coordinator hands out a new object after a poll that went
+        # through and after a push, and the same one after a failure it hides.
+        self._core_data: object = None
+        self._core_data_new = False
         self.live = LiveClean(
             **self._status_fields(), supports_live=self.source.supports_live
         )
@@ -728,7 +749,76 @@ class VacuumManager:
                 short_id(self.duid),
                 ", ".join(unknown) or "none",
             )
-        return fields | {"cleaning": self._cleaning()}
+        return fields | {
+            "cleaning": self._cleaning(),
+            "dock_task": self._follow_dock_task(),
+        }
+
+    def _follow_dock_task(self) -> DockTask | None:
+        """What the dock does, by core's status now; no request.
+
+        The robot's ``wash_status`` comes only with core's polls, the state also
+        with a push, and a poll cannot be told from a push. So when the robot
+        stops washing (or did before our start), the number of that job is
+        remembered, and while core still holds it, it names nothing: a job that
+        began since may be another one. Any other number is news of the robot. The
+        same number of a second job of the kind counts after a refresh of ours
+        (``_trust_wash_status``). Logged on change.
+        """
+        state, wash_status = dock_work_codes(self.coordinator.properties_api.status)
+        short = short_id(self.duid)
+        if self._old_wash_status not in (None, wash_status):
+            self._old_wash_status = None
+            _LOGGER.debug("Dock work of %s: core has a new wash status", short)
+        washing = state in WASHING_STATES
+        if self._washing is not False and not washing:
+            self._washes_ended += 1
+            if has_wash_step(wash_status) and self._old_wash_status is None:
+                self._old_wash_status = wash_status
+                _LOGGER.debug(
+                    "Dock work of %s ended: its wash status names no other work",
+                    short,
+                )
+        self._washing = washing
+        task = (
+            None if self._old_wash_status is not None else dock_task(state, wash_status)
+        )
+        if task != self._dock_task_logged:
+            self._dock_task_logged = task
+            _LOGGER.debug("Dock work of %s: %s", short, task or "none of its own")
+        return task
+
+    def _trust_wash_status(self, washes_ended: int | None) -> None:
+        """Take core's ``wash_status`` as this job's after a refresh of ours.
+
+        Only one that began while the robot was washing (``washes_ended``: how
+        often it had stopped by then, ``None`` when it was not washing), did not
+        see it stop since, and brought core's data: core hides a failure of its
+        poll for a while, and its number is then an old one.
+        """
+        if self._stopped or washes_ended is None or self._old_wash_status is None:
+            return
+        why = None
+        if not self._core_data_new:
+            why = "core's refresh failed"
+        elif not self._washing or washes_ended != self._washes_ended:
+            why = "the robot stopped washing meanwhile"
+        if why is not None:
+            _LOGGER.debug(
+                "Dock work of %s: the refresh does not tell it (%s)",
+                short_id(self.duid),
+                why,
+            )
+            return
+        self._old_wash_status = None
+        _LOGGER.debug(
+            "Dock work of %s: the wash status is of this work, core read it again",
+            short_id(self.duid),
+        )
+        task = self._follow_dock_task()
+        if task != self.live.dock_task:
+            self.live = replace(self.live, dock_task=task)
+            self._notify(())
 
     def _dock_tray(self) -> bool:
         """Whether the dock has a cleaning tray, per the library's dock features.
@@ -1906,6 +1996,10 @@ class VacuumManager:
         one.
         """
         before = self._state_name()
+        self._follow_dock_task()
+        washes_ended = self._washes_ended if self._washing else None
+        self._core_data = read_attr(self.coordinator, "data")
+        self._core_data_new = False
         try:
             await self.coordinator.async_refresh()
         except Exception as err:  # core logs its own failures; never raise
@@ -1919,6 +2013,7 @@ class VacuumManager:
             before,
             self._state_name(),
         )
+        self._trust_wash_status(washes_ended)
         return "ok"
 
     def _state_name(self) -> str | None:
@@ -2613,8 +2708,12 @@ class VacuumManager:
         """Track the status after a core update (runs on the event loop)."""
         if self._stopped:
             return
+        data = read_attr(self.coordinator, "data")
+        self._core_data, self._core_data_new = data, data is not self._core_data
         self._core_status_is_newest()
         self._follow_device_values()
+        # Here too, so that nothing that fails below hides the end of a wash.
+        self._follow_dock_task()
         self._history_sent = False
         self._photo_sent = False
         self._photo_unanswered = False

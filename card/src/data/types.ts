@@ -65,6 +65,12 @@ export interface LivePayload {
   /** Why the robot goes to its dock: 1 wash, 4 empty, 5 charge; any other value, such as 0 or -1, gives no reason the card names. Missing in an older integration: null. */
   back_type?: number | null;
   /**
+   * What the dock does while `state` says it washes the mop: it cleans its tray or
+   * drains the vacuum's tank. Null for a wash of the mop, for no such work and while
+   * it is not known. Missing in an older integration, which counts as null.
+   */
+  dock_task?: 'clean_tray' | 'drain_tank' | null;
+  /**
    * Which actions this robot has: a cleaning order of the rooms, and `skip` and
    * `add_area`, the actions during a clean. Missing in an older integration: none.
    */
