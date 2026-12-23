@@ -6,6 +6,7 @@ import { CLEAN_OVER_MS, awayFromPlace, cleanActions, taskEnd } from '../data/cle
 import type { LivePayload } from '../data/types';
 import { areaMm } from '../data/zones';
 import { controlState, mapName, roomShown, useControls, type LastValues } from '../data/controls';
+import { useDeviceSettings } from '../data/device-settings';
 import { useCleanOrder } from '../data/order';
 import { rememberLast, useCleaningRead } from '../data/settings';
 import { recharging, vacuumFacts } from '../data/facts';
@@ -375,6 +376,9 @@ export function Shell(props: {
     facts.station,
     {
       cleaning,
+      dock: ready?.device_settings?.dock?.rows,
+      dockActions: ready?.device_settings?.dock?.actions,
+      dockTask: ready?.dock_task,
       reading: read.reading,
       last: () => memory.last.get(entityId) ?? {},
       // In an error Clean is core's start, as the integration refuses ours then.
@@ -459,6 +463,7 @@ export function Shell(props: {
       return useRecord(hass, entityId, recordId, pushed, ask);
     },
     usePastMap: (recordId, past, ask) => usePastMap(hass, entityId, recordId, past, ask),
+    useDeviceSettings: () => useDeviceSettings(hass, entityId, 'dock', true, epoch),
     usePhotos: (photoRetries) => usePhotos(hass, entityId, photoRetries),
     starPhoto: (uid, starred) => updatePhoto(hass, entityId, uid, starred),
     deletePhoto: (uid) => deletePhoto(hass, entityId, uid),

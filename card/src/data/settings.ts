@@ -2,7 +2,7 @@
 // Clean section (Mode, Suction, Water, Passes and route), their words, what a
 // choice sends and what its answer says, and the read of the robot's cleaning
 // sequence while they are on screen. What a tap sends goes through `useControls`
-// (data/controls.ts), one control at a time; nothing here writes to the vacuum.
+// (data/controls.ts), one change after another; nothing here writes to the vacuum.
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { isWaterLevel, waterStep, waterText } from '../format/labels';
 import { capitalize, DASH } from '../format/values';
@@ -17,6 +17,7 @@ import type {
   SettingKey,
 } from './controls';
 import type { Hass, HassEntity } from './hass';
+import { rowKey } from './setting-queue';
 import type { CleaningPayload, LivePayload } from './types';
 
 export const READ_CLEANING = 'roborock_dashboard/read_cleaning';
@@ -224,6 +225,27 @@ function group(
 }
 
 /**
+ * The value a row shows: the option chosen while its change waits or is not
+ * shown yet (`pending`, by `rowKey`), else the value of the payload.
+ */
+export function rowValue(row: SettingRow, pending: ReadonlyMap<string, { option: string }>, t: Translate): string {
+  const chosen = (group: SettingGroup) => pending.get(rowKey({ group: 'cleaning', key: group.key }))?.option;
+  if (row.groups.every((group) => chosen(group) === undefined)) {
+    return row.value;
+  }
+  const [first, route] = row.groups;
+  const value = chosen(first) ?? first.current;
+  if (!route) {
+    return valueText(first.key, value, t);
+  }
+  const way = chosen(route) ?? route.current;
+  return t('settings.passes_route_value', {
+    passes: valueText(first.key, value, t),
+    route: way === null ? DASH : lowerText('route', Number(way), t),
+  });
+}
+
+/**
  * The rows of the Clean section for the settings of the payload, as the boards
  * draw them: Mode always; Suction, Water and one row of Passes and Route
  * (or either alone) where the mode offers them, none in SmartPlan and
@@ -337,6 +359,15 @@ export function rememberLast(last: LastValues, cleaning: CleaningPayload | null 
   return kept;
 }
 
+/** The settings with the options the vacuum took, by the key of their row, that it does not show yet. */
+export const withTaken = (cleaning: CleaningPayload, taken: ReadonlyMap<string, string>): CleaningPayload => ({
+  ...cleaning,
+  settings: cleaning.settings.map((row) => {
+    const option = taken.get(row.key);
+    return option === undefined ? row : { ...row, current: Number(option) };
+  }),
+});
+
 /**
  * The control a choice sends: the setting and the option as text; a regular
  * mode with the values kept of the last regular mode, SmartPlan and Customize
@@ -349,6 +380,10 @@ export function settingCall(key: SettingKey, option: string, last: LastValues = 
   }
   return call;
 }
+
+/** A change that was not sent, by the name of its row. */
+export const notSentNotice = (key: SettingKey, t: Translate): string =>
+  t('settings.not_sent', { setting: t(`settings.${key}` satisfies MessageKey) });
 
 /**
  * What the answer to a choice says, as the notice and the reason for the log;
@@ -383,7 +418,12 @@ export function settingNotice(
     case 'busy':
       return [t('settings.busy'), 'busy'];
     case 'refused':
-      return [t('settings.refused'), `refused ${answer.reason ?? ''}`.trim()];
+      return [
+        t('settings.not_changed', { setting: t(`settings.${key}` satisfies MessageKey) }),
+        `refused ${answer.reason ?? ''}`.trim(),
+      ];
+    case 'unavailable':
+      return [notSentNotice(key, t), answer.code];
     default:
       return [t('controls.failed_plain'), answer.code];
   }

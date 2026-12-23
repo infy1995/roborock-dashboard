@@ -2,7 +2,7 @@
 
 The second path of the writes (ARCHITECTURE.md, "Writes to the vacuum"): a
 signed-in user's request (the card's ``roborock_dashboard/control``) is checked
-against the allowlist ``COMMANDS``, each of whose rows names its action, the
+against the allowlist ``RULES``, each of whose rows names its action, the
 robot commands it may send and the builder that checks the request and makes
 them. Anything else is answered ``not_allowed`` and sends nothing. This module
 validates and builds; the manager's control slot decides when, and
@@ -18,9 +18,13 @@ sends them; the rules are those of ``parsing/clean_modes.py``), ``rooms``
 ``order`` (the cleaning order of the rooms of the current map, as the app
 stores it), ``whole_home`` (a clean of the whole home, as the app starts it),
 ``skip`` (the robot leaves the place it cleans, as the app skips it),
-``add_area`` (one more area for the clean that runs, as the app adds it) and
+``add_area`` (one more area for the clean that runs, as the app adds it),
 ``back_to_clean`` (a robot on its way to the dock goes on with its open clean, as
-the app's button does).
+the app's button does), ``clean_tray`` and ``drain_tank`` (the dock cleans its tray,
+or drains the robot's own tank, as the app starts them) and ``set_device_setting``
+(a setting of the dock, as the
+app sends it: a row for each, ``DEVICE_RULES``, made from the table of
+``parsing/device_settings.py``).
 """
 
 from __future__ import annotations
@@ -29,7 +33,7 @@ import copy
 import logging
 import math
 from collections.abc import Awaitable, Callable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Final, Literal, cast
 
@@ -46,7 +50,17 @@ from .const import (
 )
 from .live import cleaning_values
 from .manager import ControlSlotRefusal
-from .parsing import MM_PER_CELL, ROOM_LETTERS, cell_letters
+from .parsing import (
+    DEVICE_SETTINGS,
+    MM_PER_CELL,
+    ROOM_LETTERS,
+    DeviceFacts,
+    DeviceSetting,
+    DeviceValues,
+    DryerSetting,
+    cell_letters,
+    get_device_settings,
+)
 from .parsing.clean_modes import (
     APP_MODE_ORDER,
     SEQ_TYPE_CLEAN_THEN_MOP,
@@ -65,6 +79,7 @@ from .parsing.clean_modes import (
     has_vac_then_mop,
     is_unresolvable_water_level,
 )
+from .parsing.dock_task import DockActionRefusal, DockTask, action_refusal
 from .source import ControlAnswerError, ControlFeatures, ControlTimeout
 from .util import short_id
 
@@ -75,7 +90,9 @@ if TYPE_CHECKING:
 __all__ = [
     "ACTIONS",
     "COMMANDS",
+    "DEVICE_RULES",
     "PART_FIELDS",
+    "RULES",
     "SETTING_KEYS",
     "CommandRule",
     "ControlCode",
@@ -86,6 +103,7 @@ __all__ = [
     "RefusalReason",
     "SequenceNeeded",
     "async_control",
+    "rule_of",
 ]
 
 _LOGGER = logging.getLogger(__name__)
@@ -101,6 +119,9 @@ ACTIONS: Final = (
     "skip",
     "add_area",
     "back_to_clean",
+    "set_device_setting",
+    "clean_tray",
+    "drain_tank",
 )
 # The settings of ``set_setting``, named as on both sides.
 SETTING_KEYS: Final = ("mode", "fan", "water", "route", "passes")
@@ -142,6 +163,9 @@ type RefusalReason = Literal[
     "outside_map",
     "place_changed",
     "nothing_to_resume",
+    "not_docked",
+    "dock_busy",
+    "dirty_tank",
 ]
 
 # The settings a ``partial`` answer names (the card's ``ControlSetting``).
@@ -167,9 +191,14 @@ class ControlContext:
     last update (those the card was given), ``None`` without them.
     ``start_watched``: a start of ours (a clean of rooms, zones or the whole home)
     went through and neither core nor the robot's state shows its clean yet.
+    ``dock_watched``: an action of the dock was sent and core does not show it yet.
     ``consumables``: the counters of the parts that core holds, by the robot's
     field; ``None`` for one the robot does not report.
     ``place``: where the last live read found the robot, a room or an added area.
+    ``device_facts`` and ``device``, for a setting of the dock only: what the dock
+    can do, and its values with what our last controls set
+    (``VacuumManager.known_device_values``). ``dryer``: the drying as the read of
+    this very request answered it.
     """
 
     features: ControlFeatures
@@ -179,10 +208,14 @@ class ControlContext:
     answer: CleanStatus | None = None
     rooms: MapRooms | None = None
     start_watched: bool = False
+    dock_watched: bool = False
     known: ShownCodes | None = None
     maybe: ShownCodes | None = None
     consumables: Mapping[str, int | None] = field(default_factory=dict)
     place: int | None = None
+    device_facts: DeviceFacts | None = None
+    device: DeviceValues = field(default_factory=DeviceValues)
+    dryer: DryerSetting | None = None
 
     @property
     def codes(self) -> tuple[int | None, int | None, int | None]:
@@ -211,8 +244,9 @@ class CommandRule:
     may not (``reset_part``, say) leaves what is known of them alone.
     ``before``: a read of the robot that must succeed before the build; without
     an answer the request is ``unavailable`` and nothing goes. A status it gives
-    is the context's ``answer``, whatever its age. ``check``: what core's status
-    refuses already, before that read is made; ``build`` checks it again after it.
+    is the context's ``answer``, whatever its age, a drying setting its ``dryer``.
+    ``check``: what core's status or the request itself refuses already, before
+    that read is made; ``build`` checks it again after it.
     ``once``: carried out twice the command would do more than asked, so it is
     given up before the library sends it again (``Source.async_send``).
     ``follow``: one live read follows a command that may have been carried out
@@ -220,6 +254,13 @@ class CommandRule:
     for its read-back also when nothing is to be sent, by core's status and the
     answer of the read before: only while the first still shows what the second
     denies, so that refused requests do not bring core's poll forward.
+    ``waits``: while another control holds the slot, the request may wait for it
+    within its 5 s instead of being ``busy`` at once. Only for a setting, which
+    done later still does what the user chose; a start or an action does not.
+    ``device``: the setting of the dock the row changes. The manager is told what
+    became of it, and one that core does not have is read back by us.
+    ``dock``: the job of the dock the row starts. The manager watches it from right
+    before it is sent (``VacuumManager.note_dock_action``).
     """
 
     action: str
@@ -227,11 +268,14 @@ class CommandRule:
     build: Callable[[ControlContext, Mapping[str, object]], list[RobotCommand]]
     describe: Callable[[list[RobotCommand]], str] | None = None
     cleaning: bool = True
-    check: Callable[[ControlContext], None] | None = None
-    before: Callable[[VacuumManager], Awaitable[CleanStatus | bool]] | None = None
+    check: Callable[[ControlContext, Mapping[str, object]], None] | None = None
+    before: Callable[[VacuumManager], Awaitable[object]] | None = None
     once: bool = False
     follow: bool = False
     read_back_unsent: Callable[[object, CleanStatus], bool] | None = None
+    waits: bool = False
+    device: DeviceSetting | None = None
+    dock: DockTask | None = None
 
 
 class ControlRefused(Exception):
@@ -453,6 +497,8 @@ _WHOLE_HOME_STATES: Final = _ROOMS_STATES | {"charger_disconnected"}
 # button (1 to 3).
 _ROOMS_MAX_REPEAT_STORED: Final = 2
 _ROOMS_MAX_REPEAT: Final = 3
+# Why a request is refused while an action of the dock is watched, for the log.
+_DOCK_WATCHED: Final = "an action of the dock is being watched"
 
 
 def _check_waiting_robot(context: ControlContext, states: frozenset[str]) -> None:
@@ -473,13 +519,24 @@ def _check_waiting_robot(context: ControlContext, states: frozenset[str]) -> Non
         raise ControlRefused("robot_busy", "being located")
 
 
+def _check_start(context: ControlContext, states: frozenset[str]) -> None:
+    """Refuse a start unless the robot waits (``_check_waiting_robot``).
+
+    Also ``robot_busy`` while an action of the dock is watched: the robot may have
+    begun it, and core does not show it yet.
+    """
+    _check_waiting_robot(context, states)
+    if context.dock_watched:
+        raise ControlRefused("robot_busy", _DOCK_WATCHED)
+
+
 def _check_rooms_robot(context: ControlContext) -> None:
     """Refuse a room or zone clean unless the robot waits idle or on its dock.
 
-    ``robot_busy`` as in ``_check_waiting_robot``, or without a suction in
-    core's status or our own answer.
+    ``robot_busy`` as in ``_check_start``, or without a suction in core's status or
+    our own answer.
     """
-    _check_waiting_robot(context, _ROOMS_STATES)
+    _check_start(context, _ROOMS_STATES)
     if context.codes[0] is None:
         raise ControlRefused("robot_busy", "no suction")
 
@@ -846,9 +903,9 @@ def _build_whole_home(
     ``app_start`` with no extra mop pass, in every mode, custom too. The robot
     goes on with an open clean on the same command, so it is refused
     (``robot_busy``) while one is open, and unless the robot waits: idle, on its
-    dock or asleep off it.
+    dock or asleep off it, with no action of the dock just sent.
     """
-    _check_waiting_robot(context, _WHOLE_HOME_STATES)
+    _check_start(context, _WHOLE_HOME_STATES)
     return [(WHOLE_HOME_COMMAND, [{"clean_mop": 0}])]
 
 
@@ -1026,13 +1083,167 @@ def _describe_back_to_clean(commands: list[RobotCommand]) -> str:
     return f"goes on with {_RESUMED[name]}"
 
 
-# The allowlist, by action.
+# The actions of the dock: jobs it does at once, without a clean.
+
+# What each sends, without parameters (compared with the app plugin).
+_DOCK_COMMANDS: Final[Mapping[DockTask, str]] = MappingProxyType(
+    {
+        "clean_tray": "app_amethyst_self_check",
+        "drain_tank": "app_empty_inbuilt_water_tank",
+    }
+)
+
+
+def _check_dock_action(context: ControlContext, task: DockTask) -> None:
+    """What refuses an action of the dock without asking the robot.
+
+    ``not_offered`` without the function; ``robot_busy`` while a start of ours is
+    watched, during an update and while the robot is offline; ``dock_busy`` while an
+    action is watched. Nothing else of core's status counts, which may be older than
+    the robot: the robot's own answer decides (``_build_dock_action``).
+    """
+    if task not in context.features.dock_tasks:
+        raise ControlRefused("not_offered", "no such feature")
+    if context.start_watched:
+        raise ControlRefused("robot_busy", "a start is being watched")
+    if context.dock_watched:
+        raise ControlRefused("dock_busy", _DOCK_WATCHED)
+    state = _state_name(context)
+    if state in _NO_DEVICE_STATES:
+        raise _state_refused(state)
+
+
+def _build_dock_action(context: ControlContext, task: DockTask) -> list[RobotCommand]:
+    """The command of an action of the dock, judged by the robot's own answer.
+
+    That is the ``get_status`` read for this very request (``before``), never core's
+    status. What needs no answer is checked again, as the read took a while.
+    """
+    _check_dock_action(context, task)
+    answer = context.answer
+    if answer is None or answer.state is None:  # the row's read always gives one
+        raise ControlRefused("not_docked", "no status")
+    reason = action_refusal(
+        task,
+        answer.state,
+        answer.in_cleaning,
+        answer.dss,
+        watched=context.dock_watched,
+    )
+    if reason is not None:
+        raise ControlRefused(reason, _unmet(reason, answer))
+    return [(_DOCK_COMMANDS[task], [])]
+
+
+def _unmet(reason: DockActionRefusal, answer: CleanStatus) -> str:
+    """What of the robot's answer refused an action of the dock, for the log."""
+    if reason == "dirty_tank":
+        if answer.dss is None:
+            return "no status of the dock"
+        return "the dirty water tank is full or missing"
+    if reason == "not_docked" and answer.in_cleaning != 0:
+        return "a clean is open" if answer.in_cleaning is not None else "no clean told"
+    return f"state {RoborockStateCode(cast(int, answer.state)).name}"
+
+
+async def _async_read_robot(manager: VacuumManager) -> CleanStatus:
+    """Read the robot's status before an action of the dock; it must tell its state."""
+    answer = await manager.async_read_clean_status()
+    if answer.state is None:
+        raise ValueError("no state in the answer")
+    return answer
+
+
+def _dock_action_rule(task: DockTask) -> CommandRule:
+    """The row of an action of the dock.
+
+    Sent once: carried out twice it would start again. The robot's status is read
+    right before it, every time.
+    """
+    return CommandRule(
+        action=task,
+        sends=frozenset({_DOCK_COMMANDS[task]}),
+        build=lambda context, _data: _build_dock_action(context, task),
+        describe=lambda _commands: "the robot waits on its dock",
+        cleaning=False,
+        check=lambda context, _data: _check_dock_action(context, task),
+        before=_async_read_robot,
+        once=True,
+        dock=task,
+    )
+
+
+# The settings of the dock.
+
+# The states in which the robot takes no setting of its dock. A clean, an error or
+# the dock's work does not hold one back (compared with the app plugin).
+_NO_DEVICE_STATES: Final = frozenset({"updating", "device_offline"})
+
+
+def _device_rule(setting: DeviceSetting) -> CommandRule:
+    """The row of one setting of the dock, from its entry in the table.
+
+    Allowed in every state but an update and without a connection, as in the app;
+    ``not_offered`` for a row, an option or a time of day the robot does not have.
+    Drying is read first, every time: its command carries when and how long, and
+    the half the user did not change goes back as the robot has it now.
+    """
+
+    def check(context: ControlContext, data: Mapping[str, object]) -> None:
+        facts = context.device_facts
+        if facts is None or setting not in get_device_settings(facts, context.device):
+            raise ControlRefused("not_offered", "no such row")
+        state = _state_name(context)
+        if state is None or state in _NO_DEVICE_STATES:
+            raise _state_refused(state)
+        timed = data["option"] == setting.timed
+        if timed and data.get("time") is None:
+            raise ControlRefused("not_offered", "no time of day")
+        if not timed and "time" in data:
+            raise ControlRefused("not_offered", "a time of day")
+
+    def build(
+        context: ControlContext, data: Mapping[str, object]
+    ) -> list[RobotCommand]:
+        check(context, data)
+        option, time = cast(str, data["option"]), cast(str | None, data.get("time"))
+        values = context.device
+        if setting.fresh:
+            values = replace(values, dryer=context.dryer)
+        facts = cast(DeviceFacts, context.device_facts)  # checked above
+        if option not in setting.options(facts, values):
+            raise ControlRefused("not_offered", "no such option")
+        try:
+            return [cast(RobotCommand, setting.build(option, time, values))]
+        except ValueError:
+            raise ControlRefused("not_offered", "not to be built") from None
+
+    def read(manager: VacuumManager) -> Awaitable[object]:
+        assert setting.read is not None  # a row that is read first has its read
+        return manager.async_read_device_setting(setting.read)
+
+    return CommandRule(
+        action="set_device_setting",
+        sends=frozenset({setting.command}),
+        build=build,
+        describe=lambda _commands: f"building {setting.key}",
+        cleaning=False,
+        check=check,
+        before=read if setting.fresh else None,
+        once=setting.once,
+        waits=True,
+        device=setting,
+    )
+
+
+# The allowlist, by action; the settings of the dock have rows of their own.
 COMMANDS: Final[Mapping[str, CommandRule]] = MappingProxyType(
     {
         "set_setting": CommandRule(
             action="set_setting",
             sends=_SETTING_COMMANDS,
             build=_build_set_setting,
+            waits=True,
         ),
         "rooms": CommandRule(
             action="rooms",
@@ -1074,7 +1285,7 @@ COMMANDS: Final[Mapping[str, CommandRule]] = MappingProxyType(
             build=_build_skip,
             describe=lambda _commands: "skip",
             cleaning=False,
-            check=_check_skip,
+            check=lambda context, _data: _check_skip(context),
             before=lambda manager: manager.async_read_live_for_control(),
             once=True,
             follow=True,
@@ -1099,8 +1310,24 @@ COMMANDS: Final[Mapping[str, CommandRule]] = MappingProxyType(
             follow=True,
             read_back_unsent=_core_shows_old_way_back,
         ),
+        "clean_tray": _dock_action_rule("clean_tray"),
+        "drain_tank": _dock_action_rule("drain_tank"),
     }
 )
+# The rows of ``set_device_setting``, by the group and the name of the setting.
+DEVICE_RULES: Final[Mapping[tuple[str, str], CommandRule]] = MappingProxyType(
+    {(setting.group, setting.key): _device_rule(setting) for setting in DEVICE_SETTINGS}
+)
+# The whole allowlist.
+RULES: Final = (*COMMANDS.values(), *DEVICE_RULES.values())
+
+
+def rule_of(action: str, data: Mapping[str, object]) -> CommandRule | None:
+    """The row of the allowlist a request asks for, if there is one."""
+    if action == "set_device_setting":
+        key = cast(str, data.get("group")), cast(str, data.get("setting"))
+        return DEVICE_RULES.get(key)
+    return COMMANDS.get(action)
 
 
 @dataclass(frozen=True)
@@ -1146,14 +1373,14 @@ async def async_control(
     no slot. Never raises.
     """
     short = short_id(manager.duid)
-    rule = COMMANDS.get(action)
+    rule = rule_of(action, data)
     if rule is None:
         _LOGGER.debug("Control %s of %s: not allowed", action, short)
         return ControlResult("not_allowed")
     progress = _Progress()
     try:
         answer = await manager.async_control(
-            lambda: _async_run(manager, rule, data, progress)
+            lambda: _async_run(manager, rule, data, progress), waits=rule.waits
         )
     except Exception as err:
         # Never raised into the websocket: what went out may have been done.
@@ -1190,25 +1417,38 @@ def _consumables(manager: VacuumManager) -> dict[str, int | None]:
 
 
 def _context(
-    manager: VacuumManager, answer: CleanStatus | None = None
+    manager: VacuumManager,
+    answer: CleanStatus | DryerSetting | None = None,
+    *,
+    device: bool = False,
 ) -> ControlContext:
     """Read what the rules check, from what core and the library hold; no request.
 
-    ``answer``: what the row's own read before the build gave, if it gave one.
+    ``answer``: what a read of this control gave, the row's own before the build
+    or the one the build asked for. It counts however long it took: what the
+    manager keeps of it for the next controls may be too old already. ``device``:
+    for a setting of the dock; no other row depends on what the dock tells.
     """
     source = manager.source
+    dryer = answer if isinstance(answer, DryerSetting) else None
+    answer = answer if isinstance(answer, CleanStatus) else None
+    sequence = None if answer is None else answer.seq_type
     return ControlContext(
         features=source.features(),
         status=manager.coordinator.properties_api.status,
         map_flag=source.current_map_flag(),
-        sequence=manager.clean_sequence,
+        sequence=manager.clean_sequence if sequence is None else sequence,
         answer=manager.clean_status if answer is None else answer,
         rooms=manager.map_rooms,
         start_watched=manager.start_watched,
+        dock_watched=manager.dock_watched(),
         known=manager.known_codes(),
         maybe=manager.known_codes(unsure=True),
         consumables=_consumables(manager),
         place=manager.live.room_id,
+        device_facts=source.device_facts() if device else None,
+        device=manager.known_device_values() if device else DeviceValues(),
+        dryer=dryer,
     )
 
 
@@ -1236,9 +1476,14 @@ async def _async_run(
     if action == "order":
         # From here on the robot may hold either order, until it confirms.
         _note_order(manager, data, None)
+    if rule.device is not None:
+        return await _async_run_device(manager, rule, rule.device, commands, progress)
     # Core's codes just before each command that went through.
     befores: list[dict[str, int | None]] = []
     for name, params in commands:
+        if rule.dock is not None:
+            # Before it goes: core may show the action while the answer is awaited.
+            manager.note_dock_action(rule.dock)
         progress.sent = True
         before = manager.core_setting_codes()
         outcome = await _async_send(manager, action, name, params, once=rule.once)
@@ -1255,9 +1500,7 @@ async def _async_run(
         return ControlResult("ok")
     if rule.cleaning:
         _note_control(manager, commands, befores, unanswered=outcome == "timeout")
-    if rule.follow and outcome == "timeout":
-        # It may have been carried out: the robot tells where it goes.
-        manager.note_action()
+    _note_not_done(manager, rule, outcome)
     if done == 0:
         return ControlResult(outcome)
     _read_back(manager, action)
@@ -1279,6 +1522,41 @@ async def _async_run(
     )
 
 
+async def _async_run_device(
+    manager: VacuumManager,
+    rule: CommandRule,
+    setting: DeviceSetting,
+    commands: list[RobotCommand],
+    progress: _Progress,
+) -> ControlResult:
+    """Send the one command of a setting of the dock and tell the manager of it.
+
+    One read-back: core's of its own values, after success, as for the cleaning
+    settings; ours of the others also without success, since the robot may have
+    taken the value.
+    """
+    [(name, params)] = commands
+    params = cast(dict[str, object], params)
+    before = manager.device_values_before(setting)
+    progress.sent = True
+    outcome = await _async_send(manager, rule.action, name, params, once=rule.once)
+    if outcome is None:
+        manager.note_device_values(setting, params, before)
+    elif outcome == "timeout":
+        manager.note_device_unanswered(setting, params, before)
+    if setting.read is not None:
+        manager.request_device_read(setting.read)
+        _LOGGER.debug(
+            "Control %s of %s: read back asked", rule.action, short_id(manager.duid)
+        )
+    elif outcome is None:
+        _read_back(manager, rule.action)
+    if outcome is not None:
+        return ControlResult(outcome)
+    _LOGGER.debug("Control %s of %s: ok", rule.action, short_id(manager.duid))
+    return ControlResult("ok")
+
+
 def _note_done(
     manager: VacuumManager,
     rule: CommandRule,
@@ -1294,6 +1572,18 @@ def _note_done(
         manager.note_start()
     if rule.follow:
         manager.note_action()
+
+
+def _note_not_done(
+    manager: VacuumManager, rule: CommandRule, outcome: Literal["timeout", "failed"]
+) -> None:
+    """Tell the manager of a command that did not go through."""
+    if rule.follow and outcome == "timeout":
+        # It may have been carried out: the robot tells where it goes.
+        manager.note_action()
+    if rule.dock is not None and outcome == "failed":
+        # The robot's own refusal; without an answer the action stays watched.
+        manager.drop_dock_action()
 
 
 def _note_order(
@@ -1367,9 +1657,9 @@ async def _async_prepare(
     manager: VacuumManager, rule: CommandRule, data: Mapping[str, object]
 ) -> list[RobotCommand] | ControlResult:
     """The commands of a rule, after the read it needs first, if it needs one."""
-    answer: CleanStatus | None = None
+    answer: CleanStatus | DryerSetting | None = None
     if rule.before is not None:
-        read = await _async_before(manager, rule, rule.before)
+        read = await _async_before(manager, rule, rule.before, data)
         if isinstance(read, ControlResult):
             return read
         answer = read
@@ -1377,7 +1667,7 @@ async def _async_prepare(
     if (
         isinstance(built, ControlResult)
         and rule.read_back_unsent is not None
-        and answer is not None
+        and isinstance(answer, CleanStatus)
         and rule.read_back_unsent(manager.coordinator.properties_api.status, answer)
     ):
         # The robot is not as core's status still tells the card.
@@ -1388,16 +1678,20 @@ async def _async_prepare(
 async def _async_before(
     manager: VacuumManager,
     rule: CommandRule,
-    read: Callable[[VacuumManager], Awaitable[CleanStatus | bool]],
-) -> CleanStatus | ControlResult | None:
+    read: Callable[[VacuumManager], Awaitable[object]],
+    data: Mapping[str, object],
+) -> CleanStatus | DryerSetting | ControlResult | None:
     """Make the read a row needs before its build, or say why nothing goes.
 
     Not made when core's status refuses the request already (``check``). The
-    status it gave, ``None`` for a read of another kind that succeeded.
+    status or the drying setting it gave, ``None`` for a read of another kind that
+    succeeded.
     """
     action = rule.action
     short = short_id(manager.duid)
-    if rule.check is not None and (refused := _checked(manager, rule, rule.check)):
+    if rule.check is not None and (
+        refused := _checked(manager, rule, rule.check, data)
+    ):
         return refused
     failed: str | None = None
     try:
@@ -1413,18 +1707,19 @@ async def _async_before(
     if failed is not None:
         _LOGGER.debug("Control %s of %s: unavailable (%s)", action, short, failed)
         return ControlResult("unavailable")
-    return found if isinstance(found, CleanStatus) else None
+    return found if isinstance(found, (CleanStatus, DryerSetting)) else None
 
 
 def _checked(
     manager: VacuumManager,
     rule: CommandRule,
-    check: Callable[[ControlContext], None],
+    check: Callable[[ControlContext, Mapping[str, object]], None],
+    data: Mapping[str, object],
 ) -> ControlResult | None:
-    """Run a row's check of what core's status says; why it refuses, or ``None``."""
+    """Run a row's check before its read; why it refuses, or ``None``."""
     short = short_id(manager.duid)
     try:
-        check(_context(manager))
+        check(_context(manager, device=rule.device is not None), data)
     except ControlRefused as err:
         return _refused(rule.action, short, err)
     except Exception as err:
@@ -1453,7 +1748,7 @@ async def _async_build(
     manager: VacuumManager,
     rule: CommandRule,
     data: Mapping[str, object],
-    answer: CleanStatus | None = None,
+    answer: CleanStatus | DryerSetting | None = None,
 ) -> list[RobotCommand] | ControlResult:
     """The commands of a rule, reading the cleaning sequence first if it needs it.
 
@@ -1474,7 +1769,7 @@ async def _async_build(
             )
             return ControlResult("busy")
         try:
-            await manager.async_read_clean_status()
+            answer = await manager.async_read_clean_status()
         except Exception:
             _LOGGER.debug(
                 "Control %s of %s: unavailable (cleaning sequence not read)",
@@ -1490,7 +1785,7 @@ async def _async_build(
                 short,
             )
             return ControlResult("unavailable")
-        commands = _build(manager, rule, data)
+        commands = _build(manager, rule, data, answer)
         if isinstance(commands, str):
             _LOGGER.debug(
                 "Control %s of %s: refused (robot_busy: no cleaning sequence)",
@@ -1549,7 +1844,7 @@ def _build(
     manager: VacuumManager,
     rule: CommandRule,
     data: Mapping[str, object],
-    answer: CleanStatus | None = None,
+    answer: CleanStatus | DryerSetting | None = None,
 ) -> list[RobotCommand] | ControlResult | ReadFirst:
     """The commands of a rule, or why nothing goes; never raises.
 
@@ -1558,7 +1853,7 @@ def _build(
     action = rule.action
     short = short_id(manager.duid)
     try:
-        context = _context(manager, answer)
+        context = _context(manager, answer, device=rule.device is not None)
     except Exception as err:
         _LOGGER.debug(
             "Control %s of %s: unavailable (features not read: %s)",

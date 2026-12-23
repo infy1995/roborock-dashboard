@@ -6,8 +6,8 @@ current or last clean stay with the entities of the core integration; these show
 what the robot reports step by step, and each clean that finished with its
 record. The integration keeps those records in a
 [clean history](#clean-history). It changes nothing on your vacuum by itself: the
-[card](card.md#controls) starts, pauses and resumes a clean, sends the vacuum
-to the dock, makes it say where it is, starts a routine of the app and starts or
+[card](card.md#controls) pauses and resumes a clean, starts one in an error, sends the
+vacuum to the dock, makes it say where it is, starts a routine of the app and starts or
 stops the dock's emptying, mop washing and mop drying
 only when you tap a button, through the core integration's own
 services, buttons and switches. Its own [control command](websocket.md#roborock_dashboardcontrol)
@@ -21,7 +21,10 @@ only the card asks first. On a robot that keeps a cleaning order of the rooms it
 can store that order (`set_clean_sequence`) while the robot is idle or on its
 dock, on a signed-in user's request. It can also start a clean of the whole home,
 and during a clean skip the place the robot cleans, add an area (both on a robot
-that has them) and send a robot on its way to the dock back to its clean. Apart from these robot controls, the integration
+that has them) and send a robot on its way to the dock back to its clean. It can
+change seven settings of the dock (when and how the mop is washed and dried, the
+cleaning solution and emptying the bin), and have the dock clean its tray or drain
+the vacuum's tank, on a robot and a dock that can. Apart from these robot controls, the integration
 changes only what Home Assistant saved: any signed-in user can
 add [obstacle photos](photos.md) to favorites, remove them and delete them, and
 with saving on, [selecting an obstacle on the map](photos.md#a-photo-from-the-map)

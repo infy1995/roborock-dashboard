@@ -7,8 +7,9 @@ import contextlib
 import logging
 import time
 from collections.abc import Callable, Collection, Coroutine, Mapping
-from dataclasses import dataclass, field, replace
+from dataclasses import asdict, dataclass, field, replace
 from datetime import datetime, timedelta
+from functools import partial
 from typing import Any, Final, Literal
 
 from homeassistant.config_entries import ConfigEntry
@@ -29,7 +30,12 @@ from .const import (
     ACTION_READ_DELAY_SECONDS,
     CONTROL_SPACING_SECONDS,
     CONTROL_WAIT_SECONDS,
+    DEVICE_FRESH_SECONDS,
+    DEVICE_HOLD_SECONDS,
+    DEVICE_READ_GAP_SECONDS,
+    DEVICE_SERIES_SECONDS,
     DOCK_MAP_DELAY_SECONDS,
+    DOCK_WATCH_SECONDS,
     DOMAIN,
     HISTORY_YIELD_SECONDS,
     LAYER_READ_TIMEOUTS,
@@ -41,15 +47,21 @@ from .const import (
     SEQUENCE_FRESH_SECONDS,
     STATE_REFRESH_SPACING_SECONDS,
     THROTTLE_SLACK_SECONDS,
+    WASH_INTERVAL_UNSURE_SECONDS,
 )
 from .history import CleanHistory
 from .layer_store import LayerStore
 from .live import (
     ActionFeatures,
+    DeviceRow,
+    DeviceRowStatus,
+    DockAction,
     HandledEvents,
     LiveClean,
     cleaning_values,
     current_room,
+    dock_action_codes,
+    dock_work_codes,
     status_fields,
 )
 from .options import (
@@ -59,17 +71,25 @@ from .options import (
     save_photos,
 )
 from .parsing import (
+    READ_FIELDS,
     CleanRecordDetail,
     CleanTimeline,
     CleanTimelineEvent,
+    DeviceFacts,
+    DeviceSetting,
+    DeviceValues,
+    DryerSetting,
     MapObstacles,
     MapRooms,
     MapRoomsError,
     ObstaclePhotoRef,
     PastMap,
     PastMapUnavailable,
+    ReadName,
+    get_device_settings,
     photo_uid,
     read_selected_rooms,
+    with_answers,
 )
 from .parsing.clean_modes import (
     CleaningSettings,
@@ -79,6 +99,14 @@ from .parsing.clean_modes import (
     get_cleaning_settings,
     has_vac_then_mop,
     is_unresolvable_water_level,
+)
+from .parsing.dock_task import (
+    DOCK_WORK_STATES,
+    WASHING_STATES,
+    DockTask,
+    action_refusal,
+    dock_task,
+    has_wash_step,
 )
 from .past_map_store import PastMapStore, StoredMap
 from .photo_store import PhotoStore, vacuum_hash
@@ -194,10 +222,13 @@ REASON_DOCK_MAP = "current map refresh in flight"
 REASON_CORE_REFRESH = "core's refresh in flight"
 
 # The requests of ours that hold the vacuum's one request slot on their own
-# (``VacuumManager._own_requests``): a live read, the map refresh after a clean
-# and core's refresh when the dock is done. The history, photo and past map
-# requests are checked by each gate on its own, since some of them yield.
-type OwnRequest = Literal["live read", "current map", "core refresh"]
+# (``VacuumManager._own_requests``): a live read, the map refresh after a clean,
+# core's refresh when the dock is done, and a history request that a control
+# abandoned, until it really ends. The history, photo and past map requests are
+# checked by each gate on its own, since some of them yield.
+type OwnRequest = Literal[
+    "live read", "current map", "core refresh", "abandoned history"
+]
 
 # What a gate of the history, a tap, the map refresh after a clean and core's
 # refresh say while one of them is in flight.
@@ -205,6 +236,7 @@ _OWN_REQUEST_BUSY: Final[dict[OwnRequest, str]] = {
     "live read": "timeline request in flight",
     "current map": REASON_DOCK_MAP,
     "core refresh": REASON_CORE_REFRESH,
+    "abandoned history": "abandoned history request in flight",
 }
 
 # The dock work after a clean, by the names of core's states, after which
@@ -283,6 +315,77 @@ class _KeptOrder:
 # ran), ``busy`` (one runs, or was asked less than
 # ``STATE_REFRESH_SPACING_SECONDS`` ago) and ``unavailable``.
 type StateRefresh = Literal["ok", "busy", "unavailable"]
+
+
+# The answer to a client that asks for the settings of the dock, given before the
+# reads: ``ok`` (they start, run already or are fresh), ``busy`` (that row was
+# asked less than ``DEVICE_FRESH_SECONDS`` ago), ``not_offered`` (the robot has no
+# such row) and ``unavailable``.
+type DeviceReadCode = Literal["ok", "busy", "not_offered", "unavailable"]
+
+# The kind of job that reads one setting of the dock in the control slot. A user's
+# control and a live read that is due go before it, and the card's other reads
+# wait for it instead of being told ``busy``.
+DEVICE_READ: Final = "dock setting read"
+
+
+@dataclass(frozen=True)
+class _SentDeviceValues:
+    """What a control sent of a setting of the dock that core has.
+
+    ``sent``: its codes, by their field of ``DeviceValues``. ``old``: the codes of
+    these fields that are no news from core: those before the command, and those of
+    the changes before it that core had not shown. ``until``: when its time is over
+    (``time.monotonic()``); who asks for it says when that is judged.
+    """
+
+    sent: Mapping[str, int]
+    old: tuple[Mapping[str, int | None], ...]
+    until: float
+
+    def no_news(self, core: DeviceValues, names: Collection[str]) -> bool:
+        """Whether core shows nothing new of these fields yet."""
+        shown = {name: getattr(core, name) for name in names}
+        return any(
+            all(old[name] == code for name, code in shown.items()) for old in self.old
+        )
+
+    @property
+    def in_time(self) -> bool:
+        return time.monotonic() < self.until
+
+
+@dataclass(frozen=True)
+class DeviceValuesBefore:
+    """What was known of a setting of the dock just before a command changes it.
+
+    Taken then, as core may show an earlier change of ours while the command is in
+    flight, which ends that change and is no news for this one. ``core``: core's
+    values. ``held``: the earlier change of the setting that core had not shown.
+    ``unanswered``: the change of the wash interval that got no answer.
+    """
+
+    core: DeviceValues
+    held: _SentDeviceValues | None
+    unanswered: _SentDeviceValues | None
+
+
+# The one value a change of another setting sends along: the wash interval.
+_KEPT_INTERVAL: Final = "wash_interval"
+
+
+@dataclass
+class _DockWatch:
+    """An action of the dock that was sent and that core does not show yet.
+
+    ``sent``: when it went (``time.monotonic()``). ``state``: core's state then.
+    ``news``: whether a washing state of core's is of this action: not while core may
+    still show an older one.
+    """
+
+    sent: float
+    state: int | None
+    news: bool
 
 
 def device_model(coordinator: Any) -> str | None:
@@ -416,6 +519,24 @@ class VacuumManager:
         self._rooms_passes_logged: bool | None = None
         self._unknown_errors_logged: tuple[str, ...] = ()
         self._dock_tray_logged: bool | None = None
+        # What the dock does (``_follow_dock_task``): whether the robot was last
+        # seen washing (``None`` before the first look), how often it was seen to
+        # stop (so that a refresh knows whether it did meanwhile) and the
+        # ``wash_status`` of a job that is over, while core still holds that
+        # number; the task last logged.
+        self._washing: bool | None = None
+        self._washes_ended = 0
+        self._old_wash_status: int | None = None
+        self._dock_task_logged: DockTask | None = None
+        # An action of the dock that was sent, until core shows it or it is late
+        # (``note_dock_action``), and the actions last logged.
+        self._dock_watch: _DockWatch | None = None
+        self._dock_actions_logged: tuple[DockAction, ...] | None = None
+        # Core's data as of its last update, and whether that update brought new
+        # data: core's coordinator hands out a new object after a poll that went
+        # through and after a push, and the same one after a failure it hides.
+        self._core_data: object = None
+        self._core_data_new = False
         self.live = LiveClean(
             **self._status_fields(), supports_live=self.source.supports_live
         )
@@ -515,13 +636,47 @@ class VacuumManager:
         # The control slot: taken as a user's control arrives, before it waits
         # for a read in flight, so that no read of ours starts until it ends.
         self._control_pending = False
+        # The one control that waits for the slot while a job holds it: resolved
+        # with ``True`` as the slot is handed to it (from then on it owns the
+        # slot, whatever its wait does), with ``False`` on a stop.
+        self._control_waiter: asyncio.Future[bool] | None = None
         # The control's own job once it runs (its commands), and when the last
         # control ended (``time.monotonic()``), for the spacing of controls.
         self._control_task: asyncio.Task[Any] | None = None
         self._control_ended: float | None = None
-        # What holds the slot: a control, or a read of the cleaning sequence for
-        # the card (which is not spaced and abandons nothing).
+        # The background history request a control abandoned, until it ends: its
+        # own request may outlive the control's wait, and holds the vacuum's
+        # request slot as long.
+        self._abandoned_task: asyncio.Task[Any] | None = None
+        # What holds the slot: a control, or a read for the card (which is not
+        # spaced and abandons nothing).
         self._control_kind = "control"
+        # Set each time the slot is freed (not when it is handed over), for those
+        # that wait for that without a place of their own.
+        self._control_free = asyncio.Event()
+        # The settings of the dock that core does not have (memory only: a reload
+        # forgets them): the last answer of each read, the reads that failed or
+        # found no turn, and when each last ended (``time.monotonic()``).
+        self._device_answers: dict[ReadName, int | DryerSetting] = {}
+        self._device_unread: set[ReadName] = set()
+        self._device_read_ended: dict[ReadName, float] = {}
+        # The reads asked for and not ended, in their order, each with the time it
+        # is given up (the event loop's clock); the one task that works them off;
+        # whether a client asked for all of them, and when such a series ended.
+        self._device_queue: dict[ReadName, float] = {}
+        self._device_read_task: asyncio.Task[None] | None = None
+        self._device_series = False
+        self._device_series_ended: float | None = None
+        # Whether that task waits for its turn: no background photo or record
+        # starts before it.
+        self._device_turn_waits = False
+        # What our controls set of the values core has, by the setting, while core
+        # still shows the old ones; and the last change of the wash interval that
+        # got no answer.
+        self._device_sent: dict[str, _SentDeviceValues] = {}
+        self._device_unanswered: _SentDeviceValues | None = None
+        # The rows last logged, or the type of the error that hid them.
+        self._device_rows_logged: tuple[str, ...] | str | None = None
         # Set when an attempt starts, so failed attempts are throttled too.
         self._last_refresh: float | None = None
         # The time of the last read that set the rhythm of the interval reads: any
@@ -617,7 +772,179 @@ class VacuumManager:
                 short_id(self.duid),
                 ", ".join(unknown) or "none",
             )
-        return fields | {"cleaning": self._cleaning()}
+        return fields | {
+            "cleaning": self._cleaning(),
+            "dock_task": self._follow_dock_task(),
+        }
+
+    def _follow_dock_task(self) -> DockTask | None:
+        """What the dock does, by core's status now; no request.
+
+        The robot's ``wash_status`` comes only with core's polls, the state also
+        with a push, and a poll cannot be told from a push. So a number that core
+        holds while the robot does not wash is of a job that is over: it is
+        remembered, and while core still holds it, it names nothing, as a job that
+        began since may be another one. Another number while it washes is news. The
+        same number of a second job of the kind counts after a refresh of ours
+        (``_trust_wash_status``). Logged on change.
+        """
+        state, wash_status = dock_work_codes(self.coordinator.properties_api.status)
+        short = short_id(self.duid)
+        if self._old_wash_status not in (None, wash_status):
+            self._old_wash_status = None
+            _LOGGER.debug("Dock work of %s: core has a new wash status", short)
+        washing = state in WASHING_STATES
+        if self._washing is not False and not washing:
+            self._washes_ended += 1
+        if not washing and has_wash_step(wash_status) and self._old_wash_status is None:
+            self._old_wash_status = wash_status
+            _LOGGER.debug(
+                "Dock work of %s: the wash status is of a job that is over", short
+            )
+        self._washing = washing
+        task = (
+            None if self._old_wash_status is not None else dock_task(state, wash_status)
+        )
+        if task != self._dock_task_logged:
+            self._dock_task_logged = task
+            _LOGGER.debug("Dock work of %s: %s", short, task or "none of its own")
+        return task
+
+    def _trust_wash_status(self, washes_ended: int | None) -> None:
+        """Take core's ``wash_status`` as this job's after a refresh of ours.
+
+        Only one that began while the robot was washing (``washes_ended``: how
+        often it had stopped by then, ``None`` when it was not washing), did not
+        see it stop since, and brought core's data: core hides a failure of its
+        poll for a while, and its number is then an old one.
+        """
+        if self._stopped or washes_ended is None or self._old_wash_status is None:
+            return
+        why = None
+        if not self._core_data_new:
+            why = "core's refresh failed"
+        elif not self._washing or washes_ended != self._washes_ended:
+            why = "the robot stopped washing meanwhile"
+        if why is not None:
+            _LOGGER.debug(
+                "Dock work of %s: the refresh does not tell it (%s)",
+                short_id(self.duid),
+                why,
+            )
+            return
+        self._old_wash_status = None
+        _LOGGER.debug(
+            "Dock work of %s: the wash status is of this work, core read it again",
+            short_id(self.duid),
+        )
+        task = self._follow_dock_task()
+        if task != self.live.dock_task:
+            self.live = replace(self.live, dock_task=task)
+            self._notify(())
+
+    def note_dock_action(self, task: DockTask) -> None:
+        """An action of the dock is about to be sent: watch until core shows it.
+
+        Called right before the command goes, as core may show the action while the
+        robot's answer is still awaited; kept after success and after no answer (it
+        may have been carried out), taken back only after the robot's own refusal
+        (``drop_dock_action``). Meanwhile no second action and no clean of ours is
+        started. Memory only: a reload forgets it.
+        """
+        state, _wash_status = dock_work_codes(self.coordinator.properties_api.status)
+        self._dock_watch = _DockWatch(
+            sent=time.monotonic(), state=state, news=state not in DOCK_WORK_STATES
+        )
+        _LOGGER.debug("Dock action of %s watched: %s", short_id(self.duid), task)
+        self._refresh_dock_actions()
+
+    def drop_dock_action(self) -> None:
+        """The robot refused the action: nothing is watched."""
+        if self._dock_watch is not None:
+            self._end_dock_watch("not watched: the robot refused it")
+            self._refresh_dock_actions()
+
+    def dock_watched(self) -> bool:
+        """Whether an action of the dock is watched, judged now, for a request.
+
+        One that is late ends here too, without an update of core's.
+        """
+        if self._dock_watch_late():
+            self._refresh_dock_actions()
+        return self._dock_watch is not None
+
+    def _end_dock_watch(self, why: str) -> None:
+        self._dock_watch = None
+        _LOGGER.debug("Dock action of %s %s", short_id(self.duid), why)
+
+    def _dock_watch_late(self) -> bool:
+        """End a watch that lasted ``DOCK_WATCH_SECONDS``; whether it did."""
+        watch = self._dock_watch
+        if watch is None or time.monotonic() - watch.sent < DOCK_WATCH_SECONDS:
+            return False
+        self._end_dock_watch(f"not shown in {DOCK_WATCH_SECONDS} s")
+        return True
+
+    def _follow_dock_watch(self) -> None:
+        """Core updated: end the watch when core shows the action, or when late.
+
+        A washing state shows it, unless core showed dock work as the action went:
+        that state is from before it, and an update of another field repeats it. Then
+        core has to show another state first. Emptying the bin or the way to a wash
+        is no sign of the action, nor is a state that is missing or not known.
+        """
+        watch = self._dock_watch
+        if watch is None:
+            return
+        state, _wash_status = dock_work_codes(self.coordinator.properties_api.status)
+        if state in WASHING_STATES and watch.news:
+            self._end_dock_watch("shown by the robot")
+        elif not self._dock_watch_late() and state not in (
+            None,
+            int(RoborockStateCode.unknown),
+            watch.state,
+            *WASHING_STATES,
+        ):
+            watch.news = True
+
+    def _dock_actions(self) -> tuple[DockAction, ...]:
+        """The jobs of the dock this robot can be told to do; no request.
+
+        Each with why not now, by core's status and the watch. What was told before
+        stays when the features cannot be read. Logged on change.
+        """
+        try:
+            tasks = self.source.features().dock_tasks
+        except Exception:  # logged with the cleaning settings, which read them too
+            return self.live.dock_actions
+        state, in_cleaning, dss = dock_action_codes(
+            self.coordinator.properties_api.status
+        )
+        watched = self._dock_watch is not None
+        found = tuple(
+            DockAction(
+                task, action_refusal(task, state, in_cleaning, dss, watched=watched)
+            )
+            for task in tasks
+        )
+        if found != self._dock_actions_logged:
+            self._dock_actions_logged = found
+            _LOGGER.debug(
+                "Dock actions of %s: %s",
+                short_id(self.duid),
+                ", ".join(f"{one.key} ({one.blocked or 'free'})" for one in found)
+                or "none",
+            )
+        return found
+
+    def _refresh_dock_actions(self) -> None:
+        """Tell the clients of a change of the dock's actions, if any."""
+        if self._stopped:
+            return
+        actions = self._dock_actions()
+        if actions != self.live.dock_actions:
+            self.live = replace(self.live, dock_actions=actions)
+            self._notify(())
 
     def _dock_tray(self) -> bool:
         """Whether the dock has a cleaning tray, per the library's dock features.
@@ -956,15 +1283,21 @@ class VacuumManager:
         """A control sends something: the values of the last answer may be old."""
         self._status_values = None
 
-    def note_clean_sequence(self, seq_type: int | None) -> None:
+    def note_clean_sequence(
+        self, seq_type: int | None, asked: float | None = None
+    ) -> None:
         """Take the cleaning sequence: read from the robot, or set by a control.
 
         ``None`` makes it unknown (no ``seq_type`` in the answer, or a control
-        that may or may not have changed it). The card hears of a change of its
-        settings.
+        that may or may not have changed it). ``asked``: when the read was
+        asked, so that the sequence stops counting with the values of the same
+        answer; ``None``, for a command of ours, is now. The card hears of a
+        change of its settings.
         """
         self._clean_sequence = seq_type
-        self._sequence_read = None if seq_type is None else time.monotonic()
+        self._sequence_read = (
+            None if seq_type is None else time.monotonic() if asked is None else asked
+        )
         self._refresh_cleaning()
 
     async def async_read_clean_status(self) -> CleanStatus:
@@ -972,12 +1305,13 @@ class VacuumManager:
 
         For a caller in the control slot only, and not within
         ``SEQUENCE_FRESH_SECONDS`` of the previous one (the caller checks
-        ``status_asked_recently``), except for ``back_to_clean``, which needs the
-        robot's answer of this moment. The time of the attempt is kept whatever
+        ``status_asked_recently``), except for ``back_to_clean`` and the actions of
+        the dock, ``clean_tray`` and ``drain_tank``, which need the robot's answer of
+        this moment. The time of the attempt is kept whatever
         comes of it. Raises what the source raises.
         """
         short = short_id(self.duid)
-        self._status_asked = time.monotonic()
+        self._status_asked = asked = time.monotonic()
         self._status_values = None
         try:
             answer = await self.source.clean_status()
@@ -1002,7 +1336,7 @@ class VacuumManager:
             "the status answer",
             answer=True,
         )
-        self.note_clean_sequence(answer.seq_type)
+        self.note_clean_sequence(answer.seq_type, asked)
         return answer
 
     def _cleaning_read_answer(self, short: str) -> SequenceRead | None:
@@ -1051,6 +1385,9 @@ class VacuumManager:
             return answered
 
         async def read() -> SequenceRead:
+            # Again: another client may have read it while this one waited.
+            if (answered := self._cleaning_read_answer(short)) is not None:
+                return answered
             try:
                 await self.async_read_clean_status()
             except RobotTimeout:
@@ -1103,6 +1440,15 @@ class VacuumManager:
             "Cleaning order of %s kept as stored: %d room(s)", short, len(segments)
         )
 
+    def _known_order(self, short: str) -> CleanOrderAnswer | None:
+        """The answer to a client's read that asks nothing, logged; or None."""
+        known = self._order_answer()
+        if known is None or isinstance(known, CleanOrderAnswer):
+            return known
+        code, reason = known
+        _LOGGER.debug("Cleaning order of %s not asked: %s", short, reason)
+        return CleanOrderAnswer(code)
+
     def _order_answer(self) -> CleanOrderAnswer | tuple[CleanOrderCode, str] | None:
         """The answer to a client's read that asks the robot nothing, if any.
 
@@ -1144,13 +1490,8 @@ class VacuumManager:
         was read for only. Never raises.
         """
         short = short_id(self.duid)
-        known = self._order_answer()
-        if isinstance(known, CleanOrderAnswer):
+        if (known := self._known_order(short)) is not None:
             return known
-        if known is not None:
-            code, reason = known
-            _LOGGER.debug("Cleaning order of %s not asked: %s", short, reason)
-            return CleanOrderAnswer(code)
         try:
             answer = await self.async_control(
                 self._read_clean_order, kind="cleaning order read"
@@ -1168,12 +1509,12 @@ class VacuumManager:
     async def _read_clean_order(self) -> CleanOrderAnswer:
         """Ask the robot for the order and keep it; in the control slot only."""
         short = short_id(self.duid)
+        # Again: while this one waited another client may have read it, or the map
+        # may have gone.
+        if (known := self._known_order(short)) is not None:
+            return known
         rooms = self._order_rooms()
-        if rooms is None:
-            # The map went while the read waited for the slot.
-            _LOGGER.debug(
-                "Cleaning order of %s not asked: no rooms of the current map", short
-            )
+        if rooms is None:  # told by ``_known_order`` already
             return CleanOrderAnswer("unavailable")
         self._order = None
         self._order_asked = time.monotonic()
@@ -1214,6 +1555,497 @@ class VacuumManager:
             len(found) - len(segments),
         )
         return CleanOrderAnswer("ok", rooms.map, segments, rooms.version)
+
+    def _device_settings(
+        self,
+    ) -> tuple[tuple[DeviceSetting, ...], DeviceFacts, DeviceValues]:
+        """The settings of the dock to show, with what they are judged by.
+
+        No request: core's values, with what our controls set and core does not
+        show yet, and the last answers of our own reads. Raises what the source
+        raises.
+        """
+        facts, values = self.source.device_facts(), self._device_values()
+        return get_device_settings(facts, values), facts, values
+
+    def _device_values(self, *, unanswered: bool = False) -> DeviceValues:
+        """The values of the dock's settings as known now; no request.
+
+        ``unanswered``: with the wash interval of a change that got no answer.
+        """
+        core = self.source.core_device_values()
+        known: dict[str, Any] = {}
+        for change in self._device_sent.values():
+            # Its time is judged at core's updates only, as the rows are: a change
+            # is built from what the card shows.
+            if change.no_news(core, change.sent):
+                known |= change.sent
+        last = self._device_unanswered
+        if (
+            unanswered
+            and last is not None
+            and last.in_time
+            and last.no_news(core, (_KEPT_INTERVAL,))
+        ):
+            known[_KEPT_INTERVAL] = last.sent[_KEPT_INTERVAL]
+        return with_answers(replace(core, **known), self._device_answers)
+
+    def known_device_values(self) -> DeviceValues:
+        """The values a change of a setting of the dock is built from; no request.
+
+        Those the card shows, except the wash interval after a change of it without
+        an answer: what was sent then, so that "after each room" keeps an interval
+        the user chose or the robot had.
+        """
+        return self._device_values(unanswered=True)
+
+    def _follow_device_values(self) -> None:
+        """Core updated: forget for good what it shows newer values of; or late."""
+        if not self._device_sent and self._device_unanswered is None:
+            return
+        try:
+            core = self.source.core_device_values()
+        except Exception:  # the rows log it, which read them too
+            return
+        self._device_sent = {
+            key: change
+            for key, change in self._device_sent.items()
+            if change.in_time and change.no_news(core, change.sent)
+        }
+        last = self._device_unanswered
+        if last is not None and not (
+            last.in_time and last.no_news(core, (_KEPT_INTERVAL,))
+        ):
+            self._device_unanswered = None
+
+    def device_values_before(self, setting: DeviceSetting) -> DeviceValuesBefore:
+        """What a control notes with its change; to be taken right before the send."""
+        return DeviceValuesBefore(
+            self.source.core_device_values(),
+            self._device_sent.get(setting.key),
+            self._device_unanswered,
+        )
+
+    @staticmethod
+    def _sent_device_values(
+        setting: DeviceSetting,
+        params: dict[str, object],
+        before: DeviceValuesBefore,
+        seconds: float,
+    ) -> _SentDeviceValues:
+        """What a command of a setting of core's carried, over the changes before it."""
+        only = setting.sent(DeviceValues(), params)
+        sent: dict[str, int] = {
+            name: code for name, code in asdict(only).items() if code is not None
+        }
+        old: list[Mapping[str, int | None]] = [
+            {name: getattr(before.core, name) for name in sent}
+        ]
+        earlier = [before.held]
+        if _KEPT_INTERVAL in sent:
+            earlier.append(before.unanswered)
+        for change in earlier:
+            if change is not None:
+                old += [*change.old, change.sent]
+        return _SentDeviceValues(sent, tuple(old), time.monotonic() + seconds)
+
+    def _core_was_newer(
+        self, change: _SentDeviceValues, names: Collection[str]
+    ) -> bool:
+        """Whether core showed something new of these fields during the command.
+
+        Then nothing is held: core may go back to the value before the command.
+        """
+        try:
+            core = self.source.core_device_values()
+        except Exception:  # the rows log it, which read them too
+            return False
+        return not change.no_news(core, names)
+
+    def note_device_values(
+        self,
+        setting: DeviceSetting,
+        params: dict[str, object],
+        before: DeviceValuesBefore,
+    ) -> None:
+        """A control changed a setting of the dock: show what it sent.
+
+        ``before``: from ``device_values_before``. A value of core's stays
+        until core shows one that is new, or until its first update after
+        ``DEVICE_HOLD_SECONDS``; one of our own reads until its read-back
+        (``request_device_read``).
+        """
+        if setting.read is not None:
+            sent = setting.sent(DeviceValues(), params)
+            self._device_answers[setting.read] = getattr(
+                sent, READ_FIELDS[setting.read]
+            )
+            self._device_unread.discard(setting.read)
+        else:
+            change = self._sent_device_values(
+                setting, params, before, DEVICE_HOLD_SECONDS
+            )
+            if _KEPT_INTERVAL in change.sent:
+                self._device_unanswered = None
+            if self._core_was_newer(change, change.sent):
+                self._device_sent.pop(setting.key, None)
+                self._log_device(f"core showed a newer value ({setting.key})")
+                self._refresh_device_settings()
+                return
+            self._device_sent[setting.key] = change
+        self._log_device(f"showing what the control set ({setting.key})")
+        self._refresh_device_settings()
+
+    def note_device_unanswered(
+        self,
+        setting: DeviceSetting,
+        params: dict[str, object],
+        before: DeviceValuesBefore,
+    ) -> None:
+        """A change of a setting of the dock got no answer: the robot may have it.
+
+        Not shown. Only the wash interval counts for the next change, which sends
+        it along: until core shows a new one, a change of it goes through, or
+        ``WASH_INTERVAL_UNSURE_SECONDS`` passed.
+        """
+        if setting.read is not None:
+            return
+        change = self._sent_device_values(
+            setting, params, before, WASH_INTERVAL_UNSURE_SECONDS
+        )
+        if _KEPT_INTERVAL not in change.sent:
+            return
+        if self._core_was_newer(change, (_KEPT_INTERVAL,)):
+            self._device_unanswered = None
+            self._log_device(f"core showed a newer value ({setting.key})")
+            return
+        self._device_unanswered = change
+        self._log_device(
+            f"{setting.key} without an answer, its interval is kept for the next change"
+        )
+
+    def request_device_read(self, name: ReadName) -> None:
+        """Read a setting of the dock back after a control, once, in its turn."""
+        if not self._stopped:
+            self._queue_device_reads([name])
+
+    def _device_names(self) -> list[ReadName]:
+        """The reads whose rows the robot has now, in the table's order."""
+        settings, _facts, _values = self._device_settings()
+        return list(dict.fromkeys(s.read for s in settings if s.read is not None))
+
+    def _device_status(
+        self, setting: DeviceSetting, value: str | None
+    ) -> DeviceRowStatus:
+        # A value known before stays shown while it is read again.
+        if value is not None or setting.read is None:
+            return "ready"
+        if setting.read in self._device_queue:
+            return "reading"
+        return "unread" if setting.read in self._device_unread else "unasked"
+
+    def _device_rows(self) -> tuple[DeviceRow, ...]:
+        """The settings of the dock as the card shows them; no request.
+
+        What was told before stays when they cannot be read. Logged on change:
+        which rows there are, never their values.
+        """
+        short = short_id(self.duid)
+        try:
+            settings, facts, values = self._device_settings()
+            rows = []
+            for setting in settings:
+                value = setting.value(values)
+                rows.append(
+                    DeviceRow(
+                        group=setting.group,
+                        key=setting.key,
+                        status=self._device_status(setting, value),
+                        value=value,
+                        options=setting.options(facts, values),
+                        time=setting.time(values),
+                    )
+                )
+        except Exception as err:  # as in a core update: log, never raise
+            error = type(err).__name__
+            if self._device_rows_logged != error:
+                self._device_rows_logged = error
+                _LOGGER.debug("Dock settings of %s: rows not known: %s", short, error)
+            return self.live.device_settings
+        keys = tuple(row.key for row in rows)
+        if keys != self._device_rows_logged:
+            self._device_rows_logged = keys
+            _LOGGER.debug(
+                "Dock settings of %s: rows %s", short, ", ".join(keys) or "none"
+            )
+        return tuple(rows)
+
+    def _refresh_device_settings(self) -> None:
+        """Tell the clients of a change of the dock's settings, if any."""
+        if self._stopped:
+            return
+        rows = self._device_rows()
+        if rows != self.live.device_settings:
+            self.live = replace(self.live, device_settings=rows)
+            self._notify(())
+
+    def device_read_counts(self) -> dict[str, int]:
+        """How many of our own reads of the dock's settings have a value or failed."""
+        names = self._device_names()
+        return {
+            "read": sum(name in self._device_answers for name in names),
+            "unread": sum(name in self._device_unread for name in names),
+        }
+
+    def _log_device(self, what: str) -> None:
+        _LOGGER.debug("Dock settings of %s: %s", short_id(self.duid), what)
+
+    @callback
+    def async_read_device_settings(
+        self, group: str, row: str | None = None
+    ) -> DeviceReadCode:
+        """Start the reads of a group's settings core does not have, for a client.
+
+        Answered before them. The rows and the values come with the live payload.
+        Without ``row`` every read whose row the robot has goes, once within
+        ``DEVICE_FRESH_SECONDS`` of the end of the last series; a client that asks
+        while one runs joins it. With ``row`` only the read of that row goes, if it
+        has no value, at most once within the same time of its own end. Never raises.
+        """
+        if (refusal := self._control_refusal()) is not None:
+            self._log_device(f"not asked: {refusal.reason}")
+            return "unavailable"
+        try:
+            settings, _facts, _values = self._device_settings()
+        except Exception as err:
+            self._log_device(f"not asked: rows not known: {type(err).__name__}")
+            return "unavailable"
+        asked = [
+            s for s in settings if s.group == group and (row is None or s.key == row)
+        ]
+        if not asked:
+            self._log_device("not asked: the robot has no such row")
+            return "not_offered"
+        names = [n for n in dict.fromkeys(s.read for s in asked) if n is not None]
+        wanted = self._device_reads_wanted(names, whole=row is None)
+        if isinstance(wanted, tuple):
+            code, reason = wanted
+            self._log_device(f"not asked: {reason}")
+            return code
+        if wanted:
+            self._device_series = self._device_series or row is None
+            self._queue_device_reads(wanted)
+        return "ok"
+
+    def _device_reads_wanted(
+        self, names: Collection[ReadName], *, whole: bool
+    ) -> list[ReadName] | tuple[DeviceReadCode, str]:
+        """Which of these reads go now, or the answer and why none does.
+
+        ``whole``: all reads of a group, not the one of a row. None of those asked
+        for already.
+        """
+        names = [name for name in names if name not in self._device_queue]
+        recent = {
+            name for name in names if self._fresh(self._device_read_ended.get(name))
+        }
+        if not whole:
+            names = [name for name in names if name not in self._device_answers]
+            if recent.intersection(names):
+                return "busy", f"asked less than {DEVICE_FRESH_SECONDS}s ago"
+            return names
+        if self._device_series:
+            return "ok", "a series runs"
+        if self._fresh(self._device_series_ended):
+            return "ok", f"read less than {DEVICE_FRESH_SECONDS}s ago"
+        return [name for name in names if name not in recent]
+
+    @staticmethod
+    def _fresh(ended: float | None) -> bool:
+        """Whether a read of the dock's settings that ended then is a moment ago."""
+        return ended is not None and time.monotonic() - ended < DEVICE_FRESH_SECONDS
+
+    def _queue_device_reads(self, names: Collection[ReadName]) -> None:
+        """Have these settings of the dock read, each once, without a limit of its own.
+
+        The limits are the caller's (``async_read_device_settings``).
+        """
+        end = asyncio.get_running_loop().time() + DEVICE_SERIES_SECONDS
+        self._device_queue.update(dict.fromkeys(names, end))
+        self._log_device(f"reading {len(names)}")
+        self._refresh_device_settings()
+        if self._device_read_task is None:
+            self._start_device_reads()
+
+    def _start_device_reads(self) -> None:
+        reads = self._read_devices()
+        try:
+            # Not eagerly: the client is answered before the first read.
+            task = self.entry.async_create_background_task(
+                self.hass,
+                reads,
+                f"{DOMAIN} dock settings {short_id(self.duid)}",
+                eager_start=False,
+            )
+        except Exception as err:
+            reads.close()
+            self._device_series = False
+            self._drop_device_reads(
+                list(self._device_queue), f"not started: {type(err).__name__}"
+            )
+            return
+        self._device_read_task = task
+        task.add_done_callback(self._device_reads_done)
+
+    def _device_reads_done(self, task: asyncio.Task[None]) -> None:
+        if self._device_read_task is not task:
+            return  # core lost the vacuum: ended already
+        self._device_read_task = None
+        if self._stopped:
+            return
+        error = None if task.cancelled() else task.exception()
+        if self._device_queue:
+            if not task.cancelled() and error is None:
+                self._start_device_reads()  # asked for as the task was ending
+                return
+            self._drop_device_reads(
+                list(self._device_queue),
+                "cancelled" if error is None else type(error).__name__,
+            )
+        self._end_device_series()
+        if not self._control_pending:
+            self._control_done()  # what a read that gave up held back goes now
+
+    def _end_device_series(self) -> None:
+        if self._device_series:
+            self._device_series = False
+            self._device_series_ended = time.monotonic()
+
+    def _drop_device_reads(self, names: Collection[ReadName], reason: str) -> None:
+        """These reads do not go: their rows are not read, whatever they had."""
+        for name in names:
+            self._device_queue.pop(name, None)
+            self._device_answers.pop(name, None)
+            self._device_unread.add(name)
+        self._log_device(f"not asked: {reason}")
+        self._refresh_device_settings()
+
+    async def _read_devices(self) -> None:
+        """Work the asked reads of the dock's settings off, one by one.
+
+        Each in the control slot, ``DEVICE_READ_GAP_SECONDS`` after the one before
+        it, so that a user's command and a due live read go between them. A read
+        without a turn by its time is given up, and all of them once core lost the
+        vacuum.
+        """
+        while self._device_queue:
+            ended = max(self._device_read_ended.values(), default=None)
+            if ended is not None:
+                rest = ended + DEVICE_READ_GAP_SECONDS - time.monotonic()
+                if rest > 0:
+                    await asyncio.sleep(rest)
+            name = next(iter(self._device_queue), None)
+            if name is None:
+                return  # a control read it meanwhile
+            if not await self._device_turn(name, self._device_queue[name]):
+                self._drop_device_reads([name], "no turn in time")
+                continue
+            if name not in self._device_queue:
+                continue  # as above, while this one waited
+            if name not in self._device_names():
+                self._drop_device_reads([name], "the robot has no such row now")
+                continue
+            # The slot is free and nothing is in flight: it goes at once.
+            done = await self.async_control(
+                partial(self._read_device_in_turn, name), kind=DEVICE_READ
+            )
+            if isinstance(done, ControlSlotRefusal):
+                self._drop_device_reads(list(self._device_queue), done.reason)
+                return
+            if not done:
+                await asyncio.sleep(DEVICE_READ_GAP_SECONDS)
+
+    async def _device_turn(self, name: ReadName, end: float) -> bool:
+        """Wait until a read of the series may go; False when out of time.
+
+        It holds nothing and abandons nothing while it waits, for the control slot
+        and for every request of ours in flight: a control or a due live read that
+        comes meanwhile goes first, and may abandon the request as it does without
+        a series. Only the next background photo or record waits for it
+        (``_device_turn_waits``), as a chain of them would never let it in. A lost
+        core and a stop cancel it. The caller takes the slot at once, before
+        anything else runs. ``end``: on the event loop's clock.
+        """
+        loop = asyncio.get_running_loop()
+        told: str | None = None
+        self._device_turn_waits = True
+        try:
+            while (left := end - loop.time()) > 0:
+                pending = self._control_waits_for()
+                if not self._control_pending and not pending:
+                    return True
+                if (reason := self.job_in_flight) != told:
+                    told = reason
+                    self._log_device(f"{name} waits ({reason})")
+                if self._control_pending:
+                    await self._control_freed(end)
+                else:
+                    await asyncio.wait(set(pending.values()), timeout=left)
+            return False
+        finally:
+            self._device_turn_waits = False
+
+    async def _read_device_in_turn(self, name: ReadName) -> bool:
+        """One read of the series, in the control slot; False when it gave way.
+
+        A live read that is due goes first: nothing is sent, and it starts as the
+        slot is given back.
+        """
+        if self._live_read_due(time.monotonic()):
+            self._log_device(f"{name} waits (a live read goes first)")
+            return False
+        with contextlib.suppress(Exception):  # logged, and its rows are not read
+            await self.async_read_device_setting(name)
+        return True
+
+    def _lose_device_reads(self) -> None:
+        """Core lost the vacuum: the series ends now, its rows not read.
+
+        A read in flight keeps the slot until it ended, and its answer is kept.
+        """
+        task = self._device_read_task
+        if task is None:
+            return
+        # At once, so that a tap on a row asks for it as soon as the vacuum is back; the
+        # group is asked again only `DEVICE_FRESH_SECONDS` after this end.
+        self._device_read_task = None
+        self._end_device_series()
+        task.cancel()
+        self._drop_device_reads(list(self._device_queue), "last core update failed")
+
+    async def async_read_device_setting(self, name: ReadName) -> int | DryerSetting:
+        """Read one setting of the dock and keep the answer, for its rows too.
+
+        For a job in the control slot only. A read that failed forgets the value
+        before it, as the robot may have another one. Raises what the source
+        raises.
+        """
+        try:
+            answer = await self.source.async_read_device(name)
+        except Exception as err:
+            self._device_answers.pop(name, None)
+            self._device_unread.add(name)
+            self._log_device(f"{name} not read: {type(err).__name__}")
+            raise
+        else:
+            self._device_answers[name] = answer
+            self._device_unread.discard(name)
+            self._log_device(f"{name} read")
+            return answer
+        finally:
+            self._device_queue.pop(name, None)
+            self._device_read_ended[name] = time.monotonic()
+            self._refresh_device_settings()
 
     def _state_refresh_block(self) -> tuple[StateRefresh, str] | None:
         """Why core's refresh may not run now, with its answer; else None.
@@ -1291,6 +2123,10 @@ class VacuumManager:
         one.
         """
         before = self._state_name()
+        self._follow_dock_task()
+        washes_ended = self._washes_ended if self._washing else None
+        self._core_data = read_attr(self.coordinator, "data")
+        self._core_data_new = False
         try:
             await self.coordinator.async_refresh()
         except Exception as err:  # core logs its own failures; never raise
@@ -1304,6 +2140,7 @@ class VacuumManager:
             before,
             self._state_name(),
         )
+        self._trust_wash_status(washes_ended)
         return "ok"
 
     def _state_name(self) -> str | None:
@@ -1697,6 +2534,7 @@ class VacuumManager:
         if not available:
             self._read_failed = False
             self._abandon_live_read()
+            self._lose_device_reads()
         for listener in tuple(self._availability_listeners):
             try:
                 listener(available)
@@ -1754,6 +2592,8 @@ class VacuumManager:
             task_rooms=self._task_rooms(map_rooms),
             dock_tray=self._dock_tray(),
             control_features=self._control_features(),
+            device_settings=self._device_rows(),
+            dock_actions=self._dock_actions(),
         )
         # Sends nothing: what core's status says about the photos is known before
         # the first update, so no question goes and the tab is right after a reload.
@@ -1996,7 +2836,13 @@ class VacuumManager:
         """Track the status after a core update (runs on the event loop)."""
         if self._stopped:
             return
+        data = read_attr(self.coordinator, "data")
+        self._core_data, self._core_data_new = data, data is not self._core_data
         self._core_status_is_newest()
+        self._follow_device_values()
+        # Here too, so that nothing that fails below hides the end of a wash.
+        self._follow_dock_task()
+        self._follow_dock_watch()
         self._history_sent = False
         self._photo_sent = False
         self._photo_unanswered = False
@@ -2016,6 +2862,8 @@ class VacuumManager:
                 "task_rooms": self._task_rooms(map_rooms),
                 "dock_tray": self._dock_tray(),
                 "control_features": self._control_features(),
+                "device_settings": self._device_rows(),
+                "dock_actions": self._dock_actions(),
             }
             now = time.monotonic()
             activity = self._activity
@@ -2517,20 +3365,10 @@ class VacuumManager:
         # until the vacuum is back. Logged once, on the change of availability.
         if not self.core_available:
             return None
-        final = self._activity.final_pending
         state_read = self._state_read_pending
         action_read = self._action_due is not None
         now = time.monotonic()
-        # Otherwise during a clean and in the tail after it, past the throttle,
-        # which a read after an action of the user does not wait for.
-        if not (
-            force
-            or final
-            or (
-                (self.live.active or self._activity.in_tail)
-                and (action_read or not self._throttled(now, state_read))
-            )
-        ):
+        if not (force or self._live_read_due(now)):
             return None
         # Before the throttle slot and the closing read are taken: a read that
         # waits is still due when the history or photo request ends. A state
@@ -2558,6 +3396,23 @@ class VacuumManager:
         self._cancel_map("timeline read")
         extra = state_read or action_read
         return self._start_live_read(now, rhythm=not extra or self._interval_over(now))
+
+    def _live_read_due(self, now: float) -> bool:
+        """Whether a live read may go now, apart from what holds the slot.
+
+        The closing one always; otherwise during a clean and in the tail after
+        it, past the throttle, which a read after an action of the user does not
+        wait for.
+        """
+        if not self.source.supports_live or not self.core_available:
+            return False
+        return self._activity.final_pending or (
+            (self.live.active or self._activity.in_tail)
+            and (
+                self._action_due is not None
+                or not self._throttled(now, self._state_read_pending)
+            )
+        )
 
     def _start_live_read(self, now: float, *, rhythm: bool) -> asyncio.Task[None]:
         """Start one live read as the refresh in flight, with its bookkeeping.
@@ -2628,15 +3483,17 @@ class VacuumManager:
     def _own_requests(self) -> list[tuple[OwnRequest, asyncio.Task[Any]]]:
         """The requests of ours in flight that hold the vacuum's request slot.
 
-        A live read, the map refresh after a clean and core's refresh when the
-        dock is done: every gate of a request of this vacuum (live reads, the
-        history, photos, taps, past maps, controls, the diagnostics and the
-        stop) takes them from here, so that none of them misses one.
+        A live read, the map refresh after a clean, core's refresh when the dock
+        is done and a history request a control abandoned: every gate of a request
+        of this vacuum (live reads, the history, photos, taps, past maps,
+        controls, the diagnostics and the stop) takes them from here, so that
+        none of them misses one.
         """
         requests: tuple[tuple[OwnRequest, asyncio.Task[Any] | None], ...] = (
             ("live read", self._task),
             ("current map", self._dock_map_task),
             ("core refresh", self._core_refresh_task),
+            ("abandoned history", self._abandoned_task),
         )
         return [(kind, task) for kind, task in requests if task is not None]
 
@@ -2652,6 +3509,7 @@ class VacuumManager:
             "live read": "the read in flight",
             "current map": "the current map refresh",
             "core refresh": "core's refresh",
+            "abandoned history": "the abandoned history request",
         }
         return next((holders[kind] for kind, _ in self._own_requests()), None)
 
@@ -2796,6 +3654,7 @@ class VacuumManager:
             "live read": "live timeline",
             "current map": "current map",
             "core refresh": "core refresh",
+            "abandoned history": "abandoned history",
         }
         jobs = (
             *((own[kind], task) for kind, task in self._own_requests()),
@@ -2955,6 +3814,8 @@ class VacuumManager:
             )
         elif self._map_task is not None:
             self.history.async_note_wait("past map request in flight", early, before)
+        elif self._device_turn_waits:
+            self.history.async_note_wait("dock settings first", early, before)
         elif self._photo_could_start():
             self.history.async_note_wait("obstacle photos first", early, before)
         elif self._history_sent:
@@ -3159,6 +4020,7 @@ class VacuumManager:
         return not (
             self._stopped
             or self._control_pending
+            or self._device_turn_waits
             or self._own_requests()
             or self._history_task is not None
             or self._photo_task is not None
@@ -4227,19 +5089,27 @@ class VacuumManager:
         return PastMapAnswer(status, reason)
 
     async def async_control[T](
-        self, job: Callable[[], Coroutine[Any, Any, T]], *, kind: str = "control"
+        self,
+        job: Callable[[], Coroutine[Any, Any, T]],
+        *,
+        kind: str = "control",
+        waits: bool = False,
     ) -> T | ControlSlotRefusal:
         """Run a user's control in the control slot of this vacuum.
 
-        One control at a time: a second one meanwhile is ``busy``. The slot is
+        One control at a time. While another holds the slot, one that may wait
+        (``waits``) takes the one waiting place and is handed the slot as that
+        one ends; any other is ``busy``. A read for the card in the slot is
+        waited for by every control. The slot is
         taken as the control arrives, before any wait: from then on no read of
         ours starts. The control then waits until ``CONTROL_SPACING_SECONDS``
         passed since the last one ended. A background history
         request is abandoned, and the control waits for it to end; a live read,
         the map refresh after a clean, a photo (background or tap), a past map
-        or a record on demand is waited for, all within the same
-        ``CONTROL_WAIT_SECONDS`` budget as the spacing (a wait on the user's
-        request, not a timer), else the answer is ``busy``. A stop or core's
+        or a record on demand is waited for, all within one budget of
+        ``CONTROL_WAIT_SECONDS`` from the arrival, the wait for the slot and the
+        spacing included (a wait on the user's request, not a timer), else the
+        answer is ``busy``; a spacing once begun is kept in full. A stop or core's
         loss of the vacuum meanwhile sends nothing, and the job checks the
         robot's state itself, so after the wait. The pause of
         photo and map requests does not hold a control back, and nothing of a
@@ -4249,23 +5119,19 @@ class VacuumManager:
 
         ``kind``: another job than a control (the card's read of the cleaning
         sequence) holds the slot the same way, but is not spaced from a control,
-        does not space the next one and abandons no history request.
+        does not space the next one, abandons no history request and never waits
+        for the slot, except that the card's other reads wait for a read of the
+        dock's settings, within the same time and without the waiting place.
         """
         control = kind == "control"
-        if (refusal := self._control_refusal()) is not None:
+        end = asyncio.get_running_loop().time() + CONTROL_WAIT_SECONDS
+        if (refusal := await self._control_take(kind, waits, end)) is not None:
             return refusal
-        self._control_pending = True
-        self._control_kind = kind
+        # From here on the slot is ours, until ``_control_release``.
         try:
-            abandoned: asyncio.Task[Any] | None = None
-            if (
-                control
-                and self._history_task is not None
-                and not self._history_on_demand
-            ):
-                abandoned = self._history_task
-                self._cancel_history("control")
-            reason = await self._control_wait(abandoned, spaced=control)
+            if control and not self._history_on_demand:
+                self._abandon_history()
+            reason = await self._control_wait(end, spaced=control)
         except BaseException:
             self._control_release()
             raise
@@ -4307,27 +5173,114 @@ class VacuumManager:
             return ControlSlotRefusal("unavailable", "stopping")
         if not self.core_available:
             return ControlSlotRefusal("unavailable", "last core update failed")
-        if self._control_pending:
-            return ControlSlotRefusal("busy", "another control in flight")
         return None
 
-    def _control_waits_for(
-        self, abandoned: asyncio.Task[Any] | None = None
-    ) -> dict[str, asyncio.Task[Any]]:
-        """The requests in flight that a control waits for, by kind.
+    async def _control_take(
+        self, kind: str, waits: bool, end: float
+    ) -> ControlSlotRefusal | None:
+        """Take the slot at once, or in turn where the job may wait; else why not."""
+        if (refusal := self._control_refusal()) is not None:
+            return refusal
+        if (
+            self._control_pending
+            and self._control_kind == DEVICE_READ
+            and kind not in {"control", DEVICE_READ}
+            and not await self._control_freed(end)
+        ):
+            return ControlSlotRefusal("busy", f"{DEVICE_READ} in flight")
+        # A stop or a lost core during that wait is told by the caller's checks.
+        if not self._control_pending:
+            self._control_pending = True
+            self._control_kind = kind
+            return None
+        if kind == "control" and (waits or self._control_kind != "control"):
+            return await self._control_turn(end)
+        return ControlSlotRefusal("busy", "another control in flight")
 
-        ``abandoned``: the background history request the control cancelled,
-        waited for until its own request is cancelled too.
+    async def _control_freed(self, end: float) -> bool:
+        """Wait until nothing holds the control slot; False when out of time.
+
+        Takes no waiting place: a control that waits is handed the slot first, and
+        this goes on waiting. ``end``: on the event loop's clock. The caller takes
+        the slot at once, before anything else runs.
         """
+        while self._control_pending:
+            self._control_free.clear()
+            try:
+                async with asyncio.timeout_at(end):
+                    await self._control_free.wait()
+            except TimeoutError:
+                return not self._control_pending
+        return True
+
+    async def _control_turn(self, end: float) -> ControlSlotRefusal | None:
+        """Wait in the one waiting place until the slot is handed over.
+
+        ``None``: this control owns the slot now. ``end``: when it gives up, on
+        the event loop's clock. Whether it owns the slot is told by its future,
+        never by how the wait ended: the slot may be handed over in the same
+        turn of the loop as the timeout or the cancel.
+        """
+        if self._control_waiter is not None:
+            return ControlSlotRefusal("busy", "another control waits")
+        loop = asyncio.get_running_loop()
+        waiter: asyncio.Future[bool] = loop.create_future()
+        self._control_waiter = waiter
+        holder = self._control_kind
+        what = "another control" if holder == "control" else holder
+        _LOGGER.debug("Control of %s waits for %s", short_id(self.duid), what)
+        try:
+            await asyncio.wait({waiter}, timeout=end - loop.time())
+        except BaseException:
+            if self._control_handed(waiter):
+                self._control_release(ran=False)
+            raise
+        if self._control_handed(waiter):
+            return None
+        # Stopping or core lost, else out of time.
+        return self._control_refusal() or ControlSlotRefusal(
+            "busy", f"{what} in flight"
+        )
+
+    def _control_handed(self, waiter: asyncio.Future[bool]) -> bool:
+        """Whether the slot was handed to this waiter; if not, it waits no more."""
+        if waiter.done():
+            return waiter.result()
+        self._control_waiter = None
+        return False
+
+    def _abandon_history(self) -> None:
+        """Abandon the background history request for a control, if one runs.
+
+        It holds the vacuum's request slot until its own request ended, also
+        when the control gave up waiting for it: nothing of ours starts beside it.
+        """
+        task = self._history_task
+        if task is None:
+            return
+        self._abandoned_task = task
+        self._cancel_history("control")
+        task.add_done_callback(self._abandoned_done)
+
+    def _abandoned_done(self, task: asyncio.Task[Any]) -> None:
+        if self._abandoned_task is task:
+            self._abandoned_task = None
+        if self._stopped or self._control_pending:
+            return  # the control that abandoned it, or the next one, goes on
+        _LOGGER.debug("Abandoned history request of %s ended", short_id(self.duid))
+        self._control_done()  # what waited for it goes now
+
+    def _control_waits_for(self) -> dict[str, asyncio.Task[Any]]:
+        """The requests in flight that a control waits for, by kind."""
         own: dict[OwnRequest, str] = {
             "live read": "live timeline read",
             "current map": "current map refresh",
             "core refresh": "core refresh",
+            "abandoned history": "abandoned history request",
         }
         reads: tuple[tuple[str, asyncio.Task[Any] | None], ...] = (
             *((own[kind], task) for kind, task in self._own_requests()),
             ("record on demand", self._history_task),
-            ("abandoned history request", abandoned),
             ("obstacle photo request", self._photo_task),
             ("past map request", self._map_task),
         )
@@ -4335,20 +5288,17 @@ class VacuumManager:
             kind: task for kind, task in reads if task is not None and not task.done()
         }
 
-    async def _control_wait(
-        self, abandoned: asyncio.Task[Any] | None = None, *, spaced: bool = True
-    ) -> str | None:
+    async def _control_wait(self, end: float, *, spaced: bool = True) -> str | None:
         """Wait for the spacing (``spaced``), then for the reads in flight.
 
         ``None`` once the control may go, else why not: the first kind still in
-        flight at the end of the one budget of both waits, or ``stopping``.
+        flight at ``end``, the end of the control's one budget, or ``stopping``.
         Measured on the event loop's clock, not the manager's.
         """
         loop = asyncio.get_running_loop()
-        end = loop.time() + CONTROL_WAIT_SECONDS
         if spaced:
             await self._control_space()
-        while not self._stopped and (pending := self._control_waits_for(abandoned)):
+        while not self._stopped and (pending := self._control_waits_for()):
             left = end - loop.time()
             if left <= 0:
                 return f"{next(iter(pending))} in flight"
@@ -4374,12 +5324,23 @@ class VacuumManager:
             self._control_task = None
         self._control_release()
 
-    def _control_release(self) -> None:
-        """Free the control slot (once per control); what waited for it starts now."""
-        self._control_pending = False
-        if self._control_kind == "control":
+    def _control_release(self, *, ran: bool = True) -> None:
+        """Give the slot to the control that waits, else free it (once per control).
+
+        Handed over it is never free in between, so that no request of ours slips
+        in. Freed, what waited for it starts now. ``ran``: whether the spacing of
+        the next control counts from now; not from a control that went away as it
+        was handed the slot.
+        """
+        if ran and self._control_kind == "control":
             self._control_ended = time.monotonic()
-        self._control_kind = "control"
+        self._control_kind = "control"  # only a control waits
+        waiter, self._control_waiter = self._control_waiter, None
+        if waiter is not None and not waiter.done():
+            waiter.set_result(True)
+            return
+        self._control_pending = False
+        self._control_free.set()
         if not self._stopped:
             self._control_done()
 
@@ -4767,6 +5728,8 @@ class VacuumManager:
         """Stop collecting. Safe to call more than once or before the start ends."""
         self._stopped = True
         self._stopping.set()
+        if self._control_waiter is not None and not self._control_waiter.done():
+            self._control_waiter.set_result(False)  # it answers at once
         self._activity.stop()
         self._dock_map.disarm()
         self._core_refresh_due = False
@@ -4777,6 +5740,8 @@ class VacuumManager:
             unsubscribe()
         expire, self._expire_task = self._expire_task, None
         rows, self._rows_task = self._rows_task, None
+        device_reads = self._device_read_task
+        self._device_queue.clear()
         for unsubscribe_rows in self._unsubscribe_rows:
             unsubscribe_rows()
         self._unsubscribe_rows = []
@@ -4796,6 +5761,7 @@ class VacuumManager:
                 expire,
                 rows,
                 action,
+                device_reads,
             )
             if task
         }
@@ -4814,6 +5780,8 @@ class VacuumManager:
             expire.cancel()
         if rows is not None:
             rows.cancel()
+        if device_reads is not None:
+            device_reads.cancel()
         self.photos.clear_held()
         if tasks:
             await asyncio.wait(tasks)

@@ -106,18 +106,20 @@ async def test_the_order_is_read_once_in_the_control_slot(
     task = await held(robot, "order", read(robot))
 
     assert robot.manager.job_in_flight == "cleaning order read"
-    # A control meanwhile is busy, and so is another client's read.
-    assert await send(robot) == ControlResult("busy")
+    # Another client's read meanwhile is busy; a control waits for it.
     assert await read(robot) == CleanOrderAnswer("busy")
+    control = asyncio.ensure_future(send(robot))
+    await steps()
+    assert not control.done()
+    assert robot.robot.sent == []
     await robot.release()
 
     assert await task == READ
     assert reads(robot) == 1
-    assert robot.robot.sent == []
     assert LINE.format("read: 3 room(s), 0 not on the map left out") in caplog.messages
     assert not [m for m in caplog.messages if "5, 2" in m]
-    # It is no control: one goes at once after it.
-    assert await send(robot) == ControlResult("ok")
+    # It is no control: the one that waited goes at once after it.
+    assert await control == ControlResult("ok")
 
 
 async def test_within_ten_seconds_it_is_answered_from_memory(robot: Setup) -> None:

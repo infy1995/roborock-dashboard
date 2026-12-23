@@ -9,6 +9,32 @@ changes bump the minor version.
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-23
+
+### Added
+
+- **A Settings tab for the dock.** Set when the dock washes the mop, with how much
+  water, how warm and with how much cleaning solution, when and how strongly it
+  empties the bin, and when and how long it dries the mop, also every day at a set
+  time. You see the settings your vacuum and its dock have.
+- **Clean the dock's tray and drain the vacuum's tank from the card.** Both are
+  under Maintenance in Settings, if your vacuum can do them, and Stop ends them
+  early. While the dock does one of them, the card says so instead of "Washing
+  the mop".
+
+### Changed
+
+- **Change several cleaning settings one after another.** You no longer wait for
+  the vacuum to take each one: the card sends them in turn and shows which are
+  still waiting. Pause and "End and go to the dock" cancel those not sent yet.
+- **The dock's Stop can be tapped while something else is being sent**, and it
+  only ever stops: a tap within a second after the dock finished no longer
+  starts it again.
+
+### Fixed
+
+- On a phone, screen readers no longer read the heading "Clean" twice.
+
 ## [0.14.0] - 2026-12-23
 
 ### Added

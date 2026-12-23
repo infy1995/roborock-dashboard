@@ -1,14 +1,15 @@
 # Dashboard card
 
 The card shows one vacuum: its name and battery level, a "Now" panel with the
-current clean or the last one, a "History" panel with the past cleans and, for a
-vacuum with obstacle photos, a "Photos" panel with the saved ones. Its
+current clean or the last one, a "History" panel with the past cleans, for a
+vacuum with obstacle photos a "Photos" panel with the saved ones and, for a dock
+with settings, a "Settings" panel. Its
 controls, on your tap only, pause or resume a clean (and start one in an error),
 end it and return the vacuum to the dock, and run the dock's actions through the core Roborock
 integration's services and switches; the cleaning settings, a clean of the whole
 home, of chosen rooms or of drawn zones, the order of the rooms, a skip, an added
-area, the way back to a clean and the reset of a part's counter go through the
-integration's own
+area, the way back to a clean, the reset of a part's counter, the
+[settings of the dock](#settings) and its [maintenance](#maintenance) go through the integration's own
 [control command](websocket.md#roborock_dashboardcontrol). The card also makes
 the vacuum say where it is ([Find the robot](#find-the-robot)) and starts the
 [routines](#routines) of the Roborock app.
@@ -52,6 +53,10 @@ Add to favorites and Delete:
 
 ![Photos, wide layout](images/card-photos-wide.png)
 
+Settings: the settings of the dock and its maintenance:
+
+![Settings, wide layout](images/card-settings-wide-light.png)
+
 ## Adding it
 
 Add "Roborock Dashboard" from the card picker, or as a manual card, and choose
@@ -91,13 +96,13 @@ the way to the dock), and without a room. A pause within an open clean, also on
 the way to the dock, still names its room. At 20% and below the battery takes your theme's
 warning colour, and it shows a bolt while the core Roborock integration's
 "Charging" sensor says the vacuum charges. Without a level it shows "–" and an
-empty icon. Each tab has an icon before its name; on a phone the tabs share the
-row equally.
+empty icon. Each tab has an icon before its name; on a phone the icon is above it and
+the tabs share the row equally.
 
 Every part of a panel is a filled area without a border (your card's colour a
 little darker or lighter), with corners as round as your theme's cards up to
 12 px, and a small title: the last clean, "Before that", "In total", the timeline,
-the parts, the days of the history and of the photos, and the details and
+Clean, the Dock, the parts, the settings of the dock, the days of the history and of the photos, and the details and
 timeline of a clean. The warnings are one tinted block in your theme's warning
 colour, without a title, each with its own icon. The header, the tabs and every panel share
 one width: at most 100rem, which is 1600 px at the browser's default text size
@@ -111,7 +116,8 @@ cleans, and otherwise the last one.
 ### Where things stand
 
 "Now" has three zones, by the width of the card (not of the screen): the list
-on the left (the warnings first, then, while the vacuum cleans, "This clean",
+on the left (the warnings first, then [Clean](#controls) and the
+[routines](#routines), then, while the vacuum cleans, "This clean",
 "Before that" and the parts; between cleans the Dock, the parts and
 "Before that"; in three columns "Before that" is not in the list
 but under the timeline), the map in the middle, and the timeline or the last
@@ -119,7 +125,7 @@ clean (the details) on the right.
 
 | Width inside the card | Layout |
 | --- | --- |
-| below 700 px (a phone, most columns of a dashboard) | One column: the warnings, the map, then, while cleaning, "This clean", the timeline, "Before that" and the parts; between cleans the last clean, the Dock, the parts and "Before that". |
+| below 700 px (a phone, most columns of a dashboard) | One column: the warnings, the map, Clean and the routines, then, while cleaning, "This clean", the timeline, "Before that" and the parts; between cleans the last clean, the Dock, the parts and "Before that". |
 | 700 to 1299 px (for example a panel view on a laptop) | The list on the left (30% of the width, 280 to 340 px), on its right the map, and below the map (in this side column) the timeline or the last clean. "Before that" is in the list: above the parts while the vacuum cleans, below the parts between cleans. |
 | from 1300 px (for example a panel view on a monitor, or on a laptop with the side bar of Home Assistant closed) | Three columns: the list (340 px) on the left, the map in the middle, the timeline or the last clean (340 px) on the right, with "Before that" under it. "Now" is then at most 100rem wide (1600 px at the default text size), in the middle of the card. |
 
@@ -158,8 +164,8 @@ During a clean, [This clean](#while-the-vacuum-cleans) holds its own buttons:
 | State | Buttons in This clean |
 | --- | --- |
 | Cleaning | Skip: the room (or "Skip this zone", "Skip the added area"), on a vacuum that can, once the place is known; [Add an area](#adding-an-area), on a vacuum that can; Empty the bin (not while only mopping); Wash the mop (not while only vacuuming) |
-| Paused | Empty the bin; Wash the mop |
-| The dock empties the bin or washes the mop | Stop emptying or Stop washing |
+| Paused, not on the way to the dock | Empty the bin; Wash the mop |
+| The dock empties the bin or washes the mop | Stop emptying or Stop washing ("Stop" while it does a job of its [maintenance](#maintenance)) |
 | On the way to the dock, the clean unfinished | Back to cleaning, not after you ended the clean |
 | Anything else | none |
 
@@ -183,7 +189,8 @@ The Dock section has a button for each action of the dock where the core
 integration has its switch and it answers: **Empty the bin**, **Wash the mop**
 and **Dry the mop**. They show only while the robot rests on its dock and no
 clean is open, and are off while it updates or builds a map, as Clean is. A tap turns core's switch (`switch.turn_on`) on, and while the dock
-does it the button reads **Stop emptying**, **Stop washing** or **Stop drying**
+does it the button reads **Stop emptying**, **Stop washing** (just **Stop** while
+the dock cleans its tray or drains the vacuum's tank) or **Stop drying**
 and turns the switch off. The time left of drying shows beside them only while the dock dries (its
 switch is on). The state of each is the switch's own, which core
 refreshes after a call and then on its own schedule. Emptying the bin is noisy:
@@ -192,16 +199,17 @@ the card asks nothing first, so tap it when you mean to.
 A button waits (a ring turns in it) until the state of the vacuum (for a button
 of the Dock, its switch) changes, or
 10 seconds after the call ended. While one waits, Clean, Resume and the Dock's
-buttons are off; Pause
-and the way to the dock stay on, so a running clean can always be stopped at
-once. If the vacuum does not confirm, a notice in the warnings says what may have
+buttons that start something are off; the settings, Pause, the way to the dock and
+the Dock's Stop stay on, so a running clean or dock action can always be stopped at
+once. A Stop never starts anything: when the dock finishes just before your tap,
+the button takes no start for a second. If the vacuum does not confirm, a notice in the warnings says what may have
 happened ("The vacuum didn't confirm pausing; it may have done it."): the card
 sends nothing again, so look at the vacuum or its app before you tap once more.
 The notice goes when the vacuum's state changes or the connection comes back.
 The buttons follow the state that core reports, which it refreshes after a call
 and then on its own schedule. So that the state does not lag, about 5 seconds
 after a call went through (a button, a routine, an action of the dock, a clean of
-rooms or zones, the whole home or the way back to a clean, never a setting, a part's counter, a skip or Find the robot) the card asks the integration once to have core read the
+rooms or zones, the whole home, the way back to a clean or a job of the dock's [maintenance](#maintenance), never a setting, a part's counter, the order of the rooms, a skip, an added area or Find the robot) the card asks the integration once to have core read the
 vacuum again, if the call still waits for the state; when that works, the state
 follows within seconds; when the integration declines it (it refuses while core
 does not hold every map of the vacuum, or when core's last update failed) or the
@@ -234,12 +242,11 @@ not confirmed; it may have started."
 
 #### Cleaning settings
 
-On a wide or medium card, the Clean section starts with the cleaning settings,
-one row each, as the Roborock app offers them for your vacuum and its current
+On a wide or medium card, the Clean section has the cleaning settings above its
+buttons, one row each, as the Roborock app offers them for your vacuum and its current
 mode: **Mode**, **Suction**, **Water** and **Passes and route** (only Route
 where the vacuum does not keep its passes, or only Passes where it has no
-route). Suction and Route list their options in the app's order, Gentle and
-Fast first. Each row names its value ("Max", "Low, 5", "×1, standard"). A tap on a
+route). Suction and Route list their options in the app's order. Each row names its value ("Max", "Low, 5", "×1, standard"). A tap on a
 row opens its choice right under it, one row at a time, and a tap on an option
 applies it at once: the card sends it to the vacuum through the integration's
 control command, and nothing is sent before you tap. The water of a vacuum with
@@ -290,23 +297,29 @@ the sheet is open, as it does while the rows are on screen.
 - The passes of a vacuum that does not keep them (it takes them with each clean)
   are not shown: a clean of chosen rooms from the card cleans each room once on
   such a vacuum.
-- A choice waits (a ring turns in its row, with the new value) until the
-  vacuum's value changes, at most 10 seconds after the vacuum answered. While it
-  waits, the other rows, Clean, Resume and the Dock's buttons are off; Pause and
-  the way to the dock stay on, and a pending start or dock action keeps the
-  rows off too. The rows are also off, dimmed, while the robot updates, builds
+- A choice shows a ring in its row, with the new value, until the vacuum's
+  value changes, at most 10 seconds after the vacuum took it; one the vacuum does not take ends at its answer. You can
+  change other settings meanwhile: the card sends the changes one after another, in the
+  order of your taps, and the ring of a change that waits its turn is dimmed. Tap
+  another value of the same setting, and only the last one goes. After a change
+  of the mode the suction, water, passes and route wait until the vacuum has taken
+  it, as they depend on the mode. Until all is sent and shown, Clean, Resume and
+  the Dock's buttons that start something are off; Pause, the way to the dock and
+  a Stop stay on. Pause and "End and go to the dock" drop the changes not sent yet.
+  A change is also dropped, with a notice, when it could not go within a minute,
+  the connection was lost, the mode changed or the vacuum does not offer it any more. The rows are also off, dimmed, while the robot updates, builds
   a map or is in an error (then the section shows them beside its buttons and note); dock
   work, a clean and a pause change nothing.
 - When the vacuum does not take a choice, a notice in the warnings says what
   happened: "The vacuum didn't confirm the new suction; it may have changed
-  it.", "The vacuum is busy, try again.", "The vacuum can't change this setting
-  now." (in a state where the robot refuses settings, for example while it is
-  driven by hand), or, for a mode whose values went partly through, "Changed:
+  it.", "The vacuum is busy, try again.", "Couldn't change "Suction"." (in a state where
+  the robot refuses settings, for example while it is driven by hand), "The change
+  of "Water" was not sent. Try again." (it was dropped before it went), or, for a mode whose values went partly through, "Changed:
   Suction. Not confirmed: Water and route.". The card sends nothing again. The
   notice shows also when the value changed meanwhile, and goes with the next
-  choice of a setting or tap of a button, or when the vacuum's state changes or
-  the connection comes back; the answer to a choice that a newer tap followed
-  gives none.
+  choice of that setting or tap of a button, or when the vacuum's state changes or
+  the connection comes back; the answer to a choice that a newer one of the same setting followed
+  gives none. Each setting has its own notice.
 - A mode button also sends the suction, water and route you last had in a
   regular mode, as the app does, so that a mode comes back with them. The card
   keeps them in memory only.
@@ -547,7 +560,9 @@ and says that it reports no steps (see
 
 ### Between cleans
 
-The state of the vacuum is the pill of the header. The [map](#map) is in the
+The state of the vacuum is the pill of the header. While the dock cleans its tray or
+drains the vacuum's tank (see [Maintenance](#maintenance)) it says so, and the Stop in
+the Dock section ends it. The [map](#map) is in the
 middle, and the last clean in the [clean history](entities.md#clean-history) is
 a section of its own on the right: its title "Last clean", a headline with the
 day and time it began, the area including repeated passes and the duration (for
@@ -1051,6 +1066,83 @@ their row, under the picture. A pin without a picture (on the map of a past
 clean, one whose photo is not saved) says only "No photo". While the card cannot tell (the list of saved photos loads, failed or
 cannot be read), it shows neither.
 
+## Settings
+
+The last tab holds the settings of the dock, the ones the Roborock app has for it.
+The card shows the tab when your vacuum has at least one of them, or a job of
+[Maintenance](#maintenance), and only what your vacuum and its dock have:
+
+| Section | Setting | What it is |
+| --- | --- | --- |
+| Mop washing | When to wash | After each room, or every so many minutes of a clean. |
+| | Water amount | How much water a wash uses. |
+| | Water temperature | Whether the dock heats that water. |
+| | Floor cleaning solution | How much solution the dock adds. |
+| Emptying the bin | When to empty | Never by itself, after a clean, or during a clean too. |
+| | Strength | How strongly the dock empties the bin. |
+| Mop drying | When to dry | Only by hand, after washing the mop, or every day at a time you set. |
+| | Drying time | How long it dries. |
+
+A tap on a row opens its values under it, and a tap on a value applies it at once;
+there is no Save. Only "At a set time" asks for a time first and is sent with "Set".
+You can change several settings one after another, as with the
+[cleaning settings](#cleaning-settings): each shows a ring until the vacuum has taken
+it. Pause and "End and go to the dock" do not drop these changes. They can be changed during a clean too, not while the vacuum updates or is
+offline. When the vacuum does not confirm a change, a notice at the top of the tab
+says so and the row shows what the vacuum reports.
+
+Home Assistant's own integration has four of these values. The water temperature, the
+solution and the two of the drying are read from the vacuum when you open the tab, one after another; a row
+shows a dash until its value comes. "Not read" means it did not: tap the row to ask
+again. With `controls: false` the tab shows the values only.
+
+Good to know:
+
+- A change made in the Roborock app while the tab is open shows for the four values
+  that Home Assistant has within 30 to 60 seconds, and for the others only when you
+  open the tab again.
+- A row that never opens, with the controls on, only shows its value: the card does not know which values
+  your vacuum or its dock takes. Change it in the Roborock app.
+- The time of drying is the vacuum's own time of day; the card sends no time zone.
+- When the vacuum does not answer on the local network within 10 seconds, the setting is sent
+  again over the cloud. It is the same value, but it would undo a newer change made in the
+  app within those seconds. The settings of the drying are sent once.
+- "Floor cleaning solution" may also show on a dock that can take the solution module but
+  does not have it; the setting then does nothing.
+- While the mop dries by a schedule that the card cannot show, such as one for some
+  days of the week only, "When to dry" has no time and cannot be changed here. Change
+  it in the Roborock app.
+
+### Maintenance
+
+If your vacuum can do them, two buttons start a job of the dock:
+
+| Button | What it does |
+| --- | --- |
+| Clean the tray | Cleans the tray where the mop is washed. Takes about a minute. |
+| Drain the vacuum's tank | Drains the water from the vacuum, for example before moving it. Takes 5 to 10 minutes. |
+
+A tap starts the job at once, without a question. While it runs, its button is "Stop",
+and the other job, Clean and the routines wait. If the mop is drying, the drying starts
+over after either job.
+
+A line under the buttons says why they are off: the vacuum has to be on its dock with
+no unfinished clean, the dock must have finished what it does, and the dock's dirty water
+tank must not be full or missing, which only draining needs. The integration asks the vacuum
+again right before it starts a job, so a tap may still be refused; a notice then says why.
+They are off without such a line while the vacuum is offline, as the top of the card says,
+and for the moment that another tap or a changed setting is on its way.
+
+Good to know:
+
+- While the dock does one of them the vacuum itself says that it washes the mop. The card
+  names the job once Home Assistant has read which one it is, usually within a few seconds. Until then
+  it says "Washing the mop"; the job can be stopped with "Stop washing" in the
+  Dock section of "Now".
+- When the vacuum does not confirm, the job may have started all the same: look at the
+  dock before you tap again. The card sends nothing a second time.
+- With `controls: false` there is no Maintenance.
+
 ## Panel view
 
 In a [panel view](https://www.home-assistant.io/dashboards/panel/) the card is
@@ -1059,7 +1151,7 @@ it fills the window below the header of Home Assistant and the page does not
 scroll. What does not fit scrolls on its own:
 
 - "Now": the [three zones](#where-things-stand) scroll as follows. The list on
-  the left (warnings, "This clean" or the Dock, the parts) scrolls
+  the left (warnings, Clean, "This clean" or the Dock, the parts) scrolls
   as one, the warnings staying at its top; what you reach with the Tab key
   comes into view below them. The map stays where it is: its frame fills its
   place, and the whole map in it is as large as the place holds and stays wholly
@@ -1082,6 +1174,7 @@ scroll. What does not fit scrolls on its own:
   keeps at least 16 rem as on "Now". Without a map its line stands at the top and
   the details take the rest of that column.
 - "Photos": the photos, below the tabs, which stay.
+- "Settings": each of its columns.
 
 A window lower than 650 px, for example a 1920×1080 screen at 150% display
 scaling, is not filled by the card: the page scrolls instead of the columns, as

@@ -267,10 +267,10 @@ describe('settingNotice', () => {
     [{ code: 'ok' }, null],
     [{ code: 'timeout' }, ["The vacuum didn't confirm the new suction; it may have changed it.", 'timeout']],
     [{ code: 'busy' }, ['The vacuum is busy, try again.', 'busy']],
-    [{ code: 'refused', reason: 'robot_busy' }, ["The vacuum can't change this setting now.", 'refused robot_busy']],
-    [{ code: 'refused', reason: 'not_offered' }, ["The vacuum can't change this setting now.", 'refused not_offered']],
+    [{ code: 'refused', reason: 'robot_busy' }, ['Couldn\'t change "Suction".', 'refused robot_busy']],
+    [{ code: 'refused', reason: 'not_offered' }, ['Couldn\'t change "Suction".', 'refused not_offered']],
     [{ code: 'failed' }, ["Couldn't send the command.", 'failed']],
-    [{ code: 'unavailable' }, ["Couldn't send the command.", 'unavailable']],
+    [{ code: 'unavailable' }, ['The change of "Suction" was not sent. Try again.', 'unavailable']],
     [{ code: 'not_allowed' }, ["Couldn't send the command.", 'not_allowed']],
     [{ code: 'rejected', error: 'unknown_error' }, ["Couldn't send the command.", 'rejected unknown_error']],
     [

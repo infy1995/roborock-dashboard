@@ -4,6 +4,7 @@ from pathlib import Path
 from typing import Any
 from unittest.mock import patch
 
+import pytest
 from homeassistant.components.websocket_api.const import DOMAIN as WS
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
@@ -22,6 +23,7 @@ from custom_components.roborock_dashboard.parsing import (
 from custom_components.roborock_dashboard.parsing.clean_modes import (
     get_cleaning_settings,
 )
+from custom_components.roborock_dashboard.parsing.dock_task import DockTask
 from custom_components.roborock_dashboard.websocket import live_payload
 from tests.entity_helpers import (
     coordinator,
@@ -65,9 +67,11 @@ KEYS = {
     "unknown_errors",
     "dock_tray",
     "back_type",
+    "dock_task",
     "control_features",
     "events",
     "cleaning",
+    "device_settings",
 }
 
 
@@ -276,9 +280,11 @@ async def test_payload_of_an_empty_clean() -> None:
         "unknown_errors": [],
         "dock_tray": False,
         "back_type": None,
+        "dock_task": None,
         "control_features": {"order": False, "skip": False, "add_area": False},
         "events": [],
         "cleaning": None,
+        "device_settings": None,
     }
 
 
@@ -295,6 +301,13 @@ async def test_payload_of_an_open_clean_and_unknown_errors() -> None:
 
 async def test_payload_says_why_the_robot_goes_to_the_dock() -> None:
     assert live_payload(LiveClean(back_type=4), photos_tab=False)["back_type"] == 4
+
+
+@pytest.mark.parametrize("task", ["clean_tray", "drain_tank"])
+async def test_payload_says_what_the_dock_does(task: DockTask) -> None:
+    assert live_payload(LiveClean(dock_task=task), photos_tab=False)["dock_task"] == (
+        task
+    )
 
 
 async def test_payload_says_whether_the_dock_has_a_tray() -> None:

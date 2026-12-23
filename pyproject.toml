@@ -132,4 +132,8 @@ modules = [
   "custom_components/roborock_dashboard/control.py",
   # The app's setting rules: what a control may write and what the card offers.
   "custom_components/roborock_dashboard/parsing/clean_modes.py",
+  # The same for the settings of the dock.
+  "custom_components/roborock_dashboard/parsing/device_settings.py",
+  # What the dock does, and whether it may be told to do a job.
+  "custom_components/roborock_dashboard/parsing/dock_task.py",
 ]

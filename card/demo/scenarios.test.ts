@@ -136,6 +136,11 @@ describe('the loader of the recorded scenarios', () => {
     },
   );
 
+  it('leaves the time of day of a setting as it is', () => {
+    const live = loadScenario('dock-settings', LATER).frame(0).event(ask(SUBSCRIBE_LIVE)) as LivePayload;
+    expect(live.device_settings!.dock!.rows.find((row) => row.key === 'dry_status')!.time).toBe('13:33');
+  });
+
   it('gives the pictures of its own scenario for the names in the recording', () => {
     const data = loadScenario('obstacles', new Date(INSTANT));
     const frame = data.frame(0);
@@ -295,5 +300,64 @@ describe('the demo where a call of the vacuum is not confirmed', () => {
     const fake = createFakeHass('control-fails', () => {});
     const answer = await fake.hass('en').callWS(ask('roborock_dashboard/control', { action }));
     expect(answer).toEqual({ code: 'timeout' });
+  });
+});
+
+describe('the demo of the settings of the dock', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: false });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('answers the read, and pushes what a choice set', async () => {
+    const fake = createFakeHass('dock-settings', () => {});
+    const pushes: LivePayload[] = [];
+    void fake
+      .hass('en')
+      .connection!.subscribeMessage<LivePayload>((payload) => pushes.push(payload), ask(SUBSCRIBE_LIVE));
+    await vi.advanceTimersByTimeAsync(500);
+    const row = (key: string) => pushes.at(-1)!.device_settings!.dock!.rows.find((one) => one.key === key);
+    expect(row('dry_status')).toMatchObject({ status: 'ready', value: '1', time: '13:33' });
+    const call = async (type: string, more: object) => {
+      const answered = fake.hass('en').callWS(ask(type, { group: 'dock', ...more }));
+      await vi.advanceTimersByTimeAsync(500);
+      return answered;
+    };
+    expect(await call('roborock_dashboard/device_settings', {})).toEqual({ code: 'ok' });
+    const change = { action: 'set_device_setting', setting: 'dry_status', option: '2', time: '06:30' };
+    expect(await call('roborock_dashboard/control', change)).toEqual({ code: 'ok' });
+    expect(row('dry_status')).toMatchObject({ value: '2', time: '06:30' });
+    expect(row('dry_time')).toMatchObject({ value: '10800' });
+    // Another choice leaves the time that was set.
+    await call('roborock_dashboard/control', { ...change, option: '1', time: undefined });
+    expect(row('dry_status')).toMatchObject({ value: '1', time: '06:30' });
+  });
+
+  it.each(['dock-settings', 'dock-task'] as const)('does a job of the dock until its Stop (%s)', async (scenario) => {
+    const fake = createFakeHass(scenario, () => {});
+    const pushes: LivePayload[] = [];
+    void fake
+      .hass('en')
+      .connection!.subscribeMessage<LivePayload>((payload) => pushes.push(payload), ask(SUBSCRIBE_LIVE));
+    const washing = () => {
+      const { states, entities } = fake.hass('en');
+      const id = Object.keys(entities).find((one) => entities[one].translation_key === 'mop_washing')!;
+      return { id, on: states[id]!.state };
+    };
+    const shown = async () => {
+      await vi.advanceTimersByTimeAsync(500);
+      const { state, dock_task, device_settings } = pushes.at(-1)!;
+      return [state, dock_task, device_settings!.dock!.actions.map((one) => one.blocked), washing().on];
+    };
+    const idle = ['charging', null, [null, null], 'off'];
+    if (scenario === 'dock-settings') {
+      expect(await shown()).toEqual(idle);
+      void fake.hass('en').callWS(ask('roborock_dashboard/control', { action: 'clean_tray' }));
+    }
+    expect(await shown()).toEqual(['washing_the_mop', 'clean_tray', ['dock_busy', 'dock_busy'], 'on']);
+    void fake.hass('en').callService('switch', 'turn_off', {}, { entity_id: washing().id });
+    expect(await shown()).toEqual(idle);
   });
 });

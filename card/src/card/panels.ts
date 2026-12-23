@@ -3,6 +3,7 @@
 import type { FunctionComponent } from 'preact';
 import type { AddedArea } from '../data/added-area';
 import type { Controls } from '../data/controls';
+import type { DeviceReads } from '../data/device-settings';
 import type { VacuumFacts } from '../data/facts';
 import type { Loadable, PastMapView } from '../data/hooks';
 import type { PhotoChanges } from '../data/photo-changes';
@@ -19,6 +20,7 @@ import type { MessageKey, Translate } from '../i18n';
 import { HistoryPanel } from '../panels/history';
 import { NowPanel } from '../panels/now';
 import { PhotosPanel } from '../panels/photos';
+import { hasSettings, SettingsPanel } from '../panels/settings';
 import type { CleanOrder } from '../data/order';
 import type { Form } from '../ui/form';
 import type { Picture, ShapeMemory } from '../ui/map-picture';
@@ -50,7 +52,7 @@ export type PanelControls = Controls & {
   order: CleanOrder & { offered: boolean };
 };
 
-export type PanelId = 'now' | 'history' | 'photos';
+export type PanelId = 'now' | 'history' | 'photos' | 'settings';
 
 export interface DashboardData {
   live: Loadable<LivePayload>;
@@ -81,6 +83,12 @@ export interface DashboardData {
   controls?: PanelControls | null;
   /** The vacuum the card shows, which what is kept by clean is kept under. */
   entityId: string;
+  /**
+   * A hook: call it as one. Has the integration read the settings of the dock
+   * that core does not have, once while the caller lives and again on a new
+   * connection, and asks for one row on a tap; the values come with `live`.
+   */
+  useDeviceSettings(): DeviceReads;
   /**
    * A hook: call it as one. The list is subscribed while the caller lives; a
    * higher `retries` subscribes anew.
@@ -165,5 +173,12 @@ export const PANELS: readonly PanelDef[] = [
     icon: 'photos',
     component: PhotosPanel,
     shown: ({ live }) => live.status === 'ready' && live.data.has_photos_tab === true,
+  },
+  {
+    id: 'settings',
+    titleKey: 'tab.settings',
+    icon: 'settings',
+    component: SettingsPanel,
+    shown: ({ live, controls }) => live.status === 'ready' && hasSettings(live.data, !!controls),
   },
 ];

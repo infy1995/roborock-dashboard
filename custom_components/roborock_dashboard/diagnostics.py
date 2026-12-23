@@ -90,6 +90,7 @@ def _vacuum(hass: HomeAssistant, manager: VacuumManager) -> dict[str, Any]:
         "past_maps": lambda: _past_maps(manager),
         "layers": lambda: _layers(manager),
         "clean_rows": lambda: _clean_rows(manager),
+        "device_settings": manager.device_read_counts,
         "job_in_flight": lambda: manager.job_in_flight,
     }
     return {

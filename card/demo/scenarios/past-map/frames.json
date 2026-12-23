@@ -953,6 +953,7 @@
       "unknown_errors": [],
       "dock_tray": false,
       "back_type": -1,
+      "dock_task": null,
       "control_features": {"order": true, "skip": true, "add_area": true},
       "events": [],
       "cleaning": {
@@ -962,6 +963,18 @@
        "passes_stored": false,
        "editable": true,
        "rooms_take_passes": true
+      },
+      "device_settings": {
+       "dock": {
+        "rows": [
+         {"key": "smart_wash", "status": "ready", "value": "1500", "options": ["room", "600", "900", "1200", "1500"], "time": null},
+         {"key": "wash_towel_mode", "status": "ready", "value": "0", "options": ["0", "1", "2"], "time": null},
+         {"key": "dust_collection_switch", "status": "ready", "value": "1", "options": ["0", "1"], "time": null},
+         {"key": "dry_status", "status": "unasked", "value": null, "options": [], "time": null},
+         {"key": "dry_time", "status": "unasked", "value": null, "options": [], "time": null}
+        ],
+        "actions": []
+       }
       }
      }
     },
@@ -1400,6 +1413,7 @@
       "unknown_errors": [],
       "dock_tray": false,
       "back_type": -1,
+      "dock_task": null,
       "control_features": {"order": true, "skip": true, "add_area": true},
       "events": [
        {"time": 1796671800, "type": "clean_start", "raw_type": 25, "values": {"8": 0}},
@@ -1436,6 +1450,18 @@
        "passes_stored": false,
        "editable": true,
        "rooms_take_passes": true
+      },
+      "device_settings": {
+       "dock": {
+        "rows": [
+         {"key": "smart_wash", "status": "ready", "value": "1500", "options": ["room", "600", "900", "1200", "1500"], "time": null},
+         {"key": "wash_towel_mode", "status": "ready", "value": "0", "options": ["0", "1", "2"], "time": null},
+         {"key": "dust_collection_switch", "status": "ready", "value": "1", "options": ["0", "1"], "time": null},
+         {"key": "dry_status", "status": "unasked", "value": null, "options": [], "time": null},
+         {"key": "dry_time", "status": "unasked", "value": null, "options": [], "time": null}
+        ],
+        "actions": []
+       }
       }
      }
     },

@@ -614,3 +614,29 @@ test('drawing with a finger on the phone happens full screen and its handles are
   await expect(card.locator('.map-zone')).toHaveCount(1);
   await expect(card.getByRole('radio', { name: 'Zones (1)' })).toBeChecked();
 });
+
+test('a double tap of a finger on a Stop of the dock, whose switch goes off between, only stops', { tag: '@phone' }, async ({ page }) => {
+  const switched: string[] = [];
+  const ignored: string[] = [];
+  page.on('console', (message) => {
+    const text = message.text();
+    if (text.includes('calling switch.')) {
+      switched.push(text.match(/turn_\w+/)![0]);
+    } else if (text.includes('a tap ignored')) {
+      ignored.push(text);
+    }
+  });
+  const card = await openDemo(page, { state: 'idle' });
+  const pill = card.locator('.action-dry');
+  await expect(pill).toHaveText('Stop drying');
+  // Each a touch at its middle, once it stands still: what loads above moves it down.
+  await pill.tap();
+  // The switch went off, and the same place now starts the drying.
+  await expect(pill).toHaveText('Dry the mop');
+  await expect(pill).not.toHaveAttribute('aria-disabled', 'true');
+  await pill.tap();
+  // The second tap reached the pill, and was not taken for a start.
+  await expect.poll(() => ignored.length).toBe(1);
+  await flushed(page);
+  expect(switched).toEqual(['turn_off']);
+});

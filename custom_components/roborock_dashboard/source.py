@@ -2,10 +2,10 @@
 
 import asyncio
 import logging
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, fields, replace
-from typing import Any, Protocol
+from typing import Any, Final, Protocol
 
 from roborock.data.v1.v1_code_mappings import RoborockDockTypeCode
 from roborock.devices.rpc.v1_channel import BlobRpcChannel, RpcChannel, RpcStrategy
@@ -53,6 +53,16 @@ from .parsing.clean_modes import (
     parse_clean_status,
     product_nickname,
 )
+from .parsing.device_settings import (
+    DeviceFacts,
+    DeviceValues,
+    DryerSetting,
+    ReadName,
+    parse_cleaning_fluid,
+    parse_dryer,
+    parse_water_temperature,
+)
+from .parsing.dock_task import DockTask
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -64,6 +74,20 @@ MAX_PAGES = 20
 NO_MAP = 63  # The map flag of "no map".
 RECORD_COMMAND = "get_clean_record"
 TIMELINE_COMMAND = "get_clean_detail"
+# The settings of the dock that core does not read: the command and its parser.
+DEVICE_READS: Final[
+    dict[ReadName, tuple[RoborockCommand, Callable[[object], int | DryerSetting]]]
+] = {
+    "wash_water_temperature": (
+        RoborockCommand.GET_WASH_WATER_TEMPERATURE,
+        parse_water_temperature,
+    ),
+    "cleaning_fluid": (
+        RoborockCommand.GET_AUTO_DELIVERY_CLEANING_FLUID,
+        parse_cleaning_fluid,
+    ),
+    "dryer": (RoborockCommand.APP_GET_DRYER_SETTING, parse_dryer),
+}
 
 
 class HistoryTimelineUnsupported(Exception):
@@ -139,6 +163,9 @@ class ControlFeatures:
     ``is_dynamically_add_clean_zones_supported``: the library's fields of those
     names (two bits of the new feature string): during a clean the robot skips the
     place it cleans, and takes one more area.
+    ``is_clean_carousel_self_clean_supported``, of the dock's features, and
+    ``is_left_water_drain_supported``, of the robot's: the library's fields of those
+    names: the dock cleans its tray, and the robot drains its tank into the dock.
     """
 
     segment_clean_options: bool
@@ -148,6 +175,17 @@ class ControlFeatures:
     is_order_clean_supported: bool = False
     is_dynamically_skip_clean_zone_supported: bool = False
     is_dynamically_add_clean_zones_supported: bool = False
+    is_clean_carousel_self_clean_supported: bool = False
+    is_left_water_drain_supported: bool = False
+
+    @property
+    def dock_tasks(self) -> tuple[DockTask, ...]:
+        """The jobs the dock can be told to do, in the order to show them."""
+        has: dict[DockTask, bool] = {
+            "clean_tray": self.is_clean_carousel_self_clean_supported,
+            "drain_tank": self.is_left_water_drain_supported,
+        }
+        return tuple(task for task, supported in has.items() if supported)
 
 
 # Robot features (the app's ``isSupportFeature``), listed in ``feature_info``.
@@ -438,6 +476,26 @@ class CleanDataSource(Protocol):
         """
         ...
 
+    def device_facts(self) -> DeviceFacts:
+        """What the dock and the robot can do for the dock's settings; no request."""
+        ...
+
+    def core_device_values(self) -> DeviceValues:
+        """The values of the dock's settings that core has; no request.
+
+        ``None`` where core has none or one the library does not know, and for
+        those of our own reads.
+        """
+        ...
+
+    async def async_read_device(self, name: ReadName) -> int | DryerSetting:
+        """Read one setting of the dock that core does not read, one request.
+
+        Read-only; raises ``RobotTimeout`` without an answer, ``ValueError`` for
+        an answer that is not complete, and the library's error otherwise.
+        """
+        ...
+
     async def async_send(
         self, command: str, params: list[Any] | dict[str, Any], *, once: bool = False
     ) -> object:
@@ -562,6 +620,17 @@ def _cut(raw: bytes) -> tuple[bytes | None, str | None]:
         why = str(err) if type(err) is MapFileParseError else type(err).__name__
         _LOGGER.debug("Past map layers not cut: %s", why)
         return None, why
+
+
+def _code(value: object) -> int | None:
+    """A code of the robot as a plain number.
+
+    ``None`` for anything else and for a negative one: the library's placeholder
+    of a code it does not know.
+    """
+    if not isinstance(value, int) or isinstance(value, bool) or value < 0:
+        return None
+    return int(value)
 
 
 def _named_rooms(rooms: Any) -> dict[int, str]:
@@ -1027,6 +1096,15 @@ class RawCommandSource:
                 features, "is_dynamically_add_clean_zones_supported", False
             )
             is True,
+            is_clean_carousel_self_clean_supported=read_attr(
+                read_attr(features, "dock_features"),
+                "is_clean_carousel_self_clean_supported",
+            )
+            is True,
+            is_left_water_drain_supported=read_attr(
+                features, "is_left_water_drain_supported"
+            )
+            is True,
         )
 
     async def clean_status(self) -> CleanStatus:
@@ -1046,6 +1124,71 @@ class RawCommandSource:
             # Nothing of the answer in the message.
             raise ValueError("no list of rooms")
         return list(response)
+
+    def device_facts(self) -> DeviceFacts:
+        # Public fields of the library's features of the robot and of its dock,
+        # and of core's status and wash mode traits; pinned in
+        # ``test_core_compat.py``.
+        features = read_attr(self._api, "device_features")
+        dock_features = read_attr(features, "dock_features")
+        status = read_attr(self._api, "status")
+        modes = read_attr(
+            read_attr(self._api, "wash_towel_mode"), "wash_towel_mode_options"
+        )
+
+        def robot(name: str) -> bool:
+            return read_attr(features, name) is True
+
+        def dock(name: str) -> bool:
+            return read_attr(dock_features, name) is True
+
+        return DeviceFacts(
+            model=self._model,
+            dock_type=_code(read_attr(dock_features, "dock_type")),
+            is_washable=dock("is_washable"),
+            is_collectable=dock("is_collectable"),
+            is_dryable=dock("is_dryable"),
+            is_simple_wash_mode_supported=dock("is_simple_wash_mode_supported"),
+            is_high_tmp_water_supported=dock("is_high_tmp_water_supported"),
+            is_steam_wash_supported=dock("is_steam_wash_supported"),
+            is_clean_fluid_auto_delivery_supported=dock(
+                "is_clean_fluid_auto_delivery_supported"
+            ),
+            is_hot_wash_towel_supported=robot("is_hot_wash_towel_supported"),
+            is_auto_collection_2_supported=robot("is_auto_collection_2_supported"),
+            is_dry_interval_timer_supported=robot("is_dry_interval_timer_supported"),
+            is_clean_fluid_delivery_supported=robot(
+                "is_clean_fluid_delivery_supported"
+            ),
+            is_dust_collection_setting_supported=robot(
+                "is_dust_collection_setting_supported"
+            ),
+            is_collect_dust_mode_supported=robot("is_collect_dust_mode_supported"),
+            is_supported_drying=robot("is_supported_drying"),
+            wash_towel_modes=tuple(mode.code for mode in modes or ()),
+            # The library gives ``None`` for a dock that reports no solution.
+            has_cleaning_fluid=read_attr(status, "clean_fluid_status") is not None,
+            saves_map=_code(read_attr(status, "lab_status")) in (1, 3),
+        )
+
+    def core_device_values(self) -> DeviceValues:
+        wash = read_attr(self._api, "smart_wash_params")
+        towel = read_attr(self._api, "wash_towel_mode")
+        dust = read_attr(self._api, "dust_collection_mode")
+        status = read_attr(self._api, "status")
+        return DeviceValues(
+            smart_wash=_code(read_attr(wash, "smart_wash")),
+            wash_interval=_code(read_attr(wash, "wash_interval")),
+            wash_mode=_code(read_attr(read_attr(towel, "wash_mode"), "code")),
+            dust_switch=_code(read_attr(status, "auto_dust_collection")),
+            dust_mode=_code(read_attr(dust, "mode")),
+        )
+
+    async def async_read_device(self, name: ReadName) -> int | DryerSetting:
+        command, parse = DEVICE_READS[name]
+        with _timeouts_told_apart(RobotTimeout, "dock setting"):
+            response: object = await self._api.command.send(command)
+        return parse(response)
 
     async def async_send(
         self, command: str, params: list[Any] | dict[str, Any], *, once: bool = False

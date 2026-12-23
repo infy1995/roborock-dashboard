@@ -65,6 +65,12 @@ export interface LivePayload {
   /** Why the robot goes to its dock: 1 wash, 4 empty, 5 charge; any other value, such as 0 or -1, gives no reason the card names. Missing in an older integration: null. */
   back_type?: number | null;
   /**
+   * What the dock does while `state` says it washes the mop: it cleans its tray or
+   * drains the vacuum's tank. Null for a wash of the mop, for no such work and while
+   * it is not known. Missing in an older integration, which counts as null.
+   */
+  dock_task?: DockTask | null;
+  /**
    * Which actions this robot has: a cleaning order of the rooms, and `skip` and
    * `add_area`, the actions during a clean. Missing in an older integration: none.
    */
@@ -74,7 +80,50 @@ export interface LivePayload {
    * reports the robot's suction. Missing in an older integration.
    */
   cleaning?: CleaningPayload | null;
+  /**
+   * The settings of the dock by group, with the jobs it can do; null for a robot
+   * without any of both. Missing in an older integration, which counts as null.
+   */
+  device_settings?: DeviceSettingsPayload | null;
 }
+
+/**
+ * Where the value of a row stands: `ready`; `reading` (asked, none yet); `unread`
+ * (the read failed; a tap may ask again); `unasked` (no client asked yet).
+ */
+export type DeviceRowStatus = 'ready' | 'reading' | 'unread' | 'unasked';
+
+/** One setting of the dock, by the robot's codes as texts. */
+export interface DeviceSettingRow {
+  key: string;
+  status: DeviceRowStatus;
+  /** Null while it is not known; it may also be none of the options. */
+  value: string | null;
+  /** What may be chosen now, in the order to show it; empty: shown without a choice. */
+  options: string[];
+  /** The time of day of the drying schedule (`07:05`), only with `dry_status`. */
+  time: string | null;
+}
+
+/** The jobs of its own that the dock does: it cleans its tray, or drains the vacuum's tank. */
+export type DockTask = 'clean_tray' | 'drain_tank';
+
+/** A job of the dock that the vacuum can be told to do. */
+export interface DockAction {
+  key: DockTask;
+  /** Why not now, as far as Home Assistant knows; null when nothing is against it. */
+  blocked: 'not_docked' | 'dock_busy' | 'dirty_tank' | null;
+}
+
+/**
+ * The settings of the dock of the live payload and the jobs it can do, in the order
+ * to show them. There may be jobs without a setting.
+ */
+export type DeviceSettingsPayload = Partial<
+  Record<DeviceSettingsGroup, { rows: DeviceSettingRow[]; actions: DockAction[] }>
+>;
+
+export type DeviceSettingsGroup = 'dock';
 
 /** One setting that can be changed in the current mode, by the robot's codes. */
 export interface CleaningSettingRow {

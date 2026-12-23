@@ -1,0 +1,230 @@
+// The settings of the dock: their words, and the requests that have the integration read those that
+// core does not have. The rows and their values come with the live payload
+// (`device_settings`), not with the answer.
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { DASH, formatDuration } from '../format/values';
+import { hasMessage, type Translate } from '../i18n';
+import { failed } from './client';
+import type { ControlAnswer, ControlRejected } from './controls';
+import type { Hass } from './hass';
+import type { DeviceSettingRow, DeviceSettingsGroup } from './types';
+
+export const DEVICE_SETTINGS = 'roborock_dashboard/device_settings';
+
+/**
+ * `ok`: the reads start, run already or are fresh; `busy`: that row was asked a
+ * moment ago; `not_offered`: the robot has no such row.
+ */
+export type DeviceReadCode = 'ok' | 'busy' | 'not_offered' | 'unavailable';
+
+/**
+ * Asks for the reads (read-only) of a group, or with `row` for the one of a row
+ * that was not read. Resolves to the answer, given before the reads, or to why
+ * there was none.
+ */
+export function requestDeviceSettings(
+  hass: Hass,
+  entityId: string,
+  group: DeviceSettingsGroup,
+  row?: string,
+): Promise<{ code: DeviceReadCode } | ControlRejected> {
+  const message = { type: DEVICE_SETTINGS, entity_id: entityId, group, ...(row === undefined ? {} : { row }) };
+  return hass.callWS<{ code: DeviceReadCode }>(message).then(
+    (answer) => answer,
+    (error: unknown) => ({ code: 'rejected' as const, error: failed(DEVICE_SETTINGS, error) }),
+  );
+}
+
+/** The rows the card knows, by section, in their order; a row of a newer integration is not shown. */
+export const DEVICE_SECTIONS = {
+  washing: ['smart_wash', 'wash_towel_mode', 'wash_water_temperature', 'cleaning_fluid'],
+  emptying: ['dust_collection_switch', 'dust_collection_mode'],
+  drying: ['dry_status', 'dry_time'],
+} as const;
+export type DeviceSection = keyof typeof DEVICE_SECTIONS;
+export type DeviceRowKey = (typeof DEVICE_SECTIONS)[DeviceSection][number];
+
+/** The setting and the option of it that takes a time of day. */
+const TIMED = { key: 'dry_status', option: '2' };
+
+/** Whether this option of a setting goes with a time of day. */
+export const takesTime = (key: string, option: string): boolean => key === TIMED.key && option === TIMED.option;
+
+/** A value of a setting, with the time of day where it takes one. */
+export interface DeviceValue {
+  option: string;
+  time?: string;
+}
+
+/** What a row is set to; null while it is not known. A stored time that is not used is none of it. */
+export function deviceValue(row: DeviceSettingRow): DeviceValue | null {
+  if (row.value === null) {
+    return null;
+  }
+  return row.time !== null && takesTime(row.key, row.value)
+    ? { option: row.value, time: row.time }
+    : { option: row.value };
+}
+
+/** The name of a setting, as its row and its notices have it. */
+export const deviceName = (key: string, t: Translate): string => {
+  const name = `device.${key}`;
+  return hasMessage(name) ? t(name) : key;
+};
+
+/** The words of an option as the list has them: a number stays a number where the card has no word for it. */
+function optionText(key: string, option: string, t: Translate): string {
+  const name = `device.${key}_${option}`;
+  if (hasMessage(name)) {
+    return t(name);
+  }
+  const seconds = Number(option);
+  if (seconds > 0 && key === 'smart_wash') {
+    return t('device.smart_wash_every', { n: Math.round(seconds / 60) });
+  }
+  if (seconds > 0 && key === 'dry_time') {
+    const hours = seconds / 3600;
+    return Number.isInteger(hours) ? t('device.dry_time_hours', { n: hours }) : formatDuration(seconds, t);
+  }
+  return option;
+}
+
+/** What a row says: its value, or the one chosen for it. */
+export function deviceRowText(row: DeviceSettingRow, t: Translate, value: DeviceValue | null = deviceValue(row)): string {
+  if (!value) {
+    return DASH;
+  }
+  return value.time === undefined
+    ? optionText(row.key, value.option, t)
+    : t('device.dry_status_daily', { time: value.time });
+}
+
+/** What may be chosen for a row now, each with its note where it has one. */
+export function deviceOptions(row: DeviceSettingRow, t: Translate): { option: string; label: string; note?: string }[] {
+  return row.options.map((option) => {
+    const note = `device.${row.key}_${option}_note`;
+    return { option, label: optionText(row.key, option, t), ...(hasMessage(note) ? { note: t(note) } : {}) };
+  });
+}
+
+/** What is said of a change that was not sent. */
+export const deviceNotSent = (key: string, t: Translate): string =>
+  t('settings.not_sent', { setting: deviceName(key, t) });
+
+/**
+ * What the answer to a change says, as the notice and the reason for the log;
+ * null for `ok`. A timeout and a connection lost on the way may have changed the
+ * setting; `unavailable` is a read before the change that was not answered.
+ */
+export function deviceNotice(
+  answer: ControlAnswer | ControlRejected,
+  key: string,
+  t: Translate,
+): [string, string] | null {
+  const setting = deviceName(key, t);
+  if (answer.code === 'rejected') {
+    return [
+      answer.error === 'connection_lost' ? t('device.unconfirmed', { setting }) : t('controls.failed_plain'),
+      `rejected ${answer.error}`,
+    ];
+  }
+  switch (answer.code) {
+    case 'ok':
+      return null;
+    case 'timeout':
+      return [t('device.unconfirmed', { setting }), 'timeout'];
+    case 'busy':
+      return [t('settings.busy'), 'busy'];
+    case 'unavailable':
+      return [deviceNotSent(key, t), 'unavailable'];
+    case 'refused':
+    case 'failed':
+      return [t('settings.not_changed', { setting }), `${answer.code} ${answer.reason ?? ''}`.trim()];
+    default:
+      return [t('controls.failed_plain'), answer.code];
+  }
+}
+
+/** The card's own requests for the values, while Settings is open. */
+export interface DeviceReads {
+  /** A user's tap on a row that was not read: asks for that row, once until it is answered. */
+  retry(row: string): void;
+  /** Whether the request made as the tab opened is not answered yet. */
+  opening: boolean;
+  /** The rows whose retry is not answered yet. */
+  retrying: ReadonlySet<string>;
+}
+
+/**
+ * How a row stands: its value, being read, or not read. The payload says it,
+ * but `unasked` only means that nobody asked: it is being read while a request
+ * of this card is out, else not read, so that a request that brought nothing
+ * leaves no row waiting for ever.
+ */
+export function deviceRowStands(row: DeviceSettingRow, reads: DeviceReads): 'value' | 'reading' | 'unread' {
+  if (row.status === 'ready' || row.value !== null) {
+    return 'value';
+  }
+  const asked = reads.retrying.has(row.key) || (row.status === 'unasked' && reads.opening);
+  return row.status === 'reading' || asked ? 'reading' : 'unread';
+}
+
+/**
+ * Has the integration read the values that core does not have, once as the tab
+ * opens, as the connection is ready again or replaced with it open, and for another
+ * vacuum.
+ * No timer, and nothing on a push. The values come with the live payload.
+ */
+export function useDeviceSettings(
+  hass: Hass,
+  entityId: string,
+  group: DeviceSettingsGroup,
+  open: boolean,
+  epoch: number,
+): DeviceReads {
+  const latest = useRef(hass);
+  latest.current = hass;
+  // What the open tab asks for; a new one asks again, and what an older one still waits for no longer counts.
+  const wanted = `${entityId} ${group} ${epoch}`;
+  const [answered, setAnswered] = useState<string | null>(null);
+  const retries = useRef(new Set<string>());
+  const [, redraw] = useState(0);
+  // A connection that Home Assistant hands over ready says no `ready`, so no `epoch` tells of it.
+  const { connection } = hass;
+  useEffect(() => {
+    if (!open) {
+      return undefined;
+    }
+    let current = true;
+    console.debug('roborock-dashboard-card: dock settings: asking for the values');
+    requestDeviceSettings(latest.current, entityId, group).then(({ code }) => {
+      console.debug('roborock-dashboard-card: dock settings: asked, %s', code);
+      if (current) {
+        setAnswered(wanted);
+      }
+    });
+    return () => {
+      current = false;
+      retries.current = new Set();
+      setAnswered(null);
+    };
+  }, [wanted, open, connection]);
+  return {
+    opening: open && answered !== wanted,
+    retrying: retries.current,
+    retry: (row) => {
+      const out = retries.current;
+      if (!open || out.has(row)) {
+        return;
+      }
+      out.add(row);
+      redraw((count) => count + 1);
+      console.debug('roborock-dashboard-card: dock settings: asking for %s', row);
+      requestDeviceSettings(latest.current, entityId, group, row).then(({ code }) => {
+        console.debug('roborock-dashboard-card: dock settings: asked for %s, %s', row, code);
+        out.delete(row);
+        redraw((count) => count + 1);
+      });
+    },
+  };
+}

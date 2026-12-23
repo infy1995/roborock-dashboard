@@ -3,6 +3,7 @@ import { act } from 'preact/test-utils';
 import commands from '../../../tests/fixtures/websocket/commands.json';
 import historyExample from '../../../tests/fixtures/websocket/history.json';
 import liveActive from '../../../tests/fixtures/websocket/live_active.json';
+import liveDockSettings from '../../../tests/fixtures/websocket/live_dock_settings.json';
 import liveIdle from '../../../tests/fixtures/websocket/live_idle.json';
 import type { Hass } from '../data/hass';
 import type { LivePayload, MapRoomsPayload, PastMapPayload } from '../data/types';
@@ -61,7 +62,7 @@ const both: PanelDef[] = [
 async function show(
   panels: readonly PanelDef[],
   more: Partial<Hass> = {},
-  header: { state: string; stateText: string } = { state: 'cleaning', stateText: 'Cleaning' },
+  header: { state: string; stateText: string; controls?: boolean } = { state: 'cleaning', stateText: 'Cleaning' },
 ) {
   const fake = fakeConnection();
   const calls: object[] = [];
@@ -80,6 +81,7 @@ async function show(
       name="Robot"
       state={header.state}
       stateText={header.stateText}
+      controls={header.controls}
       panels={panels}
       t={createTranslator('en')}
     />,
@@ -96,8 +98,8 @@ describe('shell', () => {
     vi.restoreAllMocks();
   });
 
-  it('has the Now, History and Photos panels', () => {
-    expect(PANELS.map((p) => p.id)).toEqual(['now', 'history', 'photos']);
+  it('has the Now, History, Photos and Settings panels', () => {
+    expect(PANELS.map((p) => p.id)).toEqual(['now', 'history', 'photos', 'settings']);
   });
 
   it('every tab has its icon before its label', async () => {
@@ -110,7 +112,7 @@ describe('shell', () => {
       expect(first.matches('svg.icon[aria-hidden="true"]')).toBe(true);
       expect(tab.querySelector('.tab-label')?.textContent).toBe(tab.textContent);
     }
-    expect(PANELS.map((p) => p.icon)).toEqual(['now', 'history', 'photos']);
+    expect(PANELS.map((p) => p.icon)).toEqual(['now', 'history', 'photos', 'settings']);
   });
 
   it('shows a tab per panel and switches between them', async () => {
@@ -568,7 +570,7 @@ describe('shell and the photos', () => {
   it('logs whether the Photos tab is there, once for each change', async () => {
     const said = () =>
       (debug.mock.calls as unknown[][])
-        .filter(([text]) => text === 'roborock-dashboard-card: the %s tab is %s')
+        .filter(([text, id]) => text === 'roborock-dashboard-card: the %s tab is %s' && id === 'photos')
         .map(([, id, state]) => `${id} ${state}`);
     const { root, fake } = await show(PANELS);
     // Nothing is known before the live data.
@@ -590,7 +592,7 @@ describe('shell and the photos', () => {
   it('logs the Photos tab hidden when the live data fails', async () => {
     const said = () =>
       (debug.mock.calls as unknown[][])
-        .filter(([text]) => text === 'roborock-dashboard-card: the %s tab is %s')
+        .filter(([text, id]) => text === 'roborock-dashboard-card: the %s tab is %s' && id === 'photos')
         .map(([, id, state]) => `${id} ${state}`);
     const { root, fake } = await show(PANELS);
     await live(fake, true);
@@ -2881,5 +2883,114 @@ describe('an area added to a clean, in the shell', () => {
     await push('cleaning', { map_rooms_version: 'v9' });
     await settle();
     expect([now().area.drawing, now().notices]).toEqual([false, ['The map has changed, so the area was not added.']]);
+  });
+});
+
+describe('shell and the settings of the dock', () => {
+  const DOCK = liveDockSettings as unknown as LivePayload;
+  const ASK = { type: 'roborock_dashboard/device_settings', entity_id: VACUUM, group: 'dock' };
+  let debug: ReturnType<typeof vi.spyOn>;
+  beforeEach(() => {
+    debug = vi.spyOn(console, 'debug').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    document.body.replaceChildren();
+  });
+  const asked = (calls: object[]) => calls.filter((call) => (call as { type: string }).type === ASK.type);
+
+  it('has the Settings tab, the last one, only with something to set', async () => {
+    const { root, fake, calls } = await show(PANELS);
+    const live = (payload: object) => settle(() => fake.latest('live').send(payload));
+    await live(liveIdle);
+    expect(texts(root, 'nav button')).toEqual(['Now', 'History']);
+    // An older integration sends none of it.
+    const older: Partial<LivePayload> = { ...(liveIdle as unknown as LivePayload) };
+    delete older.device_settings;
+    await live(older);
+    expect(texts(root, 'nav button')).toEqual(['Now', 'History']);
+    await live({ ...DOCK, has_photos_tab: true });
+    expect(texts(root, 'nav button')).toEqual(['Now', 'History', 'Photos', 'Settings']);
+    expect(debug).toHaveBeenCalledWith('roborock-dashboard-card: the %s tab is %s', 'settings', 'shown');
+    // A closed tab has nothing read.
+    expect(asked(calls)).toEqual([]);
+  });
+
+  it('has the values read as the tab opens and as the connection is back, and keeps it open without rows', async () => {
+    const { root, fake, calls } = await show(PANELS);
+    await settle(() => fake.latest('live').send(DOCK));
+    await settle(() => button(root, 'Settings')!.click());
+    expect(asked(calls)).toEqual([ASK]);
+    await settle(() => fake.latest('live').send({ ...DOCK, battery: 41 }));
+    expect(asked(calls)).toHaveLength(1);
+    await settle(fake.reconnect);
+    expect(asked(calls)).toHaveLength(2);
+    await settle(() => fake.latest('live').send(liveIdle));
+    expect(texts(root, 'nav button')).toEqual(['Now', 'History', 'Settings']);
+    expect(root.querySelector('.panel .notice')?.textContent).toBe('The data is not available right now. Try again later.');
+    // Opened again it asks again.
+    await settle(() => button(root, 'Now')!.click());
+    await settle(() => fake.latest('live').send(DOCK));
+    await settle(() => button(root, 'Settings')!.click());
+    expect(asked(calls)).toHaveLength(3);
+  });
+
+  it('has the values read also with the card option controls: false', async () => {
+    const { root, fake, calls } = await show(PANELS, {}, { state: 'docked', stateText: 'Docked', controls: false });
+    await settle(() => fake.latest('live').send(DOCK));
+    await settle(() => button(root, 'Settings')!.click());
+    expect(root.querySelector('.setting-list.plain')).not.toBeNull();
+    expect(asked(calls)).toEqual([ASK]);
+  });
+
+  it('gives the focus of a row to the open tab when no setting is left', async () => {
+    const { root, fake } = await show(PANELS);
+    await settle(() => fake.latest('live').send(DOCK));
+    await settle(() => button(root, 'Settings')!.click());
+    root.querySelector<HTMLElement>('.settings-drying .setting-row')!.focus();
+    await settle(() => fake.latest('live').send(liveIdle));
+    expect(document.activeElement).toBe(button(root, 'Settings'));
+    expect(debug).toHaveBeenCalledWith(
+      'roborock-dashboard-card: settings: the focused row %s went; the focus goes to %s', 'dry_status', 'the current tab',
+    );
+  });
+
+  it('has a tab for the jobs of the dock alone, but not with controls: false', async () => {
+    const alone = { ...DOCK, device_settings: { dock: { rows: [], actions: DOCK.device_settings!.dock!.actions } } };
+    for (const controls of [true, false]) {
+      const { root, fake } = await show(PANELS, {}, { state: 'docked', stateText: 'Docked', controls });
+      await settle(() => fake.latest('live').send(alone));
+      expect(texts(root, 'nav button').includes('Settings')).toBe(controls);
+    }
+  });
+
+  it('starts a job of the dock on a tap, and names it in the header once the dock does it', async () => {
+    const { root, fake, calls } = await show(PANELS, {}, { state: 'docked', stateText: 'Docked' });
+    await settle(() => fake.latest('live').send(DOCK));
+    await settle(() => button(root, 'Settings')!.click());
+    // The fixture has a bad tank: only the tray can be cleaned.
+    root.querySelector<HTMLElement>('.action-drain_tank')!.click();
+    await settle(() => root.querySelector<HTMLElement>('.action-clean_tray')!.click());
+    const controls = calls.filter((call) => (call as { type: string }).type === 'roborock_dashboard/control');
+    expect(controls).toEqual([{ type: 'roborock_dashboard/control', entity_id: VACUUM, action: 'clean_tray' }]);
+    await settle(() => fake.latest('live').send({ ...DOCK, state: 'washing_the_mop', dock_task: 'clean_tray' }));
+    expect(root.querySelector('.state-pill')?.textContent).toBe('Cleaning the tray');
+    expect(root.querySelector('.action-clean_tray')?.textContent).toBe('Stop');
+  });
+
+  it('a tap on a value sends it', async () => {
+    const { root, fake, calls } = await show(PANELS);
+    await settle(() => fake.latest('live').send(DOCK));
+    await settle(() => button(root, 'Settings')!.click());
+    await settle(() => root.querySelector<HTMLElement>('.settings-washing .setting-row')!.click());
+    await settle(() => root.querySelectorAll<HTMLElement>('.setting-list-option')[1].click());
+    expect(calls.at(-1)).toEqual({
+      type: 'roborock_dashboard/control',
+      entity_id: VACUUM,
+      action: 'set_device_setting',
+      group: 'dock',
+      setting: 'smart_wash',
+      option: '600',
+    });
   });
 });

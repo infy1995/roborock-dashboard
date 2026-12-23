@@ -138,9 +138,9 @@ function stationControls(on: StationAction[] = [], more: Partial<Controls> = {})
     note: null,
     notices: [],
     press: vi.fn(),
-    pendingSetting: null,
-    settingsDisabled: false,
-    choose: vi.fn(),
+    stop: vi.fn(), justStopped: () => false, dockTask: null, dockActions: [], runDockAction: vi.fn(), pendingSettings: new Map(), disabledSettings: new Set(),
+    settingsBlocked: () => false, choiceDisabled: false,
+    choose: vi.fn(), chooseDevice: vi.fn(),
     pendingPart: null,
     partSending: false,
     resetNotice: null,
@@ -439,7 +439,9 @@ describe('the station', () => {
     const controls = stationControls(['dry']);
     const root = await mount(<Station fluidEmpty={null} drying={null} controls={controls} t={createTranslator('en')} />);
     root.querySelectorAll<HTMLButtonElement>('.station-action').forEach((button) => button.click());
-    expect(vi.mocked(controls.press).mock.calls.map(([kind]) => kind)).toEqual(['empty', 'wash', 'dry']);
+    expect(vi.mocked(controls.press).mock.calls.map(([kind]) => kind)).toEqual(['empty', 'wash']);
+    // The one that runs is its Stop, a call of its own.
+    expect(vi.mocked(controls.stop).mock.calls).toEqual([['dry']]);
   });
 
   it('marks what waits, and never disables a button natively', async () => {

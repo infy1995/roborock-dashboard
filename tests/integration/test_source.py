@@ -45,6 +45,12 @@ from custom_components.roborock_dashboard.parsing import (
     cut_layers,
     parse_record_response,
 )
+from custom_components.roborock_dashboard.parsing.device_settings import (
+    DeviceFacts,
+    DeviceValues,
+    DryerSetting,
+    ReadName,
+)
 from custom_components.roborock_dashboard.source import (
     MAX_PAGES,
     TIMELINE_COMMAND,
@@ -1571,3 +1577,129 @@ def test_the_dock_has_a_tray_by_the_library_s_flags_of_its_features(
 def test_without_dock_features_the_dock_has_no_tray(features: object) -> None:
     api = SimpleNamespace(device_features=features)
     assert RawCommandSource(api).dock_has_tray is False
+
+
+ROBOT_FLAGS = (
+    "is_hot_wash_towel_supported",
+    "is_auto_collection_2_supported",
+    "is_dry_interval_timer_supported",
+    "is_clean_fluid_delivery_supported",
+    "is_dust_collection_setting_supported",
+    "is_collect_dust_mode_supported",
+    "is_supported_drying",
+)
+DOCK_FLAGS = (
+    "is_washable",
+    "is_collectable",
+    "is_dryable",
+    "is_simple_wash_mode_supported",
+    "is_high_tmp_water_supported",
+    "is_steam_wash_supported",
+    "is_clean_fluid_auto_delivery_supported",
+)
+
+
+def _facts_api(robot: str | None = None, dock: str | None = None) -> SimpleNamespace:
+    """A robot with one feature of its own and one of its dock."""
+    return SimpleNamespace(
+        device_features=SimpleNamespace(
+            **{name: name == robot for name in ROBOT_FLAGS},
+            dock_features=SimpleNamespace(
+                dock_type=RoborockDockTypeCode(16),
+                **{name: name == dock for name in DOCK_FLAGS},
+            ),
+        ),
+    )
+
+
+@pytest.mark.parametrize("name", [*ROBOT_FLAGS, *DOCK_FLAGS])
+def test_device_facts_take_each_feature_from_its_own_field(name: str) -> None:
+    api = _facts_api(robot=name) if name in ROBOT_FLAGS else _facts_api(dock=name)
+    facts = RawCommandSource(api, "roborock.vacuum.a144").device_facts()
+    assert facts.model == "roborock.vacuum.a144"
+    assert facts.dock_type == 16
+    found = {flag for flag in (*ROBOT_FLAGS, *DOCK_FLAGS) if getattr(facts, flag)}
+    assert found == {name}
+
+
+@pytest.mark.parametrize(
+    ("lab_status", "saves"),
+    [(0, False), (1, True), (2, False), (3, True), (None, False), (True, False)],
+)
+def test_device_facts_say_whether_the_map_is_saved(
+    lab_status: object, saves: bool
+) -> None:
+    api = _facts_api()
+    api.status = SimpleNamespace(lab_status=lab_status)
+    assert RawCommandSource(api).device_facts().saves_map is saves
+
+
+def test_without_a_dock_the_facts_and_values_are_empty() -> None:
+    api = SimpleNamespace(device_features=None)
+    source = RawCommandSource(api)
+    empty = DeviceFacts(
+        model=None,
+        dock_type=None,
+        wash_towel_modes=(),
+        has_cleaning_fluid=False,
+        saves_map=False,
+        **dict.fromkeys((*ROBOT_FLAGS, *DOCK_FLAGS), False),
+    )
+    assert source.device_facts() == empty
+    assert source.core_device_values() == DeviceValues()
+
+
+@pytest.mark.parametrize("odd", [True, "1", 1.0, RoborockDockTypeCode.unknown])
+def test_an_odd_value_of_core_is_not_known(odd: object) -> None:
+    api = SimpleNamespace(
+        device_features=None,
+        status=SimpleNamespace(auto_dust_collection=odd),
+        smart_wash_params=SimpleNamespace(smart_wash=odd, wash_interval=odd),
+        wash_towel_mode=SimpleNamespace(wash_mode=odd),
+        dust_collection_mode=SimpleNamespace(mode=odd),
+    )
+    assert RawCommandSource(api).core_device_values() == DeviceValues()
+
+
+DEVICE_READS: list[tuple[ReadName, str, object, object]] = [
+    (
+        "wash_water_temperature",
+        "get_wash_water_temperature",
+        {"wash_water_temperature": 2},
+        2,
+    ),
+    ("cleaning_fluid", "get_auto_delivery_cleaning_fluid", {"status": 1}, 1),
+    (
+        "dryer",
+        "app_get_dryer_setting",
+        {"status": 1, "on": {"dry_time": 10800}},
+        DryerSetting(status=1, dry_time=10800),
+    ),
+]
+
+
+@pytest.mark.parametrize(("name", "command", "answer", "expected"), DEVICE_READS)
+async def test_a_device_read_sends_its_one_command(
+    name: ReadName, command: str, answer: dict[str, Any], expected: object
+) -> None:
+    api, send = make_api([answer])
+    assert await RawCommandSource(api).async_read_device(name) == expected
+    send.assert_awaited_once_with(command)
+
+
+async def test_an_unanswered_device_read_is_a_robot_timeout() -> None:
+    api, send = make_api([])
+    send.side_effect = RoborockException("Command timed out after 10.0s")
+    with pytest.raises(RobotTimeout) as caught:
+        await RawCommandSource(api).async_read_device("dryer")
+    # Not a photo's: it counts towards no pause of the photos and maps.
+    assert type(caught.value) is RobotTimeout
+
+
+async def test_other_errors_of_a_device_read_pass_through() -> None:
+    api, send = make_api([{}])
+    with pytest.raises(ValueError, match=r"^no cleaning fluid setting$"):
+        await RawCommandSource(api).async_read_device("cleaning_fluid")
+    send.side_effect = RoborockUnsupportedFeature("unknown_method")
+    with pytest.raises(RoborockUnsupportedFeature):
+        await RawCommandSource(api).async_read_device("cleaning_fluid")

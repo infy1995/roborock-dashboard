@@ -8,8 +8,8 @@
 // back to the Settings line.
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { RefObject } from 'preact';
-import type { Controls, PendingSetting } from '../data/controls';
-import { settingRows, type SettingGroup, type SettingRow } from '../data/settings';
+import type { Controls } from '../data/controls';
+import { rowValue, settingRows, type SettingGroup, type SettingRow } from '../data/settings';
 import type { CleaningPayload } from '../data/types';
 import type { Translate } from '../i18n';
 import { IconButton } from './blocks';
@@ -17,7 +17,7 @@ import { ActionButton } from './controls';
 import { ModalDialog } from './dialog';
 import { focusIfLost, holdsFocus } from './focus';
 import { Section } from './section';
-import { askModeOf, rowValue, SettingChoice } from './settings';
+import { askModeOf, groupBlocked, pendingOf, SettingChoice } from './settings';
 import { WarningList } from './warnings';
 
 /** The Clean button of the sheet: the section's own button, as the section shows it. */
@@ -33,12 +33,12 @@ export interface SheetClean {
  * The label above a group, as the board writes it: the setting, and for
  * Suction and Water its value too (what the chip pressed says for the rest).
  */
-function labelOf(row: SettingRow, group: SettingGroup, pending: PendingSetting | null, draft: string | null): string {
+function labelOf(row: SettingRow, group: SettingGroup, controls: Controls, draft: string | null, t: Translate): string {
   if (row.groups.length > 1) {
     return group.label ?? row.label;
   }
   if (row.id === 'fan' || row.id === 'water') {
-    const value = row.id === 'water' && draft ? draft : rowValue(row, pending);
+    const value = row.id === 'water' && draft ? draft : rowValue(row, controls.pendingSettings, t);
     return `${row.label}: ${value}`;
   }
   return row.label;
@@ -69,7 +69,7 @@ export function SettingsSheet({
   t: Translate;
 }) {
   const view = settingRows(cleaning, t);
-  const pending = controls.pendingSetting;
+  const blocked = controls.settingsBlocked('cleaning');
   // What the water slider was moved to: its label shows it until the robot's value comes.
   const [draft, setDraft] = useState<string | null>(null);
   // A focused control that a push took away (a group, an option) leaves the focus on the
@@ -82,7 +82,7 @@ export function SettingsSheet({
       console.debug('roborock-dashboard-card: settings sheet: the focused option went; focus to Close');
     }
   });
-  const askMode = askModeOf(view, controls.settingsDisabled, onAskMode);
+  const askMode = askModeOf(view, blocked, onAskMode);
   return (
     <ModalDialog
       dialogRef={dialogRef}
@@ -113,23 +113,20 @@ export function SettingsSheet({
             </Section>
           )}
           {view.rows.map((row) =>
-            row.groups.map((group) => {
-              const own = pending !== null && pending.key === group.key;
-              return (
-                <div key={group.key} class="sheet-setting" onClick={row.id === 'mode' ? askMode : undefined}>
-                  <SettingChoice
-                    group={group}
-                    heading={labelOf(row, group, own ? pending : null, draft)}
-                    name={row.label}
-                    disabled={controls.settingsDisabled}
-                    pending={own ? pending.option : null}
-                    onDraft={group.slider ? setDraft : undefined}
-                    onChoose={(value) => controls.choose(group.key, value)}
-                  />
-                  {row.id === 'mode' && view.line !== null && <p class={`setting-line${controls.settingsDisabled ? ' dim' : ''}`}>{view.line}</p>}
-                </div>
-              );
-            }),
+            row.groups.map((group) => (
+              <div key={group.key} class="sheet-setting" onClick={row.id === 'mode' ? askMode : undefined}>
+                <SettingChoice
+                  group={group}
+                  heading={labelOf(row, group, controls, draft, t)}
+                  name={row.label}
+                  disabled={groupBlocked(controls, group)}
+                  pending={pendingOf(controls, group)}
+                  onDraft={group.slider ? setDraft : undefined}
+                  onChoose={(value) => controls.choose(group.key, value)}
+                />
+                {row.id === 'mode' && view.line !== null && <p class={`setting-line${blocked ? ' dim' : ''}`}>{view.line}</p>}
+              </div>
+            )),
           )}
           {clean && (
             <ActionButton

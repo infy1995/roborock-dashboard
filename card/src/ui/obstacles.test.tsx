@@ -116,6 +116,7 @@ function element(live: Loadable<LivePayload>, preview = false) {
             retryMore: () => {},
             useRecord: () => ({ status: 'loading' }),
             usePhotos: () => ({ status: 'loading' }),
+            useDeviceSettings: () => ({ retry: () => {}, opening: false, retrying: new Set() }),
             starPhoto: () => Promise.resolve(null),
             deletePhoto: () => Promise.resolve(null),
             obstaclePhoto: photo,

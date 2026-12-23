@@ -43,6 +43,7 @@
   "returning": false,
   "dock_tray": false,
   "back_type": null,
+  "dock_task": null,
   "control_features": { "order": true, "skip": true, "add_area": true },
   "unknown_errors": [],
   "events": [
@@ -161,5 +162,6 @@
     "passes_stored": true,
     "editable": true,
     "rooms_take_passes": true
-  }
+  },
+  "device_settings": null
 }

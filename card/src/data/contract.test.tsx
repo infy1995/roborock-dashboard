@@ -5,6 +5,7 @@
 import commands from '../../../tests/fixtures/websocket/commands.json';
 import history from '../../../tests/fixtures/websocket/history.json';
 import liveActive from '../../../tests/fixtures/websocket/live_active.json';
+import liveDockSettings from '../../../tests/fixtures/websocket/live_dock_settings.json';
 import liveIdle from '../../../tests/fixtures/websocket/live_idle.json';
 import liveModeUnknown from '../../../tests/fixtures/websocket/live_mode_unknown.json';
 import obstaclePhoto from '../../../tests/fixtures/websocket/obstacle_photo.json';
@@ -37,12 +38,17 @@ import {
   type ControlSetting,
   type RefusalReason,
 } from './controls';
+import { DEVICE_SECTIONS, DEVICE_SETTINGS, requestDeviceSettings, type DeviceReadCode } from './device-settings';
 import { requestCleanOrder } from './order';
 import { READ_CLEANING, readCleaning, settingCall, type CleaningRead } from './settings';
 import { usePastMap, type PastMapView } from './hooks';
 import type {
   HistoryPayload,
-  CleanOrderAnswer, LivePayload,
+  CleanOrderAnswer,
+  DeviceRowStatus,
+  DeviceSettingRow,
+  DockAction,
+  LivePayload,
   MapRoomsPayload,
   PastMapPayload,
   PhotosPayload,
@@ -233,6 +239,14 @@ describe('the control command', () => {
     [{ action: 'reset_part', part: 'main_brush' }, requests.control_reset_part],
     [{ action: 'order', map: 0, map_rooms_version: '208732d03d5584ab', segments: [2, 1, 3] }, requests.control_order],
     [{ action: 'order', map: 0, map_rooms_version: '208732d03d5584ab', segments: [] }, requests.control_order_none],
+    [
+      { action: 'set_device_setting', group: 'dock', setting: 'smart_wash', option: '600' },
+      requests.control_dock_setting,
+    ],
+    [
+      { action: 'set_device_setting', group: 'dock', setting: 'dry_status', option: '2', time: '07:05' },
+      requests.control_dock_dry_at,
+    ],
     [{ action: 'whole_home' }, requests.control_whole_home],
     [{ action: 'skip', place: requests.control_skip.place }, requests.control_skip],
     [
@@ -244,6 +258,8 @@ describe('the control command', () => {
       requests.control_add_area,
     ],
     [{ action: 'back_to_clean' }, requests.control_back_to_clean],
+    [{ action: 'clean_tray' }, requests.control_clean_tray],
+    [{ action: 'drain_tank' }, requests.control_drain_tank],
   ];
 
   it('sends each action as the integration expects', async () => {
@@ -295,6 +311,9 @@ describe('the control command', () => {
       outside_map: true,
       place_changed: true,
       nothing_to_resume: true,
+      not_docked: true,
+      dock_busy: true,
+      dirty_tank: true,
     };
     expect(Object.keys(codes)).toEqual(answers.codes);
     expect(Object.keys(reasons)).toEqual(answers.reasons);
@@ -346,6 +365,74 @@ describe('the control command', () => {
     vi.spyOn(console, 'debug').mockImplementation(() => {});
     const lost = fakeHass({ callWS: (() => Promise.reject(3)) as never });
     expect(await sendRefresh(lost, VACUUM)).toEqual({ code: 'rejected', error: 'connection_lost' });
+  });
+
+  it('asks for the settings of the dock as the integration expects, and knows its answers', async () => {
+    const { device_settings: read } = commands.answers;
+    const callWS = vi.fn<(message: object) => Promise<unknown>>(() => Promise.resolve(read.examples.busy));
+    const hass = fakeHass({ callWS: callWS as never });
+    expect(await requestDeviceSettings(hass, VACUUM, 'dock')).toEqual(read.examples.busy);
+    await requestDeviceSettings(hass, VACUUM, 'dock', requests.device_settings_row.row);
+    // As sent: no `row` at all without one.
+    expect(callWS.mock.calls.map(([message]) => JSON.parse(JSON.stringify(message)))).toEqual([
+      requests.device_settings,
+      requests.device_settings_row,
+    ]);
+    expect(callWS.mock.calls[0][0]).not.toHaveProperty('row');
+    expect(DEVICE_SETTINGS).toBe(requests.device_settings.type);
+    // Typed without a cast: `npm run typecheck` fails when the card misses one.
+    const codes: Record<DeviceReadCode, true> = { ok: true, busy: true, not_offered: true, unavailable: true };
+    expect(Object.keys(codes)).toEqual(read.codes);
+    expect(Object.keys(read.examples)).toEqual(read.codes);
+    expect(errors.device_settings).toEqual([]);
+    vi.spyOn(console, 'debug').mockImplementation(() => {});
+    const lost = fakeHass({ callWS: (() => Promise.reject(3)) as never });
+    expect(await requestDeviceSettings(lost, VACUUM, 'dock')).toEqual({ code: 'rejected', error: 'connection_lost' });
+  });
+
+  it('the settings of the dock are typed as the integration builds them', () => {
+    const known: Record<DeviceRowStatus, true> = { ready: true, reading: true, unread: true, unasked: true };
+    // The status is a plain string in JSON: checked here, the rest is typed without a cast.
+    const rows: DeviceSettingRow[] = liveDockSettings.device_settings.dock.rows.map((row) => {
+      expect(Object.keys(known)).toContain(row.status);
+      return { ...row, status: row.status as DeviceRowStatus };
+    });
+    // As strings in JSON too: every job, and every reason of a job or none.
+    const jobs: Record<DockAction['key'], true> = { clean_tray: true, drain_tank: true };
+    const reasons: Record<NonNullable<DockAction['blocked']>, true> = {
+      not_docked: true,
+      dock_busy: true,
+      dirty_tank: true,
+    };
+    expect(Object.keys(answers.dock_action)).toEqual(Object.keys(reasons));
+    const actions = liveDockSettings.device_settings.dock.actions as DockAction[];
+    expect(actions.map(({ key }) => key)).toEqual(Object.keys(jobs));
+    expect(actions.map(({ blocked }) => blocked)).toEqual([null, 'dirty_tank']);
+    const live: Required<LivePayload> = {
+      ...liveDockSettings,
+      unknown_errors: [],
+      events: [],
+      device_settings: { dock: { rows, actions } },
+    };
+    // Every state of a row but `unasked`, in the order of the table.
+    expect(live.device_settings?.dock?.rows.map(({ key, status }) => [key, status])).toEqual([
+      ['smart_wash', 'ready'],
+      ['wash_towel_mode', 'ready'],
+      ['wash_water_temperature', 'reading'],
+      ['cleaning_fluid', 'unread'],
+      ['dust_collection_switch', 'ready'],
+      ['dust_collection_mode', 'ready'],
+      ['dry_status', 'ready'],
+      ['dry_time', 'ready'],
+    ]);
+    expect(rows.filter(({ time }) => time !== null).map(({ key, time }) => [key, time])).toEqual([
+      ['dry_status', '13:33'],
+    ]);
+    // The card draws each of them, in this order.
+    expect(Object.values(DEVICE_SECTIONS).flat()).toEqual(rows.map(({ key }) => key));
+    // Without a value there is nothing to choose.
+    expect(rows.filter(({ value }) => value === null).map(({ options }) => options)).toEqual([[], []]);
+    expect(liveIdle.device_settings).toBeNull();
   });
 
   it('the rooms of the current map are typed as the integration builds them', () => {

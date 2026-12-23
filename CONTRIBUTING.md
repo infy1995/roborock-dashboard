@@ -163,7 +163,7 @@ on the simulated core entry: a test updates core with
 `coordinator.async_refresh()`, so a core poll that arrives while one of our
 requests runs is not exercised. A new command core or the integration sends
 goes into `tests/sim/commands.py` (`READ_ONLY`, or for a write `WRITES`: core's
-on a tap by hand, ours taken from the `sends` of the rows of `control.COMMANDS`,
+on a tap by hand, ours taken from the `sends` of the rows of `control.RULES`,
 see [AGENTS.md](AGENTS.md#scope-and-safety)) with an answer in
 `tests/sim/vacuum.py`. The robot starts with no past cleans, unless a module
 overrides the `simulated_vacuum` fixture with one that
@@ -368,10 +368,11 @@ The critical modules are those where a bug costs most or shows least:
 - Python, strict: `photo_view.py` (serves photos without Home Assistant's auth
   check), `websocket_photos.py` (signed links, the user's changes of saved
   photos), `util.py` (`short_id`, which keeps device ids out of logs),
-  `diagnostics.py` (the download a user attaches to a public issue) and
-  `control.py` (the allowlist of what may be written to a vacuum) and
-  `parsing/clean_modes.py` (the app's setting rules, which decide the values
-  a control writes).
+  `diagnostics.py` (the download a user attaches to a public issue),
+  `control.py` (the allowlist of what may be written to a vacuum),
+  `parsing/clean_modes.py` and `parsing/device_settings.py` (the app's setting
+  rules, which decide the values a control writes), and `parsing/dock_task.py`
+  (whether the dock may be told to do a job).
 - Python, critical: setup and unload (`__init__.py`), the state of the robot
   and the request gates (`manager.py`, `live.py`, `activity.py`,
   `record_retries.py`, `options.py`), the one door to `python-roborock`
@@ -557,8 +558,8 @@ under `## [Unreleased]` in `CHANGELOG.md`:
    Also bring the screenshots and the wording of `README.md` and
    `docs/card.md` up to date with the card and the integration as they are
    in this release: retake the pictures in `docs/images/` from the card demo
-   (the wide layout and the phone layout, light and dark, for the README; the
-   views of the card guide in light), and check that what the README and the
+   (for the README in dark only: Home Assistant shows it too, where a picture cannot
+   follow the theme; the views of the card guide in light), and check that what the README and the
    card guide say the controls do still matches the card. Keep the pictures
    small (optimised PNG) and made of demo data only.
 3. Commit as `chore(release): 0.2.0`, open a pull request into `develop` with

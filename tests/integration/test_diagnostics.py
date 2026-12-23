@@ -227,6 +227,7 @@ async def test_the_diagnostics_of_a_set_up_entry(
                     "back_reads_stopped": False,
                 },
                 "clean_rows": {"readable": True, "count": 1},
+                "device_settings": {"read": 0, "unread": 0},
                 "job_in_flight": None,
             }
         },
@@ -460,6 +461,8 @@ async def test_the_job_in_flight_names_the_kind(setup: Setup) -> None:
         assert manager.job_in_flight == "past map"
     with patch.object(manager, "_dock_map_task", pending):
         assert manager.job_in_flight == "current map"
+    with patch.object(manager, "_abandoned_task", pending):
+        assert manager.job_in_flight == "abandoned history"
     with patch.object(manager, "_expire_task", pending):
         assert manager.job_in_flight == "photo expiry"
     pending.cancel()

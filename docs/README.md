@@ -17,7 +17,8 @@ For what the integration is and how to install it, see the
 - [Websocket API](websocket.md): the commands that serve the live clean, the
   clean history and the saved photos to the card, those that add a photo to
   favorites, remove it from them or delete it, the one for the photo of an
-  obstacle on the map, and the one that reads the map of a past clean.
+  obstacle on the map, the one that reads the map of a past clean, and those
+  that control the vacuum and read its settings and rooms.
 
 To work on the project, see [CONTRIBUTING.md](../CONTRIBUTING.md).
 
@@ -27,19 +28,20 @@ To work on the project, see [CONTRIBUTING.md](../CONTRIBUTING.md).
 2. Open the menu (three dots) of its entry and choose Delete.
 
 This deletes what the integration keeps for every vacuum: the clean history,
-the saved obstacle photos (favorites too) and the kept maps of past cleans. Your
+the saved obstacle photos (favorites too), the kept maps of past cleans with
+their layers, and the figures kept per clean. Your
 vacuums, the core Roborock integration and its entities stay as they are.
 
 A few things stay behind:
 
 - The `roborock_dashboard` folder in your Home Assistant configuration, if the
-  integration made one, with the `photos` and `maps` folders in it, empty (a
-  setup with photo saving off may only have `maps`). You can delete it.
+  integration made one, with the `photos`, `maps` and `layers` folders in it,
+  empty (a setup with photo saving off may have no `photos`). You can delete it.
 - A folder of a vacuum that could not be deleted (for example after a disk
   error) stays with its files; the debug log says so.
 - A copy of any file of the integration that Home Assistant could not read, if
   there is one: its name ends in `.corrupt` and a time. It can be the history,
-  the photo index or the map index (see
+  the photo index, the map index or the figures per clean (see
   [Clean history](entities.md#clean-history)).
 - The copies in backups made before you deleted the integration.
 - The dashboard resource of the card. See

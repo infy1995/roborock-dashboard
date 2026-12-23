@@ -108,6 +108,34 @@
       "type": "roborock_dashboard/refresh",
       "entity_id": "vacuum.robot"
     },
+    "device_settings": {
+      "type": "roborock_dashboard/device_settings",
+      "entity_id": "vacuum.robot",
+      "group": "dock"
+    },
+    "device_settings_row": {
+      "type": "roborock_dashboard/device_settings",
+      "entity_id": "vacuum.robot",
+      "group": "dock",
+      "row": "dry_time"
+    },
+    "control_dock_setting": {
+      "type": "roborock_dashboard/control",
+      "entity_id": "vacuum.robot",
+      "action": "set_device_setting",
+      "group": "dock",
+      "setting": "smart_wash",
+      "option": "600"
+    },
+    "control_dock_dry_at": {
+      "type": "roborock_dashboard/control",
+      "entity_id": "vacuum.robot",
+      "action": "set_device_setting",
+      "group": "dock",
+      "setting": "dry_status",
+      "option": "2",
+      "time": "07:05"
+    },
     "control_rooms": {
       "type": "roborock_dashboard/control",
       "entity_id": "vacuum.robot",
@@ -170,6 +198,16 @@
       "type": "roborock_dashboard/control",
       "entity_id": "vacuum.robot",
       "action": "back_to_clean"
+    },
+    "control_clean_tray": {
+      "type": "roborock_dashboard/control",
+      "entity_id": "vacuum.robot",
+      "action": "clean_tray"
+    },
+    "control_drain_tank": {
+      "type": "roborock_dashboard/control",
+      "entity_id": "vacuum.robot",
+      "action": "drain_tank"
     }
   },
   "answers": {
@@ -184,7 +222,10 @@
         "too_small",
         "outside_map",
         "place_changed",
-        "nothing_to_resume"
+        "nothing_to_resume",
+        "not_docked",
+        "dock_busy",
+        "dirty_tank"
       ],
       "examples": {
         "ok": { "code": "ok" },
@@ -195,6 +236,11 @@
       "reset_part": {
         "ok": { "code": "ok" },
         "refused": { "code": "refused", "reason": "not_offered" }
+      },
+      "dock_action": {
+        "not_docked": { "code": "refused", "reason": "not_docked" },
+        "dock_busy": { "code": "refused", "reason": "dock_busy" },
+        "dirty_tank": { "code": "refused", "reason": "dirty_tank" }
       }
     },
     "map_rooms": {
@@ -218,6 +264,15 @@
       "examples": {
         "ok": { "code": "ok" },
         "busy": { "code": "busy" },
+        "unavailable": { "code": "unavailable" }
+      }
+    },
+    "device_settings": {
+      "codes": ["ok", "busy", "not_offered", "unavailable"],
+      "examples": {
+        "ok": { "code": "ok" },
+        "busy": { "code": "busy" },
+        "not_offered": { "code": "not_offered" },
         "unavailable": { "code": "unavailable" }
       }
     },
@@ -256,6 +311,7 @@
     "read_cleaning": [],
     "clean_order": [],
     "refresh": [],
+    "device_settings": [],
     "map_rooms": ["not_found"],
     "record": ["not_found", "unavailable"],
     "record_map": ["busy", "not_found", "unavailable"],

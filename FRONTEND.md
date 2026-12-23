@@ -26,7 +26,7 @@ does today.
   `wide`) and, for three columns, its width again (`full`: from 1300px of
   content, in the wide form). The stylesheet places one tree (rule 8), so
   nothing loses its state when the width changes.
-- "Now", History and Photos stand on three zones (`PanelLayout` of
+- "Now", History, Photos and Settings stand on three zones (`PanelLayout` of
   `card/src/ui/panel-layout.tsx`). In Photos List holds the section "Show" with
   the filters (on a phone above the photos), Stage the photos by day in tiles
   (the refusals that no viewer shows above them), and Details, in three columns
@@ -42,7 +42,13 @@ does today.
   facts and its timeline, in this order; while no clean is shown and none is listed (the history loads,
   failed or is empty), the totals and the notice of the list stand alone
   across the panel, without zones, and a clean opened meanwhile keeps its
-  zones. In "Now" List holds what is to be read
+  zones. In Settings
+  (the last tab, only while the vacuum has a setting or, with controls, a job of the dock to show; the open tab stays,
+  with a notice in place of the rows) a zone is a column of sections: Mop washing,
+  then Emptying the bin and Mop drying, then Maintenance (on a `medium` card under Mop drying, on a phone last). The columns are equal, three on every
+  `wide` card and two on a `medium` one, without the map's proportions; a section
+  without rows is not drawn, and a column that is empty lets the next one move to the
+  left. The notices stand above the zones, over all columns. In "Now" List holds what is to be read
   (the warnings first, then Clean and the routines under it, then "This clean" or the Dock, the parts and "Before
   that" below the three columns); Stage the map, or
   the line "No map" where there is none; Details the timeline of the running
@@ -123,7 +129,9 @@ does today.
   today makes it scroll). In a card in three columns the grid scrolls on its own beside its
   photo, capped as History's list (one rule), so that the photo stays in view;
   in a card on the side column and on a phone the grid is as tall as its tiles
-  and the page scrolls.
+  and the page scrolls. "Settings": each of its columns on its own, from its top,
+  as a region named by its sections ("Emptying the bin, Mop drying"); it has no
+  map, and the notices of the settings stay above the columns.
 - The whole map is drawn at 0.8 of the size its view fits it in, in the middle,
   with a margin (a tenth of that box) on every side; zooming in goes on from
   there, and the largest magnification on screen is 5 times that box (6.25
@@ -213,7 +221,8 @@ does today.
   "Now" (between cleans) has no heading of the state: the pill says it. One function, `stateLabel` of `format/labels.ts`, words the
   state for the pill and for the headline of "This clean" alike (no copy of it): with core's state docked or
   returning and a dock state of the live data that it knows (washing the mop, emptying the bin, docking, going
-  to wash the mop, attaching or detaching the mop) it says what the dock does, in the primary tint with the
+  to wash the mop, attaching or detaching the mop; with the live `dock_task`, "Cleaning the tray" or "Draining the
+  vacuum's tank" in place of washing the mop, which is all the robot says then) it says what the dock does, in the primary tint with the
   plain dot (on the way to the dock, "Going to empty the bin" where the reason is to empty it, `dockReason`:
   the state says "going to wash the mop" for that too); docked with core's mop drying switch on (the switch alone, not the time left) it says "Docked ·
   drying", neutral with the green dot; a docked vacuum with a clean open (the live `clean_open`) says "Charging
@@ -221,9 +230,12 @@ does today.
   and "Docked · clean unfinished" otherwise (dock work wins over it, it wins over drying); otherwise Home
   Assistant's words. While it cleans or is paused the
   headline still names the room or "Zone cleaning"; on a trip to the dock, also paused on it, and while the dock
-  works it says the state (`now-clean-actions-wide`, `now-dock-work-wide`). The tabs are 44px high; on
-  a phone each takes an equal share of the row, from the medium form they have
-  14px of padding, 4px between them and 6px between the icon and the label; the
+  works it says the state (`now-clean-actions-wide`, `now-dock-work-wide`). On a
+  phone (`narrow`, `split`) a tab is 52px high with its icon (20px) above its label
+  (12px), and the tabs share the row equally; one whose label needs more, with 4px at
+  each side, takes it and the others share the rest, so no label is cut
+  (`tabs-phone`). From the medium form they are 44px high, with
+  14px of padding, 4px between them and 6px between the icon and the label. The
   current tab's icon and label are in the primary ink with a 2px line under it.
 - The type has five sizes: 24px for the running room and its share, 16px (the
   name, a headline), 14px (the body, a
@@ -283,8 +295,10 @@ does today.
   Roborock app).
 4. **Theme.** Colours come from theme variables; the colours of marks on the
    map, the favorite yellow (`--rr-favorite`, `#fdd835`, the owner's
-   decision) and the white focus of a photo tile in a dark theme
-   (`--rr-photo-focus`, the owner's decision) are the exceptions. The type takes the theme's family in fixed sizes. The
+   decision), the white focus of a photo tile in a dark theme
+   (`--rr-photo-focus`, the owner's decision) and the border of the time field in
+   Settings (`#8a8a8a` in both themes, as on the boards; no theme variable gives
+   it in both) are the exceptions. The type takes the theme's family in fixed sizes. The
    radius is the theme's card radius, at most 12px; in a panel view, which makes
    its card square, the radius the theme keeps aside. Light and dark both work,
    with text at 4.5:1 and icons and nodes at 3:1 against their background (the
@@ -324,7 +338,7 @@ Checking) and does not renumber this rule as 6. -->
    warning colour in place of the warning triangle. The glyphs of `ui/kinds.ts` (obstacle kinds and their fallback) are
    not reused for another meaning. How a clean ended is an icon (a check in a
    circle, or a warning triangle), never a dot or a text tick. A tab has its icon
-   before its label; the icon is decoration and the label names the tab. The
+   before its label, on a phone above it; the icon is decoration and the label names the tab. The
    battery keeps its drawn icon, which fills to the level. "A room or a clean
    started" (a play triangle) and "this clean, now running" (a play triangle in a
    circle) are two meanings; a step of the timeline without an icon of its own
@@ -554,7 +568,7 @@ What the card does today, in every panel:
 - **The setting rows:** a row is a button (Enter or Space) that opens its choice
   right under it, one row at a time; a second tap closes it. A choice of a chip
   applies at once and closes the row, the focus staying on the row; the water
-  slider keeps its row open. A row that waits is dimmed with `aria-disabled`,
+  slider keeps its row open. A row that takes no change now is dimmed with `aria-disabled`,
   never `disabled`, so that a focus on it stays. A push that takes the open row
   away (another mode) closes it, and a focus in it goes to the Mode row, what
   took its place; a push that keeps it keeps it open with its new options.
@@ -598,14 +612,15 @@ are the rules of the controls, which the pull requests that add them keep; where
 
 - **Two paths.** Start, pause, resume, to the dock and the station's actions
   call core's services with `hass.callService`, as do Find the robot
-  (`vacuum.locate`) and a routine (`button.press`); settings, passes, rooms, zones
-  and a part's counter go through `roborock_dashboard/control`. The card writes
+  (`vacuum.locate`) and a routine (`button.press`); settings, passes, rooms, zones,
+  the jobs of the dock and a part's counter go through `roborock_dashboard/control`. The card writes
   to the vacuum no other way.
 - **Only on a tap or a key.** Nothing is sent on mount, re-render, a push or a
   reconnect, and nothing is sent again by itself. The one exception: 5 s after a
   call that went through (not a setting, a part's counter, the order of the rooms, a skip, an added area nor Find the robot; a partial answer of rooms or zones
   counts, judged by its moment), if it still waits for core's state, the card
-  asks once for `roborock_dashboard/refresh`; a newer call replaces it, an
+  asks once for `roborock_dashboard/refresh` (a job of the dock: unless `dock_task` is known by then, as its
+  state says only that the mop is washed); a newer call replaces it, an
   unmount or a reconnect drops it, its answer shows nothing.
 - **The actions of a clean** (the board `now-clean-actions-wide`) stand in
   "This clean" under the progress and the tiles, as the pills of the Dock
@@ -631,7 +646,8 @@ are the rules of the controls, which the pull requests that add them keep; where
   robot is idle, "End and go to the dock" while a clean runs or is paused, Clean
   with what it cleans and, with several maps, the map. A setting applies when it
   is chosen. A running clean can always be paused at once. The one exception:
-  the reset of a part's counter asks first, as it cannot be undone.
+  the reset of a part's counter asks first, as it cannot be undone. The jobs of the
+  dock ask nothing: the sentence over each button says what it does, and Stop ends it.
 - **A part's counter** (the board `now-parts-states-wide`): with controls every
   row of Parts is a button with a chevron, also while a clean runs; a tap opens
   the question on a tile under it, one row at a time. Cancel, Esc and a second
@@ -660,12 +676,14 @@ are the rules of the controls, which the pull requests that add them keep; where
   state of the vacuum neither ends the wait nor hides the question. A focus lost
   with a row that went goes to the first row.
 - **Pending.** While a call of either path is pending, Clean, Resume, the
-  station's actions, the routines, What to clean, the settings and the reset of a part's counter are disabled; Pause and To
-  the dock (or "End and go to the dock") stay enabled, except the one whose own
+  starts of the station's actions, the routines, What to clean, Order and the reset of a
+  part's counter are disabled; the settings, Pause, To the dock (or "End and go to
+  the dock") and the Stop of a station's action stay enabled, except the button whose own
   call is pending: a pending button takes no second tap. A button stays pending
   until the state of core or the setting changes, or 10 s after its call ends.
   Pending lives in memory only: after a remount or a reconnect the buttons
-  follow core's state.
+  follow core's state. A new `hass.connection` is a reconnect too, also where no event
+  said so: nothing of a call of the one before it acts on it.
 - **Find the robot** (the board `now-routines-find-wide`): a round button in the
   header, before the battery, on every tab and in every state; none with
   `controls: false` or for a vacuum that is offline. It changes no state, so it
@@ -705,7 +723,13 @@ are the rules of the controls, which the pull requests that add them keep; where
   Docked) and no clean is open; it is the Dock section's own pill of 13px (the
   boards' `now-docked-*`), and the same button as Clean and Pause draws it. While
   its switch is on the button is its Stop ("Stop emptying", "Stop washing",
-  "Stop drying", in the primary tint) and turns the switch off. They are
+  "Stop drying"; for a wash only "Stop" while `dock_task` names a job of the dock; in the primary tint) and turns the switch off. A Stop never
+  starts and a start never stops (`stop` and `press` of `useControls`, each checking
+  the switch), and a tap does what the button read when it was pressed: a button that changed under the
+  finger, the second click of a double click on a Stop, a held Enter and,
+  for 1 s after a button was a Stop, any press of it do nothing (`useStopGuard`, with the
+  time from `justStopped` of `useControls`, so also where the button moved; judged at the
+  press, nothing is drawn for it). They are
   disabled (as Clean is) while the robot updates or builds a map. There is no
   "Mop drying off" row: the time left shows only while the dry switch is on, the
   moment its button reads "Stop drying".
@@ -736,7 +760,9 @@ are the rules of the controls, which the pull requests that add them keep; where
 - **Read-only dashboards.** Controls are shown by default; the card option
   `controls: false` hides every one of them, the setting rows and the buttons of
   the parts included (their rows then only tell), and the card then reads
-  nothing for them.
+  nothing for them. The one exception is the open Settings tab: its rows are plain
+  too, but it has the integration read the values, as there is nothing to tell
+  without them.
 - **The setting rows** (the boards' `now-settings-wide`): Mode, Suction, Water
   and one row of Passes and route (Route or Passes alone where only one is
   there), above the buttons of Clean, as the payload's `cleaning` lists them
@@ -752,25 +778,73 @@ are the rules of the controls, which the pull requests that add them keep; where
   chevron, no choice. A push that removes the open row gives a focus in it to
   Mode; one that removes a focused option of a row that stays gives it to that
   row's button.
-- **One pending and one notice for both paths**, the reset of a part's counter
-  apart, whose notice can stand beside the other. A choice is a call of
-  `useControls` like a button's: while it is pending Clean, Resume, the
-  station's actions and the other rows are disabled, Pause and the way to the
-  dock stay; a pending button disables the rows. A choice stays pending until
-  the shown value of its setting changes or its row goes, the state or the
-  connection changes, or 10 s after an `ok`; every other answer, `partial`
+- **Several settings in a row** (the boards' `now-controls-states-wide` and
+  `now-settings-sheet-phone`). A choice made while another is on its way waits its
+  turn (`data/setting-queue.ts`), and a newer one of the same row replaces the one
+  that waits. The row shows the last value tapped with the ring, dimmed while that value only waits (also behind
+  another one of its row on its way), and can be tapped again. Only a pending mode dims rows: the suction,
+  water, passes and route, which depend on it. While a choice is pending
+  Clean, Resume, the station's starts, What to clean and the routines are disabled. Pause and End drop the
+  changes not sent, without a notice; any other change dropped says so
+  (`settings.not_sent`).
+- **The settings of the dock** (the boards' `settings-*`; `ui/setting-list.tsx`, the
+  rows and words of `data/device-settings.ts`). A row names a setting and its value,
+  without an icon (its section has one). A tap opens its values right under it at
+  every width, never a sheet, one row at a time across the tab; each value is a button of at least
+  44px with its note under it, `aria-pressed` and a check at the one the vacuum has.
+  A tap applies it and closes the row, Esc closes it, and the focus goes back to the
+  row both times. A focused row that the vacuum no longer has gives the focus to the
+  next row, else to the one before it, also in another section, and with no row left
+  to the open tab. In the narrowest cards a name keeps its words whole and its
+  value goes under it. A value the vacuum has that is none of the options presses
+  nothing, and a row without options is plain. "At a set time" opens a field and "Set" under it:
+  only "Set" sends, it is off while the field is empty, the check stays where it was
+  until then, and a push does not change what is typed, with one exception: a new
+  read of the row that fails leaves it without a value and so without options, the
+  row closes and what was typed is gone. The field starts from the last
+  time known. Opening the tab, and a new connection while it is open, has the
+  integration read what core does not have (`useDeviceSettings`: no timer): a row
+  being read is a dimmed dash and no button; one not read says "Not read", and
+  a tap asks for that row again and opens nothing. A change goes through the queue of
+  the cleaning settings and waits as they do, but Pause and End keep it, and a clean,
+  an error or dock work do not hold it back. While the vacuum updates or is offline
+  the rows keep their values, dimmed, neither open nor ask, and an open one closes;
+  the header says why.
+- **The jobs of the dock** (Maintenance on the boards' `settings-*`; `DockJobs` of
+  `ui/controls.tsx`): "Clean the tray" and "Drain the vacuum's tank", each a pill without
+  an icon under a sentence of what it does. A tap sends the control once. The pill waits
+  while the job is `blocked`, while the queue of the settings is not empty, while any
+  other call waits, and while the vacuum updates or is offline; it keeps its ring until
+  `dock_task` names a job or the wash that began is over, or 10 s after the answer. While
+  `dock_task` names the job, a line over the sentence says what happens and the pill is
+  Stop, neutral as on the boards: it turns core's `mop_washing` off, never on, also with a
+  full queue; the other job, Clean, Resume and the routines wait. While the job is not
+  named there is no Stop here, and the Dock section's "Stop washing" ends it. One
+  `useStopGuard` holds both pills, so that neither starts within a second after the Stop of
+  one went. One line at the bottom: why they wait (of two reasons the first of not on the
+  dock, the dock at work, the dirty tank), else, while the mop dries, that the drying starts over. A notice says
+  what an answer means (`actionNotice`); it is left out where the dock is known to do the
+  job by then, and goes once it is. None of it with `controls: false`.
+- **The notices of the settings.** Each setting has one of its own, a newer one in
+  the place of its older one; they stand beside the notice of a button and of the
+  reset of a part's counter. A choice that waits is pending until it is sent,
+  replaced or dropped (above); one on its way until its answer, a lost connection or
+  another vacuum; one answered `ok` until the shown value of its setting changes, its row
+  goes, the connection or the vacuum changes, or 10 s passed. A change of the
+  vacuum's state ends none of them. Every answer but `ok`, `partial`
   included, ends it at once with its notice (`settings.*`: not confirmed,
-  busy, refused, partial with both lists; a failure and a refusal of Home
+  busy, not changed, not sent, partial with both lists; a failure and a refusal of Home
   Assistant are `controls.failed_plain`, a lost connection as a timeout). The
   notice belongs to the vacuum and the moment of the choice, not to its pending
   entry: a push that ended the pending choice does not hide it; the card gone,
   another vacuum, a change of the state or connection (also one that came back
-  to the same state), or a newer choice or tap
-  does. A tap on the option already pressed sends nothing.
+  to the same state), a newer choice of the same setting
+  or a tap of a button does. A tap on the option already pressed sends nothing.
 - **The unknown mode.** On a robot with Vac followed by Mop whose mode is not
   read (`mode` null), Mode is a dash, dimmed and closed, with the line "The
   vacuum hasn't told the mode yet."; rows with no options are dimmed; the others
-  work. A tap on Mode or on its line (not while the rows wait) asks the read
+  work. A tap on Mode or on its line (not in an error or while the robot
+  updates) asks the read
   once more (`ask`), under its gates; a busy, unavailable or timed-out answer
   leaves Mode as it was and sends nothing more. A tap while the card's own read
   runs waits for it and asks once when it settles, only if it told no mode and
@@ -791,25 +865,25 @@ are the rules of the controls, which the pull requests that add them keep; where
 - **The last values.** A regular mode button sends the suction, water and route
   of the last regular mode the card showed (`last`, per vacuum, in memory
   only), taken when the call goes: the regular mode shown then counts, also
-  one a read that the choice waited for brought. SmartPlan and Customize send
+  one a read that the choice waited for brought, with the values the vacuum took in that mode and does not show yet. SmartPlan and Customize send
   none.
 - **The water slider** sends on release of a pointer; keys move it and send on
   Enter, on blur or 1 s after the last key, at most once per value; a push
   that changes its value (also from one value outside the steps to another),
-  a call that becomes pending, a press of a pointer and an unmount clear that
+  a block of the settings, a press of a pointer and an unmount clear that
   wait, so nothing keyed is sent during a drag, and
   nothing is sent after an unmount. A press that moves nothing fires no change
   (a click on the thumb, a drag back to where it started): its release sends
   the step shown when the keys or a drag moved it, and the first step on a
   click there while the value is outside the steps; `sent` keeps the change that may
   follow from sending twice. Only the release (or the change) of a press of
-  the main button that began on the slider, while no call was pending, sends;
-  a push or a call becoming pending ends the press, so the rest of that drag
+  the main button that began on the slider, while the settings were not blocked, sends;
+  a push or a block of the settings ends the press, so the rest of that drag
   sends nothing, and a cancelled press drops what it moved and sends nothing,
   also by a change after it. Keys during a press start their wait only when the
   press ends, and Enter during a press sends nothing.
   No value reported (a dash) is not outside: a click alone sends nothing.
-  While a press of the main button is on (not while a call is pending), a
+  While a press of the main button is on (not while the settings are blocked), a
   bubble over the thumb (`.setting-bubble`, the pressed chip's surface, 12 px,
   over what lies above the track) shows the step it stands on in the words of
   the row ("Medium, 15"), and the thumb has a ring of the primary colour; the
@@ -818,19 +892,20 @@ are the rules of the controls, which the pull requests that add them keep; where
   leaves the press of the first alone. The Water row
   shows the step the slider was moved to (by a pointer or keys) until the
   robot's value comes; a press that ends without a send (cancelled, or ended
-  by a push or a pending call) shows the robot's value again.
+  by a push or a block) shows the robot's value again.
   `aria-valuetext` is that text too. While the robot's value is none of the
   steps (not reported, or an old level), the slider has no fill and no thumb
   (`.unset`, the boards' "Water not reported") and no bubble until it is
   moved (from there the keyboard starts at step 1, not drawn: ArrowRight gives
   step 2). The bubble's point over the thumb slides from its left edge (step
   1) to its right edge (step 30), so it never passes the ends of the slider.
-  While a call is pending it takes no change; after a send the thumb, its
-  `aria-valuetext` and the row stay on the step sent until that call ends (not
-  on the robot's old step), then show the robot's value. A
+  While the settings are blocked (an error, a pending mode) it takes no change;
+  after a send the thumb, its `aria-valuetext` and the row stay on the step sent
+  until that change ends (not on the robot's old step), then show the robot's
+  value, and another step can be sent meanwhile. A
   chip's `aria-pressed` is the vacuum's value; the pending option has the ring.
 - **A choice that waited for the read** is checked again against the read's
-  answer when it settles: one the mode told does not offer is not sent.
+  answer when it settles: one the mode told does not offer is not sent, with the notice.
 - **Where the section stops.** In an error the section shows the rows dimmed
   beside its buttons and note; while the vacuum is unavailable the section holds
   its note only, no rows, whatever settings are still held, and no read; with
@@ -1074,6 +1149,7 @@ are the rules of the controls, which the pull requests that add them keep; where
   scrolls, the wheel zooms; in a narrow card the page scrolls and Ctrl zooms; a
   tap hits a pin). The width and look specs walk the tabs by their buttons,
   so a new panel is checked by them without editing them.
+  `card/e2e/settings.spec.ts` holds the columns of Settings at each form.
 - `scripts/wsl_mockup_guard.sh` (rule 10) puts each board beside the demo; it
   does not fail on a difference, so whoever runs it looks at the pictures. Which demo
   state, panel and width belong to each board is in the table of the boards'
