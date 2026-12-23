@@ -1072,6 +1072,38 @@ describe('useControls: the settings', () => {
     expect(sent()[1]).toMatchObject({ setting: 'mode', option: 'vacuum', last: { fan: 102, water: 225, route: 300 } });
   });
 
+  it('a mode sends a value the vacuum took and does not show yet, also on the way back', async () => {
+    await show();
+    await choose('fan', '102');
+    await answer(0, { code: 'ok' });
+    await choose('mode', 'vacuum');
+    expect(sent()[1]).toMatchObject({ option: 'vacuum', last: { fan: 102, water: 225, route: 300 } });
+    await answer(1, { code: 'ok' });
+    await choose('mode', 'vac_and_mop');
+    expect(sent()[2]).toMatchObject({ option: 'vac_and_mop', last: { fan: 102, water: 225, route: 300 } });
+  });
+
+  it('but none that failed, nor one taken in another mode than the one shown', async () => {
+    await show();
+    await choose('fan', '102');
+    await answer(0, { code: 'timeout' });
+    await choose('route', '304');
+    await answer(1, { code: 'ok' });
+    // Mop only is shown meanwhile, chosen in the app: its own route counts.
+    await again({ cleaning: { ...saros(), mode: 'mop' } });
+    await choose('mode', 'vacuum');
+    expect(sent()[2]).toMatchObject({ option: 'vacuum', last: { fan: 104, water: 225, route: 300 } });
+  });
+
+  it('a value that waits behind one on its way is shown as waiting', async () => {
+    await show();
+    await choose('fan', '102');
+    await choose('fan', '101');
+    expect(pendingRows()).toEqual({ 'cleaning.fan': '101 (waits)' });
+    await answer(0, { code: 'ok' });
+    expect(pendingRows()).toEqual({ 'cleaning.fan': '101' });
+  });
+
   it('nothing is offered or sent where the choice is not there', async () => {
     await show({ cleaning: saros({ passes_stored: false }) });
     await choose('passes', '2');
@@ -1366,7 +1398,7 @@ describe('useControls: the settings', () => {
     await choose('fan', '102');
     await again({ cleaning: withFan(103) });
     await choose('fan', '101');
-    expect(pendingRows()).toEqual({ 'cleaning.fan': '101' });
+    expect(pendingRows()).toEqual({ 'cleaning.fan': '101 (waits)' });
     await answer(0, { code: 'timeout' });
     expect(noticed()).toBeNull();
     expect(pendingRows()).toEqual({ 'cleaning.fan': '101' });
@@ -1474,7 +1506,7 @@ describe('useControls: the settings', () => {
     expect(pendingRows()).toEqual({ 'cleaning.water': '230' });
     // The one on its way is followed by the old value, though that is still shown.
     await choose('water', '225');
-    expect(pendingRows()).toEqual({ 'cleaning.water': '225' });
+    expect(pendingRows()).toEqual({ 'cleaning.water': '225 (waits)' });
     await answer(0, { code: 'ok' });
     expect(sent().map((one) => `${one.setting} ${one.option}`)).toEqual(['water 230', 'water 225']);
     expect(debug.mock.calls.filter((call: unknown[]) => String(call[0]).includes('replaced'))).toHaveLength(1);

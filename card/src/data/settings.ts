@@ -359,6 +359,15 @@ export function rememberLast(last: LastValues, cleaning: CleaningPayload | null 
   return kept;
 }
 
+/** The settings with the options the vacuum took, by the key of their row, that it does not show yet. */
+export const withTaken = (cleaning: CleaningPayload, taken: ReadonlyMap<string, string>): CleaningPayload => ({
+  ...cleaning,
+  settings: cleaning.settings.map((row) => {
+    const option = taken.get(row.key);
+    return option === undefined ? row : { ...row, current: Number(option) };
+  }),
+});
+
 /**
  * The control a choice sends: the setting and the option as text; a regular
  * mode with the values kept of the last regular mode, SmartPlan and Customize

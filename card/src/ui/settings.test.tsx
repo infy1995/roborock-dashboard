@@ -1,9 +1,9 @@
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
-import { controlNote, controlState, type Controls, type LiveState } from '../data/controls';
+import { controlNote, controlState, useControls, type Controls, type LiveState } from '../data/controls';
 import type { CleaningPayload } from '../data/types';
 import { createTranslator } from '../i18n';
-import { mount, texts } from '../testing/fake-hass';
+import { fakeHass, mount, texts } from '../testing/fake-hass';
 import { ControlsSection } from './controls';
 import { ICONS } from './icons';
 import { KEY_WAIT_MS, SettingRows } from './settings';
@@ -321,6 +321,27 @@ describe('the setting rows', () => {
     await open(root, 'Suction');
     await act(() => chip(root, 'Turbo').click());
     expect(vi.mocked(controls.choose).mock.calls).toEqual([['passes', '2'], ['fan', '103']]);
+  });
+
+  it('the ring is dimmed while the value shown waits behind another one of its row', async () => {
+    const hass = fakeHass({ callWS: () => new Promise<never>(() => {}) });
+    function Rows() {
+      const controls = useControls(hass, 'vacuum.one', 'docked', { state: null, active: false }, t, 0, [], { cleaning: saros() }, []);
+      return <SettingRows cleaning={saros()} controls={controls} t={t} />;
+    }
+    const root = await mount(<Rows />);
+    const suction = () => {
+      const value = rowButton(root, 'Suction').querySelector('.setting-value')!;
+      return [value.textContent, value.querySelectorAll('.control-spinner').length, value.querySelectorAll('.waiting').length];
+    };
+    const tap = async (option: string) => {
+      await open(root, 'Suction');
+      await act(() => chip(root, option).click());
+    };
+    await tap('Balanced');
+    expect(suction()).toEqual(['Balanced', 1, 0]);
+    await tap('Quiet');
+    expect(suction()).toEqual(['Quiet', 1, 1]);
   });
 
   it('the row of passes and route shows what is pending of either beside the value of the other', async () => {

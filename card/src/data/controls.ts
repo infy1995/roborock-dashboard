@@ -33,7 +33,7 @@ import {
   type Dropped,
   type SettingGroup,
 } from './setting-queue';
-import { choosable, notSentNotice, rememberLast, settingCall, settingNotice, settingValue } from './settings';
+import { choosable, notSentNotice, rememberLast, settingCall, settingNotice, settingValue, withTaken } from './settings';
 import type { CleaningPayload } from './types';
 
 export type { StationAction } from './facts';
@@ -430,7 +430,7 @@ export interface PendingSetting {
   option: string;
   /** The time that goes with the option, where it has one. */
   time?: string;
-  /** Whether a change of the row went out; false while it waits for its turn. */
+  /** Whether the change to this option went out; false while it waits for its turn, also behind another one of its row. */
   sending: boolean;
 }
 
@@ -1034,11 +1034,11 @@ export function useControls(
   }));
   const pendingSettings = new Map<string, PendingSetting>();
   for (const change of changes) {
-    const row = rowKey(change);
-    pendingSettings.set(row, {
+    // The newest one of a row comes last, and is the one shown.
+    pendingSettings.set(rowKey(change), {
       option: change.option,
       ...(change.time === undefined ? {} : { time: change.time }),
-      sending: change.stage !== 'waiting' || pendingSettings.get(row)?.sending === true,
+      sending: change.stage !== 'waiting',
     });
   }
   const disabledSettings: ReadonlySet<SettingKey> = modeOut(changes) ? OF_THE_MODE : NO_KEYS;
@@ -1458,8 +1458,15 @@ export function useControls(
     shownAt.current.set(change.id, settingValue(shown, key));
     // Built when it goes: a mode sends the values of the last regular mode as the
     // card shows them now (the read may have brought newer ones), not as they were
-    // at the tap, and without waiting for the card to have kept them.
-    const call = settingCall(key, change.option, rememberLast(last?.() ?? {}, shown));
+    // at the tap, and without waiting for the card to have kept them. What the
+    // vacuum took in the mode shown counts too, though its value is not shown yet:
+    // the mode would set the old one again.
+    const taken = new Map(
+      step.queue
+        .filter((one) => one.stage === 'held' && one.group === 'cleaning' && one.mode === shown?.mode && at.changeHolds(one))
+        .map((one) => [one.key, one.option]),
+    );
+    const call = settingCall(key, change.option, rememberLast(last?.() ?? {}, shown && withTaken(shown, taken)));
     // A step of the water slider (221 to 250) is logged as its number, 1 to 30; no other value.
     const water = key === 'water' ? Number(change.option) - 220 : NaN;
     if (water >= 1 && water <= 30) {

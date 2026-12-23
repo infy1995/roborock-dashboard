@@ -762,17 +762,19 @@ are the rules of the controls, which the pull requests that add them keep; where
 - **Several settings in a row** (the boards' `now-controls-states-wide` and
   `now-settings-sheet-phone`). A choice made while another is on its way waits its
   turn (`data/setting-queue.ts`), and a newer one of the same row replaces the one
-  that waits. The row shows the last value tapped with the ring, dimmed while the
-  change only waits, and can be tapped again. Only a pending mode dims rows: the suction,
+  that waits. The row shows the last value tapped with the ring, dimmed while that value only waits (also behind
+  another one of its row on its way), and can be tapped again. Only a pending mode dims rows: the suction,
   water, passes and route, which depend on it. While a choice is pending
   Clean, Resume, the station's starts, What to clean and the routines are disabled. Pause and End drop the
   changes not sent, without a notice; any other change dropped says so
   (`settings.not_sent`).
 - **The notices of the settings.** Each setting has one of its own, a newer one in
   the place of its older one; they stand beside the notice of a button and of the
-  reset of a part's counter. A choice stays pending until
-  the shown value of its setting changes or its row goes, the state or the
-  connection changes, or 10 s after an `ok`; every other answer, `partial`
+  reset of a part's counter. A choice that waits is pending until it is sent,
+  replaced or dropped (above); one on its way until its answer, a lost connection or
+  another vacuum; one answered `ok` until the shown value of its setting changes, its row
+  goes, the connection or the vacuum changes, or 10 s passed. A change of the
+  vacuum's state ends none of them. Every answer but `ok`, `partial`
   included, ends it at once with its notice (`settings.*`: not confirmed,
   busy, not changed, not sent, partial with both lists; a failure and a refusal of Home
   Assistant are `controls.failed_plain`, a lost connection as a timeout). The
@@ -806,7 +808,7 @@ are the rules of the controls, which the pull requests that add them keep; where
 - **The last values.** A regular mode button sends the suction, water and route
   of the last regular mode the card showed (`last`, per vacuum, in memory
   only), taken when the call goes: the regular mode shown then counts, also
-  one a read that the choice waited for brought. SmartPlan and Customize send
+  one a read that the choice waited for brought, with the values the vacuum took in that mode and does not show yet. SmartPlan and Customize send
   none.
 - **The water slider** sends on release of a pointer; keys move it and send on
   Enter, on blur or 1 s after the last key, at most once per value; a push

@@ -291,8 +291,8 @@ the sheet is open, as it does while the rows are on screen.
 - The passes of a vacuum that does not keep them (it takes them with each clean)
   are not shown: a clean of chosen rooms from the card cleans each room once on
   such a vacuum.
-- A choice waits (a ring turns in its row, with the new value) until the
-  vacuum's value changes, at most 10 seconds after the vacuum answered. You can
+- A choice shows a ring in its row, with the new value, until the vacuum's
+  value changes, at most 10 seconds after the vacuum took it; one the vacuum does not take ends at its answer. You can
   change other settings meanwhile: the card sends the changes one after another, in the
   order of your taps, and the ring of a change that waits its turn is dimmed. Tap
   another value of the same setting, and only the last one goes. After a change
