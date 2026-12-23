@@ -28,6 +28,7 @@ from roborock.data.v1 import (
     RoborockDockTypeCode,
 )
 from roborock.data.v1.v1_containers import (
+    AppInitStatusLocalInfo,
     MultiMapsList,
     MultiMapsListMapInfo,
     SmartWashParams,
@@ -64,6 +65,7 @@ from roborock.exceptions import (
 )
 from roborock.mqtt import health_manager
 from roborock.protocols.v1_protocol import (
+    RequestMessage,
     SecurityData,
     create_blob_response_decoder,
     create_map_response_decoder,
@@ -93,6 +95,7 @@ from custom_components.roborock_dashboard.parsing.clean_modes import (
     product_nickname,
 )
 from custom_components.roborock_dashboard.parsing.device_settings import (
+    DEVICE_SETTINGS,
     DeviceFacts,
     DeviceValues,
 )
@@ -719,6 +722,14 @@ def test_library_has_what_the_settings_of_the_dock_depend_on() -> None:
         wash_towel_modes=(0, 1, 2),
         has_cleaning_fluid=True,
         saves_map=True,
+        is_carpet_supported=False,
+        is_carpet_custom_clean_supported=False,
+        is_setting_carpet_first_supported=False,
+        is_no_need_carpet_press_set_supported=False,
+        is_carpet_deep_clean_supported=False,
+        is_side_brush_lift_carpet_supported=False,
+        is_carpet_shape_type_supported=False,
+        is_detect_wire_carpet_supported=False,
     )
     without = RawCommandSource(_dock_api(16)).device_facts()
     assert not without.is_hot_wash_towel_supported
@@ -726,6 +737,37 @@ def test_library_has_what_the_settings_of_the_dock_depend_on() -> None:
     assert not without.is_dry_interval_timer_supported
     assert not without.is_clean_fluid_delivery_supported
     assert not without.has_cleaning_fluid
+
+
+CARPET_BITS = {
+    "is_carpet_custom_clean_supported": 49,
+    "is_no_need_carpet_press_set_supported": 57,
+    "is_side_brush_lift_carpet_supported": 104,
+    "is_detect_wire_carpet_supported": 105,
+    "is_carpet_shape_type_supported": 119,
+    # Masks of the low word: 8 and 0x800000.
+    "is_carpet_deep_clean_supported": 3,
+    "is_setting_carpet_first_supported": 23,
+}
+
+
+@pytest.mark.parametrize("name", CARPET_BITS)
+def test_library_tells_what_the_carpet_settings_depend_on(name: str) -> None:
+    api = _dock_api(16, bits=(CARPET_BITS[name],))
+    facts = RawCommandSource(api).device_facts()
+    assert {flag for flag in CARPET_BITS if getattr(facts, flag)} == {name}
+
+
+def test_library_tells_whether_the_robot_knows_carpets() -> None:
+    for info, expected in ((512, True), (0xFFFFFFFF & ~512, False)):
+        features = DeviceFeatures.from_feature_flags(
+            new_feature_info=info,
+            new_feature_info_str="",
+            feature_info=[],
+            product_nickname=None,
+        )
+        source = RawCommandSource(SimpleNamespace(device_features=features))
+        assert source.device_facts().is_carpet_supported is expected
 
 
 def test_library_has_the_dock_kinds_the_settings_tell_apart() -> None:
@@ -776,9 +818,50 @@ def test_core_has_the_values_of_four_settings_of_the_dock() -> None:
     assert RawCommandSource(api).core_device_values().dust_mode is None
 
 
-def test_library_names_the_commands_of_the_dock_s_settings() -> None:
-    assert {name: command.value for name, (command, _) in DEVICE_READS.items()} == {
+def test_library_names_the_commands_of_the_vacuum_s_settings() -> None:
+    assert {name: command.value for name, (command, _, _) in DEVICE_READS.items()} == {
         "wash_water_temperature": "get_wash_water_temperature",
         "cleaning_fluid": "get_auto_delivery_cleaning_fluid",
         "dryer": "app_get_dryer_setting",
+        "robot_location": "app_get_init_status",
+        "carpet_clean_mode": "get_carpet_clean_mode",
+        "switch_status": "get_prop",
+        "carpet_boost": "get_carpet_mode",
+        "carpet_deep_clean": "app_get_carpet_deep_clean_status",
+        "carpet_side_brush": "app_get_robot_setting",
+        "carpet_wires": "app_get_robot_setting",
     }
+    # What the changes of the carpets send, and the one name the library lacks.
+    known = {command.value for command in RoborockCommand}
+    carpets = {
+        name
+        for row in DEVICE_SETTINGS
+        if row.group == "carpet"
+        for name in row.commands
+    }
+    assert carpets - known == {"app_set_priority_carpet_cleaning_status"}
+    assert carpets & known == {
+        "app_set_carpet_deep_clean_status",
+        "app_set_cross_carpet_cleaning_status",
+        "app_set_robot_setting",
+        "set_carpet_clean_mode",
+        "set_carpet_mode",
+    }
+
+
+def test_library_lacks_what_our_reads_of_the_carpets_are_for() -> None:
+    # The location is parsed with the init status and dropped; the switches are not
+    # in the status. Once the library keeps them, the reads of our own can go.
+    assert "location" in {field.name for field in fields(AppInitStatusLocalInfo)}
+    assert "location" not in {field.name for field in fields(DeviceFeatures)}
+    assert "switch_status" not in {field.name for field in fields(StatusV2)}
+
+
+def test_library_sends_empty_parameters_as_an_empty_list() -> None:
+    # So the ``{}`` of a read goes out as ``[]``, as no parameters do.
+    for params in (None, [], {}):
+        request = RequestMessage(RoborockCommand.GET_CARPET_MODE, params)
+        message = request.encode_message(RoborockMessageProtocol.RPC_REQUEST)
+        assert message.payload is not None
+        sent = json.loads(json.loads(message.payload)["dps"]["101"])
+        assert sent["params"] == []

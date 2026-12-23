@@ -75,12 +75,12 @@ from .parsing import (
     CleanRecordDetail,
     CleanTimeline,
     CleanTimelineEvent,
+    DeviceAnswer,
     DeviceCommand,
     DeviceFacts,
     DeviceGroup,
     DeviceSetting,
     DeviceValues,
-    DryerSetting,
     MapObstacles,
     MapRooms,
     MapRoomsError,
@@ -671,7 +671,7 @@ class VacuumManager:
         # The settings that core does not have (memory only: a reload
         # forgets them): the last answer of each read, the reads that failed or
         # found no turn, and when each last ended (``time.monotonic()``).
-        self._device_answers: dict[ReadName, int | DryerSetting] = {}
+        self._device_answers: dict[ReadName, DeviceAnswer] = {}
         self._device_unread: set[ReadName] = set()
         self._device_read_ended: dict[ReadName, float] = {}
         # The reads asked for and not ended, in their order, each with the time it
@@ -1791,7 +1791,7 @@ class VacuumManager:
             settings, facts, values = self._device_settings()
             rows = []
             for setting in settings:
-                value = setting.value(values)
+                value = setting.value(facts, values)
                 rows.append(
                     DeviceRow(
                         group=setting.group,
@@ -2087,7 +2087,7 @@ class VacuumManager:
         task.cancel()
         self._drop_device_reads(list(self._device_queue), "last core update failed")
 
-    async def async_read_device_setting(self, name: ReadName) -> int | DryerSetting:
+    async def async_read_device_setting(self, name: ReadName) -> DeviceAnswer:
         """Read one setting of the vacuum and keep the answer, for its rows too.
 
         For a job in the control slot only. A read that failed forgets the value
@@ -2102,7 +2102,8 @@ class VacuumManager:
             self._log_reads([name], f"{name} not read: {type(err).__name__}")
             raise
         else:
-            self._device_answers[name] = answer
+            if name in READ_FIELDS:  # else a fact, which the source keeps
+                self._device_answers[name] = answer
             self._device_unread.discard(name)
             self._log_reads([name], f"{name} read")
             return answer

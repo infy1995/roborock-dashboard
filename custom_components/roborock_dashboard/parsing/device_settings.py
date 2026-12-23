@@ -1,4 +1,4 @@
-"""The settings of a V1 vacuum's dock, as the Roborock app offers them.
+"""The settings of a V1 vacuum and its dock, as the Roborock app offers them.
 
 Pure Python, no Home Assistant; nothing here sends or logs anything. One table,
 ``DEVICE_SETTINGS``, says of each setting when a robot has it, where its value is
@@ -29,10 +29,14 @@ __all__ = [
     "OTHER_DRY_TIMES_MODELS",
     "READ_FIELDS",
     "ROOM_WASH_MODELS",
+    "SIDE_BRUSH_SETTING",
+    "WIRES_SETTING",
+    "DeviceAnswer",
     "DeviceBlock",
     "DeviceCommand",
     "DeviceFacts",
     "DeviceGroup",
+    "DeviceParams",
     "DeviceSetting",
     "DeviceValues",
     "DryerSetting",
@@ -40,28 +44,52 @@ __all__ = [
     "build_dryer",
     "get_device_settings",
     "groups_reading",
+    "parse_carpet_boost",
+    "parse_carpet_clean_mode",
     "parse_cleaning_fluid",
     "parse_dryer",
+    "parse_robot_location",
+    "parse_setting_status",
+    "parse_switch_status",
     "parse_water_temperature",
     "robot_settings",
     "setting_groups",
+    "vacuum_only_code",
     "with_answers",
 ]
 
 # The groups of settings; each is read on its own.
-type DeviceGroup = Literal["dock"]
+type DeviceGroup = Literal["dock", "carpet"]
 # Why a setting the robot has cannot be changed now: the robot keeps no map, does not
 # recognize obstacles, or has a clean on. No setting of the dock has such a reason.
 type DeviceBlock = Literal["map_not_saved", "recognition_off", "task_running"]
 # The reads of our own; core has the other values.
-type ReadName = Literal["wash_water_temperature", "cleaning_fluid", "dryer"]
+type ReadName = Literal[
+    "wash_water_temperature",
+    "cleaning_fluid",
+    "dryer",
+    "robot_location",
+    "carpet_clean_mode",
+    "switch_status",
+    "carpet_boost",
+    "carpet_deep_clean",
+    "carpet_side_brush",
+    "carpet_wires",
+]
 type DeviceParams = dict[str, object] | list[object]
 type DeviceCommand = tuple[str, DeviceParams]
-# Where the answer of each read goes in ``DeviceValues``.
+# Where the answer of each read goes in ``DeviceValues``; the location is no value
+# of a setting but a fact (``DeviceFacts.location``), which the source keeps.
 READ_FIELDS: Final[Mapping[ReadName, str]] = {
     "wash_water_temperature": "water_temperature",
     "cleaning_fluid": "cleaning_fluid",
     "dryer": "dryer",
+    "carpet_clean_mode": "carpet_clean_mode",
+    "switch_status": "switch_status",
+    "carpet_boost": "carpet_boost",
+    "carpet_deep_clean": "carpet_deep_clean",
+    "carpet_side_brush": "carpet_side_brush",
+    "carpet_wires": "carpet_wires",
 }
 
 # Compared with the app plugin. A model that is not listed takes the careful
@@ -90,6 +118,50 @@ ROOM_WASH_MODELS: Final = frozenset(
 )
 # Compared with the app plugin.
 OTHER_DRY_TIMES_MODELS: Final = frozenset({"a168", "a245", "a307", "a328"})
+# Compared with the app plugin: the models that take code 1 of "vacuum only" in the
+# German region, and those that take 3 in the US.
+_VACUUM_ONLY_1_DE_MODELS: Final = frozenset(
+    {
+        "a14",
+        "a15",
+        "a23",
+        "a24",
+        "a26",
+        "a27",
+        "a29",
+        "a30",
+        "a46",
+        "a47",
+        "a62",
+        "a66",
+        "a76",
+    }
+)
+_VACUUM_ONLY_3_US_MODELS: Final = frozenset(
+    {"a26", "a27", "a50", "a51", "a64", "a65", "a68", "a69", "a70", "a74", "a75"}
+)
+# Compared with the app plugin: no carpet settings on these in the US, and no
+# boost on carpets on those.
+_NO_CARPETS_US_MODELS: Final = frozenset({"a37", "a38"})
+_NO_CARPET_BOOST_MODELS: Final = frozenset({"t4", "s4"})
+
+# The names of the settings that the robot keeps under one common command.
+SIDE_BRUSH_SETTING: Final = "disable_sidebrush_lift_status"
+WIRES_SETTING: Final = "nearbycarpet_detecting_wire_status"
+# Not among the library's commands.
+_SET_CARPET_FIRST: Final = "app_set_priority_carpet_cleaning_status"
+# Bits of ``switch_status``.
+_CARPET_FIRST_BIT: Final = 8
+_CROSS_CARPET_BIT: Final = 32
+# The codes of ``carpet_clean_mode``; "vacuum only" has two, by the region and model.
+VACUUM_ONLY: Final = "vacuum"
+CROSS_ONLY: Final = "cross"
+_CARPET_MODES: Final[Mapping[int, str]] = {
+    0: "avoid",
+    1: VACUUM_ONLY,
+    2: "mop",
+    3: VACUUM_ONLY,
+}
 
 ROOM: Final = "room"  # smart_wash 1: after each room
 _WASH_INTERVALS: Final = (600, 900, 1200, 1500)
@@ -132,6 +204,10 @@ class DryerSetting:
         return bool(self.cron) and self.at is None
 
 
+# The answer of a read of our own.
+type DeviceAnswer = int | str | DryerSetting
+
+
 @dataclass(frozen=True)
 class DeviceFacts:
     """What the robot and its dock can do, as the library knows it; no request.
@@ -139,7 +215,9 @@ class DeviceFacts:
     The flags have the names of the library's features of the robot and of the
     dock. ``wash_towel_modes``: the library's list for the model, as codes.
     ``has_cleaning_fluid``: the dock reports the state of a cleaning solution.
-    ``saves_map``: the robot keeps its map (``lab_status`` 1 or 3).
+    ``saves_map``: the robot keeps its map (``lab_status`` 1 or 3). ``location``: the
+    region the robot was made for (``de``), the one fact from a read of our own;
+    ``None`` until it was answered.
     """
 
     model: str | None
@@ -161,6 +239,15 @@ class DeviceFacts:
     wash_towel_modes: tuple[int, ...]
     has_cleaning_fluid: bool
     saves_map: bool
+    is_carpet_supported: bool
+    is_carpet_custom_clean_supported: bool  # 49
+    is_setting_carpet_first_supported: bool
+    is_no_need_carpet_press_set_supported: bool  # 57
+    is_carpet_deep_clean_supported: bool
+    is_side_brush_lift_carpet_supported: bool  # 104
+    is_carpet_shape_type_supported: bool  # 119
+    is_detect_wire_carpet_supported: bool  # 105
+    location: str | None = None
 
 
 @dataclass(frozen=True)
@@ -175,10 +262,16 @@ class DeviceValues:
     water_temperature: int | None = None
     cleaning_fluid: int | None = None
     dryer: DryerSetting | None = None
+    carpet_clean_mode: int | None = None
+    switch_status: int | None = None  # one number, a bit for each of its settings
+    carpet_boost: int | None = None
+    carpet_deep_clean: int | None = None
+    carpet_side_brush: int | None = None
+    carpet_wires: int | None = None
 
 
 def with_answers(
-    values: DeviceValues, answers: Mapping[ReadName, int | DryerSetting]
+    values: DeviceValues, answers: Mapping[ReadName, DeviceAnswer]
 ) -> DeviceValues:
     """The values with the answers of our own reads put in."""
     change: dict[str, Any] = {
@@ -203,7 +296,8 @@ def _core_has_it(_facts: DeviceFacts) -> tuple[ReadName, ...]:
 class DeviceSetting:
     """One setting: when it is there, its values and its commands.
 
-    ``reads``: the reads of our own its value comes from, none when core has it.
+    ``reads``: the reads of our own its value comes from, none when core has it; of
+    a fact that is read once, only while it is not known.
     ``commands``: the names of those that change it.
     ``options``: what may be chosen now, in the app's order; empty when the value
     is unknown or none of them, so that nothing the card cannot show is replaced.
@@ -225,7 +319,7 @@ class DeviceSetting:
     commands: frozenset[str]
     present: Callable[[DeviceFacts], bool]
     options: Callable[[DeviceFacts, DeviceValues], tuple[str, ...]]
-    value: Callable[[DeviceValues], str | None]
+    value: Callable[[DeviceFacts, DeviceValues], str | None]
     build: Callable[
         [str, str | None, DeviceFacts, DeviceValues], tuple[DeviceCommand, ...]
     ]
@@ -273,7 +367,7 @@ def get_device_settings(
         setting
         for setting in robot_settings(facts)
         if setting.shown(facts, values)
-        and (setting.reads(facts) or setting.value(values) is not None)
+        and (setting.reads(facts) or setting.value(facts, values) is not None)
     )
 
 
@@ -293,7 +387,7 @@ def _choice(value: str | None, offered: list[str]) -> tuple[str, ...]:
 # When the mop is washed.
 
 
-def _smart_wash_value(values: DeviceValues) -> str | None:
+def _smart_wash_value(_facts: DeviceFacts, values: DeviceValues) -> str | None:
     if values.smart_wash is None:
         return None
     if values.smart_wash == 1:
@@ -307,7 +401,7 @@ def _smart_wash_options(facts: DeviceFacts, values: DeviceValues) -> tuple[str, 
     offered = [str(seconds) for seconds in _WASH_INTERVALS]
     if facts.saves_map or _short_model(facts) in ROOM_WASH_MODELS:
         offered.insert(0, ROOM)
-    return _choice(_smart_wash_value(values), offered)
+    return _choice(_smart_wash_value(facts, values), offered)
 
 
 def _build_smart_wash(
@@ -348,17 +442,18 @@ def _code_setting(  # noqa: PLR0913 - one argument per column of the table
     present: Callable[[DeviceFacts], bool],
     offered: Callable[[DeviceFacts], list[int]],
     read: ReadName | None = None,
+    shown: Callable[[DeviceFacts, DeviceValues], bool] = _always,
 ) -> DeviceSetting:
     """A setting that is one code: ``field`` of the values, in ``params`` when sent.
 
     ``params``: an object, or a list with one, in which the code is the only number.
     """
 
-    def value(values: DeviceValues) -> str | None:
+    def value(_facts: DeviceFacts, values: DeviceValues) -> str | None:
         return _text(getattr(values, field))
 
     def options(facts: DeviceFacts, values: DeviceValues) -> tuple[str, ...]:
-        return _choice(value(values), [str(code) for code in offered(facts)])
+        return _choice(value(facts, values), [str(code) for code in offered(facts)])
 
     def build(
         option: str, _time: str | None, _facts: DeviceFacts, _values: DeviceValues
@@ -381,6 +476,7 @@ def _code_setting(  # noqa: PLR0913 - one argument per column of the table
         value=value,
         build=build,
         sent=sent,
+        shown=shown,
     )
 
 
@@ -474,7 +570,7 @@ def _has_drying(facts: DeviceFacts) -> bool:
     )
 
 
-def _dry_status_value(values: DeviceValues) -> str | None:
+def _dry_status_value(_facts: DeviceFacts, values: DeviceValues) -> str | None:
     return None if values.dryer is None else str(values.dryer.status)
 
 
@@ -501,14 +597,15 @@ def _build_dry_status(
     return (build_dryer(_dryer_of(values), status=status, at=at),)
 
 
-def _dry_time_value(values: DeviceValues) -> str | None:
+def _dry_time_value(_facts: DeviceFacts, values: DeviceValues) -> str | None:
     return None if values.dryer is None else str(values.dryer.dry_time)
 
 
 def _dry_time_options(facts: DeviceFacts, values: DeviceValues) -> tuple[str, ...]:
     if _short_model(facts) not in ROOM_WASH_MODELS - OTHER_DRY_TIMES_MODELS:
         return ()
-    return _choice(_dry_time_value(values), [str(seconds) for seconds in _DRY_TIMES])
+    offered = [str(seconds) for seconds in _DRY_TIMES]
+    return _choice(_dry_time_value(facts, values), offered)
 
 
 def _build_dry_time(
@@ -531,6 +628,118 @@ def _dryer_sent(
             cron=cast(str | None, params.get("cron")),
         ),
     )
+
+
+# What the robot does on carpets.
+
+
+def _has_carpet_mode(facts: DeviceFacts) -> bool:
+    # Shown until the location is known.
+    without = _short_model(facts) in _NO_CARPETS_US_MODELS and facts.location == "us"
+    return facts.is_carpet_supported and not without
+
+
+def vacuum_only_code(facts: DeviceFacts) -> int | None:
+    """The code of "vacuum only" for the robot's region and model.
+
+    Compared with the app plugin. ``None`` when the app does not offer it, and while
+    the location is not known.
+    """
+    model = _short_model(facts)
+    if facts.location is None:
+        return None
+    if facts.location == "de" and model not in _VACUUM_ONLY_1_DE_MODELS:
+        return 3 if facts.is_carpet_deep_clean_supported else None
+    if facts.location == "us" and model in _VACUUM_ONLY_3_US_MODELS:
+        return 3
+    return 1
+
+
+def _carpet_mode_reads(facts: DeviceFacts) -> tuple[ReadName, ...]:
+    names: list[ReadName] = ["carpet_clean_mode"]
+    if facts.location is None:
+        # First, as it decides whether the robot has the rows. Once for good.
+        names.insert(0, "robot_location")
+    if facts.is_carpet_custom_clean_supported:
+        names.append("switch_status")
+    return tuple(names)
+
+
+def _carpet_mode_value(facts: DeviceFacts, values: DeviceValues) -> str | None:
+    mode, switches = values.carpet_clean_mode, values.switch_status
+    if facts.location is None or mode is None:
+        return None
+    if facts.is_carpet_custom_clean_supported:
+        if switches is None:
+            return None
+        if switches & _CROSS_CARPET_BIT:
+            return CROSS_ONLY
+    return _CARPET_MODES.get(mode, f"mode_{mode}")
+
+
+def _carpet_mode_options(facts: DeviceFacts, values: DeviceValues) -> tuple[str, ...]:
+    # Without a code to go back to "vacuum only", a robot that has it has no choice.
+    offered = [] if vacuum_only_code(facts) is None else [VACUUM_ONLY]
+    offered.append("mop")
+    if facts.is_carpet_custom_clean_supported:
+        offered.append(CROSS_ONLY)
+    offered.append("avoid")
+    return _choice(_carpet_mode_value(facts, values), offered)
+
+
+def _build_carpet_mode(
+    option: str, _time: str | None, facts: DeviceFacts, _values: DeviceValues
+) -> tuple[DeviceCommand, ...]:
+    def cross(on: int) -> DeviceCommand:
+        command = RoborockCommand.APP_SET_CROSS_CARPET_CLEANING_STATUS
+        return command.value, {"status": on}
+
+    if option == CROSS_ONLY:
+        return (cross(1),)
+    code = {"mop": 2, "avoid": 0, VACUUM_ONLY: vacuum_only_code(facts)}.get(option)
+    if code is None:
+        raise ValueError("no code of this mode")
+    params: DeviceParams = {"carpet_clean_mode": code}
+    mode = (RoborockCommand.SET_CARPET_CLEAN_MODE.value, params)
+    return (mode, cross(0)) if facts.is_carpet_custom_clean_supported else (mode,)
+
+
+def _with_switch(values: DeviceValues, bit: int, on: object) -> DeviceValues:
+    """The values with one bit of ``switch_status`` changed, the others as known."""
+    known = values.switch_status
+    if known is None:
+        return values
+    return replace(values, switch_status=known | bit if on else known & ~bit)
+
+
+def _carpet_mode_sent(
+    values: DeviceValues, commands: Sequence[DeviceCommand]
+) -> DeviceValues:
+    for name, sent in commands:
+        params = _answer(sent)
+        if name == RoborockCommand.SET_CARPET_CLEAN_MODE.value:
+            code = cast(int, params["carpet_clean_mode"])
+            values = replace(values, carpet_clean_mode=code)
+        else:
+            values = _with_switch(values, _CROSS_CARPET_BIT, params["status"])
+    return values
+
+
+def _only_vacuums(facts: DeviceFacts, values: DeviceValues) -> bool:
+    return _carpet_mode_value(facts, values) == VACUUM_ONLY
+
+
+def _carpet_first_value(_facts: DeviceFacts, values: DeviceValues) -> str | None:
+    if values.switch_status is None:
+        return None
+    return "1" if values.switch_status & _CARPET_FIRST_BIT else "0"
+
+
+def _carpet_first_sent(
+    values: DeviceValues, commands: Sequence[DeviceCommand]
+) -> DeviceValues:
+    [(_, sent)] = commands
+    return _with_switch(values, _CARPET_FIRST_BIT, _answer(sent)["status"])
 
 
 # In the card's order.
@@ -626,6 +835,98 @@ DEVICE_SETTINGS: Final[tuple[DeviceSetting, ...]] = (
         once=True,
         fresh=True,
     ),
+    DeviceSetting(
+        group="carpet",
+        key="carpet_mode",
+        reads=_carpet_mode_reads,
+        commands=frozenset(
+            {
+                RoborockCommand.SET_CARPET_CLEAN_MODE.value,
+                RoborockCommand.APP_SET_CROSS_CARPET_CLEANING_STATUS.value,
+            }
+        ),
+        present=_has_carpet_mode,
+        options=_carpet_mode_options,
+        value=_carpet_mode_value,
+        build=_build_carpet_mode,
+        sent=_carpet_mode_sent,
+    ),
+    DeviceSetting(
+        group="carpet",
+        key="carpet_first",
+        reads=lambda _facts: ("switch_status",),
+        commands=frozenset({_SET_CARPET_FIRST}),
+        present=lambda facts: (
+            _has_carpet_mode(facts) and facts.is_setting_carpet_first_supported
+        ),
+        options=lambda facts, values: _choice(
+            _carpet_first_value(facts, values), ["0", "1"]
+        ),
+        value=_carpet_first_value,
+        build=lambda option, _time, _facts, _values: (
+            (_SET_CARPET_FIRST, {"status": int(option)}),
+        ),
+        sent=_carpet_first_sent,
+        shown=_only_vacuums,
+    ),
+    _code_setting(
+        "carpet",
+        "carpet_boost",
+        "carpet_boost",
+        RoborockCommand.SET_CARPET_MODE.value,
+        lambda code: [{"enable": code}],
+        present=lambda facts: (
+            _has_carpet_mode(facts)
+            and _short_model(facts) not in _NO_CARPET_BOOST_MODELS
+        ),
+        offered=lambda facts: (
+            [0, 1] if facts.is_no_need_carpet_press_set_supported else []
+        ),
+        read="carpet_boost",
+        shown=_only_vacuums,
+    ),
+    _code_setting(
+        "carpet",
+        "carpet_deep_clean",
+        "carpet_deep_clean",
+        RoborockCommand.APP_SET_CARPET_DEEP_CLEAN_STATUS.value,
+        lambda code: {"status": code},
+        present=lambda facts: (
+            _has_carpet_mode(facts) and facts.is_carpet_deep_clean_supported
+        ),
+        offered=lambda _facts: [0, 1],
+        read="carpet_deep_clean",
+        shown=_only_vacuums,
+    ),
+    _code_setting(
+        "carpet",
+        "carpet_side_brush",
+        "carpet_side_brush",
+        RoborockCommand.APP_SET_ROBOT_SETTING.value,
+        # 1: the brush stays down on carpets.
+        lambda code: {"name": SIDE_BRUSH_SETTING, "status": code},
+        present=lambda facts: (
+            _has_carpet_mode(facts)
+            and facts.is_side_brush_lift_carpet_supported
+            and not facts.is_carpet_shape_type_supported
+        ),
+        offered=lambda _facts: [0, 1],
+        read="carpet_side_brush",
+        shown=_only_vacuums,
+    ),
+    _code_setting(
+        "carpet",
+        "carpet_wires",
+        "carpet_wires",
+        RoborockCommand.APP_SET_ROBOT_SETTING.value,
+        lambda code: {"name": WIRES_SETTING, "status": code},
+        present=lambda facts: (
+            _has_carpet_mode(facts) and facts.is_detect_wire_carpet_supported
+        ),
+        offered=lambda _facts: [0, 1],
+        read="carpet_wires",
+        shown=_only_vacuums,
+    ),
 )
 
 
@@ -658,6 +959,45 @@ def parse_cleaning_fluid(response: object) -> int:
     ``ValueError`` without one.
     """
     return _parse_code(response, "status", "cleaning fluid setting")
+
+
+def parse_robot_location(response: object) -> str:
+    """The robot's region in an ``app_get_init_status`` answer, in lower case.
+
+    Nothing else of the answer is taken. ``ValueError`` without one.
+    """
+    info = _answer(response).get("local_info")
+    location = info.get("location") if isinstance(info, dict) else None
+    if not isinstance(location, str) or not location:
+        raise ValueError("no location")
+    return location.lower()
+
+
+def parse_carpet_clean_mode(response: object) -> int:
+    """The code of a ``get_carpet_clean_mode`` answer, else ``ValueError``."""
+    return _parse_code(response, "carpet_clean_mode", "carpet mode")
+
+
+def parse_switch_status(response: object) -> int:
+    """The number of the switches in a whole status, 0 for one that leaves it out.
+
+    ``ValueError`` for an answer without a ``state``, which is no whole status.
+    """
+    answer = _answer(response)
+    switches = answer.get("switch_status", 0)
+    if type(answer.get("state")) is not int or type(switches) is not int:
+        raise ValueError("no whole status")
+    return switches
+
+
+def parse_carpet_boost(response: object) -> int:
+    """The code of a ``get_carpet_mode`` answer, else ``ValueError``."""
+    return _parse_code(response, "enable", "carpet boost")
+
+
+def parse_setting_status(response: object) -> int:
+    """The ``status`` that the read of one setting answers, else ``ValueError``."""
+    return _parse_code(response, "status", "status of a setting")
 
 
 def parse_dryer(response: object) -> DryerSetting:
