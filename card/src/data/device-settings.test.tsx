@@ -1,0 +1,239 @@
+import { render } from 'preact';
+import { act } from 'preact/test-utils';
+import { createTranslator } from '../i18n';
+import { fakeHass, mount, pendingWS, settle, VACUUM } from '../testing/fake-hass';
+import {
+  DEVICE_SETTINGS,
+  deviceNotice,
+  deviceOptions,
+  deviceRowStands,
+  deviceRowText,
+  deviceValue,
+  useDeviceSettings,
+  type DeviceReads,
+} from './device-settings';
+import type { DeviceSettingRow } from './types';
+
+const t = createTranslator('en');
+const row = (key: string, value: string | null, options: string[] = [], more: Partial<DeviceSettingRow> = {}) =>
+  ({ key, status: value === null ? 'unread' : 'ready', value, options, time: null, ...more }) as DeviceSettingRow;
+
+describe('the words of a dock setting', () => {
+  it.each([
+    ['smart_wash', 'room', 'After each room'],
+    ['smart_wash', '600', 'Every 10 min'],
+    // Not offered, but a robot may hold it.
+    ['smart_wash', '2400', 'Every 40 min'],
+    ['smart_wash', '0', '0'],
+    ['wash_towel_mode', '10', 'Automatic'],
+    ['wash_towel_mode', '0', 'Low'],
+    ['wash_water_temperature', '2', 'Hot'],
+    ['cleaning_fluid', '3', 'More'],
+    // A code without a word is its number.
+    ['cleaning_fluid', '2', '2'],
+    ['dust_collection_switch', '2', 'During a clean too'],
+    ['dust_collection_mode', '4', 'Maximum'],
+    ['dry_status', '0', 'Only by hand'],
+    ['dry_time', '10800', '3 h'],
+    ['dry_time', '5400', '1 h 30 min'],
+  ])('%s at %s reads "%s"', (key, value, text) => {
+    expect(deviceRowText(row(key, value), t)).toBe(text);
+  });
+
+  it('a set time is named in the row, one the card cannot show is not', () => {
+    expect(deviceRowText(row('dry_status', '2', [], { time: '07:05' }), t)).toBe('Daily at 07:05');
+    expect(deviceRowText(row('dry_status', '2'), t)).toBe('At a set time');
+    // The stored time says nothing while it is not used.
+    expect(deviceRowText(row('dry_status', '1', [], { time: '07:05' }), t)).toBe('After washing the mop');
+    expect(deviceRowText(row('dry_status', null), t)).toBe('–');
+  });
+
+  it('a value that is chosen is worded as the row it will be', () => {
+    const now = row('dry_status', '1', ['0', '1', '2'], { time: '13:33' });
+    expect(deviceRowText(now, t, { option: '2', time: '06:30' })).toBe('Daily at 06:30');
+    expect(deviceRowText(now, t, { option: '0' })).toBe('Only by hand');
+  });
+
+  it('the options come with their notes, in the order of the payload', () => {
+    expect(deviceOptions(row('wash_towel_mode', '10', ['10', '0', '1', '2']), t)).toEqual([
+      { option: '10', label: 'Automatic' },
+      { option: '0', label: 'Low', note: 'A quicker wash that uses less water.' },
+      { option: '1', label: 'Medium' },
+      { option: '2', label: 'High', note: 'A longer wash that uses more water.' },
+    ]);
+    // The option is the choice, not the time that is set.
+    expect(deviceOptions(row('dry_status', '2', ['2'], { time: '07:05' }), t)).toEqual([
+      { option: '2', label: 'At a set time', note: 'If the mop was washed, drying starts at this time.' },
+    ]);
+  });
+
+  it('the time is part of the value only where it is used', () => {
+    expect(deviceValue(row('dry_status', '2', [], { time: '07:05' }))).toEqual({ option: '2', time: '07:05' });
+    expect(deviceValue(row('dry_status', '1', [], { time: '07:05' }))).toEqual({ option: '1' });
+    expect(deviceValue(row('dry_status', null))).toBeNull();
+  });
+});
+
+describe('what the answer to a change of the dock says', () => {
+  it.each([
+    [{ code: 'timeout' }, 'The vacuum didn\'t confirm the change of "When to wash"; it may have made it.', 'timeout'],
+    [
+      { code: 'rejected', error: 'connection_lost' },
+      'The vacuum didn\'t confirm the change of "When to wash"; it may have made it.',
+      'rejected connection_lost',
+    ],
+    [{ code: 'refused', reason: 'robot_busy' }, 'Couldn\'t change "When to wash".', 'refused robot_busy'],
+    [{ code: 'failed' }, 'Couldn\'t change "When to wash".', 'failed'],
+    [{ code: 'unavailable' }, 'The change of "When to wash" was not sent. Try again.', 'unavailable'],
+    [{ code: 'busy' }, 'The vacuum is busy, try again.', 'busy'],
+    [{ code: 'rejected', error: 'invalid_format' }, "Couldn't send the command.", 'rejected invalid_format'],
+    [{ code: 'not_allowed' }, "Couldn't send the command.", 'not_allowed'],
+  ] as const)('%j', (answer, text, why) => {
+    expect(deviceNotice(answer, 'smart_wash', t)).toEqual([text, why]);
+  });
+
+  it('nothing of ok', () => {
+    expect(deviceNotice({ code: 'ok' }, 'smart_wash', t)).toBeNull();
+  });
+});
+
+describe('useDeviceSettings', () => {
+  let ws: ReturnType<typeof pendingWS>;
+  let reads: DeviceReads;
+  let target: HTMLElement;
+  /** What the hook gave in each render. */
+  let asking: boolean[];
+  const unasked = row('dry_time', null, [], { status: 'unasked' });
+  type Props = { open?: boolean; epoch?: number; entityId?: string };
+  let hass: ReturnType<typeof fakeHass>;
+  function Probe({ open = true, epoch = 0, entityId = VACUUM }: Props) {
+    reads = useDeviceSettings(hass, entityId, 'dock', open, epoch);
+    asking.push(deviceRowStands(unasked, reads) === 'reading');
+    return null;
+  }
+  const show = async (props: Props = {}) => {
+    target = await mount(<Probe {...props} />);
+  };
+  const again = (props: Props = {}) => act(() => render(<Probe {...props} />, target));
+  const sent = () => ws.calls.map((call) => call.message);
+  const answer = (index: number, data: unknown) => settle(() => ws.calls[index].resolve(data));
+  const ask = { type: DEVICE_SETTINGS, entity_id: VACUUM, group: 'dock' };
+
+  beforeEach(() => {
+    ws = pendingWS();
+    hass = fakeHass({ callWS: ws.callWS });
+    asking = [];
+    vi.spyOn(console, 'debug').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    document.body.replaceChildren();
+  });
+
+  it('asks once as the tab opens, and nothing on a render or a new hass', async () => {
+    await show();
+    expect(sent()).toEqual([ask]);
+    hass = { ...hass };
+    await again();
+    await answer(0, { code: 'ok' });
+    await again();
+    expect(sent()).toHaveLength(1);
+    expect(console.debug).toHaveBeenCalledWith('roborock-dashboard-card: dock settings: asking for the values');
+    expect(console.debug).toHaveBeenCalledWith('roborock-dashboard-card: dock settings: asked, %s', 'ok');
+  });
+
+  it('asks nothing while closed, and once more when it opens again', async () => {
+    await show({ open: false });
+    await again({ open: false, epoch: 1 });
+    expect(sent()).toEqual([]);
+    expect(asking).not.toContain(true);
+    await again({ epoch: 1 });
+    await answer(0, { code: 'ok' });
+    await again({ open: false, epoch: 1 });
+    await again({ epoch: 1 });
+    expect(sent()).toHaveLength(2);
+  });
+
+  it('asks on a new connection with the tab open, and for another vacuum', async () => {
+    await show();
+    await again({ epoch: 1 });
+    expect(sent()).toHaveLength(2);
+    await again({ epoch: 1, entityId: 'vacuum.other' });
+    expect(sent()[2]).toEqual({ ...ask, entity_id: 'vacuum.other' });
+  });
+
+  it('a row nobody asked for is being read from the first render until the answer', async () => {
+    await show();
+    expect(new Set(asking)).toEqual(new Set([true]));
+    await answer(0, { code: 'ok' });
+    expect(asking.at(-1)).toBe(false);
+    // A new connection asks again, from its first render.
+    const seen = asking.length;
+    await again({ epoch: 1 });
+    expect(new Set(asking.slice(seen))).toEqual(new Set([true]));
+  });
+
+  it.each([{ code: 'unavailable' }, { code: 'busy' }])('%j leaves no dash for ever', async (data) => {
+    await show();
+    await answer(0, data);
+    expect(deviceRowStands(unasked, reads)).toBe('unread');
+  });
+
+  it('nor does a rejection', async () => {
+    await show();
+    await settle(() => ws.calls[0].reject({ code: 'unknown_command' }));
+    expect(deviceRowStands(unasked, reads)).toBe('unread');
+  });
+
+  it('the late answer of an older request ends nothing of the newer one', async () => {
+    await show();
+    await again({ epoch: 1 });
+    await answer(0, { code: 'ok' });
+    expect(deviceRowStands(unasked, reads)).toBe('reading');
+    await answer(1, { code: 'ok' });
+    expect(deviceRowStands(unasked, reads)).toBe('unread');
+  });
+
+  it('nor does one of before the tab was closed', async () => {
+    await show();
+    await again({ open: false });
+    await again();
+    await answer(0, { code: 'ok' });
+    expect(deviceRowStands(unasked, reads)).toBe('reading');
+  });
+
+  it('a retry asks for its row alone, once until it is answered', async () => {
+    await show();
+    await answer(0, { code: 'ok' });
+    const unread = row('dry_time', null);
+    expect(deviceRowStands(unread, reads)).toBe('unread');
+    await act(() => reads.retry('dry_time'));
+    await act(() => reads.retry('dry_time'));
+    expect(sent().slice(1)).toEqual([{ ...ask, row: 'dry_time' }]);
+    expect(deviceRowStands(unread, reads)).toBe('reading');
+    // The others stay as they are.
+    expect(deviceRowStands(row('cleaning_fluid', null), reads)).toBe('unread');
+    await answer(1, { code: 'busy' });
+    expect(deviceRowStands(unread, reads)).toBe('unread');
+    await act(() => reads.retry('dry_time'));
+    expect(sent()).toHaveLength(3);
+  });
+
+  it('a retry on a new connection does not wait for one of the old', async () => {
+    await show();
+    await act(() => reads.retry('dry_time'));
+    await again({ epoch: 1 });
+    await answer(2, { code: 'ok' });
+    expect(deviceRowStands(row('dry_time', null), reads)).toBe('unread');
+    await act(() => reads.retry('dry_time'));
+    expect(sent().at(-1)).toEqual({ ...ask, row: 'dry_time' });
+    expect(sent()).toHaveLength(4);
+  });
+
+  it('a known value stays, also while it is asked for, and `reading` is a dash', async () => {
+    await show();
+    expect(deviceRowStands(row('dry_time', '7200'), reads)).toBe('value');
+    await answer(0, { code: 'ok' });
+    expect(deviceRowStands(row('dry_time', null, [], { status: 'reading' }), reads)).toBe('reading');
+  });
+});

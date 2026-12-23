@@ -57,7 +57,8 @@ export const MAX_AGE_MS = 60_000;
 /** The row of a change: a newer one of the same row takes its place. */
 export const rowKey = (one: Pick<Change, 'group' | 'key'>): string => `${one.group}.${one.key}`;
 
-const sameValue = (one: Pick<Change, 'option' | 'time'>, other: Pick<Change, 'option' | 'time'>): boolean =>
+/** Whether two values are the same, with the time that goes with them. */
+export const sameValue = (one: Pick<Change, 'option' | 'time'>, other: Pick<Change, 'option' | 'time'>): boolean =>
   one.option === other.option && one.time === other.time;
 
 /** Adds a change; one of its row that still waits is replaced in its place. */

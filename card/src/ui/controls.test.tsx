@@ -15,7 +15,7 @@ function controlsOf(
   live: LiveState = { state: null, active: false },
   more: Partial<Controls> = {},
 ): Controls {
-  return { buttons: controlState(state, live), station: [], pending: new Set(), busy: false, blocked: state === 'error', note: controlNote(state, live), notices: [], press: vi.fn(), stop: vi.fn(), justStopped: () => false, pendingSettings: new Map(), disabledSettings: new Set(), settingsBlocked: () => state === 'error', choiceDisabled: state === 'error', choose: vi.fn(), pendingPart: null, partSending: false, resetNotice: null, resetPart: vi.fn(), cleanActions: [], act: vi.fn(), addArea: vi.fn(), saveOrder: vi.fn(), savingOrder: false, tell: vi.fn(), routines: 'hidden', pendingRoutine: null, pressRoutine: vi.fn(), ...more };
+  return { buttons: controlState(state, live), station: [], pending: new Set(), busy: false, blocked: state === 'error', note: controlNote(state, live), notices: [], press: vi.fn(), stop: vi.fn(), justStopped: () => false, pendingSettings: new Map(), disabledSettings: new Set(), settingsBlocked: () => state === 'error', choiceDisabled: state === 'error', choose: vi.fn(), chooseDevice: vi.fn(), pendingPart: null, partSending: false, resetNotice: null, resetPart: vi.fn(), cleanActions: [], act: vi.fn(), addArea: vi.fn(), saveOrder: vi.fn(), savingOrder: false, tell: vi.fn(), routines: 'hidden', pendingRoutine: null, pressRoutine: vi.fn(), ...more };
 }
 
 const show = (controls: Controls, clean = 'Clean: whole home') =>
@@ -97,7 +97,7 @@ describe('controls section', () => {
   it('offers What to clean with Clean only, not with Resume', async () => {
     const rooms = {
       area: 'whole', grid: null, chosen: [], zones: [], frame: null, names: {},
-      choose: vi.fn(), toggle: vi.fn(), setZones: vi.fn(), clear: vi.fn(),
+      choose: vi.fn(), chooseDevice: vi.fn(), toggle: vi.fn(), setZones: vi.fn(), clear: vi.fn(),
     } as const;
     const tabs = async (state: string, live?: LiveState) =>
       (await mount(<ControlsSection controls={controlsOf(state, live)} clean="Clean" t={t} rooms={rooms} form="wide" />))
@@ -335,7 +335,7 @@ describe('a tap on a pill of the dock', () => {
 describe('the editor in the place of Clean', () => {
   const rooms = {
     area: 'whole', grid: null, chosen: [], zones: [], frame: null, names: {},
-    choose: vi.fn(), toggle: vi.fn(), setZones: vi.fn(), clear: vi.fn(),
+    choose: vi.fn(), chooseDevice: vi.fn(), toggle: vi.fn(), setZones: vi.fn(), clear: vi.fn(),
   } as const;
   const editor = (main: Ref<HTMLElement>, settings: Ref<HTMLElement>) => (
     <>

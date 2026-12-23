@@ -38,7 +38,7 @@ import {
   type ControlSetting,
   type RefusalReason,
 } from './controls';
-import { DEVICE_SETTINGS, requestDeviceSettings, type DeviceReadCode } from './device-settings';
+import { DEVICE_SECTIONS, DEVICE_SETTINGS, requestDeviceSettings, type DeviceReadCode } from './device-settings';
 import { requestCleanOrder } from './order';
 import { READ_CLEANING, readCleaning, settingCall, type CleaningRead } from './settings';
 import { usePastMap, type PastMapView } from './hooks';
@@ -411,6 +411,8 @@ describe('the control command', () => {
     expect(rows.filter(({ time }) => time !== null).map(({ key, time }) => [key, time])).toEqual([
       ['dry_status', '13:33'],
     ]);
+    // The card draws each of them, in this order.
+    expect(Object.values(DEVICE_SECTIONS).flat()).toEqual(rows.map(({ key }) => key));
     // Without a value there is nothing to choose.
     expect(rows.filter(({ value }) => value === null).map(({ options }) => options)).toEqual([[], []]);
     expect(liveIdle.device_settings).toBeNull();

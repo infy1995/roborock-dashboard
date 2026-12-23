@@ -31,7 +31,8 @@ import {
 } from './controls';
 import type { Part, PartKey, StationSwitch } from './facts';
 import type { Hass } from './hass';
-import type { CleaningPayload } from './types';
+import type { CleaningPayload, DeviceSettingRow } from './types';
+import liveDockSettings from '../../../tests/fixtures/websocket/live_dock_settings.json';
 
 const kinds = (state: string, live: string | null = null, active = false, more: Partial<LiveState> = {}) => {
   const { main, dock } = controlState(state, { state: live, active, ...more });
@@ -3003,5 +3004,261 @@ describe('useControls: saving the cleaning order', () => {
     expect(noticed()).toBe('Something');
     await again({ state: 'idle' });
     expect(noticed()).toBeNull();
+  });
+});
+
+describe('useControls: the settings of the dock', () => {
+  const ROWS = liveDockSettings.device_settings.dock.rows as DeviceSettingRow[];
+  /** The rows of the fixture with these changed. */
+  const withRow = (key: string, change: Partial<DeviceSettingRow>) =>
+    ROWS.map((row) => (row.key === key ? { ...row, ...change } : row));
+  const CLEANING: CleaningPayload = {
+    mode: 'vac_and_mop',
+    modes: ['vac_and_mop', 'mop', 'vacuum'],
+    settings: [{ key: 'fan', current: 104, options: [101, 102, 103, 104] }],
+    passes_stored: true,
+    editable: true,
+    rooms_take_passes: true,
+  };
+  type Props = {
+    state?: string;
+    live?: { state: string | null; active: boolean };
+    dock?: DeviceSettingRow[];
+    epoch?: number;
+    entityId?: string;
+    reading?: () => Promise<unknown> | null;
+  };
+  let ws: ReturnType<typeof pendingWS>;
+  let hass: Hass;
+  let target: HTMLElement;
+  let debug: ReturnType<typeof vi.spyOn>;
+  function DockProbe({ state = 'docked', live = { state: null, active: false }, dock = ROWS, epoch = 0, entityId = VACUUM, reading }: Props) {
+    latest = useControls(hass, entityId, state, live, t, epoch, [], { cleaning: CLEANING, dock, reading }, []);
+    return null;
+  }
+  const show = async (props: Props = {}) => {
+    target = await mount(<DockProbe {...props} />);
+  };
+  const again = (props: Props = {}) => act(() => render(<DockProbe {...props} />, target));
+  const tap = (key: string, option: string, time?: string) => act(() => latest!.chooseDevice('dock', key, option, time));
+  const wait = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+  const answer = (index: number, data: unknown) =>
+    act(async () => {
+      ws.calls[index].resolve(data);
+      await vi.advanceTimersByTimeAsync(0);
+    });
+  const sent = () => ws.calls.map(({ message }) => message);
+  const request = (setting: string, option: string, more: object = {}) => ({
+    type: CONTROL,
+    entity_id: VACUUM,
+    action: 'set_device_setting',
+    group: 'dock',
+    setting,
+    option,
+    ...more,
+  });
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    ws = pendingWS();
+    hass = fakeHass({ callWS: ws.callWS });
+    latest = null;
+    debug = vi.spyOn(console, 'debug').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    document.body.replaceChildren();
+  });
+
+  it('is sent once, and waits for its value after the answer', async () => {
+    await show();
+    await tap('smart_wash', '600');
+    await tap('smart_wash', '600');
+    expect(sent()).toEqual([request('smart_wash', '600')]);
+    expect(pendingRows()).toEqual({ 'dock.smart_wash': '600' });
+    expect(debug).toHaveBeenCalledWith('roborock-dashboard-card: control %s: sending set_device_setting', 'smart_wash');
+    await answer(0, { code: 'ok' });
+    expect(pendingRows()).toEqual({ 'dock.smart_wash': '600' });
+    // The other controls do not wait for it any more.
+    expect(latest!.busy).toBe(false);
+    // Another push of the same values changes nothing; the new value ends it.
+    await again({ dock: withRow('dry_time', { value: '7200' }) });
+    expect(pendingRows()).toEqual({ 'dock.smart_wash': '600' });
+    await again({ dock: withRow('smart_wash', { value: '600' }) });
+    expect(pendingRows()).toEqual({});
+    // For good, also when the app sets the old one again.
+    await again();
+    expect(pendingRows()).toEqual({});
+  });
+
+  it('a value that never shows is let go after a while', async () => {
+    await show();
+    await tap('smart_wash', '600');
+    await answer(0, { code: 'ok' });
+    await wait(PENDING_MS);
+    expect(pendingRows()).toEqual({});
+  });
+
+  it('a read after the change that failed ends the wait for its value', async () => {
+    await show();
+    await tap('dry_time', '7200');
+    await answer(0, { code: 'ok' });
+    await again({ dock: withRow('dry_time', { value: null, status: 'unread', options: [] }) });
+    expect(pendingRows()).toEqual({});
+  });
+
+  it('goes in the one queue with the cleaning settings, one at a time', async () => {
+    await show();
+    await act(() => latest!.choose('fan', '102'));
+    await tap('smart_wash', '600');
+    await tap('dry_time', '7200');
+    // The newest tap of a row takes the place of the one that waits.
+    await tap('smart_wash', '900');
+    expect(sent()).toHaveLength(1);
+    expect(pendingRows()).toEqual({ 'cleaning.fan': '102', 'dock.smart_wash': '900 (waits)', 'dock.dry_time': '7200 (waits)' });
+    await answer(0, { code: 'ok' });
+    await answer(1, { code: 'ok' });
+    expect(sent().slice(1)).toEqual([request('smart_wash', '900'), request('dry_time', '7200')]);
+  });
+
+  it('sends the time with drying at a set time, and compares it', async () => {
+    const at = (time: string) => withRow('dry_status', { value: '2', time });
+    await show({ dock: at('07:05') });
+    // Neither the same time, nor a set time without one, nor a time with another option.
+    await tap('dry_status', '2', '07:05');
+    await tap('dry_status', '2');
+    await tap('dry_status', '0', '07:05');
+    expect(sent()).toEqual([]);
+    await tap('dry_status', '2', '06:30');
+    expect(sent()).toEqual([request('dry_status', '2', { time: '06:30' })]);
+    expect(latest!.pendingSettings.get('dock.dry_status')).toEqual({ option: '2', time: '06:30', sending: true });
+    await answer(0, { code: 'ok' });
+    expect(pendingRows()).toEqual({ 'dock.dry_status': '2' });
+    await again({ dock: at('06:30') });
+    expect(pendingRows()).toEqual({});
+  });
+
+  it('sends nothing for a value that is not offered, of a row that is not there, or without a read value', async () => {
+    await show();
+    await tap('smart_wash', '700');
+    await tap('something', '1');
+    await tap('cleaning_fluid', '1');
+    expect(sent()).toEqual([]);
+    expect(latest!.notices).toEqual([]);
+  });
+
+  it('is judged again by the rows as it goes', async () => {
+    await show();
+    await tap('dry_time', '7200');
+    await tap('dry_status', '0');
+    // A schedule the card cannot show came meanwhile: nothing is offered.
+    await again({ dock: withRow('dry_status', { value: '2', time: null, options: [] }) });
+    await answer(0, { code: 'ok' });
+    expect(sent()).toHaveLength(1);
+    expect(latest!.notices).toEqual(['The change of "When to dry" was not sent. Try again.']);
+    expect(debug).toHaveBeenCalledWith('roborock-dashboard-card: control %s: dropped (%s)', 'dry_status', 'not_offered');
+  });
+
+  it.each<[string, Props]>([
+    ['in an error', { state: 'error', live: { state: 'error', active: false } }],
+    ['during a clean', { state: 'cleaning', live: { state: 'cleaning', active: true } }],
+    ['while it builds a map', { live: { state: 'mapping', active: false } }],
+    ['with a change of the mode out', {}],
+  ])('goes %s', async (what, props) => {
+    await show(props);
+    if (what.startsWith('with')) {
+      await act(() => latest!.choose('mode', 'vacuum'));
+      await tap('smart_wash', '600');
+      expect(pendingRows()).toEqual({ 'cleaning.mode': 'vacuum', 'dock.smart_wash': '600 (waits)' });
+      await answer(0, { code: 'ok' });
+    } else {
+      await tap('smart_wash', '600');
+    }
+    expect(sent().at(-1)).toEqual(request('smart_wash', '600'));
+  });
+
+  it.each<[string, Props]>([
+    ['updates', { live: { state: 'updating', active: false } }],
+    ['is offline', { state: 'error', live: { state: 'device_offline', active: false } }],
+    ['cannot be reached', { state: 'unavailable' }],
+  ])('sends nothing while the vacuum %s, and drops what waits', async (_, props) => {
+    await show(props);
+    expect(latest!.settingsBlocked('dock')).toBe(true);
+    await tap('smart_wash', '600');
+    expect(sent()).toEqual([]);
+    await again();
+    await tap('smart_wash', '600');
+    await tap('dry_time', '7200');
+    await again(props);
+    await answer(0, { code: 'ok' });
+    expect(sent()).toHaveLength(1);
+    expect(debug).toHaveBeenCalledWith('roborock-dashboard-card: control %s: dropped (%s)', 'dry_time', 'blocked');
+  });
+
+  it('Pause leaves what waits of the dock', async () => {
+    const cleans = { state: 'cleaning', live: { state: 'cleaning', active: true } };
+    await show(cleans);
+    await tap('smart_wash', '600');
+    await tap('dry_time', '7200');
+    await act(() => latest!.choose('fan', '102'));
+    await act(() => latest!.press('pause'));
+    expect(pendingRows()).toEqual({ 'dock.smart_wash': '600', 'dock.dry_time': '7200 (waits)' });
+  });
+
+  it('does not wait for a read of the cleaning settings, whose end leaves it in the queue', async () => {
+    let end = () => {};
+    const read = new Promise<void>((resolve) => (end = resolve));
+    await show({ reading: () => read });
+    await tap('smart_wash', '600');
+    expect(sent()).toHaveLength(1);
+    // A cleaning setting waits for the read, and what is tapped then waits behind it.
+    await act(() => latest!.choose('fan', '102'));
+    await tap('dry_time', '7200');
+    await act(async () => {
+      end();
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(pendingRows()).toEqual({ 'dock.smart_wash': '600', 'cleaning.fan': '102 (waits)', 'dock.dry_time': '7200 (waits)' });
+  });
+
+  it('says what a change that did not go through did, beside those of the other rows', async () => {
+    await show();
+    await tap('smart_wash', '600');
+    await answer(0, { code: 'timeout' });
+    await tap('dry_time', '7200');
+    await answer(1, { code: 'unavailable' });
+    expect(latest!.notices).toEqual([
+      'The vacuum didn\'t confirm the change of "When to wash"; it may have made it.',
+      'The change of "Drying time" was not sent. Try again.',
+    ]);
+    // Nothing is sent again, and a new tap of the row takes its notice away.
+    expect(sent()).toHaveLength(2);
+    await tap('smart_wash', '900');
+    expect(latest!.notices).toEqual(['The change of "Drying time" was not sent. Try again.']);
+  });
+
+  it('a lost connection leaves the one on its way unsure and drops the others', async () => {
+    await show();
+    await tap('smart_wash', '600');
+    await tap('dry_time', '7200');
+    await act(async () => {
+      ws.calls[0].reject(3);
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(sent()).toHaveLength(1);
+    expect(latest!.notices).toEqual([
+      'The vacuum didn\'t confirm the change of "When to wash"; it may have made it.',
+      'The change of "Drying time" was not sent. Try again.',
+    ]);
+  });
+
+  it('nothing of it is sent to another vacuum', async () => {
+    await show();
+    await tap('smart_wash', '600');
+    await tap('dry_time', '7200');
+    await again({ entityId: 'vacuum.other' });
+    expect(sent()).toHaveLength(1);
+    expect(pendingRows()).toEqual({});
   });
 });
