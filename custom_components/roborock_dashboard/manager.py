@@ -7,7 +7,7 @@ import contextlib
 import logging
 import time
 from collections.abc import Callable, Collection, Coroutine, Mapping
-from dataclasses import dataclass, field, replace
+from dataclasses import asdict, dataclass, field, replace
 from datetime import datetime, timedelta
 from functools import partial
 from typing import Any, Final, Literal
@@ -31,6 +31,7 @@ from .const import (
     CONTROL_SPACING_SECONDS,
     CONTROL_WAIT_SECONDS,
     DEVICE_FRESH_SECONDS,
+    DEVICE_HOLD_SECONDS,
     DEVICE_READ_GAP_SECONDS,
     DEVICE_SERIES_SECONDS,
     DOCK_MAP_DELAY_SECONDS,
@@ -45,6 +46,7 @@ from .const import (
     SEQUENCE_FRESH_SECONDS,
     STATE_REFRESH_SPACING_SECONDS,
     THROTTLE_SLACK_SECONDS,
+    WASH_INTERVAL_UNSURE_SECONDS,
 )
 from .history import CleanHistory
 from .layer_store import LayerStore
@@ -65,6 +67,7 @@ from .options import (
     save_photos,
 )
 from .parsing import (
+    READ_FIELDS,
     CleanRecordDetail,
     CleanTimeline,
     CleanTimelineEvent,
@@ -312,6 +315,32 @@ type DeviceReadCode = Literal["ok", "busy", "not_offered", "unavailable"]
 # control and a live read that is due go before it, and the card's other reads
 # wait for it instead of being told ``busy``.
 DEVICE_READ: Final = "dock setting read"
+
+
+@dataclass(frozen=True)
+class _SentDeviceValues:
+    """What a control sent of a setting of the dock that core has.
+
+    ``sent``: its codes, by their field of ``DeviceValues``. ``old``: the codes of
+    these fields that are no news from core: those before the command, and those of
+    the changes before it that core had not shown. ``until``: when it counts no
+    more (``time.monotonic()``).
+    """
+
+    sent: Mapping[str, int]
+    old: tuple[Mapping[str, int | None], ...]
+    until: float
+
+    def counts(self, core: DeviceValues, names: Collection[str]) -> bool:
+        """Whether it is in time and core shows no news of these fields yet."""
+        shown = {name: getattr(core, name) for name in names}
+        return time.monotonic() < self.until and any(
+            all(old[name] == code for name, code in shown.items()) for old in self.old
+        )
+
+
+# The one value a change of another setting sends along: the wash interval.
+_KEPT_INTERVAL: Final = "wash_interval"
 
 
 def device_model(coordinator: Any) -> str | None:
@@ -578,6 +607,11 @@ class VacuumManager:
         # Whether that task waits for its turn: no background photo or record
         # starts before it.
         self._device_turn_waits = False
+        # What our controls set of the values core has, by the setting, while core
+        # still shows the old ones; and the last change of the wash interval that
+        # got no answer.
+        self._device_sent: dict[str, _SentDeviceValues] = {}
+        self._device_unanswered: _SentDeviceValues | None = None
         # The rows last logged, or the type of the error that hid them.
         self._device_rows_logged: tuple[str, ...] | str | None = None
         # Set when an attempt starts, so failed attempts are throttled too.
@@ -1291,12 +1325,127 @@ class VacuumManager:
     ) -> tuple[tuple[DeviceSetting, ...], DeviceFacts, DeviceValues]:
         """The settings of the dock to show, with what they are judged by.
 
-        No request: core's values and the last answers of our own reads. Raises
-        what the source raises.
+        No request: core's values, with what our controls set and core does not
+        show yet, and the last answers of our own reads. Raises what the source
+        raises.
         """
-        facts = self.source.device_facts()
-        values = with_answers(self.source.core_device_values(), self._device_answers)
+        facts, values = self.source.device_facts(), self._device_values()
         return get_device_settings(facts, values), facts, values
+
+    def _device_values(self, *, unanswered: bool = False) -> DeviceValues:
+        """The values of the dock's settings as known now; no request.
+
+        ``unanswered``: with the wash interval of a change that got no answer.
+        """
+        core = self.source.core_device_values()
+        known: dict[str, Any] = {}
+        for change in self._device_sent.values():
+            if change.counts(core, change.sent):
+                known |= change.sent
+        last = self._device_unanswered
+        if unanswered and last is not None and last.counts(core, (_KEPT_INTERVAL,)):
+            known[_KEPT_INTERVAL] = last.sent[_KEPT_INTERVAL]
+        return with_answers(replace(core, **known), self._device_answers)
+
+    def known_device_values(self) -> DeviceValues:
+        """The values a change of a setting of the dock is built from; no request.
+
+        Those the card shows, except the wash interval after a change of it without
+        an answer: what was sent then, so that "after each room" keeps an interval
+        the user chose or the robot had.
+        """
+        return self._device_values(unanswered=True)
+
+    def _follow_device_values(self) -> None:
+        """Core updated: forget for good what it shows newer values of; or late."""
+        if not self._device_sent and self._device_unanswered is None:
+            return
+        try:
+            core = self.source.core_device_values()
+        except Exception:  # the rows log it, which read them too
+            return
+        self._device_sent = {
+            key: change
+            for key, change in self._device_sent.items()
+            if change.counts(core, change.sent)
+        }
+        last = self._device_unanswered
+        if last is not None and not last.counts(core, (_KEPT_INTERVAL,)):
+            self._device_unanswered = None
+
+    def _sent_device_values(
+        self,
+        setting: DeviceSetting,
+        params: dict[str, object],
+        before: DeviceValues,
+        seconds: float,
+    ) -> _SentDeviceValues:
+        """What a command of a setting of core's carried, over the changes before it."""
+        only = setting.sent(DeviceValues(), params)
+        sent: dict[str, int] = {
+            name: code for name, code in asdict(only).items() if code is not None
+        }
+        old: list[Mapping[str, int | None]] = [
+            {name: getattr(before, name) for name in sent}
+        ]
+        earlier = [self._device_sent.get(setting.key)]
+        if _KEPT_INTERVAL in sent:
+            earlier.append(self._device_unanswered)
+        for change in earlier:
+            if change is not None:
+                old += [*change.old, change.sent]
+        return _SentDeviceValues(sent, tuple(old), time.monotonic() + seconds)
+
+    def note_device_values(
+        self, setting: DeviceSetting, params: dict[str, object], before: DeviceValues
+    ) -> None:
+        """A control changed a setting of the dock: show what it sent.
+
+        ``before``: core's values just before the command. A value of core's stays
+        until core shows one that is new, at most ``DEVICE_HOLD_SECONDS``, one of
+        our own reads until its read-back (``request_device_read``).
+        """
+        if setting.read is not None:
+            sent = setting.sent(DeviceValues(), params)
+            self._device_answers[setting.read] = getattr(
+                sent, READ_FIELDS[setting.read]
+            )
+            self._device_unread.discard(setting.read)
+        else:
+            change = self._sent_device_values(
+                setting, params, before, DEVICE_HOLD_SECONDS
+            )
+            self._device_sent[setting.key] = change
+            if _KEPT_INTERVAL in change.sent:
+                self._device_unanswered = None
+        self._log_device(f"showing what the control set ({setting.key})")
+        self._refresh_device_settings()
+
+    def note_device_unanswered(
+        self, setting: DeviceSetting, params: dict[str, object], before: DeviceValues
+    ) -> None:
+        """A change of a setting of the dock got no answer: the robot may have it.
+
+        Not shown. Only the wash interval counts for the next change, which sends
+        it along: until core shows a new one, a change of it goes through, or
+        ``WASH_INTERVAL_UNSURE_SECONDS`` passed.
+        """
+        if setting.read is not None:
+            return
+        change = self._sent_device_values(
+            setting, params, before, WASH_INTERVAL_UNSURE_SECONDS
+        )
+        if _KEPT_INTERVAL in change.sent:
+            self._device_unanswered = change
+            self._log_device(
+                f"{setting.key} without an answer, its interval is kept for the next "
+                "change"
+            )
+
+    def request_device_read(self, name: ReadName) -> None:
+        """Read a setting of the dock back after a control, once, in its turn."""
+        if not self._stopped:
+            self._queue_device_reads([name])
 
     def _device_names(self) -> list[ReadName]:
         """The reads whose rows the robot has now, in the table's order."""
@@ -2399,6 +2548,7 @@ class VacuumManager:
         if self._stopped:
             return
         self._core_status_is_newest()
+        self._follow_device_values()
         self._history_sent = False
         self._photo_sent = False
         self._photo_unanswered = False

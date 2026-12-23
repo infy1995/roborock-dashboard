@@ -761,6 +761,23 @@ CONTROL_FIELDS: dict[str, probatio.Schema] = {
             ),
         }
     ),
+    "set_device_setting": probatio.Schema(
+        {
+            probatio.Required("group"): probatio.In(
+                sorted({setting.group for setting in DEVICE_SETTINGS})
+            ),
+            probatio.Required("setting"): probatio.In(
+                [setting.key for setting in DEVICE_SETTINGS]
+            ),
+            probatio.Required("option"): probatio.All(
+                str, probatio.Length(min=1, max=64)
+            ),
+            # Only with drying at a set time, which the row checks: 00:00 to 23:59.
+            probatio.Optional("time"): cv.matches_regex(
+                r"(?:[01][0-9]|2[0-3]):[0-5][0-9]\Z"
+            ),
+        }
+    ),
     "whole_home": probatio.Schema({}),
     "back_to_clean": probatio.Schema({}),
     "skip": probatio.Schema(

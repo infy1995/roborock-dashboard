@@ -184,6 +184,7 @@ class DeviceSetting:
     """One setting: when it is there, its values and its command.
 
     ``read``: the read of our own its value comes from, ``None`` when core has it.
+    ``command``: the one command that changes it.
     ``options``: what may be chosen now, in the app's order; empty when the value
     is unknown or none of them, so that nothing the card cannot show is replaced.
     ``build``: the command for one of the options, with the time of day (``07:05``)
@@ -192,11 +193,13 @@ class DeviceSetting:
     took those parameters. ``once``: it may not go out a second time. ``fresh``:
     its read goes right before the write, into the values of ``build``. ``time``:
     the time of day it keeps (``07:05``), also while another value is chosen.
+    ``timed``: the option that is chosen with a time of day, and no other is.
     """
 
     group: Literal["dock"]
     key: str
     read: ReadName | None
+    command: str
     present: Callable[[DeviceFacts], bool]
     options: Callable[[DeviceFacts, DeviceValues], tuple[str, ...]]
     value: Callable[[DeviceValues], str | None]
@@ -205,6 +208,7 @@ class DeviceSetting:
     once: bool = False
     fresh: bool = False
     time: Callable[[DeviceValues], str | None] = _no_time
+    timed: str | None = None
 
 
 def get_device_settings(
@@ -307,7 +311,9 @@ def _code_setting(  # noqa: PLR0913 - one argument per column of the table
         change: dict[str, Any] = {field: params[param]}
         return replace(values, **change)
 
-    return DeviceSetting("dock", key, read, present, options, value, build, sent)
+    return DeviceSetting(
+        "dock", key, read, command.value, present, options, value, build, sent
+    )
 
 
 def _wash_modes(facts: DeviceFacts) -> list[int]:
@@ -461,6 +467,7 @@ DEVICE_SETTINGS: Final[tuple[DeviceSetting, ...]] = (
         group="dock",
         key="smart_wash",
         read=None,
+        command=RoborockCommand.SET_SMART_WASH_PARAMS.value,
         present=lambda facts: facts.is_washable,
         options=_smart_wash_options,
         value=_smart_wash_value,
@@ -517,6 +524,7 @@ DEVICE_SETTINGS: Final[tuple[DeviceSetting, ...]] = (
         group="dock",
         key="dry_status",
         read="dryer",
+        command=RoborockCommand.APP_SET_DRYER_SETTING.value,
         present=_has_drying,
         options=_dry_status_options,
         value=_dry_status_value,
@@ -525,11 +533,13 @@ DEVICE_SETTINGS: Final[tuple[DeviceSetting, ...]] = (
         once=True,
         fresh=True,
         time=_dry_status_time,
+        timed=str(_DRY_SCHEDULED),
     ),
     DeviceSetting(
         group="dock",
         key="dry_time",
         read="dryer",
+        command=RoborockCommand.APP_SET_DRYER_SETTING.value,
         present=_has_drying,
         options=_dry_time_options,
         value=_dry_time_value,

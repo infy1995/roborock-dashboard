@@ -147,6 +147,9 @@ DEVICE_FRESH_SECONDS = 10
 # A value of core's that a control changed is held at most this long while core
 # still shows the old one.
 DEVICE_HOLD_SECONDS = 30
+# After a change of when the mop is washed without an answer, its interval counts as
+# the robot's this long, while core shows none that is new.
+WASH_INTERVAL_UNSURE_SECONDS = 60
 # A read that found no turn in the slot this long after it was asked for is given up.
 DEVICE_SERIES_SECONDS = 60
 

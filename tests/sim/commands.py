@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Literal
 
-from custom_components.roborock_dashboard.control import COMMANDS
+from custom_components.roborock_dashboard.control import RULES
 
 if TYPE_CHECKING:
     from tests.sim.vacuum import SimulatedVacuum
@@ -43,10 +43,10 @@ CORE_WRITES: dict[str, frozenset[Writer]] = {
     "app_charge": CORE_ON_TAP,
     "find_me": CORE_ON_TAP,
 }
-# Ours: exactly what the rows of the allowlist (`control.COMMANDS`) may send
+# Ours: exactly what the rows of the allowlist (`control.RULES`) may send
 # (written out in `test_control.py`, so that a new one is a visible edit).
 CONTROL_WRITES: dict[str, frozenset[Writer]] = {
-    name: OURS_WRITE for rule in COMMANDS.values() for name in rule.sends
+    name: OURS_WRITE for rule in RULES for name in rule.sends
 }
 WRITES: dict[str, frozenset[Writer]] = {
     name: CORE_WRITES.get(name, frozenset()) | CONTROL_WRITES.get(name, frozenset())

@@ -166,6 +166,21 @@ async def test_every_request_of_the_card_is_accepted(
         ("control_order", {"segments": None}),
         ("control_order", {"map_rooms_version": None}),
         ("control_order", {"repeat": 1}),
+        ("control_dock_setting", {"group": "robot"}),
+        ("control_dock_setting", {"setting": "fan"}),
+        # The robot's name of a setting is not the card's.
+        ("control_dock_setting", {"setting": "set_smart_wash_params"}),
+        ("control_dock_setting", {"option": ""}),
+        ("control_dock_setting", {"option": 600}),
+        ("control_dock_setting", {"option": "6" * 65}),
+        ("control_dock_setting", {"last": {}}),
+        ("control_dock_dry_at", {"time": "7:05"}),
+        ("control_dock_dry_at", {"time": "24:00"}),
+        ("control_dock_dry_at", {"time": "07:60"}),
+        ("control_dock_dry_at", {"time": "07:05\n"}),
+        ("control_dock_dry_at", {"time": "07:05:00"}),
+        ("control_dock_dry_at", {"time": 705}),
+        ("control_dock_dry_at", {"time": None}),
         ("control_whole_home", {"map": 0}),
         ("control_whole_home", {"repeat": 1}),
         ("control_back_to_clean", {"map": 0}),
@@ -255,6 +270,9 @@ def test_the_answers_of_a_control_are_the_listed_ones() -> None:
         # Nor is it a robot that takes an action during a clean.
         ("control_skip", {"code": "refused", "reason": "not_offered"}),
         ("control_add_area", {"code": "refused", "reason": "not_offered"}),
+        # Its dock has no settings.
+        ("control_dock_setting", {"code": "refused", "reason": "not_offered"}),
+        ("control_dock_dry_at", {"code": "refused", "reason": "not_offered"}),
     ],
 )
 async def test_a_control_of_the_card_writes_nothing_here(

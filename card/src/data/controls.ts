@@ -34,7 +34,7 @@ import {
   type SettingGroup,
 } from './setting-queue';
 import { choosable, notSentNotice, rememberLast, settingCall, settingNotice, settingValue, withTaken } from './settings';
-import type { CleaningPayload } from './types';
+import type { CleaningPayload, DeviceSettingsGroup } from './types';
 
 export type { StationAction } from './facts';
 
@@ -299,6 +299,15 @@ export type ControlCall =
       map_rooms_version: string;
       zones: [number, number, number, number][];
       repeat: number;
+    }
+  | {
+      /** A setting of the dock; its rows and what they offer come with the live payload. */
+      action: 'set_device_setting';
+      group: DeviceSettingsGroup;
+      setting: string;
+      option: string;
+      /** `07:05`, only with drying at a set time and required there. */
+      time?: string;
     }
   | { action: 'whole_home' }
   | { action: 'back_to_clean' }

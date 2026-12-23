@@ -17,6 +17,7 @@ from .converter import (
 )
 from .device_settings import (
     DEVICE_SETTINGS,
+    READ_FIELDS,
     DeviceFacts,
     DeviceSetting,
     DeviceValues,
@@ -108,6 +109,7 @@ __all__ = [
     "MAX_MAP_BYTES",
     "MM_PER_CELL",
     "OBSTACLE_KEYS",
+    "READ_FIELDS",
     "ROOM_LETTERS",
     "AutoZone",
     "BlockType",

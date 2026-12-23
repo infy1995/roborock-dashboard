@@ -238,6 +238,14 @@ describe('the control command', () => {
     [{ action: 'reset_part', part: 'main_brush' }, requests.control_reset_part],
     [{ action: 'order', map: 0, map_rooms_version: '208732d03d5584ab', segments: [2, 1, 3] }, requests.control_order],
     [{ action: 'order', map: 0, map_rooms_version: '208732d03d5584ab', segments: [] }, requests.control_order_none],
+    [
+      { action: 'set_device_setting', group: 'dock', setting: 'smart_wash', option: '600' },
+      requests.control_dock_setting,
+    ],
+    [
+      { action: 'set_device_setting', group: 'dock', setting: 'dry_status', option: '2', time: '07:05' },
+      requests.control_dock_dry_at,
+    ],
     [{ action: 'whole_home' }, requests.control_whole_home],
     [{ action: 'skip', place: requests.control_skip.place }, requests.control_skip],
     [

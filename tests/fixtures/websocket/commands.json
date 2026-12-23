@@ -119,6 +119,23 @@
       "group": "dock",
       "row": "dry_time"
     },
+    "control_dock_setting": {
+      "type": "roborock_dashboard/control",
+      "entity_id": "vacuum.robot",
+      "action": "set_device_setting",
+      "group": "dock",
+      "setting": "smart_wash",
+      "option": "600"
+    },
+    "control_dock_dry_at": {
+      "type": "roborock_dashboard/control",
+      "entity_id": "vacuum.robot",
+      "action": "set_device_setting",
+      "group": "dock",
+      "setting": "dry_status",
+      "option": "2",
+      "time": "07:05"
+    },
     "control_rooms": {
       "type": "roborock_dashboard/control",
       "entity_id": "vacuum.robot",
