@@ -259,6 +259,8 @@ class CommandRule:
     done later still does what the user chose; a start or an action does not.
     ``device``: the setting of the dock the row changes. The manager is told what
     became of it, and one that core does not have is read back by us.
+    ``dock``: the job of the dock the row starts. The manager watches it from right
+    before it is sent (``VacuumManager.note_dock_action``).
     """
 
     action: str
@@ -273,6 +275,7 @@ class CommandRule:
     read_back_unsent: Callable[[object, CleanStatus], bool] | None = None
     waits: bool = False
     device: DeviceSetting | None = None
+    dock: DockTask | None = None
 
 
 class ControlRefused(Exception):
@@ -1091,11 +1094,6 @@ _DOCK_COMMANDS: Final[Mapping[DockTask, str]] = MappingProxyType(
 )
 
 
-def _dock_task_of(action: str) -> DockTask | None:
-    """The job of the dock that an action starts; ``None`` for another action."""
-    return next((task for task in _DOCK_COMMANDS if task == action), None)
-
-
 def _check_dock_action(context: ControlContext, task: DockTask) -> None:
     """What refuses an action of the dock without asking the robot.
 
@@ -1171,6 +1169,7 @@ def _dock_action_rule(task: DockTask) -> CommandRule:
         check=lambda context, _data: _check_dock_action(context, task),
         before=_async_read_robot,
         once=True,
+        dock=task,
     )
 
 
@@ -1481,11 +1480,10 @@ async def _async_run(
         return await _async_run_device(manager, rule, rule.device, commands, progress)
     # Core's codes just before each command that went through.
     befores: list[dict[str, int | None]] = []
-    task = _dock_task_of(action)
     for name, params in commands:
-        if task is not None:
+        if rule.dock is not None:
             # Before it goes: core may show the action while the answer is awaited.
-            manager.note_dock_action(task)
+            manager.note_dock_action(rule.dock)
         progress.sent = True
         before = manager.core_setting_codes()
         outcome = await _async_send(manager, action, name, params, once=rule.once)
@@ -1583,7 +1581,7 @@ def _note_not_done(
     if rule.follow and outcome == "timeout":
         # It may have been carried out: the robot tells where it goes.
         manager.note_action()
-    if _dock_task_of(rule.action) is not None and outcome == "failed":
+    if rule.dock is not None and outcome == "failed":
         # The robot's own refusal; without an answer the action stays watched.
         manager.drop_dock_action()
 
