@@ -34,7 +34,7 @@ from .control import (
 from .history import CleanHistory
 from .history_entry import HistoryEntry
 from .links import SignedLinks, connection_links
-from .live import DeviceRow, LiveClean
+from .live import DeviceRow, DockAction, LiveClean
 from .manager import (
     REASON_SAVING_OFF,
     CleanOrderAnswer,
@@ -327,11 +327,22 @@ def clean_order_payload(answer: CleanOrderAnswer) -> dict[str, Any]:
     }
 
 
-def device_settings_payload(rows: Iterable[DeviceRow]) -> dict[str, Any] | None:
-    """The rows of the dock's settings by group; ``None`` for a robot without any."""
+def device_settings_payload(
+    rows: Iterable[DeviceRow], actions: Iterable[DockAction] = ()
+) -> dict[str, Any] | None:
+    """The rows of the dock's settings by group, and the jobs the dock can do.
+
+    ``None`` for a robot without any of both.
+    """
     groups: dict[str, dict[str, list[dict[str, Any]]]] = {}
+
+    def group(name: str) -> dict[str, list[dict[str, Any]]]:
+        return groups.setdefault(name, {"rows": [], "actions": []})
+
+    for action in actions:
+        group("dock")["actions"].append({"key": action.key, "blocked": action.blocked})
     for row in rows:
-        groups.setdefault(row.group, {"rows": []})["rows"].append(
+        group(row.group)["rows"].append(
             {
                 "key": row.key,
                 "status": row.status,
@@ -372,7 +383,9 @@ def live_payload(live: LiveClean, photos_tab: bool) -> dict[str, Any]:
         "control_features": asdict(live.control_features),
         "events": events_payload(live.timeline.events),
         "cleaning": cleaning_payload(live.cleaning),
-        "device_settings": device_settings_payload(live.device_settings),
+        "device_settings": device_settings_payload(
+            live.device_settings, live.dock_actions
+        ),
     }
 
 
@@ -780,6 +793,8 @@ CONTROL_FIELDS: dict[str, probatio.Schema] = {
         }
     ),
     "whole_home": probatio.Schema({}),
+    "clean_tray": probatio.Schema({}),
+    "drain_tank": probatio.Schema({}),
     "back_to_clean": probatio.Schema({}),
     "skip": probatio.Schema(
         {

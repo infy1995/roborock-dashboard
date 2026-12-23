@@ -150,6 +150,10 @@ DEVICE_HOLD_SECONDS = 30
 # After a change of when the mop is washed without an answer, its interval counts as
 # the robot's this long, while core shows none that is new.
 WASH_INTERVAL_UNSURE_SECONDS = 60
+# After an action of the dock (cleaning the tray, draining the robot's tank) was sent,
+# no second one and no clean of ours is started until the robot shows it, at most this
+# long. Judged at core's updates and at requests, no timer.
+DOCK_WATCH_SECONDS = 60
 # A read that found no turn in the slot this long after it was asked for is given up.
 DEVICE_SERIES_SECONDS = 60
 

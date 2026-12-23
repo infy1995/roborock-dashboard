@@ -81,6 +81,10 @@
           "options": ["7200", "10800", "14400"],
           "time": null
         }
+      ],
+      "actions": [
+        { "key": "clean_tray", "blocked": null },
+        { "key": "drain_tank", "blocked": "dirty_tank" }
       ]
     }
   }

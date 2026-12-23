@@ -184,6 +184,8 @@ async def test_every_request_of_the_card_is_accepted(
         ("control_whole_home", {"map": 0}),
         ("control_whole_home", {"repeat": 1}),
         ("control_back_to_clean", {"map": 0}),
+        ("control_clean_tray", {"map": 0}),
+        ("control_drain_tank", {"task": "clean_tray"}),
         ("control_skip", {"place": 0}),
         ("control_skip", {"place": 256}),
         ("control_skip", {"place": "16"}),
@@ -270,6 +272,9 @@ def test_the_answers_of_a_control_are_the_listed_ones() -> None:
         # Nor is it a robot that takes an action during a clean.
         ("control_skip", {"code": "refused", "reason": "not_offered"}),
         ("control_add_area", {"code": "refused", "reason": "not_offered"}),
+        # Its dock cleans no tray and drains no tank.
+        ("control_clean_tray", {"code": "refused", "reason": "not_offered"}),
+        ("control_drain_tank", {"code": "refused", "reason": "not_offered"}),
         # Its dock has no settings.
         ("control_dock_setting", {"code": "refused", "reason": "not_offered"}),
         ("control_dock_dry_at", {"code": "refused", "reason": "not_offered"}),
@@ -392,6 +397,8 @@ ZONES = {
         ("order", ORDER | {"segments": []}),
         ("whole_home", {}),
         ("back_to_clean", {}),
+        ("clean_tray", {}),
+        ("drain_tank", {}),
         ("skip", {"place": 1}),
         ("skip", {"place": 255}),
         # Its size and place are the row's to check.

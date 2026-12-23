@@ -572,6 +572,21 @@ def test_library_knows_a_robot_that_takes_the_actions_during_a_clean() -> None:
             assert getattr(source.features(), name) is expected
 
 
+def test_library_knows_which_jobs_of_its_own_the_dock_does() -> None:
+    # Bit 27 of the new feature string; the dock's own feature, by its type.
+    for dock, bits, drains, cleans in (
+        (16, (27,), True, True),
+        (16, (), False, True),
+        # A dock whose tray is emptied by hand, and none.
+        (10, (27,), True, False),
+        (0, (), False, False),
+    ):
+        found = RawCommandSource(_dock_api(dock, bits=bits)).features()
+        assert found.is_left_water_drain_supported is drains
+        assert found.is_clean_carousel_self_clean_supported is cleans
+    assert RoborockCommand.APP_AMETHYST_SELF_CHECK.value == "app_amethyst_self_check"
+
+
 def test_library_has_the_features_of_the_cleaning_settings() -> None:
     # ``features()`` reads each field of ``CleanModeFeatures`` by the library's
     # name: all but feature 118 (read from the feature list, above) are public

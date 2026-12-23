@@ -1078,6 +1078,12 @@ async def test_the_example_of_the_live_payload_is_what_the_integration_sends(
     dock: Setup,
 ) -> None:
     example = json.loads((FIXTURES / "live_dock_settings.json").read_text())
+    dock.robot.control_features = replace(
+        dock.robot.control_features,
+        is_clean_carousel_self_clean_supported=True,
+        is_left_water_drain_supported=True,
+    )
+    await dock.poll(IDLE | {"dss": 1 << 4})  # the dirty water tank is full
     ask(dock, "dry_time")
     await dock.settle()
     dock.robot.errors["device"] = [ValueError("no code")]

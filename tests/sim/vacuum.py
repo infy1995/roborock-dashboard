@@ -22,7 +22,10 @@ from typing import Any, NamedTuple
 
 from roborock import RoborockInCleaning
 from roborock.data import HomeDataDevice, HomeDataProduct, RoborockCategory
-from roborock.data.v1.v1_code_mappings import RoborockDockTypeCode
+from roborock.data.v1.v1_code_mappings import (
+    RoborockDockTypeCode,
+    RoborockStateCode,
+)
 from roborock.data.v1.v1_containers import CleanSummary
 from roborock.roborock_message import RoborockMessage, RoborockMessageProtocol
 from roborock.testing import (
@@ -56,7 +59,12 @@ NEW_FEATURE_INFO_STR = "00000010080010000000000006002000"
 # 53 (emptying during a clean), 83 (drying at a set time) and 112 (more cleaning
 # solution) of the feature string; and bit 25 (the dust settings) and bit 15 of the
 # upper half (drying) of the feature number.
-DOCK_FEATURE_BITS = (34, 41, 53, 83, 112)
+# Bit 27: the robot drains its own tank into the dock.
+DOCK_FEATURE_BITS = (27, 34, 41, 53, 83, 112)
+# What `wash_status` names (its high byte) while the dock cleans its tray and while it
+# drains the robot's tank; the low byte is a step, 0 once the job is over.
+TRAY_JOB = 6
+TANK_JOB = 9
 DOCK_FEATURE_INFO = (1 << 25) | (1 << 47)
 DOCK_MODEL = "roborock.vacuum.a144"
 
@@ -251,7 +259,8 @@ class SimulatedVacuum(V1VacuumSimulator):
         """Make this a robot whose dock has all settings of the integration.
 
         It washes the mop with heated water and a cleaning solution, empties the
-        bin and dries. Call it before core connects.
+        bin and dries. It also cleans its tray and drains the robot's tank. Call it
+        before core connects.
         """
         self.product.model = DOCK_MODEL
         self.status.dock_type = RoborockDockTypeCode(16)
@@ -372,6 +381,10 @@ class SimulatedVacuum(V1VacuumSimulator):
             "app_start_replenish_clean_area": lambda params: ["ok"],
             "resume_segment_clean": lambda params: ["ok"],
             "resume_zoned_clean": lambda params: ["ok"],
+            # The jobs of the dock, and core's switch of the washing turned off.
+            "app_amethyst_self_check": lambda params: self._dock_job(TRAY_JOB),
+            "app_empty_inbuilt_water_tank": lambda params: self._dock_job(TANK_JOB),
+            "app_stop_wash": lambda params: self._end_dock_job(),
             # The cleaning order of the rooms, kept as it was sent.
             "set_clean_sequence": self._set_clean_sequence,
             "get_clean_sequence": lambda params: list(self.clean_sequence),
@@ -393,6 +406,20 @@ class SimulatedVacuum(V1VacuumSimulator):
 
     def _set_dust_switch(self, params: dict[str, int]) -> list[str]:
         self.status.auto_dust_collection = params["status"]
+        return ["ok"]
+
+    def _dock_job(self, job: int) -> list[str]:
+        """Begin a job of the dock: the robot reports washing, and pushes that."""
+        self.status.state = RoborockStateCode.washing_the_mop
+        self.status.wash_status = job << 8 | 2
+        self.push()
+        return ["ok"]
+
+    def _end_dock_job(self) -> list[str]:
+        """End the job: the robot charges, and its number stays without a step."""
+        self.status.state = RoborockStateCode.charging
+        self.status.wash_status = (self.status.wash_status or 0) & 0xFF00
+        self.push()
         return ["ok"]
 
     def _set_clean_sequence(self, params: list[int]) -> list[str]:

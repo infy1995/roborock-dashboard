@@ -864,7 +864,8 @@
          {"key": "dust_collection_mode", "status": "ready", "value": "4", "options": ["0", "1", "2", "4"], "time": null},
          {"key": "dry_status", "status": "ready", "value": "1", "options": ["0", "1", "2"], "time": "13:33"},
          {"key": "dry_time", "status": "ready", "value": "10800", "options": ["7200", "10800", "14400"], "time": null}
-        ]
+        ],
+        "actions": [{"key": "clean_tray", "blocked": null}, {"key": "drain_tank", "blocked": null}]
        }
       }
      }

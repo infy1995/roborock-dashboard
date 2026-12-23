@@ -906,7 +906,8 @@
          {"key": "dust_collection_switch", "status": "ready", "value": "1", "options": ["0", "1"], "time": null},
          {"key": "dry_status", "status": "unasked", "value": null, "options": [], "time": null},
          {"key": "dry_time", "status": "unasked", "value": null, "options": [], "time": null}
-        ]
+        ],
+        "actions": []
        }
       }
      }
@@ -1352,7 +1353,8 @@
          {"key": "dust_collection_switch", "status": "ready", "value": "1", "options": ["0", "1"], "time": null},
          {"key": "dry_status", "status": "unasked", "value": null, "options": [], "time": null},
          {"key": "dry_time", "status": "unasked", "value": null, "options": [], "time": null}
-        ]
+        ],
+        "actions": []
        }
       }
      }
@@ -1630,7 +1632,8 @@
          {"key": "dust_collection_switch", "status": "ready", "value": "1", "options": ["0", "1"], "time": null},
          {"key": "dry_status", "status": "unasked", "value": null, "options": [], "time": null},
          {"key": "dry_time", "status": "unasked", "value": null, "options": [], "time": null}
-        ]
+        ],
+        "actions": []
        }
       }
      }

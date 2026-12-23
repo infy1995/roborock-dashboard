@@ -47,6 +47,7 @@ import type {
   CleanOrderAnswer,
   DeviceRowStatus,
   DeviceSettingRow,
+  DockAction,
   LivePayload,
   MapRoomsPayload,
   PastMapPayload,
@@ -161,6 +162,17 @@ describe('the requests', () => {
       requests.photo_delete,
       requests.obstacle_photo,
     ]);
+  });
+
+  it('name a job of the dock and nothing else, as the integration expects', () => {
+    // The card has no button for them yet: only the shape both sides agree on.
+    const job = (action: DockAction['key']) => ({
+      type: 'roborock_dashboard/control',
+      entity_id: requests.record.entity_id,
+      action,
+    });
+    expect(requests.control_clean_tray).toEqual(job('clean_tray'));
+    expect(requests.control_drain_tank).toEqual(job('drain_tank'));
   });
 
   it('ask for the map of a past clean as the integration expects', async () => {
@@ -308,6 +320,9 @@ describe('the control command', () => {
       outside_map: true,
       place_changed: true,
       nothing_to_resume: true,
+      not_docked: true,
+      dock_busy: true,
+      dirty_tank: true,
     };
     expect(Object.keys(codes)).toEqual(answers.codes);
     expect(Object.keys(reasons)).toEqual(answers.reasons);
@@ -391,11 +406,22 @@ describe('the control command', () => {
       expect(Object.keys(known)).toContain(row.status);
       return { ...row, status: row.status as DeviceRowStatus };
     });
+    // As strings in JSON too: every job, and every reason of a job or none.
+    const jobs: Record<DockAction['key'], true> = { clean_tray: true, drain_tank: true };
+    const reasons: Record<NonNullable<DockAction['blocked']>, true> = {
+      not_docked: true,
+      dock_busy: true,
+      dirty_tank: true,
+    };
+    expect(Object.keys(answers.dock_action)).toEqual(Object.keys(reasons));
+    const actions = liveDockSettings.device_settings.dock.actions as DockAction[];
+    expect(actions.map(({ key }) => key)).toEqual(Object.keys(jobs));
+    expect(actions.map(({ blocked }) => blocked)).toEqual([null, 'dirty_tank']);
     const live: Required<LivePayload> = {
       ...liveDockSettings,
       unknown_errors: [],
       events: [],
-      device_settings: { dock: { rows } },
+      device_settings: { dock: { rows, actions } },
     };
     // Every state of a row but `unasked`, in the order of the table.
     expect(live.device_settings?.dock?.rows.map(({ key, status }) => [key, status])).toEqual([

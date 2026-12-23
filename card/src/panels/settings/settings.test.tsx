@@ -15,7 +15,7 @@ import { hasSettings, SettingsPanel } from './index';
 
 const ROWS = liveDockSettings.device_settings.dock.rows as DeviceSettingRow[];
 const liveOf = (rows: DeviceSettingRow[] | null): LivePayload =>
-  ({ ...liveIdle, device_settings: rows && { dock: { rows } } }) as unknown as LivePayload;
+  ({ ...liveIdle, device_settings: rows && { dock: { rows, actions: [] } } }) as unknown as LivePayload;
 const without = (...keys: string[]) => ROWS.filter((row) => !keys.includes(row.key));
 const WASHING = ['smart_wash', 'wash_towel_mode', 'wash_water_temperature', 'cleaning_fluid'];
 
@@ -121,6 +121,10 @@ describe('the Settings panel', () => {
     expect(hasSettings(liveOf([ROWS[0]]))).toBe(true);
     expect(hasSettings(liveOf([]))).toBe(false);
     expect(hasSettings(liveOf(null))).toBe(false);
+    // Jobs of the dock without a setting make no tab either.
+    const { actions } = liveDockSettings.device_settings.dock;
+    const jobs = { ...liveIdle, device_settings: { dock: { rows: [], actions } } } as unknown as LivePayload;
+    expect(hasSettings(jobs)).toBe(false);
     const older = { ...liveIdle } as Record<string, unknown>;
     delete older.device_settings;
     expect(hasSettings(older as unknown as LivePayload)).toBe(false);

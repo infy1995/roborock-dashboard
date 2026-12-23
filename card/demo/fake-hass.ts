@@ -815,7 +815,14 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
   const withDockSettings = (live: LivePayload): Partial<LivePayload> =>
     dockChosen.size === 0
       ? {}
-      : { device_settings: { dock: { rows: live.device_settings!.dock!.rows.map((row) => ({ ...row, ...dockChosen.get(row.key) })) } } };
+      : {
+          device_settings: {
+            dock: {
+              ...live.device_settings!.dock!,
+              rows: live.device_settings!.dock!.rows.map((row) => ({ ...row, ...dockChosen.get(row.key) })),
+            },
+          },
+        };
   /** How many times the card read the cleaning settings: the first answer is `ok`, the next `fresh`. */
   let cleaningReads = 0;
   /** The live payload of a recording. */

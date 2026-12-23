@@ -16,7 +16,7 @@ from .parsing import (
     MapObstacles,
 )
 from .parsing.clean_modes import CleaningSettings
-from .parsing.dock_task import DockTask
+from .parsing.dock_task import DockActionRefusal, DockTask
 
 
 @dataclass(frozen=True)
@@ -53,6 +53,17 @@ class DeviceRow:
     value: str | None = None
     options: tuple[str, ...] = ()
     time: str | None = None
+
+
+@dataclass(frozen=True)
+class DockAction:
+    """A job of the dock that this robot can be told to do.
+
+    ``blocked``: why not now, by core's status; ``None`` when nothing is against it.
+    """
+
+    key: DockTask
+    blocked: DockActionRefusal | None = None
 
 
 @dataclass
@@ -103,6 +114,8 @@ class LiveClean:
     cleaning: CleaningSettings | None = None
     # The settings of the dock this robot has, in the card's order.
     device_settings: tuple[DeviceRow, ...] = ()
+    # The jobs of the dock this robot can be told to do.
+    dock_actions: tuple[DockAction, ...] = ()
 
 
 def _unknown_errors(status: Any) -> tuple[str, ...]:
@@ -175,18 +188,31 @@ def cleaning_values(
     )
 
 
+def _status_code(status: Any, name: str) -> int | None:
+    """Read a code of core's status trait; ``None`` when it is not an integer."""
+    value = read_attr(status, name)
+    return int(value) if isinstance(value, int) else None
+
+
 def dock_work_codes(status: Any) -> tuple[int | None, int | None]:
     """Read the codes of ``state`` and ``wash_status`` of core's status trait.
 
     ``wash_status`` comes only with core's polls, the state also with a push, so
     it may be older than the state. One that is not an integer is ``None``.
     """
+    return _status_code(status, "state"), _status_code(status, "wash_status")
 
-    def code(name: str) -> int | None:
-        value = read_attr(status, name)
-        return int(value) if isinstance(value, int) else None
 
-    return code("state"), code("wash_status")
+def dock_action_codes(status: Any) -> tuple[int | None, int | None, int | None]:
+    """Read ``state``, ``in_cleaning`` and ``dss`` of core's status trait.
+
+    What ``action_refusal`` judges by; one that is not an integer is ``None``.
+    """
+    return (
+        _status_code(status, "state"),
+        _status_code(status, "in_cleaning"),
+        _status_code(status, "dss"),
+    )
 
 
 def current_room(timeline: CleanTimeline) -> int | None:
