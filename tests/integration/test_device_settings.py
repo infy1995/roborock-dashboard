@@ -14,6 +14,7 @@ from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
+from unittest.mock import AsyncMock
 
 import pytest
 from homeassistant.core import HomeAssistant
@@ -43,6 +44,7 @@ from custom_components.roborock_dashboard.parsing.device_settings import (
     DeviceValues,
     DryerSetting,
 )
+from custom_components.roborock_dashboard.photo_store import vacuum_hash
 from custom_components.roborock_dashboard.source import RobotTimeout
 from custom_components.roborock_dashboard.websocket import (
     device_settings_payload,
@@ -51,7 +53,14 @@ from custom_components.roborock_dashboard.websocket import (
 from tests.integration.test_control_order import FEATURES, ROOMS, show_map
 from tests.integration.test_control_settings import saros_features
 from tests.json_helpers import as_json
-from tests.live_helpers import ACTIVE, IDLE, set_update_success
+from tests.live_helpers import (
+    ACTIVE,
+    IDLE,
+    FakeCoordinator,
+    FakeStatus,
+    make_properties_api,
+    set_update_success,
+)
 from tests.parsing.test_device_settings import (
     ALL_KEYS,
     CARPET_KEYS,
@@ -1021,7 +1030,7 @@ async def test_facts_that_cannot_be_read_during_a_series_end_it(
         await dock.settle()
 
     # The lines of the log need the facts too, and must not fail with them.
-    assert ALL_GROUPS.format("wash_water_temperature read") in caplog.messages
+    assert LINE.format("wash_water_temperature read") in caplog.messages
     assert ALL_GROUPS.format("not asked: ZeroDivisionError") in caplog.messages
     assert dock.robot.requests == READS[:1]
     assert dock.manager._device_queue == dock.manager._device_series == {}
@@ -1434,7 +1443,8 @@ async def test_the_carpets_are_read_with_the_location_once(
     assert row(carpets, "carpet_mode").options == ("vacuum", "mop", "cross", "avoid")
     line = LINE.replace("dock", "carpet")
     assert line.format("rows " + ", ".join(CARPET_KEYS)) in caplog.messages
-    # Which read, never what it answered.
+    # Which read, never what it answered; the location too with its group.
+    assert line.format("robot_location read") in caplog.messages
     assert line.format("carpet_clean_mode read") in caplog.messages
     assert not [m for m in caplog.messages if "'de'" in m or "location de" in m]
 
@@ -1491,6 +1501,42 @@ async def test_a_location_that_failed_is_read_by_a_tap(carpets: Setup) -> None:
     assert carpets.robot.requests == ["device robot_location"]
     # The others were read, and show at once.
     assert list(carpet_rows(carpets)) == CARPET_KEYS
+
+
+async def test_a_reload_does_not_ask_for_the_location_again(
+    hass: HomeAssistant, setup: Setup
+) -> None:
+    """Of the real source: kept for the run by the vacuum's hash, never its id."""
+
+    async def answered(command: str, _params: object = None) -> object:
+        if command == "app_get_init_status":
+            return [{"local_info": {"location": "DE"}}]
+        raise RobotTimeout("timed out")
+
+    api = make_properties_api(FakeStatus(**IDLE))
+    api.device_features.is_carpet_supported = True
+    api.command.send = AsyncMock(side_effect=answered)
+
+    async def opened(duid: str) -> tuple[str | None, int]:
+        """What the group knows after one read of it, and the questions so far."""
+        core = FakeCoordinator(api, duid)
+        manager = manager_module.VacuumManager(hass, setup.entry, core)
+        await manager.async_start()
+        assert manager.async_read_device_settings("carpet") == "ok"
+        await setup.settle()
+        await manager.async_stop()
+        asked = [call.args[0] for call in api.command.send.await_args_list]
+        location = manager.source.device_facts().location
+        return location, asked.count("app_get_init_status")
+
+    assert await opened("fake-duid-a") == ("de", 1)
+    assert await opened("fake-duid-a") == ("de", 1)
+    # Another robot is asked for its own.
+    assert await opened("fake-duid-b") == ("de", 2)
+
+    runs = hass.data[manager_module.ROBOT_RUNS]
+    assert {vacuum_hash("fake-duid-a"), vacuum_hash("fake-duid-b")} <= set(runs)
+    assert "fake-duid" not in str(runs)
 
 
 async def test_the_group_goes_with_a_location_that_has_no_carpets(

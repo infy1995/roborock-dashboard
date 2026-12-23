@@ -22,7 +22,7 @@ stores it), ``whole_home`` (a clean of the whole home, as the app starts it),
 ``back_to_clean`` (a robot on its way to the dock goes on with its open clean, as
 the app's button does), ``clean_tray`` and ``drain_tank`` (the dock cleans its tray,
 or drains the robot's own tank, as the app starts them) and ``set_device_setting``
-(a setting of the dock, as the
+(a setting of the vacuum or its dock, as the
 app sends it: a row for each, ``DEVICE_RULES``, made from the table of
 ``parsing/device_settings.py``).
 """
@@ -195,8 +195,8 @@ class ControlContext:
     ``consumables``: the counters of the parts that core holds, by the robot's
     field; ``None`` for one the robot does not report.
     ``place``: where the last live read found the robot, a room or an added area.
-    ``device_facts`` and ``device``, for a setting of the dock only: what the dock
-    can do, and its values with what our last controls set
+    ``device_facts`` and ``device``, for a setting of ``DEVICE_RULES`` only: what the
+    vacuum and its dock can do, and the values with what our last controls set
     (``VacuumManager.known_device_values``). ``dryer``: the drying as the read of
     this very request answered it.
     """
@@ -257,8 +257,8 @@ class CommandRule:
     ``waits``: while another control holds the slot, the request may wait for it
     within its 5 s instead of being ``busy`` at once. Only for a setting, which
     done later still does what the user chose; a start or an action does not.
-    ``device``: the setting of the dock the row changes. The manager is told what
-    became of it, and one that core does not have is read back by us.
+    ``device``: the setting of the vacuum or its dock the row changes. The manager is
+    told what became of it, and one that core does not have is read back by us.
     ``dock``: the job of the dock the row starts. The manager watches it from right
     before it is sent (``VacuumManager.note_dock_action``).
     """
@@ -1173,15 +1173,15 @@ def _dock_action_rule(task: DockTask) -> CommandRule:
     )
 
 
-# The settings of the dock.
+# The settings of the vacuum and its dock.
 
-# The states in which the robot takes no setting of its dock. A clean, an error or
-# the dock's work does not hold one back (compared with the app plugin).
+# The states in which the robot takes none of them. A setting of the dock is not held
+# back by a clean, an error or the dock's work (compared with the app plugin).
 _NO_DEVICE_STATES: Final = frozenset({"updating", "device_offline"})
 
 
 def _device_rule(setting: DeviceSetting) -> CommandRule:
-    """The row of one setting of the dock, from its entry in the table.
+    """The row of one setting of the vacuum or its dock, from its entry in the table.
 
     Allowed in every state but an update and without a connection, as in the app;
     ``not_offered`` for a row, an option or a time of day the robot does not have.
@@ -1237,7 +1237,7 @@ def _device_rule(setting: DeviceSetting) -> CommandRule:
     )
 
 
-# The allowlist, by action; the settings of the dock have rows of their own.
+# The allowlist, by action; the settings of the vacuum have rows of their own.
 COMMANDS: Final[Mapping[str, CommandRule]] = MappingProxyType(
     {
         "set_setting": CommandRule(
@@ -1428,7 +1428,7 @@ def _context(
     ``answer``: what a read of this control gave, the row's own before the build
     or the one the build asked for. It counts however long it took: what the
     manager keeps of it for the next controls may be too old already. ``device``:
-    for a setting of the dock; no other row depends on what the dock tells.
+    for a row of ``DEVICE_RULES``; no other depends on what the dock tells.
     """
     source = manager.source
     dryer = answer if isinstance(answer, DryerSetting) else None
@@ -1530,7 +1530,7 @@ async def _async_run_device(
     commands: list[RobotCommand],
     progress: _Progress,
 ) -> ControlResult:
-    """Send the one command of a setting of the dock and tell the manager of it.
+    """Send the one command of a setting of the vacuum and tell the manager of it.
 
     One read-back: core's of its own values, after success, as for the cleaning
     settings; ours of the others also without success, since the robot may have

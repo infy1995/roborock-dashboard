@@ -115,7 +115,7 @@ class LiveClean:
     control_features: ActionFeatures = ActionFeatures()
     # The cleaning settings as the card shows them, once core read the status.
     cleaning: CleaningSettings | None = None
-    # The settings of the dock this robot has, in the card's order.
+    # The settings of the vacuum and its dock, in the card's order.
     device_settings: tuple[DeviceRow, ...] = ()
     # The jobs of the dock this robot can be told to do.
     dock_actions: tuple[DockAction, ...] = ()

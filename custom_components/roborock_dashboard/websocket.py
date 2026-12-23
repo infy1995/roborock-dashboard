@@ -330,7 +330,7 @@ def clean_order_payload(answer: CleanOrderAnswer) -> dict[str, Any]:
 def device_settings_payload(
     rows: Iterable[DeviceRow], actions: Iterable[DockAction] = ()
 ) -> dict[str, Any] | None:
-    """The rows of the dock's settings by group, and the jobs the dock can do.
+    """The rows of the vacuum's settings by group, and the jobs the dock can do.
 
     ``None`` for a robot without any of both.
     """

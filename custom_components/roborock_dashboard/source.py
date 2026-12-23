@@ -127,6 +127,18 @@ DEVICE_READS: Final[
 }
 
 
+@dataclass
+class RobotRun:
+    """What a source learned of its robot for the whole run of Home Assistant.
+
+    Made by the manager, in ``hass.data`` by vacuum hash and in memory only: a reload
+    keeps it and a restart clears it.
+    """
+
+    # The robot's region (``de``), from the one ``app_get_init_status`` of the run.
+    location: str | None = None
+
+
 class HistoryTimelineUnsupported(Exception):
     """The robot cannot report the timeline of a past clean."""
 
@@ -521,7 +533,7 @@ class CleanDataSource(Protocol):
         ...
 
     def core_device_values(self) -> DeviceValues:
-        """The values of the dock's settings that core has; no request.
+        """The values of the vacuum's settings that core has; no request.
 
         ``None`` where core has none or one the library does not know, and for
         those of our own reads.
@@ -531,7 +543,8 @@ class CleanDataSource(Protocol):
     async def async_read_device(self, name: ReadName) -> DeviceAnswer:
         """Read one setting that core does not read, one request.
 
-        ``robot_location`` is no setting: it is kept for ``device_facts``, for good.
+        ``robot_location`` is no setting: it is kept for ``device_facts``, for
+        the run of Home Assistant.
         Read-only; raises ``RobotTimeout`` without an answer, ``ValueError`` for
         an answer that is not complete, and the library's error otherwise.
         """
@@ -732,12 +745,19 @@ def _incomplete(begin: int, reason: str) -> TimelineIncomplete:
 class RawCommandSource:
     """Reads clean data through core's Roborock properties and command channel."""
 
-    def __init__(self, properties_api: Any, model: str | None = None) -> None:
-        """``model``: the product model as core registered it, if known."""
+    def __init__(
+        self,
+        properties_api: Any,
+        model: str | None = None,
+        run: RobotRun | None = None,
+    ) -> None:
+        """``model``: the product model as core registered it, if known.
+
+        ``run``: what an earlier source of this robot learned in the same run.
+        """
         self._api = properties_api
         self._model = model
-        # Read once; a failed read of anything leaves it.
-        self._location: str | None = None
+        self._run = RobotRun() if run is None else run
 
     @property
     def supports_live(self) -> bool:
@@ -1226,7 +1246,7 @@ class RawCommandSource:
             ),
             is_carpet_shape_type_supported=robot("is_carpet_shape_type_supported"),
             is_detect_wire_carpet_supported=robot("is_detect_wire_carpet_supported"),
-            location=self._location,
+            location=self._run.location,
         )
 
     def core_device_values(self) -> DeviceValues:
@@ -1248,7 +1268,7 @@ class RawCommandSource:
             response: object = await self._api.command.send(command, params)
         answer = parse(response)
         if name == "robot_location":
-            self._location = cast(str, answer)
+            self._run.location = cast(str, answer)
         return answer
 
     async def async_send(

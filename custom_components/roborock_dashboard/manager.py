@@ -17,6 +17,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import async_get_platforms
 from homeassistant.util import dt as dt_util
+from homeassistant.util.hass_dict import HassKey
 from roborock import RoborockInCleaning, RoborockStateCode
 
 from .activity import (
@@ -124,6 +125,7 @@ from .source import (
     PastMapsRefused,
     PastMapsUnsupported,
     RawCommandSource,
+    RobotRun,
     RobotTimeout,
 )
 from .util import short_id
@@ -332,11 +334,13 @@ type DeviceReadCode = Literal["ok", "busy", "not_offered", "unavailable"]
 # control and a live read that is due go before it, and the card's other reads
 # wait for it instead of being told ``busy``.
 DEVICE_READ: Final = "setting read"
+# What was learned of each robot in this run of Home Assistant, by vacuum hash.
+ROBOT_RUNS: HassKey[dict[str, RobotRun]] = HassKey(f"{DOMAIN}_robot_runs")
 
 
 @dataclass(frozen=True)
 class _SentDeviceValues:
-    """What a control sent of a setting of the dock that core has.
+    """What a control sent of a setting of the vacuum that core has.
 
     ``sent``: its codes, by their field of ``DeviceValues``. ``old``: the codes of
     these fields that are no news from core: those before the command, and those of
@@ -449,7 +453,11 @@ class VacuumManager:
         self.coordinator = coordinator
         self.duid: str = coordinator.duid
         self.source: CleanDataSource = RawCommandSource(
-            coordinator.properties_api, device_model(coordinator)
+            coordinator.properties_api,
+            device_model(coordinator),
+            hass.data.setdefault(ROBOT_RUNS, {}).setdefault(
+                vacuum_hash(self.duid), RobotRun()
+            ),
         )
         self.history = CleanHistory(hass, self.duid, self.source, self.retention)
         self._past_maps_loaded = past_map_store is not None
@@ -1582,7 +1590,7 @@ class VacuumManager:
         return get_device_settings(facts, values), facts, values
 
     def _device_values(self, *, unanswered: bool = False) -> DeviceValues:
-        """The values of the dock's settings as known now; no request.
+        """The values of the vacuum's settings as known now; no request.
 
         ``unanswered``: with the wash interval of a change that got no answer.
         """
@@ -1604,7 +1612,7 @@ class VacuumManager:
         return with_answers(replace(core, **known), self._device_answers)
 
     def known_device_values(self) -> DeviceValues:
-        """The values a change of a setting of the dock is built from; no request.
+        """The values a change of a setting of the vacuum is built from; no request.
 
         Those the card shows, except the wash interval after a change of it without
         an answer: what was sent then, so that "after each room" keeps an interval
@@ -1841,11 +1849,15 @@ class VacuumManager:
 
     def _log_reads(self, names: Collection[ReadName], what: str) -> None:
         """Log what became of these reads, with the groups they are for."""
+        self._log_device(self._read_groups(names), what)
+
+    def _read_groups(self, names: Collection[ReadName]) -> str:
+        """The groups these reads are for, else all; for the log."""
         try:
             groups = ", ".join(groups_reading(self.source.device_facts(), names))
         except Exception:  # the rows log it, which read them too
             groups = ""
-        self._log_device(groups or _all_groups(), what)
+        return groups or _all_groups()
 
     @callback
     def async_read_device_settings(
@@ -2094,18 +2106,20 @@ class VacuumManager:
         before it, as the robot may have another one. Raises what the source
         raises.
         """
+        # Before it: no row names a fact any more once it is known.
+        groups = self._read_groups([name])
         try:
             answer = await self.source.async_read_device(name)
         except Exception as err:
             self._device_answers.pop(name, None)
             self._device_unread.add(name)
-            self._log_reads([name], f"{name} not read: {type(err).__name__}")
+            self._log_device(groups, f"{name} not read: {type(err).__name__}")
             raise
         else:
             if name in READ_FIELDS:  # else a fact, which the source keeps
                 self._device_answers[name] = answer
             self._device_unread.discard(name)
-            self._log_reads([name], f"{name} read")
+            self._log_device(groups, f"{name} read")
             return answer
         finally:
             self._leave_device_queue(name)
