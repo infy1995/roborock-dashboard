@@ -74,7 +74,35 @@ export interface LivePayload {
    * reports the robot's suction. Missing in an older integration.
    */
   cleaning?: CleaningPayload | null;
+  /**
+   * The settings of the dock by group; null for a robot without any. Missing in an
+   * older integration, which counts as null.
+   */
+  device_settings?: DeviceSettingsPayload | null;
 }
+
+/**
+ * Where the value of a row stands: `ready`; `reading` (asked, none yet); `unread`
+ * (the read failed; a tap may ask again); `unasked` (no client asked yet).
+ */
+export type DeviceRowStatus = 'ready' | 'reading' | 'unread' | 'unasked';
+
+/** One setting of the dock, by the robot's codes as texts. */
+export interface DeviceSettingRow {
+  key: string;
+  status: DeviceRowStatus;
+  /** Null while it is not known; it may also be none of the options. */
+  value: string | null;
+  /** What may be chosen now, in the order to show it; empty: shown without a choice. */
+  options: string[];
+  /** The time of day of the drying schedule (`07:05`), only with `dry_status`. */
+  time: string | null;
+}
+
+/** The settings of the dock of the live payload, in the order to show them. */
+export type DeviceSettingsPayload = Partial<Record<DeviceSettingsGroup, { rows: DeviceSettingRow[] }>>;
+
+export type DeviceSettingsGroup = 'dock';
 
 /** One setting that can be changed in the current mode, by the robot's codes. */
 export interface CleaningSettingRow {

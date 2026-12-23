@@ -68,6 +68,7 @@ KEYS = {
     "control_features",
     "events",
     "cleaning",
+    "device_settings",
 }
 
 
@@ -279,6 +280,7 @@ async def test_payload_of_an_empty_clean() -> None:
         "control_features": {"order": False, "skip": False, "add_area": False},
         "events": [],
         "cleaning": None,
+        "device_settings": None,
     }
 
 

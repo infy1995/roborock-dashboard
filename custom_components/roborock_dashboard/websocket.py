@@ -34,7 +34,7 @@ from .control import (
 from .history import CleanHistory
 from .history_entry import HistoryEntry
 from .links import SignedLinks, connection_links
-from .live import LiveClean
+from .live import DeviceRow, LiveClean
 from .manager import (
     REASON_SAVING_OFF,
     CleanOrderAnswer,
@@ -44,6 +44,7 @@ from .manager import (
 )
 from .options import save_photos
 from .parsing import (
+    DEVICE_SETTINGS,
     MM_PER_CELL,
     CleanTimelineEvent,
     MapObstacles,
@@ -69,6 +70,7 @@ COMMAND_READ_CLEANING = "roborock_dashboard/read_cleaning"
 COMMAND_CLEAN_ORDER = "roborock_dashboard/clean_order"
 COMMAND_MAP_ROOMS = "roborock_dashboard/map_rooms"
 COMMAND_REFRESH = "roborock_dashboard/refresh"
+COMMAND_DEVICE_SETTINGS = "roborock_dashboard/device_settings"
 
 DEFAULT_HISTORY_LIMIT = 50
 ERR_UNAVAILABLE = "unavailable"
@@ -325,6 +327,22 @@ def clean_order_payload(answer: CleanOrderAnswer) -> dict[str, Any]:
     }
 
 
+def device_settings_payload(rows: Iterable[DeviceRow]) -> dict[str, Any] | None:
+    """The rows of the dock's settings by group; ``None`` for a robot without any."""
+    groups: dict[str, dict[str, list[dict[str, Any]]]] = {}
+    for row in rows:
+        groups.setdefault(row.group, {"rows": []})["rows"].append(
+            {
+                "key": row.key,
+                "status": row.status,
+                "value": row.value,
+                "options": list(row.options),
+                "time": row.time,
+            }
+        )
+    return groups or None
+
+
 def live_payload(live: LiveClean, photos_tab: bool) -> dict[str, Any]:
     """Return the live clean as plain JSON: no device ids, no raw device dicts.
 
@@ -353,6 +371,7 @@ def live_payload(live: LiveClean, photos_tab: bool) -> dict[str, Any]:
         "control_features": asdict(live.control_features),
         "events": events_payload(live.timeline.events),
         "cleaning": cleaning_payload(live.cleaning),
+        "device_settings": device_settings_payload(live.device_settings),
     }
 
 
@@ -742,6 +761,23 @@ CONTROL_FIELDS: dict[str, probatio.Schema] = {
             ),
         }
     ),
+    "set_device_setting": probatio.Schema(
+        {
+            probatio.Required("group"): probatio.In(
+                sorted({setting.group for setting in DEVICE_SETTINGS})
+            ),
+            probatio.Required("setting"): probatio.In(
+                [setting.key for setting in DEVICE_SETTINGS]
+            ),
+            probatio.Required("option"): probatio.All(
+                str, probatio.Length(min=1, max=64)
+            ),
+            # Only with drying at a set time, which the row checks: 00:00 to 23:59.
+            probatio.Optional("time"): cv.matches_regex(
+                r"(?:[01][0-9]|2[0-3]):[0-5][0-9]\Z"
+            ),
+        }
+    ),
     "whole_home": probatio.Schema({}),
     "back_to_clean": probatio.Schema({}),
     "skip": probatio.Schema(
@@ -917,6 +953,37 @@ async def ws_refresh(
     connection.send_result(msg["id"], {"code": await manager.async_refresh_state()})
 
 
+@websocket_api.websocket_command(
+    {
+        probatio.Required("type"): COMMAND_DEVICE_SETTINGS,
+        probatio.Required("entity_id"): cv.entity_id,
+        probatio.Required("group"): probatio.In(
+            sorted({setting.group for setting in DEVICE_SETTINGS})
+        ),
+        probatio.Optional("row"): probatio.All(str, probatio.Length(min=1, max=64)),
+    }
+)
+@callback
+def ws_device_settings(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Start the reads of the settings of a group that core does not have.
+
+    Read-only, on a client's request only. The answer is a code, given before the
+    reads: the rows and their values come with the live payload. ``row``: only
+    the read of that row, which failed or never went.
+    """
+    manager = _find_manager(hass, msg["entity_id"])
+    if manager is None:
+        _LOGGER.debug("device_settings of %s: no vacuum found", msg["entity_id"])
+        connection.send_result(msg["id"], {"code": "unavailable"})
+        return
+    code = manager.async_read_device_settings(msg["group"], msg.get("row"))
+    connection.send_result(msg["id"], {"code": code})
+
+
 @callback
 def async_register_commands(hass: HomeAssistant) -> None:
     """Register the commands (once per Home Assistant start)."""
@@ -931,3 +998,4 @@ def async_register_commands(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_clean_order)
     websocket_api.async_register_command(hass, ws_map_rooms)
     websocket_api.async_register_command(hass, ws_refresh)
+    websocket_api.async_register_command(hass, ws_device_settings)

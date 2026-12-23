@@ -22,6 +22,7 @@ from typing import Any, NamedTuple
 
 from roborock import RoborockInCleaning
 from roborock.data import HomeDataDevice, HomeDataProduct, RoborockCategory
+from roborock.data.v1.v1_code_mappings import RoborockDockTypeCode
 from roborock.data.v1.v1_containers import CleanSummary
 from roborock.roborock_message import RoborockMessage, RoborockMessageProtocol
 from roborock.testing import (
@@ -49,6 +50,15 @@ MAP_NAME = "Downstairs"
 # (skip a place) and 0x04000000 (add an area). Nothing else, so core polls no more
 # than it must.
 NEW_FEATURE_INFO_STR = "00000010080010000000000006002000"
+
+
+# What `with_dock` adds: bits 34 (the automatic water amount), 41 (heated water),
+# 53 (emptying during a clean), 83 (drying at a set time) and 112 (more cleaning
+# solution) of the feature string; and bit 25 (the dust settings) and bit 15 of the
+# upper half (drying) of the feature number.
+DOCK_FEATURE_BITS = (34, 41, 53, 83, 112)
+DOCK_FEATURE_INFO = (1 << 25) | (1 << 47)
+DOCK_MODEL = "roborock.vacuum.a144"
 
 
 class Room(NamedTuple):
@@ -202,6 +212,14 @@ class SimulatedVacuum(V1VacuumSimulator):
         self.map_state = MapState()
         # The cleaning order of the rooms the robot keeps; empty: none.
         self.clean_sequence: list[int] = []
+        # The settings of the dock, as its getters answer them. When the bin is
+        # emptied is in the status (`auto_dust_collection`).
+        self.smart_wash = {"smart_wash": 0, "wash_interval": 1500}
+        self.wash_towel_mode = {"wash_mode": 0}
+        self.dust_collection_mode = {"mode": 0}
+        self.water_temperature = {"wash_water_temperature": 0}
+        self.cleaning_fluid = {"status": 0}
+        self.dryer: dict[str, Any] = {"status": 1, "on": {"dry_time": 10800}}
         # The live timeline: of the clean under way, or of the last one until
         # the next starts (raw events, as `get_rt_clean_detail` pages them).
         self.live_begin: int | None = None
@@ -228,6 +246,34 @@ class SimulatedVacuum(V1VacuumSimulator):
         self.answer_blob(
             "get_photo", lambda params: photo(params["data_filter"]["img_id"])
         )
+
+    def with_dock(self) -> SimulatedVacuum:
+        """Make this a robot whose dock has all settings of the integration.
+
+        It washes the mop with heated water and a cleaning solution, empties the
+        bin and dries. Call it before core connects.
+        """
+        self.product.model = DOCK_MODEL
+        self.status.dock_type = RoborockDockTypeCode(16)
+        # Bits 10 and 11 of the dock's status: there is a cleaning solution.
+        self.status.dss = (self.status.dss or 0) | 2 << 10
+        self.status.auto_dust_collection = 2
+        self.app_init.new_feature_info |= DOCK_FEATURE_INFO
+        bits = int(NEW_FEATURE_INFO_STR, 16)
+        for bit in DOCK_FEATURE_BITS:
+            bits |= 1 << bit
+        self.app_init.new_feature_info_str = f"{bits:0{len(NEW_FEATURE_INFO_STR)}x}"
+        self.smart_wash = {"smart_wash": 1, "wash_interval": 1200}
+        self.wash_towel_mode = {"wash_mode": 10}
+        self.dust_collection_mode = {"mode": 4}
+        self.water_temperature = {"wash_water_temperature": 2}
+        self.cleaning_fluid = {"status": 1}
+        self.dryer = {
+            "status": 1,
+            "on": {"dry_time": 10800},
+            "cron": "33 13 * * *",
+        }
+        return self
 
     def without_maps(self) -> None:
         """Make this a robot that has no map, so no rooms either.
@@ -281,12 +327,20 @@ class SimulatedVacuum(V1VacuumSimulator):
                 [room.segment_id, str(room.iot_id), 0] for room in self.rooms
             ],
             "get_sound_volume": lambda params: [50],
-            "get_dust_collection_mode": lambda params: {"mode": 0},
-            "get_wash_towel_mode": lambda params: {"wash_mode": 0},
-            "get_smart_wash_params": lambda params: {
-                "smart_wash": 0,
-                "wash_interval": 1500,
-            },
+            "get_dust_collection_mode": lambda params: self.dust_collection_mode,
+            "get_wash_towel_mode": lambda params: self.wash_towel_mode,
+            "get_smart_wash_params": lambda params: self.smart_wash,
+            "get_wash_water_temperature": lambda params: self.water_temperature,
+            "get_auto_delivery_cleaning_fluid": lambda params: self.cleaning_fluid,
+            "app_get_dryer_setting": lambda params: self.dryer,
+            # Their writes, kept as they were sent.
+            "set_dust_collection_mode": self._keep("dust_collection_mode"),
+            "set_wash_towel_mode": self._keep("wash_towel_mode"),
+            "set_smart_wash_params": self._keep("smart_wash"),
+            "set_auto_delivery_cleaning_fluid": self._keep("cleaning_fluid"),
+            "app_set_dryer_setting": self._keep("dryer"),
+            "set_wash_water_temperature": self._set_water_temperature,
+            "set_dust_collection_switch_status": self._set_dust_switch,
             # The timelines of the cleans it keeps (an empty one for any other
             # clean), and the live one (none before a clean has started).
             "get_clean_detail": lambda params: timeline_page(
@@ -322,6 +376,24 @@ class SimulatedVacuum(V1VacuumSimulator):
             "set_clean_sequence": self._set_clean_sequence,
             "get_clean_sequence": lambda params: list(self.clean_sequence),
         }
+
+    def _keep(self, name: str) -> Handler:
+        """Return a write that keeps what it is sent as the attribute `name`."""
+
+        def keep(params: dict[str, Any]) -> list[str]:
+            setattr(self, name, dict(params))
+            return ["ok"]
+
+        return keep
+
+    def _set_water_temperature(self, params: dict[str, int]) -> list[str]:
+        # The robot answers it under another name than it is sent.
+        self.water_temperature = {"wash_water_temperature": params["values"]}
+        return ["ok"]
+
+    def _set_dust_switch(self, params: dict[str, int]) -> list[str]:
+        self.status.auto_dust_collection = params["status"]
+        return ["ok"]
 
     def _set_clean_sequence(self, params: list[int]) -> list[str]:
         self.clean_sequence = list(params)

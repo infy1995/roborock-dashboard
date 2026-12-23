@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Literal
 
-from custom_components.roborock_dashboard.control import COMMANDS
+from custom_components.roborock_dashboard.control import RULES
 
 if TYPE_CHECKING:
     from tests.sim.vacuum import SimulatedVacuum
@@ -43,10 +43,10 @@ CORE_WRITES: dict[str, frozenset[Writer]] = {
     "app_charge": CORE_ON_TAP,
     "find_me": CORE_ON_TAP,
 }
-# Ours: exactly what the rows of the allowlist (`control.COMMANDS`) may send
+# Ours: exactly what the rows of the allowlist (`control.RULES`) may send
 # (written out in `test_control.py`, so that a new one is a visible edit).
 CONTROL_WRITES: dict[str, frozenset[Writer]] = {
-    name: OURS_WRITE for rule in COMMANDS.values() for name in rule.sends
+    name: OURS_WRITE for rule in RULES for name in rule.sends
 }
 WRITES: dict[str, frozenset[Writer]] = {
     name: CORE_WRITES.get(name, frozenset()) | CONTROL_WRITES.get(name, frozenset())
@@ -76,6 +76,10 @@ READ_ONLY: dict[str, frozenset[Sender]] = {
     "get_camera_status": OURS,
     # Ours: the cleaning order of the rooms, on a client's request.
     "get_clean_sequence": OURS,
+    # Ours: the settings of the dock that core does not read, on a client's request.
+    "get_wash_water_temperature": OURS,
+    "get_auto_delivery_cleaning_fluid": OURS,
+    "app_get_dryer_setting": OURS,
     "get_random_pkey": OURS,
     "get_photo": OURS,
     # Both: core reads the last clean, we read every record of the history.

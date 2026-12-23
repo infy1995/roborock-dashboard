@@ -30,6 +30,8 @@ from custom_components.roborock_dashboard.const import (
 )
 from custom_components.roborock_dashboard.control import (
     COMMANDS,
+    DEVICE_RULES,
+    RULES,
     CommandRule,
     ControlCode,
     ControlContext,
@@ -154,12 +156,26 @@ def test_the_allowlist() -> None:
     ]
     assert all(action == rule.action for action, rule in COMMANDS.items())
     assert isinstance(COMMANDS, MappingProxyType)
+    # Of one action a row for each setting of the dock.
+    assert sorted(DEVICE_RULES) == [
+        ("dock", "cleaning_fluid"),
+        ("dock", "dry_status"),
+        ("dock", "dry_time"),
+        ("dock", "dust_collection_mode"),
+        ("dock", "dust_collection_switch"),
+        ("dock", "smart_wash"),
+        ("dock", "wash_towel_mode"),
+        ("dock", "wash_water_temperature"),
+    ]
+    assert isinstance(DEVICE_RULES, MappingProxyType)
+    assert (*COMMANDS.values(), *DEVICE_RULES.values()) == RULES
     # The robot commands the rows may send, and so the writes of ours the
     # simulated vacuum takes, written out here: every row adds its commands to
     # this literal list, so a new write is a visible edit.
     ours: list[str] = [
         "app_segment_clean",
         "app_set_clean_sequence_type",
+        "app_set_dryer_setting",
         "app_skip_current_cleaning_area",
         "app_start",
         "app_start_replenish_clean_area",
@@ -167,14 +183,20 @@ def test_the_allowlist() -> None:
         "reset_consumable",
         "resume_segment_clean",
         "resume_zoned_clean",
+        "set_auto_delivery_cleaning_fluid",
         "set_clean_motor_mode",
         "set_clean_repeat_times",
         "set_clean_sequence",
         "set_custom_mode",
+        "set_dust_collection_mode",
+        "set_dust_collection_switch_status",
         "set_mop_mode",
+        "set_smart_wash_params",
+        "set_wash_towel_mode",
+        "set_wash_water_temperature",
         "set_water_box_custom_mode",
     ]
-    assert sorted({name for rule in COMMANDS.values() for name in rule.sends}) == ours
+    assert sorted({name for rule in RULES for name in rule.sends}) == ours
     assert sorted(CONTROL_WRITES) == ours
     assert sorted(name for name, who in WRITES.items() if "ours" in who) == ours
     # What sent twice would do more than asked goes out once.
@@ -184,11 +206,16 @@ def test_the_allowlist() -> None:
         "skip",
         "whole_home",
     ]
+    assert sorted(key for key, rule in DEVICE_RULES.items() if rule.once) == [
+        ("dock", "dry_status"),
+        ("dock", "dry_time"),
+    ]
     # Only a setting waits for another control: a start or an action done later
     # is not what the user asked for.
     assert [action for action, rule in COMMANDS.items() if rule.waits] == [
         "set_setting"
     ]
+    assert all(rule.waits for rule in DEVICE_RULES.values())
 
 
 @pytest.mark.parametrize("action", ["app_stop", "app_zoned_clean"])
