@@ -9,10 +9,11 @@ rows send is pinned by their own tests (``test_control_settings.py``,
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import copy
 import dataclasses
 import logging
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from pathlib import Path
 from types import MappingProxyType, SimpleNamespace
 from typing import Any
@@ -926,6 +927,184 @@ async def test_an_abandoned_read_that_does_not_end_makes_the_control_busy(
     )
     gate.set()
     await read
+
+
+type Stubborn = Callable[[], tuple[asyncio.Event, asyncio.Task[None]]]
+
+
+@pytest.fixture
+def stubborn(setup: Setup) -> Iterator[Stubborn]:
+    """Put a history request in flight that ends only at its event, not on a cancel."""
+    ends = asyncio.Event()
+
+    async def request() -> None:
+        while not ends.is_set():
+            with contextlib.suppress(asyncio.CancelledError):
+                await ends.wait()
+
+    def start() -> tuple[asyncio.Event, asyncio.Task[None]]:
+        task = asyncio.ensure_future(request())
+        setup.manager._history_task = task
+        task.add_done_callback(setup.manager._history_done)
+        return ends, task
+
+    yield start
+    ends.set()  # also after a failed test, whose stop would wait for it
+
+
+async def test_abandoned_history_request_keeps_the_slot(
+    setup: Setup,
+    stubborn: Stubborn,
+    allow: Callable[..., CommandRule],
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """After ``busy`` nothing starts beside the request that has not ended yet."""
+    monkeypatch.setattr(manager_module, "CONTROL_WAIT_SECONDS", 0.05)
+    spacing(monkeypatch, 0)
+    allow("app_segment_clean")
+    manager = setup.manager
+    photos_due(setup)
+    setup.robot.current = make_timeline(1, BASE)
+    ends, _ = stubborn()
+    await steps()
+
+    assert await send(setup) == ControlResult("busy")
+    before = list(setup.robot.requests)
+
+    assert manager.job_in_flight == "abandoned history"
+    # A live read, a photo and a record are due at the update.
+    setup.robot.ids = [OLDER]
+    setup.robot.gate = asyncio.Event()  # nothing is held: poll() must not settle
+    assert await setup.poll(ACTIVE) == []
+    # What a client asks for, and what waits its turn.
+    busy = "abandoned history request in flight"
+    assert manager._tap_busy() == busy
+    assert manager._core_refresh_blocker() == busy
+    assert manager._dock_map_blocker() == busy
+    read = AsyncMock()
+    answer = await manager.async_control(read, kind="cleaning sequence read")
+    assert answer == manager_module.ControlSlotRefusal("busy", busy)
+    read.assert_not_called()
+    # A second control waits for it, and gives up as well.
+    assert await send(setup) == ControlResult("busy")
+    assert caplog.messages.count(LINE.format("rooms", f"busy ({busy})")) == 2
+    assert setup.robot.requests == before
+    ended = f"Abandoned history request of {SHORT} ended"
+    assert ended not in caplog.messages
+
+    ends.set()
+    await steps()
+
+    # What is due starts at once, without an update of core.
+    assert setup.robot.requests[len(before)] == "live"
+    assert ended in caplog.messages
+    setup.robot.gate = None
+    await setup.settle()
+    assert manager.job_in_flight is None
+
+
+async def test_past_map_waits_for_the_abandoned_history_request(
+    setup: Setup,
+    stubborn: Stubborn,
+    allow: Callable[..., CommandRule],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    allow("app_segment_clean")
+    setup.robot.ids = [OLDER]
+    assert await setup.poll() == [f"record {OLDER}"]
+    assert await setup.poll() == [f"timeline {OLDER}"]
+    monkeypatch.setattr(manager_module, "CONTROL_WAIT_SECONDS", 0.05)
+    ends, _ = stubborn()
+    await steps()
+    assert await send(setup) == ControlResult("busy")
+    setup.robot.supports_past_maps = True
+
+    answer = await setup.manager.async_past_map(OLDER)
+
+    assert answer.status == "busy"
+    assert answer.reason == "abandoned history request in flight"
+    # Nor does the background ask for it.
+    started_reads: list[int] = []
+    monkeypatch.setattr(
+        setup.manager, "_next_past_map", lambda: started_reads.append(OLDER)
+    )
+    setup.manager._schedule_past_maps()
+    assert started_reads == []
+    setup.robot.supports_past_maps = False
+    ends.set()
+    await setup.settle()
+
+
+async def test_abandoned_history_request_that_ends_in_time_is_not_logged(
+    setup: Setup,
+    stubborn: Stubborn,
+    allow: Callable[..., CommandRule],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    allow("app_segment_clean")
+    ends, _ = stubborn()
+    await steps()
+    waiting = started(setup)
+    await steps()
+    assert not waiting.done()
+
+    ends.set()
+
+    assert await waiting == ControlResult("ok")
+    assert setup.manager.job_in_flight is None
+    assert f"Abandoned history request of {SHORT} ended" not in caplog.messages
+
+
+async def test_abandoned_history_request_outlives_a_caller_that_goes_away(
+    setup: Setup, stubborn: Stubborn, allow: Callable[..., CommandRule]
+) -> None:
+    allow("app_segment_clean")
+    setup.robot.current = make_timeline(1, BASE)
+    ends, _ = stubborn()
+    await steps()
+    waiting = started(setup)
+    await steps()
+
+    waiting.cancel()
+    await steps()
+
+    assert waiting.cancelled()
+    assert setup.manager.job_in_flight == "abandoned history"
+    setup.robot.gate = asyncio.Event()
+    assert await setup.poll(ACTIVE) == []
+    ends.set()
+    await steps()
+    assert setup.robot.requests[-1] == "live"
+    setup.robot.gate = None
+    await setup.settle()
+    assert setup.manager.job_in_flight is None
+
+
+async def test_stop_waits_for_the_abandoned_history_request(
+    setup: Setup,
+    stubborn: Stubborn,
+    allow: Callable[..., CommandRule],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(manager_module, "CONTROL_WAIT_SECONDS", 0.05)
+    allow("app_segment_clean")
+    setup.robot.current = make_timeline(1, BASE)
+    ends, request = stubborn()
+    await steps()
+    assert await send(setup) == ControlResult("busy")
+    before = list(setup.robot.requests)
+
+    stopping = asyncio.ensure_future(setup.manager.async_stop())
+    await steps()
+    assert not stopping.done()
+    ends.set()
+    async with asyncio.timeout(ANSWER_SECONDS):
+        await stopping
+
+    assert request.done()
+    assert setup.robot.requests == before
+    assert setup.manager.job_in_flight is None
 
 
 async def test_core_lost_while_the_control_waited_too_long_is_unavailable(
