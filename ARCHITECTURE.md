@@ -21,7 +21,7 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 | `activity.py` | Clean activity from core's status trait: `is_clean_open` (what core reports), and `CleanActivity` with the start and end of a clean (also one seen from the state before core reports it), the dock tail and the history gate, and `DockMapRefresh`, when the one map refresh after a clean is due (`is_on_dock`). It sends nothing and does not log. |
 | `live.py` | `LiveClean`, the state the listeners receive: its fields from the status trait, the current room, the obstacles of the map, the version of its rooms (`map_rooms_version`), the rooms of a room clean that runs (`task_rooms`), what the card's buttons and warnings need of core's status (`clean_open`, core's open clean, which `active` may run ahead of; `returning`; `unknown_errors`; `dock_tray`, whether the dock has a cleaning tray, from the library's dock features on `source.py`'s `dock_has_tray`; `back_type`, why the robot goes to its dock; `control_features`, which actions the robot has), the rows of the settings of the vacuum and the dock (`DeviceRow`, which the manager fills), the job the dock does (`dock_task`) and those it can be told to do (`DockAction`, both from the manager), and which timeline events are new. |
 | `options.py` | The options of the options flow as the integration reads them: the numbers with their defaults and limits, the switch "Save obstacle photos", on only when it is true, and the switch "Keep maps of past cleans", on unless it is false. |
-| `source.py` | `CleanDataSource`, the protocol for where clean data comes from, and `RawCommandSource`, which implements it with core's properties and command channel; also the one door for a control's commands (`async_send`) and the features the controls depend on (`features`), and for the settings of the vacuum and the dock what the two can do (`device_facts`), the values core has (`core_device_values`) and our own reads of the others (`async_read_device`), with `RobotRun`, what is read once per run of Home Assistant (the robot's region). |
+| `source.py` | `CleanDataSource`, the protocol for where clean data comes from, and `RawCommandSource`, which implements it with core's properties and command channel; also the one door for a control's commands (`async_send`) and the features the controls depend on (`features`), and for the settings of the vacuum and the dock what the two can do (`device_facts`), the values core has (`core_device_values`) and our own reads of the others (`async_read_device`) and of the robot's status before a change (`async_robot_status`), with `RobotRun`, what is read once per run of Home Assistant (the robot's region). |
 | `control.py` | The control command of the second path of the writes: the allowlist `RULES`, that is `COMMANDS` (the rows by action: `set_setting`, the cleaning settings and the passes, `rooms`, a clean of the chosen rooms, `zones`, a clean of drawn zones, `reset_part`, a part's counter, `order`, the cleaning order of the rooms, `whole_home`, a clean of the whole home, `clean_tray` and `drain_tank`, the jobs of the dock, and during a clean `skip`, `add_area` and `back_to_clean`) and `DEVICE_RULES` (a row for each setting of the vacuum and the dock, for the action `set_device_setting`), its rows (`CommandRule`, found by `rule_of`), what a row checks against (`ControlContext`), the answers (`ControlResult`) and `async_control`, which builds and sends in the manager's control slot. |
 | `history.py` | `CleanHistory`, the history of finished cleans of one vacuum: sending one request at a time (a record or its timeline), by the fill or on demand, second reads of early records and notifying listeners. |
 | `history_jobs.py` | The order of the requests: which record or timeline comes next. |
@@ -637,7 +637,7 @@ reads into a queue (`_device_queue`), which one background task works off
   nothing and tries again after it, or after `DEVICE_GIVE_WAY_SECONDS` (1 s) when that
   one did not start;
 - a read of what never changes in a run (the robot's region, `robot_location`) is
-  asked only until it answered. It is kept in `RobotRun`, one per vacuum hash in
+  asked only until the robot told it. It is kept in `RobotRun`, one per vacuum hash in
   `hass.data[ROBOT_RUNS]`, in memory only: a reload keeps it, a restart clears it;
 - a read without a turn `DEVICE_SERIES_SECONDS` (60 s) after it was asked for is given
   up, and all that wait are when core loses the vacuum (one in flight ends, and its
@@ -1930,8 +1930,8 @@ obstacles and their photos `supports_photos`, `obstacle_photos`,
 `map_obstacles`, `photo` and `photos_enabled`, and for the map of a past clean
 `supports_past_maps` and `record_map`, and for the map refresh after a clean
 `core_holds_every_map` (sends nothing), and for the settings of the vacuum
-and the dock `device_facts`, `core_device_values` (both send nothing) and `async_read_device`. The
-seam does not cover the rest:
+and the dock `device_facts`, `core_device_values` (both send nothing), `async_read_device` and
+`async_robot_status`. The seam does not cover the rest:
 `manager.py` reads core's status trait (through `activity.py` and `live.py`) and
 the coordinator's `last_update_success` and `last_home_update` itself, calls the
 coordinator's `update_map` once after a clean (see

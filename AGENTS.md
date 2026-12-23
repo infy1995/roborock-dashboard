@@ -152,12 +152,13 @@ state of a board says so (FRONTEND rule 10).
   for its `switch_status`), `get_carpet_mode`, `app_get_carpet_deep_clean_status` and
   `app_get_robot_setting` for the side brush and for the wires. The robot's region,
   which decides the code of "vacuum only", comes from `app_get_init_status`: read with
-  the group until it answered, once per start of Home Assistant, kept in memory by the
+  the group until it told it, once per start of Home Assistant, kept in memory by the
   vacuum's hash, also through a reload. After a change of what the robot does on
   carpets four are read back (the mode, the status, the side brush and the wires,
   those the robot has), after the others their own; also after `partial`. The status is
   read right before each write that a clean holds back (below), at once and in that
-  control; that answer is also the group's read of the status, so its 10 s begin.
+  control; that answer is also the group's read of the status, so its 10 s begin, but
+  without one nothing read before is forgotten.
 - The writes the owner approved, sent as the Roborock app sends them (compared
   with the app plugin): one setting with its own command, on every model
   (`set_custom_mode` suction, `set_water_box_custom_mode` water, `set_mop_mode`
@@ -222,10 +223,11 @@ state of a board says so (FRONTEND rule 10).
   They are refused as the dock's are, and also when the robot saves no map
   (`map_not_saved`; what it does not tell blocks nothing) and while a clean runs
   (`task_running`): a start of ours that is watched, the clean that is followed, also
-  paused, or an open clean by core's status. What is known already asks nothing;
+  paused, or core's status with a cleaning state, an open clean or an `in_fresh_state`
+  other than 1 (the robot could not begin a new clean). What is known already asks nothing;
   otherwise the robot's own status is read right before the write: without an answer
-  nothing is sent (`unavailable`), and one that does not tell whether a clean is open
-  counts as a clean. One gap remains: a clean that starts after that answer.
+  nothing is sent (`unavailable`), the same signs refuse, and an answer with neither
+  `in_fresh_state` nor the open clean counts as a clean. One gap remains: a clean that starts after that answer.
 - The two jobs of the dock, approved and compared the same way: `clean_tray` with
   `app_amethyst_self_check` and `drain_tank` with `app_empty_inbuilt_water_tank`, both
   with `[]`, only on a robot with that feature (`not_offered`). They go only by our own

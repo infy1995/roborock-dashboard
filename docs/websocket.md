@@ -183,7 +183,7 @@ Each item of `rows`:
 | `key` | string | The setting, see below. |
 | `status` | string | Where its value stands: `ready`; `reading`, asked and none known yet; `unread`, the read failed or found no turn; `unasked`, no client asked for it since the start (see [`device_settings`](#roborock_dashboarddevice_settings)). Those that core has are always `ready`. A known value stays `ready` while it is read again. |
 | `value` | string or null | The robot's code as a text; null while it is not known. |
-| `options` | list of strings | What may be chosen now. Empty when the value is not known or is none the model is known to take: then show the value without a choice. |
+| `options` | list of strings | What may be chosen now. Empty when the value is not known, is none the model is known to take, or when the robot does not let it be changed: then show the value without a choice. |
 | `time` | string or null | With `dry_status` only: the time of day of the stored schedule (`07:05`), also while it is not used; null without one, or when it is not one time a day. |
 | `blocked` | string or null | Why it cannot be changed now, while its value still shows: `map_not_saved` (the vacuum saves no map), `recognition_off` (it does not recognize obstacles) or `task_running` (a clean is on, also paused or just started by the integration); null when nothing is known against it, which is so for every setting of the dock. The settings of `carpet` have `map_not_saved` or `task_running`; `recognition_off` is not used yet. Missing in an older integration: null. |
 
@@ -775,7 +775,8 @@ on.
 Before each change of a `carpet` row that nothing known already refuses, the
 integration reads the robot's own status (one `get_prop` with `get_status`,
 read-only). Without an answer the control is `unavailable` and sends nothing; one that
-tells of a clean, or does not tell whether one is open, refuses the change. A clean that
+tells of a clean (a cleaning state, an open clean, or an `in_fresh_state` other than 1),
+or does not tell whether one is open, refuses the change. A clean that
 starts after that answer is not seen. The two commands of `carpet_mode` go one right
 after the other; when only the first went through the answer is `partial`.
 
@@ -784,7 +785,7 @@ It is `refused`, and sends nothing, with one of these reasons:
 | `reason` | When |
 | --- | --- |
 | `robot_busy` | The robot's state is not known, it updates, or it is offline. A clean, a pause, an error and the dock's work do not hold a change back, except a clean and its pause that of a `carpet` row (`task_running`). |
-| `task_running` | A `carpet` row while a clean runs or is paused, also right after a start by the integration, or by the robot's own answer. |
+| `task_running` | A `carpet` row while a clean runs or is paused, also right after a start by the integration, by what core reports (also `in_fresh_state` other than 1) or by the robot's own answer. |
 | `map_not_saved` | A `carpet` row while the robot saves no map. |
 | `recognition_off` | The robot does not recognize obstacles. No row needs it yet. |
 | `not_offered` | The robot does not have the row, or the option is not one it offers now; `time` is missing with `dry_status` `2`, or given with anything else. |
@@ -1185,7 +1186,7 @@ all read-only. Of `dock`: `get_wash_water_temperature`,
 `get_auto_delivery_cleaning_fluid` and `app_get_dryer_setting`. Of `carpet`:
 `get_carpet_clean_mode`, `get_prop` with `get_status`, `get_carpet_mode`,
 `app_get_carpet_deep_clean_status` and `app_get_robot_setting` (twice, by name), and
-`app_get_init_status` for the robot's region, until it answered once since Home
+`app_get_init_status` for the robot's region, until it told it once since Home
 Assistant started. The
 answer comes before the reads and holds no values: these come with the live payload,
 row by row. `row`, optional, is the `key` of one row (a text of 1 to 64 characters):
