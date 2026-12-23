@@ -629,15 +629,12 @@ test('a double tap of a finger on a Stop of the dock, whose switch goes off betw
   const card = await openDemo(page, { state: 'idle' });
   const pill = card.locator('.action-dry');
   await expect(pill).toHaveText('Stop drying');
-  await pill.scrollIntoViewIfNeeded();
-  await drawn(page);
-  const { x, y } = await middleOf(pill);
-  await page.touchscreen.tap(x, y);
+  // Each a touch at its middle, once it stands still: what loads above moves it down.
+  await pill.tap();
   // The switch went off, and the same place now starts the drying.
   await expect(pill).toHaveText('Dry the mop');
   await expect(pill).not.toHaveAttribute('aria-disabled', 'true');
-  const after = await middleOf(pill);
-  await page.touchscreen.tap(after.x, after.y);
+  await pill.tap();
   // The second tap reached the pill, and was not taken for a start.
   await expect.poll(() => ignored.length).toBe(1);
   await flushed(page);
