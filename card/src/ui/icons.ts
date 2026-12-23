@@ -49,6 +49,7 @@ import {
   mdiStop,
   mdiTimelineClockOutline,
   mdiTimerOutline,
+  mdiToolboxOutline,
   mdiTrayArrowUp,
   mdiTune,
   mdiTuneVariant,
@@ -129,6 +130,8 @@ export const ICONS = {
   route: mdiRoutes,
   // A setting that was not read: a tap on its row asks for it again.
   readAgain: mdiRefresh,
+  // The jobs of the dock that look after itself and the vacuum (Maintenance).
+  maintenance: mdiToolboxOutline,
   // A room chosen on the map that has no place in the cleaning order
   // (ui/room-choice.tsx), what is kept (Save of the order), and the value a setting
   // has in its list (ui/setting-list.tsx).

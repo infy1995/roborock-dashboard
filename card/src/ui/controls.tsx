@@ -8,14 +8,15 @@
 // buttons (empty, wash, dry and their Stop) and the actions of a clean that runs
 // (skip, emptying, washing, back to cleaning) are drawn by the same button, as the
 // same pills, in the Dock section and in "This clean". While the cleaning order is edited, its section
-// (ui/order-section.tsx) stands in the place of Clean.
+// (ui/order-section.tsx) stands in the place of Clean. The jobs of the dock (its tray, the
+// vacuum's tank), each with what it does, are the same pills in Maintenance of Settings.
 import type { ComponentChildren, Ref } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { focusFirstIfLost, focusIfLost, holdsFocus, sectionFallbacks, useChoiceFocusFallback, useFocusFallback } from './focus';
 import type { ButtonKind, ControlButton, Controls, StationAction, StationButton } from '../data/controls';
 import type { CleanAction } from '../data/clean-actions';
 import type { CleaningPayload, LivePayload } from '../data/types';
-import { cleanTarget } from '../format/labels';
+import { cleanTarget, DOCK_TASK_WORDS } from '../format/labels';
 import type { MessageKey, Translate } from '../i18n';
 import { Icon, Spinner } from './icon';
 import type { IconName } from './icons';
@@ -116,7 +117,7 @@ const STATION_ICON: Record<StationAction, IconName> = { empty: 'dustEmpty', wash
 /** One pill of an action: of the dock, or of the clean that runs. */
 interface Pill {
   key: string;
-  icon: IconName;
+  icon?: IconName;
   label: string;
   /** The Stop of what runs, or Clean this area: it takes the look of a pressed chip. */
   stop?: boolean;
@@ -156,8 +157,44 @@ function AreaPill(props: Omit<Parameters<typeof ActionButton>[0], 'buttonRef'>) 
   return <ActionButton {...props} buttonRef={self} />;
 }
 
-/** What draws a pill, by what it is of; those of a clean and of an area keep the focus when they go. */
-const PILL_VIEW = { dock: ActionButton, clean: CleanPill, area: AreaPill };
+/**
+ * A pill of a job of the dock, which goes with the job or as its section moves to
+ * another column: its focus goes to itself where it is again, else to the other
+ * job, else to the open tab.
+ */
+function JobPill(props: Omit<Parameters<typeof ActionButton>[0], 'buttonRef'>) {
+  const self = useRef<HTMLButtonElement>(null);
+  const own = props.class.split(' ').find((name) => name.startsWith('action-'))!;
+  useFocusFallback(
+    self,
+    (root) => [
+      root.querySelector<HTMLElement>(`.dock-jobs .${own}`),
+      root.querySelector<HTMLElement>('.dock-jobs .station-action'),
+      root.querySelector<HTMLElement>('nav button[aria-current="page"]'),
+    ],
+    (next) => [
+      'roborock-dashboard-card: settings: the focused job went; the focus goes to %s',
+      next ? (next.classList.contains('station-action') ? 'a job' : 'the current tab') : 'nothing',
+    ],
+  );
+  return <ActionButton {...props} buttonRef={self} />;
+}
+
+/** What draws a pill, by what it is of; those of a clean, of an area and of a job keep the focus when they go. */
+const PILL_VIEW = { dock: ActionButton, clean: CleanPill, area: AreaPill, job: JobPill };
+
+/** One pill, drawn by what it is of. Its taps go through the `useStopGuard` of what holds it. */
+function PillView({ pill, of }: { pill: Pill; of: keyof typeof PILL_VIEW }) {
+  const View = PILL_VIEW[of];
+  const { key, stop, icon, label, disabled, pending, onPress } = pill;
+  return (
+    <View
+      class={`control control-secondary station-action action-${key}${stop ? ' station-stop' : ''}`}
+      size={18}
+      {...{ icon, label, disabled, pending, onPress }}
+    />
+  );
+}
 
 /**
  * A pill turns from an action into its Stop and back under the finger, so a tap
@@ -218,28 +255,26 @@ function useStopGuard(pills: readonly Pill[]) {
 
 /** The wrapping row of the pills of actions. */
 export function ActionPills({ pills, of }: { pills: readonly Pill[]; of: keyof typeof PILL_VIEW }) {
-  const View = PILL_VIEW[of];
   const guard = useStopGuard(pills);
   return (
     <div class="station-actions" {...guard}>
-      {pills.map(({ key, stop, icon, label, disabled, pending, onPress }) => (
-        <View
-          key={key}
-          class={`control control-secondary station-action action-${key}${stop ? ' station-stop' : ''}`}
-          size={18}
-          {...{ icon, label, disabled, pending, onPress }}
-        />
+      {pills.map((pill) => (
+        <PillView key={pill.key} pill={pill} of={of} />
       ))}
     </div>
   );
 }
 
-/** The pill of a dock action, its Stop while the dock does it. */
+/** The pill of a dock action, its Stop while the dock does it; that of a wash which is a job of the dock's own says only Stop. */
 function dockPill(action: StationAction, running: boolean, disabled: boolean, controls: Controls, t: Translate): Pill {
   return {
     key: action,
     icon: running ? 'stop' : STATION_ICON[action],
-    label: t(`controls.${running ? 'stop_' : ''}${action}` satisfies MessageKey),
+    label: t(
+      running && action === 'wash' && controls.dockTask
+        ? 'controls.stop'
+        : (`controls.${running ? 'stop_' : ''}${action}` satisfies MessageKey),
+    ),
     stop: running,
     disabled,
     pending: controls.pending.has(action),
@@ -258,6 +293,39 @@ export function StationButtons({ buttons, controls, t }: { buttons: readonly Sta
       of="dock"
       pills={buttons.map((button) => dockPill(button.action, button.running, button.disabled, controls, t))}
     />
+  );
+}
+
+/**
+ * The jobs of the dock, each with what it does over its button, which is Stop
+ * while the dock does it, under what happens then; `line` stands under them all.
+ * One guard for all of them: a job may come under the finger as a Stop goes.
+ */
+export function DockJobs({ line, controls, t }: { line: MessageKey | null; controls: Controls; t: Translate }) {
+  // Whichever of them it was the Stop of.
+  const justStopped = () => controls.dockActions.some(({ key }) => controls.justStopped(key));
+  const pills = controls.dockActions.map(({ key, running, disabled }) => ({
+    key,
+    icon: running ? ('stop' as const) : undefined,
+    label: t(running ? 'controls.stop' : (`device.${key}` satisfies MessageKey)),
+    stop: running,
+    disabled,
+    pending: controls.pending.has(running ? 'wash' : key),
+    justStopped,
+    onPress: () => (running ? controls.stop('wash') : controls.runDockAction(key)),
+  }));
+  const guard = useStopGuard(pills);
+  return (
+    <div class="dock-jobs" {...guard}>
+      {pills.map((pill) => (
+        <div key={pill.key} class="dock-job">
+          {pill.stop && <p>{t(DOCK_TASK_WORDS[pill.key])}</p>}
+          <p class="control-note">{t(`device.${pill.key}_note` satisfies MessageKey)}</p>
+          <PillView pill={pill} of="job" />
+        </div>
+      ))}
+      {line && <p class="control-note">{t(line)}</p>}
+    </div>
   );
 }
 

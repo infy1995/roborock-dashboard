@@ -164,17 +164,6 @@ describe('the requests', () => {
     ]);
   });
 
-  it('name a job of the dock and nothing else, as the integration expects', () => {
-    // The card has no button for them yet: only the shape both sides agree on.
-    const job = (action: DockAction['key']) => ({
-      type: 'roborock_dashboard/control',
-      entity_id: requests.record.entity_id,
-      action,
-    });
-    expect(requests.control_clean_tray).toEqual(job('clean_tray'));
-    expect(requests.control_drain_tank).toEqual(job('drain_tank'));
-  });
-
   it('ask for the map of a past clean as the integration expects', async () => {
     expect(requests.record_map).toEqual({
       type: 'roborock_dashboard/record_map',
@@ -269,6 +258,8 @@ describe('the control command', () => {
       requests.control_add_area,
     ],
     [{ action: 'back_to_clean' }, requests.control_back_to_clean],
+    [{ action: 'clean_tray' }, requests.control_clean_tray],
+    [{ action: 'drain_tank' }, requests.control_drain_tank],
   ];
 
   it('sends each action as the integration expects', async () => {

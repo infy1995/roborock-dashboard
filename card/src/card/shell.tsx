@@ -377,6 +377,8 @@ export function Shell(props: {
     {
       cleaning,
       dock: ready?.device_settings?.dock?.rows,
+      dockActions: ready?.device_settings?.dock?.actions,
+      dockTask: ready?.dock_task,
       reading: read.reading,
       last: () => memory.last.get(entityId) ?? {},
       // In an error Clean is core's start, as the integration refuses ours then.
