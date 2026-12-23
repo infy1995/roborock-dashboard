@@ -7,7 +7,7 @@
       "width": 1440,
       "height": 900,
       "stage": "now",
-      "later": "Add an area in This clean (release 0.14.0, not built yet).",
+      "later": "Nothing: all is built.",
       "demo": [{ "state": "cleaning", "view": "panel" }]
     },
     {
@@ -16,7 +16,7 @@
       "width": 900,
       "height": 1000,
       "stage": "now",
-      "later": "Add an area in This clean (release 0.14.0, not built yet).",
+      "later": "Nothing: all is built.",
       "demo": [{ "state": "cleaning", "view": "panel" }]
     },
     {
@@ -25,7 +25,7 @@
       "width": 390,
       "height": null,
       "stage": "now",
-      "later": "The rest of the Clean section, with the controls (a later stage). Add an area in This clean (release 0.14.0, not built yet).",
+      "later": "The rest of the Clean section, with the controls (a later stage).",
       "demo": [{ "state": "cleaning", "view": "card" }]
     },
     {
@@ -34,7 +34,7 @@
       "width": 1440,
       "height": null,
       "stage": "now",
-      "later": "The rest of the Clean section, with the controls (a later stage). Add an area in This clean (release 0.14.0, not built yet).",
+      "later": "The rest of the Clean section, with the controls (a later stage).",
       "demo": [{ "state": "cleaning", "view": "card", "width": 500, "window": 900 }]
     },
     {
@@ -43,7 +43,7 @@
       "width": 1440,
       "height": 1535,
       "stage": "now",
-      "later": "Add an area in This clean (release 0.14.0, not built yet).",
+      "later": "Nothing: all is built.",
       "demo": [{ "state": "cleaning", "view": "card", "width": 1200, "window": 900 }]
     },
     {
@@ -52,7 +52,7 @@
       "width": 390,
       "height": null,
       "stage": "now",
-      "later": "The rest of the Clean section (a later stage). Add an area in This clean (release 0.14.0, not built yet).",
+      "later": "The rest of the Clean section (a later stage).",
       "demo": [{ "state": "paused", "view": "card" }]
     },
     {
@@ -61,7 +61,7 @@
       "width": 900,
       "height": 1000,
       "stage": "now",
-      "later": "Add an area in This clean (release 0.14.0, not built yet).",
+      "later": "Nothing: all is built.",
       "demo": [{ "state": "no-map", "view": "panel" }]
     },
     {
@@ -70,7 +70,7 @@
       "width": 390,
       "height": null,
       "stage": "now",
-      "later": "The rest of the Clean section, with the controls (a later stage). Add an area in This clean (release 0.14.0, not built yet).",
+      "later": "The rest of the Clean section, with the controls (a later stage).",
       "demo": [{ "state": "no-map", "view": "card" }]
     },
     {
@@ -115,7 +115,7 @@
       "width": 1440,
       "height": 900,
       "stage": "now",
-      "later": "The rest is built: the rooms of a running room clean in colour, the other rooms dimmed, the ring (white over a near-black halo, the outer edge only) on the room core's sensor puts the robot in; no hint. Add an area in This clean (release 0.14.0, not built yet).",
+      "later": "The rest is built: the rooms of a running room clean in colour, the other rooms dimmed, the ring (white over a near-black halo, the outer edge only) on the room core's sensor puts the robot in; no hint.",
       "demo": [{ "state": "cleaning-rooms", "view": "panel", "wait": ".map-room-ring" }]
     },
     {
@@ -124,7 +124,7 @@
       "width": 1440,
       "height": 900,
       "stage": "now",
-      "later": "Add an area in This clean (release 0.14.0, not built yet).",
+      "later": "Nothing: all is built.",
       "demo": [{ "state": "dock-work", "view": "panel" }]
     },
     {
@@ -235,7 +235,7 @@
       "width": 1440,
       "height": null,
       "stage": "now",
-      "later": "\"Add an area\" (release 0.14.0, not built yet). The rest is built.",
+      "later": "Nothing: all is built.",
       "demo": null
     },
     {
@@ -261,8 +261,8 @@
       "title": "Now, adding an area",
       "width": 1440,
       "height": null,
-      "stage": "redesign",
-      "later": "Release 0.14.0: the whole board.",
+      "stage": "now",
+      "later": "Nothing: all is built. Compared by hand with the demo state `new-grid`.",
       "demo": null
     },
     {
@@ -270,8 +270,8 @@
       "title": "Adding an area on a phone",
       "width": 852,
       "height": null,
-      "stage": "redesign",
-      "later": "Release 0.14.0: the whole board.",
+      "stage": "now",
+      "later": "Nothing: all is built. Compared by hand with the demo state `new-grid`.",
       "demo": null
     },
     {

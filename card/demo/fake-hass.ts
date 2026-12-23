@@ -24,6 +24,7 @@ import type {
   CleaningPayload,
   HistoryPayload,
   LivePayload,
+  MapRoomsPayload,
   PastMapPayload,
   PastMapObstacle,
   Photo,
@@ -86,6 +87,7 @@ export const SCENARIOS = {
   'settings-fails': 'Cleaning settings: the vacuum does not take them',
   'settings-cleaning': 'Cleaning settings during a clean',
   'cleaning-rooms': 'Cleaning rooms: the rooms of the clean on the map',
+  'new-grid': 'Cleaning, a new grid of the map',
   'long-room': 'Cleaning a room with a long name',
   'dock-work': 'The dock works during the clean (washing the mop)',
   unfinished: 'Unfinished clean: charging on the dock',
@@ -107,6 +109,29 @@ const CURRENT_ROOM = 'sensor.demo_robot_current_room';
 export type Scenario = keyof typeof SCENARIOS;
 
 const LONG_ROOM = "Children's room with the big wardrobe and the desk";
+
+/** The version of the rooms of the map once `new-grid` has another grid. */
+const NEW_GRID = 'new-grid';
+/** How many cells further to the right that grid begins. */
+const GRID_SHIFT = 4;
+
+/**
+ * The grid of a map cut out anew a few cells further to the right, as it comes
+ * while the vacuum cleans: every place of the home is then elsewhere on it. The
+ * picture of the recording stays, so the rooms no longer lie on theirs.
+ */
+function shiftedGrid(rooms: MapRoomsPayload): MapRoomsPayload {
+  const all = rooms.cells.replace(/([a-zA-Z])(\d+)/g, (_, room: string, count: string) => room.repeat(Number(count)));
+  const rows = Array.from({ length: rooms.height }, (_, row) => all.slice(row * rooms.width, (row + 1) * rooms.width));
+  const by = GRID_SHIFT / rooms.width;
+  return {
+    ...rooms,
+    version: NEW_GRID,
+    cells: rows.map((row) => row.slice(GRID_SHIFT) + 'a'.repeat(GRID_SHIFT)).join(''),
+    labels: rooms.labels.map((label) => ({ ...label, x: label.x - by })),
+    frame: { ...rooms.frame, c: rooms.frame.c + rooms.frame.a * by },
+  };
+}
 
 /** How long an answer takes, and how long a lost connection stays lost. */
 const ANSWER_MS = 150;
@@ -276,6 +301,7 @@ type ControlMessage = {
   last?: Partial<Record<'fan' | 'water' | 'route', number>>;
   segments?: number[];
   zones?: number[][];
+  area?: number[];
   part?: PartKey;
 };
 /** The values the made vacuum holds, by setting: they stay when the mode changes, as on the robot. */
@@ -823,7 +849,7 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
       return { code: 'ok' };
     }
     if (message.action === 'skip' || message.action === 'add_area') {
-      report(`answered ${CONTROL} ${message.action}`);
+      report([`answered ${CONTROL} ${message.action}`, ...(message.area ?? [])].join(' '));
       return { code: 'ok' };
     }
     if (message.action === 'order') {
@@ -1079,6 +1105,9 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
             const rooms = { ...live.rooms, [String(live.room_id)]: LONG_ROOM };
             payload = { ...(payload as LivePayload), rooms };
           }
+          if (scenario === 'new-grid' && updated) {
+            payload = { ...(payload as LivePayload), map_rooms_version: NEW_GRID };
+          }
           if (scenario === 'cleaning-rooms') {
             const ids = Object.keys(live.rooms).filter((id) => TASK_ROOMS.includes(live.rooms[id]));
             payload = { ...(payload as LivePayload), task_rooms: ids.map(Number).sort((a, b) => a - b) };
@@ -1270,7 +1299,9 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
           if (recorded) {
             const answered = fromRecording(() => frame().reply(message)) as T;
             report(`answered ${type}${record_id === undefined ? '' : ` ${record_id}`}`);
-            return answered;
+            return type === MAP_ROOMS && scenario === 'new-grid' && updated
+              ? (shiftedGrid(answered as MapRoomsPayload) as T)
+              : answered;
           }
           if (type === RECORD_MAP) {
             // Only a clean that says it is pending is asked for.

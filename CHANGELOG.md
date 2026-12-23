@@ -14,6 +14,9 @@ changes bump the minor version.
 - **Buttons during a clean.** In "This clean" you can skip the room or zone (on
   a vacuum that can), empty the bin, wash the mop, and send a vacuum on its way
   to the dock back to cleaning.
+- **Add an area during a clean.** On a vacuum that can, "Add an area" lets you
+  draw a rectangle on the map while it cleans: the vacuum cleans it right away,
+  then goes on with the rest.
 - **The order of the rooms.** On a vacuum that keeps one, "Order" in the Clean
   section numbers the rooms on the map; tap them in the order to clean and save.
   In Rooms the chosen rooms show their numbers.

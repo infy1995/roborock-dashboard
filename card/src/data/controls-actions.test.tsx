@@ -435,6 +435,14 @@ describe('useControls: the notice of the way back', () => {
     expect(latest.notices).toEqual([]);
   });
 
+  it('any other failure is told over a clean that runs again', async () => {
+    await show(going);
+    await act(() => latest.press('back'));
+    await again({ state: 'cleaning', live: CLEANING, actions: [] });
+    await answer({ code: 'timeout' });
+    expect(latest.notices).toEqual(["The vacuum didn't confirm going back to cleaning; it may have done it."]);
+  });
+
   it('that the clean is gone is told where core still says cleaning on the way', async () => {
     const stale: Props = { state: 'cleaning', live: WAY, actions: [{ kind: 'back' }] };
     await show(stale);

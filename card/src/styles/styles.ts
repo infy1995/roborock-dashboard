@@ -1253,6 +1253,22 @@ dialog.zones-dialog {
   max-height: none;
   border-radius: 0;
 }
+/* What stands under the map of an added area (AreaDialog, now-add-area-phone):
+   the notes and the two buttons, the second as high as in List. */
+.zones-head > h2:first-child {
+  min-height: 40px;
+  padding: 0 4px;
+  align-content: center;
+}
+.area-foot {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0 16px;
+}
+.area-foot .control-note {
+  margin: 0;
+}
 .zones-note {
   margin: 0;
   padding: 0 16px;
@@ -2725,6 +2741,9 @@ dialog.settings-sheet {
 }
 :is(.narrow, .split) .control {
   height: 52px;
+}
+:is(.narrow, .split) .area-foot .control-secondary {
+  height: 44px;
 }
 /* To the dock beside Clean is only its icon on a phone (\`.visually-hidden\`); its name stays for assistive technology. */
 /* "This clean": the room and the share, 24px, a bar of the share, the tiles. */

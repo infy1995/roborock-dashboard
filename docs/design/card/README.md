@@ -139,8 +139,8 @@ the card does not have them yet, so a comparison skips them:
   and medium cards (Mode, Suction, Water, Passes and route, docked and in the
   running form, a setting pending and its notices) and What to clean with
   Whole home, Rooms and Zones are built and compared;
-- what release 0.14.0 adds (see [The 0.14.0 boards](#the-0140-boards)): the
-  actions of This clean and adding an area. The cleaning order (Order, the
+- what release 0.14.0 adds (see [The 0.14.0 boards](#the-0140-boards)) is built:
+  the actions of This clean and adding an area. The cleaning order (Order, the
   numbers of the chosen rooms) is built; the room choice is compared with
   `now-rooms-states-wide`, where with no order stored a chosen room has a check;
 - the station buttons of the Dock section (Empty the bin, Wash the mop, Stop
@@ -186,7 +186,7 @@ to compare with (a made board, compared by hand):
 ## The 0.14.0 boards
 
 Five boards of states, with no demo state to compare with (made boards, compared
-by hand). Of the actions the card draws all but "Add an area" so far.
+by hand).
 
 - `now-clean-actions-wide` (also drawn into `now-cleaning-*`, `now-paused-phone`,
   `now-no-map-*` and `now-dock-work-wide`): the actions stand inside This clean,
@@ -221,6 +221,7 @@ by hand). Of the actions the card draws all but "Add an area" so far.
   screen with the two buttons under it. "Clean this area" waits for a rectangle;
   while an added area is cleaned a second line says that the new one replaces it;
   a clean that ends closes the drawing with a warning. While nothing is drawn,
+  the map says "Drag on the map to draw an area" and
   "Add an area" in the map's lower left corner puts a rectangle in the middle of
   the shown part of the map, for touch and the keyboard; one at a time, so it is
   not drawn once a rectangle exists.
@@ -502,8 +503,8 @@ guard.
 | [now-clean-actions-wide](now-clean-actions-wide.html) | Now, actions during a clean | 1440 wide | none for the guard (a made board of states) | now |
 | [now-order-wide](now-order-wide.html) | Now, cleaning order | 1440 wide | none for the guard (a made board of states) | now |
 | [now-order-phone](now-order-phone.html) | Cleaning order on a phone | 1266 wide (six screens of 390×844) | none for the guard (a made board of states) | now |
-| [now-add-area-wide](now-add-area-wide.html) | Now, adding an area | 1440 wide | none for the guard (a made board of states) | redesign |
-| [now-add-area-phone](now-add-area-phone.html) | Adding an area on a phone | 852 wide (four screens of 390×844) | none for the guard (a made board of states) | redesign |
+| [now-add-area-wide](now-add-area-wide.html) | Now, adding an area | 1440 wide | none for the guard (a made board of states); compared by hand with `new-grid`, panel: Add an area (the first two states); "The clean ends while drawing" with `cleaning`, panel: Add an area, then "Next update" (there the vacuum's own warning stands above this one); no demo state has an added area being cleaned, compared by hand on a made live state | now |
+| [now-add-area-phone](now-add-area-phone.html) | Adding an area on a phone | 852 wide (four screens of 390×844) | none for the guard (a made board of states); compared by hand with `new-grid`, card: Add an area (the first two states); "The clean ends while drawing" with `cleaning`, card: Add an area, then "Next update" (there the vacuum's own warning stands above this one); no demo state has an added area being cleaned, compared by hand on a made live state. On a small map the card keeps the hint, Add an area and the zoom at the corners of the picture, as the zones' full screen does, where the board has them at the corners of the free room | now |
 | [now-parts-states-wide](now-parts-states-wide.html) | Now, the Parts section: resetting a counter | 1440 wide | none for the guard (a made board of states); compared by hand with `parts-soon` (its rows opened, a reset sent) and `parts-fails` (the notice) | now |
 | [now-routines-find-wide](now-routines-find-wide.html) | Now, routines and finding the robot | 1440 wide | none for the guard (a made board of states); compared by hand with `idle` (two routines) and `control-fails` (the notices) | now |
 | [now-warnings-states-wide](now-warnings-states-wide.html) | Now, the warnings with advice | 1440 wide | none for the guard (a made board of states); compared by hand with `warnings` | now |

@@ -76,6 +76,21 @@ export function zoneCells(frame: MapFrame, zone: Zone): [number, number, number,
   return [x1, y1, x2, y2];
 }
 
+/** An area in the robot's mm: its left, bottom, right and top edges, each on the edge of a cell. */
+export type AreaMm = [number, number, number, number];
+
+/** A zone in the robot's mm, as the control `add_area` sends it. */
+export function areaMm(frame: MapFrame, zone: Zone): AreaMm {
+  return zoneCells(frame, zone).map((cells) => cells * MM_PER_CELL) as AreaMm;
+}
+
+/** The inverse of `areaMm`: the area on the picture of this frame, cut to it; null for one off it. */
+export function zoneOfMm(frame: MapFrame, [x1, y1, x2, y2]: Readonly<AreaMm>): Zone | null {
+  // The robot's y is one cell above the frame's place.
+  const zone = between(...toFraction(frame, x1, y1 - MM_PER_CELL), ...toFraction(frame, x2, y2 - MM_PER_CELL));
+  return zone[2] - zone[0] > SLACK && zone[3] - zone[1] > SLACK ? zone : null;
+}
+
 /** The width and the height of a zone in mm, as the robot gets it. */
 export function zoneSize(frame: MapFrame, zone: Zone): { width: number; height: number } {
   const [x1, y1, x2, y2] = zoneCells(frame, zone);

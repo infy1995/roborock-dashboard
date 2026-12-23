@@ -4,6 +4,7 @@
 // so is a block with nothing in it. What a tap changes on the vacuum (the
 // station's buttons, the actions of the clean, a part's counter) goes through the
 // `Controls`.
+import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { Controls } from '../../data/controls';
 import type { Part, PartKey, VacuumFacts, Warning } from '../../data/facts';
@@ -13,7 +14,7 @@ import { cleanTarget } from '../../format/labels';
 import { DASH, formatArea, formatDuration } from '../../format/values';
 import type { Translate } from '../../i18n';
 import { FactList, isCleaned, PartRow, Stat, StatGrid } from '../../ui/blocks';
-import { ActionButton, CleanPills, StationButtons } from '../../ui/controls';
+import { ActionButton, CleanPills, StationButtons, type AddArea } from '../../ui/controls';
 import { focusIfLost, holdsFocus } from '../../ui/focus';
 import { Section } from '../../ui/section';
 import { sayOnChange } from '../../ui/said';
@@ -36,7 +37,8 @@ export function cleanHeadline(live: LivePayload, state: string | null, t: Transl
  * "This clean": what it cleans now and how far it is, as a share with its bar,
  * and its area and time as tiles. The share only where core reports it, the bar
  * only with its number, and each tile only with its value. Under them the actions
- * of the clean, where the controls offer some.
+ * of the clean, where the controls offer some, or `area`, the pills of the area
+ * being drawn in their place.
  */
 export function ThisClean({
   live,
@@ -44,6 +46,8 @@ export function ThisClean({
   controls,
   state,
   away = false,
+  addArea,
+  area,
   t,
   language,
 }: {
@@ -54,6 +58,9 @@ export function ThisClean({
   away?: boolean;
   /** The state of the vacuum in words, the headline without a room. */
   state: string | null;
+  /** Opens the drawing of an area; no pill for it without. */
+  addArea?: AddArea;
+  area?: ComponentChildren;
   t: Translate;
   language: string;
 }) {
@@ -87,7 +94,7 @@ export function ThisClean({
         />
       )}
       {stats.length > 0 && <StatGrid>{stats}</StatGrid>}
-      {controls && <CleanPills live={live} controls={controls} t={t} />}
+      {area ?? (controls && <CleanPills live={live} controls={controls} addArea={addArea} t={t} />)}
     </Section>
   );
 }

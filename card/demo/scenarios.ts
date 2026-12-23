@@ -50,6 +50,8 @@ const SOURCES = {
   'settings-cleaning': { folder: 'cleaning', frames: [0, 2] },
   // The clean of the recording with its rooms on the map (fake-hass.ts adds them).
   'cleaning-rooms': { folder: 'cleaning', frames: [0] },
+  // The clean of the recording whose map got another grid after an update (fake-hass.ts makes it).
+  'new-grid': { folder: 'cleaning', frames: [0] },
   // The clean of the recording while the dock washes the mop (fake-hass.ts: core's vacuum Docked, the live state).
   'dock-work': { folder: 'cleaning', frames: [0] },
   // The same clean with the robot's state made by fake-hass.ts: unfinished on the dock, in an error, offline.

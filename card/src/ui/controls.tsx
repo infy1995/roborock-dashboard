@@ -11,7 +11,7 @@
 // (ui/order-section.tsx) stands in the place of Clean.
 import type { ComponentChildren, Ref } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { focusFirstIfLost, focusIfLost, holdsFocus, sectionFallbacks, useFocusFallback } from './focus';
+import { focusFirstIfLost, focusIfLost, holdsFocus, sectionFallbacks, useChoiceFocusFallback, useFocusFallback } from './focus';
 import type { ButtonKind, ControlButton, Controls, StationAction, StationButton } from '../data/controls';
 import type { CleanAction } from '../data/clean-actions';
 import type { CleaningPayload, LivePayload } from '../data/types';
@@ -47,6 +47,7 @@ export function ActionButton({
   pending,
   name,
   buttonRef,
+  autofocus,
   onPress,
 }: {
   class: string;
@@ -59,6 +60,8 @@ export function ActionButton({
   name?: string;
   /** The button, for one that keeps the focus when it goes (ui/zone-editor.tsx: ZoneTool). */
   buttonRef?: Ref<HTMLButtonElement>;
+  /** It takes the focus as its dialog opens. */
+  autofocus?: boolean;
   onPress(): void;
 }) {
   // A button is never `disabled`: that would take the focus away from the one
@@ -71,6 +74,7 @@ export function ActionButton({
       aria-disabled={disabled || undefined}
       aria-busy={pending || undefined}
       aria-label={name}
+      autofocus={autofocus}
       onClick={onPress}
     >
       {pending ? <Spinner size={size} /> : icon && <Icon name={icon} size={size} />}
@@ -114,7 +118,7 @@ interface Pill {
   key: string;
   icon: IconName;
   label: string;
-  /** The Stop of what runs, which takes the look of a pressed chip. */
+  /** The Stop of what runs, or Clean this area: it takes the look of a pressed chip. */
   stop?: boolean;
   disabled: boolean;
   pending: boolean;
@@ -126,7 +130,7 @@ interface Pill {
  * no place known, the way back once the robot cleans): the focus then goes to
  * the first pill left, else to the main button.
  */
-function HeldPill(props: Omit<Parameters<typeof ActionButton>[0], 'buttonRef'>) {
+function CleanPill(props: Omit<Parameters<typeof ActionButton>[0], 'buttonRef'>) {
   const self = useRef<HTMLButtonElement>(null);
   useFocusFallback(
     self,
@@ -143,15 +147,25 @@ function HeldPill(props: Omit<Parameters<typeof ActionButton>[0], 'buttonRef'>) 
   return <ActionButton {...props} buttonRef={self} />;
 }
 
-/** The wrapping row of the pills of actions; `held`: they keep the focus when they go. */
-function ActionPills({ pills, held = false }: { pills: readonly Pill[]; held?: boolean }) {
-  const View = held ? HeldPill : ActionButton;
+/** A pill of the area being drawn, whose focus goes on as from the area (`choiceFallbacks`). */
+function AreaPill(props: Omit<Parameters<typeof ActionButton>[0], 'buttonRef'>) {
+  const self = useRef<HTMLButtonElement>(null);
+  useChoiceFocusFallback(self, 'area', 'pill');
+  return <ActionButton {...props} buttonRef={self} />;
+}
+
+/** What draws a pill, by what it is of; those of a clean and of an area keep the focus when they go. */
+const PILL_VIEW = { dock: ActionButton, clean: CleanPill, area: AreaPill };
+
+/** The wrapping row of the pills of actions. */
+export function ActionPills({ pills, of }: { pills: readonly Pill[]; of: keyof typeof PILL_VIEW }) {
+  const View = PILL_VIEW[of];
   return (
     <div class="station-actions">
       {pills.map(({ key, stop, ...pill }) => (
         <View
           key={key}
-          class={`control control-secondary station-action${stop ? ' station-stop' : ''}`}
+          class={`control control-secondary station-action action-${key}${stop ? ' station-stop' : ''}`}
           size={18}
           {...pill}
         />
@@ -180,6 +194,7 @@ function dockPill(action: StationAction, running: boolean, disabled: boolean, co
 export function StationButtons({ buttons, controls, t }: { buttons: readonly StationButton[]; controls: Controls; t: Translate }) {
   return (
     <ActionPills
+      of="dock"
       pills={buttons.map((button) => dockPill(button.action, button.running, button.disabled, controls, t))}
     />
   );
@@ -194,11 +209,38 @@ function skipLabel(live: LivePayload, t: Translate): string {
   return kind === 'added' ? t('controls.skip_added') : t('controls.skip_room', { room: room! });
 }
 
-/** The pill of an action of the clean; none for Add an area, which the card does not draw yet. */
-function cleanPill(one: CleanAction & { disabled: boolean }, live: LivePayload, controls: Controls, t: Translate): Pill | null {
+/** How Add an area opens its drawing: dimmed while the map cannot take one (its rooms are read, or it has no picture). */
+export interface AddArea {
+  disabled: boolean;
+  open(): void;
+}
+
+/** The pill of an action of the clean; none for Add an area where the caller cannot draw one. */
+function cleanPill(
+  one: CleanAction & { disabled: boolean },
+  live: LivePayload,
+  controls: Controls,
+  addArea: AddArea | undefined,
+  t: Translate,
+): Pill | null {
   switch (one.kind) {
-    case 'add_area':
-      return null;
+    case 'add_area': {
+      const disabled = one.disabled || !addArea || addArea.disabled;
+      return addArea
+        ? {
+            key: one.kind,
+            icon: 'addZone',
+            label: t('area.add'),
+            disabled,
+            pending: controls.pending.has(one.kind),
+            onPress: () => {
+              if (!disabled) {
+                addArea.open();
+              }
+            },
+          }
+        : null;
+    }
     case 'skip':
       return {
         key: one.kind,
@@ -226,8 +268,8 @@ function cleanPill(one: CleanAction & { disabled: boolean }, live: LivePayload, 
  * The actions of the clean that runs, in "This clean", and, under Skip of the
  * only room of the clean, that the clean will end. Nothing without one.
  */
-export function CleanPills({ live, controls, t }: { live: LivePayload; controls: Controls; t: Translate }) {
-  const pills = controls.cleanActions.flatMap((one) => cleanPill(one, live, controls, t) ?? []);
+export function CleanPills({ live, controls, addArea, t }: { live: LivePayload; controls: Controls; addArea?: AddArea; t: Translate }) {
+  const pills = controls.cleanActions.flatMap((one) => cleanPill(one, live, controls, addArea, t) ?? []);
   if (pills.length === 0) {
     return null;
   }
@@ -239,7 +281,7 @@ export function CleanPills({ live, controls, t }: { live: LivePayload; controls:
     cleanTarget(live, t).kind === 'room';
   return (
     <>
-      <ActionPills pills={pills} held />
+      <ActionPills of="clean" pills={pills} />
       {only && <p class="control-note">{t('controls.only_room')}</p>}
     </>
   );

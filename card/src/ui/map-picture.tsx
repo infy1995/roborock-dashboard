@@ -34,6 +34,10 @@ export interface ShapeMemory {
   current?: MapShape;
   /** Why that picture is shown whole, to log the reason when it changes. */
   whole?: Whole;
+  /** The URL of that picture; none once a later one did not load. */
+  url?: string;
+  /** The first grid that picture was seen with (`usePictureOfGrid` of ui/added-area.tsx). */
+  grid?: string;
 }
 
 /** A fraction to six decimals: 0.27500000000000004 is 0.275. */
@@ -114,6 +118,8 @@ export function MapPicture({
   onHidden?: () => void;
   /** A picture that was shown did not load; it is in `failed` by then. */
   onFailed?: () => void;
+  /** A picture loaded; `shape` is its shape by then. */
+  onLoaded?: () => void;
   /**
    * A tap on the map that hits nothing drawn on it (a pin, a room's name, a
    * button), at a spot of the picture in fractions of it from its top left
@@ -164,6 +170,7 @@ function Frame({
   overlay,
   onHidden,
   onFailed,
+  onLoaded,
   onTap,
   hint,
   tools,
@@ -178,6 +185,7 @@ function Frame({
   overlay?: (place: OverlayPlace) => ComponentChildren;
   onHidden?: () => void;
   onFailed?: () => void;
+  onLoaded?: () => void;
   onTap?: (x: number, y: number) => void;
   hint?: string;
   tools?: ComponentChildren;
@@ -409,7 +417,12 @@ function Frame({
                               );
                             }
                             shape.whole = whole;
+                            if (shape.url !== shown.url) {
+                              shape.url = shown.url;
+                              shape.grid = undefined;
+                            }
                             redraw();
+                            onLoaded?.();
                           }
                         }}
                         onError={() => {
@@ -418,6 +431,7 @@ function Frame({
                             'roborock-dashboard-card: the map picture could not be loaded',
                           );
                           failed.add(shown.url);
+                          shape.url = undefined;
                           redraw();
                           onFailed?.();
                         }}

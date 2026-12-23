@@ -567,7 +567,7 @@ describe('the actions of This clean', () => {
     expect(names(await clean(controlsFor(['skip']), live, 'Sprząta', 'pl'))).toEqual([polish]);
   });
 
-  it('draws the pills of the Dock section, in their order, and no Add an area yet', async () => {
+  it('draws the pills of the Dock section, in their order, and no Add an area where none can be drawn', async () => {
     const root = await clean(controlsFor(ALL_ACTIONS));
     expect(names(root)).toEqual(['Skip: Kitchen', 'Empty the bin', 'Wash the mop']);
     expect(glyphs(root)).toEqual([ICONS.skip, ICONS.dustEmpty, ICONS.mopWash]);

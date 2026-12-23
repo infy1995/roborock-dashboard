@@ -1,5 +1,7 @@
 // A room grid that a zone fits on, for the tests of the zones: the example of
 // tests/fixtures/websocket is a map of 0.4 x 0.3 m, where every zone is too small.
+import { vi } from 'vitest';
+import type { AddedArea } from '../data/added-area';
 import { gridOf } from '../data/map-rooms';
 import type { MapFrame, MapRoomsPayload } from '../data/types';
 import type { Zone } from '../data/zones';
@@ -25,6 +27,12 @@ export const HOUSE: MapRoomsPayload = {
 };
 
 export const houseGrid = gridOf(HOUSE)!;
+
+/** The area to add to a clean, where none is drawn; the tests that draw one say what of it. */
+export const areaOf = (more: Partial<AddedArea & { send(): void }> = {}): AddedArea & { send(): void } => ({
+  drawing: false, zone: null, problem: null, ready: false, closed: null,
+  start: vi.fn(), set: vi.fn(), cancel: vi.fn(), send: vi.fn(), ...more,
+});
 
 /** Over room 1: 2.0 x 2.4 m. */
 export const ROOM_ZONE: Zone = [0.1, 0.1, 0.35, 0.5];
