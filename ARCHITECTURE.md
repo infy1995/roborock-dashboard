@@ -593,7 +593,10 @@ reads first (`before`) and is judged and built by that answer (`ControlContext.d
   update after `DEVICE_HOLD_SECONDS` (30 s). Judged at core's updates only, so that
   the card and the next change always go by the same value. The two fields of
   `smart_wash` are judged together, and a value that an earlier change of ours sent
-  or replaced is not new while core had not shown that change. Core is asked for its read-back after an `ok` only;
+  or replaced is not new while core had not shown that change when the command went
+  (`device_values_before`): core may read it back while the next one is in flight.
+  Another value that core showed during the command is newer than what was sent, and
+  nothing is held. Core is asked for its read-back after an `ok` only;
 - a value of our own reads is the one sent until its read-back
   (`request_device_read`), which goes through the same queue without the 10 s, after an
   `ok`, a `timeout` and a `failed`;

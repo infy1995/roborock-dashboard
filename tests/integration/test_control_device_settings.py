@@ -759,7 +759,8 @@ async def change_while_core_shows(
     running = asyncio.ensure_future(change(setup, key, option))
     for _ in range(10):
         await asyncio.sleep(0)
-    setup.robot.core_values = replace(CORE, **values)
+    await core_shows(setup, **values)
+    assert not running.done()
     setup.robot.gate.set()
     result = await running
     setup.robot.held = set()
@@ -783,6 +784,46 @@ async def test_what_core_showed_during_the_command_is_newer(
     await core_shows(dock, dust_mode=4)
 
     assert shown(dock, "dust_collection_mode") == "4"
+
+
+@pytest.mark.parametrize(
+    ("key", "chosen", "values"),
+    [
+        ("smart_wash", ("600", "900"), {"smart_wash": 0, "wash_interval": 600}),
+        ("dust_collection_mode", ("1", "2"), {"dust_mode": 1}),
+    ],
+)
+async def test_core_s_read_of_an_earlier_change_during_the_next_is_no_news(
+    dock: Setup, key: str, chosen: tuple[str, str], values: dict[str, int]
+) -> None:
+    first, last = chosen
+    await last_params(dock, key, first)
+
+    result = await change_while_core_shows(dock, key, last, **values)
+
+    assert result == ControlResult("ok")
+    assert shown(dock, key) == last
+
+
+@pytest.mark.parametrize("first", ["ok", "timeout"])
+async def test_nor_does_it_end_the_unanswered_interval_after_it(
+    dock: Setup, first: str
+) -> None:
+    timeout = ControlTimeout("a control request timed out")
+    if first == "timeout":
+        dock.robot.errors["control"] = [timeout]
+    assert await change(dock, "smart_wash", "600") == ControlResult(first)
+    dock.robot.errors["control"] = [timeout]
+
+    result = await change_while_core_shows(
+        dock, "smart_wash", "900", smart_wash=0, wash_interval=600
+    )
+
+    assert result == ControlResult("timeout")
+    assert await last_params(dock, "smart_wash", "room") == {
+        "smart_wash": 1,
+        "wash_interval": 900,
+    }
 
 
 async def test_the_app_s_interval_shows_though_the_mode_was_changed_by_us(

@@ -343,6 +343,21 @@ class _SentDeviceValues:
         return time.monotonic() < self.until
 
 
+@dataclass(frozen=True)
+class DeviceValuesBefore:
+    """What was known of a setting of the dock just before a command changes it.
+
+    Taken then, as core may show an earlier change of ours while the command is in
+    flight, which ends that change and is no news for this one. ``core``: core's
+    values. ``held``: the earlier change of the setting that core had not shown.
+    ``unanswered``: the change of the wash interval that got no answer.
+    """
+
+    core: DeviceValues
+    held: _SentDeviceValues | None
+    unanswered: _SentDeviceValues | None
+
+
 # The one value a change of another setting sends along: the wash interval.
 _KEPT_INTERVAL: Final = "wash_interval"
 
@@ -1386,11 +1401,19 @@ class VacuumManager:
         ):
             self._device_unanswered = None
 
+    def device_values_before(self, setting: DeviceSetting) -> DeviceValuesBefore:
+        """What a control notes with its change; to be taken right before the send."""
+        return DeviceValuesBefore(
+            self.source.core_device_values(),
+            self._device_sent.get(setting.key),
+            self._device_unanswered,
+        )
+
+    @staticmethod
     def _sent_device_values(
-        self,
         setting: DeviceSetting,
         params: dict[str, object],
-        before: DeviceValues,
+        before: DeviceValuesBefore,
         seconds: float,
     ) -> _SentDeviceValues:
         """What a command of a setting of core's carried, over the changes before it."""
@@ -1399,11 +1422,11 @@ class VacuumManager:
             name: code for name, code in asdict(only).items() if code is not None
         }
         old: list[Mapping[str, int | None]] = [
-            {name: getattr(before, name) for name in sent}
+            {name: getattr(before.core, name) for name in sent}
         ]
-        earlier = [self._device_sent.get(setting.key)]
+        earlier = [before.held]
         if _KEPT_INTERVAL in sent:
-            earlier.append(self._device_unanswered)
+            earlier.append(before.unanswered)
         for change in earlier:
             if change is not None:
                 old += [*change.old, change.sent]
@@ -1423,11 +1446,14 @@ class VacuumManager:
         return not change.no_news(core, names)
 
     def note_device_values(
-        self, setting: DeviceSetting, params: dict[str, object], before: DeviceValues
+        self,
+        setting: DeviceSetting,
+        params: dict[str, object],
+        before: DeviceValuesBefore,
     ) -> None:
         """A control changed a setting of the dock: show what it sent.
 
-        ``before``: core's values just before the command. A value of core's stays
+        ``before``: from ``device_values_before``. A value of core's stays
         until core shows one that is new, or until its first update after
         ``DEVICE_HOLD_SECONDS``; one of our own reads until its read-back
         (``request_device_read``).
@@ -1454,7 +1480,10 @@ class VacuumManager:
         self._refresh_device_settings()
 
     def note_device_unanswered(
-        self, setting: DeviceSetting, params: dict[str, object], before: DeviceValues
+        self,
+        setting: DeviceSetting,
+        params: dict[str, object],
+        before: DeviceValuesBefore,
     ) -> None:
         """A change of a setting of the dock got no answer: the robot may have it.
 

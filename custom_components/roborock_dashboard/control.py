@@ -1417,7 +1417,7 @@ async def _async_run_device(
     """
     [(name, params)] = commands
     params = cast(dict[str, object], params)
-    before = manager.source.core_device_values()
+    before = manager.device_values_before(setting)
     progress.sent = True
     outcome = await _async_send(manager, rule.action, name, params, once=rule.once)
     if outcome is None:
