@@ -1409,6 +1409,19 @@ class VacuumManager:
                 old += [*change.old, change.sent]
         return _SentDeviceValues(sent, tuple(old), time.monotonic() + seconds)
 
+    def _core_was_newer(
+        self, change: _SentDeviceValues, names: Collection[str]
+    ) -> bool:
+        """Whether core showed something new of these fields during the command.
+
+        Then nothing is held: core may go back to the value before the command.
+        """
+        try:
+            core = self.source.core_device_values()
+        except Exception:  # the rows log it, which read them too
+            return False
+        return not change.no_news(core, names)
+
     def note_device_values(
         self, setting: DeviceSetting, params: dict[str, object], before: DeviceValues
     ) -> None:
@@ -1429,9 +1442,14 @@ class VacuumManager:
             change = self._sent_device_values(
                 setting, params, before, DEVICE_HOLD_SECONDS
             )
-            self._device_sent[setting.key] = change
             if _KEPT_INTERVAL in change.sent:
                 self._device_unanswered = None
+            if self._core_was_newer(change, change.sent):
+                self._device_sent.pop(setting.key, None)
+                self._log_device(f"core showed a newer value ({setting.key})")
+                self._refresh_device_settings()
+                return
+            self._device_sent[setting.key] = change
         self._log_device(f"showing what the control set ({setting.key})")
         self._refresh_device_settings()
 
@@ -1449,12 +1467,16 @@ class VacuumManager:
         change = self._sent_device_values(
             setting, params, before, WASH_INTERVAL_UNSURE_SECONDS
         )
-        if _KEPT_INTERVAL in change.sent:
-            self._device_unanswered = change
-            self._log_device(
-                f"{setting.key} without an answer, its interval is kept for the next "
-                "change"
-            )
+        if _KEPT_INTERVAL not in change.sent:
+            return
+        if self._core_was_newer(change, (_KEPT_INTERVAL,)):
+            self._device_unanswered = None
+            self._log_device(f"core showed a newer value ({setting.key})")
+            return
+        self._device_unanswered = change
+        self._log_device(
+            f"{setting.key} without an answer, its interval is kept for the next change"
+        )
 
     def request_device_read(self, name: ReadName) -> None:
         """Read a setting of the dock back after a control, once, in its turn."""

@@ -750,17 +750,39 @@ async def test_another_value_of_core_ends_the_hold(dock: Setup, value: int) -> N
     assert shown(dock, "dust_collection_mode") == "4"
 
 
-async def test_what_core_showed_during_the_command_is_newer(dock: Setup) -> None:
-    dock.robot.held = {"control"}
-    dock.robot.gate = asyncio.Event()
-    running = asyncio.ensure_future(change(dock, "dust_collection_switch", "0"))
+async def change_while_core_shows(
+    setup: Setup, key: str, option: str, **values: int
+) -> ControlResult:
+    """Change a setting, with new values of core before the robot answers."""
+    setup.robot.held = {"control"}
+    setup.robot.gate = asyncio.Event()
+    running = asyncio.ensure_future(change(setup, key, option))
     for _ in range(10):
         await asyncio.sleep(0)
-    dock.robot.core_values = replace(CORE, dust_switch=1)
-    dock.robot.gate.set()
-    assert await running == ControlResult("ok")
+    setup.robot.core_values = replace(CORE, **values)
+    setup.robot.gate.set()
+    result = await running
+    setup.robot.held = set()
+    return result
 
-    assert shown(dock, "dust_collection_switch") == "1"
+
+async def test_what_core_showed_during_the_command_is_newer(
+    dock: Setup, caplog: pytest.LogCaptureFixture
+) -> None:
+    result = await change_while_core_shows(
+        dock, "dust_collection_mode", "1", dust_mode=2
+    )
+    assert result == ControlResult("ok")
+
+    assert shown(dock, "dust_collection_mode") == "2"
+    assert (
+        f"Dock settings of {SHORT}: core showed a newer value (dust_collection_mode)"
+        in caplog.messages
+    )
+    # For good: the app may set the old one again.
+    await core_shows(dock, dust_mode=4)
+
+    assert shown(dock, "dust_collection_mode") == "4"
 
 
 async def test_the_app_s_interval_shows_though_the_mode_was_changed_by_us(
@@ -854,6 +876,25 @@ async def test_another_interval_of_core_ends_it_for_good(dock: Setup) -> None:
     dock.robot.errors["control"] = [ControlTimeout("a control request timed out")]
     await change(dock, "smart_wash", "600")
     await core_shows(dock, wash_interval=900)
+    await core_shows(dock, wash_interval=1200)
+
+    assert await last_params(dock, "smart_wash", "room") == {
+        "smart_wash": 1,
+        "wash_interval": 1200,
+    }
+
+
+async def test_an_interval_core_showed_during_the_command_ends_it_for_good(
+    dock: Setup, caplog: pytest.LogCaptureFixture
+) -> None:
+    dock.robot.errors["control"] = [ControlTimeout("a control request timed out")]
+    result = await change_while_core_shows(dock, "smart_wash", "600", wash_interval=900)
+    assert result == ControlResult("timeout")
+    assert (
+        f"Dock settings of {SHORT}: core showed a newer value (smart_wash)"
+        in caplog.messages
+    )
+
     await core_shows(dock, wash_interval=1200)
 
     assert await last_params(dock, "smart_wash", "room") == {
