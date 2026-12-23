@@ -6,8 +6,8 @@ current or last clean stay with the entities of the core integration; these show
 what the robot reports step by step, and each clean that finished with its
 record. The integration keeps those records in a
 [clean history](#clean-history). It changes nothing on your vacuum by itself: the
-[card](card.md#controls) starts, pauses and resumes a clean, sends the vacuum
-to the dock, makes it say where it is, starts a routine of the app and starts or
+[card](card.md#controls) pauses and resumes a clean, starts one in an error, sends the
+vacuum to the dock, makes it say where it is, starts a routine of the app and starts or
 stops the dock's emptying, mop washing and mop drying
 only when you tap a button, through the core integration's own
 services, buttons and switches. Its own [control command](websocket.md#roborock_dashboardcontrol)

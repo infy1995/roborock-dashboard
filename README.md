@@ -1,4 +1,4 @@
-<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/infy1995/roborock-dashboard/main/custom_components/roborock_dashboard/brand/dark_logo%402x.png"><img alt="Roborock Dashboard" src="https://raw.githubusercontent.com/infy1995/roborock-dashboard/main/custom_components/roborock_dashboard/brand/logo%402x.png" width="420"></picture></p>
+<p align="center"><img alt="" src="https://raw.githubusercontent.com/infy1995/roborock-dashboard/main/custom_components/roborock_dashboard/brand/icon%402x.png" width="96"></p>
 
 # Roborock Dashboard
 
@@ -10,11 +10,14 @@ the live clean timeline as entities, plus a card with **Now**, **History**,
 **Photos** and **Settings** views. There is no account or connection of its own.
 
 <table align="center"><tr>
-<td valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/card-now-wide-dark.png"><img alt="The Now view in the wide layout during a clean: chosen rooms on the map, the controls, the buttons of the clean, the timeline and the cleans before" src="docs/images/card-now-wide-light.png" width="640"></picture></td>
-<td valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/card-now-phone-dark.png"><img alt="The same view on a phone" src="docs/images/card-now-phone-light.png" width="200"></picture></td>
+<td valign="top"><img alt="The Now view in the wide layout during a clean: chosen rooms on the map, the controls, the buttons of the clean, the timeline and the cleans before" src="docs/images/card-now-wide-dark.png" width="640"></td>
+<td valign="top"><img alt="The same view on a phone" src="docs/images/card-now-phone-dark.png" width="200"></td>
+</tr><tr>
+<td valign="top"><img alt="The Settings view: washing the mop, emptying the bin, drying the mop and the maintenance of the dock" src="docs/images/card-settings-wide-dark.png" width="640"><br><img alt="Choosing the rooms of the next clean on the map" src="docs/images/card-rooms-wide-dark.png" width="640"></td>
+<td valign="top"><img alt="The Settings view on a phone" src="docs/images/card-settings-phone-dark.png" width="200"></td>
 </tr></table>
 
-<p align="center"><em>The wide layout and the phone layout of the card, on made-up demo data.</em></p>
+<p align="center"><em>A clean, the settings of the dock and choosing rooms, on a wide screen and on a phone. Made-up demo data.</em></p>
 
 ## What you get
 
@@ -25,14 +28,15 @@ the live clean timeline as entities, plus a card with **Now**, **History**,
 - **Every past clean.** Area, time, how it started and its steps, with the map
   of that clean and the obstacles the robot found, and the totals over the
   vacuum's life.
-- **Obstacle photos.** If your robot takes them, they are saved in Home Assistant
-  by kind and day, with favorites and delete.
+- **Obstacle photos.** If your robot takes them and you turn saving on, they are
+  kept in Home Assistant by kind and day, with favorites and delete.
 - **Control from the card.** On supported robots: start, pause and send the
   vacuum to the dock, change suction, water, route and passes, clean the whole
   home, rooms or drawn zones, and set the order of the rooms. The card also finds
   the robot and runs the routines of the Roborock app.
 - **Settings of the dock.** On supported robots: when and how the dock washes and
-  dries the mop and empties the bin.
+  dries the mop and empties the bin. It can also clean its tray and drain the
+  vacuum's tank.
 - **Changes during a clean.** On supported robots: skip a room, add an area, empty
   the bin, wash the mop, or send the vacuum back to cleaning.
 - **Entities for automations.** Events for a finished clean and for each step of
@@ -41,7 +45,7 @@ the live clean timeline as entities, plus a card with **Now**, **History**,
 ## Safe to try
 
 The integration changes something on a vacuum only when a signed-in user taps a
-control, and only what its allowlist holds. Nothing happens on a timer, a reload
+control, and only what its allowlist holds. It changes nothing on a timer, a reload
 or a retry. It uses core's connection, so there is no second login and no
 credential of its own. History, photos and maps stay in your Home Assistant. To
 use the card for watching only, set `controls: false` and all controls are
@@ -65,8 +69,8 @@ controls: false  # optional: hides all vacuum controls
 [![Open your Home Assistant instance and open a repository inside the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=infy1995&repository=roborock-dashboard&category=integration)
 
 Retention, obstacle photos and kept maps are set in **Configure** on the
-integration (defaults: 30 past cleans, photos for 7 days, maps of past cleans
-kept).
+integration (defaults: 30 past cleans, photos not saved, maps of past cleans kept;
+saved photos stay for 7 days).
 
 ## Requirements
 
@@ -78,7 +82,7 @@ kept).
 ## Privacy
 
 The integration reads core's data and, over core's own connection, asks the robot
-for the live timeline and the records. Clean history and, if enabled, obstacle
+for what core does not have, such as the live timeline and the records. Clean history and, if enabled, obstacle
 photos (camera pictures of your home) and maps of past cleans (with the robot's
 route and where it found dirt) are kept in Home Assistant and its backups, and so
 is a row of figures per clean. No token or credential is stored, and no service

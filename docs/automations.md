@@ -15,6 +15,7 @@ needs a supported robot, see [Robot support](entities.md#robot-support).
 ```yaml
 automation:
   - alias: Robot finished a clean
+    mode: queued
     triggers:
       - trigger: state
         entity_id: event.my_vacuum_clean_finished
@@ -46,6 +47,8 @@ automation:
   the vacuum is available again in Home Assistant, and the moments when it is
   added or removed. A clean recorded while the vacuum was unavailable fires
   after that, as its own state change.
+- `mode: queued` keeps an event that comes while the automation still runs for the
+  one before (up to 10 runs; `max:` raises it).
 - To react only to one outcome, also require
   `trigger.to_state.attributes.event_type == 'interrupted'` (or `completed`).
 - The event comes shortly after the clean on robots whose live timeline reports
@@ -86,6 +89,7 @@ record that could only be read on a retry (see
 ```yaml
 automation:
   - alias: Robot entered a room
+    mode: queued
     triggers:
       - trigger: state
         entity_id: event.my_vacuum_clean_timeline
@@ -111,6 +115,9 @@ How it works:
   event, so the trigger fires for each one. `to: ~` leaves out changes of
   attributes alone, such as renaming the entity, which would otherwise run the
   automation again for the last step.
+- One read can bring several steps at once. `mode: queued` handles them one after
+  another; without it those that come while the automation runs are skipped. It holds up to
+  10 runs; `max:` raises that.
 - The condition picks the type. Change `segment_enter` to any other value from
   the [event types](entities.md#event-types).
 - The other lines of the condition skip state changes that are not a new step.
