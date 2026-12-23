@@ -885,7 +885,11 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
     }
     report(`answered ${CONTROL} ${message.setting}`);
     if (message.action === 'set_device_setting') {
-      dockChosen.set(message.setting, { value: message.option, time: message.time ?? null });
+      // As the integration: a choice without a time leaves the one that is set.
+      const before =
+        dockChosen.get(message.setting) ??
+        recordedLive().device_settings?.dock?.rows.find((row) => row.key === message.setting);
+      dockChosen.set(message.setting, { value: message.option, time: message.time ?? before?.time ?? null });
       setTimeout(() => livePushes.forEach((push) => push()));
       return { code: 'ok' };
     }

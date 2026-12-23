@@ -162,6 +162,18 @@ describe('useDeviceSettings', () => {
     expect(sent()[2]).toEqual({ ...ask, entity_id: 'vacuum.other' });
   });
 
+  it('asks on a connection that replaces the one before, without a word from it', async () => {
+    await show();
+    hass = { ...hass, connection: { ...hass.connection! } };
+    await again();
+    expect(sent()).toEqual([ask, ask]);
+    // The late answer to the first is none of the second.
+    await answer(0, { code: 'ok' });
+    expect(asking.at(-1)).toBe(true);
+    await answer(1, { code: 'ok' });
+    expect(asking.at(-1)).toBe(false);
+  });
+
   it('a row nobody asked for is being read from the first render until the answer', async () => {
     await show();
     expect(new Set(asking)).toEqual(new Set([true]));

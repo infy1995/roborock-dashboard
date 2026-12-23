@@ -171,7 +171,8 @@ export function deviceRowStands(row: DeviceSettingRow, reads: DeviceReads): 'val
 
 /**
  * Has the integration read the values that core does not have, once as the tab
- * opens, as the connection is ready again with it open, and for another vacuum.
+ * opens, as the connection is ready again or replaced with it open, and for another
+ * vacuum.
  * No timer, and nothing on a push. The values come with the live payload.
  */
 export function useDeviceSettings(
@@ -188,6 +189,8 @@ export function useDeviceSettings(
   const [answered, setAnswered] = useState<string | null>(null);
   const retries = useRef(new Set<string>());
   const [, redraw] = useState(0);
+  // A connection that Home Assistant hands over ready says no `ready`, so no `epoch` tells of it.
+  const { connection } = hass;
   useEffect(() => {
     if (!open) {
       return undefined;
@@ -205,7 +208,7 @@ export function useDeviceSettings(
       retries.current = new Set();
       setAnswered(null);
     };
-  }, [wanted, open]);
+  }, [wanted, open, connection]);
   return {
     opening: open && answered !== wanted,
     retrying: retries.current,

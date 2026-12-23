@@ -330,5 +330,8 @@ describe('the demo of the settings of the dock', () => {
     expect(await call('roborock_dashboard/control', change)).toEqual({ code: 'ok' });
     expect(row('dry_status')).toMatchObject({ value: '2', time: '06:30' });
     expect(row('dry_time')).toMatchObject({ value: '10800' });
+    // Another choice leaves the time that was set.
+    await call('roborock_dashboard/control', { ...change, option: '1', time: undefined });
+    expect(row('dry_status')).toMatchObject({ value: '1', time: '06:30' });
   });
 });
