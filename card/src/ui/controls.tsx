@@ -527,15 +527,12 @@ export function ControlsSection({
   }
   const text = (button: ControlButton): string =>
     button.kind === 'clean' ? clean : t(`controls.${button.kind}` satisfies MessageKey);
+  // On a phone the section of the Settings line carries the title, where there is one:
+  // the hidden one of the buttons would be read as a second section of the same name.
+  const head = phone && settings ? {} : ({ icon: 'start', title: t('controls.title') } as const);
   return (
     <>
-      <Section
-        class="controls part-controls"
-        icon="start"
-        title={t('controls.title')}
-        action={phone ? undefined : action}
-        sectionRef={section}
-      >
+      <Section class="controls part-controls" {...head} action={phone ? undefined : action} sectionRef={section}>
         {tabs}
         {rows}
         <div class={`control-row${main && dock ? ` has-${dock.kind === 'dock' ? 'dock' : 'end'}` : ''}`}>

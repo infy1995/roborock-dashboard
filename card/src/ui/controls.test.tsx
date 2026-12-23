@@ -4,7 +4,7 @@ import { controlNote, controlState, type ButtonKind, type Controls, type LiveSta
 import { createTranslator } from '../i18n';
 import { mount } from '../testing/fake-hass';
 import { CleanPills, ControlsSection, StationButtons } from './controls';
-import type { LivePayload } from '../data/types';
+import type { CleaningPayload, LivePayload } from '../data/types';
 import liveActive from '../../../tests/fixtures/websocket/live_active.json';
 
 const t = createTranslator('en');
@@ -72,6 +72,25 @@ describe('controls section', () => {
     const lone = await show(controlsOf('error', { ...OPEN, returning: true }));
     expect(lone.querySelector('.control-row')!.className).toBe('control-row');
     expect((await show(controlsOf('docked'))).querySelector('.control-row')!.className).toBe('control-row has-dock');
+  });
+
+  it.each([
+    // The settings section follows on a phone and carries the title; the stylesheet hides it elsewhere.
+    ['narrow', true, ['part-settings']],
+    ['split', true, ['part-settings']],
+    ['narrow', false, ['part-controls']],
+    ['split', false, ['part-controls']],
+    ['medium', true, ['part-controls']],
+    ['wide', true, ['part-controls']],
+  ] as const)('has one heading Clean: %s, with settings %s', async (form, withSettings, expected) => {
+    const cleaning = withSettings ? (liveActive.cleaning as unknown as CleaningPayload) : null;
+    const root = await mount(
+      <ControlsSection controls={controlsOf('docked')} clean="Clean" t={t} form={form} cleaning={cleaning} />,
+    );
+    const phone = form === 'narrow' || form === 'split';
+    const titles = [...root.querySelectorAll(`section${phone ? '' : ':not(.part-settings)'} > .section-head > .section-title`)];
+    expect(titles.map((title) => title.textContent)).toEqual(['Clean']);
+    expect(titles.map((title) => [...title.closest('section')!.classList].find((name) => name.startsWith('part-')))).toEqual(expected);
   });
 
   it('offers What to clean with Clean only, not with Resume', async () => {

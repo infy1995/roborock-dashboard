@@ -2726,7 +2726,7 @@ dialog.settings-sheet {
   padding: 0;
   background: none;
 }
-/* The head is for assistive technology there (\`.visually-hidden\`): the row stands by itself. */
+/* A head it has there is for assistive technology (\`.visually-hidden\`): the row stands by itself. */
 :is(.narrow, .split) .control-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
