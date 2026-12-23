@@ -1199,14 +1199,17 @@ def _context(
 ) -> ControlContext:
     """Read what the rules check, from what core and the library hold; no request.
 
-    ``answer``: what the row's own read before the build gave, if it gave one.
+    ``answer``: what a read of this control gave, the row's own before the build
+    or the one the build asked for. It counts however long it took: what the
+    manager keeps of it for the next controls may be too old already.
     """
     source = manager.source
+    sequence = None if answer is None else answer.seq_type
     return ControlContext(
         features=source.features(),
         status=manager.coordinator.properties_api.status,
         map_flag=source.current_map_flag(),
-        sequence=manager.clean_sequence,
+        sequence=manager.clean_sequence if sequence is None else sequence,
         answer=manager.clean_status if answer is None else answer,
         rooms=manager.map_rooms,
         start_watched=manager.start_watched,
@@ -1479,7 +1482,7 @@ async def _async_build(
             )
             return ControlResult("busy")
         try:
-            await manager.async_read_clean_status()
+            answer = await manager.async_read_clean_status()
         except Exception:
             _LOGGER.debug(
                 "Control %s of %s: unavailable (cleaning sequence not read)",
@@ -1495,7 +1498,7 @@ async def _async_build(
                 short,
             )
             return ControlResult("unavailable")
-        commands = _build(manager, rule, data)
+        commands = _build(manager, rule, data, answer)
         if isinstance(commands, str):
             _LOGGER.debug(
                 "Control %s of %s: refused (robot_busy: no cleaning sequence)",

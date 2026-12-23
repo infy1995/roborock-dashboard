@@ -29,6 +29,7 @@ from custom_components.roborock_dashboard.control import (
 )
 from custom_components.roborock_dashboard.live import LiveClean
 from custom_components.roborock_dashboard.source import (
+    CleanStatus,
     ControlAnswerError,
     ControlFeatures,
     ControlTimeout,
@@ -657,6 +658,41 @@ async def test_an_answer_without_the_sequence_refuses_rather_than_guesses(
     assert LINE.format("refused (robot_busy: no cleaning sequence)") in (
         caplog.messages
     )
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        ({}, "fan", "103", ("set_custom_mode", [103])),
+        # Read for the water too: core's is an old level.
+        ({"water_box_mode": 202}, "mode", "mop", motor(105, 238, 300)),
+    ],
+)
+async def test_a_slow_answer_of_the_status_still_builds_its_control(
+    saros: Setup,
+    monkeypatch: pytest.MonkeyPatch,
+    case: tuple[dict[str, Any], str, str, tuple[str, Any]],
+) -> None:
+    """No local answer: the library asks over the cloud after 10 s."""
+    values, setting, option, sent = case
+    await saros.poll(VAC_AND_MOP | {"fan_power": 104} | values, seconds=0)
+    saros.robot.status_values = {
+        "fan_power": 104,
+        "water_box_mode": 238,
+        "mop_mode": 300,
+    }
+    read = saros.manager.source.clean_status
+
+    async def slow() -> CleanStatus:
+        answer = await read()
+        saros.clock.now += SEQUENCE_FRESH_SECONDS + 1
+        return answer
+
+    monkeypatch.setattr(saros.manager.source, "clean_status", slow)
+
+    assert await send(saros, setting, option) == ControlResult("ok")
+    assert saros.robot.sent == [sent]
+    assert reads(saros) == ["sequence"]
 
 
 async def test_nothing_is_written_on_updates_and_no_sequence_is_read(
