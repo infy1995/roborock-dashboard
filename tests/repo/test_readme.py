@@ -11,14 +11,21 @@ ROOT = Path(__file__).parents[2]
 RAW = "https://raw.githubusercontent.com/infy1995/roborock-dashboard/main/"
 
 
-def test_readme_logo_files_exist() -> None:
-    """Both logo images in the README point at files in the brand folder."""
+def test_readme_pictures_exist_and_do_not_depend_on_the_theme() -> None:
+    """The icon and the screenshots are files of the repository, one for all themes.
+
+    Home Assistant shows the README too, and a `<picture>` follows the browser there,
+    not the theme of Home Assistant: light pictures on a dark page.
+    """
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    urls = re.findall(re.escape(RAW) + r'([^"\s]+\.png)', readme)
-    assert len(urls) == 2
-    for url in urls:
-        path = unquote(url)
-        assert path.startswith("custom_components/roborock_dashboard/brand/")
+    assert "<picture" not in readme
+    paths = [
+        unquote(url.removeprefix(RAW))
+        for url in re.findall(r'<img [^>]*?src="([^"]+)"', readme)
+    ]
+    assert paths[0].startswith("custom_components/roborock_dashboard/brand/icon")
+    assert len(paths) > 1
+    for path in paths:
         assert (ROOT / path).is_file(), path
 
 

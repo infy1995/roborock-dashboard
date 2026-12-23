@@ -5,9 +5,9 @@ Commands of the Home Assistant websocket API serve the live clean, the
 [obstacle photos](photos.md) of a vacuum. They exist for the
 [dashboard card](card.md). The API is unstable while the integration is at
 version 0.x. Like other websocket commands they need an authenticated
-connection; none needs an administrator. Most commands only read. Start,
-pause, resume and dock actions shown by the card use core's Home Assistant
-services instead of this websocket API. `photo_update` and `photo_delete`
+connection; none needs an administrator. Most commands only read. Pause,
+resume, a start in an error, the way to the dock, Find the robot, the routines and
+the dock's emptying, mop washing and drying shown by the card use core's Home Assistant services instead of this websocket API. `photo_update` and `photo_delete`
 change the photos saved in Home Assistant, `obstacle_photo` may ask the robot
 for a photo and, with saving on, saves it, and `record_map` may ask the robot
 for the map of a past clean and, with "Keep maps of past cleans" on, keeps it.
