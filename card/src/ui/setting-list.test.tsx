@@ -203,6 +203,29 @@ describe('SettingList', () => {
     );
   });
 
+  it.each<[string, number, string[], string]>([
+    ['the next row', 1, ['a', 'c'], 'c'],
+    ['the next row, in the list after it', 0, ['b', 'c'], 'b'],
+    ['the one before it where none is next', 2, ['a', 'b'], 'b'],
+    ['the one before it, past one that went too', 2, ['a'], 'a'],
+  ])('a row that goes gives its focus to %s', async (_, focused, left, next) => {
+    await show(row('a'), row('b'), row('c'));
+    const gone = ['a', 'b', 'c'][focused];
+    head(focused).focus();
+    await again(left.map((one) => row(one)));
+    expect(document.activeElement).toBe(head(left.indexOf(next)));
+    expect(console.debug).toHaveBeenCalledWith(
+      'roborock-dashboard-card: settings: the focused row %s went; the focus goes to %s', gone, next,
+    );
+  });
+
+  it('a row that goes leaves a focus that is elsewhere alone', async () => {
+    await show(row('a'), row('b'), row('c'));
+    head(0).focus();
+    await again([row('a'), row('b')]);
+    expect(document.activeElement).toBe(head(0));
+  });
+
   it('a change that waits has the ring in its row and at its value, dimmed until it is sent', async () => {
     const waits = (sending: boolean) => row('a', { value: 'Second', pending: { option: '2', sending } });
     await show(waits(false));

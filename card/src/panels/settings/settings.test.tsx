@@ -106,6 +106,14 @@ describe('the Settings panel', () => {
     expect(columns(root)).toEqual(expected);
   });
 
+  it('a row keeps the focus where its section moves to the column of one that went', async () => {
+    const root = await show();
+    rowOf(root, 'Strength').focus();
+    await act(() => render(element({ live: { status: 'ready', data: liveOf(without(...WASHING)) } }), root));
+    expect(columns(root)[0]).toEqual(['Emptying the bin', 'Mop drying']);
+    expect(document.activeElement).toBe(rowOf(root, 'Strength'));
+  });
+
   it('a row the card does not know is not shown, and alone it makes no tab', async () => {
     const newer = { ...ROWS[0], key: 'something_newer' };
     expect(lines(await show({ live: { status: 'ready', data: liveOf([newer, ROWS[0]]) } }))).toEqual(['When to wash: After each room']);

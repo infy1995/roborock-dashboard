@@ -637,8 +637,9 @@ test('the tabs keep their names whole at 280 px, in Polish', { tag: '@phone' }, 
   expect(await card.locator('nav').evaluate((nav) => nav.scrollWidth - nav.clientWidth)).toBeLessThanOrEqual(0);
 });
 
-// The titles of the sections beside their notes and actions: the note gives way.
-test('the section heads keep their words whole at 280 and 375 px, in Polish', { tag: '@phone' }, async ({ page }) => {
+// The titles of the sections beside their notes and actions: the note gives way. In
+// the rows of Settings the value does.
+test('the section heads and the rows of Settings keep their words whole on a narrow card, in Polish', { tag: '@phone' }, async ({ page }) => {
   const seen = new Set<string>();
   /** Every head of the tab shown, at both widths. */
   const heads = async (card: Locator, tab: string) => {
@@ -686,6 +687,23 @@ test('the section heads keep their words whole at 280 and 375 px, in Polish', { 
   await card.locator('.record').first().click();
   await expect(card.locator('.past-steps .step').first()).toBeVisible();
   await heads(card, 'a clean');
+
+  const dock = await openDemo(page, { lang: 'pl', state: 'dock-settings' });
+  await dock.locator('nav button').nth(3).click();
+  await expect(dock.locator('.settings-drying')).toBeVisible();
+  await heads(dock, 'Settings');
+  await dock.locator('.settings-drying .setting-row').first().click();
+  await dock.locator('.setting-list-option').last().click();
+  // What a window of 280 px leaves the card.
+  await resize(page, 248);
+  const parts = dock.locator(':is(.setting-label, .setting-value, .setting-option-text, .setting-time button)');
+  expect(await parts.count()).toBeGreaterThan(16);
+  for (const part of await parts.all()) {
+    expect(await part.evaluate(brokenWords), `Settings, 248 px: ${await part.textContent()}`).toEqual([]);
+  }
+  expect(await dock.locator('.setting-time button').evaluate(lines)).toBe(1);
+  expect(await dock.evaluate((host) => [...host.shadowRoot!.querySelectorAll('.setting-row, .setting-time')]
+    .filter((row) => row.scrollWidth > row.clientWidth + 1).length)).toBe(0);
   expect(seen.size, [...seen].join(', ')).toBeGreaterThan(4);
 });
 

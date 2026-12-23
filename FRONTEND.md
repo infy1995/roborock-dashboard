@@ -129,7 +129,9 @@ does today.
   today makes it scroll). In a card in three columns the grid scrolls on its own beside its
   photo, capped as History's list (one rule), so that the photo stays in view;
   in a card on the side column and on a phone the grid is as tall as its tiles
-  and the page scrolls.
+  and the page scrolls. "Settings": each of its columns on its own, from its top,
+  as a region named by its sections ("Emptying the bin, Mop drying"); it has no
+  map, and the notices of the settings stay above the columns.
 - The whole map is drawn at 0.8 of the size its view fits it in, in the middle,
   with a margin (a tenth of that box) on every side; zooming in goes on from
   there, and the largest magnification on screen is 5 times that box (6.25
@@ -292,8 +294,10 @@ does today.
   Roborock app).
 4. **Theme.** Colours come from theme variables; the colours of marks on the
    map, the favorite yellow (`--rr-favorite`, `#fdd835`, the owner's
-   decision) and the white focus of a photo tile in a dark theme
-   (`--rr-photo-focus`, the owner's decision) are the exceptions. The type takes the theme's family in fixed sizes. The
+   decision), the white focus of a photo tile in a dark theme
+   (`--rr-photo-focus`, the owner's decision) and the border of the time field in
+   Settings (`#8a8a8a` in both themes, as on the boards; no theme variable gives
+   it in both) are the exceptions. The type takes the theme's family in fixed sizes. The
    radius is the theme's card radius, at most 12px; in a panel view, which makes
    its card square, the radius the theme keeps aside. Light and dark both work,
    with text at 4.5:1 and icons and nodes at 3:1 against their background (the
@@ -785,10 +789,15 @@ are the rules of the controls, which the pull requests that add them keep; where
   every width, never a sheet, one row at a time across the tab; each value is a button of at least
   44px with its note under it, `aria-pressed` and a check at the one the vacuum has.
   A tap applies it and closes the row, Esc closes it, and the focus goes back to the
-  row both times. A value the vacuum has that is none of the options presses
+  row both times. A focused row that the vacuum no longer has gives the focus to the
+  next row, else to the one before it, also in another section, and with no row left
+  to the open tab. In the narrowest cards a name keeps its words whole and its
+  value goes under it. A value the vacuum has that is none of the options presses
   nothing, and a row without options is plain. "At a set time" opens a field and "Set" under it:
   only "Set" sends, it is off while the field is empty, the check stays where it was
-  until then, and a push never changes what is typed. The field starts from the last
+  until then, and a push does not change what is typed, with one exception: a new
+  read of the row that fails leaves it without a value and so without options, the
+  row closes and what was typed is gone. The field starts from the last
   time known. Opening the tab, and a new connection while it is open, has the
   integration read what core does not have (`useDeviceSettings`: no timer): a row
   being read is a dimmed dash and no button; one not read says "Not read", and

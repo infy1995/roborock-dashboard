@@ -1540,7 +1540,7 @@ describe('adding an area to a clean', () => {
   function given(area: Area, { form = 'wide', grid = houseGrid, live = {}, language = 'en', controls = {}, url = '' }: Given = {}) {
     const rooms = {
       area: 'whole', grid, chosen: [], zones: [], frame: grid && HOUSE_FRAME, names: {},
-      choose: vi.fn(), chooseDevice: vi.fn(), toggle: vi.fn(), setZones: vi.fn(), clear: vi.fn(),
+      choose: vi.fn(), toggle: vi.fn(), setZones: vi.fn(), clear: vi.fn(),
     } as RoomChoice;
     const all: NonNullable<DashboardData['controls']> = {
       buttons: controlState('cleaning', { state: 'segment_cleaning', active: true, open: true }), station: [], pending: new Set(),

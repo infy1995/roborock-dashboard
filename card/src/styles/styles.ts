@@ -2654,14 +2654,32 @@ button.setting-row {
 .section > .setting-list {
   margin: -6px 0 -8px;
 }
+/* The name wraps between words beside its value; where its longest word leaves the
+   value too little, in the narrowest cards, the value goes under it. */
 .setting-list .setting-row {
-  grid-template-columns: minmax(0, 1fr) auto 20px;
-  gap: 10px;
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 10px;
+  padding-inline-end: 30px;
+}
+.setting-list .setting-label {
+  flex: 1;
+  min-width: min-content;
+  overflow-wrap: break-word;
+}
+.setting-list .setting-value {
+  margin-inline-start: auto;
+}
+.setting-list .setting-row > .icon {
+  position: absolute;
+  inset-inline-end: 0;
+  top: calc(50% - 10px);
 }
 .setting-list.plain .setting-row {
-  grid-template-columns: minmax(0, 1fr) auto;
+  padding-inline-end: 0;
 }
-.setting-list.plain .setting-row > span:empty {
+.setting-list .setting-row > span:empty {
   display: none;
 }
 .setting-list div.setting-row:focus:not(:focus-visible) {
@@ -2716,6 +2734,7 @@ button.setting-row {
 /* The time of day of a value, under it: sent with \`Set\` only. */
 .setting-time {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   margin: 0;
@@ -2727,6 +2746,7 @@ button.setting-row {
   height: 44px;
   margin: 0;
   padding: 0 12px;
+  /* The boards' grey in both themes: a named exception of FRONTEND rule 4. */
   border: 1px solid #8a8a8a;
   border-radius: 8px;
   background: var(--rr-section);
@@ -2739,6 +2759,8 @@ button.setting-row {
   display: none;
 }
 .setting-time .control.control-main {
+  flex: none;
+  white-space: nowrap;
   height: 44px;
   padding: 0 20px;
   border-radius: 22px;

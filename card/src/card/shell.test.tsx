@@ -62,7 +62,7 @@ const both: PanelDef[] = [
 async function show(
   panels: readonly PanelDef[],
   more: Partial<Hass> = {},
-  header: { state: string; stateText: string } = { state: 'cleaning', stateText: 'Cleaning' },
+  header: { state: string; stateText: string; controls?: boolean } = { state: 'cleaning', stateText: 'Cleaning' },
 ) {
   const fake = fakeConnection();
   const calls: object[] = [];
@@ -81,6 +81,7 @@ async function show(
       name="Robot"
       state={header.state}
       stateText={header.stateText}
+      controls={header.controls}
       panels={panels}
       t={createTranslator('en')}
     />,
@@ -2894,6 +2895,7 @@ describe('shell and the settings of the dock', () => {
   });
   afterEach(() => {
     vi.restoreAllMocks();
+    document.body.replaceChildren();
   });
   const asked = (calls: object[]) => calls.filter((call) => (call as { type: string }).type === ASK.type);
 
@@ -2931,6 +2933,26 @@ describe('shell and the settings of the dock', () => {
     await settle(() => fake.latest('live').send(DOCK));
     await settle(() => button(root, 'Settings')!.click());
     expect(asked(calls)).toHaveLength(3);
+  });
+
+  it('has the values read also with the card option controls: false', async () => {
+    const { root, fake, calls } = await show(PANELS, {}, { state: 'docked', stateText: 'Docked', controls: false });
+    await settle(() => fake.latest('live').send(DOCK));
+    await settle(() => button(root, 'Settings')!.click());
+    expect(root.querySelector('.setting-list.plain')).not.toBeNull();
+    expect(asked(calls)).toEqual([ASK]);
+  });
+
+  it('gives the focus of a row to the open tab when no setting is left', async () => {
+    const { root, fake } = await show(PANELS);
+    await settle(() => fake.latest('live').send(DOCK));
+    await settle(() => button(root, 'Settings')!.click());
+    root.querySelector<HTMLElement>('.settings-drying .setting-row')!.focus();
+    await settle(() => fake.latest('live').send(liveIdle));
+    expect(document.activeElement).toBe(button(root, 'Settings'));
+    expect(debug).toHaveBeenCalledWith(
+      'roborock-dashboard-card: settings: the focused row %s went; the focus goes to %s', 'dry_status', 'the current tab',
+    );
   });
 
   it('a tap on a value sends it', async () => {
