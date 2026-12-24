@@ -79,7 +79,7 @@
       "width": 1440,
       "height": 900,
       "stage": "now",
-      "later": "The station buttons of the Dock section.",
+      "later": "The station buttons of the Dock section; the Schedule tab and Next clean, built in 0.19.0.",
       "demo": [{ "state": "long-clean", "view": "panel", "wait": ".last-clean .step" }]
     },
     {
@@ -88,7 +88,7 @@
       "width": 900,
       "height": 1000,
       "stage": "now",
-      "later": "The station buttons of the Dock section.",
+      "later": "The station buttons of the Dock section; the Schedule tab and Next clean, built in 0.19.0.",
       "demo": [{ "state": "long-clean", "view": "panel", "wait": ".last-clean .step" }]
     },
     {
@@ -97,7 +97,7 @@
       "width": 1280,
       "height": 644,
       "stage": "now",
-      "later": "The station buttons of the Dock section.",
+      "later": "The station buttons of the Dock section; the Schedule tab and Next clean, built in 0.19.0.",
       "demo": [{ "state": "long-clean", "view": "panel", "wait": ".last-clean .step" }]
     },
     {
@@ -106,7 +106,7 @@
       "width": 390,
       "height": null,
       "stage": "now",
-      "later": "The station buttons of the Dock section.",
+      "later": "The station buttons of the Dock section; the Schedule tab and Next clean, built in 0.19.0.",
       "demo": [{ "state": "long-clean", "view": "card", "wait": ".last-clean .step" }]
     },
     {
@@ -133,7 +133,7 @@
       "width": 1440,
       "height": 900,
       "stage": "now",
-      "later": "The rest is built: the zones on the map with their number and size, the handles and the \u00d7 of each, Add zone, the hint, Zones (2) in What to clean and Clean: 2 zones.",
+      "later": "The Schedule tab and Next clean, built in 0.19.0. The rest is built: the zones on the map with their number and size, the handles and the \u00d7 of each, Add zone, the hint, Zones (2) in What to clean and Clean: 2 zones.",
       "demo": [{ "state": "long-clean", "view": "panel", "click": [".clean-tab[data-area=\"zones\"] >> visible=true", ".map-tool-add", ".map-tool-add"], "wait": ".map-zone" }]
     },
     {
@@ -142,7 +142,7 @@
       "width": 390,
       "height": null,
       "stage": "now",
-      "later": "The rest is built: the zones drawn read-only on the map with Edit zones (which opens now-zones-fullscreen-phone), Zones (2) in What to clean and Clean: 2 zones.",
+      "later": "The Schedule tab and Next clean, built in 0.19.0. The rest is built: the zones drawn read-only on the map with Edit zones (which opens now-zones-fullscreen-phone), Zones (2) in What to clean and Clean: 2 zones.",
       "demo": [{ "state": "long-clean", "view": "card", "click": [".clean-tab[data-area=\"zones\"] >> visible=true", ".map-tool-edit", ".zones-dialog .map-tool-add", ".zones-dialog .map-tool-add", ".zones-done"], "wait": ".map-zone" }]
     },
     {
@@ -290,6 +290,51 @@
       "height": null,
       "stage": "now",
       "later": "Nothing: all is built. Compared by hand with the demo state `new-grid`.",
+      "demo": null
+    },
+    {
+      "file": "schedule-wide.html",
+      "title": "Schedule",
+      "width": 1440,
+      "height": 900,
+      "stage": "redesign",
+      "later": "The whole tab, built in 0.19.0.",
+      "demo": null
+    },
+    {
+      "file": "schedule-medium.html",
+      "title": "Schedule, medium layout",
+      "width": 900,
+      "height": 1000,
+      "stage": "redesign",
+      "later": "The whole tab, built in 0.19.0.",
+      "demo": null
+    },
+    {
+      "file": "schedule-phone.html",
+      "title": "Schedule on a phone",
+      "width": 860,
+      "height": null,
+      "stage": "redesign",
+      "later": "The whole tab, built in 0.19.0.",
+      "demo": null
+    },
+    {
+      "file": "schedule-states-wide.html",
+      "title": "Schedule, the states",
+      "width": 1440,
+      "height": null,
+      "stage": "redesign",
+      "later": "The whole tab, built in 0.19.0.",
+      "demo": null
+    },
+    {
+      "file": "schedule-form-states-wide.html",
+      "title": "Schedule, the states of the form",
+      "width": 1440,
+      "height": null,
+      "stage": "redesign",
+      "later": "The whole tab, built in 0.19.0.",
       "demo": null
     },
     {
@@ -625,7 +670,7 @@
       "width": 852,
       "height": null,
       "stage": "now",
-      "later": "The Statistics tab.",
+      "later": "The Schedule tab, built in 0.19.0.",
       "demo": null
     },
     {
