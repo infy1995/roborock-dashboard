@@ -315,6 +315,27 @@ All of it is built.
   the rooms not read, not free or with a change on its way.
 - The icons: a door (Room settings) and a square with handles (Zone settings).
 
+## The 0.18.0 boards
+
+The Settings tab gets the groups Vacuum, which is built, and Camera, which comes later:
+the list of groups on every `settings-*` board has all five, the card four.
+
+- `settings-vacuum-wide`, `settings-vacuum-medium`, `settings-vacuum-phone`: Sound and
+  voice, Buttons and lights and Battery, beside them Quiet hours, on a phone last: they
+  grow as they are turned on and move nothing else. On a phone the groups take two rows.
+- `settings-vacuum-states-wide`: the states. With do not disturb off, what it silences is not
+  there. "At set hours" opens two fields and one "Set", which sends both ends; a line under them
+  says that the period ends the next day, that the ends are equal, or that it is too short.
+  "Set" goes under the fields where there is no room beside them. The volume is a slider that opens under
+  its row and stays open. One line over the group says that only administrators may change it.
+  The voice assistant can be turned on only in the Roborock app: while it is off its row waits,
+  dimmed, and says so right under it, as any row does that alone waits for the app.
+- No board draws a volume between two steps (`settings-volume-odd`: the row says 33%, the
+  slider starts from 35%), nor what do not disturb silences on a vacuum that does not tell
+  all of it (plain rows with On or Off).
+- The heads: a robot vacuum (Vacuum), a loudspeaker (Sound and voice), a finger on a button
+  (Buttons and lights), a battery with a clock (Battery) and a moon (Quiet hours).
+
 ## The controls
 
 The controls (start, pause, resume, to the dock, the station's actions, then
@@ -623,6 +644,10 @@ guard.
 | [settings-floors-wide](settings-floors-wide.html) | Settings, floors | 1440×900 | `device-settings`, panel, Settings tab, Floors | now |
 | [settings-floors-medium](settings-floors-medium.html) | Settings, floors, medium layout | 900×1000 | `device-settings`, panel, Settings tab, Floors | now |
 | [settings-floors-phone](settings-floors-phone.html) | Settings, floors on a phone | 390 wide | `device-settings`, card, Settings tab, Floors | now |
+| [settings-vacuum-wide](settings-vacuum-wide.html) | Settings, vacuum | 1440×900 | `device-settings`, panel, Settings tab, Vacuum | now |
+| [settings-vacuum-medium](settings-vacuum-medium.html) | Settings, vacuum, medium layout | 900×1000 | `device-settings`, panel, Settings tab, Vacuum | now |
+| [settings-vacuum-phone](settings-vacuum-phone.html) | Settings, vacuum on a phone | 390 wide | `device-settings`, card, Settings tab, Vacuum | now |
+| [settings-vacuum-states-wide](settings-vacuum-states-wide.html) | Settings, the states of the vacuum | 1440 wide | none for the guard (a made board of states); compare by hand, Vacuum opened, with `settings-dnd-off` (the hours opened, their ends typed), `settings-unread`, `settings-admins`, and `device-settings` for the rest | now |
 | [settings-groups-states-wide](settings-groups-states-wide.html) | Settings, the states of carpets and floors | 1440 wide | none for the guard (a made board of states); compare by hand with `settings-clean`, `settings-no-recognition`, `settings-sending` and `settings-unread`, and with `device-settings` for the rest | now |
 | [settings-states-wide](settings-states-wide.html) | Settings, the states | 1440 wide | none for the guard (a made board of states); compare "The tray is being cleaned" by hand with `dock-task` | now |
 | [tabs-phone](tabs-phone.html) | The tab bar on a phone | 852 wide (bars of 390 and 320) | none for the guard (a made board); Statistics comes in a later stage | now |

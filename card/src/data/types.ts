@@ -104,7 +104,8 @@ export type DeviceRowStatus = 'ready' | 'reading' | 'unread' | 'unasked';
 /**
  * Why a setting cannot be changed now: the vacuum saves no map, does not recognize
  * obstacles, or a clean is on (no setting of the dock has such a reason); or this user
- * may not change the settings of the group, which all its rows then say.
+ * may not change the settings of the group, which all its rows then say. `app_only` is of one
+ * row: what it could go to is set only in the Roborock app.
  */
 export type DeviceBlock = 'map_not_saved' | 'recognition_off' | 'task_running' | 'app_only' | 'admins_only';
 
@@ -116,7 +117,7 @@ export interface DeviceSettingRow {
   value: string | null;
   /** What may be chosen now, in the order to show it; empty: shown without a choice. */
   options: string[];
-  /** The time of day of the drying schedule (`07:05`), only with `dry_status`. */
+  /** The time of day of the drying schedule (`07:05`, with `dry_status`), or a period (`22:00-07:00`, with `dnd` and `off_peak`). */
   time: string | null;
   /** Null when nothing is against a change. Missing in an older integration: null. */
   blocked?: DeviceBlock | null;
@@ -141,8 +142,8 @@ export type DeviceSettingsPayload = Partial<
   Record<DeviceSettingsGroup, { rows: DeviceSettingRow[]; actions: DockAction[] }>
 >;
 
-/** What a setting is of: the dock, how the vacuum treats carpets, or how it drives and cleans on floors. */
-export type DeviceSettingsGroup = 'dock' | 'carpet' | 'floor';
+/** What a setting is of: the dock, how the vacuum treats carpets, how it drives and cleans on floors, or the vacuum itself. */
+export type DeviceSettingsGroup = 'dock' | 'carpet' | 'floor' | 'robot';
 
 /** One setting that can be changed in the current mode, by the robot's codes. */
 export interface CleaningSettingRow {

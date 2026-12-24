@@ -281,6 +281,14 @@ describe('the control command', () => {
       requests.control_floor_switch,
     ],
     [
+      { action: 'set_device_setting', group: 'robot', setting: 'volume', option: '50' },
+      requests.control_robot_volume,
+    ],
+    [
+      { action: 'set_device_setting', group: 'robot', setting: 'dnd', option: '1', time: '22:00-07:00' },
+      requests.control_robot_quiet_hours,
+    ],
+    [
       {
         action: 'set_room_settings',
         map: 0,
@@ -653,7 +661,7 @@ describe('the control command', () => {
     expect(keysOf('driving', 'thorough', 'avoiding')).toEqual(rows.map(({ key }) => key));
   });
 
-  it('the group of the robot itself, which the card does not know, is left out', () => {
+  it('the settings of the vacuum itself come as the integration builds them', () => {
     const { rows } = liveRobotSettings.device_settings.robot;
     expect(rows.map(({ key }) => key)).toEqual([
       'volume', 'voice_assistant', 'assistant_light', 'child_lock', 'button_light', 'status_light', 'off_peak',
@@ -661,10 +669,13 @@ describe('the control command', () => {
     ]);
     // The voice assistant is off: turning it on stays in the app.
     expect(rows.filter(({ blocked }) => blocked).map(({ key, blocked }) => [key, blocked])).toEqual([['voice_assistant', 'app_only']]);
-    // On a vacuum with nothing else there is no Settings tab.
-    const live = (settings: object) => ({ ...liveIdle, device_settings: settings }) as unknown as LivePayload;
-    expect(hasSettings(live(liveRobotSettings.device_settings), true)).toBe(false);
-    expect(hasSettings(live({ ...liveRobotSettings.device_settings, ...liveFloorSettings.device_settings }), true)).toBe(true);
+    expect(keysOf('sound', 'buttons', 'battery', 'quiet')).toEqual(rows.map(({ key }) => key));
+    // A volume between two steps, and the two periods.
+    expect(rows[0].value).toBe('33');
+    expect(rows.filter(({ time }) => time).map(({ key, time }) => [key, time])).toEqual([['off_peak', '21:30-06:00'], ['dnd', '22:00-07:00']]);
+    // On a vacuum with nothing else there is a Settings tab too.
+    const live = { ...liveIdle, device_settings: liveRobotSettings.device_settings } as unknown as LivePayload;
+    expect(hasSettings(live, false)).toBe(true);
   });
 
   it('a refusal for who the user is comes as the integration builds it, and has its words', async () => {

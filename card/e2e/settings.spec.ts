@@ -24,7 +24,7 @@ const openSettings = async (card: Locator) => {
 for (const { form, state, width, height, titles, share } of [
   { form: 'wide', state: 'device-settings', width: 1440, height: 900, titles: [['Mop washing', 'Maintenance'], ['Emptying the bin', 'Mop drying']], share: 1 / 2 },
   // A vacuum with one group has no list: three columns, of which it fills two.
-  { form: 'wide', state: 'cleaning', width: 1440, height: 900, titles: [['Mop washing'], ['Emptying the bin', 'Mop drying']], share: 1 / 3 },
+  { form: 'wide', state: 'settings-one-group', width: 1440, height: 900, titles: [['Mop washing'], ['Emptying the bin', 'Mop drying']], share: 1 / 3 },
   { form: 'medium', state: 'device-settings', width: 900, height: 1000, titles: [['Mop washing'], ['Emptying the bin', 'Mop drying', 'Maintenance']], share: 1 / 2 },
   { form: 'narrow', state: 'device-settings', width: 390, height: 844, titles: [['Mop washing', 'Emptying the bin', 'Mop drying', 'Maintenance']], share: 1 },
 ] as const) {
@@ -66,19 +66,72 @@ test('the list of groups stands beside the sections on a wide card and above the
   expect(wide.list.width).toBe(240);
   expect(wide.zones.x - (wide.list.x + wide.list.width)).toBe(20);
   expect(wide.zones.y).toBe(wide.list.y);
-  expect(wide.buttons).toEqual([44, 44, 44]);
+  expect(wide.buttons).toEqual([44, 44, 44, 44]);
   for (const [width, height] of [[900, 1000], [390, 844]]) {
     await page.setViewportSize({ width, height });
     await expect(card.locator('.shell')).toHaveClass(width === 900 ? /medium/ : /narrow/);
     // The same button, still with the focus.
     await expect(floors).toBeFocused();
     const above = await boxes();
-    expect(above.buttons, `${width} px`).toEqual([40, 40, 40]);
+    expect(above.buttons, `${width} px`).toEqual([40, 40, 40, 40]);
     expect(above.zones.y, `${width} px`).toBeGreaterThanOrEqual(above.list.y + above.list.height + 12);
     expect(above.zones.x, `${width} px`).toBe(above.list.x);
   }
   await list.getByRole('button', { name: 'Carpets', exact: true }).click();
   await expect(card.locator('.settings-vacuuming')).toBeVisible();
+});
+
+test('on a phone the groups stand in rows inside the card, and the last one can be tapped', { tag: '@phone' }, async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const card = await openDemo(page, { state: 'device-settings', view: 'card' });
+  await openSettings(card);
+  const groups = card.locator('.group-list').getByRole('button');
+  const outer = (await card.locator('.panel').boundingBox())!;
+  const boxes = await groups.evaluateAll((all) => all.map((one) => one.getBoundingClientRect().toJSON() as DOMRect));
+  expect(new Set(boxes.map(({ top }) => Math.round(top))).size).toBeGreaterThan(1);
+  for (const box of boxes) {
+    expect(box.left).toBeGreaterThanOrEqual(outer.x);
+    expect(box.right).toBeLessThanOrEqual(outer.x + outer.width);
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  await groups.last().tap();
+  await expect(groups.last()).toHaveAttribute('aria-current', 'true');
+  await expect(card.locator('.settings-quiet')).toBeVisible();
+});
+
+test('the volume dragged in its row goes once, on release, and the row stays open', { tag: '@desktop' }, async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  let sent = 0;
+  page.on('console', (message) => {
+    sent += message.text().includes('sending set_device_setting') ? 1 : 0;
+  });
+  const card = await openDemo(page, { state: 'device-settings', view: 'panel' });
+  await openSettings(card);
+  await card.locator('.group-list').getByRole('button', { name: 'Vacuum', exact: true }).click();
+  const row = card.locator('button.setting-row', { hasText: 'Volume' });
+  await row.click();
+  const slider = card.locator('.setting-slider input');
+  await expect(slider).toHaveAttribute('aria-valuetext', '50%');
+  // Each mark on one line, also the last one, at the end of the slider.
+  const marks = await card.locator('.setting-marks span').evaluateAll((all) => all.map((one) => [one.textContent, one.getClientRects()[0].height < 20]));
+  expect(marks).toEqual([['10%', true], ['100%', true]]);
+  const { x, y, width, height } = (await slider.boundingBox())!;
+  await page.mouse.move(x + width / 2, y + height / 2);
+  await page.mouse.down();
+  for (const part of [0.6, 0.7, 0.8]) {
+    await page.mouse.move(x + width * part, y + height / 2, { steps: 3 });
+  }
+  // The row tells the step under the thumb, and nothing went yet.
+  await expect(row).not.toContainText('50%');
+  const chosen = (await slider.getAttribute('aria-valuetext'))!;
+  await expect(row).toContainText(chosen);
+  expect(sent).toBe(0);
+  await page.mouse.up();
+  await expect.poll(() => sent).toBe(1);
+  await expect(row).not.toHaveAttribute('aria-busy', 'true');
+  await expect(row).toContainText(chosen);
+  await expect(slider).toHaveAttribute('aria-valuetext', chosen);
+  expect(sent).toBe(1);
 });
 
 test('who may change the group is told above both columns, which still scroll to their last row', { tag: '@desktop' }, async ({ page }) => {

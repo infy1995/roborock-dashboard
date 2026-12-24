@@ -11,8 +11,13 @@ changes bump the minor version.
 
 ### Added
 
+- **Settings of the vacuum itself.** The Settings tab has a new group, Vacuum: quiet
+  hours and what they silence, volume, child lock, lights, the voice assistant,
+  off-peak charging and the position on the map with an empty battery. You see what
+  your vacuum has. It was tried on a simulated vacuum only, not on a real one yet:
+  after your first change, compare it with the Roborock app.
 - **Who can change settings.** A new option lets only administrators change the
-  Settings tab: dock, carpets and floors. Everybody can still see the values and
+  Settings tab: dock, carpets, floors and vacuum. Everybody can still see the values and
   clean. The entities and actions of the Roborock integration and the Roborock app
   are not affected.
 

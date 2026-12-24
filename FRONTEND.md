@@ -44,13 +44,14 @@ does today.
   across the panel, without zones, and a clean opened meanwhile keeps its
   zones. In Settings
   (the last tab, only while the vacuum has a setting or, with controls, a job of the dock to show; the open tab stays,
-  with a notice in place of the rows) one group of settings is shown at a time: Dock, Carpets or Floors.
+  with a notice in place of the rows) one group of settings is shown at a time: Dock, Carpets, Floors or Vacuum.
   With more than one of them the list of groups (`GroupList`) stands before the zones, one element
-  that CSS alone places: 240px at the left on a `wide` card, a row of 40px buttons above the sections on
-  others. The card remembers the group by vacuum, and only the shown group is read. A zone is a column of sections. Of the dock: Mop washing,
+  that CSS alone places: 240px at the left on a `wide` card, 40px buttons above the sections on
+  others, which take a second row where one does not hold them, and never scroll sideways. The card remembers the group by vacuum, and only the shown group is read. A zone is a column of sections. Of the dock: Mop washing,
   then Emptying the bin and Mop drying, then Maintenance (on a `medium` card under Mop drying, beside the list
   under Mop washing, on a phone last); of the carpets Carpets, then Vacuuming carpets; of the floors Driving and mops,
-  then Thorough cleaning and Avoiding obstacles. The columns are equal, three on a
+  then Thorough cleaning and Avoiding obstacles; of the vacuum itself Sound and voice, Buttons and lights and
+  Battery, then Quiet hours, whose rows grow and go with do not disturb and so stand last. The columns are equal, three on a
   `wide` card without the list, two beside it and on a `medium` one, without the map's proportions; a section
   without rows is not drawn, and a column that is empty lets the next one move to the
   left. The notices stand above the zones, over the list of groups and all columns. In "Now" List holds what is to be read
@@ -831,14 +832,16 @@ are the rules of the controls, which the pull requests that add them keep; where
   the tap, also when it waited for a read, and no change of a room goes beside it. Where the mode went into or out of Customize during that
   wait nothing is sent, and a notice says so. One refused because the
   settings changed shows the new ones and sends nothing more.
-- **The settings of the dock, the carpets and the floors** (the boards' `settings-*`; `ui/setting-list.tsx`, the
+- **The settings of the dock, the carpets, the floors and the vacuum itself** (the boards' `settings-*`; `ui/setting-list.tsx`, the
   rows and words of `data/device-settings.ts`). A row names a setting and its value,
   without an icon (its section has one). The tab shows one group at a time (rule 2, `ui/group-list.tsx`); a vacuum with one group has no
   list of them. A setting that is on or off is a switch: the whole row is
   the button (`role="switch"`), at least 56px high with a line under its name that says what
   it does, always there. A tap sends the opposite of what the row showed as it was pressed,
   and nothing when a push made it so before the click or the row had no value yet when pressed; a held key sends once
-  (`usePress` of `ui/press.ts`, which the Stop of the dock uses too). Any other row is a list: a tap opens its values right under it at
+  (`usePress` of `ui/press.ts`, which the Stop of the dock uses too). The volume is a slider (`StepSlider`, the
+  water's): the row opens it under itself and tells the step it is moved to, a release sends that step, and leaving it, also
+  by Esc, sends the step the keys moved it to; the row stays open as a step is sent, and a value between two steps is told as it is, with the thumb at the nearest one. Any other row is a list: a tap opens its values right under it at
   every width, never a sheet, one row at a time across the tab; each value is a button of at least
   44px with its note under it, `aria-pressed` and a check at the one the vacuum has.
   A tap applies it and closes the row, Esc closes it, and the focus goes back to the
@@ -851,14 +854,18 @@ are the rules of the controls, which the pull requests that add them keep; where
   until then, and a push does not change what is typed, with one exception: a new
   read of the row that fails leaves it without a value and so without options, the
   row closes and what was typed is gone. The field starts from the last
-  time known. Opening the tab or another group, and a new connection while it is open, has the
+  time known. A period has two fields, From and To, and one "Set" that sends both ends: it is off while an end is
+  missing, both are equal or the period is shorter than the setting takes. A line says that the ends are equal, that the
+  period is too short or that it ends the next day, and nothing while an end is missing.
+  In its row it reads "22:00–07:00", and Off while it is off. Opening the tab or another group, and a new connection while it is open, has the
   integration read what core does not have of the shown group (`useDeviceSettings`: no timer): a row
   being read is a dimmed dash and no button; one not read says "Not read", and
   a tap asks for that row again and opens nothing. A change goes through the queue of
   the cleaning settings and waits as they do, but Pause and End keep it, and an error or
   dock work do not hold it back, nor does a clean where the integration does not say so. A row
   that is `blocked` (a clean is on, no map is saved, obstacles are not recognized) keeps its value, dimmed, and neither
-  opens nor sends; the section says why once, above its rows. A change of it that waited is
+  opens nor sends; the section says why once, above its rows. Only what a single row waits for says so right under that
+  row, not dimmed with it: `app_only`, for what can be changed only in the Roborock app (the voice assistant turned off). A change of it that waited is
   dropped at its turn, with the notice. One not read can still be asked for. Where only an
   administrator may change the group (`admins_only`, told by the integration for this user; the card
   never looks at the user) one line says so above all the columns, beside the list of groups on a

@@ -440,7 +440,7 @@
       "width": 390,
       "height": null,
       "stage": "now",
-      "later": "Nothing: all is built.",
+      "later": "The group Camera in the list.",
       "demo": [{ "state": "device-settings", "view": "card", "tab": "Settings" }]
     },
     {
@@ -449,7 +449,7 @@
       "width": 900,
       "height": 1000,
       "stage": "now",
-      "later": "Nothing: all is built.",
+      "later": "The group Camera in the list.",
       "demo": [{ "state": "device-settings", "view": "panel", "tab": "Settings" }]
     },
     {
@@ -458,7 +458,7 @@
       "width": 1440,
       "height": 900,
       "stage": "now",
-      "later": "Nothing: all is built.",
+      "later": "The group Camera in the list.",
       "demo": [{ "state": "device-settings", "view": "panel", "tab": "Settings", "click": ".settings-emptying .setting-item:first-child .setting-row" }]
     },
     {
@@ -467,7 +467,7 @@
       "width": 1440,
       "height": 900,
       "stage": "now",
-      "later": "Nothing: all is built.",
+      "later": "The group Camera in the list.",
       "demo": [{ "state": "device-settings", "view": "panel", "tab": "Settings", "click": [".group-button:nth-child(2)", ".settings-carpets .setting-row"] }]
     },
     {
@@ -476,7 +476,7 @@
       "width": 390,
       "height": null,
       "stage": "now",
-      "later": "Nothing: all is built.",
+      "later": "The group Camera in the list.",
       "demo": [{ "state": "device-settings", "view": "card", "tab": "Settings", "click": ".group-button:nth-child(2)" }]
     },
     {
@@ -485,7 +485,7 @@
       "width": 1440,
       "height": 900,
       "stage": "now",
-      "later": "Nothing: all is built.",
+      "later": "The group Camera in the list.",
       "demo": [{ "state": "device-settings", "view": "panel", "tab": "Settings", "click": ".group-button:nth-child(3)" }]
     },
     {
@@ -494,7 +494,7 @@
       "width": 900,
       "height": 1000,
       "stage": "now",
-      "later": "Nothing: all is built.",
+      "later": "The group Camera in the list.",
       "demo": [{ "state": "device-settings", "view": "panel", "tab": "Settings", "click": ".group-button:nth-child(3)" }]
     },
     {
@@ -503,8 +503,44 @@
       "width": 390,
       "height": null,
       "stage": "now",
-      "later": "Nothing: all is built.",
+      "later": "The group Camera in the list.",
       "demo": [{ "state": "device-settings", "view": "card", "tab": "Settings", "click": ".group-button:nth-child(3)" }]
+    },
+    {
+      "file": "settings-vacuum-wide.html",
+      "title": "Settings, vacuum",
+      "width": 1440,
+      "height": 900,
+      "stage": "now",
+      "later": "The group Camera in the list.",
+      "demo": [{ "state": "device-settings", "view": "panel", "tab": "Settings", "click": ".group-button:nth-child(4)" }]
+    },
+    {
+      "file": "settings-vacuum-medium.html",
+      "title": "Settings, vacuum, medium layout",
+      "width": 900,
+      "height": 1000,
+      "stage": "now",
+      "later": "The group Camera in the list.",
+      "demo": [{ "state": "device-settings", "view": "panel", "tab": "Settings", "click": ".group-button:nth-child(4)" }]
+    },
+    {
+      "file": "settings-vacuum-phone.html",
+      "title": "Settings, vacuum on a phone",
+      "width": 390,
+      "height": null,
+      "stage": "now",
+      "later": "The group Camera in the list.",
+      "demo": [{ "state": "device-settings", "view": "card", "tab": "Settings", "click": ".group-button:nth-child(4)" }]
+    },
+    {
+      "file": "settings-vacuum-states-wide.html",
+      "title": "Settings, the states of the vacuum",
+      "width": 1440,
+      "height": null,
+      "stage": "now",
+      "later": "Nothing: all is built.",
+      "demo": null
     },
     {
       "file": "settings-groups-states-wide.html",
@@ -512,7 +548,7 @@
       "width": 1440,
       "height": null,
       "stage": "now",
-      "later": "Nothing: all is built.",
+      "later": "The words \"Turn on obstacle recognition first.\", which come with the group Camera.",
       "demo": null
     },
     {

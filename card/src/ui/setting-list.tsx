@@ -5,12 +5,14 @@
 import type { ComponentChildren, Ref } from 'preact';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { PendingSetting } from '../data/controls';
+import type { TimedForm } from '../data/device-settings';
 import type { Translate } from '../i18n';
 import { focusIfLost, holdsFocus, useFocusFallback } from './focus';
 import { CURRENT_GROUP } from './group-list';
 import { Icon, Spinner } from './icon';
 import type { IconName } from './icons';
 import { usePress } from './press';
+import { StepSlider } from './step-slider';
 
 /**
  * The head of a setting: its icon, where the rows have one, its name and its
@@ -29,6 +31,7 @@ export function SettingRow({
   end,
   note,
   checked,
+  describedBy,
   class: name = '',
   rowRef,
   onTap,
@@ -48,6 +51,8 @@ export function SettingRow({
   note?: string;
   /** Makes the button a switch, which shows whether it is on in the place of its value. */
   checked?: boolean;
+  /** The id of a line beside it that says more of it. */
+  describedBy?: string;
   class?: string;
   rowRef?: Ref<HTMLElement>;
   onTap?: () => void;
@@ -84,6 +89,7 @@ export function SettingRow({
       aria-expanded={open}
       aria-disabled={off || undefined}
       aria-busy={pending !== null || undefined}
+      aria-describedby={describedBy}
       ref={rowRef as Ref<HTMLButtonElement>}
       onClick={onTap}
     >
@@ -97,15 +103,15 @@ export interface ListOption {
   option: string;
   label: string;
   note?: string;
-  /** It goes with a time of day, which the user sets before it is sent. */
-  timed?: boolean;
+  /** It goes with a time of day or a period, which the user sets before it is sent. */
+  timed?: TimedForm;
 }
 
 /** A setting of the list. */
 export interface ListRow {
   key: string;
-  /** `list`: a tap opens its values; `switch`: a tap turns it on (`1`) or off (`0`). */
-  kind: 'list' | 'switch';
+  /** `list`: a tap opens its values; `slider`: it opens a slider whose steps they are; `switch`: a tap turns it on (`1`) or off (`0`). */
+  kind: 'list' | 'slider' | 'switch';
   label: string;
   /** What it does, under its name, where that is not plain. */
   note?: string;
@@ -117,30 +123,87 @@ export interface ListRow {
   options: readonly ListOption[];
   /** The option it is set to, null while that is not known. */
   current: string | null;
-  /** The time of day the vacuum has stored, from which the user sets one. */
+  /** The step a slider starts from where its value is none of them. */
+  start?: string;
+  /** The time of day (`07:05`) or the period (`22:00-07:00`) of the vacuum, from which the user sets one. */
   time: string | null;
   pending: PendingSetting | null;
   /** Takes no change now; it may still be asked for where it was not read. */
   blocked: boolean;
+  /** What is said right under it, of it alone: why it waits. */
+  line?: string | null;
 }
 
-/** The time of day of an option: typed first, sent with "Set" only. A push does not change what is typed. */
-function TimeField({ label, time, t, onSet }: { label: string; time: string | null; t: Translate; onSet(time: string): void }) {
-  const [typed, setTyped] = useState(time ?? '');
+const minutesOf = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
+
+/** What is said of a period, the first that fits, and whether it can be set; nothing is said while an end is empty. */
+function judgePeriod(from: string, to: string, atLeast: number, t: Translate): { line: string; ready: boolean } {
+  if (!from || !to) {
+    return { line: '', ready: false };
+  }
+  const day = 24 * 60;
+  const length = (minutesOf(to) - minutesOf(from) + day) % day;
+  if (length < atLeast) {
+    // Equal ends are too short as well, where that has a length to name.
+    return { line: atLeast > 1 ? t('settings.at_least_hours', { n: atLeast / 60 }) : t('settings.same_ends'), ready: false };
+  }
+  return { line: to < from ? t('settings.next_day') : '', ready: true };
+}
+
+/**
+ * The time of day of an option, or both ends of its period: typed first, sent with
+ * "Set" only, a period in one text. A push does not change what is typed.
+ */
+function TimeForm({
+  label,
+  form,
+  time,
+  t,
+  onSet,
+}: {
+  label: string;
+  form: TimedForm;
+  time: string | null;
+  t: Translate;
+  onSet(time: string): void;
+}) {
+  const period = form === 'time' ? null : form;
+  const [typed, setTyped] = useState(() => (period ? (time?.split('-') ?? [period.from, period.to]) : [time ?? '']));
+  const { line, ready } = period ? judgePeriod(typed[0], typed[1], period.atLeast, t) : { line: null, ready: typed[0] !== '' };
+  const field = (index: number, name?: string) => (
+    <input
+      type="time"
+      aria-label={name}
+      value={typed[index]}
+      onInput={(event) => {
+        const { value } = event.currentTarget;
+        setTyped((all) => all.map((one, at) => (at === index ? value : one)));
+      }}
+    />
+  );
   return (
     <form
       class="setting-time"
+      aria-label={period ? label : undefined}
       onSubmit={(event) => {
         event.preventDefault();
-        if (typed) {
-          onSet(typed);
+        if (ready) {
+          onSet(typed.join('-'));
         }
       }}
     >
-      <input type="time" aria-label={label} value={typed} onInput={(event) => setTyped(event.currentTarget.value)} />
-      <button type="submit" class="control control-main" aria-disabled={typed === '' || undefined}>
+      {period
+        ? (['settings.from', 'settings.to'] as const).map((name, index) => (
+            <label key={name}>
+              {t(name)}
+              {field(index)}
+            </label>
+          ))
+        : field(0, label)}
+      <button type="submit" class="control control-main" aria-disabled={!ready || undefined}>
         {t('settings.set_time')}
       </button>
+      {line !== null && <p aria-live="polite">{line}</p>}
     </form>
   );
 }
@@ -170,7 +233,7 @@ function Values({ row, t, onChoose }: { row: ListRow; t: Translate; onChoose(opt
               {waits ? <Spinner waiting={!waits.sending} /> : option === row.current && <Icon name="chosen" size={20} />}
             </button>,
             timed && timing === option && (
-              <TimeField key={`${option} time`} label={label} time={row.time} t={t} onSet={(time) => onChoose(option, time)} />
+              <TimeForm key={`${option} time`} label={label} form={timed} time={row.time} t={t} onSet={(time) => onChoose(option, time)} />
             ),
           ];
         })}
@@ -179,10 +242,33 @@ function Values({ row, t, onChoose }: { row: ListRow; t: Translate; onChoose(opt
   );
 }
 
+/** The slider of an open row: its marks are the first and the last step. */
+function Steps({ row, onChoose, onDraft }: { row: ListRow; onChoose(option: string): void; onDraft(text: string | null): void }) {
+  const steps = row.options.map(({ option, label }) => ({ value: option, text: label }));
+  const ends = [0, steps.length - 1];
+  return (
+    <div class="setting-choice">
+      <StepSlider
+        steps={steps}
+        current={row.current}
+        raw={row.current}
+        valueText={row.value}
+        name={row.label}
+        disabled={false}
+        pending={row.pending?.option}
+        start={row.start}
+        marks={steps.filter((_, position) => ends.includes(position))}
+        onChoose={onChoose}
+        onDraft={onDraft}
+      />
+    </div>
+  );
+}
+
 /** The rows on the page, of every list of the tab, in their order. */
 const itemsOf = (root: ParentNode) => [...root.querySelectorAll<HTMLElement>('.setting-item')];
 
-/** One setting: its row and, open, its values. */
+/** One setting: its row and, open, its values or its slider. */
 function ListItem({
   row,
   t,
@@ -204,6 +290,8 @@ function ListItem({
 }) {
   const item = useRef<HTMLDivElement>(null);
   const head = useRef<HTMLElement>(null);
+  // What the slider was moved to: the row says it until the vacuum's value comes.
+  const [draft, setDraft] = useState<string | null>(null);
   const asks = !plain && row.stands === 'unread';
   // A read is no change: only what holds back all the rows holds it back too.
   const blocked = allBlocked || (row.blocked && !asks);
@@ -274,6 +362,7 @@ function ListItem({
       onChoose(meant);
     }
   };
+  const why = `${row.key}-why`;
   const tap = opens ? () => onOpen(!isOpen) : flips ? flip : asks ? onRetry : undefined;
   return (
     <div
@@ -295,18 +384,25 @@ function ListItem({
       <SettingRow
         label={row.label}
         note={row.note}
-        value={row.value}
+        value={draft ?? row.value}
         checked={flips ? shown === '1' : undefined}
         pending={row.pending}
         off={blocked}
         dim={row.stands === 'reading' || undefined}
         open={opens ? isOpen : undefined}
-        end={asks ? 'readAgain' : isOpen ? 'collapse' : opens || (row.stands === 'reading' && !plain && row.kind === 'list') ? 'next' : undefined}
-        class={asks ? 'unread' : ''}
+        end={asks ? 'readAgain' : isOpen ? 'collapse' : opens || (row.stands === 'reading' && !plain && row.kind !== 'switch') ? 'next' : undefined}
+        class={[asks && 'unread', row.kind === 'switch' && 'on-off'].filter(Boolean).join(' ')}
+        describedBy={row.line ? why : undefined}
         rowRef={head}
         onTap={tap && (() => !blocked && tap())}
       />
-      {isOpen && (
+      {row.line && (
+        <p class="control-note" id={why}>
+          {row.line}
+        </p>
+      )}
+      {isOpen && row.kind === 'slider' && <Steps row={row} onChoose={onChoose} onDraft={setDraft} />}
+      {isOpen && row.kind === 'list' && (
         <Values
           row={row}
           t={t}
@@ -325,10 +421,10 @@ function ListItem({
  * Settings, one row each. A tap on a row opens its values under it, one row at a
  * time (`open`, kept by the caller, so that several lists share it); a tap on a
  * value applies it and closes the row, with the focus back on it; Esc closes it;
- * a switch changes at the tap. A row not read asks for its value instead. While
+ * a slider stays open as it is moved; a switch changes at the tap. A row not read asks for its value instead. While
  * `blocked` the rows keep their values, dimmed, and neither change nor ask; a row that
  * is blocked on its own (`ListRow.blocked`) may still ask. `line`, above the rows, says
- * why some wait; `footer`, under them, what a choice brings with it. `plain` shows the values only.
+ * why some wait, and a row alone may say it under itself (`ListRow.line`); `footer`, under them, what a choice brings with it. `plain` shows the values only.
  */
 export function SettingList({
   rows,

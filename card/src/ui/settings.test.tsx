@@ -6,7 +6,9 @@ import { createTranslator } from '../i18n';
 import { fakeHass, mount, texts } from '../testing/fake-hass';
 import { ControlsSection } from './controls';
 import { ICONS } from './icons';
-import { KEY_WAIT_MS, SettingRows } from './settings';
+import { fire, key, move, wait } from '../testing/slider';
+import { SettingRows } from './settings';
+import { KEY_WAIT_MS } from './step-slider';
 
 const t = createTranslator('en');
 const WATER = Array.from({ length: 30 }, (_, index) => 221 + index);
@@ -415,25 +417,8 @@ describe('the water slider', () => {
     document.body.replaceChildren();
   });
 
-  const fire = (input: HTMLInputElement, type: string, init: { isPrimary?: boolean; pointerId?: number; button?: number; key?: string } = {}) =>
-    act(() => {
-      const Event_ = type.startsWith('key') ? KeyboardEvent : type.startsWith('pointer') ? MouseEvent : Event;
-      const event = new Event_(type, { bubbles: true, ...init });
-      if (type.startsWith('pointer')) {
-        // jsdom has no PointerEvent: a mouse event with the main pointer's flag stands in.
-        Object.defineProperty(event, 'isPrimary', { value: init.isPrimary ?? true });
-        Object.defineProperty(event, 'pointerId', { value: init.pointerId ?? 1 });
-      }
-      input.dispatchEvent(event);
-    });
-  const move = async (input: HTMLInputElement, to: number) => {
-    input.value = String(to);
-    await fire(input, 'input');
-  };
   /** A release of a pointer away from the slider, which the window hears. */
   const released = (pointerId: number) => Object.defineProperty(new MouseEvent('pointerup'), 'pointerId', { value: pointerId });
-  const key = (input: HTMLInputElement, name: string) => fire(input, 'keydown', { key: name });
-  const wait = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
 
   async function water(controls = controlsOf()) {
     const root = await show(saros(), controls);

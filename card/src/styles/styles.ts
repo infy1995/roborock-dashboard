@@ -2648,9 +2648,9 @@ button.setting-row {
 .setting-option[aria-disabled='true'] {
   cursor: default;
 }
-/* The water slider: a native range of the robot's steps, its track 8px on the
-   tile's tint, filled in the primary colour up to the thumb (24px), with the
-   app's marks under it, placed where the thumb's centre stands. */
+/* The slider of the water and of the volume (ui/step-slider.tsx): a native range of the robot's steps, its track 8px on the
+   tile's tint, filled in the primary colour up to the thumb (24px), with its
+   marks under it, placed where the thumb's centre stands. */
 .setting-slider {
   position: relative;
   padding: 8px 12px 0;
@@ -2745,6 +2745,8 @@ button.setting-row {
 .setting-marks span {
   position: absolute;
   transform: translateX(-50%);
+  /* The last one begins at the edge, with no room left to take. */
+  white-space: nowrap;
 }
 /* The rooms under Room settings (ui/room-settings.tsx): inset to the names of the rows,
    not in the sheet. Each is its name over its settings. */
@@ -2809,20 +2811,22 @@ button.setting-row {
 .setting-list > .control-note {
   margin: 6px 0 4px;
 }
-/* What a choice brings with it, under the rows. */
-.setting-list > .setting-item ~ .control-note {
+/* What a choice brings with it, under the rows; and why one row alone waits, right
+   under it: not dimmed with it, and clear of its focus ring (4px). */
+.setting-list > .setting-item ~ .control-note,
+.setting-item > .control-note {
   margin: 4px 0 8px;
 }
 /* A switch: the whole row is the button, and its track stands in the place of the value. */
 .setting-list .setting-row[role='switch'] {
   flex-wrap: nowrap;
+}
+/* One being read or without a choice has no icon to keep a place for: its value stands
+   at the edge, as the track does. */
+.setting-list .setting-row:is(.on-off, :has(.setting-option-note)):not(:has(> .icon)) {
   padding-inline-end: 0;
 }
-/* One being read has no icon to keep a place for: its dash stands at the edge, as the track does. */
-.setting-list .setting-row:has(.setting-option-note):not(:has(> .icon)) {
-  padding-inline-end: 0;
-}
-.setting-list .setting-row:has(.setting-option-note) {
+.setting-list .setting-row:is(.on-off, :has(.setting-option-note)) {
   min-height: 56px;
   padding-block: 8px;
 }
@@ -2905,7 +2909,7 @@ button.setting-row {
   flex: none;
   color: var(--rr-primary-ink);
 }
-/* The time of day of a value, under it: sent with \`Set\` only. */
+/* The time of day of a value, or both ends of its period, under it: sent with \`Set\` only. */
 .setting-time {
   display: flex;
   flex-wrap: wrap;
@@ -2926,6 +2930,34 @@ button.setting-row {
   background: var(--rr-section);
   color: var(--primary-text-color);
   font: inherit;
+}
+/* The ends of a period, each under its name; \`Set\` goes under them where there is no
+   room beside them. */
+.setting-time:has(label) {
+  align-items: flex-end;
+  padding-top: 6px;
+}
+.setting-time label {
+  display: flex;
+  flex: 1 1 88px;
+  flex-direction: column;
+  gap: 4px;
+  max-width: 120px;
+  color: var(--secondary-text-color);
+  font-size: 12px;
+}
+.setting-time label input {
+  min-width: 0;
+  font-size: 14px;
+}
+.setting-time p {
+  flex: 1 0 100%;
+  margin: 0;
+  color: var(--secondary-text-color);
+  font-size: 12px;
+}
+.setting-time p:empty {
+  margin-top: -8px;
 }
 /* Without the browser's own clock, which is drawn for its colour scheme and not for
    the theme: the time is typed, and a touch opens the picker anyway. */

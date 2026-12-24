@@ -198,6 +198,21 @@ describe('useCleanOrder', () => {
     expect(shown.draft).toBeNull();
   });
 
+  it.each<[string, Partial<OrderInput>]>([
+    ['while the editor is not allowed', { allowed: false }],
+    ['without a grid', { grid: null }],
+  ])('asks nothing on a tap %s, and has nothing to say', async (_, over) => {
+    const { ws } = await start(over);
+    let quiet: boolean | undefined;
+    await settle(async () => {
+      quiet = await shown.open();
+    });
+    expect(quiet).toBe(true);
+    expect(ws.calls).toHaveLength(0);
+    expect(shown.opening).toBe(false);
+    expect(shown.draft).toBeNull();
+  });
+
   it('says that it is opening until the answer', async () => {
     const { answer } = await start();
     expect(shown.opening).toBe(false);

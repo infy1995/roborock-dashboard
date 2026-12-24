@@ -3050,6 +3050,7 @@ describe('useControls: the settings of the vacuum and its dock', () => {
     /** Its other groups. */
     carpet?: DeviceSettingRow[];
     floor?: DeviceSettingRow[];
+    robot?: DeviceSettingRow[];
     epoch?: number;
     entityId?: string;
     reading?: () => Promise<unknown> | null;
@@ -3058,8 +3059,8 @@ describe('useControls: the settings of the vacuum and its dock', () => {
   let hass: Hass;
   let target: HTMLElement;
   let debug: ReturnType<typeof vi.spyOn>;
-  function DockProbe({ state = 'docked', live = { state: null, active: false }, dock = ROWS, carpet = [], floor = [], epoch = 0, entityId = VACUUM, reading }: Props) {
-    const device = { dock: { rows: dock, actions: [] }, carpet: { rows: carpet, actions: [] }, floor: { rows: floor, actions: [] } };
+  function DockProbe({ state = 'docked', live = { state: null, active: false }, dock = ROWS, carpet = [], floor = [], robot = [], epoch = 0, entityId = VACUUM, reading }: Props) {
+    const device = { dock: { rows: dock, actions: [] }, carpet: { rows: carpet, actions: [] }, floor: { rows: floor, actions: [] }, robot: { rows: robot, actions: [] } };
     latest = useControls(hass, entityId, state, live, t, epoch, [], { cleaning: CLEANING, device, reading }, []);
     return null;
   }
@@ -3314,6 +3315,31 @@ describe('useControls: the settings of the vacuum and its dock', () => {
     expect(pendingRows()).toEqual({ 'carpet.carpet_mode': 'avoid', 'dock.smart_wash': '600' });
   });
 
+  it('a period goes whole with its option only, and is held until those hours show', async () => {
+    const quiet = (value: string, time: string | null): DeviceSettingRow[] => [
+      { key: 'dnd', status: 'ready', value, options: ['0', '1'], time, blocked: null },
+    ];
+    await show({ robot: quiet('1', '22:00-07:00') });
+    const set = (option: string, time?: string) => act(() => latest!.chooseDevice('robot', 'dnd', option, time));
+    await set('1');
+    await set('0', '22:00-07:00');
+    // Those it has already.
+    await set('1', '22:00-07:00');
+    expect(sent()).toEqual([]);
+    await set('1', '23:00-06:00');
+    expect(sent()).toEqual([request('dnd', '1', { group: 'robot', time: '23:00-06:00' })]);
+    await answer(0, { code: 'ok' });
+    await again({ robot: quiet('1', '22:00-07:00') });
+    expect(pendingRows()).toEqual({ 'robot.dnd': '1' });
+    await again({ robot: quiet('1', '23:00-06:00') });
+    expect(pendingRows()).toEqual({});
+    // Off, it keeps its hours, which say nothing then.
+    await set('0');
+    await answer(1, { code: 'ok' });
+    await again({ robot: quiet('0', '23:00-06:00') });
+    expect(pendingRows()).toEqual({});
+  });
+
   it('on and off again in a row ends as the last tap says', async () => {
     await show({ floor: FLOOR(null) });
     await choose('floor', 'gap_clean', '1');
@@ -3359,6 +3385,16 @@ describe('useControls: the settings of the vacuum and its dock', () => {
       'The change of "Extending mop" was not sent. Try again.',
     ]);
     expect(debug).toHaveBeenCalledWith('roborock-dashboard-card: control %s: dropped (%s)', 'mop_reach', 'blocked');
+  });
+
+  it('the voice assistant turned off, then on before that shows, is told to be of the app only', async () => {
+    await show({ robot: [{ key: 'voice_assistant', status: 'ready', value: '1', options: ['0', '1'], time: null, blocked: null }] });
+    await choose('robot', 'voice_assistant', '0');
+    await choose('robot', 'voice_assistant', '1');
+    await answer(0, { code: 'ok' });
+    await answer(1, { code: 'refused', reason: 'app_only' });
+    expect(sent()).toEqual(['0', '1'].map((option) => request('voice_assistant', option, { group: 'robot' })));
+    expect(latest!.notices).toEqual(['Couldn\'t change "Voice assistant". This can be changed only in the Roborock app.']);
   });
 
   it('a row that is blocked no more sends nothing by itself', async () => {

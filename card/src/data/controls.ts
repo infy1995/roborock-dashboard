@@ -599,8 +599,8 @@ export interface Controls {
    */
   choose(key: SettingKey, option: string): void;
   /**
-   * The choice of a value of a setting of the vacuum or its dock (`time` only with drying
-   * at a set time), in the same queue and by the same rules: `set_device_setting`.
+   * The choice of a value of a setting of the vacuum or its dock (`time` only with an option
+   * that takes one, `timedForm`), in the same queue and by the same rules: `set_device_setting`.
    */
   chooseDevice(group: DeviceSettingsGroup, key: string, option: string, time?: string): void;
   /**

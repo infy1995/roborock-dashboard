@@ -6,6 +6,7 @@ import {
   mdiAirFilter,
   mdiAlertOutline,
   mdiBatteryAlertVariantOutline,
+  mdiBatteryClockOutline,
   mdiBrush,
   mdiBrushVariant,
   mdiCheck,
@@ -26,6 +27,7 @@ import {
   mdiFloorPlan,
   mdiFormatListNumbered,
   mdiFullscreen,
+  mdiGestureTapButton,
   mdiFlagCheckered,
   mdiHistory,
   mdiHomeImportOutline,
@@ -44,6 +46,7 @@ import {
   mdiRoutes,
   mdiShapeRectanglePlus,
   mdiRobotVacuum,
+  mdiRobotVacuumVariant,
   mdiRug,
   mdiShieldOutline,
   mdiShimmer,
@@ -62,8 +65,10 @@ import {
   mdiVacuum,
   mdiVacuumOutline,
   mdiVectorSquare,
+  mdiVolumeHigh,
   mdiWater,
   mdiWaterOutline,
+  mdiWeatherNight,
   mdiWeatherWindy,
   mdiWrenchOutline,
 } from '@mdi/js';
@@ -152,6 +157,13 @@ export const ICONS = {
   driving: mdiSteering,
   thorough: mdiShimmer,
   avoiding: mdiShieldOutline,
+  // The group of the vacuum itself (not the tab "Now", `now`), and its sections: sound
+  // and voice, buttons and lights, the battery (its charge is ui/battery.tsx), quiet hours.
+  vacuum: mdiRobotVacuumVariant,
+  sound: mdiVolumeHigh,
+  buttons: mdiGestureTapButton,
+  battery: mdiBatteryClockOutline,
+  quiet: mdiWeatherNight,
   // A room chosen on the map that has no place in the cleaning order
   // (ui/room-choice.tsx), what is kept (Save of the order), and the value a setting
   // has in its list (ui/setting-list.tsx).

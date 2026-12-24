@@ -9,7 +9,7 @@ end it and return the vacuum to the dock, and run the dock's actions through the
 integration's services and switches; the cleaning settings, also those of each room, a clean of the whole
 home, of chosen rooms or of drawn zones, the order of the rooms, a skip, an added
 area, the way back to a clean, the reset of a part's counter, the
-[settings of the dock, the carpets and the floors](#settings) and the dock's [maintenance](#maintenance) go through the integration's own
+[settings of the dock, the carpets, the floors and the vacuum](#settings) and the dock's [maintenance](#maintenance) go through the integration's own
 [control command](websocket.md#roborock_dashboardcontrol). The card also makes
 the vacuum say where it is ([Find the robot](#find-the-robot)) and starts the
 [routines](#routines) of the Roborock app.
@@ -1119,8 +1119,8 @@ cannot be read), it shows neither.
 
 ## Settings
 
-The last tab holds settings that the Roborock app has too, in three groups: Dock,
-Carpets and Floors. Choose the group in the list at the left, or above the sections on a narrower
+The last tab holds settings that the Roborock app has too, in four groups: Dock,
+Carpets, Floors and Vacuum. Choose the group in the list at the left, or above the sections on a narrower
 card. The card shows the tab when your vacuum has at least one of these settings, or a job of
 [Maintenance](#maintenance), and only what your vacuum and its dock have; with one group
 there is no list.
@@ -1166,12 +1166,30 @@ Floors:
 | | Around pet things | Stronger suction around pet things marked on the map. |
 | Avoiding obstacles | Fewer collisions | How far the vacuum keeps from furniture: Off, Balanced or Careful; some vacuums have only Thorough and Careful. |
 
+Vacuum:
+
+| Section | Setting | What it is |
+| --- | --- | --- |
+| Sound and voice | Volume | How loud the vacuum speaks. |
+| | Voice assistant | The vacuum listens for voice commands, and Roborock collects and uses the voice recordings. You can turn it off here; turning it on is possible only in the Roborock app. |
+| | Voice assistant light | When off, it stays dark while the assistant is idle. |
+| Buttons and lights | Child lock | The buttons do nothing while the vacuum stands. While it moves, any of them stops it. |
+| | Button lights | Whether the buttons are lit. |
+| | Status light | A light on the vacuum shows what it is doing. |
+| Battery | Off-peak charging | Charges fully only in the hours you choose. Outside them the vacuum may stand on the dock without charging. |
+| | Position with an empty battery | If the vacuum runs flat away from the dock, the map shows where it stopped. |
+| Quiet hours | Do not disturb | The hours, every day, in which the vacuum is quieter. |
+| | Quieter voice, Dimmed lights, No emptying of the bin, No mop drying, No resuming of a clean | What is different in those hours. These rows are there only while Do not disturb is on. |
+
 A tap on a row opens its values under it, and a tap on a value applies it at once;
-there is no Save. A setting that is only on or off is a switch: a tap changes it at once. Only "At a set time" asks for a time first and is sent with "Set".
+there is no Save. A setting that is only on or off is a switch: a tap changes it at once. "At a set time" asks for a time first and is sent with "Set", and
+"At set hours" asks for both ends of the hours; an end before the start is on the next day.
+Volume opens a slider: it is sent when you let go. Its keys work as those of the
+[water slider](#cleaning-settings).
 You can change several settings one after another, as with the
 [cleaning settings](#cleaning-settings): each shows a ring until the vacuum has taken
 it. Pause and "End and go to the dock" do not drop these changes. No setting can be changed while the vacuum updates or is
-offline. Some rows wait, dimmed with their values, and the section says why:
+offline. Some rows wait, dimmed with their values, and the card says why:
 
 - "Available once the clean is over." All of Carpets and Thorough cleaning wait for the
   end of a clean, also a paused one or one that goes on after charging. The other settings can be changed during a clean.
@@ -1179,6 +1197,8 @@ offline. Some rows wait, dimmed with their values, and the section says why:
   saves no map, and without one it does not take the settings of carpets.
 - "Turn on obstacle recognition in the Roborock app first." Fewer collisions
   needs it. After you turn it on, the row can be changed within about a minute.
+- "This can be changed only in the Roborock app.", right under one row: the voice assistant is off,
+  and only the app can turn it on.
 
 "Only a Home Assistant administrator can change these settings.", above the sections: the
 [option](entities.md#options) "Who can change the settings of the vacuum" is set to
@@ -1188,22 +1208,23 @@ Maintenance and everything outside this tab work as before.
 When the vacuum does not confirm a change, a notice at the top of the tab
 says so and the row shows what the vacuum reports.
 
-Home Assistant's own integration has five of these values: when to wash and the water
-amount, the two of emptying the bin, and Fewer collisions. The others are read from the vacuum when you open the tab or another group, one after another; a row
+Home Assistant's own integration has nine of these values: when to wash and the water
+amount, the two of emptying the bin, Fewer collisions, Volume, Child lock, Status light and Off-peak charging. The others are read from the vacuum when you open the tab or another group, one after another; a row
 shows a dash until its value comes. "Not read" means it did not: tap the row to ask
 again. With `controls: false` the tab shows the values only.
 
 Good to know:
 
-- A change made in the Roborock app while the tab is open shows for the five values
+- A change made in the Roborock app while the tab is open shows for the nine values
   that Home Assistant has within 30 to 60 seconds, and for the others only when you
   open the tab or its group again.
 - A row that never opens, with the controls on, only shows its value: the card does not know which values
   your vacuum or its dock takes. Change it in the Roborock app.
-- The time of drying is the vacuum's own time of day; the card sends no time zone.
+- The time of drying, of off-peak charging and of the quiet hours is the vacuum's own time of day; the card sends no time zone.
+- Off-peak charging needs at least 6 hours. The card says so and does not send a shorter time.
 - When the vacuum does not answer on the local network within 10 seconds, the setting is sent
   again over the cloud. It is the same value, but it would undo a newer change made in the
-  app within those seconds. The settings of the drying, and those that wait for
+  app within those seconds. The settings of the drying, what do not disturb silences, and those that wait for
   the end of a clean, are sent once.
 - "Floor cleaning solution" may also show on a dock that can take the solution module but
   does not have it; the setting then does nothing.
