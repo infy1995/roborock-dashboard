@@ -672,8 +672,9 @@ export interface SettingsInput {
   };
 }
 
-/** The words of a refusal of a start in Customize alone, of rooms and of zones. */
+/** The words of a refusal that has to do with Customize, the same of rooms and of zones. */
 const CUSTOM_REFUSED: Partial<Record<RefusalReason, MessageKey>> = {
+  custom_per_room: 'controls.failed_custom',
   settings_changed: 'rooms.failed_settings_changed',
   not_custom: 'controls.failed_not_custom',
 };
@@ -681,7 +682,6 @@ const CUSTOM_REFUSED: Partial<Record<RefusalReason, MessageKey>> = {
 /** The words of a zone clean's refusal, by its reason; any other reason is `zones.failed_refused`. */
 const ZONES_REFUSED: Partial<Record<RefusalReason, MessageKey>> = {
   map_changed: 'zones.failed_map_changed',
-  custom_per_room: 'zones.failed_custom',
   robot_busy: 'controls.robot_busy',
   too_small: 'zones.failed_too_small',
   outside_map: 'zones.failed_outside',
@@ -692,7 +692,6 @@ const ZONES_REFUSED: Partial<Record<RefusalReason, MessageKey>> = {
 /** The same of a clean of rooms; any other reason is `rooms.failed_refused`. */
 const ROOMS_REFUSED: Partial<Record<RefusalReason, MessageKey>> = {
   map_changed: 'rooms.failed_map_changed',
-  custom_per_room: 'rooms.failed_custom',
   robot_busy: 'controls.robot_busy',
   ...CUSTOM_REFUSED,
 };
@@ -1291,7 +1290,8 @@ export function useControls(
   // vacuum and its dock it takes in an error too, but for a row that says why it is blocked (a clean, most often).
   const settingsBlocked = (group: SettingGroup, key?: string) =>
     group === 'rooms'
-      ? !roomsFree(state, live)
+      ? // Nor while a start is out, also one that waits for a read: the vacuum is not free then.
+        !roomsFree(state, live) || kinds.has('clean')
       : group !== 'cleaning'
       ? live.state === 'updating' ||
         isOffline(state, live) ||
@@ -1618,7 +1618,9 @@ export function useControls(
           drop(mine.id);
           return;
         }
-        sendRoomsNow(at, fresh);
+        // With settings of its own it goes as it was tapped: others that came meanwhile were
+        // not shown then, so the integration refuses it (`settings_changed`).
+        sendRoomsNow(at, 'repeat' in fresh ? fresh : rooms);
       };
       if (reading) {
         console.debug('roborock-dashboard-card: control clean: waits for the cleaning read');
@@ -1990,7 +1992,9 @@ export function useControls(
     const row = table?.rooms.find((one) => one.id === id);
     // Also a new mode that the vacuum took and that is not shown yet.
     const modeChanges = queue.current.some((one) => one.group === 'cleaning' && one.key === 'mode' && now.changeHolds(one));
-    if (!table || !row || shown?.mode !== 'custom' || now.settingsBlocked('rooms') || modeChanges) {
+    // Also one of this very moment, which no render has shown.
+    const starts = stillHolding().some(([, kind]) => kind === 'clean');
+    if (!table || !row || shown?.mode !== 'custom' || now.settingsBlocked('rooms') || modeChanges || starts) {
       return;
     }
     const before = waiting.get(id) ?? sending.get(id) ?? row;

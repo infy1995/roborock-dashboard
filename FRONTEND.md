@@ -809,7 +809,7 @@ are the rules of the controls, which the pull requests that add them keep; where
   room at a time, and stays open on a choice; the first change of a room without settings
   saves the whole set, and a line says so. The ring stands on the option chosen, on the
   room's row while that is closed, and on the row of them all while it is. While the vacuum
-  is not free the rooms still open, to look at them, dimmed, with one line that says until when; they are
+  is not free, or a start is on its way, the rooms still open, to look at them, dimmed, with one line that says until when; they are
   dimmed too while a change of the mode is on its way. Being read is a dimmed dash, not read
   says "Not read" and a tap asks again. No row where the map has no grid of its rooms, as What to
   clean says that they are not known. A focused part that goes gives the focus to
@@ -822,7 +822,8 @@ are the rules of the controls, which the pull requests that add them keep; where
   that, else as in any other mode. Rooms wait while the settings are not known; the
   whole home never does, and zones only while the modes of the robot are not known. A note under the buttons (in the sheet under Clean) says that the settings were not
   read, or names the rooms that will be cleaned without settings and what they get; for the whole
-  home it promises nothing, as the vacuum decides. A start refused because the
+  home it promises nothing, as the vacuum decides. A start goes with the settings shown at
+  the tap, also when it waited for a read, and no change of a room goes beside it. One refused because the
   settings changed shows the new ones and sends nothing more.
 - **The settings of the dock, the carpets and the floors** (the boards' `settings-*`; `ui/setting-list.tsx`, the
   rows and words of `data/device-settings.ts`). A row names a setting and its value,

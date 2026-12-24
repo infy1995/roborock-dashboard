@@ -3045,37 +3045,55 @@ describe('the settings of the rooms in the shell', () => {
     { id: 'history', titleKey: 'panel.history', icon: 'history', component: () => <div /> },
   ];
 
-  async function showRooms(options: { mode?: string; controls?: boolean; features?: object; grid?: null } = {}) {
+  async function showRooms(options: { mode?: string; controls?: boolean; features?: object; grid?: null | object; order?: number[] } = {}) {
     const fake = fakeConnection();
     const sent: { type: string; action?: string }[] = [];
+    let held: Promise<void> | null = null;
     const hass = fakeHass({
       connection: fake.connection,
       callWS: <T,>(message: object) => {
         const { type } = message as { type: string };
         sent.push(message as { type: string });
+        if (held && type === 'roborock_dashboard/map_rooms') {
+          return held.then(() => example as T);
+        }
         const settings = { ...commands.answers.room_settings.examples.ok, map: example.map, map_rooms_version: example.version };
         return Promise.resolve(
           (type === 'roborock_dashboard/map_rooms'
-            ? options.grid === null ? null : example
+            ? options.grid === undefined ? example : options.grid
             : type === 'roborock_dashboard/room_settings'
               ? settings
-              : type === 'roborock_dashboard/control'
-                ? { code: 'ok', room_settings: { ...settings, version: 'ffffffffffffffff' } }
-                : { read: 'busy', cleaning: null }) as T,
+              : type === 'roborock_dashboard/clean_order' && options.order
+                ? { code: 'ok', map: example.map, map_rooms_version: example.version, segments: options.order }
+                : type === 'roborock_dashboard/control'
+                  ? { code: 'ok', room_settings: { ...settings, version: 'ffffffffffffffff' } }
+                  : { read: 'busy', cleaning: null }) as T,
         );
       },
     });
-    const shell = (state: string) => (
-      <Shell hass={hass} entityId={VACUUM} name="Robot" state={state} stateText={state} panels={panels}
+    const shell = (state: string, entityId = VACUUM) => (
+      <Shell hass={hass} entityId={entityId} name="Robot" state={state} stateText={state} panels={panels}
         t={createTranslator('en')} controls={options.controls} />
     );
     const root = await mount(shell('docked'));
     const inState = (state: string) => settle(() => render(shell(state), root));
-    const send = (mode = options.mode ?? 'custom') =>
+    const vacuum = async (entityId: string) => {
+      await settle(() => render(shell('docked', entityId), root));
+      await send();
+      await settle();
+    };
+    /** The grid of new rooms of the map, which is there once this is called. */
+    const newRooms = async () => {
+      let there!: () => void;
+      held = new Promise((resolve) => (there = resolve));
+      await send(undefined, 'ffffffffffffffff');
+      return () => settle(there);
+    };
+    const send = (mode = options.mode ?? 'custom', version = example.version) =>
       settle(() =>
         fake.latest('live').send({
           ...liveActive, active: false, clean_open: false, state: 'charging', task_rooms: null,
-          map_rooms_version: example.version,
+          map_rooms_version: version,
           cleaning: { ...liveActive.cleaning, mode, settings: [] },
           control_features: { order: false, skip: false, add_area: false, room_settings: true, custom_start: true, ...options.features },
         }),
@@ -3084,7 +3102,7 @@ describe('the settings of the rooms in the shell', () => {
     await settle();
     const count = (type: string) => sent.filter((one) => one.type === `roborock_dashboard/${type}`).length;
     const tab = (name: string) => act(() => button(root, name)!.click());
-    return { fake, sent, send, tab, inState, reads: () => count('room_settings'), grids: () => count('map_rooms') };
+    return { fake, sent, send, tab, inState, vacuum, newRooms, reads: () => count('room_settings'), grids: () => count('map_rooms') };
   }
   /** As the rows of the settings, or the open sheet, do. */
   const rowsShown = async () => {
@@ -3191,6 +3209,63 @@ describe('the settings of the rooms in the shell', () => {
     await inState('cleaning');
     expect(data.controls!.roomSettings).not.toBeNull();
     expect(data.controls!.zoneSettings).toBeNull();
+  });
+
+  it('keeps the row while the grid of new rooms is on its way', async () => {
+    const { newRooms } = await showRooms();
+    await rowsShown();
+    const arrive = await newRooms();
+    expect(data.controls!.rooms.grid).toBeNull();
+    expect(data.controls!.roomSettings).toMatchObject({ rooms: [], map: null });
+    // What came is of other rooms than the live version: none that could still come.
+    await arrive();
+    expect(data.controls!.roomSettings).toBeNull();
+  });
+
+  it('starts chosen rooms in the stored order', async () => {
+    const { sent } = await showRooms({ order: [2, 3], features: { order: true } });
+    await settle(() => data.controls!.rooms.choose('rooms'));
+    await settle();
+    for (const id of [1, 3, 2]) {
+      await act(() => data.controls!.rooms.toggle(id));
+    }
+    await settle(() => data.controls!.press('clean'));
+    expect(sent.at(-1)).toMatchObject({ action: 'custom_rooms', segments: [2, 3, 1] });
+  });
+
+  it('starts zones with the settings chosen for them, which each vacuum has of its own', async () => {
+    // The example's rooms on a picture of 4 by 3 m, as a zone has a least size.
+    const { sent, vacuum } = await showRooms({ grid: { ...example, frame: { ...example.frame, a: 4000, e: -3000 } } });
+    const zones = async () => {
+      await settle(() => data.controls!.rooms.choose('zones'));
+      await settle();
+    };
+    await zones();
+    await act(() => data.controls!.zoneSettings!.choose('mode', 'mop'));
+    await vacuum('vacuum.other');
+    await zones();
+    expect(data.controls!.zoneSettings!.values!.mode).toBe('vac_and_mop');
+    await act(() => data.controls!.zoneSettings!.choose('mode', 'vacuum'));
+    await vacuum(VACUUM);
+    await zones();
+    await act(() => data.controls!.zoneSettings!.choose('passes', '2'));
+    await act(() => data.controls!.rooms.setZones([[0, 0, 1, 1]]));
+    await settle(() => data.controls!.press('clean'));
+    expect(sent.at(-1)).toEqual({
+      type: 'roborock_dashboard/control', entity_id: VACUUM, action: 'custom_zones',
+      map: example.map, map_rooms_version: example.version, zones: [[0, 0, 1, 1]],
+      settings: { mode: 'mop', fan: 105, water: 202, route: 300, passes: 2 },
+    });
+  });
+
+  it('starts chosen rooms without them on a robot that takes no start with them, and says so', async () => {
+    const { sent } = await showRooms({ features: { custom_start: false } });
+    await rowsShown();
+    await settle(() => data.controls!.rooms.choose('rooms'));
+    expect(data.controls!.roomSettings).toMatchObject({ starts: false });
+    await act(() => data.controls!.rooms.toggle(3));
+    await settle(() => data.controls!.press('clean'));
+    expect(sent.at(-1)).toMatchObject({ action: 'rooms', segments: [3] });
   });
 
   it('starts chosen rooms with them', async () => {

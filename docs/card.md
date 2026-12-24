@@ -397,7 +397,8 @@ In Rooms:
   the next name; its full name is its label. An obstacle's pin stays over the
   names and takes its tap.
 - In Customize the rooms are cleaned with [settings of their own](#settings-of-each-room).
-  A vacuum that cannot start that from the card says so: choose another mode first.
+  A vacuum without such a start takes them as in any other mode. If the mode turned to
+  Customize just before the start, the card starts nothing and asks you to check the settings.
 
 The card asks the integration for the rooms of the map when it first shows the
 controls (also when they turn on), after every reconnect, when it switches to
@@ -455,7 +456,7 @@ the vacuum's own coordinates), "What to clean" also offers **Zones**. In Zones:
 - Another map, a change of its rooms or a reconnect clears the zones, as it
   clears the chosen rooms; Zones stays chosen. If the vacuum refuses the zones,
   the card says why (the map changed, a zone too small or outside the map, too
-  many zones, or Customize) and sends nothing else.
+  many zones, or the mode turned to Customize) and sends nothing else.
 - When the vacuum is doing something else (it cleans, returns, washes the mop,
   or a clean is not finished) as the rooms or zones reach it, the card says "The
   vacuum is busy now. Try again when it's free."

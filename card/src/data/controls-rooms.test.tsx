@@ -53,6 +53,8 @@ interface Props {
   grid?: RoomGrid | null;
   /** The rooms chosen for Clean; none is the whole home. */
   chosen?: number[];
+  /** The card's read of the cleaning settings in flight. */
+  reading?: Promise<unknown>;
 }
 
 let latest: Controls;
@@ -65,7 +67,7 @@ let clock: number;
 const mapChanged = vi.fn();
 const roomsSent = vi.fn();
 
-function Probe({ state = 'docked', live = FREE, epoch = 0, entityId = VACUUM, cleaning = CUSTOM, grid = GRID, chosen }: Props) {
+function Probe({ state = 'docked', live = FREE, epoch = 0, entityId = VACUUM, cleaning = CUSTOM, grid = GRID, chosen, reading }: Props) {
   rooms = useRoomSettings(hass, entityId, { wanted: true, supported: true, grid, epoch });
   latest = useControls(hass, entityId, state, live, t, epoch, [], {
     cleaning,
@@ -79,6 +81,7 @@ function Probe({ state = 'docked', live = FREE, epoch = 0, entityId = VACUUM, cl
       ),
     mapChanged,
     roomsSent,
+    reading: () => reading ?? null,
   }, []);
   return null;
 }
@@ -640,6 +643,40 @@ describe('Clean of rooms with their own settings', () => {
     expect(off()).toBe(false);
     await clean();
     expect(sent().slice(1)).toEqual([custom(NEXT)]);
+  });
+
+  it('that waits for a read goes with the settings that were shown at the tap, not with newer ones', async () => {
+    let settle!: () => void;
+    const reading = new Promise<void>((resolve) => (settle = resolve));
+    await start({ chosen, reading });
+    await clean();
+    await act(() => void rooms.take(after(NEXT, { ...KITCHEN, fan: 101 })));
+    expect(rooms.version).toBe(NEXT);
+    await act(async () => settle());
+    await flush();
+    expect(sent()).toEqual([custom()]);
+  });
+
+  it('lets no change of a room go beside it, also while it waits for a read', async () => {
+    let settle!: () => void;
+    const reading = new Promise<void>((resolve) => (settle = resolve));
+    await start({ chosen, reading });
+    expect(latest.settingsBlocked('rooms')).toBe(false);
+    // Both before a render, then after it.
+    await act(() => {
+      latest.press('clean');
+      latest.chooseRoom(3, 'fan', '104');
+    });
+    expect(latest.settingsBlocked('rooms')).toBe(true);
+    await tap(3, 'fan', '104');
+    await act(async () => settle());
+    await flush();
+    expect(sent()).toEqual([custom()]);
+    // Refused, it leaves the rooms free again.
+    await answer(0, { code: 'refused', reason: 'not_custom' });
+    expect(latest.settingsBlocked('rooms')).toBe(false);
+    await tap(3, 'fan', '104');
+    expect(sent()).toHaveLength(2);
   });
 
   it('refused as the settings changed shows the new ones, says so, and sends nothing until the next tap', async () => {

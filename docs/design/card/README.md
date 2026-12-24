@@ -361,7 +361,8 @@ redraws a board only for a state it adds.
   as many routes or suction levels as it has, wrapping onto more lines instead of
   shrinking; a choice the robot does not have is not shown, and a mode that
   decides them itself (SmartPlan, Customize) hides Suction, Water, Passes and
-  Route, which the card then never changes, and a line under Mode says so. On
+  Route, which the card then never changes, and a line under Mode says so
+  (Customize has the row Room settings or Zone settings instead, see the 0.17.0 boards). On
   wide and medium screens a row opens its choice right under it, one row at a
   time; on a phone they are in the sheet. A choice applies at once, with no
   Save. The boards draw the Saros 10R's options: Vac & Mop and Vac followed by Mop

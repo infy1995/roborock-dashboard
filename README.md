@@ -32,9 +32,8 @@ the live clean timeline as entities, plus a card with **Now**, **History**,
   kept in Home Assistant by kind and day, with favorites and delete.
 - **Control from the card.** On supported robots: start, pause and send the
   vacuum to the dock, change suction, water, route and passes, clean the whole
-  home, rooms or drawn zones, set the order of the rooms and, in the mode Customize, the
-  settings of each room. The card also finds
-  the robot and runs the routines of the Roborock app.
+  home, rooms or drawn zones, set the order and, in Customize, the settings of the rooms.
+  The card also finds the robot and runs the routines of the Roborock app.
 - **Settings of the dock, carpets and floors.** On supported robots: how the dock washes
   and dries the mop and empties the bin, what the robot does on carpets, how it drives and
   how close it goes to furniture. The dock can also clean its tray and drain the vacuum's tank.

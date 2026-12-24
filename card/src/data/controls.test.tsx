@@ -1947,7 +1947,7 @@ describe('useControls: Clean of the chosen rooms', () => {
   });
 
   it.each([
-    [{ code: 'refused', reason: 'custom_per_room' }, "In Customize the vacuum cleans each room with its own settings, which the card can't start. Choose another mode.", 'refused custom_per_room'],
+    [{ code: 'refused', reason: 'custom_per_room' }, "The mode changed to Customize before the start. Check the settings and start again.", 'refused custom_per_room'],
     [{ code: 'refused', reason: 'robot_busy' }, "The vacuum is busy now. Try again when it's free.", 'refused robot_busy'],
     [{ code: 'refused', reason: 'not_offered' }, "The vacuum can't clean these rooms now.", 'refused not_offered'],
     [{ code: 'refused' }, "The vacuum can't clean these rooms now.", 'refused'],
@@ -1994,7 +1994,7 @@ describe('useControls: Clean of the chosen rooms', () => {
 
   it.each([
     [{ code: 'refused', reason: 'map_changed' }, 'The map changed. Draw the zones again.'],
-    [{ code: 'refused', reason: 'custom_per_room' }, "In Customize the vacuum cleans each zone with its own settings, which the card can't start. Choose another mode."],
+    [{ code: 'refused', reason: 'custom_per_room' }, "The mode changed to Customize before the start. Check the settings and start again."],
     [{ code: 'refused', reason: 'too_small' }, 'A zone is too small: each side needs at least 0.5 m.'],
     [{ code: 'refused', reason: 'outside_map' }, 'A zone covers no room of the map. Draw it over a room.'],
     [{ code: 'refused', reason: 'too_many' }, 'At most 5 zones can be cleaned at once.'],
