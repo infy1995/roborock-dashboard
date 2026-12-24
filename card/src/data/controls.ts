@@ -469,7 +469,8 @@ export type RefusalReason =
   | 'camera_busy'
   | 'pet_care_off'
   | 'photos_off'
-  | 'admins_only';
+  | 'admins_only'
+  | 'time_passed';
 
 export interface ControlAnswer {
   code: ControlCode;

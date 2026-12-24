@@ -31,6 +31,7 @@ __all__ = [
     "Once",
     "ScheduleEdit",
     "ScheduleKind",
+    "TurnOnBlock",
     "Weekly",
     "When",
     "edit_of",
@@ -39,6 +40,7 @@ __all__ = [
     "parse_cron",
     "plan_of",
     "schedule_version",
+    "turn_on_block",
     "zones_differ",
 ]
 
@@ -90,6 +92,9 @@ type When = Weekly | Once
 type ScheduleKind = Literal["clean", "patrol", "other"]
 # ``time``: only when it runs.
 type ScheduleEdit = Literal["all", "time", "none"]
+# Why a schedule cannot be turned on: the robot does not accept it any more, a room of
+# it is gone from the map, or one that runs once has no zone we know or no time left.
+type TurnOnBlock = Literal["disable", "rooms_gone", "zone_unknown", "time_passed"]
 
 
 @dataclass(frozen=True)
@@ -273,6 +278,41 @@ def edit_of(
     ):
         return "none"
     return _values_edit(plan, features)
+
+
+def turn_on_block(  # noqa: PLR0913 - each is a fact of its own
+    timer: CleanTimer,
+    plan: CleanPlan | None,
+    *,
+    current_map: int | None,
+    rooms: frozenset[int] | None,
+    now: datetime | None,
+    margin: timedelta,
+) -> TurnOnBlock | None:
+    """Why a schedule cannot be turned on, the first reason that applies.
+
+    ``plan`` is its ``plan_of``, ``rooms`` those of the current map, ``None`` when they
+    are not known, ``now`` the wall time of the vacuum, ``None`` without its zone. One
+    that runs once has to run at least ``margin`` from now: the robot keeps no year, so
+    one whose time has passed would start a year later.
+    """
+    if timer.status == "disable":
+        return "disable"
+    if (
+        plan is not None
+        and rooms is not None
+        and plan.map is not None
+        and plan.map == current_map
+        and not rooms.issuperset(plan.rooms)
+    ):
+        return "rooms_gone"
+    when = parse_cron(timer.cron)
+    if not isinstance(when, Once):
+        return None
+    if now is None:
+        return "zone_unknown"
+    run = next_run(when, now)
+    return "time_passed" if run is None or run - now < margin else None
 
 
 def schedule_version(timer: CleanTimer) -> str:

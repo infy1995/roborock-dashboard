@@ -23,7 +23,9 @@ from homeassistant.util import dt as dt_util
 from pytest_homeassistant.common import async_fire_time_changed
 
 from custom_components.roborock_dashboard import const
+from custom_components.roborock_dashboard import control as control_module
 from custom_components.roborock_dashboard import manager as manager_module
+from custom_components.roborock_dashboard.control import async_control
 from custom_components.roborock_dashboard.live import (
     NextClean,
     ScheduleEntry,
@@ -46,7 +48,7 @@ from custom_components.roborock_dashboard.parsing.timers import (
     UnreadTimer,
 )
 from custom_components.roborock_dashboard.schedules import ScheduleBook
-from custom_components.roborock_dashboard.source import RobotTimeout
+from custom_components.roborock_dashboard.source import ControlTimeout, RobotTimeout
 from custom_components.roborock_dashboard.websocket import live_payload
 from tests.integration.test_control_order import FEATURES, ROOMS, show_map
 from tests.json_helpers import as_json
@@ -1060,6 +1062,200 @@ async def test_a_silent_request_of_ours_ends_the_series(
     world.let_go()
     await world.setup.settle()
     assert world.robot.requests == [f"record {OLDER}"]
+
+
+# A control between the reads
+
+
+def writes_change(
+    world: World, monkeypatch: pytest.MonkeyPatch, *, silent: bool = False
+) -> None:
+    """The robot takes the two writes; ``silent``: without a sign that it did."""
+    monkeypatch.setattr(control_module, "SCHEDULE_READ_BACK_SECONDS", 0)
+    monkeypatch.setattr(control_module, "SCHEDULE_READ_BACK_LATE_SECONDS", 0)
+    robot, send = world.robot, world.robot.async_send
+
+    async def take(command: str, params: Any, *, once: bool = False) -> object:
+        answer = await send(command, params, once=once)
+        if silent:
+            raise ControlTimeout("no answer")
+        if command == "del_timer":
+            del robot.timers[params[0]]
+        else:
+            entry = robot.timers[params[0]]
+            assert isinstance(entry, CleanTimer)
+            robot.timers[params[0]] = replace(entry, status=params[1])
+        return answer
+
+    monkeypatch.setattr(robot, "async_send", take)
+
+
+async def between_two_details(
+    world: World, action: str, timer_id: str, **data: Any
+) -> str:
+    """Send a control while a series waits for its first detail; how it ended."""
+    await world.hold("detail")
+    assert world.ask() == "ok"
+    await steps()
+    assert world.robot.requests[-1] == f"detail {FIRST}"
+    data = {"schedule": timer_id, "version": ""} | data
+    answer = asyncio.ensure_future(async_control(world.manager, action, data))
+    await steps()
+    world.let_go()
+    result = await answer
+    await world.setup.settle()
+    return result.code
+
+
+def shown(world: World) -> dict[str, str | None]:
+    return {entry.id: entry.state for entry in world.view.entries}
+
+
+def both_on(world: World) -> None:
+    world.has(on(), on("0 9 * * 6", SECOND))
+
+
+@pytest.mark.parametrize("again", [False, True])
+@pytest.mark.parametrize("timer_id", [FIRST, SECOND])
+async def test_a_control_between_two_details_wins(
+    world: World, monkeypatch: pytest.MonkeyPatch, timer_id: str, again: bool
+) -> None:
+    """For the entry read already and for the one to come, in the first series too."""
+    both_on(world)
+    writes_change(world, monkeypatch)
+    if again:
+        await world.read()
+        world.goes_on(10)
+
+    code = await between_two_details(world, "switch_schedule", timer_id, on=False)
+
+    assert (code, status(world)) == ("ok", "ready")
+    assert shown(world) == {FIRST: "on", SECOND: "on"} | {timer_id: "off"}
+
+    world.goes_on(10)
+    code = await between_two_details(world, "delete_schedule", timer_id)
+
+    assert (code, status(world)) == ("ok", "ready")
+    assert shown(world) == {i: "on" for i in (FIRST, SECOND) if i != timer_id}
+
+
+async def test_one_deleted_meanwhile_is_not_asked_for(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    writes_change(world, monkeypatch)
+    await between_two_details(world, "delete_schedule", SECOND)
+    assert world.robot.requests == [
+        *READS[:3],
+        f"detail {SECOND}",
+        "control del_timer",
+        "summary",
+    ]
+
+
+@pytest.mark.parametrize("timer_id", [FIRST, SECOND])
+async def test_a_control_without_an_answer_doubts_the_series(
+    world: World, monkeypatch: pytest.MonkeyPatch, timer_id: str
+) -> None:
+    both_on(world)
+    writes_change(world, monkeypatch, silent=True)
+
+    code = await between_two_details(world, "switch_schedule", timer_id, on=False)
+
+    assert (code, status(world)) == ("timeout", "unasked")
+    assert shown(world) == {FIRST: "on", SECOND: "on"}
+    # Asked at once, and then it stays read.
+    await world.read()
+    assert status(world) == "ready"
+
+
+async def test_a_detail_read_after_a_control_wins(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    both_on(world)
+    writes_change(world, monkeypatch)
+    later = on("0 11 * * 6", SECOND)
+    read = world.robot.async_timer
+    seen: list[str] = []
+
+    async def detail(timer_id: str, *, once: bool = False) -> Any:
+        seen.append(timer_id)
+        if seen.count(SECOND) == 3:  # the one of the series: turned on in the app
+            world.robot.timers[SECOND] = later
+        return await read(timer_id, once=once)
+
+    monkeypatch.setattr(world.robot, "async_timer", detail)
+
+    code = await between_two_details(world, "switch_schedule", SECOND, on=False)
+
+    assert (code, seen.count(SECOND)) == ("ok", 3)
+    [_, entry] = world.view.entries
+    assert (entry.state, entry.version) == ("on", schedule_version(later))
+
+
+async def test_a_control_does_not_save_a_series_that_fails(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    both_on(world)
+    writes_change(world, monkeypatch)
+    # The first detail, the two of the control, then the second one twice.
+    world.robot.errors["detail"] = [None] * 3 + [RobotTimeout("no answer")] * 2
+
+    code = await between_two_details(world, "switch_schedule", SECOND, on=False)
+
+    assert code == "ok"
+    assert (status(world), world.view.entries) == ("unread", ())
+    # Nothing is known now, and one entry is no list.
+    world.manager.note_timer(FIRST, on())
+    world.manager.note_timer_ids((FIRST,))
+    world.manager.doubt_schedules()
+    assert (status(world), world.view.entries) == ("unread", ())
+
+
+@pytest.mark.parametrize("held", ["zone", "detail"])
+async def test_a_new_one_noted_during_a_series(world: World, held: str) -> None:
+    """Before the ids are read they tell it; after them it joins the list."""
+    new = "1766570000009"
+    await world.hold(held)
+    world.ask()
+    await steps()
+    if held == "zone":
+        # Gone again by the time the ids are read, and one that came back.
+        world.manager.note_timer(SECOND, None)
+        expected = [FIRST, SECOND]
+    else:
+        expected = [FIRST, SECOND, new]
+    world.manager.note_timer(new, on(timer_id=new))
+    world.manager.note_timer_ids((FIRST, SECOND, new))
+    world.let_go()
+    await world.setup.settle()
+
+    assert list(shown(world)) == expected
+    assert status(world) == "ready"
+
+
+async def test_other_ids_are_a_doubt(
+    world: World, caplog: pytest.LogCaptureFixture
+) -> None:
+    line = LINE.format("asked anew at the next request: another list than known")
+    # Nobody read the list yet: there is nothing to differ from.
+    world.manager.note_timer_ids((FIRST,))
+    assert status(world) == "unasked"
+    await world.read()
+    world.manager.note_timer_ids((SECOND, FIRST))
+    assert (status(world), line in caplog.messages) == ("ready", False)
+
+    world.manager.note_timer_ids((FIRST,))
+    assert (status(world), line in caplog.messages) == ("unasked", True)
+
+    # In a series: at its end.
+    await world.hold("detail")
+    world.ask()
+    await steps()
+    world.manager.note_timer_ids((FIRST,))
+    assert status(world) == "reading"
+    world.let_go()
+    await world.setup.settle()
+    assert (status(world), len(world.view.entries)) == ("unasked", 2)
 
 
 # What is told

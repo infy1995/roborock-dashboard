@@ -211,6 +211,10 @@ class SimulatedVacuum(V1VacuumSimulator):
     timers: dict[str, list[Any]] | None = None
     # How it answers the detail of an id it does not have: not known of a robot.
     timer_missing: Literal["empty", "error"] = "empty"
+    # After how many reads of a schedule or the list a change of one shows.
+    timer_late = 0
+    # The changes that do not show yet, each with the reads left until it does.
+    _late_timers: tuple[tuple[int, Callable[[], object]], ...] = ()
     # The request ids that `timer_silent` left without an answer.
     _silent_reads: frozenset[int] = frozenset()
 
@@ -602,8 +606,10 @@ class SimulatedVacuum(V1VacuumSimulator):
             "set_offline_map_status": self._set_switch("offline_map", "status"),
             # The schedules.
             "get_timezone": lambda params: [self.robot_zone],
-            "get_timer_summary": lambda params: list(self._kept_timers()),
+            "get_timer_summary": lambda params: list(self._read_timers()),
             "get_timer_detail": self._timer_detail,
+            "upd_timer": self._switch_timer,
+            "del_timer": self._delete_timer,
             # The timelines of the cleans it keeps (an empty one for any other
             # clean), and the live one (none before a clean has started).
             "get_clean_detail": lambda params: timeline_page(
@@ -839,9 +845,42 @@ class SimulatedVacuum(V1VacuumSimulator):
             raise RobotError(PARAM_ERROR)
         return self.timers
 
+    def _read_timers(self) -> dict[str, list[Any]]:
+        """The schedules as a read finds them, with the changes that are due by it."""
+        timers = self._kept_timers()
+        for left, change in self._late_timers:
+            if left == 0:
+                change()
+        self._late_timers = tuple((n - 1, do) for n, do in self._late_timers if n)
+        return timers
+
+    def _change_timer(self, change: Callable[[], object]) -> list[str]:
+        if self.timer_late:
+            self._late_timers += ((self.timer_late, change),)
+        else:
+            change()
+        return ["ok"]
+
+    def _switch_timer(self, params: Any) -> list[str]:
+        timers = self._kept_timers()
+        match params:
+            case [str(timer_id), "on" | "off" as status] if timer_id in timers:
+                return self._change_timer(
+                    lambda: timers[timer_id].__setitem__(1, status)
+                )
+        raise RobotError(PARAM_ERROR)
+
+    def _delete_timer(self, params: Any) -> list[str]:
+        """Forget one schedule; whatever an empty list would do, none is sent."""
+        timers = self._kept_timers()
+        match params:
+            case [str(timer_id)] if timer_id in timers:
+                return self._change_timer(lambda: timers.pop(timer_id, None))
+        raise RobotError(PARAM_ERROR)
+
     def _timer_detail(self, params: Any) -> list[Any]:
         """Answer one schedule in a list, or as `timer_missing` says."""
-        timers = self._kept_timers()
+        timers = self._read_timers()
         match params:
             case [str(timer_id)] if timer_id in timers:
                 return [timers[timer_id]]

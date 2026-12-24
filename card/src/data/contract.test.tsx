@@ -421,6 +421,7 @@ describe('the control command', () => {
       pet_care_off: true,
       photos_off: true,
       admins_only: true,
+      time_passed: true,
     };
     expect(Object.keys(codes)).toEqual(answers.codes);
     expect(Object.keys(reasons)).toEqual(answers.reasons);

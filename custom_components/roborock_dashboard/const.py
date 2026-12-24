@@ -176,6 +176,14 @@ SCHEDULE_RETRY_SECONDS = 3600
 # A read of the schedules without a turn this long is given up, and the series with
 # it; the time that others hold the control slot does not count.
 SCHEDULE_TURN_SECONDS = 60
+# How long after a change of a schedule it is read back: after an answer of the robot,
+# and after its silence or when the first read back did not show the change yet.
+SCHEDULE_READ_BACK_SECONDS = 1
+SCHEDULE_READ_BACK_LATE_SECONDS = 5
+# No request of a change of a schedule starts this long after the change began.
+SCHEDULE_CONTROL_SECONDS = 60
+# A schedule that runs once is turned on only this long before its time, or earlier.
+SCHEDULE_MARGIN_SECONDS = 120
 
 CARD_URL = f"/{DOMAIN}/roborock-dashboard-card.js"
 

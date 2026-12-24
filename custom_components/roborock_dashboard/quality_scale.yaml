@@ -9,7 +9,8 @@ rules:
       30 s on a cloud one, while a clean runs), and have no timer of their own (the
       one-shot delay of the card's refresh after a tap is the card's; a user's
       action during a clean waits 2 s once for the one read that follows it, as
-      does a change of the camera, and a read of the settings of the vacuum or the dock or of its schedules that a client asked for
+      does a change of the camera, a change of a schedule 1 s or 5 s before it is
+      read back and 5 s before the second read, and a read of the settings of the vacuum or the dock or of its schedules that a client asked for
       waits 1 s when it
       gave way to a live read that then did not start).
       While a clean runs and the dock works after it they are at least 15 s
@@ -20,8 +21,9 @@ rules:
       user's action (one before a skip, one or two after it; before going back
       to the clean one status read, as before a job of the dock; a setting of
       the vacuum that a clean holds back changes only without one, after one
-      status read, and an option of the camera after two reads and with one
-      after it), and once per clean
+      status read, an option of the camera after two reads and with one
+      after it, and a schedule after one or two reads and with one or two after
+      it), and once per clean
       one refresh of the current map on the dock; a client may
       bring one of core's polls forward, at most once per vacuum every 10 s,
       and the integration brings one forward itself once per clean, at the

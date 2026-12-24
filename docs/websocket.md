@@ -781,7 +781,8 @@ checks each control itself against its allowlist, as any signed-in client can
 send one, and sends only the robot commands of the allowlist's row. The
 allowlist holds `set_setting`, `set_device_setting`, `rooms`, `zones`, `reset_part`,
 `order`, `set_room_settings`, `custom_rooms`, `custom_zones`, `whole_home`, `skip`, `add_area`, `back_to_clean`,
-`clean_tray` and `drain_tank`.
+`clean_tray`, `drain_tank`, `switch_schedule` and `delete_schedule`. The last two are built,
+but the command does not take them yet (`invalid_format`).
 
 | `action` | Its other fields |
 | --- | --- |
@@ -799,6 +800,8 @@ allowlist holds `set_setting`, `set_device_setting`, `rooms`, `zones`, `reset_pa
 | `add_area` | `map`: as for `rooms`; `area`: `[x1, y1, x2, y2]` in the robot's millimetres, integers and multiples of 50, `x1` below `x2` and `y1` below `y2`. |
 | `back_to_clean` | None. |
 | `clean_tray`, `drain_tank` | None. |
+| `switch_schedule` | `schedule`: the `id` of a [schedule](#schedules-of-the-vacuum), a string of 1 to 64 characters; `on`: true or false; `version`: the `version` of the schedule as shown. |
+| `delete_schedule` | `schedule`: as for `switch_schedule`. |
 
 A field of another action, or one out of these bounds, is `invalid_format`.
 The schema does not judge a zone's geometry: the order of its corners, its size
@@ -1371,6 +1374,42 @@ The vacuum drains its own water tank into the dock: `app_empty_inbuilt_water_tan
 | `not_docked` | Also with a charging problem. |
 | `dirty_tank` | The last check: the dock's dirty water tank is full or missing, or the robot's answer has no status of the dock. |
 
+### `switch_schedule`
+
+```json
+{"id": 25, "type": "roborock_dashboard/control", "entity_id": "vacuum.my_vacuum", "action": "switch_schedule", "schedule": "1766570000001", "on": false, "version": "208732d03d5584ab"}
+```
+
+Turns a [schedule](#schedules-of-the-vacuum) that the vacuum keeps on or off: `upd_timer` with
+`[id, "on"]` or `[id, "off"]`. The schedule is read first (`get_timer_detail`), and for turning
+on one that runs once the vacuum's time zone too; without an answer the control is `unavailable`
+and nothing is sent. One that is so already is `ok` with nothing sent. A clean does not hold it back.
+
+After the command the schedule is read again, 1 second after an answer of the robot and 5 seconds
+after none, and once more 5 seconds later when it does not show the change. That read decides, not the
+robot's answer: `ok` with the change there, else `timeout`, or `failed` when the robot refused the
+command. The [live payload](#live-payload) shows what these reads found, also after a refusal; after a
+`timeout` or `failed` its `status` is `unasked`.
+
+| `reason` | When |
+| --- | --- |
+| `robot_busy` | The robot's state is not known, or it updates or is offline. |
+| `not_offered` | The vacuum has no list of schedules, or did not tell that it keeps them itself; or the schedule is in a shape that the integration does not know. To turn it on also: its `state` is `disable`, one of its rooms is gone from the current map, or it runs once and the vacuum's time zone is not known. |
+| `settings_changed` | The schedule is gone. To turn it on also: it is another than the `version`. |
+| `time_passed` | To turn it on: it runs once, and its time is less than 2 minutes away, passed, or on another day than today or tomorrow. |
+| `admins_only` | To turn it on: it starts something else than a clean, such as a patrol. |
+
+### `delete_schedule`
+
+```json
+{"id": 26, "type": "roborock_dashboard/control", "entity_id": "vacuum.my_vacuum", "action": "delete_schedule", "schedule": "1766570000001"}
+```
+
+Deletes a schedule that the vacuum keeps, of any kind and state: `del_timer` with `[id]`. All is as
+for [`switch_schedule`](#switch_schedule), except that the read after it is that of the list
+(`get_timer_summary`), that one that is gone already is `ok`, and that the only reasons are `robot_busy`
+and `not_offered` (no list of schedules on the vacuum).
+
 ### Answers
 
 Every answer is a result with a `code`, also a refusal, so that it needs no
@@ -1382,12 +1421,12 @@ message:
 
 | `code` | When |
 | --- | --- |
-| `ok` | All the commands of the control went through, or the robot already is as asked and nothing was sent (the vac then mop button, `back_to_clean`). Core is asked to read the vacuum again, once, except after the vac then mop button that sent nothing; after a `back_to_clean` that sent nothing only [while its status is old](#back_to_clean), and after a [setting of the vacuum or the dock](#set_device_setting) that core does not have, or a [`set_room_settings`](#set_room_settings), the integration reads it itself. |
+| `ok` | All the commands of the control went through, or the robot already is as asked and nothing was sent (the vac then mop button, `back_to_clean`). Core is asked to read the vacuum again, once, except after the vac then mop button that sent nothing; after a `back_to_clean` that sent nothing only [while its status is old](#back_to_clean), and after a [setting of the vacuum or the dock](#set_device_setting) that core does not have, a [`set_room_settings`](#set_room_settings) or a change of a [schedule](#switch_schedule), the integration reads it itself. |
 | `not_allowed` | The action is not in the allowlist, or its row built no command it may send (a mistake of the row). Nothing was sent. |
-| `refused` | The allowlist's row refused it, or the user may not do it (`admins_only`); `reason` says why: `map_changed`, `not_offered`, `custom_per_room`, `robot_busy`, `too_many`, `too_small`, `outside_map`, `place_changed`, `nothing_to_resume`, `not_docked`, `dock_busy`, `dirty_tank`, `map_not_saved`, `recognition_off`, `task_running`, `settings_changed`, `not_custom` or `admins_only` (those of each action above). Nothing was sent. |
+| `refused` | The allowlist's row refused it, or the user may not do it (`admins_only`); `reason` says why: `map_changed`, `not_offered`, `custom_per_room`, `robot_busy`, `too_many`, `too_small`, `outside_map`, `place_changed`, `nothing_to_resume`, `not_docked`, `dock_busy`, `dirty_tank`, `map_not_saved`, `recognition_off`, `task_running`, `settings_changed`, `not_custom`, `admins_only` or `time_passed` (those of each action above). Nothing was sent. |
 | `busy` | Another control of this vacuum is in flight (a `set_setting`, `set_device_setting` or `set_room_settings` waits for it first, below), a read of the integration (a live timeline read, core's refresh after dock work, the refresh of the map after a clean, a photo, a past map, a record asked on demand, or a read for a client: the cleaning sequence, the cleaning order, the settings of the rooms or a setting of the vacuum or the dock) was still in flight after 5 seconds (these include the wait for another control and the one after the last control, below), or the control needs the cleaning sequence, which was asked less than 10 seconds ago and is not known (no answer, none in it, or a sequence command that did not go through). Nothing was sent. |
-| `unavailable` | The vacuum is not loaded or `entity_id` matches none, the last update of the core Roborock integration failed (also while the control waited, and while it read the cleaning sequence), the robot's features or its cleaning sequence cannot be read, the read before a `skip`, a `back_to_clean`, a `clean_tray`, a `drain_tank`, a `set_room_settings`, a `custom_rooms`, a change of the dock's drying or of a [setting that a clean holds back](#set_device_setting) got no answer (for `skip` also none to its end, for the drying also no complete one, for the jobs of the dock also none with a state, for `set_room_settings` and `custom_rooms` also none with settings of rooms of the map), or the integration is stopping or failed before anything was sent. |
-| `timeout` | A command was not answered in time, or the library could not tell whether it reached the robot (a publish that failed, say), or the integration stopped after it was sent, or the settings read after a `set_room_settings` are not as asked: it may have been carried out. It is not sent again. Core is asked to read the vacuum again, once, only after `custom_rooms` and `custom_zones`. `whole_home`, `custom_rooms`, `custom_zones`, `skip`, `add_area`, `back_to_clean`, `clean_tray`, `drain_tank` and each command of a change of the dock's drying or of a [setting that a clean holds back](#set_device_setting) are given up after 9 seconds without an answer, before the library would send them a second time over the cloud. |
+| `unavailable` | The vacuum is not loaded or `entity_id` matches none, the last update of the core Roborock integration failed (also while the control waited, and while it read the cleaning sequence), the robot's features or its cleaning sequence cannot be read, the read before a `skip`, a `back_to_clean`, a `clean_tray`, a `drain_tank`, a `set_room_settings`, a `custom_rooms`, a `switch_schedule`, a `delete_schedule`, a change of the dock's drying or of a [setting that a clean holds back](#set_device_setting) got no answer (for `skip` also none to its end, for the drying also no complete one, for the jobs of the dock also none with a state, for `set_room_settings` and `custom_rooms` also none with settings of rooms of the map), or the integration is stopping or failed before anything was sent. |
+| `timeout` | A command was not answered in time, or the library could not tell whether it reached the robot (a publish that failed, say), or the integration stopped after it was sent, or the settings read after a `set_room_settings` are not as asked, or the change of a schedule was not seen: it may have been carried out. It is not sent again. Core is asked to read the vacuum again, once, only after `custom_rooms` and `custom_zones`. `whole_home`, `custom_rooms`, `custom_zones`, `skip`, `add_area`, `back_to_clean`, `clean_tray`, `drain_tank`, `switch_schedule`, `delete_schedule` and each command of a change of the dock's drying or of a [setting that a clean holds back](#set_device_setting) are given up after 9 seconds without an answer, before the library would send them a second time over the cloud. |
 | `partial` | The first of two or three commands went through and a later one was not confirmed. Core is asked to read the vacuum again, once. The answer also holds `applied` and `unconfirmed`: the settings (`fan`, `water`, `route`) the commands that went through wrote, and those of the one that was not confirmed (it failed or timed out, and may still have been carried out) and of the ones not sent. They come from what each command carries, so a route that the button does not send is never named: `{"code": "partial", "applied": ["fan"], "unconfirmed": ["water", "route"]}`. For a `set_device_setting` (`carpet_mode` only) `applied` is empty and `unconfirmed` holds its `key`, `{"code": "partial", "applied": [], "unconfirmed": ["carpet_mode"]}`, and the integration reads the setting back itself instead of core. |
 | `failed` | The robot answered with an error. |
 
@@ -1587,6 +1626,7 @@ The reads go one by one, as those of [`device_settings`](#roborock_dashboarddevi
 live timeline reads that are due go between them, and the background waits until all are over.
 A read that finds no turn within 60 seconds ends them; the time that a control or another read
 of the card takes does not count. A schedule or the zone without an answer is asked once more.
+A [change of a schedule](#switch_schedule) reads it by itself, whenever the last reads were.
 When a schedule stays silent, or anything but the zone cannot be read, all of them are `unread`;
 so they are with more than 20 schedules. Nothing is read without a request, and only where the vacuum keeps them is remembered
 through a reload.

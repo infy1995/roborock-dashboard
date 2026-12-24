@@ -10,7 +10,7 @@ Pure Python, no Home Assistant; nothing here sends or logs anything.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass
 from datetime import datetime, tzinfo
 from typing import Literal
@@ -76,9 +76,15 @@ class ScheduleBook:
     def __init__(self) -> None:
         self.status: ScheduleStatus = "unasked"
         self._zone: ZoneInfo | None = None
-        self._entries: tuple[CleanTimer | UnreadTimer, ...] = ()
-        # Those of the series that runs, by id.
-        self._found: dict[str, CleanTimer | UnreadTimer] = {}
+        # The list as last read; ``None`` without one, which is no empty list.
+        self._entries: tuple[CleanTimer | UnreadTimer, ...] | None = None
+        # The list that the series that runs is reading: its ids once they were read,
+        # and what is known of each, by id; ``None`` for one that is gone. What a
+        # control reads meanwhile goes in too, the later over the earlier.
+        self._listed: tuple[str, ...] | None = None
+        self._found: dict[str, CleanTimer | UnreadTimer | None] = {}
+        # Whether a change without a known end came while that series ran.
+        self._doubted = False
         # When the last series ended, answered or not.
         self._ended: float | None = None
         # The next clean as last worked out, also while it is not told, and the wall
@@ -105,12 +111,69 @@ class ScheduleBook:
         self._note_passing(wall)
         self._passed_meanwhile = False
         self.status = "reading"
-        self._found = {}
+        self._listed, self._found, self._doubted = None, {}, False
+
+    def expect(self, ids: tuple[str, ...]) -> None:
+        """The ids of the series that runs; newer than all that was noted before."""
+        self._listed, self._found = ids, {}
+
+    def is_gone(self, timer_id: str) -> bool:
+        """Whether the series that runs need not read this one: it is gone meanwhile."""
+        return timer_id in self._found and self._found[timer_id] is None
 
     def add(self, timer_id: str, timer: CleanTimer | UnreadTimer | None) -> None:
         """One schedule of the series that runs; ``None``: it is gone meanwhile."""
-        if timer is not None:
+        self._found[timer_id] = timer
+
+    def note(self, timer: CleanTimer | UnreadTimer) -> None:
+        """A control read this one: it takes its place in the list, or joins it.
+
+        In the list that is shown and in the one that a series reads meanwhile.
+        """
+        self._note(timer.id, timer)
+
+    def gone(self, timer_id: str) -> None:
+        """A control found that the robot does not have this one any more."""
+        self._note(timer_id, None)
+
+    def _note(self, timer_id: str, timer: CleanTimer | UnreadTimer | None) -> None:
+        if self.status == "reading":
             self._found[timer_id] = timer
+        if self._entries is None:
+            return  # one entry is no list
+        entries = {entry.id: entry for entry in self._entries}
+        if timer is not None:
+            entries[timer_id] = timer
+        else:
+            entries.pop(timer_id, None)
+        self._entries = tuple(entries.values())
+
+    def holds(self, ids: Collection[str]) -> bool:
+        """Whether these are the ids of the list, or there is none that could differ."""
+        if self.status == "reading":
+            # Without its ids yet the series reads them later than these.
+            return self._listed is None or set(self._expected()) == set(ids)
+        return self._entries is None or {e.id for e in self._entries} == set(ids)
+
+    def doubt(self) -> None:
+        """A change may have been carried out or not: a client is to ask anew.
+
+        The entries stay. A series that runs goes on, and its list is in doubt as well.
+        """
+        if self.status == "ready":
+            self.status = "unasked"
+        elif self.status == "reading":
+            self._doubted = True
+
+    def _expected(self) -> list[str]:
+        """The ids of the list being read, in the robot's order, then those noted."""
+        ids = dict.fromkeys((*(self._listed or ()), *self._found))
+        return [timer_id for timer_id in ids if not self.is_gone(timer_id)]
+
+    def _read(self) -> tuple[CleanTimer | UnreadTimer, ...]:
+        """What was read of that list."""
+        known = map(self._found.get, self._expected())
+        return tuple(timer for timer in known if timer is not None)
 
     def read(self, zone: ZoneInfo | None, now: float) -> None:
         """The series read all: what was added is the list. ``None``: zone unknown."""
@@ -119,7 +182,7 @@ class ScheduleBook:
             self._next = self._passed = None
             self._passed_meanwhile = False
         self._zone = zone
-        self._end("ready", now, tuple(self._found.values()))
+        self._end("unasked" if self._doubted else "ready", now, self._read())
 
     def in_app(self, now: float) -> None:
         """The robot does not keep its schedules itself."""
@@ -133,10 +196,10 @@ class ScheduleBook:
         self,
         status: ScheduleStatus,
         now: float,
-        entries: tuple[CleanTimer | UnreadTimer, ...] = (),
+        entries: tuple[CleanTimer | UnreadTimer, ...] | None = None,
     ) -> None:
         self.status = status
-        self._entries, self._found = entries, {}
+        self._entries, self._listed, self._found = entries, None, {}
         self._ended = now
 
     def wall(self, utc: datetime) -> datetime | None:
@@ -177,7 +240,7 @@ class ScheduleBook:
 
     def view(self, facts: ScheduleFacts) -> ScheduleView:
         """The schedules as the card shows them now."""
-        entries = tuple(_entry(timer, facts) for timer in self._entries)
+        entries = tuple(_entry(timer, facts) for timer in self._entries or ())
         wall = self.wall(facts.utc)
         following = None if wall is None else self._following(entries, wall)
         # One that passed stays until ``observe`` saw it.

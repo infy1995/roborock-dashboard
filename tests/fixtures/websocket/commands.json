@@ -340,7 +340,8 @@
         "camera_busy",
         "pet_care_off",
         "photos_off",
-        "admins_only"
+        "admins_only",
+        "time_passed"
       ],
       "examples": {
         "ok": { "code": "ok" },
@@ -370,6 +371,10 @@
       "room_settings": {
         "settings_changed": { "code": "refused", "reason": "settings_changed" },
         "not_custom": { "code": "refused", "reason": "not_custom" }
+      },
+      "schedule": {
+        "settings_changed": { "code": "refused", "reason": "settings_changed" },
+        "time_passed": { "code": "refused", "reason": "time_passed" }
       }
     },
     "map_rooms": {
