@@ -1,24 +1,31 @@
+import liveCarpetSettings from '../../../tests/fixtures/websocket/live_carpet_settings.json';
+import liveFloorSettings from '../../../tests/fixtures/websocket/live_floor_settings.json';
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import { createTranslator } from '../i18n';
 import { fakeHass, mount, pendingWS, settle, VACUUM } from '../testing/fake-hass';
 import {
   DEVICE_SETTINGS,
+  deviceBlockText,
+  deviceName,
+  deviceNote,
   deviceNotice,
   deviceOptions,
   deviceRowStands,
   deviceRowText,
   deviceValue,
+  isSwitch,
   useDeviceSettings,
   type DeviceReads,
 } from './device-settings';
-import type { DeviceSettingRow } from './types';
+import type { ControlAnswer, ControlRejected } from './controls';
+import type { DeviceSettingRow, DeviceSettingsGroup } from './types';
 
 const t = createTranslator('en');
 const row = (key: string, value: string | null, options: string[] = [], more: Partial<DeviceSettingRow> = {}) =>
   ({ key, status: value === null ? 'unread' : 'ready', value, options, time: null, ...more }) as DeviceSettingRow;
 
-describe('the words of a dock setting', () => {
+describe('the words of a setting', () => {
   it.each([
     ['smart_wash', 'room', 'After each room'],
     ['smart_wash', '600', 'Every 10 min'],
@@ -36,6 +43,16 @@ describe('the words of a dock setting', () => {
     ['dry_status', '0', 'Only by hand'],
     ['dry_time', '10800', '3 h'],
     ['dry_time', '5400', '1 h 30 min'],
+    ['carpet_mode', 'cross', 'Only cross'],
+    ['gap_clean', '1', 'On'],
+    ['carpet_first', '0', 'Off'],
+    ['remove_mop', '3', '3'],
+    // No switch: its codes are no on and off.
+    ['cleaning_fluid', '4', '4'],
+    ['clean_direction', '1', 'Along the floorboards'],
+    ['clean_direction', '3', '3'],
+    // Any other code without a word is never shown.
+    ['carpet_mode', 'mode_7', '–'],
   ])('%s at %s reads "%s"', (key, value, text) => {
     expect(deviceRowText(row(key, value), t)).toBe(text);
   });
@@ -67,6 +84,86 @@ describe('the words of a dock setting', () => {
     ]);
   });
 
+  it('an option without a word is left out, but for a number', () => {
+    expect(deviceOptions(row('carpet_mode', 'vacuum', ['vacuum', 'mode_7', 'avoid', '7']), t).map(({ label }) => label)).toEqual([
+      'Vacuum only', 'Avoid', '7',
+    ]);
+  });
+
+  // The approved words of each row: its name, what it does, then its options with theirs.
+  const WORDS: Record<'en' | 'pl', [string, string[]][]> = {
+    en: [
+      ['carpet_mode', ['On carpets', 'Vacuum only', 'The mop is lifted, so the carpet stays dry.', 'Vacuum and mop', 'The carpet is cleaned like the floor and may get wet.', 'Only cross', 'The vacuum crosses a carpet only when it has to, with the mop lifted, and does not clean it.', 'Avoid', 'The vacuum does not go onto carpets.']],
+      ['carpet_first', ['Carpets first', 'Vacuums the carpets before the other floors.']],
+      ['carpet_boost', ['Stronger suction', 'Full suction on carpets.']],
+      ['carpet_deep_clean', ['Deep cleaning', 'Goes over a carpet lengthwise and crosswise. Takes longer.']],
+      ['carpet_side_brush', ['Side brush on carpets', 'The side brush stays down on carpets. Good for short pile, long pile may tangle in it.']],
+      ['carpet_wires', ['Keep away from wires', 'Leaves out wires and small things at the edges of carpets.']],
+      ['clean_direction', ['Driving direction', 'Automatic', 'Along the longer side of each room.', 'Along the floorboards', 'Follows the floor direction set in the Roborock app.', 'Crosswise', 'Each clean goes at right angles to the one before. Takes longer.']],
+      ['remove_mop', ['Leave the mops at the dock', 'Takes the mops off before a clean that only vacuums or starts with carpets.']],
+      ['side_brush_reach', ['Extending side brush', 'Reaches into corners.']],
+      ['mop_reach', ['Extending mop', 'Mops closer to walls.']],
+      ['gap_clean', ['Narrow gaps', 'The side brush reaches into gaps under appliances.']],
+      ['mop_again', ['Mop dirty places again', 'Washes the mop and mops a dirty place once more.']],
+      ['heavy_dirt', ['Heavy dirt', 'Cleans more thoroughly where it sees heavy dirt or stains.']],
+      ['pet_things', ['Around pet things', 'Stronger suction around pet things marked on the map.']],
+      ['collision', ['Fewer collisions', 'Off', 'Cleans closest to walls and furniture and may touch them.', 'Balanced', 'Careful', 'Keeps away from furniture and may leave places around it.']],
+    ],
+    pl: [
+      ['carpet_mode', ['Na dywanach', 'Tylko odkurzaj', 'Mop jest uniesiony, więc dywan pozostaje suchy.', 'Odkurzaj i mopuj', 'Dywan jest sprzątany jak podłoga i może się zamoczyć.', 'Tylko przejeżdżaj', 'Robot wjeżdża na dywan tylko, gdy musi, z uniesionym mopem, i go nie sprząta.', 'Omijaj', 'Robot nie wjeżdża na dywany.']],
+      ['carpet_first', ['Najpierw dywany', 'Robot odkurza dywany przed resztą podłóg.']],
+      ['carpet_boost', ['Mocniejsze ssanie', 'Na dywanach robot ssie z pełną mocą.']],
+      ['carpet_deep_clean', ['Dokładne czyszczenie', 'Robot przejeżdża dywan wzdłuż i wszerz. Trwa dłużej.']],
+      ['carpet_side_brush', ['Szczotka boczna na dywanach', 'Szczotka nie unosi się na dywanie. Dobre przy krótkim włosiu, długie może się wkręcić.']],
+      ['carpet_wires', ['Omijanie kabli przy dywanach', 'Robot omija kable i drobne rzeczy przy brzegach dywanów.']],
+      ['clean_direction', ['Kierunek jazdy', 'Automatyczny', 'Wzdłuż dłuższego boku pokoju.', 'Wzdłuż desek', 'Zgodnie z kierunkiem podłogi ustawionym w aplikacji Roborock.', 'Na krzyż', 'Każde sprzątanie idzie w poprzek poprzedniego. Trwa dłużej.']],
+      ['remove_mop', ['Odpinanie mopów', 'Robot zostawia mopy w stacji, gdy tylko odkurza albo zaczyna od dywanów.']],
+      ['side_brush_reach', ['Wysuwana szczotka', 'Sięga w narożniki.']],
+      ['mop_reach', ['Wysuwany mop', 'Myje bliżej ścian.']],
+      ['gap_clean', ['Szczeliny', 'Szczotka boczna sięga w szczeliny pod sprzętami.']],
+      ['mop_again', ['Ponowne mopowanie', 'Robot myje mop i jeszcze raz przeciera brudne miejsce.']],
+      ['heavy_dirt', ['Mocne zabrudzenia', 'Robot dokładniej sprząta tam, gdzie widzi duży brud lub plamy.']],
+      ['pet_things', ['Okolice rzeczy zwierząt', 'Mocniejsze ssanie wokół rzeczy zwierząt zaznaczonych na mapie.']],
+      ['collision', ['Mniej zderzeń', 'Wyłączone', 'Robot sprząta najbliżej ścian i mebli, może ich dotykać.', 'Zrównoważone', 'Ostrożne', 'Robot trzyma się dalej od mebli i może pominąć miejsca wokół nich.']],
+    ],
+  };
+  it.each(['en', 'pl'] as const)('every row of carpets and floors has its words (%s)', (language) => {
+    const say = createTranslator(language);
+    const groups = { ...liveCarpetSettings.device_settings, ...liveFloorSettings.device_settings };
+    const rows = [...groups.carpet.rows, ...groups.floor.rows] as DeviceSettingRow[];
+    const said = (one: DeviceSettingRow): string[] => [
+      deviceName(one.key, say),
+      deviceNote(one.key, say),
+      ...(isSwitch(one.key) ? [] : deviceOptions(one, say).flatMap(({ label, note }) => [label, note])),
+    ].filter((text) => text !== undefined);
+    expect(rows.map((one) => [one.key, said(one)])).toEqual(WORDS[language]);
+  });
+
+  it('the first level of fewer collisions has other words where the robot has only two', () => {
+    const three = row('collision', '1', ['0', '1', '2']);
+    const two = row('collision', '1', ['1', '2']);
+    expect([deviceRowText(three, t), deviceRowText(two, t)]).toEqual(['Balanced', 'Thorough']);
+    expect(deviceOptions(two, t)).toEqual([
+      { option: '1', label: 'Thorough', note: 'Cleans close to furniture and may touch it lightly.' },
+      { option: '2', label: 'Careful', note: 'Keeps away from furniture and may leave places around it.' },
+    ]);
+    expect(deviceRowText(two, createTranslator('pl'))).toBe('Dokładne');
+    // Without the levels it offers nobody can tell.
+    expect(deviceRowText(row('collision', '1'), t)).toBe('Balanced');
+  });
+
+  it('a note is there only for a setting that has one, and a reason only where the card has its words', () => {
+    expect(deviceNote('smart_wash', t)).toBeUndefined();
+    expect(deviceNote('clean_tray', t)).toBe('Cleans the tray where the mop is washed. Takes about a minute.');
+    expect(['task_running', 'recognition_off', 'map_not_saved', 'something_newer', undefined].map((one) => deviceBlockText(one, t))).toEqual([
+      'Available once the clean is over.',
+      'Turn on obstacle recognition in the Roborock app first.',
+      'Turn on map saving in the Roborock app first.',
+      null,
+      null,
+    ]);
+  });
+
   it('the time is part of the value only where it is used', () => {
     expect(deviceValue(row('dry_status', '2', [], { time: '07:05' }))).toEqual({ option: '2', time: '07:05' });
     expect(deviceValue(row('dry_status', '1', [], { time: '07:05' }))).toEqual({ option: '1' });
@@ -74,9 +171,26 @@ describe('the words of a dock setting', () => {
   });
 });
 
-describe('what the answer to a change of the dock says', () => {
+describe('what the answer to a change says', () => {
   it.each([
     [{ code: 'timeout' }, 'The vacuum didn\'t confirm the change of "When to wash"; it may have made it.', 'timeout'],
+    // The first of the two commands went through.
+    [{ code: 'partial', unconfirmed: ['carpet_mode'] }, 'The vacuum didn\'t confirm the change of "When to wash"; it may have made it.', 'partial'],
+    [
+      { code: 'refused', reason: 'task_running' },
+      'Couldn\'t change "When to wash". Available once the clean is over.',
+      'refused task_running',
+    ],
+    [
+      { code: 'refused', reason: 'recognition_off' },
+      'Couldn\'t change "When to wash". Turn on obstacle recognition in the Roborock app first.',
+      'refused recognition_off',
+    ],
+    [
+      { code: 'refused', reason: 'map_not_saved' },
+      'Couldn\'t change "When to wash". Turn on map saving in the Roborock app first.',
+      'refused map_not_saved',
+    ],
     [
       { code: 'rejected', error: 'connection_lost' },
       'The vacuum didn\'t confirm the change of "When to wash"; it may have made it.',
@@ -88,7 +202,7 @@ describe('what the answer to a change of the dock says', () => {
     [{ code: 'busy' }, 'The vacuum is busy, try again.', 'busy'],
     [{ code: 'rejected', error: 'invalid_format' }, "Couldn't send the command.", 'rejected invalid_format'],
     [{ code: 'not_allowed' }, "Couldn't send the command.", 'not_allowed'],
-  ] as const)('%j', (answer, text, why) => {
+  ] as [ControlAnswer | ControlRejected, string, string][])('%j', (answer, text, why) => {
     expect(deviceNotice(answer, 'smart_wash', t)).toEqual([text, why]);
   });
 
@@ -104,10 +218,10 @@ describe('useDeviceSettings', () => {
   /** What the hook gave in each render. */
   let asking: boolean[];
   const unasked = row('dry_time', null, [], { status: 'unasked' });
-  type Props = { open?: boolean; epoch?: number; entityId?: string };
+  type Props = { open?: boolean; epoch?: number; entityId?: string; group?: DeviceSettingsGroup };
   let hass: ReturnType<typeof fakeHass>;
-  function Probe({ open = true, epoch = 0, entityId = VACUUM }: Props) {
-    reads = useDeviceSettings(hass, entityId, 'dock', open, epoch);
+  function Probe({ open = true, epoch = 0, entityId = VACUUM, group = 'dock' }: Props) {
+    reads = useDeviceSettings(hass, entityId, group, open, epoch);
     asking.push(deviceRowStands(unasked, reads) === 'reading');
     return null;
   }
@@ -138,8 +252,8 @@ describe('useDeviceSettings', () => {
     await answer(0, { code: 'ok' });
     await again();
     expect(sent()).toHaveLength(1);
-    expect(console.debug).toHaveBeenCalledWith('roborock-dashboard-card: dock settings: asking for the values');
-    expect(console.debug).toHaveBeenCalledWith('roborock-dashboard-card: dock settings: asked, %s', 'ok');
+    expect(console.debug).toHaveBeenCalledWith('roborock-dashboard-card: settings of %s: asking for the values', 'dock');
+    expect(console.debug).toHaveBeenCalledWith('roborock-dashboard-card: settings of %s: asked, %s', 'dock', 'ok');
   });
 
   it('asks nothing while closed, and once more when it opens again', async () => {
@@ -160,6 +274,45 @@ describe('useDeviceSettings', () => {
     expect(sent()).toHaveLength(2);
     await again({ epoch: 1, entityId: 'vacuum.other' });
     expect(sent()[2]).toEqual({ ...ask, entity_id: 'vacuum.other' });
+  });
+
+  it('asks for another group once as it opens, and again for the first one', async () => {
+    await show();
+    await again({ group: 'floor' });
+    await again({ group: 'floor' });
+    // Read from its first render on, also while the answer for the other group is out.
+    expect(asking.at(-1)).toBe(true);
+    await answer(0, { code: 'ok' });
+    expect(asking.at(-1)).toBe(true);
+    await answer(1, { code: 'ok' });
+    expect(asking.at(-1)).toBe(false);
+    await again();
+    expect(sent()).toEqual([ask, { ...ask, group: 'floor' }, ask]);
+  });
+
+  it('reads anew on the way back to a group before the one between was answered', async () => {
+    await show();
+    await answer(0, { code: 'ok' });
+    expect(asking.at(-1)).toBe(false);
+    await again({ group: 'floor' });
+    await again();
+    expect(asking.at(-1)).toBe(true);
+    // The late answer for the other group is none for this one.
+    await answer(1, { code: 'ok' });
+    expect(asking.at(-1)).toBe(true);
+    await answer(2, { code: 'ok' });
+    expect(asking.at(-1)).toBe(false);
+  });
+
+  it('ends the retries of a group with it', async () => {
+    await show();
+    await act(() => reads.retry('dry_time'));
+    await again({ group: 'floor' });
+    await again();
+    await answer(3, { code: 'ok' });
+    expect(deviceRowStands(row('dry_time', null), reads)).toBe('unread');
+    await act(() => reads.retry('dry_time'));
+    expect(sent()).toHaveLength(5);
   });
 
   it('asks on a connection that replaces the one before, without a word from it', async () => {

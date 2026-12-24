@@ -5,7 +5,9 @@
 import commands from '../../../tests/fixtures/websocket/commands.json';
 import history from '../../../tests/fixtures/websocket/history.json';
 import liveActive from '../../../tests/fixtures/websocket/live_active.json';
+import liveCarpetSettings from '../../../tests/fixtures/websocket/live_carpet_settings.json';
 import liveDockSettings from '../../../tests/fixtures/websocket/live_dock_settings.json';
+import liveFloorSettings from '../../../tests/fixtures/websocket/live_floor_settings.json';
 import liveIdle from '../../../tests/fixtures/websocket/live_idle.json';
 import liveModeUnknown from '../../../tests/fixtures/websocket/live_mode_unknown.json';
 import obstaclePhoto from '../../../tests/fixtures/websocket/obstacle_photo.json';
@@ -36,15 +38,17 @@ import {
   type ControlCall,
   type ControlCode,
   type ControlSetting,
+  type DeviceSettingInParts,
   type RefusalReason,
 } from './controls';
-import { DEVICE_SECTIONS, DEVICE_SETTINGS, requestDeviceSettings, type DeviceReadCode } from './device-settings';
+import { DEVICE_SECTIONS, DEVICE_SETTINGS, requestDeviceSettings, type DeviceReadCode, type DeviceSection } from './device-settings';
 import { requestCleanOrder } from './order';
 import { READ_CLEANING, readCleaning, settingCall, type CleaningRead } from './settings';
 import { usePastMap, type PastMapView } from './hooks';
 import type {
   HistoryPayload,
   CleanOrderAnswer,
+  DeviceBlock,
   DeviceRowStatus,
   DeviceSettingRow,
   DockAction,
@@ -247,6 +251,14 @@ describe('the control command', () => {
       { action: 'set_device_setting', group: 'dock', setting: 'dry_status', option: '2', time: '07:05' },
       requests.control_dock_dry_at,
     ],
+    [
+      { action: 'set_device_setting', group: 'carpet', setting: 'carpet_mode', option: 'cross' },
+      requests.control_carpet_mode,
+    ],
+    [
+      { action: 'set_device_setting', group: 'floor', setting: 'gap_clean', option: '1' },
+      requests.control_floor_switch,
+    ],
     [{ action: 'whole_home' }, requests.control_whole_home],
     [{ action: 'skip', place: requests.control_skip.place }, requests.control_skip],
     [
@@ -314,6 +326,9 @@ describe('the control command', () => {
       not_docked: true,
       dock_busy: true,
       dirty_tank: true,
+      map_not_saved: true,
+      recognition_off: true,
+      task_running: true,
     };
     expect(Object.keys(codes)).toEqual(answers.codes);
     expect(Object.keys(reasons)).toEqual(answers.reasons);
@@ -367,16 +382,20 @@ describe('the control command', () => {
     expect(await sendRefresh(lost, VACUUM)).toEqual({ code: 'rejected', error: 'connection_lost' });
   });
 
-  it('asks for the settings of the dock as the integration expects, and knows its answers', async () => {
+  it('asks for the settings of a group as the integration expects, and knows its answers', async () => {
     const { device_settings: read } = commands.answers;
     const callWS = vi.fn<(message: object) => Promise<unknown>>(() => Promise.resolve(read.examples.busy));
     const hass = fakeHass({ callWS: callWS as never });
     expect(await requestDeviceSettings(hass, VACUUM, 'dock')).toEqual(read.examples.busy);
     await requestDeviceSettings(hass, VACUUM, 'dock', requests.device_settings_row.row);
+    await requestDeviceSettings(hass, VACUUM, 'carpet');
+    await requestDeviceSettings(hass, VACUUM, 'floor');
     // As sent: no `row` at all without one.
     expect(callWS.mock.calls.map(([message]) => JSON.parse(JSON.stringify(message)))).toEqual([
       requests.device_settings,
       requests.device_settings_row,
+      requests.device_settings_carpet,
+      requests.device_settings_floor,
     ]);
     expect(callWS.mock.calls[0][0]).not.toHaveProperty('row');
     expect(DEVICE_SETTINGS).toBe(requests.device_settings.type);
@@ -390,6 +409,9 @@ describe('the control command', () => {
     expect(await requestDeviceSettings(lost, VACUUM, 'dock')).toEqual({ code: 'rejected', error: 'connection_lost' });
   });
 
+  /** The rows the card draws in these sections, in its order. */
+  const keysOf = (...sections: DeviceSection[]): string[] => sections.flatMap((section) => [...DEVICE_SECTIONS[section]]);
+
   it('the settings of the dock are typed as the integration builds them', () => {
     const known: Record<DeviceRowStatus, true> = { ready: true, reading: true, unread: true, unasked: true };
     // The status is a plain string in JSON: checked here, the rest is typed without a cast.
@@ -397,6 +419,10 @@ describe('the control command', () => {
       expect(Object.keys(known)).toContain(row.status);
       return { ...row, status: row.status as DeviceRowStatus };
     });
+    // No row of the dock is ever blocked.
+    expect(rows.map((row) => row.blocked)).toEqual(rows.map(() => null));
+    const blocks: Record<DeviceBlock, true> = { map_not_saved: true, recognition_off: true, task_running: true };
+    expect(Object.keys(blocks)).toEqual(commands.answers.device_settings.blocks);
     // As strings in JSON too: every job, and every reason of a job or none.
     const jobs: Record<DockAction['key'], true> = { clean_tray: true, drain_tank: true };
     const reasons: Record<NonNullable<DockAction['blocked']>, true> = {
@@ -429,7 +455,7 @@ describe('the control command', () => {
       ['dry_status', '13:33'],
     ]);
     // The card draws each of them, in this order.
-    expect(Object.values(DEVICE_SECTIONS).flat()).toEqual(rows.map(({ key }) => key));
+    expect(keysOf('washing', 'emptying', 'drying')).toEqual(rows.map(({ key }) => key));
     // Without a value there is nothing to choose.
     expect(rows.filter(({ value }) => value === null).map(({ options }) => options)).toEqual([[], []]);
     expect(liveIdle.device_settings).toBeNull();
@@ -489,8 +515,47 @@ describe('the control command', () => {
     const answer = (await sendControl(hass, VACUUM, calls[1][0])) as ControlAnswer;
     expect(answer).toEqual({ code: 'partial', applied: ['fan'], unconfirmed: ['water', 'route'] });
     // `npm run typecheck` fails when ControlAnswer lacks either list.
-    const named: ControlSetting[] = [...(answer.applied ?? []), ...(answer.unconfirmed ?? [])];
+    const named: (ControlSetting | DeviceSettingInParts)[] = [...(answer.applied ?? []), ...(answer.unconfirmed ?? [])];
     expect(named).toEqual(['fan', 'water', 'route']);
+  });
+
+  it('the card takes a setting of the vacuum that was changed in part', () => {
+    const answer: Required<Pick<ControlAnswer, 'applied' | 'unconfirmed'>> = commands.answers.control.device_setting
+      .partial as { applied: ControlSetting[]; unconfirmed: DeviceSettingInParts[] };
+    expect(answer).toEqual({ code: 'partial', applied: [], unconfirmed: ['carpet_mode'] });
+  });
+
+  it('the rows of the carpets are typed as the integration builds them', () => {
+    const rows = liveCarpetSettings.device_settings.carpet.rows as DeviceSettingRow[];
+    expect(rows.map(({ key, value }) => [key, value])).toEqual([
+      ['carpet_mode', 'vacuum'],
+      ['carpet_first', '0'],
+      ['carpet_boost', '1'],
+      ['carpet_deep_clean', '0'],
+      ['carpet_side_brush', '1'],
+      ['carpet_wires', '0'],
+    ]);
+    // The card draws each of them, in this order.
+    expect(keysOf('carpets', 'vacuuming')).toEqual(rows.map(({ key }) => key));
+    // In the middle of a clean the integration takes none of them.
+    expect(rows.map(({ blocked }) => blocked)).toEqual(rows.map((): DeviceBlock => 'task_running'));
+  });
+
+  it('the rows of the floors are typed as the integration builds them', () => {
+    const rows = liveFloorSettings.device_settings.floor.rows as DeviceSettingRow[];
+    // In the middle of a clean, on a robot whose obstacle recognition is off.
+    expect(rows.map(({ key, value, blocked }) => [key, value, blocked])).toEqual([
+      ['clean_direction', '2', null],
+      ['remove_mop', '1', null],
+      ['side_brush_reach', '1', null],
+      ['mop_reach', '0', null],
+      ['gap_clean', '0', 'task_running'],
+      ['mop_again', '1', 'task_running'],
+      ['heavy_dirt', '1', 'task_running'],
+      ['pet_things', '0', 'task_running'],
+      ['collision', '1', 'recognition_off'],
+    ]);
+    expect(keysOf('driving', 'thorough', 'avoiding')).toEqual(rows.map(({ key }) => key));
   });
 
   it('passes the answer of the integration on as it is', async () => {

@@ -3,7 +3,9 @@ import { act } from 'preact/test-utils';
 import commands from '../../../tests/fixtures/websocket/commands.json';
 import historyExample from '../../../tests/fixtures/websocket/history.json';
 import liveActive from '../../../tests/fixtures/websocket/live_active.json';
+import liveCarpetSettings from '../../../tests/fixtures/websocket/live_carpet_settings.json';
 import liveDockSettings from '../../../tests/fixtures/websocket/live_dock_settings.json';
+import liveFloorSettings from '../../../tests/fixtures/websocket/live_floor_settings.json';
 import liveIdle from '../../../tests/fixtures/websocket/live_idle.json';
 import type { Hass } from '../data/hass';
 import type { LivePayload, MapRoomsPayload, PastMapPayload } from '../data/types';
@@ -2886,7 +2888,7 @@ describe('an area added to a clean, in the shell', () => {
   });
 });
 
-describe('shell and the settings of the dock', () => {
+describe('shell and the settings of the vacuum', () => {
   const DOCK = liveDockSettings as unknown as LivePayload;
   const ASK = { type: 'roborock_dashboard/device_settings', entity_id: VACUUM, group: 'dock' };
   let debug: ReturnType<typeof vi.spyOn>;
@@ -2933,6 +2935,32 @@ describe('shell and the settings of the dock', () => {
     await settle(() => fake.latest('live').send(DOCK));
     await settle(() => button(root, 'Settings')!.click());
     expect(asked(calls)).toHaveLength(3);
+  });
+
+  it('has only the open group read: on a tap, not on a push, again on a new connection', async () => {
+    const { root, fake, calls } = await show(PANELS);
+    const live = {
+      ...DOCK,
+      device_settings: { ...DOCK.device_settings, ...liveCarpetSettings.device_settings, ...liveFloorSettings.device_settings },
+    };
+    const groups = () => asked(calls).map((call) => (call as { group: string }).group);
+    await settle(() => fake.latest('live').send(live));
+    await settle(() => button(root, 'Settings')!.click());
+    const tapGroup = (name: string) =>
+      settle(() => [...root.querySelectorAll<HTMLElement>('.group-button')].find((one) => one.textContent === name)!.click());
+    await tapGroup('Floors');
+    await tapGroup('Floors');
+    await settle(() => fake.latest('live').send({ ...live, battery: 41 }));
+    expect(groups()).toEqual(['dock', 'floor']);
+    await settle(fake.reconnect);
+    expect(groups()).toEqual(['dock', 'floor', 'floor']);
+    // Another tab and back: the group chosen last, asked for once more.
+    await settle(() => button(root, 'Now')!.click());
+    await settle(() => button(root, 'Settings')!.click());
+    expect(root.querySelector('.group-button[aria-current]')!.textContent).toBe('Floors');
+    // Back to the first one: the integration answers from memory if it was read just now.
+    await tapGroup('Dock');
+    expect(groups()).toEqual(['dock', 'floor', 'floor', 'floor', 'dock']);
   });
 
   it('has the values read also with the card option controls: false', async () => {

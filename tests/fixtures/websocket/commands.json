@@ -119,6 +119,16 @@
       "group": "dock",
       "row": "dry_time"
     },
+    "device_settings_carpet": {
+      "type": "roborock_dashboard/device_settings",
+      "entity_id": "vacuum.robot",
+      "group": "carpet"
+    },
+    "device_settings_floor": {
+      "type": "roborock_dashboard/device_settings",
+      "entity_id": "vacuum.robot",
+      "group": "floor"
+    },
     "control_dock_setting": {
       "type": "roborock_dashboard/control",
       "entity_id": "vacuum.robot",
@@ -135,6 +145,22 @@
       "setting": "dry_status",
       "option": "2",
       "time": "07:05"
+    },
+    "control_carpet_mode": {
+      "type": "roborock_dashboard/control",
+      "entity_id": "vacuum.robot",
+      "action": "set_device_setting",
+      "group": "carpet",
+      "setting": "carpet_mode",
+      "option": "cross"
+    },
+    "control_floor_switch": {
+      "type": "roborock_dashboard/control",
+      "entity_id": "vacuum.robot",
+      "action": "set_device_setting",
+      "group": "floor",
+      "setting": "gap_clean",
+      "option": "1"
     },
     "control_rooms": {
       "type": "roborock_dashboard/control",
@@ -225,7 +251,10 @@
         "nothing_to_resume",
         "not_docked",
         "dock_busy",
-        "dirty_tank"
+        "dirty_tank",
+        "map_not_saved",
+        "recognition_off",
+        "task_running"
       ],
       "examples": {
         "ok": { "code": "ok" },
@@ -236,6 +265,11 @@
       "reset_part": {
         "ok": { "code": "ok" },
         "refused": { "code": "refused", "reason": "not_offered" }
+      },
+      "device_setting": {
+        "partial": { "code": "partial", "applied": [], "unconfirmed": ["carpet_mode"] },
+        "recognition_off": { "code": "refused", "reason": "recognition_off" },
+        "task_running": { "code": "refused", "reason": "task_running" }
       },
       "dock_action": {
         "not_docked": { "code": "refused", "reason": "not_docked" },
@@ -269,6 +303,7 @@
     },
     "device_settings": {
       "codes": ["ok", "busy", "not_offered", "unavailable"],
+      "blocks": ["map_not_saved", "recognition_off", "task_running"],
       "examples": {
         "ok": { "code": "ok" },
         "busy": { "code": "busy" },

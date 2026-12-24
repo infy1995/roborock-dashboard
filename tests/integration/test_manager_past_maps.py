@@ -62,6 +62,7 @@ from tests.live_helpers import (
     timeline_event,
 )
 from tests.map_helpers import layered_map_file
+from tests.parsing.test_device_settings import DRYER, SAROS_10R
 from tests.photo_robot import DUID, IDS, SHORT, VACUUM, Robot, Setup, uid
 
 PACKAGE = "custom_components.roborock_dashboard"
@@ -321,6 +322,25 @@ async def _live_in_flight(setup: Setup) -> Clear:
         await read
 
     return clear
+
+
+async def test_a_background_map_waits_for_the_reads_of_the_settings(
+    setup: Setup,
+) -> None:
+    robot = setup.robot
+    robot.facts = SAROS_10R
+    robot.device_answers = {
+        "wash_water_temperature": 2,
+        "cleaning_fluid": 1,
+        "dryer": DRYER,
+    }
+    assert setup.manager.async_read_device_settings("dock") == "ok"
+
+    # This update comes before the first read is sent.
+    requests = await setup.poll()
+
+    assert [r.split()[0] for r in requests] == ["device"] * 3
+    assert await setup.poll() == [f"map {OLD}"]
 
 
 @pytest.mark.parametrize(

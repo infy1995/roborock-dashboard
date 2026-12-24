@@ -9,7 +9,7 @@
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { RefObject } from 'preact';
 import type { Controls } from '../data/controls';
-import { rowValue, settingRows, type SettingGroup, type SettingRow } from '../data/settings';
+import { gentleSuction, rowValue, settingRows, type SettingGroup, type SettingRow } from '../data/settings';
 import type { CleaningPayload } from '../data/types';
 import type { Translate } from '../i18n';
 import { IconButton } from './blocks';
@@ -33,12 +33,19 @@ export interface SheetClean {
  * The label above a group, as the board writes it: the setting, and for
  * Suction and Water its value too (what the chip pressed says for the rest).
  */
-function labelOf(row: SettingRow, group: SettingGroup, controls: Controls, draft: string | null, t: Translate): string {
+function labelOf(
+  row: SettingRow,
+  group: SettingGroup,
+  cleaning: CleaningPayload,
+  controls: Controls,
+  draft: string | null,
+  t: Translate,
+): string {
   if (row.groups.length > 1) {
     return group.label ?? row.label;
   }
   if (row.id === 'fan' || row.id === 'water') {
-    const value = row.id === 'water' && draft ? draft : rowValue(row, controls.pendingSettings, t);
+    const value = row.id === 'water' && draft ? draft : rowValue(row, controls.pendingSettings, t, gentleSuction(cleaning));
     return `${row.label}: ${value}`;
   }
   return row.label;
@@ -117,7 +124,7 @@ export function SettingsSheet({
               <div key={group.key} class="sheet-setting" onClick={row.id === 'mode' ? askMode : undefined}>
                 <SettingChoice
                   group={group}
-                  heading={labelOf(row, group, controls, draft, t)}
+                  heading={labelOf(row, group, cleaning, controls, draft, t)}
                   name={row.label}
                   disabled={groupBlocked(controls, group)}
                   pending={pendingOf(controls, group)}

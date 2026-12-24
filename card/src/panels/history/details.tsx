@@ -5,6 +5,7 @@
 import { useMemo, useRef } from 'preact/hooks';
 import type { PanelProps } from '../../card/panels';
 import { AWAY } from '../../data/client';
+import { gentleSuction } from '../../data/settings';
 import type { RecordPayload } from '../../data/types';
 import { dayAndTime, formatTime } from '../../format/dates';
 import { formatError, typeName, withAreaNames } from '../../format/labels';
@@ -66,7 +67,12 @@ export function Details(props: DetailsProps) {
       </Zone>
       <Zone which="details" scroll={scroll.details}>
         {record.status === 'ready' && (
-          <Clean record={record.data} t={t} language={language} />
+          <Clean
+            record={record.data}
+            gentle={data.live.status === 'ready' && gentleSuction(data.live.data.cleaning)}
+            t={t}
+            language={language}
+          />
         )}
       </Zone>
     </>
@@ -75,10 +81,13 @@ export function Details(props: DetailsProps) {
 
 function Clean({
   record,
+  gentle,
   t,
   language,
 }: {
   record: RecordPayload;
+  /** What suction 5 of a step is on this vacuum (`gentleSuction`). */
+  gentle: boolean;
   t: Translate;
   language: string;
 }) {
@@ -126,7 +135,7 @@ function Clean({
         </StatGrid>
         <FactList rows={rows.map(([label, value]) => [t(label), value])} />
       </Section>
-      <PastSteps record={record} t={t} />
+      <PastSteps record={record} gentle={gentle} t={t} />
     </>
   );
 }
@@ -142,7 +151,7 @@ const NO_TIMELINE: Partial<Record<string, MessageKey>> = {
  * The steps of the clean, all of them. Nothing for a robot without timelines of
  * past cleans, and for a status this card does not know.
  */
-function PastSteps({ record, t }: { record: RecordPayload; t: Translate }) {
+function PastSteps({ record, gentle, t }: { record: RecordPayload; gentle: boolean; t: Translate }) {
   const { timeline_status: status = 'unsupported', events } = record;
   const groups = useMemo(() => groupSteps(events ?? []), [events]);
   const message = NO_TIMELINE[status];
@@ -154,7 +163,12 @@ function PastSteps({ record, t }: { record: RecordPayload; t: Translate }) {
   return (
     <StepsSection class="past-steps" listed={listed} t={t}>
       {listed ? (
-        <Timeline groups={groups} rooms={withAreaNames(record.rooms ?? {}, events!, t)} t={t} />
+        <Timeline
+          groups={groups}
+          rooms={withAreaNames(record.rooms ?? {}, events!, t)}
+          t={t}
+          gentle={gentle}
+        />
       ) : (
         <p class="secondary">{t(message)}</p>
       )}

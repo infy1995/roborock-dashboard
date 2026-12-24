@@ -54,13 +54,17 @@ export function isCustom({ suction, water, route }: Partial<ModeValues>): boolea
   return suction === 6 || water === 4 || route === 2;
 }
 
-/** The flow of a mode, in the app's order; a missing order counts as 0. */
-export function flowOf(mode: Partial<ModeValues>): SettingsFlow {
+/**
+ * The flow of a mode, in the app's order; a missing order counts as 0. With
+ * `gentle` (a vacuum without the mode Mop) suction 5 is its gentlest suction,
+ * not mopping only.
+ */
+export function flowOf(mode: Partial<ModeValues>, gentle = false): SettingsFlow {
   if (mode.sequence === 1) return 'vac_then_mop';
   if (isSmart(mode)) return 'smart';
   if (isCustom(mode)) return 'custom';
   if (mode.water === 0) return 'vacuum';
-  if (mode.suction === 5) return 'mop';
+  if (mode.suction === 5 && !gentle) return 'mop';
   return 'vac_mop';
 }
 
@@ -72,9 +76,9 @@ export function field(values: Record<string, number>, key: string): number | und
 
 /**
  * What a settings step changed, or null for a step the app does not show: a
- * change to the same mode, or one without any setting.
+ * change to the same mode, or one without any setting. `gentle` as in `flowOf`.
  */
-export function settingsStep(values: Record<string, number>): SettingsStep | null {
+export function settingsStep(values: Record<string, number>, gentle = false): SettingsStep | null {
   const voice = field(values, '211') === 2;
   // The passes (field 6) shown beside new settings; 0 or missing is left out.
   const passes = field(values, '6');
@@ -98,8 +102,8 @@ export function settingsStep(values: Record<string, number>): SettingsStep | nul
       return null;
     }
     const mode = unpackMode(to);
-    const flow = flowOf(mode);
-    const kind = flow === flowOf(unpackMode(from)) ? 'params' : 'mode';
+    const flow = flowOf(mode, gentle);
+    const kind = flow === flowOf(unpackMode(from), gentle) ? 'params' : 'mode';
     // The app shows a smart or custom mode as that mode alone, any other with
     // its settings and passes. Smart or custom new settings in the same flow
     // are seen in the app's code only.

@@ -158,8 +158,14 @@ def test_the_allowlist() -> None:
     ]
     assert all(action == rule.action for action, rule in COMMANDS.items())
     assert isinstance(COMMANDS, MappingProxyType)
-    # Of one action a row for each setting of the dock.
+    # Of one action a row for each setting of the dock and of the vacuum.
     assert sorted(DEVICE_RULES) == [
+        ("carpet", "carpet_boost"),
+        ("carpet", "carpet_deep_clean"),
+        ("carpet", "carpet_first"),
+        ("carpet", "carpet_mode"),
+        ("carpet", "carpet_side_brush"),
+        ("carpet", "carpet_wires"),
         ("dock", "cleaning_fluid"),
         ("dock", "dry_status"),
         ("dock", "dry_time"),
@@ -168,6 +174,15 @@ def test_the_allowlist() -> None:
         ("dock", "smart_wash"),
         ("dock", "wash_towel_mode"),
         ("dock", "wash_water_temperature"),
+        ("floor", "clean_direction"),
+        ("floor", "collision"),
+        ("floor", "gap_clean"),
+        ("floor", "heavy_dirt"),
+        ("floor", "mop_again"),
+        ("floor", "mop_reach"),
+        ("floor", "pet_things"),
+        ("floor", "remove_mop"),
+        ("floor", "side_brush_reach"),
     ]
     assert isinstance(DEVICE_RULES, MappingProxyType)
     assert (*COMMANDS.values(), *DEVICE_RULES.values()) == RULES
@@ -178,8 +193,13 @@ def test_the_allowlist() -> None:
         "app_amethyst_self_check",
         "app_empty_inbuilt_water_tank",
         "app_segment_clean",
+        "app_set_carpet_deep_clean_status",
         "app_set_clean_sequence_type",
+        "app_set_cross_carpet_cleaning_status",
+        "app_set_dirty_replenish_clean_status",
         "app_set_dryer_setting",
+        "app_set_priority_carpet_cleaning_status",
+        "app_set_robot_setting",
         "app_skip_current_cleaning_area",
         "app_start",
         "app_start_replenish_clean_area",
@@ -188,14 +208,22 @@ def test_the_allowlist() -> None:
         "resume_segment_clean",
         "resume_zoned_clean",
         "set_auto_delivery_cleaning_fluid",
+        "set_carpet_clean_mode",
+        "set_carpet_mode",
         "set_clean_motor_mode",
         "set_clean_repeat_times",
         "set_clean_sequence",
+        "set_collision_avoid_status",
         "set_custom_mode",
+        "set_dirty_object_detect_status",
         "set_dust_collection_mode",
         "set_dust_collection_switch_status",
+        "set_gap_deep_clean_status",
         "set_mop_mode",
+        "set_pet_supplies_deep_clean_status",
+        "set_right_brush_stretch_status",
         "set_smart_wash_params",
+        "set_stretch_tag_status",
         "set_wash_towel_mode",
         "set_wash_water_temperature",
         "set_water_box_custom_mode",
@@ -213,8 +241,19 @@ def test_the_allowlist() -> None:
         "whole_home",
     ]
     assert sorted(key for key, rule in DEVICE_RULES.items() if rule.once) == [
+        # A late second send could fall into a clean.
+        ("carpet", "carpet_boost"),
+        ("carpet", "carpet_deep_clean"),
+        ("carpet", "carpet_first"),
+        ("carpet", "carpet_mode"),
+        ("carpet", "carpet_side_brush"),
+        ("carpet", "carpet_wires"),
         ("dock", "dry_status"),
         ("dock", "dry_time"),
+        ("floor", "gap_clean"),
+        ("floor", "heavy_dirt"),
+        ("floor", "mop_again"),
+        ("floor", "pet_things"),
     ]
     # Only a setting waits for another control: a start or an action done later
     # is not what the user asked for.

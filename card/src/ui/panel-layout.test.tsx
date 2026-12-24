@@ -158,6 +158,17 @@ describe('PanelLayout', () => {
     expect(debug).toHaveBeenCalledWith('roborock-dashboard-card: now zones: %s', zones);
   });
 
+  it.each<[Form, boolean, string]>([
+    ['narrow', false, 'one column'],
+    ['medium', false, 'two columns'],
+    ['wide', false, 'two columns'],
+    ['wide', true, 'three columns'],
+  ])('a %s card with equal columns, full %s, is %s', async (form, full, zones) => {
+    const debug = vi.spyOn(console, 'debug').mockImplementation(() => {});
+    await mount(layout({ form, full, equal: true }));
+    expect(debug).toHaveBeenCalledWith('roborock-dashboard-card: now zones: %s', zones);
+  });
+
   it('a pair renders Stage and Details in their place with the names of the scroll', async () => {
     const pair = vi.fn((scroll: ZoneScroll) => (
       <>

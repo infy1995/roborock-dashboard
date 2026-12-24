@@ -1,29 +1,34 @@
-// "Settings": the settings of the vacuum's dock, a section each for washing the
-// mop, emptying the bin and drying the mop, and Maintenance, the jobs the dock can
-// be told to do (`DockJobs` of ui/controls.tsx; none with the controls hidden). The rows, their values and what they
-// offer come with the live payload (data/device-settings.ts); opening the tab has
-// the integration read those that core does not have. A choice is
-// `controls.chooseDevice` (data/controls.ts).
-import { useEffect, useState } from 'preact/hooks';
+// "Settings": the settings of the vacuum and its dock, one group at a time (the dock,
+// carpets, floors; `GroupList`), each in its sections; of the dock also Maintenance,
+// the jobs it can be told to do (`DockJobs` of ui/controls.tsx; none with the controls
+// hidden). The rows, their values and what they offer come with the live payload
+// (data/device-settings.ts); opening a group has the integration read those of it that
+// core does not have. A choice is `controls.chooseDevice` (data/controls.ts).
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { PanelProps } from '../../card/panels';
 import {
+  DEVICE_GROUPS,
   DEVICE_SECTIONS,
+  deviceBlockText,
   deviceName,
+  deviceNote,
   deviceOptions,
   deviceRowStands,
   deviceRowText,
   deviceValue,
+  isSwitch,
   takesTime,
   type DeviceReads,
   type DeviceSection,
 } from '../../data/device-settings';
 import type { PendingSetting } from '../../data/controls';
 import { rowKey } from '../../data/setting-queue';
-import type { DeviceSettingRow, DockAction, LivePayload } from '../../data/types';
+import type { DeviceSettingRow, DeviceSettingsGroup, DockAction, LivePayload } from '../../data/types';
 import { DASH } from '../../format/values';
 import type { MessageKey, Translate } from '../../i18n';
 import { DockJobs } from '../../ui/controls';
 import type { Form } from '../../ui/form';
+import { GroupList } from '../../ui/group-list';
 import type { IconName } from '../../ui/icons';
 import { ErrorNotice, Notice } from '../../ui/notice';
 import { PanelLayout } from '../../ui/panel-layout';
@@ -39,16 +44,36 @@ const SECTION_ICON: Record<SettingsSection, IconName> = {
   emptying: 'dustEmpty',
   drying: 'mopDry',
   maintenance: 'maintenance',
+  carpets: 'carpets',
+  vacuuming: 'vacuumCarpets',
+  driving: 'driving',
+  thorough: 'thorough',
+  avoiding: 'avoiding',
 };
 
-/** The columns of the widest card, each with its sections; a phone has them one after another. */
-const COLUMNS: readonly (readonly SettingsSection[])[] = [['washing'], ['emptying', 'drying'], ['maintenance']];
-/** Those of a medium card, which has two. */
-const TWO_COLUMNS: typeof COLUMNS = [['washing'], ['emptying', 'drying', 'maintenance']];
+type Columns = readonly (readonly SettingsSection[])[];
+
+/** The columns of each group, each with its sections; a phone has them one after another. */
+const COLUMNS: Record<DeviceSettingsGroup, Columns> = {
+  dock: [['washing'], ['emptying', 'drying'], ['maintenance']],
+  carpet: [['carpets'], ['vacuuming']],
+  floor: [['driving'], ['thorough', 'avoiding']],
+};
+/** Those of the dock on a medium card, which has two. */
+const DOCK_MEDIUM: Columns = [['washing'], ['emptying', 'drying', 'maintenance']];
+/** Those of the dock on a wide card, two beside the list of groups. */
+const DOCK_BESIDE_LIST: Columns = [['washing', 'maintenance'], ['emptying', 'drying']];
+
+function columnsAt(group: DeviceSettingsGroup, form: Form | undefined, listed: boolean): Columns {
+  if (group === 'dock' && form === 'medium') {
+    return DOCK_MEDIUM;
+  }
+  return group === 'dock' && form === 'wide' && listed ? DOCK_BESIDE_LIST : COLUMNS[group];
+}
 
 /** The rows of a section that this vacuum has, in the card's order. */
-function rowsOf(live: LivePayload, section: DeviceSection): DeviceSettingRow[] {
-  const rows = live.device_settings?.dock?.rows ?? [];
+function rowsOf(live: LivePayload, group: DeviceSettingsGroup, section: DeviceSection): DeviceSettingRow[] {
+  const rows = live.device_settings?.[group]?.rows ?? [];
   return DEVICE_SECTIONS[section].flatMap((key) => rows.find((row) => row.key === key) ?? []);
 }
 
@@ -65,46 +90,93 @@ function jobsLine(live: LivePayload, drying: boolean): MessageKey | null {
 }
 
 /** The columns that have something to show, moved up to the left where one before them has not. */
-const columnsOf = (live: LivePayload, controls: boolean, form?: Form) =>
-  (form === 'medium' ? TWO_COLUMNS : COLUMNS).map((sections) =>
+const columnsOf = (live: LivePayload, group: DeviceSettingsGroup, controls: boolean, form?: Form, listed = false) =>
+  columnsAt(group, form, listed).map((sections) =>
     sections.flatMap((section): { section: SettingsSection; rows: DeviceSettingRow[] }[] => {
       if (section === 'maintenance') {
         return controls && jobsOf(live).length > 0 ? [{ section, rows: [] }] : [];
       }
-      const rows = rowsOf(live, section);
+      const rows = rowsOf(live, group, section);
       return rows.length > 0 ? [{ section, rows }] : [];
     }),
   ).filter((column) => column.length > 0);
 
-/** Whether there is something to show, a setting or, with the controls, a job: the tab is there only then. */
-export const hasSettings = (live: LivePayload, controls: boolean): boolean => columnsOf(live, controls).length > 0;
+/** The groups that have something to show, a setting or, with the controls, a job of the dock. */
+const groupsOf = (live: LivePayload, controls: boolean): DeviceSettingsGroup[] =>
+  DEVICE_GROUPS.filter((group) => columnsOf(live, group, controls).length > 0);
 
-function listRow(row: DeviceSettingRow, reads: DeviceReads, pending: PendingSetting | null, t: Translate): ListRow {
+/** Whether a group has something to show: the tab is there only then. */
+export const hasSettings = (live: LivePayload, controls: boolean): boolean => groupsOf(live, controls).length > 0;
+
+/**
+ * The group shown: the one chosen last for this vacuum, the first at first and where
+ * the chosen one is not there. While there is none at all the last one stays, so that
+ * its return asks for nothing again.
+ */
+function useGroup(data: PanelProps['data'], groups: readonly DeviceSettingsGroup[]) {
+  const [, redraw] = useState(0);
+  const chosen = data.settingsGroups.get(data.entityId) ?? DEVICE_GROUPS[0];
+  const last = useRef(chosen);
+  last.current = groups.includes(chosen) ? chosen : (groups[0] ?? last.current);
+  const choose = (group: DeviceSettingsGroup) => {
+    data.settingsGroups.set(data.entityId, group);
+    redraw((count) => count + 1);
+  };
+  return [last.current, choose] as const;
+}
+
+/** Why rows of a section wait, as its first one that does says; null where none does. */
+function blockLine(rows: readonly DeviceSettingRow[], t: Translate): string | null {
+  return deviceBlockText(rows.find((row) => row.blocked)?.blocked ?? undefined, t);
+}
+
+/** What another choice of "On carpets" does to the rows that are there only with this one; null where it cannot be changed. */
+function carpetsLine(live: LivePayload, t: Translate): string | null {
+  const [mode] = rowsOf(live, 'carpet', 'carpets');
+  const hides =
+    mode?.value === 'vacuum' && !mode.blocked && deviceOptions(mode, t).length > 0 && rowsOf(live, 'carpet', 'vacuuming').length > 0;
+  return hides ? t('device.carpet_mode_hides') : null;
+}
+
+function listRow(row: DeviceSettingRow, reads: DeviceReads, pending: PendingSetting | null, plain: boolean, t: Translate): ListRow {
   const stands = deviceRowStands(row, reads);
   return {
     key: row.key,
+    kind: isSwitch(row.key) ? 'switch' : 'list',
     label: deviceName(row.key, t),
+    note: deviceNote(row.key, t),
     value: stands === 'value' ? deviceRowText(row, t, pending ?? undefined) : stands === 'reading' ? DASH : t('device.unread'),
     stands,
     options: deviceOptions(row, t).map((one) => ({ ...one, timed: takesTime(row.key, one.option) })),
     current: deviceValue(row)?.option ?? null,
     time: pending?.time ?? row.time,
     pending,
+    blocked: !plain && !!row.blocked,
   };
 }
 
 export function SettingsPanel({ data, t, form }: PanelProps) {
-  // Also with the controls hidden: the open tab shows the values, which the integration has to read.
-  const reads = data.useDeviceSettings();
   const [open, setOpen] = useState<string | null>(null);
   const controls = data.controls ?? null;
   const notices = controls?.notices ?? [];
   const { live } = data;
-  const columns = live.status === 'ready' ? columnsOf(live.data, controls !== null, form) : [];
+  const groups = live.status === 'ready' ? groupsOf(live.data, controls !== null) : [];
+  const [group, choose] = useGroup(data, groups);
+  const listed = groups.length > 1;
+  // Also with the controls hidden: the open group shows the values, which the integration has to read.
+  const reads = data.useDeviceSettings(group);
+  const columns = live.status === 'ready' ? columnsOf(live.data, group, controls !== null, form, listed) : [];
   const shown = columns.flat().map(({ section }) => section).join(', ');
   useEffect(() => {
-    console.debug('roborock-dashboard-card: settings: sections %s', shown || 'none');
-  }, [shown]);
+    console.debug('roborock-dashboard-card: settings: group %s, sections %s', group, shown || 'none');
+  }, [group, shown]);
+  // The open row goes with its group, and is closed when that one is shown again.
+  useEffect(() => setOpen(null), [group]);
+  // A group begins at its top, wherever the one before it was scrolled to.
+  const zones = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    [...(zones.current?.children ?? [])].forEach((zone) => (zone.scrollTop = 0));
+  }, [group]);
   if (live.status === 'error') {
     return <ErrorNotice code={live.code} t={t} />;
   }
@@ -123,13 +195,15 @@ export function SettingsPanel({ data, t, form }: PanelProps) {
           <SettingList
             t={t}
             rows={rows.map((row) =>
-              listRow(row, reads, controls?.pendingSettings.get(rowKey({ group: 'dock', key: row.key })) ?? null, t),
+              listRow(row, reads, controls?.pendingSettings.get(rowKey({ group, key: row.key })) ?? null, controls === null, t),
             )}
             open={open}
-            blocked={controls?.settingsBlocked('dock')}
+            blocked={controls?.settingsBlocked(group)}
+            line={controls ? blockLine(rows, t) : null}
+            footer={controls && section === 'carpets' && !controls.settingsBlocked(group) ? carpetsLine(live.data, t) : null}
             plain={controls === null}
             onOpen={setOpen}
-            onChoose={(key, option, time) => controls?.chooseDevice('dock', key, option, time)}
+            onChoose={(key, option, time) => controls?.chooseDevice(group, key, option, time)}
             onRetry={reads.retry}
           />
         )}
@@ -143,16 +217,21 @@ export function SettingsPanel({ data, t, form }: PanelProps) {
           <WarningList warnings={[]} notices={notices} t={t} />
         </Section>
       )}
-      <PanelLayout
-        name="settings"
-        form={form}
-        full={form === 'wide'}
-        memory={data.photoChanges}
-        scroll={{ list: list.name, stage: stage?.name, details: details?.name }}
-        list={list.sections}
-        stage={stage?.sections}
-        details={details?.sections}
-      />
+      <div class={listed ? 'settings-body grouped' : 'settings-body'}>
+        {listed && <GroupList groups={groups} current={group} onSelect={choose} t={t} />}
+        <PanelLayout
+          name="settings"
+          form={form}
+          full={form === 'wide' && !listed}
+          equal
+          zonesRef={zones}
+          memory={data.photoChanges}
+          scroll={{ list: list.name, stage: stage?.name, details: details?.name }}
+          list={list.sections}
+          stage={stage?.sections}
+          details={details?.sections}
+        />
+      </div>
     </>
   );
 }

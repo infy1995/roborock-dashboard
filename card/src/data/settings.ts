@@ -4,7 +4,7 @@
 // sequence while they are on screen. What a tap sends goes through `useControls`
 // (data/controls.ts), one change after another; nothing here writes to the vacuum.
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { isWaterLevel, waterStep, waterText } from '../format/labels';
+import { isWaterLevel, suctionText, waterStep, waterText } from '../format/labels';
 import { capitalize, DASH } from '../format/values';
 import { hasMessage, localeFor, type MessageKey, type Translate } from '../i18n';
 import { failed } from './client';
@@ -75,6 +75,14 @@ export function modeState(cleaning: CleaningPayload): ModeState {
 export const readsMode = (cleaning: CleaningPayload | null | undefined): boolean =>
   !!cleaning && cleaning.modes.includes(VAC_THEN_MOP);
 
+/**
+ * Whether suction code 105 is the vacuum's gentlest suction: on one without the
+ * mode Mop. On the others it is off, for mopping only, and so it reads too while
+ * the payload has no settings.
+ */
+export const gentleSuction = (cleaning: CleaningPayload | null | undefined): boolean =>
+  !!cleaning && !cleaning.modes.includes('mop');
+
 /** Whether a mode is chosen whose settings the robot sets itself. */
 const selfSetting = (cleaning: CleaningPayload): boolean => cleaning.mode !== null && SELF_SETTING.has(cleaning.mode);
 
@@ -89,8 +97,9 @@ function word(group: 'suction' | 'route' | 'water', value: number): string | nul
  * (an unknown one by its name), suction and route capitalised ("Max", "MAX+",
  * "Standard"), water by its range and step ("Low, 5") or its name, passes as
  * "×2". A value not reported is a dash; a code without a word is its number.
+ * `gentle` as `gentleSuction` tells it.
  */
-export function valueText(key: SettingKey, code: number | string | null, t: Translate): string {
+export function valueText(key: SettingKey, code: number | string | null, t: Translate, gentle = false): string {
   if (code === null) {
     return DASH;
   }
@@ -106,13 +115,16 @@ export function valueText(key: SettingKey, code: number | string | null, t: Tran
     const value = number - 200;
     return isWaterLevel(value) || word('water', value) ? capitalize(waterText(value, t)) : String(number);
   }
-  const lower = lowerText(key, number, t);
+  const lower = lowerText(key, number, t, gentle);
   return lower === String(number) ? lower : capitalize(lower);
 }
 
 /** The word of a suction or route in lower case (as "×1, standard" has it), else its number. */
-function lowerText(key: 'fan' | 'route', code: number, t: Translate): string {
-  const found = key === 'fan' ? word('suction', code - 100) : word('route', code - 300);
+function lowerText(key: 'fan' | 'route', code: number, t: Translate, gentle = false): string {
+  if (key === 'fan') {
+    return word('suction', code - 100) ? suctionText(code - 100, t, gentle) : String(code);
+  }
+  const found = word('route', code - 300);
   return found ? t(found as MessageKey) : String(code);
 }
 
@@ -209,7 +221,8 @@ function group(
   if (!row) {
     return null;
   }
-  const options = row.options.map((code) => ({ value: String(code), text: valueText(key, code, t) }));
+  const gentle = gentleSuction(cleaning);
+  const options = row.options.map((code) => ({ value: String(code), text: valueText(key, code, t, gentle) }));
   const current = row.current === null ? null : String(row.current);
   return {
     key,
@@ -218,7 +231,7 @@ function group(
     pressed: options.some((option) => option.value === current) ? current : null,
     reported: current !== null,
     current,
-    valueText: valueText(key, row.current, t),
+    valueText: valueText(key, row.current, t, gentle),
     waiting: options.length === 0,
     slider: key === 'water' && row.options.length > 1 && row.options.every((code) => isWaterLevel(code - 200)),
   };
@@ -226,9 +239,15 @@ function group(
 
 /**
  * The value a row shows: the option chosen while its change waits or is not
- * shown yet (`pending`, by `rowKey`), else the value of the payload.
+ * shown yet (`pending`, by `rowKey`), else the value of the payload. `gentle` as
+ * `gentleSuction` tells it.
  */
-export function rowValue(row: SettingRow, pending: ReadonlyMap<string, { option: string }>, t: Translate): string {
+export function rowValue(
+  row: SettingRow,
+  pending: ReadonlyMap<string, { option: string }>,
+  t: Translate,
+  gentle: boolean,
+): string {
   const chosen = (group: SettingGroup) => pending.get(rowKey({ group: 'cleaning', key: group.key }))?.option;
   if (row.groups.every((group) => chosen(group) === undefined)) {
     return row.value;
@@ -236,7 +255,7 @@ export function rowValue(row: SettingRow, pending: ReadonlyMap<string, { option:
   const [first, route] = row.groups;
   const value = chosen(first) ?? first.current;
   if (!route) {
-    return valueText(first.key, value, t);
+    return valueText(first.key, value, t, gentle);
   }
   const way = chosen(route) ?? route.current;
   return t('settings.passes_route_value', {
@@ -316,7 +335,7 @@ export function settingsSummary(cleaning: CleaningPayload, t: Translate): string
   const parts = [valueText('mode', cleaning.mode, t)];
   const fan = shownRow(cleaning, 'fan');
   if (fan) {
-    parts.push(t('settings.summary_suction', { value: fan.current === null ? DASH : lowerText('fan', fan.current, t) }));
+    parts.push(t('settings.summary_suction', { value: fan.current === null ? DASH : lowerText('fan', fan.current, t, gentleSuction(cleaning)) }));
   }
   const water = shownRow(cleaning, 'water');
   if (water) {
@@ -409,8 +428,10 @@ export function settingNotice(
       const list = new Intl.ListFormat(localeFor(language), { type: 'conjunction' });
       const names = (settings: readonly ControlSetting[] | undefined) =>
         capitalize(list.format((settings ?? []).map((name) => t(`settings.name_${name}` satisfies MessageKey))));
+      // A cleaning mode never names a setting of the vacuum: narrowed for the type.
+      const ofMode = answer.unconfirmed?.filter((name) => name !== 'carpet_mode');
       return answer.applied && answer.applied.length > 0
-        ? [t('settings.partial', { done: names(answer.applied), missing: names(answer.unconfirmed) }), 'partial']
+        ? [t('settings.partial', { done: names(answer.applied), missing: names(ofMode) }), 'partial']
         : [unconfirmed, 'partial'];
     }
     case 'timeout':

@@ -81,8 +81,8 @@ export interface LivePayload {
    */
   cleaning?: CleaningPayload | null;
   /**
-   * The settings of the dock by group, with the jobs it can do; null for a robot
-   * without any of both. Missing in an older integration, which counts as null.
+   * The settings of the vacuum and its dock by group, with the jobs the dock can do;
+   * null for a robot without any of both. Missing in an older integration, which counts as null.
    */
   device_settings?: DeviceSettingsPayload | null;
 }
@@ -93,7 +93,13 @@ export interface LivePayload {
  */
 export type DeviceRowStatus = 'ready' | 'reading' | 'unread' | 'unasked';
 
-/** One setting of the dock, by the robot's codes as texts. */
+/**
+ * Why a setting cannot be changed now: the vacuum saves no map, does not recognize
+ * obstacles, or a clean is on. No setting of the dock has such a reason.
+ */
+export type DeviceBlock = 'map_not_saved' | 'recognition_off' | 'task_running';
+
+/** One setting of the vacuum or its dock, by the robot's codes as texts. */
 export interface DeviceSettingRow {
   key: string;
   status: DeviceRowStatus;
@@ -103,6 +109,8 @@ export interface DeviceSettingRow {
   options: string[];
   /** The time of day of the drying schedule (`07:05`), only with `dry_status`. */
   time: string | null;
+  /** Null when nothing is against a change. Missing in an older integration: null. */
+  blocked?: DeviceBlock | null;
 }
 
 /** The jobs of its own that the dock does: it cleans its tray, or drains the vacuum's tank. */
@@ -116,14 +124,16 @@ export interface DockAction {
 }
 
 /**
- * The settings of the dock of the live payload and the jobs it can do, in the order
- * to show them. There may be jobs without a setting.
+ * The settings of the live payload by group, and the jobs the dock can do (only in
+ * `dock`), in the order to show them. A group the robot has nothing of is missing;
+ * there may be jobs without a setting.
  */
 export type DeviceSettingsPayload = Partial<
   Record<DeviceSettingsGroup, { rows: DeviceSettingRow[]; actions: DockAction[] }>
 >;
 
-export type DeviceSettingsGroup = 'dock';
+/** What a setting is of: the dock, how the vacuum treats carpets, or how it drives and cleans on floors. */
+export type DeviceSettingsGroup = 'dock' | 'carpet' | 'floor';
 
 /** One setting that can be changed in the current mode, by the robot's codes. */
 export interface CleaningSettingRow {

@@ -267,10 +267,12 @@ export function obstacleName(
   return hasMessage(key) ? t(key) : capitalize(type.replaceAll('_', ' '));
 }
 
+/** The title of a step; `gentle` as in `suctionText`. */
 export function eventLabel(
   event: TimelineEvent,
   rooms: Record<string, string>,
   t: Translate,
+  gentle = false,
 ): string {
   const { type, values } = event;
   const room = roomName(values['2'] ?? null, rooms, t);
@@ -318,7 +320,7 @@ export function eventLabel(
       break;
     }
     case 'parameter_set': {
-      const step = settingsStep(values);
+      const step = settingsStep(values, gentle);
       if (step !== null) return settingsTitle(step, t);
       break;
     }
@@ -347,6 +349,15 @@ function knownWashMode(code: number, t: Translate): string | null {
 function valueText(group: string, code: number, t: Translate): string {
   const key = `${group}.${code}`;
   return hasMessage(key) ? t(key) : String(code);
+}
+
+/**
+ * The suction of a value (the code less 100) in lower case, else its number.
+ * 5 is off on a vacuum with the mode Mop, and the gentlest suction on one
+ * without it (`gentle`, see `gentleSuction` in data/settings.ts).
+ */
+export function suctionText(value: number, t: Translate, gentle: boolean): string {
+  return gentle && value === 5 ? t('suction.gentle') : valueText('suction', value, t);
 }
 
 // A water value from here to `LAST_WATER_VALUE` is a level 1 to 30 of the
@@ -387,17 +398,21 @@ export function waterText(value: number, t: Translate): string {
   return t('format.water_level', { level, name: t(WATER_RANGE_NAMES[range]) });
 }
 
-const CLEAN_SETTINGS = [
-  ['3', 'suction', (code: number, t: Translate) => valueText('suction', code, t)],
+const CLEAN_SETTINGS: readonly [
+  string,
+  'suction' | 'water' | 'route',
+  (code: number, t: Translate, gentle: boolean) => string,
+][] = [
+  ['3', 'suction', suctionText],
   ['4', 'water', waterText],
-  ['5', 'route', (code: number, t: Translate) => valueText('route', code, t)],
-] as const;
+  ['5', 'route', (code, t) => valueText('route', code, t)],
+];
 
 /** The suction, mop and route of fields 3 to 5, in lower case; those missing are left out. */
-function settingsParts(values: Record<string, number | undefined>, t: Translate): string[] {
+function settingsParts(values: Record<string, number | undefined>, t: Translate, gentle: boolean): string[] {
   return CLEAN_SETTINGS.flatMap(([field, name, text]) => {
     const value = values[field];
-    return value === undefined ? [] : [t(`detail.${name}`, { value: text(value, t) })];
+    return value === undefined ? [] : [t(`detail.${name}`, { value: text(value, t, gentle) })];
   });
 }
 
@@ -406,12 +421,13 @@ function startDetail(
   { values }: TimelineEvent,
   view: StartView | null,
   t: Translate,
+  gentle: boolean,
 ): string | null {
   if (view === null) return null;
   const parts: string[] = [];
   if (view.flow !== null) parts.push(t(`flow.${view.flow}`));
   if (view.settings) {
-    parts.push(...settingsParts(values, t));
+    parts.push(...settingsParts(values, t, gentle));
     // A count of 0 is left out, as in the app.
     if (values['6'] > 0) parts.push(t('detail.passes', { value: values['6'] }));
   }
@@ -426,9 +442,9 @@ function settingsTitle({ kind, voice }: SettingsStep, t: Translate): string {
 }
 
 /** The new settings of a settings step and its passes, in lower case. */
-function newSettings(step: SettingsStep, t: Translate): string[] {
+function newSettings(step: SettingsStep, t: Translate, gentle: boolean): string[] {
   const { suction, water, route }: Partial<ModeValues> = { ...step.to };
-  const parts = settingsParts({ '3': suction, '4': water, '5': route }, t);
+  const parts = settingsParts({ '3': suction, '4': water, '5': route }, t, gentle);
   if (step.count !== null) {
     parts.push(t('detail.passes', { value: step.count }));
   }
@@ -436,17 +452,17 @@ function newSettings(step: SettingsStep, t: Translate): string[] {
 }
 
 /** What a settings step changed to: the new flow, settings or count. */
-function settingsDetail(step: SettingsStep, t: Translate): string | null {
+function settingsDetail(step: SettingsStep, t: Translate, gentle: boolean): string | null {
   // Where a step names a flow, it always has one.
   const flow = () => t(`flow.${step.flow as SettingsFlow}`);
   switch (step.kind) {
     case 'mode':
-      return [flow(), ...newSettings(step, t)].join(', ');
+      return [flow(), ...newSettings(step, t, gentle)].join(', ');
     case 'params': {
       // The line is in lower case; the switch text in front of it is
       // capitalised, also when the Polish text has no words of its own. A smart
       // or custom mode is named alone.
-      const parts = step.flow === null ? newSettings(step, t) : [flow()];
+      const parts = step.flow === null ? newSettings(step, t, gentle) : [flow()];
       return capitalize(t('detail.switch_to', { settings: parts.join(', ') }));
     }
     case 'count':
@@ -458,16 +474,16 @@ function settingsDetail(step: SettingsStep, t: Translate): string | null {
   }
 }
 
-/** The line under a step: the mode of a dock action or the settings of a clean. */
-export function stepDetail(event: TimelineEvent, t: Translate): string | null {
+/** The line under a step: the mode of a dock action or the settings of a clean; `gentle` as in `suctionText`. */
+export function stepDetail(event: TimelineEvent, t: Translate, gentle = false): string | null {
   const { type, values } = event;
   // The start of a clean holds what was asked for, the start of a room what it got.
   if (type === 'clean_start' || type === 'segment_clean_start') {
-    return startDetail(event, startView(event), t);
+    return startDetail(event, startView(event, gentle), t, gentle);
   }
   if (type === 'parameter_set') {
-    const step = settingsStep(values);
-    return step === null ? null : settingsDetail(step, t);
+    const step = settingsStep(values, gentle);
+    return step === null ? null : settingsDetail(step, t, gentle);
   }
   if (type === 'mop_wash_start' && values['521'] !== undefined) {
     return knownWashMode(values['521'], t);

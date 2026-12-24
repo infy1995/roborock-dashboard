@@ -45,6 +45,7 @@ from custom_components.roborock_dashboard.parsing import read_map_rooms
 from custom_components.roborock_dashboard.parsing.clean_modes import (
     get_cleaning_settings,
 )
+from custom_components.roborock_dashboard.parsing.device_settings import DeviceBlock
 from custom_components.roborock_dashboard.source import NO_MAP
 from custom_components.roborock_dashboard.websocket import (
     CONTROL_FIELDS,
@@ -516,6 +517,11 @@ def test_the_answers_of_a_dock_settings_read_are_the_listed_ones() -> None:
     assert answers["codes"] == list(get_args(DeviceReadCode.__value__))
     assert list(answers["examples"]) == answers["codes"]
     assert ERRORS["device_settings"] == []
+
+
+def test_the_reasons_of_a_blocked_setting_are_the_listed_ones() -> None:
+    blocks = COMMANDS["answers"]["device_settings"]["blocks"]
+    assert blocks == list(get_args(DeviceBlock.__value__))
 
 
 async def test_a_dock_settings_read_answers_as_the_examples(

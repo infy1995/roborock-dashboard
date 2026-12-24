@@ -3,6 +3,7 @@
 import type { Ref } from 'preact';
 import { useEffect, useMemo } from 'preact/hooks';
 import type { DashboardData, Nav } from '../../card/panels';
+import { gentleSuction } from '../../data/settings';
 import type { RecordSummary } from '../../data/types';
 import { beganAt, dayAndTime } from '../../format/dates';
 import { typeName, withAreaNames } from '../../format/labels';
@@ -94,6 +95,7 @@ export function LastSteps({
         rooms={withAreaNames(ready.rooms ?? {}, events!, t)}
         t={t}
         recent={fold ? RECENT_STEPS : undefined}
+        gentle={data.live.status === 'ready' && gentleSuction(data.live.data.cleaning)}
       />
     </div>
   );

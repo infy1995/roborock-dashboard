@@ -15,14 +15,14 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 | Module | What it does |
 | --- | --- |
 | `__init__.py` | Setup and unload. Registers the card, the websocket commands and the photo and past map views once, attaches a manager to every V1 coordinator of every core Roborock entry (existing and announced later), retries while no core entry is loaded (and shows a repair issue while none is set up or all are disabled), reloads when a core entry unloads or the options change, loads and prunes the saved photos of every vacuum it noted and loads its past map and layer stores, and deletes the histories, photos, maps, layers and clean rows when the integration is removed. |
-| `manager.py` | `VacuumManager`, one per vacuum: follows core's coordinator, schedules timeline, record and photo requests, including those a user asks for (a record, or the photo of an obstacle on the map, `async_obstacle_photo`), asks core once after a clean for a refresh of its current map (see [Live clean](#live-clean)), runs core's own refresh of the vacuum on a client's request (`async_refresh_state`, see [Writes to the vacuum](#writes-to-the-vacuum)) and once per clean when the dock is done (`_schedule_core_refresh`, see [Live clean](#live-clean)), and notifies its listeners of the live state. It also reads and keeps the map of each finished clean, in the background and for a user's open of a record (`async_past_map`, see [Maps of past cleans](#maps-of-past-cleans)). It holds the vacuum's `PastMapStore` (`past_maps`) and `LayerStore` (`layers`): it prunes both to the history's records at the start, keeps the layers of a kept map from the same answer and reads them back once for a map kept without them, and flushes both and tells the history's change listeners of a kept map. It also holds the vacuum's `CleanRowStore` (`clean_rows`) and keeps it up in the background (`_request_rows_sync`, see [Clean rows storage](#clean-rows-storage)). It also reads the settings of the dock that core does not have, for a client (`async_read_device_settings`), and holds what our controls set of them (see [Settings of the dock](#settings-of-the-dock)). It says which job of its own the dock does (`_follow_dock_task`, see [Live clean](#live-clean)) and watches one that we started (`note_dock_action`, see [Jobs of the dock](#jobs-of-the-dock)). |
+| `manager.py` | `VacuumManager`, one per vacuum: follows core's coordinator, schedules timeline, record and photo requests, including those a user asks for (a record, or the photo of an obstacle on the map, `async_obstacle_photo`), asks core once after a clean for a refresh of its current map (see [Live clean](#live-clean)), runs core's own refresh of the vacuum on a client's request (`async_refresh_state`, see [Writes to the vacuum](#writes-to-the-vacuum)) and once per clean when the dock is done (`_schedule_core_refresh`, see [Live clean](#live-clean)), and notifies its listeners of the live state. It also reads and keeps the map of each finished clean, in the background and for a user's open of a record (`async_past_map`, see [Maps of past cleans](#maps-of-past-cleans)). It holds the vacuum's `PastMapStore` (`past_maps`) and `LayerStore` (`layers`): it prunes both to the history's records at the start, keeps the layers of a kept map from the same answer and reads them back once for a map kept without them, and flushes both and tells the history's change listeners of a kept map. It also holds the vacuum's `CleanRowStore` (`clean_rows`) and keeps it up in the background (`_request_rows_sync`, see [Clean rows storage](#clean-rows-storage)). It also reads the settings of the vacuum and the dock that core does not have, for a client (`async_read_device_settings`), holds what our controls set of them, tells whether a clean runs (`task_running`) and keeps what is learned of a robot once per run (`ROBOT_RUNS`; see [Settings of the vacuum and the dock](#settings-of-the-vacuum-and-the-dock)). It says which job of its own the dock does (`_follow_dock_task`, see [Live clean](#live-clean)) and watches one that we started (`note_dock_action`, see [Jobs of the dock](#jobs-of-the-dock)). |
 | `photos.py` | `PhotoCollector`, one per vacuum: which obstacle photo of the current map is asked next (`next_job`, sending nothing), running that one request and keeping the answer (`async_run`), the request of a tap (`async_tap`), the pictures held in memory, expiring old photos, the photo failures counted for the Home Assistant run, and the vacuum's pause of photo and map requests as the requests and core's map show it (`may_send`, `note_timeout`, `note_answer`, `observe_core_map`). |
 | `request_pause.py` | `RequestPause`, one per vacuum in `PhotoRun`: the row of timeouts, the steps of the pause and its probe, the signs that MQTT works, the map timeouts per record and the photos asked again after a timeout (`retry_delay`). Pure state with the time passed in; it sends and logs nothing. |
 | `activity.py` | Clean activity from core's status trait: `is_clean_open` (what core reports), and `CleanActivity` with the start and end of a clean (also one seen from the state before core reports it), the dock tail and the history gate, and `DockMapRefresh`, when the one map refresh after a clean is due (`is_on_dock`). It sends nothing and does not log. |
-| `live.py` | `LiveClean`, the state the listeners receive: its fields from the status trait, the current room, the obstacles of the map, the version of its rooms (`map_rooms_version`), the rooms of a room clean that runs (`task_rooms`), what the card's buttons and warnings need of core's status (`clean_open`, core's open clean, which `active` may run ahead of; `returning`; `unknown_errors`; `dock_tray`, whether the dock has a cleaning tray, from the library's dock features on `source.py`'s `dock_has_tray`; `back_type`, why the robot goes to its dock; `control_features`, which actions the robot has), the rows of the dock's settings (`DeviceRow`, which the manager fills), the job the dock does (`dock_task`) and those it can be told to do (`DockAction`, both from the manager), and which timeline events are new. |
+| `live.py` | `LiveClean`, the state the listeners receive: its fields from the status trait, the current room, the obstacles of the map, the version of its rooms (`map_rooms_version`), the rooms of a room clean that runs (`task_rooms`), what the card's buttons and warnings need of core's status (`clean_open`, core's open clean, which `active` may run ahead of; `returning`; `unknown_errors`; `dock_tray`, whether the dock has a cleaning tray, from the library's dock features on `source.py`'s `dock_has_tray`; `back_type`, why the robot goes to its dock; `control_features`, which actions the robot has), the rows of the settings of the vacuum and the dock (`DeviceRow`, which the manager fills), the job the dock does (`dock_task`) and those it can be told to do (`DockAction`, both from the manager), and which timeline events are new. |
 | `options.py` | The options of the options flow as the integration reads them: the numbers with their defaults and limits, the switch "Save obstacle photos", on only when it is true, and the switch "Keep maps of past cleans", on unless it is false. |
-| `source.py` | `CleanDataSource`, the protocol for where clean data comes from, and `RawCommandSource`, which implements it with core's properties and command channel; also the one door for a control's commands (`async_send`) and the features the controls depend on (`features`), and for the settings of the dock what the robot and its dock can do (`device_facts`), the values core has (`core_device_values`) and our own reads of the others (`async_read_device`). |
-| `control.py` | The control command of the second path of the writes: the allowlist `RULES`, that is `COMMANDS` (the rows by action: `set_setting`, the cleaning settings and the passes, `rooms`, a clean of the chosen rooms, `zones`, a clean of drawn zones, `reset_part`, a part's counter, `order`, the cleaning order of the rooms, `whole_home`, a clean of the whole home, `clean_tray` and `drain_tank`, the jobs of the dock, and during a clean `skip`, `add_area` and `back_to_clean`) and `DEVICE_RULES` (a row for each setting of the dock, for the action `set_device_setting`), its rows (`CommandRule`, found by `rule_of`), what a row checks against (`ControlContext`), the answers (`ControlResult`) and `async_control`, which builds and sends in the manager's control slot. |
+| `source.py` | `CleanDataSource`, the protocol for where clean data comes from, and `RawCommandSource`, which implements it with core's properties and command channel; also the one door for a control's commands (`async_send`) and the features the controls depend on (`features`), and for the settings of the vacuum and the dock what the two can do (`device_facts`), the values core has (`core_device_values`) and our own reads of the others (`async_read_device`) and of the robot's status before a change (`async_robot_status`), with `RobotRun`, what is read once per run of Home Assistant (the robot's region). |
+| `control.py` | The control command of the second path of the writes: the allowlist `RULES`, that is `COMMANDS` (the rows by action: `set_setting`, the cleaning settings and the passes, `rooms`, a clean of the chosen rooms, `zones`, a clean of drawn zones, `reset_part`, a part's counter, `order`, the cleaning order of the rooms, `whole_home`, a clean of the whole home, `clean_tray` and `drain_tank`, the jobs of the dock, and during a clean `skip`, `add_area` and `back_to_clean`) and `DEVICE_RULES` (a row for each setting of the vacuum and the dock, for the action `set_device_setting`), its rows (`CommandRule`, found by `rule_of`), what a row checks against (`ControlContext`), the answers (`ControlResult`) and `async_control`, which builds and sends in the manager's control slot. |
 | `history.py` | `CleanHistory`, the history of finished cleans of one vacuum: sending one request at a time (a record or its timeline), by the fill or on demand, second reads of early records and notifying listeners. |
 | `history_jobs.py` | The order of the requests: which record or timeline comes next. |
 | `history_cache.py` | `HistoryCache`, the records, their timelines, silent ids and second reads held in memory: which ids belong in it, the request order of missing records and pruning. |
@@ -43,12 +43,12 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 | `entity.py` | `DashboardEntity`, the base of the entities, linked to the vacuum device core registered, available exactly when the vacuum is (writing its state on a change), and `LiveDashboardEntity` for those following the live clean; adds the entities of each manager once that device exists. |
 | `event.py` | The event entities: "Clean timeline", one event per new timeline step, and "Clean finished", one per clean newly added to the history. |
 | `sensor.py` | The "Last clean event" and "Live timeline events" sensors. |
-| `websocket.py` | The commands that serve the live clean and the clean history to the card, among them `record_map` and the `past_map` of a record, `control` with one schema per action, `map_rooms`, the room grid and frame of the current map, `clean_order`, the cleaning order of its rooms, `device_settings`, which starts the reads of the dock's settings, and `refresh`, which has core read the vacuum once more ([docs/websocket.md](docs/websocket.md)). |
+| `websocket.py` | The commands that serve the live clean and the clean history to the card, among them `record_map` and the `past_map` of a record, `control` with one schema per action, `map_rooms`, the room grid and frame of the current map, `clean_order`, the cleaning order of its rooms, `device_settings`, which starts the reads of the settings of the vacuum or the dock, and `refresh`, which has core read the vacuum once more ([docs/websocket.md](docs/websocket.md)). |
 | `card.py` | Serves the built card bundle and registers it as a dashboard resource, or as an extra JavaScript URL with YAML-mode resources. |
 | `config_flow.py` | The confirm-only config flow and the options flow. |
 | `const.py` | Domain, option names, defaults and limits, timing constants and signal names. |
 | `util.py` | `short_id`, the form in which device ids appear in logs. |
-| `diagnostics.py` | The diagnostics Home Assistant offers for download, in every state in which it offers them (also while it retries, without managers): the version, the options as `options.py` reads them, the states of core's Roborock entries and, per vacuum under the first characters of its hash (and its `short_id`), the model, the source's features and the flags and counts of the live clean, the history, the photos, the past maps and their layers, the clean rows, how many of our reads of the dock's settings have a value or failed, and the manager's `job_in_flight`. A store that cannot be read gives no count. No ids, times, names, uids, links or bytes; each part of a vacuum that fails gives only its error type, and `async_redact_data` is a second guard. |
+| `diagnostics.py` | The diagnostics Home Assistant offers for download, in every state in which it offers them (also while it retries, without managers): the version, the options as `options.py` reads them, the states of core's Roborock entries and, per vacuum under the first characters of its hash (and its `short_id`), the model, the source's features and the flags and counts of the live clean, the history, the photos, the past maps and their layers, the clean rows, how many of our reads of the settings of the vacuum and the dock have a value or failed, and the manager's `job_in_flight`. A store that cannot be read gives no count. No ids, times, names, uids, links or bytes; each part of a vacuum that fails gives only its error type, and `async_redact_data` is a second guard. |
 | `parsing/__init__.py` | The public names of the parsing package, the map parser's (`split_map_file`, `decode_map` and their records) among them. |
 | `parsing/enums.py` | Timeline event types, payload field numbers and change sources; unlisted codes become `unknown`. |
 | `parsing/models.py` | Timeline models: `CleanTimelineEvent`, `CleanTimeline` and `TimelinePage`. |
@@ -61,7 +61,7 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 | `parsing/map_blocks.py` | The blocks of the map file with a known layout, decoded into typed records in millimetres (`decode_map` gives a `MapData`): the grid with its cell kinds, room boxes and the one conversion from millimetres to cells (`MapGrid`, `classify_cell`, `to_cells`), the carpet flags, the positions, paths, zones, walls and obstacles, and the smaller blocks. A block that does not fit its layout, a repeated one that is superseded and every block without a decoder stay as raw bytes in `MapData.raw`, a misfit with a `Problem` that names a fixed reason (`length`, `header`, `size`, or `records` for more than `MAX_RECORDS` of them) and never any bytes. Only the grid is used, by `parsing/map_rooms.py` (through `decode_grid`); the integration does not call `decode_map`. |
 | `parsing/map_rooms.py` | The rooms of the current map for the card: `read_map_rooms` splits the map file bytes core holds and builds `MapRooms` from the grid (`map_rooms`): the room of each cell as compact runs of letters (`ROOM_LETTERS`, top row first; `cell_letters` expands them again, for the zones of a control), one place inside each room for its name (`RoomLabel`, the cell farthest from the room's edge by a two-pass chamfer distance over the grid, ties to the cell nearest the room's centre of mass, then the leftmost, then the highest, so in the middle of an L-shaped room and never outside it), the `MapFrame` that turns a place on the picture (fractions of its width and height) into the robot's millimetres and back (the inverse of the library's `dimensions.to_img` that `parsing/obstacles.py` places pins by), and a `version` that follows the rooms, their labels, the frame and the map flag, not the robot's path. `MapRoomsError` names a file without a usable grid. `room_cells` counts the cells of each room of a split map file the same way (the removed cells outside). It logs nothing. `map_rooms` keeps the `MapRooms` of the last 4 grids it built (least recently used out first, keyed by flag, grid and removed cells), so the labels are worked out once per grid however often core refreshes the map; that cache retains those grids' cell bytes (the grid, never the map file or its path). |
 | `parsing/clean_modes.py` | The Roborock app's rules of the cleaning settings: the library-shaped part with the names, signatures and codes of python-roborock's pull requests 1055 and 1064 (implemented from the app's rules; it goes once core ships a python-roborock with them) and ours on top: the modes the card shows (`get_app_mode`, with vac then mop from the robot's `seq_type`), the options of each setting (`get_setting_options`), what a mode button writes (`get_mode_button_codes`, `get_mode_button_commands`), the settings of the live payload (`get_cleaning_settings`), what we use of a `get_status` answer (`parse_clean_status`: the sequence, the settings, the state and the dock's `wash_status` and `dss`) and the old water level a slider model pushes (`is_unresolvable_water_level`, the rule of python-roborock 7.29.1; it goes when core ships it). |
-| `parsing/device_settings.py` | The settings of the dock (when and how the mop is washed and dried, the cleaning solution, emptying the bin) as one table, `DEVICE_SETTINGS`: when a robot has the setting (`DeviceFacts`), where its value is read (core or a read of our own), the values it takes by model and dock (the app's rules), its command, and what the robot has once it took it. `get_device_settings` gives the ones to show, `build_dryer` changes one half of the drying and sends the other back as read, and the `parse_*` functions check the answers of the three reads. |
+| `parsing/device_settings.py` | The settings of the vacuum (what it does on carpets and on floors) and of the dock (when and how the mop is washed and dried, the cleaning solution, emptying the bin) as one table, `DEVICE_SETTINGS`: when a robot has the setting (`DeviceFacts`), where its value is read (core or a read of our own), the values it takes by model and dock (the app's rules), its commands, and what the robot has once it took them. `robot_settings` gives the ones the robot has, `get_device_settings` those to show, `blocked` tells why one cannot be changed now, `build_dryer` changes one half of the drying and sends the other back as read, and the `parse_*` functions check the answers of the reads. |
 | `parsing/dock_task.py` | What the dock does while the robot says it washes the mop: `dock_task` names the cleaning of its tray (`clean_tray`) or the draining of the robot's tank (`drain_tank`) from the codes of `state` and `wash_status`. How old the `wash_status` of core is, the manager judges (`_follow_dock_task`). `action_refusal` says why the dock cannot be told to do one of them now. |
 | `parsing/blob.py` | A blob decoder that joins the 300 and 301 frames of a large obstacle photo, with limits on size and on unfinished responses (`create_blob_response_decoder`). |
 
@@ -99,7 +99,7 @@ start, pause, resume, the way to the dock, the station's actions, Find the robot
 and the app's routines). Of the
 second, the command, the control slot and the allowlist are built; the
 allowlist holds the settings and the passes (`set_setting`), the settings of the
-dock (`set_device_setting`), a clean of
+vacuum and the dock (`set_device_setting`), a clean of
 the chosen rooms (`rooms`), a clean of drawn zones (`zones`), the reset of a
 part's counter (`reset_part`), the cleaning order of the rooms (`order`), a clean
 of the whole home (`whole_home`), two jobs of the dock (`clean_tray`, `drain_tank`),
@@ -118,7 +118,7 @@ start, pause, resume, to the dock, the station's actions, Find the robot, a rout
   card -> hass.callService -> core's vacuum entity, dock switches
        and routine buttons -> robot (a routine: through the Roborock cloud)
 
-settings (also of the dock), passes, rooms, zones, the whole home, a part's counter,
+settings (also of the vacuum and the dock), passes, rooms, zones, the whole home, a part's counter,
 the order of the rooms, skip, an added area, back to the clean, the jobs of the dock:
   card -> websocket roborock_dashboard/control -> VacuumManager (control slot)
        -> control module (allowlist, checks, command builders)
@@ -210,8 +210,9 @@ functions: what is added, replaced in its row, sent next, dropped and why;
 `useControls` holds the queue and calls `sendNext` at a tap, at an answer, at the
 end of the read a choice waited for and when the connection or the vacuum changed,
 never from a timer). Each change is judged again as it goes: one older than 60 s, of
-another connection, vacuum or mode, not offered any more or in a state that
-refuses settings is dropped with a notice; Pause and End drop the ones not sent without
+another connection, vacuum or mode, not offered any more, in a state that
+refuses settings or of a row that is blocked by now (`DeviceSettingRow.blocked`: a clean
+that started, most often) is dropped with a notice; Pause and End drop the ones not sent without
 one. Clean, the dock's starts and the routines wait while a change is out,
 waiting or, for a cleaning setting, not shown yet (`holdsOthers`). The card also asks `read_cleaning` for
 the cleaning sequence (`useCleaningRead`), on a robot with vac then mop only
@@ -225,7 +226,7 @@ changed in the Roborock app while the robot is docked, with equal values, shows
 the old mode until the settings are opened again or a clean starts.
 
 On the second path `control.py` holds the allowlist `RULES` (`COMMANDS` by action, and
-`DEVICE_RULES` by the setting of the dock): each row
+`DEVICE_RULES` by the setting of the vacuum or the dock): each row
 (`CommandRule`) has its action, the robot commands it may send (`sends`) and
 its builder, which checks the request against a `ControlContext` (the robot's
 features from `source.features()`, core's status, the current map) and returns
@@ -254,7 +255,8 @@ vacuum for it (`VacuumManager.async_control`):
   or a `set_device_setting` (`CommandRule.waits`): it takes the one waiting place (`_control_waiter`) and is
   handed the slot as the one before it ends, before any read of ours can start; a
   second one that would wait is `busy`. Every control waits in that place for a read
-  of the card's in the slot (the cleaning sequence, the order, a setting of the dock).
+  of the card's in the slot (the cleaning sequence, the order, a setting of the vacuum
+  or the dock).
   One budget of
   `CONTROL_WAIT_SECONDS` from the arrival covers this wait, the
   spacing below and the reads in flight; a spacing once begun is kept in full, so
@@ -282,8 +284,8 @@ vacuum for it (`VacuumManager.async_control`):
   collector;
 - a success, also a partial one, asks one
   `coordinator.async_request_refresh()` in the background, a failure none (a setting
-  of the dock that core does not have is read back by us instead, see
-  [Settings of the dock](#settings-of-the-dock)).
+  of the vacuum or the dock that core does not have is read back by us instead, see
+  [Settings of the vacuum and the dock](#settings-of-the-vacuum-and-the-dock)).
 
 The answers are results with a `code`: `ok`, `not_allowed`, `refused` with a
 `reason`, `busy`, `unavailable` (no such vacuum, not a V1 robot, or offline),
@@ -423,8 +425,9 @@ The actions during a clean are compared with the app plugin too:
 
 `before` that fails, gives `False` or ends with core without the vacuum is
 `unavailable`. These three rows, `whole_home` and the two jobs of the dock are `once`, and so are the two of the
-dock's drying: carried out twice the six would do more than asked, a late second send
-of the drying could undo a newer change, and the library sends a command again over the cloud
+dock's drying and the settings that a clean holds back: carried out twice the six would do more than
+asked, a late second send of the drying could undo a newer change, one of a setting
+that a clean holds back could fall into a clean, and the library sends a command again over the cloud
 after 10 s without an answer on the local connection. `source.async_send(once=True)`
 stops waiting after `SEND_ONCE_SECONDS` (9 s), which is a `ControlTimeout`. Only
 silence is cut off so: a local connection that fails at once, an error answer and
@@ -577,7 +580,7 @@ be an old state which an update of another field repeats, so core has to show an
 known state first, one that is no washing. Emptying the bin and the way to a wash never end the watch.
 It ends in any case after `DOCK_WATCH_SECONDS` (60 s), judged at core's updates and in
 `dock_watched()` at a request. Meanwhile no second job and no clean of ours starts; the
-order of the rooms and the dock's settings are not held back.
+order of the rooms and the settings of the vacuum and the dock are not held back.
 
 What the watch does not see:
 
@@ -593,34 +596,54 @@ The live payload carries each job with why not now (`_dock_actions`, by core's s
 and the watch, no request). It may stay `dock_busy` after the 60 s until core's next
 update (30 s apart on a local connection, 60 s over the cloud) or a control request.
 
-### Settings of the dock
+### Settings of the vacuum and the dock
 
 `DEVICE_SETTINGS` of `parsing/device_settings.py` is the one table: each
 `DeviceSetting` says when a robot has it (`present`), where its value is read
-(`read`, or core), its values and command, and what the robot has once it took
-it. The reads, the rows of the live payload, the schema of the websocket and the
-rows of the allowlist (`DEVICE_RULES`) all come from it. There are seven settings
-in eight rows: the drying is one command with two (`dry_status`, `dry_time`). A row
+(`reads`, or core), its values and commands, and what the robot has once it took
+them. The reads, the rows of the live payload, the schema of the websocket and the
+rows of the allowlist (`DEVICE_RULES`) all come from it. The group `dock` has seven
+settings in eight rows: the drying is one command with two (`dry_status`,
+`dry_time`). The group `carpet` has six, of which five show only while the robot
+vacuums carpets only (`carpet_mode`). The group `floor` has nine, each its own row.
+`carpet_first` and `mop_again` are one bit each of `switch_status` (`_switch_setting`),
+and `carpet_mode` has a third bit of it (`cross`): one read serves both groups, and `sent`
+changes its own bit of the last answer. `collision` is the one row of the vacuum whose
+value core holds (`collision_avoid_status`). A row
 whose value core should have but does not is left out; one of our own reads stays,
 with where its value stands (`DeviceRowStatus`). A value that is not among those the
-model takes is shown without a choice, so it can never be replaced.
+model takes is shown without a choice, so it can never be replaced. A row that is
+hidden for now (`shown`) is still read: what is read goes by `robot_settings`, what is
+shown by `get_device_settings`. `DeviceRow.blocked` is the reason why a row cannot be
+changed now (`DeviceBlock`, see below); no setting of the dock has one.
 
 **The reads.** `async_read_device_settings` answers a client at once and puts the
 reads into a queue (`_device_queue`), which one background task works off
 (`_read_devices`):
 
-- a series (the whole group) goes at most once within `DEVICE_FRESH_SECONDS` (10 s)
-  of the end of the last, without a read that ended within them; a client that asks
-  while one runs joins it. The read of one row goes only while it has no value,
-  within 10 s of its own end it is `busy`;
-- each read goes `DEVICE_READ_GAP_SECONDS` (1 s) after the end of the last one, so
-  that a control or a due live read gets in between;
+- a series (a whole group) goes at most once within `DEVICE_FRESH_SECONDS` (10 s) of
+  the end of the group's last one (`_device_series_ended`), without a read that ended
+  within them; a client that asks while one runs joins it. `_device_series` holds the
+  reads each running series still waits for: one that another group or a row asked for
+  counts, and is not queued again. A read that leaves the queue, answered or not,
+  leaves every series (`_leave_device_queue`), and the last one ends it. The reads of
+  one row go only while they have no answer, within 10 s of their own end it is
+  `busy`;
+- the reads follow one another without a pause. Between two of them the slot is given
+  back, so that a control, a due live read or another read of the card's that waits
+  has it first;
 - `_device_turn` waits until nothing holds the control slot and no request of ours is
-  in flight. It takes no slot and abandons nothing. Meanwhile (`_device_turn_waits`)
-  no background photo or history request starts; it may go as the read ends;
-- the read then runs in the control slot with the kind `dock setting read`, so a
-  control waits for it, and a tap or an opened clean is refused. If a live read is
-  due it sends nothing and tries again after it;
+  in flight. It takes no slot and abandons nothing;
+- while anything is in the queue no background photo, history or past map request
+  starts; the first two go as the last read ends or is given up
+  (`_device_reads_done`), a map at the next core update;
+- the read then runs in the control slot with the kind `setting read`, so a control
+  waits for it, and a tap or an opened clean is refused. If a live read is due it sends
+  nothing and tries again after it, or after `DEVICE_GIVE_WAY_SECONDS` (1 s) when that
+  one did not start;
+- a read of what never changes in a run (the robot's region, `robot_location`) is
+  asked only until the robot told it. It is kept in `RobotRun`, one per vacuum hash in
+  `hass.data[ROBOT_RUNS]`, in memory only: a reload keeps it, a restart clears it;
 - a read without a turn `DEVICE_SERIES_SECONDS` (60 s) after it was asked for is given
   up, and all that wait are when core loses the vacuum (one in flight ends, and its
   answer is kept) or at a stop. A read given up or failed forgets the value before it
@@ -634,6 +657,48 @@ the waits, which also refuses a value not offered. A row with `fresh` (the dryin
 reads first (`before`) and is judged and built by that answer (`ControlContext.dryer`):
 `build_dryer` changes one half and sends the other back as read.
 
+**A change that can be blocked.** `blocked` is the one rule for the row of the card
+and for the refusal of its change: `needs`, what the robot must have on (`map`: it
+saves its map; `recognition`: it recognizes obstacles), and `idle_only`, not while a
+clean runs. All six settings of the carpets have both `idle_only` and `map`. Of the
+floors `gap_clean`, `mop_again`, `heavy_dirt` and `pet_things` have `idle_only`,
+`collision` has `recognition`, and the other four nothing.
+
+`recognition` goes by the camera status of core's status, which, as
+`collision_avoid_status`, comes only with core's polls and never as a push: until the
+next poll (about 30 s on a local connection, 1 min over the cloud) a change can still go after the
+recognition was turned off in the app.
+
+The rows without `idle_only` or `fresh` skip `before` in the picture below and are not `once`:
+the library may send them again over the cloud, which changes nothing, as each command
+carries the whole value, unless the row was changed again meanwhile.
+
+```text
+request -> check: row, state, blocked (core's status, no request), time, option
+        -> before: the robot's own status (`async_read_robot_status`, in the slot)
+        -> build: check again, now also by that answer; the commands
+        -> send, each once -> our read-back (`collision`, without `before`: core's refresh)
+```
+
+- `VacuumManager.task_running` says whether a clean runs: a start of ours that is
+  watched, the clean that is followed (also paused), or core's status. The rows are
+  worked out after the clean is followed in `_on_update`, and with each start of ours
+  that is noted or restored;
+- the read before serves two purposes: it judges this change, and it is the read of
+  `switch_status` for both groups, so it leaves the queue and every series, its 10 s begin and its other bits
+  are taken from it. It is asked whatever its age, never twice; without an answer the
+  control is `unavailable`. An answer that tells neither `in_fresh_state` nor
+  `in_cleaning` counts as a clean (`answers_task`);
+- nothing is awaited between the last judgement and the send. A clean that starts after
+  the robot's answer is not seen, also between the two commands of a pair;
+- the reads of the robot's status do not change core's. After a clean the rows stay
+  blocked until core's next poll (about 30 s, up to 1 min after a failed one), and after a refusal by the
+  robot's own answer the row may show free until then;
+- the two commands of `carpet_mode` go in one control. When the second does not go
+  through the answer is `partial`: nothing is noted as shown, and the read-back tells.
+  Such a control may hold the slot for the status read (up to about 20 s) and twice
+  9 s; the 2 s of spacing count from its end.
+
 **What is shown after it** (`note_device_values`):
 
 - a value of core's is the one sent until core shows a new value, or until its first
@@ -645,32 +710,39 @@ reads first (`before`) and is judged and built by that answer (`ControlContext.d
   Another value that core showed during the command is newer than what was sent, and
   nothing is held. Core is asked for its read-back after an `ok` only;
 - a value of our own reads is the one sent until its read-back
-  (`request_device_read`), which goes through the same queue without the 10 s, after an
-  `ok`, a `timeout` and a `failed`;
+  (`request_device_reads`: those of `read_back` that the robot has, else the row's
+  own), which goes through the same queue without the 10 s, after an
+  `ok`, a `timeout`, a `failed` and a `partial`;
 - after a change of `smart_wash` without an answer its interval is not shown, but the
   next "after each room" sends it along (`note_device_unanswered`), until core shows a
   new interval, a change of `smart_wash` goes through, or
   `WASH_INTERVAL_UNSURE_SECONDS` (60 s) are over.
 
-**To add a group** of settings (of the robot, say):
+**To add a group** of settings:
 
-1. its entries in `DEVICE_SETTINGS`, with the group's name in `DeviceSetting.group`
-   (`_code_setting` still names the dock itself), and what they need in `DeviceFacts` and `DeviceValues`, filled in `source.py`
+1. the group's name in `DeviceGroup` and its entries in `DEVICE_SETTINGS`
+   (`_code_setting` makes those of one code; `idle_only`, `needs`, `shown` and
+   `read_back` where they apply), and what they need in `DeviceFacts` and
+   `DeviceValues`, filled in `source.py`
    (`device_facts`, `core_device_values`, pinned in
    `tests/integration/test_core_compat.py`);
 2. for a read of our own its name in `ReadName` and `READ_FIELDS`, a parser, and its
-   command in `DEVICE_READS` of `source.py`. `fresh` knows only the drying
+   command, parameters and parser in `DEVICE_READS` of `source.py`; what is read once
+   per run goes into `RobotRun`. `fresh` knows only the drying
    (`ControlContext.dryer`);
 3. the new commands in [AGENTS.md](AGENTS.md#scope-and-safety), after the owner's yes,
    and in `tests/integration/test_control.py`, the reads in `tests/sim/commands.py`,
-   the answers in `tests/sim/vacuum.py`;
-4. the group in `DeviceSettingsGroup` of `card/src/data/types.ts`, the examples in
+   the answers in `tests/sim/vacuum.py`, and the scenario `settings` of
+   `tests/sim/scenarios.py` with its snapshot;
+4. in the card the group in `DeviceSettingsGroup` of `card/src/data/types.ts` and in
+   `DEVICE_GROUPS`, its rows by section in `DEVICE_SECTIONS` (both in
+   `card/src/data/device-settings.ts`), its columns and the icons of its sections in
+   `card/src/panels/settings/index.tsx`, its own icon in `card/src/ui/group-list.tsx`,
+   the words (`device.*`), the examples in
    `tests/fixtures/websocket/`, and [docs/websocket.md](docs/websocket.md).
 
-The checks, the hold, the schema and the payload need no change. The series does: it
-is counted per vacuum, not per group (`_device_series`, `_device_series_ended`), so a
-second group asked for during or within 10 s of a series of the first would not be
-read.
+The checks, the hold, the series, the schema, the payload, a change of more than one
+command and the reasons of `blocked` need no change.
 
 ### Attaching
 
@@ -1019,8 +1091,8 @@ same coordinator listener, and right after a live timeline read that delivered,
 the manager calls `async_fetch_next` while something is due (`async_next_due`),
 the begin of a clean in progress is known (if one is), the tail is over or the
 history gate is open, no other request of that vacuum is in flight and core's
-last update succeeded, no read of the [dock's settings](#settings-of-the-dock) waits
-for its turn (`dock settings first`), and no [obstacle photo](#obstacle-photos) could
+last update succeeded, no reads of the [settings of the vacuum and the dock](#settings-of-the-vacuum-and-the-dock) are
+queued (`settings first`), and no [obstacle photo](#obstacle-photos) could
 start now (`obstacle photos first`, see there). At most one history request, for a
 record or for the timeline of a cached record, is sent per core update.
 
@@ -1308,8 +1380,8 @@ the history back), after a live timeline read that delivered, when a history, ma
 or photo request ends, and before the history in each case. After a failed live
 read the photo waits for the next core update, so that none is put to a robot
 that just did not answer. It starts a job only if the manager is not stopping,
-no live read, history, photo or map request of this vacuum is in flight, no read of
-the [dock's settings](#settings-of-the-dock) waits for its turn, no
+no live read, history, photo or map request of this vacuum is in flight, no reads of
+the [settings of the vacuum and the dock](#settings-of-the-vacuum-and-the-dock) are queued, no
 photo went without an answer since the last core update (`_photo_unanswered`),
 core's last update did not fail and the claim of the run is free (see above);
 also during a clean and in the tail.
@@ -1450,7 +1522,8 @@ after the live read, the photos and the history. It starts only when:
   again only when the count or the ids change. It does not depend on a
   record's timeline;
 - no other request of this vacuum is in flight or was sent since the last
-  update, no photo could start now (`_photo_could_start`, see [Obstacle
+  update, no reads of the [settings of the vacuum and the dock](#settings-of-the-vacuum-and-the-dock) are queued, no
+  photo could start now (`_photo_could_start`, see [Obstacle
   photos](#obstacle-photos)), nothing else is due (`async_next_due`), no clean
   or dock work is on, and core's last update did not fail;
 - the vacuum's maps are not stopped and its requests not paused (or the step
@@ -1876,9 +1949,9 @@ history only through `CleanDataSource`: `supports_live`, `supports_history`,
 obstacles and their photos `supports_photos`, `obstacle_photos`,
 `map_obstacles`, `photo` and `photos_enabled`, and for the map of a past clean
 `supports_past_maps` and `record_map`, and for the map refresh after a clean
-`core_holds_every_map` (sends nothing), and for the settings of the dock
-`device_facts`, `core_device_values` (both send nothing) and `async_read_device`. The
-seam does not cover the rest:
+`core_holds_every_map` (sends nothing), and for the settings of the vacuum
+and the dock `device_facts`, `core_device_values` (both send nothing), `async_read_device` and
+`async_robot_status`. The seam does not cover the rest:
 `manager.py` reads core's status trait (through `activity.py` and `live.py`) and
 the coordinator's `last_update_success` and `last_home_update` itself, calls the
 coordinator's `update_map` once after a clean (see
@@ -2015,12 +2088,12 @@ how it is built.
 | Folder in `card/src/` | What it holds |
 | --- | --- |
 | `card/` | The custom element (`card/src/card/element.tsx`), the configuration and editor form (`card/src/card/config.ts`), the header (the name, the state in a pill, the battery) and tabs, each with the icon its panel names (`card/src/card/shell.tsx`) and the panel registry, where a panel names its title and its tab icon (`card/src/card/panels.ts`). |
-| `data/` | What talks to `hass`: the part of it the card uses (`card/src/data/hass.ts`), the websocket commands (`card/src/data/client.ts`, among them `requestRecordMap`, the `record_map` call), their payload types (`card/src/data/types.ts`) the hooks that hold the data (`card/src/data/hooks.ts`, among them `usePastMap`), the photo changes on their way and refused (`card/src/data/photo-changes.ts`), Find the robot (`useLocate`, `card/src/data/locate.ts`), the app's routines and when they are offered (`card/src/data/routines.ts`), and what core's entities say about the vacuum and its dock, found in the registry by translation key (the charging sensor, which has none, by its device class `battery_charging`) and read from `hass.states` (`card/src/data/facts.ts`, which also finds core's dock switches `dust_emptying`, `mop_washing` and `mop_drying` where the dock has them and they answer, and its sensor of the floor cleaning solution, `clean_fluid_empty`; `useControls` turns them on or off with `switch.turn_on` and `switch.turn_off`, on a tap only), and the cleaning settings: their rows, words, calls and answers and the card's read of the cleaning sequence while they are on screen (`card/src/data/settings.ts`; `useControls` sends a choice, on a tap only) and the queue of the changes not sent yet (`card/src/data/setting-queue.ts`), the settings of the dock: their sections, rows and words, the request that has them read and the hook that sends it while the Settings tab is open (`card/src/data/device-settings.ts`; `useControls` sends a change, through the same queue), and the rooms of the current map: `map_rooms`, asked when the controls first show (also when they turn on), on every reconnect, when the card switches to another vacuum and when `map_rooms_version` changes (never the vacuum), its grid decoded, the room under a spot, the dimming of the rooms not chosen and the `rooms` call that Clean sends (`card/src/data/map-rooms.ts`). |
+| `data/` | What talks to `hass`: the part of it the card uses (`card/src/data/hass.ts`), the websocket commands (`card/src/data/client.ts`, among them `requestRecordMap`, the `record_map` call), their payload types (`card/src/data/types.ts`) the hooks that hold the data (`card/src/data/hooks.ts`, among them `usePastMap`), the photo changes on their way and refused (`card/src/data/photo-changes.ts`), Find the robot (`useLocate`, `card/src/data/locate.ts`), the app's routines and when they are offered (`card/src/data/routines.ts`), and what core's entities say about the vacuum and its dock, found in the registry by translation key (the charging sensor, which has none, by its device class `battery_charging`) and read from `hass.states` (`card/src/data/facts.ts`, which also finds core's dock switches `dust_emptying`, `mop_washing` and `mop_drying` where the dock has them and they answer, and its sensor of the floor cleaning solution, `clean_fluid_empty`; `useControls` turns them on or off with `switch.turn_on` and `switch.turn_off`, on a tap only), and the cleaning settings: their rows, words, calls and answers and the card's read of the cleaning sequence while they are on screen (`card/src/data/settings.ts`; `useControls` sends a choice, on a tap only) and the queue of the changes not sent yet (`card/src/data/setting-queue.ts`), the settings of the vacuum and its dock: their groups, sections, rows and words, the request that has the open group read and the hook that sends it while the Settings tab is open (`card/src/data/device-settings.ts`; `useControls` sends a change, through the same queue), and the rooms of the current map: `map_rooms`, asked when the controls first show (also when they turn on), on every reconnect, when the card switches to another vacuum and when `map_rooms_version` changes (never the vacuum), its grid decoded, the room under a spot, the dimming of the rooms not chosen and the `rooms` call that Clean sends (`card/src/data/map-rooms.ts`). |
 | `panels/now/` | The "Now" panel on the three zones (`card/src/panels/now/index.tsx`, with its `arrange`): the timeline of the current clean (`card/src/panels/now/current-clean.tsx`), or the last one (`card/src/panels/now/last-clean.tsx`) with its steps; "Before that" (`card/src/panels/now/recent.tsx`); the warnings, "This clean", the station and the parts from what core's entities say (`card/src/panels/now/tiles.tsx`, from `facts` of `DashboardData`). What a panel last logged is kept with the vacuum's `photoChanges` so that a line is logged on change only (`card/src/ui/said.ts`, also for the zones' line of `card/src/ui/panel-layout.tsx`). |
 | `panels/history/` | The "History" panel on the three zones (`card/src/panels/history/index.tsx`, which owns the one `PanelLayout`: the list in List, or on a phone with a clean open the way back; the shown clean in Stage and Details, the newest one in a medium or wide card until one is opened; the notice of the list alone while no clean is shown and none is listed): the totals of all cleans (`card/src/panels/history/totals.tsx`) above the past cleans in one section, grouped per day under a quiet label, each row with a chevron on a phone (`card/src/panels/history/list.tsx`), one clean, which draws Stage and Details itself with `Zone` in every state of its record (`card/src/panels/history/details.tsx`: its heading with how it ended, its facts as tiles and rows and its timeline in Details), the map of that clean in Stage (`card/src/panels/history/past-map.tsx`); its `arrange` measures whether the heading and the facts fit under the map in three columns (`cramped`). |
 | `panels/photos/` | The "Photos" panel on the three zones (`PanelLayout`, the class `zones-photos`): the filters by kind with their counts in List and the saved photos by day in Stage, in the shared day groups (`card/src/panels/photos/grid.tsx`), in three columns the photo shown beside the grid in Details (`MediaViewer` inline, one selection with the overlay: the newest of the filter by itself, a tap, the arrow keys, the next after a delete, the overlay of "Open full view"), the filter of a kind that loses its last photo falling back to All, and the photo viewer over the grid (`MediaViewer` of `card/src/ui/media-viewer.tsx`) with the photos of the shown filter, new links for pictures that fail, the refusals shown over the grid (those whose photo is not open), the photo shown next after a delete, and the focus on the tile of the photo shown last when it closes, also when a photo closed during its change goes (`card/src/panels/photos/index.tsx`). Whether removing a star lets the next cleanup delete a photo is `card/src/data/photos.ts`. The changes on their way and the refused ones, by photo, are kept for the life of the card element in `CardMemory.photoChanges`, one `PhotoChanges` (`card/src/data/photo-changes.ts`) for each vacuum entity, so they outlast a switch of tabs and of the card's vacuum. |
-| `panels/settings/` | The "Settings" panel on the three zones (`PanelLayout`, the class `zones-settings`: equal columns): a section for washing the mop, emptying the bin and drying the mop, each a `SettingList` of the rows the live payload has, the one open row shared by all, Maintenance with the jobs of the dock (`DockJobs` of `card/src/ui/controls.tsx`, sent by `runDockAction` of `useControls`), and the notices of the controls above them (`card/src/panels/settings/index.tsx`, whose `hasSettings` decides whether the tab is there). |
-| `ui/` | Parts panels share: the one section of every panel, its frame, spacing and title (`card/src/ui/section.tsx`), the icons, one per meaning, as Material Design Icons paths (`card/src/ui/icons.ts`, the `IconName` type) and the `Icon` that draws one by name, or an obstacle kind by its glyph (`card/src/ui/icon.tsx`), the blocks sections hold, the same in "Now" and "History": the round button of an icon (`IconButton`), the days of a list, History's cleans and Photos' tiles, each a group named by its label (`DayGroups`, over `byDay` of `card/src/format/dates.ts`), the pill (`Chip`), number tiles, rows of a label and a value, a part with its bar, as a button where its counter can be reset (`PartRow`; the question under it is of `card/src/panels/now/tiles.tsx`), a clean of a list with the result as an icon (`RecordRow`, with a chevron where it opens the clean in place of the list) and how a clean ended beside its headline (`ResultMark`, `CleanHeadline`) (`card/src/ui/blocks.tsx`), the battery icon of the header (`card/src/ui/battery.tsx`), the Routines section under Clean (`card/src/ui/routines.tsx`), the rows of settings that open a list of values under them, with the time field of a value that has one (`SettingList`), and the head of a setting row, which the cleaning settings use too (`SettingRow`) (`card/src/ui/setting-list.tsx`), the time line of steps, oldest on top, where wanted folded to the newest ones until asked for all, and the section "Timeline" whose head stays while its list of steps may scroll (`StepsSection`, the clean in progress and a past clean) (`card/src/ui/timeline.tsx`), notices (`card/src/ui/notice.tsx`), the list of warnings and notices that "Now" shows, and the notice of a failed reset under the row of its part, a warning with its advice where it has one (`WarningList`, `card/src/ui/warnings.tsx`), the setting rows of the Clean section and the one choice of a setting, chips or the water slider (`SettingRows`, `SettingChoice`, `card/src/ui/settings.tsx`), the line that stands in Stage where there is no map, the same in "Now" and "History" (`card/src/ui/no-map-line.tsx`), keeping the keyboard focus and telling where it is (`card/src/ui/focus.ts`), the three zones every panel is laid out in, List, Stage and Details, which the stylesheet places by the form of the card, and what scrolls in them (`card/src/ui/panel-layout.tsx`: `PanelLayout`, with `Zone` and `pair` for a panel that draws Stage and Details itself, `zonesRef`, the class `zones-<panel>`, the word its `arrange` returns, logged once per change, and `fitMap`, where the map gives way on the medium zones), the picture of a map (`card/src/ui/map-picture.tsx`), which part of that picture holds the map (`card/src/ui/map-shape.ts`), the arithmetic of a zoomed map (`card/src/ui/zoom.ts`), what the mouse and fingers do with it (`card/src/ui/zoom-gestures.ts`) and where the zoom of each map is kept (`card/src/ui/zoom-store.ts`), which layout the width of the card has room for and whether the window is high enough (`card/src/ui/form.ts`), what a box that scrolls on its own is for the keyboard, never a wrapper without a box (`card/src/ui/region.ts`), keeping such a box at its newest content (`card/src/ui/stick.ts`), whether the card can be seen (`card/src/ui/visible.ts`), the pins of the obstacles on a map and the focus that stays with them (`card/src/ui/obstacles.tsx`), what Clean cleans, the whole home or the rooms chosen on Now's map: the choice, held against the grid of the live `map_rooms_version` and cleared by another map, a new version or the loss of the grid, What to clean and the rooms' names (always on the map: buttons in Rooms, read only elsewhere, clear of the pins) and dimming on the map (`card/src/ui/room-choice.tsx`), the state around them that "Now" and "History" share (`card/src/ui/use-obstacle-view.tsx`), the viewer of a pin's obstacles, which asks the robot for a photo on a tap or a step only and tells from the list of saved photos, held while it is open, whether a photo is saved (`PinViewer`, `card/src/ui/pin-viewer.tsx`), the one photo viewer of pins and Photos, a native modal dialog (the one modal of the card, `ModalDialog` of `card/src/ui/dialog.tsx`: shown modal while wanted and made modal again, closed by a click beside it, deaf to the click that opened it; or in place, `inline`, beside the grid of Photos: no steps, position or strip, the arrow keys step, "Open full view" in the picture's corner, the refusals it showed cleared when it shows another photo or goes, and neither counted nor cleared while an overlay covers it) with its guards against the click that opened it, the steps, keys, swipe and strip, star and delete of a saved photo, and the one `Picture` of the card (`MediaViewer`, `card/src/ui/media-viewer.tsx`), which pins join into one (`card/src/ui/cluster.ts`) and the symbol and colour of each kind (`card/src/ui/kinds.ts`). |
+| `panels/settings/` | The "Settings" panel on the three zones (`PanelLayout`, the class `zones-settings`: equal columns), one group of settings at a time (`dock`, `carpet`, `floor`): with several the list of groups (`GroupList`) before the zones, the chosen one kept by vacuum in `CardMemory.settingsGroups`, and only the shown one is asked for; the sections of the group, each a `SettingList` of the rows the live payload has, the one open row shared by all; in the dock's group Maintenance with the jobs of the dock (`DockJobs` of `card/src/ui/controls.tsx`, sent by `runDockAction` of `useControls`), and the notices of the controls above them (`card/src/panels/settings/index.tsx`, whose `hasSettings` decides whether the tab is there). |
+| `ui/` | Parts panels share: the one section of every panel, its frame, spacing and title (`card/src/ui/section.tsx`), the icons, one per meaning, as Material Design Icons paths (`card/src/ui/icons.ts`, the `IconName` type) and the `Icon` that draws one by name, or an obstacle kind by its glyph (`card/src/ui/icon.tsx`), the blocks sections hold, the same in "Now" and "History": the round button of an icon (`IconButton`), the days of a list, History's cleans and Photos' tiles, each a group named by its label (`DayGroups`, over `byDay` of `card/src/format/dates.ts`), the pill (`Chip`), number tiles, rows of a label and a value, a part with its bar, as a button where its counter can be reset (`PartRow`; the question under it is of `card/src/panels/now/tiles.tsx`), a clean of a list with the result as an icon (`RecordRow`, with a chevron where it opens the clean in place of the list) and how a clean ended beside its headline (`ResultMark`, `CleanHeadline`) (`card/src/ui/blocks.tsx`), the battery icon of the header (`card/src/ui/battery.tsx`), the Routines section under Clean (`card/src/ui/routines.tsx`), the rows of settings, lists that open their values under them, with the time field of a value that has one, and switches that change at the tap, each blocked on its own or all together (`SettingList`), and the head of a setting row, which the cleaning settings use too (`SettingRow`) (`card/src/ui/setting-list.tsx`), what a button was as it was pressed, by which a switch and a Stop judge the click, and a held Enter that clicks once (`usePress`, `card/src/ui/press.ts`), the list of the groups of settings, one element that the stylesheet places beside or above the sections (`GroupList`, `card/src/ui/group-list.tsx`), the time line of steps, oldest on top, where wanted folded to the newest ones until asked for all, and the section "Timeline" whose head stays while its list of steps may scroll (`StepsSection`, the clean in progress and a past clean) (`card/src/ui/timeline.tsx`), notices (`card/src/ui/notice.tsx`), the list of warnings and notices that "Now" shows, and the notice of a failed reset under the row of its part, a warning with its advice where it has one (`WarningList`, `card/src/ui/warnings.tsx`), the setting rows of the Clean section and the one choice of a setting, chips or the water slider (`SettingRows`, `SettingChoice`, `card/src/ui/settings.tsx`), the line that stands in Stage where there is no map, the same in "Now" and "History" (`card/src/ui/no-map-line.tsx`), keeping the keyboard focus and telling where it is (`card/src/ui/focus.ts`), the three zones every panel is laid out in, List, Stage and Details, which the stylesheet places by the form of the card, and what scrolls in them (`card/src/ui/panel-layout.tsx`: `PanelLayout`, with `Zone` and `pair` for a panel that draws Stage and Details itself, `zonesRef`, the class `zones-<panel>`, the word its `arrange` returns, logged once per change, and `fitMap`, where the map gives way on the medium zones), the picture of a map (`card/src/ui/map-picture.tsx`), which part of that picture holds the map (`card/src/ui/map-shape.ts`), the arithmetic of a zoomed map (`card/src/ui/zoom.ts`), what the mouse and fingers do with it (`card/src/ui/zoom-gestures.ts`) and where the zoom of each map is kept (`card/src/ui/zoom-store.ts`), which layout the width of the card has room for and whether the window is high enough (`card/src/ui/form.ts`), what a box that scrolls on its own is for the keyboard, never a wrapper without a box (`card/src/ui/region.ts`), keeping such a box at its newest content (`card/src/ui/stick.ts`), whether the card can be seen (`card/src/ui/visible.ts`), the pins of the obstacles on a map and the focus that stays with them (`card/src/ui/obstacles.tsx`), what Clean cleans, the whole home or the rooms chosen on Now's map: the choice, held against the grid of the live `map_rooms_version` and cleared by another map, a new version or the loss of the grid, What to clean and the rooms' names (always on the map: buttons in Rooms, read only elsewhere, clear of the pins) and dimming on the map (`card/src/ui/room-choice.tsx`), the state around them that "Now" and "History" share (`card/src/ui/use-obstacle-view.tsx`), the viewer of a pin's obstacles, which asks the robot for a photo on a tap or a step only and tells from the list of saved photos, held while it is open, whether a photo is saved (`PinViewer`, `card/src/ui/pin-viewer.tsx`), the one photo viewer of pins and Photos, a native modal dialog (the one modal of the card, `ModalDialog` of `card/src/ui/dialog.tsx`: shown modal while wanted and made modal again, closed by a click beside it, deaf to the click that opened it; or in place, `inline`, beside the grid of Photos: no steps, position or strip, the arrow keys step, "Open full view" in the picture's corner, the refusals it showed cleared when it shows another photo or goes, and neither counted nor cleared while an overlay covers it) with its guards against the click that opened it, the steps, keys, swipe and strip, star and delete of a saved photo, and the one `Picture` of the card (`MediaViewer`, `card/src/ui/media-viewer.tsx`), which pins join into one (`card/src/ui/cluster.ts`) and the symbol and colour of each kind (`card/src/ui/kinds.ts`). |
 | `format/` | Areas, durations, times and days, the texts of steps and codes, and which steps are shown and how they group (`card/src/format/steps.ts`), which also gives a clean start the fields of the clean-start event sent in the same second. `card/src/format/settings.ts` decodes what a settings step changed, without texts. `card/src/format/advice.ts` names the advice under a warning, by the error's or warning's message key. `card/src/format/starts.ts` decides what the start of a clean or a room shows, without texts. |
 | `i18n/` | The texts, in English and Polish. |
 | `styles/` | The styles of the shadow root. |
