@@ -527,8 +527,8 @@ export interface ControlAnswer {
   differs?: ScheduleDifference;
   /**
    * With any code of `save_schedule`: its entry as last read, null when that read found none.
-   * Missing when nothing was read of it. Unless the code is `ok` or `saved_differently` that read
-   * may be from before the write, so null does not say that nothing was stored: never save it
+   * Missing when nothing was read of it. With `timeout` and `failed` that read
+   * may be from before the write, so null does not say that nothing was stored: do not save it
    * again under a new id for that.
    */
   schedule?: ScheduleEntry | null;

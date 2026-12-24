@@ -1702,7 +1702,7 @@ through a reload.
 | --- | --- | --- |
 | `can_save` | boolean | Whether the vacuum takes a [`save_schedule`](#save_schedule), whoever asks: `can_change` of the live payload is about the user. True also while the vacuum did not tell yet where it keeps its schedules; the `status` `app` or `unread` tells then that there is nothing to save to. |
 | `takes_rooms` | boolean | Whether a schedule may be of chosen rooms, not only of the whole home. |
-| `modes` | list | The modes a schedule may have, as those of [`room_settings`](#roborock_dashboardroom_settings); `smart_mode` only for the whole home. Without `options` the `default` is what is sent, but for the passes: `passes` has no `options` on a vacuum that does not keep the passes as a setting (`passes_stored` of the live `cleaning`), and a schedule that has 2 there may keep them, so a form sends the passes that the entry has. |
+| `modes` | list | The modes a schedule may have, as those of [`room_settings`](#roborock_dashboardroom_settings); `smart_mode` only for the whole home. Without `options` the `default` is what is sent, but for the passes: `passes` has no `options` on a vacuum that does not keep the passes as a setting (`passes_stored` of the live `cleaning`), and a schedule that has 2 there may keep them, so a form sends the passes that the entry has (in `vac_then_mop` and `smart_mode` always the `default`). |
 
 These three come with `ok` and `busy`, unless what the vacuum can do cannot be read.
 
