@@ -207,8 +207,8 @@ describe('suction code 105', () => {
   it('is named the same while its change waits', () => {
     const waits = new Map([[rowKey({ group: 'cleaning', key: 'fan' }), { option: '105' }]]);
     const before = (cleaning: CleaningPayload) => fan(row(cleaning, 'fan', { current: 101 }));
-    expect(rowValue(before(gentle()), waits, t)).toBe('Gentle');
-    expect(rowValue(before(mopping), waits, t)).toBe('Off (mop only)');
+    expect(rowValue(before(gentle()), waits, t, true)).toBe('Gentle');
+    expect(rowValue(before(mopping), waits, t, false)).toBe('Off (mop only)');
   });
 
   it('is named the same in the summary', () => {

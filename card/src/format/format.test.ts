@@ -785,6 +785,13 @@ describe('suction 5 of a step', () => {
     expect(stepDetail(change, en, true)).toBe('Switch to suction: gentle, mop: low, 5, route: standard');
   });
 
+  it('keeps the mode of a change away from it only where it is gentle', () => {
+    const away = event('parameter_set', { '211': 1, '212': 0x10195, '213': 0x10192 });
+    expect(eventLabel(away, rooms, en, true)).toBe('Switch suction power and water flow manually');
+    expect(stepDetail(away, en, true)).toBe('Switch to suction: balanced, mop: low, 5, route: standard');
+    expect(eventLabel(away, rooms, en)).toBe('Switch cleaning mode manually');
+  });
+
   it('is off, in Mop, on the others', () => {
     expect(stepDetail(start, en)).toBe('Mop, suction: off (mop only), mop: low, 5, route: standard');
     expect(eventLabel(change, rooms, en)).toBe('Switch cleaning mode manually');

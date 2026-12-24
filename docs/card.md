@@ -550,7 +550,9 @@ The dock's water steps have their own titles: the on-board dirty water tank
 draining, autonomous mop washing at the dock, and the robot water tank
 refilling. The names of the suction, mop and route settings follow the
 Roborock app for a model with a vibrating mop (water values 0 to 9 still come
-from that table); the app may word them differently for other models. The
+from that table); the app may word them differently for other models. On a vacuum
+without the mode Mop the lowest suction reads "gentle", not "off (mop only)",
+and a step with it and water is "Vac & Mop". The
 Polish texts are the card's own wording, not the app's: one name for each mode
 everywhere, for example "Odkurzanie i mopowanie".
 

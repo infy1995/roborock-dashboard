@@ -239,9 +239,15 @@ function group(
 
 /**
  * The value a row shows: the option chosen while its change waits or is not
- * shown yet (`pending`, by `rowKey`), else the value of the payload.
+ * shown yet (`pending`, by `rowKey`), else the value of the payload. `gentle` as
+ * `gentleSuction` tells it.
  */
-export function rowValue(row: SettingRow, pending: ReadonlyMap<string, { option: string }>, t: Translate): string {
+export function rowValue(
+  row: SettingRow,
+  pending: ReadonlyMap<string, { option: string }>,
+  t: Translate,
+  gentle: boolean,
+): string {
   const chosen = (group: SettingGroup) => pending.get(rowKey({ group: 'cleaning', key: group.key }))?.option;
   if (row.groups.every((group) => chosen(group) === undefined)) {
     return row.value;
@@ -249,8 +255,7 @@ export function rowValue(row: SettingRow, pending: ReadonlyMap<string, { option:
   const [first, route] = row.groups;
   const value = chosen(first) ?? first.current;
   if (!route) {
-    // By the words of its option, which know what suction 105 is on this vacuum.
-    return first.options.find((option) => option.value === value)?.text ?? valueText(first.key, value, t);
+    return valueText(first.key, value, t, gentle);
   }
   const way = chosen(route) ?? route.current;
   return t('settings.passes_route_value', {

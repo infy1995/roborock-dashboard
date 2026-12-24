@@ -666,6 +666,19 @@ describe('history details: timeline', () => {
     expect(texts(root, '.step-detail')).toEqual([said]);
   });
 
+  it('names the gentle suction in a small step too, in its title and its line', async () => {
+    const events = [
+      step(0, 'segment_clean_start', { '2': 16 }),
+      step(5, 'parameter_set', { '211': 1, '212': 0x10192, '213': 0x10195 }),
+    ];
+    const cleaning = { ...idle.cleaning!, modes: ['vac_and_mop', 'vacuum'] };
+    const { root } = await show({ ...detail({ events }), live: ready({ ...idle, cleaning }) }, opened);
+    expect(texts(root, '.step.small .step-label')).toEqual(['Switch suction power and water flow manually']);
+    expect(texts(root, '.step.small .step-detail')).toEqual([
+      'Switch to suction: gentle, mop: low, 5, route: standard',
+    ]);
+  });
+
   it('names the areas of a zone clean', async () => {
     const events = [41, 42].map((id) => step(id, 'segment_clean_start', { '2': id }));
     const { root } = await show(detail({ events }), opened);

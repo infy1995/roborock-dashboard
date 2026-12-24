@@ -16,9 +16,9 @@ changes bump the minor version.
 
 ### Fixed
 
-- **The gentlest suction has its name.** On a vacuum that cannot only mop, the card
-  called it "off (mop only)" and the cleaning mode in the history "Mop"; now they
-  read "gentle" and "Vac & Mop".
+- **The gentlest suction has its name.** On a vacuum without the mode Mop, the
+  card called it "off (mop only)" and the cleaning mode in the history "Mop"; now
+  they read "gentle" and "Vac & Mop".
 
 ## [0.15.0] - 2026-12-23
 
