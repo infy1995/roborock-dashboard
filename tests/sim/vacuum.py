@@ -88,6 +88,14 @@ REMOVE_MOP = "enable_remove_mop_status"
 # What `with_room_settings` adds, in the feature string: bits 47 (chosen rooms can be
 # started with their own settings) and 51 (a room has its own passes).
 ROOM_FEATURE_BITS = (47, 51)
+# What `with_robot_settings` adds: bits 14 (the offline map), 37 (the voice assistant)
+# and 58 (its light) of the feature string, and bits 8 (the child lock), 24 (the status
+# light) and 45 (off-peak charging) of the feature number. The light of the buttons is
+# number 119 of the feature list, which the stock simulator has.
+ROBOT_FEATURE_BITS = (14, 37, 58)
+ROBOT_FEATURE_INFO = (1 << 8) | (1 << 24) | (1 << 45)
+# Bits of `common_switch_status` that are of other settings than the offline map.
+OTHER_SWITCHES = 18
 
 
 class Room(NamedTuple):
@@ -175,6 +183,18 @@ def timeline_page(begin: Any, events: list[dict[str, Any]], offset: int) -> Any:
 
 class SimulatedVacuum(V1VacuumSimulator):
     """A V1 vacuum that answers what core and the integration ask."""
+
+    # The robot's own settings.
+    volume = 50
+    voice_assistant = 0
+    assistant_light = 0
+    child_lock = 0
+    button_light = 0
+    status_light = 0
+    offline_map = 0
+    off_peak = 0
+    # Hour, minute, hour, minute; kept while it is off.
+    off_peak_hours = (0, 0, 0, 0)
 
     def __init__(
         self,
@@ -357,6 +377,22 @@ class SimulatedVacuum(V1VacuumSimulator):
         self.switch_status = MOP_AGAIN | CARPET_FIRST
         self.robot_settings |= {WIRES: 1, CLEAN_DIRECTION: 2, REMOVE_MOP: 1}
         self.side_brush_reach = self.mop_reach = self.heavy_dirt = 1
+        return self.with_robot_settings()
+
+    def with_robot_settings(self) -> SimulatedVacuum:
+        """Make this a robot with all of its own settings: sound, lights, charging.
+
+        Off-peak charging is off, and no two rows next to each other are alike. Call
+        it before core connects, and after `with_dock`.
+        """
+        self.app_init.new_feature_info |= ROBOT_FEATURE_INFO
+        flags = self.app_init.new_feature_info_str
+        bits = int(flags, 16)
+        for bit in ROBOT_FEATURE_BITS:
+            bits |= 1 << bit
+        self.app_init.new_feature_info_str = f"{bits:0{len(flags)}x}"
+        self.voice_assistant = self.child_lock = self.status_light = 1
+        self.offline_map = 1
         return self
 
     def with_room_settings(self) -> SimulatedVacuum:
@@ -436,7 +472,6 @@ class SimulatedVacuum(V1VacuumSimulator):
             "get_room_mapping": lambda params: [
                 [room.segment_id, str(room.iot_id), 0] for room in self.rooms
             ],
-            "get_sound_volume": lambda params: [50],
             "get_dust_collection_mode": lambda params: self.dust_collection_mode,
             "get_wash_towel_mode": lambda params: self.wash_towel_mode,
             "get_smart_wash_params": lambda params: self.smart_wash,
@@ -482,6 +517,26 @@ class SimulatedVacuum(V1VacuumSimulator):
             "set_pet_supplies_deep_clean_status": self._set_status_of("pet_things"),
             "app_set_dirty_replenish_clean_status": self._set_mop_again,
             "set_collision_avoid_status": self._set_collision,
+            # The robot's own settings.
+            "get_sound_volume": lambda params: [self.volume],
+            "change_sound_volume": self._set_volume,
+            "get_voice_service_switch": lambda params: {"data": self.voice_assistant},
+            "set_voice_service_switch": self._set_switch("voice_assistant", "data"),
+            "get_ap_mic_led_status": self._status_of("assistant_light"),
+            "set_ap_mic_led_status": self._set_switch("assistant_light", "status"),
+            "get_child_lock_status": lambda params: {"lock_status": self.child_lock},
+            "set_child_lock_status": self._set_switch("child_lock", "lock_status"),
+            "get_led_status": lambda params: [self.button_light],
+            "set_led_status": self._set_button_light,
+            "get_flow_led_status": self._status_of("status_light"),
+            "set_flow_led_status": self._set_switch("status_light", "status"),
+            "get_valley_electricity_timer": self._off_peak_answer,
+            "set_valley_electricity_timer": self._set_off_peak,
+            "close_valley_electricity_timer": self._close_off_peak,
+            "get_offline_map_status": lambda params: {
+                "common_switch_status": OTHER_SWITCHES | self.offline_map
+            },
+            "set_offline_map_status": self._set_switch("offline_map", "status"),
             # The timelines of the cleans it keeps (an empty one for any other
             # clean), and the live one (none before a clean has started).
             "get_clean_detail": lambda params: timeline_page(
@@ -557,6 +612,51 @@ class SimulatedVacuum(V1VacuumSimulator):
 
     def _set_collision(self, params: dict[str, int]) -> list[str]:
         self.status.collision_avoid_status = params["status"]
+        return ["ok"]
+
+    def _set_switch(self, name: str, key: str) -> Handler:
+        """Return a write that keeps the 0 or 1 it is sent under `key` as `name`."""
+
+        def keep(params: Any) -> list[str]:
+            if params not in ({key: 0}, {key: 1}):
+                raise RobotError(PARAM_ERROR)
+            setattr(self, name, params[key])
+            return ["ok"]
+
+        return keep
+
+    def _set_volume(self, params: Any) -> list[str]:
+        match params:
+            case [int(volume)] if 0 <= volume <= 100:
+                self.volume = volume
+                return ["ok"]
+        raise RobotError(PARAM_ERROR)
+
+    def _set_button_light(self, params: Any) -> list[str]:
+        if params not in ([0], [1]):
+            raise RobotError(PARAM_ERROR)
+        self.button_light = params[0]
+        return ["ok"]
+
+    def _off_peak_answer(self, params: Any) -> list[dict[str, int]]:
+        names = ("start_hour", "start_minute", "end_hour", "end_minute")
+        hours = dict(zip(names, self.off_peak_hours, strict=True))
+        return [hours | {"enabled": self.off_peak}]
+
+    def _set_off_peak(self, params: Any) -> list[str]:
+        """Take the four numbers of a period, which always turns it on."""
+        match params:
+            case [int(sh), int(sm), int(eh), int(em)] if (
+                max(sh, eh) < 24 and max(sm, em) < 60 and (sh, sm) != (eh, em)
+            ):
+                self.off_peak, self.off_peak_hours = 1, (sh, sm, eh, em)
+                return ["ok"]
+        raise RobotError(PARAM_ERROR)
+
+    def _close_off_peak(self, params: Any) -> list[str]:
+        if params != []:
+            raise RobotError(PARAM_ERROR)
+        self.off_peak = 0
         return ["ok"]
 
     def _set_water_temperature(self, params: dict[str, int]) -> list[str]:

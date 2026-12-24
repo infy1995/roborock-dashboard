@@ -70,6 +70,8 @@ from tests.parsing.test_device_settings import (
     FLOOR_KEYS,
     FLOORS,
     NO_DOCK,
+    ROBOT,
+    ROBOT_KEYS,
     SAROS_10R,
 )
 from tests.photo_robot import IDS, OLDER, SHORT, Setup
@@ -82,7 +84,7 @@ PACKAGE = "custom_components.roborock_dashboard"
 LINE = "Settings (dock) of " + SHORT + ": {}"
 FIXTURES = Path(__file__).parents[1] / "fixtures" / "websocket"
 # A line that cannot name the groups of its reads names all of them.
-ALL_GROUPS = LINE.replace("dock", "dock, carpet, floor")
+ALL_GROUPS = LINE.replace("dock", "dock, carpet, floor, robot")
 READS = ["device wash_water_temperature", "device cleaning_fluid", "device dryer"]
 OWN_ROWS = ["wash_water_temperature", "cleaning_fluid", "dry_status", "dry_time"]
 CORE = DeviceValues(
@@ -1648,6 +1650,79 @@ async def test_a_tap_on_the_collisions_reads_nothing(floors: Setup) -> None:
     assert ask(floors, "collision", "floor") == "ok"
     await floors.settle()
     assert floors.robot.requests == []
+
+
+# The robot's own settings
+
+ROBOT_READS = [
+    "device voice_assistant",
+    "device assistant_light",
+    "device button_light",
+    "device offline_map",
+]
+
+
+def robot_rows(setup: Setup) -> list[DeviceRow]:
+    return [r for r in setup.manager.live.device_settings if r.group == "robot"]
+
+
+async def test_the_robot_s_own_settings_are_read(
+    dock: Setup, caplog: pytest.LogCaptureFixture
+) -> None:
+    dock.robot.facts = ROBOT
+    dock.robot.core_values = replace(
+        CORE, volume=33, child_lock=1, status_light=0, off_peak=0
+    )
+    dock.robot.device_answers |= {
+        "voice_assistant": 1,
+        "assistant_light": 0,
+        "button_light": 1,
+        "offline_map": 0,
+    }
+    await dock.poll()
+    dock.robot.requests.clear()
+    assert {r.key: r.value for r in robot_rows(dock)} == {
+        **dict.fromkeys(ROBOT_KEYS),
+        "volume": "33",
+        "child_lock": "1",
+        "status_light": "0",
+        "off_peak": "0",
+    }
+
+    assert ask(dock, group="robot") == "ok"
+    await dock.settle()
+
+    assert dock.robot.requests == ROBOT_READS
+    values = ["33", "1", "0", "1", "1", "0", "0", "0"]
+    assert [r.value for r in robot_rows(dock)] == values
+    line = LINE.replace("dock", "robot")
+    assert line.format("offline_map read") in caplog.messages
+
+
+async def test_a_vacuum_without_other_settings_has_the_group_robot(
+    dock: Setup,
+) -> None:
+    dock.robot.facts = NO_DOCK
+    dock.robot.core_values = DeviceValues(volume=50)
+    await dock.poll()
+    dock.robot.requests.clear()
+
+    payload = device_settings_payload(dock.manager.live.device_settings, locked=())
+
+    volumes = [str(volume) for volume in range(10, 101, 5)]
+    volume = {
+        "key": "volume",
+        "status": "ready",
+        "value": "50",
+        "options": volumes,
+        "time": None,
+        "blocked": None,
+    }
+    assert payload == {"robot": {"rows": [volume], "actions": []}}
+    # Core has it: opening the group asks the robot nothing.
+    assert ask(dock, group="robot") == "ok"
+    await dock.settle()
+    assert dock.robot.requests == []
 
 
 # The card's other reads

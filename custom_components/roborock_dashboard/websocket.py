@@ -959,9 +959,11 @@ CONTROL_FIELDS: dict[str, probatio.Schema] = {
             probatio.Required("option"): probatio.All(
                 str, probatio.Length(min=1, max=64)
             ),
-            # Only with drying at a set time, which the row checks: 00:00 to 23:59.
+            # A time of day, 00:00 to 23:59, or a period of two (22:00-07:00). Which
+            # setting and option takes which is the row's to check.
             probatio.Optional("time"): cv.matches_regex(
-                r"(?:[01][0-9]|2[0-3]):[0-5][0-9]\Z"
+                r"(?:[01][0-9]|2[0-3]):[0-5][0-9]"
+                r"(?:-(?:[01][0-9]|2[0-3]):[0-5][0-9])?\Z"
             ),
         }
     ),

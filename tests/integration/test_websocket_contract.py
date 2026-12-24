@@ -131,7 +131,7 @@ async def test_every_request_of_the_card_is_accepted(
         ("control_set_mode", {"last": [102, 235, 300]}),
         ("read_cleaning", {"option": "fan"}),
         ("refresh", {"option": "fan"}),
-        ("device_settings", {"group": "robot"}),
+        ("device_settings", {"group": "robots"}),
         ("device_settings", {"group": None}),
         ("device_settings", {"option": "0"}),
         ("device_settings_row", {"row": ""}),
@@ -200,7 +200,7 @@ async def test_every_request_of_the_card_is_accepted(
         ("control_room_settings", {"map_rooms_version": None}),
         ("control_room_settings", {"map": NO_MAP}),
         ("control_room_settings", {"passes": 1}),
-        ("control_dock_setting", {"group": "robot"}),
+        ("control_dock_setting", {"group": "robots"}),
         ("control_dock_setting", {"setting": "fan"}),
         # The robot's name of a setting is not the card's.
         ("control_dock_setting", {"setting": "set_smart_wash_params"}),
@@ -214,6 +214,12 @@ async def test_every_request_of_the_card_is_accepted(
         ("control_dock_dry_at", {"time": "07:05\n"}),
         ("control_dock_dry_at", {"time": "07:05:00"}),
         ("control_dock_dry_at", {"time": 705}),
+        ("control_dock_dry_at", {"time": "22:00-24:00"}),
+        ("control_dock_dry_at", {"time": "22:00-7:00"}),
+        ("control_dock_dry_at", {"time": "24:00-07:00"}),
+        ("control_dock_dry_at", {"time": "22:00-"}),
+        ("control_dock_dry_at", {"time": "22:00-07:00\n"}),
+        ("control_dock_dry_at", {"time": "22:00-07:00-08:00"}),
         ("control_dock_dry_at", {"time": None}),
         ("control_whole_home", {"map": 0}),
         ("control_whole_home", {"repeat": 1}),
@@ -257,6 +263,12 @@ async def test_a_request_beyond_the_contract_is_refused(
 
 def test_the_card_sends_every_command_it_has_codes_for() -> None:
     assert {_command(request) for request in REQUESTS.values()} >= set(ERRORS)
+
+
+@pytest.mark.parametrize("time", ["07:05", "00:00", "22:00-07:00", "00:00-23:59"])
+def test_a_time_of_a_setting_is_one_of_the_day_or_a_period(time: str) -> None:
+    data = {"group": "robot", "setting": "off_peak", "option": "1", "time": time}
+    assert CONTROL_FIELDS["set_device_setting"](data) == data
 
 
 def test_the_codes_of_a_photo_refusal_are_the_listed_ones() -> None:

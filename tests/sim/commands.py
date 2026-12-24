@@ -70,6 +70,9 @@ READ_ONLY: dict[str, frozenset[Sender]] = {
     "get_multi_maps_list": CORE,
     "get_room_mapping": CORE,
     "get_sound_volume": CORE,
+    "get_child_lock_status": CORE,
+    "get_flow_led_status": CORE,
+    "get_valley_electricity_timer": CORE,
     "get_dust_collection_mode": CORE,
     "get_wash_towel_mode": CORE,
     "get_smart_wash_params": CORE,
@@ -100,6 +103,11 @@ READ_ONLY: dict[str, frozenset[Sender]] = {
     "get_gap_deep_clean_status": OURS,
     "get_dirty_object_detect_status": OURS,
     "get_pet_supplies_deep_clean_status": OURS,
+    # Ours: the same of the robot's own settings that core does not read.
+    "get_voice_service_switch": OURS,
+    "get_ap_mic_led_status": OURS,
+    "get_led_status": OURS,
+    "get_offline_map_status": OURS,
     "get_random_pkey": OURS,
     "get_photo": OURS,
     # Both: core reads the last clean, we read every record of the history.

@@ -65,15 +65,19 @@ from .parsing.device_settings import (
     DeviceValues,
     ReadName,
     RobotStatus,
+    parse_button_light,
     parse_carpet_boost,
     parse_carpet_clean_mode,
     parse_cleaning_fluid,
     parse_dryer,
+    parse_offline_map,
     parse_robot_location,
     parse_robot_status,
     parse_setting_status,
     parse_switch_status,
+    parse_voice_assistant,
     parse_water_temperature,
+    period_text,
 )
 from .parsing.dock_task import DockTask
 from .parsing.room_settings import RoomTable, parse_room_settings
@@ -91,11 +95,15 @@ NO_MAP = 63  # The map flag of "no map".
 RECORD_COMMAND = "get_clean_record"
 TIMELINE_COMMAND = "get_clean_detail"
 # The settings that core does not read, and the robot's location: the command, its
-# parameters and the parser of the answer.
+# parameters and the parser of the answer. A text: not among the library's commands.
 DEVICE_READS: Final[
     dict[
         ReadName,
-        tuple[RoborockCommand, DeviceParams | None, Callable[[object], DeviceAnswer]],
+        tuple[
+            RoborockCommand | str,
+            DeviceParams | None,
+            Callable[[object], DeviceAnswer],
+        ],
     ]
 ] = {
     "wash_water_temperature": (
@@ -167,6 +175,14 @@ DEVICE_READS: Final[
         {},
         parse_setting_status,
     ),
+    "voice_assistant": ("get_voice_service_switch", [], parse_voice_assistant),
+    "assistant_light": (
+        RoborockCommand.GET_AP_MIC_LED_STATUS,
+        {},
+        parse_setting_status,
+    ),
+    "button_light": (RoborockCommand.GET_LED_STATUS, [], parse_button_light),
+    "offline_map": (RoborockCommand.GET_OFFLINE_MAP_STATUS, {}, parse_offline_map),
 }
 
 
@@ -1376,6 +1392,13 @@ class RawCommandSource:
             is_two_gears_no_collision_supported=robot(
                 "is_two_gears_no_collision_supported"
             ),
+            is_voice_control_supported=robot("is_voice_control_supported"),
+            is_voice_control_led_supported=robot("is_voice_control_led_supported"),
+            is_set_child_supported=robot("is_set_child_supported"),
+            is_led_status_switch_supported=robot("is_led_status_switch_supported"),
+            is_flow_led_setting_supported=robot("is_flow_led_setting_supported"),
+            is_supported_valley_electricity=robot("is_supported_valley_electricity"),
+            is_offline_map_supported=robot("is_offline_map_supported"),
             recognizes_obstacles=(
                 None if camera is None else camera & RECOGNITION_BIT != 0
             ),
@@ -1387,6 +1410,11 @@ class RawCommandSource:
         towel = read_attr(self._api, "wash_towel_mode")
         dust = read_attr(self._api, "dust_collection_mode")
         status = read_attr(self._api, "status")
+        volume = read_attr(self._api, "sound_volume")
+        lock = read_attr(self._api, "child_lock")
+        light = read_attr(self._api, "flow_led_status")
+        off_peak = read_attr(self._api, "valley_electricity_timer")
+        off_peak_on = _code(read_attr(off_peak, "enabled"))
         return DeviceValues(
             smart_wash=_code(read_attr(wash, "smart_wash")),
             wash_interval=_code(read_attr(wash, "wash_interval")),
@@ -1394,6 +1422,19 @@ class RawCommandSource:
             dust_switch=_code(read_attr(status, "auto_dust_collection")),
             dust_mode=_code(read_attr(dust, "mode")),
             collision=_code(read_attr(status, "collision_avoid_status")),
+            volume=_code(read_attr(volume, "volume")),
+            child_lock=_code(read_attr(lock, "lock_status")),
+            status_light=_code(read_attr(light, "status")),
+            off_peak=off_peak_on,
+            # The hours of a period that is off are what is left of an earlier one.
+            off_peak_time=period_text(
+                read_attr(off_peak, "start_hour"),
+                read_attr(off_peak, "start_minute"),
+                read_attr(off_peak, "end_hour"),
+                read_attr(off_peak, "end_minute"),
+            )
+            if off_peak_on == 1
+            else None,
         )
 
     async def async_read_device(self, name: ReadName) -> DeviceAnswer:

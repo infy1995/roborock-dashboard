@@ -8,6 +8,7 @@ from collections.abc import Callable
 from dataclasses import fields
 from datetime import timedelta
 from types import SimpleNamespace
+from typing import Any
 from unittest.mock import AsyncMock
 
 import pytest
@@ -30,10 +31,14 @@ from roborock.data.v1 import (
 )
 from roborock.data.v1.v1_containers import (
     AppInitStatusLocalInfo,
+    ChildLockStatus,
+    FlowLedStatus,
+    LedStatus,
     MultiMapsList,
     MultiMapsListMapInfo,
     SmartWashParams,
     StatusV2,
+    ValleyElectricityTimer,
 )
 from roborock.device_features import DeviceFeatures, RoborockDockFeatures
 from roborock.devices.rpc import v1_channel
@@ -57,6 +62,7 @@ from roborock.devices.traits.v1.obstacle_photos import (
     ObstaclePhotoTrait,
     parse_photo_data,
 )
+from roborock.devices.traits.v1.volume import SoundVolume
 from roborock.devices.traits.v1.wash_towel_mode import WashTowelModeTrait
 from roborock.devices.transport import local_channel, mqtt_channel
 from roborock.exceptions import (
@@ -761,6 +767,13 @@ def test_library_has_what_the_settings_of_the_dock_depend_on() -> None:
         is_pet_supplies_deep_clean_supported=False,
         is_avoid_collision_mode_supported=False,
         is_two_gears_no_collision_supported=False,
+        is_voice_control_supported=False,
+        is_voice_control_led_supported=False,
+        is_set_child_supported=False,
+        is_led_status_switch_supported=False,
+        is_flow_led_setting_supported=False,
+        is_supported_valley_electricity=False,
+        is_offline_map_supported=False,
     )
     without = RawCommandSource(_dock_api(16)).device_facts()
     assert not without.is_hot_wash_towel_supported
@@ -822,6 +835,43 @@ def test_library_tells_whether_the_robot_knows_carpets() -> None:
         assert source.device_facts().is_carpet_supported is expected
 
 
+@pytest.mark.parametrize(
+    ("name", "flags"),
+    [
+        ("is_voice_control_supported", {"new_feature_info_str": f"{1 << 37:032x}"}),
+        ("is_voice_control_led_supported", {"new_feature_info_str": f"{1 << 58:032x}"}),
+        ("is_offline_map_supported", {"new_feature_info_str": f"{1 << 14:032x}"}),
+        ("is_set_child_supported", {"new_feature_info": 1 << 8}),
+        ("is_flow_led_setting_supported", {"new_feature_info": 1 << 24}),
+        ("is_supported_valley_electricity", {"new_feature_info": 1 << 45}),
+        ("is_led_status_switch_supported", {"feature_info": [119]}),
+    ],
+)
+def test_library_tells_what_the_robot_s_own_settings_depend_on(
+    name: str, flags: dict[str, Any]
+) -> None:
+    none: dict[str, Any] = {
+        "new_feature_info": 0,
+        "new_feature_info_str": "",
+        "feature_info": [],
+    }
+    features = DeviceFeatures.from_feature_flags(
+        **none | flags, product_nickname=RoborockProductNickname.CORALPRO
+    )
+    source = RawCommandSource(SimpleNamespace(device_features=features))
+    facts = source.device_facts()
+    others = {
+        "is_voice_control_supported",
+        "is_voice_control_led_supported",
+        "is_offline_map_supported",
+        "is_set_child_supported",
+        "is_flow_led_setting_supported",
+        "is_supported_valley_electricity",
+        "is_led_status_switch_supported",
+    }
+    assert {flag for flag in others if getattr(facts, flag)} == {name}
+
+
 def test_library_has_the_dock_kinds_the_settings_tell_apart() -> None:
     def facts(dock_type: int) -> DeviceFacts:
         return RawCommandSource(_dock_api(dock_type)).device_facts()
@@ -870,6 +920,34 @@ def test_core_has_the_values_of_four_settings_of_the_dock() -> None:
     assert RawCommandSource(api).core_device_values().dust_mode is None
 
 
+def test_core_has_the_values_of_four_settings_of_the_robot() -> None:
+    # Core's coordinator refreshes these traits with every poll.
+    source = inspect.getsource(coordinator_module)
+    names = ("sound_volume", "child_lock", "flow_led_status")
+    for name in (*names, "valley_electricity_timer"):
+        assert name in PropertiesApi.__annotations__
+        assert f"self.properties_api.{name}" in source
+    timer = {"start_hour": 22, "start_minute": 0, "end_hour": 7, "end_minute": 5}
+    api = SimpleNamespace(
+        sound_volume=SoundVolume(volume=33),
+        child_lock=ChildLockStatus.from_dict({"lock_status": 1}),
+        flow_led_status=FlowLedStatus.from_dict({"status": 1}),
+        valley_electricity_timer=ValleyElectricityTimer.from_dict(
+            timer | {"enabled": 1}
+        ),
+        # Core never reads it, so its value is the library's default.
+        led_status=LedStatus(),
+    )
+    assert "self.properties_api.led_status" not in source
+    assert RawCommandSource(api).core_device_values() == DeviceValues(
+        volume=33,
+        child_lock=1,
+        status_light=1,
+        off_peak=1,
+        off_peak_time="22:00-07:05",
+    )
+
+
 def test_core_has_how_the_robot_avoids_collisions_from_its_polls_only() -> None:
     api = _dock_api(16, status=StatusV2.from_dict({"collision_avoid_status": 0}))
     assert RawCommandSource(api).core_device_values() == DeviceValues(collision=0)
@@ -881,7 +959,9 @@ def test_core_has_how_the_robot_avoids_collisions_from_its_polls_only() -> None:
 
 
 def test_library_names_the_commands_of_the_vacuum_s_settings() -> None:
-    assert {name: command.value for name, (command, _, _) in DEVICE_READS.items()} == {
+    commands = {name: sent for name, (sent, _, _) in DEVICE_READS.items()}
+    reads = {name: getattr(sent, "value", sent) for name, sent in commands.items()}
+    assert reads == {
         "wash_water_temperature": "get_wash_water_temperature",
         "cleaning_fluid": "get_auto_delivery_cleaning_fluid",
         "dryer": "app_get_dryer_setting",
@@ -899,6 +979,10 @@ def test_library_names_the_commands_of_the_vacuum_s_settings() -> None:
         "gap_clean": "get_gap_deep_clean_status",
         "heavy_dirt": "get_dirty_object_detect_status",
         "pet_things": "get_pet_supplies_deep_clean_status",
+        "voice_assistant": "get_voice_service_switch",
+        "assistant_light": "get_ap_mic_led_status",
+        "button_light": "get_led_status",
+        "offline_map": "get_offline_map_status",
     }
     # What the changes of the carpets send, and the one name the library lacks.
     known = {command.value for command in RoborockCommand}
@@ -922,6 +1006,13 @@ def test_library_names_the_commands_of_the_vacuum_s_settings() -> None:
     }
     assert floors <= known
     assert len(floors) == 8
+    # Of the robot's own it lacks the voice assistant; once it has it, use its names.
+    robot = {
+        name for row in DEVICE_SETTINGS if row.group == "robot" for name in row.commands
+    }
+    assert robot - known == {"set_voice_service_switch"}
+    assert len(robot & known) == 8
+    assert set(reads.values()) - known == {"get_voice_service_switch"}
 
 
 def test_core_s_status_tells_what_holds_a_setting_back() -> None:

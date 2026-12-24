@@ -29,7 +29,7 @@ from tests.sim.websocket import Subscription, within
 type Request = Callable[..., Awaitable[dict[str, Any]]]
 
 ADMINS = {CONF_CHANGE_DEVICE_SETTINGS: "admins"}
-GROUPS = {"dock", "carpet", "floor"}
+GROUPS = {"dock", "carpet", "floor", "robot"}
 REFUSED = json.loads(
     (Path(__file__).parents[1] / "fixtures" / "websocket" / "commands.json").read_text(
         encoding="utf-8"
@@ -128,6 +128,7 @@ async def test_two_users_see_their_own_reason(
         "dock": {None},
         "carpet": {"task_running"},
         "floor": {None, "task_running"},
+        "robot": {None},
     }
     theirs = await user_live.until(lambda _: True, "the same update")
     assert blocks(theirs) == ALL_LOCKED

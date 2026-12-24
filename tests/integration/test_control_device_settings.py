@@ -15,6 +15,7 @@ from dataclasses import replace
 from datetime import timedelta
 from pathlib import Path
 from typing import Any
+from unittest.mock import AsyncMock
 
 import pytest
 from freezegun.api import FrozenDateTimeFactory
@@ -54,12 +55,16 @@ from tests.parsing.test_device_settings import (
     FLOOR_KEYS,
     FLOORS,
     NO_DOCK,
+    ROBOT,
+    ROBOT_COMMANDS,
+    ROBOT_KEYS,
+    ROBOT_VALUES,
     SAROS_10R,
 )
 from tests.photo_robot import SHORT, Setup
 from tests.sim.commands import WRITES, check_received
 from tests.sim.core import Simulated
-from tests.sim.vacuum import SimulatedVacuum
+from tests.sim.vacuum import RobotError, SimulatedVacuum
 
 PACKAGE = "custom_components.roborock_dashboard"
 FIXTURES = Path(__file__).parents[1] / "fixtures" / "websocket"
@@ -83,6 +88,7 @@ OWN_READS = {
     "dry_time": "device dryer",
 }
 CRON = "33 13 * * *"
+DRY_TIME = ("dry_time", "7200")
 # Every option of every row and exactly what the robot gets for it; the robot is
 # as in ``CORE`` and ``DRYER`` before: an interval of 1200 s, drying after a wash,
 # 3 hours, a stored 13:33.
@@ -228,6 +234,8 @@ async def dock(unread: Setup) -> Setup:
 def group_of(setting: str) -> str:
     if setting in FLOOR_KEYS:
         return "floor"
+    if setting in ROBOT_KEYS:
+        return "robot"
     return "carpet" if setting in CARPET_KEYS else "dock"
 
 
@@ -253,8 +261,10 @@ def refused(reason: str) -> ControlResult:
     return ControlResult("refused", reason)  # type: ignore[arg-type]
 
 
-async def core_shows(setup: Setup, seconds: float = 1, **values: int) -> None:
-    """A core update with these values of the dock."""
+async def core_shows(
+    setup: Setup, seconds: float = 1, **values: int | str | None
+) -> None:
+    """A core update with these values of the vacuum or its dock."""
     setup.robot.core_values = replace(setup.robot.core_values, **values)
     await setup.poll(DOCKED, seconds=seconds)
 
@@ -499,6 +509,7 @@ async def test_a_value_the_card_cannot_show_is_not_replaced(unread: Setup) -> No
         ("dry_status", "1", "07:05"),
         ("dry_time", "7200", "07:05"),
         ("smart_wash", "600", "07:05"),
+        ("dry_status", "1", "22:00-07:00"),
     ],
 )
 async def test_a_time_goes_only_with_drying_at_a_set_time(
@@ -584,6 +595,30 @@ async def test_drying_that_is_not_read_is_not_written(
         LINE.format(f"unavailable (the read before it failed: {name})")
         in caplog.messages
     )
+
+
+@pytest.mark.parametrize("answer", [None, 2, {"status": 1}])
+@pytest.mark.parametrize(("setting", "option"), [("dry_status", "0"), DRY_TIME])
+async def test_drying_is_built_only_from_the_read_of_its_own_request(  # noqa: PLR0913, PLR0917 - fixtures and a row of the table
+    dock: Setup,
+    caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
+    setting: str,
+    option: str,
+    answer: object,
+) -> None:
+    """Without an answer of its kind the one kept from an earlier read never goes."""
+    read = AsyncMock(return_value=answer)
+    monkeypatch.setattr(dock.manager, "async_read_device_setting", read)
+    # The card shows the setting as an earlier read answered it.
+    assert row(dock, setting).status == "ready"
+
+    assert await change(dock, setting, option) == refused("not_offered")
+    await dock.settle()
+
+    read.assert_awaited_once_with("dryer")
+    assert dock.robot.sent == []
+    assert LINE.format("refused (not_offered: no such option)") in caplog.messages
 
 
 async def test_a_vacuum_lost_during_the_read_gets_nothing(dock: Setup) -> None:
@@ -2235,3 +2270,311 @@ class TestSimulatedFloors:
         assert answer == refused("recognition_off")
         check_received(simulated.vacuum)
         assert not [m for m, _ in simulated.vacuum.sent if m in WRITES]
+
+
+# The robot's own settings: none waits for the end of a clean or for a read
+
+ROBOT_IDS = [f"{c[0]} {c[1]}" for c in ROBOT_COMMANDS]
+ROBOT_READS = {"voice_assistant", "assistant_light", "button_light", "offline_map"}
+NIGHT = "22:00-07:00"
+# One change of each row to what it does not have, with its time.
+ROBOT_NEWS = [
+    ("volume", "35", None),
+    ("voice_assistant", "0", None),
+    ("assistant_light", "1", None),
+    ("child_lock", "0", None),
+    ("button_light", "1", None),
+    ("status_light", "0", None),
+    ("off_peak", "1", NIGHT),
+    ("offline_map", "0", None),
+]
+
+
+@pytest.fixture
+async def own(unread: Setup) -> Setup:
+    """The robot with every setting of its own, all of them read."""
+    robot = unread.robot
+    robot.facts = ROBOT
+    robot.core_values = replace(
+        CORE, volume=50, child_lock=1, status_light=1, off_peak=0
+    )
+    robot.device_answers |= {
+        "voice_assistant": 1,
+        "assistant_light": 0,
+        "button_light": 0,
+        "offline_map": 1,
+    }
+    await unread.poll(NO_TASK)
+    assert unread.manager.async_read_device_settings("robot") == "ok"
+    await unread.settle()
+    robot.requests.clear()
+    return unread
+
+
+def own_values(setup: Setup) -> dict[str, str | None]:
+    rows = setup.manager.live.device_settings
+    return {r.key: r.value for r in rows if r.group == "robot"}
+
+
+@pytest.mark.parametrize(
+    ("setting", "option", "time", "command", "params"), ROBOT_COMMANDS, ids=ROBOT_IDS
+)
+async def test_every_option_of_the_robot_sends_its_command(  # noqa: PLR0913, PLR0917 - a row of the table
+    own: Setup,
+    setting: str,
+    option: str,
+    time: str | None,
+    command: str,
+    params: object,
+) -> None:
+    assert own_values(own) == {s: str(getattr(ROBOT_VALUES, s)) for s in ROBOT_KEYS}
+
+    assert await change(own, setting, option, time) == ControlResult("ok")
+
+    assert own.robot.sent == [(command, params)]
+    # Each carries the whole value, so a second send over the cloud changes nothing.
+    assert own.robot.sent_once == []
+    assert (row(own, setting).value, row(own, setting).time) == (option, time)
+    await own.settle()
+    # Nothing is asked before the command, and one read-back goes after it.
+    read = setting in ROBOT_READS
+    assert own.robot.requests == [
+        f"control {command}",
+        *([f"device {setting}"] if read else []),
+    ]
+    assert own.core.refreshes == (0 if read else 1)
+
+
+def test_the_robot_s_commands_are_written_out() -> None:
+    for (group, key), rule in control.DEVICE_RULES.items():
+        if group == "robot":
+            assert {c[3] for c in ROBOT_COMMANDS if c[0] == key} == rule.sends
+            assert (rule.before, rule.once) == (None, False)
+    assert [key for key, _, _ in ROBOT_NEWS] == ROBOT_KEYS
+
+
+@pytest.mark.parametrize(("setting", "option", "time"), ROBOT_NEWS)
+async def test_the_robot_s_settings_change_during_a_clean(
+    own: Setup, setting: str, option: str, time: str | None
+) -> None:
+    await own.poll(TASK_BY_CORE)
+    assert row(own, setting).blocked is None
+
+    assert await change(own, setting, option, time) == ControlResult("ok")
+
+    assert len(own.robot.sent) == 1
+
+
+@pytest.mark.parametrize(("setting", "option", "time"), ROBOT_NEWS)
+@pytest.mark.parametrize("state", [None, "updating", "device_offline"])
+async def test_a_robot_that_cannot_take_its_own_setting_gets_nothing(
+    own: Setup, state: str | None, setting: str, option: str, time: str | None
+) -> None:
+    await own.poll(
+        NO_TASK | {"state": None if state is None else RoborockStateCode[state]}
+    )
+    own.robot.requests.clear()
+
+    assert await change(own, setting, option, time) == refused("robot_busy")
+    await own.settle()
+
+    assert own.robot.requests == []
+
+
+@pytest.mark.parametrize(("setting", "option", "time"), ROBOT_NEWS)
+async def test_a_robot_without_its_own_row_gets_nothing(
+    own: Setup, setting: str, option: str, time: str | None
+) -> None:
+    own.robot.facts = SAROS_10R
+    own.robot.core_values = CORE
+
+    assert await change(own, setting, option, time) == refused("not_offered")
+
+    assert own.robot.requests == []
+
+
+@pytest.mark.parametrize("option", ["5", "105", "33", "0", "050", "loud"])
+async def test_a_volume_that_is_no_step_is_not_sent(own: Setup, option: str) -> None:
+    assert await change(own, "volume", option) == refused("not_offered")
+    assert own.robot.requests == []
+
+
+async def test_a_volume_of_core_that_is_no_step_can_be_changed(own: Setup) -> None:
+    await core_shows(own, volume=33)
+    assert row(own, "volume").value == "33"
+    assert "35" in row(own, "volume").options
+
+    assert await last_params(own, "volume", "35") == [35]
+
+
+@pytest.mark.parametrize(
+    ("setting", "option", "time", "why"),
+    [
+        ("off_peak", "1", None, "no time of day"),
+        ("off_peak", "0", NIGHT, "a time of day"),
+        ("volume", "35", NIGHT, "a time of day"),
+        # The other form of time, a period too short and one of equal ends.
+        ("off_peak", "1", "22:00", "not to be built"),
+        ("off_peak", "1", "22:00-03:59", "not to be built"),
+        ("off_peak", "1", "00:00-00:00", "not to be built"),
+        ("dry_status", "2", NIGHT, "not to be built"),
+        ("dry_status", "2", "00:00-00:00", "not to be built"),
+    ],
+)
+async def test_a_time_that_does_not_fit_the_row_sends_nothing(  # noqa: PLR0913, PLR0917 - a row of the table
+    own: Setup,
+    caplog: pytest.LogCaptureFixture,
+    setting: str,
+    option: str,
+    time: str | None,
+    why: str,
+) -> None:
+    assert own.manager.async_read_device_settings("dock") == "ok"
+    await own.settle()
+
+    assert await change(own, setting, option, time) == refused("not_offered")
+
+    assert own.robot.sent == []
+    assert LINE.format(f"refused (not_offered: {why})") in caplog.messages
+
+
+async def test_a_new_period_stays_until_core_has_it(own: Setup) -> None:
+    await core_shows(own, off_peak=1, off_peak_time=NIGHT)
+    assert row(own, "off_peak").time == NIGHT
+
+    assert await last_params(own, "off_peak", "1", "21:30-06:00") == [21, 30, 6, 0]
+
+    # Core's poll of before the change.
+    await core_shows(own)
+    assert row(own, "off_peak").time == "21:30-06:00"
+    # Its own of the change ends the hold: then the app's hours show at once.
+    await core_shows(own, off_peak_time="21:30-06:00")
+    await core_shows(own, off_peak_time=NIGHT)
+    assert row(own, "off_peak").time == NIGHT
+
+
+async def test_off_and_on_again_with_other_hours(own: Setup) -> None:
+    """Each change on top of one that core has not shown yet, and core comes later."""
+    await core_shows(own, off_peak=1, off_peak_time=NIGHT)
+
+    def shows() -> tuple[str | None, str | None]:
+        found = row(own, "off_peak")
+        return found.value, found.time
+
+    assert await change(own, "off_peak", "0") == ControlResult("ok")
+    assert shows() == ("0", None)
+    await core_shows(own)
+    assert shows() == ("0", None)
+    assert await change(own, "off_peak", "1", "21:00-06:00") == ControlResult("ok")
+    assert shows() == ("1", "21:00-06:00")
+
+    # The hours of before, then the time in between, when it was off.
+    await core_shows(own)
+    assert shows() == ("1", "21:00-06:00")
+    await core_shows(own, off_peak=0, off_peak_time=None)
+    assert shows() == ("1", "21:00-06:00")
+    # Hours nobody sent from here are news.
+    await core_shows(own, off_peak=1, off_peak_time="20:00-05:00")
+    assert shows() == ("1", "20:00-05:00")
+
+
+@pytest.mark.parametrize(
+    ("error", "outcome"),
+    [(ControlTimeout("timed out"), "timeout"), (ControlAnswerError("x"), "failed")],
+)
+@pytest.mark.parametrize(("setting", "option", "time"), ROBOT_NEWS)
+async def test_a_setting_of_the_robot_that_did_not_go_through(  # noqa: PLR0913, PLR0917 - a row of the table
+    own: Setup,
+    setting: str,
+    option: str,
+    time: str | None,
+    error: Exception,
+    outcome: str,
+) -> None:
+    before = own_values(own)
+    own.robot.errors["control"] = [error]
+
+    answer = await change(own, setting, option, time)
+    await own.settle()
+
+    assert answer.payload()["code"] == outcome
+    assert own_values(own) == before
+    # Not sent again; only our own reads tell what the robot has now.
+    assert len(own.robot.sent) == 1
+    reads = [r for r in own.robot.requests if r.startswith("device")]
+    assert reads == ([f"device {setting}"] if setting in ROBOT_READS else [])
+
+
+class TestSimulatedRobot:
+    """Over the real source and core's own refresh."""
+
+    @pytest.fixture
+    def simulated_vacuum(self) -> SimulatedVacuum:
+        return SimulatedVacuum().with_robot_settings()
+
+    @staticmethod
+    def rows(hass: HomeAssistant) -> dict[str, tuple[str | None, str | None]]:
+        [manager] = async_get_managers(hass)
+        found = manager.live.device_settings
+        return {r.key: (r.value, r.time) for r in found if r.group == "robot"}
+
+    async def test_every_row_of_the_robot_is_read_and_changed(
+        self, hass: HomeAssistant, simulated: Simulated, freezer: FrozenDateTimeFactory
+    ) -> None:
+        vacuum = simulated.vacuum
+        [manager] = async_get_managers(hass)
+        assert manager.async_read_device_settings("robot") == "ok"
+        await TestSimulatedCarpets.settled(hass)
+        assert self.rows(hass) == {
+            key: (str(getattr(ROBOT_VALUES, key)), None) for key in ROBOT_KEYS
+        }
+
+        for setting, option, time in ROBOT_NEWS:
+            before = len(vacuum.sent)
+            extra = {} if time is None else {"time": time}
+            answer = await simulated_change(hass, freezer, setting, option, **extra)
+            assert answer == ControlResult("ok"), setting
+            await TestSimulatedCarpets.settled(hass)
+            [wanted] = [
+                (command, params)
+                for key, code, _, command, params in ROBOT_COMMANDS
+                if (key, code) == (setting, option)
+            ]
+            written = [item for item in vacuum.sent[before:] if item[0] in WRITES]
+            assert written == [wanted]
+        await simulated.coordinator.async_refresh()
+        # As the robot answers it, also the ones that core polls.
+        assert self.rows(hass) == {
+            key: (option, time) for key, option, time in ROBOT_NEWS
+        }
+        assert manager._device_sent == {}
+        check_received(vacuum)
+
+        answer = await simulated_change(hass, freezer, "off_peak", "0")
+        assert answer == ControlResult("ok")
+        assert (vacuum.off_peak, vacuum.off_peak_hours) == (0, (22, 0, 7, 0))
+        await simulated.coordinator.async_refresh()
+        assert self.rows(hass)["off_peak"] == ("0", None)
+        check_received(vacuum)
+
+
+@pytest.mark.parametrize(
+    ("command", "params"),
+    [
+        ("change_sound_volume", {"volume": 50}),
+        ("change_sound_volume", [101]),
+        ("set_voice_service_switch", {"status": 1}),
+        ("set_ap_mic_led_status", [1]),
+        ("set_child_lock_status", {"status": 1}),
+        ("set_led_status", {"status": 1}),
+        ("set_flow_led_status", {"status": 2}),
+        ("set_offline_map_status", {"common_switch_status": 1}),
+        ("set_valley_electricity_timer", [0, 0, 0, 0]),
+        ("set_valley_electricity_timer", [22, 0, 7]),
+        ("close_valley_electricity_timer", [0]),
+    ],
+)
+def test_the_simulated_robot_refuses_a_wrong_shape(command: str, params: Any) -> None:
+    vacuum = SimulatedVacuum().with_robot_settings()
+    with pytest.raises(RobotError):
+        vacuum.custom_handlers[command](params)
