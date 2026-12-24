@@ -1977,6 +1977,27 @@ async def test_values_that_are_gone_once_it_was_turned_on(
     assert (result.code, result.differs) == ("saved_differently", OTHER_SETTINGS)
 
 
+async def test_one_that_comes_on_without_its_map_stays_on(robot: Robot) -> None:
+    """A robot that never gives the map back: that is no other place."""
+
+    def store(params: Any) -> list[str]:
+        robot.vacuum._save_timer(params)
+        del robot.timers[FIRST][2][1][1]["map_index"]
+        return ["ok"]
+
+    await has_it(robot, "disable", KITCHEN)
+    del robot.timers[FIRST][2][1][1]["map_index"]
+    await robot.read_again()
+    robot.vacuum.handle(SAVE, store)
+
+    result, _ = await robot.outcome(robot.save(FIRST, rooms=[KITCHEN]))
+
+    assert (result.code, result.differs) == ("ok", None)
+    assert [name for name, _ in robot.writes()] == [SAVE]
+    assert robot.timers[FIRST][1] == "on"
+    assert robot.manager.unsure_saves == {}
+
+
 async def test_a_new_one_that_is_so_already_ends_the_doubt(robot: Robot) -> None:
     robot.vacuum.timer_stores = "whole_home"
     await lost(robot, NEW)

@@ -982,9 +982,8 @@ def test_the_content_of_before_settles_only_as_sent() -> None:
     [
         ("repeat", "settings"),
         ("seq_type", "settings"),
-        # Rooms of a map nobody knows may be cleaned on another one.
-        ("map_index", "time_or_place"),
-        # What the robot never tells, or what has no value of its own, says nothing.
+        # What the robot does not tell, or what has no value of its own, says nothing.
+        ("map_index", None),
         ("clean_mop", None),
         ("mop_mode", None),
     ],
@@ -1007,7 +1006,7 @@ def test_an_entry_of_its_own_that_lacks_what_is_asked(
     )
     assert made_of(save, lacking) == expected
     assert settles(save, came_on) is (expected is None)
-    assert is_stray(save, came_on) is (expected == "time_or_place")
+    assert not is_stray(save, came_on)
 
 
 def test_an_entry_of_its_own_that_lacks_what_it_does_anyway() -> None:

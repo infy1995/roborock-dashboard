@@ -77,8 +77,9 @@ _WEEKLY: Final = re.compile(rf"{_TIME} \* \* ([0-6](?:,[0-6])*)")
 _ONCE: Final = re.compile(rf"{_TIME} ([0-9]{{1,2}}) ([0-9]{{1,2}}) \*")
 _ROOMS: Final = re.compile(r"[1-9][0-9]?(?:,[1-9][0-9]?)*")
 _WHOLE_HOME: Final = frozenset({"0", "ok"})
-# What an entry without the parameter does: one pass, no sequence, on any map.
-_LEFT_OUT: Final[dict[str, int]] = {"repeat": 1, "seq_type": 0, "map_index": -1}
+# What an entry without the parameter does: one pass, no sequence. A map that the robot
+# does not tell is none we could name, so it is no difference.
+_LEFT_OUT: Final[dict[str, int]] = {"repeat": 1, "seq_type": 0}
 # The parameters an edit writes again, and ``clean_order_mode``, which the robot adds.
 _KNOWN_KEYS: Final = frozenset(
     {
