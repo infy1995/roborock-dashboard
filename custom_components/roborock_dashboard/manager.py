@@ -1772,8 +1772,9 @@ class VacuumManager:
             if held
             else "core shows the options as read",
         )
-        self.photos.observe_core_status()
-        self._refresh_device_settings()
+        if not self._stopped:
+            self.photos.observe_core_status()
+            self._refresh_device_settings()
 
     def release_camera_status(self) -> None:
         """Nobody knows what the robot has after a write: core's word counts again."""

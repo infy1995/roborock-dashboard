@@ -2068,8 +2068,9 @@ async def _async_run_camera(
     The read decides, whatever the robot answered; without one the answer to the write
     counts. Another option that reads back not as sent was changed elsewhere meanwhile:
     it is logged and never repaired, as a second write would undo it. When neither tells
-    what the robot has, also as this control is cancelled, the word read before the
-    write is held no longer: it would hide a core that has the new one already.
+    what the robot has, the word read before the write is held no longer: it would hide
+    a core that has the new one already. A stop in between changes none of this: a word
+    the robot confirmed is held, also through a reload.
     """
     [(name, params)] = commands  # the one command of ``_camera_setting``
     word = cast(int, cast(list[object], params)[0])
@@ -2080,10 +2081,10 @@ async def _async_run_camera(
     now: int | None = None  # what the robot has now, as far as it told
     try:
         outcome = await _async_send(manager, rule.action, name, params, once=True)
+        now = word if outcome is None else None
         await asyncio.sleep(CAMERA_READ_BACK_SECONDS)
         with contextlib.suppress(Exception):  # its type is in the log of the read
-            found = await manager.async_read_camera_status()
-        now = word if found is None and outcome is None else found
+            now = found = await manager.async_read_camera_status()
     finally:
         if now is None:
             manager.release_camera_status()

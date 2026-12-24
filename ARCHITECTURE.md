@@ -839,9 +839,10 @@ the Photos tab and the background photos. A word that core shows already is not 
 `_follow_camera_status` ends the hold at a successful core update that shows the held word
 or a new one, or `CAMERA_HOLD_SECONDS` (120 s) after it was noted. The accepted cost: an
 option changed back in the app to the word from before shows up to about 2 minutes late.
-When a write was neither confirmed nor read back, or was cancelled by a stop,
+When a write was neither confirmed nor read back, also as a stop cancelled it,
 `release_camera_status` ends the hold: the word read before the write may be the old one
-by then, and core's the right one.
+by then, and core's the right one. One that the robot confirmed is held, also when a stop
+or a reload falls into the wait before its read-back.
 
 ```text
 request -> check: row, state, blocked (core's status, no request), time, option

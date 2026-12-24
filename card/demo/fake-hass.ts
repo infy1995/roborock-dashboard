@@ -924,12 +924,12 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
   const held: Held = { ...SAROS_START };
   /** What a choice set of the settings of the vacuum and its dock, by row, over those of the recording. */
   const deviceChosen = new Map<string, Pick<DeviceSettingRow, 'value' | 'time'>>();
-  /** Those settings of a live payload, with what the choices changed, and the job the dock does. */
   /** Whether the vacuum recognizes obstacles, as its camera shows; one that does not tell counts as if it does. */
   const recognizes = (live: LivePayload): boolean => {
     const row = live.device_settings?.camera?.rows.find(({ key }) => key === 'obstacle_recognition');
     return !row || { ...row, ...MADE_ROWS[scenario]?.(row, 'camera'), ...deviceChosen.get(row.key) }.value !== '0';
   };
+  /** Those settings of a live payload, with what the choices changed, and the job the dock does. */
   const withDeviceSettings = (live: LivePayload): Partial<LivePayload> =>
     deviceChosen.size === 0 && dockTask === null && !MADE_ROWS[scenario] && scenario !== 'settings-one-group'
       ? {}

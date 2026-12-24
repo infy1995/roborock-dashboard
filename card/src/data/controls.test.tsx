@@ -1150,6 +1150,16 @@ describe('useControls: the settings', () => {
     expect(pendingRows()).toEqual({});
   });
 
+  it('a waiting choice whose value shows by its turn is still sent', async () => {
+    await show();
+    await choose('fan', '102');
+    await choose('water', '230');
+    const water = saros().settings.map((row) => (row.key === 'water' ? { ...row, current: 230 } : row));
+    await again({ cleaning: saros({ settings: water }) });
+    await answer(0, { code: 'ok' });
+    expect(sent().map(({ setting, option }) => [setting, option])).toEqual([['fan', '102'], ['water', '230']]);
+  });
+
   it('a tap during a read that showed another value is still sent once, and waits for its own', async () => {
     let settle!: () => void;
     const read = new Promise<void>((resolve) => (settle = resolve));

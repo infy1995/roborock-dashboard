@@ -1254,8 +1254,8 @@ Good to know:
 - Off-peak charging needs at least 6 hours. The card says so and does not send a shorter time.
 - When the vacuum does not answer on the local network within 10 seconds, the setting is sent
   again over the cloud. It is the same value, but it would undo a newer change made in the
-  app within those seconds. The settings of the drying, what do not disturb silences, and those that wait for
-  the end of a clean, are sent once.
+  app within those seconds. The settings of the drying, what do not disturb silences, those of the camera, and those
+  that wait for the end of a clean, are sent once.
 - "Floor cleaning solution" may also show on a dock that can take the solution module but
   does not have it; the setting then does nothing.
 - While the mop dries by a schedule that the card cannot show, such as one for some

@@ -442,8 +442,9 @@ state of a board says so (FRONTEND rule 10).
   local connection fails or the robot answers with an error, the library sends the same
   word once more over the cloud at once, which would undo what the app changed in between.
 - The word the robot told is shown and used in place of core's until core has it or a new
-  one, at most 120 s (`CAMERA_HOLD_SECONDS`), in memory only. After a write that nobody confirmed, or
-  that a stop cut off, core's counts at once. `get_camera_status` is never read for the
+  one, at most 120 s (`CAMERA_HOLD_SECONDS`), in memory only. A word the robot
+  confirmed is held also when a stop cuts off its read-back; after a write that nobody
+  confirmed core's counts at once. `get_camera_status` is never read for the
   card; besides these reads it is only the question whether the robot takes photos (below).
 - No second connection and no account or credentials of our own: reads and
   writes go over the core Roborock integration's objects.

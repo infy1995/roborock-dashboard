@@ -886,7 +886,7 @@ async def test_a_change_nobody_confirms_leaves_it_to_core(camera: Camera) -> Non
 @SAVING
 @pytest.mark.parametrize("simulated_vacuum", [with_word(10663)], indirect=True)
 @pytest.mark.parametrize("during", ["the write", "the wait"])
-async def test_a_reload_during_a_change_holds_nothing(
+async def test_a_reload_during_a_change_leaves_it_to_core(
     camera: Camera, during: str
 ) -> None:
     vacuum = camera.vacuum
@@ -907,7 +907,35 @@ async def test_a_reload_during_a_change_holds_nothing(
         await camera.poll()
         await camera.tick(20)
     assert photos_stay_off(camera)
-    assert camera.told("no longer held: a change was not confirmed") == 1
+    # In the wait the robot has confirmed the word, which core has already.
+    released = camera.told("no longer held: a change was not confirmed")
+    assert released == (during == "the write")
+
+
+@SAVING
+@pytest.mark.parametrize("simulated_vacuum", [with_word(11687)], indirect=True)
+async def test_a_confirmed_word_is_held_through_a_reload_before_its_read(
+    camera: Camera,
+) -> None:
+    """Core still has the word before it, with the photos on."""
+    vacuum = camera.vacuum
+    vacuum.camera_write = "word"
+    answer = camera.start("obstacle_photos", "0")
+    while (WRITE, [10663]) not in vacuum.sent:
+        await camera.tick(0.1)
+
+    entry = camera.simulated.entry
+    assert await camera.hass.config_entries.async_reload(entry.entry_id)
+    await camera.hass.async_block_till_done()
+
+    assert await answer == TIMEOUT
+    # The robot was not asked again, and core shows the old word at each poll.
+    assert vacuum.sent.count(READ) == 1
+    for _ in range(3):
+        assert photos_stay_off(camera)
+        await camera.poll()
+        await camera.tick(20)
+    assert photos_stay_off(camera)
 
 
 async def held(camera: Camera) -> None:
