@@ -302,11 +302,15 @@ class DeviceFacts:
     ``camera_status``), ``None`` when it does not tell. ``location``: the
     region the robot was made for (``de``), the one fact from a read of our own;
     ``None`` until it was answered. ``has_dnd_list``: it keeps several periods of do
-    not disturb, which other commands read and set.
+    not disturb, which other commands read and set. ``is_dock_known``: core reports a
+    dock, the library knows it, and the features here are of that one; else a feature
+    of the dock that is missing says nothing (the library then takes a plain charging
+    dock).
     """
 
     model: str | None
     dock_type: int | None
+    is_dock_known: bool
     is_washable: bool
     is_collectable: bool
     is_dryable: bool
@@ -1054,8 +1058,23 @@ def dnd_keys(facts: DeviceFacts) -> tuple[str, ...]:
 
     To empty the bin or to dry the mop only with a dock that does so.
     """
-    has = {"dust": facts.is_collectable, "dry": facts.is_dryable}
+    has = {"dust": facts.is_collectable, "dry": _has_drying(facts)}
     return tuple(key for key in DND_ACTIONS if has.get(key, True))
+
+
+def _dnd_params(dnd: DndSetting, facts: DeviceFacts) -> dict[str, object]:
+    """All the actions of this robot as it told them, which every change sends.
+
+    ``ValueError`` when one is missing, or when it told one of a dock that is not
+    known: left out, the robot might begin to empty or dry at night again. Only a known
+    dock without the job leaves its action out.
+    """
+    known, keys = dict(dnd.actions), dnd_keys(facts)
+    if any(name not in known for name in keys):
+        raise ValueError("not every action known")
+    if not facts.is_dock_known and any(name not in keys for name in known):
+        raise ValueError("an action of a dock that is not known")
+    return {name: known[name] for name in keys}
 
 
 def build_dnd_actions(
@@ -1063,14 +1082,9 @@ def build_dnd_actions(
 ) -> DeviceCommand:
     """Change one of the suppressed actions and send the others back as read.
 
-    The command replaces them all: ``ValueError`` when one that the robot has was not
-    told. 1 is suppressed.
+    The command replaces them all: ``ValueError`` as ``_dnd_params``. 1 is suppressed.
     """
-    known, keys = dict(dnd.actions), dnd_keys(facts)
-    if any(name not in known for name in keys):
-        raise ValueError("not every action known")
-    params: dict[str, object] = {name: known[name] for name in keys}
-    params[key] = int(option)
+    params = _dnd_params(dnd, facts) | {key: int(option)}
     return RoborockCommand.SET_DND_TIMER_ACTIONS.value, params
 
 
@@ -1107,8 +1121,13 @@ def _dnd_action_setting(key: str) -> DeviceSetting:
         return None if values.dnd is None else _text(dict(values.dnd.actions).get(key))
 
     def options(facts: DeviceFacts, values: DeviceValues) -> tuple[str, ...]:
-        known = {} if values.dnd is None else dict(values.dnd.actions)
-        return ("0", "1") if all(name in known for name in dnd_keys(facts)) else ()
+        if values.dnd is None:
+            return ()
+        try:
+            _dnd_params(values.dnd, facts)
+        except ValueError:
+            return ()
+        return ("0", "1")
 
     def shown(facts: DeviceFacts, values: DeviceValues) -> bool:
         on = values.dnd is not None and values.dnd.enabled == 1

@@ -102,6 +102,7 @@ ALL_KEYS = [
 SAROS_10R = DeviceFacts(
     model="roborock.vacuum.a144",
     dock_type=16,
+    is_dock_known=True,
     is_washable=True,
     is_collectable=True,
     is_dryable=True,
@@ -1845,6 +1846,11 @@ def test_one_is_silenced(key: str, option: str, flipped: bool) -> None:
         ({"is_collectable": False}, {"dust"}),
         ({"is_dryable": False}, {"dry"}),
         ({"is_collectable": False, "is_dryable": False}, {"dust", "dry"}),
+        # The robot says itself that it has no drying on such a dock.
+        (
+            {"dock_type": 3, "is_dryable": False, "is_supported_drying": False},
+            {"dry"},
+        ),
     ],
 )
 def test_a_dock_that_lacks_a_job_has_no_action_for_it(
@@ -1861,6 +1867,47 @@ def test_a_dock_that_lacks_a_job_has_no_action_for_it(
     assert params == {
         k: v for k, v in (dict(QUIET.actions) | {"vol": 1}).items() if k in left
     }
+
+
+def test_a_dock_whose_drying_the_library_leaves_out_keeps_it() -> None:
+    o3_dock = replace(DND, dock_type=3, is_dryable=False)
+    assert dnd_rows(o3_dock) == DND_KEYS
+    _, params = build_dnd_actions("vol", "1", QUIET, o3_dock)
+    assert params == dict(QUIET.actions) | {"vol": 1}
+
+
+# A dock the library does not know, and none reported, which it takes for a plain one.
+@pytest.mark.parametrize("dock_type", [None, 0])
+def test_on_a_dock_that_is_not_known_no_action_is_left_out(
+    dock_type: int | None,
+) -> None:
+    facts = replace(
+        DND,
+        dock_type=dock_type,
+        is_dock_known=False,
+        is_collectable=False,
+        is_dryable=False,
+    )
+    others = {k: v for k, v in QUIET.actions if k not in ("dust", "dry")}
+    keys_left = ["dnd", "dnd_vol", "dnd_led", "dnd_resume"]
+    for extra in ({"dust": 1}, {"dry": 0}, {"dust": 0, "dry": 1}):
+        told = replace(QUIET, actions=tuple((others | extra).items()))
+        values = DeviceValues(dnd=told)
+        assert dnd_rows(facts, values) == keys_left
+        for key in keys_left[1:]:
+            assert SETTINGS[key].options(facts, values) == ()
+            with pytest.raises(ValueError, match=r"a dock that is not known$"):
+                SETTINGS[key].build("1", None, facts, values)
+        # When, and off, carry none of them.
+        assert SETTINGS["dnd"].options(facts, values) == ("0", "1")
+        assert SETTINGS["dnd"].build("0", None, facts, values)
+        # On a known dock without the jobs they are left out.
+        known = replace(facts, dock_type=0, is_dock_known=True)
+        [(_, params)] = SETTINGS["dnd_vol"].build("1", None, known, values)
+        assert params == others | {"vol": 1}
+    # Without any of the dock's nothing could be lost.
+    values = DeviceValues(dnd=replace(QUIET, actions=tuple(others.items())))
+    assert SETTINGS["dnd_vol"].options(facts, values) == ("0", "1")
 
 
 def test_without_every_action_none_is_changed() -> None:

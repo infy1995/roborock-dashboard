@@ -334,7 +334,11 @@ state of a board says so (FRONTEND rule 10).
   answer of a `get_dnd_timer` of that very control: one is changed and the others go back
   as read. When that answer lacks one that the robot has, nothing is sent (`not_offered`),
   and never a 0 in its place. `dust` and `dry` belong to a dock that empties the bin or
-  dries the mop; without it the command has no such key. 1 means suppressed, in the
+  dries the mop: only on a dock that is known and has no such job the command has no such
+  key. On a dock core does not report or the library does not know
+  (`DeviceFacts.is_dock_known`) a robot that told one of them gets no change of the
+  actions (`not_offered`), as leaving it out could bring the work back at night; off and
+  the hours carry no actions and still go. 1 means suppressed, in the
   command, the payload and the card alike. An answer remembered from an earlier read
   never makes a write whose row reads first (`DeviceSetting.fresh`; the drying too).
 - All of them are refused as the dock's are. Those of the carpets are refused also when the robot saves no map

@@ -740,6 +740,8 @@ def test_library_has_what_the_settings_of_the_dock_depend_on() -> None:
     assert facts == DeviceFacts(
         model="roborock.vacuum.a144",
         dock_type=16,
+        # Core reports none here.
+        is_dock_known=False,
         is_washable=True,
         is_collectable=True,
         is_dryable=True,
@@ -900,6 +902,32 @@ def test_library_has_the_dock_kinds_the_settings_tell_apart() -> None:
     assert unknown.dock_type is None
     has = (unknown.is_washable, unknown.is_collectable, unknown.is_dryable)
     assert has == (False, False, False)
+
+
+@pytest.mark.parametrize(
+    ("reported", "features", "known"),
+    [
+        (16, 16, True),
+        (0, 0, True),
+        # None reported: the library takes a plain charging dock.
+        (None, None, False),
+        (9999, 9999, False),
+        # Reported only after the library made its features of the dock.
+        (16, None, False),
+    ],
+)
+def test_a_dock_is_known_when_core_reports_it(
+    reported: int | None, features: int | None, known: bool
+) -> None:
+    def code(value: int | None) -> RoborockDockTypeCode | None:
+        return None if value is None else RoborockDockTypeCode(value)
+
+    api = _dock_api(0, status=StatusV2(dock_type=code(reported)))
+    made = RoborockDockFeatures.from_dock_type(code(features))
+    api.device_features.dock_features = made
+    if features is None:
+        assert made.dock_type is RoborockDockTypeCode.o0_dock
+    assert RawCommandSource(api).device_facts().is_dock_known is known
 
 
 def test_library_lists_the_water_amounts_of_a_model() -> None:

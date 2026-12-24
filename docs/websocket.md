@@ -253,7 +253,9 @@ The rows of `robot`:
 
 `1` of a `dnd_` row always means suppressed, as in the robot's command. These rows are
 there only on a robot that has them and while `dnd` is `1`; one that the robot did not tell
-is missing, and then the others have no options. A robot that keeps several periods of do
+is missing, and then the others have no options. Nor have they on a dock that is not known,
+when the robot told `dust` or `dry`: a command without them could undo them. A change made
+elsewhere, such as in the Roborock app, shows with the next read. A robot that keeps several periods of do
 not disturb has no `dnd` row at all.
 
 Core has the values of `collision`, `volume`, `child_lock`, `status_light` and `off_peak`;

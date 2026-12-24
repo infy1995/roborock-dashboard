@@ -2779,6 +2779,28 @@ async def test_turned_off_meanwhile_nothing_is_sent_and_the_actions_go(
     assert LINE.format("refused (not_offered: no such row)") in caplog.messages
 
 
+async def test_on_an_unknown_dock_only_off_and_the_hours_go(quiet: Setup) -> None:
+    """The robot told ``dust`` and ``dry``: a command without them could undo them."""
+    quiet.robot.facts = replace(
+        DND,
+        dock_type=None,
+        is_dock_known=False,
+        is_collectable=False,
+        is_dryable=False,
+    )
+    await quiet.poll(NO_TASK)
+    quiet.robot.requests.clear()
+    assert row(quiet, "dnd_vol").options == ()
+
+    for key in ("dnd_vol", "dnd_led", "dnd_resume", "dnd_dust", "dnd_dry"):
+        assert await change(quiet, key, "1") == refused("not_offered")
+        await quiet.settle()
+    assert quiet.robot.sent == []
+
+    assert await change(quiet, "dnd", "0") == ControlResult("ok")
+    assert quiet.robot.sent == [("close_dnd_timer", [])]
+
+
 async def test_an_action_the_robot_no_longer_tells_stops_the_others(
     quiet: Setup,
 ) -> None:

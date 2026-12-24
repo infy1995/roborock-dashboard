@@ -1351,9 +1351,13 @@ class RawCommandSource:
         def dock(name: str) -> bool:
             return read_attr(dock_features, name) is True
 
+        dock_type = _code(read_attr(dock_features, "dock_type"))
+        reported = _code(read_attr(status, "dock_type"))
         return DeviceFacts(
             model=self._model,
-            dock_type=_code(read_attr(dock_features, "dock_type")),
+            dock_type=dock_type,
+            # The library's features of the dock are made once, at the start.
+            is_dock_known=reported is not None and reported == dock_type,
             is_washable=dock("is_washable"),
             is_collectable=dock("is_collectable"),
             is_dryable=dock("is_dryable"),

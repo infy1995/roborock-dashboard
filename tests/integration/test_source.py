@@ -1705,6 +1705,7 @@ def test_without_a_dock_the_facts_and_values_are_empty() -> None:
     empty = DeviceFacts(
         model=None,
         dock_type=None,
+        is_dock_known=False,
         wash_towel_modes=(),
         has_cleaning_fluid=False,
         saves_map=None,
