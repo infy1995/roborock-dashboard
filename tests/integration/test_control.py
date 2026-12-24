@@ -151,6 +151,7 @@ def test_the_allowlist() -> None:
         "order",
         "reset_part",
         "rooms",
+        "set_room_settings",
         "set_setting",
         "skip",
         "whole_home",
@@ -215,6 +216,7 @@ def test_the_allowlist() -> None:
         "set_clean_sequence",
         "set_collision_avoid_status",
         "set_custom_mode",
+        "set_customize_clean_mode",
         "set_dirty_object_detect_status",
         "set_dust_collection_mode",
         "set_dust_collection_switch_status",
@@ -258,7 +260,8 @@ def test_the_allowlist() -> None:
     # Only a setting waits for another control: a start or an action done later
     # is not what the user asked for.
     assert [action for action, rule in COMMANDS.items() if rule.waits] == [
-        "set_setting"
+        "set_setting",
+        "set_room_settings",
     ]
     assert all(rule.waits for rule in DEVICE_RULES.values())
 
@@ -1045,7 +1048,9 @@ async def test_second_waiter_is_busy(
     assert sent(setup) == ["app_segment_clean"] * 2
 
 
-@pytest.mark.parametrize("action", sorted(set(COMMANDS) - {"set_setting"}))
+@pytest.mark.parametrize(
+    "action", sorted(action for action, rule in COMMANDS.items() if not rule.waits)
+)
 async def test_start_is_refused_while_a_control_runs(
     setup: Setup, caplog: pytest.LogCaptureFixture, action: str
 ) -> None:
@@ -1079,14 +1084,13 @@ async def test_start_waits_for_a_card_read(
         setup.manager.async_control(ends.wait, kind="cleaning order read")
     )
     await steps()
-    # Another read for the card does not wait.
-    other = AsyncMock()
+    # Another read for the card waits too, and goes after the start.
+    other = AsyncMock(return_value="read")
     asked = asyncio.ensure_future(
         setup.manager.async_control(other, kind="cleaning sequence read")
     )
     await steps()
-    assert asked.done()
-    assert asked.result().code == "busy"
+    assert not asked.done()
     waiting = started(setup)
     await steps()
     assert not waiting.done()
@@ -1096,7 +1100,7 @@ async def test_start_waits_for_a_card_read(
 
     assert await waiting == ControlResult("ok")
     assert await read is True
-    other.assert_not_called()
+    assert await asked == "read"
     # The read is no control: nothing is spaced from it.
     assert not [m for m in caplog.messages if " after the last one" in m]
 

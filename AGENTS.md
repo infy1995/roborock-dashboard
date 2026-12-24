@@ -30,18 +30,18 @@ state of a board says so (FRONTEND rule 10).
   request (the card's `roborock_dashboard/control`), and only through the
   allowlist of `control.py` (settings of the cleaning, of the vacuum (carpets and
   floors) and of the dock, passes, rooms,
-  zones, a part's counter, the order of the rooms, the whole home, two jobs of the
+  zones, a part's counter, the order and the settings of the rooms, the whole home, two jobs of the
   dock: clean its tray and drain the vacuum's tank, and during a
   clean: skip the place, add an area, go back to the clean):
   never on an update, a timer, a reconnect, a reload or a retry, one control at a time per
   vacuum, and with one read-back after success, also a partial one (the first
   of two or three commands went through); in one case also when nothing was sent
-  (back to the clean, below), and for a setting of the vacuum or the dock that core does
-  not have also after a timeout or a failure, with our own reads. Any signed-in client can send the request, so the integration checks the robot's state itself and does not
+  (back to the clean, below), and for the settings of the rooms and a setting of the vacuum
+  or the dock that core does not have also after a timeout or a failure, with our own reads. Any signed-in client can send the request, so the integration checks the robot's state itself and does not
   rely on what the card disables. A control may wait a few seconds for a
   request of ours in flight, and for the rest of the 2 s after the last control:
   a wait on the user's request, not a timer. One change of a setting, of the cleaning,
-  the vacuum or the dock, may also wait
+  the rooms, the vacuum or the dock, may also wait
   for a control in flight, within the same 5 s from its arrival (up to about 7 s, as the 2 s
   after that control, once begun, are kept in full); every other
   control, and a second one that would wait, is `busy` at once. The card keeps the
@@ -95,7 +95,8 @@ state of a board says so (FRONTEND rule 10).
 - `python-roborock` is the copy core ships. Reads are read-only
   commands (`get_*`, `app_get_dryer_setting` for the drying of the dock, and for the
   floors and the carpets `app_get_robot_setting`, for the carpets also
-  `app_get_carpet_deep_clean_status` and `app_get_init_status`), among
+  `app_get_carpet_deep_clean_status`, and for them and after a read of the settings of
+  the rooms `app_get_init_status`), among
   them `get_clean_record_map` with a record's start time, which
   reads the map of a past clean and changes nothing of core's own map, and, when
   the card shows the cleaning settings: as they come on screen, on a change of
@@ -119,12 +120,17 @@ state of a board says so (FRONTEND rule 10).
   or whose map or rooms changed meanwhile, may the next read go sooner). It is
   kept in memory only, with the map and the version of its rooms it was read or
   stored for, and never given for another; a read that failed is told as failed,
-  never as no order. The card's reads of the sequence and of the order wait for a
-  read of the settings of the vacuum or the dock (below) within their 5 s; while anything else holds the
-  control slot they are `busy`. Writes are only the
+  never as no order. The settings of each room (`get_customize_clean_mode`, for
+  `roborock_dashboard/room_settings`) are read by the same rules, on a robot with the mode
+  custom, and around a change of them (below) without the 10 s; an answer that is no
+  table of rooms, or names none of the map, is told as such, never as rooms
+  without settings. The card's reads of the sequence, of the order and of the settings of
+  the rooms wait within their 5 s for each other and for a read of the settings of the
+  vacuum or the dock (below); while a control holds the slot they are `busy`. Writes are only the
   allowlisted commands of `control.py`, each pinned with its builder in
   `tests/integration/test_control.py` (the settings of the vacuum and the dock in
-  `test_control_device_settings.py`) and `tests/sim/commands.py`. A new write
+  `test_control_device_settings.py`, more of the settings of the rooms in
+  `test_control_room_settings.py`) and `tests/sim/commands.py`. A new write
   command or a new action needs the owner's yes on its row and its
   confirmation before it is implemented.
 - Three settings of the dock are not in core: the water temperature
@@ -160,7 +166,9 @@ state of a board says so (FRONTEND rule 10).
   of both groups: one read serves both, and a change of one bit keeps the others. The
   robot's region, which decides the code of "vacuum only", comes from
   `app_get_init_status`: read with
-  the group `carpet` until it told it, once per start of Home Assistant, kept in memory by the
+  the group `carpet` until it told it, and after a read of the settings of the rooms on a
+  robot that can start rooms with them, there only while no such read was sent, answered or
+  not, since the start of Home Assistant. It is kept in memory by the
   vacuum's hash, also through a reload. After a change of what the robot does on
   carpets four are read back (the mode, the status, the side brush and the wires,
   those the robot has), after the others their own; also after `partial`. After a change
@@ -196,6 +204,19 @@ state of a board says so (FRONTEND rule 10).
   the current map; and back to the clean for a robot on its way to the dock:
   `resume_segment_clean` or `resume_zoned_clean` with `[]`, or `app_start` as
   above, by the kind of its open clean.
+- The settings of each room, approved and compared the same way, but tried on the
+  simulated vacuum only: `set_customize_clean_mode`, only on a robot with the mode custom
+  that waits idle or on its dock without an open clean, for rooms of the current map and
+  grid. The robot replaces its whole table, so it is read right before, in that very
+  control: without an answer nothing is sent, nor when its version is not the one the user saw
+  (`settings_changed`). The other entries go back as read, also fields we do not know
+  and rooms that are not on the map; a changed room gets only values its mode offers or
+  it has already (`not_offered`), never the codes of custom or SmartPlan. At most 16 rooms
+  have settings on a robot without feature 77 (`too_many`). The mode the robot is in is
+  neither checked nor switched, and no `start_edit_map` is sent. The table is read back in
+  the same control, and that decides: `ok` with the change there, whatever the robot
+  answered to the write, `timeout` when it said ok without it; without a read-back of
+  the same map and rooms the answer to the write counts. The three may hold the slot for up to about a minute.
 - The seven settings of the dock, approved and compared the same way, each with one
   command and only with a value that `parsing/device_settings.py` offers for the
   robot: when the mop is washed with `set_smart_wash_params` (`smart_wash` 1 after
@@ -272,8 +293,8 @@ state of a board says so (FRONTEND rule 10).
   answered, not when the robot refused it, until core shows a washing state that cannot be an
   older one, at most `DOCK_WATCH_SECONDS` (60 s), judged at core's updates or a
   request, no timer. Meanwhile both jobs are `dock_busy` and rooms, zones and the whole
-  home `robot_busy`; the order of the rooms and the settings of the vacuum and the dock are
-  not held back.
+  home `robot_busy`; the order of the rooms and the settings of the rooms, the vacuum and the
+  dock are not held back.
   The watch is in memory only (a reload forgets it) and knows only our own jobs: a start
   by core, a routine, the app or another dashboard, a start of ours that timed out, and
   a job that went although the answer was `failed` are seen only by the `get_status`
@@ -286,12 +307,13 @@ state of a board says so (FRONTEND rule 10).
   (`CommandRule.once`): we stop waiting after `SEND_ONCE_SECONDS` (9 s) and answer
   `timeout` (the log says `given up before a second send`). Only silence is cut
   off: after a local connection that fails at once, an error answer or one the
-  library cannot take for a result, it still asks over the cloud. The other settings of
+  library cannot take for a result, it still asks over the cloud. The settings of the
+  rooms, the other settings of
   the dock and the five of the floors that go during a clean may go twice: each command
-  carries the whole value, so the second changes nothing, unless the same setting was
+  carries the whole value (that of the rooms the whole table), so the second changes nothing, unless the same setting was
   changed again meanwhile: then it could undo that change.
-- A skip, back to the clean and the two jobs of the dock, as the dock's drying and the
-  settings that a clean holds back (above), read the robot first, in
+- A skip, back to the clean and the two jobs of the dock, as the dock's drying, the
+  settings of the rooms and those that a clean holds back (above), read the robot first, in
   the control slot, and send nothing without an answer to that very read: a skip reads
   the live timeline to its end
   (an answer cut short is shown, but sends nothing; the command names no
@@ -340,7 +362,8 @@ state of a board says so (FRONTEND rule 10).
   the same gates as background reads (the map: see its rules below; a record or
   timeline given up after repeated failures is asked without the six hours the
   background waits for it). Our own `get_status` for the cleaning sequence,
-  the cleaning order and the reads of the settings of the vacuum and the dock (above;
+  the cleaning order, the settings of the rooms (also around a change of them) and the reads
+  of the settings of the vacuum and the dock (above;
   for those that a clean holds back also the status before a change), the reads around an
   action during a clean, the `get_status` before a job of the dock, the one before back to
   the clean and core's read-back when that sent nothing (above) and core's refresh of

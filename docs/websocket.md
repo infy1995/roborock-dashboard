@@ -14,13 +14,14 @@ for the map of a past clean and, with "Keep maps of past cleans" on, keeps it.
 [`control`](#roborock_dashboardcontrol) is the direct websocket control path; it
 may change only what its allowlist holds: the cleaning settings and passes, the
 settings of the vacuum (carpets and floors) and of the dock, a clean of chosen rooms, of drawn zones or of the whole home, the reset of a part's
-counter, the cleaning order of the rooms, two jobs of the dock (cleaning its tray,
+counter, the cleaning order of the rooms and their settings, two jobs of the dock (cleaning its tray,
 draining the vacuum's tank), and during a clean the skip of the place,
 one more area and the way back to the clean.
 [`read_cleaning`](#roborock_dashboardread_cleaning) asks the robot only for its
 cleaning sequence, which it reads and changes nothing, and
 [`clean_order`](#roborock_dashboardclean_order) only for its cleaning order of
-the rooms. [`device_settings`](#roborock_dashboarddevice_settings) starts the reads of
+the rooms, [`room_settings`](#roborock_dashboardroom_settings) for the settings of each
+room and, once, for the robot's region. [`device_settings`](#roborock_dashboarddevice_settings) starts the reads of
 the settings of the vacuum and the dock that core does not have, and changes nothing.
 [`refresh`](#roborock_dashboardrefresh) asks core to read the vacuum once more:
 it sends no command, and is only run while core holds every map of the robot, so
@@ -39,9 +40,10 @@ that the read cannot switch the maps.
 | [`roborock_dashboard/photo_update`](#roborock_dashboardphoto_update) | Nothing; it stars or unstars a photo (adds it to favorites or removes it). |
 | [`roborock_dashboard/photo_delete`](#roborock_dashboardphoto_delete) | Nothing; it deletes a photo. |
 | [`roborock_dashboard/obstacle_photo`](#roborock_dashboardobstacle_photo) | A link to the photo of an obstacle on the map. |
-| [`roborock_dashboard/control`](#roborock_dashboardcontrol) | The answer to a control of the vacuum: a cleaning setting or the passes, a setting of the vacuum or the dock, a clean of rooms or zones, the reset of a part's counter, the order of the rooms, a job of the dock, an action during a clean. |
+| [`roborock_dashboard/control`](#roborock_dashboardcontrol) | The answer to a control of the vacuum: a cleaning setting or the passes, a setting of the vacuum or the dock, a clean of rooms or zones, the reset of a part's counter, the order of the rooms, the settings of some rooms, a job of the dock, an action during a clean. |
 | [`roborock_dashboard/read_cleaning`](#roborock_dashboardread_cleaning) | The cleaning settings, once the robot's cleaning sequence is read. |
 | [`roborock_dashboard/clean_order`](#roborock_dashboardclean_order) | The cleaning order of the rooms of the current map. |
+| [`roborock_dashboard/room_settings`](#roborock_dashboardroom_settings) | The settings of each room of the current map, and what a room may be set to. |
 | [`roborock_dashboard/device_settings`](#roborock_dashboarddevice_settings) | A code only; it starts the reads of the settings of the vacuum or the dock that core does not have. |
 | [`roborock_dashboard/map_rooms`](#roborock_dashboardmap_rooms) | The room of each cell of the current map and the frame of its picture. |
 | [`roborock_dashboard/refresh`](#roborock_dashboardrefresh) | A code only; it has core read the vacuum once more. |
@@ -98,7 +100,7 @@ request of this vacuum finds that the library cannot ask for photos (for
 | `unknown_errors` | list of strings | Whose current error has a code the library does not know: `vacuum`, `dock`, both or none (empty). Core's error sensors read `unknown` then, as they do before the first status, when this list is empty. |
 | `dock_tray` | boolean | Whether the dock has a cleaning tray (the library's features of the dock; false until it knows the dock). The card names the dock strainer a cleaning tray then. Missing in an older integration: false. |
 | `back_type` | integer or null | Why the robot goes to its dock, from core's status: 1 wash, 4 empty, 5 charge; any other value, such as 0 or -1, gives no reason the card names; null when not reported. It comes with core's polls. The step `return_to_self_clean` of `events` says the same sooner, in field 512. Missing in an older integration: null. |
-| `control_features` | object | Which actions the robot has, by the library's features, each a boolean: `order`, a cleaning order of the rooms ([`clean_order`](#roborock_dashboardclean_order) and the control [`order`](#order)); `skip`, during a clean it can leave the place it cleans ([`skip`](#skip)); `add_area`, it takes one more area then ([`add_area`](#add_area)). Missing in an older integration: none of them. |
+| `control_features` | object | Which actions the robot has, by the library's features, each a boolean: `order`, a cleaning order of the rooms ([`clean_order`](#roborock_dashboardclean_order) and the control [`order`](#order)); `skip`, during a clean it can leave the place it cleans ([`skip`](#skip)); `add_area`, it takes one more area then ([`add_area`](#add_area)); `room_settings`, it keeps settings of each room ([`room_settings`](#roborock_dashboardroom_settings) and the control [`set_room_settings`](#set_room_settings)); `custom_start`, chosen rooms can be started with those settings (no control does so yet). Missing in an older integration: none of them. |
 | `events` | list | The steps of the timeline, in the order the robot sends them. |
 | `cleaning` | object or null | The cleaning settings as the Roborock app offers them, see [below](#cleaning-settings); null until core reports the robot's suction. |
 | `device_settings` | object or null | The settings of the vacuum and the dock and the jobs the dock can be told to do, see [below](#settings-of-the-vacuum-and-the-dock); null for a robot without any of both. Missing in an older integration: null. |
@@ -668,7 +670,7 @@ log lines.
 ```
 
 A user's control of the vacuum: settings, also of the vacuum itself and the dock, passes, rooms, zones, the whole home,
-the reset of a part's counter, the order of the rooms, two jobs of the dock and the
+the reset of a part's counter, the order and the settings of the rooms, two jobs of the dock and the
 actions during a clean. Core's own start, pause,
 resume, the way to the dock, the station's actions, Find the robot and the
 app's routines are not here: the card calls the core Roborock integration's own
@@ -676,8 +678,8 @@ services and buttons for them. The integration
 checks each control itself against its allowlist, as any signed-in client can
 send one, and sends only the robot commands of the allowlist's row. The
 allowlist holds `set_setting`, `set_device_setting`, `rooms`, `zones`, `reset_part`,
-`order`, `whole_home`, `skip`, `add_area`, `back_to_clean`, `clean_tray` and
-`drain_tank`.
+`order`, `set_room_settings`, `whole_home`, `skip`, `add_area`, `back_to_clean`,
+`clean_tray` and `drain_tank`.
 
 | `action` | Its other fields |
 | --- | --- |
@@ -687,6 +689,7 @@ allowlist holds `set_setting`, `set_device_setting`, `rooms`, `zones`, `reset_pa
 | `zones` | `map` and `map_rooms_version`: as for `rooms` (the grid and frame the zones were drawn on); `zones`: 1 to 5 zones, each `[x1, y1, x2, y2]` as fractions from 0 to 1 of the map's picture; `repeat`: as for `rooms`. |
 | `reset_part` | `part`: `filter`, `main_brush`, `side_brush`, `sensor`, `strainer` or `dock_brush`. |
 | `order` | `map` and `map_rooms_version`: as for `rooms`; `segments`: 0 to 16 room ids, each from 1 to 32, each once, in their order; none clears the order. |
+| `set_room_settings` | `map` and `map_rooms_version`: as for `rooms`; `settings_version`: the `version` of [`room_settings`](#roborock_dashboardroom_settings), 16 lowercase hexadecimal digits; `rooms`: 1 to 32 objects, each with `id` (1 to 32), `mode` (a string of 1 to 64 characters), `fan`, `water`, `route` (or null) and `passes`, integers. |
 | `whole_home` | None. |
 | `skip` | `place`: the place the user saw the robot at, the `room_id` of the [live payload](#live-payload), an integer from 1 to 255. |
 | `add_area` | `map`: as for `rooms`; `area`: `[x1, y1, x2, y2]` in the robot's millimetres, integers and multiples of 50, `x1` below `x2` and `y1` below `y2`. |
@@ -944,7 +947,7 @@ Stores the order in which the robot cleans the rooms of the current map, as the
 Roborock app does (compared with the app plugin): the robot gets
 `set_clean_sequence` with the ids, and keeps the order for the cleans to come. An
 empty list clears it. The robot is slow to confirm: the answer takes 10 to 13
-seconds, and another control meanwhile is `busy` (a `set_setting` or `set_device_setting` after about 5 seconds).
+seconds, and another control meanwhile is `busy` (a `set_setting`, `set_device_setting` or `set_room_settings` after about 5 seconds).
 
 It is `refused`, and sends nothing, with one of these reasons, the first that
 applies:
@@ -959,6 +962,56 @@ applies:
 A robot that refuses the order itself is `failed`, also when it took the order and
 refused only the library's second send of it (a clean started meanwhile). After `timeout` or `failed` ask
 [`clean_order`](#roborock_dashboardclean_order) for what the robot holds.
+
+### `set_room_settings`
+
+```json
+{"id": 25, "type": "roborock_dashboard/control", "entity_id": "vacuum.my_vacuum", "action": "set_room_settings", "map": 0, "map_rooms_version": "208732d03d5584ab", "settings_version": "124f0f3c4b17af30", "rooms": [{"id": 3, "mode": "vac_and_mop", "fan": 104, "water": 203, "route": 300, "passes": 2}]}
+```
+
+Changes the settings of the given rooms (1 to 32, each once), which the robot uses in the mode
+Customize, as the Roborock app does (compared with the app plugin, tried on the simulated
+vacuum only). `map`, `map_rooms_version` and `settings_version` are the `map`,
+`map_rooms_version` and `version` of [`room_settings`](#roborock_dashboardroom_settings).
+Each room comes with all its settings: a `mode` and values of its `modes`; `route` is
+null on a robot without routes.
+
+The robot takes only the settings of all rooms at once. So the integration first reads
+them from the robot, every time, and without an answer the control is `unavailable` and
+sends nothing. Then it sends `set_customize_clean_mode` with the whole table: the
+entries of the other rooms as they were read, and the changed ones after them. The mode the robot is in does
+not matter and does not change.
+
+It is `refused`, and sends nothing, with one of these reasons, the first that
+applies; those up to the first room not on the map before the robot is asked, too:
+
+| `reason` | When |
+| --- | --- |
+| `not_offered` | The robot keeps no settings of each room (`control_features.room_settings` of the [live payload](#live-payload) is false). |
+| `robot_busy` | As for [`order`](#order). |
+| `map_changed` | As for `rooms`. |
+| `not_offered` | A room is not on the map, or is given twice. |
+| `settings_changed` | The settings the robot has now are not those of `settings_version`: they were changed elsewhere, or the robot answered with others. |
+| `not_offered` | A mode the robot does not offer for a room, or a value that is neither one of its `options` (without options: its `default`) nor the one the room has already in that mode. |
+| `too_many` | More than 16 rooms would have settings of their own, on a robot that keeps no more (without feature 77). |
+
+After the write the integration reads the settings again, and that read decides: `ok` when they are
+as asked, whatever the robot answered to the write; `timeout` when the robot
+confirmed the write but they are not. Without an answer to that read, or when the current
+map or its rooms changed meanwhile, the answer to the write counts. The control may take up to about a minute when the robot is slow to answer.
+On a robot that keeps no passes for a room (its `passes` has no `options`) the passes are not
+written: a number the robot has for the room all the same stays, and `room_settings` shows it.
+
+The answer holds `room_settings`, with any `code`, when the integration knows the settings after the
+control for the rooms as they are now: the same object as the answer `ok` of
+[`room_settings`](#roborock_dashboardroom_settings). After `settings_changed` these are the settings to go on
+with. It is missing when they are not known.
+
+```json
+{"code": "refused", "reason": "settings_changed", "room_settings": {"code": "ok", "map": 0, "map_rooms_version": "208732d03d5584ab", "version": "0f3c4b17af30124f", "rooms": [], "modes": []}}
+```
+
+(`rooms` and `modes` are left empty here only to keep the example short.)
 
 ### `whole_home`
 
@@ -1105,19 +1158,19 @@ message:
 
 | `code` | When |
 | --- | --- |
-| `ok` | All the commands of the control went through, or the robot already is as asked and nothing was sent (the vac then mop button, `back_to_clean`). Core is asked to read the vacuum again, once, except after the vac then mop button that sent nothing; after a `back_to_clean` that sent nothing only [while its status is old](#back_to_clean), and after a [setting of the vacuum or the dock](#set_device_setting) that core does not have the integration reads it itself. |
+| `ok` | All the commands of the control went through, or the robot already is as asked and nothing was sent (the vac then mop button, `back_to_clean`). Core is asked to read the vacuum again, once, except after the vac then mop button that sent nothing; after a `back_to_clean` that sent nothing only [while its status is old](#back_to_clean), and after a [setting of the vacuum or the dock](#set_device_setting) that core does not have, or a [`set_room_settings`](#set_room_settings), the integration reads it itself. |
 | `not_allowed` | The action is not in the allowlist, or its row built no command it may send (a mistake of the row). Nothing was sent. |
-| `refused` | The allowlist's row refused it; `reason` says why: `map_changed`, `not_offered`, `custom_per_room`, `robot_busy`, `too_many`, `too_small`, `outside_map`, `place_changed`, `nothing_to_resume`, `not_docked`, `dock_busy`, `dirty_tank`, `map_not_saved`, `recognition_off` or `task_running` (those of each action above). Nothing was sent. |
-| `busy` | Another control of this vacuum is in flight (a `set_setting` or `set_device_setting` waits for it first, below), a read of the integration (a live timeline read, core's refresh after dock work, the refresh of the map after a clean, a photo, a past map, a record asked on demand, or a read for a client: the cleaning sequence, the cleaning order or a setting of the vacuum or the dock) was still in flight after 5 seconds (these include the wait for another control and the one after the last control, below), or the control needs the cleaning sequence, which was asked less than 10 seconds ago and is not known (no answer, none in it, or a sequence command that did not go through). Nothing was sent. |
-| `unavailable` | The vacuum is not loaded or `entity_id` matches none, the last update of the core Roborock integration failed (also while the control waited, and while it read the cleaning sequence), the robot's features or its cleaning sequence cannot be read, the read before a `skip`, a `back_to_clean`, a `clean_tray`, a `drain_tank`, a change of the dock's drying or of a [setting that a clean holds back](#set_device_setting) got no answer (for `skip` also none to its end, for the drying also no complete one, for the jobs of the dock also none with a state), or the integration is stopping or failed before anything was sent. |
-| `timeout` | A command was not answered in time, or the library could not tell whether it reached the robot (a publish that failed, say), or the integration stopped after it was sent: it may have been carried out. It is not sent again. `whole_home`, `skip`, `add_area`, `back_to_clean`, `clean_tray`, `drain_tank` and each command of a change of the dock's drying or of a [setting that a clean holds back](#set_device_setting) are given up after 9 seconds without an answer, before the library would send them a second time over the cloud. |
+| `refused` | The allowlist's row refused it; `reason` says why: `map_changed`, `not_offered`, `custom_per_room`, `robot_busy`, `too_many`, `too_small`, `outside_map`, `place_changed`, `nothing_to_resume`, `not_docked`, `dock_busy`, `dirty_tank`, `map_not_saved`, `recognition_off`, `task_running` or `settings_changed` (those of each action above). Nothing was sent. |
+| `busy` | Another control of this vacuum is in flight (a `set_setting`, `set_device_setting` or `set_room_settings` waits for it first, below), a read of the integration (a live timeline read, core's refresh after dock work, the refresh of the map after a clean, a photo, a past map, a record asked on demand, or a read for a client: the cleaning sequence, the cleaning order, the settings of the rooms or a setting of the vacuum or the dock) was still in flight after 5 seconds (these include the wait for another control and the one after the last control, below), or the control needs the cleaning sequence, which was asked less than 10 seconds ago and is not known (no answer, none in it, or a sequence command that did not go through). Nothing was sent. |
+| `unavailable` | The vacuum is not loaded or `entity_id` matches none, the last update of the core Roborock integration failed (also while the control waited, and while it read the cleaning sequence), the robot's features or its cleaning sequence cannot be read, the read before a `skip`, a `back_to_clean`, a `clean_tray`, a `drain_tank`, a `set_room_settings`, a change of the dock's drying or of a [setting that a clean holds back](#set_device_setting) got no answer (for `skip` also none to its end, for the drying also no complete one, for the jobs of the dock also none with a state, for `set_room_settings` also none with settings of rooms of the map), or the integration is stopping or failed before anything was sent. |
+| `timeout` | A command was not answered in time, or the library could not tell whether it reached the robot (a publish that failed, say), or the integration stopped after it was sent, or the settings read after a `set_room_settings` are not as asked: it may have been carried out. It is not sent again. `whole_home`, `skip`, `add_area`, `back_to_clean`, `clean_tray`, `drain_tank` and each command of a change of the dock's drying or of a [setting that a clean holds back](#set_device_setting) are given up after 9 seconds without an answer, before the library would send them a second time over the cloud. |
 | `partial` | The first of two or three commands went through and a later one was not confirmed. Core is asked to read the vacuum again, once. The answer also holds `applied` and `unconfirmed`: the settings (`fan`, `water`, `route`) the commands that went through wrote, and those of the one that was not confirmed (it failed or timed out, and may still have been carried out) and of the ones not sent. They come from what each command carries, so a route that the button does not send is never named: `{"code": "partial", "applied": ["fan"], "unconfirmed": ["water", "route"]}`. For a `set_device_setting` (`carpet_mode` only) `applied` is empty and `unconfirmed` holds its `key`, `{"code": "partial", "applied": [], "unconfirmed": ["carpet_mode"]}`, and the integration reads the setting back itself instead of core. |
 | `failed` | The robot answered with an error. |
 
 A control that comes less than 2 seconds after the last one of the vacuum ended
 is not refused: it waits for the rest of them, then is checked and sent. One
 that comes while another is in flight, or waits so, is `busy`, except a
-`set_setting` or `set_device_setting`: one of them may wait until that control ended, and goes next. All its waiting
+`set_setting`, `set_device_setting` or `set_room_settings`: one of them may wait until that control ended, and goes next. All its waiting
 together (for the other control, the 2 seconds after it, and a read of the
 integration) is at most about 5 seconds from its arrival, else it is `busy`; only the
 2 seconds after the other control, once begun, are kept in full, so it can be up to about 7; a second one that
@@ -1166,7 +1219,7 @@ live subscribers.
 | `ok` | The status request was answered. Its answer may hold no sequence: then a later control that needs it may answer `busy` until 10 seconds passed. |
 | `fresh` | It was asked in the last 10 seconds, answered or not; nothing was asked now. |
 | `not_needed` | The robot has no vac then mop; nothing was asked. |
-| `busy` | A control or another read of the vacuum was in flight, or a request of the integration (also a read of the [settings of the vacuum or the dock](#roborock_dashboarddevice_settings)) still was after 5 seconds. Nothing was asked. |
+| `busy` | A control was in flight, or a request of the integration or another read for a client (the cleaning order, the settings of the rooms or [of the vacuum or the dock](#roborock_dashboarddevice_settings)) still was after 5 seconds. Nothing was asked. |
 | `unavailable` | The vacuum is not loaded or `entity_id` matches none, the last update of the core Roborock integration failed, its features cannot be read, or the integration is stopping. |
 | `timeout` | The robot did not answer. |
 | `failed` | The robot answered with an error, or the request failed. |
@@ -1200,10 +1253,55 @@ known.
 | --- | --- |
 | `ok` | The order was read, or is known from the last 10 seconds for this map and this version of its rooms. |
 | `unsupported` | The robot keeps no order. Nothing was asked. |
-| `busy` | A control or another read of the vacuum was in flight, or a request of the integration (also a read of the [settings of the vacuum or the dock](#roborock_dashboarddevice_settings)) still was after 5 seconds; or the robot was asked less than 10 seconds ago and gave no order for the map and rooms as they are now. Nothing was asked. |
+| `busy` | A control was in flight, or a request of the integration or another read for a client (the cleaning sequence, the settings of the rooms or [of the vacuum or the dock](#roborock_dashboarddevice_settings)) still was after 5 seconds; or the robot was asked less than 10 seconds ago and gave no order for the map and rooms as they are now. Nothing was asked. |
 | `timeout` | The robot did not answer. |
 | `failed` | The robot answered with an error or with no list of rooms, or the request failed. |
 | `unavailable` | The vacuum is not loaded or `entity_id` matches none, the last update of the core Roborock integration failed, its features cannot be read, there are no rooms of the current map (see [`map_rooms`](#roborock_dashboardmap_rooms)), the map or its rooms changed during the read, the robot's order names rooms but none of the current map, or the integration is stopping. |
+
+## `roborock_dashboard/room_settings`
+
+```json
+{"id": 26, "type": "roborock_dashboard/room_settings", "entity_id": "vacuum.my_vacuum"}
+```
+
+Asks for the settings that the robot uses for each room in the mode Customize. One
+`get_customize_clean_mode` (read-only) goes to the robot, unless it was read in the last
+10 seconds (from the end of that read, also one of the control
+[`set_room_settings`](#set_room_settings)), answered or not: then the answer comes from memory. It waits
+and is kept as the read of [`clean_order`](#roborock_dashboardclean_order), and is not pushed either.
+After the first read that succeeds since Home Assistant started, on a robot with
+`control_features.custom_start`, the robot's region is asked once
+(`app_get_init_status`, read-only), unless it was asked already; the answer does not wait for it.
+
+```json
+{"code": "ok", "map": 0, "map_rooms_version": "208732d03d5584ab", "version": "124f0f3c4b17af30",
+ "rooms": [{"id": 1, "own": true, "mode": "vacuum", "fan": 105, "water": 200, "route": 300, "passes": 1},
+           {"id": 2, "own": false, "mode": "vac_and_mop", "fan": 102, "water": 202, "route": 300, "passes": 1}],
+ "modes": [{"mode": "vacuum", "settings": [
+   {"key": "fan", "options": [101, 102, 103, 104, 108], "default": 102},
+   {"key": "water", "options": [], "default": 200},
+   {"key": "route", "options": [304, 300], "default": 300},
+   {"key": "passes", "options": [1, 2], "default": 1}]}]}
+```
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `map`, `map_rooms_version` | integer, string | The map and the version of its rooms (as in [`map_rooms`](#roborock_dashboardmap_rooms)) the settings belong to. Only with `ok`. |
+| `version` | string | The version of the settings of all rooms, also of those that are not on this map: 16 hexadecimal digits that change with any of them. `set_room_settings` takes it as `settings_version`. Only with `ok`. |
+| `rooms` | list | Every room of the map, by id; only with `ok`. `own` is false for a room without settings of its own: its values are then the defaults of vacuuming and mopping. `mode` is null when the values are of no mode the integration knows, `route` null on a robot without routes. The values are the robot's codes. |
+| `modes` | list | The modes a room may have, each with its four `settings` (`fan`, `water`, `route`, `passes`): the `options` offered and the `default`. Without `options` there is no choice in that mode, and the `default` (null for the route of a robot without routes) is what is sent; `passes` without `options` are not written to the robot. It comes with every code but `unsupported`, unless the vacuum is not loaded or its features cannot be read. |
+
+An answer without `ok` means that the settings are not known, never that no room has
+any.
+
+| `code` | When |
+| --- | --- |
+| `ok` | The settings were read, or are known from the last 10 seconds for this map and this version of its rooms. |
+| `unsupported` | The robot keeps no settings of each room. Nothing was asked. |
+| `busy` | As for `clean_order`, also behind a read of the order. |
+| `timeout` | The robot did not answer. |
+| `failed` | The robot answered with an error or with anything else than settings of rooms, or the request failed. |
+| `unavailable` | As for `clean_order`: also when the robot has settings, but none of a room of the current map. |
 
 ## `roborock_dashboard/device_settings`
 
@@ -1218,7 +1316,7 @@ all read-only. Of `dock`: `get_wash_water_temperature`,
 `get_carpet_clean_mode`, `get_prop` with `get_status`, `get_carpet_mode`,
 `app_get_carpet_deep_clean_status` and `app_get_robot_setting` (twice, by name), and
 `app_get_init_status` for the robot's region, until it told it once since Home
-Assistant started. Of `floor`: `app_get_robot_setting` (twice, by name),
+Assistant started (also after a read of the [`room_settings`](#roborock_dashboardroom_settings)). Of `floor`: `app_get_robot_setting` (twice, by name),
 `get_right_brush_stretch_status`, `get_stretch_tag_status`, `get_gap_deep_clean_status`,
 `get_prop` with `get_status`, `get_dirty_object_detect_status` and
 `get_pet_supplies_deep_clean_status`. The `get_prop` serves `carpet` and `floor` alike:
@@ -1326,7 +1424,7 @@ current map, or core holds none), and for bytes that are no usable map.
 
 `record_map` has its own [codes](#roborock_dashboardrecord_map): it answers
 `unavailable` for a vacuum that is not loaded, like `obstacle_photo`,
-`photo_update` and `photo_delete`. `map_rooms` answers `null` for what it cannot give and `not_found` for an unknown vacuum. `control`, `read_cleaning`, `clean_order`, `device_settings` and `refresh` answer with a
+`photo_update` and `photo_delete`. `map_rooms` answers `null` for what it cannot give and `not_found` for an unknown vacuum. `control`, `read_cleaning`, `clean_order`, `room_settings`, `device_settings` and `refresh` answer with a
 result for every outcome, also for a vacuum that is not loaded; only
 `invalid_format` is an error of them.
 

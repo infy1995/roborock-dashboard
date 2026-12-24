@@ -44,7 +44,7 @@
   "dock_tray": false,
   "back_type": null,
   "dock_task": null,
-  "control_features": { "order": true, "skip": true, "add_area": true },
+  "control_features": { "order": true, "skip": true, "add_area": true, "room_settings": true, "custom_start": true },
   "unknown_errors": [],
   "events": [
     {

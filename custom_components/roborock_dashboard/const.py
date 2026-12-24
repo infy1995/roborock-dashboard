@@ -131,9 +131,10 @@ MIN_ZONE_MM = 500
 # control reads it again after this, and the card's read is not sent again
 # within it.
 SEQUENCE_FRESH_SECONDS = 10
-# How long a read of the cleaning order of the rooms counts as current: within
-# it a client is answered from memory, and the robot is not asked again.
-ORDER_FRESH_SECONDS = 10
+# How long a read of the cleaning order or of the settings of the rooms counts as
+# current: within it a client is answered from memory, and the robot is not asked
+# again.
+MAP_READ_FRESH_SECONDS = 10
 # The least time between two refreshes of core's state that a client asks for
 # (`roborock_dashboard/refresh`), per vacuum, answered or not.
 STATE_REFRESH_SPACING_SECONDS = 10

@@ -843,7 +843,7 @@
       "dock_tray": true,
       "back_type": -1,
       "dock_task": null,
-      "control_features": {"order": true, "skip": true, "add_area": true},
+      "control_features": {"order": true, "skip": true, "add_area": true, "room_settings": true, "custom_start": false},
       "events": [],
       "cleaning": {
        "mode": "vacuum",

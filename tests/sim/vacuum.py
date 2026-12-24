@@ -36,7 +36,7 @@ from roborock.testing import (
     V1VacuumSimulator,
 )
 
-from tests.sim.house import HOUSE, MapState
+from tests.sim.house import HOUSE, OFFICE, MapState
 from tests.sim.photos import photo
 
 _LOGGER = logging.getLogger(__name__)
@@ -85,6 +85,9 @@ SIDE_BRUSH = "disable_sidebrush_lift_status"
 WIRES = "nearbycarpet_detecting_wire_status"
 CLEAN_DIRECTION = "clean_direction_status"
 REMOVE_MOP = "enable_remove_mop_status"
+# What `with_room_settings` adds, in the feature string: bits 47 (chosen rooms can be
+# started with their own settings) and 51 (a room has its own passes).
+ROOM_FEATURE_BITS = (47, 51)
 
 
 class Room(NamedTuple):
@@ -238,6 +241,21 @@ class SimulatedVacuum(V1VacuumSimulator):
         self.map_state = MapState()
         # The cleaning order of the rooms the robot keeps; empty: none.
         self.clean_sequence: list[int] = []
+        # The settings of each room, an entry for each that has its own: all but the
+        # office. One entry has a field that is made up, as one we do not know.
+        self.room_table: list[dict[str, Any]] = [
+            {
+                "segment": room.segment_id,
+                "fan_power": 102,
+                "water_box_mode": 202,
+                "mop_mode": 300,
+                "repeat": 1,
+            }
+            for room in self.rooms
+            if room.segment_id != OFFICE
+        ]
+        if self.room_table:
+            self.room_table[0]["made_up"] = [1, 2]
         # The settings of the dock, as its getters answer them. When the bin is
         # emptied is in the status (`auto_dust_collection`).
         self.smart_wash = {"smart_wash": 0, "wash_interval": 1500}
@@ -339,6 +357,20 @@ class SimulatedVacuum(V1VacuumSimulator):
         self.switch_status = MOP_AGAIN | CARPET_FIRST
         self.robot_settings |= {WIRES: 1, CLEAN_DIRECTION: 2, REMOVE_MOP: 1}
         self.side_brush_reach = self.mop_reach = self.heavy_dirt = 1
+        return self
+
+    def with_room_settings(self) -> SimulatedVacuum:
+        """Make this a robot that also keeps the passes of a room and starts such rooms.
+
+        All settings of the integration too (`with_settings`). Call it before core
+        connects.
+        """
+        self.with_settings()
+        flags = self.app_init.new_feature_info_str
+        bits = int(flags, 16)
+        for bit in ROOM_FEATURE_BITS:
+            bits |= 1 << bit
+        self.app_init.new_feature_info_str = f"{bits:0{len(flags)}x}"
         return self
 
     def without_maps(self) -> None:
@@ -488,6 +520,9 @@ class SimulatedVacuum(V1VacuumSimulator):
             # The cleaning order of the rooms, kept as it was sent.
             "set_clean_sequence": self._set_clean_sequence,
             "get_clean_sequence": lambda params: list(self.clean_sequence),
+            # The settings of each room: a write replaces the whole table.
+            "set_customize_clean_mode": self._set_room_table,
+            "get_customize_clean_mode": lambda params: list(self.room_table),
         }
 
     def _keep(self, name: str) -> Handler:
@@ -591,6 +626,13 @@ class SimulatedVacuum(V1VacuumSimulator):
 
     def _set_clean_sequence(self, params: list[int]) -> list[str]:
         self.clean_sequence = list(params)
+        return ["ok"]
+
+    def _set_room_table(self, params: list[dict[str, Any]]) -> list[str]:
+        """Take the whole table; an entry without a route is refused."""
+        if any("mop_mode" not in entry for entry in params):
+            raise RobotError(PARAM_ERROR)
+        self.room_table = [dict(entry) for entry in params]
         return ["ok"]
 
     def _clean_record(self, params: Any) -> Any:
