@@ -23,6 +23,7 @@ import { Icon, Spinner } from './icon';
 import type { IconName } from './icons';
 import { usePress } from './press';
 import { Section } from './section';
+import { roomSettingsRow, type RoomsShown } from './room-settings';
 import { SettingRows, SettingsLine } from './settings';
 import { RoomTabs, type RoomChoice } from './room-choice';
 import { SettingsSheet } from './settings-sheet';
@@ -413,6 +414,7 @@ export function CleanPills({ live, controls, addArea, t }: { live: LivePayload; 
  * `clean` is the text of Clean, which names what it cleans and the map where
  * there are several; `cleaning` the settings to show, and `onShown` hears
  * whether their rows can be seen, `onAskMode` a tap on the mode not read yet.
+ * `roomSettings` are the settings of each room, where the mode uses them: a row after the others.
  * `rooms` is what Clean cleans: What to clean stands above the rows while the
  * vacuum can start a clean (on a phone in the section of the Settings line).
  * `order` is the action Order in the head of that section; `editor` draws the
@@ -424,6 +426,7 @@ export function ControlsSection({
   clean,
   t,
   cleaning = null,
+  roomSettings = null,
   onShown,
   onAskMode,
   form = 'narrow',
@@ -435,6 +438,7 @@ export function ControlsSection({
   clean: string;
   t: Translate;
   cleaning?: CleaningPayload | null;
+  roomSettings?: RoomsShown | null;
   onShown?: (shown: boolean) => void;
   onAskMode?: () => void;
   /** The card's form: the sheet and its line are for the phone forms only. */
@@ -515,7 +519,10 @@ export function ControlsSection({
   const tabs = rooms && main?.kind === 'clean' && (
     <RoomTabs choice={rooms} disabled={controls.choiceDisabled} t={t} />
   );
-  const rows = cleaning && <SettingRows cleaning={cleaning} controls={controls} t={t} onShown={setRowsOn} onAskMode={onAskMode} />;
+  const own = cleaning && roomSettings && roomSettingsRow(roomSettings, controls, cleaning.editable, t);
+  const rows = cleaning && (
+    <SettingRows cleaning={cleaning} controls={controls} own={own} t={t} onShown={setRowsOn} onAskMode={onAskMode} />
+  );
   const line = cleaning && (
     <>
       <SettingsLine
@@ -541,6 +548,7 @@ export function ControlsSection({
           }}
           cleaning={cleaning}
           controls={controls}
+          own={own}
           onAskMode={onAskMode}
           clean={
             // In an error the start is the section's alone, beside its note.

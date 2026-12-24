@@ -909,6 +909,7 @@ describe('the controls in Now', () => {
       blocked: false,
       note: null,
       notices: notices === null ? [] : [notices].flat(),
+      roomSettings: null,
       press: vi.fn(),
       stop: vi.fn(), justStopped: () => false, dockTask: null, dockActions: [], runDockAction: vi.fn(), pendingSettings: new Map(), disabledSettings: new Set<never>(),
       settingsBlocked: () => false,
@@ -1375,7 +1376,7 @@ describe('the cleaning order in Now', () => {
       settingsBlocked: () => false, choiceDisabled: false, choose: vi.fn(), chooseDevice: vi.fn(), chooseRoom: vi.fn(), roomValues: new Map(), roomPending: () => null, pendingPart: null, partSending: false, resetNotice: null,
       resetPart: vi.fn(), cleanActions: [], act: vi.fn(), addArea: vi.fn(), saveOrder: vi.fn(), savingOrder: false, tell: vi.fn(), routines: 'hidden' as const,
       pendingRoutine: null, pressRoutine: vi.fn(), cleanLabel: 'Clean: whole home', cleaning: null,
-      settingsShown: vi.fn(), askMode: vi.fn(), rooms: choice, starting: [], routineList: [], area: areaOf(),
+      settingsShown: vi.fn(), askMode: vi.fn(), rooms: choice, roomSettings: null, starting: [], routineList: [], area: areaOf(),
       order: {
         status: 'unknown' as const, segments: [], read: vi.fn(() => Promise.resolve()), stored: vi.fn(),
         forget: vi.fn(), draft: null, open: vi.fn(() => Promise.resolve(true)), set: vi.fn(), cancel: vi.fn(),
@@ -1566,7 +1567,7 @@ describe('adding an area to a clean', () => {
       resetPart: vi.fn(), cleanActions: [{ kind: 'skip', disabled: false }, ADD], act: vi.fn(), addArea: vi.fn(),
       saveOrder: vi.fn(), savingOrder: false, tell: vi.fn(), routines: 'hidden', pendingRoutine: null,
       pressRoutine: vi.fn(), cleanLabel: 'Clean: whole home', cleaning: null, settingsShown: vi.fn(), askMode: vi.fn(),
-      rooms, starting: [], routineList: [], area,
+      rooms, roomSettings: null, starting: [], routineList: [], area,
       order: {
         status: 'unknown', segments: [], read: vi.fn(() => Promise.resolve()), stored: vi.fn(), forget: vi.fn(),
         draft: null, open: vi.fn(() => Promise.resolve(true)), set: vi.fn(), cancel: vi.fn(), offered: false, opening: false,

@@ -334,10 +334,11 @@ export function settingRows(cleaning: CleaningPayload, t: Translate): SettingsVi
 
 /**
  * The settings in one line, for the phone's Settings line: the mode, then the
- * suction, the water (its step on the slider) and the passes, without the route,
- * as the board writes it ("Vac & Mop, suction: max, water: 5, ×1").
+ * suction, the water (its step on the slider) and the passes, as the board writes
+ * it ("Vac & Mop, suction: max, water: 5, ×1"). `withRoute` adds the route, for the
+ * settings of a room, which no row beside the line tells.
  */
-export function settingsSummary(cleaning: CleaningPayload, t: Translate): string {
+export function settingsSummary(cleaning: CleaningPayload, t: Translate, withRoute = false): string {
   const parts = [valueText('mode', cleaning.mode, t)];
   const fan = shownRow(cleaning, 'fan');
   if (fan) {
@@ -353,6 +354,10 @@ export function settingsSummary(cleaning: CleaningPayload, t: Translate): string
   const passes = shownRow(cleaning, 'passes');
   if (passes) {
     parts.push(valueText('passes', passes.current, t));
+  }
+  const route = withRoute ? shownRow(cleaning, 'route') : undefined;
+  if (route) {
+    parts.push(route.current === null ? DASH : lowerText('route', route.current, t));
   }
   return parts.join(', ');
 }

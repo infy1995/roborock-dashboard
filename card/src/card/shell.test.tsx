@@ -3128,6 +3128,21 @@ describe('the settings of the rooms in the shell', () => {
     expect(other.reads()).toBe(0);
   });
 
+  it('gives them to Now in Customize only, with the names of the rooms, and neither reads nor shows them for Zones', async () => {
+    const { reads, send } = await showRooms();
+    await settle(() => data.controls!.rooms.choose('zones'));
+    await rowsShown();
+    expect([reads(), data.controls!.roomSettings]).toEqual([0, null]);
+    await settle(() => data.controls!.rooms.choose('whole'));
+    await settle();
+    expect(reads()).toBe(1);
+    expect(data.controls!.roomSettings).toMatchObject({
+      status: 'ready', rooms: commands.answers.room_settings.examples.ok.rooms, names: data.controls!.rooms.names, language: 'en',
+    });
+    await send('vacuum');
+    expect(data.controls!.roomSettings).toBeNull();
+  });
+
   it('reads nothing with the card option controls: false', async () => {
     const { reads, grids, fake, send } = await showRooms({ controls: false });
     expect(data.controls).toBeNull();

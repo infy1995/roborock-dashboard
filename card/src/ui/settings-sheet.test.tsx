@@ -189,6 +189,32 @@ describe('the settings sheet', () => {
     expect(sheet().textContent).toBe('');
   });
 
+  it('tells anew whether more lies below as its content grows, without a scroll', async () => {
+    let grown = () => {};
+    const disconnect = vi.fn();
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(private readonly callback: () => void) {}
+        observe(element: Element) {
+          if (element.classList.contains('sheet')) grown = this.callback;
+        }
+        unobserve() {}
+        disconnect = disconnect;
+      },
+    );
+    await show();
+    await openSheet();
+    expect(sheet().hasAttribute('data-more')).toBe(false);
+    Object.defineProperty(sheet(), 'scrollHeight', { configurable: true, value: 900 });
+    Object.defineProperty(sheet(), 'clientHeight', { configurable: true, value: 600 });
+    grown();
+    expect(sheet().hasAttribute('data-more')).toBe(true);
+    await close();
+    await later();
+    expect(disconnect).toHaveBeenCalled();
+  });
+
   it('Clean is in the sheet only while docked or idle, and closes it', async () => {
     const controls = controlsOf('docked');
     await show(saros(), controls);
@@ -196,7 +222,7 @@ describe('the settings sheet', () => {
     const clean = sheet().querySelector<HTMLButtonElement>('.sheet-clean')!;
     expect(clean.textContent).toBe('Clean: whole home');
     // After the last group.
-    expect(sheet().querySelector('.sheet-setting:last-of-type')!.compareDocumentPosition(clean)).toBe(
+    expect([...sheet().querySelectorAll('.setting-group')].at(-1)!.compareDocumentPosition(clean)).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING,
     );
     await act(() => clean.click());

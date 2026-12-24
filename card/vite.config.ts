@@ -87,6 +87,8 @@ export default defineConfig(({ command }) => ({
         'src/ui/panel-layout.tsx': CRITICAL,
         // The Clean section: the buttons that start, pause, resume and send the vacuum to the dock.
         'src/ui/controls.tsx': CRITICAL,
+        // The settings of each room: what is shown as set, and when a tap may change it.
+        'src/ui/room-settings.tsx': CRITICAL,
         // The editor of the cleaning order, the one place that saves it.
         'src/ui/order-section.tsx': CRITICAL,
         // The routines under Clean: each button starts a clean.

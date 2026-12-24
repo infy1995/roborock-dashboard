@@ -18,6 +18,7 @@ import {
   mdiClose,
   mdiCloseThick,
   mdiDeleteOutline,
+  mdiDoorOpen,
   mdiEyeOutline,
   mdiFan,
   mdiFilterVariant,
@@ -134,6 +135,8 @@ export const ICONS = {
   suction: mdiVacuumOutline,
   water: mdiWaterOutline,
   route: mdiRoutes,
+  // The settings of each room (ui/room-settings.tsx), not the area of a clean (`area`).
+  rooms: mdiDoorOpen,
   // A setting that was not read: a tap on its row asks for it again.
   readAgain: mdiRefresh,
   // The jobs of the dock that look after itself and the vacuum (Maintenance).

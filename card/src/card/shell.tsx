@@ -362,13 +362,15 @@ export function Shell(props: {
     place: `${position.panel} ${offered.area}`,
     onMapChanged: () => tell.current(t('rooms.failed_map_changed')),
   });
-  // The settings of each room: only in Customize, while the settings are on screen or
-  // while Clean would start chosen rooms with them.
+  // The settings of each room: only in Customize, while the settings are on screen (not
+  // where Zones is chosen, which they are not for) or while Clean would start chosen rooms with them.
+  const zonesChosen = offered.area === 'zones' && controlState(props.state, liveState).main?.kind === 'clean';
+  const roomsShown = cleaning?.mode === 'custom' && ready?.control_features?.room_settings === true && !zonesChosen;
   const roomSettings = useRoomSettings(hass, entityId, {
     wanted:
       controlsOn &&
       cleaning?.mode === 'custom' &&
-      (settingsOnScreen ||
+      ((settingsOnScreen && roomsShown) ||
         (offered.area === 'rooms' && position.panel === 'now' && ready?.control_features?.custom_start === true)),
     supported: ready?.control_features?.room_settings === true,
     grid: choice.grid,
@@ -512,6 +514,7 @@ export function Shell(props: {
             rooms: offered,
             starting: starting.rooms,
             cleaning,
+            roomSettings: roomsShown ? { ...roomSettings, names: choice.names, language: hass.language } : null,
             settingsShown: setSettingsOnScreen,
             askMode: read.ask,
             routineList: findRoutines(hass, entityId),
