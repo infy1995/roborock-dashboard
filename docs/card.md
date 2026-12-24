@@ -9,7 +9,7 @@ end it and return the vacuum to the dock, and run the dock's actions through the
 integration's services and switches; the cleaning settings, also those of each room, a clean of the whole
 home, of chosen rooms or of drawn zones, the order of the rooms, a skip, an added
 area, the way back to a clean, the reset of a part's counter, the
-[settings of the dock, the carpets, the floors and the vacuum](#settings) and the dock's [maintenance](#maintenance) go through the integration's own
+[settings of the dock, the carpets, the floors, the vacuum and its camera](#settings) and the dock's [maintenance](#maintenance) go through the integration's own
 [control command](websocket.md#roborock_dashboardcontrol). The card also makes
 the vacuum say where it is ([Find the robot](#find-the-robot)) and starts the
 [routines](#routines) of the Roborock app.
@@ -53,11 +53,16 @@ Add to favorites and Delete:
 
 ![Photos, wide layout](images/card-photos-wide.png)
 
-Settings: the settings of the dock and its maintenance, and the group Floors:
+Settings: the settings of the dock and its maintenance, and the groups Floors, Vacuum
+and Camera:
 
 ![Settings of the dock, wide layout](images/card-settings-wide-light.png)
 
 ![Settings of floors, wide layout](images/card-settings-floors-light.png)
+
+![Settings of the vacuum itself, wide layout](images/card-settings-vacuum-light.png)
+
+![Settings of the camera, wide layout](images/card-settings-camera-light.png)
 
 ## Adding it
 
