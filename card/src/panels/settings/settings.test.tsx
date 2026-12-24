@@ -531,6 +531,14 @@ describe('the groups of settings', () => {
     expect(said()).toEqual([[[], 0, 4], [clean, 4, 4], [['Turn on obstacle recognition in the Roborock app first.'], 1, 1]]);
   });
 
+  it('says why also where the first row of the section is free', async () => {
+    const live = withGroups({ floor: FLOORS.map((row) => (row.key === 'heavy_dirt' ? { ...row, blocked: 'task_running' as const } : row)) });
+    const root = await show({ live });
+    expect(texts(root, '.settings-thorough .control-note')).toEqual(['Available once the clean is over.']);
+    expect(rowOf(root, 'Narrow gaps').hasAttribute('aria-disabled')).toBe(false);
+    expect(rowOf(root, 'Heavy dirt').getAttribute('aria-disabled')).toBe('true');
+  });
+
   it('with the controls hidden neither dims a blocked row nor says why, and a switch is On or Off', async () => {
     const root = await show({ live: withGroups({ floor: BLOCKED_FLOORS }), controls: null });
     expect(root.querySelector('.control-note, .dim, [aria-disabled], button.setting-row')).toBeNull();

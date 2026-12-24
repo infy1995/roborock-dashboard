@@ -277,7 +277,9 @@ Built: the list of groups, where the sections stand, the switches and the rows t
   and mops, Thorough cleaning and Avoiding obstacles; from the medium form the first
   beside the other two.
 - A switch: the whole row is the button, at least 56 px high, with a 12 px description
-  under its name that is always there.
+  under its name that is always there. One being read is a dimmed dash; one not read says
+  "Not read" and has the read-again icon, as every row of the tab, which
+  `settings-groups-states-wide` does not draw.
 - `settings-groups-states-wide`: the states of both groups. During a clean the rows
   that wait for its end keep their values, dimmed, with one sentence at the top of
   their section; Fewer collisions waits the same way while the vacuum does not

@@ -247,6 +247,46 @@ describe('SettingList', () => {
     expect(onChoose).not.toHaveBeenCalled();
     await again([onOff({ stands: 'reading', value: '–', options: [], current: null })]);
     expect(head().tagName).toBe('DIV');
+    // Only a list keeps the place of its chevron.
+    expect(head().querySelector('svg')).toBeNull();
+    await again([row('a', { stands: 'reading', value: '–', options: [], current: null })]);
+    expect(glyph(head())).toBe('next');
+  });
+
+  /** A press and the click it ends in, with what comes between them. */
+  const press = async (by: 'pointer' | 'key', between: () => unknown = () => {}) => {
+    await act(() => void head().dispatchEvent(
+      by === 'pointer' ? new Event('pointerdown', { bubbles: true }) : new KeyboardEvent('keydown', { key: ' ', bubbles: true }),
+    ));
+    await between();
+    await act(() => void head().dispatchEvent(new MouseEvent('click', { bubbles: true, detail: by === 'pointer' ? 1 : 0 })));
+  };
+
+  it.each(['pointer', 'key'] as const)('a tap (%s) means the opposite of what the row showed as it was pressed', async (by) => {
+    const on = onOff({ current: '1', value: 'On' });
+    await show(onOff());
+    // It went on meanwhile, as the user meant: nothing is left to send.
+    await press(by, () => again([on]));
+    expect(onChoose).not.toHaveBeenCalled();
+    expect(console.debug).toHaveBeenCalledWith(
+      'roborock-dashboard-card: settings: a tap on %s ignored (it changed under the finger)', 's',
+    );
+    // The next press starts from what is shown now.
+    await press(by);
+    expect(onChoose.mock.calls).toEqual([['s', '0', undefined]]);
+    // One that nothing was pressed for goes by what is shown.
+    await press(by, () => tap(head()));
+    expect(onChoose.mock.calls.map(([, option]) => option)).toEqual(['0', '0', '0']);
+  });
+
+  it('a held Enter on a switch clicks once', async () => {
+    await show(onOff());
+    const down = (repeat: boolean) => {
+      const event = new KeyboardEvent('keydown', { key: 'Enter', repeat, bubbles: true, cancelable: true });
+      head().dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    expect([down(false), down(true)]).toEqual([false, true]);
   });
 
   it('a blocked row is dimmed with its value and takes no tap, the others do', async () => {

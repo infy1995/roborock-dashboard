@@ -99,7 +99,12 @@ test('a switch changes by click and by keyboard, and a double click ends where i
   await expect(gaps).toBeFocused();
   await page.keyboard.press('Space');
   await done(false);
-  await page.keyboard.press('Enter');
+  // Held, with an even number of clicks if each repeat gave one.
+  for (let i = 0; i < 4; i++) {
+    await page.keyboard.down('Enter');
+    await expect(gaps).toBeChecked();
+  }
+  await page.keyboard.up('Enter');
   await done(true);
   await gaps.dblclick();
   await done(true);

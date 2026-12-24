@@ -95,6 +95,8 @@ export default defineConfig(({ command }) => ({
         'src/ui/no-map-line.tsx': CRITICAL,
         // The setting rows and the one choice of a setting, shared by the rows and the sheet.
         'src/ui/settings.tsx': CRITICAL,
+        // What a button was as it was pressed: a switch sends by it, a Stop is told from a start.
+        'src/ui/press.ts': CRITICAL,
         // The groups of Settings: a tap has another one read.
         'src/ui/group-list.tsx': CRITICAL,
         // The rows of the Settings tab that send a setting, and the tab.
