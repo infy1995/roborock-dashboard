@@ -1394,7 +1394,7 @@ After the command the schedule is read again, 1 second after an answer of the ro
 after none, and once more 5 seconds later when it does not show the change. That read decides, not the
 robot's answer: `ok` with the change there, else `timeout`, or `failed` when the robot refused the
 command. The [live payload](#live-payload) shows what these reads found, also after a refusal; after a
-`timeout` or `failed` its `status` is `unasked`.
+`timeout` or `failed` its `status` is `unasked`, unless there was no list yet or its last read failed.
 
 | `reason` | When |
 | --- | --- |

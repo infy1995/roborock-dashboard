@@ -251,6 +251,15 @@ def test_the_rows() -> None:
         assert (rule.once, rule.waits, rule.cleaning) == (True, False, False)
 
 
+@pytest.mark.parametrize("action", ["switch_schedule", "delete_schedule"])
+async def test_nothing_is_built_without_its_own_read(robot: Robot, action: str) -> None:
+    context = control._context(robot.manager)
+    assert context.schedule is None
+
+    with pytest.raises(control.NotRead):
+        COMMANDS[action].build(context, {"schedule": FIRST, "on": False})
+
+
 def test_the_real_numbers() -> None:
     assert (
         const.SCHEDULE_READ_BACK_SECONDS,
