@@ -221,6 +221,8 @@ type RefusalReason = Literal[
 type PartialSetting = Literal["fan", "water", "route", "carpet_mode"]
 type Params = list[object] | dict[str, object]
 type RobotCommand = tuple[str, Params]
+# A read of the robot before a build, for the request it is made for.
+type ReadBefore = Callable[[VacuumManager, Mapping[str, object]], Awaitable[object]]
 
 
 @dataclass(frozen=True)
@@ -348,7 +350,7 @@ class CommandRule:
     describe: Callable[[list[RobotCommand]], str] | None = None
     cleaning: bool = True
     check: Callable[[ControlContext, Mapping[str, object]], object] | None = None
-    before: Callable[[VacuumManager], Awaitable[object]] | None = None
+    before: ReadBefore | None = None
     once: bool = False
     follow: bool = False
     read_back_unsent: Callable[[object, CleanStatus], bool] | None = None
@@ -1116,7 +1118,9 @@ def _describe_room_settings(commands: list[RobotCommand]) -> str:
     return f"a table of {len(params)} room(s)"
 
 
-async def _async_read_table(manager: VacuumManager) -> _ReadTable:
+async def _async_read_table(
+    manager: VacuumManager, _data: Mapping[str, object]
+) -> _ReadTable:
     return _ReadTable(await manager.async_read_room_table())
 
 
@@ -1470,7 +1474,9 @@ def _unmet(reason: DockActionRefusal, answer: CleanStatus) -> str:
     return f"state {RoborockStateCode(cast(int, answer.state)).name}"
 
 
-async def _async_read_robot(manager: VacuumManager) -> CleanStatus:
+async def _async_read_robot(
+    manager: VacuumManager, _data: Mapping[str, object]
+) -> CleanStatus:
     """Read the robot's status before an action of the dock; it must tell its state."""
     answer = await manager.async_read_clean_status()
     if answer.state is None:
@@ -1504,11 +1510,15 @@ def _dock_action_rule(task: DockTask) -> CommandRule:
 _NO_DEVICE_STATES: Final = frozenset({"updating", "device_offline"})
 
 
-def _async_read_status(manager: VacuumManager) -> Awaitable[RobotStatus]:
+def _async_read_status(
+    manager: VacuumManager, _data: Mapping[str, object]
+) -> Awaitable[RobotStatus]:
     return manager.async_read_robot_status()
 
 
-async def _async_read_camera(manager: VacuumManager) -> _ReadCamera:
+async def _async_read_camera(
+    manager: VacuumManager, _data: Mapping[str, object]
+) -> _ReadCamera:
     """Read the camera word twice, by two commands: only one both gave is built on.
 
     The word is written whole, with live video and the consents in it, so an old one
@@ -1546,12 +1556,12 @@ def _why_blocked(
     return blocked(setting, facts, option=option, task_running=running)
 
 
-def _read_before(
-    setting: DeviceSetting,
-) -> Callable[[VacuumManager], Awaitable[object]] | None:
+def _read_before(setting: DeviceSetting) -> ReadBefore | None:
     """What is read right before each write of the row, if anything."""
 
-    async def read(manager: VacuumManager) -> _ReadFresh | None:
+    async def read(
+        manager: VacuumManager, _data: Mapping[str, object]
+    ) -> _ReadFresh | None:
         [name] = setting.reads(manager.source.device_facts())
         answer = await manager.async_read_device_setting(name)
         kind = cast(type[DryerSetting | DndSetting], setting.fresh)
@@ -1741,7 +1751,7 @@ COMMANDS: Final[Mapping[str, CommandRule]] = MappingProxyType(
             describe=lambda _commands: "skip",
             cleaning=False,
             check=lambda context, _data: _check_skip(context),
-            before=lambda manager: manager.async_read_live_for_control(),
+            before=lambda manager, _data: manager.async_read_live_for_control(),
             once=True,
             follow=True,
         ),
@@ -1760,7 +1770,7 @@ COMMANDS: Final[Mapping[str, CommandRule]] = MappingProxyType(
             build=_build_back_to_clean,
             describe=_describe_back_to_clean,
             cleaning=False,
-            before=lambda manager: manager.async_read_clean_status(),
+            before=lambda manager, _data: manager.async_read_clean_status(),
             once=True,
             follow=True,
             read_back_unsent=_core_shows_old_way_back,
@@ -2314,7 +2324,7 @@ async def _async_prepare(
 async def _async_before(
     manager: VacuumManager,
     rule: CommandRule,
-    read: Callable[[VacuumManager], Awaitable[object]],
+    read: ReadBefore,
     data: Mapping[str, object],
 ) -> _ReadAnswer | ControlResult | None:
     """Make the read a row needs before its build, or say why nothing goes.
@@ -2331,7 +2341,7 @@ async def _async_before(
         return refused
     failed: str | None = None
     try:
-        found = await read(manager)
+        found = await read(manager, data)
     except Exception as err:
         failed = f"the read before it failed: {type(err).__name__}"
     else:
