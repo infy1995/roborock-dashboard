@@ -727,6 +727,7 @@
      "request": {"type": "roborock_dashboard/subscribe_live", "entity_id": "vacuum.demo_robot"},
      "event": {
       "has_photos_tab": true,
+      "can_delete_photos": true,
       "supports_live": true,
       "active": false,
       "state": "charging",

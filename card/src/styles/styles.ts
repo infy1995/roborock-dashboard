@@ -1355,18 +1355,18 @@ dialog > .viewer {
   line-height: 16px;
 }
 /* The row of the pills under the picture, as high as they are also without them:
-   where a photo is not saved it says so there. */
+   where a photo is not saved it says so there, and beside them who may delete it. */
 .viewer-row {
   display: flex;
   align-items: center;
   min-height: 40px;
 }
-.viewer-not-saved {
+.viewer-not-saved, .viewer-denied {
   display: flex;
   align-items: center;
   gap: 6px;
 }
-.viewer-not-saved > .icon {
+.viewer-not-saved > .icon, .viewer-denied > .icon {
   flex: none;
 }
 /* The kind's glyph, white on a disc of its colour, as the pins of the map: those
@@ -1491,6 +1491,7 @@ dialog > .viewer {
 .viewer-actions {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
 }
 /* The filters of Photos on a phone are pills too, the small variant
@@ -1521,7 +1522,7 @@ dialog > .viewer {
   color: var(--rr-error-ink);
   font-weight: 500;
 }
-/* While a change is on its way. */
+/* While a change is on its way, or where only an administrator may. */
 .pill[aria-disabled] {
   opacity: 0.6;
   cursor: default;

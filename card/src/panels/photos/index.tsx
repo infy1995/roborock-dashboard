@@ -6,11 +6,12 @@
 // scroll; closing gives the focus to the tile of the photo shown last.
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { PanelProps } from '../../card/panels';
+import { mayDeletePhotos } from '../../data/photos';
 import type { Photo, PhotosPayload } from '../../data/types';
 import { formatTime, inDayOrder } from '../../format/dates';
 import { obstacleName } from '../../format/labels';
 import { focusIfLost, holdsFocus } from '../../ui/focus';
-import { type MediaItem, MediaViewer } from '../../ui/media-viewer';
+import { type MediaItem, MediaViewer, refusalText } from '../../ui/media-viewer';
 import { ErrorNotice, Notice } from '../../ui/notice';
 import { PanelLayout } from '../../ui/panel-layout';
 import { Filters, Grid, keeps, kindsOf, newestFirst, pictureState, type PhotoFilter } from './grid';
@@ -389,6 +390,7 @@ export function PhotosPanel({ data, t, language, form, full }: PanelProps) {
     };
   };
   const actions = {
+    canDelete: mayDeletePhotos(data.live),
     star: (uid: string, starred: boolean) => data.starPhoto(uid, starred),
     remove: (uid: string) => data.deletePhoto(uid),
     onDeleted: (photo: Photo) => setDeleted((old) => new Set(old).add(photo.uid)),
@@ -457,15 +459,14 @@ export function PhotosPanel({ data, t, language, form, full }: PanelProps) {
                   const one = photos.data.photos.find((photo) => photo.uid === uid);
                   return (
                     <Notice alert key={uid}>
-                      {code === 'not_found'
-                        ? t('viewer.gone')
-                        : one
+                      {refusalText(code, t) ??
+                        (one
                           ? t('photos.change_failed_of', {
                               name: obstacleName(one, t),
                               time: formatTime(one.seen),
                               code,
                             })
-                          : t('photos.change_failed', { code })}
+                          : t('photos.change_failed', { code }))}
                     </Notice>
                   );
                 })}

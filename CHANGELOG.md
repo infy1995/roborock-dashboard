@@ -21,6 +21,13 @@ changes bump the minor version.
   clean. The entities and actions of the Roborock integration and the Roborock app
   are not affected.
 
+### Changed
+
+- **Deleting saved photos is for administrators.** After the update other users can no
+  longer delete an obstacle photo, or remove a favorite that would be deleted at once,
+  unless you set the new option "Who can change the settings of the camera" to all users.
+  Everybody can still see the photos and add favorites, and old photos are deleted as before.
+
 ## [0.17.0] - 2026-12-24
 
 ### Added

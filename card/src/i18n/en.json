@@ -17,6 +17,7 @@
   "photos.unstar_question": "Outside favorites, this photo will be deleted. Remove it from favorites?",
   "photos.delete": "Delete",
   "photos.delete_question": "Delete this photo?",
+  "photos.admins_only": "Only an administrator can delete photos.",
   "photos.cancel": "Cancel",
   "photos.change_failed": "The change could not be saved ({code}).",
   "photos.change_failed_of": "The change to the photo “{name}, {time}” could not be saved ({code}).",

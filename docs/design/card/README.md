@@ -635,6 +635,8 @@ guard.
 | [photos-phone](photos-phone.html) | Photos on a phone | 860 wide (two screens of 390) | `photos`, card, Photos tab: the grid, then the second photo opened | now |
 | [photo-viewer-wide](photo-viewer-wide.html) | Obstacle photo | 1440×900 | `photos`, panel, Photos tab, the first photo opened | now |
 | [photo-viewer-pin-phone](photo-viewer-pin-phone.html) | Obstacle photos of a pin on a phone | 390 wide | `obstacles`, card, the grouped pin opened, then Next | now |
+| [photo-viewer-no-delete-wide](photo-viewer-no-delete-wide.html) | Obstacle photo, delete for administrators only | 1440×900 | `photos-admins`, panel, Photos tab, the first photo opened | now |
+| [photo-viewer-no-delete-phone](photo-viewer-no-delete-phone.html) | Obstacle photo on a phone, delete for administrators only | 390 wide | `photos-admins`, card, Photos tab, the second photo opened | now |
 | [photos-wide-states](photos-wide-states.html) | Photos, the states of the viewer and of the tab | 1440 wide | none | now |
 | [settings-phone](settings-phone.html) | Settings on a phone | 390 wide | `device-settings`, card, Settings tab | now |
 | [settings-medium](settings-medium.html) | Settings, medium layout | 900×1000 | `device-settings`, panel, Settings tab | now |
@@ -691,7 +693,12 @@ ends. The viewer's header, and the strip where a photo has no picture, draw
 the kind's glyph as the map's pins do: white on a disc in the kind's colour
 (those colours keep 3:1 with white; the kind's colour on a neutral disc did
 not in the dark theme, 1.7:1 to 2.6:1). A photo that is not saved has no pills and says "This photo is not saved";
-where saving is off a saved photo keeps both. The strip shows at most seven
+where saving is off a saved photo keeps both. For a user who may not delete photos
+Delete is dimmed (`aria-disabled`, still focusable) and the row of the pills says
+"Only an administrator can delete photos." with the info icon, on a phone on a line
+of its own (`photo-viewer-no-delete-wide`, `photo-viewer-no-delete-phone`); "Remove
+from favorites" is dimmed too, with the same one sentence, where only its star keeps
+the photo, which no board draws. The strip shows at most seven
 photos of the shown filter around the shown one (four on a phone), without a
 label or a hint for keys. The full screen of the viewer follows the window (up
 to 600 px wide or 500 px high), not the card. `photos-wide-states` draws every

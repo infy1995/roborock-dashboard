@@ -772,6 +772,28 @@ describe('photo viewer', () => {
     ]);
   });
 
+  it('says over the list who may delete, when that refused a delete left on its way', async () => {
+    let answer: (code: string) => void = () => {};
+    const deletePhoto = vi.fn(() => new Promise<string | null>((resolve) => (answer = resolve)));
+    const { root } = await show(ready(fixture), { deletePhoto });
+    await open(root, 0);
+    await settle(() => button(root, 'Delete')!.click());
+    await settle(() => root.querySelector<HTMLButtonElement>('.viewer-question .danger')!.click());
+    await settle(() => back(root)!.click());
+    await settle(() => answer('admins_only'));
+    expect(texts(root, '.photo-notices [role="alert"]')).toEqual(['Only an administrator can delete photos.']);
+  });
+
+  it.each([PHONE, THREE])('dims Delete for a user who may not, over the grid and beside it (%o)', async (layout) => {
+    const live = { status: 'ready', data: { ...liveIdle, can_delete_photos: false } } as unknown as DashboardData['live'];
+    const { root } = await show(ready(fixture), { live }, 'pl', layout);
+    if (!layout.full) {
+      await open(root, 0);
+    }
+    expect(texts(root, '.viewer-denied')).toEqual(['Zdjęcia może usuwać tylko administrator.']);
+    expect(button(root, 'Usuń')!.ariaDisabled).toBe('true');
+  });
+
   it('keeps a change on its way and its refusal while another tab is open', async () => {
     let answer!: (code: string | null) => void;
     const starPhoto = vi.fn(() => new Promise<string | null>((resolve) => (answer = resolve)));

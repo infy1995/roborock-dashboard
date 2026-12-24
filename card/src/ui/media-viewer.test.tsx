@@ -119,6 +119,8 @@ interface Shown {
   update(items: MediaItem[], index: number): Promise<HTMLElement>;
   /** Draws it again, covered by an overlay or not. */
   cover(covered: boolean): Promise<void>;
+  /** The integration says anew whether the user may delete photos. */
+  allow(canDelete: boolean): Promise<void>;
 }
 
 /** The viewer over a panel, its index moved by its own steps. */
@@ -131,6 +133,7 @@ async function show(
     back?: 'map' | 'photos';
     openLarge?: () => void;
     covered?: boolean;
+    canDelete?: boolean;
   } = {},
 ): Promise<Shown> {
   const onFail = vi.fn();
@@ -142,16 +145,20 @@ async function show(
     ),
     remove: vi.fn<(uid: string) => Promise<string | null>>(() => Promise.resolve(null)),
     onDeleted: vi.fn(),
+    canDelete: true,
     changes: new PhotoChanges(),
     payload: more.payload === undefined ? payloadOf(items.flatMap((one) => one.photo ?? [])) : more.payload,
   };
   let setShown: (shown: { items: MediaItem[]; index: number }) => void = () => {};
   let setCovered: (covered: boolean | undefined) => void = () => {};
+  let setAllowed: (canDelete: boolean) => void = () => {};
   function Holder({ first }: { first: { items: MediaItem[]; index: number } }) {
     const [shown, set] = useState(first);
     const [covered, cover] = useState(more.covered);
     setShown = set;
     setCovered = cover;
+    const [canDelete, allow] = useState(more.canDelete ?? true);
+    setAllowed = allow;
     return (
       <div class="panel">
         <MediaViewer
@@ -165,7 +172,7 @@ async function show(
           mode={more.mode ?? 'overlay'}
           onClose={onClose}
           onFail={onFail}
-          actions={actions}
+          actions={{ ...actions, canDelete }}
           back={more.back ?? 'photos'}
           openLarge={more.openLarge}
           covered={covered}
@@ -189,6 +196,9 @@ async function show(
     },
     cover: async (covered) => {
       await act(() => setCovered(covered));
+    },
+    allow: async (canDelete) => {
+      await act(() => setAllowed(canDelete));
     },
   };
 }
@@ -484,6 +494,86 @@ describe('star and delete in the viewer', () => {
     await update([itemOf(1), itemOf(3)], 1);
     expect(document.activeElement).toBe(named(root, 'Close'));
     expect(root.querySelector('h2')!.textContent).toBe('Photo 3');
+  });
+});
+
+describe('a user who may not delete photos', () => {
+  const SAID = 'Only an administrator can delete photos.';
+  const denied = (root: ParentNode) => texts(root, '.viewer-denied');
+  const old = photoOf(1, { starred: true, seen: NOON - 7 * 86_400 - 60 });
+
+  it('sees Delete dimmed, still focusable, and why; the star works', async () => {
+    const { root, actions } = await show([itemOf(1)], 0, { canDelete: false });
+    const remove = byText(root, 'Delete')!;
+    expect(remove.ariaDisabled).toBe('true');
+    expect(remove.disabled).toBe(false);
+    expect(root.querySelector(`#${CSS.escape(remove.getAttribute('aria-describedby')!)}`)!.textContent).toBe(SAID);
+    expect(denied(root)).toEqual([SAID]);
+    await settle(() => remove.click());
+    expect(root.querySelector('.viewer-question')).toBeNull();
+    expect(lines()).toContain('roborock-dashboard-card: viewer: only an administrator may delete photos');
+    expect(lines()).toContain('roborock-dashboard-card: viewer: %s is for administrators; click ignored delete');
+    const star = byText(root, 'Add to favorites')!;
+    expect(star.ariaDisabled).toBeNull();
+    expect(star.getAttribute('aria-describedby')).toBeNull();
+    await settle(() => star.click());
+    expect(actions.star.mock.calls).toEqual([['uid-1', true]]);
+    expect(actions.remove).not.toHaveBeenCalled();
+  });
+
+  it('sees no difference where they may', async () => {
+    const { root } = await show([itemOf(1)]);
+    expect(denied(root)).toEqual([]);
+    expect(byText(root, 'Delete')!.ariaDisabled).toBeNull();
+  });
+
+  it('cannot take the star that alone keeps the photo', async () => {
+    const { root, actions } = await show([itemOf(1, { photo: old })], 0, {
+      payload: payloadOf([old]),
+      canDelete: false,
+    });
+    const star = byText(root, 'Remove from favorites')!;
+    expect(star.ariaDisabled).toBe('true');
+    expect(star.getAttribute('aria-describedby')).toBe(byText(root, 'Delete')!.getAttribute('aria-describedby'));
+    expect(denied(root)).toEqual([SAID]);
+    await settle(() => star.click());
+    expect(root.querySelector('.viewer-question')).toBeNull();
+    expect(actions.star).not.toHaveBeenCalled();
+  });
+
+  it('can take a star while the keeping time lasts, asked on its last day as anybody is', async () => {
+    const last = { ...old, seen: NOON - 7 * 86_400 + 60 };
+    const { root, actions } = await show([itemOf(1, { photo: last })], 0, {
+      payload: payloadOf([last]),
+      canDelete: false,
+    });
+    await settle(() => byText(root, 'Remove from favorites')!.click());
+    await settle(() => root.querySelector<HTMLButtonElement>('.viewer-question .danger')!.click());
+    expect(actions.star.mock.calls).toEqual([['uid-1', false]]);
+  });
+
+  it('is told once, above the pills, when a delete under way is refused for it', async () => {
+    const { root, actions, allow } = await show([itemOf(1)]);
+    let answer: (code: string) => void = () => {};
+    actions.remove.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    await settle(() => byText(root, 'Delete')!.click());
+    await settle(() => root.querySelector<HTMLButtonElement>('.viewer-question .danger')!.click());
+    await allow(false);
+    await settle(() => answer('admins_only'));
+    expect(texts(root, '[role="alert"]')).toEqual([SAID]);
+    expect(denied(root)).toEqual([]);
+    expect(actions.onDeleted).not.toHaveBeenCalled();
+  });
+
+  it('loses an open question with the right, for good, and the focus goes to its pill', async () => {
+    const { root, allow } = await show([itemOf(1)]);
+    await settle(() => byText(root, 'Delete')!.click());
+    await allow(false);
+    expect(root.querySelector('.viewer-question')).toBeNull();
+    expect(document.activeElement).toBe(byText(root, 'Delete'));
+    await allow(true);
+    expect(root.querySelector('.viewer-question')).toBeNull();
+    expect(byText(root, 'Delete')!.ariaDisabled).toBeNull();
   });
 });
 

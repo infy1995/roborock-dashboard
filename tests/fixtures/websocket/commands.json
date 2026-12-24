@@ -490,8 +490,8 @@
     "map_rooms": ["not_found"],
     "record": ["not_found", "unavailable"],
     "record_map": ["busy", "not_found", "unavailable"],
-    "photo_update": ["not_found", "unavailable"],
-    "photo_delete": ["not_found", "unavailable"],
+    "photo_update": ["admins_only", "not_found", "unavailable"],
+    "photo_delete": ["admins_only", "not_found", "unavailable"],
     "obstacle_photo": ["busy", "no_photo", "not_found", "unavailable"]
   }
 }

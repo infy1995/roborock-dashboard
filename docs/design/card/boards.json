@@ -427,6 +427,38 @@
       ]
     },
     {
+      "file": "photo-viewer-no-delete-wide.html",
+      "title": "Obstacle photo, delete for administrators only",
+      "width": 1440,
+      "height": 900,
+      "stage": "now",
+      "demo": [
+        {
+          "state": "photos-admins",
+          "view": "panel",
+          "tab": "Photos",
+          "click": [".photo-tile >> nth=0", "button[aria-label=\"Open full view\"]"],
+          "wait": "dialog.media-viewer .viewer-picture img"
+        }
+      ]
+    },
+    {
+      "file": "photo-viewer-no-delete-phone.html",
+      "title": "Obstacle photo on a phone, delete for administrators only",
+      "width": 390,
+      "height": null,
+      "stage": "now",
+      "demo": [
+        {
+          "state": "photos-admins",
+          "view": "card",
+          "tab": "Photos",
+          "click": ".photo-tile >> nth=1",
+          "wait": "dialog.media-viewer .viewer-picture img"
+        }
+      ]
+    },
+    {
       "file": "photos-wide-states.html",
       "title": "Photos, the states of the viewer and of the tab",
       "width": 1440,

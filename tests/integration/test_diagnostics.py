@@ -58,6 +58,7 @@ OPTIONS = {
     "photo_retention_days": 7,
     "keep_past_maps": True,
     "change_device_settings": "all",
+    "change_camera_settings": "admins",
 }
 
 

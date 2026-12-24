@@ -45,6 +45,10 @@ def is_vacuum_hash(value: Any) -> bool:
     return isinstance(value, str) and _VACUUM.fullmatch(value) is not None
 
 
+class KeptByStarError(Exception):
+    """Only its star keeps the photo: without it the next pruning deletes it."""
+
+
 @dataclass(frozen=True)
 class SavedPhoto:
     """One photo of the index."""
@@ -285,11 +289,16 @@ class PhotoStore:
 
         return await self._async_change(add)
 
-    async def async_set_starred(self, uid: str, starred: bool) -> bool:
+    async def async_set_starred(
+        self, uid: str, starred: bool, *, unless_due: tuple[float, int] | None = None
+    ) -> bool:
         """Star or unstar a photo; ``False`` without such a photo.
 
         Raises ``OSError``, and changes nothing, when the index cannot be
         written: a photo shown as starred must not be pruned after a restart.
+        With ``unless_due`` (``now`` and ``days`` of ``async_prune``) a star that
+        alone keeps the photo stays: ``KeptByStarError``. It is judged in the
+        change's own turn, so that no other change comes between.
         """
 
         async def star() -> bool:
@@ -297,6 +306,12 @@ class PhotoStore:
                 return False
             if photo.starred == starred:
                 return True
+            if (
+                not starred
+                and unless_due is not None
+                and photo in self._due(*unless_due, without_star=uid)
+            ):
+                raise KeptByStarError
             self._photos[uid] = replace(photo, starred=starred)
             if not await self._async_save():
                 self._photos[uid] = photo
@@ -358,13 +373,7 @@ class PhotoStore:
             written = not self._unsaved or await self._async_save()
             if written and self._pending:
                 self._pending = await self._async_delete_files(list(self._pending))
-            oldest = now - days * _DAY_SECONDS
-            unstarred = [photo for photo in self.photos() if not photo.starred]
-            expired = [
-                photo
-                for position, photo in enumerate(unstarred)
-                if position >= PHOTO_MAX_UNSTARRED or photo.seen < oldest
-            ]
+            expired = self._due(now, days)
             if not expired:
                 return 0
             paths = [
@@ -380,6 +389,22 @@ class PhotoStore:
             return len(expired)
 
         return await self._async_change(prune)
+
+    def _due(
+        self, now: float, days: int, *, without_star: str | None = None
+    ) -> list[SavedPhoto]:
+        """The photos a pruning would delete, as if ``without_star`` had no star."""
+        oldest = now - days * _DAY_SECONDS
+        unstarred = [
+            photo
+            for photo in self.photos()
+            if not photo.starred or photo.uid == without_star
+        ]
+        return [
+            photo
+            for position, photo in enumerate(unstarred)
+            if position >= PHOTO_MAX_UNSTARRED or photo.seen < oldest
+        ]
 
     async def async_flush(self) -> None:
         """Wait for the changes under way and repeat a write that failed."""

@@ -258,7 +258,8 @@ does today.
   "Add to favorites" (the outline star, neutral and outlined) or "Remove from
   favorites" (the filled star, the favorite ink on its tint) and "Delete", pills
   with the action's words at every width, or the line "This photo is not
-  saved"; a strip of at most seven photos around the shown one (four on a full
+  saved", and beside dimmed pills (on a phone under them) the line of who may
+  delete; a strip of at most seven photos around the shown one (four on a full
   screen), 88px of 4:3 wider and an equal quarter on a full screen, the shown one
   ringed. Close and Back are `IconButton`s (round, 40px, without a border);
   Previous and Next are too, 48px over the picture (44px on a phone), and so is
@@ -483,7 +484,13 @@ What the card does today, in every panel:
   view (one that the list dropped comes back if the delete is then refused and
   the list has it again), from Photos the next photo is shown, else the one
   before, else it closes. A question of a delete or an unstar goes when the
-  viewer closes.
+  viewer closes. Where the integration says that this user may not delete photos
+  (`can_delete_photos`; the card never looks at the user) Delete is dimmed
+  (`aria-disabled`, still focusable, described by the line) and the row says once
+  "Only an administrator can delete photos."; "Remove from favorites" is dimmed
+  too where only its star keeps the photo. An open question goes with the right,
+  and a refusal for that reason (`admins_only`) says the same sentence above the pills,
+  in place of the line, or over the photos.
 
 ## Interaction
 

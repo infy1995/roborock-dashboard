@@ -1032,14 +1032,15 @@ than three columns, the photo beside the list goes (an open question with it)
 and the focus, if it was there, moves to its tile; a viewer open over the
 window stays.
 
-Any user who can sign in to your Home Assistant can add photos to favorites,
-remove them and delete them. Other open cards show the change too, and a photo
+Any user who can sign in to your Home Assistant can add photos to favorites and
+remove them; [administrators can delete them](photos.md#who-can-see-and-delete-them),
+or everybody with the option for it. Other open cards show the change too, and a photo
 shown in the viewer that is deleted elsewhere or expires closes it.
 
 If a change cannot be saved, the card says so with a code:
 
-- In the viewer: "The change could not be saved", or "This photo was already
-  deleted." when it was gone. It goes when you make another change of the photo
+- In the viewer: "The change could not be saved", "This photo was already
+  deleted." when it was gone, or "Only an administrator can delete photos." It goes when you make another change of the photo
   or close the viewer.
 - Over the list, when the answer comes after you left the photo, also on another
   tab: one notice for each such photo, which names it while it is listed, as in
@@ -1087,6 +1088,9 @@ off:
   [deleted outside favorites](photos.md#favorites-and-delete), the card asks
   "Outside favorites, this photo will be deleted. Remove it from favorites?"
   first.
+- Where only administrators may delete photos and you are none, "Delete" is dimmed,
+  with "Only an administrator can delete photos." beside it. "Remove from favorites"
+  is dimmed too for a photo that would be deleted at once.
 - "Delete" asks "Delete this photo?" and then removes it for good. From Photos
   the viewer then shows the next photo, else the one before, and closes after
   the last one; beside the list the next photo is shown and its tile gets the

@@ -43,7 +43,7 @@ from .manager import (
     VacuumManager,
     async_get_managers,
 )
-from .options import may_change, save_photos
+from .options import CAMERA_GROUP, may_change, save_photos
 from .parsing import (
     DEVICE_SETTINGS,
     MM_PER_CELL,
@@ -89,7 +89,8 @@ COMMAND_DEVICE_SETTINGS = "roborock_dashboard/device_settings"
 DEFAULT_HISTORY_LIMIT = 50
 ERR_UNAVAILABLE = "unavailable"
 ERR_BUSY = "busy"
-# Why a user may not change a setting: the reason of a refusal and of a blocked row.
+# Why a user may not change a setting or delete a photo: the reason of a refusal and
+# of a blocked row, and the code of a refused change of a photo.
 ADMINS_ONLY: Final = "admins_only"
 
 
@@ -453,11 +454,15 @@ def device_settings_payload(
 def locked_groups(
     manager: VacuumManager, connection: websocket_api.ActiveConnection
 ) -> frozenset[str]:
-    """The groups of settings that the user of the connection may not change now."""
+    """The groups of settings that the user of the connection may not change now.
+
+    With that of the camera the user may not delete a saved photo either, also where
+    the robot has no such settings.
+    """
     options, is_admin = manager.entry.options, connection.user.is_admin
     return frozenset(
         group
-        for group in setting_groups()
+        for group in {*setting_groups(), CAMERA_GROUP}
         if not may_change(options, group, is_admin=is_admin)
     )
 
@@ -472,6 +477,7 @@ def live_payload(
     """
     return {
         "has_photos_tab": photos_tab,
+        "can_delete_photos": CAMERA_GROUP not in locked,
         "supports_live": live.supports_live,
         "active": live.active,
         "state": live.state,

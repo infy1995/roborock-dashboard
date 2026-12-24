@@ -134,18 +134,28 @@ The card marks a favorite with a star.
   of the core Roborock integration. The card asks before it removes such a photo
   from favorites, and also when "Keep photos for" ends within the next day, so
   that a clock of your device that is a little behind cannot skip the question.
-- Deleting a photo removes its file from Home Assistant for good. The card asks
-  first. A deleted photo is not saved again while it is among the last 2000
+- Deleting a photo removes its file from Home Assistant for good. Only an
+  administrator can, unless you [choose otherwise](#who-can-see-and-delete-them).
+  The card asks first. A deleted photo is not saved again while it is among the last 2000
   deleted ones, and backups made before keep their copy.
 - Both change only what Home Assistant saved. Nothing is sent to the vacuum.
 - If the change cannot be written to the list of photos, nothing changes and the
   card says so.
 
-## Who can see them
+## Who can see and delete them
 
 Every user who can sign in to your Home Assistant, not only administrators, can
-see the photos, add them to favorites and delete them, and can select an
-obstacle on the map, which asks the robot for its photo.
+see the photos, add them to favorites, and select an obstacle on the map, which
+asks the robot for its photo.
+
+Only administrators can delete a photo, as it cannot be brought back. To let every
+user do it, set the [option](entities.md#options) "Who can change the settings of the
+camera" to "All users". For anybody else the card dims "Delete" and says "Only an
+administrator can delete photos.", and the integration refuses it, also when it does
+not come from the card. Removing a photo from favorites is refused the same way when
+it would be deleted because of that (it is older than "Keep photos for", or has 500
+or more newer photos outside favorites); any other favorite they can remove. The
+deletion of old photos by itself does not depend on who uses the card.
 
 Without signing in, a picture is served only through a link that Home Assistant
 signed for it. The links made to show or play a photo, in the card, in Media or

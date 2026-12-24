@@ -88,19 +88,32 @@ state of a board says so (FRONTEND rule 10).
   `unavailable`); the remaining case is the same as for the map refresh after a
   clean: the persisted copy of core's maps that is empty or unreadable while
   the one in memory is full (see the map refresh after a clean, below).
-- Who may change: every signed-in user, with one exception. With the option "Who can change
+- Who may change: every signed-in user, with two exceptions, each an option. With the option "Who can change
   the settings of the vacuum" (`change_device_settings`) set to administrators only, the
   integration refuses `set_device_setting` of anybody else (`admins_only`), whatever the
-  group. It asks the user of the connection first of all, before the control: no slot, no
+  group but that of the camera. It asks the user of the connection first of all, before the control: no slot, no
   wait, no read, nothing sent; the log names no user. The default, and what a damaged value
   counts as, is everybody. The live payload gives the rows that reason per connection
   (`locked_groups`), at every push. Everything else stays for everybody: cleaning and its
   settings, those of the rooms, a part's counter, the jobs of the dock, the reads, photos and
   history. The option does not cover the entities and actions of core's Roborock integration
   nor the app: its description says so.
+- The option "Who can change the settings of the camera" (`change_camera_settings`) does the
+  same for the group `camera` and for deleting saved photos. Its default, and what a missing
+  or damaged value counts as, is administrators only. The integration refuses `photo_delete` of
+  anybody else (`admins_only`) before it touches anything, and a `photo_update` that takes the
+  star that alone keeps a photo, as the next pruning would delete it: that is judged by the
+  store's own rule of the pruning, in the turn of the change, never by the card. Seeing the
+  photos, adding a star, taking one while the photo stays, the tap on an obstacle and the
+  deletion after the days set stay as they are for everybody. The live payload says
+  `can_delete_photos` per connection, at every push. A new way to delete a photo or take a
+  star asks the same (`locked_groups`).
+- Neither option holds back Home Assistant's own action `vacuum.send_command`: whoever may
+  control the vacuum there can send it any command. The description of the camera's option
+  and docs/entities.md say so.
 - Besides that, the integration changes only what Home Assistant saved:
-  obstacle photos can be added to favorites, removed from them and deleted, by
-  any signed-in user, and with saving on a user's tap on an obstacle of the map
+  obstacle photos can be added to favorites and removed from them by any signed-in
+  user and deleted by those who may (above), and with saving on a user's tap on an obstacle of the map
   saves its photo; and with the option "Keep maps of past cleans" on (the
   default) the map of each finished clean is kept.
 - The photo view and the past map view keep `requires_auth = False` and check
@@ -599,7 +612,8 @@ state of a board says so (FRONTEND rule 10).
   when the user selects or steps to it, once; the strip of the photo viewer, the
   saved state of a pin and the Photos tab ask the robot for nothing. The card
   offers star and delete only on a photo Home Assistant saved (in the list of
-  saved photos), from Photos and from a pin alike, and logs no photo uid, record
+  saved photos), from Photos and from a pin alike, dims what deletes one where
+  the integration says that this user may not, and logs no photo uid, record
   id or link.
 - Do not put device ids into anything persisted (store keys and contents, entry
   data); use a hash. The one existing exception is the entity `unique_id`, which

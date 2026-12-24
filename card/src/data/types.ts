@@ -33,6 +33,11 @@ export interface LivePayload {
    */
   has_photos_tab?: boolean;
   /**
+   * Whether this user may delete saved photos, also by taking the star that alone
+   * keeps one. Missing in an older integration, which lets everybody.
+   */
+  can_delete_photos?: boolean;
+  /**
    * The obstacles of the current map, placed on its picture; null when there are
    * none to show. Missing in an older integration.
    */

@@ -3,7 +3,7 @@
 import { options } from 'preact';
 import '../src/main';
 import { CARD_TYPE, type RoborockDashboardCard } from '../src/card/element';
-import { SUBSCRIBE_HISTORY, SUBSCRIBE_LIVE, SUBSCRIBE_PHOTOS, RECORD } from '../src/data/client';
+import { PHOTO_DELETE, PHOTO_UPDATE, SUBSCRIBE_HISTORY, SUBSCRIBE_LIVE, SUBSCRIBE_PHOTOS, RECORD } from '../src/data/client';
 import type { ControlAnswer } from '../src/data/controls';
 import { stubWidth } from '../src/testing/fake-hass';
 import type {
@@ -425,6 +425,26 @@ describe('the demo of the settings of the dock', () => {
     expect(new Set(blocked.map((row) => row.blocked))).toEqual(new Set([reason]));
     // Each keeps its value.
     expect(blocked.every(({ value }) => value !== null)).toBe(true);
+  });
+
+  it('refuses a delete, not a star, in "photos-admins", and says so in the live data', async () => {
+    const fake = createFakeHass('photos-admins', () => {});
+    const hass = fake.hass('en');
+    const lives: LivePayload[] = [];
+    const lists: PhotosPayload[] = [];
+    void hass.connection!.subscribeMessage<LivePayload>((payload) => lives.push(payload), ask(SUBSCRIBE_LIVE));
+    void hass.connection!.subscribeMessage<PhotosPayload>((payload) => lists.push(payload), ask(SUBSCRIBE_PHOTOS));
+    await vi.advanceTimersByTimeAsync(500);
+    expect(lives.at(-1)!.can_delete_photos).toBe(false);
+    const { photos } = lists.at(-1)!;
+    const { uid } = photos[0];
+    const refused = expect(hass.callWS({ ...ask(PHOTO_DELETE), uid })).rejects.toEqual({ code: 'admins_only' });
+    await vi.advanceTimersByTimeAsync(500);
+    await refused;
+    const starred = hass.callWS({ ...ask(PHOTO_UPDATE), uid, starred: true });
+    await vi.advanceTimersByTimeAsync(500);
+    await starred;
+    expect(lists.at(-1)!.photos).toHaveLength(photos.length);
   });
 
   it('holds every row back, also those of the dock, in "settings-admins"', async () => {

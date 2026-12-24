@@ -44,6 +44,7 @@ import {
   type RefusalReason,
 } from './controls';
 import { DEVICE_SECTIONS, DEVICE_SETTINGS, deviceNotice, requestDeviceSettings, type DeviceReadCode, type DeviceSection } from './device-settings';
+import { refusalText } from '../ui/media-viewer';
 import { requestCleanOrder } from './order';
 import { requestRoomSettings } from './room-settings';
 import { READ_CLEANING, readCleaning, settingCall, type CleaningRead } from './settings';
@@ -186,6 +187,16 @@ describe('the requests', () => {
       requests.photo_update,
       requests.photo_delete,
       requests.obstacle_photo,
+    ]);
+  });
+
+  it('tell a delete that only an administrator may do from the other refusals of a photo change', () => {
+    expect(errors.photo_delete).toEqual(['admins_only', 'not_found', 'unavailable']);
+    expect(errors.photo_update).toEqual(errors.photo_delete);
+    expect(errors.photo_delete.map((code) => refusalText(code, createTranslator('en')))).toEqual([
+      'Only an administrator can delete photos.',
+      'This photo was already deleted.',
+      null,
     ]);
   });
 

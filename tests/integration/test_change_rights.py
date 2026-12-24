@@ -18,7 +18,10 @@ from homeassistant.auth.const import GROUP_ID_ADMIN, GROUP_ID_READ_ONLY
 from homeassistant.core import HomeAssistant
 from roborock import RoborockInCleaning
 
-from custom_components.roborock_dashboard.const import CONF_CHANGE_DEVICE_SETTINGS
+from custom_components.roborock_dashboard.const import (
+    CONF_CHANGE_CAMERA_SETTINGS,
+    CONF_CHANGE_DEVICE_SETTINGS,
+)
 from custom_components.roborock_dashboard.manager import async_get_managers
 from custom_components.roborock_dashboard.util import short_id
 from tests.sim.commands import WRITES
@@ -309,6 +312,28 @@ async def test_a_clean_of_rooms_stays_open(
 
     assert answer == {"code": "ok"}
     assert "app_segment_clean" in [name for name, _ in simulated.vacuum.sent]
+
+
+@pytest.mark.parametrize(
+    "simulated_options",
+    [
+        {CONF_CHANGE_DEVICE_SETTINGS: device, CONF_CHANGE_CAMERA_SETTINGS: camera}
+        for device in ("all", "admins")
+        for camera in ("all", "admins")
+    ],
+)
+async def test_each_option_holds_back_its_own(
+    simulated: Simulated,
+    simulated_options: dict[str, str],
+    user_client: Any,
+    request_as: Request,
+) -> None:
+    payload = await request_as(user_client, "live")
+
+    free = simulated_options[CONF_CHANGE_DEVICE_SETTINGS] == "all"
+    assert blocks(payload) == ({g: {None} for g in GROUPS} if free else ALL_LOCKED)
+    may_delete = simulated_options[CONF_CHANGE_CAMERA_SETTINGS] == "all"
+    assert payload["can_delete_photos"] is may_delete
 
 
 async def test_the_new_option_reaches_an_open_subscription(

@@ -73,6 +73,7 @@ export const SCENARIOS = {
   'past-map-pending': 'Map of a past clean, read when opened',
   'past-map-unavailable': 'No map of a past clean: today\x27s map of the floor',
   photos: 'Obstacle photos',
+  'photos-admins': 'Photos that only administrators may delete',
   'photos-off': 'Photos: saving off, one left',
   'photos-app-off': 'Photos: off in the Roborock app, one left',
   'photos-none': 'Photos: none yet',
@@ -1149,6 +1150,9 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
     if (scenario === 'photos-refused') {
       throw { code: 'unavailable' };
     }
+    if (scenario === 'photos-admins' && type === PHOTO_DELETE) {
+      throw { code: 'admins_only' };
+    }
     if (!savedPhotos().some((photo) => photo.uid === uid)) {
       throw { code: 'not_found' };
     }
@@ -1243,6 +1247,9 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
           payload = { ...live, battery: live.battery === null ? null : live.battery - returns, ...withSettings(), ...withDeviceSettings(live) };
           if (customStart) {
             payload = { ...(payload as LivePayload), control_features: { ...live.control_features!, custom_start: true } };
+          }
+          if (scenario === 'photos-admins') {
+            payload = { ...(payload as LivePayload), can_delete_photos: false };
           }
           if (scenario === 'dock-work') {
             // The clean is still open while the dock washes the mop: the robot's finer state says so, no room.

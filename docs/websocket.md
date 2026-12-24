@@ -5,10 +5,12 @@ Commands of the Home Assistant websocket API serve the live clean, the
 [obstacle photos](photos.md) of a vacuum. They exist for the
 [dashboard card](card.md). The API is unstable while the integration is at
 version 0.x. Like other websocket commands they need an authenticated
-connection. None needs an administrator, with one exception: with the option
+connection. None needs an administrator, with two exceptions: with the option
 "Who can change the settings of the vacuum" set to administrators only, the
 integration refuses a [`set_device_setting`](#set_device_setting) of anybody else
-(`admins_only`). Most commands only read. Pause,
+(`admins_only`), and unless "Who can change the settings of the camera" is set to
+all users, a [`photo_delete`](#roborock_dashboardphoto_delete) of anybody else and
+some of [`photo_update`](#roborock_dashboardphoto_update). Most commands only read. Pause,
 resume, a start in an error, the way to the dock, Find the robot, the routines and
 the dock's emptying, mop washing and drying shown by the card use core's Home Assistant services instead of this websocket API. `photo_update` and `photo_delete`
 change the photos saved in Home Assistant, `obstacle_photo` may ask the robot
@@ -85,6 +87,7 @@ request of this vacuum finds that the library cannot ask for photos (for
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `has_photos_tab` | boolean | Whether there are obstacle photos to show, or they can come: at least one saved photo has its file, or the vacuum supports them (`supported` of the [photos](#roborock_dashboardphotos)) and either the list of saved photos cannot be read, or "Save obstacle photos" is on and they are not known to be off in the Roborock app (`capture_off`). |
+| `can_delete_photos` | boolean | Whether the user of this connection may delete saved photos: an administrator, or anybody with the [option](entities.md#options) "Who can change the settings of the camera" set to all users. Without it [`photo_delete`](#roborock_dashboardphoto_delete) is refused, and `photo_update` where only its star keeps the photo. Worked out at each payload, as `admins_only` of the rows. |
 | `supports_live` | boolean | Whether the robot reports a live clean timeline. |
 | `active` | boolean | Whether a clean is in progress (see [When a clean starts](entities.md#when-a-clean-starts)). |
 | `state` | string or null | The robot state as core reports it, for example `cleaning`. |
@@ -636,7 +639,9 @@ old: subscribe again for new links. End it with `unsubscribe_events`.
 Stars (`"starred": true`) or unstars a photo. The result is null. Setting the
 value a photo already has succeeds and changes nothing. An unstarred photo that
 is [due](photos.md#favorites-and-delete) is deleted with the next deletion of old
-photos.
+photos. So to unstar such a photo is to delete it: a user who may not
+(`can_delete_photos`) is refused with `admins_only`. The integration judges that by
+its own clock and rule as the change is made.
 
 ## `roborock_dashboard/photo_delete`
 
@@ -645,7 +650,9 @@ photos.
 ```
 
 Deletes a photo for good; it is not saved again while it is among the last 2000
-deleted photos of the vacuum. The result is null.
+deleted photos of the vacuum. The result is null. A user who may not delete photos
+(`can_delete_photos`) is refused with `admins_only`, by the rights at the moment the
+request arrives and before anything else is looked at.
 
 ## `roborock_dashboard/obstacle_photo`
 
@@ -1557,6 +1564,7 @@ current map, or core holds none), and for bytes that are no usable map.
 | `not_found` ("Vacuum not found") | The entity does not exist, has no device, or its device is not a vacuum this integration currently manages (for example while the integration is not loaded). `photo_update`, `photo_delete`, `obstacle_photo` and `record_map` answer `unavailable` instead (for a photo change `not_found` says only that the photo is gone), and the last two have codes of their own ([`obstacle_photo`](#roborock_dashboardobstacle_photo), [`record_map`](#roborock_dashboardrecord_map)). |
 | `not_found` ("Record not found") | `record` only: the id is neither stored nor in the robot's list of past cleans. |
 | `unavailable` ("Record not available now; try again later") | `record` only: the record is not stored and cannot be read now, or `fetch` is false (see above). |
+| `admins_only` ("only an administrator may delete photos") | `photo_update` and `photo_delete` only: the user may not delete photos (`can_delete_photos`), and the request would delete one or take the star that alone keeps it. Nothing was changed. |
 | `not_found` ("no such photo") | `photo_update` and `photo_delete` only: there is no saved photo with this `uid`. |
 | `unavailable` ("the index is unreadable", "the index was not written" or "Vacuum not found") | `photo_update` and `photo_delete` only: the list of saved photos cannot be used or written, or the vacuum is not loaded or `entity_id` matches none. Nothing was changed. |
 | `invalid_format` | The request is malformed, for example `entity_id` is missing or not an entity id (Home Assistant's standard check), `limit` is out of range, `record_id` is not an integer, `fetch` or `starred` is not a boolean, `uid` is not 20 lowercase hexadecimal digits, or a [`control`](#roborock_dashboardcontrol) has another `action` or fields outside those of its action. |

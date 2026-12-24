@@ -21,7 +21,7 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 | `activity.py` | Clean activity from core's status trait: `is_clean_open` (what core reports), and `CleanActivity` with the start and end of a clean (also one seen from the state before core reports it), the dock tail and the history gate, and `DockMapRefresh`, when the one map refresh after a clean is due (`is_on_dock`). It sends nothing and does not log. |
 | `live.py` | `LiveClean`, the state the listeners receive: its fields from the status trait, the current room, the obstacles of the map, the version of its rooms (`map_rooms_version`), the rooms of a room clean that runs (`task_rooms`), what the card's buttons and warnings need of core's status (`clean_open`, core's open clean, which `active` may run ahead of; `returning`; `unknown_errors`; `dock_tray`, whether the dock has a cleaning tray, from the library's dock features on `source.py`'s `dock_has_tray`; `back_type`, why the robot goes to its dock; `control_features`, which actions the robot has), the rows of the settings of the vacuum and the dock (`DeviceRow`, which the manager fills), the job the dock does (`dock_task`) and those it can be told to do (`DockAction`, both from the manager), and which timeline events are new. |
 | `map_bound.py` | `MapBound`, a value of the robot kept in memory for one map and the version of its rooms (the cleaning order, the settings of each room): what answers a client without a request within `MAP_READ_FRESH_SECONDS`, the one read that keeps or drops an answer, and what a control stored. No Home Assistant import |
-| `options.py` | The options of the options flow as the integration reads them: the numbers with their defaults and limits, the switch "Save obstacle photos", on only when it is true, the switch "Keep maps of past cleans", on unless it is false, and who may change the settings of the vacuum (`change_device_settings`, `may_change`), everybody unless it is set to administrators. |
+| `options.py` | The options of the options flow as the integration reads them: the numbers with their defaults and limits, the switch "Save obstacle photos", on only when it is true, the switch "Keep maps of past cleans", on unless it is false, and who may change the settings of the vacuum (`change_device_settings`), everybody unless it is set to administrators, and those of the camera with deleting photos (`change_camera_settings`), administrators unless it is set to all; `may_change` takes the one of the group. |
 | `source.py` | `CleanDataSource`, the protocol for where clean data comes from, and `RawCommandSource`, which implements it with core's properties and command channel; also the one door for a control's commands (`async_send`) and the features the controls depend on (`features`), and for the settings of each room the read of their table (`room_settings`), and for the settings of the vacuum and the dock what the two can do (`device_facts`), the values core has (`core_device_values`) and our own reads of the others (`async_read_device`) and of the robot's status before a change (`async_robot_status`), with `RobotRun`, what is read once per run of Home Assistant (the robot's region, and whether it was asked). |
 | `control.py` | The control command of the second path of the writes: the allowlist `RULES`, that is `COMMANDS` (the rows by action: `set_setting`, the cleaning settings and the passes, `rooms`, a clean of the chosen rooms, `zones`, a clean of drawn zones, `reset_part`, a part's counter, `order`, the cleaning order of the rooms, `set_room_settings`, the settings of some rooms, `custom_rooms` and `custom_zones`, a clean of rooms or zones with settings of their own, `whole_home`, a clean of the whole home, `clean_tray` and `drain_tank`, the jobs of the dock, and during a clean `skip`, `add_area` and `back_to_clean`) and `DEVICE_RULES` (a row for each setting of the vacuum and the dock, for the action `set_device_setting`), its rows (`CommandRule`, found by `rule_of`), what a row checks against (`ControlContext`), the answers (`ControlResult`) and `async_control`, which builds and sends in the manager's control slot. |
 | `history.py` | `CleanHistory`, the history of finished cleans of one vacuum: sending one request at a time (a record or its timeline), by the fill or on demand, second reads of early records and notifying listeners. |
@@ -62,6 +62,7 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 | `parsing/map_blocks.py` | The blocks of the map file with a known layout, decoded into typed records in millimetres (`decode_map` gives a `MapData`): the grid with its cell kinds, room boxes and the one conversion from millimetres to cells (`MapGrid`, `classify_cell`, `to_cells`), the carpet flags, the positions, paths, zones, walls and obstacles, and the smaller blocks. A block that does not fit its layout, a repeated one that is superseded and every block without a decoder stay as raw bytes in `MapData.raw`, a misfit with a `Problem` that names a fixed reason (`length`, `header`, `size`, or `records` for more than `MAX_RECORDS` of them) and never any bytes. Only the grid is used, by `parsing/map_rooms.py` (through `decode_grid`); the integration does not call `decode_map`. |
 | `parsing/map_rooms.py` | The rooms of the current map for the card: `read_map_rooms` splits the map file bytes core holds and builds `MapRooms` from the grid (`map_rooms`): the room of each cell as compact runs of letters (`ROOM_LETTERS`, top row first; `cell_letters` expands them again, for the zones of a control), one place inside each room for its name (`RoomLabel`, the cell farthest from the room's edge by a two-pass chamfer distance over the grid, ties to the cell nearest the room's centre of mass, then the leftmost, then the highest, so in the middle of an L-shaped room and never outside it), the `MapFrame` that turns a place on the picture (fractions of its width and height) into the robot's millimetres and back (the inverse of the library's `dimensions.to_img` that `parsing/obstacles.py` places pins by), and a `version` that follows the rooms, their labels, the frame and the map flag, not the robot's path. `MapRoomsError` names a file without a usable grid. `room_cells` counts the cells of each room of a split map file the same way (the removed cells outside). It logs nothing. `map_rooms` keeps the `MapRooms` of the last 4 grids it built (least recently used out first, keyed by flag, grid and removed cells), so the labels are worked out once per grid however often core refreshes the map; that cache retains those grids' cell bytes (the grid, never the map file or its path). |
 | `parsing/clean_modes.py` | The Roborock app's rules of the cleaning settings: the library-shaped part with the names, signatures and codes of python-roborock's pull requests 1055 and 1064 (implemented from the app's rules; it goes once core ships a python-roborock with them) and ours on top: the modes the card shows (`get_app_mode`, with vac then mop from the robot's `seq_type`), the options of each setting (`get_setting_options`), what a mode button writes (`get_mode_button_codes`, `get_mode_button_commands`), the settings of the live payload (`get_cleaning_settings`), what we use of a `get_status` answer (`parse_clean_status`: the sequence, the settings, the state and the dock's `wash_status` and `dss`) and the old water level a slider model pushes (`is_unresolvable_water_level`, the rule of python-roborock 7.29.1; it goes when core ships it). |
+| `parsing/camera_status.py` | The word of the camera's options (`get_camera_status`): its bits, the rows the card may show (`CAMERA_ROWS`), the word with one of them changed, the second look at every word before it goes (`may_become`) and why a row cannot be changed now (`camera_block`). Nothing uses it yet: the group `camera` has no rows. |
 | `parsing/device_settings.py` | The settings of the vacuum (what it does on carpets and on floors, and its own: volume, lights, child lock, off-peak charging, offline map, do not disturb) and of the dock (when and how the mop is washed and dried, the cleaning solution, emptying the bin) as one table, `DEVICE_SETTINGS`: when a robot has the setting (`DeviceFacts`), where its value is read (core or a read of our own), the values it takes by model and dock (the app's rules), its commands, and what the robot has once it took them. `robot_settings` gives the ones the robot has, `get_device_settings` those to show, `blocked` tells why one cannot be changed now, `build_dryer` changes one half of the drying and `build_dnd_actions` one of what do not disturb suppresses, and both send the rest back as read, and the `parse_*` functions check the answers of the reads. |
 | `parsing/dock_task.py` | What the dock does while the robot says it washes the mop: `dock_task` names the cleaning of its tray (`clean_tray`) or the draining of the robot's tank (`drain_tank`) from the codes of `state` and `wash_status`. How old the `wash_status` of core is, the manager judges (`_follow_dock_task`). `action_refusal` says why the dock cannot be told to do one of them now. |
 | `parsing/room_settings.py` | The robot's table of the settings of each room: parsed (`parse_room_settings`), its version (`table_version`), the values, modes, options and defaults of a room, and the table a change writes (`changed_table`), with every other entry as read; what a start of rooms or zones with settings of their own sends (`room_start`, `zone_start`) |
@@ -730,19 +731,29 @@ hidden for now (`shown`) is still read: what is read goes by `robot_settings`, w
 shown by `get_device_settings`. `DeviceRow.blocked` is the reason why a row cannot be
 changed now (`DeviceBlock`, see below); no setting of the dock has one.
 
-**Who may change them.** With the option "Who can change the settings of the vacuum" set to
-administrators only, `locked_groups` (`websocket.py`) gives the groups that the user of a
-connection may not change, by `may_change` of `options.py`. It is asked in two places:
+**Who may change them.** `locked_groups` (`websocket.py`) gives the groups that the user of a
+connection may not change, by `may_change` of `options.py`: with the option "Who can change the
+settings of the vacuum" set to administrators only all but that of the camera, and unless "Who
+can change the settings of the camera" is set to all users the group `camera`
+(`CAMERA_GROUP`), which it names also without a row of it, as the same option decides who
+may delete a saved photo. It is asked in three places:
 
 - `ws_control`, for `set_device_setting`, before `async_control`: `refused` with
   `admins_only`, so without the slot, the waiting place or a read. The rows of the
   allowlist know no user and never give that reason;
 - `live_payload`, at every push and for each connection: each row of a locked group is
   `blocked` with `admins_only` in place of its own reason (`locked` has no default, so that
-  no caller shows the rows open by leaving it out). The manager, `LiveClean` and
+  no caller shows the rows open by leaving it out), and `can_delete_photos` is false with the
+  group `camera` locked. The manager, `LiveClean` and
   `DeviceRow` are the same for all users. A change of the option reloads the entry, which
   pushes anew; a change of a user's rights shows with the next push, while a request is
-  judged by the rights at the moment it arrives. The card does not ask who the user is.
+  judged by the rights at the moment it arrives. The card does not ask who the user is;
+- the photo commands (`websocket_photos.py`): `photo_delete` is `admins_only` before the store is
+  asked anything, and `photo_update` gives the store the time and the days
+  (`unless_due` of `PhotoStore.async_set_starred`), which then raises `KeptByStarError`
+  instead of taking a star that alone keeps the photo from the next pruning. Both go by
+  one rule, `_due`, and it is judged in the turn of the change, so that no other change
+  comes between.
 
 **The reads.** `async_read_device_settings` answers a client at once and puts the
 reads into a queue (`_device_queue`), which one background task works off
@@ -2048,7 +2059,8 @@ lost the file, and is then left out.
   an old link, as every restart makes one, counts as a failed login and the
   warning quotes it. No part of a request goes into a path of a file.
 - The websocket commands of `websocket_photos.py` list what has a file, with
-  links signed for `PHOTO_URL_HOURS`, and star and delete through the store;
+  links signed for `PHOTO_URL_HOURS`, and star and delete through the store, for
+  a user who may (see "Who may change them" above);
   `obstacle_photo` serves a [tap](#a-tap-on-an-obstacle).
   A subscription hears every change of the store (`add_listener`) and of what
   the collector knows (`PhotoCollector.add_listener`, told only when
@@ -2257,7 +2269,9 @@ the list that asked for it, as links signed again within the same second are
 the same, so its pictures are tried again. No clock or visibility rule is
 needed, unlike for the map, as `PhotoView` answers an old link with 404, which is
 not counted as a failed login. Star and delete go through `starPhoto` and
-`deletePhoto` of `DashboardData`, which resolve to null or the error code; the
+`deletePhoto` of `DashboardData`, which resolve to null or the error code; who
+may not delete is said by the live data (`mayDeletePhotos` of `card/src/data/photos.ts`),
+which both callers of the viewer hand it as `canDelete`; the
 panel does not edit its list and shows what the next push says (a delete closes
 the opened photo at once). An opened photo
 takes the place of the grid, which stays mounted and hidden under it, so its

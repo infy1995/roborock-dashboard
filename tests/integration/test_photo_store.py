@@ -20,6 +20,7 @@ from custom_components.roborock_dashboard import photo_store
 from custom_components.roborock_dashboard.history_file import history_store_key
 from custom_components.roborock_dashboard.parsing import photo_uid
 from custom_components.roborock_dashboard.photo_store import (
+    KeptByStarError,
     PhotoStore,
     SavedPhoto,
     async_delete_photos,
@@ -927,6 +928,41 @@ async def test_unstarred_again_it_expires_with_the_next_prune(
 
     assert await store.async_prune(NOW, 7) == 1
     assert f"Obstacle photo index {VACUUM[:6]}: a photo unstarred" in caplog.text
+
+
+async def test_a_star_that_alone_keeps_the_photo_stays_when_asked(
+    hass: HomeAssistant, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The rule is that of the pruning: just in time goes, just too late stays."""
+    store = await _loaded(hass)
+    due = (NOW, 7)
+    for uid, seen in ((UID, NOW - 7 * DAY), (UID_2, NOW - 7 * DAY - 1)):
+        await store.async_add(uid, 49, JPEG, seen)
+        await store.async_set_starred(uid, True)
+
+    assert await store.async_set_starred(UID, False, unless_due=due) is True
+    before = _stored(tmp_path)
+    with pytest.raises(KeptByStarError):
+        await store.async_set_starred(UID_2, False, unless_due=due)
+
+    assert store.get(UID_2).starred
+    assert _stored(tmp_path) == before
+    assert await store.async_prune(*due) == 0
+    # A star is never refused, nor the wish that changes nothing.
+    assert await store.async_set_starred(UID_2, True, unless_due=due) is True
+    assert await store.async_set_starred(UID_2, False) is True
+    assert await store.async_set_starred(UID_2, False, unless_due=due) is True
+
+    # Too many newer ones without a star count as well, those with one do not.
+    monkeypatch.setattr(photo_store, "PHOTO_MAX_UNSTARRED", 1)
+    await store.async_add(UID_3, 49, JPEG, NOW)
+    await store.async_set_starred(UID_3, True)
+    await store.async_set_starred(UID, True)
+    assert await store.async_set_starred(UID, False, unless_due=due) is True
+    await store.async_set_starred(UID, True)
+    await store.async_set_starred(UID_3, False)
+    with pytest.raises(KeptByStarError):
+        await store.async_set_starred(UID, False, unless_due=due)
 
 
 async def test_delete_removes_it_for_good(

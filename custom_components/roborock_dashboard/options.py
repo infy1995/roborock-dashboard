@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Any, Literal
+from typing import Any, Final, Literal
 
 from .const import (
+    CONF_CHANGE_CAMERA_SETTINGS,
     CONF_CHANGE_DEVICE_SETTINGS,
     CONF_KEEP_PAST_MAPS,
     CONF_PHOTO_DAYS,
@@ -21,6 +22,8 @@ from .const import (
 
 # Who may change settings: every user, or administrators only.
 type Changers = Literal["all", "admins"]
+# The group of the camera's settings and of deleting saved photos, with its own option.
+CAMERA_GROUP: Final = "camera"
 
 
 def retention(options: Mapping[str, Any]) -> int:
@@ -45,9 +48,20 @@ def change_device_settings(options: Mapping[str, Any]) -> Changers:
     return "admins" if options.get(CONF_CHANGE_DEVICE_SETTINGS) == "admins" else "all"
 
 
+def change_camera_settings(options: Mapping[str, Any]) -> Changers:
+    """Who may change the camera and delete photos; administrators unless set to all."""
+    return "all" if options.get(CONF_CHANGE_CAMERA_SETTINGS) == "all" else "admins"
+
+
 def may_change(options: Mapping[str, Any], group: str, *, is_admin: bool) -> bool:
-    """Whether a user may change the settings of a group; one option holds for all."""
-    return is_admin or change_device_settings(options) == "all"
+    """Whether a user may change the settings of a group: the camera's has its option.
+
+    That of the camera also decides who may delete a saved photo.
+    """
+    changers = (
+        change_camera_settings if group == CAMERA_GROUP else change_device_settings
+    )
+    return is_admin or changers(options) == "all"
 
 
 def photo_days(options: Mapping[str, Any]) -> int:
