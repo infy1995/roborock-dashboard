@@ -64,6 +64,24 @@ describe('a row that opens, with a switch of its own', () => {
     expect(flip.querySelector('.control-spinner') !== null).toBe(state === 'pending');
   });
 
+  it.each<[string, object, object, number]>([
+    ['stayed as it was', {}, {}, 1],
+    ['was turned off meanwhile', {}, { checked: false }, 0],
+    ['took no tap when pressed', { disabled: true }, {}, 0],
+  ])('flips what was seen as the finger went down: it %s', async (_, before, after, flips) => {
+    const toggle = toggleOf();
+    const root = await show({ ...toggle, ...before });
+    const flip = () => root.querySelector<HTMLElement>('[role="switch"]')!;
+    const tap = () => flip().dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+    flip().dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    await mount(<EntryRow label="17:30" note="Whole home" selected dim={false} toggle={{ ...toggle, ...after }} onOpen={vi.fn()} />, root);
+    tap();
+    expect(toggle.onToggle).toHaveBeenCalledTimes(flips);
+    // The next tap is a new one.
+    tap();
+    expect(toggle.onToggle).toHaveBeenCalledTimes(flips + 1);
+  });
+
   it('without a switch says what stands in its place', async () => {
     const root = await show(null);
     expect([root.querySelectorAll('button').length, root.querySelector('.entry-aside')!.textContent]).toEqual([1, 'On']);

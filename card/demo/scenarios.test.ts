@@ -398,6 +398,24 @@ describe('the demo of the schedules', () => {
   });
 });
 
+describe('the demo of a change of a schedule', () => {
+  it('pushes it before the answer, and takes the next clean with it', async () => {
+    const { connection, callWS } = createFakeHass('schedules', () => {}).hass('en');
+    const pushed: LivePayload[] = [];
+    await connection.subscribeMessage<LivePayload>((live) => pushed.push(live), ask(SUBSCRIBE_LIVE));
+    await vi.waitFor(() => expect(pushed).toHaveLength(1));
+    const { next, entries } = pushed[0].schedules!;
+    const change = (action: string, more: object = {}) =>
+      callWS(ask('roborock_dashboard/control', { action, schedule: next!.id, ...more }));
+    expect(await change('switch_schedule', { on: false, version: '' })).toEqual({ code: 'ok' });
+    const off = pushed.at(-1)!.schedules!;
+    expect([off.next, off.entries.find(({ id }) => id === next!.id)!.state]).toEqual([null, 'off']);
+    expect(off.entries).toHaveLength(entries.length);
+    expect(await change('delete_schedule')).toEqual({ code: 'ok' });
+    expect(pushed.at(-1)!.schedules!.entries.map(({ id }) => id)).toEqual(entries.map(({ id }) => id).filter((id) => id !== next!.id));
+  });
+});
+
 describe('the demo of the settings of the dock', () => {
   beforeEach(() => {
     vi.useFakeTimers({ shouldAdvanceTime: false });

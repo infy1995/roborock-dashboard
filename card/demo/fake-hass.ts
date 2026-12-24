@@ -39,6 +39,7 @@ import type {
   RecordSummary,
   RoomModeSettings,
   RoomRow,
+  ScheduleEntry,
   TimelineEvent,
 } from '../src/data/types';
 import { demoPhotos, demoUid, drawnPhoto, photoLink } from './photos';
@@ -333,6 +334,9 @@ type ControlMessage = {
   part?: PartKey;
   /** The group of a setting of the vacuum or its dock. */
   group?: DeviceSettingsGroup;
+  /** The schedule of a change, and whether it is turned on. */
+  schedule?: string;
+  on?: boolean;
   /** The time of day of a setting of the dock that has one. */
   time?: string;
   /** The version of the settings of the rooms that a change was made on, and the changed rooms. */
@@ -926,6 +930,20 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
   const held: Held = { ...SAROS_START };
   /** What a choice set of the settings of the vacuum and its dock, by row, over those of the recording. */
   const deviceChosen = new Map<string, Pick<DeviceSettingRow, 'value' | 'time'>>();
+  /** The schedules that a tap turned on or off, or deleted (null), over those of the recording. */
+  const switched = new Map<string, Pick<ScheduleEntry, 'state' | 'version'> | null>();
+  let scheduleWrites = 0;
+  /** Those schedules of a live payload; the next clean goes with its schedule, as the demo works out no other one. */
+  const withSchedules = ({ schedules }: LivePayload): Partial<LivePayload> => {
+    if (switched.size === 0 || !schedules) {
+      return {};
+    }
+    const entries = schedules.entries.flatMap((entry) =>
+      switched.get(entry.id) === null ? [] : [{ ...entry, ...switched.get(entry.id) }],
+    );
+    const next = entries.some(({ id, state }) => id === schedules.next?.id && state === 'on') ? schedules.next : null;
+    return { schedules: { ...schedules, next, entries } };
+  };
   /** Whether the vacuum recognizes obstacles, as its camera shows; one that does not tell counts as if it does. */
   const recognizes = (live: LivePayload): boolean => {
     const row = live.device_settings?.camera?.rows.find(({ key }) => key === 'obstacle_recognition');
@@ -997,6 +1015,19 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
       resetParts.add(message.part!);
       // Core reads the counters a moment later.
       setTimeout(changed, ANSWER_MS);
+      return { code: 'ok' };
+    }
+    if (message.action === 'switch_schedule' || message.action === 'delete_schedule') {
+      if (scenario === 'control-fails') {
+        return { code: 'timeout' };
+      }
+      report(`answered ${CONTROL} ${message.action}`);
+      const { schedule: id, on } = message;
+      scheduleWrites += 1;
+      const version = String(scheduleWrites).padStart(16, '0');
+      switched.set(id!, message.action === 'delete_schedule' ? null : { state: on ? 'on' : 'off', version });
+      // As the integration: what it read back comes before its answer.
+      livePushes.forEach((push) => push());
       return { code: 'ok' };
     }
     if (message.action === 'whole_home' || message.action === 'back_to_clean') {
@@ -1297,7 +1328,7 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
         if (type === SUBSCRIBE_LIVE) {
           // The battery drops with each return, to show that the card asked again.
           const live = payload as LivePayload;
-          payload = { ...live, battery: live.battery === null ? null : live.battery - returns, ...withSettings(), ...withDeviceSettings(live) };
+          payload = { ...live, battery: live.battery === null ? null : live.battery - returns, ...withSettings(), ...withDeviceSettings(live), ...withSchedules(live) };
           if (customStart) {
             payload = { ...(payload as LivePayload), control_features: { ...live.control_features!, custom_start: true } };
           }

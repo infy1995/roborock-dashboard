@@ -313,6 +313,20 @@
       "type": "roborock_dashboard/control",
       "entity_id": "vacuum.robot",
       "action": "drain_tank"
+    },
+    "control_switch_schedule": {
+      "type": "roborock_dashboard/control",
+      "entity_id": "vacuum.robot",
+      "action": "switch_schedule",
+      "schedule": "1766570000001",
+      "on": false,
+      "version": "74493407751456b8"
+    },
+    "control_delete_schedule": {
+      "type": "roborock_dashboard/control",
+      "entity_id": "vacuum.robot",
+      "action": "delete_schedule",
+      "schedule": "1766570000001"
     }
   },
   "answers": {
@@ -340,7 +354,8 @@
         "camera_busy",
         "pet_care_off",
         "photos_off",
-        "admins_only"
+        "admins_only",
+        "time_passed"
       ],
       "examples": {
         "ok": { "code": "ok" },
@@ -370,6 +385,11 @@
       "room_settings": {
         "settings_changed": { "code": "refused", "reason": "settings_changed" },
         "not_custom": { "code": "refused", "reason": "not_custom" }
+      },
+      "schedule": {
+        "settings_changed": { "code": "refused", "reason": "settings_changed" },
+        "time_passed": { "code": "refused", "reason": "time_passed" },
+        "admins_only": { "code": "refused", "reason": "admins_only" }
       }
     },
     "map_rooms": {
@@ -417,6 +437,7 @@
     },
     "schedules": {
       "codes": ["ok", "busy", "not_offered", "unavailable"],
+      "blocks": ["disable", "rooms_gone", "zone_unknown", "time_passed", "admins_only"],
       "examples": {
         "ok": { "code": "ok" },
         "busy": { "code": "busy" },

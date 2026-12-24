@@ -1,10 +1,12 @@
-// What the vacuum starts by itself: the requests that have the integration read it. The schedules
-// come with the live payload (`schedules`), not with the answer.
-import { useEffect, useRef, useState } from 'preact/hooks';
+// What the vacuum starts by itself: the requests that have the integration read it, and those that
+// turn a schedule on or off or delete it. The schedules come with the live payload (`schedules`),
+// not with an answer.
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import type { MessageKey, Translate } from '../i18n';
 import { failed } from './client';
-import type { ControlRejected } from './controls';
+import { sendControl, type ControlAnswer, type ControlCall, type ControlRejected } from './controls';
 import type { Hass } from './hass';
-import type { ScheduleReadCode, SchedulesPayload, ScheduleStatus } from './types';
+import type { ScheduleEntry, ScheduleReadCode, SchedulesPayload, ScheduleStatus } from './types';
 
 export const SCHEDULES = 'roborock_dashboard/schedules';
 
@@ -123,6 +125,160 @@ export function useSchedules(
         ask('the user asked');
       }
     },
+  };
+}
+
+/** A change of one schedule. */
+export type ScheduleCall = Extract<ControlCall, { action: 'switch_schedule' | 'delete_schedule' }>;
+
+/** The changes of the schedules, one at a time: none waits for its turn, and none is sent again. */
+export interface ScheduleControls {
+  /** The entry whose call is out, or null. */
+  sending: { id: string; action: ScheduleCall['action'] } | null;
+  /** What the last call has to say, by entry; until the next call, a new connection or the entry's next version. */
+  notice: { id: string; text: string } | null;
+  /** Sends one change on a user's tap; `busy`, and nothing sent, while another one is out. */
+  send(call: ScheduleCall): Promise<ControlAnswer | ControlRejected>;
+}
+
+/** Whether this turns something on: only that may be refused for what the entry is. */
+const turnsOn = (call: ScheduleCall): boolean => call.action === 'switch_schedule' && call.on;
+
+/** Who may turn on an entry that only some may. */
+const adminsOnly = (kind: ScheduleEntry['kind']): MessageKey =>
+  kind === 'patrol' ? 'schedule.admins_patrol' : 'schedule.admins_other';
+
+/**
+ * What the answer to a change of an entry says, by what the entry is now; null where there is
+ * nothing to say: it went through, or what was to be turned off is gone, as its row then is.
+ */
+export function scheduleNotice(
+  call: ScheduleCall,
+  answer: ControlAnswer | ControlRejected,
+  t: Translate,
+  { kind = 'clean', state, blocked }: Partial<Pick<ScheduleEntry, 'kind' | 'state' | 'blocked'>> = {},
+): string | null {
+  switch (answer.code) {
+    case 'ok':
+      return null;
+    case 'timeout':
+      return t('schedule.unconfirmed');
+    case 'busy':
+      return t('controls.robot_busy');
+    case 'rejected':
+      return t(answer.error === 'connection_lost' ? 'schedule.unconfirmed' : 'controls.failed_plain');
+    case 'refused':
+      switch (answer.reason) {
+        case 'settings_changed':
+          // Not of one that is on by now: turning it "on again" would turn it off.
+          return turnsOn(call) && state === 'off' && blocked === null ? t('schedule.changed') : null;
+        case 'time_passed':
+          return t('schedule.date_passed');
+        case 'admins_only':
+          return t(turnsOn(call) && kind !== 'clean' ? adminsOnly(kind) : 'schedule.admins_only');
+        case 'robot_busy':
+          return t('controls.robot_busy');
+      }
+  }
+  return t('controls.failed_plain');
+}
+
+/**
+ * Why an entry that is off cannot be turned on, where nothing else in its row says it (a room
+ * that is gone, and what the vacuum does not accept, have lines of their own); null for no
+ * reason and for one of a newer integration.
+ */
+export function blockText({ state, kind, blocked }: ScheduleEntry, t: Translate): string | null {
+  if (state !== 'off') {
+    return null;
+  }
+  return blocked === 'zone_unknown'
+    ? t('schedule.zone_unknown')
+    : blocked === 'admins_only'
+      ? t(adminsOnly(kind))
+      : null;
+}
+
+/** What a call left to say. `version`: that of its entry, whose next one takes it away. */
+interface Said {
+  entityId: string;
+  epoch: number;
+  call: ScheduleCall;
+  answer: ControlAnswer | ControlRejected;
+  kind: ScheduleEntry['kind'] | undefined;
+  version: string | null;
+}
+
+/**
+ * Turns schedules on and off and deletes them, on a user's tap only. The entries themselves
+ * move with the live payload; a change that was not confirmed is not sent again.
+ */
+export function useScheduleControls(
+  hass: Hass,
+  entityId: string,
+  epoch: number,
+  schedules: SchedulesPayload | null,
+  t: Translate,
+): ScheduleControls {
+  const entryOf = (from: SchedulesPayload | null, id: string) => from?.entries.find((entry) => entry.id === id);
+  const latest = useRef({ hass, entityId, epoch, schedules });
+  latest.current = { hass, entityId, epoch, schedules };
+  // Beside the state, so that a second tap before the next drawing sends nothing.
+  const out = useRef<{ entityId: string; call: ScheduleCall } | null>(null);
+  const [sent, setSent] = useState(out.current);
+  const [said, setSaid] = useState<Said | null>(null);
+
+  const entry = said ? entryOf(schedules, said.call.schedule) : undefined;
+  // Only a list read in full says that it is gone.
+  const over = said !== null && (said.entityId !== entityId || said.epoch !== epoch || (!entry && schedules?.status === 'ready'));
+  const version = entry?.version ?? null;
+  useLayoutEffect(() => {
+    if (over) {
+      setSaid(null);
+    } else if (said && version !== null && version !== said.version) {
+      // The change that the answer told of may come after it.
+      const told = said.version === null || (said.answer.code === 'refused' && said.answer.reason === 'settings_changed'
+        && said.call.action === 'switch_schedule' && said.call.version === said.version);
+      setSaid(told ? { ...said, version } : null);
+    }
+  }, [said, over, version]);
+
+  const send = (call: ScheduleCall): Promise<ControlAnswer | ControlRejected> => {
+    const now = latest.current;
+    if (out.current?.entityId === now.entityId) {
+      console.debug('roborock-dashboard-card: control %s: not sent: another change is out', call.action);
+      return Promise.resolve({ code: 'busy' });
+    }
+    const mine = { entityId: now.entityId, call };
+    const kind = entryOf(now.schedules, call.schedule)?.kind;
+    out.current = mine;
+    setSent(mine);
+    setSaid(null);
+    console.debug(
+      'roborock-dashboard-card: control %s: sending%s',
+      call.action,
+      call.action === 'delete_schedule' ? '' : call.on ? ' (on)' : ' (off)',
+    );
+    return sendControl(now.hass, now.entityId, call).then((answer) => {
+      const why = answer.code === 'rejected' ? answer.error : answer.reason;
+      console.debug('roborock-dashboard-card: control %s: answered %s', call.action, why ? `${answer.code} ${why}` : answer.code);
+      // Not where the card went on to another vacuum, and sent something there.
+      if (out.current === mine) {
+        const done = latest.current;
+        const shown = entryOf(done.schedules, call.schedule);
+        out.current = null;
+        setSent(null);
+        setSaid({ entityId: mine.entityId, epoch: done.epoch, call, answer, kind: shown?.kind ?? kind, version: shown?.version ?? null });
+      }
+      return answer;
+    });
+  };
+
+  const text = said && !over ? scheduleNotice(said.call, said.answer, t, entry ?? { kind: said.kind }) : null;
+  return {
+    sending: sent?.entityId === entityId ? { id: sent.call.schedule, action: sent.call.action } : null,
+    notice: text === null ? null : { id: said!.call.schedule, text },
+    send,
   };
 }
 

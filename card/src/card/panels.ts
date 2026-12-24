@@ -8,7 +8,7 @@ import type { VacuumFacts } from '../data/facts';
 import type { Loadable, PastMapView } from '../data/hooks';
 import type { RoomGrid } from '../data/map-rooms';
 import type { PhotoChanges } from '../data/photo-changes';
-import type { SchedulePanel, ScheduleReads } from '../data/schedules';
+import type { ScheduleControls, SchedulePanel, ScheduleReads } from '../data/schedules';
 import type {
   CleaningPayload,
   DeviceSettingsGroup,
@@ -113,6 +113,8 @@ export interface DashboardData {
   useSchedules(panel: SchedulePanel | null): ScheduleReads;
   /** Kept by vacuum for the life of the card; a panel that changes it draws itself again. */
   schedule: ScheduleMemory;
+  /** The switches of the schedules and Delete; null where the card option `controls: false` hides them. */
+  scheduleControls: ScheduleControls | null;
   /** The rooms of the current map, also with the controls hidden; no grid while they are not known. */
   mapRooms: { grid: RoomGrid | null; names: Record<string, string> };
   /**

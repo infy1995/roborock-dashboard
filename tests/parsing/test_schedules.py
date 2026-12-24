@@ -6,7 +6,7 @@ The entries are made up, in the shape of those a vacuum answered.
 from __future__ import annotations
 
 import dataclasses
-from datetime import UTC, datetime, time
+from datetime import UTC, datetime, time, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -19,6 +19,7 @@ from custom_components.roborock_dashboard.parsing.schedules import (
     Once,
     ScheduleEdit,
     ScheduleKind,
+    TurnOnBlock,
     Weekly,
     When,
     edit_of,
@@ -27,6 +28,7 @@ from custom_components.roborock_dashboard.parsing.schedules import (
     parse_cron,
     plan_of,
     schedule_version,
+    turn_on_block,
     zones_differ,
 )
 from custom_components.roborock_dashboard.parsing.timers import (
@@ -497,3 +499,71 @@ def test_zones_differ(other: str, now: datetime, expected: bool) -> None:
     warsaw = ZoneInfo("Europe/Warsaw")
     assert zones_differ(warsaw, ZoneInfo(other), now) is expected
     assert zones_differ(ZoneInfo(other), warsaw, now) is expected
+
+
+# What cannot be turned on
+
+NOON = datetime(2026, 12, 7, 12, 0)
+MARGIN = timedelta(minutes=2)
+
+
+def block(
+    entry: CleanTimer,
+    *,
+    current_map: int | None = 0,
+    rooms: frozenset[int] | None = frozenset({16, 17}),
+    now: datetime | None = NOON,
+) -> TurnOnBlock | None:
+    return turn_on_block(
+        entry,
+        plan_of(entry, SAROS_10R),
+        current_map=current_map,
+        rooms=rooms,
+        now=now,
+        margin=MARGIN,
+    )
+
+
+def test_the_first_reason_counts() -> None:
+    gone = ROOMS | {"segments": "16,30"}
+    once = "0 11 7 12 *"
+    assert block(timer(gone, status="disable", cron=once)) == "disable"
+    assert block(timer(gone, status="off", cron=once), now=None) == "rooms_gone"
+    assert block(timer(HOME, status="off", cron=once), now=None) == "zone_unknown"
+    assert block(timer(HOME, status="off", cron=once)) == "time_passed"
+
+
+@pytest.mark.parametrize(
+    ("current_map", "rooms"), [(1, frozenset({16})), (None, frozenset()), (0, None)]
+)
+def test_rooms_count_only_on_their_own_map(
+    current_map: int | None, rooms: frozenset[int] | None
+) -> None:
+    entry = timer(ROOMS, status="off")
+    assert block(entry, current_map=current_map, rooms=rooms) is None
+    assert block(entry, rooms=frozenset({16})) == "rooms_gone"
+
+
+@pytest.mark.parametrize(
+    ("cron", "now", "expected"),
+    [
+        ("2 12 7 12 *", NOON, None),
+        ("2 12 7 12 *", NOON + timedelta(seconds=1), "time_passed"),
+        ("0 12 7 12 *", NOON, "time_passed"),
+        ("59 23 8 12 *", NOON, None),
+        ("0 12 9 12 *", NOON, "time_passed"),
+        ("1 0 1 1 *", datetime(2026, 12, 31, 23, 59), None),
+        # A week's times and one we cannot read need neither the zone nor the time.
+        (CRON, None, None),
+        ("0 12 * * 1-5", None, None),
+    ],
+)
+def test_one_that_runs_once_needs_time(
+    cron: str, now: datetime | None, expected: TurnOnBlock | None
+) -> None:
+    assert block(timer(HOME, status="off", cron=cron), now=now) == expected
+
+
+def test_what_is_not_understood_can_be_turned_on() -> None:
+    entry = timer(None, status="off", method="start_patrol")
+    assert block(entry) is None

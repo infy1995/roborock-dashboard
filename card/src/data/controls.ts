@@ -4,7 +4,7 @@
 // path, the integration's control command (`sendControl`): the cleaning settings
 // (`choose`, worded and checked by data/settings.ts), those of the vacuum and its dock
 // (`chooseDevice`, worded by data/device-settings.ts), the settings of the rooms
-// (`chooseRoom`, data/room-settings.ts) and a part's counter
+// (`chooseRoom`, data/room-settings.ts), the schedules (data/schedules.ts) and a part's counter
 // (`resetPart`), the cleaning order of the rooms (`saveOrder`), the two jobs of
 // the dock (`runDockAction`), the whole home,
 // the way back to a clean and, during one, the skip of the place (`act`) and an
@@ -378,6 +378,19 @@ export type ControlCall =
       rooms: ({ id: number } & RoomValues)[];
     }
   | {
+      /** Turns a schedule of the vacuum on or off. */
+      action: 'switch_schedule';
+      /** The `id` of its entry. */
+      schedule: string;
+      on: boolean;
+      /** The `version` of the entry that was shown: only that one is turned on. */
+      version: string;
+    }
+  | {
+      action: 'delete_schedule';
+      schedule: string;
+    }
+  | {
       /** A clean of rooms in the mode Customize, each with its own settings. */
       action: 'custom_rooms';
       map: number;
@@ -469,7 +482,8 @@ export type RefusalReason =
   | 'camera_busy'
   | 'pet_care_off'
   | 'photos_off'
-  | 'admins_only';
+  | 'admins_only'
+  | 'time_passed';
 
 export interface ControlAnswer {
   code: ControlCode;

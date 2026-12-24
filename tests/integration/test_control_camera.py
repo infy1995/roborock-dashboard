@@ -405,7 +405,7 @@ async def test_nothing_goes_without_this_requests_word(
 ) -> None:
     """Though core's word is known, and one that the robot told is held."""
 
-    async def before(_manager: VacuumManager) -> object:
+    async def before(*_args: object) -> object:
         return found
 
     camera.manager.note_camera_status(10663)

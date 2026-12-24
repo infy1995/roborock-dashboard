@@ -17,7 +17,7 @@ import { useLocate, type Locate } from '../data/locate';
 import { useMapRooms } from '../data/map-rooms';
 import { PhotoChanges } from '../data/photo-changes';
 import { findRoutines } from '../data/routines';
-import { useSchedules } from '../data/schedules';
+import { useScheduleControls, useSchedules } from '../data/schedules';
 import { cleanTarget, stateLabel } from '../format/labels';
 import { formatPercent } from '../format/values';
 import type { Translate } from '../i18n';
@@ -494,6 +494,9 @@ export function Shell(props: {
     controlsOn && props.state !== 'unavailable' && !(props.state === 'error' && ready?.state === 'device_offline');
   const map = mapName(hass, entityId, ready?.map_entity);
 
+  // Here, so that a call and what it has to say outlive a change of the tab.
+  const scheduleControls = useScheduleControls(hass, entityId, epoch, ready?.schedules ?? null, t);
+
   const data: DashboardData = {
     live,
     history,
@@ -511,6 +514,7 @@ export function Shell(props: {
     settingsGroups: memory.settingsGroups,
     useSchedules: (panel) => useSchedules(hass, entityId, panel, ready?.schedules?.status ?? null, stated, epoch),
     schedule: keptOf(memory.schedules, entityId, () => ({ open: null })),
+    scheduleControls: props.controls === false ? null : scheduleControls,
     mapRooms: { grid: choice.grid, names: choice.names },
     usePhotos: (photoRetries) => usePhotos(hass, entityId, photoRetries),
     starPhoto: (uid, starred) => updatePhoto(hass, entityId, uid, starred),

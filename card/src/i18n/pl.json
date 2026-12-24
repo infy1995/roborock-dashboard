@@ -900,8 +900,21 @@
   "schedule.other_map_rooms": "Pokoje z innej mapy",
   "schedule.date_passed": "Ten termin już minął.",
   "schedule.open_unknown": "To sprzątanie ma ustawienia, których karta nie zna. Tutaj możesz je wyłączyć, włączyć albo usunąć, a zmienić w aplikacji Roborock.",
+  "schedule.open_unknown_app": "To sprzątanie ma ustawienia, których karta nie zna. Zmień je w aplikacji Roborock.",
   "schedule.open_other_map": "To sprzątanie dotyczy innej mapy. Tutaj możesz je wyłączyć, włączyć albo usunąć.",
+  "schedule.open_other_map_only": "To sprzątanie dotyczy innej mapy.",
   "schedule.open_patrol": "Patrol ustawiony w aplikacji Roborock. Tutaj możesz go wyłączyć albo usunąć.",
+  "schedule.open_patrol_only": "Patrol ustawiony w aplikacji Roborock.",
   "schedule.zone": "Zegar robota jest ustawiony na strefę: {city}, gdzie jest teraz {time}. Godziny poniżej to czas robota.",
-  "schedule.kept_in_app": "Ten robot trzyma harmonogram w aplikacji Roborock."
+  "schedule.kept_in_app": "Ten robot trzyma harmonogram w aplikacji Roborock.",
+  "schedule.delete": "Usuń",
+  "schedule.cancel": "Anuluj",
+  "schedule.delete_question": "Usunąć to sprzątanie z harmonogramu?",
+  "schedule.delete_question_patrol": "Usunąć ten patrol z harmonogramu?",
+  "schedule.changed": "To sprzątanie zmieniło się w międzyczasie. Sprawdź je i włącz ponownie.",
+  "schedule.unconfirmed": "Robot nie potwierdził zmiany. Sprawdź harmonogram, zanim spróbujesz ponownie.",
+  "schedule.zone_unknown": "Nie wiadomo, w jakiej strefie czasowej działa robot, więc tego sprzątania nie można tu włączyć.",
+  "schedule.admins_only": "Harmonogram może zmieniać tylko administrator Home Assistanta.",
+  "schedule.admins_patrol": "Patrol może włączyć tylko administrator Home Assistanta.",
+  "schedule.admins_other": "To może włączyć tylko administrator Home Assistanta."
 }

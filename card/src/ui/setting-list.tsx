@@ -131,6 +131,9 @@ export function EntryRow({
   onOpen(): void;
   rowRef?: Ref<HTMLElement>;
 }) {
+  // What the switch showed as it was pressed, null for one that took no tap: a push may change it since.
+  const usable = toggle !== null && !toggle.disabled && !toggle.pending;
+  const press = usePress(() => (usable ? toggle.checked : null));
   return (
     <div class={['entry-row', selected && 'selected', dim && 'dim'].filter(Boolean).join(' ')}>
       <SettingRow label={label} note={note} current={selected} rowRef={rowRef} onTap={onOpen} />
@@ -143,10 +146,17 @@ export function EntryRow({
           aria-checked={toggle.checked}
           aria-disabled={toggle.disabled || undefined}
           aria-busy={toggle.pending || undefined}
-          onClick={() => {
-            if (!toggle.disabled && !toggle.pending) {
-              toggle.onToggle();
+          {...press.handlers}
+          onClick={(event) => {
+            const pressed = press.pressed(event);
+            if (!usable) {
+              return;
             }
+            if (pressed && pressed.was !== toggle.checked) {
+              console.debug('roborock-dashboard-card: a tap on the switch of a row ignored (it changed under the finger)');
+              return;
+            }
+            toggle.onToggle();
           }}
         >
           {toggle.pending ? <Spinner /> : <span class="setting-switch" />}

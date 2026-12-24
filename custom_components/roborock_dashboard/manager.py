@@ -27,6 +27,7 @@ from homeassistant.helpers.entity_platform import async_get_platforms
 from homeassistant.util import dt as dt_util
 from homeassistant.util.hass_dict import HassKey
 from roborock import RoborockInCleaning, RoborockStateCode
+from roborock.exceptions import RoborockException
 
 from .activity import (
     CleanActivity,
@@ -130,6 +131,7 @@ from .parsing.dock_task import (
     has_wash_step,
 )
 from .parsing.room_settings import RoomTable, segment_of
+from .parsing.timers import CleanTimer, UnreadTimer
 from .past_map_store import PastMapStore, StoredMap
 from .photo_store import PhotoStore, vacuum_hash
 from .photos import PhotoCollector, unix_now
@@ -145,6 +147,7 @@ from .source import (
     RawCommandSource,
     RobotRun,
     RobotTimeout,
+    robot_answered,
 )
 from .util import short_id
 
@@ -2508,6 +2511,76 @@ class VacuumManager:
         self._log_schedules("reading")
         self._refresh_schedules()
 
+    async def async_find_timer(
+        self, timer_id: str, *, end: float | None = None
+    ) -> tuple[CleanTimer | UnreadTimer | None, tuple[str, ...] | None]:
+        """Read one schedule for a control in the slot; ``None``: the robot has none.
+
+        With it the ids of the list, when that was read too. The list is not asked for
+        from ``end`` on (the loop's clock).
+
+        How a robot answers for an id it does not have is not known: after an error of
+        its own the list tells whether it has it, and else the error is raised. As the
+        other reads of a control, each request is given up after ``SEND_ONCE_SECONDS``.
+        The caller notes what was found (``note_timer``, then ``note_timer_ids``).
+        """
+        try:
+            return await self.source.async_timer(timer_id, once=True), None
+        except RoborockException as err:
+            if not robot_answered(err):
+                raise
+            if end is not None and self.hass.loop.time() >= end:
+                raise  # too late for one more request
+            self._log_schedules("one detail refused, the list is asked")
+            ids = await self.async_timer_ids()
+            if timer_id not in ids:
+                return None, ids
+            self.note_timer_ids(ids)  # nobody else gets them
+            raise
+
+    async def async_timer_ids(self) -> tuple[str, ...]:
+        """Read the ids of the schedules, for a control in the slot only."""
+        return await self.source.async_timer_ids(once=True)
+
+    async def async_robot_now(self) -> datetime | None:
+        """The wall time of the vacuum, its zone read now, for a control in the slot.
+
+        ``None`` for a zone that Home Assistant does not know.
+        """
+        name = await self.source.async_timezone(once=True)
+        zone = await dt_util.async_get_time_zone(name)
+        if zone is None:
+            self._log_schedules("zone not known to Home Assistant")
+            return None
+        return dt_util.utcnow().astimezone(zone).replace(tzinfo=None)
+
+    def note_timer(self, timer_id: str, timer: CleanTimer | UnreadTimer | None) -> None:
+        """Take one schedule as a control read it; ``None``: the robot has it no more.
+
+        The clients are told, and a series that runs reads on from it.
+        """
+        if timer is None:
+            self._schedule_book.gone(timer_id)
+        else:
+            self._schedule_book.note(timer)
+        self._refresh_schedules()
+
+    def note_timer_ids(self, ids: tuple[str, ...]) -> None:
+        """Take the ids as a control read them; others than known are a doubt."""
+        if not self._schedule_book.holds(ids):
+            self._doubt_schedules("another list than known")
+
+    def doubt_schedules(self) -> None:
+        """A change of a schedule without a known end: a client is to ask anew."""
+        self._doubt_schedules("a change without an answer")
+
+    def _doubt_schedules(self, why: str) -> None:
+        if self._schedule_book.status in ("unread", "app"):
+            return  # there is no list to doubt
+        self._schedule_book.doubt()
+        self._log_schedules(f"asked anew at the next request: {why}")
+        self._refresh_schedules()
+
     async def _read_schedules(self) -> ZoneInfo | Literal["app"] | None:
         """Read all schedules, one request after another; the zone of their times.
 
@@ -2522,11 +2595,22 @@ class VacuumManager:
         if not on_robot:
             return "app"
         zone = await self._read_robot_zone()
-        for timer_id in await self._ask_schedules(source.async_timer_ids):
-            timer = await self._ask_schedules_twice(
-                partial(source.async_timer, timer_id), "one detail"
-            )
-            self._schedule_book.add(timer_id, timer)
+        book = self._schedule_book
+
+        # Each answer is taken while its read still holds the slot, so that it and what
+        # a control notes come into the book in the order the robot told them.
+        async def read_ids() -> tuple[str, ...]:
+            ids = await source.async_timer_ids()
+            book.expect(ids)
+            return ids
+
+        async def read_timer(timer_id: str) -> None:
+            if book.is_gone(timer_id):
+                return  # a control deleted it, or found that it is gone
+            book.add(timer_id, await source.async_timer(timer_id))
+
+        for timer_id in await self._ask_schedules(read_ids):
+            await self._ask_schedules_twice(partial(read_timer, timer_id), "one detail")
         return zone
 
     async def _ask_schedules_twice[T](

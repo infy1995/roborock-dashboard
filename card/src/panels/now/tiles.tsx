@@ -14,8 +14,9 @@ import { cleanTarget } from '../../format/labels';
 import { DASH, formatArea, formatDuration } from '../../format/values';
 import type { Translate } from '../../i18n';
 import { FactList, isCleaned, PartRow, Stat, StatGrid } from '../../ui/blocks';
-import { ActionButton, CleanPills, StationButtons, type AddArea } from '../../ui/controls';
+import { CleanPills, StationButtons, type AddArea } from '../../ui/controls';
 import { focusIfLost, holdsFocus } from '../../ui/focus';
+import { Question } from '../../ui/question';
 import { Section } from '../../ui/section';
 import { sayOnChange } from '../../ui/said';
 import { WarningList, warningName } from '../../ui/warnings';
@@ -145,46 +146,6 @@ export const partsToShow = (parts: readonly Part[]) =>
   parts.filter((part) => part.overdue || part.text !== null || part.left !== null);
 
 /**
- * The question before a part's counter starts again, on a tile under its row.
- * While the reset is on its way its pill has the ring and Cancel waits.
- */
-function ResetQuestion({
-  part,
-  controls,
-  t,
-  onCancel,
-}: {
-  part: PartKey;
-  controls: Controls;
-  t: Translate;
-  onCancel(): void;
-}) {
-  const sending = controls.partSending;
-  return (
-    <div class="part-question" role="group" aria-label={t('part.reset')}>
-      <p>{t(isCleaned(part) ? 'part.ask_cleaned' : 'part.ask_replaced')}</p>
-      <div class="station-actions">
-        <ActionButton
-          class="control control-secondary station-action part-reset"
-          label={t('part.reset')}
-          size={16}
-          disabled={controls.busy && !sending}
-          pending={sending}
-          onPress={() => controls.resetPart(part)}
-        />
-        <ActionButton
-          class="control control-secondary station-action"
-          label={t('part.cancel')}
-          disabled={sending}
-          pending={false}
-          onPress={() => !sending && onCancel()}
-        />
-      </div>
-    </div>
-  );
-}
-
-/**
  * The parts of the vacuum and its dock, while it rests and while it cleans. With
  * controls each row opens the question whether to reset its counter, one row at
  * a time; Cancel, Esc and a second tap close it, and so does the answer of the
@@ -275,7 +236,18 @@ export function Parts({
               }}
               onToggle={controls ? () => (expanded ? close() : setOpen(part.key)) : undefined}
             >
-              {controls && expanded && <ResetQuestion part={part.key} controls={controls} t={t} onCancel={close} />}
+              {controls && expanded && (
+                <Question
+                  name={t('part.reset')}
+                  text={t(isCleaned(part.key) ? 'part.ask_cleaned' : 'part.ask_replaced')}
+                  confirm={t('part.reset')}
+                  cancel={t('part.cancel')}
+                  busy={controls.busy}
+                  sending={sending}
+                  onConfirm={() => controls.resetPart(part.key)}
+                  onCancel={close}
+                />
+              )}
               {failed !== null && !expanded && (
                 // The warnings announce it.
                 <div class="part-notice section-warning">

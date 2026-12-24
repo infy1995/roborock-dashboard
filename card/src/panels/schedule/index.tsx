@@ -3,20 +3,23 @@
 // Stage, when it starts and what it does in Details. A medium or wide card shows the
 // next clean beside the list until one is opened; on a phone an opened clean takes the
 // place of the list, with a way back in List, and its map comes only with its rooms.
+// What the switches of the rows and Delete send goes through the `ScheduleControls`.
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { PanelProps } from '../../card/panels';
 import type { RoomGrid } from '../../data/map-rooms';
-import { schedulesStand } from '../../data/schedules';
+import { blockText, schedulesStand, type ScheduleControls } from '../../data/schedules';
 import type { LivePayload, ScheduleEntry, SchedulesPayload } from '../../data/types';
-import { datePassed, daysText, goneText, inOrder, modeText, onceText, placeText, refusedText, repeatText, zoneLine } from '../../format/schedules';
+import { datePassed, daysText, goesBothWays, goneText, inOrder, modeText, onceText, placeText, refusedText, repeatText, zoneLine } from '../../format/schedules';
 import type { MessageKey, Translate } from '../../i18n';
 import { Back } from '../../ui/back';
 import { FactList } from '../../ui/blocks';
-import { focusFirstIfLost, holdsFocus } from '../../ui/focus';
+import { ActionButton } from '../../ui/controls';
+import { focusFirstIfLost, focusIfLost, holdsFocus } from '../../ui/focus';
 import { MapPicture } from '../../ui/map-picture';
 import { NoMapLine } from '../../ui/no-map-line';
 import { ErrorNotice, Notice } from '../../ui/notice';
 import { fitMap, PanelLayout } from '../../ui/panel-layout';
+import { Question } from '../../ui/question';
 import { RoomLayer, type RoomChoice } from '../../ui/room-choice';
 import { sayOnChange } from '../../ui/said';
 import { Section } from '../../ui/section';
@@ -82,15 +85,23 @@ function Schedules(props: PanelProps & { live: LivePayload; schedules: Schedules
   // The clean shown last, so that the list can give its row the focus back.
   const seen = useRef<string | null>(null);
   seen.current = shown?.id ?? seen.current;
+  // The clean that the user deletes, and the one whose row stands after it.
+  const deleted = useRef<{ id: string; next: string | null } | null>(null);
   // What had the focus may go with this drawing (Back, the row of a clean deleted elsewhere,
   // "Try again"): read here, while it is still on the page.
   const held = holdsFocus(zones.current);
   useLayoutEffect(() => {
+    const gone = deleted.current && deleted.current.id !== shown?.id ? deleted.current : null;
+    if (gone) {
+      deleted.current = null;
+    }
     if (!held || !zones.current) {
       return;
     }
     const rows = [...zones.current.querySelectorAll<HTMLElement>('[data-entry]')];
-    const row = rows.find((one) => one.dataset.entry === seen.current) ?? rows[0];
+    const row = gone
+      ? rows.find((one) => one.dataset.entry === gone.next)
+      : (rows.find((one) => one.dataset.entry === seen.current) ?? rows[0]);
     const section = zones.current.querySelector<HTMLElement>('.schedule-list');
     if (section) {
       section.tabIndex = -1;
@@ -111,12 +122,32 @@ function Schedules(props: PanelProps & { live: LivePayload; schedules: Schedules
     kept.open = next;
     redraw((count) => count + 1);
   };
+  // Whoever may not change them gets no Delete and dimmed switches, and is told why once.
+  const locked = data.scheduleControls !== null && !schedules.can_change && entries.length > 0;
+  const controls = schedules.can_change ? data.scheduleControls : null;
+  useEffect(() => {
+    if (locked) {
+      console.debug('roborock-dashboard-card: schedule: only an administrator may change it');
+    }
+  }, [locked]);
+  const remove = async (entry: string) => {
+    const at = entries.findIndex((one) => one.id === entry);
+    deleted.current = { id: entry, next: entries[at + 1]?.id ?? null };
+    const { code } = await controls!.send({ action: 'delete_schedule', schedule: entry });
+    if (code !== 'ok') {
+      deleted.current = null;
+    } else if (kept.open === entry) {
+      open(null);
+    }
+  };
   const now = new Date();
   const zone = stands === 'list' ? zoneLine(schedules, now, t) : null;
   return (
     <>
+      <TabNotices notices={controls?.notice ? [controls.notice.text] : []} t={t} />
       {/* Its time goes on by itself, which is not to be announced each time. */}
       <TabNotices notices={zone === null ? [] : [zone]} quiet t={t} />
+      {locked && <p class="control-note schedule-locked">{t('schedule.admins_only')}</p>}
       <PanelLayout
         name="schedule"
         form={form}
@@ -135,6 +166,7 @@ function Schedules(props: PanelProps & { live: LivePayload; schedules: Schedules
               reads={reads}
               now={now}
               selected={shown?.id ?? null}
+              controls={data.scheduleControls}
               t={t}
               language={language}
               onOpen={open}
@@ -151,7 +183,8 @@ function Schedules(props: PanelProps & { live: LivePayload; schedules: Schedules
                 </h2>
               )}
               <When entry={shown} passed={datePassed(shown, schedules.zone, now)} t={t} language={language} />
-              <What entry={shown} grid={data.mapRooms.grid} t={t} />
+              <What entry={shown} grid={data.mapRooms.grid} t={t} changes={controls !== null} bothWays={goesBothWays(shown, schedules, now)} />
+              {controls && <Delete key={shown.id} entry={shown} controls={controls} onDelete={() => void remove(shown.id)} t={t} />}
             </>
           )
         }
@@ -224,8 +257,19 @@ function When({ entry, passed, t, language }: { entry: ScheduleEntry; passed: bo
   );
 }
 
-/** What the clean does, and why it cannot be changed here. */
-function What({ entry, grid, t }: { entry: ScheduleEntry; grid: RoomGrid | null; t: Translate }) {
+/**
+ * What the clean does, and why it cannot be changed or turned on here. That it can be turned
+ * off or on and deleted is said only where that holds.
+ */
+function What({ entry, grid, changes, bothWays, t }: {
+  entry: ScheduleEntry;
+  grid: RoomGrid | null;
+  /** Whether the user has the switch and Delete. */
+  changes: boolean;
+  /** Whether it can be turned off and on again (`goesBothWays`). */
+  bothWays: boolean;
+  t: Translate;
+}) {
   const { kind, state, map, rooms, edit } = entry;
   const other = ofOtherMap(entry, grid);
   const warning = refusedText(entry, t) ?? goneText(entry, t);
@@ -238,12 +282,13 @@ function What({ entry, grid, t }: { entry: ScheduleEntry; grid: RoomGrid | null;
     edit !== 'none' || state === 'disable'
       ? null
       : kind === 'patrol'
-        ? 'schedule.open_patrol'
+        ? changes && entry.state === 'on' ? 'schedule.open_patrol' : 'schedule.open_patrol_only'
         : other
-          ? 'schedule.open_other_map'
+          ? changes && bothWays ? 'schedule.open_other_map' : 'schedule.open_other_map_only'
           : unsure
             ? null
-            : 'schedule.open_unknown';
+            : changes && bothWays ? 'schedule.open_unknown' : 'schedule.open_unknown_app';
+  const block = changes ? blockText(entry, t) : null;
   return (
     <Section class="schedule-what" title={t('schedule.what')} icon="start">
       {kind !== 'patrol' && rooms !== null && (
@@ -256,6 +301,71 @@ function What({ entry, grid, t }: { entry: ScheduleEntry; grid: RoomGrid | null;
       )}
       {warning && <p class="control-note warn">{warning}</p>}
       {reason && <p class="control-note">{t(reason)}</p>}
+      {block && <p class="control-note">{block}</p>}
     </Section>
+  );
+}
+
+/**
+ * Deletes the clean, after a question in its place: Cancel and Esc close it, and so does an
+ * answer, with the focus back on Delete.
+ */
+function Delete({ entry: { id, kind }, controls, onDelete, t }: { entry: ScheduleEntry; controls: ScheduleControls; onDelete(): void; t: Translate }) {
+  const [asks, setAsks] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const { sending } = controls;
+  const deleting = sending?.id === id && sending.action === 'delete_schedule';
+  // The question of a clean being deleted is there also after another tab.
+  const open = asks || deleting;
+  const wasDeleting = useRef(deleting);
+  const held = holdsFocus(box.current);
+  useLayoutEffect(() => {
+    if (wasDeleting.current && !deleting) {
+      setAsks(false);
+    }
+    wasDeleting.current = deleting;
+    if (held && button.current) {
+      focusIfLost(button.current);
+    }
+  });
+  return (
+    <div
+      ref={box}
+      class="schedule-delete"
+      onKeyDown={(event) => {
+        if (event.key === 'Escape' && open && !deleting) {
+          event.stopPropagation();
+          setAsks(false);
+        }
+      }}
+    >
+      {open ? (
+        <Section>
+          <Question
+            name={t('schedule.delete')}
+            text={t(kind === 'patrol' ? 'schedule.delete_question_patrol' : 'schedule.delete_question')}
+            confirm={t('schedule.delete')}
+            cancel={t('schedule.cancel')}
+            icon="delete"
+            busy={sending !== null}
+            sending={deleting}
+            autoFocus={!deleting}
+            onConfirm={() => sending === null && onDelete()}
+            onCancel={() => setAsks(false)}
+          />
+        </Section>
+      ) : (
+        <ActionButton
+          class="control control-secondary station-action"
+          icon="delete"
+          label={t('schedule.delete')}
+          disabled={sending !== null}
+          pending={false}
+          buttonRef={button}
+          onPress={() => sending === null && setAsks(true)}
+        />
+      )}
+    </div>
   );
 }

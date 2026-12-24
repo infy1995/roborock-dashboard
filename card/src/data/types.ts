@@ -122,6 +122,10 @@ export interface SchedulesPayload {
   zone: string | null;
   /** Whether its clock differs from Home Assistant's. */
   zone_differs: boolean;
+  /** Whether this user may change the schedules; else every change is refused with `admins_only`. */
+  can_change: boolean;
+  /** Whether this user may also turn on what starts no clean, such as a patrol. */
+  can_turn_on_other: boolean;
   /** In the order of the vacuum; as last read, also while they are read again. */
   entries: ScheduleEntry[];
 }
@@ -137,6 +141,13 @@ export interface NextClean {
   /** 0 today, 1 tomorrow, for the vacuum. */
   days_ahead: number;
 }
+
+/**
+ * Why a schedule cannot be turned on: the vacuum does not accept it any more, a room of it is gone
+ * from the map, or it runs once and the zone is not known or its time has passed; or only an
+ * administrator may, as it starts no clean.
+ */
+export type ScheduleBlock = 'disable' | 'rooms_gone' | 'zone_unknown' | 'time_passed' | 'admins_only';
 
 /** One schedule of the vacuum. */
 export interface ScheduleEntry {
@@ -163,6 +174,8 @@ export interface ScheduleEntry {
   values: RoomValues | null;
   /** What may be changed: `all`, only the `time` and the days, or `none`. */
   edit: 'all' | 'time' | 'none';
+  /** Null when nothing is against turning it on, also for one that is on; `can_change` stands beside it. */
+  blocked: ScheduleBlock | null;
 }
 
 /** The answer of `schedules`, given before the reads. */

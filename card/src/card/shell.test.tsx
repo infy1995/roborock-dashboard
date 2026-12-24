@@ -74,7 +74,8 @@ async function show(
     connection: fake.connection,
     callWS: <T,>(message: object) => {
       calls.push(message);
-      return Promise.resolve({} as T);
+      const { type } = message as { type: string };
+      return Promise.resolve((type === 'roborock_dashboard/control' ? { code: 'timeout' } : {}) as T);
     },
   });
   const root = await mount(
@@ -650,6 +651,43 @@ describe('shell and the photos', () => {
     expect(root.textContent).toContain('This vacuum keeps its schedule in the Roborock app.');
     await settle(() => button(root, 'Now')!.click());
     expect(texts(root, 'nav button')).not.toContain('Schedule');
+  });
+
+  it('sends a switch of a schedule once; one not confirmed stays as told and has the list asked for once', async () => {
+    const { root, fake, calls } = await show(PANELS, {}, { state: 'docked', stateText: 'Docked' });
+    const send = fake.latest('live').send;
+    const status = (status: string) => settle(() => send({ ...liveSchedules, schedules: { ...liveSchedules.schedules, status } }));
+    await status('ready');
+    await settle(() => root.querySelectorAll<HTMLElement>('nav button')[1].click());
+    const of = (type: string) => calls.filter((one) => (one as { type: string }).type === `roborock_dashboard/${type}`);
+    const flip = () => root.querySelector<HTMLElement>('[data-entry="1766570000001"] [role="switch"]')!;
+    const asked = of('schedules').length;
+    await settle(() => flip().click());
+    expect(of('control')).toEqual([
+      { type: 'roborock_dashboard/control', entity_id: VACUUM, action: 'switch_schedule', schedule: '1766570000001', on: false, version: '74493407751456b8' },
+    ]);
+    const said = "The vacuum didn't confirm the change. Check the schedule before you try again.";
+    expect(texts(root, '.tab-notices li')).toEqual([said]);
+    await status('unasked');
+    await status('unasked');
+    expect(of('schedules')).toHaveLength(asked + 1);
+    expect([flip().getAttribute('aria-checked'), flip().getAttribute('aria-busy')]).toEqual(['true', null]);
+    expect(of('control')).toHaveLength(1);
+    // It outlives a look at another tab.
+    await settle(() => button(root, 'Now')!.click());
+    await settle(() => root.querySelectorAll<HTMLElement>('nav button')[1].click());
+    expect(texts(root, '.tab-notices li')).toEqual([said]);
+  });
+
+  it.each([
+    [undefined, true],
+    [false, false],
+  ])('has the switches of the schedule with the controls only (controls: %s)', async (controls, switches) => {
+    const { root, fake } = await show(PANELS, {}, { state: 'docked', stateText: 'Docked', controls });
+    await settle(() => fake.latest('live').send(liveSchedules));
+    await settle(() => root.querySelectorAll<HTMLElement>('nav button')[1].click());
+    expect(root.querySelector('.entries li')).not.toBeNull();
+    expect(root.querySelector('.entries [role="switch"]') !== null).toBe(switches);
   });
 
   it('asks for the schedules only while their tab is on screen', async () => {

@@ -8,7 +8,7 @@ const pl = createTranslator('pl');
 
 const entry = (more: Partial<ScheduleEntry> = {}): ScheduleEntry => ({
   id: '1766570000000', version: 'v', state: 'on', kind: 'clean', time: '17:30', days: [1, 2, 3, 4, 5], date: null,
-  map: null, map_name: null, rooms: [], values: null, edit: 'all', ...more,
+  map: null, map_name: null, rooms: [], values: null, edit: 'all', blocked: null, ...more,
 });
 const room = (id: number, name: string | null, on_map: boolean | null = true) => ({ id, name, on_map });
 

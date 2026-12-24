@@ -65,6 +65,7 @@ import type {
   RecordPayload,
   RecordSummary,
   RoomSettingsAnswer,
+  ScheduleBlock,
   ScheduleEntry,
   ScheduleReadCode,
   SchedulesPayload,
@@ -357,6 +358,11 @@ describe('the control command', () => {
     [{ action: 'back_to_clean' }, requests.control_back_to_clean],
     [{ action: 'clean_tray' }, requests.control_clean_tray],
     [{ action: 'drain_tank' }, requests.control_drain_tank],
+    [
+      { action: 'switch_schedule', schedule: '1766570000001', on: false, version: '74493407751456b8' },
+      requests.control_switch_schedule,
+    ],
+    [{ action: 'delete_schedule', schedule: '1766570000001' }, requests.control_delete_schedule],
   ];
 
   it('sends each action as the integration expects', async () => {
@@ -421,6 +427,7 @@ describe('the control command', () => {
       pet_care_off: true,
       photos_off: true,
       admins_only: true,
+      time_passed: true,
     };
     expect(Object.keys(codes)).toEqual(answers.codes);
     expect(Object.keys(reasons)).toEqual(answers.reasons);
@@ -728,22 +735,39 @@ describe('the control command', () => {
     const states: Record<NonNullable<ScheduleEntry['state']>, true> = { on: true, off: true, disable: true };
     const kinds: Record<ScheduleEntry['kind'], true> = { clean: true, patrol: true, other: true };
     const edits: Record<ScheduleEntry['edit'], true> = { all: true, time: true, none: true };
+    const blocks: Record<ScheduleBlock, true> = {
+      disable: true,
+      rooms_gone: true,
+      zone_unknown: true,
+      time_passed: true,
+      admins_only: true,
+    };
+    expect(Object.keys(blocks)).toEqual(commands.answers.schedules.blocks);
     // These are plain strings in JSON: checked here, the rest is typed without a cast.
     const entries: ScheduleEntry[] = liveSchedules.schedules.entries.map((entry) => {
       expect([...Object.keys(states), null]).toContain(entry.state);
       expect(Object.keys(kinds)).toContain(entry.kind);
       expect(Object.keys(edits)).toContain(entry.edit);
+      expect([...Object.keys(blocks), null]).toContain(entry.blocked);
       return {
         ...entry,
         state: entry.state as ScheduleEntry['state'],
         kind: entry.kind as ScheduleEntry['kind'],
         edit: entry.edit as ScheduleEntry['edit'],
+        blocked: entry.blocked as ScheduleBlock | null,
       };
     });
     const schedules: SchedulesPayload = { ...liveSchedules.schedules, status: 'ready', entries };
     expect(liveSchedules.schedules.status).toBe('ready');
     expect(schedules.next).toEqual({ id: entries[0].id, date: '2026-12-07', time: '17:43', days_ahead: 0 });
     expect(schedules.uncounted).toBe(2);
+    expect([schedules.can_change, schedules.can_turn_on_other]).toEqual([true, true]);
+    // What is against turning one on, by its place: a room that is gone, a time that passed, an old map.
+    expect(entries.flatMap(({ blocked }, at) => (blocked === null ? [] : [[at, blocked]]))).toEqual([
+      [4, 'rooms_gone'],
+      [5, 'time_passed'],
+      [8, 'disable'],
+    ]);
     expect(entries.map(({ state, kind, time, edit }) => [state, kind, time, edit])).toEqual([
       ['on', 'clean', '17:43', 'all'],
       ['on', 'clean', '09:00', 'time'],

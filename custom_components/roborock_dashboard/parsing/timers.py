@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from typing import Final, Literal
 
 __all__ = [
+    "MAX_ID_LENGTH",
     "MAX_TIMERS",
     "CleanTimer",
     "RobotInit",

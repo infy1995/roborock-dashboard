@@ -348,8 +348,8 @@ every `settings-*` board has all five.
 ## The 0.19.0 boards
 
 The tab Schedule, second after Now, and the section Next clean on Now. The card shows
-the tab, with the cleans only to look at: On and Off stand as text where the boards draw
-the switches, and Add, the form and Delete are not there yet. It shows Next clean.
+the tab with the switches and Delete, and Next clean. Add and the form are not there yet: an
+opened clean is only shown, with Delete under it.
 
 - `schedule-wide`, `schedule-medium`, `schedule-phone`: the list, the map and the form, where Now has
   its columns. A switch acts at once; the rest of a row opens the clean, whose changes wait for Save. In the medium
@@ -361,7 +361,8 @@ the switches, and Add, the form and Delete are not there yet. It shows Next clea
   the one that starts next.
 - `schedule-states-wide`: the states of the list, the notices after a change (at the top of the tab, over all columns, one at a
   time), an opened clean that is only shown (plain rows without icons, as the facts of History) and Next clean. A
-  clean that the vacuum does not accept has a triangle in place of its switch. The rows of the
+  clean that the vacuum does not accept has a triangle in place of its switch. Why a clean cannot be
+  turned on stands under its row and in the opened clean; that it can be turned off, on or deleted here is said only where it can. The rows of the
   boards of states leave the note under the list out where it says nothing about the state.
 - `schedule-form-states-wide`: the form: what Save waits for, one line under it; Once; what can be
   changed of a clean in Customize; the refusals. While changes are not saved every switch waits, also that of the opened
@@ -599,7 +600,7 @@ redraws a board only for a state it adds.
   List (rule 7 of [FRONTEND.md](../../../FRONTEND.md)), and the card option
   `controls: false`, which hides every control. No control asks a question
   first: each button names what it does; only the reset of a part's counter
-  asks, as it cannot be undone (`now-parts-states-wide`). No board draws these states, which
+  and Delete of a schedule ask, as they cannot be undone (`now-parts-states-wide`, `schedule-states-wide`). No board draws these states, which
   the card shows by the same rules: an error on the way to the dock (To the
   dock, enabled, and neither Clean nor Resume, as core's start would send the
   robot to the dock), idle away from the dock with a clean open (Resume and End
