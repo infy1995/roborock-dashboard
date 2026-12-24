@@ -13,7 +13,7 @@ const { modes, rooms } = commands.answers.room_settings.examples.ok as unknown a
 const NAMES = { 1: 'Kitchen', 2: 'Bathroom', 3: 'Living room' };
 
 const table = (more: Partial<RoomsShown> = {}): RoomsShown => ({
-  status: 'ready', rooms, modes, read: vi.fn(), names: NAMES, language: 'en', starts: false, ...more,
+  status: 'ready', rooms, modes, read: vi.fn(), map: 0, names: NAMES, language: 'en', starts: false, ...more,
 });
 const custom = (more: Partial<CleaningPayload> = {}): CleaningPayload => ({
   mode: 'custom', modes: ['vac_and_mop', 'mop', 'vacuum', 'custom'], settings: [],
@@ -106,6 +106,50 @@ describe('the settings of the rooms', () => {
     expect(note('Bathroom')).toMatch(/^Bez ustawień\. Domyślnie: /);
     await again({ language: 'pl', rooms: table({ status: 'failed', rooms: [] }) });
     expect(value('Ustawienia pokoi')).toBe('Nie odczytano');
+  });
+
+  it('are by name as the language orders them', async () => {
+    const named = { names: { 1: 'Łazienka', 2: 'Ćwiczenia', 3: 'Czytelnia', 4: 'Lustra' }, rooms: [1, 2, 3, 4].map((id) => ({ ...rooms[0], id })) };
+    await show({ rooms: table({ ...named, language: 'pl' }) });
+    await tap('Room settings');
+    expect(names()).toEqual(['Czytelnia', 'Ćwiczenia', 'Lustra', 'Łazienka']);
+    await again({ rooms: table(named) });
+    expect(names().slice(0, 2)).toEqual(['Ćwiczenia', 'Czytelnia']);
+  });
+
+  it('call suction 105 the gentlest on a robot without Mop', async () => {
+    const less = modes
+      .filter(({ mode }) => mode !== 'mop')
+      .map((one) => ({ ...one, settings: one.settings.map((row) => (row.key === 'fan' ? { ...row, options: [105, ...row.options] } : row)) }));
+    await show({ rooms: table({ modes: less, rooms: [{ ...rooms[2], fan: 105 }] }) });
+    await tap('Room settings');
+    await tap('Living room');
+    expect(texts(rows(), '.setting-group-label')).toContain('Suction: Gentle');
+    expect(chip('Gentle').getAttribute('aria-pressed')).toBe('true');
+    // So does a change to it on its way.
+    await again({ rooms: table({ modes: less, rooms: [rooms[2]] }), controls: controlsOf(changing(3, { fan: 105 })) });
+    expect(texts(rows(), '.setting-group-label')).toContain('Suction: Gentle');
+  });
+
+  it('keep no room of one map open on another', async () => {
+    await show();
+    await tap('Room settings');
+    await tap('Kitchen');
+    await again({ rooms: table({ map: 1, names: { ...NAMES, 1: 'Attic' } }) });
+    expect(row('Attic').getAttribute('aria-expanded')).toBe('false');
+    expect(chips()).toEqual([]);
+  });
+
+  it('are closed in the sheet too once they went and came back', async () => {
+    const inSheet = () => [...root.querySelectorAll<HTMLElement>('dialog .setting-row')].find((one) => one.textContent!.startsWith('Room settings'));
+    await show();
+    await act(() => root.querySelector<HTMLElement>('.settings-line')!.click());
+    await act(() => inSheet()!.click());
+    expect(inSheet()!.getAttribute('aria-expanded')).toBe('true');
+    await again({ rooms: null });
+    expect(inSheet()).toBeUndefined();
+    await again({});
+    expect(inSheet()!.getAttribute('aria-expanded')).toBe('false');
   });
 
   it('name a room without a name by its number, and take one room and twelve', async () => {

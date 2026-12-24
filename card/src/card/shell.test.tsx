@@ -3045,7 +3045,7 @@ describe('the settings of the rooms in the shell', () => {
     { id: 'history', titleKey: 'panel.history', icon: 'history', component: () => <div /> },
   ];
 
-  async function showRooms(options: { mode?: string; controls?: boolean; features?: object } = {}) {
+  async function showRooms(options: { mode?: string; controls?: boolean; features?: object; grid?: null } = {}) {
     const fake = fakeConnection();
     const sent: { type: string; action?: string }[] = [];
     const hass = fakeHass({
@@ -3056,7 +3056,7 @@ describe('the settings of the rooms in the shell', () => {
         const settings = { ...commands.answers.room_settings.examples.ok, map: example.map, map_rooms_version: example.version };
         return Promise.resolve(
           (type === 'roborock_dashboard/map_rooms'
-            ? example
+            ? options.grid === null ? null : example
             : type === 'roborock_dashboard/room_settings'
               ? settings
               : type === 'roborock_dashboard/control'
@@ -3065,10 +3065,12 @@ describe('the settings of the rooms in the shell', () => {
         );
       },
     });
-    const root = await mount(
-      <Shell hass={hass} entityId={VACUUM} name="Robot" state="docked" stateText="Docked" panels={panels}
-        t={createTranslator('en')} controls={options.controls} />,
+    const shell = (state: string) => (
+      <Shell hass={hass} entityId={VACUUM} name="Robot" state={state} stateText={state} panels={panels}
+        t={createTranslator('en')} controls={options.controls} />
     );
+    const root = await mount(shell('docked'));
+    const inState = (state: string) => settle(() => render(shell(state), root));
     const send = (mode = options.mode ?? 'custom') =>
       settle(() =>
         fake.latest('live').send({
@@ -3082,7 +3084,7 @@ describe('the settings of the rooms in the shell', () => {
     await settle();
     const count = (type: string) => sent.filter((one) => one.type === `roborock_dashboard/${type}`).length;
     const tab = (name: string) => act(() => button(root, name)!.click());
-    return { fake, sent, send, tab, reads: () => count('room_settings'), grids: () => count('map_rooms') };
+    return { fake, sent, send, tab, inState, reads: () => count('room_settings'), grids: () => count('map_rooms') };
   }
   /** As the rows of the settings, or the open sheet, do. */
   const rowsShown = async () => {
@@ -3167,7 +3169,31 @@ describe('the settings of the rooms in the shell', () => {
     expect(data.controls!.roomSettings).toMatchObject({ starts: true });
   });
 
-  it('starts chosen rooms and zones with them', async () => {
+  it('neither reads nor shows them on a vacuum without them', async () => {
+    const { reads } = await showRooms({ features: { room_settings: false, custom_start: false } });
+    await rowsShown();
+    expect([reads(), data.controls!.roomSettings]).toEqual([0, null]);
+  });
+
+  it('shows none where the map has no grid of its rooms, which they could not be read for', async () => {
+    const { reads } = await showRooms({ grid: null });
+    await rowsShown();
+    expect([reads(), data.controls!.roomSettings]).toEqual([0, null]);
+    await settle(() => data.controls!.rooms.choose('zones'));
+    expect(data.controls!.zoneSettings).toBeNull();
+  });
+
+  it('shows them again with Zones chosen once no clean can start', async () => {
+    const { inState } = await showRooms();
+    await rowsShown();
+    await settle(() => data.controls!.rooms.choose('zones'));
+    expect(data.controls!.roomSettings).toBeNull();
+    await inState('cleaning');
+    expect(data.controls!.roomSettings).not.toBeNull();
+    expect(data.controls!.zoneSettings).toBeNull();
+  });
+
+  it('starts chosen rooms with them', async () => {
     const { sent } = await showRooms();
     await settle(() => data.controls!.rooms.choose('rooms'));
     await settle();

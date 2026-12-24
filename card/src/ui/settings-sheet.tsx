@@ -74,12 +74,26 @@ export function SettingsSheet({
       console.debug('roborock-dashboard-card: settings sheet: the focused option went; focus to Close');
     }
   });
-  // What opens in it, as a room, lets more or less lie below without a scroll.
+  // The row they are of went (another mode, or zones): it does not come back open.
+  const gone = open !== null && own?.id !== open;
+  useLayoutEffect(() => {
+    if (gone) {
+      setOpen(null);
+    }
+  }, [gone]);
+  // What opens in it, as a room, lets more or less lie below without a scroll, and a
+  // notice or the line under Clean makes what covers its edges higher.
   useLayoutEffect(() => {
     if (!body.current || typeof ResizeObserver === 'undefined') {
       return;
     }
-    const observer = new ResizeObserver(() => markMore(dialogRef.current!));
+    const observer = new ResizeObserver(() => {
+      const dialog = dialogRef.current!;
+      for (const part of ['sheet-top', 'sheet-foot']) {
+        dialog.style.setProperty(`--${part}`, `${dialog.querySelector<HTMLElement>(`.${part}`)?.offsetHeight ?? 0}px`);
+      }
+      markMore(dialog);
+    });
     observer.observe(body.current);
     return () => observer.disconnect();
   }, [wanted]);

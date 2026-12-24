@@ -154,13 +154,19 @@ test('the rooms scroll in the sheet between its head and Clean, which stay in vi
     expect(bottom.y + bottom.height).toBeLessThanOrEqual(box.y + box.height);
   };
   await sheet.locator('.room-rows .setting-row').first().click();
-  // It grew without a scroll, and knows that more lies below.
-  await expect(sheet).toHaveAttribute('data-more', '');
   await inView();
-  // The last room, moved to with the keyboard, is not left under Clean.
-  await last.focus();
-  const row = (await last.boundingBox())!;
-  expect(row.y + row.height).toBeLessThanOrEqual((await clean.boundingBox())!.y);
+  // Nothing the keyboard moves to, down and back up, is left under Clean or the head.
+  const covered = await sheet.evaluate((box) => {
+    const parts = [...box.querySelectorAll<HTMLElement>('.room-rows button')];
+    const edge = (part: string) => box.querySelector(part)!.getBoundingClientRect();
+    return [...parts, ...[...parts].reverse()].flatMap((part) => {
+      part.focus();
+      const { top, bottom } = part.getBoundingClientRect();
+      const [head, foot] = [edge('.sheet-top').bottom, edge('.sheet-foot').top];
+      return top < head || bottom > foot ? [`${part.textContent}: ${top} to ${bottom}, not in ${head} to ${foot}`] : [];
+    });
+  });
+  expect(covered).toEqual([]);
   await last.click();
   await sheet.evaluate((box) => box.scrollTo(0, box.scrollHeight));
   await expect(sheet).not.toHaveAttribute('data-more');

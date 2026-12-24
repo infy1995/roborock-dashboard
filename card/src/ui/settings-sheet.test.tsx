@@ -210,6 +210,16 @@ describe('the settings sheet', () => {
     Object.defineProperty(sheet(), 'clientHeight', { configurable: true, value: 600 });
     grown();
     expect(sheet().hasAttribute('data-more')).toBe(true);
+    // A focus stops clear of the head and of Clean, as high as they are.
+    Object.defineProperty(sheet().querySelector('.sheet-top')!, 'offsetHeight', { configurable: true, value: 236 });
+    Object.defineProperty(sheet().querySelector('.sheet-foot')!, 'offsetHeight', { configurable: true, value: 110 });
+    const heights = () => ['--sheet-top', '--sheet-foot'].map((name) => sheet().style.getPropertyValue(name));
+    grown();
+    expect(heights()).toEqual(['236px', '110px']);
+    // While it cleans there is no Clean.
+    await again(saros(), controlsOf('cleaning'));
+    grown();
+    expect(heights()).toEqual(['236px', '0px']);
     await close();
     await later();
     expect(disconnect).toHaveBeenCalled();

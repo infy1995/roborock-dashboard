@@ -369,6 +369,9 @@ export function Shell(props: {
   // where Zones is chosen, which they are not for) or while Clean would start chosen rooms
   // with them, or zones, whose settings are of the modes that come with them.
   const zonesChosen = offered.area === 'zones' && controlState(props.state, liveState).main?.kind === 'clean';
+  // Without a grid that could still come (a turned map, no rooms in it) they cannot be
+  // read: no row then, as What to clean says that the rooms are not known.
+  const hasRooms = choice.grid !== null || mapRooms.status === 'loading';
   const customStart = cleaning?.mode === 'custom' && ready?.control_features?.custom_start === true;
   const roomsShown = cleaning?.mode === 'custom' && ready?.control_features?.room_settings === true && !zonesChosen;
   const roomSettings = useRoomSettings(hass, entityId, {
@@ -530,11 +533,11 @@ export function Shell(props: {
             rooms: offered,
             starting: starting.rooms,
             cleaning,
-            roomSettings: roomsShown
-              ? { ...roomSettings, names: choice.names, language: hass.language, starts: customStart }
+            roomSettings: roomsShown && hasRooms
+              ? { ...roomSettings, map: choice.grid?.payload.map ?? null, names: choice.names, language: hass.language, starts: customStart }
               : null,
             zoneSettings:
-              customStart && zonesChosen
+              customStart && zonesChosen && hasRooms
                 ? { status: roomSettings.status, modes: roomSettings.modes, read: roomSettings.read, values: zoneSettings, choose: chooseZones }
                 : null,
             settingsShown: setSettingsOnScreen,

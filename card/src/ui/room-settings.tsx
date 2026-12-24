@@ -21,6 +21,8 @@ import { SettingRow } from './setting-list';
 
 /** The settings of the rooms where they are shown, with what the rooms are called. */
 export interface RoomsShown extends Pick<RoomSettingsView, 'status' | 'rooms' | 'modes' | 'read'> {
+  /** The map they are of; null while it is not known. */
+  map: number | null;
   names: Record<string, string>;
   language: string;
   /** Whether Clean starts chosen rooms with these settings. */
@@ -205,8 +207,10 @@ function RoomSettings({
   onOpen(open: boolean): void;
   t: Translate;
 }) {
-  const { rooms, status } = table;
-  const [openRoom, setOpenRoom] = useState<number | null>(null);
+  const { rooms, status, map } = table;
+  // With its map: the same number on another floor is another room.
+  const [opened, setOpened] = useState<{ map: number | null; id: number } | null>(null);
+  const openRoom = opened?.map === map ? opened.id : null;
   const known = rooms.length > 0;
   const unread = !known && status === 'failed';
   const blocked = controls.settingsBlocked('rooms');
@@ -257,7 +261,7 @@ function RoomSettings({
               disabled={disabled}
               open={openRoom === room.id}
               rowRef={(element) => rows.current.set(room.id, element)}
-              onTap={() => setOpenRoom(openRoom === room.id ? null : room.id)}
+              onTap={() => setOpened(openRoom === room.id ? null : { map, id: room.id })}
               t={t}
             />
           ))}

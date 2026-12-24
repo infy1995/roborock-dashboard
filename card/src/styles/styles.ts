@@ -3023,15 +3023,13 @@ dialog.settings-sheet {
   margin-bottom: calc(-1 * var(--below));
   padding-bottom: var(--below);
 }
-/* A focus that is scrolled to stops clear of both. */
+/* A focus that is scrolled to stops clear of both, whose heights the sheet tells
+   (ui/settings-sheet.tsx), and of the fade above Clean. */
 dialog.settings-sheet {
-  scroll-padding-top: 72px;
-}
-dialog.settings-sheet:has(.sheet-notice) {
-  scroll-padding-top: 160px;
+  scroll-padding-top: calc(var(--sheet-top, 66px) + 6px);
 }
 dialog.settings-sheet:has(.sheet-foot) {
-  scroll-padding-bottom: 100px;
+  scroll-padding-bottom: calc(var(--sheet-foot, 68px) + 32px);
 }
 /* More lies below: it fades above Clean, not over it. */
 dialog.settings-sheet[data-more]:has(.sheet-foot) {
@@ -3049,7 +3047,7 @@ dialog.settings-sheet[data-more]:has(.sheet-foot) {
   .sheet-top {
     position: static;
   }
-  dialog.settings-sheet, dialog.settings-sheet:has(.sheet-notice) {
+  dialog.settings-sheet {
     scroll-padding-top: 0;
   }
 }
