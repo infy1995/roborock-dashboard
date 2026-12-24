@@ -919,8 +919,8 @@ are the rules of the controls, which the pull requests that add them keep; where
   clean; an unknown reason has no words. An opened clean says that it can be turned off, on or deleted here
   only where that holds. While the rooms of the current map are not known, a clean of
   rooms does not say why it cannot be changed. Without the right to
-  change the schedule one line over the list says so, and with `controls: false` nothing does: in both the tab
-  only shows. What a change has to say stands at the top of the tab, one at a time, until the next change, the
+  change the schedule one line over the list says so, all switches are dimmed and there is no Delete. With
+  `controls: false` On and Off stand as text, without that line. What a change has to say stands at the top of the tab, one at a time, until the next change, the
   next version of that clean or a new connection. **Delete** stands at the end of an opened clean and asks first
   (`Question`), with the focus on Cancel; Esc and Cancel give it back to Delete. Once the clean is deleted the focus
   goes to the next row, else to the list. The rooms of a clean are drawn as Clean draws the chosen ones, but take no

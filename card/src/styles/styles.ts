@@ -2324,7 +2324,7 @@ button.part > .icon:last-of-type {
 .schedule-list .notice:not(:only-child) {
   color: var(--primary-text-color);
 }
-.schedule-locked {
+.control-note.schedule-locked {
   margin: 0 0 12px;
 }
 /* Delete stands under both sections; its question takes its place, on a section of its own

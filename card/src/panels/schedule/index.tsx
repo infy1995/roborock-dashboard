@@ -122,7 +122,7 @@ function Schedules(props: PanelProps & { live: LivePayload; schedules: Schedules
     kept.open = next;
     redraw((count) => count + 1);
   };
-  // Whoever may not change them gets no switch and no Delete, and is told why once.
+  // Whoever may not change them gets no Delete and dimmed switches, and is told why once.
   const locked = data.scheduleControls !== null && !schedules.can_change && entries.length > 0;
   const controls = schedules.can_change ? data.scheduleControls : null;
   useEffect(() => {
@@ -166,7 +166,7 @@ function Schedules(props: PanelProps & { live: LivePayload; schedules: Schedules
               reads={reads}
               now={now}
               selected={shown?.id ?? null}
-              controls={controls}
+              controls={data.scheduleControls}
               t={t}
               language={language}
               onOpen={open}

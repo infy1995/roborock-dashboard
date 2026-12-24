@@ -361,8 +361,7 @@ opened clean is only shown, with Delete under it.
   the one that starts next.
 - `schedule-states-wide`: the states of the list, the notices after a change (at the top of the tab, over all columns, one at a
   time), an opened clean that is only shown (plain rows without icons, as the facts of History) and Next clean. A
-  clean that the vacuum does not accept has a triangle in place of its switch. For a user who may not
-  change the schedule the board draws dimmed switches; the card has none there, On and Off as text, and no Delete. The rows of the
+  clean that the vacuum does not accept has a triangle in place of its switch. The rows of the
   boards of states leave the note under the list out where it says nothing about the state.
 - `schedule-form-states-wide`: the form: what Save waits for, one line under it; Once; what can be
   changed of a clean in Customize; the refusals. While changes are not saved every switch waits, also that of the opened

@@ -553,13 +553,24 @@ describe('Schedule', () => {
       expect(!!pill(root, 'Delete')).toBe(schedules.can_change !== false);
     });
 
-    it('are not there for whoever may not change the schedule, who is told so once', async () => {
-      const { root, again } = await show({ schedules: { can_change: false }, data: changing({ notice: { id: 'x', text: 'Old' } }) });
-      expect(root.querySelector('[role="switch"], .schedule-delete')).toBeNull();
-      expect(rows(root)[0].querySelector('.entry-aside')!.textContent).toBe('On');
+    it('wait for whoever may not change the schedule, who is told so once and has no Delete', async () => {
+      const { scheduleControls, send } = changing({ notice: { id: 'x', text: 'Old' } });
+      const { root, again } = await show({ schedules: { can_change: false }, data: { scheduleControls } });
+      const switches = [...root.querySelectorAll<HTMLElement>('[role="switch"]')];
+      expect(switches.map((one) => one.getAttribute('aria-disabled'))).toEqual(Array(9).fill('true'));
+      expect([flips(root, 1)!.getAttribute('aria-checked'), flips(root, 3)!.getAttribute('aria-checked')]).toEqual(['true', 'false']);
+      await tap(flips(root, 1)!);
+      await tap(flips(root, 3)!);
+      expect(send).not.toHaveBeenCalled();
+      expect(root.querySelector('.schedule-delete')).toBeNull();
+      expect(root.textContent).not.toContain('Old');
       const line = 'Only a Home Assistant administrator can change the schedule.';
       expect(texts(root, '.control-note').filter((text) => text === line)).toHaveLength(1);
       expect(root.querySelector('.schedule-locked')!.nextElementSibling!.classList.contains('zones')).toBe(true);
+      // No row says it again.
+      const patrol = { ...recorded(7), state: 'off', blocked: 'admins_only' } as ScheduleEntry;
+      await again({ schedules: { can_change: false, entries: [patrol], next: null }, data: changing() });
+      expect(texts(root, '.schedule-list .entry-line')).toEqual(['Patrol']);
       // Nothing to change, nothing to say.
       await again({ schedules: { can_change: false, entries: [], next: null }, data: changing() });
       expect(root.textContent).not.toContain(line);

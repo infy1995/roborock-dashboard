@@ -18,7 +18,7 @@ interface ListProps {
   now: Date;
   /** The clean shown beside the list, whose row is marked. */
   selected: string | null;
-  /** What its switches send; null where nothing may be changed. */
+  /** What its switches send; null without the controls. Whoever may not change the schedule has them dimmed. */
   controls: ScheduleControls | null;
   t: Translate;
   language: string;
@@ -70,7 +70,9 @@ function Row({ entry, schedules, now, selected, controls, t, language, onOpen }:
   const place = refused || clean === when ? null : clean;
   const passed = !refused && datePassed(entry, schedules.zone, now);
   const flips = controls !== null && (state === 'on' || state === 'off');
-  const block = flips ? blockText(entry, t) : null;
+  // The line over the list says it for all of them where nothing may be changed.
+  const locked = !schedules.can_change;
+  const block = flips && !locked ? blockText(entry, t) : null;
   const sending = controls?.sending ?? null;
   const pending = sending?.id === id && sending.action === 'switch_schedule';
   const aside: ComponentChildren =
@@ -100,7 +102,7 @@ function Row({ entry, schedules, now, selected, controls, t, language, onOpen }:
               checked: state === 'on',
               pending,
               // One change at a time; and what cannot be turned on can still be turned off.
-              disabled: !pending && (sending !== null || (state === 'off' && entry.blocked !== null)),
+              disabled: !pending && (locked || sending !== null || (state === 'off' && entry.blocked !== null)),
               name: [...new Set([whenText(entry, t, language), clean])].join(', '),
               onToggle: () => void controls.send({ action: 'switch_schedule', schedule: id, on: state === 'off', version }),
             }

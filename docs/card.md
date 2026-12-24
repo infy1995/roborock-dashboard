@@ -860,7 +860,7 @@ wrong, a line at the top of the tab says so. After "The vacuum didn't confirm th
 you try again: the card reads it again, and never sends a change twice.
 
 With the option [Who can change the settings of the vacuum](entities.md#options) set to administrators only, the others
-see the schedule without switches and Delete. Turning on a patrol also needs the right to change the camera's
+see the schedule with the switches dimmed and without Delete. Turning on a patrol also needs the right to change the camera's
 settings, as it drives through your home with the camera. With `controls: false` the tab shows the schedule only.
 
 All times are those of the vacuum's own clock. When it is set to another time zone than Home Assistant, a line
