@@ -363,6 +363,18 @@ def test_holds_changes_wants_each_field_written() -> None:
         assert not holds_changes(other, changes, SAROS_10R, passes=True), field
 
 
+def test_holds_changes_reads_a_field_left_out_as_the_values_do() -> None:
+    changes = {3: RoomValues("vac_and_mop", 104, 245, 300, 1)}
+    bare = entry(3, 104, 245)
+    del bare["repeat"], bare["seq_type"]
+    assert values_of(bare, SAROS_10R) == changes[3]
+    assert holds_changes(parsed([bare]), changes, SAROS_10R, passes=True)
+    twice = {3: dataclasses.replace(changes[3], passes=2)}
+    assert not holds_changes(parsed([bare]), twice, SAROS_10R, passes=True)
+    then = {3: RoomValues("vac_then_mop", 104, 245, 300, 1)}
+    assert not holds_changes(parsed([bare]), then, SAROS_10R, passes=True)
+
+
 def test_holds_changes_ignores_passes_that_were_not_written() -> None:
     changes = {3: RoomValues("vac_and_mop", 104, 245, 300, 1)}
     assert holds_changes(parsed(), changes, SAROS_10R, passes=False)

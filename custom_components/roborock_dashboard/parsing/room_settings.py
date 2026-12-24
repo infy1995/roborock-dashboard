@@ -68,6 +68,8 @@ _MODE_CODES: Final[dict[str, frozenset[int]]] = {
     "mop_mode": frozenset({CleanRoutes.CUSTOMIZED.code, CleanRoutes.SMART_MODE.code}),
 }
 _VERSION_DIGITS: Final = 16
+# What an entry stands for without these fields.
+_LEFT_OUT: Final[dict[str, object]] = {"repeat": 1, "seq_type": 0}
 
 
 @dataclass(frozen=True)
@@ -148,13 +150,14 @@ def values_of(entry: RoomEntry, features: CleanModeFeatures) -> RoomValues:
         if features.is_clean_route_setting_supported
         else None
     )
-    sequence = cast(int, entry.get("seq_type", 0))
+    full = {**_LEFT_OUT, **entry}
+    sequence = cast(int, full["seq_type"])
     return RoomValues(
         mode=get_app_mode(fan, water, route, sequence, features),
         fan=fan,
         water=water,
         route=route,
-        passes=cast(int, entry.get("repeat", 1)),
+        passes=cast(int, full["repeat"]),
     )
 
 
@@ -268,8 +271,12 @@ def holds_changes(
     *,
     passes: bool,
 ) -> bool:
-    """Whether every changed room has the fields that ``changed_table`` writes."""
-    entries = {segment_of(entry): entry for entry in table}
+    """Whether every changed room has the fields that ``changed_table`` writes.
+
+    A field the robot leaves out counts as ``values_of`` reads it: one pass, and no
+    sequence.
+    """
+    entries = {segment_of(entry): {**_LEFT_OUT, **entry} for entry in table}
     return all(
         segment in entries
         and _written(segment, values, features, passes=passes).items()
