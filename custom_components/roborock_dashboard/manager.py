@@ -3613,15 +3613,16 @@ class VacuumManager:
                 "Clean of %s: start sent by a control; the clean already shows",
                 short,
             )
-            self._refresh_device_settings()
+            self._refresh_task_views()
             return
         _LOGGER.debug(
             "Clean of %s: start sent by a control; watched from the robot's next state",
             short,
         )
         if not activity.begins_at(self.coordinator.properties_api.status):
-            # It holds back the settings that wait for the end of a clean at once.
-            self._refresh_device_settings()
+            # It holds back the settings that wait for the end of a clean at once, and
+            # no next clean is told.
+            self._refresh_task_views()
             return
         try:
             # As at a core update: the begin, its fields and its read.
@@ -3630,6 +3631,7 @@ class VacuumManager:
                 self.live,
                 **self._status_fields(),
                 device_settings=self._device_rows(),
+                schedules=self._schedule_view(),
             )
             self._state_read_pending = True
             self._notify(())
@@ -3640,7 +3642,17 @@ class VacuumManager:
                 short,
                 type(err).__name__,
             )
-            self._refresh_device_settings()
+            self._refresh_task_views()
+
+    def _refresh_task_views(self) -> None:
+        """Tell the clients in one push what goes by ``task_running``, if it changed."""
+        if self._stopped:
+            return
+        live = self.live
+        rows, view = self._device_rows(), self._schedule_view()
+        if (rows, view) != (live.device_settings, live.schedules):
+            self.live = replace(live, device_settings=rows, schedules=view)
+            self._notify(())
 
     @property
     def start_watched(self) -> bool:

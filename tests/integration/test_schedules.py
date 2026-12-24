@@ -51,7 +51,7 @@ from custom_components.roborock_dashboard.websocket import live_payload
 from tests.integration.test_control_order import FEATURES, ROOMS, show_map
 from tests.json_helpers import as_json
 from tests.live_helpers import ACTIVE, IDLE, set_update_success
-from tests.parsing.test_device_settings import DRYER, SAROS_10R
+from tests.parsing.test_device_settings import CARPETS, DRYER, SAROS_10R
 from tests.parsing.test_schedules import CUSTOM, HOME, timer
 from tests.parsing.test_schedules import ROOMS as ROOM_PARAMS
 from tests.photo_robot import IDS, OLDER, SHORT, Setup
@@ -1138,6 +1138,41 @@ async def test_no_next_clean_during_a_clean(
     assert world.view == replace(before, next=None, uncounted=0)
     await world.update(1, **IDLE)
     assert world.view == before
+
+
+@pytest.mark.parametrize("path", ["watched", "prepares", "fails"])
+async def test_a_start_of_ours_hides_the_next_clean_at_once(
+    world: World, monkeypatch: pytest.MonkeyPatch, path: str
+) -> None:
+    """In the push of the blocked settings, not only at core's next update."""
+
+    def broken(_now: float) -> bool:
+        raise ZeroDivisionError
+
+    world.robot.facts = CARPETS
+    await world.update()
+    await world.read()
+    if path != "watched":  # core showed the preparation while the command went
+        state = manager_module.RoborockStateCode.attaching_the_mop
+        await world.update(1, **(IDLE | {"state": state}))
+    if path == "fails":
+        monkeypatch.setattr(world.manager, "_follow_clean", broken)
+    pushed: list[Any] = []
+    world.manager.add_live_listener(
+        lambda live, _events: pushed.append(
+            live_payload(live, photos_tab=False, locked=())
+        )
+    )
+    assert world.view.next == NextClean(FIRST, RUN, 0)
+    await world.hold("live")  # the read that a clean begins pushes its steps itself
+
+    world.manager.note_start()
+
+    assert len(pushed) == 1
+    assert pushed[0]["schedules"]["next"] is None
+    assert "task_running" in json.dumps(as_json(pushed[0]["device_settings"]))
+    world.let_go()
+    await world.setup.settle()
 
 
 async def test_what_is_not_counted(world: World) -> None:

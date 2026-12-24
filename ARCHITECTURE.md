@@ -955,9 +955,9 @@ for `roborock_dashboard/schedules`, answered at once), as one series in the cont
   `SCHEDULE_RETRY_SECONDS` (1 h) after one that failed. Nothing is asked by itself: a
   card on the screen does that. Later cleans are looked for after the wall time at which
   one was seen to pass, so the hour that comes twice in autumn does not count it again.
-- **The view** (`_schedule_view`, at every core update) works out the next clean in the
-  vacuum's wall time. It is not told while a clean runs or is open, nor while core lost
-  the vacuum. `uncounted` says how many more may start at a time we cannot read. When
+- **The view** (`_schedule_view`, at every core update and at a start of ours) works out
+  the next clean in the vacuum's wall time. It is not told while a clean runs or is open,
+  nor while core lost the vacuum. `uncounted` says how many more may start at a time we cannot read. When
   the view fails, the one before it stays, but after a series that failed it is
   `unread` without a list.
 
