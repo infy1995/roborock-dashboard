@@ -378,6 +378,7 @@ def edit(
         pytest.param(HOME | {"clean_mop": True}, "none", id="clean_mop_true"),
         pytest.param(HOME | {"clean_order_mode": 1}, "none", id="clean_order_1"),
         pytest.param(HOME | {"clean_order_mode": False}, "none", id="clean_order_no"),
+        pytest.param(HOME | {"map_index": 0}, "none", id="whole_home_of_a_map"),
         pytest.param(HOME | {"map_index": "0"}, "none", id="map_as_text"),
         pytest.param(HOME | {"repeat": 2}, "all", id="passes_2"),
         pytest.param(HOME | {"repeat": 3}, "none", id="passes_3"),
@@ -386,8 +387,8 @@ def edit(
         pytest.param(HOME | {"seq_type": 1}, "all", id="vac_then_mop"),
         pytest.param(HOME | {"seq_type": 2}, "none", id="unknown_sequence"),
         pytest.param(SMART, "all", id="smart_plan"),
-        pytest.param(SMART | {"repeat": 2}, "all", id="smart_plan_passes_2"),
-        pytest.param(SMART | {"repeat": 3}, "none", id="smart_plan_passes_3"),
+        pytest.param(SMART | {"repeat": 2}, "none", id="smart_plan_passes_2"),
+        pytest.param(CUSTOM | {"repeat": 2}, "none", id="custom_passes_2"),
         pytest.param(SMART | {"seq_type": 1}, "none", id="smart_plan_in_sequence"),
         pytest.param(SMART | {"fan_power": 102}, "none", id="smart_plan_in_part"),
         pytest.param(
@@ -413,6 +414,7 @@ def test_edit_of(params: object, expected: ScheduleEdit) -> None:
         (ROOMS, "on", None, "none"),
         (ROOMS, "disable", 1, "all"),
         (ROOMS, "disable", None, "all"),
+        (ROOMS | {"map_index": "0"}, "disable", 0, "none"),
         # A map that is not told is not the one that is not known.
         (without(ROOMS, "map_index"), "on", None, "none"),
         (without(ROOMS, "map_index"), "on", 0, "none"),

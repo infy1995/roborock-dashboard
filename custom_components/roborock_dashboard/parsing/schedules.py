@@ -66,8 +66,6 @@ _KNOWN_KEYS: Final = frozenset(
         "clean_order_mode",
     }
 )
-# SmartPlan and custom choose the passes themselves; the app sends its own all the same.
-_PASSES: Final = (1, 2)
 
 
 @dataclass(frozen=True)
@@ -207,14 +205,16 @@ def plan_of(timer: CleanTimer, features: CleanModeFeatures) -> CleanPlan | None:
 
 
 def _is_known(
-    params: dict[str, object], values: RoomValues, features: CleanModeFeatures
+    params: dict[str, object], plan: CleanPlan, features: CleanModeFeatures
 ) -> bool:
     """Whether an entry holds nothing that an edit would lose or change unseen.
 
-    ``values`` are those of the entry, so its codes are integers.
+    ``plan`` is that of the entry, so its codes are integers. An edit writes the whole
+    home for any map (-1).
     """
     routes = features.is_clean_route_setting_supported
-    sequence = 1 if values.mode == VAC_THEN_MOP else 0
+    sequence = 1 if plan.values.mode == VAC_THEN_MOP else 0
+    flag = params.get("map_index", -1)
     return (
         params.keys() <= _KNOWN_KEYS
         and all(
@@ -222,7 +222,8 @@ def _is_known(
             for key, value in (("clean_mop", 1), ("clean_order_mode", 0))
         )
         and params.get("seq_type", 0) == sequence
-        and _is_int(params.get("map_index", -1))
+        and _is_int(flag)
+        and (bool(plan.rooms) or flag == -1)
         and (routes or "mop_mode" not in params)
     )
 
@@ -233,13 +234,14 @@ def _values_edit(plan: CleanPlan, features: CleanModeFeatures) -> ScheduleEdit:
     mode = values.mode
     if mode not in ("smart_mode", "custom"):
         return "all" if check_values(values, None, features) else "none"
-    # One code of such a mode names it, so the others are compared as well.
+    # One code of such a mode names it, so the others are compared as well. An edit
+    # writes it with one pass.
     exact = mode in get_app_modes(features) and (
         values.fan,
         values.water,
         values.route,
     ) == get_mode_button_codes(mode, features, "", current=(None, None, None))
-    if plan.rooms or not exact or values.passes not in _PASSES:
+    if plan.rooms or not exact or values.passes != 1:
         return "none"
     return "all" if mode == "smart_mode" else "time"
 
@@ -260,7 +262,7 @@ def edit_of(
     if plan is None or parse_cron(timer.cron) is None:
         return "none"
     # A plan is made of a dict only.
-    if not _is_known(cast(dict[str, object], timer.params), plan.values, features):
+    if not _is_known(cast(dict[str, object], timer.params), plan, features):
         return "none"
     if (
         plan.rooms
