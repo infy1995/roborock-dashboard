@@ -9,11 +9,22 @@ changes bump the minor version.
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-24
+
 ### Added
 
-- **Settings of each room.** In the Customize mode, see and change the settings of each
-  room, and clean chosen rooms and zones with them (a robot that takes it). This was
-  tried on a simulated vacuum only, not on a real one yet.
+- **Settings of each room.** In the Customize mode the card shows how each room is
+  cleaned and lets you change it: mode, suction, water, passes and route. Clean chosen
+  rooms, each with its own settings, or draw zones and clean them with one set of
+  settings. The card says which rooms have no settings yet. You see this only on a
+  vacuum that keeps settings per room.
+
+  It was tried on a simulated vacuum only, not on a real one yet: after your first
+  change, compare the rooms in the Roborock app.
+
+### Changed
+
+- **The settings sheet on a phone** keeps its title and Clean in view while you scroll.
 
 ## [0.16.0] - 2026-12-24
 
