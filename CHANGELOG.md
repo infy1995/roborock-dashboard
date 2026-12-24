@@ -23,6 +23,12 @@ changes bump the minor version.
 - **Settings opens faster.** The values of the dock's settings appear one right after
   another; before, there was a second between them.
 
+### Fixed
+
+- **The gentlest suction has its name.** On a vacuum without the mode Mop, the
+  card called it "off (mop only)" and the cleaning mode in the history "Mop"; now
+  they read "gentle" and "Vac & Mop".
+
 ## [0.15.0] - 2026-12-23
 
 ### Added

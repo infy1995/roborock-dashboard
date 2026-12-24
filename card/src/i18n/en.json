@@ -250,6 +250,7 @@
   "suction.3": "turbo",
   "suction.4": "max",
   "suction.5": "off (mop only)",
+  "suction.gentle": "gentle",
   "suction.6": "custom",
   "suction.7": "carpet",
   "suction.8": "MAX+",

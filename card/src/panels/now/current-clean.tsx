@@ -1,6 +1,7 @@
 // The steps of the clean in progress, all of them, in Details: the one block of
 // "Now" that follows the newest step.
 import { useMemo, useRef } from 'preact/hooks';
+import { gentleSuction } from '../../data/settings';
 import type { LivePayload } from '../../data/types';
 import type { Translate } from '../../i18n';
 import { formatTime } from '../../format/dates';
@@ -51,7 +52,13 @@ export function CleanSteps({
       ) : groups.length === 0 ? (
         <p class="secondary">{t('now.no_steps')}</p>
       ) : (
-        <Timeline groups={groups} rooms={rooms} t={t} currentRoom={live.room_id} />
+        <Timeline
+          groups={groups}
+          rooms={rooms}
+          t={t}
+          currentRoom={live.room_id}
+          gentle={gentleSuction(live.cleaning)}
+        />
       )}
     </StepsSection>
   );

@@ -9,6 +9,7 @@ import type { VacuumFacts } from '../../data/facts';
 import { PhotoChanges } from '../../data/photo-changes';
 import type {
   HistoryPayload,
+  LivePayload,
   PastMapPayload,
   RecordPayload,
   RecordSummary,
@@ -32,6 +33,7 @@ import { ICONS } from '../../ui/icons';
 import { arrange as arrangeHistory, HistoryPanel } from '.';
 
 const t = createTranslator('en');
+const idle = liveIdle as unknown as LivePayload;
 const fixture = history as HistoryPayload;
 const [completed, interrupted, empty] = fixture.records;
 // Through `unknown`: the values of the steps in a JSON file get a type each.
@@ -653,6 +655,29 @@ describe('history details: timeline', () => {
     expect(labels(root)).toHaveLength(21);
     expect([...root.querySelectorAll('button')].map((node) => node.textContent)).toEqual(['History']);
     expect(root.querySelector('[aria-current="step"]')).toBeNull();
+  });
+
+  it.each([
+    ['with the mode Mop', idle.cleaning, 'Mop, suction: off (mop only), mop: low, 5'],
+    ['without it', { ...idle.cleaning!, modes: ['vac_and_mop', 'vacuum'] }, 'Vac & Mop, suction: gentle, mop: low, 5'],
+    ['without the settings', undefined, 'Mop, suction: off (mop only), mop: low, 5'],
+  ])('names suction 5 of a step by what the vacuum can do: %s', async (_name, cleaning, said) => {
+    const events = [step(0, 'segment_clean_start', { '2': 16, '3': 5, '4': 25 })];
+    const { root } = await show({ ...detail({ events }), live: ready({ ...idle, cleaning }) }, opened);
+    expect(texts(root, '.step-detail')).toEqual([said]);
+  });
+
+  it('names the gentle suction in a small step too, in its title and its line', async () => {
+    const events = [
+      step(0, 'segment_clean_start', { '2': 16 }),
+      step(5, 'parameter_set', { '211': 1, '212': 0x10192, '213': 0x10195 }),
+    ];
+    const cleaning = { ...idle.cleaning!, modes: ['vac_and_mop', 'vacuum'] };
+    const { root } = await show({ ...detail({ events }), live: ready({ ...idle, cleaning }) }, opened);
+    expect(texts(root, '.step.small .step-label')).toEqual(['Switch suction power and water flow manually']);
+    expect(texts(root, '.step.small .step-detail')).toEqual([
+      'Switch to suction: gentle, mop: low, 5, route: standard',
+    ]);
   });
 
   it('names the areas of a zone clean', async () => {
