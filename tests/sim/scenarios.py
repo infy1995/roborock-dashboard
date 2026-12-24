@@ -455,7 +455,7 @@ def _settings_robot() -> SimulatedVacuum:
 
 async def _settings(script: Script, freezer: FrozenDateTimeFactory) -> None:
     """The same for every group, of a robot that has them all."""
-    await _read_settings(script, freezer, "dock", "carpet", "floor")
+    await _read_settings(script, freezer, "dock", "carpet", "floor", "robot")
 
 
 async def _read_settings(

@@ -106,7 +106,7 @@ export type DeviceRowStatus = 'ready' | 'reading' | 'unread' | 'unasked';
  * obstacles, or a clean is on (no setting of the dock has such a reason); or this user
  * may not change the settings of the group, which all its rows then say.
  */
-export type DeviceBlock = 'map_not_saved' | 'recognition_off' | 'task_running' | 'admins_only';
+export type DeviceBlock = 'map_not_saved' | 'recognition_off' | 'task_running' | 'app_only' | 'admins_only';
 
 /** One setting of the vacuum or its dock, by the robot's codes as texts. */
 export interface DeviceSettingRow {

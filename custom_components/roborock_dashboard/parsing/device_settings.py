@@ -27,6 +27,7 @@ from .clean_modes import product_nickname
 __all__ = [
     "CLEAN_DIRECTION_SETTING",
     "DEVICE_SETTINGS",
+    "DND_ACTIONS",
     "OTHER_DRY_TIMES_MODELS",
     "READ_FIELDS",
     "REMOVE_MOP_SETTING",
@@ -41,33 +42,46 @@ __all__ = [
     "DeviceParams",
     "DeviceSetting",
     "DeviceValues",
+    "DndSetting",
     "DryerSetting",
     "ReadName",
     "RobotStatus",
     "blocked",
+    "build_dnd_actions",
     "build_dryer",
+    "dnd_keys",
     "get_device_settings",
     "groups_reading",
+    "other_option",
+    "parse_button_light",
     "parse_carpet_boost",
     "parse_carpet_clean_mode",
     "parse_cleaning_fluid",
+    "parse_dnd",
     "parse_dryer",
+    "parse_offline_map",
     "parse_robot_location",
     "parse_robot_status",
     "parse_setting_status",
     "parse_switch_status",
+    "parse_voice_assistant",
     "parse_water_temperature",
+    "period_params",
+    "period_text",
     "robot_settings",
     "setting_groups",
     "vacuum_only_code",
+    "volume_steps",
     "with_answers",
 ]
 
 # The groups of settings; each is read on its own.
-type DeviceGroup = Literal["dock", "carpet", "floor"]
+type DeviceGroup = Literal["dock", "carpet", "floor", "robot"]
 # Why a setting the robot has cannot be changed now: the robot keeps no map, does not
 # recognize obstacles, or has a clean on. No setting of the dock has such a reason.
-type DeviceBlock = Literal["map_not_saved", "recognition_off", "task_running"]
+type DeviceBlock = Literal[
+    "map_not_saved", "recognition_off", "task_running", "app_only"
+]
 # The reads of our own; core has the other values.
 type ReadName = Literal[
     "wash_water_temperature",
@@ -87,6 +101,11 @@ type ReadName = Literal[
     "gap_clean",
     "heavy_dirt",
     "pet_things",
+    "voice_assistant",
+    "assistant_light",
+    "button_light",
+    "offline_map",
+    "dnd",
 ]
 type DeviceParams = dict[str, object] | list[object]
 type DeviceCommand = tuple[str, DeviceParams]
@@ -109,6 +128,11 @@ READ_FIELDS: Final[Mapping[ReadName, str]] = {
     "gap_clean": "gap_clean",
     "heavy_dirt": "heavy_dirt",
     "pet_things": "pet_things",
+    "voice_assistant": "voice_assistant",
+    "assistant_light": "assistant_light",
+    "button_light": "button_light",
+    "offline_map": "offline_map",
+    "dnd": "dnd",
 }
 
 # Compared with the app plugin. A model that is not listed takes the careful
@@ -171,6 +195,7 @@ CLEAN_DIRECTION_SETTING: Final = "clean_direction_status"
 REMOVE_MOP_SETTING: Final = "enable_remove_mop_status"
 # Not among the library's commands.
 _SET_CARPET_FIRST: Final = "app_set_priority_carpet_cleaning_status"
+_SET_VOICE_ASSISTANT: Final = "set_voice_service_switch"
 # Bits of ``switch_status``.
 _CARPET_FIRST_BIT: Final = 8
 _MOP_AGAIN_BIT: Final = 16
@@ -194,6 +219,22 @@ _DRY_SCHEDULED: Final = 2
 _DRY_STATUSES: Final = (0, 1, _DRY_SCHEDULED)
 _CRON: Final = re.compile(r"([0-5]?[0-9]) ([01]?[0-9]|2[0-3]) \* \* \*")
 _TIME: Final = re.compile(r"([01][0-9]|2[0-3]):([0-5][0-9])")
+_PERIOD: Final = re.compile(
+    r"([01][0-9]|2[0-3]):([0-5][0-9])-([01][0-9]|2[0-3]):([0-5][0-9])"
+)
+_DAY_MINUTES: Final = 24 * 60
+_OFF_PEAK_MINUTES: Final = 6 * 60  # the shortest the app takes
+
+# The volumes of the robot, compared with the app plugin: from, to and including, of
+# the models that do not take 10 to 100.
+_VOLUME_STEP: Final = 5
+_VOLUMES: Final[Mapping[str, tuple[int, int]]] = {
+    **dict.fromkeys(("a26", "a27"), (5, 90)),
+    **dict.fromkeys(("a14", "a15", "p6", "s5e", "a05"), (30, 100)),
+    **dict.fromkeys(("t7", "a11"), (50, 90)),
+    **dict.fromkeys(("t7p", "a09", "a10"), (20, 90)),
+}
+_OTHER_VOLUMES: Final = (10, 100)
 
 
 @dataclass(frozen=True)
@@ -226,8 +267,27 @@ class DryerSetting:
         return bool(self.cron) and self.at is None
 
 
+# What do not disturb can suppress, by the robot's names: to go on with a clean after
+# charging, the full voice, the lights, emptying the bin and drying the mop.
+DND_ACTIONS: Final = ("resume", "vol", "led", "dust", "dry")
+
+
+@dataclass(frozen=True)
+class DndSetting:
+    """Do not disturb, as ``get_dnd_timer`` answers it.
+
+    ``enabled``: 0 or 1. ``period``: the hours (``22:00-07:00``), also while it is off;
+    ``None`` when the robot has none. ``actions``: those of ``DND_ACTIONS`` it told, 1
+    for one that is suppressed; empty for a robot without them.
+    """
+
+    enabled: int
+    period: str | None
+    actions: tuple[tuple[str, int], ...] = ()
+
+
 # The answer of a read of our own.
-type DeviceAnswer = int | str | DryerSetting
+type DeviceAnswer = int | str | DryerSetting | DndSetting
 
 
 @dataclass(frozen=True)
@@ -241,11 +301,16 @@ class DeviceFacts:
     does not tell. ``recognizes_obstacles``: its obstacle recognition is on (bit 0 of
     ``camera_status``), ``None`` when it does not tell. ``location``: the
     region the robot was made for (``de``), the one fact from a read of our own;
-    ``None`` until it was answered.
+    ``None`` until it was answered. ``has_dnd_list``: it keeps several periods of do
+    not disturb, which other commands read and set. ``is_dock_known``: core reports a
+    dock, the library knows it, and the features here are of that one; else a feature
+    of the dock that is missing says nothing (the library then takes a plain charging
+    dock).
     """
 
     model: str | None
     dock_type: int | None
+    is_dock_known: bool
     is_washable: bool
     is_collectable: bool
     is_dryable: bool
@@ -281,6 +346,15 @@ class DeviceFacts:
     is_pet_supplies_deep_clean_supported: bool  # 43
     is_avoid_collision_mode_supported: bool  # 36
     is_two_gears_no_collision_supported: bool  # 118
+    is_voice_control_supported: bool  # 37
+    is_voice_control_led_supported: bool  # 58
+    is_set_child_supported: bool
+    is_led_status_switch_supported: bool
+    is_flow_led_setting_supported: bool
+    is_supported_valley_electricity: bool
+    is_offline_map_supported: bool
+    is_support_custom_dnd: bool
+    has_dnd_list: bool
     recognizes_obstacles: bool | None = None
     location: str | None = None
 
@@ -301,7 +375,11 @@ class RobotStatus:
 
 @dataclass(frozen=True)
 class DeviceValues:
-    """The values of the settings, the robot's raw codes; ``None``: not known."""
+    """The values of the settings, the robot's raw codes; ``None``: not known.
+
+    ``off_peak_time``: the hours of the off-peak charging (``22:00-07:00``), known only
+    while it is on.
+    """
 
     smart_wash: int | None = None
     wash_interval: int | None = None
@@ -325,6 +403,16 @@ class DeviceValues:
     heavy_dirt: int | None = None
     pet_things: int | None = None
     collision: int | None = None
+    volume: int | None = None
+    voice_assistant: int | None = None
+    assistant_light: int | None = None
+    child_lock: int | None = None
+    button_light: int | None = None
+    status_light: int | None = None
+    off_peak: int | None = None
+    off_peak_time: str | None = None
+    offline_map: int | None = None
+    dnd: DndSetting | None = None
 
 
 def with_answers(
@@ -357,20 +445,25 @@ class DeviceSetting:
     a fact that is read once, only while it is not known.
     ``commands``: the names of those that change it.
     ``options``: what may be chosen now, in the app's order; empty when the value
-    is unknown or none of them, so that nothing the card cannot show is replaced.
+    is unknown or none of them, so that nothing the card cannot show is replaced (the
+    volume is a number, shown whatever it is).
     ``build``: the commands for one of the options, in the order to send them, with
-    the time of day (``07:05``) of a drying schedule; ``ValueError`` when they cannot
-    be built. It does not check the option: ask ``options`` first. ``sent``: the
-    values the robot has once it took those commands. ``once``: it may not go out a
-    second time. ``fresh``: its one read goes right before the write, into the values
-    of ``build``. ``time``: the time of day it keeps (``07:05``), also while another
-    value is chosen. ``timed``: the option that is chosen with a time of day, and no
-    other is. ``read_back``: the reads of our own after a change, of which those the
-    robot has go; ``None``: ``reads``. ``shown``: whether the card shows it now; a
-    hidden row is still read, so that it has its value once it shows. ``idle_only``: not
-    while a task runs, so the robot's own status is read right before the write, which
-    does not go out a second time. ``needs``: what the robot must have on. ``blocked``
-    judges both.
+    the time of day (``07:05``) of a drying schedule or a period (``22:00-07:00``);
+    ``ValueError`` when they cannot be built, also with the other form of time. It does
+    not check the option: ask ``options`` first. ``sent``: the values the robot has once
+    it took those commands. ``once``: it may not go out a second time. ``fresh``: its
+    one read goes right before the write, into the values of ``build``, and has to give
+    an answer of this kind.
+    ``time``: the time of day (``07:05``) or the period it has, of a schedule also while
+    another value is chosen. ``timed``: the option that is chosen with a time, and no
+    other is; ``period``: that time is a period. ``read_back``: the reads of our own
+    after a change, of which those the robot has go; ``None``: ``reads``. ``shown``:
+    whether the card shows it now; a hidden row is still read, so that it has its value
+    once it shows.
+    ``idle_only``: not while a task runs, so the robot's own status is read right before
+    the write, which does not go out a second time. ``needs``: what the robot must have
+    on. ``off_only``: turning it on is tied to a consent, which stays in the app; no
+    command that turns it on can be built. ``blocked`` judges these three.
     """
 
     group: DeviceGroup
@@ -385,22 +478,35 @@ class DeviceSetting:
     ]
     sent: Callable[[DeviceValues, Sequence[DeviceCommand]], DeviceValues]
     once: bool = False
-    fresh: bool = False
+    fresh: type[DryerSetting | DndSetting] | None = None
     time: Callable[[DeviceValues], str | None] = _no_time
     timed: str | None = None
+    period: bool = False
     read_back: tuple[ReadName, ...] | None = None
     shown: Callable[[DeviceFacts, DeviceValues], bool] = _always
     idle_only: bool = False
     needs: Literal["map", "recognition"] | None = None
+    off_only: bool = False
+
+
+def other_option(value: str | None) -> str | None:
+    """Where a switch can go from its value; ``None`` for one that is no switch's."""
+    return {"0": "1", "1": "0"}.get(value or "")
 
 
 def blocked(
-    setting: DeviceSetting, facts: DeviceFacts, *, task_running: bool
+    setting: DeviceSetting,
+    facts: DeviceFacts,
+    *,
+    option: str | None,
+    task_running: bool,
 ) -> DeviceBlock | None:
     """Why a setting that the robot has cannot be changed now; ``None``: it can.
 
     The one rule for the row of the card and for the refusal of a change. What the
-    robot does not tell of itself blocks nothing.
+    robot does not tell of itself blocks nothing. ``option``: what it would become, the
+    one asked for or for the row its ``other_option``; ``app_only`` belongs to turning
+    it on alone.
     """
     if setting.needs == "map" and facts.saves_map is False:
         return "map_not_saved"
@@ -408,6 +514,8 @@ def blocked(
         return "recognition_off"
     if setting.idle_only and task_running:
         return "task_running"
+    if setting.off_only and option == "1":
+        return "app_only"
     return None
 
 
@@ -461,6 +569,47 @@ def _text(code: int | None) -> str | None:
 def _choice(value: str | None, offered: list[str]) -> tuple[str, ...]:
     """The offered values, or none when the current one is not among them."""
     return tuple(offered) if value in offered else ()
+
+
+def _one_number(items: object) -> int | None:
+    """The number of a list with nothing else (``[50]``), else ``None``."""
+    if isinstance(items, list) and len(items) == 1 and type(items[0]) is int:
+        return items[0]
+    return None
+
+
+# A period of the day, as the row and the request have it: ``22:00-07:00``.
+
+
+def period_params(period: str | None, *, at_least: int = 1) -> list[object]:
+    """Start and end of a period as the robot takes them: hour, minute, hour, minute.
+
+    ``ValueError`` for no period, and for one shorter than ``at_least`` minutes; an
+    end before the start is the next day, and equal ends are no period.
+    """
+    match = _PERIOD.fullmatch(period or "")
+    if match is None:
+        raise ValueError("no period")
+    sh, sm, eh, em = (int(part) for part in match.groups())
+    if (eh * 60 + em - sh * 60 - sm) % _DAY_MINUTES < at_least:
+        raise ValueError("too short")
+    return [sh, sm, eh, em]
+
+
+def period_text(sh: object, sm: object, eh: object, em: object) -> str | None:
+    """The period of the robot's four numbers (``22:00-07:00``).
+
+    ``None`` unless all four are times of day and the ends differ.
+    """
+    parts = (sh, sm, eh, em)
+    if any(type(part) is not int for part in parts):
+        return None
+    text = "{:02}:{:02}-{:02}:{:02}".format(*parts)
+    try:
+        period_params(text)
+    except ValueError:
+        return None
+    return text
 
 
 # When the mop is washed.
@@ -524,26 +673,37 @@ def _code_setting(  # noqa: PLR0913 - one argument per column of the table
     shown: Callable[[DeviceFacts, DeviceValues], bool] = _always,
     idle_only: bool = False,
     needs: Literal["map", "recognition"] | None = None,
+    any_value: bool = False,
+    off_only: bool = False,
 ) -> DeviceSetting:
     """A setting that is one code: ``field`` of the values, in ``params`` when sent.
 
-    ``params``: an object, or a list with one, in which the code is the only number.
+    ``params``: an object, or a list with one, in which the code is the only number, or
+    a list with the code alone. ``any_value``: it can be changed also from a value that
+    is not offered.
     """
 
     def value(_facts: DeviceFacts, values: DeviceValues) -> str | None:
         return _text(getattr(values, field))
 
     def options(facts: DeviceFacts, values: DeviceValues) -> tuple[str, ...]:
-        return _choice(value(facts, values), [str(code) for code in offered(facts)])
+        current, codes = value(facts, values), [str(code) for code in offered(facts)]
+        if any_value and current is not None:
+            return tuple(codes)
+        return _choice(current, codes)
 
     def build(
         option: str, _time: str | None, _facts: DeviceFacts, _values: DeviceValues
     ) -> tuple[DeviceCommand, ...]:
+        if off_only and option != "0":
+            raise ValueError("only to be turned off")
         return ((command, params(int(option))),)
 
     def sent(values: DeviceValues, commands: Sequence[DeviceCommand]) -> DeviceValues:
         [(_, taken)] = commands
-        [code] = [item for item in _answer(taken).values() if type(item) is int]
+        code = _one_number(taken)
+        if code is None:
+            [code] = [item for item in _answer(taken).values() if type(item) is int]
         change: dict[str, Any] = {field: code}
         return replace(values, **change)
 
@@ -560,6 +720,7 @@ def _code_setting(  # noqa: PLR0913 - one argument per column of the table
         shown=shown,
         idle_only=idle_only,
         needs=needs,
+        off_only=off_only,
     )
 
 
@@ -858,6 +1019,147 @@ def _only_vacuums(facts: DeviceFacts, values: DeviceValues) -> bool:
     return _carpet_mode_value(facts, values) == VACUUM_ONLY
 
 
+# The robot's own settings.
+
+
+def volume_steps(model: str | None) -> range:
+    """The volumes of a model by its short name (``a144``), both ends in."""
+    first, last = _VOLUMES.get(model or "", _OTHER_VOLUMES)
+    return range(first, last + 1, _VOLUME_STEP)
+
+
+def _off_peak_value(_facts: DeviceFacts, values: DeviceValues) -> str | None:
+    return _text(values.off_peak)
+
+
+def _build_off_peak(
+    option: str, time: str | None, _facts: DeviceFacts, _values: DeviceValues
+) -> tuple[DeviceCommand, ...]:
+    if option == "0":
+        return ((RoborockCommand.CLOSE_VALLEY_ELECTRICITY_TIMER.value, []),)
+    params = period_params(time, at_least=_OFF_PEAK_MINUTES)
+    return ((RoborockCommand.SET_VALLEY_ELECTRICITY_TIMER.value, params),)
+
+
+def _off_peak_sent(
+    values: DeviceValues, commands: Sequence[DeviceCommand]
+) -> DeviceValues:
+    [(_, params)] = commands
+    if not params:
+        return replace(values, off_peak=0, off_peak_time=None)
+    return replace(values, off_peak=1, off_peak_time=period_text(*params))
+
+
+# Do not disturb: when, and what is suppressed then.
+
+
+def dnd_keys(facts: DeviceFacts) -> tuple[str, ...]:
+    """What do not disturb can suppress on this robot.
+
+    To empty the bin or to dry the mop only with a dock that does so.
+    """
+    has = {"dust": facts.is_collectable, "dry": _has_drying(facts)}
+    return tuple(key for key in DND_ACTIONS if has.get(key, True))
+
+
+def _dnd_params(dnd: DndSetting, facts: DeviceFacts) -> dict[str, object]:
+    """All the actions of this robot as it told them, which every change sends.
+
+    ``ValueError`` when one is missing, or when it told one of a dock that is not
+    known: left out, the robot might begin to empty or dry at night again. Only a known
+    dock without the job leaves its action out.
+    """
+    known, keys = dict(dnd.actions), dnd_keys(facts)
+    if any(name not in known for name in keys):
+        raise ValueError("not every action known")
+    if not facts.is_dock_known and any(name not in keys for name in known):
+        raise ValueError("an action of a dock that is not known")
+    return {name: known[name] for name in keys}
+
+
+def build_dnd_actions(
+    key: str, option: str, dnd: DndSetting, facts: DeviceFacts
+) -> DeviceCommand:
+    """Change one of the suppressed actions and send the others back as read.
+
+    The command replaces them all: ``ValueError`` as ``_dnd_params``. 1 is suppressed.
+    """
+    params = _dnd_params(dnd, facts) | {key: int(option)}
+    return RoborockCommand.SET_DND_TIMER_ACTIONS.value, params
+
+
+def _dnd_value(_facts: DeviceFacts, values: DeviceValues) -> str | None:
+    return None if values.dnd is None else str(values.dnd.enabled)
+
+
+def _build_dnd(
+    option: str, time: str | None, _facts: DeviceFacts, _values: DeviceValues
+) -> tuple[DeviceCommand, ...]:
+    if option == "0":
+        return ((RoborockCommand.CLOSE_DND_TIMER.value, []),)
+    return ((RoborockCommand.SET_DND_TIMER.value, period_params(time)),)
+
+
+def _dnd_sent(values: DeviceValues, commands: Sequence[DeviceCommand]) -> DeviceValues:
+    """The robot keeps the hours when it is turned off, and always the actions."""
+    [(name, params)] = commands
+    known = values.dnd or DndSetting(enabled=0, period=None)
+    if name == RoborockCommand.SET_DND_TIMER.value:
+        known = replace(known, enabled=1, period=period_text(*params))
+    elif name == RoborockCommand.CLOSE_DND_TIMER.value:
+        known = replace(known, enabled=0)
+    else:
+        taken = cast(dict[str, int], params)
+        known = replace(known, actions=tuple(taken.items()))
+    return replace(values, dnd=known)
+
+
+def _dnd_action_setting(key: str) -> DeviceSetting:
+    """One of the actions; the command carries all, so they are read right before it."""
+
+    def value(_facts: DeviceFacts, values: DeviceValues) -> str | None:
+        return None if values.dnd is None else _text(dict(values.dnd.actions).get(key))
+
+    def options(facts: DeviceFacts, values: DeviceValues) -> tuple[str, ...]:
+        if values.dnd is None:
+            return ()
+        try:
+            _dnd_params(values.dnd, facts)
+        except ValueError:
+            return ()
+        return ("0", "1")
+
+    def shown(facts: DeviceFacts, values: DeviceValues) -> bool:
+        on = values.dnd is not None and values.dnd.enabled == 1
+        return on and value(facts, values) is not None
+
+    def build(
+        option: str, _time: str | None, facts: DeviceFacts, values: DeviceValues
+    ) -> tuple[DeviceCommand, ...]:
+        if values.dnd is None:
+            raise ValueError("do not disturb is not read")
+        return (build_dnd_actions(key, option, values.dnd, facts),)
+
+    return DeviceSetting(
+        group="robot",
+        key=f"dnd_{key}",
+        reads=lambda _facts: ("dnd",),
+        commands=frozenset({RoborockCommand.SET_DND_TIMER_ACTIONS.value}),
+        present=lambda facts: (
+            facts.is_support_custom_dnd
+            and not facts.has_dnd_list
+            and key in dnd_keys(facts)
+        ),
+        options=options,
+        value=value,
+        build=build,
+        sent=_dnd_sent,
+        once=True,
+        fresh=DndSetting,
+        shown=shown,
+    )
+
+
 # In the card's order.
 DEVICE_SETTINGS: Final[tuple[DeviceSetting, ...]] = (
     DeviceSetting(
@@ -934,7 +1236,7 @@ DEVICE_SETTINGS: Final[tuple[DeviceSetting, ...]] = (
         build=_build_dry_status,
         sent=_dryer_sent,
         once=True,
-        fresh=True,
+        fresh=DryerSetting,
         time=_dry_status_time,
         timed=str(_DRY_SCHEDULED),
     ),
@@ -949,7 +1251,7 @@ DEVICE_SETTINGS: Final[tuple[DeviceSetting, ...]] = (
         build=_build_dry_time,
         sent=_dryer_sent,
         once=True,
-        fresh=True,
+        fresh=DryerSetting,
     ),
     DeviceSetting(
         group="carpet",
@@ -1145,6 +1447,119 @@ DEVICE_SETTINGS: Final[tuple[DeviceSetting, ...]] = (
         ),
         needs="recognition",
     ),
+    _code_setting(
+        "robot",
+        "volume",
+        "volume",
+        RoborockCommand.CHANGE_SOUND_VOLUME.value,
+        lambda code: [code],
+        present=lambda _facts: True,
+        offered=lambda facts: list(volume_steps(_short_model(facts))),
+        # Core takes every volume from 0 to 100.
+        any_value=True,
+    ),
+    _code_setting(
+        "robot",
+        "voice_assistant",
+        "voice_assistant",
+        _SET_VOICE_ASSISTANT,
+        lambda code: {"data": code},
+        present=lambda facts: facts.is_voice_control_supported,
+        offered=lambda _facts: [0, 1],
+        read="voice_assistant",
+        # In the app turning it on comes with a consent to collect voice data.
+        off_only=True,
+    ),
+    _code_setting(
+        "robot",
+        "assistant_light",
+        "assistant_light",
+        RoborockCommand.SET_AP_MIC_LED_STATUS.value,
+        lambda code: {"status": code},
+        present=lambda facts: facts.is_voice_control_led_supported,
+        offered=lambda _facts: [0, 1],
+        read="assistant_light",
+    ),
+    _code_setting(
+        "robot",
+        "child_lock",
+        "child_lock",
+        RoborockCommand.SET_CHILD_LOCK_STATUS.value,
+        lambda code: {"lock_status": code},
+        present=lambda facts: facts.is_set_child_supported,
+        offered=lambda _facts: [0, 1],
+    ),
+    _code_setting(
+        "robot",
+        "button_light",
+        "button_light",
+        RoborockCommand.SET_LED_STATUS.value,
+        lambda code: [code],
+        present=lambda facts: facts.is_led_status_switch_supported,
+        offered=lambda _facts: [0, 1],
+        # Core has a value of it that it never reads.
+        read="button_light",
+    ),
+    _code_setting(
+        "robot",
+        "status_light",
+        "status_light",
+        RoborockCommand.SET_FLOW_LED_STATUS.value,
+        lambda code: {"status": code},
+        present=lambda facts: facts.is_flow_led_setting_supported,
+        offered=lambda _facts: [0, 1],
+    ),
+    DeviceSetting(
+        group="robot",
+        key="off_peak",
+        reads=_core_has_it,
+        commands=frozenset(
+            {
+                RoborockCommand.SET_VALLEY_ELECTRICITY_TIMER.value,
+                RoborockCommand.CLOSE_VALLEY_ELECTRICITY_TIMER.value,
+            }
+        ),
+        present=lambda facts: facts.is_supported_valley_electricity,
+        options=lambda facts, values: _choice(
+            _off_peak_value(facts, values), ["0", "1"]
+        ),
+        value=_off_peak_value,
+        build=_build_off_peak,
+        sent=_off_peak_sent,
+        time=lambda values: values.off_peak_time if values.off_peak == 1 else None,
+        timed="1",
+        period=True,
+    ),
+    _code_setting(
+        "robot",
+        "offline_map",
+        "offline_map",
+        RoborockCommand.SET_OFFLINE_MAP_STATUS.value,
+        lambda code: {"status": code},
+        present=lambda facts: facts.is_offline_map_supported,
+        offered=lambda _facts: [0, 1],
+        read="offline_map",
+    ),
+    DeviceSetting(
+        group="robot",
+        key="dnd",
+        reads=lambda _facts: ("dnd",),
+        commands=frozenset(
+            {
+                RoborockCommand.SET_DND_TIMER.value,
+                RoborockCommand.CLOSE_DND_TIMER.value,
+            }
+        ),
+        present=lambda facts: not facts.has_dnd_list,
+        options=lambda facts, values: _choice(_dnd_value(facts, values), ["0", "1"]),
+        value=_dnd_value,
+        build=_build_dnd,
+        sent=_dnd_sent,
+        time=lambda values: None if values.dnd is None else values.dnd.period,
+        timed="1",
+        period=True,
+    ),
+    *(_dnd_action_setting(key) for key in ("vol", "led", "dust", "dry", "resume")),
 )
 
 
@@ -1231,6 +1646,55 @@ def parse_carpet_boost(response: object) -> int:
 def parse_setting_status(response: object) -> int:
     """The ``status`` that the read of one setting answers, else ``ValueError``."""
     return _parse_code(response, "status", "status of a setting")
+
+
+def parse_voice_assistant(response: object) -> int:
+    """The code of a ``get_voice_service_switch`` answer, else ``ValueError``."""
+    return _parse_code(response, "data", "voice assistant setting")
+
+
+def parse_button_light(response: object) -> int:
+    """The one number of a ``get_led_status`` answer, else ``ValueError``."""
+    code = _one_number(response)
+    if code is None:
+        raise ValueError("no button light setting")
+    return code
+
+
+def parse_offline_map(response: object) -> int:
+    """Bit 0 of a ``get_offline_map_status`` answer, else ``ValueError``.
+
+    The other bits of the number are of other settings.
+    """
+    return _parse_code(response, "common_switch_status", "offline map setting") & 1
+
+
+def parse_dnd(response: object) -> DndSetting:
+    """Do not disturb in a ``get_dnd_timer`` answer.
+
+    ``ValueError`` unless it says whether it is on. An action with another value than 0
+    or 1 counts as not told, and hours that are no period as none.
+    """
+    answer = _answer(response)
+    enabled = answer.get("enabled")
+    if type(enabled) is not int or enabled not in {0, 1}:
+        raise ValueError("no do not disturb setting")
+    told = answer.get("actions")
+    actions: dict[str, object] = told if isinstance(told, dict) else {}
+    return DndSetting(
+        enabled=enabled,
+        period=period_text(
+            answer.get("start_hour"),
+            answer.get("start_minute"),
+            answer.get("end_hour"),
+            answer.get("end_minute"),
+        ),
+        actions=tuple(
+            (key, code)
+            for key in DND_ACTIONS
+            if type(code := actions.get(key)) is int and code in {0, 1}
+        ),
+    )
 
 
 def parse_dryer(response: object) -> DryerSetting:

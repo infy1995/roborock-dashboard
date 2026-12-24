@@ -633,6 +633,8 @@ async def test_live_websocket_fixtures_match_manager_payload(
     manager.live.map_rooms_version = "0123456789abcdef"
     # A room clean of the kitchen and the living room.
     manager.live.task_rooms = (16, 17)
+    # The settings of the vacuum have examples of their own.
+    manager.live.device_settings = ()
     manager.live.obstacles = MapObstacles(
         1024,
         768,

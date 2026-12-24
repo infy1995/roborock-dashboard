@@ -867,7 +867,22 @@
         ],
         "actions": [{"key": "clean_tray", "blocked": null}, {"key": "drain_tank", "blocked": null}]
        },
-       "floor": {"rows": [{"key": "mop_again", "status": "unasked", "value": null, "options": [], "time": null, "blocked": null}], "actions": []}
+       "floor": {"rows": [{"key": "mop_again", "status": "unasked", "value": null, "options": [], "time": null, "blocked": null}], "actions": []},
+       "robot": {
+        "rows": [
+         {
+          "key": "volume",
+          "status": "ready",
+          "value": "50",
+          "options": ["10", "15", "20", "25", "30", "35", "40", "45", "50", "55", "60", "65", "70", "75", "80", "85", "90", "95", "100"],
+          "time": null,
+          "blocked": null
+         },
+         {"key": "button_light", "status": "unasked", "value": null, "options": [], "time": null, "blocked": null},
+         {"key": "dnd", "status": "unasked", "value": null, "options": [], "time": null, "blocked": null}
+        ],
+        "actions": []
+       }
       }
      }
     },

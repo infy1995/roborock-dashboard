@@ -99,7 +99,8 @@ export const TIME_FIELDS = ['begin', 'end', 'time', 'seen'] as const;
  */
 export const ID_FIELDS = ['record_id', 'uid', 'id', 'key', 'task_id'] as const;
 
-const TIME_OF_DAY = /^\d\d:\d\d$/;
+/** A time of day (`07:05`) or a period (`22:00-07:00`), which stay as recorded. */
+const TIME_OF_DAY = /^\d\d:\d\d(-\d\d:\d\d)?$/;
 
 /** A file of the recording, which a payload names where Home Assistant gave a link. */
 const FILE = /^(map-\d+|past-map-\d+|photo-[0-9a-f]+)\.(png|jpg)$/;

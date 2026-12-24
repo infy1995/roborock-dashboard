@@ -48,6 +48,7 @@ from custom_components.roborock_dashboard.parsing import (
 from custom_components.roborock_dashboard.parsing.device_settings import (
     DeviceFacts,
     DeviceValues,
+    DndSetting,
     DryerSetting,
     ReadName,
     RobotStatus,
@@ -1606,6 +1607,14 @@ ROBOT_FLAGS = (
     "is_pet_supplies_deep_clean_supported",
     "is_avoid_collision_mode_supported",
     "is_two_gears_no_collision_supported",
+    "is_voice_control_supported",
+    "is_voice_control_led_supported",
+    "is_set_child_supported",
+    "is_led_status_switch_supported",
+    "is_flow_led_setting_supported",
+    "is_supported_valley_electricity",
+    "is_offline_map_supported",
+    "is_support_custom_dnd",
 )
 DOCK_FLAGS = (
     "is_washable",
@@ -1664,15 +1673,43 @@ def test_device_facts_say_whether_obstacles_are_recognized(
     assert RawCommandSource(api).device_facts().recognizes_obstacles is on
 
 
+@pytest.mark.parametrize(
+    ("text", "several"),
+    [
+        # Bit 0 of the 36th character from the end, alone and among others.
+        ("1" + "0" * 35, True),
+        ("00" + "F" + "0" * 35, True),
+        ("e" + "f" * 35, False),
+        ("10" + "0" * 35, False),
+        ("f" * 35, False),
+        ("", False),
+        (None, False),
+        (1 << 140, False),
+        ("0x1" + "0" * 35, False),
+        ("g" + "0" * 35, False),
+        ("1" + "0" * 35 + "\n", False),
+    ],
+)
+def test_device_facts_say_whether_there_are_several_quiet_periods(
+    text: object, several: bool
+) -> None:
+    device = SimpleNamespace(new_feature_set=text)
+    source = RawCommandSource(_facts_api(), device_info=device)
+    assert source.device_facts().has_dnd_list is several
+    assert RawCommandSource(_facts_api()).device_facts().has_dnd_list is False
+
+
 def test_without_a_dock_the_facts_and_values_are_empty() -> None:
     api = SimpleNamespace(device_features=None)
     source = RawCommandSource(api)
     empty = DeviceFacts(
         model=None,
         dock_type=None,
+        is_dock_known=False,
         wash_towel_modes=(),
         has_cleaning_fluid=False,
         saves_map=None,
+        has_dnd_list=False,
         **dict.fromkeys((*ROBOT_FLAGS, *DOCK_FLAGS), False),
     )
     assert source.device_facts() == empty
@@ -1687,8 +1724,36 @@ def test_an_odd_value_of_core_is_not_known(odd: object) -> None:
         smart_wash_params=SimpleNamespace(smart_wash=odd, wash_interval=odd),
         wash_towel_mode=SimpleNamespace(wash_mode=odd),
         dust_collection_mode=SimpleNamespace(mode=odd),
+        sound_volume=SimpleNamespace(volume=odd),
+        child_lock=SimpleNamespace(lock_status=odd),
+        flow_led_status=SimpleNamespace(status=odd),
+        valley_electricity_timer=SimpleNamespace(
+            enabled=odd, start_hour=22, start_minute=0, end_hour=7, end_minute=0
+        ),
     )
     assert RawCommandSource(api).core_device_values() == DeviceValues()
+
+
+@pytest.mark.parametrize(
+    ("enabled", "hours", "time"),
+    [
+        (1, (22, 0, 7, 5), "22:00-07:05"),
+        # What is left of an earlier period.
+        (0, (22, 0, 7, 5), None),
+        (1, (0, 0, 0, 0), None),
+        (1, (22, 0, 7, None), None),
+        (1, (22, True, 7, 0), None),
+    ],
+)
+def test_core_s_hours_of_off_peak_charging_count_while_it_is_on(
+    enabled: int, hours: tuple[object, ...], time: str | None
+) -> None:
+    names = ("start_hour", "start_minute", "end_hour", "end_minute")
+    timer = SimpleNamespace(enabled=enabled, **dict(zip(names, hours, strict=True)))
+    api = SimpleNamespace(valley_electricity_timer=timer)
+    assert RawCommandSource(api).core_device_values() == DeviceValues(
+        off_peak=enabled, off_peak_time=time
+    )
 
 
 ROBOT_SETTING = "app_get_robot_setting"
@@ -1764,6 +1829,17 @@ DEVICE_READS: list[tuple[ReadName, str, object, object, object]] = [
     ("gap_clean", "get_gap_deep_clean_status", {}, {"status": 1}, 1),
     ("heavy_dirt", "get_dirty_object_detect_status", {}, {"status": 1}, 1),
     ("pet_things", "get_pet_supplies_deep_clean_status", {}, {"status": 1}, 1),
+    ("voice_assistant", "get_voice_service_switch", [], {"data": 1}, 1),
+    ("assistant_light", "get_ap_mic_led_status", {}, {"status": 1}, 1),
+    ("button_light", "get_led_status", [], [1], 1),
+    ("offline_map", "get_offline_map_status", {}, {"common_switch_status": 19}, 1),
+    (
+        "dnd",
+        "get_dnd_timer",
+        [],
+        [{"enabled": 0, "actions": {"vol": 1}}],
+        DndSetting(enabled=0, period=None, actions=(("vol", 1),)),
+    ),
 ]
 
 

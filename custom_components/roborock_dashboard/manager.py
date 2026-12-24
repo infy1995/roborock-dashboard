@@ -102,6 +102,7 @@ from .parsing import (
     blocked,
     get_device_settings,
     groups_reading,
+    other_option,
     photo_uid,
     read_selected_rooms,
     robot_settings,
@@ -370,12 +371,13 @@ class _SentDeviceValues:
 
     ``sent``: its codes, by their field of ``DeviceValues``. ``old``: the codes of
     these fields that are no news from core: those before the command, and those of
-    the changes before it that core had not shown. ``until``: when its time is over
-    (``time.monotonic()``); who asks for it says when that is judged.
+    the changes before it that core had not shown. ``until``:
+    when its time is over (``time.monotonic()``); who asks for it says when that is
+    judged.
     """
 
-    sent: Mapping[str, int]
-    old: tuple[Mapping[str, int | None], ...]
+    sent: Mapping[str, int | str | None]
+    old: tuple[Mapping[str, int | str | None], ...]
     until: float
 
     def no_news(self, core: DeviceValues, names: Collection[str]) -> bool:
@@ -485,6 +487,7 @@ class VacuumManager:
             coordinator.properties_api,
             device_model(coordinator),
             self._run,
+            read_attr(read_attr(coordinator, "device"), "device_info"),
         )
         self.history = CleanHistory(hass, self.duid, self.source, self.retention)
         self._past_maps_loaded = past_map_store is not None
@@ -1767,10 +1770,13 @@ class VacuumManager:
         From no values at all: each one there is after them counts as sent.
         """
         only = setting.sent(DeviceValues(), commands)
-        sent: dict[str, int] = {
+        sent: dict[str, int | str | None] = {
             name: code for name, code in asdict(only).items() if code is not None
         }
-        old: list[Mapping[str, int | None]] = [
+        if "off_peak" in sent:
+            # Off has no hours; core's old ones are then told from newer ones.
+            sent.setdefault("off_peak_time", None)
+        old: list[Mapping[str, int | str | None]] = [
             {name: getattr(before.core, name) for name in sent}
         ]
         earlier = [before.held]
@@ -1912,7 +1918,12 @@ class VacuumManager:
                         value=value,
                         options=setting.options(facts, values),
                         time=setting.time(values),
-                        blocked=blocked(setting, facts, task_running=running),
+                        blocked=blocked(
+                            setting,
+                            facts,
+                            option=other_option(value),
+                            task_running=running,
+                        ),
                     )
                 )
         except Exception as err:  # as in a core update: log, never raise

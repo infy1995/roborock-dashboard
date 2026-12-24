@@ -465,6 +465,7 @@ export type RefusalReason =
   | 'task_running'
   | 'settings_changed'
   | 'not_custom'
+  | 'app_only'
   | 'admins_only';
 
 export interface ControlAnswer {
