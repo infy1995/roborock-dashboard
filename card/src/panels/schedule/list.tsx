@@ -60,13 +60,13 @@ export function List(props: ListProps) {
 function Row({ entry, schedules, now, selected, t, language, onOpen }: ListProps & { entry: ScheduleEntry }) {
   const { state, time } = entry;
   const refused = refusedText(entry, t);
+  // Why the vacuum does not accept it, or what is missing of what it cleans.
+  const warning = refused ?? goneText(entry, t);
   const clean = cleanText(entry, t);
   const when = time === null ? t('schedule.in_app') : null;
   // What is said of the same thing twice is said once.
-  const lines = refused ? [] : [clean === when ? null : clean, goneText(entry, t)];
-  if (!refused && datePassed(entry, schedules.zone, now)) {
-    lines.push(t('schedule.date_passed'));
-  }
+  const place = refused || clean === when ? null : clean;
+  const passed = !refused && datePassed(entry, schedules.zone, now);
   const aside: ComponentChildren =
     state === 'disable' ? <Icon name="warning" size={20} /> : state && t(state === 'on' ? 'device.on' : 'device.off');
   return (
@@ -80,8 +80,9 @@ function Row({ entry, schedules, now, selected, t, language, onOpen }: ListProps
       }
       note={
         <>
-          {refused && <span class="entry-line warn">{refused}</span>}
-          {lines.map((line) => line && <span key={line} class="entry-line">{line}</span>)}
+          {place && <span class="entry-line">{place}</span>}
+          {warning && <span class="entry-line warn">{warning}</span>}
+          {passed && <span class="entry-line">{t('schedule.date_passed')}</span>}
         </>
       }
       selected={entry.id === selected}

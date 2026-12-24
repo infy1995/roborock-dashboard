@@ -269,7 +269,7 @@ nav button[aria-current] {
   gap: 2px;
   min-width: max-content;
   height: 52px;
-  padding: 0 4px;
+  padding: 0 2px;
   font-size: 12px;
   line-height: 16px;
 }
@@ -2315,10 +2315,10 @@ button.part > .icon:last-of-type {
 :is(.narrow, .split) .zones.zones-schedule > .zone-details > * {
   order: 0;
 }
-.zones .schedule-list > .section-head {
+.zones :is(.schedule-list, .next-clean) > .section-head {
   margin-bottom: 8px;
 }
-.schedule-list > .control-note {
+:is(.schedule-list, .next-clean) > .control-note {
   margin-top: 8px;
 }
 .schedule-list .notice:not(:only-child) {
@@ -2337,8 +2337,8 @@ button.part > .icon:last-of-type {
 }
 /* On a phone the blocks are one column in the order the boards give each state:
    cleaning, the warnings, the map, This clean, the timeline, Before that and the
-   parts; docked, the warnings, the map, the last clean, the station, the parts
-   and Before that. History: the totals above the list; the way back and the
+   parts; docked, the warnings, the map, the next and the last clean, the station,
+   the parts and Before that. History: the totals above the list; the way back and the
    heading of the clean (one class stronger than Details' own order, so that it
    wins wherever it stands), the map, the facts, the timeline. Tab still follows
    the zones. */
@@ -3321,14 +3321,23 @@ dialog.settings-sheet[data-more]:has(.sheet-foot) {
 .this-clean .control-note {
   margin-bottom: 0;
 }
-/* The last clean: a 16px headline with how it ended, its icon and word. */
-.last-clean-headline {
+/* The last clean: a 16px headline with how it ended, its icon and word. The next
+   clean: when it starts, and under it what it cleans. */
+.last-clean-headline, .next-clean-when {
   font-size: 16px;
   font-weight: 500;
   line-height: 22px;
 }
 .last-clean-headline:focus:not(:focus-visible) {
   outline: none;
+}
+.next-clean-when, .next-clean-what {
+  overflow-wrap: anywhere;
+}
+.next-clean-what {
+  margin-top: 2px;
+  color: var(--secondary-text-color);
+  font-size: 12px;
 }
 .last-steps {
   margin-top: 12px;

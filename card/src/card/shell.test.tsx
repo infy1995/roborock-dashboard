@@ -631,10 +631,11 @@ describe('shell and the photos', () => {
     const asked = (type: string) => calls.filter((one) => (one as { type: string }).type === `roborock_dashboard/${type}`);
     await settle(() => fake.latest('live').send(liveSchedules));
     expect(texts(root, 'nav button').slice(0, 2)).toEqual(['Now', 'Schedule']);
-    // Without the controls nothing needs the rooms of the map before.
-    expect([asked('schedules'), asked('map_rooms')]).toEqual([[], []]);
+    // Now asks for its next clean; without the controls nothing needs the rooms of the map yet.
+    const ask = (panel: string) => ({ type: 'roborock_dashboard/schedules', entity_id: VACUUM, panel });
+    expect([asked('schedules'), asked('map_rooms')]).toEqual([[ask('now')], []]);
     await settle(() => button(root, 'Schedule')!.click());
-    expect(asked('schedules')).toEqual([{ type: 'roborock_dashboard/schedules', entity_id: VACUUM, panel: 'schedule' }]);
+    expect(asked('schedules')).toEqual([ask('now'), ask('schedule')]);
     expect(asked('map_rooms')).toHaveLength(1);
     // What the user opened is there again after another tab.
     await settle(() => root.querySelector<HTMLElement>('[data-entry="1766570000007"] button')!.click());

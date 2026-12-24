@@ -128,12 +128,12 @@ on the left (the warnings first, then [Clean](#controls) and the
 [routines](#routines), then, while the vacuum cleans, "This clean",
 "Before that" and the parts; between cleans the Dock, the parts and
 "Before that"; in three columns "Before that" is not in the list
-but under the timeline), the map in the middle, and the timeline or the last
-clean (the details) on the right.
+but under the timeline), the map in the middle, and the timeline, or the
+[next clean](#next-clean) and the last one (the details), on the right.
 
 | Width inside the card | Layout |
 | --- | --- |
-| below 700 px (a phone, most columns of a dashboard) | One column: the warnings, the map, Clean and the routines, then, while cleaning, "This clean", the timeline, "Before that" and the parts; between cleans the last clean, the Dock, the parts and "Before that". |
+| below 700 px (a phone, most columns of a dashboard) | One column: the warnings, the map, Clean and the routines, then, while cleaning, "This clean", the timeline, "Before that" and the parts; between cleans the [next clean](#next-clean), the last clean, the Dock, the parts and "Before that". |
 | 700 to 1299 px (for example a panel view on a laptop) | The list on the left (30% of the width, 280 to 340 px), on its right the map, and below the map (in this side column) the timeline or the last clean. "Before that" is in the list: above the parts while the vacuum cleans, below the parts between cleans. |
 | from 1300 px (for example a panel view on a monitor, or on a laptop with the side bar of Home Assistant closed) | Three columns: the list (340 px) on the left, the map in the middle, the timeline or the last clean (340 px) on the right, with "Before that" under it. "Now" is then at most 100rem wide (1600 px at the default text size), in the middle of the card. |
 
@@ -641,6 +641,17 @@ and an icon for how it ended (a check mark or a warning triangle); select one to
 open it in the history. A "History" link beside the title opens the tab. With no
 History tab the rows are not buttons and there is no link.
 
+### Next clean
+
+When your vacuum keeps its [schedule](#schedule) itself, "Next clean" stands above the last clean: when the vacuum
+starts next by itself ("Today 21:00", "Tomorrow 07:30", or a day further with its date, up to
+7 days ahead), what it cleans and in which mode. The time is that of the vacuum's own clock. "Schedule"
+beside the title opens that clean in its tab. Cleans whose time the card cannot read are
+counted in a line ("Not counting one set up in the Roborock app."); when there is no other, the section says only
+"Set up in the Roborock app". It is not there while a clean runs or is not finished, without a clean in the next 7 days, or
+when the schedule or the vacuum's time zone could not be read. The schedule is read when "Now"
+comes on the screen, at most every 10 minutes, so a change made in the Roborock app can show up later.
+
 ### Parts and Dock
 
 "Now" shows what the core Roborock integration's own entities tell about the
@@ -832,7 +843,7 @@ instead, among them those of the US region: such a vacuum shows the tab after a 
 Home Assistant until it has answered for the first time.
 
 Each row has the time and the days (or the one date), what is cleaned and in which mode, and whether it is on. A
-line under it says when a room of it is no longer on the map, when its date has passed, or
+line under it says when its date has passed and, in the warning colour, when a room of it is no longer on the map or
 why the vacuum does not accept it (with a triangle). Patrols and cleans that the
 card cannot read are listed too, as set up in the app. Schedules of [routines](#routines) are not here.
 
@@ -1340,7 +1351,7 @@ scroll. What does not fit scrolls on its own:
   map gives way last: it keeps at least 16 rem, and the timeline at least 10 rem
   of steps under its title; where both do not fit, the whole right column scrolls
   as one, its title with it. In three columns (from 1300 px) "Before that" stays
-  under the timeline or the last clean, which keeps the room that is left.
+  under the timeline or the last clean, which keeps the room that is left; the next clean stays above the last one.
 - "Now" with many warnings in a low window: where what is below the warnings
   would have less than 10 rem, the whole list scrolls as one, the warnings with
   it, so that nothing scrolls inside something else that scrolls.

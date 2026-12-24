@@ -961,7 +961,7 @@ for `roborock_dashboard/schedules`, answered at once), as one series in the cont
   the view fails, the one before it stays, but after a series that failed it is
   `unread` without a list.
 - **The card** (`useSchedules` in `card/src/data/schedules.ts`) asks once as a panel that
-  shows the schedules comes on screen, on a new connection, for another vacuum and as core has the
+  shows the schedules (the tab, or "Now" on a vacuum with a list of them, also while it shows no next clean) comes on screen, on a new connection, for another vacuum and as core has the
   vacuum back, and once more each time the status turns to `unasked` meanwhile; no timer.
   `schedulesStand` tells a list, a first read and one that brought nothing apart. The words are in
   `card/src/format/schedules.ts`: days and dates as the vacuum tells them, never through the
@@ -2317,7 +2317,7 @@ how it is built.
 | --- | --- |
 | `card/` | The custom element (`card/src/card/element.tsx`), the configuration and editor form (`card/src/card/config.ts`), the header (the name, the state in a pill, the battery) and tabs, each with the icon its panel names (`card/src/card/shell.tsx`) and the panel registry, where a panel names its title and its tab icon (`card/src/card/panels.ts`). |
 | `data/` | What talks to `hass`: the part of it the card uses (`card/src/data/hass.ts`), the websocket commands (`card/src/data/client.ts`, among them `requestRecordMap`, the `record_map` call), their payload types (`card/src/data/types.ts`) the hooks that hold the data (`card/src/data/hooks.ts`, among them `usePastMap`), the photo changes on their way and refused (`card/src/data/photo-changes.ts`), Find the robot (`useLocate`, `card/src/data/locate.ts`), the app's routines and when they are offered (`card/src/data/routines.ts`), and what core's entities say about the vacuum and its dock, found in the registry by translation key (the charging sensor, which has none, by its device class `battery_charging`) and read from `hass.states` (`card/src/data/facts.ts`, which also finds core's dock switches `dust_emptying`, `mop_washing` and `mop_drying` where the dock has them and they answer, and its sensor of the floor cleaning solution, `clean_fluid_empty`; `useControls` turns them on or off with `switch.turn_on` and `switch.turn_off`, on a tap only), and the cleaning settings: their rows, words, calls and answers and the card's read of the cleaning sequence while they are on screen (`card/src/data/settings.ts`; `useControls` sends a choice, on a tap only) and the queue of the changes not sent yet (`card/src/data/setting-queue.ts`), the settings of the vacuum and its dock: their groups, sections, rows and words, the request that has the open group read and the hook that sends it while the Settings tab is open (`card/src/data/device-settings.ts`; `useControls` sends a change, through the same queue), the request that has the schedules of the vacuum read and the hook that sends it while a panel shows them (`card/src/data/schedules.ts`), and the rooms of the current map: `map_rooms`, asked when the controls first show (also when they turn on), on every reconnect, when the card switches to another vacuum and when `map_rooms_version` changes (never the vacuum), its grid decoded, the room under a spot, the dimming of the rooms not chosen and the `rooms` and `custom_rooms` calls that Clean sends (`card/src/data/map-rooms.ts`; those of zones are in `card/src/data/zones.ts`). What the robot keeps for the rooms of one map is read by `useMapRead` (`card/src/data/map-read.ts`): for one vacuum, map, version of its rooms and connection, as it is shown, never pushed; the cleaning order (`card/src/data/order.ts`) and the settings of each room (`card/src/data/room-settings.ts`: `useRoomSettings`, what a choice makes of the settings of a room, `withMode` and `withValue`, and the settings of the zones, `zoneValues` and `zoneChoice`, whose mode follows from the codes as `get_app_mode` tells it). |
-| `panels/now/` | The "Now" panel on the three zones (`card/src/panels/now/index.tsx`, with its `arrange`): the timeline of the current clean (`card/src/panels/now/current-clean.tsx`), or the last one (`card/src/panels/now/last-clean.tsx`) with its steps; "Before that" (`card/src/panels/now/recent.tsx`); the warnings, "This clean", the station and the parts from what core's entities say (`card/src/panels/now/tiles.tsx`, from `facts` of `DashboardData`). What a panel last logged is kept with the vacuum's `photoChanges` so that a line is logged on change only (`card/src/ui/said.ts`, also for the zones' line of `card/src/ui/panel-layout.tsx`). |
+| `panels/now/` | The "Now" panel on the three zones (`card/src/panels/now/index.tsx`, with its `arrange`): the timeline of the current clean (`card/src/panels/now/current-clean.tsx`), or the next one by the schedule (`card/src/panels/now/next-clean.tsx`) and the last one (`card/src/panels/now/last-clean.tsx`) with its steps; "Before that" (`card/src/panels/now/recent.tsx`); the warnings, "This clean", the station and the parts from what core's entities say (`card/src/panels/now/tiles.tsx`, from `facts` of `DashboardData`). What a panel last logged is kept with the vacuum's `photoChanges` so that a line is logged on change only (`card/src/ui/said.ts`, also for the zones' line of `card/src/ui/panel-layout.tsx`). |
 | `panels/schedule/` | The "Schedule" panel on the three zones (`PanelLayout`, the class `zones-schedule`), only to look at: the cleans that the vacuum starts by itself, or why there are none (`card/src/panels/schedule/list.tsx`), and the shown one, its rooms on the map of the current floor in Stage and When and What in Details (`card/src/panels/schedule/index.tsx`). The clean the user opened is kept by vacuum in `CardMemory.schedules`; the grid and the names of the rooms come as `mapRooms` of `DashboardData`, read also with the controls hidden while the tab is open. |
 | `panels/history/` | The "History" panel on the three zones (`card/src/panels/history/index.tsx`, which owns the one `PanelLayout`: the list in List, or on a phone with a clean open the way back; the shown clean in Stage and Details, the newest one in a medium or wide card until one is opened; the notice of the list alone while no clean is shown and none is listed): the totals of all cleans (`card/src/panels/history/totals.tsx`) above the past cleans in one section, grouped per day under a quiet label, each row with a chevron on a phone (`card/src/panels/history/list.tsx`), one clean, which draws Stage and Details itself with `Zone` in every state of its record (`card/src/panels/history/details.tsx`: its heading with how it ended, its facts as tiles and rows and its timeline in Details), the map of that clean in Stage (`card/src/panels/history/past-map.tsx`); its `arrange` measures whether the heading and the facts fit under the map in three columns (`cramped`). |
 | `panels/photos/` | The "Photos" panel on the three zones (`PanelLayout`, the class `zones-photos`): the filters by kind with their counts in List and the saved photos by day in Stage, in the shared day groups (`card/src/panels/photos/grid.tsx`), in three columns the photo shown beside the grid in Details (`MediaViewer` inline, one selection with the overlay: the newest of the filter by itself, a tap, the arrow keys, the next after a delete, the overlay of "Open full view"), the filter of a kind that loses its last photo falling back to All, and the photo viewer over the grid (`MediaViewer` of `card/src/ui/media-viewer.tsx`) with the photos of the shown filter, new links for pictures that fail, the refusals shown over the grid (those whose photo is not open), the photo shown next after a delete, and the focus on the tile of the photo shown last when it closes, also when a photo closed during its change goes (`card/src/panels/photos/index.tsx`). Whether removing a star lets the next cleanup delete a photo is `card/src/data/photos.ts`. The changes on their way and the refused ones, by photo, are kept for the life of the card element in `CardMemory.photoChanges`, one `PhotoChanges` (`card/src/data/photo-changes.ts`) for each vacuum entity, so they outlast a switch of tabs and of the card's vacuum. |
@@ -2391,8 +2391,8 @@ steps of the running clean stay at their end until the user scrolls away from
 them (`useStickToEnd`). "Now" is one tree in every form, laid out in the three zones of `PanelLayout`
 (`card/src/ui/panel-layout.tsx`): List (the warnings, "This clean" or the Dock,
 the parts, and "Before that" below three columns), Stage (the map,
-or the line "No map") and Details (the timeline of the running clean or the
-last clean, and "Before that" in three columns). The zones always render, in
+or the line "No map") and Details (the timeline of the running clean, or the next and
+the last clean, and "Before that" in three columns). The zones always render, in
 this order, so a clean that starts or ends remounts none of the map and the
 blocks; the stylesheet places them by the form (one column in the order of the
 boards' phone state, the side column, three columns). Which box scrolls in a
@@ -2402,7 +2402,8 @@ what the keyboard reaches in it has a `scroll-margin-top` of their height
 them), so that the focus is never hidden under them. Details's block (the
 section "Timeline", or the last clean) does not scroll itself: its head (title
 and note, the last clean's headline) stays in place and only the list of steps
-(`.steps-list`, `.last-steps`) below it is the region, never one in another. In
+(`.steps-list`, `.last-steps`) below it is the region, never one in another. The next clean above it
+and "Before that" below it keep their height, which `arrange` counts. In
 the side column the map gives way to that list last, down to 16rem and its
 10rem; where Details cannot keep them it is `cramped`, scrolls as a whole and
 the list does not. The warnings never scroll on their own: they take what they
@@ -2550,14 +2551,14 @@ Rules of the card:
   clean" `.this-clean` or the Dock `.station`, "Before that" `.previous-cleans`
   while it is in List, the parts `.parts`), `.zone-stage`
   (the map frame, or the line `.no-map`) and `.zone-details` (the timeline
-  `.steps` or the last clean `.last-clean`, and "Before that" in three columns).
+  `.steps`, or the next clean `.next-clean` and the last clean `.last-clean`, and "Before that" in three columns).
   The zones are in this order, which is the order of reading and of the Tab key;
   the blocks carry `part-<name>` for the phone, where the zones have no box and
   the stylesheet orders the blocks as the boards' phone state does. The map
   frame keeps its place in the tree, so its zoom and pins stay when the warnings
   or the other blocks come and go. The blocks only show `facts`, the live clean
-  and the records; they have no buttons but "Details" and the link to
-  History in "Before that".
+  and the records; they have no buttons but "Details", the link to
+  History in "Before that" and that to Schedule in the next clean.
 - History has the same three zones (`.zones-history`): `.zone-list` (the
   totals `.totals` and the box `.history-scroll` with the list `.history`, which
   is what scrolls of this zone, under the totals; or on a phone with a clean

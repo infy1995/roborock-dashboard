@@ -79,8 +79,8 @@
       "width": 1440,
       "height": 900,
       "stage": "now",
-      "later": "The station buttons of the Dock section; the Schedule tab and Next clean, which come in 0.19.0.",
-      "demo": [{ "state": "long-clean", "view": "panel", "wait": ".last-clean .step" }]
+      "later": "The station buttons of the Dock section.",
+      "demo": [{ "state": "schedules", "view": "panel", "wait": ".last-clean .step" }]
     },
     {
       "file": "now-docked-medium.html",
@@ -88,8 +88,8 @@
       "width": 900,
       "height": 1000,
       "stage": "now",
-      "later": "The station buttons of the Dock section; the Schedule tab and Next clean, which come in 0.19.0.",
-      "demo": [{ "state": "long-clean", "view": "panel", "wait": ".last-clean .step" }]
+      "later": "The station buttons of the Dock section.",
+      "demo": [{ "state": "schedules", "view": "panel", "wait": ".last-clean .step" }]
     },
     {
       "file": "now-docked-cramped-medium.html",
@@ -97,8 +97,8 @@
       "width": 1280,
       "height": 644,
       "stage": "now",
-      "later": "The station buttons of the Dock section; the Schedule tab and Next clean, which come in 0.19.0.",
-      "demo": [{ "state": "long-clean", "view": "panel", "wait": ".last-clean .step" }]
+      "later": "The station buttons of the Dock section.",
+      "demo": [{ "state": "schedules", "view": "panel", "wait": ".last-clean .step" }]
     },
     {
       "file": "now-docked-phone.html",
@@ -106,8 +106,8 @@
       "width": 390,
       "height": null,
       "stage": "now",
-      "later": "The station buttons of the Dock section; the Schedule tab and Next clean, which come in 0.19.0.",
-      "demo": [{ "state": "long-clean", "view": "card", "wait": ".last-clean .step" }]
+      "later": "The station buttons of the Dock section.",
+      "demo": [{ "state": "schedules", "view": "card", "wait": ".last-clean .step" }]
     },
     {
       "file": "now-cleaning-rooms-wide.html",
@@ -133,8 +133,8 @@
       "width": 1440,
       "height": 900,
       "stage": "now",
-      "later": "The Schedule tab and Next clean come in 0.19.0. The rest is built: the zones on the map with their number and size, the handles and the \u00d7 of each, Add zone, the hint, Zones (2) in What to clean and Clean: 2 zones.",
-      "demo": [{ "state": "long-clean", "view": "panel", "click": [".clean-tab[data-area=\"zones\"] >> visible=true", ".map-tool-add", ".map-tool-add"], "wait": ".map-zone" }]
+      "later": "Nothing: all is built, the zones on the map with their number and size, the handles and the \u00d7 of each, Add zone, the hint, Zones (2) in What to clean and Clean: 2 zones.",
+      "demo": [{ "state": "schedules", "view": "panel", "click": [".clean-tab[data-area=\"zones\"] >> visible=true", ".map-tool-add", ".map-tool-add"], "wait": ".map-zone" }]
     },
     {
       "file": "now-docked-zones-phone.html",
@@ -142,8 +142,8 @@
       "width": 390,
       "height": null,
       "stage": "now",
-      "later": "The Schedule tab and Next clean come in 0.19.0. The rest is built: the zones drawn read-only on the map with Edit zones (which opens now-zones-fullscreen-phone), Zones (2) in What to clean and Clean: 2 zones.",
-      "demo": [{ "state": "long-clean", "view": "card", "click": [".clean-tab[data-area=\"zones\"] >> visible=true", ".map-tool-edit", ".zones-dialog .map-tool-add", ".zones-dialog .map-tool-add", ".zones-done"], "wait": ".map-zone" }]
+      "later": "Nothing: all is built, the zones drawn read-only on the map with Edit zones (which opens now-zones-fullscreen-phone), Zones (2) in What to clean and Clean: 2 zones.",
+      "demo": [{ "state": "schedules", "view": "card", "click": [".clean-tab[data-area=\"zones\"] >> visible=true", ".map-tool-edit", ".zones-dialog .map-tool-add", ".zones-dialog .map-tool-add", ".zones-done"], "wait": ".map-zone" }]
     },
     {
       "file": "now-settings-sheet-phone.html",
@@ -351,7 +351,7 @@
       "width": 1440,
       "height": null,
       "stage": "redesign",
-      "later": "The switches of the rows with their notices, Add, Delete and Next clean on Now come later in 0.19.0. The states of the list and of an opened clean are built, with On and Off as text.",
+      "later": "The switches of the rows with their notices, Add and Delete come later in 0.19.0. The states of the list and of an opened clean are built, with On and Off as text, and so is Next clean.",
       "demo": null
     },
     {
@@ -696,7 +696,7 @@
       "width": 852,
       "height": null,
       "stage": "now",
-      "later": "The Schedule tab and the 2 px sides at 320 px come in 0.19.0; the card has 4 px at every width today.",
+      "later": "Nothing: all is built. The card has the 2 px sides at every width.",
       "demo": null
     },
     {
@@ -705,7 +705,7 @@
       "width": 1440,
       "height": null,
       "stage": "now",
-      "later": "The tab Schedule in the skeleton and the section A schedule come in 0.19.0. The rest is built.",
+      "later": "The section A schedule comes later in 0.19.0. The rest is built.",
       "demo": null
     },
     {
@@ -714,7 +714,7 @@
       "width": 1440,
       "height": null,
       "stage": "now",
-      "later": "The tab Schedule in the skeleton and the section A schedule come in 0.19.0. The rest is built.",
+      "later": "The section A schedule comes later in 0.19.0. The rest is built.",
       "demo": null
     }
   ]

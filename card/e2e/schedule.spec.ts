@@ -6,7 +6,8 @@ import { expect, loadedMap, openDemo, RECORDED_AT, setNarrow, settled, sticking,
 async function openSchedule(page: Page, params: Parameters<typeof openDemo>[1] = {}) {
   await page.clock.setFixedTime(RECORDED_AT);
   const card = await openDemo(page, { state: 'schedules', ...params });
-  await card.getByRole('button', { name: 'Schedule', exact: true }).click();
+  // The tab: "Next clean" on Now has a button of the same name.
+  await card.getByRole('navigation').getByRole('button', { name: 'Schedule', exact: true }).click();
   return card;
 }
 

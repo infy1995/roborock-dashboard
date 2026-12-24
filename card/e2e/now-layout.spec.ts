@@ -89,6 +89,38 @@ test('a cramped Details scrolls as a whole', { tag: '@desktop' }, async ({ page 
   await expect(card.locator('.last-steps')).toHaveAttribute('role', 'region');
 });
 
+test('under the next clean the steps keep their floor, or Details scrolls as a whole', { tag: '@desktop' }, async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 1000 });
+  const card = await open(page, { view: 'panel', state: 'schedules' });
+  await expect(card.locator('.zone-details > .next-clean')).toBeVisible();
+  await expect(card.locator('.last-steps .step').first()).toBeVisible();
+  // The side column, then three columns with "Before that" below: down to where Details no longer fits.
+  for (const width of [1280, 1440]) {
+    const seen = new Set<boolean>();
+    for (let height = 1000; height >= 660; height -= 20) {
+      await page.setViewportSize({ width, height });
+      await drawn(page);
+      const { cramped, steps, over } = await card.locator('.zone-details').evaluate((zone) => ({
+        cramped: zone.classList.contains('cramped'),
+        steps: zone.querySelector('.last-steps')!.clientHeight,
+        // How far the steps reach below their section, or the last section below the zone.
+        over: Math.max(
+          zone.querySelector('.last-steps')!.getBoundingClientRect().bottom -
+            zone.querySelector('.last-clean')!.getBoundingClientRect().bottom,
+          zone.lastElementChild!.getBoundingClientRect().bottom - zone.getBoundingClientRect().bottom,
+        ),
+      }));
+      seen.add(cramped);
+      if (!cramped) {
+        expect(steps, `the steps at ${width} x ${height}`).toBeGreaterThanOrEqual(160);
+        expect(over, `below Details at ${width} x ${height}`).toBeLessThanOrEqual(1);
+      }
+    }
+    expect([...seen], `not cramped, then cramped at ${width}`).toEqual([false, true]);
+    expect(await pageScrolls(page)).toBe(false);
+  }
+});
+
 for (const state of ['idle', 'cleaning'] as const) {
   test(`Polish at 360 px does not scroll sideways, ${state}`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 360, height: 800 });

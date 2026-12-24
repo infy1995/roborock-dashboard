@@ -65,11 +65,11 @@ does today.
   (the warnings first, then Clean and the routines under it, then "This clean" or the Dock, the parts and "Before
   that" below the three columns); Stage the map, or
   the line "No map" where there is none; Details the timeline of the running
-  clean or the last clean, and "Before that" in three columns. Their forms:
+  clean, or "Next clean" and the last clean, and "Before that" in three columns. Their forms:
   - one column (`narrow`, `split`): no box of its own, the blocks in the order
     the boards give each state. Cleaning: the warnings, the map, "This clean", the
-    timeline, "Before that", the parts. Docked: the warnings, the map, the last
-    clean, the Dock, the parts, "Before that";
+    timeline, "Before that", the parts. Docked: the warnings, the map, Clean and the
+    routines, "Next clean", the last clean, the Dock, the parts, "Before that";
   - the side column (`medium`, and `wide` below 1300px): List on the left
     (30% of the width, 280 to 340px), the map above Details on the right;
   - three columns (`wide` and `full`): List and Details 340px, the map in
@@ -98,7 +98,8 @@ does today.
   warnings fixed at its top and never over the focus; Stage never, the map fills
   it and stays in view; in Details the list of steps of its block (the region
   "Timeline", or the last clean's steps), below the block's head, which stays in
-  place (the title and note, the last clean's headline), above "Before that". In the side column the map gives way
+  place (the title and note, the last clean's headline), above "Before that" and under "Next clean", which
+  both keep their height. In the side column the map gives way
   to Details last, down to 16rem for the map and 10rem of steps below the head
   of the block (`--details-floor`); where 16rem would leave Details less than
   10rem in all (a large text in a low window), the map gives way first, down to
@@ -246,8 +247,8 @@ does today.
   headline still names the room or "Zone cleaning"; on a trip to the dock, also paused on it, and while the dock
   works it says the state (`now-clean-actions-wide`, `now-dock-work-wide`). On a
   phone (`narrow`, `split`) a tab is 52px high with its icon (20px) above its label
-  (12px), and the tabs share the row equally; one whose label needs more, with 4px at
-  each side, takes it and the others share the rest, so no label is cut
+  (12px), and the tabs share the row equally; one whose label needs more, with 2px at
+  each side, takes it and the others share the rest, so no label is cut, also with five tabs at 320px
   (`tabs-phone`). From the medium form they are 44px high, with
   14px of padding, 4px between them and 6px between the icon and the label. The
   current tab's icon and label are in the primary ink with a 2px line under it.
@@ -895,10 +896,20 @@ are the rules of the controls, which the pull requests that add them keep; where
   text), no dimmed rows and none of these lines. While the vacuum updates or is offline
   the rows keep their values, dimmed, neither open nor ask, and an open one closes;
   the header says why.
+- **Next clean** (the `now-docked-*` boards, its states on `schedule-states-wide`; `NextClean` of
+  `panels/now/next-clean.tsx`): a section of "Now" over the last clean, also with `controls: false`. Its headline is
+  when the vacuum starts next by itself ("Today 21:00", "Tomorrow 07:30", "Saturday 12 Dec, 09:00"), always the
+  time of the vacuum; under it what it cleans and in which mode. Cleans that are on and whose time
+  cannot be read are never left unsaid: a line counts them ("Not counting 2 set up in the Roborock app."), and
+  without another one the headline is "Set up in the Roborock app". "Schedule" beside the title opens that
+  clean in the tab, or the list where the next one is not known. The section is not there without either, thus also during a clean,
+  and while the schedules are not known: "Now" says nothing about it, the tab does. A focus in
+  it goes to "This clean" when a clean starts, else to "Details" of the last clean.
 - **The rows of the schedule** (the boards' `schedule-*`; `EntryRow`). Two targets, none inside
   the other: the switch, 56 × 44px, and the rest of the row, which opens the clean. Where there is no switch, On or
   Off stands as text, and a triangle for a clean that the vacuum does not accept, with the
-  reason in the warning ink in place of what it cleans. Today no row has a switch: the tab only shows, the same with
+  reason in the warning ink in place of what it cleans; how many of its rooms are gone from the map stands
+  under what it cleans in the same ink. Today no row has a switch: the tab only shows, the same with
   `controls: false`. The rooms of a clean are drawn as Clean draws the chosen ones, but take no
   tap, and never touch what Clean will clean. Rows stay while they are read again; what
   was not read is never shown as "no cleans". A clean deleted elsewhere closes, and the focus goes

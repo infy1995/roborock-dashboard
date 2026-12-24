@@ -219,7 +219,7 @@ function When({ entry, passed, t, language }: { entry: ScheduleEntry; passed: bo
 function What({ entry, grid, t }: { entry: ScheduleEntry; grid: RoomGrid | null; t: Translate }) {
   const { kind, rooms, edit } = entry;
   const other = ofOtherMap(entry, grid);
-  const refused = refusedText(entry, t);
+  const warning = refusedText(entry, t) ?? goneText(entry, t);
   // The rooms of another map mostly have no names; then the map is what tells them.
   const nameless = other && rooms!.every(({ name }) => name === null);
   const place = nameless ? [t('schedule.other_map_rooms'), entry.map_name].filter(Boolean).join(', ') : placeText(entry, t);
@@ -241,8 +241,8 @@ function What({ entry, grid, t }: { entry: ScheduleEntry; grid: RoomGrid | null;
           ]}
         />
       )}
-      {refused && <p class="control-note warn">{refused}</p>}
-      {[refused ? null : goneText(entry, t), reason && t(reason)].map((line) => line && <p key={line} class="control-note">{line}</p>)}
+      {warning && <p class="control-note warn">{warning}</p>}
+      {reason && <p class="control-note">{t(reason)}</p>}
     </Section>
   );
 }

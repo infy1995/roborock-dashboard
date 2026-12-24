@@ -42,7 +42,7 @@ export function holdsFocus(element: Element | null): boolean {
 }
 
 /** A part of the card as a place for the focus, out of the tab order. */
-function held(root: Document | ShadowRoot, selector: string): HTMLElement | null {
+export function held(root: Document | ShadowRoot, selector: string): HTMLElement | null {
   const element = root.querySelector<HTMLElement>(selector);
   if (element && !element.hasAttribute('tabindex')) {
     element.tabIndex = -1;

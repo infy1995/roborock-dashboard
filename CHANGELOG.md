@@ -9,6 +9,13 @@ changes bump the minor version.
 
 ## [Unreleased]
 
+### Added
+
+- **Schedule.** A new tab lists the cleans that the vacuum starts by itself, with their
+  time, days, rooms and mode, and Now shows the next one. You can look at them; you still
+  change them in the Roborock app. Vacuums sold in the United States keep their schedule in
+  the Roborock app, so they have no such tab.
+
 ## [0.18.0] - 2026-12-24
 
 ### Added

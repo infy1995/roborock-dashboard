@@ -4,6 +4,7 @@ import { act } from 'preact/test-utils';
 import history from '../../../../tests/fixtures/websocket/history.json';
 import liveActive from '../../../../tests/fixtures/websocket/live_active.json';
 import liveIdle from '../../../../tests/fixtures/websocket/live_idle.json';
+import liveSchedules from '../../../../tests/fixtures/websocket/live_schedules.json';
 import record from '../../../../tests/fixtures/websocket/record.json';
 import type { DashboardData, Nav, PanelProps } from '../../card/panels';
 import { controlState } from '../../data/controls';
@@ -131,7 +132,7 @@ async function show(
 
 const headline = (root: ParentNode) => root.querySelector('.this-clean-room')?.textContent;
 const labels = (root: ParentNode) => texts(root, '.step-label');
-const BLOCKS = ['now-warnings', 'controls', 'routines', 'this-clean', 'station', 'previous-cleans', 'parts', 'map-frame', 'no-map', 'steps', 'last-clean'];
+const BLOCKS = ['now-warnings', 'controls', 'routines', 'this-clean', 'station', 'previous-cleans', 'parts', 'map-frame', 'no-map', 'steps', 'next-clean', 'last-clean'];
 /** The classes that name the blocks of each zone, in the order of the page. */
 const zones = (root: ParentNode) =>
   ['list', 'stage', 'details'].map((zone) =>
@@ -463,6 +464,32 @@ describe('the zones of Now', () => {
     expect(await name({ ...idle, dock_tray: true })).toEqual(['Cleaning tray']);
   });
 
+  it('shows the next clean above the last one, also without controls, and not during a clean', async () => {
+    const { schedules } = liveSchedules as unknown as LivePayload;
+    const useSchedules = vi.fn(noSchedules().useSchedules);
+    const given = (live: LivePayload) => element({ live: ready({ ...live, schedules }), controls: null, useSchedules });
+    const root = await mount(given(idle));
+    expect(zones(root)[2]).toEqual(['next-clean', 'last-clean']);
+    expect(lines().find((line) => line.includes('Now shows'))).toContain('next clean');
+    // Asked for once the zones are seen.
+    expect(useSchedules.mock.calls[0]).toEqual([null]);
+    expect(useSchedules).toHaveBeenLastCalledWith('now');
+    const last = root.querySelector('.last-clean');
+    const unread = { ...schedules!, status: 'unasked' as const, next: null, uncounted: 0, entries: [] };
+    await mount(element({ live: ready({ ...idle, schedules: unread }), controls: null, useSchedules }), root);
+    expect(zones(root)[2]).toEqual(['last-clean']);
+    expect(root.querySelector('.last-clean')).toBe(last);
+    // Also while it shows nothing, but not on a vacuum without a list of them.
+    expect(useSchedules).toHaveBeenLastCalledWith('now');
+    await mount(element({ live: ready({ ...idle, schedules: null }), controls: null, useSchedules }), root);
+    expect(useSchedules).toHaveBeenLastCalledWith(null);
+    await mount(given(idle), root);
+    button(root, 'Schedule')!.focus();
+    await mount(given(active), root);
+    expect(zones(root)[2]).toEqual(['steps']);
+    expect(document.activeElement).toBe(root.querySelector('.this-clean'));
+  });
+
   it('says what Now shows, once for each change', async () => {
     const memory = new PhotoChanges();
     const said = () => lines().filter((line) => line.includes('Now shows'));
@@ -715,7 +742,8 @@ describe('what the zones tell the stylesheet', () => {
 
   /**
    * The zones in a shell: List with or without warnings, and Details with a
-   * block whose steps start `head` px below its top, "Before that" `before` px high.
+   * block whose steps start `head` px below its top, "Before that" `before` and the
+   * next clean `next` px high.
    */
   function build({
     fixed = true,
@@ -725,6 +753,7 @@ describe('what the zones tell the stylesheet', () => {
     warnings = null as number | null,
     head = 84 as number | null,
     before = 0,
+    next = 0,
     noMap = false,
   }) {
     const shell = document.createElement('div');
@@ -732,7 +761,7 @@ describe('what the zones tell the stylesheet', () => {
     shell.innerHTML = `<div class="zones" style="row-gap: 16px">
       <div class="zone-list" style="row-gap: 12px">${warnings === null ? '' : '<section class="now-warnings"></section>'}<section class="parts"></section></div>
       <div class="zone-stage">${noMap ? '<p class="no-map"></p>' : ''}</div>
-      <div class="zone-details inner" style="row-gap: 12px"><section class="steps" style="padding-bottom: 16px">${
+      <div class="zone-details inner" style="row-gap: 12px">${next ? '<section class="next-clean"></section>' : ''}<section class="steps" style="padding-bottom: 16px">${
         head === null
           ? '<div class="steps-empty"><p class="secondary"></p></div>'
           : '<div class="steps-list" data-scroll-name="Steps"><ol class="timeline"></ol></div>'
@@ -752,6 +781,8 @@ describe('what the zones tell the stylesheet', () => {
     if (none) height(none, 28, 'offsetHeight');
     const previous = shell.querySelector('.previous-cleans');
     if (previous) height(previous, before, 'offsetHeight');
+    const coming = shell.querySelector('.next-clean');
+    if (coming) height(coming, next, 'offsetHeight');
     return element;
   }
   const list = (zones: HTMLElement) => zones.querySelector<HTMLElement>('.zone-list')!;
@@ -798,6 +829,19 @@ describe('what the zones tell the stylesheet', () => {
       expect(element.style.getPropertyValue('--details-floor')).toBe(floor);
     },
   );
+
+  it.each([
+    // The next clean of 88 and its gap of 12 above the block: 532 + 100, and 474 + 100.
+    [false, 632, 0, false, '360px'],
+    [false, 631, 0, true, ''],
+    [true, 574, 222, false, '340px'],
+    [true, 573, 222, true, ''],
+  ])('three columns %s, zones %spx, before that %s, under a next clean: cramped %s, floor %s', (full, zones, before, cramped, floor) => {
+    const element = build({ full, zones, head: full ? 64 : 84, before, next: 88 });
+    arrange(element);
+    expect(details(element).classList.contains('cramped')).toBe(cramped);
+    expect(element.style.getPropertyValue('--details-floor')).toBe(floor);
+  });
 
   it('without a map counts the line No map above Details, not 16rem', () => {
     // 28 + 16 + 84 + 10rem + 16 = 304.

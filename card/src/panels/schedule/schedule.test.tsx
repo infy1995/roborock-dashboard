@@ -103,6 +103,15 @@ const loadMap = (root: ParentNode) =>
   });
 
 describe('Schedule', () => {
+  it.each([
+    ['rooms that are gone', 5, '1 room is no longer on the map.'],
+    ['a refused clean', 9, 'The rooms on the map have changed. Choose them again.'],
+  ])('warns of %s, in the row and opened', async (_name, digit, text) => {
+    const { root } = await show({ schedules: { next: null, entries: some(digit) } });
+    expect(texts(root, '.schedule-list .warn')).toEqual([text]);
+    expect(texts(root, '.schedule-what .warn')).toEqual([text]);
+  });
+
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-07T19:30:00Z') });
     vi.spyOn(console, 'debug').mockImplementation(() => {});

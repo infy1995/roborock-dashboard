@@ -1,8 +1,8 @@
 // "Now": the clean in progress while the vacuum cleans, otherwise the last one, on
 // the three zones of the card (ui/panel-layout.tsx). List holds the warnings,
 // "This clean" or the station, the parts and "Before that" below three columns;
-// Stage the map; Details the timeline or the last clean, and "Before that" in
-// three columns.
+// Stage the map; Details the timeline, or the next and the last clean, and "Before
+// that" in three columns.
 import type { ComponentChildren, Ref } from 'preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { PanelProps } from '../../card/panels';
@@ -26,8 +26,10 @@ import { shownPins } from '../../ui/obstacles';
 import { sayOnChange } from '../../ui/said';
 import { forClean, type StickMemory, useStickToEnd } from '../../ui/stick';
 import { useObstacleView } from '../../ui/use-obstacle-view';
+import { useVisible } from '../../ui/visible';
 import { CleanSteps, stepsKey } from './current-clean';
 import { LastClean } from './last-clean';
+import { NextClean, nextShown } from './next-clean';
 import { earlierCleans, PreviousCleans } from './recent';
 import { Parts, partsToShow, Station, stationShown, ThisClean, Warnings } from './tiles';
 
@@ -42,12 +44,12 @@ import { Parts, partsToShow, Station, stationShown, ThisClean, Warnings } from '
  *   16rem so that Details keeps a usable height (`fitMap` of ui/panel-layout);
  * - on Details, `cramped` where its block (the timeline or the last clean) does
  *   not get the floor of its steps: on the medium zones below the map's floor (or the line "No map"), in
- *   three columns above "Before that". Then the zone scrolls as a whole and the
- *   block does not; otherwise `.zones` gets the least height of that block as
- *   `--details-floor`, so that the map gives way to it first.
+ *   three columns above "Before that", and under the next clean where it is there. Then the zone scrolls as a whole and the
+ *   block does not; otherwise `.zones` gets the least height of that block, with the
+ *   next clean above it, as `--details-floor`, so that the map gives way to it first.
  * None of what it measures depends on what it sets: the height of the zones (the
  * panel's), of List and of the warnings, the head of the block above its steps
- * and its padding below them, "Before that" and the root font. Returns whether
+ * and its padding below them, the next clean, "Before that" and the root font. Returns whether
  * Details is cramped, for the log, in a fixed view only.
  */
 export function arrange(zones: HTMLElement): string | undefined {
@@ -64,7 +66,13 @@ export function arrange(zones: HTMLElement): string | undefined {
   } else {
     list?.style.removeProperty('--warnings-room');
   }
-  const least = fixed && details ? blockFloor(details, floor) : null;
+  const block = fixed && details ? blockFloor(details, floor) : null;
+  /** What a section beside the block takes of Details, with the gap to it. */
+  const taken = (name: string) => {
+    const section = details?.querySelector<HTMLElement>(`:scope > ${name}`);
+    return section ? section.offsetHeight + px(getComputedStyle(details!).rowGap) : 0;
+  };
+  const least = block === null ? null : taken('.next-clean') + block;
   const full = zones.closest('.full') !== null;
   const none = sceneLine(zones);
   const gap = px(getComputedStyle(zones).rowGap);
@@ -74,9 +82,7 @@ export function arrange(zones: HTMLElement): string | undefined {
   let cramped = false;
   if (least !== null && details) {
     if (full) {
-      const before = details.querySelector<HTMLElement>(':scope > .previous-cleans');
-      const below = before ? before.offsetHeight + px(getComputedStyle(details).rowGap) : 0;
-      cramped = zones.clientHeight < least + below;
+      cramped = zones.clientHeight < least + taken('.previous-cleans');
     } else {
       cramped = zones.clientHeight < (none ? none.offsetHeight : map!) + gap + least;
     }
@@ -188,6 +194,11 @@ function NowZones(
   // `mapShape`; "Now" draws again to say so.
   const [, setPictures] = useState(0);
   const redraw = () => setPictures((count) => count + 1);
+  // Also while no next clean is shown: only a request has the schedules read. Not on a
+  // vacuum without a list of them.
+  const zones = useRef<HTMLDivElement>(null);
+  const visible = useVisible(zones);
+  data.useSchedules(visible && live.schedules ? 'now' : null);
   const earlier = earlierOf(props, cleaning ? live.begin : undefined);
   const place: Place = props.full && props.form === 'wide' ? 'details' : cleaning ? 'a' : 'b';
   const earlierRef = useRef<HTMLElement>(null);
@@ -414,6 +425,7 @@ function NowZones(
     routines && 'routines',
     cleaning ? 'this clean' : stationShown(data.facts.drying, data.controls, data.facts.fluidEmpty) && 'station',
     partsToShow(data.facts.parts).length > 0 && 'parts',
+    !cleaning && nextShown(live.schedules) && 'next clean',
     earlier.length > 0 && 'before that',
     noMap && 'no map',
   ].filter((name): name is string => typeof name === 'string');
@@ -429,6 +441,7 @@ function NowZones(
       full={props.full}
       memory={data.photoChanges}
       detailsRef={details}
+      zonesRef={zones}
       arrange={arrange}
       scroll={{ list: t('region.now'), details: { inner: true, name: t('region.details') } }}
       list={
@@ -543,6 +556,7 @@ function NowZones(
       }
       details={
         <>
+          {!cleaning && <NextClean data={data} nav={props.nav} t={t} language={language} />}
           {cleaning ? (
             <CleanSteps live={live} t={t} fixed={props.fixed} atEnd={atEnd} />
           ) : (
