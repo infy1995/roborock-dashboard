@@ -1044,8 +1044,10 @@ If a change cannot be saved, the card says so with a code:
   or close the viewer.
 - Over the list, when the answer comes after you left the photo, also on another
   tab: one notice for each such photo, which names it while it is listed, as in
-  "The change to the photo "Pet, 11:00" could not be saved". These go when you
-  open a photo or choose a filter.
+  "The change to the photo "Pet, 11:00" could not be saved". When only an
+  administrator may delete, it is just "Only an administrator can delete photos.",
+  said once also for several photos. These go when you open a photo or choose a
+  filter.
 
 The links of the pictures stop working after a day and when Home Assistant
 restarts. When a picture does not load, the card asks for new links by itself,

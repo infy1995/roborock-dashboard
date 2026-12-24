@@ -19,6 +19,7 @@ from homeassistant.helpers import storage
 from custom_components.roborock_dashboard import links
 from custom_components.roborock_dashboard.const import (
     CONF_CHANGE_CAMERA_SETTINGS,
+    CONF_PHOTO_DAYS,
     PHOTO_URL_HOURS,
 )
 from custom_components.roborock_dashboard.manager import PhotoAnswer, VacuumManager
@@ -404,6 +405,34 @@ async def test_every_user_sees_and_stars(
         )
         assert answer["success"]
         assert store.get(uid).starred is starred
+
+
+@pytest.mark.parametrize(
+    ("days", "age", "allowed"),
+    [(1, 3, False), (30, 9, True)],
+    ids=["fewer days", "more days"],
+)
+async def test_a_star_is_judged_by_the_days_set(  # noqa: PLR0913, PLR0917 - fixtures
+    hass: HomeAssistant,
+    make_roborock_entry,
+    hass_storage: dict[str, Any],
+    user_client,
+    days: int,
+    age: int,
+    allowed: bool,
+) -> None:
+    starred = photo(UIDS[3], seen_at(age, 11, 0), 18, starred=True)
+    entry, entity = await _setup(hass, make_roborock_entry, hass_storage, [starred])
+    hass.config_entries.async_update_entry(entry, options={CONF_PHOTO_DAYS: days})
+    await hass.async_block_till_done()
+
+    answer = await _ask(
+        user_client, "photo_update", entity, uid=starred.uid, starred=False
+    )
+
+    assert answer["success"] is allowed
+    assert allowed or answer["error"]["code"] == "admins_only"
+    assert manager_of(entry, DUID).photos.store.get(starred.uid).starred is not allowed
 
 
 async def test_who_may_delete_is_told_and_judged_by_the_rights_of_the_moment(  # noqa: PLR0913, PLR0917 - fixtures

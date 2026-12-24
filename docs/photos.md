@@ -180,7 +180,8 @@ home.
 - A photo is deleted after the days set in
   [Keep photos for](entities.md#options): 7 unless you change it, from 1 to 90.
 - At most 500 photos outside favorites are kept for each vacuum; the oldest go
-  first. Favorites do not expire and do not count.
+  first. Favorites do not expire and do not count. A photo removed from favorites
+  counts again, so at the limit the oldest photos outside favorites are deleted.
 - Old photos are deleted with the updates of the core Roborock integration. For a
   vacuum that stays offline that is only once it answers again, or when Home
   Assistant restarts or the integration reloads.

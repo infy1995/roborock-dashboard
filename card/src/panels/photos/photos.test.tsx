@@ -784,6 +784,26 @@ describe('photo viewer', () => {
     expect(texts(root, '.photo-notices [role="alert"]')).toEqual(['Only an administrator can delete photos.']);
   });
 
+  it('says it once for several photos, beside a refusal for another reason', async () => {
+    const answers = new Map<string, (code: string | null) => void>();
+    const starPhoto = vi.fn(
+      (uid: string) => new Promise<string | null>((resolve) => answers.set(uid, resolve)),
+    );
+    const { root } = await show(ready(fixture), { starPhoto });
+    for (const index of [0, 1, 2]) {
+      await open(root, index);
+      await settle(() => (button(root, 'Add to favorites') ?? button(root, 'Remove from favorites'))!.click());
+      await settle(() => back(root)!.click());
+    }
+    const [first, second, third] = [...answers.values()];
+    await settle(() => first('admins_only'));
+    await settle(() => second('busy'));
+    await settle(() => third('admins_only'));
+    const said = texts(root, '.photo-notices [role="alert"]');
+    expect(said).toHaveLength(2);
+    expect(said.filter((text) => text === 'Only an administrator can delete photos.')).toHaveLength(1);
+  });
+
   it.each([PHONE, THREE])('dims Delete for a user who may not, over the grid and beside it (%o)', async (layout) => {
     const live = { status: 'ready', data: { ...liveIdle, can_delete_photos: false } } as unknown as DashboardData['live'];
     const { root } = await show(ready(fixture), { live }, 'pl', layout);

@@ -95,8 +95,8 @@ state of a board says so (FRONTEND rule 10).
   wait, no read, nothing sent; the log names no user. The default, and what a damaged value
   counts as, is everybody. The live payload gives the rows that reason per connection
   (`locked_groups`), at every push. Everything else stays for everybody: cleaning and its
-  settings, those of the rooms, a part's counter, the jobs of the dock, the reads, photos and
-  history. The option does not cover the entities and actions of core's Roborock integration
+  settings, those of the rooms, a part's counter, the jobs of the dock, the reads, seeing
+  photos, starring them, and history. The option does not cover the entities and actions of core's Roborock integration
   nor the app: its description says so.
 - The option "Who can change the settings of the camera" (`change_camera_settings`) does the
   same for the group `camera` and for deleting saved photos. Its default, and what a missing

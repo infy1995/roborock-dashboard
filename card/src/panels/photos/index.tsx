@@ -435,7 +435,12 @@ export function PhotosPanel({ data, t, language, form, full }: PanelProps) {
   }
   const { saving, supported, capture_off: captureOff } = photos.data;
   // Not those of the photos a viewer shows.
-  const over = opened ? [] : [...changes.refused].filter(([uid]) => !(full && uid === selected));
+  // The refusal for want of rights names no photo, so it is said once.
+  const over = opened
+    ? []
+    : [...changes.refused]
+        .filter(([uid]) => !(full && uid === selected))
+        .filter(([, code], index, all) => code !== 'admins_only' || all.findIndex(([, other]) => other === code) === index);
   // Why no new photos come, while some are listed: one line under the filters.
   const line = listed.length === 0 ? null : !saving ? t('photos.saving_off') : captureOff ? t('photos.capture_off_listed') : null;
   const inlineIndex = inline.findIndex((photo) => photo.uid === selected);

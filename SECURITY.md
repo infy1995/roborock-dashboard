@@ -32,7 +32,10 @@ card asks before it, the command does not. Only the Saros 10R was checked on
 a real robot (of the counters only that of the dock's cleaning tray); other
 models are unverified live. Besides that, the only changes it makes are to what Home
 Assistant saved: any signed-in user can add saved
-obstacle photos to favorites, remove them from favorites and delete them. Any
+obstacle photos to favorites and remove them from favorites. Deleting a photo,
+also by removing it from favorites when only that keeps it, is for
+administrators, unless the option "Who can change the settings of the camera" is
+set to all users; the integration checks this, not only the card. Any
 signed-in user can also make it ask a vacuum for the photo of an obstacle on its
 map; without the option to save photos, that picture is held in memory only.
 
