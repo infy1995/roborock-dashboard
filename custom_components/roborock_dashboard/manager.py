@@ -2149,8 +2149,17 @@ class VacuumManager:
                     list(self._device_queue),
                     "cancelled" if error is None else type(error).__name__,
                 )
-        if not self._device_queue and not self._control_pending:
+        if self._series_first is None and not self._control_pending:
             self._control_done()  # the photos and records that the reads held back
+
+    @property
+    def _series_first(self) -> Literal["settings first"] | None:
+        """The reads for a client that the background waits for, if any.
+
+        A photo, a record or a map after each of them would keep the card waiting
+        for its values.
+        """
+        return "settings first" if self._device_queue else None
 
     def _leave_device_queue(self, name: ReadName) -> None:
         """A read ended or does not go; with the last one of a group its series ends."""
@@ -2216,40 +2225,68 @@ class VacuumManager:
                 await asyncio.sleep(DEVICE_GIVE_WAY_SECONDS)
 
     async def _device_turn(self, name: ReadName, end: float) -> bool:
-        """Wait until a read of the series may go; False when out of time.
+        """Wait until a read of the settings may go; False when out of time."""
+        turn = await self._read_turn(
+            end, lambda what: self._log_reads([name], f"{name} {what}")
+        )
+        return turn is not None
+
+    async def _read_turn(
+        self, end: float, say: Callable[[str], None], *, slot_counts: bool = True
+    ) -> float | None:
+        """Wait until a read of a series may go; ``None`` when out of time.
 
         It holds nothing and abandons nothing while it waits, for the control slot
         and for every request of ours in flight: a control or a due live read that
         comes meanwhile goes first, and may abandon the request as it does without
-        a series. Only background photos, records and maps wait for the whole queue,
-        as a chain of them would never let a read in. A lost core and a stop cancel
-        it. The caller takes the slot at once, before anything else runs. ``end``: on
-        the event loop's clock.
+        a series. Only background photos, records and maps wait for the whole
+        series, as a chain of them would never let a read in. A lost core and a stop
+        cancel it. The caller takes the slot at once, before anything else runs.
+        ``end``: on the event loop's clock; returned, and later by the time that
+        others held the control slot unless ``slot_counts``. ``say`` logs what it
+        waits for.
         """
         loop = asyncio.get_running_loop()
         told: str | None = None
         while (left := end - loop.time()) > 0:
             pending = self._control_waits_for()
             if not self._control_pending and not pending:
-                return True
+                return end
             if (reason := self.job_in_flight) != told:
                 told = reason
-                self._log_reads([name], f"{name} waits ({reason})")
-            if self._control_pending:
+                say(f"waits ({reason})")
+            if not self._control_pending:
+                await asyncio.wait(set(pending.values()), timeout=left)
+            elif slot_counts:
                 await self._control_freed(end)
             else:
-                await asyncio.wait(set(pending.values()), timeout=left)
-        return False
+                since = loop.time()
+                await self._control_freed(None)
+                end += loop.time() - since
+        return None
+
+    def _gives_way(self, say: Callable[[str], None] | None) -> bool:
+        """Whether a read of a series sends nothing now: a due live read goes first.
+
+        That one starts as the slot is given back. ``say`` logs it; ``None``: it was
+        told a moment ago.
+        """
+        if not self._live_read_due(time.monotonic()):
+            return False
+        if say is not None:
+            say("waits (a live read goes first)")
+        return True
 
     async def _read_device_in_turn(self, name: ReadName, *, again: bool) -> bool:
         """One read of the series, in the control slot; False when it gave way.
 
-        A live read that is due goes first: nothing is sent, and it starts as the
-        slot is given back. ``again``: it gave way a moment ago, which is told once.
+        ``again``: it gave way a moment ago, which is told once.
         """
-        if self._live_read_due(time.monotonic()):
-            if not again:
-                self._log_reads([name], f"{name} waits (a live read goes first)")
+
+        def say(what: str) -> None:
+            self._log_reads([name], f"{name} {what}")
+
+        if self._gives_way(None if again else say):
             return False
         with contextlib.suppress(Exception):  # logged, and its rows are not read
             await self.async_read_device_setting(name)
@@ -4127,8 +4164,8 @@ class VacuumManager:
             )
         elif self._map_task is not None:
             self.history.async_note_wait("past map request in flight", early, before)
-        elif self._device_queue:
-            self.history.async_note_wait("settings first", early, before)
+        elif (first := self._series_first) is not None:
+            self.history.async_note_wait(first, early, before)
         elif self._photo_could_start():
             self.history.async_note_wait("obstacle photos first", early, before)
         elif self._history_sent:
@@ -4329,15 +4366,11 @@ class VacuumManager:
             )
 
     def _photo_gates_open(self) -> bool:
-        """Whether this vacuum may send a photo request now, the run's job aside.
-
-        Not between the reads of the settings either: a photo after each of them
-        would keep the card waiting for its values.
-        """
+        """Whether this vacuum may send a photo request now, the run's job aside."""
         return not (
             self._stopped
             or self._control_pending
-            or self._device_queue
+            or self._series_first is not None
             or self._own_requests()
             or self._history_task is not None
             or self._photo_task is not None
@@ -4681,7 +4714,7 @@ class VacuumManager:
             return
         if (
             self._control_pending
-            or self._device_queue
+            or self._series_first is not None
             or self._own_requests()
             or self._history_task is not None
             or self._photo_task is not None
@@ -5516,12 +5549,12 @@ class VacuumManager:
             return await self._control_turn(end)
         return ControlSlotRefusal("busy", "another control in flight")
 
-    async def _control_freed(self, end: float) -> bool:
+    async def _control_freed(self, end: float | None) -> bool:
         """Wait until nothing holds the control slot; False when out of time.
 
         Takes no waiting place: a control that waits is handed the slot first, and
-        this goes on waiting. ``end``: on the event loop's clock. The caller takes
-        the slot at once, before anything else runs.
+        this goes on waiting. ``end``: on the event loop's clock, ``None``: however
+        long it takes. The caller takes the slot at once, before anything else runs.
         """
         while self._control_pending:
             self._control_free.clear()
