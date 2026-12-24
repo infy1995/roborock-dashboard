@@ -689,6 +689,7 @@ allowlist holds `set_setting`, `set_device_setting`, `rooms`, `zones`, `reset_pa
 | `zones` | `map` and `map_rooms_version`: as for `rooms` (the grid and frame the zones were drawn on); `zones`: 1 to 5 zones, each `[x1, y1, x2, y2]` as fractions from 0 to 1 of the map's picture; `repeat`: as for `rooms`. |
 | `reset_part` | `part`: `filter`, `main_brush`, `side_brush`, `sensor`, `strainer` or `dock_brush`. |
 | `order` | `map` and `map_rooms_version`: as for `rooms`; `segments`: 0 to 16 room ids, each from 1 to 32, each once, in their order; none clears the order. |
+| `set_room_settings` | `map` and `map_rooms_version`: as for `rooms`; `settings_version`: the `version` of [`room_settings`](#roborock_dashboardroom_settings), 16 lowercase hexadecimal digits; `rooms`: 1 to 32 objects, each with `id` (1 to 32), `mode` (a string of 1 to 64 characters), `fan`, `water`, `route` (or null) and `passes`, integers. |
 | `whole_home` | None. |
 | `skip` | `place`: the place the user saw the robot at, the `room_id` of the [live payload](#live-payload), an integer from 1 to 255. |
 | `add_area` | `map`: as for `rooms`; `area`: `[x1, y1, x2, y2]` in the robot's millimetres, integers and multiples of 50, `x1` below `x2` and `y1` below `y2`. |
@@ -989,15 +990,15 @@ applies; those up to the first room not on the map before the robot is asked, to
 | `not_offered` | The robot keeps no settings of each room (`control_features.room_settings` of the [live payload](#live-payload) is false). |
 | `robot_busy` | As for [`order`](#order). |
 | `map_changed` | As for `rooms`. |
-| `not_offered` | A room is not on the map. |
+| `not_offered` | A room is not on the map, or is given twice. |
 | `settings_changed` | The settings the robot has now are not those of `settings_version`: they were changed elsewhere, or the robot answered with others. |
 | `not_offered` | A mode the robot does not offer for a room, or a value that is neither one of its `options` (without options: its `default`) nor the one the room has already in that mode. |
 | `too_many` | More than 16 rooms would have settings of their own, on a robot that keeps no more (without feature 77). |
 
 After the write the integration reads the settings again, and that read decides: `ok` when they are
 as asked, whatever the robot answered to the write; `timeout` when the robot
-confirmed the write but they are not. Without an answer to that read the answer to the
-write counts. The control may take up to about a minute when the robot is slow to answer.
+confirmed the write but they are not. Without an answer to that read, or when the current
+map or its rooms changed meanwhile, the answer to the write counts. The control may take up to about a minute when the robot is slow to answer.
 
 The answer holds `room_settings`, with any `code`, when the integration knows the settings after the
 control for the rooms as they are now: the same object as the answer `ok` of

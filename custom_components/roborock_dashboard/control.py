@@ -1788,7 +1788,8 @@ async def _async_run_table(
 
     The read decides: with the change there it is ``ok`` whatever the robot answered,
     as it may confirm a write late or not at all, and ``timeout`` when the robot said
-    ``ok`` without it. Where the read fails too, the answer to the write counts.
+    ``ok`` without it. Without a read of the map of the request the answer to the
+    write counts.
     """
     [(name, params)] = commands  # the one command of ``_build_room_settings``
     short = short_id(manager.duid)
@@ -1797,9 +1798,8 @@ async def _async_run_table(
     progress.sent = True
     outcome = await _async_send(manager, rule.action, name, params, once=rule.once)
     code: ControlCode = outcome or "ok"
-    try:
-        table = await manager.async_read_room_table()
-    except Exception:  # its type is in the log of the read
+    table = await _async_read_back_table(manager, data)
+    if table is None:
         found = "not read back"
     else:
         if holds_changes(
@@ -1821,6 +1821,25 @@ async def _async_run_table(
             )
     _LOGGER.debug("Control %s of %s: %s (%s)", rule.action, short, code, found)
     return ControlResult(code)
+
+
+async def _async_read_back_table(
+    manager: VacuumManager, data: Mapping[str, object]
+) -> RoomTable | None:
+    """The settings of each room after a write; ``None`` without those of its map.
+
+    The current map may have changed since the request: the same room number of
+    another floor, or of rooms divided anew, tells nothing of the write.
+    """
+    try:
+        await manager.async_read_room_table()
+    except Exception:  # its type is in the log of the read
+        return None
+    kept = manager.room_settings_answer().kept
+    asked = data["map"], data["map_rooms_version"]
+    if kept is None or (kept.map, kept.version) != asked:
+        return None
+    return kept.value
 
 
 def _others_changed(

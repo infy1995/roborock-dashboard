@@ -472,7 +472,6 @@ def test_the_schema_takes_each_action_up_to_its_limits(
         ("reset_part", {}),
         # One part at a time.
         ("reset_part", {"part": ["filter", "sensor"]}),
-        ("set_room_settings", SETTINGS | {"rooms": [ROOM, ROOM]}),
         ("set_room_settings", SETTINGS | {"rooms": [ROOM | {"id": 33}]}),
         ("set_room_settings", SETTINGS | {"rooms": [ROOM | {"id": 0}]}),
         ("set_room_settings", SETTINGS | {"rooms": [ROOM | {"mode": ""}]}),

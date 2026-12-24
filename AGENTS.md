@@ -214,8 +214,8 @@ state of a board says so (FRONTEND rule 10).
   have settings on a robot without feature 77 (`too_many`). The mode the robot is in is
   neither checked nor switched, and no `start_edit_map` is sent. The table is read back in
   the same control, and that decides: `ok` with the change there, whatever the robot
-  answered to the write, `timeout` when it said ok without it; without a read-back the
-  answer to the write counts. The three may hold the slot for up to about a minute.
+  answered to the write, `timeout` when it said ok without it; without a read-back of
+  the same map and rooms the answer to the write counts. The three may hold the slot for up to about a minute.
 - The seven settings of the dock, approved and compared the same way, each with one
   command and only with a value that `parsing/device_settings.py` offers for the
   robot: when the mop is washed with `set_smart_wash_params` (`smart_wash` 1 after

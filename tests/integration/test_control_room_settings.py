@@ -529,6 +529,8 @@ async def test_the_read_after_the_write_decides(  # noqa: PLR0913, PLR0917 - fix
     await robot.poll(DOCKED, seconds=3600)
     assert robot.robot.requests.count(WRITE) == 1
     assert LINE.format(f"{code} ({found})") in caplog.messages
+    # The changed room is none of the others, also where it came back as it was.
+    assert not [m for m in caplog.messages if "other room(s)" in m]
 
 
 @pytest.mark.parametrize(
@@ -545,6 +547,39 @@ async def test_without_the_read_after_it_the_robot_s_answer_counts(
     unknown = RoomSettingsAnswer("unavailable")
     assert robot.manager.room_settings_answer() == unknown
     assert LINE.format(f"{code} (not read back)") in caplog.messages
+
+
+@pytest.mark.parametrize(
+    ("error", "there", "code"),
+    [
+        # The same room id of the other floor has the chosen values.
+        (SILENCE, WANTED, "timeout"),
+        (None, TABLE, "ok"),
+    ],
+    ids=["not taken", "taken"],
+)
+async def test_a_read_after_it_of_another_map_does_not_judge_the_write(
+    robot: Setup,
+    caplog: pytest.LogCaptureFixture,
+    error: Exception | None,
+    there: RoomTable,
+    code: Any,
+) -> None:
+    other = dataclasses.replace(ROOMS, map=1)
+    takes(robot, None)
+    robot.robot.errors["control"] = [error]
+    asked = await held(robot, "control")
+    show_map(robot, 1, other)
+    robot.robot.table = there
+    await robot.poll(DOCKED, seconds=0)
+    await robot.release()
+
+    told = await asked
+
+    # What is known now is told, of the map it belongs to.
+    assert told == ControlResult(code, room_settings=answer(there, other))
+    assert LINE.format(f"{code} (not read back)") in caplog.messages
+    assert not [m for m in caplog.messages if "other room(s)" in m]
 
 
 async def test_the_table_is_forgotten_before_the_write(robot: Setup) -> None:

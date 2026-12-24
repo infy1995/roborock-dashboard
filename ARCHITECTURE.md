@@ -645,7 +645,8 @@ request -> check: feature, robot waiting (as `order`), map and grid, rooms (no r
   fields we do not know. The version does not depend on the order of the entries;
 - the read back decides (`holds_changes`), as the robot may confirm a write late: `ok` with
   the change there, `timeout` when the robot said ok without it, else what the write
-  gave. When it fails, what the write gave counts. Rooms that were not
+  gave. When it fails, or is of another map or other rooms than the request, what the
+  write gave counts. Rooms that were not
   changed but came back otherwise are only counted in the log;
 - the library may send the table twice (it is not `once`): the second changes
   nothing, unless the app changed the table in between.

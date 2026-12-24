@@ -782,11 +782,6 @@ def _ids(value: list[int]) -> list[int]:
     return value
 
 
-def _rooms_once(value: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    _ids([room["id"] for room in value])
-    return value
-
-
 def _area(value: list[int]) -> list[int]:
     """An added area in the robot's mm: whole cells, the lower left corner first."""
     if any(mm % MM_PER_CELL for mm in value):
@@ -894,8 +889,9 @@ CONTROL_FIELDS: dict[str, probatio.Schema] = {
                         }
                     )
                 ],
+                # A room twice is the row's to refuse: Home Assistant logs what the
+                # schema refuses, here the whole list.
                 probatio.Length(min=1, max=MAX_ROOM_ID),
-                _rooms_once,
             ),
         }
     ),
