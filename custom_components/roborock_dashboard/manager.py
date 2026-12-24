@@ -1775,6 +1775,17 @@ class VacuumManager:
         self.photos.observe_core_status()
         self._refresh_device_settings()
 
+    def release_camera_status(self) -> None:
+        """Nobody knows what the robot has after a write: core's word counts again."""
+        if not self.source.release_camera_status():
+            return
+        self._log_device(
+            "camera", "the read options are no longer held: a change was not confirmed"
+        )
+        if not self._stopped:
+            self.photos.observe_core_status()
+            self._refresh_device_settings()
+
     def device_values_before(self, setting: DeviceSetting) -> DeviceValuesBefore:
         """What a control notes with its change; to be taken right before the send."""
         reads = setting.reads(self.source.device_facts())
@@ -2306,11 +2317,12 @@ class VacuumManager:
         half a minute late. The switches it tells are the newest there are: they
         count as the read of ``switch_status``, so that a change of one bit is built
         from the others of this very answer. A failure forgets nothing and is raised.
-        ``once``: not asked again over the cloud.
+        ``once``: for an option of the camera; not asked again over the cloud.
         """
         status = await self.source.async_robot_status(once=once)
         name: ReadName = "switch_status"
-        self._log_reads([name], "the robot's status read before a change")
+        groups = "camera" if once else self._read_groups([name])
+        self._log_device(groups, "the robot's status read before a change")
         if name in self._device_names():
             self._device_answers[name] = status.switch_status
             self._device_unread.discard(name)

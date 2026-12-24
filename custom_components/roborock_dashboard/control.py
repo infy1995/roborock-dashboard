@@ -34,6 +34,7 @@ app sends it: a row for each, ``DEVICE_RULES``, made from the table of
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import copy
 import logging
 import math
@@ -2066,24 +2067,32 @@ async def _async_run_camera(
 
     The read decides, whatever the robot answered; without one the answer to the write
     counts. Another option that reads back not as sent was changed elsewhere meanwhile:
-    it is logged and never repaired, as a second write would undo it.
+    it is logged and never repaired, as a second write would undo it. When neither tells
+    what the robot has, also as this control is cancelled, the word read before the
+    write is held no longer: it would hide a core that has the new one already.
     """
     [(name, params)] = commands  # the one command of ``_camera_setting``
     word = cast(int, cast(list[object], params)[0])
     row = cast(CameraRow, setting.camera)
     short = short_id(manager.duid)
     progress.sent = True
-    outcome = await _async_send(manager, rule.action, name, params, once=True)
-    await asyncio.sleep(CAMERA_READ_BACK_SECONDS)
-    code: ControlCode = outcome or "ok"
+    found: int | None = None
+    now: int | None = None  # what the robot has now, as far as it told
     try:
-        found = await manager.async_read_camera_status()
-    except Exception:  # its type is in the log of the read
+        outcome = await _async_send(manager, rule.action, name, params, once=True)
+        await asyncio.sleep(CAMERA_READ_BACK_SECONDS)
+        with contextlib.suppress(Exception):  # its type is in the log of the read
+            found = await manager.async_read_camera_status()
+        now = word if found is None and outcome is None else found
+    finally:
+        if now is None:
+            manager.release_camera_status()
+        else:
+            manager.note_camera_status(now)
+    code: ControlCode = outcome or "ok"
+    if found is None:
         told = "not read back"
-        if outcome is None:
-            manager.note_camera_status(word)
     else:
-        manager.note_camera_status(found)
         own = row.mask if is_on(row, word) else row.mask | row.with_off
         if (found ^ word) & own:
             code, told = "timeout", "read back without the change"

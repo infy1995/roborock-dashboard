@@ -358,9 +358,10 @@ class PhotoCollector:
             self._note_resumed("a new map from the robot")
 
     def observe_core_status(self) -> None:
-        """Read whether the robot takes photos from core's status; sends nothing.
+        """Read whether the robot takes photos from its camera status; sends nothing.
 
-        On when bit 10 of its camera status is set. While it answers, it
+        Core's, or after a change of the camera the one the robot told (``source``).
+        On when bit 10 is set. While it answers, it
         replaces what the question found, the listeners are told of a change, and
         the question is not asked. It never counts for the pause: no request was
         sent, and it is no sign that MQTT works.
@@ -380,7 +381,7 @@ class PhotoCollector:
         self._enabled = self._answer = value
         self._source = "status"
         self._tell(before)
-        self._note_capture(f"{_ONOFF[value]} (from core's status)")
+        self._note_capture(f"{_ONOFF[value]} (from the camera status)")
 
     def _note_resumed(self, why: str) -> None:
         _LOGGER.debug("Photo and map requests of %s resumed: %s", self._short, why)

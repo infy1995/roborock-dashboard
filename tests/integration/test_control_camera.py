@@ -41,6 +41,7 @@ from custom_components.roborock_dashboard.manager import (
     async_get_managers,
 )
 from custom_components.roborock_dashboard.parsing.device_settings import RobotStatus
+from custom_components.roborock_dashboard.util import short_id
 from custom_components.roborock_dashboard.websocket import device_settings_payload
 from tests.json_helpers import as_json
 from tests.sim.commands import WRITES
@@ -264,6 +265,9 @@ async def test_every_change_reads_twice_writes_once_and_reads_back(  # noqa: PLR
     assert camera.values() == values
     assert no_word_in(camera.lines(), before, after)
     assert camera.told("ok (read back as asked)") == 1
+    # This robot has no carpets and floors to tell of.
+    status = "Settings (camera) of {}: the robot's status read before a change"
+    assert camera.told(status.format(short_id(camera.manager.duid))) == 1
 
 
 async def test_an_option_that_is_as_asked_writes_nothing(camera: Camera) -> None:
@@ -451,7 +455,6 @@ async def test_without_a_read_back_the_answer_to_the_write_counts(
     ("key", "option", "elsewhere"),
     [
         ("pet_care", "0", LIVE_VIDEO),
-        # Its own part of the word is only the row's own bits when it is turned on.
         ("fill_light", "0", LIVE_VIDEO),
     ],
 )
@@ -473,6 +476,35 @@ async def test_live_video_changed_elsewhere_is_never_put_back(
     assert camera.told("other options read back not as sent") == 1
     assert vacuum.camera_word & LIVE_VIDEO == 0
     assert no_word_in(camera.lines(), 28071, 11685, vacuum.camera_word)
+
+
+@pytest.mark.parametrize(
+    ("simulated_vacuum", "key", "elsewhere", "values"),
+    [
+        (with_word(10662), "obstacle_recognition", 1 << 10, "11110"),
+        (with_word(11685), "pet_care", 1 << 14, "11111"),
+    ],
+    indirect=["simulated_vacuum"],
+    ids=["recognition", "pet care"],
+)
+async def test_photos_changed_elsewhere_are_no_part_of_turning_on(
+    camera: Camera, key: str, elsewhere: int, values: str
+) -> None:
+    """What would go off with the row stays as it is when the row goes on."""
+    vacuum = camera.vacuum
+
+    def write(params: Any) -> list[str]:
+        vacuum.camera_word = vacuum.status.camera_status = params[0] ^ elsewhere
+        return ["ok"]
+
+    vacuum.handle(WRITE, write)
+
+    answer, sent = await camera.change(key, "1")
+
+    assert answer == OK
+    assert [name for name, _ in sent].count(WRITE) == 1
+    assert camera.told("other options read back not as sent") == 1
+    assert camera.values() == values
 
 
 async def test_what_goes_off_with_a_row_belongs_to_the_change(camera: Camera) -> None:
@@ -610,7 +642,9 @@ OTHER_CONSENT = ("a279", "a294", "a296", "a307", "a328")
 def known_models(monkeypatch: pytest.MonkeyPatch) -> None:
     """The library knows the models whose photos need another consent."""
     for model in OTHER_CONSENT:
-        monkeypatch.setitem(SHORT_MODEL_TO_ENUM, model, RoborockProductNickname.CORALPRO)
+        monkeypatch.setitem(
+            SHORT_MODEL_TO_ENUM, model, RoborockProductNickname.CORALPRO
+        )
 
 
 @pytest.mark.usefixtures("known_models")
@@ -746,9 +780,7 @@ async def test_by_default_only_administrators_change_the_camera(
 async def test_the_diagnostics_tell_a_shared_vacuum(
     camera: Camera, is_shared: bool
 ) -> None:
-    told = await async_get_config_entry_diagnostics(
-        camera.hass, camera.simulated.entry
-    )
+    told = await async_get_config_entry_diagnostics(camera.hass, camera.simulated.entry)
     [vacuum] = cast(dict[str, dict[str, Any]], told["vacuums"]).values()
     assert vacuum["shared"] is is_shared
 
@@ -802,6 +834,80 @@ async def test_a_held_word_reaches_the_photos_without_a_core_update(
     camera.manager.note_camera_status(10663)
     assert camera.manager.photos.capture_off is True
     assert camera.values() == "11100"
+
+    camera.manager.release_camera_status()
+    assert camera.manager.photos.capture_off is False
+    assert camera.values() == "11111"
+    # And nothing is held any more.
+    camera.caplog.clear()
+    camera.manager.release_camera_status()
+    assert camera.lines() == []
+
+
+def photos_on_in_the_app(camera: Camera) -> None:
+    """Photos were just turned on in the app, and core still has the word before."""
+    assert camera.values() == "11100"
+    camera.robot_has(11687)
+
+
+def photos_stay_off(camera: Camera) -> bool:
+    asked = [name for name, _ in camera.vacuum.sent].count("get_photo")
+    off = camera.manager.photos.capture_off
+    return camera.values() == "11100" and off and asked == 0
+
+
+@SAVING
+@pytest.mark.parametrize("simulated_vacuum", [with_word(10663)], indirect=True)
+async def test_a_change_nobody_confirms_leaves_it_to_core(camera: Camera) -> None:
+    """Core's word is right then, though it is the one from before the change."""
+    vacuum = camera.vacuum
+    photos_on_in_the_app(camera)
+
+    def write(params: Any) -> list[str]:
+        vacuum.unanswered.add("get_camera_status")
+        vacuum.camera_word = vacuum.status.camera_status = params[0]
+        return ["ok"]
+
+    vacuum.handle(WRITE, write)
+    vacuum.unanswered.add(WRITE)
+
+    answer, sent = await camera.change("obstacle_photos", "0")
+
+    assert answer == TIMEOUT
+    assert sent == [STATUS, READ, (WRITE, [10663]), READ]
+    for _ in range(3):
+        assert photos_stay_off(camera)
+        await camera.poll()
+        await camera.tick(20)
+    assert photos_stay_off(camera)
+    assert camera.told("no longer held: a change was not confirmed") == 1
+
+
+@SAVING
+@pytest.mark.parametrize("simulated_vacuum", [with_word(10663)], indirect=True)
+@pytest.mark.parametrize("during", ["the write", "the wait"])
+async def test_a_reload_during_a_change_holds_nothing(
+    camera: Camera, during: str
+) -> None:
+    vacuum = camera.vacuum
+    photos_on_in_the_app(camera)
+    if during == "the write":
+        vacuum.unanswered.add(WRITE)
+    answer = camera.start("obstacle_photos", "0")
+    while (WRITE, [10663]) not in vacuum.sent:
+        await camera.tick(0.1)
+
+    entry = camera.simulated.entry
+    assert await camera.hass.config_entries.async_reload(entry.entry_id)
+    await camera.hass.async_block_till_done()
+
+    assert await answer == TIMEOUT
+    for _ in range(3):
+        assert photos_stay_off(camera)
+        await camera.poll()
+        await camera.tick(20)
+    assert photos_stay_off(camera)
+    assert camera.told("no longer held: a change was not confirmed") == 1
 
 
 async def held(camera: Camera) -> None:

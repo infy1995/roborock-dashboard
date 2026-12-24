@@ -605,6 +605,10 @@ class CleanDataSource(Protocol):
         """
         ...
 
+    def release_camera_status(self) -> bool:
+        """Hold no word any more, whatever core shows; whether one was held."""
+        ...
+
     def follow_camera_status(self) -> str | None:
         """Core updated: end the hold when it is over; why, for the log, else ``None``.
 
@@ -1293,6 +1297,11 @@ class RawCommandSource:
         before = {core} if last is None else {core, last.word}
         self._run.camera_hold = CameraHold(word, frozenset(before), time.monotonic())
         return True
+
+    def release_camera_status(self) -> bool:
+        held = self._run.camera_hold is not None
+        self._run.camera_hold = None
+        return held
 
     def follow_camera_status(self) -> str | None:
         hold = self._run.camera_hold

@@ -742,7 +742,8 @@ may delete a saved photo. It is asked in three places:
   `admins_only`, so without the slot, the waiting place or a read. The rows of the
   allowlist know no user and never give that reason;
 - `live_payload`, at every push and for each connection: each row of a locked group is
-  `blocked` with `admins_only` in place of its own reason (`locked` has no default, so that
+  `blocked` with `admins_only` in place of its own reason, but for one that only shows its
+  value, without options, which nobody changes here (`locked` has no default, so that
   no caller shows the rows open by leaving it out), and `can_delete_photos` is false with the
   group `camera` locked. The manager, `LiveClean` and
   `DeviceRow` are the same for all users. A change of the option reloads the entry, which
@@ -809,11 +810,12 @@ floors `gap_clean`, `mop_again`, `heavy_dirt` and `pet_things` have `idle_only`,
 `collision` has `recognition`, and the other four nothing.
 
 `recognition` goes by the camera status of core's status, which, as
-`collision_avoid_status`, comes only with core's polls and never as a push: until the
+`collision_avoid_status`, comes only with core's polls and never as a push (after a change
+of the camera the held word counts, below): until the
 next poll (about 30 s on a local connection, 1 min over the cloud) a change can still go after the
 recognition was turned off in the app.
 
-The rows without `idle_only` or `fresh` skip `before` in the picture below and are not `once`:
+The rows without `idle_only` or `fresh`, but for the fill light of the camera, skip `before` in the picture below and are not `once`:
 the library may send them again over the cloud, which changes nothing, as each command
 carries the whole value, unless the row was changed again meanwhile.
 
@@ -837,12 +839,18 @@ the Photos tab and the background photos. A word that core shows already is not 
 `_follow_camera_status` ends the hold at a successful core update that shows the held word
 or a new one, or `CAMERA_HOLD_SECONDS` (120 s) after it was noted. The accepted cost: an
 option changed back in the app to the word from before shows up to about 2 minutes late.
+When a write was neither confirmed nor read back, or was cancelled by a stop,
+`release_camera_status` ends the hold: the word read before the write may be the old one
+by then, and core's the right one.
 
 ```text
 request -> check: row, state, blocked (core's status, no request), time, option
         -> before: the robot's own status (`async_read_robot_status`, in the slot)
         -> build: check again, now also by that answer; the commands
         -> send, each once -> our read-back (`collision`, without `before`: core's refresh)
+
+camera:  before: the status, then the camera word; both alike, else nothing goes
+        -> build, by that word -> send once -> 2 s -> the camera word again -> core's refresh
 ```
 
 - `VacuumManager.task_running` says whether a clean runs: a start of ours that is
@@ -2093,7 +2101,7 @@ lost the file, and is then left out.
   a saved photo has its file; else, for a supported vacuum, while the index is
   unreadable (whether photos exist is not known, and the card can say so), or
   with the option on and not `capture_off`. It asks the robot nothing;
-  `capture_off` is the answer the collector already has (from core's status, or
+  `capture_off` is the answer the collector already has (from the camera status, or
   the question), false until it is known, also with saving off. An option
   change reloads the entry, and the subscriptions move to the new manager. A star or delete that cannot be
   written to the index changes nothing; the listeners hear the old state again,

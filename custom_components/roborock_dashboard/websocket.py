@@ -427,7 +427,8 @@ def device_settings_payload(
     """The rows of the vacuum's settings by group, and the jobs the dock can do.
 
     ``locked``: the groups the user of the connection may not change; their rows say
-    so instead of a reason of their own. The jobs are for everybody.
+    so instead of a reason of their own, but not one that only shows its value, which
+    nobody changes here. The jobs are for everybody.
     ``None`` for a robot without any of both.
     """
     groups: dict[str, dict[str, list[dict[str, Any]]]] = {}
@@ -438,6 +439,8 @@ def device_settings_payload(
     for action in actions:
         group("dock")["actions"].append({"key": action.key, "blocked": action.blocked})
     for row in rows:
+        only_shows = row.value is not None and not row.options
+        is_locked = row.group in locked and not only_shows
         group(row.group)["rows"].append(
             {
                 "key": row.key,
@@ -445,7 +448,7 @@ def device_settings_payload(
                 "value": row.value,
                 "options": list(row.options),
                 "time": row.time,
-                "blocked": ADMINS_ONLY if row.group in locked else row.blocked,
+                "blocked": ADMINS_ONLY if is_locked else row.blocked,
             }
         )
     return groups or None

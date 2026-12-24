@@ -22,8 +22,10 @@ from custom_components.roborock_dashboard.const import (
     CONF_CHANGE_CAMERA_SETTINGS,
     CONF_CHANGE_DEVICE_SETTINGS,
 )
+from custom_components.roborock_dashboard.live import DeviceRow
 from custom_components.roborock_dashboard.manager import async_get_managers
 from custom_components.roborock_dashboard.util import short_id
+from custom_components.roborock_dashboard.websocket import device_settings_payload
 from tests.sim.commands import WRITES
 from tests.sim.core import Simulated
 from tests.sim.vacuum import SimulatedVacuum
@@ -157,6 +159,25 @@ async def test_two_users_see_their_own_reason(
     admin = await hass_ws_client(hass)
     again = await request_as(admin, "live")
     assert blocks(again) == blocks(pushed)
+
+
+@pytest.mark.parametrize(
+    ("value", "options", "blocked"),
+    [
+        ("1", ("0", "1"), "admins_only"),
+        # Nothing to choose from, for administrators neither.
+        ("1", (), None),
+        # Not read yet: what it offers is not known.
+        (None, (), "admins_only"),
+    ],
+)
+def test_a_row_that_only_shows_its_value_is_locked_for_nobody(
+    value: str | None, options: tuple[str, ...], blocked: str | None
+) -> None:
+    row = DeviceRow("camera", "pet_care", "ready", value, options)
+    sent = device_settings_payload([row], locked={"camera"})
+    assert sent is not None
+    assert sent["camera"]["rows"][0]["blocked"] == blocked
 
 
 @only_admins

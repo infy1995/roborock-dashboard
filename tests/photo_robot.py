@@ -237,6 +237,10 @@ class Robot:
         self.camera_held = word
         return True
 
+    def release_camera_status(self) -> bool:
+        held, self.camera_held = self.camera_held is not None, None
+        return held
+
     def follow_camera_status(self) -> str | None:
         return None
 
