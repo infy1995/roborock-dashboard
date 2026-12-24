@@ -225,9 +225,9 @@ state of a board says so (FRONTEND rule 10).
   the last read, and once an hour after a read that failed; else the answer comes from
   memory. The slot is free between the requests, and they wait as the reads of the
   settings do, but the time that others hold the slot does not count to the 60 s. A
-  detail without an answer is asked once more in a series; a second silence, or a list we
-  cannot read, and the schedules are told as not read, never as none. Around a change its
-  own reads go without the 10 s. Kept in memory only.
+  detail or the zone without an answer is asked once more in a series; a second silence of
+  a detail, or a list we cannot read, and the schedules are told as not read, never as
+  none. Kept in memory only.
 - The next clean is the first wall time after the robot's wall time now, within 7 days,
   of the schedules that are on, start a clean and have a time we can read. A "once"
   counts only when its date is today or tomorrow. Wall times are compared as they stand.

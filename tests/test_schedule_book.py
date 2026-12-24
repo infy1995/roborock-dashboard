@@ -72,6 +72,40 @@ def test_when_a_client_may_ask() -> None:
     ]
 
 
+def test_a_clean_that_passes_during_the_reads_is_a_doubt_after_them() -> None:
+    book = ScheduleBook()
+    run = datetime(2026, 12, 7, 16, 30, tzinfo=UTC)
+    read(book, "30 17 * * 1", 0)
+    book.view(FACTS)
+
+    book.begin(book.wall(run - timedelta(seconds=1)))
+    assert book.observe(book.wall(run), 60) is None
+    assert book.status == "reading"
+    book.view(replace(FACTS, utc=run))
+    book.read(WARSAW, 61)
+
+    assert book.observe(book.wall(run), 61) == "the next clean passed"
+    # Once: the reads that follow it began later.
+    book.begin(book.wall(run))
+    book.read(WARSAW, 62)
+    assert book.observe(book.wall(run), 62) is None
+
+
+def test_a_clean_that_passed_before_the_reads_is_no_doubt_after_them() -> None:
+    book = ScheduleBook()
+    run = datetime(2026, 12, 7, 16, 30, tzinfo=UTC)
+    read(book, "30 17 * * 1", 0)
+    book.view(FACTS)
+
+    # Not seen yet: core brought no update since.
+    book.begin(book.wall(run))
+    assert book.observe(book.wall(run), 60) is None
+    book.read(WARSAW, 61)
+
+    assert book.observe(book.wall(run), 61) is None
+    assert book.status == "ready"
+
+
 def test_each_passing_is_one_doubt() -> None:
     """Also in the hour that Warsaw has twice, on 25 October 2026."""
     book = ScheduleBook()

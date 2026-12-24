@@ -2403,7 +2403,8 @@ class VacuumManager:
         """The schedules as the card shows them; ``None`` for a robot without a list.
 
         No request. Takes note of the time first, which may turn what was read into
-        ``unasked``. What was told before stays when it fails.
+        ``unasked``. What was told before stays when it fails, but never a list after a
+        series that did not read all.
         """
         book = self._schedule_book
         try:
@@ -2435,6 +2436,8 @@ class VacuumManager:
             if self._schedule_view_error != error:
                 self._schedule_view_error = error
                 self._log_schedules(f"not known: {error}")
+            if book.status == "unread":
+                return ScheduleView("unread")
             return self.live.schedules
         self._schedule_view_error = None
         return view
@@ -2497,7 +2500,7 @@ class VacuumManager:
             return
         self._schedule_task = task
         task.add_done_callback(self._schedule_reads_done)
-        self._schedule_book.begin()
+        self._schedule_book.begin(self._schedule_book.wall(dt_util.utcnow()))
         self._log_schedules("reading")
         self._refresh_schedules()
 
@@ -2516,16 +2519,25 @@ class VacuumManager:
             return "app"
         zone = await self._read_robot_zone()
         for timer_id in await self._ask_schedules(source.async_timer_ids):
-            read = partial(source.async_timer, timer_id)
-            try:
-                timer = await self._ask_schedules(read)
-            except RobotTimeout:
-                self._log_schedules("one detail without an answer, asked again")
-                timer = await self._ask_schedules(read)
+            timer = await self._ask_schedules_twice(
+                partial(source.async_timer, timer_id), "one detail"
+            )
             self._schedule_book.add(timer_id, timer)
         return zone
 
+    async def _ask_schedules_twice[T](
+        self, read: Callable[[], Awaitable[T]], what: str
+    ) -> T:
+        """One request of the series, once more when it got no answer."""
+        try:
+            return await self._ask_schedules(read)
+        except RobotTimeout:
+            self._log_schedules(f"{what} without an answer, asked again")
+        return await self._ask_schedules(read)
+
     async def _read_robot_init(self) -> None:
+        if self.source.schedules_on_robot() is not None:
+            return  # a read of the robot's region told it while this one waited
         # The same request tells the robot's region: the settings of the rooms do not
         # send it again (``_ask_location``).
         self._run.location_asked = True
@@ -2534,7 +2546,9 @@ class VacuumManager:
     async def _read_robot_zone(self) -> ZoneInfo | None:
         """The zone of the schedules; ``None`` when it is not told or not known."""
         try:
-            name = await self._ask_schedules(self.source.async_timezone)
+            name = await self._ask_schedules_twice(
+                self.source.async_timezone, "the zone"
+            )
         except SchedulesNotRead:
             raise
         except Exception as err:

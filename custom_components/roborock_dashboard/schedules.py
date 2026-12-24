@@ -86,6 +86,8 @@ class ScheduleBook:
         # clock change repeats, those up to it are not to come again.
         self._next: datetime | None = None
         self._passed: datetime | None = None
+        # Whether one passed during the series that runs, or that just ended.
+        self._passed_meanwhile = False
 
     def may_ask(self, panel: SchedulePanel, now: float) -> bool:
         """Whether a client's request starts a series of reads, none running."""
@@ -94,8 +96,14 @@ class ScheduleBook:
         spacing = SCHEDULE_NOW_SECONDS if panel == "now" else SCHEDULE_FRESH_SECONDS
         return now - self._ended >= spacing
 
-    def begin(self) -> None:
-        """A series begins; what was read before stays until its end."""
+    def begin(self, wall: datetime | None = None) -> None:
+        """A series begins; what was read before stays until its end.
+
+        ``wall``: the vacuum's wall time. A clean that passed by then is no doubt
+        about what this series reads.
+        """
+        self._note_passing(wall)
+        self._passed_meanwhile = False
         self.status = "reading"
         self._found = {}
 
@@ -109,6 +117,7 @@ class ScheduleBook:
         if zone != self._zone:
             # Wall times of the old one tell nothing any more.
             self._next = self._passed = None
+            self._passed_meanwhile = False
         self._zone = zone
         self._end("ready", now, tuple(self._found.values()))
 
@@ -136,25 +145,34 @@ class ScheduleBook:
             return None
         return utc.astimezone(self._zone).replace(tzinfo=None)
 
+    def _note_passing(self, wall: datetime | None) -> bool:
+        """Whether the next clean as last worked out passed; each one once."""
+        if wall is None or self._next is None or wall < self._next:
+            return False
+        self._passed, self._next = wall, None
+        return True
+
     def observe(self, wall: datetime | None, now: float) -> ScheduleDoubt | None:
         """Time went on; why the schedules turned to ``unasked``, if they did.
 
         Once for each clean that passed (one that ran once may be off now), for a
-        list that is old and for a series that failed. The entries stay. Not to be
-        called while core lost the vacuum, as no client could ask then.
+        list that is old and for a series that failed; for one that passed during a
+        series, once that read all. The entries stay. Not to be called while core lost
+        the vacuum, as no client could ask then.
         """
-        passed = wall is not None and self._next is not None and wall >= self._next
-        if passed:
-            self._passed, self._next = wall, None
+        if self._note_passing(wall):
+            self._passed_meanwhile = True
         age = 0.0 if self._ended is None else now - self._ended
         doubt: ScheduleDoubt | None = None
         if self.status == "ready":
-            if passed:
+            if self._passed_meanwhile:
                 doubt = "the next clean passed"
             elif age >= SCHEDULE_OLD_SECONDS:
                 doubt = "6 h"
         elif self.status == "unread" and age >= SCHEDULE_RETRY_SECONDS:
             doubt = "1 h after a failed read"
+        if self.status != "reading":
+            self._passed_meanwhile = False
         if doubt is not None:
             self.status = "unasked"
         return doubt

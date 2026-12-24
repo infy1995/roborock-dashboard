@@ -325,6 +325,26 @@ async def test_the_region_is_not_asked_again_after_the_init_status(
     assert status(world) == "unread"
 
 
+async def test_the_init_status_told_while_it_waited_is_not_asked(
+    world: World,
+) -> None:
+    """The settings of the carpets may have read the robot's region meanwhile."""
+    world.robot.on_robot = None
+    told = asyncio.Event()
+    running = asyncio.ensure_future(world.manager.async_control(told.wait))
+    await steps()
+    world.ask()
+    await steps()
+    world.robot.on_robot = True
+    told.set()
+    await running
+    await world.setup.settle()
+
+    assert world.robot.requests == READS
+    assert status(world) == "ready"
+    assert not world.manager._run.location_asked
+
+
 async def test_a_robot_without_a_list_is_not_asked(
     world: World, caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -682,6 +702,55 @@ async def test_a_view_that_fails_stops_nothing(
         await world.update(1, **IDLE)
         assert status(world) == "ready"
         assert world.view.next is not None
+
+
+@pytest.mark.parametrize("name", ["view", "observe"])
+async def test_a_failed_series_shows_no_old_list_when_the_view_fails(
+    world: World, monkeypatch: pytest.MonkeyPatch, name: str
+) -> None:
+    def broken(*_args: object) -> None:
+        raise ZeroDivisionError
+
+    await world.read()
+    assert world.view.entries
+    world.goes_on(10)
+    monkeypatch.setattr(ScheduleBook, name, broken)
+    world.robot.errors["summary"] = [RobotTimeout("no answer")]
+    await world.read()
+
+    assert world.view == ScheduleView("unread")
+
+
+async def test_a_clean_that_passes_during_the_series_asks_once(
+    world: World,
+) -> None:
+    world.utc = datetime(2026, 12, 7, 16, 42, 59, tzinfo=UTC)
+    await world.read()
+    world.setup.clock.now += 10
+    await world.hold("detail")
+    world.ask()
+    await steps()
+
+    await world.update(1)
+    assert status(world) == "reading"
+    world.let_go()
+    await world.setup.settle()
+
+    assert status(world) == "unasked"
+    await world.read()
+    assert status(world) == "ready"
+
+
+async def test_a_clean_that_passed_just_before_the_series_is_read_once(
+    world: World,
+) -> None:
+    await world.read()
+    # No update of core's since it passed.
+    world.goes_on(3 * 3600)
+
+    assert await world.read() == READS
+
+    assert status(world) == "ready"
 
 
 async def test_a_list_read_while_the_view_fails_is_not_counted_in_the_log(
@@ -1113,15 +1182,35 @@ async def test_the_day_is_the_one_of_the_vacuum(world: World) -> None:
     assert world.view.next == NextClean(FIRST, datetime(2026, 12, 8, 0, 10), 0)
 
 
-@pytest.mark.parametrize("known", [True, False], ids=["no answer", "no such zone"])
-async def test_a_zone_that_is_not_known(world: World, known: bool) -> None:
-    if known:
-        world.robot.errors["zone"] = [RobotTimeout("no answer")]
-    else:
-        world.robot.zone = "Quokka/Land"
+async def test_a_zone_without_an_answer_is_asked_once_more(
+    world: World, caplog: pytest.LogCaptureFixture
+) -> None:
+    world.robot.errors["zone"] = [RobotTimeout("no answer")]
+
+    assert await world.read() == ["zone", *READS]
+
+    assert world.view.next == NextClean(FIRST, RUN, 0)
+    line = LINE.format("the zone without an answer, asked again")
+    assert caplog.messages.count(line) == 1
+
+
+@pytest.mark.parametrize(
+    ("errors", "zone", "sent"),
+    [
+        ([RobotTimeout("no answer")] * 2, "Europe/Warsaw", 2),
+        ([ValueError("no time zone")], "Europe/Warsaw", 1),
+        ([], "Quokka/Land", 1),
+    ],
+    ids=["silent twice", "unreadable", "no such zone"],
+)
+async def test_a_zone_that_is_not_known(
+    world: World, errors: list[Exception | None], zone: str, sent: int
+) -> None:
+    world.robot.errors["zone"] = list(errors)
+    world.robot.zone = zone
     world.has(on(), on("0 17 * * 1-5", SECOND))
 
-    assert await world.read() == READS
+    assert await world.read() == [*["zone"] * sent, *READS[1:]]
 
     assert status(world) == "ready"
     assert (world.view.next, world.view.uncounted, world.view.zone) == (None, 0, None)

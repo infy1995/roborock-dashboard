@@ -938,9 +938,9 @@ for `roborock_dashboard/schedules`, answered at once), as one series in the cont
   (`_read_turn`, `_gives_way`), but the time that others hold the control slot does not
   count to the `SCHEDULE_TURN_SECONDS` (60 s) of each. While the series runs the
   background waits for it (`_series_first`).
-- **In full or not at all.** A schedule without an answer is asked once more. A second
-  silence, any other error of the list or of a schedule, no turn in time and a lost core
-  end the series as `unread`, and what was known is forgotten: a list with a gap is
+- **In full or not at all.** A schedule or the zone without an answer is asked once
+  more. A second silence of a schedule, any other error of the list or of a schedule, no
+  turn in time and a lost core end the series as `unread`, and what was known is forgotten: a list with a gap is
   never shown as one. A schedule in a shape we do not know is told as such, and only the
   zone may be missing (then no next clean is told). The result is taken in
   `_schedule_reads_done`, once the task is over, so that a client that hears of it can
@@ -950,14 +950,16 @@ for `roborock_dashboard/schedules`, answered at once), as one series in the cont
   the status is `unasked`. A client that asks while a series runs joins it.
 - **In doubt** (`observe`, at core's updates, not while core lost the vacuum): the
   status turns to `unasked`, and the entries stay, once when the next clean as last
-  worked out passed, `SCHEDULE_OLD_SECONDS` (6 h) after the last series, and
+  worked out passed (one that passed during a series: at its end),
+  `SCHEDULE_OLD_SECONDS` (6 h) after the last series, and
   `SCHEDULE_RETRY_SECONDS` (1 h) after one that failed. Nothing is asked by itself: a
   card on the screen does that. Later cleans are looked for after the wall time at which
   one was seen to pass, so the hour that comes twice in autumn does not count it again.
 - **The view** (`_schedule_view`, at every core update) works out the next clean in the
   vacuum's wall time. It is not told while a clean runs or is open, nor while core lost
   the vacuum. `uncounted` says how many more may start at a time we cannot read. When
-  the view fails, the one before it stays.
+  the view fails, the one before it stays, but after a series that failed it is
+  `unread` without a list.
 
 ### Attaching
 
