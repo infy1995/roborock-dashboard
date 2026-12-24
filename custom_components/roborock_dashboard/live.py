@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Any, Literal
 
 from roborock import RoborockDockErrorCode, RoborockErrorCode
@@ -18,6 +19,9 @@ from .parsing import (
 from .parsing.clean_modes import CleaningSettings
 from .parsing.device_settings import DeviceBlock
 from .parsing.dock_task import DockActionRefusal, DockTask
+from .parsing.room_settings import RoomValues
+from .parsing.schedules import ScheduleEdit, ScheduleKind, When
+from .parsing.timers import TimerStatus
 
 
 @dataclass(frozen=True)
@@ -72,6 +76,72 @@ class DockAction:
     blocked: DockActionRefusal | None = None
 
 
+# Where the schedules of the vacuum stand: ``unasked`` (not read since the start, or
+# what was read is in doubt), ``reading``, ``ready``, ``unread`` (not read in full, so
+# nothing of them is known) and ``app`` (the robot keeps them in the Roborock app).
+type ScheduleStatus = Literal["unasked", "reading", "ready", "unread", "app"]
+
+
+@dataclass(frozen=True)
+class NextClean:
+    """The clean the vacuum starts next by itself."""
+
+    id: str
+    # Naive, the vacuum's wall time.
+    run: datetime
+    # 0: today, for the vacuum.
+    days_ahead: int
+
+
+@dataclass(frozen=True)
+class ScheduleRoom:
+    """A room of a schedule, by the names of the map the schedule is for."""
+
+    id: int
+    name: str | None
+    # ``None``: another map than the current one, or its rooms are not known.
+    on_map: bool | None
+
+
+@dataclass(frozen=True)
+class ScheduleEntry:
+    """One schedule of the vacuum as the card shows it."""
+
+    id: str
+    # Another one after any change of it; empty for one in a shape we do not know.
+    version: str
+    # ``None``: a shape we do not know.
+    state: TimerStatus | None
+    kind: ScheduleKind
+    # ``None``: a time we cannot read.
+    when: When | None = None
+    map: int | None = None
+    map_name: str | None = None
+    # None at all for the whole home; ``None``: not understood.
+    rooms: tuple[ScheduleRoom, ...] | None = None
+    values: RoomValues | None = None
+    edit: ScheduleEdit = "none"
+
+
+@dataclass(frozen=True)
+class ScheduleView:
+    """The schedules of the vacuum as the card shows them.
+
+    ``next``: not told while a clean runs, nor without the zone of the vacuum.
+    ``uncounted``: how many more may start by themselves at a time we cannot tell.
+    ``entries``: as last read; none also when they are not known, so ``status``
+    tells whether there are any.
+    """
+
+    status: ScheduleStatus
+    next: NextClean | None = None
+    uncounted: int = 0
+    zone: str | None = None
+    # Whether the vacuum's clock differs from Home Assistant's.
+    zone_differs: bool = False
+    entries: tuple[ScheduleEntry, ...] = ()
+
+
 @dataclass
 class LiveClean:
     """What is known about the clean in progress (or the last one)."""
@@ -122,6 +192,8 @@ class LiveClean:
     device_settings: tuple[DeviceRow, ...] = ()
     # The jobs of the dock this robot can be told to do.
     dock_actions: tuple[DockAction, ...] = ()
+    # The schedules of the vacuum; ``None`` when it has no list of them to read.
+    schedules: ScheduleView | None = None
 
 
 def _unknown_errors(status: Any) -> tuple[str, ...]:

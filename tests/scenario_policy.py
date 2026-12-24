@@ -17,7 +17,7 @@ from typing import Any
 from custom_components.roborock_dashboard.parsing import read_map_rooms
 from custom_components.roborock_dashboard.parsing.obstacles import photo_uid
 from tests.sim.house import HOUSE, MapState
-from tests.sim.scenarios import photo_ids
+from tests.sim.scenarios import photo_ids, schedule_versions
 from tests.sim.vacuum import DUID
 
 MAX_JSON_BYTES = 256 * 1024
@@ -46,11 +46,12 @@ def made_up_ids() -> set[str]:
     Our ids of the made-up photos, the keys of the obstacles without one (a
     hash of their place and type) and the version of the rooms of the simulated
     house's map (a hash of its layout; the simulator's map is the flag 0), with
-    its grid (runs of letters and counts that the policy would take for an id).
+    its grid (runs of letters and counts that the policy would take for an id), and
+    the versions of the made-up schedules.
     """
     ids = {photo_uid(photo_id) for photo_id in photo_ids()}
     rooms = read_map_rooms(HOUSE.map_bytes(MapState()), 0)
-    ids.update((rooms.version, rooms.cells))
+    ids.update((rooms.version, rooms.cells), schedule_versions())
     for obstacles in (HOUSE.obstacles, HOUSE.moved()):
         ids.update(
             hashlib.sha256(f"{o.x},{o.y},{o.kind}".encode()).hexdigest()[:16]

@@ -143,6 +143,16 @@
       "entity_id": "vacuum.robot",
       "group": "camera"
     },
+    "schedules": {
+      "type": "roborock_dashboard/schedules",
+      "entity_id": "vacuum.robot",
+      "panel": "schedule"
+    },
+    "schedules_now": {
+      "type": "roborock_dashboard/schedules",
+      "entity_id": "vacuum.robot",
+      "panel": "now"
+    },
     "control_dock_setting": {
       "type": "roborock_dashboard/control",
       "entity_id": "vacuum.robot",
@@ -405,6 +415,15 @@
         "unavailable": { "code": "unavailable" }
       }
     },
+    "schedules": {
+      "codes": ["ok", "busy", "not_offered", "unavailable"],
+      "examples": {
+        "ok": { "code": "ok" },
+        "busy": { "code": "busy" },
+        "not_offered": { "code": "not_offered" },
+        "unavailable": { "code": "unavailable" }
+      }
+    },
     "clean_order": {
       "codes": ["ok", "unsupported", "busy", "timeout", "failed", "unavailable"],
       "examples": {
@@ -515,6 +534,7 @@
     "room_settings": [],
     "refresh": [],
     "device_settings": [],
+    "schedules": [],
     "map_rooms": ["not_found"],
     "record": ["not_found", "unavailable"],
     "record_map": ["busy", "not_found", "unavailable"],

@@ -596,6 +596,37 @@ def test_library_knows_what_the_settings_of_each_room_hold() -> None:
     assert RoborockCommand.GET_CUSTOMIZE_CLEAN_MODE.value == "get_customize_clean_mode"
 
 
+def test_library_knows_a_robot_whose_schedules_are_read_one_by_one() -> None:
+    # Member 122 of the robot's feature list and 4096 of its feature number, under the
+    # library's names; the four reads go over the command channel as they are.
+    by_name = {field.name: field for field in fields(DeviceFeatures)}
+    summary, maps = (
+        "is_support_fetch_timer_summary",
+        "is_multi_map_segment_timer_supported",
+    )
+    assert by_name[summary].metadata == {"robot_features": 122}
+    assert by_name[maps].metadata == {"robot_new_features": 4096}
+    for listed, number, expected in (
+        ([122], 0, (True, False)),
+        ([114], 4096, (False, True)),
+    ):
+        features = DeviceFeatures.from_feature_flags(
+            new_feature_info=number,
+            new_feature_info_str="",
+            feature_info=listed,
+            product_nickname=None,
+        )
+        found = RawCommandSource(SimpleNamespace(device_features=features)).features()
+        assert (getattr(found, summary), getattr(found, maps)) == expected
+    assert RoborockCommand.APP_GET_INIT_STATUS.value == "app_get_init_status"
+    assert RoborockCommand.GET_TIMEZONE.value == "get_timezone"
+    assert RoborockCommand.GET_TIMER_SUMMARY.value == "get_timer_summary"
+    assert RoborockCommand.GET_TIMER_DETAIL.value == "get_timer_detail"
+    # Once the library's features keep where the schedules are, our read can go.
+    assert "featureset" in {field.name for field in fields(AppInitStatusLocalInfo)}
+    assert "featureset" not in by_name
+
+
 def test_library_knows_a_robot_that_takes_the_actions_during_a_clean() -> None:
     # Two bits of the new feature string, under the library's names.
     for bit, name in (

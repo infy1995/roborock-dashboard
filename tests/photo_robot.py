@@ -36,6 +36,10 @@ from custom_components.roborock_dashboard.parsing.device_settings import (
     RobotStatus,
 )
 from custom_components.roborock_dashboard.parsing.room_settings import RoomTable
+from custom_components.roborock_dashboard.parsing.timers import (
+    CleanTimer,
+    UnreadTimer,
+)
 from custom_components.roborock_dashboard.photo_store import (
     PhotoStore,
     vacuum_hash,
@@ -118,6 +122,16 @@ class Robot:
         self.camera_held: int | None = None
         # Its own status before a change: docked, no clean.
         self.own_status = RobotStatus(8, 0, 1, 19)
+        # Whether it keeps its schedules itself: as known in this run, and as it
+        # tells when it is asked; the zone of their times, and the schedules by id.
+        self.on_robot: bool | None = None
+        self.tells_on_robot: bool | None = True
+        self.zone = "Europe/Warsaw"
+        self.timers: dict[str, CleanTimer | UnreadTimer | None] = {}
+        # The map it is on, and the names of its maps and of their rooms.
+        self.map_flag: int | None = None
+        self.map_names: dict[int, str] = {}
+        self.names: dict[int, dict[int, str]] = {}
 
     def record_ids(self) -> list[int]:
         return sorted(self.ids, reverse=True)
@@ -128,11 +142,14 @@ class Robot:
     def room_names(self) -> dict[int, str]:
         return {}
 
+    def rooms_of_map(self, map_flag: int) -> dict[int, str]:
+        return self.names.get(map_flag, {})
+
     def current_map_flag(self) -> int | None:
-        return None
+        return self.map_flag
 
     def map_name(self, map_flag: int) -> str | None:
-        return None
+        return self.map_names.get(map_flag)
 
     def core_map_response(self) -> object | None:
         return self.core_map
@@ -229,6 +246,29 @@ class Robot:
     async def async_robot_status(self, *, once: bool = False) -> RobotStatus:
         await asyncio.sleep(0)
         return await self._answer("status", "status", self.own_status)
+
+    def schedules_on_robot(self) -> bool | None:
+        return self.on_robot
+
+    async def async_robot_init(self) -> None:
+        await asyncio.sleep(0)
+        self.on_robot = await self._answer("init", "init", self.tells_on_robot)
+
+    async def async_timezone(self, *, once: bool = False) -> str:
+        await asyncio.sleep(0)
+        return await self._answer("zone", "zone", self.zone)
+
+    async def async_timer_ids(self, *, once: bool = False) -> tuple[str, ...]:
+        await asyncio.sleep(0)
+        return await self._answer("summary", "summary", tuple(self.timers))
+
+    async def async_timer(
+        self, timer_id: str, *, once: bool = False
+    ) -> CleanTimer | UnreadTimer | None:
+        await asyncio.sleep(0)
+        # What it is as it answers, not as it was asked.
+        await self._answer("detail", f"detail {timer_id}", None)
+        return self.timers[timer_id]
 
     def camera_status(self) -> int | None:
         return self.camera if self.camera_held is None else self.camera_held

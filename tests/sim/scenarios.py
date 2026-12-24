@@ -7,6 +7,9 @@ and `test_scenario_snapshots.py` keeps the recordings in
 boards of `docs/design/card/` where a robot could produce them; every value is
 made up.
 
+In every scenario the card has asked once for the schedules before frame 0, and is
+told on all but one that the robot does not keep them itself.
+
 Frame 0 of every scenario ends at `FROZEN_AT` (the instant of the recordings);
 later frames are what the card is told by "Next update". The pins are tapped
 once, after the last frame.
@@ -26,6 +29,11 @@ from custom_components.roborock_dashboard.const import CONF_SAVE_PHOTOS
 from custom_components.roborock_dashboard.manager import PastMapAnswer
 from custom_components.roborock_dashboard.parsing.device_settings import DeviceGroup
 from custom_components.roborock_dashboard.parsing.obstacles import photo_uid
+from custom_components.roborock_dashboard.parsing.schedules import schedule_version
+from custom_components.roborock_dashboard.parsing.timers import (
+    CleanTimer,
+    parse_timer_detail,
+)
 from tests.sim.core import FROZEN_AT
 from tests.sim.history import DAILY, DEEP, build_history
 from tests.sim.house import (
@@ -151,6 +159,31 @@ async def _fill(script: Script, *, photos: int = 0) -> None:
             return
         await script.wait(30)
     raise AssertionError("the integration did not read the robot's past")
+
+
+async def _read(script: Script, ended: Callable[[], bool]) -> None:
+    """Wait for reads that the background makes one after another.
+
+    Bounded by turns of the loop, as a timeout never ends while the clock of the test
+    stands.
+    """
+    for _ in range(10_000):
+        if ended():
+            break
+        await asyncio.sleep(0)
+    else:
+        raise AssertionError("the reads did not end")
+    await script.hass.async_block_till_done()
+
+
+async def read_schedules(script: Script) -> None:
+    """Have the schedules read, as a client that shows them does."""
+    manager = script.manager()
+    assert manager.async_read_schedules("schedule") == "ok"
+    await _read(script, lambda: manager._schedule_task is None)
+    view = manager.live.schedules
+    if view is None or view.status not in ("ready", "app"):
+        raise AssertionError(f"the schedules were not read: {view}")
 
 
 async def _nothing(script: Script, freezer: FrozenDateTimeFactory) -> None:
@@ -466,20 +499,71 @@ async def _read_settings(
     manager = script.manager()
     for group in groups:
         assert manager.async_read_device_settings(group) == "ok"
-    # The reads follow one another at once, in one task of the background. Bounded by
-    # turns of the loop, as a timeout never ends while the clock of the test stands.
-    for _ in range(10_000):
-        if manager._device_read_task is None:
-            break
-        await asyncio.sleep(0)
-    else:
-        raise AssertionError("the reads of the settings did not end")
-    await script.hass.async_block_till_done()
+    await _read(script, lambda: manager._device_read_task is None)
     # Rows of the groups nobody asked for stay unread.
     rows = [row for row in manager.live.device_settings if row.group in groups]
     if not rows or any(row.status != "ready" for row in rows):
         raise AssertionError(f"not every setting was read: {rows}")
     await _at(script, freezer, INSTANT)
+
+
+# --- schedules --------------------------------------------------------------
+
+_VACUUM_ONLY = {
+    "repeat": 1,
+    "fan_power": 104,
+    "water_box_mode": 200,
+    "mop_mode": 300,
+    "clean_mop": 1,
+    "clean_order_mode": 0,
+    "seq_type": 0,
+}
+_VACUUM_AND_MOP = _VACUUM_ONLY | {"fan_power": 102, "water_box_mode": 202}
+_WHOLE_HOME = {"segments": "0", "map_index": -1}
+
+
+def _schedule(
+    number: int, cron: str, params: dict[str, Any] | None, *, status: str = "on"
+) -> list[Any]:
+    """A schedule as the robot answers it: a clean, or a patrol without `params`."""
+    action = ["start_patrol"] if params is None else ["start_clean", params]
+    return [f"176657000000{number}", status, [cron, action]]
+
+
+SCHEDULES = (
+    _schedule(1, "30 17 * * 2,4", _VACUUM_AND_MOP | _WHOLE_HOME),
+    _schedule(2, "0 12 * * 0,1,2,3,4,5,6", _VACUUM_ONLY | _WHOLE_HOME, status="off"),
+    _schedule(
+        3,
+        "0 9 * * 0,6",
+        _VACUUM_ONLY | {"segments": f"{BEDROOM},{LIVING_ROOM}", "map_index": 0},
+    ),
+    # A room of a map the robot does not have any more.
+    _schedule(4, "0 8 * * 6", _VACUUM_ONLY | {"segments": "3", "map_index": 1}),
+    # A time that the integration cannot read.
+    _schedule(5, "0 21 * * 1-5", _VACUUM_AND_MOP | _WHOLE_HOME),
+    _schedule(6, "0 20 * * 0,1,2,3,4,5,6", None),
+)
+
+
+def schedule_versions() -> set[str]:
+    """Return the versions of the schedules of the scenarios: all made up."""
+    versions = set()
+    for schedule in SCHEDULES:
+        timer = parse_timer_detail(schedule[0], [schedule])
+        assert isinstance(timer, CleanTimer)
+        versions.add(schedule_version(timer))
+    return versions
+
+
+def _schedule_robot() -> SimulatedVacuum:
+    return _long_robot().with_schedules(*SCHEDULES)
+
+
+async def _schedules(script: Script, freezer: FrozenDateTimeFactory) -> None:
+    """The past of `long-clean`, in a home in the zone of the vacuum."""
+    await script.hass.config.async_set_time_zone(script.vacuum.robot_zone)
+    await _long_clean(script, freezer)
 
 
 SAVING = {CONF_SAVE_PHOTOS: True}
@@ -524,5 +608,8 @@ SCENARIOS: dict[str, Scenario] = {
     ),
     "settings": Scenario(
         _settings_robot, _settings, (Frame(_nothing),), options=SAVING
+    ),
+    "schedules": Scenario(
+        _schedule_robot, _schedules, (Frame(_nothing),), options=SAVING
     ),
 }

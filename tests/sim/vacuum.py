@@ -11,6 +11,7 @@ does, and answers a command nothing handles with an RPC error that
 from __future__ import annotations
 
 import asyncio
+import copy
 import gzip
 import json
 import logging
@@ -203,6 +204,15 @@ class SimulatedVacuum(V1VacuumSimulator):
     off_peak_hours = (0, 0, 0, 0)
     # What do not disturb suppresses; its hours and whether it is on: `dnd_timer`.
     dnd_actions = (("resume", 1), ("vol", 1), ("led", 0), ("dust", 1), ("dry", 0))
+    # The zone `get_timezone` answers.
+    robot_zone = DEFAULT_APP_INIT.local_info.timezone
+    # The schedules it keeps, by id and in order, as `get_timer_detail` answers
+    # them; None: a robot whose schedules are kept elsewhere (`with_schedules`).
+    timers: dict[str, list[Any]] | None = None
+    # How it answers the detail of an id it does not have: not known of a robot.
+    timer_missing: Literal["empty", "error"] = "empty"
+    # The request ids that `timer_silent` left without an answer.
+    _silent_reads: frozenset[int] = frozenset()
 
     def __init__(
         self,
@@ -321,6 +331,9 @@ class SimulatedVacuum(V1VacuumSimulator):
         # connection alone answers with an error, without carrying them out.
         self.unanswered: set[str] = set()
         self.local_errors: set[str] = set()
+        # How many of the next reads of a schedule get no answer, by its id. A read
+        # sent again over the other connection has the same request id and is one.
+        self.timer_silent: dict[str, int] = {}
         # The live timeline: of the clean under way, or of the last one until
         # the next starts (raw events, as `get_rt_clean_detail` pages them).
         self.live_begin: int | None = None
@@ -441,6 +454,18 @@ class SimulatedVacuum(V1VacuumSimulator):
         for bit in ROOM_FEATURE_BITS:
             bits |= 1 << bit
         self.app_init.new_feature_info_str = f"{bits:0{len(flags)}x}"
+        return self
+
+    def with_schedules(self, *timers: list[Any]) -> SimulatedVacuum:
+        """Make this a robot that keeps its schedules itself, with these to begin with.
+
+        Each as the robot answers it: `[id, status, [cron, [method, params]]]`; they
+        are copied. Call it after the other `with_*`. Once core is connected it
+        holds for what is asked from then on, our own read of the init status too.
+        """
+        self.app_init.local_info.featureset = 0
+        self.app_init.local_info.timezone = self.robot_zone = "Europe/Warsaw"
+        self.timers = {timer[0]: copy.deepcopy(timer) for timer in timers}
         return self
 
     def without_maps(self) -> None:
@@ -575,6 +600,10 @@ class SimulatedVacuum(V1VacuumSimulator):
                 "common_switch_status": OTHER_SWITCHES | self.offline_map
             },
             "set_offline_map_status": self._set_switch("offline_map", "status"),
+            # The schedules.
+            "get_timezone": lambda params: [self.robot_zone],
+            "get_timer_summary": lambda params: list(self._kept_timers()),
+            "get_timer_detail": self._timer_detail,
             # The timelines of the cleans it keeps (an empty one for any other
             # clean), and the live one (none before a clean has started).
             "get_clean_detail": lambda params: timeline_page(
@@ -805,6 +834,36 @@ class SimulatedVacuum(V1VacuumSimulator):
         self.robot_settings[params["name"]] = params["status"]
         return ["ok"]
 
+    def _kept_timers(self) -> dict[str, list[Any]]:
+        if self.timers is None:
+            raise RobotError(PARAM_ERROR)
+        return self.timers
+
+    def _timer_detail(self, params: Any) -> list[Any]:
+        """Answer one schedule in a list, or as `timer_missing` says."""
+        timers = self._kept_timers()
+        match params:
+            case [str(timer_id)] if timer_id in timers:
+                return [timers[timer_id]]
+            case [str()] if self.timer_missing == "empty":
+                return []
+        raise RobotError(PARAM_ERROR)
+
+    def _stays_silent(self, request_id: int, method: str, params: Any) -> bool:
+        """Whether a request gets no answer: `unanswered`, else `timer_silent`."""
+        if method in self.unanswered:
+            self.custom_handlers[method](params)
+            return True
+        if method != "get_timer_detail":
+            return False
+        if request_id not in self._silent_reads:
+            left = self.timer_silent.get(params[0], 0)
+            if left == 0:
+                return False
+            self.timer_silent[params[0]] = left - 1
+            self._silent_reads |= {request_id}
+        return True
+
     def _dock_job(self, job: int) -> list[str]:
         """Begin a job of the dock: the robot reports washing, and pushes that."""
         self.status.state = RoborockStateCode.washing_the_mop
@@ -916,8 +975,7 @@ class SimulatedVacuum(V1VacuumSimulator):
         if method in self.local_errors and channel is self.local_channel:
             channel.notify_subscribers(_rpc_response(request_id, error=PARAM_ERROR))
             return
-        if method in self.unanswered:
-            self.custom_handlers[method](params)
+        if self._stays_silent(request_id, method, params):
             return
         if (build := self._maps.get(method)) is not None:
             for frame in self._map_response_messages(request_id, build(params)):

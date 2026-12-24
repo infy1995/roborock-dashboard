@@ -40,6 +40,7 @@ from custom_components.roborock_dashboard.manager import (
     PastMapStatus,
     PhotoError,
     RoomSettingsAnswer,
+    ScheduleReadCode,
     SequenceRead,
     StateRefresh,
     async_get_managers,
@@ -137,6 +138,9 @@ async def test_every_request_of_the_card_is_accepted(
         ("device_settings_row", {"row": ""}),
         ("device_settings_row", {"row": "x" * 65}),
         ("device_settings_row", {"row": None}),
+        ("schedules", {"panel": "history"}),
+        ("schedules", {"panel": None}),
+        ("schedules", {"timer": "1766570000000"}),
         ("clean_order", {"map": 0}),
         ("room_settings", {"map": 0}),
         ("control_rooms", {"segments": []}),
@@ -653,6 +657,44 @@ async def test_a_dock_settings_read_answers_as_the_examples(
     assert first["result"] == examples["ok"]
     assert second["result"] == examples["busy"]
     assert asked == [("dock", None), ("dock", "dry_time")]
+
+
+def test_the_answers_of_a_schedules_read_are_the_listed_ones() -> None:
+    answers = COMMANDS["answers"]["schedules"]
+    assert answers["codes"] == list(get_args(ScheduleReadCode.__value__))
+    assert list(answers["examples"]) == answers["codes"]
+    assert ERRORS["schedules"] == []
+
+
+async def test_a_schedules_read_answers_as_the_examples(
+    hass: HomeAssistant,
+    make_roborock_entry,
+    hass_ws_client,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _core, _, (entity,) = await _setup(hass, make_roborock_entry, "a")
+    client = await hass_ws_client(hass)
+    examples = COMMANDS["answers"]["schedules"]["examples"]
+    asked: list[str] = []
+    manager = async_get_managers(hass)[0]
+
+    # The test vacuum has no list of its schedules.
+    without = await _send(client, REQUESTS["schedules"], entity)
+    nothing = await _send(client, REQUESTS["schedules"], "vacuum.nothing")
+
+    def read(panel: str) -> str:
+        asked.append(panel)
+        return "ok" if panel == "schedule" else "busy"
+
+    monkeypatch.setattr(manager, "async_read_schedules", read)
+    first = await _send(client, REQUESTS["schedules"], entity)
+    second = await _send(client, REQUESTS["schedules_now"], entity)
+
+    assert without["result"] == examples["not_offered"]
+    assert nothing["result"] == examples["unavailable"]
+    assert first["result"] == examples["ok"]
+    assert second["result"] == examples["busy"]
+    assert asked == ["schedule", "now"]
 
 
 async def test_a_cleaning_read_answers_as_the_example(
