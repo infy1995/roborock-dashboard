@@ -14,12 +14,12 @@ describe('the list of the groups of settings', () => {
   it('has a button with its icon for each group, marks the shown one, and tells every tap', async () => {
     const onSelect = vi.fn<(group: DeviceSettingsGroup) => void>();
     const root = await mount(
-      <GroupList groups={['dock', 'carpet', 'floor', 'robot']} current="carpet" onSelect={onSelect} t={createTranslator('en')} />,
+      <GroupList groups={['dock', 'carpet', 'floor', 'robot', 'camera']} current="carpet" onSelect={onSelect} t={createTranslator('en')} />,
     );
     const buttons = [...root.querySelectorAll('button')];
-    expect(texts(root, 'button')).toEqual(['Dock', 'Carpets', 'Floors', 'Vacuum']);
-    expect(buttons.map((one) => one.getAttribute('aria-current'))).toEqual([null, 'true', null, null]);
-    expect(buttons.map((one) => one.querySelector('path')!.getAttribute('d'))).toEqual([ICONS.station, ICONS.carpets, ICONS.floors, ICONS.vacuum]);
+    expect(texts(root, 'button')).toEqual(['Dock', 'Carpets', 'Floors', 'Vacuum', 'Camera']);
+    expect(buttons.map((one) => one.getAttribute('aria-current'))).toEqual([null, 'true', null, null, null]);
+    expect(buttons.map((one) => one.querySelector('path')!.getAttribute('d'))).toEqual([ICONS.station, ICONS.carpets, ICONS.floors, ICONS.vacuum, ICONS.camera]);
     await act(() => buttons[1].click());
     expect(onSelect.mock.lastCall).toEqual(['carpet']);
     await act(() => buttons[2].click());

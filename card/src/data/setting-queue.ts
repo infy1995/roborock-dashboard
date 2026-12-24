@@ -25,6 +25,11 @@ export interface Change {
   tappedAt: number;
   /** The cleaning mode shown at the tap; null for a setting of the vacuum or its dock, and while the mode is not known. */
   mode: string | null;
+  /**
+   * Tapped while another change of the row was on its way or held: the value shown may
+   * be from before that one, or of an even earlier one, so it says nothing of this change.
+   */
+  afterOwn?: boolean;
   /** `held`: the vacuum took it, and the value is not shown yet. */
   stage: 'waiting' | 'sending' | 'held';
 }
@@ -54,6 +59,8 @@ export interface QueueMoment {
   offered(change: Change): boolean;
   /** Whether the vacuum takes no change of that group, or of that row, now. */
   blocked(change: Change): boolean;
+  /** Whether the row shows the value of the change already. */
+  shows(change: Change): boolean;
   /** Whether what the change was built on was changed elsewhere, which it would undo. */
   changed(change: Change): boolean;
 }
@@ -90,6 +97,10 @@ export function settled(queue: Queue, change: Change, shown: Pick<Change, 'optio
 export const withoutWaiting = (queue: Queue, row: string): Queue =>
   queue.filter((one) => one.stage !== 'waiting' || rowKey(one) !== row);
 
+/** Whether something else set the row to what the change asks for (another option that took it along, the app): nothing is left to do. */
+const isDone = (change: Change, at: QueueMoment): boolean =>
+  change.vacuum === at.vacuum && change.epoch === at.epoch && !change.afterOwn && at.shows(change);
+
 /** Why a change may not go now, if anything. */
 function reasonAgainst(change: Change, at: QueueMoment): DropReason | null {
   if (change.vacuum !== at.vacuum) {
@@ -117,16 +128,21 @@ function reasonAgainst(change: Change, at: QueueMoment): DropReason | null {
 
 /**
  * The change to send now, marked as on its way in `queue`; null while one is out
- * or none is left. Those before it that may not go any more are dropped; those
- * after it are judged when it is their turn.
+ * or none is left. Those before it whose value is there already are `done`, and those
+ * that may not go any more are dropped; those after it are judged when it is their turn.
  */
-export function next(queue: Queue, at: QueueMoment): { send: Change | null; dropped: Dropped[]; queue: Queue } {
+export function next(queue: Queue, at: QueueMoment): { send: Change | null; done: Change[]; dropped: Dropped[]; queue: Queue } {
+  const done: Change[] = [];
   const dropped: Dropped[] = [];
   if (queue.some((one) => one.stage === 'sending')) {
-    return { send: null, dropped, queue };
+    return { send: null, done, dropped, queue };
   }
   for (const change of queue) {
     if (change.stage !== 'waiting') {
+      continue;
+    }
+    if (isDone(change, at)) {
+      done.push(change);
       continue;
     }
     const reason = reasonAgainst(change, at);
@@ -135,9 +151,10 @@ export function next(queue: Queue, at: QueueMoment): { send: Change | null; drop
       continue;
     }
     const send: Change = { ...change, stage: 'sending' };
-    const gone = new Set(dropped.map((one) => one.change.id));
+    const gone = new Set([...done, ...dropped.map((one) => one.change)].map(({ id }) => id));
     return {
       send,
+      done,
       dropped,
       // What its row was held at is over: the new value is the one to wait for.
       queue: queue
@@ -145,7 +162,7 @@ export function next(queue: Queue, at: QueueMoment): { send: Change | null; drop
         .map((one) => (one.id === send.id ? send : one)),
     };
   }
-  return { send: null, dropped, queue: queue.filter((one) => one.stage !== 'waiting') };
+  return { send: null, done, dropped, queue: queue.filter((one) => one.stage !== 'waiting') };
 }
 
 /** The change on its way was answered: taken, it is held until its value shows; else it goes. */

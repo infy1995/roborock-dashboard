@@ -95,6 +95,13 @@ ALL_KEYS = [
     "dry_status",
     "dry_time",
 ]
+CAMERA_KEYS = [
+    "obstacle_recognition",
+    "pet_care",
+    "fill_light",
+    "obstacle_photos",
+    "pet_photos",
+]
 
 # A dock that washes, empties and dries, with everything of a Saros 10R. What the
 # robot does on carpets and floors, and its own settings but the volume, are left out
@@ -147,6 +154,10 @@ SAROS_10R = DeviceFacts(
     is_offline_map_supported=False,
     is_support_custom_dnd=False,
     has_dnd_list=True,
+    is_ai_recognition_setting_supported=False,
+    is_pet_snapshot_supported=False,
+    product_features=frozenset(),
+    may_take_photos=True,
 )
 # The same robot in Europe with its settings of the carpets.
 CARPETS = replace(
@@ -206,6 +217,15 @@ ROBOT = replace(
 )
 # And with do not disturb.
 DND = replace(ROBOT, is_support_custom_dnd=True, has_dnd_list=False)
+# And with every option of its camera, all of them on.
+CAMERA = replace(
+    SAROS_10R,
+    is_ai_recognition_setting_supported=True,
+    is_pet_snapshot_supported=True,
+    product_features=frozenset({"airecognition_pet", "camera_rgb", "realtimevideo"}),
+    camera=28071,
+    recognizes_obstacles=True,
+)
 ROBOT_VALUES = DeviceValues(
     volume=50,
     voice_assistant=1,
@@ -257,6 +277,7 @@ def test_the_rows_are_in_the_card_s_order_with_their_reads() -> None:
         *FLOOR_KEYS,
         *ROBOT_KEYS,
         *DND_KEYS,
+        *CAMERA_KEYS,
     ]
     groups = {
         group: [s.key for s in DEVICE_SETTINGS if s.group == group]
@@ -267,6 +288,7 @@ def test_the_rows_are_in_the_card_s_order_with_their_reads() -> None:
         "carpet": CARPET_KEYS,
         "floor": FLOOR_KEYS,
         "robot": ROBOT_KEYS + DND_KEYS,
+        "camera": CAMERA_KEYS,
     }
     reads = {s.key: s.reads(FLOORS) for s in DEVICE_SETTINGS}
     assert {key: names for key, names in reads.items() if names} == {
@@ -311,7 +333,7 @@ UNREAD_KEYS = ["wash_water_temperature", "cleaning_fluid", "dry_status", "dry_ti
 
 
 def test_the_groups_and_whose_reads_are_whose() -> None:
-    assert setting_groups() == ("dock", "carpet", "floor", "robot")
+    assert setting_groups() == ("dock", "carpet", "floor", "robot", "camera")
     assert groups_reading(SAROS_10R, ["dryer"]) == ("dock",)
     assert groups_reading(SAROS_10R, []) == ()
     assert groups_reading(SAROS_10R, ["switch_status"]) == ()
@@ -384,6 +406,9 @@ def test_what_holds_each_row_back() -> None:
         "heavy_dirt": (True, None),
         "pet_things": (True, None),
         "collision": (False, "recognition"),
+        **dict.fromkeys(
+            (key for key in CAMERA_KEYS if key != "fill_light"), (True, None)
+        ),
     }
 
 
@@ -470,7 +495,8 @@ def test_what_carries_more_than_was_changed_goes_once_after_a_fresh_read() -> No
         **dict.fromkeys(DND_KEYS[1:], DndSetting),
     }
     assert {s.key: s.fresh for s in DEVICE_SETTINGS if s.fresh} == fresh
-    assert {s.key for s in DEVICE_SETTINGS if s.once} == set(fresh)
+    # The camera word goes once too, with reads of its own before it.
+    assert {s.key for s in DEVICE_SETTINGS if s.once} == {*fresh, *CAMERA_KEYS}
 
 
 def test_which_time_is_a_period() -> None:
@@ -1950,3 +1976,169 @@ def test_an_answer_that_is_no_do_not_disturb_is_refused() -> None:
     for answer in [*BROKEN, {"actions": {}}, *odd]:
         with pytest.raises(ValueError, match=r"^no do not disturb setting$"):
             parse_dnd(answer)
+
+
+# The options of the camera
+
+
+def camera_values(facts: DeviceFacts) -> dict[str, tuple[str | None, list[str]]]:
+    """The value and the choice of each row that shows."""
+    return {
+        s.key: (s.value(facts, VALUES), list(s.options(facts, VALUES)))
+        for s in get_device_settings(facts, VALUES)
+        if s.group == "camera"
+    }
+
+
+def test_the_rows_of_the_camera_show_its_word() -> None:
+    both = ["0", "1"]
+    assert camera_values(CAMERA) == dict.fromkeys(CAMERA_KEYS, ("1", both))
+    # Recognition and the light alone, then all of them off.
+    assert camera_values(replace(CAMERA, camera=1)) == {
+        "obstacle_recognition": ("1", both),
+        "pet_care": ("0", both),
+        "fill_light": ("1", both),
+        "obstacle_photos": ("0", both),
+        "pet_photos": ("0", both),
+    }
+    off = replace(CAMERA, camera=0b10 << 3)
+    assert camera_values(off) == dict.fromkeys(CAMERA_KEYS, ("0", both))
+    # Core has no word.
+    assert camera_values(replace(CAMERA, camera=None)) == {}
+
+
+@pytest.mark.parametrize(
+    ("facts", "gone"),
+    [
+        ({"is_ai_recognition_setting_supported": False}, {"obstacle_recognition"}),
+        ({"is_pet_snapshot_supported": False}, {"pet_photos"}),
+        (
+            {"product_features": {"camera_rgb", "realtimevideo"}},
+            {"pet_care", "pet_photos"},
+        ),
+        ({"product_features": {"airecognition_pet", "realtimevideo"}}, {"fill_light"}),
+        (
+            {"product_features": {"airecognition_pet", "camera_rgb"}},
+            {"obstacle_photos", "pet_photos"},
+        ),
+        # A model the library does not know.
+        ({"product_features": set()}, set(CAMERA_KEYS) - {"obstacle_recognition"}),
+    ],
+)
+def test_each_option_of_the_camera_needs_its_feature(
+    facts: dict[str, Any], gone: set[str]
+) -> None:
+    if "product_features" in facts:
+        facts = {"product_features": frozenset(facts["product_features"])}
+    assert set(CAMERA_KEYS) - set(camera_values(replace(CAMERA, **facts))) == gone
+
+
+@pytest.mark.parametrize(
+    "facts",
+    [
+        {"camera": 32768},
+        {"camera": -1},
+        {"product_features": frozenset({"airecognition_pet", "camera_rgb"})},
+    ],
+    ids=["too large", "negative", "a model whose app does not ask for it"],
+)
+def test_a_word_that_is_only_shown(facts: dict[str, Any]) -> None:
+    known = replace(CAMERA, **facts)
+    rows = camera_values(known)
+    assert rows
+    for key, (value, options_) in rows.items():
+        assert value in {"0", "1"}
+        assert options_ == []
+        for option in ("0", "1", None):
+            why = blocked(SETTINGS[key], known, option=option, task_running=True)
+            assert why is None
+
+
+def test_a_robot_with_two_lines_of_light_may_change_its_word() -> None:
+    known = replace(CAMERA, product_features=frozenset({"camera_dualline"}))
+    assert camera_values(known) == {"obstacle_recognition": ("1", ["0", "1"])}
+
+
+@pytest.mark.parametrize(
+    ("key", "word", "option", "why"),
+    [
+        # Without an option the row goes by the direction its switch can go.
+        ("pet_care", 28071, None, None),
+        ("pet_care", 28071 & ~3, None, "recognition_off"),
+        ("pet_care", 28071 & ~3, "0", None),
+        ("pet_photos", 28071 & ~2 & ~(1 << 14), None, "pet_care_off"),
+        ("pet_photos", 28071 & ~1024 & ~(1 << 14), None, "photos_off"),
+        ("obstacle_photos", 28071 & ~1024 & ~2048, None, "app_only"),
+        ("obstacle_photos", 28071 & ~2048, None, None),
+        ("fill_light", 28071 & ~(3 << 12) | 1 << 12, None, "camera_busy"),
+    ],
+)
+def test_why_an_option_of_the_camera_is_blocked(
+    key: str, word: int, option: str | None, why: str | None
+) -> None:
+    known = replace(CAMERA, camera=word)
+    assert blocked(SETTINGS[key], known, option=option, task_running=False) == why
+
+
+def test_a_clean_holds_back_the_options_of_the_camera_but_the_light() -> None:
+    running = {
+        key: blocked(SETTINGS[key], CAMERA, option=None, task_running=True)
+        for key in CAMERA_KEYS
+    }
+    assert running == dict.fromkeys(CAMERA_KEYS, "task_running") | {"fill_light": None}
+
+
+def test_a_consent_that_does_not_count_keeps_photos_off() -> None:
+    known = replace(CAMERA, camera=10663, may_take_photos=False)
+    photos = SETTINGS["obstacle_photos"]
+    assert blocked(photos, known, option="1", task_running=False) == "app_only"
+    assert blocked(photos, known, option="0", task_running=False) is None
+
+
+@pytest.mark.parametrize(
+    ("key", "option", "before", "after"),
+    [
+        ("obstacle_recognition", "0", 28071, 10662),
+        ("obstacle_recognition", "1", 10662, 10663),
+        ("pet_care", "0", 28071, 11685),
+        ("pet_care", "1", 11685, 11687),
+        ("fill_light", "0", 28071, 28087),
+        ("fill_light", "1", 28087, 28071),
+        ("obstacle_photos", "0", 28071, 10663),
+        ("obstacle_photos", "1", 10663, 11687),
+        ("pet_photos", "0", 28071, 11687),
+        ("pet_photos", "1", 11687, 28071),
+    ],
+)
+def test_an_option_of_the_camera_is_the_whole_word(
+    key: str, option: str, before: int, after: int
+) -> None:
+    setting = SETTINGS[key]
+    commands = setting.build(option, None, replace(CAMERA, camera=before), VALUES)
+    assert commands == (("set_camera_status", [after]),)
+    assert setting.commands == {"set_camera_status"}
+    # The source holds what was written, not the values.
+    assert setting.sent(VALUES, commands) == VALUES
+
+
+def test_no_word_is_built_without_one_or_past_the_second_look(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    pets = SETTINGS["pet_care"]
+    with pytest.raises(ValueError, match=r"^the camera word is not read$"):
+        pets.build("0", None, replace(CAMERA, camera=None), VALUES)
+    # A wrong change, here one that turns live video off, is stopped.
+    monkeypatch.setattr(
+        device_settings, "changed_word", lambda _row, word, *, on: word & ~(2 | 4)
+    )
+    with pytest.raises(ValueError, match=r"^the camera word may not become this$"):
+        pets.build("0", None, CAMERA, VALUES)
+
+
+def test_the_status_tells_the_camera_word() -> None:
+    assert parse_robot_status([{"state": 8, "camera_status": 3457}]) == RobotStatus(
+        8, None, None, 0, camera_status=3457
+    )
+    for odd in (True, "3457", None):
+        status = parse_robot_status([{"state": 8, "camera_status": odd}])
+        assert status.camera_status is None

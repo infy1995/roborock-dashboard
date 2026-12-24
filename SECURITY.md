@@ -20,7 +20,12 @@ cards do (the card option `controls: false` hides them). Nothing is sent by an u
 reconnect or a retry. The integration also has a websocket command for settings,
 rooms and zones (`roborock_dashboard/control`), which any signed-in user can
 call: the integration checks each request itself against an allowlist and
-sends only what that holds: for now the cleaning settings (suction, water,
+sends only what that holds. That includes the settings of the vacuum, its dock, carpets,
+floors and camera. Two options decide who may change these: everybody by default, and
+for the camera only administrators; the integration checks it. Live video and the
+consents given in the Roborock app are never changed. The options do not cover Home Assistant's own
+action `vacuum.send_command`, with which whoever may control the vacuum there can send
+it any command. The allowlist also holds the cleaning settings (suction, water,
 route, passes and the mode buttons), on every model: the single settings as
 the Roborock app sends them on the Saros 10R, the mode buttons by the app's
 and the library's rules; and a clean of chosen rooms or drawn zones of the
@@ -32,7 +37,10 @@ card asks before it, the command does not. Only the Saros 10R was checked on
 a real robot (of the counters only that of the dock's cleaning tray); other
 models are unverified live. Besides that, the only changes it makes are to what Home
 Assistant saved: any signed-in user can add saved
-obstacle photos to favorites, remove them from favorites and delete them. Any
+obstacle photos to favorites and remove them from favorites. Deleting a photo,
+also by removing it from favorites when only that keeps it, is for
+administrators, unless the option "Who can change the settings of the camera" is
+set to all users; the integration checks this, not only the card. Any
 signed-in user can also make it ask a vacuum for the photo of an obstacle on its
 map; without the option to save photos, that picture is held in memory only.
 

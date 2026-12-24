@@ -45,6 +45,8 @@ const SOURCES = {
   'new-clean': { folder: 'past-map', frames: [0, 1] },
   'no-map': { folder: 'no-map', frames: [0, 1] },
   photos: { folder: 'photos', frames: [0] },
+  // The same photos for a user who may not delete them (fake-hass.ts says it).
+  'photos-admins': { folder: 'photos', frames: [0] },
   obstacles: { folder: 'obstacles', frames: [0, 1, 2] },
   // The clean of the recording, with the settings that a choice in the demo changes.
   'settings-cleaning': { folder: 'cleaning', frames: [0, 2] },
@@ -71,6 +73,9 @@ const SOURCES = {
   'settings-sending': { folder: 'settings', frames: [0] },
   'settings-dnd-off': { folder: 'settings', frames: [0] },
   'settings-volume-odd': { folder: 'settings', frames: [0] },
+  'settings-camera-no-consent': { folder: 'settings', frames: [0] },
+  'settings-camera-no-photos': { folder: 'settings', frames: [0] },
+  'settings-camera-busy': { folder: 'settings', frames: [0] },
   'settings-one-group': { folder: 'cleaning', frames: [0] },
   // The same dock while it cleans its tray (fake-hass.ts makes the job).
   'dock-task': { folder: 'dock-settings', frames: [0] },

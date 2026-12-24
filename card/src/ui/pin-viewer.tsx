@@ -6,6 +6,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { DashboardData } from '../card/panels';
 import type { Loadable } from '../data/hooks';
+import { mayDeletePhotos } from '../data/photos';
 import type { MapObstacle, PastMapObstacle, Photo, PhotosPayload } from '../data/types';
 import { obstacleName } from '../format/labels';
 import type { Translate } from '../i18n';
@@ -15,7 +16,7 @@ import { focusBack } from './obstacles';
 /** What the viewer of a pin needs of the card. */
 export type PinData = Pick<
   DashboardData,
-  'obstaclePhoto' | 'usePhotos' | 'starPhoto' | 'deletePhoto' | 'photoChanges'
+  'live' | 'obstaclePhoto' | 'usePhotos' | 'starPhoto' | 'deletePhoto' | 'photoChanges'
 >;
 
 type PhotoState = 'loading' | 'shown' | 'no_photo' | 'busy' | 'unavailable';
@@ -283,6 +284,7 @@ export function PinViewer({
           }
         }}
         actions={{
+          canDelete: mayDeletePhotos(data.live),
           star: (uid, starred) => data.starPhoto(uid, starred),
           remove: (uid) => data.deletePhoto(uid),
           onDeleted: (photo) =>

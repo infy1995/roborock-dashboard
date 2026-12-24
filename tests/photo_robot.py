@@ -114,6 +114,8 @@ class Robot:
         self.facts: DeviceFacts = NO_DOCK
         self.core_values = DeviceValues()
         self.device_answers: dict[ReadName, DeviceAnswer] = {}
+        # The camera word a change read, while it is held.
+        self.camera_held: int | None = None
         # Its own status before a change: docked, no clean.
         self.own_status = RobotStatus(8, 0, 1, 19)
 
@@ -224,17 +226,27 @@ class Robot:
             self.facts = replace(self.facts, location=cast(str, answer))
         return answer
 
-    async def async_robot_status(self) -> RobotStatus:
+    async def async_robot_status(self, *, once: bool = False) -> RobotStatus:
         await asyncio.sleep(0)
         return await self._answer("status", "status", self.own_status)
 
     def camera_status(self) -> int | None:
-        return self.camera
+        return self.camera if self.camera_held is None else self.camera_held
+
+    def hold_camera_status(self, word: int) -> bool:
+        self.camera_held = word
+        return True
+
+    def release_camera_status(self) -> bool:
+        held, self.camera_held = self.camera_held is not None, None
+        return held
+
+    def follow_camera_status(self) -> str | None:
+        return None
 
     def capture_from_status(self) -> bool | None:
-        if self.camera is None:
-            return None
-        return self.camera & 0x400 != 0
+        word = self.camera_status()
+        return None if word is None else word & 0x400 != 0
 
 
 class Setup:

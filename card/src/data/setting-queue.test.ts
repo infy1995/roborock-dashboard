@@ -38,6 +38,7 @@ const at = (more: Partial<QueueMoment> = {}): QueueMoment => ({
   offered: () => true,
   blocked: () => false,
   changed: () => false,
+  shows: () => false,
   ...more,
 });
 /** The queue in short: the option of each change and its stage. */
@@ -169,6 +170,22 @@ describe('next', () => {
     }
     expect(order).toEqual(['other_vacuum', 'disconnected', 'too_old', 'blocked', 'mode_changed', 'not_offered', 'settings_changed']);
     expect(next([change('fan', 'A')], at(moment)).send).not.toBeNull();
+  });
+
+  it('lets go what the row shows already, told apart from what is dropped, whatever else is against it', () => {
+    const against = { now: 99_999, blocked: () => true, offered: () => false };
+    const { send, done, dropped, queue } = next([dock('a', '0'), dock('b', '1')], at({ ...against, shows: ({ key }) => key === 'a' }));
+    expect([send, done.map(({ key }) => key), reasons(dropped), queue]).toEqual([null, ['a'], ['b too_old'], []]);
+    // The one behind it goes.
+    const step = next([dock('a', '0'), dock('b', '1')], at({ shows: ({ key }) => key === 'a' }));
+    expect([step.send?.key, short(step.queue)]).toEqual(['b', ['b=1 sending']]);
+  });
+
+  it('does not go by a value of another vacuum or connection, nor by one that a change of its own may be about to replace', () => {
+    const shows = () => true;
+    expect(reasons(next([dock('a', '0')], at({ shows, vacuum: 'vacuum.two' })).dropped)).toEqual(['a other_vacuum']);
+    expect(reasons(next([dock('a', '0')], at({ shows, epoch: 1 })).dropped)).toEqual(['a disconnected']);
+    expect(next([dock('a', '0', { afterOwn: true })], at({ shows })).send?.key).toBe('a');
   });
 
   it('minds the mode neither for the mode itself, nor for the dock, nor where it was not known', () => {

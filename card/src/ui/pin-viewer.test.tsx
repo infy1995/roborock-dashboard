@@ -740,6 +740,14 @@ describe('the saved photo of a pin of "Now"', () => {
     expect(document.activeElement).toBe(close);
   });
 
+  it('is not deleted by a user who may not, which the viewer says', async () => {
+    saved = list([savedOf(PET)]);
+    const { root } = await shown({ ...active, can_delete_photos: false });
+    await tap(pin(root, 'Pet, accuracy 86%'));
+    expect(texts(root, '.viewer-denied')).toEqual(['Only an administrator can delete photos.']);
+    expect(byText(root, 'Delete').ariaDisabled).toBe('true');
+  });
+
   it('can be starred', async () => {
     saved = list([savedOf(PET)]);
     const { root } = await shown();
@@ -885,7 +893,9 @@ describe('the photo of a pin of a kept map', () => {
     url: '/saved?authSig=s',
     ...more,
   });
+  let live: Loadable<LivePayload> = { status: 'loading' };
   const data = (): PinData => ({
+    live,
     obstaclePhoto: photo,
     usePhotos: useSaved,
     starPhoto,
@@ -927,6 +937,15 @@ describe('the photo of a pin of a kept map', () => {
     expect(pills(root)).toEqual(['Add to favorites', 'Delete']);
     expect(photo).not.toHaveBeenCalled();
     expect(lines()).toContain('roborock-dashboard-card: obstacle photo: of a kept map, nothing is asked');
+  });
+
+  it('is not deleted by a user who may not, which the viewer says', async () => {
+    saved = list([kept()]);
+    live = ready({ ...active, can_delete_photos: false });
+    const root = await open([PAST]);
+    live = { status: 'loading' };
+    expect(texts(root, '.viewer-denied')).toEqual(['Only an administrator can delete photos.']);
+    expect([...root.querySelectorAll('.viewer-actions button')].map((one) => one.ariaDisabled)).toEqual([null, 'true']);
   });
 
   it('shows a photo saved after the record was read', async () => {

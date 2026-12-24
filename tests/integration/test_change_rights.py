@@ -18,9 +18,14 @@ from homeassistant.auth.const import GROUP_ID_ADMIN, GROUP_ID_READ_ONLY
 from homeassistant.core import HomeAssistant
 from roborock import RoborockInCleaning
 
-from custom_components.roborock_dashboard.const import CONF_CHANGE_DEVICE_SETTINGS
+from custom_components.roborock_dashboard.const import (
+    CONF_CHANGE_CAMERA_SETTINGS,
+    CONF_CHANGE_DEVICE_SETTINGS,
+)
+from custom_components.roborock_dashboard.live import DeviceRow
 from custom_components.roborock_dashboard.manager import async_get_managers
 from custom_components.roborock_dashboard.util import short_id
+from custom_components.roborock_dashboard.websocket import device_settings_payload
 from tests.sim.commands import WRITES
 from tests.sim.core import Simulated
 from tests.sim.vacuum import SimulatedVacuum
@@ -58,7 +63,7 @@ def hass_config_dir(tmp_path: Path) -> str:
 
 @pytest.fixture
 def simulated_vacuum() -> SimulatedVacuum:
-    return SimulatedVacuum().with_settings()
+    return SimulatedVacuum().with_settings().with_camera()
 
 
 @pytest.fixture
@@ -88,11 +93,17 @@ def request_as(simulated: Simulated) -> Request:
 
 
 def blocks(payload: dict[str, Any]) -> dict[str, set[str | None]]:
-    """The reasons of the rows of each group."""
+    """The reasons of the rows of each group but the camera, with an own option."""
     return {
         group: {row["blocked"] for row in found["rows"]}
         for group, found in payload["device_settings"].items()
+        if group != "camera"
     }
+
+
+def camera_blocks(payload: dict[str, Any]) -> set[str | None]:
+    """The reasons of the rows of the camera."""
+    return {row["blocked"] for row in payload["device_settings"]["camera"]["rows"]}
 
 
 ALL_LOCKED: dict[str, set[str | None]] = {group: {"admins_only"} for group in GROUPS}
@@ -148,6 +159,25 @@ async def test_two_users_see_their_own_reason(
     admin = await hass_ws_client(hass)
     again = await request_as(admin, "live")
     assert blocks(again) == blocks(pushed)
+
+
+@pytest.mark.parametrize(
+    ("value", "options", "blocked"),
+    [
+        ("1", ("0", "1"), "admins_only"),
+        # Nothing to choose from, for administrators neither.
+        ("1", (), None),
+        # Not read yet: what it offers is not known.
+        (None, (), "admins_only"),
+    ],
+)
+def test_a_row_that_only_shows_its_value_is_locked_for_nobody(
+    value: str | None, options: tuple[str, ...], blocked: str | None
+) -> None:
+    row = DeviceRow("camera", "pet_care", "ready", value, options)
+    sent = device_settings_payload([row], locked={"camera"})
+    assert sent is not None
+    assert sent["camera"]["rows"][0]["blocked"] == blocked
 
 
 @only_admins
@@ -309,6 +339,29 @@ async def test_a_clean_of_rooms_stays_open(
 
     assert answer == {"code": "ok"}
     assert "app_segment_clean" in [name for name, _ in simulated.vacuum.sent]
+
+
+@pytest.mark.parametrize(
+    "simulated_options",
+    [
+        {CONF_CHANGE_DEVICE_SETTINGS: device, CONF_CHANGE_CAMERA_SETTINGS: camera}
+        for device in ("all", "admins")
+        for camera in ("all", "admins")
+    ],
+)
+async def test_each_option_holds_back_its_own(
+    simulated: Simulated,
+    simulated_options: dict[str, str],
+    user_client: Any,
+    request_as: Request,
+) -> None:
+    payload = await request_as(user_client, "live")
+
+    free = simulated_options[CONF_CHANGE_DEVICE_SETTINGS] == "all"
+    assert blocks(payload) == ({g: {None} for g in GROUPS} if free else ALL_LOCKED)
+    may_change = simulated_options[CONF_CHANGE_CAMERA_SETTINGS] == "all"
+    assert payload["can_delete_photos"] is may_change
+    assert ("admins_only" in camera_blocks(payload)) is not may_change
 
 
 async def test_the_new_option_reaches_an_open_subscription(

@@ -23,6 +23,7 @@ from homeassistant.helpers.selector import (
 )
 
 from .const import (
+    CONF_CHANGE_CAMERA_SETTINGS,
     CONF_CHANGE_DEVICE_SETTINGS,
     CONF_KEEP_PAST_MAPS,
     CONF_PHOTO_DAYS,
@@ -37,7 +38,7 @@ from .const import (
     MIN_RETENTION,
     ROBOROCK_DOMAIN,
 )
-from .options import change_device_settings
+from .options import change_camera_settings, change_device_settings
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -51,6 +52,13 @@ def _number(minimum: int, maximum: int, unit: str) -> NumberSelector:
             mode=NumberSelectorMode.BOX,
             unit_of_measurement=unit,
         )
+    )
+
+
+def _changers() -> SelectSelector:
+    """The choice of who may change something: every user or administrators only."""
+    return SelectSelector(
+        SelectSelectorConfig(options=["all", "admins"], translation_key="changers")
     )
 
 
@@ -106,15 +114,15 @@ class DashboardOptionsFlow(OptionsFlow):
                     CONF_KEEP_PAST_MAPS,
                     default=options.get(CONF_KEEP_PAST_MAPS, True),
                 ): BooleanSelector(),
-                # Through its reader: a damaged value would be no choice of the form.
+                # Through their readers: a damaged value would be no choice of the form.
                 probatio.Required(
                     CONF_CHANGE_DEVICE_SETTINGS,
                     default=change_device_settings(options),
-                ): SelectSelector(
-                    SelectSelectorConfig(
-                        options=["all", "admins"], translation_key="changers"
-                    )
-                ),
+                ): _changers(),
+                probatio.Required(
+                    CONF_CHANGE_CAMERA_SETTINGS,
+                    default=change_camera_settings(options),
+                ): _changers(),
             }
         )
         return self.async_show_form(step_id="init", data_schema=schema)

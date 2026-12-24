@@ -324,6 +324,7 @@ def test_the_answers_of_a_control_are_the_listed_ones() -> None:
         # Its dock has no settings.
         ("control_dock_setting", {"code": "refused", "reason": "not_offered"}),
         ("control_dock_dry_at", {"code": "refused", "reason": "not_offered"}),
+        ("control_camera_photos", {"code": "refused", "reason": "not_offered"}),
     ],
 )
 async def test_a_control_of_the_card_writes_nothing_here(

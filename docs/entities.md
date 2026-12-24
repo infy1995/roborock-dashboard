@@ -28,7 +28,8 @@ carpets and nine of how it drives and cleans on floors (those of the carpets and
 the floors not while a clean runs; tried on the simulated vacuum only), and have the dock clean its tray or drain
 the vacuum's tank, on a robot and a dock that can. Apart from these robot controls, the integration
 changes only what Home Assistant saved: any signed-in user can
-add [obstacle photos](photos.md) to favorites, remove them and delete them, and
+add [obstacle photos](photos.md) to favorites and remove them,
+[administrators can delete them](photos.md#who-can-see-and-delete-them), and
 with saving on, [selecting an obstacle on the map](photos.md#a-photo-from-the-map)
 saves its photo.
 
@@ -546,3 +547,8 @@ Dashboard). Changing an option reloads the integration.
 | Keep photos for | 1 to 90 days | 7 | Days until a saved photo is deleted. At most 500 photos outside [favorites](photos.md#favorites-and-delete) per vacuum are kept; favorites do not expire. Removing the integration deletes all of them. |
 | Keep maps of past cleans | on or off | on | Keeps the map of each finished clean, with the robot's route, the obstacles and the dirt. The maps are saved in Home Assistant and in its backups. Off: nothing is read or stored; maps already kept stay and go with their cleans. See [Maps of past cleans](#clean-history). |
 | Who can change the settings of the vacuum | All users, or Administrators only | All users | Covers the [Settings tab](card.md#settings) of the card: dock, carpets, floors and vacuum. With "Administrators only" the integration refuses a change by anybody else, also one that does not come from the card, and the card shows them the values, dimmed. Anyone can still clean, change the cleaning settings and those of the rooms, reset a part's counter and start the jobs of the dock. It does not cover the entities and actions of Home Assistant's own Roborock integration, which any user can use, nor the Roborock app. |
+| Who can change the settings of the camera | All users, or Administrators only | Administrators only | Covers the group Camera in the Settings tab: recognition, fill light and taking photos. Also covers [deleting saved photos](photos.md#who-can-see-and-delete-them), and removing a favorite that would be deleted at once; anyone can view them, add favorites and select an obstacle on the map. The integration refuses anybody else, also when the request does not come from the card. It does not cover the Roborock app. |
+
+Neither of the two options for who can change settings limits what a user can do in Home Assistant itself. Whoever may control
+the vacuum there can send it any command with the action `vacuum.send_command`. By default
+every user may; Home Assistant's own permissions of its users decide it, not this integration.

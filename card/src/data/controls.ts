@@ -466,6 +466,9 @@ export type RefusalReason =
   | 'settings_changed'
   | 'not_custom'
   | 'app_only'
+  | 'camera_busy'
+  | 'pet_care_off'
+  | 'photos_off'
   | 'admins_only';
 
 export interface ControlAnswer {
@@ -1776,10 +1779,13 @@ export function useControls(
             : deviceOffers(one.group, one.key, one.option),
       blocked: (one) =>
         at.settingsBlocked(one.group, one.key) || (one.group === 'rooms' && (!table || markOf(table) !== one.map)),
+      // Those of the vacuum and its dock, which one of them can change along with itself.
+      shows: (one) => one.group !== 'cleaning' && one.group !== 'rooms' && sameShown(shownOf(at.settings, one), one),
       // Not blocked, so the table is there.
       changed: (one) => one.group === 'rooms' && roomsChanged(one, table!, rooms!.modes),
     });
     setQueue(step.queue);
+    step.done.forEach(({ key }) => console.debug('roborock-dashboard-card: control %s: already set', key));
     tellDropped(step.dropped, roomsTold);
     const change = step.send;
     if (!change) {
@@ -1972,7 +1978,8 @@ export function useControls(
       setQueue(withoutWaiting(out, row));
       return false;
     }
-    const queued = add(out, change);
+    const afterOwn = out.some((one) => one.stage !== 'waiting' && rowKey(one) === row);
+    const queued = add(out, afterOwn ? { ...change, afterOwn } : change);
     const waiting = queued.filter((one) => one.stage === 'waiting').length;
     if (queued.length === out.length) {
       console.debug('roborock-dashboard-card: control %s: replaced', key);

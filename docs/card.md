@@ -980,10 +980,11 @@ again later.
 The saved [obstacle photos](photos.md) of the vacuum.
 
 The card has this tab while photos of the vacuum are saved, also after saving
-or the photos in the Roborock app were switched off. Without saved photos it has
+or the photos on the vacuum were switched off. Without saved photos it has
 the tab only if more can come: the vacuum supports obstacle photos, "Save
 obstacle photos" is on in the [options](entities.md#options), and obstacle
-photos are not known to be off in the Roborock app. The
+photos are not known to be off on the vacuum (the [settings](#settings) of its
+camera, or the Roborock app). The
 integration reads that setting from the status that the core Roborock integration
 already has, with each of its updates (within a poll, 30 to 60 seconds when the
 robot is idle); only for a robot whose status lacks it does it ask the robot,
@@ -1010,8 +1011,8 @@ each with how many photos it holds:
 | A kind of obstacle ("Obstacle type": Footwear, Pet, Wire, …) | The photos of that kind. Only kinds with at least one photo have a filter, in the order of their names, "Other" last (obstacles the robot did not name, or whose code this version does not know). When the last photo of the kind you chose goes, its filter goes and the card shows All. |
 
 Under the filters one line says why no new photos come while photos are listed:
-"Saving is off. …" or "Obstacle photos are off in the Roborock app, so no new
-ones come."
+"Saving is off. …" or "Obstacle photos are off on the vacuum, so no new ones
+come."
 
 On a wide screen (three columns, from about 1300 px of the card) the photo of
 the chosen filter that is shown stands beside the photos, its tile ringed: at
@@ -1032,19 +1033,22 @@ than three columns, the photo beside the list goes (an open question with it)
 and the focus, if it was there, moves to its tile; a viewer open over the
 window stays.
 
-Any user who can sign in to your Home Assistant can add photos to favorites,
-remove them and delete them. Other open cards show the change too, and a photo
+Any user who can sign in to your Home Assistant can add photos to favorites and
+remove them; [administrators can delete them](photos.md#who-can-see-and-delete-them),
+or everybody with the option for it. Other open cards show the change too, and a photo
 shown in the viewer that is deleted elsewhere or expires closes it.
 
 If a change cannot be saved, the card says so with a code:
 
-- In the viewer: "The change could not be saved", or "This photo was already
-  deleted." when it was gone. It goes when you make another change of the photo
+- In the viewer: "The change could not be saved", "This photo was already
+  deleted." when it was gone, or "Only an administrator can delete photos." It goes when you make another change of the photo
   or close the viewer.
 - Over the list, when the answer comes after you left the photo, also on another
   tab: one notice for each such photo, which names it while it is listed, as in
-  "The change to the photo "Pet, 11:00" could not be saved". These go when you
-  open a photo or choose a filter.
+  "The change to the photo "Pet, 11:00" could not be saved". When only an
+  administrator may delete, it is just "Only an administrator can delete photos.",
+  said once also for several photos. These go when you open a photo or choose a
+  filter.
 
 The links of the pictures stop working after a day and when Home Assistant
 restarts. When a picture does not load, the card asks for new links by itself,
@@ -1058,7 +1062,7 @@ Instead of photos the panel may say the first of these that applies:
 | --- | --- |
 | No photos are saved. This vacuum does not send obstacle photos. | The vacuum supports no obstacle photos, or the installed Roborock library cannot ask for them, and none of it is saved any more, whether the last one was deleted or expired. Seen only while the tab stays open. |
 | Saving is off. Turn on "Save obstacle photos" in the options of the Roborock Dashboard integration. | No photo is saved and the [option](entities.md#options) is off. Seen only while the tab stays open. |
-| No photos are saved. Obstacle photos are off in the Roborock app. | No photo is saved and the robot's last answer was that it takes no photos of obstacles, a setting of the Roborock app. Seen only while the tab stays open. |
+| No photos are saved. Obstacle photos are off on the vacuum. | No photo is saved and the robot's last answer was that it takes no photos of obstacles, which you turn off under Camera in [Settings](#settings) or in the Roborock app. Seen only while the tab stays open. |
 | No photos yet. They appear after a clean in which the vacuum saw an obstacle. | Everything is on and nothing is saved so far (see [what is saved](photos.md#what-is-saved-and-when)). |
 | The photos cannot be read. See the log of Home Assistant. | The list of saved photos cannot be used (see [Troubleshooting](troubleshooting.md#common-checks)). |
 | No photos in this filter. | There are photos, but none that the chosen filter shows. |
@@ -1087,6 +1091,9 @@ off:
   [deleted outside favorites](photos.md#favorites-and-delete), the card asks
   "Outside favorites, this photo will be deleted. Remove it from favorites?"
   first.
+- Where only administrators may delete photos and you are none, "Delete" is dimmed,
+  with "Only an administrator can delete photos." beside it. "Remove from favorites"
+  is dimmed too for a photo that would be deleted at once.
 - "Delete" asks "Delete this photo?" and then removes it for good. From Photos
   the viewer then shows the next photo, else the one before, and closes after
   the last one; beside the list the next photo is shown and its tile gets the
@@ -1119,8 +1126,8 @@ cannot be read), it shows neither.
 
 ## Settings
 
-The last tab holds settings that the Roborock app has too, in four groups: Dock,
-Carpets, Floors and Vacuum. Choose the group in the list at the left, or above the sections on a narrower
+The last tab holds settings that the Roborock app has too, in five groups: Dock,
+Carpets, Floors, Vacuum and Camera. Choose the group in the list at the left, or above the sections on a narrower
 card. The card shows the tab when your vacuum has at least one of these settings, or a job of
 [Maintenance](#maintenance), and only what your vacuum and its dock have; with one group
 there is no list.
@@ -1181,6 +1188,20 @@ Vacuum:
 | Quiet hours | Do not disturb | The hours, every day, in which the vacuum is quieter. |
 | | Quieter voice, Dimmed lights, No emptying of the bin, No mop drying, No resuming of a clean | What is different in those hours. These rows are there only while Do not disturb is on. |
 
+Camera:
+
+| Section | Setting | What it is |
+| --- | --- | --- |
+| Obstacle recognition | Recognition | The vacuum recognizes obstacles with its camera and avoids them. Turning it off turns both photo settings off too. |
+| | Careful around pets | Keeps away from pets and their mess. Turning it off turns Pet photos off too. |
+| | Fill light | A light that comes on by itself in the dark. Without it the vacuum recognizes obstacles less well. |
+| Photos | Obstacle photos | The vacuum takes photos of what it avoids. Turning it off turns Pet photos off too. [Photos saved](photos.md) in Home Assistant stay. |
+| | Pet photos | The vacuum takes photos of pets it meets during a clean. |
+
+What went off with another setting stays off when you turn that one on again: turn it on
+separately. On a vacuum whose camera settings the integration cannot change, the group
+shows its values as text only, on some vacuums that of Recognition alone.
+
 A tap on a row opens its values under it, and a tap on a value applies it at once;
 there is no Save. A setting that is only on or off is a switch: a tap changes it at once. "At a set time" asks for a time first and is sent with "Set", and
 "At set hours" asks for both ends of the hours; an end before the start is on the next day.
@@ -1192,40 +1213,51 @@ it. Pause and "End and go to the dock" do not drop these changes. No setting can
 offline. Some rows wait, dimmed with their values, and the card says why:
 
 - "Available once the clean is over." All of Carpets and Thorough cleaning wait for the
-  end of a clean, also a paused one or one that goes on after charging. The other settings can be changed during a clean.
+  end of a clean, also a paused one or one that goes on after charging, and so does Camera, but for the fill light. The other settings can be changed during a clean.
 - "Turn on map saving in the Roborock app first." The vacuum
   saves no map, and without one it does not take the settings of carpets.
-- "Turn on obstacle recognition in the Roborock app first." Fewer collisions
-  needs it. After you turn it on, the row can be changed within about a minute.
+- "Turn on obstacle recognition first." Fewer collisions and the photos need Recognition: turn it
+  on in the group Camera, or in the app where the card only shows it. "Care around pets needs recognition." says the same of Careful around pets.
+- "Pet photos need obstacle photos." and "Pet photos need “Careful around pets”.": turn that one on first.
+- "Photos can be turned on only in the Roborock app, after you agree to them there." The vacuum has no
+  consent to take photos, and the card never gives it. On some models, and on a vacuum that somebody shared with you,
+  the card cannot turn photos on even with the consent. Photos that are on can be turned off here.
+- "The vacuum is waiting for live video to be confirmed." Somebody opened live video in the app, and it
+  waits for a press of a button on the vacuum. Until then nothing of the camera can be changed.
 - "This can be changed only in the Roborock app.", right under one row: the voice assistant is off,
-  and only the app can turn it on.
+  and only the app can turn it on. A setting of recognition can say it too.
 
 "Only a Home Assistant administrator can change these settings.", above the sections: the
 [option](entities.md#options) "Who can change the settings of the vacuum" is set to
-administrators, and you are not signed in as one. You see the values, and the jobs of
+administrators, and you are not signed in as one. For Camera it is "Who can change the settings of the camera",
+which is set to administrators from the start. You see the values, and the jobs of
 Maintenance and everything outside this tab work as before.
 
 When the vacuum does not confirm a change, a notice at the top of the tab
 says so and the row shows what the vacuum reports.
 
-Home Assistant's own integration has nine of these values: when to wash and the water
+Home Assistant's own integration has all of Camera and nine of the other values: when to wash and the water
 amount, the two of emptying the bin, Fewer collisions, Volume, Child lock, Status light and Off-peak charging. The others are read from the vacuum when you open the tab or another group, one after another; a row
 shows a dash until its value comes. "Not read" means it did not: tap the row to ask
 again. With `controls: false` the tab shows the values only.
 
 Good to know:
 
-- A change made in the Roborock app while the tab is open shows for the nine values
+- A change made in the Roborock app while the tab is open shows for the values
   that Home Assistant has within 30 to 60 seconds, and for the others only when you
-  open the tab or its group again.
+  open the tab or its group again. An option of Camera that you changed here and then set
+  back in the app can take up to about 2 minutes.
+- A dimmed row of Camera goes by what Home Assistant read last, so after the clean, or after
+  live video no longer waits, it can take up to about a minute until you can change it.
 - A row that never opens, with the controls on, only shows its value: the card does not know which values
   your vacuum or its dock takes. Change it in the Roborock app.
 - The time of drying, of off-peak charging and of the quiet hours is the vacuum's own time of day; the card sends no time zone.
 - Off-peak charging needs at least 6 hours. The card says so and does not send a shorter time.
 - When the vacuum does not answer on the local network within 10 seconds, the setting is sent
   again over the cloud. It is the same value, but it would undo a newer change made in the
-  app within those seconds. The settings of the drying, what do not disturb silences, and those that wait for
-  the end of a clean, are sent once.
+  app within those seconds. The settings of the drying, what do not disturb silences, those of the camera, and those
+  that wait for the end of a clean, are not sent again after such a silence. After an error,
+  such as a local connection that fails at once, they too may go a second time over the cloud.
 - "Floor cleaning solution" may also show on a dock that can take the solution module but
   does not have it; the setting then does nothing.
 - While the mop dries by a schedule that the card cannot show, such as one for some

@@ -9,6 +9,7 @@ import {
   mdiBatteryClockOutline,
   mdiBrush,
   mdiBrushVariant,
+  mdiCameraOutline,
   mdiCheck,
   mdiCheckCircleOutline,
   mdiCheckerboard,
@@ -31,6 +32,7 @@ import {
   mdiFlagCheckered,
   mdiHistory,
   mdiHomeImportOutline,
+  mdiCubeScan,
   mdiImageMultipleOutline,
   mdiInformationOutline,
   mdiMapMarkerRadius,
@@ -164,6 +166,10 @@ export const ICONS = {
   buttons: mdiGestureTapButton,
   battery: mdiBatteryClockOutline,
   quiet: mdiWeatherNight,
+  // The group of the camera, and its section of recognizing obstacles (its photos have the
+  // icon of the tab, `photos`).
+  camera: mdiCameraOutline,
+  recognition: mdiCubeScan,
   // A room chosen on the map that has no place in the cleaning order
   // (ui/room-choice.tsx), what is kept (Save of the order), and the value a setting
   // has in its list (ui/setting-list.tsx).

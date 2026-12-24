@@ -12,6 +12,7 @@ const GROUP_ICON: Record<DeviceSettingsGroup, IconName> = {
   carpet: 'carpets',
   floor: 'floors',
   robot: 'vacuum',
+  camera: 'camera',
 };
 
 /** Finds the button of the shown group, which takes the focus of what went with another group. */

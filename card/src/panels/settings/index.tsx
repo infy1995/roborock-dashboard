@@ -1,5 +1,5 @@
 // "Settings": the settings of the vacuum and its dock, one group at a time (the dock,
-// carpets, floors, the vacuum itself; `GroupList`), each in its sections; of the dock also Maintenance,
+// carpets, floors, the vacuum itself, its camera; `GroupList`), each in its sections; of the dock also Maintenance,
 // the jobs it can be told to do (`DockJobs` of ui/controls.tsx; none with the controls
 // hidden). The rows, their values and what they offer come with the live payload
 // (data/device-settings.ts); opening a group has the integration read those of it that
@@ -19,6 +19,7 @@ import {
   isSlider,
   isSwitch,
   nearestStep,
+  saysItself,
   timedForm,
   type DeviceReads,
   type DeviceSection,
@@ -55,6 +56,8 @@ const SECTION_ICON: Record<SettingsSection, IconName> = {
   buttons: 'buttons',
   battery: 'battery',
   quiet: 'quiet',
+  recognition: 'recognition',
+  camera_photos: 'photos',
 };
 
 type Columns = readonly (readonly SettingsSection[])[];
@@ -66,6 +69,7 @@ const COLUMNS: Record<DeviceSettingsGroup, Columns> = {
   floor: [['driving'], ['thorough', 'avoiding']],
   // The quiet hours last: they grow as they are turned on, and move nothing else.
   robot: [['sound', 'buttons', 'battery'], ['quiet']],
+  camera: [['recognition'], ['camera_photos']],
 };
 /** Those of the dock on a medium card, which has two. */
 const DOCK_MEDIUM: Columns = [['washing'], ['emptying', 'drying', 'maintenance']];
@@ -133,15 +137,16 @@ function useGroup(data: PanelProps['data'], groups: readonly DeviceSettingsGroup
   return [last.current, choose] as const;
 }
 
-/** Whether only administrators may change these rows: said once, above all the sections. */
-const forAdminsOnly = (rows: readonly DeviceSettingRow[]) => rows.some((row) => row.blocked === 'admins_only');
+/** Whether a row waits for something: not one that only shows its value, which nobody changes here. */
+const waits = ({ blocked, value, options }: DeviceSettingRow) => !!blocked && (value === null || options.length > 0);
 
-/** Whether the reason of a row is of that row alone, and is said at it: another one of its section can be changed. */
-const saysItself = ({ blocked }: DeviceSettingRow) => blocked === 'app_only';
+/** Whether only administrators may change these rows: said once, above all the sections. */
+const forAdminsOnly = (rows: readonly DeviceSettingRow[]) => rows.some((row) => row.blocked === 'admins_only' && waits(row));
 
 /** Why rows of a section wait, as its first one that does says; null where none does, or where it is said above the sections or at the row. */
 function blockLine(rows: readonly DeviceSettingRow[], t: Translate): string | null {
-  return forAdminsOnly(rows) ? null : deviceBlockText(rows.find((row) => row.blocked && !saysItself(row))?.blocked ?? undefined, t);
+  const first = rows.find((row) => waits(row) && !saysItself(row));
+  return first && !forAdminsOnly(rows) ? deviceBlockText(first, t) : null;
 }
 
 /** What another choice of "On carpets" does to the rows that are there only with this one; null where it cannot be changed. */
@@ -152,13 +157,13 @@ function carpetsLine(live: LivePayload, t: Translate): string | null {
   return hides ? t('device.carpet_mode_hides') : null;
 }
 
-function listRow(row: DeviceSettingRow, reads: DeviceReads, pending: PendingSetting | null, plain: boolean, t: Translate): ListRow {
+function listRow(row: DeviceSettingRow, others: readonly DeviceSettingRow[], reads: DeviceReads, pending: PendingSetting | null, plain: boolean, t: Translate): ListRow {
   const stands = deviceRowStands(row, reads);
   return {
     key: row.key,
     kind: isSwitch(row.key) ? 'switch' : isSlider(row.key) ? 'slider' : 'list',
     label: deviceName(row.key, t),
-    note: deviceNote(row.key, t),
+    note: deviceNote(row.key, t, others),
     value: stands === 'value' ? deviceRowText(row, t, pending ?? undefined) : stands === 'reading' ? DASH : t('device.unread'),
     stands,
     options: deviceOptions(row, t).map((one) => ({ ...one, timed: timedForm(row.key, one.option) })),
@@ -166,8 +171,8 @@ function listRow(row: DeviceSettingRow, reads: DeviceReads, pending: PendingSett
     start: isSlider(row.key) ? nearestStep(row) : undefined,
     time: pending?.time ?? row.time,
     pending,
-    blocked: !plain && !!row.blocked,
-    line: !plain && saysItself(row) ? deviceBlockText(row.blocked!, t) : null,
+    blocked: !plain && waits(row),
+    line: !plain && waits(row) && saysItself(row) ? deviceBlockText(row, t) : null,
   };
 }
 
@@ -182,12 +187,13 @@ export function SettingsPanel({ data, t, form }: PanelProps) {
   // Also with the controls hidden: the open group shows the values, which the integration has to read.
   const reads = data.useDeviceSettings(group);
   const columns = live.status === 'ready' ? columnsOf(live.data, group, controls !== null, form, listed) : [];
+  const all = columns.flat().flatMap(({ rows }) => rows);
   const shown = columns.flat().map(({ section }) => section).join(', ');
   useEffect(() => {
     console.debug('roborock-dashboard-card: settings: group %s, sections %s', group, shown || 'none');
   }, [group, shown]);
   // Not with the controls hidden: nobody changes anything there.
-  const locked = controls !== null && forAdminsOnly(columns.flat().flatMap(({ rows }) => rows));
+  const locked = controls !== null && forAdminsOnly(all);
   useEffect(() => {
     if (locked) {
       console.debug('roborock-dashboard-card: settings: group %s: only an administrator may change it', group);
@@ -218,7 +224,7 @@ export function SettingsPanel({ data, t, form }: PanelProps) {
           <SettingList
             t={t}
             rows={rows.map((row) =>
-              listRow(row, reads, controls?.pendingSettings.get(rowKey({ group, key: row.key })) ?? null, controls === null, t),
+              listRow(row, all, reads, controls?.pendingSettings.get(rowKey({ group, key: row.key })) ?? null, controls === null, t),
             )}
             open={open}
             blocked={controls?.settingsBlocked(group)}

@@ -9,7 +9,8 @@ not saved.
 
 ## Turning it on
 
-1. In the Roborock app, switch obstacle photos on for the vacuum. Without that
+1. Switch obstacle photos on for the vacuum: in the Roborock app, where you also agree
+   to them, or later under Camera in the card's [Settings](card.md#settings). Without that
    the robot has no photos to give.
 2. In Home Assistant, choose Configure on the integration (Settings > Devices &
    services > Roborock Dashboard) and turn on
@@ -98,7 +99,7 @@ from a pin on the map of "Now" or of a past clean, where a saved photo can be
 added to favorites and deleted too; a photo of "Now" that is shown but not saved
 says so there, and a pin of a past clean without a saved photo says "No photo". While no photo is saved, the tab is there only if
 photos can come: the vacuum supports them, "Save obstacle photos" is on, and
-obstacle photos are not known to be off in the Roborock app. To know that, the
+obstacle photos are not known to be [off on the vacuum](#turning-the-photos-off-on-the-vacuum). To know that, the
 integration reads this setting from the status that the core Roborock integration
 already has, with each of its updates. Only if that status lacks it does the
 integration ask the robot, while saving is on, no photo is saved and none is to
@@ -134,18 +135,42 @@ The card marks a favorite with a star.
   of the core Roborock integration. The card asks before it removes such a photo
   from favorites, and also when "Keep photos for" ends within the next day, so
   that a clock of your device that is a little behind cannot skip the question.
-- Deleting a photo removes its file from Home Assistant for good. The card asks
-  first. A deleted photo is not saved again while it is among the last 2000
+- Deleting a photo removes its file from Home Assistant for good. Only an
+  administrator can, unless you [choose otherwise](#who-can-see-and-delete-them).
+  The card asks first. A deleted photo is not saved again while it is among the last 2000
   deleted ones, and backups made before keep their copy.
 - Both change only what Home Assistant saved. Nothing is sent to the vacuum.
 - If the change cannot be written to the list of photos, nothing changes and the
   card says so.
 
-## Who can see them
+## Turning the photos off on the vacuum
+
+"Save obstacle photos" decides only whether Home Assistant keeps photos. Whether the
+vacuum takes them at all is a setting of the vacuum itself: "Obstacle photos" and "Pet photos",
+under Camera in the card's [Settings](card.md#settings) and in the Roborock app.
+
+- Turned off there, no new photos come, and the Photos tab says "Obstacle photos are off on the
+  vacuum, so no new ones come." The saved ones stay until they expire.
+- Turning Recognition off turns both off, and turning it on again does not bring them back.
+- They can be turned on in the card only if you agreed to the photos in the Roborock app before.
+  On some models, and on a vacuum that somebody shared with you, only the app can turn them on.
+- By default only administrators can change them, see the [option](entities.md#options) "Who can
+  change the settings of the camera".
+
+## Who can see and delete them
 
 Every user who can sign in to your Home Assistant, not only administrators, can
-see the photos, add them to favorites and delete them, and can select an
-obstacle on the map, which asks the robot for its photo.
+see the photos, add them to favorites, and select an obstacle on the map, which
+asks the robot for its photo.
+
+Only administrators can delete a photo, as it cannot be brought back. To let every
+user do it, set the [option](entities.md#options) "Who can change the settings of the
+camera" to "All users". For anybody else the card dims "Delete" and says "Only an
+administrator can delete photos.", and the integration refuses it, also when it does
+not come from the card. Removing a photo from favorites is refused the same way when
+it would be deleted because of that (it is older than "Keep photos for", or has 500
+or more newer photos outside favorites); any other favorite they can remove. The
+deletion of old photos by itself does not depend on who uses the card.
 
 Without signing in, a picture is served only through a link that Home Assistant
 signed for it. The links made to show or play a photo, in the card, in Media or
@@ -170,7 +195,8 @@ home.
 - A photo is deleted after the days set in
   [Keep photos for](entities.md#options): 7 unless you change it, from 1 to 90.
 - At most 500 photos outside favorites are kept for each vacuum; the oldest go
-  first. Favorites do not expire and do not count.
+  first. Favorites do not expire and do not count. A photo removed from favorites
+  counts again, so at the limit the oldest photos outside favorites are deleted.
 - Old photos are deleted with the updates of the core Roborock integration. For a
   vacuum that stays offline that is only once it answers again, or when Home
   Assistant restarts or the integration reloads.

@@ -135,6 +135,8 @@ modules = [
   "custom_components/roborock_dashboard/parsing/clean_modes.py",
   # The same for the settings of the dock.
   "custom_components/roborock_dashboard/parsing/device_settings.py",
+  # The word of the camera: live video and the consents in it are never changed.
+  "custom_components/roborock_dashboard/parsing/camera_status.py",
   # What the dock does, and whether it may be told to do a job.
   "custom_components/roborock_dashboard/parsing/dock_task.py",
   # The settings of each room: the table that a change writes whole.

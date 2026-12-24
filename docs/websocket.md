@@ -5,10 +5,12 @@ Commands of the Home Assistant websocket API serve the live clean, the
 [obstacle photos](photos.md) of a vacuum. They exist for the
 [dashboard card](card.md). The API is unstable while the integration is at
 version 0.x. Like other websocket commands they need an authenticated
-connection. None needs an administrator, with one exception: with the option
+connection. None needs an administrator, with two exceptions: with the option
 "Who can change the settings of the vacuum" set to administrators only, the
 integration refuses a [`set_device_setting`](#set_device_setting) of anybody else
-(`admins_only`). Most commands only read. Pause,
+(`admins_only`), and unless "Who can change the settings of the camera" is set to
+all users, one of the group `camera`, a [`photo_delete`](#roborock_dashboardphoto_delete) of anybody else and
+some of [`photo_update`](#roborock_dashboardphoto_update). Most commands only read. Pause,
 resume, a start in an error, the way to the dock, Find the robot, the routines and
 the dock's emptying, mop washing and drying shown by the card use core's Home Assistant services instead of this websocket API. `photo_update` and `photo_delete`
 change the photos saved in Home Assistant, `obstacle_photo` may ask the robot
@@ -16,7 +18,7 @@ for a photo and, with saving on, saves it, and `record_map` may ask the robot
 for the map of a past clean and, with "Keep maps of past cleans" on, keeps it.
 [`control`](#roborock_dashboardcontrol) is the direct websocket control path; it
 may change only what its allowlist holds: the cleaning settings and passes, the
-settings of the vacuum (carpets, floors and its own) and of the dock, a clean of chosen rooms, of drawn zones or of the whole home, the reset of a part's
+settings of the vacuum (carpets, floors, its own and its camera) and of the dock, a clean of chosen rooms, of drawn zones or of the whole home, the reset of a part's
 counter, the cleaning order of the rooms and their settings, two jobs of the dock (cleaning its tray,
 draining the vacuum's tank), and during a clean the skip of the place,
 one more area and the way back to the clean.
@@ -85,6 +87,7 @@ request of this vacuum finds that the library cannot ask for photos (for
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `has_photos_tab` | boolean | Whether there are obstacle photos to show, or they can come: at least one saved photo has its file, or the vacuum supports them (`supported` of the [photos](#roborock_dashboardphotos)) and either the list of saved photos cannot be read, or "Save obstacle photos" is on and they are not known to be off in the Roborock app (`capture_off`). |
+| `can_delete_photos` | boolean | Whether the user of this connection may delete saved photos: an administrator, or anybody with the [option](entities.md#options) "Who can change the settings of the camera" set to all users. Without it [`photo_delete`](#roborock_dashboardphoto_delete) is refused, and `photo_update` where only its star keeps the photo. Worked out at each payload, as `admins_only` of the rows. |
 | `supports_live` | boolean | Whether the robot reports a live clean timeline. |
 | `active` | boolean | Whether a clean is in progress (see [When a clean starts](entities.md#when-a-clean-starts)). |
 | `state` | string or null | The robot state as core reports it, for example `cleaning`. |
@@ -174,7 +177,7 @@ although `active` is true.
 
 `device_settings` holds the settings that this robot has, by group: `dock`, those of
 the dock, `carpet`, how the vacuum treats carpets, `floor`, how it drives and
-cleans on floors, and `robot`, the vacuum's own settings. A group the robot has nothing of is missing. Each has its `rows` in the order to show them, and in `actions` the jobs
+cleans on floors, `robot`, the vacuum's own settings, and `camera`, what its camera does. A group the robot has nothing of is missing. Each has its `rows` in the order to show them, and in `actions` the jobs
 the dock can be told to do (only in `dock`). Either list may be empty:
 
 ```json
@@ -190,7 +193,7 @@ Each item of `rows`:
 | `value` | string or null | The robot's code as a text; null while it is not known. |
 | `options` | list of strings | What may be chosen now. Empty when the value is not known, is none the model is known to take, or when the robot does not let it be changed: then show the value without a choice. |
 | `time` | string or null | With `dry_status` the time of day of the stored schedule (`07:05`), also while it is not used; null without one, or when it is not one time a day. With `off_peak` and `dnd` a period (`22:00-07:00`, over midnight when it ends earlier than it starts): of `off_peak` only while it is on, of `dnd` also while it is off. Null for every other row. |
-| `blocked` | string or null | Why it cannot be changed now, while its value still shows: `map_not_saved` (the vacuum saves no map), `recognition_off` (it does not recognize obstacles), `task_running` (a clean is on, also paused or just started by the integration), `app_only` (what it could be changed to can be chosen only in the Roborock app) or `admins_only` (the user of this connection may not change it, by the [option](entities.md#options) "Who can change the settings of the vacuum"; then every row of all groups has it, in place of any other reason); null when nothing is known against it, which is else so for every setting of `dock` and of `robot` but `voice_assistant`: that one is `app_only` while it is off. Every row of `carpet` may have `map_not_saved` or `task_running`; of `floor`, `gap_clean`, `mop_again`, `heavy_dirt` and `pet_things` may have `task_running`, `collision` `recognition_off`, and the other four are never blocked. Missing in an older integration: null. |
+| `blocked` | string or null | Why it cannot be changed now, while its value still shows: `map_not_saved` (the vacuum saves no map), `recognition_off` (it does not recognize obstacles), `task_running` (a clean is on, also paused or just started by the integration), `app_only` (what it could be changed to can be chosen only in the Roborock app), `camera_busy`, `pet_care_off` or `photos_off` (only of `camera`, see its rows) or `admins_only` (the user of this connection may not change it, by the [option](entities.md#options) "Who can change the settings of the vacuum", or for `camera` "Who can change the settings of the camera"; then every row of these groups has it, in place of any other reason, but one that only shows its value, without `options`); null when nothing is known against it, which is else so for every setting of `dock` and of `robot` but `voice_assistant`: that one is `app_only` while it is off. Every row of `carpet` may have `map_not_saved` or `task_running`; of `floor`, `gap_clean`, `mop_again`, `heavy_dirt` and `pet_things` may have `task_running`, `collision` `recognition_off`, and the other four are never blocked. The reason of a row that is on or off belongs to the direction its switch could go: one that is on tells why it cannot be turned off. Missing in an older integration: null. |
 
 The rows of `dock`:
 
@@ -251,6 +254,22 @@ The rows of `robot`:
 | `dnd_dry` | Drying the mop: `0` as always, `1` suppressed. Only with a dock that dries it. |
 | `dnd_resume` | Going on with a clean after charging: `0` as always, `1` suppressed. |
 
+The rows of `camera`, each `0` off or `1` on:
+
+| `key` | What it is | Why it may be blocked |
+| --- | --- | --- |
+| `obstacle_recognition` | The vacuum recognizes obstacles with its camera. | To turn it on `app_only`, when a photo option was left on that may not be turned on (as below). To turn it off `app_only` while the robot explores, which only the app ends. |
+| `pet_care` | It is careful around pets. | To turn it on `recognition_off`, or `app_only` as above. |
+| `fill_light` | A light that comes on by itself in the dark. | Only `camera_busy`. |
+| `obstacle_photos` | It takes photos of obstacles. | To turn it on `recognition_off`, or `app_only`: the robot has no consent to photos, is shared with the account by somebody else, or is a model where the consent cannot be told. |
+| `pet_photos` | It takes photos of pets. | To turn it on `recognition_off`, `pet_care_off`, `photos_off` (those options are off), or `app_only` as for `obstacle_photos`. |
+
+Every row is `camera_busy` while live video waits for a press of a button on the robot, and
+all but `fill_light` are `task_running` during a clean, in both directions. A change to what
+the robot's own answers show already is still `ok` ([`set_device_setting`](#set_device_setting)). The reasons
+come in this order: `camera_busy`, `task_running`, then those of the row. A robot has only the rows of what its model can do.
+On a model whose app does not set these options this way the rows have no `options`, and only show their value.
+
 `1` of a `dnd_` row always means suppressed, as in the robot's command. These rows are
 there only on a robot that has them and while `dnd` is `1`; one that the robot did not tell
 is missing, and then the others have no options. Nor have they on a dock that is not known,
@@ -258,13 +277,13 @@ when the robot told `dust` or `dry`: a command without them could undo them. A c
 elsewhere, such as in the Roborock app, shows with the next read. A robot that keeps several periods of do
 not disturb has no `dnd` row at all.
 
-Core has the values of `collision`, `volume`, `child_lock`, `status_light` and `off_peak`;
+Core has the values of `camera`, and of `collision`, `volume`, `child_lock`, `status_light` and `off_peak`;
 the others are read by the integration.
 
 The options depend on the model and the dock, for carpets also on the robot's region
 (`vacuum` is not offered before it is known), and a value may be another one than
 these. Which are offered is compared with the app plugin; the carpets, the floors and
-the rows of `robot` were tried on the simulated vacuum only.
+the rows of `robot` and `camera` were tried on the simulated vacuum only.
 
 `blocked` goes by what core and the integration know, while a change of a row
 that a clean blocks also asks the robot, so the two may differ. After a clean these rows
@@ -272,7 +291,10 @@ stay `task_running` until core's next poll (about 30 seconds, up to 1 minute aft
 that was refused by the robot's own answer the row may show null until then. `recognition_off` goes by
 core's status alone, also for the change: when the obstacle recognition is turned off or
 on in the Roborock app, both follow with core's next poll (about 30 seconds on a local
-connection, 1 minute over the cloud). `admins_only` is worked out for each connection
+connection, 1 minute over the cloud). The rows of `camera` do too. Around a change of one of
+them the robot itself tells the options: that answer is shown, and counts for `collision`
+and the photos too, until core has it or a new one, or until core's first successful update 2 minutes or more after it. An option changed
+back in the app meanwhile can show that much later. `admins_only` is worked out for each connection
 at each payload: two subscribers may get different ones, and a user whose rights changed
 gets the new one with the next payload, while a change is judged by the rights at the moment it arrives.
 The `actions` never have it.
@@ -577,7 +599,7 @@ only [`obstacle_photo`](#roborock_dashboardobstacle_photo) may.
 | --- | --- | --- |
 | `supported` | boolean | Whether the vacuum supports obstacle photos, and the installed Roborock library can ask for them. |
 | `saving` | boolean | Whether the option "Save obstacle photos" is on. |
-| `capture_off` | boolean | Whether the robot takes no obstacle photos, a setting of the Roborock app. It is read from the status that core's Roborock integration already has (bit 10 of its camera status), with each of its updates, also with saving off; with no such status the robot is asked, only with saving on. False until it is known. A question that fails leaves the last answer. |
+| `capture_off` | boolean | Whether the robot takes no obstacle photos, the setting `obstacle_photos` of [`camera`](#settings-of-the-vacuum-and-the-dock). It is read from the status that core's Roborock integration already has (bit 10 of its camera status), with each of its updates, also with saving off, and at a change of a [`camera` setting](#set_device_setting) from what the robot told then; with no such status the robot is asked, only with saving on. False until it is known. A question that fails leaves the last answer. |
 | `readable` | boolean | False if the list of saved photos cannot be used; `photos` is then empty. |
 | `keep_days` | integer | The option "Keep photos for": unstarred photos older than this many days are deleted. |
 | `max_unstarred` | integer | The most unstarred photos kept (500); the oldest go first. |
@@ -636,7 +658,9 @@ old: subscribe again for new links. End it with `unsubscribe_events`.
 Stars (`"starred": true`) or unstars a photo. The result is null. Setting the
 value a photo already has succeeds and changes nothing. An unstarred photo that
 is [due](photos.md#favorites-and-delete) is deleted with the next deletion of old
-photos.
+photos. So to unstar such a photo is to delete it: a user who may not
+(`can_delete_photos`) is refused with `admins_only`. The integration judges that by
+its own clock and rule as the change is made.
 
 ## `roborock_dashboard/photo_delete`
 
@@ -645,7 +669,9 @@ photos.
 ```
 
 Deletes a photo for good; it is not saved again while it is among the last 2000
-deleted photos of the vacuum. The result is null.
+deleted photos of the vacuum. The result is null. A user who may not delete photos
+(`can_delete_photos`) is refused with `admins_only`, by the rights at the moment the
+request arrives and before anything else is looked at.
 
 ## `roborock_dashboard/obstacle_photo`
 
@@ -717,7 +743,7 @@ allowlist holds `set_setting`, `set_device_setting`, `rooms`, `zones`, `reset_pa
 | `action` | Its other fields |
 | --- | --- |
 | `set_setting` | `setting`: `mode`, `fan`, `water`, `route` or `passes`; `option`: a text of 1 to 64 characters; `last`: optional, for `mode` only, the suction, water and route that the card kept from the last time the user chose them (`{"fan": 103, "water": 230, "route": 304}`, each optional: suction 101 to 110, water 200 to 250, route 300 to 306). |
-| `set_device_setting` | `group`: `dock`, `carpet` or `floor`; `setting`: the `key` of a row of that group of the [settings](#settings-of-the-vacuum-and-the-dock); `option`: a text of 1 to 64 characters; `time`: only with `dry_status` `2` and required there, the time of day from `00:00` to `23:59`. |
+| `set_device_setting` | `group`: `dock`, `carpet`, `floor`, `robot` or `camera`; `setting`: the `key` of a row of that group of the [settings](#settings-of-the-vacuum-and-the-dock); `option`: a text of 1 to 64 characters; `time`: only with `dry_status` `2`, `off_peak` `1` and `dnd` `1`, and required there: a time of day from `00:00` to `23:59` (`07:05`), for the last two a period (`22:00-07:00`). |
 | `rooms` | `map`: the map flag, an integer from 0 to 62 (63 is the robot's "no map"); `map_rooms_version`: the `version` of the [`map_rooms`](#roborock_dashboardmap_rooms) the rooms were chosen on, 16 lowercase hexadecimal digits; `segments`: 1 to 32 room ids, each from 1 to 32, each once, as chosen (tap order, as the app sends them); `repeat`: the passes, 1 to 3. |
 | `zones` | `map` and `map_rooms_version`: as for `rooms` (the grid and frame the zones were drawn on); `zones`: 1 to 5 zones, each `[x1, y1, x2, y2]` as fractions from 0 to 1 of the map's picture; `repeat`: as for `rooms`. |
 | `reset_part` | `part`: `filter`, `main_brush`, `side_brush`, `sensor`, `strainer` or `dock_brush`. |
@@ -806,7 +832,7 @@ app.
 ```
 
 Changes one setting of the vacuum or the dock as the Roborock app does (compared with
-the app plugin; the carpets, the floors and the rows of `robot` were tried on the simulated vacuum only). `option` is one of the `options` of the row in the [live
+the app plugin; the carpets, the floors and the rows of `robot` and `camera` were tried on the simulated vacuum only). `option` is one of the `options` of the row in the [live
 payload](#settings-of-the-vacuum-and-the-dock).
 
 | `setting` | What the robot gets |
@@ -841,6 +867,7 @@ payload](#settings-of-the-vacuum-and-the-dock).
 | `dnd` | `set_dnd_timer` with the four numbers of `time`; for `0` `close_dnd_timer` with `[]`. |
 | `dnd_vol`, `dnd_led`, `dnd_dust`, `dnd_dry`, `dnd_resume` | `set_dnd_timer_actions` with all of them that the robot has, `{"resume": 1, "vol": 1, "led": 0, "dust": 1, "dry": 0}`: one from the request, the others as the robot has them. |
 | `dry_status`, `dry_time` | `app_set_dryer_setting` with `{"on": {"dry_time": <seconds>}, "status": <0, 1 or 2>, "cron": "5 7 * * *"}`: one half from the request, the other as the robot has it; `cron` only if the robot has a schedule or `time` sets one. |
+| The rows of `camera` | `set_camera_status` with `[<number>]`, the robot's options of the camera as one number: the bits of the row changed, the others as the robot has them. Turned off, `obstacle_recognition` takes both photo options with it, `pet_care` and `obstacle_photos` take `pet_photos`; turning on changes nothing else. |
 
 Before each change of the drying the integration reads it from the robot (one
 `app_get_dryer_setting`, read-only), and judges the option by that answer. Without a
@@ -856,9 +883,23 @@ and nothing goes.
 `time` is a period with `off_peak` `1` and `dnd` `1`, and is always needed there: the
 command sets both ends and turns the setting on.
 
-A clean holds back every `carpet` row and of `floor` `gap_clean`, `mop_again`,
-`heavy_dirt` and `pet_things`. The other rows, those of `dock` and `robot` too, change also while a
-clean runs, and the robot's status is not read before.
+Before each change of a `camera` row the integration reads the options twice: with the
+robot's status (one `get_prop` with `get_status`) and with one `get_camera_status`. When
+an answer is missing, or the two differ, as one is old then, the control is `unavailable` and
+sends nothing. When by both nothing in the options would change it is `ok`, also during a clean or
+with another reason against a change, and nothing is sent either. What refuses before
+the reads, by what core reports, still does.
+The number goes once; 2 seconds later one more `get_camera_status` decides: `ok` with the
+option as asked, whatever the robot answered to the change, else `timeout`; without that
+answer the one to the change counts. Another option that was changed elsewhere meanwhile is
+left as it is. When the local connection fails or the robot answers with an error, the same
+number goes once more over the cloud, and would undo such a change.
+Live video and the consents of the app are never changed.
+
+A clean holds back every `carpet` row, of `floor` `gap_clean`, `mop_again`,
+`heavy_dirt` and `pet_things`, and every `camera` row but `fill_light`. The other rows, those of `dock` and `robot` too, change also while a
+clean runs, and but for `fill_light` the robot's status is not read before. Turning `obstacle_photos` or
+`pet_photos` off goes by the robot's own answers alone, not by what core reports.
 
 Before each change of a row that a clean holds back and nothing known already refuses, the
 integration reads the robot's own status (one `get_prop` with `get_status`,
@@ -872,16 +913,18 @@ It is `refused`, and sends nothing, with one of these reasons:
 
 | `reason` | When |
 | --- | --- |
-| `admins_only` | The user is no administrator, and the [option](entities.md#options) "Who can change the settings of the vacuum" lets only administrators change them. It is judged first, as the request arrives: nothing is read, and it waits for nothing. |
+| `admins_only` | The user is no administrator, and the [option](entities.md#options) "Who can change the settings of the vacuum", or for `camera` "Who can change the settings of the camera", lets only administrators change them. It is judged first, as the request arrives: nothing is read, and it waits for nothing. |
 | `robot_busy` | The robot's state is not known, it updates, or it is offline. A clean, a pause, an error and the dock's work do not hold a change back, except a clean and its pause that of the rows above (`task_running`). |
-| `task_running` | A row that a clean holds back (above) while a clean runs or is paused, also right after a start by the integration, by what core reports (a cleaning state, an open clean or an `in_fresh_state` other than 1) or by the robot's own answer. |
+| `task_running` | A row that a clean holds back (above) while a clean runs or is paused, also right after a start by the integration, by what core reports (a cleaning state, an open clean or an `in_fresh_state` other than 1) or by the robot's own answer. Not for an option of `camera` that the robot's answers show as asked already (`ok`). |
 | `map_not_saved` | A `carpet` row while the robot saves no map. |
-| `app_only` | `voice_assistant` `1`, whatever its value, before any read: the app asks there for a consent to collect voice data, which the integration never gives. |
-| `recognition_off` | `collision` while the robot does not recognize obstacles, by the camera status that core has from its last poll. A robot that does not tell it is not refused. |
+| `app_only` | `voice_assistant` `1`, whatever its value, before any read: the app asks there for a consent to collect voice data, which the integration never gives. Of `camera` see [its rows](#settings-of-the-vacuum-and-the-dock). |
+| `camera_busy`, `pet_care_off`, `photos_off` | Only rows of `camera`, see [there](#settings-of-the-vacuum-and-the-dock). |
+| `recognition_off` | `collision` while the robot does not recognize obstacles, by the camera status that core has from its last poll, or that the robot told at a change of the camera since. A robot that does not tell it is not refused. Also `1` of `pet_care`, `obstacle_photos` and `pet_photos` while the recognition is off. |
 | `not_offered` | The robot does not have the row, or the option is not one it offers now; `time` is missing with `dry_status` `2`, `off_peak` `1` or `dnd` `1`, or given with anything else; it has the other form (a period for a time of day); or the period is one the robot does not take (equal ends, for `off_peak` less than 6 hours). |
 
 After `ok` the live payload shows the value that was sent. One that core has stays
-until core shows a new value, or until core's first update after 30 seconds. The
+until core shows a new value, or until core's first update after 30 seconds (of
+`camera` its first successful one after 2 minutes). The
 ones that core does not have (`wash_water_temperature`, `cleaning_fluid`, the
 drying, the rows of `carpet`, those of `floor` but `collision`, and of `robot` the voice
 assistant and its light, the lights of the buttons, the offline map and do not disturb) are read back by the integration once, also after
@@ -1448,7 +1491,7 @@ any.
 ```
 
 Has the integration read the [settings](#settings-of-the-vacuum-and-the-dock) of one group
-(`dock`, `carpet`, `floor` or `robot`) that core does not have, each only if the robot has the setting,
+(`dock`, `carpet`, `floor` or `robot`; of `camera` core has all, so nothing is read) that core does not have, each only if the robot has the setting,
 all read-only. Of `dock`: `get_wash_water_temperature`,
 `get_auto_delivery_cleaning_fluid` and `app_get_dryer_setting`. Of `carpet`:
 `get_carpet_clean_mode`, `get_prop` with `get_status`, `get_carpet_mode`,
@@ -1557,6 +1600,7 @@ current map, or core holds none), and for bytes that are no usable map.
 | `not_found` ("Vacuum not found") | The entity does not exist, has no device, or its device is not a vacuum this integration currently manages (for example while the integration is not loaded). `photo_update`, `photo_delete`, `obstacle_photo` and `record_map` answer `unavailable` instead (for a photo change `not_found` says only that the photo is gone), and the last two have codes of their own ([`obstacle_photo`](#roborock_dashboardobstacle_photo), [`record_map`](#roborock_dashboardrecord_map)). |
 | `not_found` ("Record not found") | `record` only: the id is neither stored nor in the robot's list of past cleans. |
 | `unavailable` ("Record not available now; try again later") | `record` only: the record is not stored and cannot be read now, or `fetch` is false (see above). |
+| `admins_only` ("only an administrator may delete photos") | `photo_update` and `photo_delete` only: the user may not delete photos (`can_delete_photos`), and the request would delete one or take the star that alone keeps it. Nothing was changed. |
 | `not_found` ("no such photo") | `photo_update` and `photo_delete` only: there is no saved photo with this `uid`. |
 | `unavailable` ("the index is unreadable", "the index was not written" or "Vacuum not found") | `photo_update` and `photo_delete` only: the list of saved photos cannot be used or written, or the vacuum is not loaded or `entity_id` matches none. Nothing was changed. |
 | `invalid_format` | The request is malformed, for example `entity_id` is missing or not an entity id (Home Assistant's standard check), `limit` is out of range, `record_id` is not an integer, `fetch` or `starred` is not a boolean, `uid` is not 20 lowercase hexadecimal digits, or a [`control`](#roborock_dashboardcontrol) has another `action` or fields outside those of its action. |

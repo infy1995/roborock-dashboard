@@ -406,15 +406,15 @@ describe('photo panel states', () => {
     }
   });
 
-  it('says that the photos are off in the app when the robot said so', async () => {
+  it('says that the photos are off on the vacuum when the robot said so', async () => {
     // As after the last photo is deleted with the tab open.
     const { root } = await show(payload([], { capture_off: true }));
     expect(root.querySelector('[role="status"]')?.textContent).toBe(
-      'No photos are saved. Obstacle photos are off in the Roborock app.',
+      'No photos are saved. Obstacle photos are off on the vacuum.',
     );
     const pl = await show(payload([], { capture_off: true }), {}, 'pl');
     expect(pl.root.querySelector('[role="status"]')?.textContent).toBe(
-      'Nie ma zapisanych zdjęć. Zdjęcia przeszkód są wyłączone w aplikacji Roborock.',
+      'Nie ma zapisanych zdjęć. Robot ma wyłączone zdjęcia przeszkód.',
     );
   });
 
@@ -770,6 +770,48 @@ describe('photo viewer', () => {
       refusalOf('Pet', pet, 'busy'),
       refusalOf('Obstacle', plain, 'unavailable'),
     ]);
+  });
+
+  it('says over the list who may delete, when that refused a delete left on its way', async () => {
+    let answer: (code: string) => void = () => {};
+    const deletePhoto = vi.fn(() => new Promise<string | null>((resolve) => (answer = resolve)));
+    const { root } = await show(ready(fixture), { deletePhoto });
+    await open(root, 0);
+    await settle(() => button(root, 'Delete')!.click());
+    await settle(() => root.querySelector<HTMLButtonElement>('.viewer-question .danger')!.click());
+    await settle(() => back(root)!.click());
+    await settle(() => answer('admins_only'));
+    expect(texts(root, '.photo-notices [role="alert"]')).toEqual(['Only an administrator can delete photos.']);
+  });
+
+  it('says it once for several photos, beside a refusal for another reason', async () => {
+    const answers = new Map<string, (code: string | null) => void>();
+    const starPhoto = vi.fn(
+      (uid: string) => new Promise<string | null>((resolve) => answers.set(uid, resolve)),
+    );
+    const { root } = await show(ready(fixture), { starPhoto });
+    for (const index of [0, 1, 2]) {
+      await open(root, index);
+      await settle(() => (button(root, 'Add to favorites') ?? button(root, 'Remove from favorites'))!.click());
+      await settle(() => back(root)!.click());
+    }
+    const [first, second, third] = [...answers.values()];
+    await settle(() => first('admins_only'));
+    await settle(() => second('busy'));
+    await settle(() => third('admins_only'));
+    const said = texts(root, '.photo-notices [role="alert"]');
+    expect(said).toHaveLength(2);
+    expect(said.filter((text) => text === 'Only an administrator can delete photos.')).toHaveLength(1);
+  });
+
+  it.each([PHONE, THREE])('dims Delete for a user who may not, over the grid and beside it (%o)', async (layout) => {
+    const live = { status: 'ready', data: { ...liveIdle, can_delete_photos: false } } as unknown as DashboardData['live'];
+    const { root } = await show(ready(fixture), { live }, 'pl', layout);
+    if (!layout.full) {
+      await open(root, 0);
+    }
+    expect(texts(root, '.viewer-denied')).toEqual(['Zdjęcia może usuwać tylko administrator.']);
+    expect(button(root, 'Usuń')!.ariaDisabled).toBe('true');
   });
 
   it('keeps a change on its way and its refusal while another tab is open', async () => {
@@ -1335,7 +1377,10 @@ describe('Photos on the zones', () => {
       'Saving is off. Turn on “Save obstacle photos” in the options of the Roborock Dashboard integration.',
     ]);
     expect(await line({ capture_off: true })).toEqual([
-      'Obstacle photos are off in the Roborock app, so no new ones come.',
+      'Obstacle photos are off on the vacuum, so no new ones come.',
+    ]);
+    expect(texts((await show(payload([pet], { capture_off: true }), {}, 'pl', THREE)).root, '.photo-filters .photo-line')).toEqual([
+      'Robot ma wyłączone zdjęcia przeszkód, więc nowych nie będzie.',
     ]);
     expect(await line({})).toEqual([]);
     // With none listed, Stage says why; the line does not say it twice.

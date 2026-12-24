@@ -317,8 +317,8 @@ All of it is built.
 
 ## The 0.18.0 boards
 
-The Settings tab gets the groups Vacuum, which is built, and Camera, which comes later:
-the list of groups on every `settings-*` board has all five, the card four.
+The Settings tab gets the groups Vacuum and Camera, both built: the list of groups on
+every `settings-*` board has all five.
 
 - `settings-vacuum-wide`, `settings-vacuum-medium`, `settings-vacuum-phone`: Sound and
   voice, Buttons and lights and Battery, beside them Quiet hours, on a phone last: they
@@ -333,8 +333,17 @@ the list of groups on every `settings-*` board has all five, the card four.
 - No board draws a volume between two steps (`settings-volume-odd`: the row says 33%, the
   slider starts from 35%), nor what do not disturb silences on a vacuum that does not tell
   all of it (plain rows with On or Off).
+- `settings-camera-wide`, `settings-camera-phone`: Obstacle recognition and Photos, five
+  switches. What goes off with an option is told in its note, only where the vacuum has it.
+- `settings-camera-states-wide`: why the options wait. One line over a section, that of its
+  first row that waits; the one that photos are turned on only in the Roborock app stands
+  there too, not at its row, as it names the photos. An option that is on can be turned off,
+  but for a clean, live video that waits to be confirmed, and a user who may not.
+- No board draws a camera that is only shown (such as in the state `cleaning`): the row
+  Recognition alone, On or Off as text, with no line over it.
 - The heads: a robot vacuum (Vacuum), a loudspeaker (Sound and voice), a finger on a button
-  (Buttons and lights), a battery with a clock (Battery) and a moon (Quiet hours).
+  (Buttons and lights), a battery with a clock (Battery) and a moon (Quiet hours);
+  a camera (Camera), a cube in a frame (Obstacle recognition) and the pictures of the tab (Photos).
 
 ## The controls
 
@@ -635,6 +644,8 @@ guard.
 | [photos-phone](photos-phone.html) | Photos on a phone | 860 wide (two screens of 390) | `photos`, card, Photos tab: the grid, then the second photo opened | now |
 | [photo-viewer-wide](photo-viewer-wide.html) | Obstacle photo | 1440×900 | `photos`, panel, Photos tab, the first photo opened | now |
 | [photo-viewer-pin-phone](photo-viewer-pin-phone.html) | Obstacle photos of a pin on a phone | 390 wide | `obstacles`, card, the grouped pin opened, then Next | now |
+| [photo-viewer-no-delete-wide](photo-viewer-no-delete-wide.html) | Obstacle photo, delete for administrators only | 1440×900 | `photos-admins`, panel, Photos tab, the first photo opened | now |
+| [photo-viewer-no-delete-phone](photo-viewer-no-delete-phone.html) | Obstacle photo on a phone, delete for administrators only | 390 wide | `photos-admins`, card, Photos tab, the second photo opened | now |
 | [photos-wide-states](photos-wide-states.html) | Photos, the states of the viewer and of the tab | 1440 wide | none | now |
 | [settings-phone](settings-phone.html) | Settings on a phone | 390 wide | `device-settings`, card, Settings tab | now |
 | [settings-medium](settings-medium.html) | Settings, medium layout | 900×1000 | `device-settings`, panel, Settings tab | now |
@@ -648,6 +659,9 @@ guard.
 | [settings-vacuum-medium](settings-vacuum-medium.html) | Settings, vacuum, medium layout | 900×1000 | `device-settings`, panel, Settings tab, Vacuum | now |
 | [settings-vacuum-phone](settings-vacuum-phone.html) | Settings, vacuum on a phone | 390 wide | `device-settings`, card, Settings tab, Vacuum | now |
 | [settings-vacuum-states-wide](settings-vacuum-states-wide.html) | Settings, the states of the vacuum | 1440 wide | none for the guard (a made board of states); compare by hand, Vacuum opened, with `settings-dnd-off` (the hours opened, their ends typed), `settings-unread`, `settings-admins`, and `device-settings` for the rest | now |
+| [settings-camera-wide](settings-camera-wide.html) | Settings, camera | 1440×900 | `device-settings`, panel, Settings tab, Camera | now |
+| [settings-camera-phone](settings-camera-phone.html) | Settings, camera on a phone | 390 wide | `device-settings`, card, Settings tab, Camera | now |
+| [settings-camera-states-wide](settings-camera-states-wide.html) | Settings, the states of the camera | 1440 wide | none for the guard (a made board of states); compare by hand, Camera opened, with `settings-no-recognition`, `settings-camera-no-consent`, `settings-camera-no-photos`, `settings-clean`, `settings-camera-busy` and `settings-admins` | now |
 | [settings-groups-states-wide](settings-groups-states-wide.html) | Settings, the states of carpets and floors | 1440 wide | none for the guard (a made board of states); compare by hand with `settings-clean`, `settings-no-recognition`, `settings-sending` and `settings-unread`, and with `device-settings` for the rest | now |
 | [settings-states-wide](settings-states-wide.html) | Settings, the states | 1440 wide | none for the guard (a made board of states); compare "The tray is being cleaned" by hand with `dock-task` | now |
 | [tabs-phone](tabs-phone.html) | The tab bar on a phone | 852 wide (bars of 390 and 320) | none for the guard (a made board); Statistics comes in a later stage | now |
@@ -691,7 +705,12 @@ ends. The viewer's header, and the strip where a photo has no picture, draw
 the kind's glyph as the map's pins do: white on a disc in the kind's colour
 (those colours keep 3:1 with white; the kind's colour on a neutral disc did
 not in the dark theme, 1.7:1 to 2.6:1). A photo that is not saved has no pills and says "This photo is not saved";
-where saving is off a saved photo keeps both. The strip shows at most seven
+where saving is off a saved photo keeps both. For a user who may not delete photos
+Delete is dimmed (`aria-disabled`, still focusable) and the row of the pills says
+"Only an administrator can delete photos." with the info icon, on a phone on a line
+of its own (`photo-viewer-no-delete-wide`, `photo-viewer-no-delete-phone`); "Remove
+from favorites" is dimmed too, with the same one sentence, where only its star keeps
+the photo, which no board draws. The strip shows at most seven
 photos of the shown filter around the shown one (four on a phone), without a
 label or a hint for keys. The full screen of the viewer follows the window (up
 to 600 px wide or 500 px high), not the card. `photos-wide-states` draws every

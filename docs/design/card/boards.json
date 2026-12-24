@@ -427,6 +427,38 @@
       ]
     },
     {
+      "file": "photo-viewer-no-delete-wide.html",
+      "title": "Obstacle photo, delete for administrators only",
+      "width": 1440,
+      "height": 900,
+      "stage": "now",
+      "demo": [
+        {
+          "state": "photos-admins",
+          "view": "panel",
+          "tab": "Photos",
+          "click": [".photo-tile >> nth=0", "button[aria-label=\"Open full view\"]"],
+          "wait": "dialog.media-viewer .viewer-picture img"
+        }
+      ]
+    },
+    {
+      "file": "photo-viewer-no-delete-phone.html",
+      "title": "Obstacle photo on a phone, delete for administrators only",
+      "width": 390,
+      "height": null,
+      "stage": "now",
+      "demo": [
+        {
+          "state": "photos-admins",
+          "view": "card",
+          "tab": "Photos",
+          "click": ".photo-tile >> nth=1",
+          "wait": "dialog.media-viewer .viewer-picture img"
+        }
+      ]
+    },
+    {
       "file": "photos-wide-states.html",
       "title": "Photos, the states of the viewer and of the tab",
       "width": 1440,
@@ -440,7 +472,7 @@
       "width": 390,
       "height": null,
       "stage": "now",
-      "later": "The group Camera in the list.",
+      "later": "Nothing: all is built.",
       "demo": [{ "state": "device-settings", "view": "card", "tab": "Settings" }]
     },
     {
@@ -449,7 +481,7 @@
       "width": 900,
       "height": 1000,
       "stage": "now",
-      "later": "The group Camera in the list.",
+      "later": "Nothing: all is built.",
       "demo": [{ "state": "device-settings", "view": "panel", "tab": "Settings" }]
     },
     {
@@ -458,7 +490,7 @@
       "width": 1440,
       "height": 900,
       "stage": "now",
-      "later": "The group Camera in the list.",
+      "later": "Nothing: all is built.",
       "demo": [{ "state": "device-settings", "view": "panel", "tab": "Settings", "click": ".settings-emptying .setting-item:first-child .setting-row" }]
     },
     {
@@ -467,7 +499,7 @@
       "width": 1440,
       "height": 900,
       "stage": "now",
-      "later": "The group Camera in the list.",
+      "later": "Nothing: all is built.",
       "demo": [{ "state": "device-settings", "view": "panel", "tab": "Settings", "click": [".group-button:nth-child(2)", ".settings-carpets .setting-row"] }]
     },
     {
@@ -476,7 +508,7 @@
       "width": 390,
       "height": null,
       "stage": "now",
-      "later": "The group Camera in the list.",
+      "later": "Nothing: all is built.",
       "demo": [{ "state": "device-settings", "view": "card", "tab": "Settings", "click": ".group-button:nth-child(2)" }]
     },
     {
@@ -485,7 +517,7 @@
       "width": 1440,
       "height": 900,
       "stage": "now",
-      "later": "The group Camera in the list.",
+      "later": "Nothing: all is built.",
       "demo": [{ "state": "device-settings", "view": "panel", "tab": "Settings", "click": ".group-button:nth-child(3)" }]
     },
     {
@@ -494,7 +526,7 @@
       "width": 900,
       "height": 1000,
       "stage": "now",
-      "later": "The group Camera in the list.",
+      "later": "Nothing: all is built.",
       "demo": [{ "state": "device-settings", "view": "panel", "tab": "Settings", "click": ".group-button:nth-child(3)" }]
     },
     {
@@ -503,7 +535,7 @@
       "width": 390,
       "height": null,
       "stage": "now",
-      "later": "The group Camera in the list.",
+      "later": "Nothing: all is built.",
       "demo": [{ "state": "device-settings", "view": "card", "tab": "Settings", "click": ".group-button:nth-child(3)" }]
     },
     {
@@ -512,7 +544,7 @@
       "width": 1440,
       "height": 900,
       "stage": "now",
-      "later": "The group Camera in the list.",
+      "later": "Nothing: all is built.",
       "demo": [{ "state": "device-settings", "view": "panel", "tab": "Settings", "click": ".group-button:nth-child(4)" }]
     },
     {
@@ -521,7 +553,7 @@
       "width": 900,
       "height": 1000,
       "stage": "now",
-      "later": "The group Camera in the list.",
+      "later": "Nothing: all is built.",
       "demo": [{ "state": "device-settings", "view": "panel", "tab": "Settings", "click": ".group-button:nth-child(4)" }]
     },
     {
@@ -530,7 +562,7 @@
       "width": 390,
       "height": null,
       "stage": "now",
-      "later": "The group Camera in the list.",
+      "later": "Nothing: all is built.",
       "demo": [{ "state": "device-settings", "view": "card", "tab": "Settings", "click": ".group-button:nth-child(4)" }]
     },
     {
@@ -543,12 +575,39 @@
       "demo": null
     },
     {
+      "file": "settings-camera-wide.html",
+      "title": "Settings, camera",
+      "width": 1440,
+      "height": 900,
+      "stage": "now",
+      "later": "Nothing: all is built.",
+      "demo": [{ "state": "device-settings", "view": "panel", "tab": "Settings", "click": ".group-button:nth-child(5)" }]
+    },
+    {
+      "file": "settings-camera-phone.html",
+      "title": "Settings, camera on a phone",
+      "width": 390,
+      "height": null,
+      "stage": "now",
+      "later": "Nothing: all is built.",
+      "demo": [{ "state": "device-settings", "view": "card", "tab": "Settings", "click": ".group-button:nth-child(5)" }]
+    },
+    {
+      "file": "settings-camera-states-wide.html",
+      "title": "Settings, the states of the camera",
+      "width": 1440,
+      "height": null,
+      "stage": "now",
+      "later": "Nothing: all is built.",
+      "demo": null
+    },
+    {
       "file": "settings-groups-states-wide.html",
       "title": "Settings, the states of carpets and floors",
       "width": 1440,
       "height": null,
       "stage": "now",
-      "later": "The words \"Turn on obstacle recognition first.\", which come with the group Camera.",
+      "later": "Nothing: all is built.",
       "demo": null
     },
     {

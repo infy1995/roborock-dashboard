@@ -163,6 +163,11 @@ def test_the_allowlist() -> None:
     assert isinstance(COMMANDS, MappingProxyType)
     # Of one action a row for each setting of the dock and of the vacuum.
     assert sorted(DEVICE_RULES) == [
+        ("camera", "fill_light"),
+        ("camera", "obstacle_photos"),
+        ("camera", "obstacle_recognition"),
+        ("camera", "pet_care"),
+        ("camera", "pet_photos"),
         ("carpet", "carpet_boost"),
         ("carpet", "carpet_deep_clean"),
         ("carpet", "carpet_first"),
@@ -231,6 +236,7 @@ def test_the_allowlist() -> None:
         "resume_zoned_clean",
         "set_ap_mic_led_status",
         "set_auto_delivery_cleaning_fluid",
+        "set_camera_status",
         "set_carpet_clean_mode",
         "set_carpet_mode",
         "set_child_lock_status",
@@ -275,6 +281,12 @@ def test_the_allowlist() -> None:
         "whole_home",
     ]
     assert sorted(key for key, rule in DEVICE_RULES.items() if rule.once) == [
+        # A late second send could undo what the app changed in the word meanwhile.
+        ("camera", "fill_light"),
+        ("camera", "obstacle_photos"),
+        ("camera", "obstacle_recognition"),
+        ("camera", "pet_care"),
+        ("camera", "pet_photos"),
         # A late second send could fall into a clean.
         ("carpet", "carpet_boost"),
         ("carpet", "carpet_deep_clean"),

@@ -3,12 +3,14 @@
 import asyncio
 import logging
 import re
+import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, fields, replace
 from typing import Any, Final, Protocol, cast
 
 from roborock.data.v1.v1_code_mappings import RoborockDockTypeCode
+from roborock.device_features import PRODUCT_FEATURE_MAP
 from roborock.devices.rpc.v1_channel import BlobRpcChannel, RpcChannel, RpcStrategy
 from roborock.devices.traits.v1.obstacle_photos import parse_photo_data
 from roborock.exceptions import (
@@ -22,7 +24,7 @@ from roborock.roborock_message import RoborockMessage
 from roborock.roborock_typing import RoborockCommand
 
 from .activity import read_attr
-from .const import SEND_ONCE_SECONDS
+from .const import CAMERA_HOLD_SECONDS, SEND_ONCE_SECONDS
 from .parsing import (
     CleanRecordDetail,
     CleanTimeline,
@@ -46,6 +48,7 @@ from .parsing import (
     past_map_from_content,
     read_map_rooms,
 )
+from .parsing.camera_status import parse_camera_status
 from .parsing.clean_modes import (
     CUSTOM_MODE_UNSUPPORTED_MODELS,
     SOFT_CLEAN_MODE_MODELS,
@@ -57,6 +60,7 @@ from .parsing.clean_modes import (
 )
 from .parsing.device_settings import (
     CLEAN_DIRECTION_SETTING,
+    NO_PHOTO_CONSENT_MODELS,
     REMOVE_MOP_SETTING,
     SIDE_BRUSH_SETTING,
     WIRES_SETTING,
@@ -193,6 +197,17 @@ DEVICE_READS: Final[
 }
 
 
+@dataclass(frozen=True)
+class CameraHold:
+    """The camera word as the robot told it, shown while core has an older one."""
+
+    word: int
+    # What core may still show meanwhile: its word at that moment, and the one held
+    # before (the word read before a write).
+    before: frozenset[int | None]
+    since: float  # ``time.monotonic()``
+
+
 @dataclass
 class RobotRun:
     """What a source learned of its robot for the whole run of Home Assistant.
@@ -206,6 +221,8 @@ class RobotRun:
     # Whether that read was sent, answered or not: the settings of the rooms do not
     # ask for it again (``VacuumManager``).
     location_asked: bool = False
+    # Here, as a change of any option reloads the entry.
+    camera_hold: CameraHold | None = None
 
 
 class HistoryTimelineUnsupported(Exception):
@@ -573,11 +590,45 @@ class CleanDataSource(Protocol):
         ...
 
     def camera_status(self) -> int | None:
-        """The ``camera_status`` of core's status trait; no request.
+        """The camera word: the held one, else that of core's status; no request.
 
         ``None`` when the status has no such field or it is not an int. Bit 14 is
         the pet photos.
         """
+        ...
+
+    def hold_camera_status(self, word: int) -> bool:
+        """Show the word the robot just told until core has it or a newer one.
+
+        In place of one held before. ``False``: core shows it already, so nothing is
+        held.
+        """
+        ...
+
+    def release_camera_status(self) -> bool:
+        """Hold no word any more, whatever core shows; whether one was held."""
+        ...
+
+    def follow_camera_status(self) -> str | None:
+        """Core updated: end the hold when it is over; why, for the log, else ``None``.
+
+        Over once core shows the held word or one that is new, or at its first update
+        ``CAMERA_HOLD_SECONDS`` or more after the word was noted.
+        """
+        ...
+
+    async def async_camera_status(self) -> int:
+        """Read the camera word, ``get_camera_status``; one request, sent once.
+
+        Read-only; raises ``RobotTimeout`` without an answer in
+        ``SEND_ONCE_SECONDS``, ``ValueError`` for one that is no word, and the
+        library's error otherwise.
+        """
+        ...
+
+    @property
+    def is_shared(self) -> bool:
+        """Whether the account has the vacuum from somebody else; no request."""
         ...
 
     def capture_from_status(self) -> bool | None:
@@ -653,9 +704,11 @@ class CleanDataSource(Protocol):
         """
         ...
 
-    async def async_robot_status(self) -> RobotStatus:
+    async def async_robot_status(self, *, once: bool = False) -> RobotStatus:
         """Read the robot's own status before a change, ``get_status``; one request.
 
+        ``once``: given up after ``SEND_ONCE_SECONDS``, before the library asks again
+        over the cloud.
         Read-only; raises ``RobotTimeout`` without an answer, ``ValueError`` for one
         that is no whole status, and the library's error otherwise.
         """
@@ -1227,10 +1280,69 @@ class RawCommandSource:
             enabled: bool = await trait.get_enabled()
         return enabled
 
-    def camera_status(self) -> int | None:
+    def _core_camera_status(self) -> int | None:
         # Public attributes of core's status trait, which every poll refreshes.
         value = read_attr(read_attr(self._api, "status"), "camera_status")
         return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+    def camera_status(self) -> int | None:
+        hold = self._run.camera_hold
+        return self._core_camera_status() if hold is None else hold.word
+
+    def hold_camera_status(self, word: int) -> bool:
+        core, last = self._core_camera_status(), self._run.camera_hold
+        if core == word:
+            self._run.camera_hold = None
+            return False
+        before = {core} if last is None else {core, last.word}
+        self._run.camera_hold = CameraHold(word, frozenset(before), time.monotonic())
+        return True
+
+    def release_camera_status(self) -> bool:
+        held = self._run.camera_hold is not None
+        self._run.camera_hold = None
+        return held
+
+    def follow_camera_status(self) -> str | None:
+        hold = self._run.camera_hold
+        if hold is None:
+            return None
+        core = self._core_camera_status()
+        if core == hold.word:
+            why = "core shows the same"
+        elif core not in hold.before:
+            why = "core shows newer ones"
+        elif time.monotonic() - hold.since >= CAMERA_HOLD_SECONDS:
+            why = f"core did not show them in {CAMERA_HOLD_SECONDS} s"
+        else:
+            return None
+        self._run.camera_hold = None
+        return why
+
+    async def _async_ask_once(
+        self, command: RoborockCommand | str, params: DeviceParams | None, what: str
+    ) -> object:
+        """Send a read, given up before the library asks again over the cloud."""
+        with _timeouts_told_apart(RobotTimeout, what):
+            try:
+                async with asyncio.timeout(SEND_ONCE_SECONDS):
+                    response: object = await self._api.command.send(command, params)
+            except TimeoutError as err:
+                raise RobotTimeout(f"a {what} request timed out") from err
+        return response
+
+    async def async_camera_status(self) -> int:
+        return parse_camera_status(
+            await self._async_ask_once(
+                RoborockCommand.GET_CAMERA_STATUS, [], "camera status"
+            )
+        )
+
+    @property
+    def is_shared(self) -> bool:
+        # Any value that is not a plain no: the account's data has no list of them.
+        share = read_attr(self._device_info, "share")
+        return not (share is None or share is False)
 
     def capture_from_status(self) -> bool | None:
         value = self.camera_status()
@@ -1351,6 +1463,9 @@ class RawCommandSource:
         def dock(name: str) -> bool:
             return read_attr(dock_features, name) is True
 
+        nickname = product_nickname(self._model)
+        products = [] if nickname is None else PRODUCT_FEATURE_MAP.get(nickname, [])
+        short_model = (self._model or "").rsplit(".", 1)[-1]
         dock_type = _code(read_attr(dock_features, "dock_type"))
         reported = _code(read_attr(status, "dock_type"))
         return DeviceFacts(
@@ -1425,6 +1540,15 @@ class RawCommandSource:
             has_dnd_list=_has_feature_bit(
                 read_attr(self._device_info, "new_feature_set"), DND_LIST_BIT
             ),
+            is_ai_recognition_setting_supported=robot(
+                "is_ai_recognition_setting_supported"
+            ),
+            is_pet_snapshot_supported=robot("is_pet_snapshot_supported"),
+            product_features=frozenset(products),
+            may_take_photos=(
+                short_model not in NO_PHOTO_CONSENT_MODELS and not self.is_shared
+            ),
+            camera=camera,
             recognizes_obstacles=(
                 None if camera is None else camera & RECOGNITION_BIT != 0
             ),
@@ -1472,8 +1596,12 @@ class RawCommandSource:
             self._run.location = cast(str, answer)
         return answer
 
-    async def async_robot_status(self) -> RobotStatus:
+    async def async_robot_status(self, *, once: bool = False) -> RobotStatus:
         command, params, _ = DEVICE_READS["switch_status"]
+        if once:
+            return parse_robot_status(
+                await self._async_ask_once(command, params, "status")
+            )
         with _timeouts_told_apart(RobotTimeout, "status"):
             response: object = await self._api.command.send(command, params)
         return parse_robot_status(response)
