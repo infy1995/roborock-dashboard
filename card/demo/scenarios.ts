@@ -60,10 +60,11 @@ const SOURCES = {
   // A vacuum with settings of its dock, of carpets and of floors, all of them read.
   'device-settings': { folder: 'settings', frames: [0] },
   // The same vacuum, whose rows wait or are not read (fake-hass.ts makes it): an unfinished clean, no map
-  // saved, the recognition of obstacles off, two levels of fewer collisions, a change that is not answered.
+  // saved, the recognition of obstacles off, a user who is no administrator, two levels of fewer collisions, a change that is not answered.
   'settings-clean': { folder: 'settings', frames: [0] },
   'settings-no-map': { folder: 'settings', frames: [0] },
   'settings-no-recognition': { folder: 'settings', frames: [0] },
+  'settings-admins': { folder: 'settings', frames: [0] },
   'settings-two-levels': { folder: 'settings', frames: [0] },
   'settings-unread': { folder: 'settings', frames: [0] },
   'settings-sending': { folder: 'settings', frames: [0] },

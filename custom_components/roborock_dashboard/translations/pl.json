@@ -42,14 +42,24 @@
           "retention_cleans": "Liczba sprzątań do zachowania na odkurzacz",
           "save_obstacle_photos": "Zapisuj zdjęcia przeszkód",
           "photo_retention_days": "Przechowuj zdjęcia przez",
-          "keep_past_maps": "Przechowuj mapy minionych sprzątań"
+          "keep_past_maps": "Przechowuj mapy minionych sprzątań",
+          "change_device_settings": "Kto może zmieniać ustawienia robota"
         },
         "data_description": {
           "retention_cleans": "Liczba minionych sprzątań przechowywanych w historii każdego odkurzacza. Od 10 do 1000.",
           "save_obstacle_photos": "Przechowuje na tym Home Assistancie (także w kopiach zapasowych) zdjęcia przeszkód i zwierząt robione przez odkurzacz. To zdjęcia z kamery w Twoim domu.",
           "photo_retention_days": "Po tylu dniach zdjęcie jest usuwane (od 1 do 90).",
-          "keep_past_maps": "Zachowuje mapę każdego zakończonego sprzątania, z trasą robota, przeszkodami i zabrudzeniami. Mapy są zapisywane w Home Assistancie i w jego kopiach zapasowych. Wyłączone: nic nie jest odczytywane ani zapisywane; zachowane mapy zostają i znikają razem ze swoimi sprzątaniami."
+          "keep_past_maps": "Zachowuje mapę każdego zakończonego sprzątania, z trasą robota, przeszkodami i zabrudzeniami. Mapy są zapisywane w Home Assistancie i w jego kopiach zapasowych. Wyłączone: nic nie jest odczytywane ani zapisywane; zachowane mapy zostają i znikają razem ze swoimi sprzątaniami.",
+          "change_device_settings": "Dotyczy zakładki Ustawienia: stacji, dywanów i podłóg. Sprzątać może każdy. Encje i akcje integracji Roborock oraz aplikacja Roborock działają bez zmian."
         }
+      }
+    }
+  },
+  "selector": {
+    "changers": {
+      "options": {
+        "all": "Wszyscy użytkownicy",
+        "admins": "Tylko administratorzy"
       }
     }
   },

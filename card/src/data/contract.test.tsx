@@ -41,7 +41,7 @@ import {
   type DeviceSettingInParts,
   type RefusalReason,
 } from './controls';
-import { DEVICE_SECTIONS, DEVICE_SETTINGS, requestDeviceSettings, type DeviceReadCode, type DeviceSection } from './device-settings';
+import { DEVICE_SECTIONS, DEVICE_SETTINGS, deviceNotice, requestDeviceSettings, type DeviceReadCode, type DeviceSection } from './device-settings';
 import { requestCleanOrder } from './order';
 import { requestRoomSettings } from './room-settings';
 import { READ_CLEANING, readCleaning, settingCall, type CleaningRead } from './settings';
@@ -386,6 +386,7 @@ describe('the control command', () => {
       task_running: true,
       settings_changed: true,
       not_custom: true,
+      admins_only: true,
     };
     expect(Object.keys(codes)).toEqual(answers.codes);
     expect(Object.keys(reasons)).toEqual(answers.reasons);
@@ -484,7 +485,7 @@ describe('the control command', () => {
     });
     // No row of the dock is ever blocked.
     expect(rows.map((row) => row.blocked)).toEqual(rows.map(() => null));
-    const blocks: Record<DeviceBlock, true> = { map_not_saved: true, recognition_off: true, task_running: true };
+    const blocks: Record<DeviceBlock, true> = { map_not_saved: true, recognition_off: true, task_running: true, admins_only: true };
     expect(Object.keys(blocks)).toEqual(commands.answers.device_settings.blocks);
     // As strings in JSON too: every job, and every reason of a job or none.
     const jobs: Record<DockAction['key'], true> = { clean_tray: true, drain_tank: true };
@@ -647,6 +648,17 @@ describe('the control command', () => {
       ['collision', '1', 'recognition_off'],
     ]);
     expect(keysOf('driving', 'thorough', 'avoiding')).toEqual(rows.map(({ key }) => key));
+  });
+
+  it('a refusal for who the user is comes as the integration builds it, and has its words', async () => {
+    const example = answers.device_setting.admins_only;
+    const hass = fakeHass({ callWS: (() => Promise.resolve(example)) as never });
+    const answer = await sendControl(hass, VACUUM, calls[1][0]);
+    expect(answer).toEqual(example);
+    expect(deviceNotice(answer, 'carpet_first', createTranslator('en'))).toEqual([
+      'Couldn\'t change "Carpets first". Only a Home Assistant administrator can change these settings.',
+      'refused admins_only',
+    ]);
   });
 
   it('passes the answer of the integration on as it is', async () => {

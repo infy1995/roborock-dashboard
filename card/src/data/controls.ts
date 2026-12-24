@@ -464,7 +464,8 @@ export type RefusalReason =
   | 'recognition_off'
   | 'task_running'
   | 'settings_changed'
-  | 'not_custom';
+  | 'not_custom'
+  | 'admins_only';
 
 export interface ControlAnswer {
   code: ControlCode;

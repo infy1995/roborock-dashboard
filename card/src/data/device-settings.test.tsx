@@ -155,10 +155,11 @@ describe('the words of a setting', () => {
   it('a note is there only for a setting that has one, and a reason only where the card has its words', () => {
     expect(deviceNote('smart_wash', t)).toBeUndefined();
     expect(deviceNote('clean_tray', t)).toBe('Cleans the tray where the mop is washed. Takes about a minute.');
-    expect(['task_running', 'recognition_off', 'map_not_saved', 'something_newer', undefined].map((one) => deviceBlockText(one, t))).toEqual([
+    expect(['task_running', 'recognition_off', 'map_not_saved', 'admins_only', 'something_newer', undefined].map((one) => deviceBlockText(one, t))).toEqual([
       'Available once the clean is over.',
       'Turn on obstacle recognition in the Roborock app first.',
       'Turn on map saving in the Roborock app first.',
+      'Only a Home Assistant administrator can change these settings.',
       null,
       null,
     ]);

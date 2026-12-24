@@ -1,12 +1,21 @@
+import json
+from pathlib import Path
+
 import pytest
 import voluptuous as vol
 from homeassistant.config_entries import SOURCE_USER
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
-from homeassistant.helpers.selector import BooleanSelector, NumberSelector
+from homeassistant.helpers.selector import (
+    BooleanSelector,
+    NumberSelector,
+    SelectSelector,
+)
 from pytest_homeassistant.common import MockConfigEntry
 
+from custom_components.roborock_dashboard import config_flow
 from custom_components.roborock_dashboard.const import (
+    CONF_CHANGE_DEVICE_SETTINGS,
     CONF_KEEP_PAST_MAPS,
     CONF_PHOTO_DAYS,
     CONF_RETENTION,
@@ -14,7 +23,9 @@ from custom_components.roborock_dashboard.const import (
     DOMAIN,
 )
 from custom_components.roborock_dashboard.options import (
+    change_device_settings,
     keep_past_maps,
+    may_change,
     photo_days,
     save_photos,
 )
@@ -73,6 +84,7 @@ async def test_options_flow_saves_values(hass: HomeAssistant) -> None:
         CONF_SAVE_PHOTOS: True,
         CONF_PHOTO_DAYS: 14,
         CONF_KEEP_PAST_MAPS: False,
+        CONF_CHANGE_DEVICE_SETTINGS: "admins",
     }
     result = await hass.config_entries.options.async_configure(
         result["flow_id"], values
@@ -91,6 +103,7 @@ async def test_options_flow_defaults(hass: HomeAssistant) -> None:
         CONF_SAVE_PHOTOS: False,
         CONF_PHOTO_DAYS: 7,
         CONF_KEEP_PAST_MAPS: True,
+        CONF_CHANGE_DEVICE_SETTINGS: "all",
     }
 
 
@@ -100,6 +113,7 @@ async def test_options_flow_defaults_follow_saved_options(hass: HomeAssistant) -
         CONF_SAVE_PHOTOS: True,
         CONF_PHOTO_DAYS: 30,
         CONF_KEEP_PAST_MAPS: False,
+        CONF_CHANGE_DEVICE_SETTINGS: "admins",
     }
     entry = await _options_entry(hass, saved)
     result = await hass.config_entries.options.async_init(entry.entry_id)
@@ -139,6 +153,7 @@ async def test_options_form_has_the_photo_fields(hass: HomeAssistant) -> None:
         CONF_SAVE_PHOTOS: False,
         CONF_PHOTO_DAYS: 90,
         CONF_KEEP_PAST_MAPS: True,
+        CONF_CHANGE_DEVICE_SETTINGS: "all",
     }
 
 
@@ -186,3 +201,51 @@ async def test_options_flow_rejects_out_of_range(
 )
 def test_keep_past_maps_is_on_unless_switched_off(options: dict, keep: bool) -> None:
     assert keep_past_maps(options) is keep
+
+
+@pytest.mark.parametrize(
+    ("options", "changers"),
+    [
+        ({}, "all"),
+        ({CONF_CHANGE_DEVICE_SETTINGS: "all"}, "all"),
+        ({CONF_CHANGE_DEVICE_SETTINGS: "admins"}, "admins"),
+        ({CONF_CHANGE_DEVICE_SETTINGS: None}, "all"),
+        ({CONF_CHANGE_DEVICE_SETTINGS: "ADMINS"}, "all"),
+        ({CONF_CHANGE_DEVICE_SETTINGS: True}, "all"),
+        ({CONF_CHANGE_DEVICE_SETTINGS: ["admins"]}, "all"),
+    ],
+)
+def test_only_the_choice_of_administrators_restricts(
+    options: dict, changers: str
+) -> None:
+    assert change_device_settings(options) == changers
+    assert may_change(options, "dock", is_admin=True)
+    assert may_change(options, "dock", is_admin=False) is (changers == "all")
+
+
+async def test_who_may_change_settings_is_chosen_in_the_form(
+    hass: HomeAssistant,
+) -> None:
+    # A damaged value would be no choice, and the form could not be saved.
+    entry = await _options_entry(hass, {CONF_CHANGE_DEVICE_SETTINGS: ["junk"]})
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    fields = {str(k): (k, v) for k, v in result["data_schema"].schema.items()}
+    key, selector = fields[CONF_CHANGE_DEVICE_SETTINGS]
+    assert key.default() == "all"
+    assert isinstance(selector, SelectSelector)
+    choices = selector.config["options"]
+    assert choices == ["all", "admins"]
+    with pytest.raises(vol.Invalid):
+        await hass.config_entries.options.async_configure(
+            result["flow_id"], {CONF_CHANGE_DEVICE_SETTINGS: "nobody"}
+        )
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {})
+    assert result["data"][CONF_CHANGE_DEVICE_SETTINGS] == "all"
+
+    # Every choice has its words, in each language.
+    package = Path(config_flow.__file__).parent
+    for name in ("strings.json", "translations/en.json", "translations/pl.json"):
+        texts = json.loads((package / name).read_text(encoding="utf-8"))
+        words = texts["selector"][selector.config["translation_key"]]["options"]
+        assert list(words) == choices
+        assert all(words.values())

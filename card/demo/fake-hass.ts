@@ -100,6 +100,7 @@ export const SCENARIOS = {
   'settings-clean': 'Settings while a clean is unfinished',
   'settings-no-map': 'Settings: the vacuum saves no map',
   'settings-no-recognition': 'Settings: the recognition of obstacles is off',
+  'settings-admins': 'Settings that only administrators may change',
   'settings-two-levels': 'Settings: two levels of fewer collisions',
   'settings-unread': 'Settings that are being read or were not read',
   'settings-sending': 'Settings: a change without an answer',
@@ -740,6 +741,7 @@ const MADE_ROWS: Partial<Record<Scenario, (row: DeviceSettingRow, group: string)
   'settings-clean': ({ key }, group) => (group === 'carpet' || THOROUGH.includes(key) ? { blocked: 'task_running' } : {}),
   'settings-no-map': (_, group) => (group === 'carpet' ? { blocked: 'map_not_saved' } : {}),
   'settings-no-recognition': ({ key }) => (key === 'collision' ? { blocked: 'recognition_off' } : {}),
+  'settings-admins': () => ({ blocked: 'admins_only' }),
   'settings-two-levels': ({ key }) => (key === 'collision' ? { options: ['1', '2'] } : {}),
   'settings-unread': ({ key }) =>
     key === 'carpet_deep_clean' || key === 'clean_direction'

@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Collection, Iterable, Sequence
 from dataclasses import asdict
-from typing import Any
+from typing import Any, Final
 
 import probatio
 from homeassistant.components import websocket_api
@@ -43,7 +43,7 @@ from .manager import (
     VacuumManager,
     async_get_managers,
 )
-from .options import save_photos
+from .options import may_change, save_photos
 from .parsing import (
     DEVICE_SETTINGS,
     MM_PER_CELL,
@@ -53,6 +53,7 @@ from .parsing import (
     obstacle_type,
 )
 from .parsing.clean_modes import CleaningSettings
+from .parsing.device_settings import setting_groups
 from .parsing.room_settings import (
     RoomKey,
     RoomValues,
@@ -88,6 +89,8 @@ COMMAND_DEVICE_SETTINGS = "roborock_dashboard/device_settings"
 DEFAULT_HISTORY_LIMIT = 50
 ERR_UNAVAILABLE = "unavailable"
 ERR_BUSY = "busy"
+# Why a user may not change a setting: the reason of a refusal and of a blocked row.
+ADMINS_ONLY: Final = "admins_only"
 
 
 def summary_payload(entry: HistoryEntry) -> dict[str, object]:
@@ -415,10 +418,15 @@ def room_settings_payload(
 
 
 def device_settings_payload(
-    rows: Iterable[DeviceRow], actions: Iterable[DockAction] = ()
+    rows: Iterable[DeviceRow],
+    actions: Iterable[DockAction] = (),
+    *,
+    locked: Collection[str],
 ) -> dict[str, Any] | None:
     """The rows of the vacuum's settings by group, and the jobs the dock can do.
 
+    ``locked``: the groups the user of the connection may not change; their rows say
+    so instead of a reason of their own. The jobs are for everybody.
     ``None`` for a robot without any of both.
     """
     groups: dict[str, dict[str, list[dict[str, Any]]]] = {}
@@ -436,16 +444,31 @@ def device_settings_payload(
                 "value": row.value,
                 "options": list(row.options),
                 "time": row.time,
-                "blocked": row.blocked,
+                "blocked": ADMINS_ONLY if row.group in locked else row.blocked,
             }
         )
     return groups or None
 
 
-def live_payload(live: LiveClean, photos_tab: bool) -> dict[str, Any]:
+def locked_groups(
+    manager: VacuumManager, connection: websocket_api.ActiveConnection
+) -> frozenset[str]:
+    """The groups of settings that the user of the connection may not change now."""
+    options, is_admin = manager.entry.options, connection.user.is_admin
+    return frozenset(
+        group
+        for group in setting_groups()
+        if not may_change(options, group, is_admin=is_admin)
+    )
+
+
+def live_payload(
+    live: LiveClean, photos_tab: bool, *, locked: Collection[str]
+) -> dict[str, Any]:
     """Return the live clean as plain JSON: no device ids, no raw device dicts.
 
-    ``photos_tab`` is ``has_photos_tab`` of the vacuum.
+    ``photos_tab`` is ``has_photos_tab`` of the vacuum, ``locked`` the
+    ``locked_groups`` of the connection it goes to.
     """
     return {
         "has_photos_tab": photos_tab,
@@ -472,7 +495,7 @@ def live_payload(live: LiveClean, photos_tab: bool) -> dict[str, Any]:
         "events": events_payload(live.timeline.events),
         "cleaning": cleaning_payload(live.cleaning),
         "device_settings": device_settings_payload(
-            live.device_settings, live.dock_actions
+            live.device_settings, live.dock_actions, locked=locked
         ),
     }
 
@@ -528,7 +551,12 @@ async def ws_live(
     manager = require_manager(hass, connection, msg)
     if manager is not None:
         connection.send_result(
-            msg["id"], live_payload(manager.live, has_photos_tab(manager))
+            msg["id"],
+            live_payload(
+                manager.live,
+                has_photos_tab(manager),
+                locked=locked_groups(manager, connection),
+            ),
         )
 
 
@@ -616,7 +644,12 @@ async def ws_subscribe_live(
         connection,
         msg,
         attach,
-        lambda manager: live_payload(manager.live, has_photos_tab(manager)),
+        # The rights are asked at every push, as an administrator may change them.
+        lambda manager: live_payload(
+            manager.live,
+            has_photos_tab(manager),
+            locked=locked_groups(manager, connection),
+        ),
     )
 
 
@@ -989,12 +1022,26 @@ async def ws_control(
     that the card tells them apart without reading a message. Only a malformed
     request is an error (Home Assistant's ``invalid_format``). A control that goes by
     the settings of each room is answered with them, as ``ws_room_settings`` does, when
-    they are known after it.
+    they are known after it. A setting that the user may not change is refused here,
+    before the control: no wait, no read, nothing sent.
     """
     manager = _find_manager(hass, msg["entity_id"])
     if manager is None:
         _LOGGER.debug("control of %s: no vacuum found", msg["entity_id"])
         connection.send_result(msg["id"], ControlResult("unavailable").payload())
+        return
+    if msg["action"] == "set_device_setting" and msg["group"] in locked_groups(
+        manager, connection
+    ):
+        _LOGGER.debug(
+            "Control %s of %s: refused (%s)",
+            msg["action"],
+            short_id(manager.duid),
+            ADMINS_ONLY,
+        )
+        connection.send_result(
+            msg["id"], ControlResult("refused", ADMINS_ONLY).payload()
+        )
         return
     data = {key: value for key, value in msg.items() if key not in _CONTROL_BASE}
     result = await async_control(manager, msg["action"], data)

@@ -859,7 +859,10 @@ are the rules of the controls, which the pull requests that add them keep; where
   dock work do not hold it back, nor does a clean where the integration does not say so. A row
   that is `blocked` (a clean is on, no map is saved, obstacles are not recognized) keeps its value, dimmed, and neither
   opens nor sends; the section says why once, above its rows. A change of it that waited is
-  dropped at its turn, with the notice. One not read can still be asked for. Under "On
+  dropped at its turn, with the notice. One not read can still be asked for. Where only an
+  administrator may change the group (`admins_only`, told by the integration for this user; the card
+  never looks at the user) one line says so above all the columns, beside the list of groups on a
+  wide card and under it on others, and no section repeats it; the jobs of the dock stay open. Under "On
   carpets" a line says that another choice hides the rows of vacuuming carpets, while
   they are there and the row can be changed. With `controls: false` there are no switches (On and Off as
   text), no dimmed rows and none of these lines. While the vacuum updates or is offline

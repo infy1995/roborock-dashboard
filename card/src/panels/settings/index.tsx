@@ -125,9 +125,12 @@ function useGroup(data: PanelProps['data'], groups: readonly DeviceSettingsGroup
   return [last.current, choose] as const;
 }
 
-/** Why rows of a section wait, as its first one that does says; null where none does. */
+/** Whether only administrators may change these rows: said once, above all the sections. */
+const forAdminsOnly = (rows: readonly DeviceSettingRow[]) => rows.some((row) => row.blocked === 'admins_only');
+
+/** Why rows of a section wait, as its first one that does says; null where none does, or where it is said above the sections. */
 function blockLine(rows: readonly DeviceSettingRow[], t: Translate): string | null {
-  return deviceBlockText(rows.find((row) => row.blocked)?.blocked ?? undefined, t);
+  return forAdminsOnly(rows) ? null : deviceBlockText(rows.find((row) => row.blocked)?.blocked ?? undefined, t);
 }
 
 /** What another choice of "On carpets" does to the rows that are there only with this one; null where it cannot be changed. */
@@ -170,6 +173,13 @@ export function SettingsPanel({ data, t, form }: PanelProps) {
   useEffect(() => {
     console.debug('roborock-dashboard-card: settings: group %s, sections %s', group, shown || 'none');
   }, [group, shown]);
+  // Not with the controls hidden: nobody changes anything there.
+  const locked = controls !== null && forAdminsOnly(columns.flat().flatMap(({ rows }) => rows));
+  useEffect(() => {
+    if (locked) {
+      console.debug('roborock-dashboard-card: settings: group %s: only an administrator may change it', group);
+    }
+  }, [group, locked]);
   // The open row goes with its group, and is closed when that one is shown again.
   useEffect(() => setOpen(null), [group]);
   // A group begins at its top, wherever the one before it was scrolled to.
@@ -217,8 +227,9 @@ export function SettingsPanel({ data, t, form }: PanelProps) {
           <WarningList warnings={[]} notices={notices} t={t} />
         </Section>
       )}
-      <div class={listed ? 'settings-body grouped' : 'settings-body'}>
+      <div class={['settings-body', listed && 'grouped', locked && 'locked'].filter(Boolean).join(' ')}>
         {listed && <GroupList groups={groups} current={group} onSelect={choose} t={t} />}
+        {locked && <p class="control-note">{t('device.admins_only')}</p>}
         <PanelLayout
           name="settings"
           form={form}

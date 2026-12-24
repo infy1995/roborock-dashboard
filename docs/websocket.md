@@ -5,7 +5,10 @@ Commands of the Home Assistant websocket API serve the live clean, the
 [obstacle photos](photos.md) of a vacuum. They exist for the
 [dashboard card](card.md). The API is unstable while the integration is at
 version 0.x. Like other websocket commands they need an authenticated
-connection; none needs an administrator. Most commands only read. Pause,
+connection. None needs an administrator, with one exception: with the option
+"Who can change the settings of the vacuum" set to administrators only, the
+integration refuses a [`set_device_setting`](#set_device_setting) of anybody else
+(`admins_only`). Most commands only read. Pause,
 resume, a start in an error, the way to the dock, Find the robot, the routines and
 the dock's emptying, mop washing and drying shown by the card use core's Home Assistant services instead of this websocket API. `photo_update` and `photo_delete`
 change the photos saved in Home Assistant, `obstacle_photo` may ask the robot
@@ -187,7 +190,7 @@ Each item of `rows`:
 | `value` | string or null | The robot's code as a text; null while it is not known. |
 | `options` | list of strings | What may be chosen now. Empty when the value is not known, is none the model is known to take, or when the robot does not let it be changed: then show the value without a choice. |
 | `time` | string or null | With `dry_status` only: the time of day of the stored schedule (`07:05`), also while it is not used; null without one, or when it is not one time a day. |
-| `blocked` | string or null | Why it cannot be changed now, while its value still shows: `map_not_saved` (the vacuum saves no map), `recognition_off` (it does not recognize obstacles) or `task_running` (a clean is on, also paused or just started by the integration); null when nothing is known against it, which is so for every setting of the dock. Every row of `carpet` may have `map_not_saved` or `task_running`; of `floor`, `gap_clean`, `mop_again`, `heavy_dirt` and `pet_things` may have `task_running`, `collision` `recognition_off`, and the other four are never blocked. Missing in an older integration: null. |
+| `blocked` | string or null | Why it cannot be changed now, while its value still shows: `map_not_saved` (the vacuum saves no map), `recognition_off` (it does not recognize obstacles), `task_running` (a clean is on, also paused or just started by the integration) or `admins_only` (the user of this connection may not change it, by the [option](entities.md#options) "Who can change the settings of the vacuum"; then every row of `dock`, `carpet` and `floor` has it, in place of any other reason); null when nothing is known against it, which is else so for every setting of the dock. Every row of `carpet` may have `map_not_saved` or `task_running`; of `floor`, `gap_clean`, `mop_again`, `heavy_dirt` and `pet_things` may have `task_running`, `collision` `recognition_off`, and the other four are never blocked. Missing in an older integration: null. |
 
 The rows of `dock`:
 
@@ -242,7 +245,10 @@ stay `task_running` until core's next poll (about 30 seconds, up to 1 minute aft
 that was refused by the robot's own answer the row may show null until then. `recognition_off` goes by
 core's status alone, also for the change: when the obstacle recognition is turned off or
 on in the Roborock app, both follow with core's next poll (about 30 seconds on a local
-connection, 1 minute over the cloud).
+connection, 1 minute over the cloud). `admins_only` is worked out for each connection
+at each payload: two subscribers may get different ones, and a user whose rights changed
+gets the new one with the next payload, while a change is judged by the rights at the moment it arrives.
+The `actions` never have it.
 
 Each item of `actions`, only for a job that the robot and its dock have:
 
@@ -821,6 +827,7 @@ It is `refused`, and sends nothing, with one of these reasons:
 
 | `reason` | When |
 | --- | --- |
+| `admins_only` | The user is no administrator, and the [option](entities.md#options) "Who can change the settings of the vacuum" lets only administrators change them. It is judged first, as the request arrives: nothing is read, and it waits for nothing. |
 | `robot_busy` | The robot's state is not known, it updates, or it is offline. A clean, a pause, an error and the dock's work do not hold a change back, except a clean and its pause that of the rows above (`task_running`). |
 | `task_running` | A row that a clean holds back (above) while a clean runs or is paused, also right after a start by the integration, by what core reports (a cleaning state, an open clean or an `in_fresh_state` other than 1) or by the robot's own answer. |
 | `map_not_saved` | A `carpet` row while the robot saves no map. |
@@ -1244,7 +1251,7 @@ message:
 | --- | --- |
 | `ok` | All the commands of the control went through, or the robot already is as asked and nothing was sent (the vac then mop button, `back_to_clean`). Core is asked to read the vacuum again, once, except after the vac then mop button that sent nothing; after a `back_to_clean` that sent nothing only [while its status is old](#back_to_clean), and after a [setting of the vacuum or the dock](#set_device_setting) that core does not have, or a [`set_room_settings`](#set_room_settings), the integration reads it itself. |
 | `not_allowed` | The action is not in the allowlist, or its row built no command it may send (a mistake of the row). Nothing was sent. |
-| `refused` | The allowlist's row refused it; `reason` says why: `map_changed`, `not_offered`, `custom_per_room`, `robot_busy`, `too_many`, `too_small`, `outside_map`, `place_changed`, `nothing_to_resume`, `not_docked`, `dock_busy`, `dirty_tank`, `map_not_saved`, `recognition_off`, `task_running`, `settings_changed` or `not_custom` (those of each action above). Nothing was sent. |
+| `refused` | The allowlist's row refused it, or the user may not do it (`admins_only`); `reason` says why: `map_changed`, `not_offered`, `custom_per_room`, `robot_busy`, `too_many`, `too_small`, `outside_map`, `place_changed`, `nothing_to_resume`, `not_docked`, `dock_busy`, `dirty_tank`, `map_not_saved`, `recognition_off`, `task_running`, `settings_changed`, `not_custom` or `admins_only` (those of each action above). Nothing was sent. |
 | `busy` | Another control of this vacuum is in flight (a `set_setting`, `set_device_setting` or `set_room_settings` waits for it first, below), a read of the integration (a live timeline read, core's refresh after dock work, the refresh of the map after a clean, a photo, a past map, a record asked on demand, or a read for a client: the cleaning sequence, the cleaning order, the settings of the rooms or a setting of the vacuum or the dock) was still in flight after 5 seconds (these include the wait for another control and the one after the last control, below), or the control needs the cleaning sequence, which was asked less than 10 seconds ago and is not known (no answer, none in it, or a sequence command that did not go through). Nothing was sent. |
 | `unavailable` | The vacuum is not loaded or `entity_id` matches none, the last update of the core Roborock integration failed (also while the control waited, and while it read the cleaning sequence), the robot's features or its cleaning sequence cannot be read, the read before a `skip`, a `back_to_clean`, a `clean_tray`, a `drain_tank`, a `set_room_settings`, a `custom_rooms`, a change of the dock's drying or of a [setting that a clean holds back](#set_device_setting) got no answer (for `skip` also none to its end, for the drying also no complete one, for the jobs of the dock also none with a state, for `set_room_settings` and `custom_rooms` also none with settings of rooms of the map), or the integration is stopping or failed before anything was sent. |
 | `timeout` | A command was not answered in time, or the library could not tell whether it reached the robot (a publish that failed, say), or the integration stopped after it was sent, or the settings read after a `set_room_settings` are not as asked: it may have been carried out. It is not sent again. Core is asked to read the vacuum again, once, only after `custom_rooms` and `custom_zones`. `whole_home`, `custom_rooms`, `custom_zones`, `skip`, `add_area`, `back_to_clean`, `clean_tray`, `drain_tank` and each command of a change of the dock's drying or of a [setting that a clean holds back](#set_device_setting) are given up after 9 seconds without an answer, before the library would send them a second time over the cloud. |

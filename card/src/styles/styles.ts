@@ -2223,6 +2223,18 @@ button.part > .icon:last-of-type {
   align-items: start;
   gap: 20px;
 }
+/* Who may change the group, above its columns: on a wide card beside the list too. */
+.settings-body > .control-note {
+  flex: none;
+  margin: 0;
+}
+.wide .settings-body.grouped.locked {
+  grid-template-rows: auto minmax(0, 1fr);
+  row-gap: 12px;
+}
+.wide .settings-body.grouped.locked > .group-list {
+  grid-row: 1 / span 2;
+}
 .group-list {
   --rr-tint-base: var(--rr-card);
   display: flex;
@@ -3375,7 +3387,7 @@ dialog.settings-sheet[data-more]:has(.sheet-foot) {
     grid-template-rows: minmax(0, 1fr);
   }
   /* The list of groups stays beside its columns, which are as high as the view. */
-  .shell.fixed.wide .settings-body.grouped {
+  .shell.fixed.wide .settings-body.grouped:not(.locked) {
     grid-template-rows: minmax(0, 1fr);
   }
   .shell.fixed.wide .grouped > .zones {

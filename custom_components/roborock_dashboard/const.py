@@ -74,6 +74,7 @@ PHOTO_URL_HOURS = 24
 CONF_PHOTO_KEYS = "photo_keys"
 CONF_SAVE_PHOTOS = "save_obstacle_photos"
 CONF_KEEP_PAST_MAPS = "keep_past_maps"
+CONF_CHANGE_DEVICE_SETTINGS = "change_device_settings"
 CONF_PHOTO_DAYS = "photo_retention_days"
 DEFAULT_PHOTO_DAYS = 7
 MIN_PHOTO_DAYS = 1

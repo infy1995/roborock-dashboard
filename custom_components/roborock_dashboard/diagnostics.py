@@ -23,7 +23,13 @@ from .const import DOMAIN, ROBOROCK_DOMAIN
 from .entity import async_get_core_device
 from .history import CleanHistory
 from .manager import VacuumManager
-from .options import keep_past_maps, photo_days, retention, save_photos
+from .options import (
+    change_device_settings,
+    keep_past_maps,
+    photo_days,
+    retention,
+    save_photos,
+)
 from .photo_store import vacuum_hash
 from .util import short_id
 
@@ -64,6 +70,7 @@ async def async_get_config_entry_diagnostics(
             "save_obstacle_photos": save_photos(entry.options),
             "photo_retention_days": photo_days(entry.options),
             "keep_past_maps": keep_past_maps(entry.options),
+            "change_device_settings": change_device_settings(entry.options),
         },
         "core_entries": [
             {"state": core.state.value, "disabled": core.disabled_by is not None}

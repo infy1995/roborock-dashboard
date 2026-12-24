@@ -145,10 +145,10 @@ export function deviceNote(key: string, t: Translate): string | undefined {
   return hasMessage(note) ? t(note) : undefined;
 }
 
-const BLOCKS: readonly (string | undefined)[] = ['map_not_saved', 'recognition_off', 'task_running'] satisfies DeviceBlock[];
+const BLOCKS: readonly (string | undefined)[] = ['map_not_saved', 'recognition_off', 'task_running', 'admins_only'] satisfies DeviceBlock[];
 const isBlock = (reason: string | undefined): reason is DeviceBlock => BLOCKS.includes(reason);
 
-/** When a row that is blocked can be changed again; null for a reason of a newer integration. */
+/** When a row that is blocked can be changed again, or who may; null for a reason of a newer integration. */
 export const deviceBlockText = (reason: string | undefined, t: Translate): string | null =>
   isBlock(reason) ? t(`device.${reason}`) : null;
 
