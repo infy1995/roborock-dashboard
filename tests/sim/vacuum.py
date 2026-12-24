@@ -11,6 +11,7 @@ does, and answers a command nothing handles with an RPC error that
 from __future__ import annotations
 
 import asyncio
+import copy
 import gzip
 import json
 import logging
@@ -458,12 +459,13 @@ class SimulatedVacuum(V1VacuumSimulator):
     def with_schedules(self, *timers: list[Any]) -> SimulatedVacuum:
         """Make this a robot that keeps its schedules itself, with these to begin with.
 
-        Each as the robot answers it: `[id, status, [cron, [method, params]]]`. Call
-        it before core connects, after the other `with_*`.
+        Each as the robot answers it: `[id, status, [cron, [method, params]]]`; they
+        are copied. Call it after the other `with_*`. Once core is connected it
+        holds for what is asked from then on, our own read of the init status too.
         """
         self.app_init.local_info.featureset = 0
         self.app_init.local_info.timezone = self.robot_zone = "Europe/Warsaw"
-        self.timers = {timer[0]: timer for timer in timers}
+        self.timers = {timer[0]: copy.deepcopy(timer) for timer in timers}
         return self
 
     def without_maps(self) -> None:

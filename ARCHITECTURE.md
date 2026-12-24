@@ -15,15 +15,15 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 | Module | What it does |
 | --- | --- |
 | `__init__.py` | Setup and unload. Registers the card, the websocket commands and the photo and past map views once, attaches a manager to every V1 coordinator of every core Roborock entry (existing and announced later), retries while no core entry is loaded (and shows a repair issue while none is set up or all are disabled), reloads when a core entry unloads or the options change, loads and prunes the saved photos of every vacuum it noted and loads its past map and layer stores, and deletes the histories, photos, maps, layers and clean rows when the integration is removed. |
-| `manager.py` | `VacuumManager`, one per vacuum: follows core's coordinator, schedules timeline, record and photo requests, including those a user asks for (a record, or the photo of an obstacle on the map, `async_obstacle_photo`), asks core once after a clean for a refresh of its current map (see [Live clean](#live-clean)), runs core's own refresh of the vacuum on a client's request (`async_refresh_state`, see [Writes to the vacuum](#writes-to-the-vacuum)) and once per clean when the dock is done (`_schedule_core_refresh`, see [Live clean](#live-clean)), and notifies its listeners of the live state. It also reads and keeps the map of each finished clean, in the background and for a user's open of a record (`async_past_map`, see [Maps of past cleans](#maps-of-past-cleans)). It holds the vacuum's `PastMapStore` (`past_maps`) and `LayerStore` (`layers`): it prunes both to the history's records at the start, keeps the layers of a kept map from the same answer and reads them back once for a map kept without them, and flushes both and tells the history's change listeners of a kept map. It also holds the vacuum's `CleanRowStore` (`clean_rows`) and keeps it up in the background (`_request_rows_sync`, see [Clean rows storage](#clean-rows-storage)). It also reads the settings of the vacuum and the dock that core does not have, for a client (`async_read_device_settings`), holds what our controls set of them, tells whether a clean runs (`task_running`) and keeps what is learned of a robot once per run (`ROBOT_RUNS`; see [Settings of the vacuum and the dock](#settings-of-the-vacuum-and-the-dock)). It says which job of its own the dock does (`_follow_dock_task`, see [Live clean](#live-clean)) and watches one that we started (`note_dock_action`, see [Jobs of the dock](#jobs-of-the-dock)). |
+| `manager.py` | `VacuumManager`, one per vacuum: follows core's coordinator, schedules timeline, record and photo requests, including those a user asks for (a record, or the photo of an obstacle on the map, `async_obstacle_photo`), asks core once after a clean for a refresh of its current map (see [Live clean](#live-clean)), runs core's own refresh of the vacuum on a client's request (`async_refresh_state`, see [Writes to the vacuum](#writes-to-the-vacuum)) and once per clean when the dock is done (`_schedule_core_refresh`, see [Live clean](#live-clean)), and notifies its listeners of the live state. It also reads and keeps the map of each finished clean, in the background and for a user's open of a record (`async_past_map`, see [Maps of past cleans](#maps-of-past-cleans)). It holds the vacuum's `PastMapStore` (`past_maps`) and `LayerStore` (`layers`): it prunes both to the history's records at the start, keeps the layers of a kept map from the same answer and reads them back once for a map kept without them, and flushes both and tells the history's change listeners of a kept map. It also holds the vacuum's `CleanRowStore` (`clean_rows`) and keeps it up in the background (`_request_rows_sync`, see [Clean rows storage](#clean-rows-storage)). It also reads the settings of the vacuum and the dock that core does not have, for a client (`async_read_device_settings`), holds what our controls set of them, tells whether a clean runs (`task_running`) and keeps what is learned of a robot once per run (`ROBOT_RUNS`; see [Settings of the vacuum and the dock](#settings-of-the-vacuum-and-the-dock)). It reads the schedules of the vacuum for a client (`async_read_schedules`, see [Schedules of the vacuum](#schedules-of-the-vacuum)). It says which job of its own the dock does (`_follow_dock_task`, see [Live clean](#live-clean)) and watches one that we started (`note_dock_action`, see [Jobs of the dock](#jobs-of-the-dock)). |
 | `photos.py` | `PhotoCollector`, one per vacuum: which obstacle photo of the current map is asked next (`next_job`, sending nothing), running that one request and keeping the answer (`async_run`), the request of a tap (`async_tap`), the pictures held in memory, expiring old photos, the photo failures counted for the Home Assistant run, and the vacuum's pause of photo and map requests as the requests and core's map show it (`may_send`, `note_timeout`, `note_answer`, `observe_core_map`). |
 | `request_pause.py` | `RequestPause`, one per vacuum in `PhotoRun`: the row of timeouts, the steps of the pause and its probe, the signs that MQTT works, the map timeouts per record and the photos asked again after a timeout (`retry_delay`). Pure state with the time passed in; it sends and logs nothing. |
 | `activity.py` | Clean activity from core's status trait: `is_clean_open` (what core reports), and `CleanActivity` with the start and end of a clean (also one seen from the state before core reports it), the dock tail and the history gate, and `DockMapRefresh`, when the one map refresh after a clean is due (`is_on_dock`). It sends nothing and does not log. |
-| `live.py` | `LiveClean`, the state the listeners receive: its fields from the status trait, the current room, the obstacles of the map, the version of its rooms (`map_rooms_version`), the rooms of a room clean that runs (`task_rooms`), what the card's buttons and warnings need of core's status (`clean_open`, core's open clean, which `active` may run ahead of; `returning`; `unknown_errors`; `dock_tray`, whether the dock has a cleaning tray, from the library's dock features on `source.py`'s `dock_has_tray`; `back_type`, why the robot goes to its dock; `control_features`, which actions the robot has), the rows of the settings of the vacuum and the dock (`DeviceRow`, which the manager fills), the job the dock does (`dock_task`) and those it can be told to do (`DockAction`, both from the manager), and which timeline events are new. |
+| `live.py` | `LiveClean`, the state the listeners receive: its fields from the status trait, the current room, the obstacles of the map, the version of its rooms (`map_rooms_version`), the rooms of a room clean that runs (`task_rooms`), what the card's buttons and warnings need of core's status (`clean_open`, core's open clean, which `active` may run ahead of; `returning`; `unknown_errors`; `dock_tray`, whether the dock has a cleaning tray, from the library's dock features on `source.py`'s `dock_has_tray`; `back_type`, why the robot goes to its dock; `control_features`, which actions the robot has), the rows of the settings of the vacuum and the dock (`DeviceRow`, which the manager fills), the job the dock does (`dock_task`) and those it can be told to do (`DockAction`, both from the manager), the schedules of the vacuum with the clean it starts next (`ScheduleView`, from `schedules.py`), and which timeline events are new. |
 | `schedules.py` | `ScheduleBook`, the schedules of one vacuum as last read, in memory only: whether a client's request may have them read (`may_ask`), what a series of reads brought (`begin`, `add`, then `read`, `in_app` or `failed`), when they are in doubt (`observe`), and what the card shows of them with the next clean (`view`). No request, no Home Assistant import |
 | `map_bound.py` | `MapBound`, a value of the robot kept in memory for one map and the version of its rooms (the cleaning order, the settings of each room): what answers a client without a request within `MAP_READ_FRESH_SECONDS`, the one read that keeps or drops an answer, and what a control stored. No Home Assistant import |
 | `options.py` | The options of the options flow as the integration reads them: the numbers with their defaults and limits, the switch "Save obstacle photos", on only when it is true, the switch "Keep maps of past cleans", on unless it is false, and who may change the settings of the vacuum (`change_device_settings`), everybody unless it is set to administrators, and those of the camera with deleting photos (`change_camera_settings`), administrators unless it is set to all; `may_change` takes the one of the group. |
-| `source.py` | `CleanDataSource`, the protocol for where clean data comes from, and `RawCommandSource`, which implements it with core's properties and command channel; also the one door for a control's commands (`async_send`) and the features the controls depend on (`features`), and for the settings of each room the read of their table (`room_settings`), and for the settings of the vacuum and the dock what the two can do (`device_facts`), the values core has (`core_device_values`) and our own reads of the others (`async_read_device`) and of the robot's status before a change (`async_robot_status`), and the reads of the schedules the robot keeps (`async_timezone`, `async_timer_ids`, `async_timer`), with `RobotRun`, what is read once per run of Home Assistant (the robot's region, and whether it was asked, and from the same answer whether the robot itself keeps its schedules, `schedules_on_robot`). |
+| `source.py` | `CleanDataSource`, the protocol for where clean data comes from, and `RawCommandSource`, which implements it with core's properties and command channel; also the one door for a control's commands (`async_send`) and the features the controls depend on (`features`), and for the settings of each room the read of their table (`room_settings`), and for the settings of the vacuum and the dock what the two can do (`device_facts`), the values core has (`core_device_values`) and our own reads of the others (`async_read_device`) and of the robot's status before a change (`async_robot_status`), and the reads of the schedules the robot keeps (`async_robot_init`, where it keeps them, `async_timezone`, `async_timer_ids`, `async_timer`), with `RobotRun`, what is read once per run of Home Assistant (the robot's region, and whether it was asked, and from the same answer whether the robot itself keeps its schedules, `schedules_on_robot`). |
 | `control.py` | The control command of the second path of the writes: the allowlist `RULES`, that is `COMMANDS` (the rows by action: `set_setting`, the cleaning settings and the passes, `rooms`, a clean of the chosen rooms, `zones`, a clean of drawn zones, `reset_part`, a part's counter, `order`, the cleaning order of the rooms, `set_room_settings`, the settings of some rooms, `custom_rooms` and `custom_zones`, a clean of rooms or zones with settings of their own, `whole_home`, a clean of the whole home, `clean_tray` and `drain_tank`, the jobs of the dock, and during a clean `skip`, `add_area` and `back_to_clean`) and `DEVICE_RULES` (a row for each setting of the vacuum and the dock, for the action `set_device_setting`), its rows (`CommandRule`, found by `rule_of`), what a row checks against (`ControlContext`), the answers (`ControlResult`) and `async_control`, which builds and sends in the manager's control slot. |
 | `history.py` | `CleanHistory`, the history of finished cleans of one vacuum: sending one request at a time (a record or its timeline), by the fill or on demand, second reads of early records and notifying listeners. |
 | `history_jobs.py` | The order of the requests: which record or timeline comes next. |
@@ -775,9 +775,10 @@ reads into a queue (`_device_queue`), which one background task works off
   back, so that a control, a due live read or another read of the card's that waits
   has it first;
 - `_device_turn` waits until nothing holds the control slot and no request of ours is
-  in flight. It takes no slot and abandons nothing;
+  in flight (`_read_turn`, shared with the [schedules](#schedules-of-the-vacuum)). It
+  takes no slot and abandons nothing;
 - while anything is in the queue no background photo, history or past map request
-  starts; the first two go as the last read ends or is given up
+  starts (`_series_first`); the first two go as the last read ends or is given up
   (`_device_reads_done`), a map at the next core update;
 - the read then runs in the control slot with the kind `setting read`, so a control
   waits for it, and a tap or an opened clean is refused. If a live read is due it sends
@@ -922,6 +923,41 @@ camera:  before: the status, then the camera word; both alike, else nothing goes
 
 The checks, the hold, the series, the schema, the payload, a change of more than one
 command and the reasons of `blocked` need no change.
+
+### Schedules of the vacuum
+
+What the vacuum starts by itself is read for a client only (`async_read_schedules`,
+answered at once), as one series in the control slot, and told with the live payload
+(`LiveClean.schedules`). `ScheduleBook` keeps it in memory; a reload forgets it.
+
+- **The series** (`_read_schedules`, one background task): where the robot keeps its
+  schedules, only until it told (`schedules_on_robot`, kept in `RobotRun`; the read of
+  the robot's region tells it too), their zone, the ids, then one request per schedule.
+  A robot that keeps them elsewhere is `app` and is not asked again in this run. The
+  requests take turns with everything else as the reads of the settings do
+  (`_read_turn`, `_gives_way`), but the time that others hold the control slot does not
+  count to the `SCHEDULE_TURN_SECONDS` (60 s) of each. While the series runs the
+  background waits for it (`_series_first`).
+- **In full or not at all.** A schedule without an answer is asked once more. A second
+  silence, any other error of the list or of a schedule, no turn in time and a lost core
+  end the series as `unread`, and what was known is forgotten: a list with a gap is
+  never shown as one. A schedule in a shape we do not know is told as such, and only the
+  zone may be missing (then no next clean is told). The result is taken in
+  `_schedule_reads_done`, once the task is over, so that a client that hears of it can
+  ask at once.
+- **How often** (`may_ask`): `SCHEDULE_FRESH_SECONDS` (10 s) after the end of the last
+  series, answered or not, for Now `SCHEDULE_NOW_SECONDS` (10 min), and at once while
+  the status is `unasked`. A client that asks while a series runs joins it.
+- **In doubt** (`observe`, at core's updates, not while core lost the vacuum): the
+  status turns to `unasked`, and the entries stay, once when the next clean as last
+  worked out passed, `SCHEDULE_OLD_SECONDS` (6 h) after the last series, and
+  `SCHEDULE_RETRY_SECONDS` (1 h) after one that failed. Nothing is asked by itself: a
+  card on the screen does that. Later cleans are looked for after the wall time at which
+  one was seen to pass, so the hour that comes twice in autumn does not count it again.
+- **The view** (`_schedule_view`, at every core update) works out the next clean in the
+  vacuum's wall time. It is not told while a clean runs or is open, nor while core lost
+  the vacuum. `uncounted` says how many more may start at a time we cannot read. When
+  the view fails, the one before it stays.
 
 ### Attaching
 
@@ -1271,7 +1307,8 @@ the manager calls `async_fetch_next` while something is due (`async_next_due`),
 the begin of a clean in progress is known (if one is), the tail is over or the
 history gate is open, no other request of that vacuum is in flight and core's
 last update succeeded, no reads of the [settings of the vacuum and the dock](#settings-of-the-vacuum-and-the-dock) are
-queued (`settings first`), and no [obstacle photo](#obstacle-photos) could
+queued (`settings first`) or of the [schedules](#schedules-of-the-vacuum) under way
+(`schedules first`), and no [obstacle photo](#obstacle-photos) could
 start now (`obstacle photos first`, see there). At most one history request, for a
 record or for the timeline of a cached record, is sent per core update.
 
@@ -1561,8 +1598,8 @@ or photo request ends, and before the history in each case. After a failed live
 read the photo waits for the next core update, so that none is put to a robot
 that just did not answer. It starts a job only if the manager is not stopping,
 no live read, history, photo or map request of this vacuum is in flight, no reads of
-the [settings of the vacuum and the dock](#settings-of-the-vacuum-and-the-dock) are queued, no
-photo went without an answer since the last core update (`_photo_unanswered`),
+the [settings of the vacuum and the dock](#settings-of-the-vacuum-and-the-dock) are queued or of the
+[schedules](#schedules-of-the-vacuum) under way, no photo went without an answer since the last core update (`_photo_unanswered`),
 core's last update did not fail and the claim of the run is free (see above);
 also during a clean and in the tail.
 
@@ -1702,8 +1739,8 @@ after the live read, the photos and the history. It starts only when:
   again only when the count or the ids change. It does not depend on a
   record's timeline;
 - no other request of this vacuum is in flight or was sent since the last
-  update, no reads of the [settings of the vacuum and the dock](#settings-of-the-vacuum-and-the-dock) are queued, no
-  photo could start now (`_photo_could_start`, see [Obstacle
+  update, no reads of the [settings of the vacuum and the dock](#settings-of-the-vacuum-and-the-dock) are queued or
+  of the [schedules](#schedules-of-the-vacuum) under way, no photo could start now (`_photo_could_start`, see [Obstacle
   photos](#obstacle-photos)), nothing else is due (`async_next_due`), no clean
   or dock work is on, and core's last update did not fail;
 - the vacuum's maps are not stopped and its requests not paused (or the step
@@ -2132,7 +2169,8 @@ obstacles and their photos `supports_photos`, `obstacle_photos`,
 `supports_past_maps` and `record_map`, and for the map refresh after a clean
 `core_holds_every_map` (sends nothing), and for the settings of the vacuum
 and the dock `device_facts`, `core_device_values` (both send nothing), `async_read_device` and
-`async_robot_status`. The seam does not cover the rest:
+`async_robot_status`, and for the schedules `schedules_on_robot` (sends nothing),
+`async_robot_init`, `async_timezone`, `async_timer_ids` and `async_timer`. The seam does not cover the rest:
 `manager.py` reads core's status trait (through `activity.py` and `live.py`) and
 the coordinator's `last_update_success` and `last_home_update` itself, calls the
 coordinator's `update_map` once after a clean (see

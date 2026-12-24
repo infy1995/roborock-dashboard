@@ -343,6 +343,18 @@ async def test_a_background_map_waits_for_the_reads_of_the_settings(
     assert await setup.poll() == [f"map {OLD}"]
 
 
+async def test_a_background_map_waits_for_the_reads_of_the_schedules(
+    setup: Setup,
+) -> None:
+    setup.robot.control_features = replace(
+        setup.robot.control_features, is_support_fetch_timer_summary=True
+    )
+    assert setup.manager.async_read_schedules("schedule") == "ok"
+
+    assert await setup.poll() == ["init", "zone", "summary"]
+    assert await setup.poll() == [f"map {OLD}"]
+
+
 @pytest.mark.parametrize(
     "blocker",
     [_unsupported, _unreadable, _core_failed, _paused, _live_in_flight],
