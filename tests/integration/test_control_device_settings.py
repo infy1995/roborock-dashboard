@@ -2131,6 +2131,51 @@ async def test_a_bit_changed_in_one_group_keeps_the_other_group(floors: Setup) -
     assert shown(floors, "mop_again") == "1"
 
 
+@pytest.mark.parametrize(
+    ("asked", "first", "changed", "option", "before", "after", "kept"),
+    [
+        ("floor", "clean_direction", "carpet_first", "1", 19, 27, "mop_again"),
+        ("carpet", "carpet_clean_mode", "mop_again", "0", 27, 11, "carpet_first"),
+    ],
+)
+async def test_a_change_in_one_group_while_the_other_waits_for_the_switches(  # noqa: PLR0913, PLR0917 - a row of the table
+    floors: Setup,
+    asked: Any,
+    first: str,
+    changed: str,
+    option: str,
+    before: int,
+    after: int,
+    kept: str,
+) -> None:
+    floors.clock.now += DEVICE_FRESH_SECONDS
+    floors.robot.own_status = RobotStatus(8, 0, 1, before)
+    floors.robot.device_answers["switch_status"] = after
+    floors.robot.held = {"device"}
+    floors.robot.gate = gate = asyncio.Event()
+    assert floors.manager.async_read_device_settings(asked) == "ok"
+    for _ in range(10):
+        await asyncio.sleep(0)
+    assert floors.robot.requests == [f"device {first}"]
+    assert "switch_status" in floors.manager._device_series[asked]
+    waiting = asyncio.ensure_future(change(floors, changed, option))
+    for _ in range(10):
+        await asyncio.sleep(0)
+
+    gate.set()
+    assert await waiting == ControlResult("ok")
+
+    # The status before the change was the read that the other group waited for.
+    assert "switch_status" not in floors.manager._device_series[asked]
+    assert floors.manager.known_device_values().switch_status == after
+    await floors.settle()
+    assert floors.robot.requests[1] == "status"
+    # Once, as the read-back.
+    assert floors.robot.requests.count("device switch_status") == 1
+    assert (shown(floors, changed), shown(floors, kept)) == (option, "1")
+    assert floors.manager._device_series == {}
+
+
 class TestSimulatedFloors:
     """Over the real source and core's own refresh."""
 
