@@ -6,7 +6,7 @@ vacuum with obstacle photos a "Photos" panel with the saved ones and, for a vacu
 with settings of its own or of its dock, a "Settings" panel. Its
 controls, on your tap only, pause or resume a clean (and start one in an error),
 end it and return the vacuum to the dock, and run the dock's actions through the core Roborock
-integration's services and switches; the cleaning settings, a clean of the whole
+integration's services and switches; the cleaning settings, also those of each room, a clean of the whole
 home, of chosen rooms or of drawn zones, the order of the rooms, a skip, an added
 area, the way back to a clean, the reset of a part's counter, the
 [settings of the dock, the carpets and the floors](#settings) and the dock's [maintenance](#maintenance) go through the integration's own
@@ -270,7 +270,8 @@ framed like the other sections of the card and right under the buttons: it names
 water: 5, ×1"). A tap on it opens the sheet **How to clean** from the bottom of
 the screen, with every setting as a group of options (the same choices as the
 rows, the same water slider). A choice applies at once and the sheet stays open;
-the notice of a choice the vacuum did not take shows at the top of the sheet.
+the notice of a choice the vacuum did not take shows at the top of the sheet. The
+title, the notice and Clean stay in view while the settings scroll between them.
 While the vacuum is docked or idle, **Clean** at the bottom of the sheet starts
 a clean and closes it; during a clean the sheet has no Clean. Close, Esc or a tap
 beside the sheet close it, and the focus goes back to the Settings line. The line
@@ -332,7 +333,10 @@ the sheet is open, as it does while the rows are on screen.
 
 In **Customize** the vacuum cleans each room with settings of its own. On a vacuum that has
 them, the card shows a row **Room settings** under Mode (on a phone in the sheet How to
-clean). They were tried on a simulated vacuum only, not on a real one yet.
+clean). They were tried on a simulated vacuum only, not on a real one yet: after your first
+change, compare the rooms in the Roborock app.
+
+![Settings of each room, one room open, wide layout](images/card-room-settings-wide-light.png)
 
 - The row counts the rooms without settings ("1 not set"). Open, it lists every room of the
   map with its mode, suction, water, passes and route in one line. A room without settings
