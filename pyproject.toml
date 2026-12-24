@@ -142,4 +142,6 @@ modules = [
   "custom_components/roborock_dashboard/parsing/dock_task.py",
   # The settings of each room: the table that a change writes whole.
   "custom_components/roborock_dashboard/parsing/room_settings.py",
+  # What a schedule means, and how far it may be edited.
+  "custom_components/roborock_dashboard/parsing/schedules.py",
 ]
