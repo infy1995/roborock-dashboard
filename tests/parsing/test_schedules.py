@@ -794,6 +794,25 @@ def test_custom_is_only_kept() -> None:
         assert not offered(other, None, SAROS_10R, before=had)
 
 
+ONE_PASS = dataclasses.replace(SAROS_10R, is_clean_count_setting_supported=False)
+
+
+def test_more_passes_only_on_a_robot_that_keeps_them() -> None:
+    twice = dataclasses.replace(NORMAL, passes=2)
+    assert offered(twice, None, SAROS_10R, before=None)
+    assert offered(NORMAL, None, ONE_PASS, before=None)
+    assert not offered(twice, None, ONE_PASS, before=None)
+    once = CleanPlan((), None, NORMAL)
+    assert not offered(twice, None, ONE_PASS, before=once)
+    # An entry that has them already keeps them, and gets no others.
+    before = CleanPlan((), None, twice)
+    assert offered(twice, None, ONE_PASS, before=before)
+    assert offered(NORMAL, None, ONE_PASS, before=before)
+    for passes in (0, 3):
+        other = dataclasses.replace(NORMAL, passes=passes)
+        assert not offered(other, None, ONE_PASS, before=before)
+
+
 # What the robot made of it
 
 

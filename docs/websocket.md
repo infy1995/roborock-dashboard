@@ -1446,8 +1446,11 @@ or Home Assistant restarts. If the vacuum then has the schedule on at another ti
 that names the `version` of that very entry replaces it at once. A reload of the integration right after the command can leave such a schedule on until then.
 
 With every `code` the answer has `schedule`, the entry as it was read last in this control, in the
-form of [`entries`](#schedules-of-the-vacuum); null when the vacuum does not have it. It is missing when
-nothing was read of it, and when it could not be worked out.
+form of [`entries`](#schedules-of-the-vacuum); null when that read found none. It is missing when
+nothing was read of it, and when it could not be worked out. Unless the `code` is `ok` or
+`saved_differently`, that read may be from before the write: null with `timeout` or `failed` does not
+say that a new schedule was not stored. So never save it again with a new `id`, which could make a second
+one: send it with the same `id`.
 
 ```json
 {"code": "saved_differently", "differs": "settings", "schedule": {"id": "1766570000001", "version": "1d9adb61dd3cd23f", "state": "on", "...": "..."}}
@@ -1459,7 +1462,7 @@ wrong schedule is turned off at the end.
 | `reason` | When |
 | --- | --- |
 | `robot_busy`, `admins_only` | As for `switch_schedule`; `admins_only` only without `can_change`. |
-| `not_offered` | The vacuum has no list of schedules, did not tell that it keeps them itself, or takes none with settings (feature 114); rooms on a vacuum whose schedules name no map, a room that is not on the map, a day or a room twice, a setting that the mode does not offer, `smart_mode` for rooms, or `custom` anywhere but in a schedule of the whole home that has it; an `id` of a new one that is not 13 digits; or the schedule cannot be changed so far (`edit`). |
+| `not_offered` | The vacuum has no list of schedules, did not tell that it keeps them itself, or takes none with settings (feature 114); rooms on a vacuum whose schedules name no map, a room that is not on the map, a day or a room twice, a setting that the mode does not offer, more than one pass on a vacuum that does not keep the passes as a setting (unless the schedule has them already), `smart_mode` for rooms, or `custom` anywhere but in a schedule of the whole home that has it; an `id` of a new one that is not 13 digits; or the schedule cannot be changed so far (`edit`). |
 | `map_changed` | The rooms are not of the current map, or were chosen on an older version of it. |
 | `settings_changed` | The schedule is gone or another than the `version`; or a new one has an `id` that is taken by another schedule than this very one. |
 | `too_many` | The vacuum has 10 schedules, known patrols not counted. |
@@ -1699,7 +1702,7 @@ through a reload.
 | --- | --- | --- |
 | `can_save` | boolean | Whether the vacuum takes a [`save_schedule`](#save_schedule), whoever asks: `can_change` of the live payload is about the user. True also while the vacuum did not tell yet where it keeps its schedules; the `status` `app` or `unread` tells then that there is nothing to save to. |
 | `takes_rooms` | boolean | Whether a schedule may be of chosen rooms, not only of the whole home. |
-| `modes` | list | The modes a schedule may have, as those of [`room_settings`](#roborock_dashboardroom_settings); `smart_mode` only for the whole home. Without `options` the `default` is what is sent. |
+| `modes` | list | The modes a schedule may have, as those of [`room_settings`](#roborock_dashboardroom_settings); `smart_mode` only for the whole home. Without `options` the `default` is what is sent, but for the passes: `passes` has no `options` on a vacuum that does not keep the passes as a setting (`passes_stored` of the live `cleaning`), and a schedule that has 2 there may keep them, so a form sends the passes that the entry has. |
 
 These three come with `ok` and `busy`, unless what the vacuum can do cannot be read.
 

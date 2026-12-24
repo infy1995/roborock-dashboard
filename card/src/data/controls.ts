@@ -526,8 +526,10 @@ export interface ControlAnswer {
   /** Only with `saved_differently`. */
   differs?: ScheduleDifference;
   /**
-   * With any code of `save_schedule`: its entry as last read, null when the vacuum does not have
-   * it. Missing when nothing was read of it.
+   * With any code of `save_schedule`: its entry as last read, null when that read found none.
+   * Missing when nothing was read of it. Unless the code is `ok` or `saved_differently` that read
+   * may be from before the write, so null does not say that nothing was stored: never save it
+   * again under a new id for that.
    */
   schedule?: ScheduleEntry | null;
   /** With `partial`: the settings whose command went through. */

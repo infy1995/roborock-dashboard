@@ -1548,7 +1548,7 @@ async def test_an_edit_of_the_settings_alone(robot: Robot, was: str) -> None:
     await robot.has(of(FIRST, was))
     robot.vacuum.handle(SAVE, come_on)
 
-    values = asdict(NORMAL) | {"passes": 2}
+    values = asdict(NORMAL) | {"fan": 103}
     result, _ = await robot.outcome(robot.save(FIRST, values=values))
 
     # The entry of before that is as it was shows no save.
@@ -2235,6 +2235,43 @@ async def test_only_with_the_features(
     features = replace(source.features(), **{feature: False})
     monkeypatch.setattr(source, "features", lambda: features)
     assert await robot.refusal(robot.save(NEW, rooms=rooms)) == ("not_offered", [])
+
+
+@pytest.mark.parametrize(("keeps", "of_a_room"), [(True, False), (False, True)])
+async def test_two_passes_go_by_the_setting_of_the_passes(
+    robot: Robot, monkeypatch: pytest.MonkeyPatch, keeps: bool, of_a_room: bool
+) -> None:
+    """Not by the feature for the passes of a room."""
+    source = robot.manager.source
+    features = source.features()
+    features = replace(
+        features,
+        clean_modes=replace(
+            features.clean_modes, is_clean_count_setting_supported=keeps
+        ),
+        is_custom_clean_mode_count_supported=of_a_room,
+    )
+    monkeypatch.setattr(source, "features", lambda: features)
+    twice = asdict(NORMAL) | {"passes": 2}
+
+    result, _ = await robot.outcome(robot.save(NEW, values=twice))
+    assert result.code == ("ok" if keeps else "refused")
+    assert result.reason == (None if keeps else "not_offered")
+    assert len(robot.writes()) == keeps
+    if keeps:
+        return
+
+    # An entry that has them already keeps them.
+    params = as_sent(HOME) | {"repeat": 2}
+    await robot.has([FIRST, "on", [MONDAYS, ["start_clean", params]]])
+    robot.vacuum.sent.clear()
+    kept, _ = await robot.outcome(robot.save(FIRST, time="09:00", values=twice))
+    assert kept.code == "ok"
+    [(_, [[_, [_, [_, params]]]])] = robot.writes()
+    assert params["repeat"] == 2
+    robot.vacuum.sent.clear()
+    more = robot.save(FIRST, time="10:00", values=twice | {"passes": 3})
+    assert await robot.refusal(more) == ("not_offered", [])
 
 
 async def test_the_whole_home_on_a_robot_whose_schedules_name_no_map(

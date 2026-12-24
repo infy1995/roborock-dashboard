@@ -841,6 +841,14 @@ describe('the control command', () => {
     expect(ok.modes.map(({ mode }) => mode)).toEqual(['smart_mode', 'vac_then_mop', 'vac_and_mop', 'mop', 'vacuum']);
     // SmartPlan sets all by itself.
     expect(ok.modes[0].settings.map(({ options }) => options)).toEqual([[], [], [], []]);
+    // A vacuum that keeps no passes: the form keeps those an entry has, else the default goes.
+    const passes = (answer: Pick<Required<ScheduleReadAnswer>, 'modes'>) =>
+      answer.modes.map(({ mode, settings }) => [mode, settings[3]]);
+    const onePass: Required<ScheduleReadAnswer> = { ...read.one_pass, code: 'ok', modes: modesOf(read.one_pass.modes) };
+    expect(passes(onePass)).toEqual(
+      ['vac_and_mop', 'mop', 'vacuum'].map((mode) => [mode, { key: 'passes', options: [], default: 1 }]),
+    );
+    expect(passes(ok)[2]).toEqual(['vac_and_mop', { key: 'passes', options: [1, 2], default: 1 }]);
     const plain: Required<ScheduleReadAnswer> = { ...read.examples.busy, code: 'busy' };
     expect([plain.can_save, plain.takes_rooms, plain.modes]).toEqual([false, false, []]);
   });

@@ -60,7 +60,7 @@ from .parsing import (
     MapRooms,
     obstacle_type,
 )
-from .parsing.clean_modes import AppMode, CleaningSettings
+from .parsing.clean_modes import AppMode, CleaningSettings, CleanModeFeatures
 from .parsing.device_settings import setting_groups
 from .parsing.room_settings import (
     RoomKey,
@@ -357,13 +357,13 @@ def clean_order_payload(answer: CleanOrderAnswer) -> dict[str, Any]:
 
 
 def _room_modes_payload(
-    features: ControlFeatures, offered_modes: Iterable[AppMode]
+    modes: CleanModeFeatures, offered_modes: Iterable[AppMode], *, passes: bool
 ) -> list[dict[str, Any]]:
     """The modes a room or a schedule may have, each with its four settings.
 
-    No options where the mode offers no choice: then ``default`` is what is sent.
+    ``passes``: whether the robot keeps those of what the modes are for. No options
+    where the mode offers no choice: then ``default`` is what is sent.
     """
-    modes = features.clean_modes
     payload = []
     for mode in offered_modes:
         # Of a room too: the modes that both may have start alike.
@@ -372,10 +372,7 @@ def _room_modes_payload(
             "fan": room_options("fan", mode, modes),
             "water": room_options("water", mode, modes),
             "route": room_options("route", mode, modes),
-            # Only some robots offer passes there.
-            "passes": room_options("passes", mode, modes)
-            if features.is_custom_clean_mode_count_supported
-            else (),
+            "passes": room_options("passes", mode, modes) if passes else (),
         }
         payload.append(
             {
@@ -408,7 +405,11 @@ def room_settings_payload(
         return {"code": "unavailable"}
     if not features.room_settings:
         return {"code": "unsupported"}
-    modes = _room_modes_payload(features, room_modes(features.clean_modes))
+    modes = _room_modes_payload(
+        features.clean_modes,
+        room_modes(features.clean_modes),
+        passes=features.is_custom_clean_mode_count_supported,
+    )
     kept = answer.kept
     if kept is None:
         return {"code": answer.code, "modes": modes}
@@ -553,11 +554,16 @@ def schedules_answer_payload(
     """
     if features is None:
         return {"code": code}
+    modes = features.clean_modes
     return {
         "code": code,
         "can_save": features.segment_clean_options and on_robot is not False,
         "takes_rooms": features.is_multi_map_segment_timer_supported,
-        "modes": _room_modes_payload(features, schedule_modes(features.clean_modes)),
+        "modes": _room_modes_payload(
+            modes,
+            schedule_modes(modes),
+            passes=modes.is_clean_count_setting_supported,
+        ),
     }
 
 

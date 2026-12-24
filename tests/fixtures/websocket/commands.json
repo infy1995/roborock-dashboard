@@ -545,6 +545,31 @@
         "busy": { "code": "busy", "can_save": false, "takes_rooms": false, "modes": [] },
         "not_offered": { "code": "not_offered" },
         "unavailable": { "code": "unavailable" }
+      },
+      "one_pass": {
+        "code": "ok",
+        "can_save": true,
+        "takes_rooms": false,
+        "modes": [
+          { "mode": "vac_and_mop", "settings": [
+            { "key": "fan", "options": [101, 102, 103, 104], "default": 102 },
+            { "key": "water", "options": [201, 202, 203], "default": 202 },
+            { "key": "route", "options": [304, 300], "default": 300 },
+            { "key": "passes", "options": [], "default": 1 }
+          ] },
+          { "mode": "mop", "settings": [
+            { "key": "fan", "options": [], "default": 105 },
+            { "key": "water", "options": [201, 202, 203], "default": 202 },
+            { "key": "route", "options": [304, 300, 301, 303], "default": 300 },
+            { "key": "passes", "options": [], "default": 1 }
+          ] },
+          { "mode": "vacuum", "settings": [
+            { "key": "fan", "options": [101, 102, 103, 104, 108], "default": 102 },
+            { "key": "water", "options": [], "default": 200 },
+            { "key": "route", "options": [304, 300], "default": 300 },
+            { "key": "passes", "options": [], "default": 1 }
+          ] }
+        ]
       }
     },
     "clean_order": {

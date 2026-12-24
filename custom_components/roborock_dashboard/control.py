@@ -1931,8 +1931,8 @@ def _place_of_save(
 def _save_of_request(context: ControlContext, data: Mapping[str, object]) -> _Save:
     """What a request wants saved, unless it is refused without asking the robot.
 
-    The mode custom is judged only with the entry read (``_build_save_schedule``): one
-    that has it may keep it.
+    The mode custom and the passes are judged only with the entry read
+    (``_build_save_schedule``): one that has them may keep them.
     """
     timer_id = _check_schedule(context, data)
     features = context.features
@@ -1947,7 +1947,8 @@ def _save_of_request(context: ControlContext, data: Mapping[str, object]) -> _Sa
     rooms, map_flag = _place_of_save(context, cast(Mapping[str, object], data["place"]))
     values = _values_of_request(cast(Mapping[str, object], data["values"]))
     modes = features.clean_modes
-    if values.mode != "custom" and not offered(values, rooms, modes, before=None):
+    has_all = CleanPlan(rooms or (), map_flag, values)
+    if values.mode != "custom" and not offered(values, rooms, modes, before=has_all):
         raise ControlRefused("not_offered", "a value the mode does not offer")
     shape = ScheduleShape(modes, maps=features.is_multi_map_segment_timer_supported)
     try:

@@ -272,7 +272,8 @@ state of a board says so (FRONTEND rule 10).
   above that also has feature 114. The whole home is said in so many words, never by
   leaving the rooms out; rooms go only with feature 4096, for the current map and grid
   (`map_changed`). The settings are only what their mode offers (`not_offered`), SmartPlan
-  only for the whole home, and custom only where the entry has it already.
+  only for the whole home, and custom only where the entry has it already, as 2 passes on a
+  robot that does not keep the passes as a setting.
 - An edit goes only for the version the user saw (`settings_changed`) and only for an entry
   we understand in full (`edit_of`), as it writes all of it anew. A new one needs a free id
   (`settings_changed`; the same request again is `ok`), and at most 10 are made, known

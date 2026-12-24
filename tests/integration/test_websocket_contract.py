@@ -607,6 +607,7 @@ def test_the_schema_takes_each_action_up_to_its_limits(
             for key, value in (
                 ("segments", []),
                 ("segments", [33]),
+                ("segments", [1] * 33),
                 ("segments", [0]),
                 ("segments", [True]),
                 ("segments", None),
@@ -837,6 +838,11 @@ def test_a_save_is_offered_until_the_vacuum_tells_otherwise(
     assert (told["takes_rooms"], len(told["modes"])) == (True, 5)
 
 
+def test_a_robot_without_the_setting_offers_no_passes_of_a_schedule() -> None:
+    told = schedules_answer_payload("ok", ONE_PASS_FEATURES, on_robot=True)
+    assert told == COMMANDS["answers"]["schedules"]["one_pass"]
+
+
 # What a save read last of its schedule: a clean of the whole home on weekdays.
 SAVED = CleanTimer(
     id="1766570000001",
@@ -968,6 +974,18 @@ SCHEDULE_FEATURES = dataclasses.replace(
     ROOM_FEATURES,
     is_support_fetch_timer_summary=True,
     is_multi_map_segment_timer_supported=True,
+    # Of the settings of a room: a schedule has its passes without it.
+    is_custom_clean_mode_count_supported=False,
+)
+# The reverse: passes for a room, but none for a schedule.
+ONE_PASS_FEATURES = dataclasses.replace(
+    ROOM_FEATURES,
+    clean_modes=dataclasses.replace(
+        ROOM_FEATURES.clean_modes,
+        is_clean_count_setting_supported=False,
+        is_smart_clean_mode_set_supported=False,
+        is_clean_then_mop_mode_supported=False,
+    ),
 )
 PLAIN_FEATURES = ControlFeatures(
     segment_clean_options=False, clean_modes=CleanModeFeatures(), model=None

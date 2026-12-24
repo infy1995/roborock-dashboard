@@ -450,11 +450,15 @@ def offered(
     """Whether a schedule may be saved with these settings; the rooms are not checked.
 
     ``before`` is the plan of the entry that is edited. The mode custom is not offered
-    anew: an entry of the whole home that has it may only keep it.
+    anew: an entry of the whole home that has it may only keep it. So are more passes
+    than one on a robot that does not keep them as a setting.
     """
     mode = values.mode
     if mode not in ("smart_mode", "custom"):
-        return check_values(values, None, features)
+        kept = before is not None and before.values.passes == values.passes
+        return check_values(values, None, features) and (
+            values.passes == 1 or features.is_clean_count_setting_supported or kept
+        )
     if rooms is not None or values != _whole_values(mode, features):
         return False
     return mode == "smart_mode" or (
