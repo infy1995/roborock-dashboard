@@ -449,7 +449,7 @@
       "width": 1440,
       "height": 900,
       "stage": "redesign",
-      "later": "Being built: the switches and what each option means; the rows are plain lists of values until then.",
+      "later": "Being built: the lines that say what a setting or an option does, and the words of the driving direction and of fewer collisions.",
       "demo": [{ "state": "device-settings", "view": "panel", "tab": "Settings", "click": [".group-button:nth-child(2)", ".settings-carpets .setting-row"] }]
     },
     {
@@ -458,7 +458,7 @@
       "width": 390,
       "height": null,
       "stage": "redesign",
-      "later": "Being built: the switches and what each option means; the rows are plain lists of values until then.",
+      "later": "Being built: the lines that say what a setting or an option does, and the words of the driving direction and of fewer collisions.",
       "demo": [{ "state": "device-settings", "view": "card", "tab": "Settings", "click": ".group-button:nth-child(2)" }]
     },
     {
@@ -467,7 +467,7 @@
       "width": 1440,
       "height": 900,
       "stage": "redesign",
-      "later": "Being built: the switches and what each option means; the rows are plain lists of values until then.",
+      "later": "Being built: the lines that say what a setting or an option does, and the words of the driving direction and of fewer collisions.",
       "demo": [{ "state": "device-settings", "view": "panel", "tab": "Settings", "click": ".group-button:nth-child(3)" }]
     },
     {
@@ -476,7 +476,7 @@
       "width": 900,
       "height": 1000,
       "stage": "redesign",
-      "later": "Being built: the switches and what each option means; the rows are plain lists of values until then.",
+      "later": "Being built: the lines that say what a setting or an option does, and the words of the driving direction and of fewer collisions.",
       "demo": [{ "state": "device-settings", "view": "panel", "tab": "Settings", "click": ".group-button:nth-child(3)" }]
     },
     {
@@ -485,7 +485,7 @@
       "width": 390,
       "height": null,
       "stage": "redesign",
-      "later": "Being built: the switches and what each option means; the rows are plain lists of values until then.",
+      "later": "Being built: the lines that say what a setting or an option does, and the words of the driving direction and of fewer collisions.",
       "demo": [{ "state": "device-settings", "view": "card", "tab": "Settings", "click": ".group-button:nth-child(3)" }]
     },
     {

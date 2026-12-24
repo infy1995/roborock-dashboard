@@ -18,7 +18,7 @@ export interface Change {
   /** The connection it was tapped on. */
   epoch: number;
   tappedAt: number;
-  /** The cleaning mode shown at the tap; null for the dock, and while the mode is not known. */
+  /** The cleaning mode shown at the tap; null for a setting of the vacuum or its dock, and while the mode is not known. */
   mode: string | null;
   /** `held`: the vacuum took it, and the value is not shown yet. */
   stage: 'waiting' | 'sending' | 'held';
@@ -46,7 +46,7 @@ export interface QueueMoment {
   epoch: number;
   mode: string | null;
   offered(change: Change): boolean;
-  /** Whether the vacuum takes no change of that group now. */
+  /** Whether the vacuum takes no change of that group, or of that row, now. */
   blocked(change: Change): boolean;
 }
 

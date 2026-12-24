@@ -7,7 +7,7 @@ import { hasMessage, type Translate } from '../i18n';
 import { failed } from './client';
 import type { ControlAnswer, ControlRejected } from './controls';
 import type { Hass } from './hass';
-import type { DeviceSettingRow, DeviceSettingsGroup } from './types';
+import type { DeviceBlock, DeviceSettingRow, DeviceSettingsGroup } from './types';
 
 export const DEVICE_SETTINGS = 'roborock_dashboard/device_settings';
 
@@ -52,6 +52,16 @@ export const DEVICE_SECTIONS = {
 export type DeviceSection = keyof typeof DEVICE_SECTIONS;
 export type DeviceRowKey = (typeof DEVICE_SECTIONS)[DeviceSection][number];
 
+/** The settings that are on (`1`) or off (`0`). */
+const SWITCHES: ReadonlySet<string> = new Set<DeviceRowKey>([
+  ...DEVICE_SECTIONS.vacuuming,
+  'remove_mop',
+  'side_brush_reach',
+  'mop_reach',
+  ...DEVICE_SECTIONS.thorough,
+]);
+export const isSwitch = (key: string): boolean => SWITCHES.has(key);
+
 /** The setting and the option of it that takes a time of day. */
 const TIMED = { key: 'dry_status', option: '2' };
 
@@ -89,6 +99,9 @@ function optionText(key: string, option: string, t: Translate): string | null {
   if (hasMessage(name)) {
     return t(name);
   }
+  if (isSwitch(key) && (option === '0' || option === '1')) {
+    return t(option === '1' ? 'device.on' : 'device.off');
+  }
   const seconds = Number(option);
   if (seconds > 0 && key === 'smart_wash') {
     return t('device.smart_wash_every', { n: Math.round(seconds / 60) });
@@ -119,6 +132,19 @@ export function deviceOptions(row: DeviceSettingRow, t: Translate): { option: st
   });
 }
 
+/** What a setting does, under its name; undefined where the name says it. */
+export function deviceNote(key: string, t: Translate): string | undefined {
+  const note = `device.${key}_note`;
+  return hasMessage(note) ? t(note) : undefined;
+}
+
+const BLOCKS: readonly (string | undefined)[] = ['map_not_saved', 'recognition_off', 'task_running'] satisfies DeviceBlock[];
+const isBlock = (reason: string | undefined): reason is DeviceBlock => BLOCKS.includes(reason);
+
+/** When a row that is blocked can be changed again; null for a reason of a newer integration. */
+export const deviceBlockText = (reason: string | undefined, t: Translate): string | null =>
+  isBlock(reason) ? t(`device.${reason}`) : null;
+
 /** What is said of a change that was not sent. */
 export const deviceNotSent = (key: string, t: Translate): string =>
   t('settings.not_sent', { setting: deviceName(key, t) });
@@ -126,7 +152,8 @@ export const deviceNotSent = (key: string, t: Translate): string =>
 /**
  * What the answer to a change says, as the notice and the reason for the log;
  * null for `ok`. A timeout and a connection lost on the way may have changed the
- * setting; `unavailable` is a read before the change that was not answered.
+ * setting, as may the first of two commands (`partial`); `unavailable` is a read
+ * before the change that was not answered. A refusal for what blocks the row says so.
  */
 export function deviceNotice(
   answer: ControlAnswer | ControlRejected,
@@ -144,14 +171,20 @@ export function deviceNotice(
     case 'ok':
       return null;
     case 'timeout':
-      return [t('device.unconfirmed', { setting }), 'timeout'];
+    case 'partial':
+      return [t('device.unconfirmed', { setting }), answer.code];
     case 'busy':
       return [t('settings.busy'), 'busy'];
     case 'unavailable':
       return [deviceNotSent(key, t), 'unavailable'];
     case 'refused':
-    case 'failed':
-      return [t('settings.not_changed', { setting }), `${answer.code} ${answer.reason ?? ''}`.trim()];
+    case 'failed': {
+      const why = deviceBlockText(answer.reason, t);
+      return [
+        [t('settings.not_changed', { setting }), why].filter(Boolean).join(' '),
+        `${answer.code} ${answer.reason ?? ''}`.trim(),
+      ];
+    }
     default:
       return [t('controls.failed_plain'), answer.code];
   }

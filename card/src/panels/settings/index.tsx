@@ -9,11 +9,14 @@ import type { PanelProps } from '../../card/panels';
 import {
   DEVICE_GROUPS,
   DEVICE_SECTIONS,
+  deviceBlockText,
   deviceName,
+  deviceNote,
   deviceOptions,
   deviceRowStands,
   deviceRowText,
   deviceValue,
+  isSwitch,
   takesTime,
   type DeviceReads,
   type DeviceSection,
@@ -122,17 +125,25 @@ function useGroup(data: PanelProps['data'], groups: readonly DeviceSettingsGroup
   return [last.current, choose] as const;
 }
 
-function listRow(row: DeviceSettingRow, reads: DeviceReads, pending: PendingSetting | null, t: Translate): ListRow {
+/** Why rows of a section wait, as its first one that does says; null where none does. */
+function blockLine(rows: readonly DeviceSettingRow[], t: Translate): string | null {
+  return deviceBlockText(rows.find((row) => row.blocked)?.blocked ?? undefined, t);
+}
+
+function listRow(row: DeviceSettingRow, reads: DeviceReads, pending: PendingSetting | null, plain: boolean, t: Translate): ListRow {
   const stands = deviceRowStands(row, reads);
   return {
     key: row.key,
+    kind: isSwitch(row.key) ? 'switch' : 'list',
     label: deviceName(row.key, t),
+    note: deviceNote(row.key, t),
     value: stands === 'value' ? deviceRowText(row, t, pending ?? undefined) : stands === 'reading' ? DASH : t('device.unread'),
     stands,
     options: deviceOptions(row, t).map((one) => ({ ...one, timed: takesTime(row.key, one.option) })),
     current: deviceValue(row)?.option ?? null,
     time: pending?.time ?? row.time,
     pending,
+    blocked: !plain && !!row.blocked,
   };
 }
 
@@ -176,10 +187,11 @@ export function SettingsPanel({ data, t, form }: PanelProps) {
           <SettingList
             t={t}
             rows={rows.map((row) =>
-              listRow(row, reads, controls?.pendingSettings.get(rowKey({ group, key: row.key })) ?? null, t),
+              listRow(row, reads, controls?.pendingSettings.get(rowKey({ group, key: row.key })) ?? null, controls === null, t),
             )}
             open={open}
             blocked={controls?.settingsBlocked(group)}
+            line={controls ? blockLine(rows, t) : null}
             plain={controls === null}
             onOpen={setOpen}
             onChoose={(key, option, time) => controls?.chooseDevice(group, key, option, time)}

@@ -4,6 +4,8 @@ import { createTranslator } from '../i18n';
 import { fakeHass, mount, pendingWS, settle, VACUUM } from '../testing/fake-hass';
 import {
   DEVICE_SETTINGS,
+  deviceBlockText,
+  deviceNote,
   deviceNotice,
   deviceOptions,
   deviceRowStands,
@@ -12,6 +14,7 @@ import {
   useDeviceSettings,
   type DeviceReads,
 } from './device-settings';
+import type { ControlAnswer, ControlRejected } from './controls';
 import type { DeviceSettingRow, DeviceSettingsGroup } from './types';
 
 const t = createTranslator('en');
@@ -37,6 +40,12 @@ describe('the words of a setting', () => {
     ['dry_time', '10800', '3 h'],
     ['dry_time', '5400', '1 h 30 min'],
     ['carpet_mode', 'cross', 'Only cross'],
+    ['gap_clean', '1', 'On'],
+    ['carpet_first', '0', 'Off'],
+    ['remove_mop', '3', '3'],
+    // No switch: its codes are no on and off.
+    ['cleaning_fluid', '4', '4'],
+    ['clean_direction', '1', '1'],
     // Any other code without a word is never shown.
     ['carpet_mode', 'mode_7', '–'],
   ])('%s at %s reads "%s"', (key, value, text) => {
@@ -76,6 +85,18 @@ describe('the words of a setting', () => {
     ]);
   });
 
+  it('a note is there only for a setting that has one, and a reason only where the card has its words', () => {
+    expect(deviceNote('smart_wash', t)).toBeUndefined();
+    expect(deviceNote('clean_tray', t)).toBe('Cleans the tray where the mop is washed. Takes about a minute.');
+    expect(['task_running', 'recognition_off', 'map_not_saved', 'something_newer', undefined].map((one) => deviceBlockText(one, t))).toEqual([
+      'Available once the clean is over.',
+      'Turn on obstacle recognition in the Roborock app first.',
+      'Turn on map saving in the Roborock app first.',
+      null,
+      null,
+    ]);
+  });
+
   it('the time is part of the value only where it is used', () => {
     expect(deviceValue(row('dry_status', '2', [], { time: '07:05' }))).toEqual({ option: '2', time: '07:05' });
     expect(deviceValue(row('dry_status', '1', [], { time: '07:05' }))).toEqual({ option: '1' });
@@ -83,9 +104,26 @@ describe('the words of a setting', () => {
   });
 });
 
-describe('what the answer to a change of the dock says', () => {
+describe('what the answer to a change says', () => {
   it.each([
     [{ code: 'timeout' }, 'The vacuum didn\'t confirm the change of "When to wash"; it may have made it.', 'timeout'],
+    // The first of the two commands went through.
+    [{ code: 'partial', unconfirmed: ['carpet_mode'] }, 'The vacuum didn\'t confirm the change of "When to wash"; it may have made it.', 'partial'],
+    [
+      { code: 'refused', reason: 'task_running' },
+      'Couldn\'t change "When to wash". Available once the clean is over.',
+      'refused task_running',
+    ],
+    [
+      { code: 'refused', reason: 'recognition_off' },
+      'Couldn\'t change "When to wash". Turn on obstacle recognition in the Roborock app first.',
+      'refused recognition_off',
+    ],
+    [
+      { code: 'refused', reason: 'map_not_saved' },
+      'Couldn\'t change "When to wash". Turn on map saving in the Roborock app first.',
+      'refused map_not_saved',
+    ],
     [
       { code: 'rejected', error: 'connection_lost' },
       'The vacuum didn\'t confirm the change of "When to wash"; it may have made it.',
@@ -97,7 +135,7 @@ describe('what the answer to a change of the dock says', () => {
     [{ code: 'busy' }, 'The vacuum is busy, try again.', 'busy'],
     [{ code: 'rejected', error: 'invalid_format' }, "Couldn't send the command.", 'rejected invalid_format'],
     [{ code: 'not_allowed' }, "Couldn't send the command.", 'not_allowed'],
-  ] as const)('%j', (answer, text, why) => {
+  ] as [ControlAnswer | ControlRejected, string, string][])('%j', (answer, text, why) => {
     expect(deviceNotice(answer, 'smart_wash', t)).toEqual([text, why]);
   });
 

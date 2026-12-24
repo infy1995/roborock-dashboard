@@ -2770,6 +2770,49 @@ button.setting-row {
 .setting-list .setting-row > span:empty {
   display: none;
 }
+/* Why rows of the section wait, above them. */
+.setting-list > .control-note {
+  margin: 6px 0 4px;
+}
+/* A switch: the whole row is the button, and its track stands in the place of the value. */
+.setting-list .setting-row[role='switch'] {
+  flex-wrap: nowrap;
+  padding-inline-end: 0;
+}
+.setting-list .setting-row:has(.setting-option-note) {
+  min-height: 56px;
+  padding-block: 8px;
+}
+.setting-switch {
+  display: flex;
+  flex: none;
+  align-items: center;
+  box-sizing: border-box;
+  width: 40px;
+  height: 24px;
+  padding: 4px;
+  /* The boards' grey in both themes, as the field of a time (FRONTEND rule 4). */
+  border: 1px solid #8a8a8a;
+  border-radius: 12px;
+}
+.setting-switch::before {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--secondary-text-color);
+  content: '';
+}
+[aria-checked='true'] .setting-switch {
+  justify-content: flex-end;
+  padding: 3px;
+  border: 0;
+  background: var(--primary-color);
+}
+[aria-checked='true'] .setting-switch::before {
+  width: 18px;
+  height: 18px;
+  background: #0b0b0b;
+}
 .setting-list div.setting-row:focus:not(:focus-visible) {
   outline: none;
 }

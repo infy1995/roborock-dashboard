@@ -261,7 +261,7 @@ Built: the settings of the dock, Maintenance and the tab bar.
 ## The 0.16.0 boards
 
 The Settings tab gets groups: Dock, what the tab had before, Carpets and Floors.
-Built: the list of groups and where the sections stand.
+Built: the list of groups, where the sections stand, the switches and the rows that wait.
 
 - `settings-wide`, `settings-medium`, `settings-phone`: the list of groups, Dock
   chosen. On the wide card it stands at the left, 240 px wide, a section of its own with

@@ -80,3 +80,27 @@ test('the list of groups stands beside the sections on a wide card and above the
   await list.getByRole('button', { name: 'Carpets', exact: true }).click();
   await expect(card.locator('.settings-vacuuming')).toBeVisible();
 });
+
+test('a switch changes by click and by keyboard, and a double click ends where it began', { tag: '@desktop' }, async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const card = await openDemo(page, { state: 'device-settings', view: 'panel' });
+  await openSettings(card);
+  await card.locator('.group-list').getByRole('button', { name: 'Floors', exact: true }).click();
+  const gaps = card.getByRole('switch', { name: 'Narrow gaps' });
+  const done = async (on: boolean) => {
+    await expect(gaps).toBeChecked({ checked: on });
+    await expect(gaps).not.toHaveAttribute('aria-busy', 'true');
+    await expect(gaps).toBeChecked({ checked: on });
+  };
+  await done(false);
+  // Anywhere on the row, also far from its track.
+  await gaps.click({ position: { x: 5, y: 20 } });
+  await done(true);
+  await expect(gaps).toBeFocused();
+  await page.keyboard.press('Space');
+  await done(false);
+  await page.keyboard.press('Enter');
+  await done(true);
+  await gaps.dblclick();
+  await done(true);
+});

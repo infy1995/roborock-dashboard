@@ -251,6 +251,14 @@ describe('the control command', () => {
       { action: 'set_device_setting', group: 'dock', setting: 'dry_status', option: '2', time: '07:05' },
       requests.control_dock_dry_at,
     ],
+    [
+      { action: 'set_device_setting', group: 'carpet', setting: 'carpet_mode', option: 'cross' },
+      requests.control_carpet_mode,
+    ],
+    [
+      { action: 'set_device_setting', group: 'floor', setting: 'gap_clean', option: '1' },
+      requests.control_floor_switch,
+    ],
     [{ action: 'whole_home' }, requests.control_whole_home],
     [{ action: 'skip', place: requests.control_skip.place }, requests.control_skip],
     [

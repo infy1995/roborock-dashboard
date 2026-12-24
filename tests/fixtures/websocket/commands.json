@@ -146,6 +146,22 @@
       "option": "2",
       "time": "07:05"
     },
+    "control_carpet_mode": {
+      "type": "roborock_dashboard/control",
+      "entity_id": "vacuum.robot",
+      "action": "set_device_setting",
+      "group": "carpet",
+      "setting": "carpet_mode",
+      "option": "cross"
+    },
+    "control_floor_switch": {
+      "type": "roborock_dashboard/control",
+      "entity_id": "vacuum.robot",
+      "action": "set_device_setting",
+      "group": "floor",
+      "setting": "gap_clean",
+      "option": "1"
+    },
     "control_rooms": {
       "type": "roborock_dashboard/control",
       "entity_id": "vacuum.robot",

@@ -379,7 +379,7 @@ export function Shell(props: {
     facts.station,
     {
       cleaning,
-      dock: ready?.device_settings?.dock?.rows,
+      device: ready?.device_settings,
       dockActions: ready?.device_settings?.dock?.actions,
       dockTask: ready?.dock_task,
       reading: read.reading,

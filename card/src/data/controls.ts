@@ -2,7 +2,7 @@
 // resume and the way to the dock, as calls of core's own vacuum services, and the
 // station's actions, as calls of core's own dock switches (`press`). The second
 // path, the integration's control command (`sendControl`): the cleaning settings
-// (`choose`, worded and checked by data/settings.ts), those of the dock
+// (`choose`, worded and checked by data/settings.ts), those of the vacuum and its dock
 // (`chooseDevice`, worded by data/device-settings.ts) and a part's counter
 // (`resetPart`), the cleaning order of the rooms (`saveOrder`), the two jobs of
 // the dock (`runDockAction`), the whole home,
@@ -38,7 +38,7 @@ import {
   type SettingGroup,
 } from './setting-queue';
 import { choosable, notSentNotice, rememberLast, settingCall, settingNotice, settingValue, withTaken } from './settings';
-import type { CleaningPayload, DeviceSettingRow, DeviceSettingsGroup, DockAction, DockTask } from './types';
+import type { CleaningPayload, DeviceSettingRow, DeviceSettingsGroup, DeviceSettingsPayload, DockAction, DockTask } from './types';
 
 export type { StationAction } from './facts';
 
@@ -305,7 +305,7 @@ export type ControlCall =
       repeat: number;
     }
   | {
-      /** A setting of the dock; its rows and what they offer come with the live payload. */
+      /** A setting of the vacuum or its dock; its rows and what they offer come with the live payload. */
       action: 'set_device_setting';
       group: DeviceSettingsGroup;
       setting: string;
@@ -510,10 +510,11 @@ export interface Controls {
   pendingSettings: ReadonlyMap<string, PendingSetting>;
   /**
    * Whether the vacuum takes no change of a group now: the cleaning settings
-   * while it updates, builds a map or is in error, those of the dock while it
-   * updates or cannot be reached. Another call does not matter.
+   * while it updates, builds a map or is in error, those of the vacuum and the dock
+   * while it updates or cannot be reached; with `key` also whether that row is
+   * blocked (`DeviceSettingRow.blocked`). Another call does not matter.
    */
-  settingsBlocked(group: SettingGroup): boolean;
+  settingsBlocked(group: SettingGroup, key?: string): boolean;
   /** The settings that wait for a change of the mode, which decides what they offer, until it is answered. */
   disabledSettings: ReadonlySet<SettingKey>;
   /** Whether What to clean, the zones and the order wait: the cleaning settings are blocked, or any call is pending. */
@@ -526,8 +527,8 @@ export interface Controls {
    */
   choose(key: SettingKey, option: string): void;
   /**
-   * The choice of a value of a setting of the dock (`time` only with drying at a
-   * set time), in the same queue and by the same rules: `set_device_setting`.
+   * The choice of a value of a setting of the vacuum or its dock (`time` only with drying
+   * at a set time), in the same queue and by the same rules: `set_device_setting`.
    */
   chooseDevice(group: DeviceSettingsGroup, key: string, option: string, time?: string): void;
   /** The part whose counter is being reset: until its share changes, or a while after the answer. */
@@ -553,8 +554,8 @@ export interface Controls {
 export interface SettingsInput {
   /** The settings the card shows. */
   cleaning: CleaningPayload | null;
-  /** The rows of the dock's settings; none without them. */
-  dock?: readonly DeviceSettingRow[];
+  /** The settings of the vacuum and its dock, by group; none without them. */
+  device?: DeviceSettingsPayload | null;
   /** The jobs the dock can be told to do; none without them. */
   dockActions?: readonly DockAction[];
   /** The job the dock does, where it is known. */
@@ -864,16 +865,21 @@ function holds(moment: Moment, now: Moment): boolean {
 const valuesOf = (cleaning: CleaningPayload | null) =>
   cleaning ? JSON.stringify([cleaning.mode, cleaning.settings.map((row) => [row.key, row.current])]) : '';
 
-/** What the settings of the dock are set to, for the same. */
-const dockValuesOf = (rows: readonly DeviceSettingRow[] = []) => JSON.stringify(rows.map((row) => [row.key, deviceValue(row)]));
+/** What the settings of the vacuum and its dock are set to, for the same. */
+const deviceValuesOf = (groups: DeviceSettingsPayload | null = null) =>
+  JSON.stringify(Object.entries(groups ?? {}).map(([group, { rows }]) => [group, rows.map((row) => [row.key, deviceValue(row)])]));
+
+/** A row of the settings of the vacuum and its dock, if it is there. */
+const deviceRow = (settings: SettingsInput, group: DeviceSettingsGroup, key: string): DeviceSettingRow | undefined =>
+  settings.device?.[group]?.rows.find((row) => row.key === key);
 
 /** What a setting shows: null for no value, undefined where there is no such row. */
 type Shown = DeviceValue | null | undefined;
 
-/** What the row of a change shows now, in either group. */
+/** What the row of a change shows now, in any group. */
 function shownOf(settings: SettingsInput, change: Pick<Change, 'group' | 'key'>): Shown {
-  if (change.group === 'dock') {
-    const row = settings.dock?.find((one) => one.key === change.key);
+  if (change.group !== 'cleaning') {
+    const row = deviceRow(settings, change.group, change.key);
     return row && deviceValue(row);
   }
   const value = settingValue(settings.cleaning, change.key as SettingKey);
@@ -885,7 +891,7 @@ const sameShown = (one: Shown, other: Shown): boolean =>
 
 /** What a change that was not sent says. */
 const notSent = (change: Change, t: Translate): string =>
-  change.group === 'dock' ? deviceNotSent(change.key, t) : notSentNotice(change.key as SettingKey, t);
+  change.group === 'cleaning' ? notSentNotice(change.key as SettingKey, t) : deviceNotSent(change.key, t);
 
 /**
  * The controls of one vacuum. A button stays pending until the state of the
@@ -1028,7 +1034,7 @@ export function useControls(
   const justStopped = (action: StationAction | DockTask) =>
     performance.now() - (doing.current.ended.get(action) ?? -Infinity) < AFTER_STOP_MS;
   const { cleaning } = settings;
-  const values = valuesOf(cleaning) + dockValuesOf(settings.dock);
+  const values = valuesOf(cleaning) + deviceValuesOf(settings.device);
   const shares = parts.map((part) => `${part.key}${part.percent}`).join(',');
   /** The share of a part: undefined for one that is not there. */
   const shareOf = (key: PartKey) => parts.find((part) => part.key === key)?.percent;
@@ -1167,10 +1173,13 @@ export function useControls(
     ...one,
     disabled: one.running ? kinds.has(one.kind) : busy,
   }));
-  // The settings wait where the robot refuses them (as in the app); its dock answers in an error too.
-  const settingsBlocked = (group: SettingGroup) =>
+  // The settings wait where the robot refuses them (as in the app); those of the
+  // vacuum and its dock it takes in an error too, but for a row that says why it is blocked (a clean, most often).
+  const settingsBlocked = (group: SettingGroup, key?: string) =>
     group !== 'cleaning'
-      ? live.state === 'updating' || isOffline(state, live)
+      ? live.state === 'updating' ||
+        isOffline(state, live) ||
+        (key !== undefined && (deviceRow(settings, group, key)?.blocked ?? null) !== null)
       : state === 'error' || (live.state !== null && SETTINGS_GATE.has(live.state));
   const choiceDisabled = busy || settingsBlocked('cleaning');
   // A job waits while any call does; its Stop, as that of a wash, only for its own, and is nothing without core's switch.
@@ -1591,8 +1600,10 @@ export function useControls(
       epoch: at.now.epoch,
       mode: shown?.mode ?? null,
       offered: (one) =>
-        one.group === 'dock' ? dockOffers(one.key, one.option) : !!shown && choosable(shown, one.key as SettingKey, one.option),
-      blocked: (one) => at.settingsBlocked(one.group),
+        one.group === 'cleaning'
+          ? !!shown && choosable(shown, one.key as SettingKey, one.option)
+          : deviceOffers(one.group, one.key, one.option),
+      blocked: (one) => at.settingsBlocked(one.group, one.key),
     });
     setQueue(step.queue);
     tellDropped(step.dropped);
@@ -1601,10 +1612,10 @@ export function useControls(
       return;
     }
     shownAt.current.set(change.id, shownOf(at.settings, change));
-    if (change.group === 'dock') {
-      const { key: setting, option, time } = change;
+    if (change.group !== 'cleaning') {
+      const { group, key: setting, option, time } = change;
       console.debug('roborock-dashboard-card: control %s: sending set_device_setting', setting);
-      sendChange(change, { action: 'set_device_setting', group: 'dock', setting, option, ...(time === undefined ? {} : { time }) });
+      sendChange(change, { action: 'set_device_setting', group, setting, option, ...(time === undefined ? {} : { time }) });
       return;
     }
     const key = change.key as SettingKey;
@@ -1636,9 +1647,9 @@ export function useControls(
     sendControl(at.hass, at.entityId, call).then((answer) => {
       const done = latest.current;
       const notice =
-        change.group === 'dock'
-          ? deviceNotice(answer, change.key, done.t)
-          : settingNotice(answer, change.key as SettingKey, done.t, done.hass.language);
+        change.group === 'cleaning'
+          ? settingNotice(answer, change.key as SettingKey, done.t, done.hass.language)
+          : deviceNotice(answer, change.key, done.t);
       console.debug('roborock-dashboard-card: control %s: answered %s', change.key, notice ? notice[1] : 'ok');
       // One the connection or the vacuum left behind changes nothing of the queue any more.
       if (!mounted.current || !queue.current.some((one) => one.id === change.id)) {
@@ -1671,9 +1682,9 @@ export function useControls(
     });
   };
 
-  /** Whether the dock's row takes this option now, as the payload has it (the integration checks it again). */
-  const dockOffers = (key: string, option: string): boolean =>
-    latest.current.settings.dock?.find((row) => row.key === key)?.options.includes(option) ?? false;
+  /** Whether the row takes this option now, as the payload has it (the integration checks it again). */
+  const deviceOffers = (group: DeviceSettingsGroup, key: string, option: string): boolean =>
+    deviceRow(latest.current.settings, group, key)?.options.includes(option) ?? false;
 
   /**
    * Puts a tapped change into the queue, in the place of one of its row that
@@ -1721,7 +1732,7 @@ export function useControls(
 
   const chooseDevice = (group: DeviceSettingsGroup, key: string, option: string, time?: string) => {
     // A time goes only with the option that takes one, which needs it.
-    if (latest.current.settingsBlocked(group) || !dockOffers(key, option) || takesTime(key, option) !== (time !== undefined)) {
+    if (latest.current.settingsBlocked(group, key) || !deviceOffers(group, key, option) || takesTime(key, option) !== (time !== undefined)) {
       return;
     }
     // It waits for no read of the cleaning settings but the one that holds the queue already.

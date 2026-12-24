@@ -26,6 +26,8 @@ export function SettingRow({
   dim = off && pending === null,
   open,
   end,
+  note,
+  checked,
   class: name = '',
   rowRef,
   onTap,
@@ -41,6 +43,10 @@ export function SettingRow({
   /** Whether what it opens is open; left out where a tap opens nothing. */
   open?: boolean;
   end?: IconName;
+  /** What the setting does, under its name. */
+  note?: string;
+  /** Makes the button a switch, which shows whether it is on in the place of its value. */
+  checked?: boolean;
   class?: string;
   rowRef?: Ref<HTMLElement>;
   onTap?: () => void;
@@ -49,10 +55,13 @@ export function SettingRow({
   const head = (
     <>
       {icon && <Icon name={icon} size={20} />}
-      <span class="setting-label">{label}</span>
+      <span class="setting-label">
+        {label}
+        {note !== undefined && <span class="setting-option-note">{note}</span>}
+      </span>
       <span class="setting-value">
         {pending && <Spinner size={16} waiting={!pending.sending} />}
-        {value}
+        {checked === undefined ? value : <span class="setting-switch" />}
       </span>
       {end ? <Icon name={end} size={20} /> : <span />}
     </>
@@ -69,6 +78,8 @@ export function SettingRow({
     <button
       type="button"
       class={classes}
+      role={checked === undefined ? undefined : 'switch'}
+      aria-checked={checked}
       aria-expanded={open}
       aria-disabled={off || undefined}
       aria-busy={pending !== null || undefined}
@@ -92,7 +103,11 @@ export interface ListOption {
 /** A setting of the list. */
 export interface ListRow {
   key: string;
+  /** `list`: a tap opens its values; `switch`: a tap turns it on (`1`) or off (`0`). */
+  kind: 'list' | 'switch';
   label: string;
+  /** What it does, under its name, where that is not plain. */
+  note?: string;
   /** What the row says of its value: the one chosen, while it waits. */
   value: string;
   /** `reading`: a dash, not a button; `unread`: a tap asks for it. */
@@ -104,6 +119,8 @@ export interface ListRow {
   /** The time of day the vacuum has stored, from which the user sets one. */
   time: string | null;
   pending: PendingSetting | null;
+  /** Takes no change now; it may still be asked for where it was not read. */
+  blocked: boolean;
 }
 
 /** The time of day of an option: typed first, sent with "Set" only. A push does not change what is typed. */
@@ -169,7 +186,7 @@ function ListItem({
   row,
   t,
   open,
-  blocked,
+  allBlocked,
   plain,
   onOpen,
   onChoose,
@@ -178,7 +195,7 @@ function ListItem({
   row: ListRow;
   t: Translate;
   open: boolean;
-  blocked: boolean;
+  allBlocked: boolean;
   plain: boolean;
   onOpen(open: boolean): void;
   onChoose(option: string, time?: string): void;
@@ -186,7 +203,14 @@ function ListItem({
 }) {
   const item = useRef<HTMLDivElement>(null);
   const head = useRef<HTMLElement>(null);
-  const opens = !plain && row.stands === 'value' && row.options.length > 0;
+  const asks = !plain && row.stands === 'unread';
+  // A read is no change: only what holds back all the rows holds it back too.
+  const blocked = allBlocked || (row.blocked && !asks);
+  const changes = !plain && row.stands === 'value' && row.options.length > 0;
+  // What a switch is on its way to counts as shown, so that a second tap turns it back.
+  const shown = row.pending?.option ?? row.current;
+  const flips = changes && row.kind === 'switch';
+  const opens = changes && !flips;
   const isOpen = open && opens && !blocked;
   useLayoutEffect(() => {
     if (open && !isOpen) {
@@ -232,8 +256,8 @@ function ListItem({
         : 'nothing',
     ],
   );
-  const asks = !plain && row.stands === 'unread';
-  const tap = opens ? () => onOpen(!isOpen) : asks ? onRetry : undefined;
+  const flip = () => onChoose(shown === '1' ? '0' : '1');
+  const tap = opens ? () => onOpen(!isOpen) : flips ? flip : asks ? onRetry : undefined;
   return (
     <div
       class={`setting-item${isOpen ? ' open' : ''}`}
@@ -249,7 +273,9 @@ function ListItem({
     >
       <SettingRow
         label={row.label}
+        note={row.note}
         value={row.value}
+        checked={flips ? shown === '1' : undefined}
         pending={row.pending}
         off={blocked}
         dim={row.stands === 'reading' || undefined}
@@ -277,15 +303,18 @@ function ListItem({
 /**
  * Settings, one row each. A tap on a row opens its values under it, one row at a
  * time (`open`, kept by the caller, so that several lists share it); a tap on a
- * value applies it and closes the row, with the focus back on it; Esc closes it.
- * A row not read asks for its value instead. While `blocked` the rows keep their
- * values, dimmed, and neither open nor ask. `plain` shows the values only.
+ * value applies it and closes the row, with the focus back on it; Esc closes it;
+ * a switch changes at the tap. A row not read asks for its value instead. While
+ * `blocked` the rows keep their values, dimmed, and neither change nor ask; a row that
+ * is blocked on its own (`ListRow.blocked`) may still ask. `line`, above the rows, says
+ * why some wait. `plain` shows the values only.
  */
 export function SettingList({
   rows,
   t,
   open,
   blocked = false,
+  line = null,
   plain = false,
   onOpen,
   onChoose,
@@ -296,6 +325,7 @@ export function SettingList({
   /** The key of the row that is open, if one is. */
   open: string | null;
   blocked?: boolean;
+  line?: string | null;
   plain?: boolean;
   onOpen(key: string | null): void;
   onChoose(key: string, option: string, time?: string): void;
@@ -303,13 +333,14 @@ export function SettingList({
 }) {
   return (
     <div class={`setting-list${plain ? ' plain' : ''}`}>
+      {line !== null && <p class="control-note">{line}</p>}
       {rows.map((row) => (
         <ListItem
           key={row.key}
           row={row}
           t={t}
           open={open === row.key}
-          blocked={blocked}
+          allBlocked={blocked}
           plain={plain}
           onOpen={(opened) => onOpen(opened ? row.key : null)}
           onChoose={(option, time) => onChoose(row.key, option, time)}

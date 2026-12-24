@@ -18,8 +18,12 @@ import { hasSettings, SettingsPanel } from './index';
 const ROWS = liveDockSettings.device_settings.dock.rows as DeviceSettingRow[];
 const liveOf = (rows: DeviceSettingRow[] | null, actions: DockAction[] = []): LivePayload =>
   ({ ...liveIdle, device_settings: rows && { dock: { rows, actions } } }) as unknown as LivePayload;
-const CARPETS = liveCarpetSettings.device_settings.carpet.rows as DeviceSettingRow[];
-const FLOORS = liveFloorSettings.device_settings.floor.rows as DeviceSettingRow[];
+/** As in the middle of a clean, with the recognition of obstacles off. */
+const BLOCKED_CARPETS = liveCarpetSettings.device_settings.carpet.rows as DeviceSettingRow[];
+const BLOCKED_FLOORS = liveFloorSettings.device_settings.floor.rows as DeviceSettingRow[];
+const free = (rows: DeviceSettingRow[]) => rows.map((row) => ({ ...row, blocked: null }));
+const CARPETS = free(BLOCKED_CARPETS);
+const FLOORS = free(BLOCKED_FLOORS);
 /** A vacuum with these groups. */
 const withGroups = (groups: Partial<Record<DeviceSettingsGroup, DeviceSettingRow[]>>, actions: DockAction[] = []) => ({
   status: 'ready' as const,
@@ -491,6 +495,48 @@ describe('the groups of settings', () => {
     await tap(rowOf(root, 'On carpets'));
     await tap(root.querySelectorAll('.setting-list-option')[2]);
     expect(controls.chooseDevice).toHaveBeenCalledExactlyOnceWith('carpet', 'carpet_mode', 'cross', undefined);
+  });
+
+  it('a switch of the group sends the other value at the tap', async () => {
+    const controls = controlsOf({ pendingSettings: new Map([['floor.mop_reach', { option: '1', sending: true }]]) });
+    const root = await show({ live: all, controls, kept: new Map([[VACUUM, 'floor']]) });
+    expect(rowOf(root, 'Driving direction').hasAttribute('role')).toBe(false);
+    expect([...root.querySelectorAll('[role="switch"]')].map((one) => [one.querySelector('.setting-label')!.textContent, one.getAttribute('aria-checked')])).toEqual([
+      ['Leave the mops at the dock', 'true'],
+      ['Extending side brush', 'true'],
+      ['Extending mop', 'true'],
+      ['Narrow gaps', 'false'],
+      ['Mop dirty places again', 'true'],
+      ['Heavy dirt', 'true'],
+      ['Around pet things', 'false'],
+    ]);
+    await tap(rowOf(root, 'Narrow gaps'));
+    await tap(rowOf(root, 'Extending mop'));
+    expect(vi.mocked(controls.chooseDevice).mock.calls).toEqual([
+      ['floor', 'gap_clean', '1', undefined],
+      ['floor', 'mop_reach', '0', undefined],
+    ]);
+  });
+
+  it('says once in a section why its rows wait; the five floor rows that go during a clean do not', async () => {
+    const live = withGroups({ carpet: BLOCKED_CARPETS, floor: BLOCKED_FLOORS });
+    const root = await show({ live });
+    const said = () =>
+      [...root.querySelectorAll('.setting-list')].map((list) => [
+        texts(list, '.control-note'), list.querySelectorAll('[aria-disabled]').length, list.querySelectorAll('.setting-row').length,
+      ]);
+    const clean = ['Available once the clean is over.'];
+    expect(said()).toEqual([[clean, 1, 1], [clean, 5, 5]]);
+    await tap(groupButton(root, 'Floors'));
+    expect(said()).toEqual([[[], 0, 4], [clean, 4, 4], [['Turn on obstacle recognition in the Roborock app first.'], 1, 1]]);
+  });
+
+  it('with the controls hidden neither dims a blocked row nor says why, and a switch is On or Off', async () => {
+    const root = await show({ live: withGroups({ floor: BLOCKED_FLOORS }), controls: null });
+    expect(root.querySelector('.control-note, .dim, [aria-disabled], button.setting-row')).toBeNull();
+    expect(lines(root).slice(1, 5)).toEqual([
+      'Leave the mops at the dock: On', 'Extending side brush: On', 'Extending mop: Off', 'Narrow gaps: Off',
+    ]);
   });
 
   it('a notice stays above the groups, also of a setting of another one', async () => {
