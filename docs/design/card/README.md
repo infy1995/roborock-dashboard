@@ -328,15 +328,11 @@ the list of groups on every `settings-*` board has all five, the card four.
   says that the period ends the next day, that the ends are equal, or that it is too short.
   "Set" goes under the fields where there is no room beside them. The volume is a slider that opens under
   its row and stays open. One line over the group says that only administrators may change it.
-- The card differs in these: the slider has the marks of its first and last step under
-  it, as the water slider has marks; "Set" that takes no tap has the card's look of a main button
-  that is off, not a dimmed one; and with a 12-hour clock a field grows no wider than with the other.
-- No board draws the voice assistant turned off (`device-settings`, turned off by a tap): it can be turned on only in the
-  Roborock app, so its row waits, dimmed, and says so right under it, as any row does that alone
-  waits for the app; a volume between two steps
-  (`settings-volume-odd`: the row says 33%, the slider starts from 35%); and what do not
-  disturb silences on a vacuum that does not tell all of it (plain rows with On or Off).
-- The demo's vacuum has a status light, which the boards of the three widths leave out.
+  The voice assistant can be turned on only in the Roborock app: while it is off its row waits,
+  dimmed, and says so right under it, as any row does that alone waits for the app.
+- No board draws a volume between two steps (`settings-volume-odd`: the row says 33%, the
+  slider starts from 35%), nor what do not disturb silences on a vacuum that does not tell
+  all of it (plain rows with On or Off).
 - The heads: a robot vacuum (Vacuum), a loudspeaker (Sound and voice), a finger on a button
   (Buttons and lights), a battery with a clock (Battery) and a moon (Quiet hours).
 
