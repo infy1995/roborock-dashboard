@@ -9,14 +9,20 @@ changes bump the minor version.
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-24
+
 ### Added
 
-- **Settings of carpets and floors.** The Settings tab has three groups now: Dock, Carpets
-  and Floors. Choose what the vacuum does on carpets and how it vacuums them, which way it
-  drives, when it leaves the mops at the dock, where it cleans more thoroughly, and how
-  carefully it avoids furniture (Fewer collisions). You see what your vacuum has. The
-  settings of carpets and of thorough cleaning wait for the end of a clean; the others can
-  be changed during it.
+- **Settings of carpets and floors.** The Settings tab has three groups now: Dock,
+  Carpets and Floors. You see what your vacuum has:
+  - Carpets: vacuum only, vacuum and mop, only cross or avoid them, and how
+    thoroughly they are vacuumed.
+  - Floors: which way the vacuum drives, whether it leaves the mops at the dock,
+    how it reaches corners and walls, and where it cleans more thoroughly.
+  - Fewer collisions: how far it keeps from furniture.
+
+  The settings of carpets and of thorough cleaning wait for the end of a clean; the
+  others can be changed during it.
 
 ### Changed
 
