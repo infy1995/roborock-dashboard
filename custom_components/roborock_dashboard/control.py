@@ -176,6 +176,8 @@ ACTIONS: Final = (
     "set_device_setting",
     "clean_tray",
     "drain_tank",
+    "switch_schedule",
+    "delete_schedule",
 )
 # The settings of ``set_setting``, named as on both sides.
 SETTING_KEYS: Final = ("mode", "fan", "water", "route", "passes")

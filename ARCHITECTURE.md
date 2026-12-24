@@ -743,14 +743,19 @@ can change the settings of the camera" is set to all users the group `camera`
 (`CAMERA_GROUP`), which it names also without a row of it, as the same option decides who
 may delete a saved photo. It is asked in three places:
 
-- `ws_control`, for `set_device_setting`, before `async_control`: `refused` with
-  `admins_only`, so without the slot, the waiting place or a read. The rows of the
-  allowlist know no user and never give that reason;
+- `ws_control`, for `set_device_setting` and for the changes of a schedule
+  (`SCHEDULE_ACTIONS`, which go by the group `robot`, `ROBOT_GROUP`), before `async_control`:
+  `refused` with `admins_only`, so without the slot, the waiting place or a read. The rows of
+  the allowlist know no user. Only that of `switch_schedule` gives this reason too: whether a
+  schedule starts a clean shows when it is read, so `ws_control` adds
+  `may_turn_on_other` (the group `camera` is not locked) to the checked request. The schema has
+  no such field, so no client can send it;
 - `live_payload`, at every push and for each connection: each row of a locked group is
   `blocked` with `admins_only` in place of its own reason, but for one that only shows its
   value, without options, which nobody changes here (`locked` has no default, so that
   no caller shows the rows open by leaving it out), and `can_delete_photos` is false with the
-  group `camera` locked. The manager, `LiveClean` and
+  group `camera` locked. The schedules get `can_change`, `can_turn_on_other` and, on one that
+  starts no clean and that nothing else blocks, `admins_only` (`schedules_payload`). The manager, `LiveClean` and
   `DeviceRow` are the same for all users. A change of the option reloads the entry, which
   pushes anew; a change of a user's rights shows with the next push, while a request is
   judged by the rights at the moment it arrives. The card does not ask who the user is;
@@ -961,7 +966,8 @@ for `roborock_dashboard/schedules`, answered at once), as one series in the cont
   the next clean in the vacuum's wall time. It is not told while a clean runs or is open,
   nor while core lost the vacuum. `uncounted` says how many more may start at a time we cannot read. When
   the view fails, the one before it stays, but after a series that failed it is
-  `unread` without a list.
+  `unread` without a list. `ScheduleEntry.blocked` is the reason why one that is not on cannot
+  be turned on, from `turn_on_block`, which the control asks too, with what it has just read.
 - **A control of one** (`switch_schedule`, `delete_schedule`; `CommandRule.schedule`).
   `before` reads the schedule (`_async_read_schedule`, which gets the request), for
   turning on one that runs once also the vacuum's wall time. What it found is noted in the

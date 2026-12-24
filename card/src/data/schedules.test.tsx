@@ -7,7 +7,8 @@ import { SCHEDULES, schedulesStand, useSchedules, wallTime, type SchedulePanel, 
 import type { ScheduleEntry, SchedulesPayload, ScheduleStatus } from './types';
 
 const payload = (status: ScheduleStatus, entries: Partial<ScheduleEntry>[] = []): SchedulesPayload => ({
-  status, next: null, uncounted: 0, zone: null, zone_differs: false, entries: entries as ScheduleEntry[],
+  status, next: null, uncounted: 0, zone: null, zone_differs: false, can_change: true, can_turn_on_other: true,
+  entries: entries as ScheduleEntry[],
 });
 
 describe('useSchedules', () => {

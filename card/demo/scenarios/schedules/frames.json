@@ -1183,6 +1183,8 @@
        "uncounted": 1,
        "zone": "Europe/Warsaw",
        "zone_differs": false,
+       "can_change": true,
+       "can_turn_on_other": true,
        "entries": [
         {
          "id": "1766570000001",
@@ -1196,7 +1198,8 @@
          "map_name": null,
          "rooms": [],
          "values": {"mode": "vac_and_mop", "fan": 102, "water": 202, "route": 300, "passes": 1},
-         "edit": "all"
+         "edit": "all",
+         "blocked": null
         },
         {
          "id": "1766570000002",
@@ -1210,7 +1213,8 @@
          "map_name": null,
          "rooms": [],
          "values": {"mode": "vacuum", "fan": 104, "water": 200, "route": 300, "passes": 1},
-         "edit": "all"
+         "edit": "all",
+         "blocked": null
         },
         {
          "id": "1766570000003",
@@ -1224,7 +1228,8 @@
          "map_name": "Downstairs",
          "rooms": [{"id": 19, "name": "Bedroom", "on_map": true}, {"id": 17, "name": "Living room", "on_map": true}],
          "values": {"mode": "vacuum", "fan": 104, "water": 200, "route": 300, "passes": 1},
-         "edit": "all"
+         "edit": "all",
+         "blocked": null
         },
         {
          "id": "1766570000004",
@@ -1238,7 +1243,8 @@
          "map_name": null,
          "rooms": [{"id": 3, "name": null, "on_map": null}],
          "values": {"mode": "vacuum", "fan": 104, "water": 200, "route": 300, "passes": 1},
-         "edit": "none"
+         "edit": "none",
+         "blocked": null
         },
         {
          "id": "1766570000005",
@@ -1252,7 +1258,8 @@
          "map_name": null,
          "rooms": [],
          "values": {"mode": "vac_and_mop", "fan": 102, "water": 202, "route": 300, "passes": 1},
-         "edit": "none"
+         "edit": "none",
+         "blocked": null
         },
         {
          "id": "1766570000006",
@@ -1266,7 +1273,8 @@
          "map_name": null,
          "rooms": null,
          "values": null,
-         "edit": "none"
+         "edit": "none",
+         "blocked": null
         }
        ]
       }

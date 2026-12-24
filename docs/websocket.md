@@ -7,9 +7,11 @@ Commands of the Home Assistant websocket API serve the live clean, the
 version 0.x. Like other websocket commands they need an authenticated
 connection. None needs an administrator, with two exceptions: with the option
 "Who can change the settings of the vacuum" set to administrators only, the
-integration refuses a [`set_device_setting`](#set_device_setting) of anybody else
+integration refuses a [`set_device_setting`](#set_device_setting), a [`switch_schedule`](#switch_schedule)
+and a [`delete_schedule`](#delete_schedule) of anybody else
 (`admins_only`), and unless "Who can change the settings of the camera" is set to
-all users, one of the group `camera`, a [`photo_delete`](#roborock_dashboardphoto_delete) of anybody else and
+all users, one of the group `camera`, turning on a schedule that starts no clean,
+a [`photo_delete`](#roborock_dashboardphoto_delete) of anybody else and
 some of [`photo_update`](#roborock_dashboardphoto_update). Most commands only read. Pause,
 resume, a start in an error, the way to the dock, Find the robot, the routines and
 the dock's emptying, mop washing and drying shown by the card use core's Home Assistant services instead of this websocket API. `photo_update` and `photo_delete`
@@ -325,10 +327,11 @@ time, day and date in it is the vacuum's wall time, in its own `zone`, never con
 {"status": "ready",
  "next": {"id": "1766570000000", "date": "2026-12-25", "time": "17:30", "days_ahead": 1},
  "uncounted": 0, "zone": "Europe/Warsaw", "zone_differs": false,
+ "can_change": true, "can_turn_on_other": false,
  "entries": [{"id": "1766570000000", "version": "0123456789abcdef", "state": "on", "kind": "clean",
    "time": "17:30", "days": [1, 2, 3, 4, 5], "date": null, "map": 0, "map_name": "Ground floor",
    "rooms": [{"id": 16, "name": "Kitchen", "on_map": true}],
-   "values": {"mode": "vac_and_mop", "fan": 102, "water": 235, "route": 300, "passes": 1}, "edit": "all"}]}
+   "values": {"mode": "vac_and_mop", "fan": 102, "water": 235, "route": 300, "passes": 1}, "edit": "all", "blocked": null}]}
 ```
 
 | Field | Type | Meaning |
@@ -338,6 +341,8 @@ time, day and date in it is the vacuum's wall time, in its own `zone`, never con
 | `uncounted` | integer | How many more entries may start by themselves at a time that is not known, so that `next` leaves them out: say so, also when `next` is null. 0 while `next` is not told at all (a clean, no zone, a lost vacuum). |
 | `zone` | string or null | The time zone of the vacuum; null when it was not read or Home Assistant does not know it. |
 | `zone_differs` | boolean | Whether the clock of that zone differs from Home Assistant's now or at noon of one of the next 7 days. Zones of other names with the same clock do not differ. |
+| `can_change` | boolean | Whether the user of this connection may change the schedules: an administrator, or anybody unless the [option](entities.md#options) "Who can change the settings of the vacuum" is set to administrators only. Without it [`switch_schedule`](#switch_schedule) and [`delete_schedule`](#delete_schedule) are refused with `admins_only`. Worked out at each payload. |
+| `can_turn_on_other` | boolean | Whether that user may also turn on a schedule that starts no clean, such as a patrol: with `can_change`, and as an administrator or with the option "Who can change the settings of the camera" set to all users. |
 | `entries` | list | The schedules, in the vacuum's order. They stay while they are read again and while `status` is `unasked` after a read; empty with `unread` and `app`. |
 
 Each item of `entries`:
@@ -355,6 +360,7 @@ Each item of `entries`:
 | `rooms` | list or null | Its rooms in the order of the schedule, by the names of their own map; empty for the whole home, null when what it cleans is not understood. `name` is null when it is not known. `on_map` tells whether the room is still on the current map; null on another map, or when its rooms are not known. |
 | `values` | object or null | The cleaning settings, as those of a room in [`room_settings`](#roborock_dashboardroom_settings); null when they are not understood. |
 | `edit` | string | How much of it can be written anew without losing anything: `all`, `time` (only the time and the days) or `none`: a patrol or something else than a clean, a time that cannot be read, something in it that is not known, rooms on another map, or SmartPlan or custom with rooms or with more than one pass. |
+| `blocked` | string or null | Why it cannot be turned on, the first that applies: `disable` (the `state` of that name), `rooms_gone` (one of its rooms is gone from the current map), `zone_unknown` (it runs once, and `zone` is null), `time_passed` (it runs once, and its time is less than 2 minutes away, passed, or on another day than today or tomorrow) or `admins_only` (its `kind` is not `clean`, and `can_turn_on_other` is false). Null when nothing is known against it, for one that is on and when `state` is null. It says nothing of turning it off or deleting it, nor of `can_change`. As known at the last payload; [`switch_schedule`](#switch_schedule) judges anew. |
 
 ## `roborock_dashboard/history`
 
@@ -781,8 +787,7 @@ checks each control itself against its allowlist, as any signed-in client can
 send one, and sends only the robot commands of the allowlist's row. The
 allowlist holds `set_setting`, `set_device_setting`, `rooms`, `zones`, `reset_part`,
 `order`, `set_room_settings`, `custom_rooms`, `custom_zones`, `whole_home`, `skip`, `add_area`, `back_to_clean`,
-`clean_tray`, `drain_tank`, `switch_schedule` and `delete_schedule`. The last two are built,
-but the command does not take them yet (`invalid_format`).
+`clean_tray`, `drain_tank`, `switch_schedule` and `delete_schedule`.
 
 | `action` | Its other fields |
 | --- | --- |
@@ -800,7 +805,7 @@ but the command does not take them yet (`invalid_format`).
 | `add_area` | `map`: as for `rooms`; `area`: `[x1, y1, x2, y2]` in the robot's millimetres, integers and multiples of 50, `x1` below `x2` and `y1` below `y2`. |
 | `back_to_clean` | None. |
 | `clean_tray`, `drain_tank` | None. |
-| `switch_schedule` | `schedule`: the `id` of a [schedule](#schedules-of-the-vacuum), a string of 1 to 64 characters; `on`: true or false; `version`: the `version` of the schedule as shown. |
+| `switch_schedule` | `schedule`: the `id` of a [schedule](#schedules-of-the-vacuum), a string of 1 to 64 characters; `on`: true or false; `version`: the `version` of the schedule as shown, 16 lowercase hexadecimal digits or empty; required also to turn it off, where it is not looked at. |
 | `delete_schedule` | `schedule`: as for `switch_schedule`. |
 
 A field of another action, or one out of these bounds, is `invalid_format`.
@@ -1397,7 +1402,7 @@ command. The [live payload](#live-payload) shows what these reads found, also af
 | `not_offered` | The vacuum has no list of schedules, or did not tell that it keeps them itself; or the schedule is in a shape that the integration does not know. To turn it on also: its `state` is `disable`, one of its rooms is gone from the current map, or it runs once and the vacuum's time zone is not known. |
 | `settings_changed` | The schedule is gone. To turn it on also: it is another than the `version`. |
 | `time_passed` | To turn it on: it runs once, and its time is less than 2 minutes away, passed, or on another day than today or tomorrow. |
-| `admins_only` | To turn it on: it starts something else than a clean, such as a patrol. |
+| `admins_only` | The user may not change the schedules (`can_change`): judged first, as the request arrives; nothing is read, and it waits for nothing. To turn it on also: it starts something else than a clean, such as a patrol, and the user may not turn that on (`can_turn_on_other`); judged by the schedule just read. |
 
 ### `delete_schedule`
 
@@ -1407,8 +1412,8 @@ command. The [live payload](#live-payload) shows what these reads found, also af
 
 Deletes a schedule that the vacuum keeps, of any kind and state: `del_timer` with `[id]`. All is as
 for [`switch_schedule`](#switch_schedule), except that the read after it is that of the list
-(`get_timer_summary`), that one that is gone already is `ok`, and that the only reasons are `robot_busy`
-and `not_offered` (no list of schedules on the vacuum).
+(`get_timer_summary`), that one that is gone already is `ok`, and that the only reasons are `robot_busy`,
+`not_offered` (no list of schedules on the vacuum) and `admins_only` (without `can_change`).
 
 ### Answers
 

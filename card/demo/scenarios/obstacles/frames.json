@@ -927,7 +927,7 @@
        },
        "camera": {"rows": [{"key": "obstacle_recognition", "status": "ready", "value": "1", "options": [], "time": null, "blocked": null}], "actions": []}
       },
-      "schedules": {"status": "app", "next": null, "uncounted": 0, "zone": null, "zone_differs": false, "entries": []}
+      "schedules": {"status": "app", "next": null, "uncounted": 0, "zone": null, "zone_differs": false, "can_change": true, "can_turn_on_other": true, "entries": []}
      }
     },
     {
@@ -1392,7 +1392,7 @@
        },
        "camera": {"rows": [{"key": "obstacle_recognition", "status": "ready", "value": "1", "options": [], "time": null, "blocked": null}], "actions": []}
       },
-      "schedules": {"status": "app", "next": null, "uncounted": 0, "zone": null, "zone_differs": false, "entries": []}
+      "schedules": {"status": "app", "next": null, "uncounted": 0, "zone": null, "zone_differs": false, "can_change": true, "can_turn_on_other": true, "entries": []}
      }
     },
     {
@@ -1689,7 +1689,7 @@
        },
        "camera": {"rows": [{"key": "obstacle_recognition", "status": "ready", "value": "1", "options": [], "time": null, "blocked": null}], "actions": []}
       },
-      "schedules": {"status": "app", "next": null, "uncounted": 0, "zone": null, "zone_differs": false, "entries": []}
+      "schedules": {"status": "app", "next": null, "uncounted": 0, "zone": null, "zone_differs": false, "can_change": true, "can_turn_on_other": true, "entries": []}
      }
     }
    ]

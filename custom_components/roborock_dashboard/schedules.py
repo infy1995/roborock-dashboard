@@ -12,12 +12,13 @@ from __future__ import annotations
 
 from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass
-from datetime import datetime, tzinfo
+from datetime import datetime, timedelta, tzinfo
 from typing import Literal
 from zoneinfo import ZoneInfo
 
 from .const import (
     SCHEDULE_FRESH_SECONDS,
+    SCHEDULE_MARGIN_SECONDS,
     SCHEDULE_NOW_SECONDS,
     SCHEDULE_OLD_SECONDS,
     SCHEDULE_RETRY_SECONDS,
@@ -38,6 +39,7 @@ from .parsing.schedules import (
     parse_cron,
     plan_of,
     schedule_version,
+    turn_on_block,
     zones_differ,
 )
 from .parsing.timers import CleanTimer, UnreadTimer
@@ -240,8 +242,8 @@ class ScheduleBook:
 
     def view(self, facts: ScheduleFacts) -> ScheduleView:
         """The schedules as the card shows them now."""
-        entries = tuple(_entry(timer, facts) for timer in self._entries or ())
         wall = self.wall(facts.utc)
+        entries = tuple(_entry(timer, facts, wall) for timer in self._entries or ())
         following = None if wall is None else self._following(entries, wall)
         # One that passed stays until ``observe`` saw it.
         if wall is None or self._next is None or wall < self._next:
@@ -285,8 +287,10 @@ def _is_uncounted(entry: ScheduleEntry) -> bool:
     )
 
 
-def _entry(timer: CleanTimer | UnreadTimer, facts: ScheduleFacts) -> ScheduleEntry:
-    """One schedule as the card shows it."""
+def _entry(
+    timer: CleanTimer | UnreadTimer, facts: ScheduleFacts, wall: datetime | None
+) -> ScheduleEntry:
+    """One schedule as the card shows it; ``wall``: the wall time of the vacuum."""
     if isinstance(timer, UnreadTimer):
         return ScheduleEntry(timer.id, version="", state=None, kind="other")
     plan = plan_of(timer, facts.features)
@@ -302,6 +306,16 @@ def _entry(timer: CleanTimer | UnreadTimer, facts: ScheduleFacts) -> ScheduleEnt
         rooms=None if plan is None else _rooms(plan, facts),
         values=None if plan is None else plan.values,
         edit=edit_of(timer, plan, facts.features, current_map=facts.current_map),
+        blocked=None
+        if timer.status == "on"
+        else turn_on_block(
+            timer,
+            plan,
+            current_map=facts.current_map,
+            rooms=facts.rooms,
+            now=wall,
+            margin=timedelta(seconds=SCHEDULE_MARGIN_SECONDS),
+        ),
     )
 
 

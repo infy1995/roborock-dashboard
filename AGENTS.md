@@ -92,10 +92,11 @@ state of a board says so (FRONTEND rule 10).
 - Who may change: every signed-in user, with two exceptions, each an option. With the option "Who can change
   the settings of the vacuum" (`change_device_settings`) set to administrators only, the
   integration refuses `set_device_setting` of anybody else (`admins_only`), whatever the
-  group but that of the camera. It asks the user of the connection first of all, before the control: no slot, no
+  group but that of the camera, and every change of a schedule (turning on, turning off and
+  deleting, `SCHEDULE_ACTIONS`). It asks the user of the connection first of all, before the control: no slot, no
   wait, no read, nothing sent; the log names no user. The default, and what a damaged value
   counts as, is everybody. The live payload gives the rows that reason per connection
-  (`locked_groups`), at every push. Everything else stays for everybody: cleaning and its
+  (`locked_groups`), at every push, and says `can_change` of the schedules. Everything else stays for everybody: cleaning and its
   settings, those of the rooms, a part's counter, the jobs of the dock, the reads, seeing
   photos, starring them, and history. The option does not cover the entities and actions of core's Roborock integration
   nor the app: its description says so.
@@ -251,8 +252,11 @@ state of a board says so (FRONTEND rule 10).
   once in a zone nobody knows (`not_offered`), nor for one that runs once and is due in
   less than 2 minutes or not within the days it counts (`time_passed`): for that one the
   zone is read too, and without its answer nothing is sent. What starts no clean, as a
-  patrol, is turned on only with a right that the integration adds to the request, never
-  the client; without it, `admins_only`.
+  patrol, is turned on only by who may change both the vacuum's settings and the camera's
+  (above), else `admins_only`: the integration adds that right to the request, never
+  the client, and the fresh read tells what the schedule is. The live payload gives the
+  reason against turning on each schedule (`blocked`) by the same rule (`turn_on_block`),
+  and `can_turn_on_other` per connection.
 - Each goes once (below) and is read back in the same control, 1 s after the robot's answer
   or 5 s after its silence, and once more 5 s later when the change does not show: a
   switch by its detail, a delete by the list. That read decides: `ok` with the change

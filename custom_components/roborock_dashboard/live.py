@@ -20,7 +20,7 @@ from .parsing.clean_modes import CleaningSettings
 from .parsing.device_settings import DeviceBlock
 from .parsing.dock_task import DockActionRefusal, DockTask
 from .parsing.room_settings import RoomValues
-from .parsing.schedules import ScheduleEdit, ScheduleKind, When
+from .parsing.schedules import ScheduleEdit, ScheduleKind, TurnOnBlock, When
 from .parsing.timers import TimerStatus
 
 
@@ -121,6 +121,9 @@ class ScheduleEntry:
     rooms: tuple[ScheduleRoom, ...] | None = None
     values: RoomValues | None = None
     edit: ScheduleEdit = "none"
+    # Why it cannot be turned on; ``None`` also for one that is on or in a shape we do
+    # not know. Who asks is not known here.
+    blocked: TurnOnBlock | None = None
 
 
 @dataclass(frozen=True)

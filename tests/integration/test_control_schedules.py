@@ -41,6 +41,7 @@ from custom_components.roborock_dashboard.parsing.timers import (
     parse_timer_detail,
 )
 from custom_components.roborock_dashboard.util import short_id
+from custom_components.roborock_dashboard.websocket import schedules_payload
 from tests.parsing.test_schedules import HOME, ROOMS
 from tests.sim.commands import WRITES
 from tests.sim.core import Simulated
@@ -196,6 +197,14 @@ class Robot:
             for timer in has
         ]
 
+    def blocked(self, timer_id: str, *locked: str) -> str | None:
+        """Why the card says that it cannot be turned on, with these groups locked."""
+        sent = schedules_payload(self.view, locked=locked)
+        assert sent is not None
+        [found] = [e["blocked"] for e in sent["entries"] if e["id"] == timer_id]
+        assert found is None or isinstance(found, str)
+        return found
+
     def writes(self) -> list[Any]:
         return [item for item in self.vacuum.sent if item[0] in WRITES]
 
@@ -276,12 +285,32 @@ async def test_turned_on(robot: Robot) -> None:
 @pytest.mark.parametrize("cron", [TODAY, TOMORROW])
 async def test_one_that_runs_once_is_turned_on(robot: Robot, cron: str) -> None:
     await robot.has(of(THIRD, cron=cron))
+    assert robot.blocked(THIRD) is None
 
     result, got = await robot.outcome(robot.switch(THIRD, on=True))
 
     assert result == OK
     assert got == [detail(THIRD), ZONE, f"{SWITCH} {THIRD} on", detail(THIRD)]
     robot.agrees()
+
+
+@pytest.mark.parametrize("timer", [of(THIRD, "on", "43 17 7 12 *"), of_rooms(30)])
+async def test_nothing_is_against_one_that_is_on(
+    robot: Robot, timer: list[Any]
+) -> None:
+    await robot.has([THIRD, "on", timer[2]])
+    assert robot.blocked(THIRD, "robot", "camera") is None
+
+
+async def test_one_whose_time_passes_is_blocked_from_then_on(robot: Robot) -> None:
+    """At core's next update, 2 minutes before its time."""
+    await robot.has(of(THIRD, cron="35 20 7 12 *"))
+    assert robot.blocked(THIRD) is None
+
+    await robot.tick(200)
+    await robot.simulated.coordinator.async_refresh()
+
+    assert robot.blocked(THIRD) == "time_passed"
 
 
 async def test_one_that_runs_once_is_turned_off_without_the_zone(robot: Robot) -> None:
@@ -630,22 +659,53 @@ async def test_core_lost_after_the_read(robot: Robot) -> None:
 
 
 @pytest.mark.parametrize(
-    ("timer", "reason", "check"),
+    ("timer", "blocked", "reason", "check"),
     [
-        (of_rooms(KITCHEN, 30), "not_offered", "a room is gone from the map"),
-        (of(THIRD, "disable"), "not_offered", "the robot does not accept it any more"),
-        (of(THIRD, cron="43 17 7 12 *"), "time_passed", None),
-        (of(THIRD, cron="43 17 9 12 *"), "time_passed", None),
-        (of(THIRD, cron="31 20 7 12 *"), "time_passed", None),
-        (PATROL, "admins_only", "it starts no clean"),
-        ([THIRD, "off", [MONDAYS, ["start_x"]]], "admins_only", "it starts no clean"),
-        (UNKNOWN_SHAPE, "not_offered", "not understood"),
+        (
+            of_rooms(KITCHEN, 30),
+            "rooms_gone",
+            "not_offered",
+            "a room is gone from the map",
+        ),
+        (
+            of(THIRD, "disable"),
+            "disable",
+            "not_offered",
+            "the robot does not accept it any more",
+        ),
+        (of(THIRD, cron="43 17 7 12 *"), "time_passed", "time_passed", None),
+        (of(THIRD, cron="43 17 9 12 *"), "time_passed", "time_passed", None),
+        (of(THIRD, cron="31 20 7 12 *"), "time_passed", "time_passed", None),
+        (PATROL, "admins_only", "admins_only", "it starts no clean"),
+        (
+            [THIRD, "off", [MONDAYS, ["start_x"]]],
+            "admins_only",
+            "admins_only",
+            "it starts no clean",
+        ),
+        # The reason of the schedule goes before that of the user.
+        (
+            [THIRD, "disable", PATROL[2]],
+            "disable",
+            "not_offered",
+            "the robot does not accept it any more",
+        ),
+        (
+            [THIRD, "off", ["43 17 7 12 *", PATROL[2][1]]],
+            "time_passed",
+            "time_passed",
+            None,
+        ),
+        # Without a state it has no switch that could say why.
+        (UNKNOWN_SHAPE, None, "not_offered", "not understood"),
     ],
 )
 async def test_what_is_not_turned_on(
-    robot: Robot, timer: list[Any], reason: str, check: str | None
+    robot: Robot, timer: list[Any], blocked: str | None, reason: str, check: str | None
 ) -> None:
+    """The card is told the reason for which the control refuses."""
     await robot.has(timer)
+    assert robot.blocked(THIRD, "camera") == blocked
 
     result, _ = await robot.outcome(robot.switch(THIRD, on=True))
 
@@ -673,6 +733,7 @@ async def test_what_is_not_understood_is_not_turned_off(robot: Robot) -> None:
 async def test_what_is_turned_on(robot: Robot, timer: list[Any]) -> None:
     """Also what we cannot read in full, or edit."""
     await robot.has(timer)
+    assert robot.blocked(THIRD, "camera") is None
 
     assert (await robot.outcome(robot.switch(THIRD, on=True)))[0] == OK
     assert robot.timers[THIRD][1] == "on"
@@ -692,6 +753,7 @@ async def test_the_rooms_of_the_map_before_it_tell_nothing(
 
 async def test_a_patrol_by_who_may(robot: Robot) -> None:
     await robot.has(PATROL)
+    assert robot.blocked(THIRD) is None
 
     answer = robot.switch(THIRD, on=True, may_turn_on_other=True)
     assert (await robot.outcome(answer))[0] == OK
@@ -701,8 +763,10 @@ async def test_a_patrol_by_who_may(robot: Robot) -> None:
 
 
 async def test_a_once_in_a_zone_nobody_knows(robot: Robot) -> None:
-    await robot.has(of(THIRD, cron=TODAY))
     robot.vacuum.robot_zone = "Mars/Olympus"
+    await robot.has(of(THIRD, cron=TODAY))
+    assert robot.blocked(THIRD) == "zone_unknown"
+    robot.vacuum.sent.clear()
 
     answer = await robot.outcome(robot.switch(THIRD, on=True))
 
@@ -787,7 +851,7 @@ class TestOfTheUs:
 def test_the_examples_of_the_reasons() -> None:
     commands = json.loads((FIXTURES / "commands.json").read_text(encoding="utf-8"))
     examples = commands["answers"]["control"]["schedule"]
-    assert list(examples) == ["settings_changed", "time_passed"]
+    assert list(examples) == ["settings_changed", "time_passed", "admins_only"]
     for reason, example in examples.items():
         assert refused(reason).payload() == example
 

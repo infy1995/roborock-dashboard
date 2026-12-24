@@ -52,10 +52,12 @@ from custom_components.roborock_dashboard.parsing.clean_modes import (
     get_cleaning_settings,
 )
 from custom_components.roborock_dashboard.parsing.device_settings import DeviceBlock
+from custom_components.roborock_dashboard.parsing.schedules import TurnOnBlock
 from custom_components.roborock_dashboard.source import NO_MAP, ControlFeatures
 from custom_components.roborock_dashboard.websocket import (
     ADMINS_ONLY,
     CONTROL_FIELDS,
+    SCHEDULE_ACTIONS,
     clean_order_payload,
     cleaning_payload,
     map_rooms_payload,
@@ -225,6 +227,11 @@ async def test_every_request_of_the_card_is_accepted(
         ("control_dock_dry_at", {"time": "22:00-07:00\n"}),
         ("control_dock_dry_at", {"time": "22:00-07:00-08:00"}),
         ("control_dock_dry_at", {"time": None}),
+        ("control_switch_schedule", {"on": 1}),
+        ("control_switch_schedule", {"on": "true"}),
+        # The right is the integration's to add.
+        ("control_switch_schedule", {"may_turn_on_other": True}),
+        ("control_delete_schedule", {"schedule": ""}),
         ("control_whole_home", {"map": 0}),
         ("control_whole_home", {"repeat": 1}),
         ("control_back_to_clean", {"map": 0}),
@@ -448,12 +455,22 @@ ZONES = {
     "zones": [[0.1, 0.2, 0.4, 0.5]],
     "repeat": 1,
 }
+SWITCH = {
+    "schedule": "1766570000001",
+    "on": False,
+    "version": "0123456789abcdef",
+}
 
 
 @pytest.mark.parametrize(
     ("action", "fields"),
     [
         ("set_setting", SETTING | {"option": "x" * 64}),
+        ("switch_schedule", SWITCH | {"schedule": "1", "on": True}),
+        ("switch_schedule", SWITCH | {"schedule": "1" * 64}),
+        # One in a shape we do not know has no version.
+        ("switch_schedule", SWITCH | {"version": ""}),
+        ("delete_schedule", {"schedule": "1" * 64}),
         ("set_setting", SETTING | {"setting": "passes", "option": "2"}),
         ("rooms", ROOMS | {"segments": list(range(32, 0, -1))}),
         ("rooms", ROOMS | {"map": NO_MAP - 1, "repeat": 3}),
@@ -504,6 +521,24 @@ def test_the_schema_takes_each_action_up_to_its_limits(
     ("action", "fields"),
     [
         ("set_setting", SETTING | {"option": "x" * 65}),
+        *(
+            ("switch_schedule", {k: v for k, v in SWITCH.items() if k != key})
+            for key in SWITCH
+        ),
+        *(("switch_schedule", SWITCH | {"on": v}) for v in (0, 1, "on", None)),
+        *(
+            ("switch_schedule", SWITCH | {"version": v})
+            for v in (None, 0, "0123456789ABCDEF", "0123456789abcde")
+        ),
+        *(
+            (action, fields | {"schedule": v})
+            for action, fields in (("switch_schedule", SWITCH), ("delete_schedule", {}))
+            for v in ("", "1" * 65, 1766570000001, None, ["1766570000001"])
+        ),
+        ("delete_schedule", {}),
+        ("delete_schedule", SWITCH),
+        ("switch_schedule", SWITCH | {"may_turn_on_other": True}),
+        ("delete_schedule", {"schedule": "1", "may_turn_on_other": True}),
         ("set_setting", SETTING | {"extra": 1}),
         ("rooms", ROOMS | {"map": NO_MAP}),
         ("rooms", ROOMS | {"map": 2**31}),
@@ -664,6 +699,17 @@ def test_the_answers_of_a_schedules_read_are_the_listed_ones() -> None:
     assert answers["codes"] == list(get_args(ScheduleReadCode.__value__))
     assert list(answers["examples"]) == answers["codes"]
     assert ERRORS["schedules"] == []
+
+
+def test_the_reasons_against_turning_a_schedule_on_are_the_listed_ones() -> None:
+    blocks = COMMANDS["answers"]["schedules"]["blocks"]
+    # The last one is of the user: the websocket's own.
+    assert blocks == [*get_args(TurnOnBlock.__value__), ADMINS_ONLY]
+
+
+def test_every_action_of_a_schedule_asks_for_the_right() -> None:
+    rows = {action for action, rule in control.COMMANDS.items() if rule.schedule}
+    assert rows == SCHEDULE_ACTIONS
 
 
 async def test_a_schedules_read_answers_as_the_examples(

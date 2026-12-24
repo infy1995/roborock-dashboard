@@ -50,7 +50,7 @@ from .manager import (
     VacuumManager,
     async_get_managers,
 )
-from .options import CAMERA_GROUP, may_change, save_photos
+from .options import CAMERA_GROUP, ROBOT_GROUP, may_change, save_photos
 from .parsing import (
     DEVICE_SETTINGS,
     MM_PER_CELL,
@@ -72,6 +72,7 @@ from .parsing.room_settings import (
     values_of,
 )
 from .parsing.schedules import Once, Weekly
+from .parsing.timers import MAX_ID_LENGTH
 from .past_map_store import StoredMap
 from .past_map_view import past_map_url
 from .photo_view import photo_url
@@ -475,8 +476,18 @@ def _next_clean_payload(following: NextClean | None) -> dict[str, Any] | None:
     }
 
 
-def _schedule_payload(entry: ScheduleEntry) -> dict[str, Any]:
+def _schedule_payload(
+    entry: ScheduleEntry, *, can_turn_on_other: bool
+) -> dict[str, Any]:
     when = entry.when
+    blocked: str | None = entry.blocked
+    if (
+        blocked is None
+        and entry.state == "off"
+        and entry.kind != "clean"
+        and not can_turn_on_other
+    ):
+        blocked = ADMINS_ONLY
     return {
         "id": entry.id,
         "version": entry.version,
@@ -493,23 +504,36 @@ def _schedule_payload(entry: ScheduleEntry) -> dict[str, Any]:
         else [asdict(room) for room in entry.rooms],
         "values": None if entry.values is None else asdict(entry.values),
         "edit": entry.edit,
+        "blocked": blocked,
     }
 
 
-def schedules_payload(view: ScheduleView | None) -> dict[str, Any] | None:
+def schedules_payload(
+    view: ScheduleView | None, *, locked: Collection[str]
+) -> dict[str, Any] | None:
     """The schedules of the vacuum, their times as the vacuum's wall time.
 
+    ``locked``: the groups the user of the connection may not change. Whoever may change
+    the vacuum's own settings may change its schedules; to turn on what starts no clean,
+    such as a patrol with the camera, takes the right to the camera too.
     ``None`` for a robot without a list of them to read.
     """
     if view is None:
         return None
+    can_change = ROBOT_GROUP not in locked
+    can_turn_on_other = can_change and CAMERA_GROUP not in locked
     return {
         "status": view.status,
         "next": _next_clean_payload(view.next),
         "uncounted": view.uncounted,
         "zone": view.zone,
         "zone_differs": view.zone_differs,
-        "entries": [_schedule_payload(entry) for entry in view.entries],
+        "can_change": can_change,
+        "can_turn_on_other": can_turn_on_other,
+        "entries": [
+            _schedule_payload(entry, can_turn_on_other=can_turn_on_other)
+            for entry in view.entries
+        ],
     }
 
 
@@ -565,7 +589,7 @@ def live_payload(
         "device_settings": device_settings_payload(
             live.device_settings, live.dock_actions, locked=locked
         ),
-        "schedules": schedules_payload(live.schedules),
+        "schedules": schedules_payload(live.schedules, locked=locked),
     }
 
 
@@ -933,6 +957,9 @@ _ROOM_VALUES = {
     probatio.Required("route"): probatio.Any(None, _integer),
     probatio.Required("passes"): _integer,
 }
+# Home Assistant logs what a schema refuses: these hold types and bounds only, the rest
+# is the row's to refuse.
+_SCHEDULE_ID = probatio.All(str, probatio.Length(min=1, max=MAX_ID_LENGTH))
 CONTROL_FIELDS: dict[str, probatio.Schema] = {
     "set_setting": probatio.Schema(
         {
@@ -1040,6 +1067,15 @@ CONTROL_FIELDS: dict[str, probatio.Schema] = {
     "clean_tray": probatio.Schema({}),
     "drain_tank": probatio.Schema({}),
     "back_to_clean": probatio.Schema({}),
+    "switch_schedule": probatio.Schema(
+        {
+            probatio.Required("schedule"): _SCHEDULE_ID,
+            probatio.Required("on"): bool,
+            # As shown; one in a shape we do not know has an empty one.
+            probatio.Required("version"): probatio.Any("", _SETTINGS_VERSION),
+        }
+    ),
+    "delete_schedule": probatio.Schema({probatio.Required("schedule"): _SCHEDULE_ID}),
     "skip": probatio.Schema(
         {
             # The place the card shows: a room, or an area added during the clean.
@@ -1059,6 +1095,8 @@ CONTROL_FIELDS: dict[str, probatio.Schema] = {
 }
 # What every control has; the rest is the action's.
 _CONTROL_BASE = ("id", "type", "entity_id", "action")
+# The actions that change a schedule, for whom the vacuum's own settings are open.
+SCHEDULE_ACTIONS: Final = frozenset({"switch_schedule", "delete_schedule"})
 
 
 def _control_fields(msg: dict[str, Any]) -> dict[str, Any]:
@@ -1093,17 +1131,21 @@ async def ws_control(
     that the card tells them apart without reading a message. Only a malformed
     request is an error (Home Assistant's ``invalid_format``). A control that goes by
     the settings of each room is answered with them, as ``ws_room_settings`` does, when
-    they are known after it. A setting that the user may not change is refused here,
-    before the control: no wait, no read, nothing sent.
+    they are known after it. A setting or a schedule that the user may not change is
+    refused here, before the control: no wait, no read, nothing sent. Whether one that
+    starts no clean may be turned on shows only when it is read, so its row gets the
+    right with the request.
     """
     manager = _find_manager(hass, msg["entity_id"])
     if manager is None:
         _LOGGER.debug("control of %s: no vacuum found", msg["entity_id"])
         connection.send_result(msg["id"], ControlResult("unavailable").payload())
         return
-    if msg["action"] == "set_device_setting" and msg["group"] in locked_groups(
-        manager, connection
-    ):
+    locked = locked_groups(manager, connection)
+    of_schedule = msg["action"] in SCHEDULE_ACTIONS
+    # Of the other actions only that of a setting has a group.
+    group = ROBOT_GROUP if of_schedule else msg.get("group")
+    if group in locked:
         _LOGGER.debug(
             "Control %s of %s: refused (%s)",
             msg["action"],
@@ -1115,6 +1157,8 @@ async def ws_control(
         )
         return
     data = {key: value for key, value in msg.items() if key not in _CONTROL_BASE}
+    if of_schedule:
+        data["may_turn_on_other"] = CAMERA_GROUP not in locked
     result = await async_control(manager, msg["action"], data)
     payload = result.payload()
     if result.room_settings is not None:
