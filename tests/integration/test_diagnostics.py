@@ -57,6 +57,7 @@ OPTIONS = {
     "save_obstacle_photos": False,
     "photo_retention_days": 7,
     "keep_past_maps": True,
+    "change_device_settings": "all",
 }
 
 

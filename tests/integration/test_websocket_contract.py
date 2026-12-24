@@ -53,6 +53,7 @@ from custom_components.roborock_dashboard.parsing.clean_modes import (
 from custom_components.roborock_dashboard.parsing.device_settings import DeviceBlock
 from custom_components.roborock_dashboard.source import NO_MAP, ControlFeatures
 from custom_components.roborock_dashboard.websocket import (
+    ADMINS_ONLY,
     CONTROL_FIELDS,
     clean_order_payload,
     cleaning_payload,
@@ -606,7 +607,8 @@ def test_the_answers_of_a_dock_settings_read_are_the_listed_ones() -> None:
 
 def test_the_reasons_of_a_blocked_setting_are_the_listed_ones() -> None:
     blocks = COMMANDS["answers"]["device_settings"]["blocks"]
-    assert blocks == list(get_args(DeviceBlock.__value__))
+    # The last one is of the user, not of the vacuum: the websocket's own.
+    assert blocks == [*get_args(DeviceBlock.__value__), ADMINS_ONLY]
 
 
 async def test_a_dock_settings_read_answers_as_the_examples(

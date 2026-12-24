@@ -39,7 +39,7 @@ state of a board says so (FRONTEND rule 10).
   (back to the clean, below), after a timeout of a start with settings of its own
   (below) too, and for the settings of the rooms and a setting of the vacuum
   or the dock that core does not have also after a timeout or a failure, with our own reads. Any signed-in client can send the request, so the integration checks the robot's state itself and does not
-  rely on what the card disables. A control may wait a few seconds for a
+  rely on what the card disables, nor on it for who the user is (below). A control may wait a few seconds for a
   request of ours in flight, and for the rest of the 2 s after the last control:
   a wait on the user's request, not a timer. One change of a setting, of the cleaning,
   the rooms, the vacuum or the dock, may also wait
@@ -88,6 +88,16 @@ state of a board says so (FRONTEND rule 10).
   `unavailable`); the remaining case is the same as for the map refresh after a
   clean: the persisted copy of core's maps that is empty or unreadable while
   the one in memory is full (see the map refresh after a clean, below).
+- Who may change: every signed-in user, with one exception. With the option "Who can change
+  the settings of the vacuum" (`change_device_settings`) set to administrators only, the
+  integration refuses `set_device_setting` of anybody else (`admins_only`), whatever the
+  group. It asks the user of the connection first of all, before the control: no slot, no
+  wait, no read, nothing sent; the log names no user. The default, and what a damaged value
+  counts as, is everybody. The live payload gives the rows that reason per connection
+  (`locked_groups`), at every push. Everything else stays for everybody: cleaning and its
+  settings, those of the rooms, a part's counter, the jobs of the dock, the reads, photos and
+  history. The option does not cover the entities and actions of core's Roborock integration
+  nor the app: its description and docs/entities.md say so.
 - Besides that, the integration changes only what Home Assistant saved:
   obstacle photos can be added to favorites, removed from them and deleted, by
   any signed-in user, and with saving on a user's tap on an obstacle of the map

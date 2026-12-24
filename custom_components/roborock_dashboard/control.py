@@ -180,7 +180,8 @@ type ControlCode = Literal[
     "partial",
     "failed",
 ]
-# Why a rule refused a request; only with ``refused``.
+# Why a request was refused; only with ``refused``. ``admins_only`` is the websocket's
+# (``ws_control``), before any rule is asked: the rules know no user.
 type RefusalReason = Literal[
     "map_changed",
     "not_offered",
@@ -199,6 +200,7 @@ type RefusalReason = Literal[
     "task_running",
     "settings_changed",
     "not_custom",
+    "admins_only",
 ]
 
 # The settings a ``partial`` answer names: those of a cleaning mode (the card's

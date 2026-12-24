@@ -21,7 +21,7 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 | `activity.py` | Clean activity from core's status trait: `is_clean_open` (what core reports), and `CleanActivity` with the start and end of a clean (also one seen from the state before core reports it), the dock tail and the history gate, and `DockMapRefresh`, when the one map refresh after a clean is due (`is_on_dock`). It sends nothing and does not log. |
 | `live.py` | `LiveClean`, the state the listeners receive: its fields from the status trait, the current room, the obstacles of the map, the version of its rooms (`map_rooms_version`), the rooms of a room clean that runs (`task_rooms`), what the card's buttons and warnings need of core's status (`clean_open`, core's open clean, which `active` may run ahead of; `returning`; `unknown_errors`; `dock_tray`, whether the dock has a cleaning tray, from the library's dock features on `source.py`'s `dock_has_tray`; `back_type`, why the robot goes to its dock; `control_features`, which actions the robot has), the rows of the settings of the vacuum and the dock (`DeviceRow`, which the manager fills), the job the dock does (`dock_task`) and those it can be told to do (`DockAction`, both from the manager), and which timeline events are new. |
 | `map_bound.py` | `MapBound`, a value of the robot kept in memory for one map and the version of its rooms (the cleaning order, the settings of each room): what answers a client without a request within `MAP_READ_FRESH_SECONDS`, the one read that keeps or drops an answer, and what a control stored. No Home Assistant import |
-| `options.py` | The options of the options flow as the integration reads them: the numbers with their defaults and limits, the switch "Save obstacle photos", on only when it is true, and the switch "Keep maps of past cleans", on unless it is false. |
+| `options.py` | The options of the options flow as the integration reads them: the numbers with their defaults and limits, the switch "Save obstacle photos", on only when it is true, the switch "Keep maps of past cleans", on unless it is false, and who may change the settings of the vacuum (`change_device_settings`, `may_change`), everybody unless it is set to administrators. |
 | `source.py` | `CleanDataSource`, the protocol for where clean data comes from, and `RawCommandSource`, which implements it with core's properties and command channel; also the one door for a control's commands (`async_send`) and the features the controls depend on (`features`), and for the settings of each room the read of their table (`room_settings`), and for the settings of the vacuum and the dock what the two can do (`device_facts`), the values core has (`core_device_values`) and our own reads of the others (`async_read_device`) and of the robot's status before a change (`async_robot_status`), with `RobotRun`, what is read once per run of Home Assistant (the robot's region, and whether it was asked). |
 | `control.py` | The control command of the second path of the writes: the allowlist `RULES`, that is `COMMANDS` (the rows by action: `set_setting`, the cleaning settings and the passes, `rooms`, a clean of the chosen rooms, `zones`, a clean of drawn zones, `reset_part`, a part's counter, `order`, the cleaning order of the rooms, `set_room_settings`, the settings of some rooms, `custom_rooms` and `custom_zones`, a clean of rooms or zones with settings of their own, `whole_home`, a clean of the whole home, `clean_tray` and `drain_tank`, the jobs of the dock, and during a clean `skip`, `add_area` and `back_to_clean`) and `DEVICE_RULES` (a row for each setting of the vacuum and the dock, for the action `set_device_setting`), its rows (`CommandRule`, found by `rule_of`), what a row checks against (`ControlContext`), the answers (`ControlResult`) and `async_control`, which builds and sends in the manager's control slot. |
 | `history.py` | `CleanHistory`, the history of finished cleans of one vacuum: sending one request at a time (a record or its timeline), by the fill or on demand, second reads of early records and notifying listeners. |
@@ -721,6 +721,20 @@ model takes is shown without a choice, so it can never be replaced. A row that i
 hidden for now (`shown`) is still read: what is read goes by `robot_settings`, what is
 shown by `get_device_settings`. `DeviceRow.blocked` is the reason why a row cannot be
 changed now (`DeviceBlock`, see below); no setting of the dock has one.
+
+**Who may change them.** With the option "Who can change the settings of the vacuum" set to
+administrators only, `locked_groups` (`websocket.py`) gives the groups that the user of a
+connection may not change, by `may_change` of `options.py`. It is asked in two places:
+
+- `ws_control`, for `set_device_setting`, before `async_control`: `refused` with
+  `admins_only`, so without the slot, the waiting place or a read. The rows of the
+  allowlist know no user and never give that reason;
+- `live_payload`, at every push and for each connection: each row of a locked group is
+  `blocked` with `admins_only` in place of its own reason (`locked` has no default, so that
+  no caller shows the rows open by leaving it out). The manager, `LiveClean` and
+  `DeviceRow` are the same for all users. A change of the option reloads the entry, which
+  pushes anew; a change of a user's rights shows with the next push and counts at once for a
+  request. The card does not ask who the user is.
 
 **The reads.** `async_read_device_settings` answers a client at once and puts the
 reads into a queue (`_device_queue`), which one background task works off

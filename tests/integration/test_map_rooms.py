@@ -481,4 +481,4 @@ async def test_the_live_push_holds_the_rooms_of_a_room_clean(
     api.status.state = RoborockStateCode.charging
     manager._on_update()
     assert manager.live.task_rooms is None
-    assert live_payload(manager.live, False)["task_rooms"] is None
+    assert live_payload(manager.live, False, locked=())["task_rooms"] is None

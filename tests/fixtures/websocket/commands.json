@@ -290,7 +290,8 @@
         "recognition_off",
         "task_running",
         "settings_changed",
-        "not_custom"
+        "not_custom",
+        "admins_only"
       ],
       "examples": {
         "ok": { "code": "ok" },
@@ -305,7 +306,8 @@
       "device_setting": {
         "partial": { "code": "partial", "applied": [], "unconfirmed": ["carpet_mode"] },
         "recognition_off": { "code": "refused", "reason": "recognition_off" },
-        "task_running": { "code": "refused", "reason": "task_running" }
+        "task_running": { "code": "refused", "reason": "task_running" },
+        "admins_only": { "code": "refused", "reason": "admins_only" }
       },
       "dock_action": {
         "not_docked": { "code": "refused", "reason": "not_docked" },
@@ -343,7 +345,7 @@
     },
     "device_settings": {
       "codes": ["ok", "busy", "not_offered", "unavailable"],
-      "blocks": ["map_not_saved", "recognition_off", "task_running"],
+      "blocks": ["map_not_saved", "recognition_off", "task_running", "admins_only"],
       "examples": {
         "ok": { "code": "ok" },
         "busy": { "code": "busy" },

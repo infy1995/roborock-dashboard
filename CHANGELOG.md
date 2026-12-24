@@ -9,6 +9,13 @@ changes bump the minor version.
 
 ## [Unreleased]
 
+### Added
+
+- **Who can change settings.** A new option lets only administrators change the
+  Settings tab: dock, carpets and floors. Everybody can still see the values and
+  clean. The entities of the Roborock integration and the Roborock app are not
+  affected.
+
 ## [0.17.0] - 2026-12-24
 
 ### Added

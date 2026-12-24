@@ -1773,7 +1773,7 @@ async def test_the_example_of_the_live_payload_is_what_the_integration_sends(
     ask(dock, "wash_water_temperature")
     await steps()
 
-    sent = live_payload(dock.manager.live, photos_tab=False)
+    sent = live_payload(dock.manager.live, photos_tab=False, locked=())
 
     let_go(dock)
     assert as_json(sent) == as_json(example)
@@ -1796,7 +1796,7 @@ async def test_the_example_of_the_carpets_is_what_the_integration_sends(
     carpets.robot.facts = replace(NO_DOCK, **of_carpets)
     await carpets.poll(IDLE | {"in_fresh_state": 0})
 
-    sent = live_payload(carpets.manager.live, photos_tab=False)
+    sent = live_payload(carpets.manager.live, photos_tab=False, locked=())
 
     assert as_json(sent) == as_json(example)
     rows = example["device_settings"]["carpet"]["rows"]
@@ -1817,7 +1817,7 @@ async def test_the_example_of_the_floors_is_what_the_integration_sends(
     floors.robot.facts = replace(NO_DOCK, **of_floors | {"recognizes_obstacles": False})
     await floors.poll(IDLE | {"in_fresh_state": 0})
 
-    sent = live_payload(floors.manager.live, photos_tab=False)
+    sent = live_payload(floors.manager.live, photos_tab=False, locked=())
 
     assert as_json(sent) == as_json(example)
     rows = example["device_settings"]["floor"]["rows"]
@@ -1828,7 +1828,7 @@ async def test_the_example_of_the_floors_is_what_the_integration_sends(
 def test_the_reason_of_a_blocked_row_goes_with_it() -> None:
     row = DeviceRow("dock", "a_key", "ready", "0", ("0", "1"), blocked="task_running")
 
-    payload = device_settings_payload([row])
+    payload = device_settings_payload([row], locked=())
 
     assert payload is not None
     assert payload["dock"]["rows"] == [
