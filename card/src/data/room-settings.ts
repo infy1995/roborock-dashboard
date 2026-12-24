@@ -181,11 +181,18 @@ export const roomsOption = (rooms: ReadonlyMap<number, RoomValues>): string =>
 /** The rooms of such an option. */
 export const roomsOfOption = (option: string): RoomChange[] => JSON.parse(option) as RoomChange[];
 
-/** The settings of one room as a text, the same for the same ones. */
-export const roomText = (values: RoomValues): string => roomsOption(new Map([[0, values]]));
-
 /** Whether two rooms are set the same. */
-export const sameRoom = (one: RoomValues, other: RoomValues): boolean => roomText(one) === roomText(other);
+export const sameRoom = (one: RoomValues, other: RoomValues): boolean =>
+  roomsOption(new Map([[0, one]])) === roomsOption(new Map([[0, other]]));
+
+/**
+ * The settings of one room as a text, to tell a change made elsewhere by. Without the
+ * passes where its mode offers none: the robot may keep another number than was sent.
+ */
+export function roomText(values: RoomValues, modes: readonly RoomModeSettings[]): string {
+  const passes = modes.find((one) => one.mode === values.mode)?.settings.find((one) => one.key === 'passes');
+  return roomsOption(new Map([[0, passes?.options.length === 0 ? { ...values, passes: 0 } : values]]));
+}
 
 /** What a map and a version of its rooms are held against, in a change that waits. */
 export const markOf = ({ map, map_rooms_version: version }: MapOf): string => `${map} ${version}`;

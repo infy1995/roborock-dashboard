@@ -480,6 +480,36 @@ describe('useControls: a waiting change of the rooms and changes made elsewhere'
     expect(sent()[1]).toEqual(write(OK.version!, { ...KITCHEN, fan: 104, water: 201 }));
   });
 
+  it('does not undo one that puts back what our own write, taken before, had changed', async () => {
+    await start();
+    await tap(3, 'fan', '104');
+    await act(() => latest.chooseDevice('dock', 'wash_towel_mode', '0'));
+    await tap(3, 'water', '201');
+    await answer(0, { code: 'ok', room_settings: after('b', { ...KITCHEN, fan: 104 }) });
+    expect(sent()[1]).toMatchObject({ action: 'set_device_setting' });
+    await reread(after('c'));
+    await answer(1, { code: 'ok' });
+    expect(sent()).toHaveLength(2);
+    expect(latest.notices).toEqual([TEXT.changed]);
+  });
+
+  it('goes for a room whose own number of passes stays, on a robot that offers none', async () => {
+    const modes = OK.modes!.map((one) => ({
+      ...one,
+      settings: one.settings.map((row) => (row.key === 'passes' ? { ...row, options: [], default: 1 } : row)),
+    }));
+    const table = (version: string, ...changed: RoomRow[]) => ({ ...after(version, ...changed), modes });
+    await show();
+    await read(table(OK.version!));
+    await tap(3, 'mode', 'vacuum');
+    await tap(3, 'fan', '104');
+    const vacuumed = { ...KITCHEN, mode: 'vacuum', water: 200 };
+    expect(sent()).toEqual([write(OK.version!, { ...vacuumed, passes: 1 })]);
+    await answer(0, { code: 'ok', room_settings: table('b', vacuumed) });
+    expect(sent()[1]).toEqual(write('b', { ...vacuumed, fan: 104, passes: 1 }));
+    expect(latest.notices).toEqual([]);
+  });
+
   it('counts from the new tap for a room that was put back', async () => {
     await dockFirst();
     await tap(2, 'fan', '101');

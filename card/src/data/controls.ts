@@ -974,10 +974,10 @@ const sameShown = (one: Shown, other: Shown): boolean =>
   one && other ? sameValue(one, other) : one === other;
 
 /** Whether a room of the change is set otherwise now than what the change was built on: sent whole, it would undo that. */
-const roomsChanged = ({ option, built }: Change, { rooms }: RoomTable): boolean =>
+const roomsChanged = ({ option, built }: Change, { rooms }: RoomTable, modes: RoomSettingsView['modes']): boolean =>
   roomsOfOption(option).some(({ id }) => {
     const row = rooms.find((one) => one.id === id);
-    return !row || !built!.get(id)!.includes(roomText(row));
+    return !row || !built!.get(id)!.includes(roomText(row, modes));
   });
 
 /** What a change that was not sent says. */
@@ -1736,7 +1736,7 @@ export function useControls(
       blocked: (one) =>
         at.settingsBlocked(one.group, one.key) || (one.group === 'rooms' && (!table || markOf(table) !== one.map)),
       // Not blocked, so the table is there.
-      changed: (one) => one.group === 'rooms' && roomsChanged(one, table!),
+      changed: (one) => one.group === 'rooms' && roomsChanged(one, table!, rooms!.modes),
     });
     setQueue(step.queue);
     tellDropped(step.dropped, roomsTold);
@@ -1800,16 +1800,25 @@ export function useControls(
       mapChanged?.(call.map_rooms_version);
     }
     const waits = queue.current.find((one) => one.group === 'rooms' && one.stage === 'waiting');
-    if (answer.code === 'ok' || !waits) {
+    if (!waits) {
       return;
     }
     const table = rooms!.now();
+    // The write is over: from here on a room may only be as it left it.
+    const texts = new Map(table?.rooms.map((row) => [row.id, roomText(row, rooms!.modes)]));
+    const built = new Map(
+      [...waits.built!].map(([id, any]) => [id, any.includes(texts.get(id) ?? '') ? [texts.get(id)!] : any] as const),
+    );
+    setQueue(queue.current.map((one) => (one === waits ? { ...waits, built } : one)));
+    if (answer.code === 'ok') {
+      return;
+    }
     // One tapped on newer rooms than those of the answer is not of its refusal.
     const same = waits.map === markOf(call);
     const why: DropReason | null =
       !table || markOf(table) !== waits.map || (same && reason === 'map_changed')
         ? 'blocked'
-        : (same && reason === 'settings_changed') || roomsChanged(waits, table)
+        : (same && reason === 'settings_changed') || roomsChanged(waits, table, rooms!.modes)
           ? 'settings_changed'
           : null;
     if (why) {
@@ -1958,7 +1967,7 @@ export function useControls(
     // The write on its way may go through or not.
     const built = new Map(builtOn);
     if (!waiting.has(id)) {
-      built.set(id, [row, sending.get(id) ?? row].map(roomText));
+      built.set(id, [row, sending.get(id) ?? row].map((one) => roomText(one, rooms!.modes)));
     }
     // One for the rooms before a change of the map goes, not in silence.
     const old = queue.current.filter((one) => one.group === 'rooms' && one.stage === 'waiting' && one.map !== mark);
