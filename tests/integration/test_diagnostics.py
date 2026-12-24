@@ -191,6 +191,7 @@ async def test_the_diagnostics_of_a_set_up_entry(
                     "photos": False,
                     "past_maps": False,
                     "clean_order": False,
+                    "room_settings": False,
                 },
                 "live": {
                     "supported": True,

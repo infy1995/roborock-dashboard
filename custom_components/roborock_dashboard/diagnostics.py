@@ -121,6 +121,7 @@ def _features(manager: VacuumManager) -> dict[str, bool]:
         "photos": source.supports_photos,
         "past_maps": source.supports_past_maps,
         "clean_order": source.features().is_order_clean_supported,
+        "room_settings": source.features().room_settings,
     }
 
 
