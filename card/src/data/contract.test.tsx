@@ -301,6 +301,10 @@ describe('the control command', () => {
       requests.control_robot_quiet_hours,
     ],
     [
+      { action: 'set_device_setting', group: 'camera', setting: 'obstacle_photos', option: '0' },
+      requests.control_camera_photos,
+    ],
+    [
       {
         action: 'set_room_settings',
         map: 0,
@@ -480,12 +484,14 @@ describe('the control command', () => {
     await requestDeviceSettings(hass, VACUUM, 'dock', requests.device_settings_row.row);
     await requestDeviceSettings(hass, VACUUM, 'carpet');
     await requestDeviceSettings(hass, VACUUM, 'floor');
+    await requestDeviceSettings(hass, VACUUM, 'camera');
     // As sent: no `row` at all without one.
     expect(callWS.mock.calls.map(([message]) => JSON.parse(JSON.stringify(message)))).toEqual([
       requests.device_settings,
       requests.device_settings_row,
       requests.device_settings_carpet,
       requests.device_settings_floor,
+      requests.device_settings_camera,
     ]);
     expect(callWS.mock.calls[0][0]).not.toHaveProperty('row');
     expect(DEVICE_SETTINGS).toBe(requests.device_settings.type);

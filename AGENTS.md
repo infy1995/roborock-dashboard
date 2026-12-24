@@ -442,7 +442,7 @@ state of a board says so (FRONTEND rule 10).
   local connection fails or the robot answers with an error, the library sends the same
   word once more over the cloud at once, which would undo what the app changed in between.
 - The word the robot told is shown and used in place of core's until core has it or a new
-  one, at most 120 s (`CAMERA_HOLD_SECONDS`), in memory only. A word the robot
+  one, or until core's first successful update 120 s (`CAMERA_HOLD_SECONDS`) or more after it, in memory only. A word the robot
   confirmed is held also when a stop cuts off its read-back; after a write that nobody
   confirmed core's counts at once. `get_camera_status` is never read for the
   card; besides these reads it is only the question whether the robot takes photos (below).

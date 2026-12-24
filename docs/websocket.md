@@ -265,7 +265,8 @@ The rows of `camera`, each `0` off or `1` on:
 | `pet_photos` | It takes photos of pets. | To turn it on `recognition_off`, `pet_care_off`, `photos_off` (those options are off), or `app_only` as for `obstacle_photos`. |
 
 Every row is `camera_busy` while live video waits for a press of a button on the robot, and
-all but `fill_light` are `task_running` during a clean, in both directions. The reasons
+all but `fill_light` are `task_running` during a clean, in both directions. A change to what
+the robot's own answers show already is still `ok` ([`set_device_setting`](#set_device_setting)). The reasons
 come in this order: `camera_busy`, `task_running`, then those of the row. A robot has only the rows of what its model can do.
 On a model whose app does not set these options this way the rows have no `options`, and only show their value.
 
@@ -292,7 +293,7 @@ core's status alone, also for the change: when the obstacle recognition is turne
 on in the Roborock app, both follow with core's next poll (about 30 seconds on a local
 connection, 1 minute over the cloud). The rows of `camera` do too. Around a change of one of
 them the robot itself tells the options: that answer is shown, and counts for `collision`
-and the photos too, until core has it or a new one, for up to 2 minutes. An option changed
+and the photos too, until core has it or a new one, or until core's first successful update 2 minutes or more after it. An option changed
 back in the app meanwhile can show that much later. `admins_only` is worked out for each connection
 at each payload: two subscribers may get different ones, and a user whose rights changed
 gets the new one with the next payload, while a change is judged by the rights at the moment it arrives.
@@ -885,7 +886,9 @@ command sets both ends and turns the setting on.
 Before each change of a `camera` row the integration reads the options twice: with the
 robot's status (one `get_prop` with `get_status`) and with one `get_camera_status`. When
 an answer is missing, or the two differ, as one is old then, the control is `unavailable` and
-sends nothing. When the option is as asked already it is `ok`, and nothing is sent either.
+sends nothing. When both show the option as asked already it is `ok`, also during a clean or
+with another reason against a change, and nothing is sent either. What refuses before
+the reads, by what core reports, still does.
 The number goes once; 2 seconds later one more `get_camera_status` decides: `ok` with the
 option as asked, whatever the robot answered to the change, else `timeout`; without that
 answer the one to the change counts. Another option that was changed elsewhere meanwhile is
@@ -912,7 +915,7 @@ It is `refused`, and sends nothing, with one of these reasons:
 | --- | --- |
 | `admins_only` | The user is no administrator, and the [option](entities.md#options) "Who can change the settings of the vacuum", or for `camera` "Who can change the settings of the camera", lets only administrators change them. It is judged first, as the request arrives: nothing is read, and it waits for nothing. |
 | `robot_busy` | The robot's state is not known, it updates, or it is offline. A clean, a pause, an error and the dock's work do not hold a change back, except a clean and its pause that of the rows above (`task_running`). |
-| `task_running` | A row that a clean holds back (above) while a clean runs or is paused, also right after a start by the integration, by what core reports (a cleaning state, an open clean or an `in_fresh_state` other than 1) or by the robot's own answer. |
+| `task_running` | A row that a clean holds back (above) while a clean runs or is paused, also right after a start by the integration, by what core reports (a cleaning state, an open clean or an `in_fresh_state` other than 1) or by the robot's own answer. Not for an option of `camera` that the robot's answers show as asked already (`ok`). |
 | `map_not_saved` | A `carpet` row while the robot saves no map. |
 | `app_only` | `voice_assistant` `1`, whatever its value, before any read: the app asks there for a consent to collect voice data, which the integration never gives. Of `camera` see [its rows](#settings-of-the-vacuum-and-the-dock). |
 | `camera_busy`, `pet_care_off`, `photos_off` | Only rows of `camera`, see [there](#settings-of-the-vacuum-and-the-dock). |
@@ -921,7 +924,7 @@ It is `refused`, and sends nothing, with one of these reasons:
 
 After `ok` the live payload shows the value that was sent. One that core has stays
 until core shows a new value, or until core's first update after 30 seconds (of
-`camera` after 2 minutes). The
+`camera` its first successful one after 2 minutes). The
 ones that core does not have (`wash_water_temperature`, `cleaning_fluid`, the
 drying, the rows of `carpet`, those of `floor` but `collision`, and of `robot` the voice
 assistant and its light, the lights of the buttons, the offline map and do not disturb) are read back by the integration once, also after

@@ -290,15 +290,20 @@ class PhotoStore:
         return await self._async_change(add)
 
     async def async_set_starred(
-        self, uid: str, starred: bool, *, unless_due: tuple[float, int] | None = None
+        self,
+        uid: str,
+        starred: bool,
+        *,
+        unless_due: Callable[[], tuple[float, int]] | None = None,
     ) -> bool:
         """Star or unstar a photo; ``False`` without such a photo.
 
         Raises ``OSError``, and changes nothing, when the index cannot be
         written: a photo shown as starred must not be pruned after a restart.
-        With ``unless_due`` (``now`` and ``days`` of ``async_prune``) a star that
-        alone keeps the photo stays: ``KeptByStarError``. It is judged in the
-        change's own turn, so that no other change comes between.
+        With ``unless_due`` (gives ``now`` and ``days`` of ``async_prune``) a star
+        that alone keeps the photo stays: ``KeptByStarError``. It is asked and judged
+        in the change's own turn, so that neither another change nor the wait for
+        that turn comes between.
         """
 
         async def star() -> bool:
@@ -309,7 +314,7 @@ class PhotoStore:
             if (
                 not starred
                 and unless_due is not None
-                and photo in self._due(*unless_due, without_star=uid)
+                and photo in self._due(*unless_due(), without_star=uid)
             ):
                 raise KeptByStarError
             self._photos[uid] = replace(photo, starred=starred)

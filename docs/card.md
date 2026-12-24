@@ -1245,7 +1245,8 @@ Good to know:
 
 - A change made in the Roborock app while the tab is open shows for the values
   that Home Assistant has within 30 to 60 seconds, and for the others only when you
-  open the tab or its group again.
+  open the tab or its group again. An option of Camera that you changed here and then set
+  back in the app can take up to about 2 minutes.
 - A dimmed row of Camera goes by what Home Assistant read last, so after the clean, or after
   live video no longer waits, it can take up to about a minute until you can change it.
 - A row that never opens, with the controls on, only shows its value: the card does not know which values
@@ -1255,7 +1256,8 @@ Good to know:
 - When the vacuum does not answer on the local network within 10 seconds, the setting is sent
   again over the cloud. It is the same value, but it would undo a newer change made in the
   app within those seconds. The settings of the drying, what do not disturb silences, those of the camera, and those
-  that wait for the end of a clean, are sent once.
+  that wait for the end of a clean, are not sent again after such a silence. After an error,
+  such as a local connection that fails at once, they too may go a second time over the cloud.
 - "Floor cleaning solution" may also show on a dock that can take the solution module but
   does not have it; the setting then does nothing.
 - While the mop dries by a schedule that the card cannot show, such as one for some

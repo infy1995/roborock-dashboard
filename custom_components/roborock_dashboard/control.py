@@ -1522,17 +1522,14 @@ async def _async_read_camera(manager: VacuumManager) -> _ReadCamera:
     return _ReadCamera(status, word)
 
 
-def _camera_facts(context: ControlContext, row: CameraRow, option: str) -> DeviceFacts:
+def _camera_facts(context: ControlContext) -> DeviceFacts:
     """The facts a camera word is built from: only the word this request read.
 
-    ``ControlRefused`` without one, though core's or the held one may be known;
-    ``AlreadySet`` when the robot has the option as asked.
+    ``ControlRefused`` without one, though core's or the held one may be known.
     """
     word = context.camera_word
     if word is None or context.device_facts is None:
         raise ControlRefused("not_offered", "camera not read")
-    if changed_word(row, word, on=option == "1") == word:
-        raise AlreadySet
     return replace(context.device_facts, camera=word)
 
 
@@ -1586,7 +1583,8 @@ def _device_rule(setting: DeviceSetting) -> CommandRule:
 
     An option of the camera is a part of one word, which two reads right before it have
     to give alike (``_async_read_camera``). Turning photos off is judged by these alone,
-    as what core tells may be a minute old and would keep them on.
+    as what core tells may be a minute old and would keep them on. When these reads show
+    the option as asked already, nothing holds it back: ``AlreadySet``.
     """
     camera = setting.camera
 
@@ -1598,7 +1596,15 @@ def _device_rule(setting: DeviceSetting) -> CommandRule:
         state = _state_name(context)
         if state is None or state in _NO_DEVICE_STATES:
             raise _state_refused(state)
-        why = _why_blocked(setting, context, facts, cast(str, data["option"]))
+        option, word = cast(str, data["option"]), context.camera_word
+        if (
+            camera is not None
+            and word is not None
+            and option in setting.options(facts, values)
+            and changed_word(camera, word, on=option == "1") == word
+        ):
+            raise AlreadySet
+        why = _why_blocked(setting, context, facts, option)
         if why is not None:
             only_answered = why == "task_running" and not context.task_running
             raise ControlRefused(
@@ -1632,7 +1638,7 @@ def _device_rule(setting: DeviceSetting) -> CommandRule:
         if option not in setting.options(facts, values):
             raise ControlRefused("not_offered", "no such option")
         if camera is not None:
-            facts = _camera_facts(context, camera, option)
+            facts = _camera_facts(context)
         try:
             commands = setting.build(option, time, facts, values)
         except ValueError:

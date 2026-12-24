@@ -837,7 +837,8 @@ Core's status lags behind a change by up to a poll, and a push brings no camera 
 through a reload), and every reader goes through `camera_status()`: the rows, `collision`,
 the Photos tab and the background photos. A word that core shows already is not held.
 `_follow_camera_status` ends the hold at a successful core update that shows the held word
-or a new one, or `CAMERA_HOLD_SECONDS` (120 s) after it was noted. The accepted cost: an
+or a new one, or at the first one `CAMERA_HOLD_SECONDS` (120 s) or more after the word was
+noted, not at 120 s by itself. The accepted cost: an
 option changed back in the app to the word from before shows up to about 2 minutes late.
 When a write was neither confirmed nor read back, also as a stop cancelled it,
 `release_camera_status` ends the hold: the word read before the write may be the old one
@@ -851,6 +852,7 @@ request -> check: row, state, blocked (core's status, no request), time, option
         -> send, each once -> our read-back (`collision`, without `before`: core's refresh)
 
 camera:  before: the status, then the camera word; both alike, else nothing goes
+        -> as asked already: `ok`, nothing sent, before `blocked` is judged
         -> build, by that word -> send once -> 2 s -> the camera word again -> core's refresh
 ```
 

@@ -16,7 +16,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import storage
 
-from custom_components.roborock_dashboard import links
+from custom_components.roborock_dashboard import links, websocket_photos
 from custom_components.roborock_dashboard.const import (
     CONF_CHANGE_CAMERA_SETTINGS,
     CONF_PHOTO_DAYS,
@@ -433,6 +433,38 @@ async def test_a_star_is_judged_by_the_days_set(  # noqa: PLR0913, PLR0917 - fix
     assert answer["success"] is allowed
     assert allowed or answer["error"]["code"] == "admins_only"
     assert manager_of(entry, DUID).photos.store.get(starred.uid).starred is not allowed
+
+
+async def test_a_star_is_judged_by_the_time_of_its_turn(
+    hass: HomeAssistant,
+    make_roborock_entry,
+    hass_storage: dict[str, Any],
+    user_client,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The photo comes due while the change waits for another one of the store."""
+    starred = photo(UIDS[3], seen_at(1, 11, 0), 18, starred=True)
+    entry, entity = await _setup(hass, make_roborock_entry, hass_storage, [starred])
+    store = manager_of(entry, DUID).photos.store
+    now = [starred.seen + 1]
+    monkeypatch.setattr(websocket_photos, "unix_now", lambda: now[0])
+
+    async with store._lock:
+        await user_client.send_json_auto_id(
+            {
+                "type": f"{PREFIX}photo_update",
+                "entity_id": entity,
+                "uid": starred.uid,
+                "starred": False,
+            }
+        )
+        # Answered at once, so the change before it waits for its turn by then.
+        assert (await _ask(user_client, "photos", entity))["success"]
+        now[0] += 400 * 86400
+
+    answer = await user_client.receive_json()
+    assert answer["error"]["code"] == "admins_only"
+    assert store.get(starred.uid).starred
 
 
 async def test_who_may_delete_is_told_and_judged_by_the_rights_of_the_moment(  # noqa: PLR0913, PLR0917 - fixtures

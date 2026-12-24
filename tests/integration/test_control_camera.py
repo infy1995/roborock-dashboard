@@ -281,6 +281,27 @@ async def test_an_option_that_is_as_asked_writes_nothing(camera: Camera) -> None
     assert camera.values() == "10110"
 
 
+@pytest.mark.parametrize(
+    ("word", "key", "option", "cleans"),
+    [
+        (10663, "obstacle_photos", "0", True),
+        (10663, "pet_photos", "0", True),
+        (11685, "pet_care", "0", True),
+        (ALL_ON, "obstacle_recognition", "1", True),
+        (WAITS_FOR_PRESS, "fill_light", "1", False),
+    ],
+)
+async def test_nothing_holds_back_an_option_that_is_as_asked(
+    camera: Camera, word: int, key: str, option: str, cleans: bool
+) -> None:
+    """The robot's answers tell of a clean, or that live video waits for a press."""
+    if cleans:
+        camera.vacuum.clean_task = RoborockInCleaning.segment_clean_not_complete
+    camera.robot_has(word)
+
+    assert await camera.change(key, option) == (OK, [STATUS, READ])
+
+
 async def test_opening_the_group_asks_the_robot_nothing(camera: Camera) -> None:
     before = len(camera.vacuum.sent)
     assert camera.manager.async_read_device_settings("camera") == "ok"

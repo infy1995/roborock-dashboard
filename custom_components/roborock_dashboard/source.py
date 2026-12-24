@@ -612,8 +612,8 @@ class CleanDataSource(Protocol):
     def follow_camera_status(self) -> str | None:
         """Core updated: end the hold when it is over; why, for the log, else ``None``.
 
-        Over once core shows the held word or one that is new, or
-        ``CAMERA_HOLD_SECONDS`` after it was noted.
+        Over once core shows the held word or one that is new, or at its first update
+        ``CAMERA_HOLD_SECONDS`` or more after the word was noted.
         """
         ...
 

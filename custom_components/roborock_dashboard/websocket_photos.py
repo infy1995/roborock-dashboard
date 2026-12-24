@@ -132,15 +132,17 @@ async def _async_change(
     hass: HomeAssistant,
     connection: websocket_api.ActiveConnection,
     msg: dict[str, Any],
-    change: Callable[[PhotoStore, tuple[float, int] | None], Awaitable[bool]],
+    change: Callable[
+        [PhotoStore, Callable[[], tuple[float, int]] | None], Awaitable[bool]
+    ],
     *,
     deletes: bool = False,
 ) -> None:
     """Run a change of one photo and answer how it went.
 
     A user who may not delete photos is refused a change that ``deletes`` before
-    anything else. Any other change of theirs gets the time and the days a photo is
-    kept, so that the store does not take a star that alone keeps its photo.
+    anything else. Any other change of theirs can ask for the time and the days a
+    photo is kept, so that the store does not take a star that alone keeps its photo.
 
     A vacuum that is not loaded is ``unavailable``: ``not_found`` would say that
     the photo is gone, which nothing checked.
@@ -154,6 +156,9 @@ async def _async_change(
         _LOGGER.debug("%s of %s refused: %s", command, msg["entity_id"], reason)
         connection.send_error(msg["id"], code, reason)
 
+    def due() -> tuple[float, int]:
+        return unix_now(), photo_days(manager.entry.options)
+
     may_not_delete = CAMERA_GROUP in locked_groups(manager, connection)
     if deletes and may_not_delete:
         refuse(ADMINS_ONLY, _ADMINS_DELETE)
@@ -163,10 +168,7 @@ async def _async_change(
         refuse(ERR_UNAVAILABLE, "the index is unreadable")
         return
     try:
-        done = await change(
-            store,
-            (unix_now(), photo_days(manager.entry.options)) if may_not_delete else None,
-        )
+        done = await change(store, due if may_not_delete else None)
     except KeptByStarError:
         refuse(ADMINS_ONLY, _ADMINS_DELETE)
         return
