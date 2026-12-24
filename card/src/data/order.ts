@@ -3,9 +3,9 @@
 // one version of its rooms, and an order that was not read is never one without
 // rooms. Nothing is sent by a render, a push, a timer or a reconnect.
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { failed } from './client';
 import type { OrderCall } from './controls';
 import type { Hass } from './hass';
+import { keyOf, requestOfMap, useMapRead, type ReadStatus } from './map-read';
 import type { RoomGrid } from './map-rooms';
 import type { CleanOrderAnswer } from './types';
 
@@ -25,11 +25,8 @@ export function numbers(order: readonly number[], chosen: readonly number[] | nu
   return new Map(placed.map((id, index) => [id, index + 1]));
 }
 
-/** `unknown`: not asked, or not told now (`busy`); only `ready` says what the robot holds. */
-export type OrderStatus = 'unknown' | 'reading' | 'ready' | 'failed';
-
 export interface CleanOrder {
-  status: OrderStatus;
+  status: ReadStatus;
   /** The stored order of the map shown; none while it is not known. */
   segments: readonly number[];
   /** Reads the order of the map shown; one request at a time for it. */
@@ -71,14 +68,6 @@ export interface OrderInput {
   place?: string;
 }
 
-interface Held {
-  /** The vacuum, map and version it is of (`keyOf`); null for none. */
-  key: string | null;
-  epoch: number;
-  status: OrderStatus;
-  segments: readonly number[];
-}
-
 interface Draft {
   entityId: string;
   map: number;
@@ -87,39 +76,36 @@ interface Draft {
 }
 
 const NO_ROOMS: readonly number[] = [];
-const NOTHING: Held = { key: null, epoch: 0, status: 'unknown', segments: NO_ROOMS };
-
-const keyOf = (entityId: string, map: number, version: string) => `${entityId} ${map} ${version}`;
 
 /** Asks for the order; resolves to the answer, or to the code it was refused with. */
-export function requestCleanOrder(hass: Hass, entityId: string): Promise<CleanOrderAnswer | { code: 'rejected' }> {
-  return hass.callWS<CleanOrderAnswer>({ type: CLEAN_ORDER, entity_id: entityId }).then(
-    (answer) => answer,
-    (error: unknown) => {
-      failed(CLEAN_ORDER, error);
-      return { code: 'rejected' as const };
-    },
-  );
-}
+export const requestCleanOrder = (hass: Hass, entityId: string) =>
+  requestOfMap<CleanOrderAnswer>(hass, entityId, CLEAN_ORDER);
 
 /**
- * The cleaning order of one vacuum: read once as Rooms comes on screen, once
- * more when the map or the version of its rooms changes while it shows, and on
- * every tap on Order. The draft lives here, so that a tab
+ * The cleaning order of one vacuum: read (data/map-read.ts) once as Rooms comes on
+ * screen, once more when the map or the version of its rooms changes while it
+ * shows, not on a reconnect, and on every tap on Order. The draft lives here, so that a tab
  * switch keeps it; another vacuum, another map or version, and the editor no
  * longer being allowed drop it.
  */
 export function useCleanOrder(hass: Hass, entityId: string, input: OrderInput): CleanOrder {
   const { wanted, supported, grid, epoch, allowed, version, place } = input;
   const key = grid ? keyOf(entityId, grid.payload.map, grid.payload.version) : null;
-  const [held, setHeld] = useState<Held>(NOTHING);
+  const read = useMapRead<readonly number[], CleanOrderAnswer>(hass, entityId, {
+    name: 'the cleaning order',
+    wanted,
+    supported,
+    grid,
+    epoch,
+    rereadOnReconnect: false,
+    unread: 'unknown',
+    request: requestCleanOrder,
+    valueOf: (answer) => answer.segments ?? null,
+    count: (segments) => segments.length,
+  });
   const [draft, setDraft] = useState<Draft | null>(null);
-  const current = held.key === key && held.epoch === epoch ? held : NOTHING;
-  const latest = useRef({ hass, entityId, key, grid, held, current, input });
-  latest.current = { hass, entityId, key, grid, held, current, input };
-  // The newest read: an older one, or one overtaken by a save, changes nothing.
-  const turn = useRef(0);
-  const inFlight = useRef<{ mark: string; done: Promise<readonly number[] | null> } | null>(null);
+  const latest = useRef({ entityId, key, grid, input });
+  latest.current = { entityId, key, grid, input };
   // The tap on Order that waits, each its own object, so that an earlier one does
   // not end the wait of a later one; the state says to the page that one waits.
   const opening = useRef<object | null>(null);
@@ -128,82 +114,6 @@ export function useCleanOrder(hass: Hass, entityId: string, input: OrderInput): 
     opening.current = tap;
     setWaiting(tap !== null);
   };
-
-  /** The stored order, or null where this read did not give it. */
-  const ask = (): Promise<readonly number[] | null> => {
-    const at = latest.current;
-    if (!at.input.supported || at.key === null || !at.grid) {
-      return Promise.resolve(null);
-    }
-    const asked = at.key;
-    const since = at.input.epoch;
-    const mark = `${asked} ${since}`;
-    if (inFlight.current?.mark === mark) {
-      return inFlight.current.done;
-    }
-    const { map, version: of } = at.grid.payload;
-    const known = at.current.status === 'ready' ? at.current.segments : null;
-    const mine = ++turn.current;
-    setHeld((old) => ({
-      key: asked,
-      epoch: since,
-      status: 'reading',
-      segments: old.key === asked && old.epoch === since ? old.segments : NO_ROOMS,
-    }));
-    console.debug('roborock-dashboard-card: asking for the cleaning order');
-    const done = requestCleanOrder(at.hass, at.entityId).then((answer) => {
-      const now = latest.current;
-      if (turn.current !== mine) {
-        console.debug('roborock-dashboard-card: the cleaning order: an answer that was overtaken; dropped');
-        return null;
-      }
-      inFlight.current = null;
-      if (now.key !== asked || now.input.epoch !== since) {
-        console.debug('roborock-dashboard-card: the cleaning order came for another map or connection; dropped');
-        setHeld(NOTHING);
-        return null;
-      }
-      // The integration may know newer rooms than this grid: their order is not of these.
-      const segments =
-        answer.code === 'ok' && answer.map === map && answer.map_rooms_version === of ? (answer.segments ?? null) : null;
-      if (segments) {
-        console.debug('roborock-dashboard-card: the cleaning order: read (%s room(s))', segments.length);
-      } else {
-        console.debug(
-          'roborock-dashboard-card: the cleaning order: not read (%s)',
-          answer.code === 'ok' ? 'another map or rooms' : answer.code,
-        );
-      }
-      // `busy` says nothing new: what was known of this map still holds. It and
-      // another map say nothing where nothing was.
-      const kept = segments ?? (answer.code === 'busy' ? known : null);
-      setHeld({
-        key: asked,
-        epoch: since,
-        status: kept ? 'ready' : answer.code === 'busy' || answer.code === 'ok' ? 'unknown' : 'failed',
-        segments: kept ?? NO_ROOMS,
-      });
-      return segments;
-    });
-    inFlight.current = { mark, done };
-    return done;
-  };
-
-  // The map last read for while Rooms showed; a grid that is read again is no new one.
-  const seen = useRef<{ on: boolean; key: string | null }>({ on: false, key: null });
-  useEffect(() => {
-    if (!wanted || !supported) {
-      seen.current.on = false;
-      return;
-    }
-    if (key === null) {
-      return;
-    }
-    if (!seen.current.on || seen.current.key !== key) {
-      void ask();
-    }
-    seen.current = { on: true, key };
-  }, [wanted, supported, key]);
 
   // Why the draft no longer holds: it is not shown in that render already.
   const gone = !draft
@@ -254,32 +164,16 @@ export function useCleanOrder(hass: Hass, entityId: string, input: OrderInput): 
   };
 
   return {
-    status: current.status,
-    segments: current.segments,
-    read: () => ask().then(() => {}),
+    status: read.status,
+    segments: read.value ?? NO_ROOMS,
+    read: () => read.ask().then(() => {}),
     stored(call) {
-      const now = latest.current;
       close();
-      // Of rooms that are gone: what is read, or being read, for the new ones stays.
-      // By the order held, not by the grid shown, which may be away for a moment;
-      // by the grid shown where none is held, as after a read a reconnect dropped.
-      const of = keyOf(now.entityId, call.map, call.map_rooms_version);
-      if ((now.held.key ?? now.key) !== of) {
-        return;
-      }
-      turn.current += 1;
-      inFlight.current = null;
-      setHeld({ key: of, epoch: now.input.epoch, status: 'ready', segments: [...call.segments] });
+      read.put([...call.segments], call);
     },
     forget(call) {
-      const now = latest.current;
       close();
-      if (now.held.key !== keyOf(now.entityId, call.map, call.map_rooms_version)) {
-        return;
-      }
-      turn.current += 1;
-      inFlight.current = null;
-      setHeld(NOTHING);
+      read.forget(call);
     },
     draft: draft && !gone ? draft.rooms : null,
     opening: waiting,
@@ -293,7 +187,7 @@ export function useCleanOrder(hass: Hass, entityId: string, input: OrderInput): 
       const tap = {};
       waitFor(tap);
       // Always read, also a known order: it may have been changed in the app since.
-      return ask().then((segments) => {
+      return read.ask().then((segments) => {
         if (segments) {
           start(tap, asked, map, of, segments);
           return true;
