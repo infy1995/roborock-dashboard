@@ -73,6 +73,7 @@ KEYS = {
     "events",
     "cleaning",
     "device_settings",
+    "schedules",
 }
 
 
@@ -293,6 +294,7 @@ async def test_payload_of_an_empty_clean() -> None:
         "events": [],
         "cleaning": None,
         "device_settings": None,
+        "schedules": None,
     }
 
 

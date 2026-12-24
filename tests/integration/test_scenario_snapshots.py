@@ -22,7 +22,7 @@ from homeassistant.core import HomeAssistant
 from PIL import Image
 
 from tests.sim.core import FROZEN_AT, Simulated
-from tests.sim.scenarios import INSTANT, SCENARIOS, Scenario
+from tests.sim.scenarios import INSTANT, SCENARIOS, Scenario, read_schedules
 from tests.sim.script import Script
 from tests.sim.snapshot import (
     FRAMES,
@@ -90,6 +90,7 @@ async def test_snapshot_is_current(  # noqa: PLR0913, PLR0917 - fixtures
     script = Script(hass, simulated, freezer)
     await script.settle()
     await scenario.build(script, freezer)
+    await read_schedules(script)
     for index, frame in enumerate(scenario.frames):
         await frame.steps(script, freezer)
         if index == 0:

@@ -1,0 +1,102 @@
+{
+  "has_photos_tab": false,
+  "can_delete_photos": true,
+  "supports_live": true,
+  "active": false,
+  "state": "charging",
+  "battery": null,
+  "area_m2": null,
+  "duration_s": null,
+  "begin": null,
+  "room_id": null,
+  "rooms": {},
+  "map_entity": null,
+  "obstacles": null,
+  "map_rooms_version": "0123456789abcdef",
+  "task_rooms": null,
+  "clean_open": false,
+  "returning": false,
+  "unknown_errors": [],
+  "dock_tray": false,
+  "back_type": null,
+  "dock_task": null,
+  "control_features": {"order": true, "skip": false, "add_area": false, "room_settings": true, "custom_start": false},
+  "events": [],
+  "cleaning": null,
+  "device_settings": null,
+  "schedules": {
+    "status": "ready",
+    "next": {"id": "1766570000001", "date": "2026-12-07", "time": "17:43", "days_ahead": 0},
+    "uncounted": 2,
+    "zone": "Europe/Warsaw",
+    "zone_differs": false,
+    "entries": [
+      {
+        "id": "1766570000001", "version": "74493407751456b8", "state": "on", "kind": "clean",
+        "time": "17:43", "days": [1], "date": null, "map": 0, "map_name": "Ground floor",
+        "rooms": [{"id": 16, "name": "Kitchen", "on_map": true}, {"id": 17, "name": "Living room", "on_map": true}],
+        "values": {"mode": "vac_and_mop", "fan": 102, "water": 235, "route": 300, "passes": 1}, "edit": "all"
+      },
+      {
+        "id": "1766570000002", "version": "bb5e142af8dcf5e1", "state": "on", "kind": "clean",
+        "time": "09:00", "days": [0, 6], "date": null, "map": null, "map_name": null,
+        "rooms": [],
+        "values": {"mode": "custom", "fan": 106, "water": 204, "route": 302, "passes": 1}, "edit": "time"
+      },
+      {
+        "id": "1766570000003", "version": "9c33b1e22c4cf24c", "state": "off", "kind": "clean",
+        "time": "12:00", "days": [3], "date": null, "map": null, "map_name": null,
+        "rooms": [],
+        "values": {"mode": "vac_and_mop", "fan": 102, "water": 235, "route": 300, "passes": 1}, "edit": "none"
+      },
+      {
+        "id": "1766570000004", "version": "b0b552bc41dc46f6", "state": "on", "kind": "clean",
+        "time": "08:00", "days": [6], "date": null, "map": 1, "map_name": "Upstairs",
+        "rooms": [{"id": 16, "name": "Office", "on_map": null}],
+        "values": {"mode": "vac_and_mop", "fan": 102, "water": 235, "route": 300, "passes": 1}, "edit": "none"
+      },
+      {
+        "id": "1766570000005", "version": "8c1e631258bc729c", "state": "off", "kind": "clean",
+        "time": "10:00", "days": [2], "date": null, "map": 0, "map_name": "Ground floor",
+        "rooms": [{"id": 16, "name": "Kitchen", "on_map": true}, {"id": 30, "name": null, "on_map": false}],
+        "values": {"mode": "vac_and_mop", "fan": 102, "water": 235, "route": 300, "passes": 1}, "edit": "all"
+      },
+      {
+        "id": "1766570000006", "version": "b2c21a67c4121666", "state": "off", "kind": "clean",
+        "time": "15:00", "days": null, "date": "12-04", "map": null, "map_name": null,
+        "rooms": [],
+        "values": {"mode": "vac_and_mop", "fan": 102, "water": 235, "route": 300, "passes": 1}, "edit": "all"
+      },
+      {
+        "id": "1766570000007", "version": "21ce99b8b1062a24", "state": "on", "kind": "patrol",
+        "time": "20:00", "days": [0, 1, 2, 3, 4, 5, 6], "date": null, "map": null, "map_name": null,
+        "rooms": null,
+        "values": null, "edit": "none"
+      },
+      {
+        "id": "1766570000008", "version": "599bad4181943d3a", "state": "off", "kind": "other",
+        "time": "22:00", "days": [0], "date": null, "map": null, "map_name": null,
+        "rooms": null,
+        "values": null, "edit": "none"
+      },
+      {
+        "id": "1766570000009", "version": "8a6f905e13ad8ae2", "state": "disable", "kind": "clean",
+        "time": "11:00", "days": [1], "date": null, "map": 0, "map_name": "Ground floor",
+        "rooms": [{"id": 16, "name": "Kitchen", "on_map": true}, {"id": 17, "name": "Living room", "on_map": true}],
+        "values": {"mode": "vac_and_mop", "fan": 102, "water": 235, "route": 300, "passes": 1}, "edit": "all"
+      },
+      {
+        "id": "1766570000010", "version": "aa6381796d0e1b11", "state": "on", "kind": "clean",
+        "time": null, "days": null, "date": null, "map": null, "map_name": null,
+        "rooms": [],
+        "values": {"mode": "vac_and_mop", "fan": 102, "water": 235, "route": 300, "passes": 1}, "edit": "none"
+      },
+      {
+        "id": "1766570000011", "version": "", "state": null, "kind": "other",
+        "time": null, "days": null, "date": null, "map": null, "map_name": null,
+        "rooms": null,
+        "values": null, "edit": "none"
+      }
+    ]
+  }
+}

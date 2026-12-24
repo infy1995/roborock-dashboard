@@ -137,6 +137,7 @@ def next_run(when: When, now: datetime) -> datetime | None:
 
     Looked for until the same weekday of the next week. A date counts only when it is
     today or tomorrow: it has no year, so one further off may as well be a past one.
+    Whether the schedule is on, and what it starts, is the caller's to check.
     """
     ahead = _DAYS_AHEAD if isinstance(when, Weekly) else 1
     for days in range(ahead + 1):
@@ -235,7 +236,8 @@ def _values_edit(plan: CleanPlan, features: CleanModeFeatures) -> ScheduleEdit:
     if mode not in ("smart_mode", "custom"):
         return "all" if check_values(values, None, features) else "none"
     # One code of such a mode names it, so the others are compared as well. An edit
-    # writes it with one pass.
+    # writes it with one pass. A robot with routes but without the shake mop has a code
+    # of such a mode for suction and water only, so there none is exact.
     exact = mode in get_app_modes(features) and (
         values.fan,
         values.water,

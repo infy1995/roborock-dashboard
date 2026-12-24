@@ -12,6 +12,7 @@ import liveFloorSettings from '../../../tests/fixtures/websocket/live_floor_sett
 import liveIdle from '../../../tests/fixtures/websocket/live_idle.json';
 import liveModeUnknown from '../../../tests/fixtures/websocket/live_mode_unknown.json';
 import liveRobotSettings from '../../../tests/fixtures/websocket/live_robot_settings.json';
+import liveSchedules from '../../../tests/fixtures/websocket/live_schedules.json';
 import obstaclePhoto from '../../../tests/fixtures/websocket/obstacle_photo.json';
 import pastMaps from '../../../tests/fixtures/websocket/past_map.json';
 import photos from '../../../tests/fixtures/websocket/photos.json';
@@ -64,6 +65,9 @@ import type {
   RecordPayload,
   RecordSummary,
   RoomSettingsAnswer,
+  ScheduleEntry,
+  ScheduleReadCode,
+  SchedulesPayload,
   TimelineEvent,
 } from './types';
 
@@ -718,6 +722,60 @@ describe('the control command', () => {
     // On a vacuum with nothing else there is a Settings tab too.
     const live = { ...liveIdle, device_settings: liveRobotSettings.device_settings } as unknown as LivePayload;
     expect(hasSettings(live, false)).toBe(true);
+  });
+
+  it('the schedules come as the integration builds them', () => {
+    const states: Record<NonNullable<ScheduleEntry['state']>, true> = { on: true, off: true, disable: true };
+    const kinds: Record<ScheduleEntry['kind'], true> = { clean: true, patrol: true, other: true };
+    const edits: Record<ScheduleEntry['edit'], true> = { all: true, time: true, none: true };
+    // These are plain strings in JSON: checked here, the rest is typed without a cast.
+    const entries: ScheduleEntry[] = liveSchedules.schedules.entries.map((entry) => {
+      expect([...Object.keys(states), null]).toContain(entry.state);
+      expect(Object.keys(kinds)).toContain(entry.kind);
+      expect(Object.keys(edits)).toContain(entry.edit);
+      return {
+        ...entry,
+        state: entry.state as ScheduleEntry['state'],
+        kind: entry.kind as ScheduleEntry['kind'],
+        edit: entry.edit as ScheduleEntry['edit'],
+      };
+    });
+    const schedules: SchedulesPayload = { ...liveSchedules.schedules, status: 'ready', entries };
+    expect(liveSchedules.schedules.status).toBe('ready');
+    expect(schedules.next).toEqual({ id: entries[0].id, date: '2026-12-07', time: '17:43', days_ahead: 0 });
+    expect(schedules.uncounted).toBe(2);
+    expect(entries.map(({ state, kind, time, edit }) => [state, kind, time, edit])).toEqual([
+      ['on', 'clean', '17:43', 'all'],
+      ['on', 'clean', '09:00', 'time'],
+      ['off', 'clean', '12:00', 'none'],
+      ['on', 'clean', '08:00', 'none'],
+      ['off', 'clean', '10:00', 'all'],
+      ['off', 'clean', '15:00', 'all'],
+      ['on', 'patrol', '20:00', 'none'],
+      ['off', 'other', '22:00', 'none'],
+      ['disable', 'clean', '11:00', 'all'],
+      ['on', 'clean', null, 'none'],
+      [null, 'other', null, 'none'],
+    ]);
+    // One that runs once has a date and no days.
+    expect(entries.filter(({ date }) => date !== null).map(({ date, days }) => [date, days])).toEqual([['12-04', null]]);
+    // The whole home is no room at all; what is not understood is null.
+    expect(entries[1].rooms).toEqual([]);
+    expect(entries[6].rooms).toBeNull();
+    // A room of another map, and one that is gone.
+    expect(entries[3].rooms).toEqual([{ id: 16, name: 'Office', on_map: null }]);
+    expect(entries[4].rooms?.map(({ on_map: onMap }) => onMap)).toEqual([true, false]);
+    // A vacuum without a list of its schedules.
+    expect(liveIdle.schedules).toBeNull();
+  });
+
+  it('the answers of a read of the schedules are the ones the card knows', () => {
+    const { schedules: read } = commands.answers;
+    const codes: Record<ScheduleReadCode, true> = { ok: true, busy: true, not_offered: true, unavailable: true };
+    expect(Object.keys(codes)).toEqual(read.codes);
+    expect(Object.keys(read.examples)).toEqual(read.codes);
+    expect(errors.schedules).toEqual([]);
+    expect([requests.schedules.panel, requests.schedules_now.panel]).toEqual(['schedule', 'now']);
   });
 
   it('a refusal for who the user is comes as the integration builds it, and has its words', async () => {

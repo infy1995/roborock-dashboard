@@ -98,7 +98,73 @@ export interface LivePayload {
    * null for a robot without any of both. Missing in an older integration, which counts as null.
    */
   device_settings?: DeviceSettingsPayload | null;
+  /**
+   * What the vacuum starts by itself, as it was last read (the card asks with `schedules`);
+   * null for a robot without a list of its schedules. Missing in an older integration, which counts as null.
+   */
+  schedules?: SchedulesPayload | null;
 }
+
+/** The schedules of the live payload. Every time, day and date is the vacuum's, in `zone`. */
+export interface SchedulesPayload {
+  /**
+   * `unasked` (to be asked for: never read, or in doubt), `reading`, `ready`, `unread` (not read
+   * in full: nothing is known, never "none") or `app` (the vacuum keeps them in the Roborock app).
+   */
+  status: 'unasked' | 'reading' | 'ready' | 'unread' | 'app';
+  /** Null without one in the next 7 days, during a clean, and while it cannot be told. */
+  next: NextClean | null;
+  /** How many more may start by themselves at a time that is not known; never leave them unsaid. */
+  uncounted: number;
+  /** The time zone of the vacuum (`Europe/Warsaw`); null when it is not known. */
+  zone: string | null;
+  /** Whether its clock differs from Home Assistant's. */
+  zone_differs: boolean;
+  /** In the order of the vacuum; as last read, also while they are read again. */
+  entries: ScheduleEntry[];
+}
+
+/** The clean that the vacuum starts next by itself. */
+export interface NextClean {
+  /** The `id` of its entry. */
+  id: string;
+  /** `2026-12-25`. */
+  date: string;
+  /** `17:30`. */
+  time: string;
+  /** 0 today, 1 tomorrow, for the vacuum. */
+  days_ahead: number;
+}
+
+/** One schedule of the vacuum. */
+export interface ScheduleEntry {
+  id: string;
+  /** Another one after any change of the schedule; empty when `state` is null. */
+  version: string;
+  /** `disable`: the vacuum does not accept it any more, after a change of the map. Null: not in a shape that is known. */
+  state: 'on' | 'off' | 'disable' | null;
+  kind: 'clean' | 'patrol' | 'other';
+  /** `17:30`; null for a time that cannot be read. */
+  time: string | null;
+  /** Rising, 0 is Sunday; null for one that runs once or whose time cannot be read. */
+  days: number[] | null;
+  /** The month and the day (`12-24`) of one that runs once; the vacuum keeps no year. */
+  date: string | null;
+  /** The map of its rooms; null for the whole home, and when it is not told. */
+  map: number | null;
+  map_name: string | null;
+  /**
+   * Its rooms, by the names of their own map; none at all for the whole home, null when what it
+   * does is not understood. `on_map`: null on another map than the current one, or without its rooms.
+   */
+  rooms: { id: number; name: string | null; on_map: boolean | null }[] | null;
+  values: RoomValues | null;
+  /** What may be changed: `all`, only the `time` and the days, or `none`. */
+  edit: 'all' | 'time' | 'none';
+}
+
+/** The answer of `schedules`, given before the reads. */
+export type ScheduleReadCode = 'ok' | 'busy' | 'not_offered' | 'unavailable';
 
 /**
  * Where the value of a row stands: `ready`; `reading` (asked, none yet); `unread`

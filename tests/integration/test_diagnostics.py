@@ -6,6 +6,8 @@ import asyncio
 import json
 import logging
 import re
+from dataclasses import replace
+from datetime import datetime, time
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -32,7 +34,14 @@ from custom_components.roborock_dashboard.const import (
 from custom_components.roborock_dashboard.history import CleanHistory
 from custom_components.roborock_dashboard.history_file import history_store_key
 from custom_components.roborock_dashboard.layer_store import LayerStore
+from custom_components.roborock_dashboard.live import (
+    NextClean,
+    ScheduleEntry,
+    ScheduleRoom,
+    ScheduleView,
+)
 from custom_components.roborock_dashboard.parsing import CleanRecordDetail
+from custom_components.roborock_dashboard.parsing.schedules import Weekly
 from tests.integration.test_control_order import FEATURES
 from tests.integration.test_setup import _coordinator
 from tests.live_helpers import ACTIVE, IDLE, FakeStatus, make_properties_api
@@ -234,6 +243,7 @@ async def test_the_diagnostics_of_a_set_up_entry(
                 },
                 "clean_rows": {"readable": True, "count": 1},
                 "device_settings": {"read": 0, "unread": 0},
+                "schedules": None,
                 "job_in_flight": None,
             }
         },
@@ -374,6 +384,61 @@ async def test_the_clean_rows_show_only_a_flag_and_a_count(
         "count": 1,
     }
     assert str(RECORD_ID) not in text
+
+
+async def test_the_schedules_show_only_flags_and_counts(
+    hass: HomeAssistant,
+    hass_client: ClientSessionGenerator,
+    make_roborock_entry: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    entry = await _setup(hass, make_roborock_entry, {})
+    manager = entry.runtime_data[0]
+    timer_id = "1766570000001"
+    manager.live = replace(
+        manager.live,
+        schedules=ScheduleView(
+            status="ready",
+            next=NextClean(timer_id, datetime(2026, 12, 7, 17, 43), 0),
+            uncounted=1,
+            zone="Asia/Tokyo",
+            zone_differs=True,
+            entries=(
+                ScheduleEntry(
+                    timer_id,
+                    "0123456789abcdef",
+                    "on",
+                    "clean",
+                    when=Weekly(time(17, 43), (1,)),
+                    map=0,
+                    map_name="Fake Secret Floor",
+                    rooms=(ScheduleRoom(16, ROOM, True),),
+                ),
+                ScheduleEntry("1766570000002", "", None, "other"),
+            ),
+        ),
+    )
+    monkeypatch.setattr(manager.source, "schedules_on_robot", lambda: True)
+
+    data, text = await _download(hass, hass_client, entry)
+
+    assert data["vacuums"][VACUUM[:6]]["schedules"] == {
+        "status": "ready",
+        "on_robot": True,
+        "entries": 2,
+        "unread": 1,
+        "zone_known": True,
+        "zone_differs": True,
+    }
+    for secret in (
+        "17665700000",
+        "17:43",
+        "Tokyo",
+        "0123456789abcdef",
+        "Fake Secret Floor",
+        ROOM,
+    ):
+        assert secret not in text
 
 
 async def test_a_failing_part_is_reported_by_its_type(

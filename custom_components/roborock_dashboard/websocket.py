@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable, Collection, Iterable, Sequence
 from dataclasses import asdict
-from typing import Any, Final
+from typing import Any, Final, get_args
 
 import probatio
 from homeassistant.components import websocket_api
@@ -34,7 +34,14 @@ from .control import (
 from .history import CleanHistory
 from .history_entry import HistoryEntry
 from .links import SignedLinks, connection_links
-from .live import DeviceRow, DockAction, LiveClean
+from .live import (
+    DeviceRow,
+    DockAction,
+    LiveClean,
+    NextClean,
+    ScheduleEntry,
+    ScheduleView,
+)
 from .manager import (
     REASON_SAVING_OFF,
     CleanOrderAnswer,
@@ -64,9 +71,11 @@ from .parsing.room_settings import (
     table_version,
     values_of,
 )
+from .parsing.schedules import Once, Weekly
 from .past_map_store import StoredMap
 from .past_map_view import past_map_url
 from .photo_view import photo_url
+from .schedules import SchedulePanel
 from .source import NO_MAP, ControlFeatures
 from .util import short_id
 
@@ -85,6 +94,7 @@ COMMAND_ROOM_SETTINGS = "roborock_dashboard/room_settings"
 COMMAND_MAP_ROOMS = "roborock_dashboard/map_rooms"
 COMMAND_REFRESH = "roborock_dashboard/refresh"
 COMMAND_DEVICE_SETTINGS = "roborock_dashboard/device_settings"
+COMMAND_SCHEDULES = "roborock_dashboard/schedules"
 
 DEFAULT_HISTORY_LIMIT = 50
 ERR_UNAVAILABLE = "unavailable"
@@ -454,6 +464,55 @@ def device_settings_payload(
     return groups or None
 
 
+def _next_clean_payload(following: NextClean | None) -> dict[str, Any] | None:
+    if following is None:
+        return None
+    return {
+        "id": following.id,
+        "date": following.run.date().isoformat(),
+        "time": f"{following.run:%H:%M}",
+        "days_ahead": following.days_ahead,
+    }
+
+
+def _schedule_payload(entry: ScheduleEntry) -> dict[str, Any]:
+    when = entry.when
+    return {
+        "id": entry.id,
+        "version": entry.version,
+        "state": entry.state,
+        "kind": entry.kind,
+        "time": None if when is None else f"{when.at:%H:%M}",
+        "days": list(when.days) if isinstance(when, Weekly) else None,
+        # The robot keeps no year.
+        "date": f"{when.month:02}-{when.day:02}" if isinstance(when, Once) else None,
+        "map": entry.map,
+        "map_name": entry.map_name,
+        "rooms": None
+        if entry.rooms is None
+        else [asdict(room) for room in entry.rooms],
+        "values": None if entry.values is None else asdict(entry.values),
+        "edit": entry.edit,
+    }
+
+
+def schedules_payload(view: ScheduleView | None) -> dict[str, Any] | None:
+    """The schedules of the vacuum, their times as the vacuum's wall time.
+
+    ``None`` for a robot without a list of them to read.
+    """
+    if view is None:
+        return None
+    return {
+        "status": view.status,
+        "next": _next_clean_payload(view.next),
+        "uncounted": view.uncounted,
+        "zone": view.zone,
+        "zone_differs": view.zone_differs,
+        "entries": [_schedule_payload(entry) for entry in view.entries],
+    }
+
+
 def locked_groups(
     manager: VacuumManager, connection: websocket_api.ActiveConnection
 ) -> frozenset[str]:
@@ -506,6 +565,7 @@ def live_payload(
         "device_settings": device_settings_payload(
             live.device_settings, live.dock_actions, locked=locked
         ),
+        "schedules": schedules_payload(live.schedules),
     }
 
 
@@ -1252,6 +1312,34 @@ def ws_device_settings(
     connection.send_result(msg["id"], {"code": code})
 
 
+@websocket_api.websocket_command(
+    {
+        probatio.Required("type"): COMMAND_SCHEDULES,
+        probatio.Required("entity_id"): cv.entity_id,
+        probatio.Required("panel"): probatio.In(get_args(SchedulePanel.__value__)),
+    }
+)
+@callback
+def ws_schedules(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Start the reads of the schedules that the vacuum keeps.
+
+    Read-only, on a client's request only. The answer is a code, given before the
+    reads: the schedules come with the live payload. ``panel``: the part of the card
+    that shows them, which decides how old they may be.
+    """
+    manager = _find_manager(hass, msg["entity_id"])
+    if manager is None:
+        _LOGGER.debug("schedules of %s: no vacuum found", msg["entity_id"])
+        connection.send_result(msg["id"], {"code": "unavailable"})
+        return
+    code = manager.async_read_schedules(msg["panel"])
+    connection.send_result(msg["id"], {"code": code})
+
+
 @callback
 def async_register_commands(hass: HomeAssistant) -> None:
     """Register the commands (once per Home Assistant start)."""
@@ -1268,3 +1356,4 @@ def async_register_commands(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_map_rooms)
     websocket_api.async_register_command(hass, ws_refresh)
     websocket_api.async_register_command(hass, ws_device_settings)
+    websocket_api.async_register_command(hass, ws_schedules)

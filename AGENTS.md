@@ -125,7 +125,8 @@ state of a board says so (FRONTEND rule 10).
   commands (`get_*`, `app_get_dryer_setting` for the drying of the dock, and for the
   floors and the carpets `app_get_robot_setting`, for the carpets also
   `app_get_carpet_deep_clean_status`, and for them and after a read of the settings of
-  the rooms `app_get_init_status`), among
+  the rooms `app_get_init_status`, for the schedules also `get_timezone`,
+  `get_timer_summary` and `get_timer_detail`), among
   them `get_clean_record_map` with a record's start time, which
   reads the map of a past clean and changes nothing of core's own map, and, when
   the card shows the cleaning settings: as they come on screen, on a change of
@@ -155,7 +156,7 @@ state of a board says so (FRONTEND rule 10).
   table of rooms, or names none of the map, is told as such, never as rooms
   without settings. The card's reads of the sequence, of the order and of the settings of
   the rooms wait within their 5 s for each other and for a read of the settings of the
-  vacuum or the dock (below); while a control holds the slot they are `busy`. Writes are only the
+  vacuum or the dock or of the schedules (below); while a control holds the slot they are `busy`. Writes are only the
   allowlisted commands of `control.py`, each pinned with its builder in
   `tests/integration/test_control.py` (the settings of the vacuum and the dock in
   `test_control_device_settings.py`, those of the camera in `test_control_camera.py`, more of the settings of the rooms in
@@ -195,7 +196,7 @@ state of a board says so (FRONTEND rule 10).
   of both groups: one read serves both, and a change of one bit keeps the others. The
   robot's region, which decides the code of "vacuum only", comes from
   `app_get_init_status`: read with
-  the group `carpet` until it told it, and after a read of the settings of the rooms on a
+  the group `carpet` or the schedules (below) until it told it, and after a read of the settings of the rooms on a
   robot that can start rooms with them, there only while no such read was sent, answered or
   not, since the start of Home Assistant. It is kept in memory by the
   vacuum's hash, also through a reload. After a change of what the robot does on
@@ -214,6 +215,24 @@ state of a board says so (FRONTEND rule 10).
   core's. A robot that keeps several periods of do not disturb (bit 140 of the feature
   text of the account, which core's device holds) has none of its rows: other commands
   set them.
+- The schedules stored on the vacuum are read on a client's request only
+  (`roborock_dashboard/schedules`), on a robot with feature 122, never from a timer:
+  `get_timezone`, `get_timer_summary`, then one `get_timer_detail` per schedule, and once
+  per run `app_get_init_status` for where the robot keeps them, until it told. The tab
+  asks as it comes on screen, at most every 10 s per vacuum from the end of the last
+  series. Now asks as it comes on screen or reconnects when the last read is more than 10
+  minutes old, and while it stays on screen once the shown clean has passed or 6 h after
+  the last read, and once an hour after a read that failed; else the answer comes from
+  memory. The slot is free between the requests, and they wait as the reads of the
+  settings do, but the time that others hold the slot does not count to the 60 s. A
+  detail without an answer is asked once more in a series; a second silence, or a list we
+  cannot read, and the schedules are told as not read, never as none. Around a change its
+  own reads go without the 10 s. Kept in memory only.
+- The next clean is the first wall time after the robot's wall time now, within 7 days,
+  of the schedules that are on, start a clean and have a time we can read. A "once"
+  counts only when its date is today or tomorrow. Wall times are compared as they stand.
+  In the hour that a clock change skips or repeats we show the time as written and
+  promise nothing.
 - The writes the owner approved, sent as the Roborock app sends them (compared
   with the app plugin): one setting with its own command, on every model
   (`set_custom_mode` suction, `set_water_box_custom_mode` water, `set_mop_mode`
@@ -451,7 +470,7 @@ state of a board says so (FRONTEND rule 10).
 - No polling timers of our own: work is triggered by core's updates (the
   exceptions are single waits: one after a user's action, below, the 2 s before the
   read-back of a change of the camera, above, and 1 s before a
-  read of the settings of the vacuum or the dock that a client set off is tried again, when it gave way
+  read of the settings of the vacuum or the dock or of the schedules that a client set off is tried again, when it gave way
   to a live read that then did not start). During a
   clean and its dock tail the live timeline is read at core's updates at least
   15 s apart, and, when core shows a new state of the robot, at the first core
@@ -485,7 +504,8 @@ state of a board says so (FRONTEND rule 10).
   the cleaning order, the settings of the rooms (also around a change of them and before a
   start with them) and the reads
   of the settings of the vacuum and the dock (above;
-  for those that a clean holds back also the status before a change), the reads around a
+  for those that a clean holds back also the status before a change), those of the
+  schedules (above), the reads around a
   change of the camera, those around an
   action during a clean, the `get_status` before a job of the dock, the one before back to
   the clean and core's read-back when that sent nothing (above) and core's refresh of
@@ -534,8 +554,8 @@ state of a board says so (FRONTEND rule 10).
   clean runs, one at a time, only with the option to save them on. They go after
   live reads, core's refresh when the dock is done and the one map refresh after
   a clean, and before the history and
-  the past maps (while a series of reads of the settings of the vacuum or the dock is under way, all
-  three wait for its end): the robot serves only the
+  the past maps (while a series of reads of the settings of the vacuum or the dock or of
+  the schedules is under way, all three wait for its end): the robot serves only the
   photos of its newest clean, while records, timelines and maps stay readable as
   long as it lists the clean. A photo that got an answer lets the next one go at
   once, one without an answer waits for core's next update, and a live read
@@ -646,9 +666,11 @@ state of a board says so (FRONTEND rule 10).
   data); use a hash. The one existing exception is the entity `unique_id`, which
   contains the full device id (`duid`) and must not be changed.
 - The diagnostics download holds counts, flags and states only (the model, the
-  version, the robot's state, the kind of job in flight): no device ids (vacuums
+  version, the robot's state, the kind of job in flight; of the schedules how many
+  there are and whether they and their zone were read): no device ids (vacuums
   by hash prefix and `short_id`), record ids or times, names, photo uids, links
-  or bytes; an error only by its type.
+  or bytes, and no id, time, day, room or zone of a schedule; an error only by its
+  type. The log keeps to the same for the schedules.
 
 ## Code
 

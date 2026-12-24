@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import gc
+import json
 import logging
 from collections.abc import Callable, Iterator
 from dataclasses import replace
@@ -46,16 +47,19 @@ from custom_components.roborock_dashboard.parsing.timers import (
 )
 from custom_components.roborock_dashboard.schedules import ScheduleBook
 from custom_components.roborock_dashboard.source import RobotTimeout
+from custom_components.roborock_dashboard.websocket import live_payload
 from tests.integration.test_control_order import FEATURES, ROOMS, show_map
+from tests.json_helpers import as_json
 from tests.live_helpers import ACTIVE, IDLE, set_update_success
 from tests.parsing.test_device_settings import DRYER, SAROS_10R
-from tests.parsing.test_schedules import HOME, timer
+from tests.parsing.test_schedules import CUSTOM, HOME, timer
 from tests.parsing.test_schedules import ROOMS as ROOM_PARAMS
 from tests.photo_robot import IDS, OLDER, SHORT, Setup
 from tests.sim.core import Simulated
 from tests.sim.vacuum import SimulatedVacuum
 
 PACKAGE = "custom_components.roborock_dashboard"
+FIXTURES = Path(__file__).parents[1] / "fixtures" / "websocket"
 LINE = "Schedules of " + SHORT + ": {}"
 FIRST, SECOND = "1766570000001", "1766570000002"
 READS = ["zone", "summary", f"detail {FIRST}", f"detail {SECOND}"]
@@ -1141,6 +1145,38 @@ async def test_another_zone_forgets_what_passed(world: World) -> None:
     await world.read()
 
     assert world.view.next == NextClean(FIRST, RUN, 0)
+
+
+async def test_the_example_of_the_live_payload_is_what_the_integration_sends(
+    world: World,
+) -> None:
+    """One schedule of each kind that the card tells apart, and one not read."""
+    example = json.loads((FIXTURES / "live_schedules.json").read_text())
+    ids = iter(str(1766570000001 + number) for number in range(12))
+    room = ROOM_PARAMS | {"segments": "16"}
+    world.robot.map_names = {0: "Ground floor", 1: "Upstairs"}
+    world.robot.names = {0: {16: "Kitchen", 17: "Living room"}, 1: {16: "Office"}}
+    world.has(
+        on(timer_id=next(ids), params=ROOM_PARAMS),
+        on("0 9 * * 0,6", next(ids), params=CUSTOM),
+        on("0 12 * * 3", next(ids), status="off", params=HOME | {"unknown": 1}),
+        on("0 8 * * 6", next(ids), params=room | {"map_index": 1}),
+        on("0 10 * * 2", next(ids), status="off", params=room | {"segments": "16,30"}),
+        on("0 15 4 12 *", next(ids), status="off", params=HOME),
+        on("0 20 * * 0,1,2,3,4,5,6", next(ids), method="start_patrol", params=None),
+        on("0 22 * * 0", next(ids), status="off", method="start_something"),
+        on("0 11 * * 1", next(ids), status="disable", params=ROOM_PARAMS),
+        on("30 6 * * 1-5", next(ids), params=HOME),
+        UnreadTimer(next(ids)),
+    )
+    await world.read()
+
+    sent = live_payload(world.manager.live, photos_tab=False, locked=())
+
+    assert as_json(sent) == as_json(example)
+    entries = example["schedules"]["entries"]
+    assert {entry["edit"] for entry in entries} == {"all", "time", "none"}
+    assert {entry["state"] for entry in entries} == {"on", "off", "disable", None}
 
 
 async def test_logs_hold_nothing_of_a_schedule(

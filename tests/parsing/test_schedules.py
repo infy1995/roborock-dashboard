@@ -43,6 +43,8 @@ NO_ROUTES = dataclasses.replace(
     is_clean_route_setting_supported=False,
     is_shake_mop_set_supported=False,
 )
+# A robot with routes whose mode codes carry none.
+NO_SHAKE_MOP = dataclasses.replace(SAROS_10R, is_shake_mop_set_supported=False)
 NO_SEQUENCE = dataclasses.replace(SAROS_10R, is_clean_then_mop_mode_supported=False)
 NO_SMART_PLAN = dataclasses.replace(SAROS_10R, is_smart_clean_mode_set_supported=False)
 
@@ -414,6 +416,8 @@ def test_edit_of(params: object, expected: ScheduleEdit) -> None:
         (ROOMS, "on", None, "none"),
         (ROOMS, "disable", 1, "all"),
         (ROOMS, "disable", None, "all"),
+        (without(ROOMS, "map_index"), "disable", 0, "all"),
+        (ROOMS | {"map_index": -1}, "disable", 0, "all"),
         (ROOMS | {"map_index": "0"}, "disable", 0, "none"),
         # A map that is not told is not the one that is not known.
         (without(ROOMS, "map_index"), "on", None, "none"),
@@ -442,6 +446,14 @@ def test_no_edit_of_what_the_robot_does_not_offer() -> None:
     assert edit(HOME, NO_SEQUENCE) == "all"
     assert edit(HOME | {"seq_type": 1}, NO_SEQUENCE) == "none"
     assert edit(SMART, NO_SMART_PLAN) == "none"
+
+
+@pytest.mark.parametrize("params", [SMART, CUSTOM])
+def test_no_edit_of_a_mode_whose_codes_have_no_route(params: object) -> None:
+    """Its route cannot be compared, so an edit could change it unseen."""
+    assert plan_of(timer(params), NO_SHAKE_MOP) is not None
+    assert edit(params, NO_SHAKE_MOP) == "none"
+    assert edit(HOME, NO_SHAKE_MOP) == "all"
 
 
 # The version and the zones

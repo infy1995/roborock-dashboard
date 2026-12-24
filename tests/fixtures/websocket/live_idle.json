@@ -40,5 +40,6 @@
     "editable": true,
     "rooms_take_passes": false
   },
-  "device_settings": null
+  "device_settings": null,
+  "schedules": null
 }

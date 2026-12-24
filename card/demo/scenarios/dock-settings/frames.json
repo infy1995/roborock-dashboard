@@ -893,7 +893,8 @@
         ],
         "actions": []
        }
-      }
+      },
+      "schedules": {"status": "app", "next": null, "uncounted": 0, "zone": null, "zone_differs": false, "entries": []}
      }
     },
     {

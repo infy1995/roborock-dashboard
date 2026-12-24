@@ -9,7 +9,7 @@ rules:
       30 s on a cloud one, while a clean runs), and have no timer of their own (the
       one-shot delay of the card's refresh after a tap is the card's; a user's
       action during a clean waits 2 s once for the one read that follows it, as
-      does a change of the camera, and a read of the settings of the vacuum or the dock that a client asked for
+      does a change of the camera, and a read of the settings of the vacuum or the dock or of its schedules that a client asked for
       waits 1 s when it
       gave way to a live read that then did not start).
       While a clean runs and the dock works after it they are at least 15 s
@@ -117,7 +117,7 @@ rules:
     status: done
     comment: diagnostics.py, config entry diagnostics in every state in which Home
       Assistant offers them; the options, the states of core's entries and, per
-      vacuum hash, flags and counts only.
+      vacuum hash, flags and counts only (also of the schedules).
       Device ids, record ids and times, photo uids, links, room names and entity
       ids are left out; async_redact_data is a second guard.
   discovery:
