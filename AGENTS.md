@@ -237,7 +237,11 @@ state of a board says so (FRONTEND rule 10).
 - Known limits of the starts. The mode can be another than we know: changed in the app
   and not polled by core yet, or by a change of ours out of custom mode without an
   answer when none of ours was held before it. A start with settings of its own then
-  goes, and the rooms and zones still carry their own settings.
+  goes, and the rooms and zones still carry their own settings. And any start without an answer
+  (rooms, zones, either way) is not watched, so while core still shows the
+  robot on its dock a second one is let through; if the robot took the
+  first, it begins the clean anew. (A second start of the whole home goes on with
+  the clean instead.)
 - The seven settings of the dock, approved and compared the same way, each with one
   command and only with a value that `parsing/device_settings.py` offers for the
   robot: when the mop is washed with `set_smart_wash_params` (`smart_wash` 1 after

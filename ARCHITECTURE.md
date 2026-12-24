@@ -683,7 +683,9 @@ zones: request -> build: the same checks of the robot and the map; the zones as 
 
 Known limits: a mode changed in the app that core has not polled yet, and a change of ours
 out of custom without an answer while nothing of ours was held (`note_unanswered`), are not
-seen, so the start goes; the places still carry their own settings.
+seen, so the start goes; the places still carry their own settings. A start without an
+answer is not watched, here as for `rooms` and `zones`: until core shows the clean a second
+one is let through and, if the robot took the first, begins the clean anew.
 
 ### Settings of the vacuum and the dock
 

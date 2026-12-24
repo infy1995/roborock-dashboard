@@ -236,6 +236,37 @@ async def test_the_outer_passes_are_the_robot_s_where_it_keeps_them(
     assert params["repeat"] == repeat
 
 
+async def outer_passes(setup: Setup) -> object:
+    assert (await send(setup)).code == "ok"
+    [params] = [p for n, p in setup.robot.sent if n == "app_segment_clean_subdivision"]
+    assert isinstance(params, dict)
+    return params["repeat"]
+
+
+async def test_the_outer_passes_are_those_of_our_own_newer_answer(
+    robot: Setup,
+) -> None:
+    """Our own ``get_status`` told other passes than core's last poll."""
+    await robot.poll(CUSTOM | {"repeat": 1})
+    codes = {key: CUSTOM[key] for key in ("fan_power", "water_box_mode", "mop_mode")}
+    robot.robot.status_values = codes | {"repeat": 2}
+    assert await robot.manager.async_read_cleaning() == "ok"
+
+    assert await outer_passes(robot) == 2
+
+
+async def test_the_outer_passes_are_those_just_set(robot: Setup) -> None:
+    """Core still shows one pass; our change to two went through."""
+    # Customize offers no passes, so they are set in another mode before it.
+    await robot.poll(DOCKED | {"repeat": 1})
+    two = {"setting": "passes", "option": "2"}
+    assert (await send(robot, two, "set_setting")).code == "ok"
+    later(robot)
+    assert await set_mode(robot, "custom") == "ok"
+
+    assert await outer_passes(robot) == 2
+
+
 async def test_the_one_pass_of_vac_then_mop_is_not_asked_of_it(robot: Setup) -> None:
     """That is a rule of the mode of the whole home; each room has its own."""
     robot.robot.sequence = 1

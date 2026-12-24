@@ -873,6 +873,10 @@ holds now. It is
 | `not_offered` | An id that is no room of the map, a room twice, `repeat` out of 1 to 2 on a robot that keeps its passes or out of 1 to 3 on another, or more than one pass on a robot whose room clean takes no passes (no feature 114) or in vac then mop. |
 | `custom_per_room` | The robot is in custom mode (any of its suction, water and route is custom's) and has the exact custom mode: the app then cleans each room with that room's own settings, by another command. Use [`custom_rooms`](#custom_rooms), or choose another mode first. |
 
+After `timeout` the robot may have begun, and the integration does not watch for it: while
+core still shows the robot on its dock, a second start goes and begins the clean anew. This
+is so for `zones`, `custom_rooms` and `custom_zones` too.
+
 ### `zones`
 
 ```json
