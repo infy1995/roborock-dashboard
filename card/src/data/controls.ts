@@ -937,7 +937,7 @@ interface Call extends Moment {
   kind: PressKind | 'part' | 'order' | 'skip' | 'add_area' | DockTask;
   /** For a job of the dock: whether the vacuum said since that it washes. */
   washed?: boolean;
-  /** For a skip, an added area, the way back and a job of the dock: the vacuum it is of. */
+  /** For a clean, a skip, an added area, the way back and a job of the dock: the vacuum it is of. */
   vacuum?: string;
   /** For a skip and an added area: the place when it was answered. */
   place?: number | null;
@@ -1516,8 +1516,10 @@ export function useControls(
       return;
     }
     const mine: Call = { ...now.now, id: ++counter.current, kind: pressed, was: action ? false : undefined };
-    if (pressed === 'back') {
+    if (pressed === 'clean' || pressed === 'back') {
       mine.vacuum = now.entityId;
+    }
+    if (pressed === 'back') {
       lastAction.current = mine.id;
     }
     started.current.set(mine.id, pressed);
@@ -1604,18 +1606,23 @@ export function useControls(
         const at = latest.current;
         const kept = at.calls.find((one) => one.id === mine.id);
         const fresh = at.settings.target?.() ?? null;
-        if (
+        const over =
           !mounted.current ||
           at.entityId !== now.entityId ||
           (kept ? !at.callHolds(kept) : seen.current.has(mine.id)) ||
-          fresh === null ||
-          fresh === 'none' ||
-          // Also as the read showed another mode: it would start with settings that were not shown.
-          fresh.action !== rooms.action
-        ) {
+          fresh === null;
+        // Also as the read showed another mode: it would start with settings that were not shown.
+        if (over || fresh === 'none' || fresh.action !== rooms.action) {
           started.current.delete(mine.id);
-          console.debug('roborock-dashboard-card: control clean: not sent, the card, the state, the rooms or the zones changed');
           drop(mine.id);
+          // By the mode, as Customize whose settings are not read yet has no start at all.
+          const [was, is] = [now, at].map((one) => one.settings.cleaning?.mode ?? null);
+          if (!over && is !== null && (was === 'custom') !== (is === 'custom')) {
+            console.debug('roborock-dashboard-card: control clean: not sent, the mode changed');
+            setFailure({ ...(kept ?? mine), text: at.t(is === 'custom' ? 'controls.failed_custom' : 'controls.failed_not_custom') });
+            return;
+          }
+          console.debug('roborock-dashboard-card: control clean: not sent, the card, the state, the rooms or the zones changed');
           return;
         }
         // With settings of its own it goes as it was tapped: others that came meanwhile were

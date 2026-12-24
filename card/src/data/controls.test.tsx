@@ -1755,13 +1755,18 @@ describe('useControls: Clean of the chosen rooms', () => {
     state = 'docked',
     target,
     reading,
+    mode,
   }: {
     state?: string;
     target: () => CleanTarget;
     reading?: () => Promise<unknown> | null;
+    /** The mode shown; none is one not known. */
+    mode?: string;
   }) {
     latest = useControls(hass, VACUUM, state, { state: null, active: false }, t, 0, [], {
-      cleaning: null,
+      cleaning: mode
+        ? ({ mode, modes: [], settings: [], passes_stored: true, editable: true, rooms_take_passes: true } as CleaningPayload)
+        : null,
       target,
       ...(reading ? { reading } : {}),
     }, []);
@@ -1785,18 +1790,21 @@ describe('useControls: Clean of the chosen rooms', () => {
     expect(JSON.stringify(debug.mock.calls)).toContain('control clean: waits for the cleaning read');
   });
 
-  it('sends nothing after a read that showed another mode, whose start is another one', async () => {
+  it('sends nothing after a read that showed Customize, whose start is another one, and says so', async () => {
     let settle!: () => void;
     let read: Promise<void> | null = new Promise<void>((resolve) => (settle = resolve));
     let target: CleanTarget = ROOMS;
-    await mount(<RoomsProbe target={() => target} reading={() => read} />);
+    const root = await mount(<RoomsProbe target={() => target} reading={() => read} mode="vac_and_mop" />);
     await press('clean');
     target = { action: 'custom_rooms', map: 0, map_rooms_version: ROOMS.map_rooms_version, settings_version: 'v', segments: [16] };
     read = null;
+    await act(() => render(<RoomsProbe target={() => target} reading={() => read} mode="custom" />, root));
     await act(async () => settle());
     await flush();
     expect(ws.calls).toHaveLength(0);
     expect([...latest!.pending]).toEqual([]);
+    expect(latest!.notices).toEqual(['The mode changed to Customize before the start. Check the settings and start again.']);
+    expect(debug).toHaveBeenCalledWith('roborock-dashboard-card: control clean: not sent, the mode changed');
   });
 
   it('sends nothing after the read when the card went meanwhile', async () => {

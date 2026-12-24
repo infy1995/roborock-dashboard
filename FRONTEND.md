@@ -814,6 +814,9 @@ are the rules of the controls, which the pull requests that add them keep; where
   says "Not read" and a tap asks again. No row where the map has no grid of its rooms, as What to
   clean says that they are not known. A focused part that goes gives the focus to
   its room, else to the row of them all. An open room does not stay open on another map.
+  The changes of all rooms share one row of the queue and one notice, and unlike that of
+  another setting the answer to one is told also after a newer choice or a change of the
+  vacuum's state, as a write may take a minute.
 - **The settings of the zones.** With Zones chosen, on a robot that starts zones with
   settings of their own, that row is "Zone settings" instead: one set for all the zones, in
   the shell's memory by vacuum, from the defaults, its summary always in view. A choice sends nothing and has no ring; the
@@ -823,7 +826,8 @@ are the rules of the controls, which the pull requests that add them keep; where
   whole home never does, and zones only while the modes of the robot are not known. A note under the buttons (in the sheet under Clean) says that the settings were not
   read, or names the rooms that will be cleaned without settings and what they get; for the whole
   home it promises nothing, as the vacuum decides. A start goes with the settings shown at
-  the tap, also when it waited for a read, and no change of a room goes beside it. One refused because the
+  the tap, also when it waited for a read, and no change of a room goes beside it. Where the mode went into or out of Customize during that
+  wait nothing is sent, and a notice says so. One refused because the
   settings changed shows the new ones and sends nothing more.
 - **The settings of the dock, the carpets and the floors** (the boards' `settings-*`; `ui/setting-list.tsx`, the
   rows and words of `data/device-settings.ts`). A row names a setting and its value,
@@ -978,7 +982,9 @@ are the rules of the controls, which the pull requests that add them keep; where
   focused pin); a tap that hits no pin goes to the room under it, a tap on a
   pin still opens its photo. A tap adds a room or removes it; the order of the
   taps does not count, as in the Roborock app, which sends the same command:
-  the vacuum keeps the order stored in it (see The cleaning order). The
+  the vacuum keeps the order stored in it (see The cleaning order); only a start in
+  Customize with settings of each room sends the numbered rooms first, by their number, and
+  the rest in the order of the taps (`customRoomsCall`). The
   hint says "Tap rooms to choose them". With none chosen no room is dimmed and
   Clean is disabled as "Choose rooms"; with some chosen the other rooms dim (shown
   desaturated and lightly darkened, never covered by a dark layer, so that the
@@ -1016,7 +1022,8 @@ are the rules of the controls, which the pull requests that add them keep; where
   live one is not used. Clean of chosen rooms sends the map flag, the
   version and the ids, and the passes only where the live payload says the
   rooms take them (`rooms_take_passes`) and the mode is not vac then mop;
-  otherwise 1.
+  otherwise 1; a start in Customize with settings of each room sends the version of those
+  settings instead of the passes.
 - **The cleaning order** (the boards `now-order-wide` and `now-order-phone`).
   A number on a room is its place in the order the vacuum stores, never the
   order of the taps in Rooms; no numbers during a clean. A vacuum without the
@@ -1095,7 +1102,8 @@ are the rules of the controls, which the pull requests that add them keep; where
   map_changed` clear the zones as they clear the chosen rooms; rooms and zones
   are kept side by side on one grid. Clean of zones sends the map flag, the
   version, the zones (six decimals) and the live passes, 1 in vac then mop or
-  without the settings read; each refusal is worded for the user
+  without the settings read (a start in Customize with settings of the zones sends those, their
+  passes among them, instead); each refusal is worded for the user
   (`map_changed`, `custom_per_room`, `too_small`, `outside_map`, `too_many`, the
   schema's `invalid_format`, and as for rooms `robot_busy`, "The vacuum is busy
   now. Try again when it's free."), never by its code.

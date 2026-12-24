@@ -44,7 +44,7 @@ export interface RoomChoice {
    * `map_rooms_version`; null while they are not known or still being read.
    */
   grid: RoomGrid | null;
-  /** The rooms chosen on that grid, in the order of the taps (which does not count). */
+  /** The rooms chosen on that grid, in the order of the taps (which counts only in `customRoomsCall`, for those without a number). */
   chosen: readonly number[];
   /** The zones drawn on that grid, in fractions of the map's picture. */
   zones: readonly Zone[];

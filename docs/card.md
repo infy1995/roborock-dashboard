@@ -322,7 +322,7 @@ the sheet is open, as it does while the rows are on screen.
   notice shows also when the value changed meanwhile, and goes with the next
   choice of that setting or tap of a button, or when the vacuum's state changes or
   the connection comes back; the answer to a choice that a newer one of the same setting followed
-  gives none. Each setting has its own notice.
+  gives none (a change of the [settings of the rooms](#settings-of-each-room) always tells its answer). Each setting has its own notice.
 - A mode button also sends the suction, water and route you last had in a
   regular mode, as the app does, so that a mode comes back with them. The card
   keeps them in memory only.
@@ -375,13 +375,16 @@ In Rooms:
 - A chosen room has a check before its name, or its number in the
   [cleaning order](#cleaning-order), and the other rooms dim (they lose their colour and darken a little, so the vacuum stays visible). The order
   of the taps does not count, as in the Roborock app, which sends the same
-  command: the vacuum cleans the rooms in the order stored in it.
+  command: the vacuum cleans the rooms in the order stored in it. Only in Customize, on a
+  vacuum that starts rooms with [settings of their own](#settings-of-each-room), the card sends the rooms with a
+  number first, by it, and then the others in the order of the taps.
 - Clean names what it cleans: "Clean: Bedroom, Living room", from three rooms
   "Clean: 3 rooms". With no room chosen it reads "Choose rooms" and is off.
 - A tap on Clean sends the rooms through the integration
   (`roborock_dashboard/control`, `app_segment_clean`) with the passes shown in
   the settings, where the vacuum takes passes with a room clean; otherwise, and
-  in Vac followed by Mop, each room is cleaned once.
+  in Vac followed by Mop, each room is cleaned once. In Customize, on a vacuum with such a
+  start, each room goes with the passes of its own settings.
 - When the map changes (another floor) or its rooms change (divided or merged
   in the app, which gives them a new version), the choice is cleared and Rooms
   stays: choose the rooms again. If the rooms changed after the tap on Clean,
@@ -398,7 +401,7 @@ In Rooms:
   names and takes its tap.
 - In Customize the rooms are cleaned with [settings of their own](#settings-of-each-room).
   A vacuum without such a start takes them as in any other mode. If the mode turned to
-  Customize just before the start, the card starts nothing and asks you to check the settings.
+  Customize or to another one just before the start, the card starts nothing and asks you to check it.
 
 The card asks the integration for the rooms of the map when it first shows the
 controls (also when they turn on), after every reconnect, when it switches to

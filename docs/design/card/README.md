@@ -435,7 +435,8 @@ redraws a board only for a state it adds.
   Each room on the map is also reached with Tab and chosen with Enter or Space,
   so the map is the one place to choose rooms. The order of the taps does not
   count, as in the Roborock app, which sends the same command: the vacuum keeps
-  the order stored in it. With an order stored a chosen room shows a number (its
+  the order stored in it (only a start in Customize with settings of each room sends the
+  numbered rooms first and the rest in the order of the taps). With an order stored a chosen room shows a number (its
   place among the chosen ones) instead of the check, a room with no place in the
   order keeps the check, and with no order stored every chosen room has a check
   (the two last states of `now-rooms-states-wide`; `now-docked-*` draw the

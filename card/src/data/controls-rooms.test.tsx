@@ -77,7 +77,7 @@ function Probe({ state = 'docked', live = FREE, epoch = 0, entityId = VACUUM, cl
       choiceTarget(
         { area: chosen ? 'rooms' : 'whole', chosen: chosen ?? [], grid, zones: [], frame: null } as unknown as RoomChoice,
         cleaning,
-        { version: rooms.version, zones: null, order: [3] },
+        cleaning?.mode === 'custom' ? { version: rooms.version, zones: null, order: [3] } : null,
       ),
     mapChanged,
     roomsSent,
@@ -655,6 +655,61 @@ describe('Clean of rooms with their own settings', () => {
     await act(async () => settle());
     await flush();
     expect(sent()).toEqual([custom()]);
+  });
+
+  it.each([
+    ['out of Customize', CUSTOM, 'vac_and_mop', true, 'The mode changed before the start. Check it and start again.'],
+    ['into Customize, whose settings are not read yet', { ...CUSTOM, mode: 'vac_and_mop' }, 'custom', false,
+      'The mode changed to Customize before the start. Check the settings and start again.'],
+  ] as const)('that waits for a read which shows a change %s sends nothing and says so', async (_name, cleaning, mode, known, notice) => {
+    let settle!: () => void;
+    const reading = new Promise<void>((resolve) => (settle = resolve));
+    await show({ chosen, reading, cleaning });
+    if (known) {
+      await read();
+    }
+    await clean();
+    expect([...latest.pending]).toEqual(['clean']);
+    await again({ chosen, reading, cleaning: { ...CUSTOM, mode } });
+    await act(async () => settle());
+    await flush();
+    expect([sent(), [...latest.pending], latest.notices]).toEqual([[], [], [notice]]);
+  });
+
+  it('that waits for a read says nothing of the mode when the vacuum left its state, or without another mode', async () => {
+    let settle!: () => void;
+    const reading = new Promise<void>((resolve) => (settle = resolve));
+    await start({ chosen, reading });
+    await clean();
+    await again({ chosen, reading, state: 'cleaning', cleaning: { ...CUSTOM, mode: 'vac_and_mop' } });
+    await again({ chosen, reading, cleaning: { ...CUSTOM, mode: 'vac_and_mop' } });
+    await act(async () => settle());
+    await flush();
+    expect([sent(), latest.notices]).toEqual([[], []]);
+    const next = new Promise<void>((resolve) => (settle = resolve));
+    await again({ chosen, reading: next });
+    await clean();
+    expect([...latest.pending]).toEqual(['clean']);
+    await again({ chosen: [], reading: next });
+    await act(async () => settle());
+    await flush();
+    expect([sent(), latest.notices]).toEqual([[], []]);
+  });
+
+  it('holds back neither the rooms nor Clean of another vacuum, where its late answer says nothing', async () => {
+    await start({ chosen });
+    await clean();
+    await again({ chosen, entityId: 'vacuum.other' });
+    await read();
+    expect([latest.settingsBlocked('rooms'), off(), [...latest.pending]]).toEqual([false, false, []]);
+    await answer(0, { code: 'refused', reason: 'robot_busy' });
+    expect(latest.notices).toEqual([]);
+    // Answered, it holds its own vacuum no more either.
+    await again({ chosen });
+    await read();
+    expect([latest.settingsBlocked('rooms'), off()]).toEqual([false, false]);
+    await clean();
+    expect(sent()).toEqual([custom(), custom()]);
   });
 
   it('lets no change of a room go beside it, also while it waits for a read', async () => {
