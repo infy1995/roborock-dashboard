@@ -228,6 +228,18 @@ describe('useRoomSettings', () => {
     expect(shown.now()?.version).toBe(OK.version);
   });
 
+  it.each([
+    ['another map', { grid: gridAt(OK.map_rooms_version!, 1) }],
+    ['another version of the rooms', { grid: gridAt(NEXT) }],
+    ['a new connection', { epoch: 1 }],
+  ])('knows nothing now of what was read before %s', async (_, next) => {
+    const { set, answer } = await start();
+    await answer(OK);
+    // Not wanted, so that no new read takes its place.
+    await set({ wanted: false, ...next });
+    expect(shown.now()).toBeNull();
+  });
+
   it('forgets the settings of the rooms shown, with a read in flight, and a tap reads again', async () => {
     const { ws, answer } = await start();
     const of = { map: 0, map_rooms_version: OK.map_rooms_version! };
@@ -290,6 +302,28 @@ describe('withMode', () => {
   it('takes the value of a mode that offers no choice', () => {
     expect(withMode({ ...VACUUMED, fan: 103 }, 'mop', SLIDER)).toMatchObject({ fan: 105, water: 235 });
     expect(withMode(MOPPED, 'vacuum', SLIDER)).toMatchObject({ fan: 102, water: 200 });
+  });
+
+  it('takes no water and no suction off into a mode that they would undo, also where it offers them', () => {
+    // A robot without Mop offers every level of water in each mode, one with a gentle suction 105 beside Mop.
+    const all = MODES.map((one) => ({
+      ...one,
+      settings: one.settings.map((row) =>
+        row.key === 'water'
+          ? { ...row, options: [200, 201, 202, 203] }
+          : row.key === 'fan' && row.options.length > 0
+            ? { ...row, options: [105, ...row.options] }
+            : row,
+      ),
+    }));
+    const wet = { ...VACUUMED, mode: 'vac_and_mop', water: 203 };
+    expect(withMode(wet, 'vacuum', all)).toEqual({ ...VACUUMED, water: 200 });
+    expect(withMode(VACUUMED, 'vac_and_mop', all)).toMatchObject({ water: 202 });
+    expect(withMode(VACUUMED, 'vac_then_mop', all)).toMatchObject({ water: 202 });
+    expect(withMode({ ...MOPPED, water: 203 }, 'vac_and_mop', all)).toMatchObject({ fan: 102, water: 203 });
+    expect(withMode({ ...MOPPED, water: 203 }, 'vacuum', all)).toMatchObject({ fan: 102, water: 200 });
+    // What makes no mode stays.
+    expect(withMode({ ...wet, fan: 103 }, 'vac_then_mop', all)).toMatchObject({ fan: 103, water: 203 });
   });
 
   it('leaves a room without routes without one', () => {

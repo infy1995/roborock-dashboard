@@ -109,7 +109,16 @@ export function useRoomSettings(hass: Hass, entityId: string, input: RoomSetting
   };
 }
 
-/** The settings of a room in another mode: what that mode offers too stays, the rest gets its default. */
+/** The codes that make the mode, whatever else is set: no water is Vacuum, suction off is Mop. */
+const NO_WATER = 200;
+const SUCTION_OFF = 105;
+
+/**
+ * The settings of a room in another mode: what that mode offers too stays, the rest
+ * gets its default. So does a code that makes a mode, also where the mode offers it
+ * (a robot without Mop offers no water in all of them), as with the mode buttons:
+ * else the room would stay in the mode it had.
+ */
 export function withMode(values: RoomValues, mode: string, modes: readonly RoomModeSettings[]): RoomValues {
   const to = modes.find((one) => one.mode === mode);
   if (!to || mode === values.mode) {
@@ -117,7 +126,8 @@ export function withMode(values: RoomValues, mode: string, modes: readonly RoomM
   }
   const kept = to.settings.map(({ key, options, default: other }) => {
     const value = values[key];
-    return [key, value !== null && options.includes(value) ? value : other];
+    const ofMode = key === 'water' ? mode === 'vacuum' || value === NO_WATER : key === 'fan' && value === SUCTION_OFF;
+    return [key, value !== null && !ofMode && options.includes(value) ? value : other];
   });
   return { ...values, ...Object.fromEntries(kept), mode };
 }
