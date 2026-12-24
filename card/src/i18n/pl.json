@@ -866,7 +866,7 @@
   "device.dry_time_hours": "{n} godz.",
   "device.unread": "Nie odczytano",
   "device.unconfirmed": "Robot nie potwierdził zmiany „{setting}”; mógł ją wykonać.",
-  "schedule.back": "Wróć do listy: Harmonogram",
+  "schedule.back": "Wróć do harmonogramu",
   "schedule.next": "Następne sprzątanie",
   "schedule.today": "Dzisiaj {time}",
   "schedule.tomorrow": "Jutro {time}",

@@ -551,12 +551,12 @@ ol, ul {
   padding: 8px;
   border-radius: 8px;
 }
-.cleans .record[aria-current], .photo-filter[aria-pressed='true'], .group-button[aria-current],
+.cleans .record[aria-current], .entry-row.selected, .photo-filter[aria-pressed='true'], .group-button[aria-current],
 .station-action.station-stop, .part-question .part-reset, .routine.control[aria-busy='true'],
 .station-action.control[aria-busy='true'] {
   background: color-mix(in srgb, var(--primary-color) 16%, var(--rr-tint-base, var(--rr-section)));
 }
-.cleans .record[aria-current] time, .photo-filter[aria-pressed='true'], .group-button[aria-current],
+.cleans .record[aria-current] time, .entry-row.selected .setting-label, .photo-filter[aria-pressed='true'], .group-button[aria-current],
 .station-action.station-stop,
 .photo-filter[aria-pressed='true'] .photo-filter-count, .part-question .part-reset,
 .routine.control[aria-busy='true'], .station-action.control[aria-busy='true'] {
@@ -1653,13 +1653,13 @@ dialog > .viewer {
   margin-top: 12px;
 }
 /* A warning: its icon (the ink of the warning) and its text, in the strong ink. */
-.now-warnings li, .sheet-notice li, .part-notice li, .find-notice li, .settings-notice li {
+.now-warnings li, .sheet-notice li, .part-notice li, .find-notice li, .tab-notices li {
   display: flex;
   align-items: flex-start;
   gap: 10px;
   line-height: 20px;
 }
-.now-warnings li + li, .sheet-notice li + li, .settings-notice li + li {
+.now-warnings li + li, .sheet-notice li + li, .tab-notices li + li {
   margin-top: 4px;
 }
 /* The advice of a warning, a second and smaller line under its name; a warning
@@ -1673,7 +1673,7 @@ dialog > .viewer {
 .now-warnings li.advised + li {
   margin-top: 10px;
 }
-.now-warnings li > .icon, .sheet-notice li > .icon, .part-notice li > .icon, .find-notice li > .icon, .settings-notice li > .icon {
+.now-warnings li > .icon, .sheet-notice li > .icon, .part-notice li > .icon, .find-notice li > .icon, .tab-notices li > .icon {
   flex: none;
   color: var(--rr-warning-ink);
 }
@@ -2276,7 +2276,7 @@ button.part > .icon:last-of-type {
   width: 20px;
   height: 20px;
 }
-.settings-notice {
+.tab-notices {
   margin-bottom: 12px;
 }
 .zone-list {
@@ -2287,6 +2287,48 @@ button.part > .icon:last-of-type {
 }
 .zone-details {
   grid-area: details;
+}
+/* "Schedule": without a clean to show the section of the list alone, across the panel, as
+   History's; on the medium zones the map takes what the clean leaves below it, whose two
+   sections stand side by side where each has 260px. */
+:is(.medium, .wide) .zones-schedule:not(:has(> .zone-details > *)) {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "list";
+}
+:is(.medium, .wide) .zones-schedule:not(:has(> .zone-details > *)) > :not(.zone-list) {
+  display: none;
+}
+:is(.medium, .wide:not(.full)) .zones-schedule > .zone-details {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
+  align-items: start;
+  align-content: start;
+}
+:is(.narrow, .split) .zones-schedule {
+  --map-max-height: min(28rem, 50dvh);
+}
+/* On a phone the heading of an opened clean, then when and what, then the map of its rooms. */
+.schedule-head {
+  font-size: 16px;
+  font-weight: 500;
+}
+:is(.narrow, .split) .zones.zones-schedule > .zone-details > * {
+  order: 0;
+}
+.zones .schedule-list > .section-head {
+  margin-bottom: 8px;
+}
+.schedule-list > .control-note {
+  margin-top: 8px;
+}
+.schedule-list .notice:not(:only-child) {
+  color: var(--primary-text-color);
+}
+:is(.schedule-when, .schedule-what) dl {
+  max-width: none;
+}
+:is(.schedule-when, .schedule-what) dd {
+  text-align: end;
 }
 /* In the zones the gap between the blocks is the zones' own, and a section's
    content starts 12px under its head (the head's margin). */
@@ -2867,6 +2909,86 @@ button.setting-row {
 .setting-row.unread :is(.setting-value, .icon) {
   color: var(--rr-primary-ink);
 }
+/* The rows of a list of things that open (EntryRow), each with its own switch or what
+   stands in its place. The button that opens reaches over the whole row; the switch lies
+   above it. The lines between them stop at the one that is shown. */
+.entries {
+  list-style: none;
+}
+.entry-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 20px;
+  gap: 8px;
+  align-items: center;
+  box-sizing: border-box;
+  min-height: 64px;
+  margin: 0 -8px;
+  padding: 8px;
+  border-bottom: 1px solid var(--divider-color);
+}
+.entries > li:last-child > .entry-row, .entry-row.selected, .entries > li:has(+ li > .entry-row.selected) > .entry-row {
+  border-bottom-color: transparent;
+}
+.entry-row.selected {
+  border-radius: 8px;
+}
+.entry-row > .setting-row {
+  display: block;
+  min-height: 0;
+}
+.entry-row > .setting-row::after {
+  position: absolute;
+  inset: 0;
+  border-radius: 8px;
+  content: '';
+}
+/* The ring goes round the row, inside it, as the list may cut off what stands out. */
+.entry-row > .setting-row:focus-visible {
+  outline: none;
+}
+.entry-row > .setting-row:focus-visible::after {
+  outline: 2px solid var(--primary-color);
+  outline-offset: -2px;
+}
+.entry-row > .setting-row > span:empty {
+  display: none;
+}
+.entry-row .setting-label {
+  color: var(--primary-text-color);
+}
+.entry-row.dim:not(.selected) .setting-label, .entry-row > .icon, .entry-aside {
+  color: var(--secondary-text-color);
+}
+.entry-when {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 8px;
+}
+.entry-time {
+  font-size: 16px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.entry-line {
+  display: block;
+}
+.entry-line.warn, .control-note.warn, .entry-aside > .icon {
+  color: var(--rr-warning-ink);
+}
+.entry-switch {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  align-items: center;
+  justify-content: end;
+  width: 56px;
+  height: 44px;
+}
+.entry-aside {
+  display: inline-flex;
+}
 /* The values of an open row, one under the other on the tile's tint, each with its
    note; the one that is set looks like a pressed chip and has a check. */
 .setting-values {
@@ -3417,6 +3539,12 @@ dialog.settings-sheet[data-more]:has(.sheet-foot) {
     overflow: auto;
   }
   .shell.fixed:is(.medium, .wide:not(.full)) :is(.zones-photos, .zones-settings) {
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .shell.fixed:is(.medium, .wide:not(.full)) .zones-schedule:has(> .zone-details > *) {
+    grid-template-rows: minmax(var(--map-floor, 16rem), 1fr) minmax(0, auto);
+  }
+  .shell.fixed:is(.medium, .wide:not(.full)) .zones-schedule:not(:has(> .zone-details > *)) {
     grid-template-rows: minmax(0, 1fr);
   }
   /* The list of groups stays beside its columns, which are as high as the view. */

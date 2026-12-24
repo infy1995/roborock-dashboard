@@ -1,0 +1,248 @@
+// "Schedule": the cleans the vacuum starts by itself, on the three zones of the card
+// (ui/panel-layout.tsx): the list in List, the map with the rooms of the shown clean in
+// Stage, when it starts and what it does in Details. A medium or wide card shows the
+// next clean beside the list until one is opened; on a phone an opened clean takes the
+// place of the list, with a way back in List, and its map comes only with its rooms.
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import type { PanelProps } from '../../card/panels';
+import type { RoomGrid } from '../../data/map-rooms';
+import { schedulesStand } from '../../data/schedules';
+import type { LivePayload, ScheduleEntry } from '../../data/types';
+import { datePassed, daysText, goneText, inOrder, modeText, onceText, placeText, refusedText, repeatText, zoneLine } from '../../format/schedules';
+import type { MessageKey, Translate } from '../../i18n';
+import { Back } from '../../ui/back';
+import { FactList } from '../../ui/blocks';
+import { focusFirstIfLost, holdsFocus } from '../../ui/focus';
+import { MapPicture } from '../../ui/map-picture';
+import { NoMapLine } from '../../ui/no-map-line';
+import { ErrorNotice, Notice } from '../../ui/notice';
+import { fitMap, PanelLayout } from '../../ui/panel-layout';
+import { RoomLayer, type RoomChoice } from '../../ui/room-choice';
+import { sayOnChange } from '../../ui/said';
+import { Section } from '../../ui/section';
+import { TabNotices } from '../../ui/warnings';
+import { List } from './list';
+
+/** Whether a clean is of rooms of another map: told only with the rooms of the current one at hand. */
+const ofOtherMap = ({ map, rooms }: ScheduleEntry, grid: RoomGrid | null): boolean =>
+  !!rooms?.length && map !== null && grid !== null && grid.payload.map !== map;
+
+/** The rooms of a clean on the current map; none for one the vacuum no longer accepts, whose rooms are of an older map. */
+function roomsOnMap({ state, map, rooms }: ScheduleEntry, grid: RoomGrid | null): number[] {
+  if (!rooms || state === 'disable' || !grid || grid.payload.map !== map) {
+    return [];
+  }
+  const there = new Set(grid.payload.labels.map(({ id }) => id));
+  return rooms.filter(({ id, on_map }) => on_map !== false && there.has(id)).map(({ id }) => id);
+}
+
+export function ScheduleTab(props: PanelProps) {
+  const { data, t, language, form } = props;
+  const { live, schedule: kept } = data;
+  const reads = data.useSchedules('schedule');
+  const [, redraw] = useState(0);
+  const phone = form === 'narrow' || form === 'split';
+  const schedules = live.status === 'ready' ? (live.data.schedules ?? null) : null;
+  const stands = schedules ? schedulesStand(schedules, reads) : 'none';
+  const entries = schedules && stands === 'list' ? inOrder(schedules.entries) : [];
+  const has = (id: string | null) => entries.some((entry) => entry.id === id);
+  // Only a list read in full says that a clean is gone.
+  if (kept.open !== null && schedules?.status === 'ready' && !has(kept.open)) {
+    console.debug('roborock-dashboard-card: schedule: the open clean is gone; closed');
+    kept.open = null;
+  }
+  // The next clean when the columns first needed one: it stays, also when another one
+  // is the next, for as long as the list holds it.
+  const preselected = useRef<string | null>(null);
+  if (!has(preselected.current)) {
+    preselected.current = null;
+  }
+  if (!phone && kept.open === null && preselected.current === null && entries.length > 0) {
+    const next = schedules!.next?.id ?? null;
+    preselected.current = has(next) ? next : entries[0].id;
+  }
+  const id = kept.open ?? (phone ? null : preselected.current);
+  const shown = entries.find((entry) => entry.id === id) ?? null;
+  // The clean shown last, so that the list can give its row the focus back.
+  const seen = useRef<string | null>(null);
+  seen.current = shown?.id ?? seen.current;
+  // What had the focus may go with this drawing (Back, the row of a clean deleted elsewhere,
+  // "Try again"): read here, while it is still on the page.
+  const zones = useRef<HTMLDivElement>(null);
+  const held = holdsFocus(zones.current);
+  useLayoutEffect(() => {
+    if (!held || !zones.current) {
+      return;
+    }
+    const rows = [...zones.current.querySelectorAll<HTMLElement>('[data-entry]')];
+    const row = rows.find((one) => one.dataset.entry === seen.current) ?? rows[0];
+    const section = zones.current.querySelector<HTMLElement>('.schedule-list');
+    if (section) {
+      section.tabIndex = -1;
+    }
+    focusFirstIfLost([zones.current.querySelector<HTMLElement>('.back'), row?.querySelector('button'), section]);
+  });
+  // Another clean begins at its top, wherever the one before it was scrolled to.
+  useLayoutEffect(() => {
+    zones.current?.querySelector(':scope > .zone-details')?.scrollTo?.({ top: 0 });
+  }, [shown?.id]);
+  const said = stands === 'list' ? `${entries.length} clean(s)` : stands;
+  useEffect(() => {
+    sayOnChange(data.photoChanges, 'roborock-dashboard-card: Schedule shows: %s', said);
+  }, [said, data.photoChanges]);
+
+  if (live.status === 'error') {
+    return <ErrorNotice code={live.code} t={t} />;
+  }
+  if (live.status !== 'ready' || !schedules) {
+    return <Notice>{t(live.status === 'loading' ? 'notice.loading' : 'notice.unavailable')}</Notice>;
+  }
+  const open = (next: string | null) => {
+    console.debug('roborock-dashboard-card: schedule: a clean %s', next === null ? 'closed' : 'opened');
+    kept.open = next;
+    redraw((count) => count + 1);
+  };
+  const now = new Date();
+  const zone = stands === 'list' ? zoneLine(schedules, now, t) : null;
+  return (
+    <>
+      {/* Its time goes on by itself, which is not to be announced each time. */}
+      <TabNotices notices={zone === null ? [] : [zone]} quiet t={t} />
+      <PanelLayout
+        name="schedule"
+        form={form}
+        full={props.full}
+        memory={data.photoChanges}
+        zonesRef={zones}
+        arrange={(element) => void fitMap(element)}
+        scroll={{ list: t('panel.schedule'), details: t('region.clean') }}
+        list={
+          phone && shown ? (
+            <Back text={t('panel.schedule')} label={t('schedule.back')} onBack={() => open(null)} />
+          ) : (
+            <List
+              schedules={schedules}
+              entries={entries}
+              reads={reads}
+              now={now}
+              selected={shown?.id ?? null}
+              t={t}
+              language={language}
+              onOpen={open}
+            />
+          )
+        }
+        stage={shown && <Stage {...props} live={live.data} entry={shown} phone={phone} />}
+        details={
+          shown && (
+            <>
+              {phone && (
+                <h2 class="schedule-head">
+                  {shown.time === null ? t('schedule.in_app') : `${shown.time}, ${repeatText(shown, t, language)}`}
+                </h2>
+              )}
+              <When entry={shown} passed={datePassed(shown, schedules.zone, now)} t={t} language={language} />
+              <What entry={shown} grid={data.mapRooms.grid} t={t} />
+            </>
+          )
+        }
+      />
+    </>
+  );
+}
+
+/** The map of the current rooms, with those of the clean as Clean shows the chosen ones, only to look at. */
+function Stage({ data, live, entry, phone, fixed, t }: PanelProps & { live: LivePayload; entry: ScheduleEntry; phone: boolean }) {
+  // A picture that fails is added to `failedPictures`, and one that loads gives `mapShape`.
+  const [, setPictures] = useState(0);
+  const redraw = () => setPictures((count) => count + 1);
+  const { grid, names } = data.mapRooms;
+  const picture = data.mapPicture(live.map_entity);
+  const noMap = picture === null || (picture !== 'held' && data.failedPictures.has(picture.url));
+  const chosen = roomsOnMap(entry, grid);
+  const other = ofOtherMap(entry, grid) && entry.state !== 'disable';
+  const said = noMap ? 'no map' : chosen.length > 0 ? `${chosen.length} room(s) of the clean` : other ? 'another map' : 'no rooms of the clean';
+  useEffect(() => {
+    sayOnChange(data.photoChanges, 'roborock-dashboard-card: the map of Schedule shows: %s', said);
+  }, [said, data.photoChanges]);
+  if (phone && (noMap || chosen.length === 0)) {
+    return null;
+  }
+  // Rooms of its own, so that what Clean cleans stays as the user chose it.
+  const nothing = () => {};
+  const choice: RoomChoice = {
+    area: 'rooms', grid, chosen, zones: [], frame: null, names,
+    choose: nothing, toggle: nothing, setZones: nothing, clear: nothing,
+  };
+  return (
+    <>
+      {noMap && <NoMapLine>{t('now.no_map')}</NoMapLine>}
+      <MapPicture
+        picture={picture}
+        failed={data.failedPictures}
+        shape={data.mapShape}
+        entity={live.map_entity ?? ''}
+        zoom={data.mapZoom}
+        fixed={!!fixed}
+        overlay={(place) =>
+          grid && <RoomLayer choice={choice} place={place} disabled mode={chosen.length > 0 ? 'choose' : 'read'} t={t} />
+        }
+        hint={other ? t('schedule.other_map_rooms') : undefined}
+        onFailed={redraw}
+        onLoaded={redraw}
+        t={t}
+      />
+    </>
+  );
+}
+
+/** When the clean starts; not there for a time that cannot be read, of which What says enough. */
+function When({ entry, passed, t, language }: { entry: ScheduleEntry; passed: boolean; t: Translate; language: string }) {
+  if (entry.time === null) {
+    return null;
+  }
+  const once = onceText(entry, language);
+  return (
+    <Section class="schedule-when" title={t('schedule.when')} icon="schedule">
+      <FactList
+        rows={[
+          [t('schedule.time'), entry.time],
+          once === null ? [t('schedule.chosen_days'), daysText(entry.days ?? [], t)] : [t('schedule.once'), once],
+        ]}
+      />
+      {passed && <p class="control-note">{t('schedule.date_passed')}</p>}
+    </Section>
+  );
+}
+
+/** What the clean does, and why it cannot be changed here. */
+function What({ entry, grid, t }: { entry: ScheduleEntry; grid: RoomGrid | null; t: Translate }) {
+  const { kind, rooms, edit } = entry;
+  const other = ofOtherMap(entry, grid);
+  const refused = refusedText(entry, t);
+  // The rooms of another map mostly have no names; then the map is what tells them.
+  const nameless = other && rooms!.every(({ name }) => name === null);
+  const place = nameless ? [t('schedule.other_map_rooms'), entry.map_name].filter(Boolean).join(', ') : placeText(entry, t);
+  const reason: MessageKey | null =
+    kind === 'patrol'
+      ? 'schedule.open_patrol'
+      : edit !== 'none'
+        ? null
+        : other && entry.state !== 'disable'
+          ? 'schedule.open_other_map'
+          : 'schedule.open_unknown';
+  return (
+    <Section class="schedule-what" title={t('schedule.what')} icon="start">
+      {kind !== 'patrol' && rooms !== null && (
+        <FactList
+          rows={[
+            [t(rooms.length > 0 ? 'rooms.rooms' : 'rooms.what'), place],
+            [t('settings.mode'), modeText(entry, t)],
+          ]}
+        />
+      )}
+      {refused && <p class="control-note warn">{refused}</p>}
+      {[refused ? null : goneText(entry, t), reason && t(reason)].map((line) => line && <p key={line} class="control-note">{line}</p>)}
+    </Section>
+  );
+}

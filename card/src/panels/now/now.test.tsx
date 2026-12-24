@@ -14,7 +14,7 @@ import type { HistoryPayload, LivePayload, MapRoomsPayload, RecordPayload, Recor
 import { formatTime } from '../../format/dates';
 import { groupSteps } from '../../format/steps';
 import { createTranslator } from '../../i18n';
-import { button, mount, noFacts, settle, texts } from '../../testing/fake-hass';
+import { button, mount, noFacts, noSchedules, settle, texts } from '../../testing/fake-hass';
 import { areaOf, HOUSE, HOUSE_FRAME, houseGrid, ROOM_ZONE } from '../../testing/zones';
 import { placeZone } from '../../data/zones';
 import type { RoomChoice } from '../../ui/room-choice';
@@ -93,6 +93,7 @@ function element(
         usePhotos: () => ({ status: 'loading' }),
         useDeviceSettings: () => ({ retry: () => {}, opening: false, retrying: new Set() }),
         settingsGroups: new Map(),
+        ...noSchedules(),
         starPhoto: () => Promise.resolve(null),
         deletePhoto: () => Promise.resolve(null),
         obstaclePhoto: () => Promise.resolve({ code: 'not_found' }),

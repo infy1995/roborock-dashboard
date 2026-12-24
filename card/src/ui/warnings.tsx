@@ -7,6 +7,7 @@ import type { Warning } from '../data/facts';
 import { adviceKey } from '../format/advice';
 import type { Translate } from '../i18n';
 import { Icon } from './icon';
+import { Section } from './section';
 
 function warningText(warning: Warning, t: Translate): string {
   if ('key' in warning) {
@@ -21,6 +22,15 @@ function warningText(warning: Warning, t: Translate): string {
 export const warningName = (warning: Warning) =>
   'key' in warning ? warning.key : `${'unknown' in warning ? 'unknown ' : ''}${warning.error} error`;
 
+/** The notices of a tab, over all its columns; nothing without one. `quiet`: not announced, for one that changes by itself. */
+export function TabNotices({ notices, quiet, t }: { notices: readonly string[]; quiet?: boolean; t: Translate }) {
+  return notices.length === 0 ? null : (
+    <Section class="tab-notices" warning role="group" aria-label={t('tiles.warnings')}>
+      <WarningList warnings={[]} notices={notices} repeated={quiet} t={t} />
+    </Section>
+  );
+}
+
 /** The warnings, each with its advice where it has one, then the notices; each with its icon. */
 export function WarningList({
   warnings,
@@ -31,7 +41,7 @@ export function WarningList({
   warnings: readonly Warning[];
   /** What a control that was refused or failed may have done (data/controls.ts). */
   notices?: readonly string[];
-  /** The notices are announced elsewhere already: here they are only shown. */
+  /** The notices are only shown, not announced, as where that is done elsewhere already. */
   repeated?: boolean;
   t: Translate;
 }) {

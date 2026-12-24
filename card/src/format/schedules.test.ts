@@ -1,7 +1,7 @@
 import liveSchedules from '../../../tests/fixtures/websocket/live_schedules.json';
 import type { NextClean, ScheduleEntry, SchedulesPayload } from '../data/types';
 import { createTranslator } from '../i18n';
-import { daysText, inOrder, nextText, placeText, whenText, zoneLine } from './schedules';
+import { cleanText, datePassed, daysText, goneText, inOrder, refusedText, nextText, placeText, whenText, zoneLine } from './schedules';
 
 const en = createTranslator('en');
 const pl = createTranslator('pl');
@@ -56,6 +56,26 @@ describe('when a schedule runs', () => {
   });
 });
 
+describe('the date of one that runs once', () => {
+  // 23:30 of the 31st in Warsaw, still the 31st in UTC; and 00:30 of the 1st there.
+  const late = new Date('2026-12-31T22:30:00Z');
+  const after = new Date('2026-12-31T23:30:00Z');
+
+  it.each<[string | null, string | null, Date, boolean]>([
+    ['12-31', 'Europe/Warsaw', late, false],
+    ['01-01', 'Europe/Warsaw', late, false],
+    ['12-30', 'Europe/Warsaw', late, true],
+    ['01-02', 'Europe/Warsaw', late, true],
+    ['12-31', 'Europe/Warsaw', after, true],
+    ['12-31', 'UTC', after, false],
+    // Nothing is said of a clock that is not known, nor of one with days.
+    ['12-30', null, late, false],
+    [null, 'Europe/Warsaw', late, false],
+  ])('%s in %s at %s has passed: %s', (date, zone, now, passed) => {
+    expect(datePassed(entry({ days: null, date }), zone, now)).toBe(passed);
+  });
+});
+
 describe('what a schedule cleans', () => {
   it.each<[string, Partial<ScheduleEntry>, string]>([
     ['the whole home', {}, 'Whole home'],
@@ -63,13 +83,44 @@ describe('what a schedule cleans', () => {
     ['a room without a name', { map: 0, rooms: [room(16, null), room(17, 'Kitchen')] }, 'Room 16, Kitchen'],
     ['a room that is gone', { map: 0, rooms: [room(16, 'Kitchen'), room(17, null, false)] }, 'Kitchen'],
     ['only rooms that are gone', { map: 0, rooms: [room(17, null, false)] }, 'Rooms'],
-    ['another map', { map: 1, rooms: [room(3, null, null)] }, 'Rooms of another map'],
+    // Another map, or the current one whose rooms are not known yet.
+    ['a map without names', { map: 1, rooms: [room(3, null, null)] }, 'Rooms'],
+    ['a map with a name', { map: 1, map_name: 'Upstairs', rooms: [room(3, null, null)] }, 'Rooms, Upstairs'],
     ['another map whose rooms have names', { map: 1, rooms: [room(3, 'Attic', null), room(4, null, null)] }, 'Attic, Room 4'],
-    ['a map that is not told', { rooms: [room(3, null, null)] }, 'Room 3'],
+    ['a map that is not told', { rooms: [room(3, null, null)] }, 'Rooms'],
     ['a patrol', { kind: 'patrol', rooms: null }, 'Patrol'],
     ['something else', { kind: 'other', rooms: null }, 'Set up in the Roborock app'],
   ])('%s', (_name, more, text) => {
     expect(placeText(entry(more), en)).toBe(text);
+  });
+});
+
+describe('how a schedule cleans, and what is wrong with it', () => {
+  const values = { mode: 'vacuum', fan: 102, water: 200, route: 300, passes: 1 };
+
+  it('names the mode after the place, where it is told', () => {
+    const rooms = [room(19, 'Bedroom')];
+    expect(cleanText(entry({ rooms, values }), en)).toBe('Bedroom, Vacuum');
+    expect(cleanText(entry({ rooms, values: { ...values, mode: null } }), en)).toBe('Bedroom');
+    expect(cleanText(entry({ kind: 'patrol', rooms: null }), en)).toBe('Patrol');
+  });
+
+  it.each<[string, Partial<ScheduleEntry>, string | null]>([
+    ['accepted', {}, null],
+    ['rooms', { state: 'disable', rooms: [room(1, 'Attic', false)] }, 'The rooms on the map have changed. Choose them again.'],
+    ['the whole home', { state: 'disable' }, 'The map has changed. Open this clean and save it again.'],
+    // The card could not save it, so it does not say so.
+    ['one of the app', { state: 'disable', edit: 'none' }, null],
+  ])('says why it is not accepted: %s', (_name, more, text) => {
+    expect(refusedText(entry(more), en)).toBe(text);
+  });
+
+  it('counts the rooms that are gone', () => {
+    const gone = (...rooms: (boolean | null)[]) => goneText(entry({ rooms: rooms.map((on, id) => room(id, null, on)) }), en);
+    expect([gone(true, null), gone(true, false), gone(false, false, null)]).toEqual([
+      null, '1 room is no longer on the map.', '2 rooms are no longer on the map.',
+    ]);
+    expect(goneText(entry({ rooms: null }), en)).toBeNull();
   });
 });
 

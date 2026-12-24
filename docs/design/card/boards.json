@@ -298,8 +298,16 @@
       "width": 1440,
       "height": 900,
       "stage": "redesign",
-      "later": "The whole tab comes in 0.19.0.",
-      "demo": null
+      "later": "The switches of the rows, Add, the form with Save and Cancel, and Delete come later in 0.19.0. Until then the rows say On and Off, and an opened clean is only shown.",
+      "demo": [
+        {
+          "state": "schedules",
+          "view": "panel",
+          "tab": "Schedule",
+          "click": ".entries li:nth-child(2) button",
+          "wait": ".zones-schedule .map-room"
+        }
+      ]
     },
     {
       "file": "schedule-medium.html",
@@ -307,17 +315,35 @@
       "width": 900,
       "height": 1000,
       "stage": "redesign",
-      "later": "The whole tab comes in 0.19.0.",
-      "demo": null
+      "later": "The switches of the rows, Add, the form with Save and Cancel, and Delete come later in 0.19.0. Until then the rows say On and Off, and an opened clean is only shown.",
+      "demo": [
+        {
+          "state": "schedules",
+          "view": "panel",
+          "tab": "Schedule",
+          "click": ".entries li:nth-child(2) button",
+          "wait": ".zones-schedule .map-room"
+        }
+      ]
     },
     {
       "file": "schedule-phone.html",
       "title": "Schedule on a phone",
       "width": 860,
       "height": null,
+      "screens": "Two phone screens of 390 px: the list, and a clean opened from it.",
       "stage": "redesign",
-      "later": "The whole tab comes in 0.19.0.",
-      "demo": null
+      "later": "The switches of the rows, Add, the form with Save and Cancel, and Delete come later in 0.19.0. Until then the rows say On and Off, and an opened clean is only shown, its map under What.",
+      "demo": [
+        { "state": "schedules", "view": "card", "tab": "Schedule" },
+        {
+          "state": "schedules",
+          "view": "card",
+          "tab": "Schedule",
+          "click": ".entries li:nth-child(2) button",
+          "wait": ".zones-schedule .map-room"
+        }
+      ]
     },
     {
       "file": "schedule-states-wide.html",
@@ -325,7 +351,7 @@
       "width": 1440,
       "height": null,
       "stage": "redesign",
-      "later": "The whole tab comes in 0.19.0.",
+      "later": "The switches of the rows with their notices, Add, Delete and Next clean on Now come later in 0.19.0. The states of the list and of an opened clean are built, with On and Off as text.",
       "demo": null
     },
     {
@@ -334,7 +360,7 @@
       "width": 1440,
       "height": null,
       "stage": "redesign",
-      "later": "The whole tab comes in 0.19.0.",
+      "later": "The whole form comes later in 0.19.0.",
       "demo": null
     },
     {

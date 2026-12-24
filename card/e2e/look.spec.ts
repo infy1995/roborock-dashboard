@@ -151,6 +151,7 @@ const look = (panel: Element) => {
 
 for (const [state, theme] of [
   ['photos', 'light'],
+  ['schedules', 'light'],
   ['warnings', 'light'],
   ['cleaning', 'light'],
   ['cleaning', 'dark'],
@@ -466,10 +467,13 @@ for (const [theme, secondary] of [
       filterStars: 0,
       inline: 0,
       rings: 0,
+      // Schedule: the first line of the clean that is shown, on its tint, and of one that is off.
+      shownEntries: 0,
+      quietEntries: 0,
     };
     // `older-fails` is a made clean in progress whose steps have a problem, which
     // the recorded one has none of.
-    for (const state of ['photos', 'warnings', 'cleaning', 'older-fails'] as const) {
+    for (const state of ['photos', 'schedules', 'warnings', 'cleaning', 'older-fails'] as const) {
       const card = await openDemo(page, { view: 'panel', state, theme });
       if (secondary !== null) {
         await page.evaluate((colour) => {
@@ -501,6 +505,8 @@ for (const [theme, secondary] of [
         seen.states += await panel.locator('.record-state svg.icon').count();
         seen.historyStats += await panel.locator('.zones-history .stat').count();
         seen.dayLabels += await panel.locator('.day-label').count();
+        seen.shownEntries += await panel.locator('.entry-row.selected .entry-time').count();
+        seen.quietEntries += await panel.locator('.entry-row.dim .entry-time').count();
         seen.shownRows += await panel.locator('.cleans .record[aria-current] time').count();
         seen.results += await panel.locator('.clean-head .result-mark').count();
         seen.chevrons += await panel.locator('.record-chevron svg.icon').filter({ visible: true }).count();
@@ -577,6 +583,7 @@ for (const [theme, secondary] of [
     expect(seen.viewer, 'photo viewer seen').toBeGreaterThan(0);
     expect(seen.stars, 'stars of the photos seen').toBeGreaterThan(0);
     expect(seen.questions, 'the question of a delete seen').toBeGreaterThan(0);
+    expect(seen.quietEntries, 'a clean that is off seen').toBeGreaterThan(0);
     expect(seen.captions, 'captions of the tiles seen').toBeGreaterThan(0);
     expect(seen.counts, 'counts of the filters seen').toBeGreaterThan(0);
     expect(seen.filterStars, 'the star of Favorites seen').toBeGreaterThan(0);
@@ -585,6 +592,7 @@ for (const [theme, secondary] of [
       expect(seen.back, 'way back seen').toBeGreaterThan(0);
     } else {
       expect(seen.shownRows, 'shown row seen').toBeGreaterThan(0);
+      expect(seen.shownEntries, 'the shown clean of the schedule seen').toBeGreaterThan(0);
       expect(seen.inline, 'the photo beside the grid seen').toBeGreaterThan(0);
       expect(seen.rings, 'the ring of its tile seen').toBeGreaterThan(0);
     }

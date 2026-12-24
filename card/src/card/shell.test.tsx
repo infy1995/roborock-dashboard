@@ -7,6 +7,7 @@ import liveCarpetSettings from '../../../tests/fixtures/websocket/live_carpet_se
 import liveDockSettings from '../../../tests/fixtures/websocket/live_dock_settings.json';
 import liveFloorSettings from '../../../tests/fixtures/websocket/live_floor_settings.json';
 import liveIdle from '../../../tests/fixtures/websocket/live_idle.json';
+import liveSchedules from '../../../tests/fixtures/websocket/live_schedules.json';
 import type { Hass } from '../data/hass';
 import type { LivePayload, MapRoomsPayload, PastMapPayload } from '../data/types';
 import { areaMm } from '../data/zones';
@@ -100,8 +101,8 @@ describe('shell', () => {
     vi.restoreAllMocks();
   });
 
-  it('has the Now, History, Photos and Settings panels', () => {
-    expect(PANELS.map((p) => p.id)).toEqual(['now', 'history', 'photos', 'settings']);
+  it('has the Now, Schedule, History, Photos and Settings panels', () => {
+    expect(PANELS.map((p) => p.id)).toEqual(['now', 'schedule', 'history', 'photos', 'settings']);
   });
 
   it('every tab has its icon before its label', async () => {
@@ -114,7 +115,7 @@ describe('shell', () => {
       expect(first.matches('svg.icon[aria-hidden="true"]')).toBe(true);
       expect(tab.querySelector('.tab-label')?.textContent).toBe(tab.textContent);
     }
-    expect(PANELS.map((p) => p.icon)).toEqual(['now', 'history', 'photos', 'settings']);
+    expect(PANELS.map((p) => p.icon)).toEqual(['now', 'schedule', 'history', 'photos', 'settings']);
   });
 
   it('shows a tab per panel and switches between them', async () => {
@@ -623,6 +624,31 @@ describe('shell and the photos', () => {
     await settle(() => button(root, 'open false')!.click());
     expect(button(root, 'open false')).toBeDefined();
     expect(texts(root, 'nav button')).toEqual(['Now']);
+  });
+
+  it('asks for the schedules while their tab is open, and keeps the tab when the app keeps them', async () => {
+    const { root, fake, calls } = await show(PANELS, {}, { state: 'docked', stateText: 'Docked', controls: false });
+    const asked = (type: string) => calls.filter((one) => (one as { type: string }).type === `roborock_dashboard/${type}`);
+    await settle(() => fake.latest('live').send(liveSchedules));
+    expect(texts(root, 'nav button').slice(0, 2)).toEqual(['Now', 'Schedule']);
+    // Without the controls nothing needs the rooms of the map before.
+    expect([asked('schedules'), asked('map_rooms')]).toEqual([[], []]);
+    await settle(() => button(root, 'Schedule')!.click());
+    expect(asked('schedules')).toEqual([{ type: 'roborock_dashboard/schedules', entity_id: VACUUM, panel: 'schedule' }]);
+    expect(asked('map_rooms')).toHaveLength(1);
+    // What the user opened is there again after another tab.
+    await settle(() => root.querySelector<HTMLElement>('[data-entry="1766570000007"] button')!.click());
+    const opened = root.querySelector('.zone-details')?.textContent ?? root.textContent;
+    expect(opened).toContain('A patrol set up');
+    await settle(() => button(root, 'Now')!.click());
+    await settle(() => root.querySelectorAll<HTMLElement>('nav button')[1].click());
+    expect(root.textContent).toContain('A patrol set up');
+    await settle(() =>
+      fake.latest('live').send({ ...liveSchedules, schedules: { ...liveSchedules.schedules, status: 'app', next: null, entries: [] } }),
+    );
+    expect(root.textContent).toContain('This vacuum keeps its schedule in the Roborock app.');
+    await settle(() => button(root, 'Now')!.click());
+    expect(texts(root, 'nav button')).not.toContain('Schedule');
   });
 
   it('subscribes to the photos only while their tab is open, and again after ready', async () => {

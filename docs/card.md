@@ -1,7 +1,8 @@
 # Dashboard card
 
 The card shows one vacuum: its name and battery level, a "Now" panel with the
-current clean or the last one, a "History" panel with the past cleans, for a
+current clean or the last one, for a vacuum that keeps its own schedule a
+"Schedule" panel with it, a "History" panel with the past cleans, for a
 vacuum with obstacle photos a "Photos" panel with the saved ones and, for a vacuum
 with settings of its own or of its dock, a "Settings" panel. Its
 controls, on your tap only, pause or resume a clean (and start one in an error),
@@ -822,6 +823,28 @@ The core Roborock integration can draw obstacles into the map picture itself
 ("Obstacles" and "Obstacles with photo" in its options, off by default). If you
 turned them on and they double the pins, turn them off there.
 
+## Schedule
+
+The second tab lists the cleans that the vacuum starts by itself at a set time, as you set them in the
+Roborock app, by their time. You can look at them here; change them in the app.
+The card shows the tab when your vacuum keeps its schedule itself. Some vacuums keep it in the Roborock app
+instead, among them those of the US region: such a vacuum shows the tab after a restart of
+Home Assistant until it has answered for the first time.
+
+Each row has the time and the days (or the one date), what is cleaned and in which mode, and whether it is on. A
+line under it says when a room of it is no longer on the map, when its date has passed, or
+why the vacuum does not accept it (with a triangle). Patrols and cleans that the
+card cannot read are listed too, as set up in the app. Schedules of [routines](#routines) are not here.
+
+Tap a row to see the clean: when it starts, what it cleans, and its rooms on the map. From 700 px the
+clean stands beside the list, and the next one is shown first; on a phone it takes the
+place of the list. The rooms are shown only while the vacuum is on their map. Looking at them changes nothing of
+what [Clean](#choosing-rooms) will clean.
+
+All times are those of the vacuum's own clock. When it is set to another time zone than Home Assistant, a line
+above the list says which one and what time it is there. "Couldn't read the
+schedule." has "Try again" beside it; the card never shows a schedule it could not read as empty.
+
 ## History
 
 Above the list, "In total" shows the number of cleans, the area and the time
@@ -1330,6 +1353,7 @@ scroll. What does not fit scrolls on its own:
   keeps at least 16 rem as on "Now". Without a map its line stands at the top and
   the details take the rest of that column.
 - "Photos": the photos, below the tabs, which stay.
+- "Schedule": the list, and the details of the clean; the map stays.
 - "Settings": each of its columns.
 
 A window lower than 650 px, for example a 1920×1080 screen at 150% display

@@ -8,7 +8,7 @@ import type { HistoryPayload, LivePayload, RecordPayload, RecordSummary } from '
 import { formatTime, shortDayLabel } from '../../format/dates';
 import { typeName } from '../../format/labels';
 import { createTranslator } from '../../i18n';
-import { button, mount, noFacts, settle, texts } from '../../testing/fake-hass';
+import { button, mount, noFacts, noSchedules, settle, texts } from '../../testing/fake-hass';
 import type { Form } from '../../ui/form';
 import { NowPanel } from '.';
 import { lastHeadline } from './last-clean';
@@ -75,6 +75,7 @@ function element(
         usePhotos: () => ({ status: 'loading' }),
         useDeviceSettings: () => ({ retry: () => {}, opening: false, retrying: new Set() }),
         settingsGroups: new Map(),
+        ...noSchedules(),
         starPhoto: () => Promise.resolve(null),
         deletePhoto: () => Promise.resolve(null),
         obstaclePhoto: () => Promise.resolve({ code: 'not_found' }),

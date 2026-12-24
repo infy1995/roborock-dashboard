@@ -26,8 +26,14 @@ does today.
   `wide`) and, for three columns, its width again (`full`: from 1300px of
   content, in the wide form). The stylesheet places one tree (rule 8), so
   nothing loses its state when the width changes.
-- "Now", History, Photos and Settings stand on three zones (`PanelLayout` of
-  `card/src/ui/panel-layout.tsx`). In Photos List holds the section "Show" with
+- "Now", Schedule, History, Photos and Settings stand on three zones (`PanelLayout` of
+  `card/src/ui/panel-layout.tsx`). In Schedule (second after "Now", only while the vacuum
+  keeps schedules that the card can show; the open tab stays, with a notice) List holds the section of
+  the cleans, Stage the map with the rooms of the shown one, and Details When and What,
+  which stand side by side on a `medium` card where each has 260px. From `medium` the next clean is shown by itself, else
+  the first; on a phone a clean opens in place of the list, its map last and only with rooms of the
+  current map. Without a clean to show the section stands alone, across the panel. The line about
+  the clock of the vacuum stands once, above the zones. In Photos List holds the section "Show" with
   the filters (on a phone above the photos), Stage the photos by day in tiles
   (the refusals that no viewer shows above them), and Details, in three columns
   only, the photo shown beside them (`MediaViewer` inline); on the side column
@@ -138,7 +144,8 @@ does today.
   in a card on the side column and on a phone the grid is as tall as its tiles
   and the page scrolls. "Settings": each of its columns on its own, from its top,
   as a region named by its sections ("Emptying the bin, Mop drying"); it has no
-  map, and the notices of the settings stay above the columns.
+  map, and the notices of the settings stay above the columns. "Schedule": List and Details, each on
+  its own; the map stays, and on the side column keeps its floor as in History.
 - The whole map is drawn at 0.8 of the size its view fits it in, in the middle,
   with a margin (a tenth of that box) on every side; zooming in goes on from
   there, and the largest magnification on screen is 5 times that box (6.25
@@ -367,7 +374,9 @@ Checking) and does not renumber this rule as 6. -->
     (`ui/media-viewer.tsx`: no other `<img>` of a photo in `ui/` or the panels; the
     map's own `MapPicture` has the only other), the one modal
     `ModalDialog` (`ui/dialog.tsx`: no other `<dialog>` in `ui/` or the panels), the one list of
-    warnings and notices `WarningList` (`ui/warnings.tsx`), the one choice of a
+    warnings and notices `WarningList` (`ui/warnings.tsx`, with `TabNotices` for the notices above
+    the zones of a tab), the way back of what opens in place of a list on a phone `Back` (`ui/back.tsx`), the row of a
+    thing that opens and has a switch of its own `EntryRow` (`ui/setting-list.tsx`), the one choice of a
     setting `SettingChoice` (`ui/settings.tsx`: chips or the water slider, for
     the rows and the phone's sheet `SettingsSheet`) with `RowChoices` around it (the choices
     of a row under their names: in the sheet, a room and the zones), the row a mode adds
@@ -886,6 +895,14 @@ are the rules of the controls, which the pull requests that add them keep; where
   text), no dimmed rows and none of these lines. While the vacuum updates or is offline
   the rows keep their values, dimmed, neither open nor ask, and an open one closes;
   the header says why.
+- **The rows of the schedule** (the boards' `schedule-*`; `EntryRow`). Two targets, none inside
+  the other: the switch, 56 × 44px, and the rest of the row, which opens the clean. Where there is no switch, On or
+  Off stands as text, and a triangle for a clean that the vacuum does not accept, with the
+  reason in the warning ink in place of what it cleans. Today no row has a switch: the tab only shows, the same with
+  `controls: false`. The rooms of a clean are drawn as Clean draws the chosen ones, but take no
+  tap, and never touch what Clean will clean. Rows stay while they are read again; what
+  was not read is never shown as "no cleans". A clean deleted elsewhere closes, and the focus goes
+  to the row shown last, else to the first one.
 - **The jobs of the dock** (Maintenance on the boards' `settings-*`; `DockJobs` of
   `ui/controls.tsx`): "Clean the tray" and "Drain the vacuum's tank", each a pill without
   an icon under a sentence of what it does. A tap sends the control once. The pill waits
@@ -1230,7 +1247,7 @@ are the rules of the controls, which the pull requests that add them keep; where
   tap hits a pin). The width and look specs walk the tabs by their buttons,
   so a new panel is checked by them without editing them.
   `card/e2e/settings.spec.ts` holds the columns of Settings at each form, its groups and
-  a switch.
+  a switch, `card/e2e/schedule.spec.ts` the columns of Schedule and its way back on a phone.
 - `scripts/wsl_mockup_guard.sh` (rule 10) puts each board beside the demo; it
   does not fail on a difference, so whoever runs it looks at the pictures. Which demo
   state, panel and width belong to each board is in the table of the boards'

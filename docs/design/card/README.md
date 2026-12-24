@@ -348,7 +348,9 @@ every `settings-*` board has all five.
 ## The 0.19.0 boards
 
 The tab Schedule, second after Now, and the section Next clean on Now. The card shows
-neither yet: until it does, a comparison of the `now-docked-*` boards skips both.
+the tab, with the cleans only to look at: On and Off stand as text where the boards draw
+the switches, and Add, the form and Delete are not there yet. It does not show Next clean yet: until it does, a comparison
+of the `now-docked-*` boards skips it, and the tab too, as their demo state has no schedules.
 
 - `schedule-wide`, `schedule-medium`, `schedule-phone`: the list, the map and the form, where Now has
   its columns. A switch acts at once; the rest of a row opens the clean, whose changes wait for Save. In the medium
@@ -369,8 +371,10 @@ neither yet: until it does, a comparison of the `now-docked-*` boards skips both
 - Next clean stands over Last clean in Details, on a phone between Routines and Last clean. It is on every
   `now-docked-*` board. The other boards of Now do not draw it: during a clean, a pause or an
   unfinished clean there is none, and the boards of states show only their own section.
-- The other boards still show four tabs. They get Schedule in the pull request that builds the tab, as they got
-  Settings; until then they say how the card is.
+- The other boards show four tabs: a vacuum without schedules, or one that keeps them in the Roborock app, has no
+  tab Schedule, so they are right as they are.
+- On a phone the card has the map of an opened clean that is only shown under What, not in it: one map
+  serves every width.
 - The light theme: the opened row and the chosen days are the tint and the ink of the primary color, the border of the time
   field and the track of a switch that is off are the control gray, warnings and the question of Delete take their
   inks. `system` and `system-light` have a sample of each.
@@ -667,9 +671,9 @@ guard.
 | [now-parts-states-wide](now-parts-states-wide.html) | Now, the Parts section: resetting a counter | 1440 wide | none for the guard (a made board of states); compared by hand with `parts-soon` (its rows opened, a reset sent) and `parts-fails` (the notice) | now |
 | [now-routines-find-wide](now-routines-find-wide.html) | Now, routines and finding the robot | 1440 wide | none for the guard (a made board of states); compared by hand with `idle` (two routines) and `control-fails` (the notices) | now |
 | [now-warnings-states-wide](now-warnings-states-wide.html) | Now, the warnings with advice | 1440 wide | none for the guard (a made board of states); compared by hand with `warnings` | now |
-| [schedule-wide](schedule-wide.html) | Schedule | 1440×900 | none yet | redesign |
-| [schedule-medium](schedule-medium.html) | Schedule, medium layout | 900×1000 | none yet | redesign |
-| [schedule-phone](schedule-phone.html) | Schedule on a phone | 860 wide (two screens of 390) | none yet: the list, then the second row opened | redesign |
+| [schedule-wide](schedule-wide.html) | Schedule | 1440×900 | `schedules`, panel view, Schedule, the second row | redesign |
+| [schedule-medium](schedule-medium.html) | Schedule, medium layout | 900×1000 | `schedules`, panel view, Schedule, the second row | redesign |
+| [schedule-phone](schedule-phone.html) | Schedule on a phone | 860 wide (two screens of 390) | `schedules`, card view, Schedule: the list, then the second row opened | redesign |
 | [schedule-states-wide](schedule-states-wide.html) | Schedule, the states | 1440 wide | none for the guard (a made board of states) | redesign |
 | [schedule-form-states-wide](schedule-form-states-wide.html) | Schedule, the states of the form | 1440 wide | none for the guard (a made board of states) | redesign |
 | [history-wide](history-wide.html) | History | 1440×900 | `past-map`, panel, History tab | now |

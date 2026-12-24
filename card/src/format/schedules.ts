@@ -1,6 +1,8 @@
 // The words of the schedules. Every time, day and date is the vacuum's and stands as it is told:
 // none goes through the time zone of the browser.
+import { asCleaning } from '../data/room-settings';
 import { wallTime } from '../data/schedules';
+import { settingsSummary } from '../data/settings';
 import type { NextClean, ScheduleEntry, SchedulesPayload } from '../data/types';
 import { localeFor, type MessageKey, type Translate } from '../i18n';
 import { DATE_LOCALES } from './dates';
@@ -44,20 +46,36 @@ const datePart = (date: string, options: Intl.DateTimeFormatOptions, language: s
 
 const DAY_AND_MONTH = { day: 'numeric', month: 'short' } as const;
 
+/** The date of a schedule that runs once: `24 Dec`; null for one that runs on days of the week. */
+export const onceText = ({ date }: ScheduleEntry, language: string): string | null =>
+  // The vacuum keeps no year; one with a 29 February.
+  date === null ? null : datePart(`2024-${date}`, DAY_AND_MONTH, language);
+
+/** On which days a schedule runs: `Mon–Fri`, or `Once, 24 Dec`. */
+export function repeatText(entry: ScheduleEntry, t: Translate, language: string): string {
+  const date = onceText(entry, language);
+  return date === null ? daysText(entry.days ?? [], t) : t('schedule.once_on', { date });
+}
+
 /**
  * When a schedule runs: `17:30 Mon–Fri`, or `15:00 Once, 24 Dec`; for a time that cannot be
  * read that it is set up in the app, which `placeText` may say of the same schedule.
  */
-export function whenText(entry: ScheduleEntry, t: Translate, language: string): string {
-  if (entry.time === null) {
-    return t('schedule.in_app');
+export const whenText = (entry: ScheduleEntry, t: Translate, language: string): string =>
+  entry.time === null ? t('schedule.in_app') : `${entry.time} ${repeatText(entry, t, language)}`;
+
+/**
+ * Whether the date of a schedule that runs once is neither today nor tomorrow on the vacuum's
+ * clock: it has no year, and one still to come is never further away. False for a clock that is
+ * not known.
+ */
+export function datePassed({ date }: ScheduleEntry, zone: string | null, now: Date): boolean {
+  const today = date === null ? null : wallTime(zone, now)?.date;
+  if (!today) {
+    return false;
   }
-  const days =
-    entry.date === null
-      ? daysText(entry.days ?? [], t)
-      : // The vacuum keeps no year; one with a 29 February.
-        t('schedule.once_on', { date: datePart(`2024-${entry.date}`, DAY_AND_MONTH, language) });
-  return `${entry.time} ${days}`;
+  const tomorrow = new Date(Date.parse(`${today}T00:00:00Z`) + 86_400_000).toISOString();
+  return date !== today.slice(5) && date !== tomorrow.slice(5, 10);
 }
 
 /** When the next clean starts, on its own: `Today 21:00`, `Saturday 12 Dec, 09:00`. */
@@ -77,9 +95,10 @@ export function nextText({ date, time, days_ahead }: NextClean, t: Translate, la
 
 /**
  * What a schedule cleans. The rooms that are no longer on the map are left out (the row counts
- * them); those of another map stand by their names where these are known.
+ * them). Where no name is known they are only rooms: of another map, or of one whose rooms are
+ * not known yet, which nothing here tells apart.
  */
-export function placeText({ kind, map, rooms }: ScheduleEntry, t: Translate): string {
+export function placeText({ kind, map_name, rooms }: ScheduleEntry, t: Translate): string {
   if (kind === 'patrol') {
     return t('schedule.patrol');
   }
@@ -89,13 +108,38 @@ export function placeText({ kind, map, rooms }: ScheduleEntry, t: Translate): st
   if (rooms.length === 0) {
     return t('rooms.whole');
   }
-  if (map !== null && rooms.every(({ name, on_map }) => name === null && on_map === null)) {
-    return t('schedule.other_map_rooms');
+  if (rooms.every(({ name, on_map }) => name === null && on_map === null)) {
+    return map_name === null ? t('rooms.rooms') : `${t('rooms.rooms')}, ${map_name}`;
   }
   const there = rooms.filter(({ on_map }) => on_map !== false);
   return there.length === 0
     ? t('rooms.rooms')
     : there.map(({ id, name }) => name ?? t('format.room', { id })).join(', ');
+}
+
+/** The cleaning mode of a schedule; null where it is not told. */
+export const modeText = ({ values }: ScheduleEntry, t: Translate): string | null =>
+  values?.mode ? settingsSummary(asCleaning(values, []), t) : null;
+
+/** What a schedule cleans and how: `Whole home, Vac & Mop`. */
+export const cleanText = (entry: ScheduleEntry, t: Translate): string =>
+  [placeText(entry, t), modeText(entry, t)].filter(Boolean).join(', ');
+
+/**
+ * Why the vacuum does not accept a schedule and what to do about it; null for one it accepts, and
+ * for one that only the app can set again.
+ */
+export function refusedText({ state, edit, rooms }: ScheduleEntry, t: Translate): string | null {
+  if (state !== 'disable' || edit === 'none') {
+    return null;
+  }
+  return t(rooms?.length ? 'schedule.rooms_changed' : 'schedule.map_changed');
+}
+
+/** How many rooms of a schedule are no longer on the map; null for none. */
+export function goneText({ rooms }: ScheduleEntry, t: Translate): string | null {
+  const count = rooms?.filter(({ on_map }) => on_map === false).length ?? 0;
+  return count === 0 ? null : count === 1 ? t('schedule.room_gone') : t('schedule.rooms_gone', { count });
 }
 
 /** That the vacuum's clock is another one than Home Assistant's; null where it is not, or not known. */

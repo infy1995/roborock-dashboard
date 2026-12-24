@@ -9,6 +9,7 @@ import {
   mdiBatteryClockOutline,
   mdiBrush,
   mdiBrushVariant,
+  mdiCalendarClock,
   mdiCameraOutline,
   mdiCheck,
   mdiCheckCircleOutline,
@@ -79,6 +80,7 @@ import {
 export const ICONS = {
   // Tabs, and the sections they open.
   now: mdiRobotVacuum,
+  schedule: mdiCalendarClock,
   history: mdiHistory,
   photos: mdiImageMultipleOutline,
   settings: mdiTune,

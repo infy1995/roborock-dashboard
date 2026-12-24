@@ -56,22 +56,15 @@ const tabBoxes = (card: Locator) =>
     }),
   );
 
-/** Copies the last tab under a name, for a bar with more tabs than the demo's vacuum has. */
-const addTab = (card: Locator, name: string) =>
-  card.locator('nav').evaluate((nav, text) => {
-    const tab = nav.lastElementChild!.cloneNode(true) as HTMLElement;
-    tab.querySelector('.tab-label')!.textContent = text;
-    nav.append(tab);
-  }, name);
-
-// The Polish names, the longest; the fifth is of a later stage (the board `tabs-phone`).
+// The Polish names, the longest, on a vacuum without schedules and on one with them.
 test('a phone has the icon of a tab above its name, also with five tabs', { tag: '@phone' }, async ({ page }) => {
-  const card = await openDemo(page, { state: 'dock-settings', lang: 'pl' });
-  expect(await tabNames(card)).toEqual(['Teraz', 'Historia', 'Zdjęcia', 'Ustawienia']);
-  for (const count of [4, 5]) {
-    if (count === 5) {
-      await addTab(card, 'Statystyka');
-    }
+  for (const { state, names } of [
+    { state: 'dock-settings', names: ['Teraz', 'Historia', 'Zdjęcia', 'Ustawienia'] },
+    { state: 'schedules', names: ['Teraz', 'Harmonogram', 'Historia', 'Zdjęcia', 'Ustawienia'] },
+  ] as const) {
+    const count = names.length;
+    const card = await openDemo(page, { state, lang: 'pl' });
+    expect(await tabNames(card)).toEqual(names);
     for (const width of [320, 390]) {
       await resize(page, width);
       const what = `${count} tabs at ${width} px`;
