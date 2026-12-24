@@ -25,9 +25,11 @@ from roborock.roborock_typing import RoborockCommand
 from .clean_modes import product_nickname
 
 __all__ = [
+    "CLEAN_DIRECTION_SETTING",
     "DEVICE_SETTINGS",
     "OTHER_DRY_TIMES_MODELS",
     "READ_FIELDS",
+    "REMOVE_MOP_SETTING",
     "ROOM_WASH_MODELS",
     "SIDE_BRUSH_SETTING",
     "WIRES_SETTING",
@@ -62,7 +64,7 @@ __all__ = [
 ]
 
 # The groups of settings; each is read on its own.
-type DeviceGroup = Literal["dock", "carpet"]
+type DeviceGroup = Literal["dock", "carpet", "floor"]
 # Why a setting the robot has cannot be changed now: the robot keeps no map, does not
 # recognize obstacles, or has a clean on. No setting of the dock has such a reason.
 type DeviceBlock = Literal["map_not_saved", "recognition_off", "task_running"]
@@ -78,6 +80,13 @@ type ReadName = Literal[
     "carpet_deep_clean",
     "carpet_side_brush",
     "carpet_wires",
+    "clean_direction",
+    "remove_mop",
+    "side_brush_reach",
+    "mop_reach",
+    "gap_clean",
+    "heavy_dirt",
+    "pet_things",
 ]
 type DeviceParams = dict[str, object] | list[object]
 type DeviceCommand = tuple[str, DeviceParams]
@@ -93,6 +102,13 @@ READ_FIELDS: Final[Mapping[ReadName, str]] = {
     "carpet_deep_clean": "carpet_deep_clean",
     "carpet_side_brush": "carpet_side_brush",
     "carpet_wires": "carpet_wires",
+    "clean_direction": "clean_direction",
+    "remove_mop": "remove_mop",
+    "side_brush_reach": "side_brush_reach",
+    "mop_reach": "mop_reach",
+    "gap_clean": "gap_clean",
+    "heavy_dirt": "heavy_dirt",
+    "pet_things": "pet_things",
 }
 
 # Compared with the app plugin. A model that is not listed takes the careful
@@ -151,10 +167,13 @@ _NO_CARPET_BOOST_MODELS: Final = frozenset({"t4", "s4"})
 # The names of the settings that the robot keeps under one common command.
 SIDE_BRUSH_SETTING: Final = "disable_sidebrush_lift_status"
 WIRES_SETTING: Final = "nearbycarpet_detecting_wire_status"
+CLEAN_DIRECTION_SETTING: Final = "clean_direction_status"
+REMOVE_MOP_SETTING: Final = "enable_remove_mop_status"
 # Not among the library's commands.
 _SET_CARPET_FIRST: Final = "app_set_priority_carpet_cleaning_status"
 # Bits of ``switch_status``.
 _CARPET_FIRST_BIT: Final = 8
+_MOP_AGAIN_BIT: Final = 16
 _CROSS_CARPET_BIT: Final = 32
 # The codes of ``carpet_clean_mode``; "vacuum only" has two, by the region and model.
 VACUUM_ONLY: Final = "vacuum"
@@ -252,6 +271,16 @@ class DeviceFacts:
     is_side_brush_lift_carpet_supported: bool  # 104
     is_carpet_shape_type_supported: bool  # 119
     is_detect_wire_carpet_supported: bool  # 105
+    is_clean_direct_status_supported: bool  # 70
+    is_auto_tear_down_mop_supported: bool  # 80
+    is_right_brush_stretch_supported: bool  # 54
+    is_corner_mop_stretch_supported: bool  # 40
+    is_gap_deep_clean_supported: bool  # 63
+    is_dirty_replenish_clean_supported: bool  # 34
+    is_dirty_object_detect_supported: bool  # 56
+    is_pet_supplies_deep_clean_supported: bool  # 43
+    is_avoid_collision_mode_supported: bool  # 36
+    is_two_gears_no_collision_supported: bool  # 118
     recognizes_obstacles: bool | None = None
     location: str | None = None
 
@@ -288,6 +317,14 @@ class DeviceValues:
     carpet_deep_clean: int | None = None
     carpet_side_brush: int | None = None
     carpet_wires: int | None = None
+    clean_direction: int | None = None
+    remove_mop: int | None = None
+    side_brush_reach: int | None = None
+    mop_reach: int | None = None
+    gap_clean: int | None = None
+    heavy_dirt: int | None = None
+    pet_things: int | None = None
+    collision: int | None = None
 
 
 def with_answers(
@@ -526,6 +563,60 @@ def _code_setting(  # noqa: PLR0913 - one argument per column of the table
     )
 
 
+# The settings that are one bit of ``switch_status``.
+
+
+def _with_switch(values: DeviceValues, bit: int, on: object) -> DeviceValues:
+    """The values with one bit of ``switch_status`` changed, the others as known."""
+    known = values.switch_status
+    if known is None:
+        return values
+    return replace(values, switch_status=known | bit if on else known & ~bit)
+
+
+def _switch_setting(  # noqa: PLR0913 - one argument per column of the table
+    group: DeviceGroup,
+    key: str,
+    bit: int,
+    command: str,
+    *,
+    present: Callable[[DeviceFacts], bool],
+    shown: Callable[[DeviceFacts, DeviceValues], bool] = _always,
+    needs: Literal["map", "recognition"] | None = None,
+) -> DeviceSetting:
+    """A setting that is on or off by one bit; a clean holds all of these back.
+
+    So the robot's status is read right before a change, and the other bits, which
+    belong to other settings, are those of that answer.
+    """
+
+    def value(_facts: DeviceFacts, values: DeviceValues) -> str | None:
+        if values.switch_status is None:
+            return None
+        return "1" if values.switch_status & bit else "0"
+
+    def sent(values: DeviceValues, commands: Sequence[DeviceCommand]) -> DeviceValues:
+        [(_, taken)] = commands
+        return _with_switch(values, bit, _answer(taken)["status"])
+
+    return DeviceSetting(
+        group=group,
+        key=key,
+        reads=lambda _facts: ("switch_status",),
+        commands=frozenset({command}),
+        present=present,
+        options=lambda facts, values: _choice(value(facts, values), ["0", "1"]),
+        value=value,
+        build=lambda option, _time, _facts, _values: (
+            (command, {"status": int(option)}),
+        ),
+        sent=sent,
+        shown=shown,
+        idle_only=True,
+        needs=needs,
+    )
+
+
 def _wash_modes(facts: DeviceFacts) -> list[int]:
     if facts.is_simple_wash_mode_supported:
         return []
@@ -750,14 +841,6 @@ def _build_carpet_mode(
     return (mode, cross(0)) if facts.is_carpet_custom_clean_supported else (mode,)
 
 
-def _with_switch(values: DeviceValues, bit: int, on: object) -> DeviceValues:
-    """The values with one bit of ``switch_status`` changed, the others as known."""
-    known = values.switch_status
-    if known is None:
-        return values
-    return replace(values, switch_status=known | bit if on else known & ~bit)
-
-
 def _carpet_mode_sent(
     values: DeviceValues, commands: Sequence[DeviceCommand]
 ) -> DeviceValues:
@@ -773,19 +856,6 @@ def _carpet_mode_sent(
 
 def _only_vacuums(facts: DeviceFacts, values: DeviceValues) -> bool:
     return _carpet_mode_value(facts, values) == VACUUM_ONLY
-
-
-def _carpet_first_value(_facts: DeviceFacts, values: DeviceValues) -> str | None:
-    if values.switch_status is None:
-        return None
-    return "1" if values.switch_status & _CARPET_FIRST_BIT else "0"
-
-
-def _carpet_first_sent(
-    values: DeviceValues, commands: Sequence[DeviceCommand]
-) -> DeviceValues:
-    [(_, sent)] = commands
-    return _with_switch(values, _CARPET_FIRST_BIT, _answer(sent)["status"])
 
 
 # In the card's order.
@@ -906,24 +976,15 @@ DEVICE_SETTINGS: Final[tuple[DeviceSetting, ...]] = (
         idle_only=True,
         needs="map",
     ),
-    DeviceSetting(
-        group="carpet",
-        key="carpet_first",
-        reads=lambda _facts: ("switch_status",),
-        commands=frozenset({_SET_CARPET_FIRST}),
+    _switch_setting(
+        "carpet",
+        "carpet_first",
+        _CARPET_FIRST_BIT,
+        _SET_CARPET_FIRST,
         present=lambda facts: (
             _has_carpet_mode(facts) and facts.is_setting_carpet_first_supported
         ),
-        options=lambda facts, values: _choice(
-            _carpet_first_value(facts, values), ["0", "1"]
-        ),
-        value=_carpet_first_value,
-        build=lambda option, _time, _facts, _values: (
-            (_SET_CARPET_FIRST, {"status": int(option)}),
-        ),
-        sent=_carpet_first_sent,
         shown=_only_vacuums,
-        idle_only=True,
         needs="map",
     ),
     _code_setting(
@@ -991,6 +1052,98 @@ DEVICE_SETTINGS: Final[tuple[DeviceSetting, ...]] = (
         shown=_only_vacuums,
         idle_only=True,
         needs="map",
+    ),
+    _code_setting(
+        "floor",
+        "clean_direction",
+        "clean_direction",
+        RoborockCommand.APP_SET_ROBOT_SETTING.value,
+        lambda code: {"name": CLEAN_DIRECTION_SETTING, "status": code},
+        present=lambda facts: facts.is_clean_direct_status_supported,
+        offered=lambda _facts: [0, 1, 2],
+        read="clean_direction",
+    ),
+    _code_setting(
+        "floor",
+        "remove_mop",
+        "remove_mop",
+        RoborockCommand.APP_SET_ROBOT_SETTING.value,
+        lambda code: {"name": REMOVE_MOP_SETTING, "status": code},
+        present=lambda facts: facts.is_auto_tear_down_mop_supported,
+        offered=lambda _facts: [0, 1],
+        read="remove_mop",
+    ),
+    _code_setting(
+        "floor",
+        "side_brush_reach",
+        "side_brush_reach",
+        RoborockCommand.SET_RIGHT_BRUSH_STRETCH_STATUS.value,
+        lambda code: {"status": code},
+        present=lambda facts: facts.is_right_brush_stretch_supported,
+        offered=lambda _facts: [0, 1],
+        read="side_brush_reach",
+    ),
+    _code_setting(
+        "floor",
+        "mop_reach",
+        "mop_reach",
+        RoborockCommand.SET_STRETCH_TAG_STATUS.value,
+        lambda code: {"status": code},
+        present=lambda facts: facts.is_corner_mop_stretch_supported,
+        offered=lambda _facts: [0, 1],
+        read="mop_reach",
+    ),
+    _code_setting(
+        "floor",
+        "gap_clean",
+        "gap_clean",
+        RoborockCommand.SET_GAP_DEEP_CLEAN_STATUS.value,
+        lambda code: {"status": code},
+        present=lambda facts: facts.is_gap_deep_clean_supported,
+        offered=lambda _facts: [0, 1],
+        read="gap_clean",
+        idle_only=True,
+    ),
+    _switch_setting(
+        "floor",
+        "mop_again",
+        _MOP_AGAIN_BIT,
+        RoborockCommand.APP_SET_DIRTY_REPLENISH_CLEAN_STATUS.value,
+        present=lambda facts: facts.is_dirty_replenish_clean_supported,
+    ),
+    _code_setting(
+        "floor",
+        "heavy_dirt",
+        "heavy_dirt",
+        RoborockCommand.SET_DIRTY_OBJECT_DETECT_STATUS.value,
+        lambda code: {"status": code},
+        present=lambda facts: facts.is_dirty_object_detect_supported,
+        offered=lambda _facts: [0, 1],
+        read="heavy_dirt",
+        idle_only=True,
+    ),
+    _code_setting(
+        "floor",
+        "pet_things",
+        "pet_things",
+        RoborockCommand.SET_PET_SUPPLIES_DEEP_CLEAN_STATUS.value,
+        lambda code: {"status": code},
+        present=lambda facts: facts.is_pet_supplies_deep_clean_supported,
+        offered=lambda _facts: [0, 1],
+        read="pet_things",
+        idle_only=True,
+    ),
+    _code_setting(
+        "floor",
+        "collision",
+        "collision",
+        RoborockCommand.SET_COLLISION_AVOID_STATUS.value,
+        lambda code: {"status": code},
+        present=lambda facts: facts.is_avoid_collision_mode_supported,
+        offered=lambda facts: (
+            [1, 2] if facts.is_two_gears_no_collision_supported else [0, 1, 2]
+        ),
+        needs="recognition",
     ),
 )
 

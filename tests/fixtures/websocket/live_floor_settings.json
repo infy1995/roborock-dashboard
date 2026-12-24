@@ -1,0 +1,104 @@
+{
+  "has_photos_tab": false,
+  "supports_live": true,
+  "active": false,
+  "state": "charging",
+  "battery": null,
+  "area_m2": null,
+  "duration_s": null,
+  "begin": null,
+  "room_id": null,
+  "rooms": {},
+  "map_entity": null,
+  "obstacles": null,
+  "map_rooms_version": null,
+  "task_rooms": null,
+  "clean_open": false,
+  "returning": false,
+  "dock_tray": false,
+  "back_type": null,
+  "dock_task": null,
+  "control_features": { "order": false, "skip": false, "add_area": false },
+  "unknown_errors": [],
+  "events": [],
+  "cleaning": null,
+  "device_settings": {
+    "floor": {
+      "rows": [
+        {
+          "key": "clean_direction",
+          "status": "ready",
+          "value": "2",
+          "options": ["0", "1", "2"],
+          "time": null,
+          "blocked": null
+        },
+        {
+          "key": "remove_mop",
+          "status": "ready",
+          "value": "1",
+          "options": ["0", "1"],
+          "time": null,
+          "blocked": null
+        },
+        {
+          "key": "side_brush_reach",
+          "status": "ready",
+          "value": "1",
+          "options": ["0", "1"],
+          "time": null,
+          "blocked": null
+        },
+        {
+          "key": "mop_reach",
+          "status": "ready",
+          "value": "0",
+          "options": ["0", "1"],
+          "time": null,
+          "blocked": null
+        },
+        {
+          "key": "gap_clean",
+          "status": "ready",
+          "value": "0",
+          "options": ["0", "1"],
+          "time": null,
+          "blocked": "task_running"
+        },
+        {
+          "key": "mop_again",
+          "status": "ready",
+          "value": "1",
+          "options": ["0", "1"],
+          "time": null,
+          "blocked": "task_running"
+        },
+        {
+          "key": "heavy_dirt",
+          "status": "ready",
+          "value": "1",
+          "options": ["0", "1"],
+          "time": null,
+          "blocked": "task_running"
+        },
+        {
+          "key": "pet_things",
+          "status": "ready",
+          "value": "0",
+          "options": ["0", "1"],
+          "time": null,
+          "blocked": "task_running"
+        },
+        {
+          "key": "collision",
+          "status": "ready",
+          "value": "1",
+          "options": ["0", "1", "2"],
+          "time": null,
+          "blocked": "recognition_off"
+        }
+      ],
+      "actions": []
+    }
+  }
+}

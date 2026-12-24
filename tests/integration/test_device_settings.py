@@ -67,6 +67,8 @@ from tests.parsing.test_device_settings import (
     CARPETS,
     DRYER,
     EMPTIES_ONLY,
+    FLOOR_KEYS,
+    FLOORS,
     NO_DOCK,
     SAROS_10R,
 )
@@ -80,7 +82,7 @@ PACKAGE = "custom_components.roborock_dashboard"
 LINE = "Settings (dock) of " + SHORT + ": {}"
 FIXTURES = Path(__file__).parents[1] / "fixtures" / "websocket"
 # A line that cannot name the groups of its reads names all of them.
-ALL_GROUPS = LINE.replace("dock", "dock, carpet")
+ALL_GROUPS = LINE.replace("dock", "dock, carpet, floor")
 READS = ["device wash_water_temperature", "device cleaning_fluid", "device dryer"]
 OWN_ROWS = ["wash_water_temperature", "cleaning_fluid", "dry_status", "dry_time"]
 CORE = DeviceValues(
@@ -1553,6 +1555,101 @@ async def test_the_group_goes_with_a_location_that_has_no_carpets(
     assert ask(carpets, group="carpet") == "not_offered"
 
 
+# The floors
+
+
+FLOOR_READS = [
+    "device clean_direction",
+    "device remove_mop",
+    "device side_brush_reach",
+    "device mop_reach",
+    "device gap_clean",
+    "device switch_status",
+    "device heavy_dirt",
+    "device pet_things",
+]
+
+
+@pytest.fixture
+async def floors(carpets: Setup) -> Setup:
+    """The robot with its settings of the floors too, its location known."""
+    carpets.robot.facts = replace(FLOORS)
+    carpets.robot.core_values = replace(CORE, collision=1)
+    carpets.robot.device_answers |= {
+        "clean_direction": 2,
+        "remove_mop": 1,
+        "side_brush_reach": 1,
+        "mop_reach": 0,
+        "gap_clean": 0,
+        "heavy_dirt": 1,
+        "pet_things": 0,
+    }
+    await carpets.poll()
+    carpets.robot.requests.clear()
+    return carpets
+
+
+async def test_the_floors_are_read(
+    floors: Setup, caplog: pytest.LogCaptureFixture
+) -> None:
+    found = {r.key: (r.status, r.value) for r in floor_rows(floors)}
+    assert found == {
+        **dict.fromkeys(FLOOR_KEYS, ("unasked", None)),
+        # Core has it.
+        "collision": ("ready", "1"),
+    }
+
+    assert ask(floors, group="floor") == "ok"
+    await floors.settle()
+
+    assert floors.robot.requests == FLOOR_READS
+    values = ["2", "1", "1", "0", "0", "1", "1", "0", "1"]
+    assert [r.value for r in floor_rows(floors)] == values
+    line = LINE.replace("dock", "floor")
+    told = [record.getMessage() for record in caplog.get_records("setup")]
+    assert line.format("rows " + ", ".join(FLOOR_KEYS)) in told
+    assert line.format("gap_clean read") in caplog.messages
+    # The one that serves the carpets as well.
+    both = LINE.replace("dock", "carpet, floor")
+    assert both.format("switch_status read") in caplog.messages
+
+
+def floor_rows(setup: Setup) -> list[DeviceRow]:
+    return [r for r in setup.manager.live.device_settings if r.group == "floor"]
+
+
+@pytest.mark.parametrize("order", [("carpet", "floor"), ("floor", "carpet")])
+@pytest.mark.parametrize("wait", [False, True], ids=["together", "one after the other"])
+async def test_floors_after_carpets_read_switch_status_once(
+    floors: Setup, order: tuple[str, str], wait: bool
+) -> None:
+    for group in order:
+        assert ask(floors, group=group) == "ok"
+        if wait:
+            await floors.settle()
+            floors.clock.now += DEVICE_FRESH_SECONDS - 1
+    await floors.settle()
+
+    reads = [*CARPET_READS[1:], *FLOOR_READS]
+    assert sorted(floors.robot.requests) == sorted(set(reads))
+    # Both groups show their bit of it.
+    assert row(floors, "mop_again").value == "1"
+    assert row(floors, "carpet_first").value == "0"
+
+    # After the ten seconds it is asked again.
+    later(floors)
+    floors.robot.requests.clear()
+    ask(floors, group="floor")
+    await floors.settle()
+    assert floors.robot.requests == FLOOR_READS
+
+
+async def test_a_tap_on_the_collisions_reads_nothing(floors: Setup) -> None:
+    assert ask(floors, "collision", "floor") == "ok"
+    await floors.settle()
+    assert floors.robot.requests == []
+
+
 # The card's other reads
 
 
@@ -1705,6 +1802,27 @@ async def test_the_example_of_the_carpets_is_what_the_integration_sends(
     rows = example["device_settings"]["carpet"]["rows"]
     assert [r["key"] for r in rows] == CARPET_KEYS
     assert {r["blocked"] for r in rows} == {"task_running"}
+
+
+async def test_the_example_of_the_floors_is_what_the_integration_sends(
+    floors: Setup,
+) -> None:
+    """In the middle of a clean, without obstacle recognition, on no dock."""
+    example = json.loads((FIXTURES / "live_floor_settings.json").read_text())
+    ask(floors, group="floor")
+    await floors.settle()
+    # What the robot of the floors has and the one of the carpets lacks.
+    lacking = asdict(CARPETS)
+    of_floors = {n: v for n, v in asdict(FLOORS).items() if v != lacking[n]}
+    floors.robot.facts = replace(NO_DOCK, **of_floors | {"recognizes_obstacles": False})
+    await floors.poll(IDLE | {"in_fresh_state": 0})
+
+    sent = live_payload(floors.manager.live, photos_tab=False)
+
+    assert as_json(sent) == as_json(example)
+    rows = example["device_settings"]["floor"]["rows"]
+    assert [r["key"] for r in rows] == FLOOR_KEYS
+    assert {r["blocked"] for r in rows} == {None, "task_running", "recognition_off"}
 
 
 def test_the_reason_of_a_blocked_row_goes_with_it() -> None:

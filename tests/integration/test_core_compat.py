@@ -732,6 +732,16 @@ def test_library_has_what_the_settings_of_the_dock_depend_on() -> None:
         is_side_brush_lift_carpet_supported=False,
         is_carpet_shape_type_supported=False,
         is_detect_wire_carpet_supported=False,
+        is_clean_direct_status_supported=False,
+        is_auto_tear_down_mop_supported=False,
+        is_right_brush_stretch_supported=False,
+        is_corner_mop_stretch_supported=False,
+        is_gap_deep_clean_supported=False,
+        is_dirty_replenish_clean_supported=False,
+        is_dirty_object_detect_supported=False,
+        is_pet_supplies_deep_clean_supported=False,
+        is_avoid_collision_mode_supported=False,
+        is_two_gears_no_collision_supported=False,
     )
     without = RawCommandSource(_dock_api(16)).device_facts()
     assert not without.is_hot_wash_towel_supported
@@ -758,6 +768,27 @@ def test_library_tells_what_the_carpet_settings_depend_on(name: str) -> None:
     api = _dock_api(16, bits=(CARPET_BITS[name],))
     facts = RawCommandSource(api).device_facts()
     assert {flag for flag in CARPET_BITS if getattr(facts, flag)} == {name}
+
+
+FLOOR_BITS = {
+    "is_clean_direct_status_supported": 70,
+    "is_auto_tear_down_mop_supported": 80,
+    "is_right_brush_stretch_supported": 54,
+    "is_corner_mop_stretch_supported": 40,
+    "is_gap_deep_clean_supported": 63,
+    "is_dirty_replenish_clean_supported": 34,
+    "is_dirty_object_detect_supported": 56,
+    "is_pet_supplies_deep_clean_supported": 43,
+    "is_avoid_collision_mode_supported": 36,
+    "is_two_gears_no_collision_supported": 118,
+}
+
+
+@pytest.mark.parametrize("name", FLOOR_BITS)
+def test_library_tells_what_the_floor_settings_depend_on(name: str) -> None:
+    api = _dock_api(16, bits=(FLOOR_BITS[name],))
+    facts = RawCommandSource(api).device_facts()
+    assert {flag for flag in FLOOR_BITS if getattr(facts, flag)} == {name}
 
 
 def test_library_tells_whether_the_robot_knows_carpets() -> None:
@@ -820,6 +851,16 @@ def test_core_has_the_values_of_four_settings_of_the_dock() -> None:
     assert RawCommandSource(api).core_device_values().dust_mode is None
 
 
+def test_core_has_how_the_robot_avoids_collisions_from_its_polls_only() -> None:
+    api = _dock_api(16, status=StatusV2.from_dict({"collision_avoid_status": 0}))
+    assert RawCommandSource(api).core_device_values() == DeviceValues(collision=0)
+    # No push of the robot carries it, nor the camera status: core learns of a change
+    # by its next read of the status.
+    pushed = {f.name for f in fields(StatusV2) if "dps" in f.metadata}
+    assert "state" in pushed
+    assert not pushed & {"collision_avoid_status", "camera_status"}
+
+
 def test_library_names_the_commands_of_the_vacuum_s_settings() -> None:
     assert {name: command.value for name, (command, _, _) in DEVICE_READS.items()} == {
         "wash_water_temperature": "get_wash_water_temperature",
@@ -832,6 +873,13 @@ def test_library_names_the_commands_of_the_vacuum_s_settings() -> None:
         "carpet_deep_clean": "app_get_carpet_deep_clean_status",
         "carpet_side_brush": "app_get_robot_setting",
         "carpet_wires": "app_get_robot_setting",
+        "clean_direction": "app_get_robot_setting",
+        "remove_mop": "app_get_robot_setting",
+        "side_brush_reach": "get_right_brush_stretch_status",
+        "mop_reach": "get_stretch_tag_status",
+        "gap_clean": "get_gap_deep_clean_status",
+        "heavy_dirt": "get_dirty_object_detect_status",
+        "pet_things": "get_pet_supplies_deep_clean_status",
     }
     # What the changes of the carpets send, and the one name the library lacks.
     known = {command.value for command in RoborockCommand}
@@ -849,6 +897,12 @@ def test_library_names_the_commands_of_the_vacuum_s_settings() -> None:
         "set_carpet_clean_mode",
         "set_carpet_mode",
     }
+    # Of the floors it has all.
+    floors = {
+        name for row in DEVICE_SETTINGS if row.group == "floor" for name in row.commands
+    }
+    assert floors <= known
+    assert len(floors) == 8
 
 
 def test_core_s_status_tells_what_holds_a_setting_back() -> None:

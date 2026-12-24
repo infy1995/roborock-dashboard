@@ -7,6 +7,7 @@ import history from '../../../tests/fixtures/websocket/history.json';
 import liveActive from '../../../tests/fixtures/websocket/live_active.json';
 import liveCarpetSettings from '../../../tests/fixtures/websocket/live_carpet_settings.json';
 import liveDockSettings from '../../../tests/fixtures/websocket/live_dock_settings.json';
+import liveFloorSettings from '../../../tests/fixtures/websocket/live_floor_settings.json';
 import liveIdle from '../../../tests/fixtures/websocket/live_idle.json';
 import liveModeUnknown from '../../../tests/fixtures/websocket/live_mode_unknown.json';
 import obstaclePhoto from '../../../tests/fixtures/websocket/obstacle_photo.json';
@@ -521,6 +522,22 @@ describe('the control command', () => {
     ]);
     // In the middle of a clean the integration takes none of them.
     expect(rows.map(({ blocked }) => blocked)).toEqual(rows.map((): DeviceBlock => 'task_running'));
+  });
+
+  it('the rows of the floors are typed as the integration builds them', () => {
+    const rows = liveFloorSettings.device_settings.floor.rows as DeviceSettingRow[];
+    // In the middle of a clean, on a robot whose obstacle recognition is off.
+    expect(rows.map(({ key, value, blocked }) => [key, value, blocked])).toEqual([
+      ['clean_direction', '2', null],
+      ['remove_mop', '1', null],
+      ['side_brush_reach', '1', null],
+      ['mop_reach', '0', null],
+      ['gap_clean', '0', 'task_running'],
+      ['mop_again', '1', 'task_running'],
+      ['heavy_dirt', '1', 'task_running'],
+      ['pet_things', '0', 'task_running'],
+      ['collision', '1', 'recognition_off'],
+    ]);
   });
 
   it('passes the answer of the integration on as it is', async () => {

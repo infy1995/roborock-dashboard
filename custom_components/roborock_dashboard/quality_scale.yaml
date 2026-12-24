@@ -18,8 +18,9 @@ rules:
       does not move the rhythm, and the next read goes at least 5 s after it),
       one when the clean ends, one when reading stops, the reads around a
       user's action (one before a skip, one or two after it; before going back
-      to the clean one status read, as before a job of the dock; a carpet setting
-      changes only without a clean, after one status read), and once per clean
+      to the clean one status read, as before a job of the dock; a setting of
+      the vacuum that a clean holds back changes only without one, after one
+      status read), and once per clean
       one refresh of the current map on the dock; a client may
       bring one of core's polls forward, at most once per vacuum every 10 s,
       and the integration brings one forward itself once per clean, at the

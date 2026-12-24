@@ -91,6 +91,12 @@ READ_ONLY: dict[str, frozenset[Sender]] = {
     "app_get_carpet_deep_clean_status": OURS,
     "app_get_robot_setting": OURS,
     "get_prop": OURS,
+    # Ours: the same of the floors, with `app_get_robot_setting` and `get_prop`.
+    "get_right_brush_stretch_status": OURS,
+    "get_stretch_tag_status": OURS,
+    "get_gap_deep_clean_status": OURS,
+    "get_dirty_object_detect_status": OURS,
+    "get_pet_supplies_deep_clean_status": OURS,
     "get_random_pkey": OURS,
     "get_photo": OURS,
     # Both: core reads the last clean, we read every record of the history.

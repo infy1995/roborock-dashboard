@@ -241,7 +241,9 @@
         "refused": { "code": "refused", "reason": "not_offered" }
       },
       "device_setting": {
-        "partial": { "code": "partial", "applied": [], "unconfirmed": ["carpet_mode"] }
+        "partial": { "code": "partial", "applied": [], "unconfirmed": ["carpet_mode"] },
+        "recognition_off": { "code": "refused", "reason": "recognition_off" },
+        "task_running": { "code": "refused", "reason": "task_running" }
       },
       "dock_action": {
         "not_docked": { "code": "refused", "reason": "not_docked" },

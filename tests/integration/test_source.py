@@ -1596,6 +1596,16 @@ ROBOT_FLAGS = (
     "is_side_brush_lift_carpet_supported",
     "is_carpet_shape_type_supported",
     "is_detect_wire_carpet_supported",
+    "is_clean_direct_status_supported",
+    "is_auto_tear_down_mop_supported",
+    "is_right_brush_stretch_supported",
+    "is_corner_mop_stretch_supported",
+    "is_gap_deep_clean_supported",
+    "is_dirty_replenish_clean_supported",
+    "is_dirty_object_detect_supported",
+    "is_pet_supplies_deep_clean_supported",
+    "is_avoid_collision_mode_supported",
+    "is_two_gears_no_collision_supported",
 )
 DOCK_FLAGS = (
     "is_washable",
@@ -1673,7 +1683,7 @@ def test_without_a_dock_the_facts_and_values_are_empty() -> None:
 def test_an_odd_value_of_core_is_not_known(odd: object) -> None:
     api = SimpleNamespace(
         device_features=None,
-        status=SimpleNamespace(auto_dust_collection=odd),
+        status=SimpleNamespace(auto_dust_collection=odd, collision_avoid_status=odd),
         smart_wash_params=SimpleNamespace(smart_wash=odd, wash_interval=odd),
         wash_towel_mode=SimpleNamespace(wash_mode=odd),
         dust_collection_mode=SimpleNamespace(mode=odd),
@@ -1735,6 +1745,25 @@ DEVICE_READS: list[tuple[ReadName, str, object, object, object]] = [
         {"status": 1},
         1,
     ),
+    (
+        "clean_direction",
+        ROBOT_SETTING,
+        {"name": "clean_direction_status"},
+        {"status": 2},
+        2,
+    ),
+    (
+        "remove_mop",
+        ROBOT_SETTING,
+        {"name": "enable_remove_mop_status"},
+        {"status": 1},
+        1,
+    ),
+    ("side_brush_reach", "get_right_brush_stretch_status", {}, {"status": 1}, 1),
+    ("mop_reach", "get_stretch_tag_status", {}, {"status": 1}, 1),
+    ("gap_clean", "get_gap_deep_clean_status", {}, {"status": 1}, 1),
+    ("heavy_dirt", "get_dirty_object_detect_status", {}, {"status": 1}, 1),
+    ("pet_things", "get_pet_supplies_deep_clean_status", {}, {"status": 1}, 1),
 ]
 
 

@@ -16,8 +16,10 @@ from .converter import (
     parse_timeline_page,
 )
 from .device_settings import (
+    CLEAN_DIRECTION_SETTING,
     DEVICE_SETTINGS,
     READ_FIELDS,
+    REMOVE_MOP_SETTING,
     SIDE_BRUSH_SETTING,
     WIRES_SETTING,
     DeviceAnswer,
@@ -119,6 +121,7 @@ from .past_map import PastMap, PastMapUnavailable, past_map_from_content
 from .record import CleanRecordDetail, CleanRecordParseError, parse_record_response
 
 __all__ = [
+    "CLEAN_DIRECTION_SETTING",
     "DEVICE_SETTINGS",
     "LAYERS_VERSION",
     "LAYER_BLOCKS",
@@ -128,6 +131,7 @@ __all__ = [
     "MM_PER_CELL",
     "OBSTACLE_KEYS",
     "READ_FIELDS",
+    "REMOVE_MOP_SETTING",
     "ROOM_LETTERS",
     "SIDE_BRUSH_SETTING",
     "WIRES_SETTING",

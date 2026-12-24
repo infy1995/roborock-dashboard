@@ -14,13 +14,13 @@ once, after the last frame.
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from typing import Any
 
 from freezegun.api import FrozenDateTimeFactory
-from pytest_homeassistant.common import async_fire_time_changed
 
 from custom_components.roborock_dashboard.const import CONF_SAVE_PHOTOS
 from custom_components.roborock_dashboard.manager import PastMapAnswer
@@ -455,7 +455,7 @@ def _settings_robot() -> SimulatedVacuum:
 
 async def _settings(script: Script, freezer: FrozenDateTimeFactory) -> None:
     """The same for every group, of a robot that has them all."""
-    await _read_settings(script, freezer, "dock", "carpet")
+    await _read_settings(script, freezer, "dock", "carpet", "floor")
 
 
 async def _read_settings(
@@ -466,15 +466,18 @@ async def _read_settings(
     manager = script.manager()
     for group in groups:
         assert manager.async_read_device_settings(group) == "ok"
-    for _ in range(20):
-        await script.hass.async_block_till_done()
-        rows = manager.live.device_settings or ()
-        if rows and all(row.status == "ready" for row in rows):
+    # The reads follow one another at once, in one task of the background. Bounded by
+    # turns of the loop, as a timeout never ends while the clock of the test stands.
+    for _ in range(10_000):
+        if manager._device_read_task is None:
             break
-        # The reads follow one another at once; not all are over with one step.
-        freezer.tick(timedelta(seconds=1))
-        async_fire_time_changed(script.hass)
+        await asyncio.sleep(0)
     else:
+        raise AssertionError("the reads of the settings did not end")
+    await script.hass.async_block_till_done()
+    # Rows of the groups nobody asked for stay unread.
+    rows = [row for row in manager.live.device_settings if row.group in groups]
+    if not rows or any(row.status != "ready" for row in rows):
         raise AssertionError(f"not every setting was read: {rows}")
     await _at(script, freezer, INSTANT)
 
