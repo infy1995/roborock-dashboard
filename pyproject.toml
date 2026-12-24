@@ -66,6 +66,7 @@ modules = [
   # The state of the robot: live reads, the clean activity, the request gates.
   "custom_components/roborock_dashboard/manager.py",
   "custom_components/roborock_dashboard/live.py",
+  "custom_components/roborock_dashboard/map_bound.py",
   "custom_components/roborock_dashboard/activity.py",
   "custom_components/roborock_dashboard/record_retries.py",
   # The option to save photos, which gates reading them in the background.

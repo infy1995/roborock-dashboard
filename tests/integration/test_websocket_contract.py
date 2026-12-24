@@ -12,11 +12,13 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import logging
 import math
 from collections.abc import Mapping
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any, get_args
+from unittest.mock import AsyncMock, Mock
 
 import probatio
 import pytest
@@ -37,21 +39,25 @@ from custom_components.roborock_dashboard.manager import (
     DeviceReadCode,
     PastMapStatus,
     PhotoError,
+    RoomSettingsAnswer,
     SequenceRead,
     StateRefresh,
     async_get_managers,
 )
+from custom_components.roborock_dashboard.map_bound import Kept
 from custom_components.roborock_dashboard.parsing import read_map_rooms
 from custom_components.roborock_dashboard.parsing.clean_modes import (
+    CleanModeFeatures,
     get_cleaning_settings,
 )
 from custom_components.roborock_dashboard.parsing.device_settings import DeviceBlock
-from custom_components.roborock_dashboard.source import NO_MAP
+from custom_components.roborock_dashboard.source import NO_MAP, ControlFeatures
 from custom_components.roborock_dashboard.websocket import (
     CONTROL_FIELDS,
     clean_order_payload,
     cleaning_payload,
     map_rooms_payload,
+    room_settings_payload,
 )
 from tests.integration.test_websocket import _setup
 from tests.json_helpers import as_json
@@ -131,6 +137,7 @@ async def test_every_request_of_the_card_is_accepted(
         ("device_settings_row", {"row": "x" * 65}),
         ("device_settings_row", {"row": None}),
         ("clean_order", {"map": 0}),
+        ("room_settings", {"map": 0}),
         ("control_rooms", {"segments": []}),
         ("control_rooms", {"segments": list(range(1, 34))}),
         ("control_rooms", {"segments": [33]}),
@@ -603,6 +610,86 @@ async def test_an_order_read_answers_as_the_examples(
     assert answer["result"] == examples["unsupported"]
     assert nothing["result"] == examples["unavailable"]
     assert len(send.call_args_list) == before
+
+
+# A robot with named levels of water, whose rooms keep their passes.
+ROOM_FEATURES = ControlFeatures(
+    segment_clean_options=True,
+    clean_modes=dataclasses.replace(SAROS_10R, is_water_slide_mode_supported=False),
+    model=None,
+    is_custom_clean_mode_count_supported=True,
+)
+# Room 1 has a suction its mode does not offer, 2 no settings, 25 is on no map.
+ROOM_TABLE = (
+    {"segment": 3, "fan_power": 103, "water_box_mode": 203, "mop_mode": 300}
+    | {"repeat": 2, "seq_type": 0},
+    {"segment": 25, "fan_power": 102, "water_box_mode": 200, "mop_mode": 300},
+    {"segment": 1, "fan_power": 105, "water_box_mode": 200, "mop_mode": 300},
+)
+
+
+def test_the_answers_of_a_room_settings_read_are_the_listed_ones() -> None:
+    answers = COMMANDS["answers"]["room_settings"]
+    assert answers["codes"] == list(get_args(CleanOrderCode.__value__))
+    assert ERRORS["room_settings"] == []
+    rooms = read_map_rooms(the_file(), 0)
+    kept = Kept(rooms.map, rooms.version, ROOM_TABLE)
+    built = {
+        "ok": (RoomSettingsAnswer("ok", kept), ROOM_FEATURES),
+        # What a room may be set to is told also without its settings.
+        "failed": (RoomSettingsAnswer("failed"), ROOM_FEATURES),
+        "unsupported": (
+            RoomSettingsAnswer("unsupported"),
+            dataclasses.replace(ROOM_FEATURES, clean_modes=CleanModeFeatures()),
+        ),
+        "unavailable": (RoomSettingsAnswer("unavailable"), None),
+    }
+    assert {
+        name: room_settings_payload(answer, features, rooms)
+        for name, (answer, features) in built.items()
+    } == answers["examples"]
+
+
+async def test_a_room_settings_read_answers_as_the_examples(
+    hass: HomeAssistant,
+    make_roborock_entry,
+    hass_ws_client,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    core, _, (entity,) = await _setup(hass, make_roborock_entry, "a")
+    client = await hass_ws_client(hass)
+    examples = COMMANDS["answers"]["room_settings"]["examples"]
+    request = REQUESTS["room_settings"]
+    send = core.runtime_data.v1[0].properties_api.command.send
+    before = len(send.call_args_list)
+
+    without = await _send(client, request, entity)
+    nothing = await _send(client, request, "vacuum.nothing")
+
+    # The test vacuum has no such mode: nothing is asked.
+    assert without["result"] == examples["unsupported"]
+    assert nothing["result"] == examples["unavailable"]
+    assert len(send.call_args_list) == before
+
+    manager = async_get_managers(hass)[0]
+    rooms = read_map_rooms(the_file(), 0)
+    kept = Kept(rooms.map, rooms.version, ROOM_TABLE)
+    monkeypatch.setattr(manager, "_map_rooms", rooms)
+    monkeypatch.setattr(manager.source, "features", lambda: ROOM_FEATURES)
+    monkeypatch.setattr(
+        manager,
+        "async_read_room_settings",
+        AsyncMock(return_value=RoomSettingsAnswer("ok", kept)),
+    )
+    assert (await _send(client, request, entity))["result"] == examples["ok"]
+
+    caplog.set_level(logging.DEBUG, logger="custom_components.roborock_dashboard")
+    broken = Mock(side_effect=ZeroDivisionError)
+    monkeypatch.setattr(manager.source, "features", broken)
+    unread = await _send(client, request, entity)
+    assert unread["result"] == examples["unavailable"]
+    assert "features not read: ZeroDivisionError" in caplog.text
 
 
 def test_the_example_of_the_rooms_is_what_the_integration_builds() -> None:

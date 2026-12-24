@@ -23,6 +23,7 @@ from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
 
 from custom_components.roborock_dashboard import history as history_module
 from custom_components.roborock_dashboard import manager as manager_module
+from custom_components.roborock_dashboard import map_bound as map_bound_module
 from custom_components.roborock_dashboard import photos as photos_module
 from custom_components.roborock_dashboard.const import CONF_SAVE_PHOTOS, DOMAIN
 from tests.live_helpers import IDLE, FakeCoordinator, FakeStatus, make_properties_api
@@ -151,7 +152,7 @@ def clock(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
     fake = SimpleNamespace(now=5000.0, wall=WALL)
     fake.monotonic = lambda: fake.now
     fake.time = lambda: fake.wall
-    for module in (history_module, manager_module, photos_module):
+    for module in (history_module, manager_module, map_bound_module, photos_module):
         monkeypatch.setattr(module, "time", fake)
     return fake
 

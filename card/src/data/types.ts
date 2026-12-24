@@ -73,8 +73,16 @@ export interface LivePayload {
   /**
    * Which actions this robot has: a cleaning order of the rooms, and `skip` and
    * `add_area`, the actions during a clean. Missing in an older integration: none.
+   * `room_settings`: it keeps settings of each room; `custom_start`: chosen rooms
+   * can be started with them. Both missing in an older integration: no.
    */
-  control_features?: { order: boolean; skip: boolean; add_area: boolean };
+  control_features?: {
+    order: boolean;
+    skip: boolean;
+    add_area: boolean;
+    room_settings?: boolean;
+    custom_start?: boolean;
+  };
   /**
    * The cleaning settings as the Roborock app offers them; null until core
    * reports the robot's suction. Missing in an older integration.
@@ -222,6 +230,40 @@ export interface CleanOrderAnswer {
   /** The version of the map's rooms the order belongs to. */
   map_rooms_version?: string;
   segments?: number[];
+}
+
+/** The settings of one room (or of the zones), in the robot's codes. */
+export interface RoomValues {
+  /** A mode as in `CleaningPayload`; null for codes of no mode. */
+  mode: string | null;
+  fan: number;
+  water: number;
+  /** Null on a robot without routes. */
+  route: number | null;
+  passes: number;
+}
+
+/** What a room may be set to in one mode, always all four settings. */
+export interface RoomModeSettings {
+  mode: string;
+  /** Without `options` the mode offers no choice, and `default` is what is sent. */
+  settings: { key: 'fan' | 'water' | 'route' | 'passes'; options: number[]; default: number | null }[];
+}
+
+/**
+ * The answer of `room_settings`. All but `modes` come with `ok` only; `modes` comes
+ * with each code of a robot that keeps such settings, once its features are known.
+ */
+export interface RoomSettingsAnswer {
+  code: CleanOrderAnswer['code'];
+  map?: number;
+  /** The version of the map's rooms the settings belong to. */
+  map_rooms_version?: string;
+  /** The version of the settings of all rooms, which a change names. */
+  version?: string;
+  /** Every room of the map, by id. `own`: false for one without settings yet, shown with the defaults. */
+  rooms?: ({ id: number; own: boolean } & RoomValues)[];
+  modes?: RoomModeSettings[];
 }
 
 /** The answer of `map_rooms`; null for a rotated map or without the map's bytes. */

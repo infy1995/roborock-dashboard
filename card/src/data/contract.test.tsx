@@ -58,6 +58,7 @@ import type {
   PhotosPayload,
   RecordPayload,
   RecordSummary,
+  RoomSettingsAnswer,
   TimelineEvent,
 } from './types';
 
@@ -487,6 +488,32 @@ describe('the control command', () => {
     const features: LivePayload['control_features'] = liveActive.control_features;
     expect(features?.order).toBe(true);
     expect(liveIdle.control_features.order).toBe(false);
+  });
+
+  it('the settings of each room are answered as the integration builds them', () => {
+    const { codes, examples } = commands.answers.room_settings;
+    const known: Record<RoomSettingsAnswer['code'], true> = {
+      ok: true, unsupported: true, busy: true, timeout: true, failed: true, unavailable: true,
+    };
+    expect(Object.keys(known)).toEqual(codes);
+    // Typed as the card reads it: `npm run typecheck` fails on another shape.
+    const ok = examples.ok as Required<RoomSettingsAnswer>;
+    expect(ok.rooms.map(({ id, own }) => [id, own])).toEqual([[1, true], [2, false], [3, true]]);
+    for (const { settings } of ok.modes) {
+      expect(settings.map(({ key }) => key)).toEqual(['fan', 'water', 'route', 'passes']);
+    }
+    const others: Record<'failed' | 'unsupported' | 'unavailable', RoomSettingsAnswer> = {
+      failed: examples.failed as RoomSettingsAnswer,
+      unsupported: examples.unsupported as RoomSettingsAnswer,
+      unavailable: examples.unavailable as RoomSettingsAnswer,
+    };
+    expect(others.failed.modes).toEqual(ok.modes);
+    expect(others.failed.rooms).toBeUndefined();
+    expect(others.unsupported.modes).toBeUndefined();
+    expect(requests.room_settings.type).toBe('roborock_dashboard/room_settings');
+    expect(errors.room_settings).toEqual([]);
+    const features: LivePayload['control_features'] = liveActive.control_features;
+    expect([features?.room_settings, features?.custom_start]).toEqual([true, true]);
   });
 
   it('the rooms of a running room clean are a sorted list or null', () => {

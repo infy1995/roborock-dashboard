@@ -281,7 +281,13 @@ async def test_payload_of_an_empty_clean() -> None:
         "dock_tray": False,
         "back_type": None,
         "dock_task": None,
-        "control_features": {"order": False, "skip": False, "add_area": False},
+        "control_features": {
+            "order": False,
+            "skip": False,
+            "add_area": False,
+            "room_settings": False,
+            "custom_start": False,
+        },
         "events": [],
         "cleaning": None,
         "device_settings": None,
@@ -643,8 +649,11 @@ async def test_live_websocket_fixtures_match_manager_payload(
             ),
         ],
     )
-    # A robot that keeps an order of the rooms and takes the actions of a clean.
-    manager.live.control_features = ActionFeatures(order=True, skip=True, add_area=True)
+    # A robot that keeps an order and settings of the rooms, and takes the actions of
+    # a clean.
+    manager.live.control_features = ActionFeatures(
+        order=True, skip=True, add_area=True, room_settings=True, custom_start=True
+    )
     # A Saros 10R in vac then mop, whose settings may be changed.
     vac_then_mop = get_cleaning_settings(
         SAROS_10R,

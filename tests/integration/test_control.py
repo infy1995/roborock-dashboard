@@ -1079,14 +1079,13 @@ async def test_start_waits_for_a_card_read(
         setup.manager.async_control(ends.wait, kind="cleaning order read")
     )
     await steps()
-    # Another read for the card does not wait.
-    other = AsyncMock()
+    # Another read for the card waits too, and goes after the start.
+    other = AsyncMock(return_value="read")
     asked = asyncio.ensure_future(
         setup.manager.async_control(other, kind="cleaning sequence read")
     )
     await steps()
-    assert asked.done()
-    assert asked.result().code == "busy"
+    assert not asked.done()
     waiting = started(setup)
     await steps()
     assert not waiting.done()
@@ -1096,7 +1095,7 @@ async def test_start_waits_for_a_card_read(
 
     assert await waiting == ControlResult("ok")
     assert await read is True
-    other.assert_not_called()
+    assert await asked == "read"
     # The read is no control: nothing is spaced from it.
     assert not [m for m in caplog.messages if " after the last one" in m]
 

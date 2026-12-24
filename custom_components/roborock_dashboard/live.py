@@ -26,12 +26,15 @@ class ActionFeatures:
 
     ``order``: it keeps a cleaning order of the rooms. ``skip`` and
     ``add_area``: during a clean it skips the place it cleans, and takes one more
-    area.
+    area. ``room_settings``: it keeps settings of each room, and ``custom_start``:
+    chosen rooms can be started with them.
     """
 
     order: bool = False
     skip: bool = False
     add_area: bool = False
+    room_settings: bool = False
+    custom_start: bool = False
 
 
 # Where the value of a row stands: ``ready`` (known), ``reading`` (asked, none
