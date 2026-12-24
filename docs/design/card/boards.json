@@ -421,8 +421,8 @@
       "title": "Settings on a phone",
       "width": 390,
       "height": null,
-      "stage": "now",
-      "later": "Nothing: all is built.",
+      "stage": "redesign",
+      "later": "Being built: the list of groups.",
       "demo": [{ "state": "dock-settings", "view": "card", "tab": "Settings" }]
     },
     {
@@ -430,8 +430,8 @@
       "title": "Settings, medium layout",
       "width": 900,
       "height": 1000,
-      "stage": "now",
-      "later": "Nothing: all is built.",
+      "stage": "redesign",
+      "later": "Being built: the list of groups.",
       "demo": [{ "state": "dock-settings", "view": "panel", "tab": "Settings" }]
     },
     {
@@ -439,9 +439,63 @@
       "title": "Settings",
       "width": 1440,
       "height": 900,
-      "stage": "now",
-      "later": "Nothing: all is built.",
+      "stage": "redesign",
+      "later": "Being built: the list of groups and the two columns beside it.",
       "demo": [{ "state": "dock-settings", "view": "panel", "tab": "Settings", "click": ".settings-emptying .setting-item:first-child .setting-row" }]
+    },
+    {
+      "file": "settings-carpets-wide.html",
+      "title": "Settings, carpets",
+      "width": 1440,
+      "height": 900,
+      "stage": "redesign",
+      "later": "Being built: the rows of this group.",
+      "demo": null
+    },
+    {
+      "file": "settings-carpets-phone.html",
+      "title": "Settings, carpets on a phone",
+      "width": 390,
+      "height": null,
+      "stage": "redesign",
+      "later": "Being built: the rows of this group.",
+      "demo": null
+    },
+    {
+      "file": "settings-floors-wide.html",
+      "title": "Settings, floors",
+      "width": 1440,
+      "height": 900,
+      "stage": "redesign",
+      "later": "Being built: the rows of this group.",
+      "demo": null
+    },
+    {
+      "file": "settings-floors-medium.html",
+      "title": "Settings, floors, medium layout",
+      "width": 900,
+      "height": 1000,
+      "stage": "redesign",
+      "later": "Being built: the rows of this group.",
+      "demo": null
+    },
+    {
+      "file": "settings-floors-phone.html",
+      "title": "Settings, floors on a phone",
+      "width": 390,
+      "height": null,
+      "stage": "redesign",
+      "later": "Being built: the rows of this group.",
+      "demo": null
+    },
+    {
+      "file": "settings-groups-states-wide.html",
+      "title": "Settings, the states of carpets and floors",
+      "width": 1440,
+      "height": null,
+      "stage": "redesign",
+      "later": "Being built: the switches, the rows that wait and the values of both groups.",
+      "demo": null
     },
     {
       "file": "settings-states-wide.html",
