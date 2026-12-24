@@ -5,10 +5,20 @@
 // (ui/settings-sheet.tsx). The choice of one setting (`SettingChoice`: chips, or
 // the water slider) is shared by the rows and the sheet. What a choice sends is
 // `controls.choose` (data/controls.ts); the words and what is offered are data/settings.ts.
+import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { Controls, PendingSetting } from '../data/controls';
 import { rowKey } from '../data/setting-queue';
-import { gentleSuction, rowValue, settingRows, settingsSummary, type RowId, type SettingGroup } from '../data/settings';
+import {
+  gentleSuction,
+  rowValue,
+  settingRows,
+  settingsSummary,
+  type GroupKey,
+  type RowId,
+  type SettingGroup,
+  type SettingRow as Row,
+} from '../data/settings';
 import type { CleaningPayload } from '../data/types';
 import type { Translate } from '../i18n';
 import { DASH } from '../format/values';
@@ -376,6 +386,69 @@ export function SettingChoice({
 }
 
 /**
+ * What stands above a choice, as the boards write it: the setting, and for
+ * Suction and Water its value too (what the chip pressed says for the rest).
+ */
+function headingOf(row: Row, group: SettingGroup, value: string): string {
+  if (row.groups.length > 1) {
+    return group.label ?? row.label;
+  }
+  return row.id === 'fan' || row.id === 'water' ? `${row.label}: ${value}` : row.label;
+}
+
+/**
+ * The choice of each setting of a row, named over it: where the choices of several
+ * rows stand at once (the phone's sheet, an open room of ui/room-settings.tsx).
+ */
+export function RowChoices({
+  row,
+  gentle,
+  pending,
+  disabled,
+  onChoose,
+  t,
+}: {
+  row: Row;
+  /** As `gentleSuction` tells it. */
+  gentle: boolean;
+  /** The changes that the vacuum does not show yet, by `rowKey`. */
+  pending: ReadonlyMap<string, PendingSetting>;
+  disabled(group: SettingGroup): boolean;
+  onChoose(key: GroupKey, value: string): void;
+  t: Translate;
+}) {
+  // What the water slider was moved to: the heading shows it until the robot's value comes.
+  const [draft, setDraft] = useState<string | null>(null);
+  const value = draft ?? rowValue(row, pending, t, gentle);
+  return (
+    <>
+      {row.groups.map((group) => (
+        <SettingChoice
+          key={group.key}
+          group={group}
+          heading={headingOf(row, group, value)}
+          name={row.label}
+          disabled={disabled(group)}
+          pending={pending.get(rowKey({ group: 'cleaning', key: group.key })) ?? null}
+          onDraft={group.slider ? setDraft : undefined}
+          onChoose={(chosen) => onChoose(group.key, chosen)}
+        />
+      ))}
+    </>
+  );
+}
+
+/** A row under Mode for a mode whose settings are not one set of the vacuum (ui/room-settings.tsx). */
+export interface OwnRow {
+  /** What it is of: another one is not open where this one was. */
+  id: 'rooms' | 'zones';
+  /** The line under Mode, in the place of the one of the mode. */
+  line: string;
+  /** The row and, open, what it opens. */
+  render(open: boolean, onOpen: (open: boolean) => void): ComponentChildren;
+}
+
+/**
  * The tap on the mode not read yet (its row or line, in the rows and in the
  * sheet): it asks the vacuum once more, not while the settings wait.
  */
@@ -444,18 +517,21 @@ export function SettingsLine({
  * another. A read-only vacuum (`editable: false`) shows the values only. `onShown`
  * hears whether the rows can be seen, which lets the card read the mode;
  * `onAskMode` a tap on the Mode row, or the line under it, while the vacuum has
- * not told the mode, which asks it once more.
+ * not told the mode, which asks it once more. `own` is one more row after them,
+ * which opens as they do.
  */
 export function SettingRows({
   cleaning,
   controls,
   t,
+  own = null,
   onShown,
   onAskMode,
 }: {
   cleaning: CleaningPayload;
   controls: Controls;
   t: Translate;
+  own?: OwnRow | null;
   onShown?: (shown: boolean) => void;
   onAskMode?: () => void;
 }) {
@@ -472,15 +548,15 @@ export function SettingRows({
     console.debug('roborock-dashboard-card: settings: mode %s', view.mode);
   }, [view.mode]);
 
-  const [open, setOpen] = useState<RowId | null>(null);
+  const [open, setOpen] = useState<RowId | OwnRow['id'] | null>(null);
   // What the water slider was moved to: the row shows it until the robot's value comes.
   const [draft, setDraft] = useState<string | null>(null);
-  const items = useRef(new Map<RowId, HTMLElement>());
-  const buttons = useRef(new Map<RowId, HTMLElement>());
+  const items = useRef(new Map<RowId | OwnRow['id'], HTMLElement>());
+  const buttons = useRef(new Map<RowId | OwnRow['id'], HTMLElement>());
   // An open row that a push took away closes; a focus in it goes to Mode, what took
   // its place. A focused option that a push took away from a row that stays gives
   // the focus to that row's button.
-  const gone = open !== null && !view.rows.some((row) => row.id === open);
+  const gone = open !== null && own?.id !== open && !view.rows.some((row) => row.id === open);
   const focusWasIn = open !== null && holdsFocus(items.current.get(open) ?? null);
   useLayoutEffect(() => {
     if (!focusWasIn && !gone) {
@@ -502,6 +578,7 @@ export function SettingRows({
 
   const disabled = controls.settingsBlocked('cleaning');
   const askMode = askModeOf(view, disabled, onAskMode);
+  const line = own?.line ?? view.line;
   return (
     <div class="setting-rows" ref={box}>
       {view.rows.map((row) => {
@@ -543,10 +620,10 @@ export function SettingRows({
             ) : (
               <SettingRow {...head} />
             )}
-            {row.id === 'mode' && view.line !== null && (
+            {row.id === 'mode' && line !== null && (
               // A tap on the line asks as the row does; the row is what the keyboard reaches.
               <p class={`setting-line${disabled ? ' dim' : ''}`} onClick={askMode}>
-                {view.line}
+                {line}
               </p>
             )}
             {isOpen && (
@@ -574,6 +651,17 @@ export function SettingRows({
           </div>
         );
       })}
+      {own && (
+        <div
+          key={own.id}
+          class={`setting-item${open === own.id ? ' open' : ''}`}
+          ref={(element) => {
+            if (element) items.current.set(own.id, element);
+          }}
+        >
+          {own.render(open === own.id, (opened) => setOpen(opened ? own.id : null))}
+        </div>
+      )}
     </div>
   );
 }

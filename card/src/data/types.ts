@@ -243,6 +243,12 @@ export interface RoomValues {
   passes: number;
 }
 
+/** The settings of one room. `own`: false for one without settings yet, shown with the defaults. */
+export interface RoomRow extends RoomValues {
+  id: number;
+  own: boolean;
+}
+
 /** What a room may be set to in one mode, always all four settings. */
 export interface RoomModeSettings {
   mode: string;
@@ -261,8 +267,8 @@ export interface RoomSettingsAnswer {
   map_rooms_version?: string;
   /** The version of the settings of all rooms, which a change names. */
   version?: string;
-  /** Every room of the map, by id. `own`: false for one without settings yet, shown with the defaults. */
-  rooms?: ({ id: number; own: boolean } & RoomValues)[];
+  /** Every room of the map, by id. */
+  rooms?: RoomRow[];
   modes?: RoomModeSettings[];
 }
 

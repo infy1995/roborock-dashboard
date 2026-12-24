@@ -292,6 +292,28 @@ All of it is built.
 - The heads: a rug (Carpets), a vacuum cleaner (Vacuuming carpets), a steering wheel
   (Driving and mops), sparkles (Thorough cleaning) and a shield (Avoiding obstacles).
 
+## The 0.17.0 boards
+
+Two boards of states, with no demo state for the guard (made boards, compared by hand).
+All of it is built.
+
+- `now-room-settings-wide`: the settings of each room and of the zones, in the mode Customize.
+  Room settings is one row under Mode, whose value counts the rooms not set; open, it lists the
+  rooms with their settings in one line, and a room opens all its choices at once. A choice on
+  its way has the ring, while the option that the vacuum has stays pressed. The water in a line is
+  its step alone ("water: 15"), as in the Settings line of a phone. The note about rooms not set, or
+  that the settings were not read, stands under both buttons, as the card's other notes there. While the vacuum is not free
+  the rooms are dimmed but keep their chevron, as they still open. In Zones the row is Zone
+  settings, one set for all the zones, with its summary in view.
+- `now-room-settings-phone`: the same in the sheet How to clean, whose head and Clean stay
+  while the rest scrolls between them; the note is under Clean there.
+- The rows keep the 1 px line of the card's setting rows between them, which the boards do not
+  draw. No board draws the rooms being read (a dimmed dash), a map with one room, a vacuum
+  without them in Customize, a closed room with a change on its way (the ring in its row), the Zone settings
+  while the robot's modes are not known (a dash, or "Not read"), a start refused because the mode changed, and on a phone
+  the rooms not read, not free or with a change on its way.
+- The icons: a door (Room settings) and a square with handles (Zone settings).
+
 ## The controls
 
 The controls (start, pause, resume, to the dock, the station's actions, then
@@ -339,7 +361,8 @@ redraws a board only for a state it adds.
   as many routes or suction levels as it has, wrapping onto more lines instead of
   shrinking; a choice the robot does not have is not shown, and a mode that
   decides them itself (SmartPlan, Customize) hides Suction, Water, Passes and
-  Route, which the card then never changes, and a line under Mode says so. On
+  Route, which the card then never changes, and a line under Mode says so
+  (Customize has the row Room settings or Zone settings instead, see the 0.17.0 boards). On
   wide and medium screens a row opens its choice right under it, one row at a
   time; on a phone they are in the sheet. A choice applies at once, with no
   Save. The boards draw the Saros 10R's options: Vac & Mop and Vac followed by Mop
@@ -412,7 +435,8 @@ redraws a board only for a state it adds.
   Each room on the map is also reached with Tab and chosen with Enter or Space,
   so the map is the one place to choose rooms. The order of the taps does not
   count, as in the Roborock app, which sends the same command: the vacuum keeps
-  the order stored in it. With an order stored a chosen room shows a number (its
+  the order stored in it (only a start in Customize with settings of each room sends the
+  numbered rooms first and the rest in the order of the taps). With an order stored a chosen room shows a number (its
   place among the chosen ones) instead of the check, a room with no place in the
   order keeps the check, and with no order stored every chosen room has a check
   (the two last states of `now-rooms-states-wide`; `now-docked-*` draw the
@@ -564,6 +588,8 @@ guard.
 | [now-dock-work-wide](now-dock-work-wide.html) | Now, the dock works during a clean | 1440×900 | `dock-work`, panel (the recorded `cleaning` clean with core's vacuum Docked and the live state `washing_the_mop`, no room named) | now |
 | [now-settings-sheet-phone](now-settings-sheet-phone.html) | Settings sheet on a phone | 1800 wide (four screens of 390×844) | none for the guard (a board of four screens); compared by hand, card 390 wide, the Settings line opened: with `settings` (screens 1 and 4), `settings-fails` (the notice of the second screen: a choice in the sheet that the demo refuses) and a choice in `settings` (the pending state of the third). No board draws the sheet with the mode not read (`settings-unknown`): its groups without options show a dash, dimmed, as the rows of board 7 of `now-settings-wide` do | now |
 | [now-settings-wide](now-settings-wide.html) | Now, the settings choice, wide and medium | 1440 wide | none for the guard (a board of many states); compared by hand with `settings` (made: a vacuum like the Saros, Vac & Mop), panel, its rows opened one by one; the other states by choices there and `settings-unknown`, `settings-readonly`, `settings-fails` (during a clean); the running rows `settings-cleaning` (the recorded clean, whose simulated vacuum has its own settings) | now |
+| [now-room-settings-wide](now-room-settings-wide.html) | Now, the settings of the rooms | 1440 wide | none for the guard (a made board of states); compared by hand with `room-settings` and, for "Not read", `room-settings-unread`, panel: Rooms or Zones, the row opened, a room opened, Clean pressed for a vacuum that is not free | now |
+| [now-room-settings-phone](now-room-settings-phone.html) | Now, the settings of the rooms on a phone | 1800 wide (four screens of 390×844) | none for the guard (a made board of states); compared by hand with `room-settings`, 390 wide, the Settings line opened | now |
 | [now-zones-fullscreen-phone](now-zones-fullscreen-phone.html) | Zones, full screen on a phone | 390×844 | `long-clean`, card: Zones, Edit zones, Add zone twice | now |
 | [now-controls-states-wide](now-controls-states-wide.html) | Now, the states of the controls | 1440 wide | none for the guard; compared by hand with the demo states `unfinished`, `error-open`, `error`, `error-unknown`, `offline` and `dock-work` | later |
 | [now-unfinished-phone](now-unfinished-phone.html) | Now, an unfinished clean and an error, phone | 860 wide (two screens of 390) | `unfinished` and `error-open`, card (a board of two screens: docked and recharging with a clean open, and an error with a clean open) | now |

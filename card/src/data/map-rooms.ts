@@ -3,7 +3,8 @@
 // room of each spot of the picture.
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { failed } from './client';
-import type { RoomsCall } from './controls';
+import type { CustomRoomsCall, RoomsCall } from './controls';
+import { numbers } from './order';
 import type { Hass } from './hass';
 import type { CleaningPayload, MapRoomsPayload } from './types';
 
@@ -211,6 +212,27 @@ export function roomsCall(
     map_rooms_version: grid.payload.version,
     segments: [...segments],
     repeat,
+  };
+}
+
+/**
+ * The same in Customize, each room with its own settings, of which `version` was
+ * shown: the rooms with a number of the stored order first, by it, then the rest as
+ * they were chosen, since the integration keeps this order.
+ */
+export function customRoomsCall(
+  grid: RoomGrid,
+  segments: readonly number[],
+  version: string,
+  order: readonly number[],
+): CustomRoomsCall {
+  const placed = [...numbers(order, segments).keys()];
+  return {
+    action: 'custom_rooms',
+    map: grid.payload.map,
+    map_rooms_version: grid.payload.version,
+    settings_version: version,
+    segments: [...placed, ...segments.filter((id) => !placed.includes(id))],
   };
 }
 

@@ -278,6 +278,14 @@ describe('useCleanOrder', () => {
     expect([shown.opening, shown.draft]).toEqual([false, null]);
   });
 
+  it('does not ask again by itself when the grid was away as the answer came', async () => {
+    const { ws, set, answer } = await start({ wanted: true });
+    await set({ grid: null });
+    await answer(ORDERED);
+    await set({ grid: GRID });
+    expect(ws.calls).toHaveLength(1);
+  });
+
   it('drops an order of another version of the rooms than the grid it was asked for', async () => {
     const { answer } = await start();
     let opened: Promise<boolean>;

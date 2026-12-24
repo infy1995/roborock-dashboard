@@ -47,7 +47,12 @@ state of a board says so (FRONTEND rule 10).
   after that control, once begun, are kept in full); every other
   control, and a second one that would wait, is `busy` at once. The card keeps the
   further changes of settings, in memory only, and sends the next one once the one
-  before it is answered, never one of an earlier connection, of another vacuum or tapped more than 60 s ago. The
+  before it is answered, never one of an earlier connection, of another vacuum or tapped more than 60 s ago.
+  A change of the settings of the rooms that waits goes only while the robot's table, as
+  last read, still holds for its rooms what it was built on or what the write before it
+  left; else it is dropped and the user is told. The settings of drawn zones are kept in
+  the card's memory only, by vacuum, gone when the page is loaded again: choosing them
+  sends nothing, and they go only with the start of the zones. The
   card may call core's `vacuum.start`, `vacuum.pause`,
   `vacuum.return_to_base`, `vacuum.locate`, `button.press` on a routine button of
   the vacuum's device (the ones core makes of the app's routines) and core's dock
