@@ -9,6 +9,12 @@ changes bump the minor version.
 
 ## [Unreleased]
 
+### Added
+
+- **Settings of each room.** In the Customize mode, see and change the settings of each
+  room, and clean chosen rooms and zones with them (a robot that takes it). This was
+  tried on a simulated vacuum only, not on a real one yet.
+
 ## [0.16.0] - 2026-12-24
 
 ### Added

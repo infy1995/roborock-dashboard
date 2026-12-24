@@ -351,6 +351,8 @@ Checking) and does not renumber this rule as 6. -->
    The outline star (`star`) is the action "Add to favorites"; the filled star
    (`favorite`) marks a starred photo, the pill "Remove from favorites" and the
    Favorites filter.
+   The settings of each room are a door (`rooms`), those of the drawn zones a square with
+   handles (`zoneSettings`), which is not the drawing of a zone.
    Where a board draws another glyph for a meaning, the board changes (the main
    brush is a brush, as the broom is an obstacle kind; the Timeline title is a
    timeline, as the clock is the time).
@@ -364,7 +366,9 @@ Checking) and does not renumber this rule as 6. -->
     `ModalDialog` (`ui/dialog.tsx`: no other `<dialog>` in `ui/` or the panels), the one list of
     warnings and notices `WarningList` (`ui/warnings.tsx`), the one choice of a
     setting `SettingChoice` (`ui/settings.tsx`: chips or the water slider, for
-    the rows and the phone's sheet `SettingsSheet`), the ring and the button of the controls
+    the rows and the phone's sheet `SettingsSheet`) with `RowChoices` around it (the choices
+    of a row under their names: in the sheet, a room and the zones), the row a mode adds
+    under Mode, `OwnRow` (`ui/room-settings.tsx` has the two there are), the ring and the button of the controls
     `Spinner` (`ui/icon.tsx`) and `ActionButton` (`ui/controls.tsx`), the one zone editor
     `ZoneLayer` with its full screen `MapDialog` (`ui/zone-editor.tsx`, over
     `MapPicture`'s overlay and its corner of tools; `ZonesDialog` for the zones,
@@ -597,7 +601,11 @@ What the card does today, in every panel:
   push takes away leaves the focus on Close, as the rows give it to what took
   their place; a tap on the mode not read yet, or its line, asks again as the
   rows do. A group without options (the mode not read yet) shows a
-  dash, dimmed, not an empty strip.
+  dash, dimmed, not an empty strip. The head, with a notice, and Clean, with the note
+  under it, stay in view (sticky) while the rest scrolls between them, and what lies
+  below fades above Clean; in a window up to 500px high only Clean stays. The sheet
+  tells the stylesheet how high both are (`--sheet-top`, `--sheet-foot`), so that a focus that is
+  scrolled to is never left under them.
 
 ## Controls
 
@@ -772,7 +780,8 @@ are the rules of the controls, which the pull requests that add them keep; where
   and one row of Passes and route (Route or Passes alone where only one is
   there), above the buttons of Clean, as the payload's `cleaning` lists them
   for the current mode, in the order of the app's tabs. SmartPlan and Customize
-  show Mode only, with the line that the mode sets the rest itself. Passes the
+  show Mode only, with the line that the mode sets the rest itself; on a robot whose rooms
+  have settings of their own Customize has one more row (below). Passes the
   robot does not keep are hidden until rooms and zones send them. Values are
   named as the app names them (`valueText`: "Max", "Low, 5", "×1, standard"); a
   code without a word is its number, a value not reported a dash, a current
@@ -792,6 +801,29 @@ are the rules of the controls, which the pull requests that add them keep; where
   Clean, Resume, the station's starts, What to clean and the routines are disabled. Pause and End drop the
   changes not sent, without a notice; any other change dropped says so
   (`settings.not_sent`).
+- **The settings of each room** (the boards' `now-room-settings-*`; `ui/room-settings.tsx`,
+  `data/room-settings.ts`). In Customize one row under Mode, "Room settings", with its own line
+  under Mode; its value counts the rooms without settings, and is empty with none. Open, it lists every
+  room of the map by name, whatever is chosen on the map, with its settings in one line; a
+  room without any says so, with the defaults. A room opens all its choices at once, one
+  room at a time, and stays open on a choice; the first change of a room without settings
+  saves the whole set, and a line says so. The ring stands on the option chosen, on the
+  room's row while that is closed, and on the row of them all while it is. While the vacuum
+  is not free the rooms still open, to look at them, dimmed, with one line that says until when; they are
+  dimmed too while a change of the mode is on its way. Being read is a dimmed dash, not read
+  says "Not read" and a tap asks again. No row where the map has no grid of its rooms, as What to
+  clean says that they are not known. A focused part that goes gives the focus to
+  its room, else to the row of them all. An open room does not stay open on another map.
+- **The settings of the zones.** With Zones chosen, on a robot that starts zones with
+  settings of their own, that row is "Zone settings" instead: one set for all the zones, in
+  the shell's memory by vacuum, from the defaults, its summary always in view. A choice sends nothing and has no ring; the
+  row waits as What to clean does. What the robot no longer offers falls back to its default.
+- **Clean in Customize.** Rooms and zones start with these settings where the robot takes
+  that, else as in any other mode. Rooms wait while the settings are not known; the
+  whole home never does, and zones only while the modes of the robot are not known. A note under the buttons (in the sheet under Clean) says that the settings were not
+  read, or names the rooms that will be cleaned without settings and what they get; for the whole
+  home it promises nothing, as the vacuum decides. A start refused because the
+  settings changed shows the new ones and sends nothing more.
 - **The settings of the dock, the carpets and the floors** (the boards' `settings-*`; `ui/setting-list.tsx`, the
   rows and words of `data/device-settings.ts`). A row names a setting and its value,
   without an icon (its section has one). The tab shows one group at a time (rule 2, `ui/group-list.tsx`); a vacuum with one group has no
