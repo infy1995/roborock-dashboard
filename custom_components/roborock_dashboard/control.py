@@ -1737,17 +1737,22 @@ async def _async_read_schedule(
     manager: VacuumManager, data: Mapping[str, object]
 ) -> _ReadSchedule:
     """Read the schedule of a request, and the time where turning it on needs it."""
-    timer = await manager.async_find_timer(cast(str, data["schedule"]))
+    timer, ids = await manager.async_find_timer(cast(str, data["schedule"]))
     if not (
         data.get("on") is True
         and isinstance(timer, CleanTimer)
         and timer.status == "off"
         and isinstance(parse_cron(timer.cron), Once)
     ):
-        return _ReadSchedule(timer)
+        return _ReadSchedule(timer, ids)
     try:
         return _ReadSchedule(timer, now=await manager.async_robot_now())
-    except Exception:
+    except Exception as err:
+        _LOGGER.debug(
+            "Schedules of %s: zone not read: %s",
+            short_id(manager.duid),
+            type(err).__name__,
+        )
         return _ReadSchedule(timer, now_failed=True)
 
 
@@ -2397,7 +2402,11 @@ async def _async_run_schedule(
     timer_id = cast(str, data["schedule"])
 
     async def find() -> _Found:
-        return await manager.async_find_timer(timer_id) or "gone"
+        timer, ids = await manager.async_find_timer(timer_id, end=end)
+        if ids is not None:
+            manager.note_timer(timer_id, timer)
+            manager.note_timer_ids(ids)
+        return timer or "gone"
 
     async def is_there() -> bool:
         # The list, as it is the one read whose answer without the id is known.
@@ -2619,9 +2628,10 @@ async def _async_prepare(
         answer = read
     if isinstance(answer, _ReadSchedule):
         # Now, as a refusal and a request that is done already end in the build.
+        # The schedule first: one that is gone is then no difference of the list.
+        manager.note_timer(cast(str, data["schedule"]), answer.timer)
         if answer.ids is not None:
             manager.note_timer_ids(answer.ids)
-        manager.note_timer(cast(str, data["schedule"]), answer.timer)
     built = await _async_build(manager, rule, data, answer)
     if (
         isinstance(built, ControlResult)

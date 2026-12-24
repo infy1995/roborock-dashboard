@@ -257,8 +257,8 @@ state of a board says so (FRONTEND rule 10).
   or 5 s after its silence, and once more 5 s later when the change does not show: a
   switch by its detail, a delete by the list. That read decides: `ok` with the change
   there, whatever the robot answered, else `timeout`, or `failed` when it refused the
-  write. An `ok` of the robot alone proves nothing. No read-back starts 60 s after the
-  change began, and nothing is written again. What these reads tell is shown at once, also
+  write. An `ok` of the robot alone proves nothing. No request of the read-back starts 60 s
+  after the change began, and nothing is written again. What these reads tell is shown at once, also
   while a series runs: the later answer counts. After a change that was not seen, or when
   the list holds other ids than we know, the schedules are in doubt (`unasked`) and the
   next request of a client reads them.

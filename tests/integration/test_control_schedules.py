@@ -553,7 +553,49 @@ async def test_deleted_from_a_robot_that_answers_an_error(robot: Robot) -> None:
     del robot.timers[FIRST]
     assert (await robot.outcome(robot.delete(FIRST)))[0] == OK
     assert robot.writes() == []
+    # The list read for it is the one we know, without this one: no doubt.
+    assert robot.view.status == "ready"
     robot.agrees()
+
+
+@pytest.mark.parametrize("deletes", [False, True])
+@pytest.mark.parametrize("when", ["before", "during"])
+async def test_the_list_read_after_an_error_is_compared(
+    robot: Robot, deletes: bool, when: str
+) -> None:
+    """The app replaced the schedule by a new one, which nobody here knows."""
+
+    def replaced(_params: Any = None) -> list[str]:
+        del robot.timers[FIRST]
+        robot.timers[THIRD] = of(THIRD, "on")
+        return ["ok"]
+
+    robot.vacuum.timer_missing = "error"
+    robot.vacuum.handle(SWITCH, replaced)
+    robot.vacuum.handle(DELETE, replaced)
+    answer = robot.delete(FIRST) if deletes else robot.switch(FIRST, on=False)
+    if when == "before":
+        replaced()
+
+    result, got = await robot.outcome(answer)
+
+    gone = refused("settings_changed") if when == "before" else TIMEOUT
+    assert result == (OK if deletes else gone)
+    assert SUMMARY in got
+    assert robot.view.status == "unasked"
+    assert [entry.id for entry in robot.view.entries] == [SECOND]
+    assert robot.told("asked anew at the next request: another list than known") >= 1
+
+
+async def test_the_list_is_compared_also_when_it_has_the_schedule(robot: Robot) -> None:
+    robot.vacuum.timer_missing = "error"
+    del robot.timers[FIRST]
+    robot.vacuum.handle(SUMMARY, lambda _params: [FIRST, SECOND, THIRD])
+
+    result, _ = await robot.outcome(robot.switch(FIRST, on=False))
+
+    assert result == UNAVAILABLE
+    assert robot.view.status == "unasked"
 
 
 @pytest.mark.parametrize("silent", [DETAIL, ZONE])
@@ -564,6 +606,7 @@ async def test_nothing_goes_without_an_answer(robot: Robot, silent: str) -> None
     result, got = await robot.outcome(robot.switch(THIRD, on=True))
 
     assert result == UNAVAILABLE
+    assert robot.told(": zone not read: RobotTimeout") == (silent == ZONE)
     assert got == [detail(THIRD), ZONE][: 1 if silent == DETAIL else 2]
     assert robot.writes() == []
 
@@ -804,10 +847,10 @@ async def test_no_read_back_starts_after_the_end(
     robot.vacuum.handle(SWITCH, lambda _params: ["ok"])
     find, slow = robot.manager.async_find_timer, [3]
 
-    async def slowly(timer_id: str) -> Any:
+    async def slowly(timer_id: str, **end: Any) -> Any:
         if slow:
             await asyncio.sleep(slow.pop())
-        return await find(timer_id)
+        return await find(timer_id, **end)
 
     monkeypatch.setattr(robot.manager, "async_find_timer", slowly)
 
@@ -816,3 +859,32 @@ async def test_no_read_back_starts_after_the_end(
     assert result == TIMEOUT
     assert got == [detail(FIRST), f"{SWITCH} {FIRST} off", *[detail(FIRST)] * reads]
     assert robot.told(f"timeout ({told})") == 1
+
+
+async def test_the_list_is_not_asked_after_the_end(
+    robot: Robot, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An error answer that comes late in the read-back is the last of it."""
+
+    def delete(_params: Any) -> list[str]:
+        del robot.timers[FIRST]
+        return ["ok"]
+
+    monkeypatch.setattr(control, "SCHEDULE_CONTROL_SECONDS", 3)
+    robot.vacuum.timer_missing = "error"
+    robot.vacuum.handle(SWITCH, delete)
+    source = robot.manager.source
+    read, waits = source.async_timer, [3, 0]
+
+    async def slowly(timer_id: str, *, once: bool = False) -> Any:
+        await asyncio.sleep(waits.pop())
+        return await read(timer_id, once=once)
+
+    monkeypatch.setattr(source, "async_timer", slowly)
+
+    result, got = await robot.outcome(robot.switch(FIRST, on=False))
+
+    assert result == TIMEOUT
+    # After an error the library asks the same once more, over the cloud.
+    assert got == [detail(FIRST), f"{SWITCH} {FIRST} off", *[detail(FIRST)] * 2]
+    assert robot.told(f"timeout ({SILENT})") == 1

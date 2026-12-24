@@ -2511,22 +2511,31 @@ class VacuumManager:
         self._log_schedules("reading")
         self._refresh_schedules()
 
-    async def async_find_timer(self, timer_id: str) -> CleanTimer | UnreadTimer | None:
+    async def async_find_timer(
+        self, timer_id: str, *, end: float | None = None
+    ) -> tuple[CleanTimer | UnreadTimer | None, tuple[str, ...] | None]:
         """Read one schedule for a control in the slot; ``None``: the robot has none.
+
+        With it the ids of the list, when that was read too. The list is not asked for
+        from ``end`` on (the loop's clock).
 
         How a robot answers for an id it does not have is not known: after an error of
         its own the list tells whether it has it, and else the error is raised. As the
         other reads of a control, each request is given up after ``SEND_ONCE_SECONDS``.
-        Nothing is kept of it: ``note_timer`` does.
+        The caller notes what was found (``note_timer``, then ``note_timer_ids``).
         """
         try:
-            return await self.source.async_timer(timer_id, once=True)
+            return await self.source.async_timer(timer_id, once=True), None
         except RoborockException as err:
             if not robot_answered(err):
                 raise
+            if end is not None and self.hass.loop.time() >= end:
+                raise  # too late for one more request
             self._log_schedules("one detail refused, the list is asked")
-            if timer_id not in await self.async_timer_ids():
-                return None
+            ids = await self.async_timer_ids()
+            if timer_id not in ids:
+                return None, ids
+            self.note_timer_ids(ids)  # nobody else gets them
             raise
 
     async def async_timer_ids(self) -> tuple[str, ...]:

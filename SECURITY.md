@@ -33,7 +33,11 @@ current map (`app_segment_clean` or `app_zoned_clean`, as the app starts one),
 only while the robot is idle or on its dock; and the reset of one part's
 counter (`reset_consumable`), which any signed-in user can send too, goes in
 any state of the robot, also during a clean, and cannot be undone: only the
-card asks before it, the command does not. Only the Saros 10R was checked on
+card asks before it, the command does not; and a schedule that the vacuum keeps:
+turned on or off (`upd_timer`) or deleted (`del_timer`), also during a clean,
+only after the robot was asked for it right before. Turning on one that starts no
+clean, such as a patrol, needs a right that the integration checks. The schedules
+were tried on a simulated vacuum only. Only the Saros 10R was checked on
 a real robot (of the counters only that of the dock's cleaning tray); other
 models are unverified live. Besides that, the only changes it makes are to what Home
 Assistant saved: any signed-in user can add saved
