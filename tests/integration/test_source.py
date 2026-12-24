@@ -54,6 +54,11 @@ from custom_components.roborock_dashboard.parsing.device_settings import (
     ReadName,
     RobotStatus,
 )
+from custom_components.roborock_dashboard.parsing.timers import (
+    CleanTimer,
+    TooManyTimers,
+    UnreadTimer,
+)
 from custom_components.roborock_dashboard.source import (
     MAX_PAGES,
     TIMELINE_COMMAND,
@@ -1929,6 +1934,126 @@ async def test_other_errors_of_a_device_read_pass_through() -> None:
     send.side_effect = RoborockUnsupportedFeature("unknown_method")
     with pytest.raises(RoborockUnsupportedFeature):
         await RawCommandSource(api).async_read_device("cleaning_fluid")
+
+
+# The schedules
+
+TIMER_ID = "1766570000000"
+TIMER = [TIMER_ID, "on", ["30 17 * * 1", ["start_clean", {"repeat": 1}]]]
+
+
+@pytest.mark.parametrize("once", [False, True])
+async def test_each_read_of_the_schedules_sends_its_one_command(once: bool) -> None:
+    api, send = make_api([["Europe/Warsaw"], [TIMER_ID], [TIMER], [], ["odd"]])
+    source = RawCommandSource(api)
+
+    assert await source.async_timezone(once=once) == "Europe/Warsaw"
+    send.assert_awaited_with("get_timezone", [])
+    assert await source.async_timer_ids(once=once) == (TIMER_ID,)
+    send.assert_awaited_with("get_timer_summary", [])
+    assert await source.async_timer(TIMER_ID, once=once) == CleanTimer(
+        TIMER_ID, "on", "30 17 * * 1", "start_clean", {"repeat": 1}
+    )
+    send.assert_awaited_with("get_timer_detail", [TIMER_ID])
+    assert await source.async_timer(TIMER_ID, once=once) is None
+    assert await source.async_timer(TIMER_ID, once=once) == UnreadTimer(TIMER_ID)
+    assert send.await_count == 5
+
+
+async def test_a_list_of_schedules_we_cannot_read_is_an_error() -> None:
+    api, _ = make_api([{}, [str(number) for number in range(21)]])
+    source = RawCommandSource(api)
+    with pytest.raises(ValueError, match=r"^no list of schedules$"):
+        await source.async_timer_ids()
+    with pytest.raises(TooManyTimers):
+        await source.async_timer_ids()
+
+
+def schedule_read(source: RawCommandSource, which: str, **once: bool) -> Any:
+    if which == "zone":
+        return source.async_timezone(**once)
+    if which == "ids":
+        return source.async_timer_ids(**once)
+    return source.async_timer(TIMER_ID, **once)
+
+
+@pytest.mark.parametrize("which", ["zone", "ids", "timer"])
+async def test_a_silent_read_of_the_schedules_with_once_is_one_request(
+    monkeypatch: pytest.MonkeyPatch, which: str
+) -> None:
+    api, send = make_api([])
+
+    async def silence(*_args: object) -> None:
+        await asyncio.Event().wait()
+
+    monkeypatch.setattr(source_module, "SEND_ONCE_SECONDS", 0.01)
+    send.side_effect = silence
+    # Given up by us, before the library would ask again.
+    async with asyncio.timeout(5):
+        with pytest.raises(RobotTimeout, match=r"^a schedule request timed out$"):
+            await schedule_read(RawCommandSource(api), which, once=True)
+    assert send.await_count == 1
+
+
+@pytest.mark.parametrize("which", ["zone", "ids", "timer", "init"])
+async def test_the_errors_of_a_read_of_the_schedules(which: str) -> None:
+    api, send = make_api([])
+    source = RawCommandSource(api)
+
+    async def read() -> None:
+        if which == "init":
+            await source.async_robot_init()
+        else:
+            await schedule_read(source, which)
+
+    send.side_effect = RoborockException("Command timed out after 10.0s")
+    with pytest.raises(RobotTimeout, match=r"^a schedule request timed out$") as caught:
+        await read()
+    assert type(caught.value) is RobotTimeout
+    send.side_effect = RoborockUnsupportedFeature("unknown_method")
+    with pytest.raises(RoborockUnsupportedFeature):
+        await read()
+
+
+@pytest.mark.parametrize(("featureset", "on_robot"), [(0, True), (1, False)])
+async def test_one_init_status_tells_the_region_and_where_the_schedules_are(
+    featureset: int, on_robot: bool
+) -> None:
+    answer = [{"local_info": {"location": "DE", "featureset": featureset}}]
+    for by_setting in (False, True):
+        api, send = make_api([answer])
+        run = RobotRun()
+        source = RawCommandSource(api, run=run)
+        assert source.schedules_on_robot() is None
+        if by_setting:
+            assert await source.async_read_device("robot_location") == "de"
+        else:
+            await source.async_robot_init()
+        send.assert_awaited_once_with("app_get_init_status", [])
+        assert (source.location(), source.schedules_on_robot()) == ("de", on_robot)
+        # Through a reload.
+        assert RawCommandSource(api, run=run).schedules_on_robot() is on_robot
+
+
+async def test_a_fact_the_init_status_lacks_neither_hides_nor_wipes_the_other() -> None:
+    api, _ = make_api(
+        [
+            [{"local_info": {"featureset": 0}}],
+            [{"local_info": {"location": "de"}}],
+            [{"local_info": {}}],
+            {},
+        ]
+    )
+    source = RawCommandSource(api)
+    with pytest.raises(ValueError, match=r"^no location$"):
+        await source.async_read_device("robot_location")
+    assert (source.location(), source.schedules_on_robot()) == (None, True)
+    await source.async_robot_init()
+    assert (source.location(), source.schedules_on_robot()) == ("de", True)
+    await source.async_robot_init()
+    with pytest.raises(ValueError, match=r"^no init status$"):
+        await source.async_robot_init()
+    assert (source.location(), source.schedules_on_robot()) == ("de", True)
 
 
 # The camera word

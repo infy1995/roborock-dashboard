@@ -7,7 +7,7 @@ import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, fields, replace
-from typing import Any, Final, Protocol, cast
+from typing import Any, Final, Protocol
 
 from roborock.data.v1.v1_code_mappings import RoborockDockTypeCode
 from roborock.device_features import PRODUCT_FEATURE_MAP
@@ -87,6 +87,14 @@ from .parsing.device_settings import (
 )
 from .parsing.dock_task import DockTask
 from .parsing.room_settings import RoomTable, parse_room_settings
+from .parsing.timers import (
+    CleanTimer,
+    UnreadTimer,
+    parse_robot_init,
+    parse_timer_detail,
+    parse_timer_summary,
+    parse_timezone,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -216,8 +224,10 @@ class RobotRun:
     keeps it and a restart clears it.
     """
 
-    # The robot's region (``de``), from the one ``app_get_init_status`` of the run.
+    # The robot's region (``de``), from an ``app_get_init_status`` of the run.
     location: str | None = None
+    # From the same answer: 0 when the robot itself keeps its schedules.
+    featureset: int | None = None
     # Whether that read was sent, answered or not: the settings of the rooms do not
     # ask for it again (``VacuumManager``).
     location_asked: bool = False
@@ -305,6 +315,10 @@ class ControlFeatures:
     ``is_custom_clean_mode_count_supported`` and ``is_max_zone_opened_supported``:
     the library's fields of those names (bits 51 and 77 of the new feature string):
     the settings of a room have its passes, and more than 16 rooms may have some.
+    ``is_support_fetch_timer_summary`` and ``is_multi_map_segment_timer_supported``:
+    the library's fields of those names (robot feature 122, and 4096 of the new
+    feature number): the schedules are read one by one, and one with rooms names
+    its map.
     """
 
     segment_clean_options: bool
@@ -318,6 +332,8 @@ class ControlFeatures:
     is_left_water_drain_supported: bool = False
     is_custom_clean_mode_count_supported: bool = False
     is_max_zone_opened_supported: bool = False
+    is_support_fetch_timer_summary: bool = False
+    is_multi_map_segment_timer_supported: bool = False
 
     @property
     def room_settings(self) -> bool:
@@ -698,7 +714,8 @@ class CleanDataSource(Protocol):
         """Read one setting that core does not read, one request.
 
         ``robot_location`` is no setting: it is kept for ``device_facts``, for
-        the run of Home Assistant.
+        the run of Home Assistant, with what the same answer tells of the schedules
+        (``schedules_on_robot``).
         Read-only; raises ``RobotTimeout`` without an answer, ``ValueError`` for
         an answer that is not complete, and the library's error otherwise.
         """
@@ -711,6 +728,48 @@ class CleanDataSource(Protocol):
         over the cloud.
         Read-only; raises ``RobotTimeout`` without an answer, ``ValueError`` for one
         that is no whole status, and the library's error otherwise.
+        """
+        ...
+
+    def schedules_on_robot(self) -> bool | None:
+        """Whether the robot itself keeps its schedules; no request.
+
+        ``None`` until a read of ours told it in this run.
+        """
+        ...
+
+    async def async_robot_init(self) -> None:
+        """Read where the robot keeps its schedules, ``app_get_init_status``.
+
+        Kept for ``schedules_on_robot`` and with the region for ``device_facts``, for
+        the run of Home Assistant; the answer may lack either.
+        Read-only; raises ``RobotTimeout`` without an answer, ``ValueError`` for one
+        that is no such status, and the library's error otherwise.
+        """
+        ...
+
+    async def async_timezone(self, *, once: bool = False) -> str:
+        """Read the zone of the robot's schedules, ``get_timezone``.
+
+        ``once`` and the errors as for ``async_robot_status``.
+        """
+        ...
+
+    async def async_timer_ids(self, *, once: bool = False) -> tuple[str, ...]:
+        """Read the ids of the robot's schedules, ``get_timer_summary``.
+
+        ``once`` and the errors as for ``async_robot_status``, and ``TooManyTimers``, a
+        ``ValueError``, for more than we read.
+        """
+        ...
+
+    async def async_timer(
+        self, timer_id: str, *, once: bool = False
+    ) -> CleanTimer | UnreadTimer | None:
+        """Read one schedule, ``get_timer_detail``; ``None``: the robot has none.
+
+        An answer of another shape is an ``UnreadTimer``, no error. ``once`` and the
+        other errors as for ``async_robot_status``.
         """
         ...
 
@@ -1410,6 +1469,14 @@ class RawCommandSource:
                 features, "is_max_zone_opened_supported"
             )
             is True,
+            is_support_fetch_timer_summary=read_attr(
+                features, "is_support_fetch_timer_summary"
+            )
+            is True,
+            is_multi_map_segment_timer_supported=read_attr(
+                features, "is_multi_map_segment_timer_supported"
+            )
+            is True,
         )
 
     async def clean_status(self) -> CleanStatus:
@@ -1591,10 +1658,9 @@ class RawCommandSource:
         command, params, parse = DEVICE_READS[name]
         with _timeouts_told_apart(RobotTimeout, "setting"):
             response: object = await self._api.command.send(command, params)
-        answer = parse(response)
         if name == "robot_location":
-            self._run.location = cast(str, answer)
-        return answer
+            self._keep_robot_init(response)
+        return parse(response)
 
     async def async_robot_status(self, *, once: bool = False) -> RobotStatus:
         command, params, _ = DEVICE_READS["switch_status"]
@@ -1605,6 +1671,55 @@ class RawCommandSource:
         with _timeouts_told_apart(RobotTimeout, "status"):
             response: object = await self._api.command.send(command, params)
         return parse_robot_status(response)
+
+    def _keep_robot_init(self, response: object) -> None:
+        """Keep what an ``app_get_init_status`` answer tells, for the run."""
+        init = parse_robot_init(response)
+        # A fact it lacks does not wipe the one an earlier answer told.
+        if init.location is not None:
+            self._run.location = init.location
+        if init.featureset is not None:
+            self._run.featureset = init.featureset
+
+    def schedules_on_robot(self) -> bool | None:
+        featureset = self._run.featureset
+        return None if featureset is None else featureset == 0
+
+    async def _async_ask_schedule(
+        self, command: RoborockCommand, params: DeviceParams, *, once: bool = False
+    ) -> object:
+        if once:
+            return await self._async_ask_once(command, params, "schedule")
+        with _timeouts_told_apart(RobotTimeout, "schedule"):
+            response: object = await self._api.command.send(command, params)
+        return response
+
+    async def async_robot_init(self) -> None:
+        self._keep_robot_init(
+            await self._async_ask_schedule(RoborockCommand.APP_GET_INIT_STATUS, [])
+        )
+
+    async def async_timezone(self, *, once: bool = False) -> str:
+        return parse_timezone(
+            await self._async_ask_schedule(RoborockCommand.GET_TIMEZONE, [], once=once)
+        )
+
+    async def async_timer_ids(self, *, once: bool = False) -> tuple[str, ...]:
+        return parse_timer_summary(
+            await self._async_ask_schedule(
+                RoborockCommand.GET_TIMER_SUMMARY, [], once=once
+            )
+        )
+
+    async def async_timer(
+        self, timer_id: str, *, once: bool = False
+    ) -> CleanTimer | UnreadTimer | None:
+        return parse_timer_detail(
+            timer_id,
+            await self._async_ask_schedule(
+                RoborockCommand.GET_TIMER_DETAIL, [timer_id], once=once
+            ),
+        )
 
     async def async_send(
         self, command: str, params: list[Any] | dict[str, Any], *, once: bool = False

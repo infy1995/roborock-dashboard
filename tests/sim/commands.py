@@ -64,7 +64,8 @@ READ_ONLY: dict[str, frozenset[Sender]] = {
     # Ours too: what do not disturb suppresses, which core drops.
     "get_dnd_timer": BOTH,
     "get_clean_summary": CORE,
-    # Ours too: the robot's region, once per run, for the carpets and the rooms.
+    # Ours too: the robot's region, once per run, for the carpets and the rooms, and
+    # where it keeps its schedules.
     "app_get_init_status": BOTH,
     "get_network_info": CORE,
     "get_map_v1": CORE,
@@ -111,6 +112,10 @@ READ_ONLY: dict[str, frozenset[Sender]] = {
     "get_ap_mic_led_status": OURS,
     "get_led_status": OURS,
     "get_offline_map_status": OURS,
+    # Ours: the schedules the robot keeps, and the zone of their times.
+    "get_timezone": OURS,
+    "get_timer_summary": OURS,
+    "get_timer_detail": OURS,
     "get_random_pkey": OURS,
     "get_photo": OURS,
     # Both: core reads the last clean, we read every record of the history.
