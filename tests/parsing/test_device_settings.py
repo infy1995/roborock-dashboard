@@ -20,16 +20,20 @@ from custom_components.roborock_dashboard.parsing.device_settings import (
     DeviceFacts,
     DeviceSetting,
     DeviceValues,
+    DndSetting,
     DryerSetting,
     RobotStatus,
     blocked,
+    build_dnd_actions,
     build_dryer,
+    dnd_keys,
     get_device_settings,
     groups_reading,
     parse_button_light,
     parse_carpet_boost,
     parse_carpet_clean_mode,
     parse_cleaning_fluid,
+    parse_dnd,
     parse_dryer,
     parse_offline_map,
     parse_robot_location,
@@ -76,6 +80,8 @@ ROBOT_KEYS = [
     "off_peak",
     "offline_map",
 ]
+# Do not disturb and what it suppresses.
+DND_KEYS = ["dnd", "dnd_vol", "dnd_led", "dnd_dust", "dnd_dry", "dnd_resume"]
 SETTINGS = {setting.key: setting for setting in DEVICE_SETTINGS}
 # Of the dock.
 ALL_KEYS = [
@@ -91,7 +97,7 @@ ALL_KEYS = [
 
 # A dock that washes, empties and dries, with everything of a Saros 10R. What the
 # robot does on carpets and floors, and its own settings but the volume, are left out
-# here: `CARPETS`, `FLOORS` and `ROBOT` have them.
+# here: `CARPETS`, `FLOORS`, `ROBOT` and `DND` have them.
 SAROS_10R = DeviceFacts(
     model="roborock.vacuum.a144",
     dock_type=16,
@@ -137,6 +143,8 @@ SAROS_10R = DeviceFacts(
     is_flow_led_setting_supported=False,
     is_supported_valley_electricity=False,
     is_offline_map_supported=False,
+    is_support_custom_dnd=False,
+    has_dnd_list=True,
 )
 # The same robot in Europe with its settings of the carpets.
 CARPETS = replace(
@@ -194,6 +202,8 @@ ROBOT = replace(
     is_supported_valley_electricity=True,
     is_offline_map_supported=True,
 )
+# And with do not disturb.
+DND = replace(ROBOT, is_support_custom_dnd=True, has_dnd_list=False)
 ROBOT_VALUES = DeviceValues(
     volume=50,
     voice_assistant=1,
@@ -239,7 +249,13 @@ def keys(settings: tuple[DeviceSetting, ...]) -> list[str]:
 
 
 def test_the_rows_are_in_the_card_s_order_with_their_reads() -> None:
-    assert keys(DEVICE_SETTINGS) == (ALL_KEYS + CARPET_KEYS + FLOOR_KEYS + ROBOT_KEYS)
+    assert keys(DEVICE_SETTINGS) == [
+        *ALL_KEYS,
+        *CARPET_KEYS,
+        *FLOOR_KEYS,
+        *ROBOT_KEYS,
+        *DND_KEYS,
+    ]
     groups = {
         group: [s.key for s in DEVICE_SETTINGS if s.group == group]
         for group in setting_groups()
@@ -248,7 +264,7 @@ def test_the_rows_are_in_the_card_s_order_with_their_reads() -> None:
         "dock": ALL_KEYS,
         "carpet": CARPET_KEYS,
         "floor": FLOOR_KEYS,
-        "robot": ROBOT_KEYS,
+        "robot": ROBOT_KEYS + DND_KEYS,
     }
     reads = {s.key: s.reads(FLOORS) for s in DEVICE_SETTINGS}
     assert {key: names for key, names in reads.items() if names} == {
@@ -274,6 +290,7 @@ def test_the_rows_are_in_the_card_s_order_with_their_reads() -> None:
         "assistant_light": ("assistant_light",),
         "button_light": ("button_light",),
         "offline_map": ("offline_map",),
+        **dict.fromkeys(DND_KEYS, ("dnd",)),
     }
     # A change is read back with the row's own reads; another carpet mode may turn the
     # other options off.
@@ -413,9 +430,20 @@ def test_why_a_setting_is_blocked(  # noqa: PLR0913, PLR0917 - a row of the tabl
         assert blocked(setting, known, task_running=running) == reason
 
 
-def test_only_drying_goes_once_and_after_a_fresh_read() -> None:
-    assert {s.key for s in DEVICE_SETTINGS if s.once} == {"dry_status", "dry_time"}
-    assert {s.key for s in DEVICE_SETTINGS if s.fresh} == {"dry_status", "dry_time"}
+def test_what_carries_more_than_was_changed_goes_once_after_a_fresh_read() -> None:
+    fresh = {
+        "dry_status": DryerSetting,
+        "dry_time": DryerSetting,
+        **dict.fromkeys(DND_KEYS[1:], DndSetting),
+    }
+    assert {s.key: s.fresh for s in DEVICE_SETTINGS if s.fresh} == fresh
+    assert {s.key for s in DEVICE_SETTINGS if s.once} == set(fresh)
+
+
+def test_which_time_is_a_period() -> None:
+    timed = {s.key: s.period for s in DEVICE_SETTINGS if s.timed is not None}
+    assert timed == {"dry_status": False, "off_peak": True, "dnd": True}
+    assert not [s.key for s in DEVICE_SETTINGS if s.period and s.timed is None]
 
 
 @pytest.mark.parametrize(
@@ -914,7 +942,7 @@ def test_each_answer_goes_to_its_own_value() -> None:
 def test_of_the_dock_only_when_to_dry_has_a_time() -> None:
     # The stored one, also while another value is chosen (the status is 1).
     assert {key: setting.time(VALUES) for key, setting in SETTINGS.items()} == {
-        **dict.fromkeys(ALL_KEYS + CARPET_KEYS + FLOOR_KEYS + ROBOT_KEYS),
+        **dict.fromkeys(SETTINGS),
         "dry_status": "13:33",
     }
     assert SETTINGS["dry_status"].time(DeviceValues()) is None
@@ -1633,7 +1661,7 @@ def test_off_peak_takes_at_least_six_hours(period: str | None, goes: bool) -> No
 def test_no_command_is_ever_all_zero() -> None:
     """Core turns off-peak charging that was never set on with four zeros; not we."""
     timed = [setting for setting in DEVICE_SETTINGS if setting.timed is not None]
-    assert keys(tuple(timed)) == ["dry_status", "off_peak"]
+    assert keys(tuple(timed)) == ["dry_status", "off_peak", "dnd"]
     values = replace(ROBOT_VALUES, dryer=DRYER)
     for setting in timed:
         assert setting.timed is not None
@@ -1672,3 +1700,171 @@ def test_a_wrong_answer_of_the_button_light_is_refused() -> None:
     for answer in [*BROKEN, *odd]:
         with pytest.raises(ValueError, match=r"^no button light setting$"):
             parse_button_light(answer)
+
+
+# Do not disturb
+
+QUIET = DndSetting(
+    enabled=1,
+    period=NIGHT,
+    actions=(("resume", 1), ("vol", 0), ("led", 1), ("dust", 0), ("dry", 1)),
+)
+QUIET_VALUES = DeviceValues(dnd=QUIET)
+QUIET_ANSWER = {
+    "start_hour": 22,
+    "start_minute": 0,
+    "end_hour": 7,
+    "end_minute": 0,
+    "enabled": 1,
+    "actions": {"resume": 1, "vol": 0, "led": 1, "dust": 0, "dry": 1},
+}
+
+
+def dnd_rows(facts: DeviceFacts, values: DeviceValues = QUIET_VALUES) -> list[str]:
+    rows = get_device_settings(facts, values)
+    return [s.key for s in rows if s.key.startswith("dnd")]
+
+
+def test_do_not_disturb_is_on_every_robot_with_one_period() -> None:
+    assert dnd_rows(DND) == DND_KEYS
+    # Without the feature only when; before the read the one row that waits for it.
+    assert dnd_rows(replace(DND, is_support_custom_dnd=False)) == ["dnd"]
+    assert dnd_rows(DND, DeviceValues()) == ["dnd"]
+    assert dnd_rows(replace(DND, has_dnd_list=True)) == []
+    read = {name for s in robot_settings(DND) for name in s.reads(DND)}
+    assert "dnd" in read
+    none = replace(DND, has_dnd_list=True)
+    assert "dnd" not in {name for s in robot_settings(none) for name in s.reads(none)}
+
+
+def test_what_the_rows_of_do_not_disturb_show() -> None:
+    values = {key: SETTINGS[key].value(DND, QUIET_VALUES) for key in DND_KEYS}
+    assert values == {
+        "dnd": "1",
+        "dnd_vol": "0",
+        "dnd_led": "1",
+        "dnd_dust": "0",
+        "dnd_dry": "1",
+        "dnd_resume": "1",
+    }
+    for key in DND_KEYS:
+        assert SETTINGS[key].options(DND, QUIET_VALUES) == ("0", "1")
+        assert SETTINGS[key].options(DND, DeviceValues()) == ()
+        assert SETTINGS[key].value(DND, DeviceValues()) is None
+
+
+def test_off_hides_what_is_suppressed_and_keeps_the_hours() -> None:
+    row = SETTINGS["dnd"]
+    commands = row.build("0", None, DND, QUIET_VALUES)
+    assert commands == (("close_dnd_timer", []),)
+    off = row.sent(QUIET_VALUES, commands)
+    assert off.dnd == replace(QUIET, enabled=0)
+    assert dnd_rows(DND, off) == ["dnd"]
+    assert row.time(off) == NIGHT
+    assert row.time(DeviceValues()) is None
+
+
+def test_do_not_disturb_turns_on_with_its_hours() -> None:
+    row = SETTINGS["dnd"]
+    off = DeviceValues(dnd=replace(QUIET, enabled=0))
+    commands = row.build("1", "23:30-06:05", DND, off)
+    assert commands == (("set_dnd_timer", [23, 30, 6, 5]),)
+    assert row.sent(off, commands).dnd == replace(QUIET, period="23:30-06:05")
+    # One minute is enough, equal ends are no period.
+    assert row.build("1", "22:00-22:01", DND, off)
+    for period in ("22:00-22:00", "00:00-00:00", "22:00", None):
+        with pytest.raises(ValueError, match=r"^(no period|too short)$"):
+            row.build("1", period, DND, off)
+
+
+def test_a_change_of_do_not_disturb_that_is_not_known() -> None:
+    row = SETTINGS["dnd"]
+    on = row.sent(DeviceValues(), (("set_dnd_timer", [22, 0, 7, 0]),))
+    assert on.dnd == DndSetting(enabled=1, period=NIGHT)
+
+
+@pytest.mark.parametrize("option", ["0", "1"])
+@pytest.mark.parametrize("key", ["resume", "vol", "led", "dust", "dry"])
+@pytest.mark.parametrize("flipped", [False, True])
+def test_one_is_silenced(key: str, option: str, flipped: bool) -> None:
+    """1 is suppressed, on the card as in the command; the others go as read."""
+    told = {name: 1 - code if flipped else code for name, code in QUIET.actions}
+    values = DeviceValues(dnd=replace(QUIET, actions=tuple(told.items())))
+    setting = SETTINGS[f"dnd_{key}"]
+
+    commands = setting.build(option, None, DND, values)
+
+    assert commands == (("set_dnd_timer_actions", told | {key: int(option)}),)
+    assert setting.commands == {"set_dnd_timer_actions"}
+    after = setting.sent(values, commands)
+    assert setting.value(DND, after) == option
+    assert after.dnd is not None
+    assert (after.dnd.enabled, after.dnd.period) == (1, NIGHT)
+    for other in told.keys() - {key}:
+        assert SETTINGS[f"dnd_{other}"].value(DND, after) == str(told[other])
+
+
+@pytest.mark.parametrize(
+    ("change", "gone"),
+    [
+        ({"is_collectable": False}, {"dust"}),
+        ({"is_dryable": False}, {"dry"}),
+        ({"is_collectable": False, "is_dryable": False}, {"dust", "dry"}),
+    ],
+)
+def test_a_dock_that_lacks_a_job_has_no_action_for_it(
+    change: dict[str, Any], gone: set[str]
+) -> None:
+    facts = replace(DND, **change)
+    left = [key for key in ("resume", "vol", "led", "dust", "dry") if key not in gone]
+    assert dnd_keys(facts) == tuple(left)
+    assert dnd_rows(facts) == [
+        key for key in DND_KEYS if key.removeprefix("dnd_") not in gone
+    ]
+    # Neither in the command, though the robot told it.
+    _, params = build_dnd_actions("vol", "1", QUIET, facts)
+    assert params == {
+        k: v for k, v in (dict(QUIET.actions) | {"vol": 1}).items() if k in left
+    }
+
+
+def test_without_every_action_none_is_changed() -> None:
+    told = tuple(item for item in QUIET.actions if item[0] != "resume")
+    values = DeviceValues(dnd=replace(QUIET, actions=told))
+    assert dnd_rows(DND, values) == DND_KEYS[:-1]
+    for key in DND_KEYS[1:]:
+        assert SETTINGS[key].options(DND, values) == ()
+        with pytest.raises(ValueError, match=r"^not every action known$"):
+            SETTINGS[key].build("1", None, DND, values)
+        with pytest.raises(ValueError, match=r"^do not disturb is not read$"):
+            SETTINGS[key].build("1", None, DND, DeviceValues())
+    # A robot without them at all.
+    assert dnd_rows(DND, DeviceValues(dnd=replace(QUIET, actions=()))) == ["dnd"]
+    # One the dock has no job for does not count.
+    dry = tuple(item for item in QUIET.actions if item[0] != "dry")
+    values = DeviceValues(dnd=replace(QUIET, actions=dry))
+    no_drying = replace(DND, is_dryable=False)
+    assert SETTINGS["dnd_vol"].options(no_drying, values) == ("0", "1")
+
+
+@pytest.mark.parametrize("wrap", [False, True])
+def test_the_answer_of_do_not_disturb(wrap: bool) -> None:
+    def read(**change: object) -> DndSetting:
+        answer = QUIET_ANSWER | change
+        return parse_dnd([answer] if wrap else answer)
+
+    assert read() == QUIET
+    assert read(enabled=0) == replace(QUIET, enabled=0)
+    assert read(end_hour=22) == replace(QUIET, period=None)
+    assert read(start_hour=None) == replace(QUIET, period=None)
+    for none in (None, [], "secret", {}):
+        assert read(actions=none) == replace(QUIET, actions=())
+    odd = {"resume": True, "vol": 2, "led": "1", "dust": None, "dry": 1, "new": 1}
+    assert read(actions=odd) == replace(QUIET, actions=(("dry", 1),))
+
+
+def test_an_answer_that_is_no_do_not_disturb_is_refused() -> None:
+    odd = [QUIET_ANSWER | {"enabled": code} for code in (True, 2, -1, "1", None)]
+    for answer in [*BROKEN, {"actions": {}}, *odd]:
+        with pytest.raises(ValueError, match=r"^no do not disturb setting$"):
+            parse_dnd(answer)

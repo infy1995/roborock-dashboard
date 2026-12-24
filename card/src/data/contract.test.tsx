@@ -10,12 +10,14 @@ import liveDockSettings from '../../../tests/fixtures/websocket/live_dock_settin
 import liveFloorSettings from '../../../tests/fixtures/websocket/live_floor_settings.json';
 import liveIdle from '../../../tests/fixtures/websocket/live_idle.json';
 import liveModeUnknown from '../../../tests/fixtures/websocket/live_mode_unknown.json';
+import liveRobotSettings from '../../../tests/fixtures/websocket/live_robot_settings.json';
 import obstaclePhoto from '../../../tests/fixtures/websocket/obstacle_photo.json';
 import pastMaps from '../../../tests/fixtures/websocket/past_map.json';
 import photos from '../../../tests/fixtures/websocket/photos.json';
 import record from '../../../tests/fixtures/websocket/record.json';
 import { createTranslator } from '../i18n';
 import { fakeConnection, fakeHass, mount, settle, VACUUM } from '../testing/fake-hass';
+import { hasSettings } from '../panels/settings';
 import { ErrorNotice } from '../ui/notice';
 import {
   deletePhoto,
@@ -648,6 +650,18 @@ describe('the control command', () => {
       ['collision', '1', 'recognition_off'],
     ]);
     expect(keysOf('driving', 'thorough', 'avoiding')).toEqual(rows.map(({ key }) => key));
+  });
+
+  it('the group of the robot itself, which the card does not know, is left out', () => {
+    const { rows } = liveRobotSettings.device_settings.robot;
+    expect(rows.map(({ key }) => key)).toEqual([
+      'volume', 'voice_assistant', 'assistant_light', 'child_lock', 'button_light', 'status_light', 'off_peak',
+      'offline_map', 'dnd', 'dnd_vol', 'dnd_led', 'dnd_dust', 'dnd_dry', 'dnd_resume',
+    ]);
+    // On a vacuum with nothing else there is no Settings tab.
+    const live = (settings: object) => ({ ...liveIdle, device_settings: settings }) as unknown as LivePayload;
+    expect(hasSettings(live(liveRobotSettings.device_settings), true)).toBe(false);
+    expect(hasSettings(live({ ...liveRobotSettings.device_settings, ...liveFloorSettings.device_settings }), true)).toBe(true);
   });
 
   it('a refusal for who the user is comes as the integration builds it, and has its words', async () => {

@@ -488,6 +488,7 @@ class VacuumManager:
             coordinator.properties_api,
             device_model(coordinator),
             self._run,
+            read_attr(read_attr(coordinator, "device"), "device_info"),
         )
         self.history = CleanHistory(hass, self.duid, self.source, self.retention)
         self._past_maps_loaded = past_map_store is not None

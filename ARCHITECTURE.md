@@ -62,7 +62,7 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 | `parsing/map_blocks.py` | The blocks of the map file with a known layout, decoded into typed records in millimetres (`decode_map` gives a `MapData`): the grid with its cell kinds, room boxes and the one conversion from millimetres to cells (`MapGrid`, `classify_cell`, `to_cells`), the carpet flags, the positions, paths, zones, walls and obstacles, and the smaller blocks. A block that does not fit its layout, a repeated one that is superseded and every block without a decoder stay as raw bytes in `MapData.raw`, a misfit with a `Problem` that names a fixed reason (`length`, `header`, `size`, or `records` for more than `MAX_RECORDS` of them) and never any bytes. Only the grid is used, by `parsing/map_rooms.py` (through `decode_grid`); the integration does not call `decode_map`. |
 | `parsing/map_rooms.py` | The rooms of the current map for the card: `read_map_rooms` splits the map file bytes core holds and builds `MapRooms` from the grid (`map_rooms`): the room of each cell as compact runs of letters (`ROOM_LETTERS`, top row first; `cell_letters` expands them again, for the zones of a control), one place inside each room for its name (`RoomLabel`, the cell farthest from the room's edge by a two-pass chamfer distance over the grid, ties to the cell nearest the room's centre of mass, then the leftmost, then the highest, so in the middle of an L-shaped room and never outside it), the `MapFrame` that turns a place on the picture (fractions of its width and height) into the robot's millimetres and back (the inverse of the library's `dimensions.to_img` that `parsing/obstacles.py` places pins by), and a `version` that follows the rooms, their labels, the frame and the map flag, not the robot's path. `MapRoomsError` names a file without a usable grid. `room_cells` counts the cells of each room of a split map file the same way (the removed cells outside). It logs nothing. `map_rooms` keeps the `MapRooms` of the last 4 grids it built (least recently used out first, keyed by flag, grid and removed cells), so the labels are worked out once per grid however often core refreshes the map; that cache retains those grids' cell bytes (the grid, never the map file or its path). |
 | `parsing/clean_modes.py` | The Roborock app's rules of the cleaning settings: the library-shaped part with the names, signatures and codes of python-roborock's pull requests 1055 and 1064 (implemented from the app's rules; it goes once core ships a python-roborock with them) and ours on top: the modes the card shows (`get_app_mode`, with vac then mop from the robot's `seq_type`), the options of each setting (`get_setting_options`), what a mode button writes (`get_mode_button_codes`, `get_mode_button_commands`), the settings of the live payload (`get_cleaning_settings`), what we use of a `get_status` answer (`parse_clean_status`: the sequence, the settings, the state and the dock's `wash_status` and `dss`) and the old water level a slider model pushes (`is_unresolvable_water_level`, the rule of python-roborock 7.29.1; it goes when core ships it). |
-| `parsing/device_settings.py` | The settings of the vacuum (what it does on carpets and on floors) and of the dock (when and how the mop is washed and dried, the cleaning solution, emptying the bin) as one table, `DEVICE_SETTINGS`: when a robot has the setting (`DeviceFacts`), where its value is read (core or a read of our own), the values it takes by model and dock (the app's rules), its commands, and what the robot has once it took them. `robot_settings` gives the ones the robot has, `get_device_settings` those to show, `blocked` tells why one cannot be changed now, `build_dryer` changes one half of the drying and sends the other back as read, and the `parse_*` functions check the answers of the reads. |
+| `parsing/device_settings.py` | The settings of the vacuum (what it does on carpets and on floors, and its own: volume, lights, child lock, off-peak charging, offline map, do not disturb) and of the dock (when and how the mop is washed and dried, the cleaning solution, emptying the bin) as one table, `DEVICE_SETTINGS`: when a robot has the setting (`DeviceFacts`), where its value is read (core or a read of our own), the values it takes by model and dock (the app's rules), its commands, and what the robot has once it took them. `robot_settings` gives the ones the robot has, `get_device_settings` those to show, `blocked` tells why one cannot be changed now, `build_dryer` changes one half of the drying and `build_dnd_actions` one of what do not disturb suppresses, and both send the rest back as read, and the `parse_*` functions check the answers of the reads. |
 | `parsing/dock_task.py` | What the dock does while the robot says it washes the mop: `dock_task` names the cleaning of its tray (`clean_tray`) or the draining of the robot's tank (`drain_tank`) from the codes of `state` and `wash_status`. How old the `wash_status` of core is, the manager judges (`_follow_dock_task`). `action_refusal` says why the dock cannot be told to do one of them now. |
 | `parsing/room_settings.py` | The robot's table of the settings of each room: parsed (`parse_room_settings`), its version (`table_version`), the values, modes, options and defaults of a room, and the table a change writes (`changed_table`), with every other entry as read; what a start of rooms or zones with settings of their own sends (`room_start`, `zone_start`) |
 | `parsing/blob.py` | A blob decoder that joins the 300 and 301 frames of a large obstacle photo, with limits on size and on unfinished responses (`create_blob_response_decoder`). |
@@ -713,8 +713,15 @@ settings in eight rows: the drying is one command with two (`dry_status`,
 vacuums carpets only (`carpet_mode`). The group `floor` has nine, each its own row.
 `carpet_first` and `mop_again` are one bit each of `switch_status` (`_switch_setting`),
 and `carpet_mode` has a third bit of it (`cross`): one read serves both groups, and `sent`
-changes its own bit of the last answer. `collision` is the one row of the vacuum whose
-value core holds (`collision_avoid_status`). A row
+changes its own bit of the last answer. The group `robot`, the vacuum's own settings,
+has ten in fourteen rows: what do not disturb suppresses is one command with five
+(`dnd_<action>`), which show only while `dnd` is on. All six rows of do not disturb go by
+one answer of ours (`DndSetting`); core polls `get_dnd_timer` too, but keeps only the
+hours. A robot with several periods has none of them (`DeviceFacts.has_dnd_list`: bit 140
+of `new_feature_set` of core's device, for which the library has no name). `off_peak` and
+`dnd` have a period in `time` (`DeviceSetting.period`), checked by `period_params`.
+Core holds the values of `collision`, `volume`, `child_lock`, `status_light` and
+`off_peak`. A row
 whose value core should have but does not is left out; one of our own reads stays,
 with where its value stands (`DeviceRowStatus`). A value that is not among those the
 model takes is shown without a choice, so it can never be replaced. A row that is
@@ -773,9 +780,12 @@ reads into a queue (`_device_queue`), which one background task works off
 `device`, the values the card shows (`known_device_values`). `check` refuses a row the
 robot does not have, a robot without a known state, in `updating` or `device_offline`,
 and a time of day that is missing or not wanted; it runs again in the build, after
-the waits, which also refuses a value not offered. A row with `fresh` (the drying)
-reads first (`before`) and is judged and built by that answer (`ControlContext.dryer`):
-`build_dryer` changes one half and sends the other back as read.
+the waits, which also refuses a value not offered. A row with `fresh` (the
+drying, and what do not disturb suppresses) reads first (`before`) and is judged and built
+by that answer (`ControlContext.fresh`, by the name of the read): `build_dryer` and
+`build_dnd_actions` change one part and send the others back as read. `context.fresh`
+holds only what this very request read, of the kind the row names; without it the build
+refuses, though the values that show may still hold an earlier answer.
 
 **A change that can be blocked.** `blocked` is the one rule for the row of the card
 and for the refusal of its change: `needs`, what the robot must have on (`map`: it

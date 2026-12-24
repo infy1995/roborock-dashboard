@@ -16,6 +16,7 @@ from homeassistant.components.roborock import binary_sensor as binary_sensor_mod
 from homeassistant.components.roborock import button as button_module
 from homeassistant.components.roborock import const as core_const
 from homeassistant.components.roborock import image as image_module
+from homeassistant.components.roborock.coordinator import RoborockDataUpdateCoordinator
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from roborock import (
     RoborockDockErrorCode,
@@ -24,6 +25,7 @@ from roborock import (
     RoborockStateCode,
     WashTowelModes,
 )
+from roborock.data import HomeDataDevice
 from roborock.data.code_mappings import RoborockProductNickname
 from roborock.data.v1 import (
     RoborockDockDustCollectionModeCode,
@@ -32,6 +34,7 @@ from roborock.data.v1 import (
 from roborock.data.v1.v1_containers import (
     AppInitStatusLocalInfo,
     ChildLockStatus,
+    DnDTimer,
     FlowLedStatus,
     LedStatus,
     MultiMapsList,
@@ -40,7 +43,12 @@ from roborock.data.v1.v1_containers import (
     StatusV2,
     ValleyElectricityTimer,
 )
-from roborock.device_features import DeviceFeatures, RoborockDockFeatures
+from roborock.device_features import (
+    DeviceFeatures,
+    NewFeatureStrBit,
+    RoborockDockFeatures,
+)
+from roborock.devices.device import RoborockDevice
 from roborock.devices.rpc import v1_channel
 from roborock.devices.traits.v1 import PropertiesApi
 from roborock.devices.traits.v1.clean_summary import (
@@ -774,6 +782,8 @@ def test_library_has_what_the_settings_of_the_dock_depend_on() -> None:
         is_flow_led_setting_supported=False,
         is_supported_valley_electricity=False,
         is_offline_map_supported=False,
+        is_support_custom_dnd=False,
+        has_dnd_list=False,
     )
     without = RawCommandSource(_dock_api(16)).device_facts()
     assert not without.is_hot_wash_towel_supported
@@ -841,6 +851,7 @@ def test_library_tells_whether_the_robot_knows_carpets() -> None:
         ("is_voice_control_supported", {"new_feature_info_str": f"{1 << 37:032x}"}),
         ("is_voice_control_led_supported", {"new_feature_info_str": f"{1 << 58:032x}"}),
         ("is_offline_map_supported", {"new_feature_info_str": f"{1 << 14:032x}"}),
+        ("is_support_custom_dnd", {"new_feature_info_str": f"{1 << 2:032x}"}),
         ("is_set_child_supported", {"new_feature_info": 1 << 8}),
         ("is_flow_led_setting_supported", {"new_feature_info": 1 << 24}),
         ("is_supported_valley_electricity", {"new_feature_info": 1 << 45}),
@@ -864,6 +875,7 @@ def test_library_tells_what_the_robot_s_own_settings_depend_on(
         "is_voice_control_supported",
         "is_voice_control_led_supported",
         "is_offline_map_supported",
+        "is_support_custom_dnd",
         "is_set_child_supported",
         "is_flow_led_setting_supported",
         "is_supported_valley_electricity",
@@ -948,6 +960,17 @@ def test_core_has_the_values_of_four_settings_of_the_robot() -> None:
     )
 
 
+def test_the_account_s_feature_text_tells_of_several_quiet_periods() -> None:
+    # Public all the way: core's coordinator, the library's device, its account data.
+    assert isinstance(RoborockDataUpdateCoordinator.device, property)
+    assert isinstance(RoborockDevice.device_info, property)
+    assert "new_feature_set" in {field.name for field in fields(HomeDataDevice)}
+    # Once the library has a field for it, that one should be used.
+    assert 140 not in {bit.value for bit in NewFeatureStrBit}
+    # And once core's trait keeps what is suppressed, our own read can go.
+    assert "actions" not in {field.name for field in fields(DnDTimer)}
+
+
 def test_core_has_how_the_robot_avoids_collisions_from_its_polls_only() -> None:
     api = _dock_api(16, status=StatusV2.from_dict({"collision_avoid_status": 0}))
     assert RawCommandSource(api).core_device_values() == DeviceValues(collision=0)
@@ -983,6 +1006,7 @@ def test_library_names_the_commands_of_the_vacuum_s_settings() -> None:
         "assistant_light": "get_ap_mic_led_status",
         "button_light": "get_led_status",
         "offline_map": "get_offline_map_status",
+        "dnd": "get_dnd_timer",
     }
     # What the changes of the carpets send, and the one name the library lacks.
     known = {command.value for command in RoborockCommand}
@@ -1011,7 +1035,7 @@ def test_library_names_the_commands_of_the_vacuum_s_settings() -> None:
         name for row in DEVICE_SETTINGS if row.group == "robot" for name in row.commands
     }
     assert robot - known == {"set_voice_service_switch"}
-    assert len(robot & known) == 8
+    assert len(robot & known) == 11
     assert set(reads.values()) - known == {"get_voice_service_switch"}
 
 

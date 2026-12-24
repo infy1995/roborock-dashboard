@@ -65,11 +65,14 @@ from tests.parsing.test_device_settings import (
     ALL_KEYS,
     CARPET_KEYS,
     CARPETS,
+    DND,
+    DND_KEYS,
     DRYER,
     EMPTIES_ONLY,
     FLOOR_KEYS,
     FLOORS,
     NO_DOCK,
+    QUIET,
     ROBOT,
     ROBOT_KEYS,
     SAROS_10R,
@@ -1702,7 +1705,7 @@ async def test_the_robot_s_own_settings_are_read(
 async def test_a_vacuum_without_other_settings_has_the_group_robot(
     dock: Setup,
 ) -> None:
-    dock.robot.facts = NO_DOCK
+    dock.robot.facts = replace(NO_DOCK, has_dnd_list=False)
     dock.robot.core_values = DeviceValues(volume=50)
     await dock.poll()
     dock.robot.requests.clear()
@@ -1718,11 +1721,68 @@ async def test_a_vacuum_without_other_settings_has_the_group_robot(
         "time": None,
         "blocked": None,
     }
-    assert payload == {"robot": {"rows": [volume], "actions": []}}
-    # Core has it: opening the group asks the robot nothing.
+    dnd = volume | {"key": "dnd", "status": "unasked", "value": None, "options": []}
+    assert payload == {"robot": {"rows": [volume, dnd], "actions": []}}
+    # Core has the volume, and drops a part of the other.
+    dock.robot.device_answers["dnd"] = replace(QUIET, actions=())
     assert ask(dock, group="robot") == "ok"
     await dock.settle()
-    assert dock.robot.requests == []
+    assert dock.robot.requests == ["device dnd"]
+    assert statuses(dock) == {"volume": "ready", "dnd": "ready"}
+
+
+async def test_opening_the_group_robot_is_at_most_five_reads(
+    dock: Setup, hass: HomeAssistant
+) -> None:
+    dock.robot.facts = DND
+    dock.robot.device_answers |= {
+        "voice_assistant": 1,
+        "assistant_light": 0,
+        "button_light": 1,
+        "offline_map": 0,
+        "dnd": QUIET,
+    }
+    await dock.poll()
+    dock.robot.requests.clear()
+
+    assert ask(dock, group="robot") == "ok"
+    await dock.settle()
+
+    assert dock.robot.requests == [*ROBOT_READS, "device dnd"]
+    assert [key for key in statuses(dock) if key in DND_KEYS] == DND_KEYS
+    # Counts only: no hours, no names.
+    counts = _vacuum(hass, dock.manager)["device_settings"]
+    assert counts == {"read": 5, "unread": 0}
+
+
+async def test_the_example_of_the_robot_is_what_the_integration_sends(
+    dock: Setup,
+) -> None:
+    example = json.loads((FIXTURES / "live_robot_settings.json").read_text())
+    dock.robot.facts = DND
+    dock.robot.core_values = replace(
+        CORE,
+        volume=33,
+        child_lock=1,
+        status_light=0,
+        off_peak=1,
+        off_peak_time="21:30-06:00",
+    )
+    dock.robot.device_answers |= {
+        "voice_assistant": 1,
+        "assistant_light": 0,
+        "button_light": 1,
+        "offline_map": 0,
+        "dnd": QUIET,
+    }
+    await dock.poll()
+    ask(dock, group="robot")
+    await dock.settle()
+
+    rows = [r for r in dock.manager.live.device_settings if r.group == "robot"]
+    sent = device_settings_payload(rows, locked=())
+
+    assert as_json(sent) == as_json(example["device_settings"])
 
 
 # The card's other reads

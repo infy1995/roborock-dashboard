@@ -133,6 +133,11 @@
       "entity_id": "vacuum.robot",
       "group": "floor"
     },
+    "device_settings_robot": {
+      "type": "roborock_dashboard/device_settings",
+      "entity_id": "vacuum.robot",
+      "group": "robot"
+    },
     "control_dock_setting": {
       "type": "roborock_dashboard/control",
       "entity_id": "vacuum.robot",
@@ -165,6 +170,23 @@
       "group": "floor",
       "setting": "gap_clean",
       "option": "1"
+    },
+    "control_robot_volume": {
+      "type": "roborock_dashboard/control",
+      "entity_id": "vacuum.robot",
+      "action": "set_device_setting",
+      "group": "robot",
+      "setting": "volume",
+      "option": "50"
+    },
+    "control_robot_quiet_hours": {
+      "type": "roborock_dashboard/control",
+      "entity_id": "vacuum.robot",
+      "action": "set_device_setting",
+      "group": "robot",
+      "setting": "dnd",
+      "option": "1",
+      "time": "22:00-07:00"
     },
     "control_rooms": {
       "type": "roborock_dashboard/control",

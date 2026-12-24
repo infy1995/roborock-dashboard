@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import re
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, fields, replace
@@ -69,6 +70,7 @@ from .parsing.device_settings import (
     parse_carpet_boost,
     parse_carpet_clean_mode,
     parse_cleaning_fluid,
+    parse_dnd,
     parse_dryer,
     parse_offline_map,
     parse_robot_location,
@@ -89,6 +91,9 @@ LARGE_PHOTO_TYPE = 0  # The app's large view; the library only asks for the smal
 OBSTACLE_PHOTOS_BIT = 1 << 10
 # Bit 0 of it: whether the robot recognizes obstacles at all.
 RECOGNITION_BIT = 1
+# Bit of the feature text: several periods of do not disturb. No field of the library
+# has it, so it is taken from the account's copy of the text.
+DND_LIST_BIT = 140
 LIVE_COMMAND = "get_rt_clean_detail"
 MAX_PAGES = 20
 NO_MAP = 63  # The map flag of "no map".
@@ -183,6 +188,8 @@ DEVICE_READS: Final[
     ),
     "button_light": (RoborockCommand.GET_LED_STATUS, [], parse_button_light),
     "offline_map": (RoborockCommand.GET_OFFLINE_MAP_STATUS, {}, parse_offline_map),
+    # Core reads it too, but drops what is suppressed.
+    "dnd": (RoborockCommand.GET_DND_TIMER, [], parse_dnd),
 }
 
 
@@ -846,6 +853,13 @@ def _incomplete(begin: int, reason: str) -> TimelineIncomplete:
     return TimelineIncomplete(reason)
 
 
+def _has_feature_bit(text: object, bit: int) -> bool:
+    """Whether a feature text (hexadecimal, bit 0 at its end) has the bit set."""
+    if not isinstance(text, str) or re.fullmatch(r"[0-9a-fA-F]+", text) is None:
+        return False
+    return int(text, 16) >> bit & 1 == 1
+
+
 class RawCommandSource:
     """Reads clean data through core's Roborock properties and command channel."""
 
@@ -854,14 +868,18 @@ class RawCommandSource:
         properties_api: Any,
         model: str | None = None,
         run: RobotRun | None = None,
+        device_info: object | None = None,
     ) -> None:
         """``model``: the product model as core registered it, if known.
 
         ``run``: what an earlier source of this robot learned in the same run.
+        ``device_info``: the robot as the account knows it (the library's
+        ``HomeDataDevice``).
         """
         self._api = properties_api
         self._model = model
         self._run = RobotRun() if run is None else run
+        self._device_info = device_info
 
     @property
     def supports_live(self) -> bool:
@@ -1399,6 +1417,10 @@ class RawCommandSource:
             is_flow_led_setting_supported=robot("is_flow_led_setting_supported"),
             is_supported_valley_electricity=robot("is_supported_valley_electricity"),
             is_offline_map_supported=robot("is_offline_map_supported"),
+            is_support_custom_dnd=robot("is_support_custom_dnd"),
+            has_dnd_list=_has_feature_bit(
+                read_attr(self._device_info, "new_feature_set"), DND_LIST_BIT
+            ),
             recognizes_obstacles=(
                 None if camera is None else camera & RECOGNITION_BIT != 0
             ),

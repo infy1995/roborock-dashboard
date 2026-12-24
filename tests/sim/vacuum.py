@@ -26,7 +26,7 @@ from roborock.data.v1.v1_code_mappings import (
     RoborockDockTypeCode,
     RoborockStateCode,
 )
-from roborock.data.v1.v1_containers import CleanSummary
+from roborock.data.v1.v1_containers import CleanSummary, DnDTimer
 from roborock.roborock_message import RoborockMessage, RoborockMessageProtocol
 from roborock.testing import (
     DEFAULT_APP_INIT,
@@ -88,11 +88,12 @@ REMOVE_MOP = "enable_remove_mop_status"
 # What `with_room_settings` adds, in the feature string: bits 47 (chosen rooms can be
 # started with their own settings) and 51 (a room has its own passes).
 ROOM_FEATURE_BITS = (47, 51)
-# What `with_robot_settings` adds: bits 14 (the offline map), 37 (the voice assistant)
+# What `with_robot_settings` adds: bits 2 (what do not disturb suppresses), 14 (the
+# offline map), 37 (the voice assistant)
 # and 58 (its light) of the feature string, and bits 8 (the child lock), 24 (the status
 # light) and 45 (off-peak charging) of the feature number. The light of the buttons is
 # number 119 of the feature list, which the stock simulator has.
-ROBOT_FEATURE_BITS = (14, 37, 58)
+ROBOT_FEATURE_BITS = (2, 14, 37, 58)
 ROBOT_FEATURE_INFO = (1 << 8) | (1 << 24) | (1 << 45)
 # Bits of `common_switch_status` that are of other settings than the offline map.
 OTHER_SWITCHES = 18
@@ -195,6 +196,8 @@ class SimulatedVacuum(V1VacuumSimulator):
     off_peak = 0
     # Hour, minute, hour, minute; kept while it is off.
     off_peak_hours = (0, 0, 0, 0)
+    # What do not disturb suppresses; its hours and whether it is on: `dnd_timer`.
+    dnd_actions = (("resume", 1), ("vol", 1), ("led", 0), ("dust", 1), ("dry", 0))
 
     def __init__(
         self,
@@ -382,8 +385,9 @@ class SimulatedVacuum(V1VacuumSimulator):
     def with_robot_settings(self) -> SimulatedVacuum:
         """Make this a robot with all of its own settings: sound, lights, charging.
 
-        Off-peak charging is off, and no two rows next to each other are alike. Call
-        it before core connects, and after `with_dock`.
+        Off-peak charging is off, do not disturb on, and no two of the rows with a value
+        of 0 or 1 that follow each other are alike. Call it before core connects, and
+        after `with_dock`.
         """
         self.app_init.new_feature_info |= ROBOT_FEATURE_INFO
         flags = self.app_init.new_feature_info_str
@@ -533,6 +537,10 @@ class SimulatedVacuum(V1VacuumSimulator):
             "get_valley_electricity_timer": self._off_peak_answer,
             "set_valley_electricity_timer": self._set_off_peak,
             "close_valley_electricity_timer": self._close_off_peak,
+            "get_dnd_timer": self._dnd_answer,
+            "set_dnd_timer": self._set_dnd,
+            "close_dnd_timer": self._close_dnd,
+            "set_dnd_timer_actions": self._set_dnd_actions,
             "get_offline_map_status": lambda params: {
                 "common_switch_status": OTHER_SWITCHES | self.offline_map
             },
@@ -643,15 +651,57 @@ class SimulatedVacuum(V1VacuumSimulator):
         hours = dict(zip(names, self.off_peak_hours, strict=True))
         return [hours | {"enabled": self.off_peak}]
 
-    def _set_off_peak(self, params: Any) -> list[str]:
-        """Take the four numbers of a period, which always turns it on."""
+    @staticmethod
+    def _period(params: Any) -> tuple[int, int, int, int]:
+        """The four numbers of a period, else an error."""
         match params:
             case [int(sh), int(sm), int(eh), int(em)] if (
                 max(sh, eh) < 24 and max(sm, em) < 60 and (sh, sm) != (eh, em)
             ):
-                self.off_peak, self.off_peak_hours = 1, (sh, sm, eh, em)
-                return ["ok"]
+                return sh, sm, eh, em
         raise RobotError(PARAM_ERROR)
+
+    def _set_off_peak(self, params: Any) -> list[str]:
+        """Take a period, which always turns it on."""
+        self.off_peak, self.off_peak_hours = 1, self._period(params)
+        return ["ok"]
+
+    def _dnd_answer(self, params: Any) -> list[dict[str, Any]]:
+        timer = self.dnd_timer
+        return [
+            {
+                "start_hour": timer.start_hour,
+                "start_minute": timer.start_minute,
+                "end_hour": timer.end_hour,
+                "end_minute": timer.end_minute,
+                "enabled": timer.enabled,
+                "actions": dict(self.dnd_actions),
+            }
+        ]
+
+    def _set_dnd(self, params: Any) -> list[str]:
+        """Take a period, which always turns it on and keeps the actions."""
+        self.dnd_timer = DnDTimer(*self._period(params), 1)
+        return ["ok"]
+
+    def _close_dnd(self, params: Any) -> list[str]:
+        """Turn it off; the hours and the actions stay."""
+        if params != []:
+            raise RobotError(PARAM_ERROR)
+        self.dnd_timer = replace(self.dnd_timer, enabled=0)
+        return ["ok"]
+
+    def _set_dnd_actions(self, params: Any) -> list[str]:
+        known = dict(self.dnd_actions)
+        if (
+            not isinstance(params, dict)
+            or not params
+            or params.keys() - known.keys()
+            or any(value not in {0, 1} for value in params.values())
+        ):
+            raise RobotError(PARAM_ERROR)
+        self.dnd_actions = tuple((known | params).items())
+        return ["ok"]
 
     def _close_off_peak(self, params: Any) -> list[str]:
         if params != []:

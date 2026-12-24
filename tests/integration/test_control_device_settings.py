@@ -50,11 +50,14 @@ from tests.parsing.test_device_settings import (
     CARPET_KEYS,
     CARPETS,
     COMPLEX,
+    DND,
+    DND_KEYS,
     DRYER,
     EMPTIES_ONLY,
     FLOOR_KEYS,
     FLOORS,
     NO_DOCK,
+    QUIET,
     ROBOT,
     ROBOT_COMMANDS,
     ROBOT_KEYS,
@@ -234,7 +237,7 @@ async def dock(unread: Setup) -> Setup:
 def group_of(setting: str) -> str:
     if setting in FLOOR_KEYS:
         return "floor"
-    if setting in ROBOT_KEYS:
+    if setting in ROBOT_KEYS + DND_KEYS:
         return "robot"
     return "carpet" if setting in CARPET_KEYS else "dock"
 
@@ -618,7 +621,7 @@ async def test_drying_is_built_only_from_the_read_of_its_own_request(  # noqa: P
 
     read.assert_awaited_once_with("dryer")
     assert dock.robot.sent == []
-    assert LINE.format("refused (not_offered: no such option)") in caplog.messages
+    assert LINE.format("refused (not_offered: not read)") in caplog.messages
 
 
 async def test_a_vacuum_lost_during_the_read_gets_nothing(dock: Setup) -> None:
@@ -2277,6 +2280,23 @@ class TestSimulatedFloors:
 ROBOT_IDS = [f"{c[0]} {c[1]}" for c in ROBOT_COMMANDS]
 ROBOT_READS = {"voice_assistant", "assistant_light", "button_light", "offline_map"}
 NIGHT = "22:00-07:00"
+# Do not disturb, on a robot that has it as in ``QUIET``.
+QUIET_ACTIONS = dict(QUIET.actions)
+DND_COMMANDS: list[tuple[str, str, str | None, str, object]] = [
+    ("dnd", "0", None, "close_dnd_timer", []),
+    ("dnd", "1", "23:30-06:05", "set_dnd_timer", [23, 30, 6, 5]),
+    *(
+        (
+            f"dnd_{key}",
+            str(code),
+            None,
+            "set_dnd_timer_actions",
+            QUIET_ACTIONS | {key: code},
+        )
+        for key in ("vol", "led", "dust", "dry", "resume")
+        for code in (0, 1)
+    ),
+]
 # One change of each row to what it does not have, with its time.
 ROBOT_NEWS = [
     ("volume", "35", None),
@@ -2348,8 +2368,10 @@ async def test_every_option_of_the_robot_sends_its_command(  # noqa: PLR0913, PL
 def test_the_robot_s_commands_are_written_out() -> None:
     for (group, key), rule in control.DEVICE_RULES.items():
         if group == "robot":
-            assert {c[3] for c in ROBOT_COMMANDS if c[0] == key} == rule.sends
-            assert (rule.before, rule.once) == (None, False)
+            tried = ROBOT_COMMANDS + DND_COMMANDS
+            assert {c[3] for c in tried if c[0] == key} == rule.sends
+            one_of_many = key in DND_KEYS[1:]
+            assert (rule.before is not None, rule.once) == (one_of_many,) * 2
     assert [key for key, _, _ in ROBOT_NEWS] == ROBOT_KEYS
 
 
@@ -2415,10 +2437,10 @@ async def test_a_volume_of_core_that_is_no_step_can_be_changed(own: Setup) -> No
         ("volume", "35", NIGHT, "a time of day"),
         # The other form of time, a period too short and one of equal ends.
         ("off_peak", "1", "22:00", "not to be built"),
-        ("off_peak", "1", "22:00-03:59", "not to be built"),
-        ("off_peak", "1", "00:00-00:00", "not to be built"),
         ("dry_status", "2", NIGHT, "not to be built"),
         ("dry_status", "2", "00:00-00:00", "not to be built"),
+        ("off_peak", "1", "22:00-03:59", "not to be built"),
+        ("off_peak", "1", "00:00-00:00", "not to be built"),
     ],
 )
 async def test_a_time_that_does_not_fit_the_row_sends_nothing(  # noqa: PLR0913, PLR0917 - a row of the table
@@ -2516,7 +2538,7 @@ class TestSimulatedRobot:
     def rows(hass: HomeAssistant) -> dict[str, tuple[str | None, str | None]]:
         [manager] = async_get_managers(hass)
         found = manager.live.device_settings
-        return {r.key: (r.value, r.time) for r in found if r.group == "robot"}
+        return {r.key: (r.value, r.time) for r in found if r.key in ROBOT_KEYS}
 
     async def test_every_row_of_the_robot_is_read_and_changed(
         self, hass: HomeAssistant, simulated: Simulated, freezer: FrozenDateTimeFactory
@@ -2578,3 +2600,248 @@ def test_the_simulated_robot_refuses_a_wrong_shape(command: str, params: Any) ->
     vacuum = SimulatedVacuum().with_robot_settings()
     with pytest.raises(RobotError):
         vacuum.custom_handlers[command](params)
+
+
+# Do not disturb
+
+
+@pytest.fixture
+async def quiet(unread: Setup) -> Setup:
+    """The robot with do not disturb on, read."""
+    robot = unread.robot
+    robot.facts = DND
+    robot.device_answers |= {
+        "voice_assistant": 1,
+        "assistant_light": 0,
+        "button_light": 0,
+        "offline_map": 1,
+        "dnd": QUIET,
+    }
+    await unread.poll(NO_TASK)
+    assert unread.manager.async_read_device_settings("robot") == "ok"
+    await unread.settle()
+    robot.requests.clear()
+    return unread
+
+
+def quiet_rows(setup: Setup) -> dict[str, str | None]:
+    rows = setup.manager.live.device_settings
+    return {r.key: r.value for r in rows if r.key in DND_KEYS}
+
+
+@pytest.mark.parametrize(
+    ("setting", "option", "time", "command", "params"),
+    DND_COMMANDS,
+    ids=[f"{c[0]} {c[1]}" for c in DND_COMMANDS],
+)
+async def test_every_option_of_do_not_disturb_sends_its_command(  # noqa: PLR0913, PLR0917 - a row of the table
+    quiet: Setup,
+    setting: str,
+    option: str,
+    time: str | None,
+    command: str,
+    params: object,
+) -> None:
+    assert await change(quiet, setting, option, time) == ControlResult("ok")
+
+    assert quiet.robot.sent == [(command, params)]
+    assert shown(quiet, setting) == option
+    fresh = setting != "dnd"
+    assert quiet.robot.sent_once == ([command] if fresh else [])
+    await quiet.settle()
+    assert quiet.robot.requests == [
+        *(["device dnd"] if fresh else []),
+        f"control {command}",
+        "device dnd",
+    ]
+    assert quiet.core.refreshes == 0
+
+
+async def test_do_not_disturb_changes_during_a_clean(quiet: Setup) -> None:
+    await quiet.poll(TASK_BY_CORE)
+    assert await change(quiet, "dnd_vol", "1") == ControlResult("ok")
+    assert await change(quiet, "dnd", "0") == ControlResult("ok")
+
+
+async def test_off_hides_the_actions_and_on_brings_them_back(quiet: Setup) -> None:
+    assert list(quiet_rows(quiet)) == DND_KEYS
+
+    quiet.robot.device_answers["dnd"] = replace(QUIET, enabled=0)
+    assert await change(quiet, "dnd", "0") == ControlResult("ok")
+    assert quiet_rows(quiet) == {"dnd": "0"}
+    # The form starts from the hours the robot keeps.
+    assert row(quiet, "dnd").time == NIGHT
+    assert await change(quiet, "dnd_vol", "1") == refused("not_offered")
+
+    quiet.robot.device_answers["dnd"] = replace(QUIET, period="21:00-06:00")
+    assert await change(quiet, "dnd", "1", "21:00-06:00") == ControlResult("ok")
+    assert list(quiet_rows(quiet)) == DND_KEYS
+    assert row(quiet, "dnd").time == "21:00-06:00"
+    assert quiet.robot.sent == [
+        ("close_dnd_timer", []),
+        ("set_dnd_timer", [21, 0, 6, 0]),
+    ]
+
+
+async def test_equal_ends_are_no_quiet_hours(quiet: Setup) -> None:
+    answer = await change(quiet, "dnd", "1", "22:00-22:00")
+    assert answer == refused("not_offered")
+    assert quiet.robot.requests == []
+
+
+async def test_the_actions_are_built_from_the_fresh_answer(quiet: Setup) -> None:
+    """The app changed another one after the card's read."""
+    now = QUIET_ACTIONS | {"led": 0, "dust": 1}
+    quiet.robot.device_answers["dnd"] = replace(QUIET, actions=tuple(now.items()))
+
+    assert await change(quiet, "dnd_vol", "1") == ControlResult("ok")
+
+    assert quiet.robot.sent == [("set_dnd_timer_actions", now | {"vol": 1})]
+
+
+async def test_turned_off_meanwhile_nothing_is_sent_and_the_actions_go(
+    quiet: Setup, caplog: pytest.LogCaptureFixture
+) -> None:
+    quiet.robot.device_answers["dnd"] = replace(QUIET, enabled=0)
+
+    assert await change(quiet, "dnd_vol", "1") == refused("not_offered")
+    await quiet.settle()
+
+    assert quiet.robot.requests == ["device dnd"]
+    assert quiet_rows(quiet) == {"dnd": "0"}
+    assert LINE.format("refused (not_offered: no such row)") in caplog.messages
+
+
+async def test_an_action_the_robot_no_longer_tells_stops_the_others(
+    quiet: Setup,
+) -> None:
+    told = tuple(item for item in QUIET.actions if item[0] != "resume")
+    quiet.robot.device_answers["dnd"] = replace(QUIET, actions=told)
+
+    assert await change(quiet, "dnd_vol", "1") == refused("not_offered")
+    await quiet.settle()
+
+    assert quiet.robot.requests == ["device dnd"]
+    assert list(quiet_rows(quiet)) == DND_KEYS[:-1]
+    assert row(quiet, "dnd_vol").options == ()
+
+
+@pytest.mark.parametrize("answer", [None, 1, QUIET_ACTIONS, DRYER])
+async def test_nothing_goes_without_this_requests_read(
+    quiet: Setup,
+    caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
+    answer: object,
+) -> None:
+    """No answer of its kind: the one of an earlier read, still shown, never goes."""
+    read = AsyncMock(return_value=answer)
+    monkeypatch.setattr(quiet.manager, "async_read_device_setting", read)
+    assert row(quiet, "dnd_vol").status == "ready"
+
+    assert await change(quiet, "dnd_vol", "1") == refused("not_offered")
+    await quiet.settle()
+
+    read.assert_awaited_once_with("dnd")
+    assert quiet.robot.sent == []
+    assert LINE.format("refused (not_offered: not read)") in caplog.messages
+
+
+async def test_the_command_carries_the_answer_of_its_own_read(
+    quiet: Setup, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Not what the card shows, should the two ever differ."""
+    now = QUIET_ACTIONS | {"led": 0, "resume": 0}
+    read = AsyncMock(return_value=replace(QUIET, actions=tuple(now.items())))
+    monkeypatch.setattr(quiet.manager, "async_read_device_setting", read)
+
+    assert await change(quiet, "dnd_vol", "1") == ControlResult("ok")
+
+    assert quiet.robot.sent == [("set_dnd_timer_actions", now | {"vol": 1})]
+
+    read.return_value = replace(QUIET, enabled=0)
+    assert await change(quiet, "dnd_vol", "0") == refused("not_offered")
+    assert len(quiet.robot.sent) == 1
+
+
+@pytest.mark.parametrize("error", [RobotTimeout("timed out"), ValueError("no")])
+async def test_actions_that_are_not_read_are_not_written(
+    quiet: Setup, error: Exception
+) -> None:
+    quiet.robot.errors["device"] = [error]
+
+    assert await change(quiet, "dnd_vol", "1") == ControlResult("unavailable")
+    await quiet.settle()
+
+    assert quiet.robot.requests == ["device dnd"]
+    assert row(quiet, "dnd").status == "unread"
+    # Nor is an earlier answer kept for the next change.
+    assert await change(quiet, "dnd_vol", "1") == refused("not_offered")
+    assert quiet.robot.sent == []
+
+
+@pytest.mark.parametrize("setting", ["dnd", "dnd_vol"])
+@pytest.mark.parametrize(
+    ("error", "outcome"),
+    [(ControlTimeout("timed out"), "timeout"), (ControlAnswerError("x"), "failed")],
+)
+async def test_a_change_of_do_not_disturb_without_success_is_read_back(
+    quiet: Setup, setting: str, error: Exception, outcome: str
+) -> None:
+    """Sent once and not again; what the robot has then is what shows."""
+    quiet.robot.errors["control"] = [error]
+    option, time = ("1", "21:00-06:00") if setting == "dnd" else ("1", None)
+    before = quiet_rows(quiet)
+
+    answer = await change(quiet, setting, option, time)
+    await quiet.settle()
+
+    assert answer.payload() == {"code": outcome}
+    assert len(quiet.robot.sent) == 1
+    assert quiet.robot.requests[-1] == "device dnd"
+    assert quiet.robot.requests.count("device dnd") == (1 if setting == "dnd" else 2)
+    assert quiet_rows(quiet) == before
+
+
+class TestSimulatedDoNotDisturb:
+    """Over the real source, on a robot that keeps the actions."""
+
+    @pytest.fixture
+    def simulated_vacuum(self) -> SimulatedVacuum:
+        return SimulatedVacuum().with_settings()
+
+    async def test_do_not_disturb_is_read_and_changed(
+        self, hass: HomeAssistant, simulated: Simulated, freezer: FrozenDateTimeFactory
+    ) -> None:
+        vacuum = simulated.vacuum
+        [manager] = async_get_managers(hass)
+
+        def rows() -> dict[str, str | None]:
+            found = manager.live.device_settings
+            return {r.key: r.value for r in found if r.key in DND_KEYS}
+
+        async def send(setting: str, option: str, **time: str) -> list[Any]:
+            before = len(vacuum.sent)
+            answer = await simulated_change(hass, freezer, setting, option, **time)
+            assert answer == ControlResult("ok"), setting
+            await TestSimulatedCarpets.settled(hass)
+            return vacuum.sent[before:]
+
+        assert manager.async_read_device_settings("robot") == "ok"
+        await TestSimulatedCarpets.settled(hass)
+        assert rows() == dict(zip(DND_KEYS, "110101", strict=True))
+
+        read = ("get_dnd_timer", [])
+        told = {"resume": 1, "vol": 1, "led": 0, "dust": 1, "dry": 0}
+        assert await send("dnd_vol", "0") == [
+            read,
+            ("set_dnd_timer_actions", told | {"vol": 0}),
+            read,
+        ]
+        assert await send("dnd", "0") == [("close_dnd_timer", []), read]
+        assert rows() == {"dnd": "0"}
+        assert await send("dnd", "1", time="23:00-05:30") == [
+            ("set_dnd_timer", [23, 0, 5, 30]),
+            read,
+        ]
+        assert rows() == dict(zip(DND_KEYS, "100101", strict=True))
+        check_received(vacuum)

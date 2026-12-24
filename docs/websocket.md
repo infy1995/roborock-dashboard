@@ -16,7 +16,7 @@ for a photo and, with saving on, saves it, and `record_map` may ask the robot
 for the map of a past clean and, with "Keep maps of past cleans" on, keeps it.
 [`control`](#roborock_dashboardcontrol) is the direct websocket control path; it
 may change only what its allowlist holds: the cleaning settings and passes, the
-settings of the vacuum (carpets and floors) and of the dock, a clean of chosen rooms, of drawn zones or of the whole home, the reset of a part's
+settings of the vacuum (carpets, floors and its own) and of the dock, a clean of chosen rooms, of drawn zones or of the whole home, the reset of a part's
 counter, the cleaning order of the rooms and their settings, two jobs of the dock (cleaning its tray,
 draining the vacuum's tank), and during a clean the skip of the place,
 one more area and the way back to the clean.
@@ -173,8 +173,8 @@ although `active` is true.
 ### Settings of the vacuum and the dock
 
 `device_settings` holds the settings that this robot has, by group: `dock`, those of
-the dock, `carpet`, how the vacuum treats carpets, and `floor`, how it drives and
-cleans on floors. A group the robot has nothing of is missing. Each has its `rows` in the order to show them, and in `actions` the jobs
+the dock, `carpet`, how the vacuum treats carpets, `floor`, how it drives and
+cleans on floors, and `robot`, the vacuum's own settings. A group the robot has nothing of is missing. Each has its `rows` in the order to show them, and in `actions` the jobs
 the dock can be told to do (only in `dock`). Either list may be empty:
 
 ```json
@@ -189,8 +189,8 @@ Each item of `rows`:
 | `status` | string | Where its value stands: `ready`; `reading`, asked and none known yet; `unread`, the read failed or found no turn; `unasked`, no client asked for it since the start (see [`device_settings`](#roborock_dashboarddevice_settings)). Those that core has are always `ready`. A known value stays `ready` while it is read again. |
 | `value` | string or null | The robot's code as a text; null while it is not known. |
 | `options` | list of strings | What may be chosen now. Empty when the value is not known, is none the model is known to take, or when the robot does not let it be changed: then show the value without a choice. |
-| `time` | string or null | With `dry_status` only: the time of day of the stored schedule (`07:05`), also while it is not used; null without one, or when it is not one time a day. |
-| `blocked` | string or null | Why it cannot be changed now, while its value still shows: `map_not_saved` (the vacuum saves no map), `recognition_off` (it does not recognize obstacles), `task_running` (a clean is on, also paused or just started by the integration) or `admins_only` (the user of this connection may not change it, by the [option](entities.md#options) "Who can change the settings of the vacuum"; then every row of `dock`, `carpet` and `floor` has it, in place of any other reason); null when nothing is known against it, which is else so for every setting of the dock. Every row of `carpet` may have `map_not_saved` or `task_running`; of `floor`, `gap_clean`, `mop_again`, `heavy_dirt` and `pet_things` may have `task_running`, `collision` `recognition_off`, and the other four are never blocked. Missing in an older integration: null. |
+| `time` | string or null | With `dry_status` the time of day of the stored schedule (`07:05`), also while it is not used; null without one, or when it is not one time a day. With `off_peak` and `dnd` a period (`22:00-07:00`, over midnight when it ends earlier than it starts): of `off_peak` only while it is on, of `dnd` also while it is off. Null for every other row. |
+| `blocked` | string or null | Why it cannot be changed now, while its value still shows: `map_not_saved` (the vacuum saves no map), `recognition_off` (it does not recognize obstacles), `task_running` (a clean is on, also paused or just started by the integration) or `admins_only` (the user of this connection may not change it, by the [option](entities.md#options) "Who can change the settings of the vacuum"; then every row of all groups has it, in place of any other reason); null when nothing is known against it, which is else so for every setting of `dock` and `robot`. Every row of `carpet` may have `map_not_saved` or `task_running`; of `floor`, `gap_clean`, `mop_again`, `heavy_dirt` and `pet_things` may have `task_running`, `collision` `recognition_off`, and the other four are never blocked. Missing in an older integration: null. |
 
 The rows of `dock`:
 
@@ -232,12 +232,37 @@ The rows of `floor`:
 | `pet_things` | Stronger suction around pet things on the map: `0` no, `1` yes. |
 | `collision` | Fewer collisions: `0` off, `1` balanced, `2` careful. A robot with two levels offers only `1` (closer to furniture) and `2`; a `0` it still has is shown without a choice. |
 
-Core has the value of `collision`; the others are read by the integration.
+The rows of `robot`:
+
+| `key` | Its values |
+| --- | --- |
+| `volume` | The volume of the voice in percent, in steps of 5; the ends depend on the model. One in between, set elsewhere, is shown as it is. |
+| `voice_assistant` | The voice assistant of the vacuum: `0` off, `1` on. |
+| `assistant_light` | The light of its microphone: `0` off, `1` on. |
+| `child_lock` | The buttons are locked: `0` no, `1` yes. |
+| `button_light` | The lights of the buttons: `0` off, `1` on. |
+| `status_light` | The status light: `0` off, `1` on. |
+| `off_peak` | Charging in off-peak hours only: `0` no, `1` in the period of `time`, at least 6 hours. |
+| `offline_map` | The map without a connection: `0` no, `1` yes. |
+| `dnd` | Do not disturb: `0` off, `1` every day in the period of `time`. |
+| `dnd_vol` | In that time the full volume of the voice is suppressed: `0` no, `1` yes. |
+| `dnd_led` | The lights: `0` as always, `1` suppressed. |
+| `dnd_dust` | Emptying the bin: `0` as always, `1` suppressed. Only with a dock that empties it. |
+| `dnd_dry` | Drying the mop: `0` as always, `1` suppressed. Only with a dock that dries it. |
+| `dnd_resume` | Going on with a clean after charging: `0` as always, `1` suppressed. |
+
+`1` of a `dnd_` row always means suppressed, as in the robot's command. These rows are
+there only on a robot that has them and while `dnd` is `1`; one that the robot did not tell
+is missing, and then the others have no options. A robot that keeps several periods of do
+not disturb has no `dnd` row at all.
+
+Core has the values of `collision`, `volume`, `child_lock`, `status_light` and `off_peak`;
+the others are read by the integration.
 
 The options depend on the model and the dock, for carpets also on the robot's region
 (`vacuum` is not offered before it is known), and a value may be another one than
-these. Which are offered is compared with the app plugin; the carpets and the floors
-were tried on the simulated vacuum only.
+these. Which are offered is compared with the app plugin; the carpets, the floors and
+the rows of `robot` were tried on the simulated vacuum only.
 
 `blocked` goes by what core and the integration know, while a change of a row
 that a clean blocks also asks the robot, so the two may differ. After a clean these rows
@@ -779,7 +804,7 @@ app.
 ```
 
 Changes one setting of the vacuum or the dock as the Roborock app does (compared with
-the app plugin; the carpets and the floors were tried on the simulated vacuum only). `option` is one of the `options` of the row in the [live
+the app plugin; the carpets, the floors and the rows of `robot` were tried on the simulated vacuum only). `option` is one of the `options` of the row in the [live
 payload](#settings-of-the-vacuum-and-the-dock).
 
 | `setting` | What the robot gets |
@@ -803,6 +828,16 @@ payload](#settings-of-the-vacuum-and-the-dock).
 | `heavy_dirt` | `set_dirty_object_detect_status` with `{"status": <option>}`. |
 | `pet_things` | `set_pet_supplies_deep_clean_status` with `{"status": <option>}`. |
 | `collision` | `set_collision_avoid_status` with `{"status": <option>}`. |
+| `volume` | `change_sound_volume` with `[<option>]`. |
+| `voice_assistant` | `set_voice_service_switch` with `{"data": <option>}`. |
+| `assistant_light` | `set_ap_mic_led_status` with `{"status": <option>}`. |
+| `child_lock` | `set_child_lock_status` with `{"lock_status": <option>}`. |
+| `button_light` | `set_led_status` with `[<option>]`. |
+| `status_light` | `set_flow_led_status` with `{"status": <option>}`. |
+| `off_peak` | `set_valley_electricity_timer` with `[<hour>, <minute>, <hour>, <minute>]` of `time`; for `0` `close_valley_electricity_timer` with `[]`. |
+| `offline_map` | `set_offline_map_status` with `{"status": <option>}`. |
+| `dnd` | `set_dnd_timer` with the four numbers of `time`; for `0` `close_dnd_timer` with `[]`. |
+| `dnd_vol`, `dnd_led`, `dnd_dust`, `dnd_dry`, `dnd_resume` | `set_dnd_timer_actions` with all of them that the robot has, `{"resume": 1, "vol": 1, "led": 0, "dust": 1, "dry": 0}`: one from the request, the others as the robot has them. |
 | `dry_status`, `dry_time` | `app_set_dryer_setting` with `{"on": {"dry_time": <seconds>}, "status": <0, 1 or 2>, "cron": "5 7 * * *"}`: one half from the request, the other as the robot has it; `cron` only if the robot has a schedule or `time` sets one. |
 
 Before each change of the drying the integration reads it from the robot (one
@@ -811,8 +846,16 @@ complete one the control is `unavailable` and sends nothing. A stored schedule t
 is not one time a day goes back as it was read and is never overwritten or switched
 on.
 
+A `dnd_` row is changed the same way: the integration reads do not disturb first (one
+`get_dnd_timer`), and builds the command from that answer alone. When do not disturb was
+turned off meanwhile, or the robot does not tell one of them, the change is `not_offered`
+and nothing goes.
+
+`time` is a period with `off_peak` `1` and `dnd` `1`, and is always needed there: the
+command sets both ends and turns the setting on.
+
 A clean holds back every `carpet` row and of `floor` `gap_clean`, `mop_again`,
-`heavy_dirt` and `pet_things`. The other rows, those of `dock` too, change also while a
+`heavy_dirt` and `pet_things`. The other rows, those of `dock` and `robot` too, change also while a
 clean runs, and the robot's status is not read before.
 
 Before each change of a row that a clean holds back and nothing known already refuses, the
@@ -832,12 +875,13 @@ It is `refused`, and sends nothing, with one of these reasons:
 | `task_running` | A row that a clean holds back (above) while a clean runs or is paused, also right after a start by the integration, by what core reports (a cleaning state, an open clean or an `in_fresh_state` other than 1) or by the robot's own answer. |
 | `map_not_saved` | A `carpet` row while the robot saves no map. |
 | `recognition_off` | `collision` while the robot does not recognize obstacles, by the camera status that core has from its last poll. A robot that does not tell it is not refused. |
-| `not_offered` | The robot does not have the row, or the option is not one it offers now; `time` is missing with `dry_status` `2`, or given with anything else. |
+| `not_offered` | The robot does not have the row, or the option is not one it offers now; `time` is missing with `dry_status` `2`, `off_peak` `1` or `dnd` `1`, or given with anything else; it has the other form (a period for a time of day); or the period is one the robot does not take (equal ends, for `off_peak` less than 6 hours). |
 
 After `ok` the live payload shows the value that was sent. One that core has stays
 until core shows a new value, or until core's first update after 30 seconds. The
 ones that core does not have (`wash_water_temperature`, `cleaning_fluid`, the
-drying, the rows of `carpet` and those of `floor` but `collision`) are read back by the integration once, also after
+drying, the rows of `carpet`, those of `floor` but `collision`, and of `robot` the voice
+assistant and its light, the lights of the buttons, the offline map and do not disturb) are read back by the integration once, also after
 `timeout`, `failed` and `partial`, and
 core is not asked; after `carpet_mode` the side brush and the wires are read back too,
 as they may change with it. After `partial` the row keeps the value it had until then. After a `smart_wash` that got no answer its interval is not shown,
@@ -1401,7 +1445,7 @@ any.
 ```
 
 Has the integration read the [settings](#settings-of-the-vacuum-and-the-dock) of one group
-(`dock`, `carpet` or `floor`) that core does not have, each only if the robot has the setting,
+(`dock`, `carpet`, `floor` or `robot`) that core does not have, each only if the robot has the setting,
 all read-only. Of `dock`: `get_wash_water_temperature`,
 `get_auto_delivery_cleaning_fluid` and `app_get_dryer_setting`. Of `carpet`:
 `get_carpet_clean_mode`, `get_prop` with `get_status`, `get_carpet_mode`,
@@ -1410,7 +1454,8 @@ all read-only. Of `dock`: `get_wash_water_temperature`,
 Assistant started (also after a read of the [`room_settings`](#roborock_dashboardroom_settings)). Of `floor`: `app_get_robot_setting` (twice, by name),
 `get_right_brush_stretch_status`, `get_stretch_tag_status`, `get_gap_deep_clean_status`,
 `get_prop` with `get_status`, `get_dirty_object_detect_status` and
-`get_pet_supplies_deep_clean_status`. The `get_prop` serves `carpet` and `floor` alike:
+`get_pet_supplies_deep_clean_status`. Of `robot`: `get_voice_service_switch`,
+`get_ap_mic_led_status`, `get_led_status`, `get_offline_map_status` and `get_dnd_timer`. The `get_prop` serves `carpet` and `floor` alike:
 asked for one group, it is not asked again for the other within 10 seconds. The
 answer comes before the reads and holds no values: these come with the live payload,
 row by row. `row`, optional, is the `key` of one row (a text of 1 to 64 characters):

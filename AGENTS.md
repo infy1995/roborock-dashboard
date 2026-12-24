@@ -28,8 +28,8 @@ state of a board says so (FRONTEND rule 10).
 
 - The integration changes something on a vacuum only on a signed-in user's
   request (the card's `roborock_dashboard/control`), and only through the
-  allowlist of `control.py` (settings of the cleaning, of the vacuum (carpets and
-  floors) and of the dock, passes, rooms and
+  allowlist of `control.py` (settings of the cleaning, of the vacuum (carpets,
+  floors and its own) and of the dock, passes, rooms and
   zones, both also with settings of their own, a part's counter, the order and the settings of the rooms, the whole home, two jobs of the
   dock: clean its tray and drain the vacuum's tank, and during a
   clean: skip the place, add an area, go back to the clean):
@@ -154,7 +154,7 @@ state of a board says so (FRONTEND rule 10).
   (`get_auto_delivery_cleaning_fluid`) and the drying (`app_get_dryer_setting`). They
   are read on a client's request only (`roborock_dashboard/device_settings`), each
   only on a robot that has the setting, one by one in the control slot: a series of
-  the reads of one group of settings (`dock`, `carpet`, `floor`) at most once per
+  the reads of one group of settings (`dock`, `carpet`, `floor`, `robot`) at most once per
   vacuum and group every 10 s from its end, without the reads that ended less than
   10 s ago or are asked for already; the read of a single row without a value at most
   every 10 s from its own end. The reads of a series follow
@@ -165,7 +165,7 @@ state of a board says so (FRONTEND rule 10).
   never let it in. One that
   found no turn 60 s after it was asked for is given up, and all that wait are when
   core loses the vacuum. Two reads belong to a change of such a setting: the drying
-  is read right before each write of it (below), and the setting that was changed
+  and what do not disturb suppresses are read right before each write of them (below), and the setting that was changed
   once after the write, also after a timeout or a failure (the robot may have taken
   it), in its turn but without the 10 s. The answers are kept in memory only; a read
   that failed forgets the value before it and is told as not read.
@@ -193,6 +193,14 @@ state of a board says so (FRONTEND rule 10).
   read right before each write that a clean holds back (below), at once and in that
   control; that answer is also the read of the status for both groups, so its 10 s begin, but
   without one nothing read before is forgotten.
+- Of the vacuum's own settings (the group `robot`) core has the volume, the child lock,
+  the status light and off-peak charging, which we never read. Ours, by the same rules:
+  `get_voice_service_switch`, `get_ap_mic_led_status`, `get_led_status`,
+  `get_offline_map_status` and `get_dnd_timer`. Core polls the last one too, but drops
+  what is suppressed, so all of do not disturb comes from our own answer, never from
+  core's. A robot that keeps several periods of do not disturb (bit 140 of the feature
+  text of the account, which core's device holds) has none of its rows: other commands
+  set them.
 - The writes the owner approved, sent as the Roborock app sends them (compared
   with the app plugin): one setting with its own command, on every model
   (`set_custom_mode` suction, `set_water_box_custom_mode` water, `set_mop_mode`
@@ -302,6 +310,26 @@ state of a board says so (FRONTEND rule 10).
   `set_dirty_object_detect_status`, the places around pet things with
   `set_pet_supplies_deep_clean_status` and fewer collisions with
   `set_collision_avoid_status`.
+- The ten settings of the vacuum itself, approved and compared the same way, and also
+  tried on the simulated vacuum only: the volume with `change_sound_volume` (never
+  `test_sound_volume`), the voice assistant with `set_voice_service_switch` (`data`), its
+  light with `set_ap_mic_led_status`, the child lock with `set_child_lock_status`
+  (`lock_status`), the lights of the buttons with `set_led_status`, the status light with
+  `set_flow_led_status`, the offline map with `set_offline_map_status`, off-peak charging
+  with `set_valley_electricity_timer` or `close_valley_electricity_timer`, do not disturb
+  with `set_dnd_timer` or `close_dnd_timer`, and what it suppresses with
+  `set_dnd_timer_actions`. A clean holds none of them back.
+- Quiet hours and periods. A period goes with "on" in one request and one command, both
+  ends together (`22:00-07:00`, also over midnight), as the command always turns the
+  setting on: there is no change of the hours alone. Equal ends are refused, and less than
+  6 hours of off-peak charging; no end is ever moved. `set_dnd_timer_actions` replaces all
+  the actions (`resume`, `vol`, `led`, `dust`, `dry`), so it is built only from the
+  answer of a `get_dnd_timer` of that very control: one is changed and the others go back
+  as read. When that answer lacks one that the robot has, nothing is sent (`not_offered`),
+  and never a 0 in its place. `dust` and `dry` belong to a dock that empties the bin or
+  dries the mop; without it the command has no such key. 1 means suppressed, in the
+  command, the payload and the card alike. An answer remembered from an earlier read
+  never makes a write whose row reads first (`DeviceSetting.fresh`; the drying too).
 - All of them are refused as the dock's are. Those of the carpets are refused also when the robot saves no map
   (`map_not_saved`), and the collisions when it does not recognize obstacles
   (`recognition_off`, by the camera status of core's status); while core does not tell
@@ -343,7 +371,7 @@ state of a board says so (FRONTEND rule 10).
 - The library sends a command over the local connection and, after 10 s without an
   answer, again over the cloud. The whole home, the two starts with settings of their own, a skip, an added area, back to
   the clean and the two jobs of the dock would do more than asked when carried out twice, a late second send of
-  the dock's drying could undo a newer change, and one of a setting that a clean holds
+  the dock's drying or of what do not disturb suppresses could undo a newer change, and one of a setting that a clean holds
   back (above) could fall into a clean, so these go out once
   (`CommandRule.once`): we stop waiting after `SEND_ONCE_SECONDS` (9 s) and answer
   `timeout` (the log says `given up before a second send`). Only silence is cut
@@ -353,8 +381,8 @@ state of a board says so (FRONTEND rule 10).
   the dock and the five of the floors that go during a clean may go twice: each command
   carries the whole value (that of the rooms the whole table), so the second changes nothing, unless the same setting was
   changed again meanwhile: then it could undo that change.
-- A skip, back to the clean and the two jobs of the dock, as the dock's drying, the
-  settings of the rooms, a start of rooms with them and those that a clean holds back (above), read the robot first, in
+- A skip, back to the clean and the two jobs of the dock, as the dock's drying, what do not disturb
+  suppresses, the settings of the rooms, a start of rooms with them and those that a clean holds back (above), read the robot first, in
   the control slot, and send nothing without an answer to that very read: a skip reads
   the live timeline to its end
   (an answer cut short is shown, but sends nothing; the command names no

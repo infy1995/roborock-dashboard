@@ -433,7 +433,7 @@ describe('the demo of the settings of the dock', () => {
     void fake.hass('en').connection!.subscribeMessage<LivePayload>((payload) => pushes.push(payload), ask(SUBSCRIBE_LIVE));
     await vi.advanceTimersByTimeAsync(500);
     const groups = Object.values(pushes.at(-1)!.device_settings!);
-    expect(groups).toHaveLength(3);
+    expect(groups).toHaveLength(4);
     expect(new Set(groups.flatMap(({ rows }) => rows.map(({ blocked }) => blocked)))).toEqual(new Set(['admins_only']));
   });
 
@@ -452,7 +452,7 @@ describe('the demo of the settings of the dock', () => {
       .connection!.subscribeMessage<LivePayload>((payload) => pushes.push(payload), ask(SUBSCRIBE_LIVE));
     await vi.advanceTimersByTimeAsync(500);
     const before = pushes.at(-1)!.device_settings!;
-    expect(Object.keys(before)).toEqual(['dock', 'carpet', 'floor']);
+    expect(Object.keys(before)).toEqual(['dock', 'carpet', 'floor', 'robot']);
     const change = { action: 'set_device_setting', group: 'floor', setting: 'clean_direction', option: '1' };
     void fake.hass('en').callWS(ask('roborock_dashboard/control', change));
     await vi.advanceTimersByTimeAsync(500);
