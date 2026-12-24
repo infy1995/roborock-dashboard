@@ -36,7 +36,7 @@ export function requestDeviceSettings(
 }
 
 /** The groups, in the order of their list. */
-export const DEVICE_GROUPS: readonly DeviceSettingsGroup[] = ['dock', 'carpet', 'floor'];
+export const DEVICE_GROUPS: readonly DeviceSettingsGroup[] = ['dock', 'carpet', 'floor', 'robot'];
 
 /** The rows the card knows, by section, in their order; a row of a newer integration is not shown. */
 export const DEVICE_SECTIONS = {
@@ -48,6 +48,10 @@ export const DEVICE_SECTIONS = {
   driving: ['clean_direction', 'remove_mop', 'side_brush_reach', 'mop_reach'],
   thorough: ['gap_clean', 'mop_again', 'heavy_dirt', 'pet_things'],
   avoiding: ['collision'],
+  sound: ['volume', 'voice_assistant', 'assistant_light'],
+  buttons: ['child_lock', 'button_light', 'status_light'],
+  battery: ['off_peak', 'offline_map'],
+  quiet: ['dnd', 'dnd_vol', 'dnd_led', 'dnd_dust', 'dnd_dry', 'dnd_resume'],
 } as const;
 export type DeviceSection = keyof typeof DEVICE_SECTIONS;
 export type DeviceRowKey = (typeof DEVICE_SECTIONS)[DeviceSection][number];
@@ -59,8 +63,26 @@ const SWITCHES: ReadonlySet<string> = new Set<DeviceRowKey>([
   'side_brush_reach',
   'mop_reach',
   ...DEVICE_SECTIONS.thorough,
+  'voice_assistant',
+  'assistant_light',
+  ...DEVICE_SECTIONS.buttons,
+  'offline_map',
+  'dnd_vol',
+  'dnd_led',
+  'dnd_dust',
+  'dnd_dry',
+  'dnd_resume',
 ]);
 export const isSwitch = (key: string): boolean => SWITCHES.has(key);
+
+/** The setting whose options are the steps of a slider. */
+export const isSlider = (key: string): boolean => key === 'volume';
+
+/** The step a slider starts from: the nearest one to the value, the lower of two; undefined without a value. */
+export function nearestStep({ value, options }: DeviceSettingRow): string | undefined {
+  const away = (option: string) => Math.abs(Number(option) - Number(value));
+  return value === null ? undefined : [...options].sort((a, b) => away(a) - away(b) || Number(a) - Number(b))[0];
+}
 
 /** What an option goes with: a time of day, or a period. */
 export type TimedForm = 'time' | PeriodForm;
@@ -130,6 +152,13 @@ function optionText(row: DeviceSettingRow, option: string, t: Translate): string
   if (isSwitch(key) && (option === '0' || option === '1')) {
     return t(option === '1' ? 'device.on' : 'device.off');
   }
+  // Off, or on in a period, which has the same words for each setting.
+  if (typeof timedForm(key, '1') === 'object' && (option === '0' || option === '1')) {
+    return t(option === '1' ? 'device.set_hours' : 'device.off');
+  }
+  if (isSlider(key)) {
+    return `${option}%`;
+  }
   const seconds = Number(option);
   if (seconds > 0 && key === 'smart_wash') {
     return t('device.smart_wash_every', { n: Math.round(seconds / 60) });
@@ -146,9 +175,12 @@ export function deviceRowText(row: DeviceSettingRow, t: Translate, value: Device
   if (!value) {
     return DASH;
   }
-  return value.time === undefined
-    ? (optionText(row, value.option, t) ?? DASH)
-    : t('device.dry_status_daily', { time: value.time });
+  if (value.time === undefined) {
+    return optionText(row, value.option, t) ?? DASH;
+  }
+  return timedForm(row.key, value.option) === 'time'
+    ? t('device.dry_status_daily', { time: value.time })
+    : value.time.replace('-', '–');
 }
 
 /** What may be chosen for a row now, each with its note where it has one; a code without a word is left out. */
@@ -166,10 +198,8 @@ export function deviceNote(key: string, t: Translate): string | undefined {
   return hasMessage(note) ? t(note) : undefined;
 }
 
-/** The reasons with words; `app_only` has none yet, as no group that the card shows has it. */
-type WordedBlock = Exclude<DeviceBlock, 'app_only'>;
-const BLOCKS: readonly (string | undefined)[] = ['map_not_saved', 'recognition_off', 'task_running', 'admins_only'] satisfies WordedBlock[];
-const isBlock = (reason: string | undefined): reason is WordedBlock => BLOCKS.includes(reason);
+const BLOCKS: readonly (string | undefined)[] = ['map_not_saved', 'recognition_off', 'task_running', 'app_only', 'admins_only'] satisfies DeviceBlock[];
+const isBlock = (reason: string | undefined): reason is DeviceBlock => BLOCKS.includes(reason);
 
 /** When a row that is blocked can be changed again, or who may; null for a reason of a newer integration. */
 export const deviceBlockText = (reason: string | undefined, t: Translate): string | null =>

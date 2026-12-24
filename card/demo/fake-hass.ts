@@ -96,7 +96,7 @@ export const SCENARIOS = {
   'dock-settings': 'Settings of the dock',
   'room-settings': 'Settings of the rooms and of the zones',
   'room-settings-unread': 'Settings of the rooms that were not read',
-  'device-settings': 'Settings of the dock, of carpets and of floors',
+  'device-settings': 'Settings of the vacuum and its dock, all groups',
   'settings-clean': 'Settings while a clean is unfinished',
   'settings-no-map': 'Settings: the vacuum saves no map',
   'settings-no-recognition': 'Settings: the recognition of obstacles is off',
@@ -104,6 +104,9 @@ export const SCENARIOS = {
   'settings-two-levels': 'Settings: two levels of fewer collisions',
   'settings-unread': 'Settings that are being read or were not read',
   'settings-sending': 'Settings: a change without an answer',
+  'settings-dnd-off': 'Settings: do not disturb is off',
+  'settings-volume-odd': 'Settings: a volume between two steps',
+  'settings-one-group': 'Settings: of the dock only',
   'dock-task': 'The dock cleans its tray',
   'cleaning-rooms': 'Cleaning rooms: the rooms of the clean on the map',
   'new-grid': 'Cleaning, a new grid of the map',
@@ -732,21 +735,24 @@ const MADE_VACUUM: Partial<Record<Scenario, string>> = {
   offline: 'unavailable',
 };
 /**
- * The rows of the recorded settings of carpets and floors in a state the recording
+ * The rows of the recorded settings in a state the recording
  * does not have, as the integration would send them.
  */
 const THOROUGH: readonly string[] = DEVICE_SECTIONS.thorough;
 const VACUUMING: readonly string[] = DEVICE_SECTIONS.vacuuming;
+const SILENCED: readonly string[] = DEVICE_SECTIONS.quiet.filter((key) => key !== 'dnd');
 const MADE_ROWS: Partial<Record<Scenario, (row: DeviceSettingRow, group: string) => Partial<DeviceSettingRow>>> = {
   'settings-clean': ({ key }, group) => (group === 'carpet' || THOROUGH.includes(key) ? { blocked: 'task_running' } : {}),
   'settings-no-map': (_, group) => (group === 'carpet' ? { blocked: 'map_not_saved' } : {}),
   'settings-no-recognition': ({ key }) => (key === 'collision' ? { blocked: 'recognition_off' } : {}),
   'settings-admins': () => ({ blocked: 'admins_only' }),
   'settings-two-levels': ({ key }) => (key === 'collision' ? { options: ['1', '2'] } : {}),
+  'settings-dnd-off': ({ key }) => (key === 'dnd' ? { value: '0' } : {}),
+  'settings-volume-odd': ({ key }) => (key === 'volume' ? { value: '33' } : {}),
   'settings-unread': ({ key }) =>
-    key === 'carpet_deep_clean' || key === 'clean_direction'
+    ['carpet_deep_clean', 'clean_direction', 'voice_assistant', 'dnd'].includes(key)
       ? { status: 'unread', value: null, options: [] }
-      : ['carpet_side_brush', 'carpet_wires', 'mop_reach'].includes(key)
+      : ['carpet_side_brush', 'carpet_wires', 'mop_reach', 'assistant_light'].includes(key)
         ? { status: 'reading', value: null, options: [] }
         : {},
 };
@@ -884,22 +890,25 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
    */
   let chosenMode: string | null | undefined = customStart ? 'custom' : undefined;
   const held: Held = { ...SAROS_START };
-  /** What a choice set of the settings of the dock, carpets and floors, by row, over those of the recording. */
+  /** What a choice set of the settings of the vacuum and its dock, by row, over those of the recording. */
   const deviceChosen = new Map<string, Pick<DeviceSettingRow, 'value' | 'time'>>();
   /** Those settings of a live payload, with what the choices changed, and the job the dock does. */
   const withDeviceSettings = (live: LivePayload): Partial<LivePayload> =>
-    deviceChosen.size === 0 && dockTask === null && !MADE_ROWS[scenario]
+    deviceChosen.size === 0 && dockTask === null && !MADE_ROWS[scenario] && scenario !== 'settings-one-group'
       ? {}
       : {
           ...(dockTask && { state: 'washing_the_mop', dock_task: dockTask }),
           device_settings: Object.fromEntries(
-            Object.entries(live.device_settings!).map(([group, { rows, actions }]) => [
+            Object.entries(live.device_settings!).filter(([group]) => scenario !== 'settings-one-group' || group === 'dock').map(([group, { rows, actions }]) => [
               group,
               {
                 rows: rows
                   .map((row) => ({ ...row, ...MADE_ROWS[scenario]?.(row, group), ...deviceChosen.get(row.key) }))
-                  // As the integration: these are there only while the vacuum vacuums carpets only.
-                  .filter(({ key }) => !VACUUMING.includes(key) || (deviceChosen.get('carpet_mode')?.value ?? 'vacuum') === 'vacuum'),
+                  // As the integration: turning the voice assistant on stays in the Roborock app.
+                  .map((row) => (row.key === 'voice_assistant' && row.value === '0' ? { ...row, blocked: row.blocked ?? ('app_only' as const) } : row))
+                  // As the integration: these are there only while the vacuum vacuums carpets only, and while do not disturb is on.
+                  .filter(({ key }) => !VACUUMING.includes(key) || (deviceChosen.get('carpet_mode')?.value ?? 'vacuum') === 'vacuum')
+                  .filter(({ key }, _, all) => !SILENCED.includes(key) || all.some((row) => row.key === 'dnd' && row.value === '1')),
                 actions: dockTask ? actions.map(({ key }) => ({ key, blocked: 'dock_busy' as const })) : actions,
               },
             ]),
@@ -997,11 +1006,11 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
     }
     report(`answered ${CONTROL} ${message.setting}`);
     if (message.action === 'set_device_setting') {
-      // As the integration: a choice without a time leaves the one that is set.
+      // As the integration: a choice without a time leaves the one that is set, but for the hours of off-peak charging, which core tells only while it is on.
       const before =
         deviceChosen.get(message.setting) ??
         recordedLive().device_settings?.[message.group!]?.rows.find((row) => row.key === message.setting);
-      deviceChosen.set(message.setting, { value: message.option, time: message.time ?? before?.time ?? null });
+      deviceChosen.set(message.setting, { value: message.option, time: message.time ?? (message.setting === 'off_peak' ? null : (before?.time ?? null)) });
       setTimeout(() => livePushes.forEach((push) => push()));
       return { code: 'ok' };
     }

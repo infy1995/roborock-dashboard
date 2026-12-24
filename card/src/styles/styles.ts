@@ -2745,6 +2745,8 @@ button.setting-row {
 .setting-marks span {
   position: absolute;
   transform: translateX(-50%);
+  /* The last one begins at the edge, with no room left to take. */
+  white-space: nowrap;
 }
 /* The rooms under Room settings (ui/room-settings.tsx): inset to the names of the rows,
    not in the sheet. Each is its name over its settings. */
@@ -2816,15 +2818,19 @@ button.setting-row {
 /* A switch: the whole row is the button, and its track stands in the place of the value. */
 .setting-list .setting-row[role='switch'] {
   flex-wrap: nowrap;
+}
+/* One being read or without a choice has no icon to keep a place for: its value stands
+   at the edge, as the track does. */
+.setting-list .setting-row:is(.on-off, :has(.setting-option-note)):not(:has(> .icon)) {
   padding-inline-end: 0;
 }
-/* One being read has no icon to keep a place for: its dash stands at the edge, as the track does. */
-.setting-list .setting-row:has(.setting-option-note):not(:has(> .icon)) {
-  padding-inline-end: 0;
-}
-.setting-list .setting-row:has(.setting-option-note) {
+.setting-list .setting-row:is(.on-off, :has(.setting-option-note)) {
   min-height: 56px;
   padding-block: 8px;
+}
+/* Why this row alone waits, under it: not dimmed with it. */
+.setting-item > .control-note {
+  margin: -4px 0 8px;
 }
 .setting-switch {
   display: flex;

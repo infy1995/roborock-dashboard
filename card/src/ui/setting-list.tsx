@@ -12,6 +12,7 @@ import { CURRENT_GROUP } from './group-list';
 import { Icon, Spinner } from './icon';
 import type { IconName } from './icons';
 import { usePress } from './press';
+import { StepSlider } from './step-slider';
 
 /**
  * The head of a setting: its icon, where the rows have one, its name and its
@@ -30,6 +31,7 @@ export function SettingRow({
   end,
   note,
   checked,
+  describedBy,
   class: name = '',
   rowRef,
   onTap,
@@ -49,6 +51,8 @@ export function SettingRow({
   note?: string;
   /** Makes the button a switch, which shows whether it is on in the place of its value. */
   checked?: boolean;
+  /** The id of a line beside it that says more of it. */
+  describedBy?: string;
   class?: string;
   rowRef?: Ref<HTMLElement>;
   onTap?: () => void;
@@ -85,6 +89,7 @@ export function SettingRow({
       aria-expanded={open}
       aria-disabled={off || undefined}
       aria-busy={pending !== null || undefined}
+      aria-describedby={describedBy}
       ref={rowRef as Ref<HTMLButtonElement>}
       onClick={onTap}
     >
@@ -105,8 +110,8 @@ export interface ListOption {
 /** A setting of the list. */
 export interface ListRow {
   key: string;
-  /** `list`: a tap opens its values; `switch`: a tap turns it on (`1`) or off (`0`). */
-  kind: 'list' | 'switch';
+  /** `list`: a tap opens its values; `slider`: it opens a slider whose steps they are; `switch`: a tap turns it on (`1`) or off (`0`). */
+  kind: 'list' | 'slider' | 'switch';
   label: string;
   /** What it does, under its name, where that is not plain. */
   note?: string;
@@ -118,11 +123,15 @@ export interface ListRow {
   options: readonly ListOption[];
   /** The option it is set to, null while that is not known. */
   current: string | null;
+  /** The step a slider starts from where its value is none of them. */
+  start?: string;
   /** The time of day (`07:05`) or the period (`22:00-07:00`) of the vacuum, from which the user sets one. */
   time: string | null;
   pending: PendingSetting | null;
   /** Takes no change now; it may still be asked for where it was not read. */
   blocked: boolean;
+  /** What is said right under it, of it alone: why it waits. */
+  line?: string | null;
 }
 
 const minutesOf = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
@@ -233,10 +242,33 @@ function Values({ row, t, onChoose }: { row: ListRow; t: Translate; onChoose(opt
   );
 }
 
+/** The slider of an open row: its marks are the first, the middle and the last step. */
+function Steps({ row, onChoose, onDraft }: { row: ListRow; onChoose(option: string): void; onDraft(text: string | null): void }) {
+  const steps = row.options.map(({ option, label }) => ({ value: option, text: label }));
+  const ends = [0, Math.floor((steps.length - 1) / 2), steps.length - 1];
+  return (
+    <div class="setting-choice">
+      <StepSlider
+        steps={steps}
+        current={row.current}
+        raw={row.current}
+        valueText={row.value}
+        name={row.label}
+        disabled={false}
+        pending={row.pending?.option}
+        start={row.start}
+        marks={steps.filter((_, position) => ends.includes(position))}
+        onChoose={onChoose}
+        onDraft={onDraft}
+      />
+    </div>
+  );
+}
+
 /** The rows on the page, of every list of the tab, in their order. */
 const itemsOf = (root: ParentNode) => [...root.querySelectorAll<HTMLElement>('.setting-item')];
 
-/** One setting: its row and, open, its values. */
+/** One setting: its row and, open, its values or its slider. */
 function ListItem({
   row,
   t,
@@ -258,6 +290,8 @@ function ListItem({
 }) {
   const item = useRef<HTMLDivElement>(null);
   const head = useRef<HTMLElement>(null);
+  // What the slider was moved to: the row says it until the vacuum's value comes.
+  const [draft, setDraft] = useState<string | null>(null);
   const asks = !plain && row.stands === 'unread';
   // A read is no change: only what holds back all the rows holds it back too.
   const blocked = allBlocked || (row.blocked && !asks);
@@ -328,6 +362,7 @@ function ListItem({
       onChoose(meant);
     }
   };
+  const why = `${row.key}-why`;
   const tap = opens ? () => onOpen(!isOpen) : flips ? flip : asks ? onRetry : undefined;
   return (
     <div
@@ -349,18 +384,25 @@ function ListItem({
       <SettingRow
         label={row.label}
         note={row.note}
-        value={row.value}
+        value={draft ?? row.value}
         checked={flips ? shown === '1' : undefined}
         pending={row.pending}
         off={blocked}
         dim={row.stands === 'reading' || undefined}
         open={opens ? isOpen : undefined}
-        end={asks ? 'readAgain' : isOpen ? 'collapse' : opens || (row.stands === 'reading' && !plain && row.kind === 'list') ? 'next' : undefined}
-        class={asks ? 'unread' : ''}
+        end={asks ? 'readAgain' : isOpen ? 'collapse' : opens || (row.stands === 'reading' && !plain && row.kind !== 'switch') ? 'next' : undefined}
+        class={[asks && 'unread', row.kind === 'switch' && 'on-off'].filter(Boolean).join(' ')}
+        describedBy={row.line ? why : undefined}
         rowRef={head}
         onTap={tap && (() => !blocked && tap())}
       />
-      {isOpen && (
+      {row.line && (
+        <p class="control-note" id={why}>
+          {row.line}
+        </p>
+      )}
+      {isOpen && row.kind === 'slider' && <Steps row={row} onChoose={onChoose} onDraft={setDraft} />}
+      {isOpen && row.kind === 'list' && (
         <Values
           row={row}
           t={t}
@@ -379,10 +421,10 @@ function ListItem({
  * Settings, one row each. A tap on a row opens its values under it, one row at a
  * time (`open`, kept by the caller, so that several lists share it); a tap on a
  * value applies it and closes the row, with the focus back on it; Esc closes it;
- * a switch changes at the tap. A row not read asks for its value instead. While
+ * a slider stays open as it is moved; a switch changes at the tap. A row not read asks for its value instead. While
  * `blocked` the rows keep their values, dimmed, and neither change nor ask; a row that
  * is blocked on its own (`ListRow.blocked`) may still ask. `line`, above the rows, says
- * why some wait; `footer`, under them, what a choice brings with it. `plain` shows the values only.
+ * why some wait, and a row alone may say it under itself (`ListRow.line`); `footer`, under them, what a choice brings with it. `plain` shows the values only.
  */
 export function SettingList({
   rows,

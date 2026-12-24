@@ -444,6 +444,38 @@ describe('the demo of the settings of the dock', () => {
     expect(avoid.map(({ key }) => key)).toEqual(keys.filter((key) => !VACUUMING.includes(key)));
   });
 
+  it('shows the settings of the vacuum itself as the integration does, also after a change', async () => {
+    const own = async (scenario: Scenario, ...changes: object[]) => {
+      const fake = createFakeHass(scenario, () => {});
+      const pushes: LivePayload[] = [];
+      void fake.hass('en').connection!.subscribeMessage<LivePayload>((payload) => pushes.push(payload), ask(SUBSCRIBE_LIVE));
+      await vi.advanceTimersByTimeAsync(500);
+      for (const change of changes) {
+        void fake.hass('en').callWS(ask('roborock_dashboard/control', { action: 'set_device_setting', group: 'robot', ...change }));
+        await vi.advanceTimersByTimeAsync(500);
+      }
+      const { rows } = pushes.at(-1)!.device_settings!.robot!;
+      return { keys: rows.map(({ key }) => key), row: (key: string) => rows.find((one) => one.key === key) };
+    };
+    const all = await own('device-settings');
+    const silenced = ['dnd_vol', 'dnd_led', 'dnd_dust', 'dnd_dry', 'dnd_resume'];
+    expect(all.keys).toEqual(expect.arrayContaining(silenced));
+    expect((await own('settings-volume-odd')).row('volume')!.value).toBe('33');
+    // What it silences goes with do not disturb, whose hours stay; those of off-peak charging go.
+    const off = await own('settings-dnd-off');
+    expect(off.keys).toEqual(all.keys.filter((key) => !silenced.includes(key)));
+    expect(off.row('dnd')).toMatchObject({ value: '0', time: '22:00-07:00' });
+    const on = await own('settings-dnd-off', { setting: 'dnd', option: '1', time: '23:00-06:00' });
+    expect(on.keys).toEqual(all.keys);
+    expect(on.row('dnd')).toMatchObject({ value: '1', time: '23:00-06:00' });
+    const peak = { setting: 'off_peak', option: '1', time: '22:00-06:00' };
+    expect((await own('device-settings', peak)).row('off_peak')).toMatchObject({ value: '1', time: '22:00-06:00' });
+    expect((await own('device-settings', peak, { setting: 'off_peak', option: '0' })).row('off_peak')).toMatchObject({ value: '0', time: null });
+    // It can be turned off only.
+    expect(all.row('voice_assistant')).toMatchObject({ value: '1', blocked: null });
+    expect((await own('device-settings', { setting: 'voice_assistant', option: '0' })).row('voice_assistant')).toMatchObject({ value: '0', blocked: 'app_only' });
+  });
+
   it('keeps all the groups as a choice changes one row', async () => {
     const fake = createFakeHass('device-settings', () => {});
     const pushes: LivePayload[] = [];

@@ -3050,6 +3050,7 @@ describe('useControls: the settings of the vacuum and its dock', () => {
     /** Its other groups. */
     carpet?: DeviceSettingRow[];
     floor?: DeviceSettingRow[];
+    robot?: DeviceSettingRow[];
     epoch?: number;
     entityId?: string;
     reading?: () => Promise<unknown> | null;
@@ -3058,8 +3059,8 @@ describe('useControls: the settings of the vacuum and its dock', () => {
   let hass: Hass;
   let target: HTMLElement;
   let debug: ReturnType<typeof vi.spyOn>;
-  function DockProbe({ state = 'docked', live = { state: null, active: false }, dock = ROWS, carpet = [], floor = [], epoch = 0, entityId = VACUUM, reading }: Props) {
-    const device = { dock: { rows: dock, actions: [] }, carpet: { rows: carpet, actions: [] }, floor: { rows: floor, actions: [] } };
+  function DockProbe({ state = 'docked', live = { state: null, active: false }, dock = ROWS, carpet = [], floor = [], robot = [], epoch = 0, entityId = VACUUM, reading }: Props) {
+    const device = { dock: { rows: dock, actions: [] }, carpet: { rows: carpet, actions: [] }, floor: { rows: floor, actions: [] }, robot: { rows: robot, actions: [] } };
     latest = useControls(hass, entityId, state, live, t, epoch, [], { cleaning: CLEANING, device, reading }, []);
     return null;
   }
@@ -3312,6 +3313,31 @@ describe('useControls: the settings of the vacuum and its dock', () => {
     // For good, also when the app sets the old one again.
     await again(at);
     expect(pendingRows()).toEqual({ 'carpet.carpet_mode': 'avoid', 'dock.smart_wash': '600' });
+  });
+
+  it('a period goes whole with its option only, and is held until those hours show', async () => {
+    const quiet = (value: string, time: string | null): DeviceSettingRow[] => [
+      { key: 'dnd', status: 'ready', value, options: ['0', '1'], time, blocked: null },
+    ];
+    await show({ robot: quiet('1', '22:00-07:00') });
+    const set = (option: string, time?: string) => act(() => latest!.chooseDevice('robot', 'dnd', option, time));
+    await set('1');
+    await set('0', '22:00-07:00');
+    // Those it has already.
+    await set('1', '22:00-07:00');
+    expect(sent()).toEqual([]);
+    await set('1', '23:00-06:00');
+    expect(sent()).toEqual([request('dnd', '1', { group: 'robot', time: '23:00-06:00' })]);
+    await answer(0, { code: 'ok' });
+    await again({ robot: quiet('1', '22:00-07:00') });
+    expect(pendingRows()).toEqual({ 'robot.dnd': '1' });
+    await again({ robot: quiet('1', '23:00-06:00') });
+    expect(pendingRows()).toEqual({});
+    // Off, it keeps its hours, which say nothing then.
+    await set('0');
+    await answer(1, { code: 'ok' });
+    await again({ robot: quiet('0', '23:00-06:00') });
+    expect(pendingRows()).toEqual({});
   });
 
   it('on and off again in a row ends as the last tap says', async () => {

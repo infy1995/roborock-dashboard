@@ -37,7 +37,7 @@ export function StepSlider({
   onDraft,
 }: {
   steps: readonly Step[];
-  /** The step the vacuum is on; null for a value that is none of them. */
+  /** The step the vacuum is on; null, or none of them, for another value. */
   current: string | null;
   /** The vacuum's own value, for telling a push that changes it; null: not told. */
   raw: string | null;

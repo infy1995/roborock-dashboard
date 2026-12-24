@@ -57,10 +57,11 @@ const SOURCES = {
   // (fake-hass.ts makes it), and the same one whose settings of the rooms are not read.
   'room-settings': { folder: 'dock-settings', frames: [0] },
   'room-settings-unread': { folder: 'dock-settings', frames: [0] },
-  // A vacuum with settings of its dock, of carpets and of floors, all of them read.
+  // A vacuum with settings of its dock, of carpets, of floors and of its own, all of them read.
   'device-settings': { folder: 'settings', frames: [0] },
   // The same vacuum, whose rows wait or are not read (fake-hass.ts makes it): an unfinished clean, no map
-  // saved, the recognition of obstacles off, a user who is no administrator, two levels of fewer collisions, a change that is not answered.
+  // saved, the recognition of obstacles off, a user who is no administrator, two levels of fewer collisions, a change that is not answered,
+  // do not disturb off, a volume between two steps of its slider, a vacuum with settings of its dock alone.
   'settings-clean': { folder: 'settings', frames: [0] },
   'settings-no-map': { folder: 'settings', frames: [0] },
   'settings-no-recognition': { folder: 'settings', frames: [0] },
@@ -68,6 +69,9 @@ const SOURCES = {
   'settings-two-levels': { folder: 'settings', frames: [0] },
   'settings-unread': { folder: 'settings', frames: [0] },
   'settings-sending': { folder: 'settings', frames: [0] },
+  'settings-dnd-off': { folder: 'settings', frames: [0] },
+  'settings-volume-odd': { folder: 'settings', frames: [0] },
+  'settings-one-group': { folder: 'cleaning', frames: [0] },
   // The same dock while it cleans its tray (fake-hass.ts makes the job).
   'dock-task': { folder: 'dock-settings', frames: [0] },
   // The clean of the recording while the dock washes the mop (fake-hass.ts: core's vacuum Docked, the live state).

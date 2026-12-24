@@ -1,5 +1,6 @@
 import liveCarpetSettings from '../../../tests/fixtures/websocket/live_carpet_settings.json';
 import liveFloorSettings from '../../../tests/fixtures/websocket/live_floor_settings.json';
+import liveRobotSettings from '../../../tests/fixtures/websocket/live_robot_settings.json';
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import { createTranslator } from '../i18n';
@@ -15,6 +16,7 @@ import {
   deviceRowText,
   deviceValue,
   isSwitch,
+  nearestStep,
   takesTime,
   timedForm,
   useDeviceSettings,
@@ -53,6 +55,12 @@ describe('the words of a setting', () => {
     ['cleaning_fluid', '4', '4'],
     ['clean_direction', '1', 'Along the floorboards'],
     ['clean_direction', '3', '3'],
+    ['volume', '50', '50%'],
+    // Between two steps: what the vacuum has.
+    ['volume', '33', '33%'],
+    ['off_peak', '0', 'Off'],
+    ['dnd', '1', 'At set hours'],
+    ['dnd', '2', '2'],
     // Any other code without a word is never shown.
     ['carpet_mode', 'mode_7', '–'],
   ])('%s at %s reads "%s"', (key, value, text) => {
@@ -65,6 +73,25 @@ describe('the words of a setting', () => {
     // The stored time says nothing while it is not used.
     expect(deviceRowText(row('dry_status', '1', [], { time: '07:05' }), t)).toBe('After washing the mop');
     expect(deviceRowText(row('dry_status', null), t)).toBe('–');
+  });
+
+  it('a period is told by its ends, with a dash between them, while it is on', () => {
+    for (const key of ['dnd', 'off_peak']) {
+      expect(deviceRowText(row(key, '1', ['0', '1'], { time: '22:00-07:00' }), t)).toBe('22:00–07:00');
+      expect(deviceRowText(row(key, '0', ['0', '1'], { time: '22:00-07:00' }), t)).toBe('Off');
+      expect(deviceRowText(row(key, '0', ['0', '1']), t, { option: '1', time: '23:30-06:00' })).toBe('23:30–06:00');
+    }
+  });
+
+  it('the slider of the volume starts from the nearest step, the lower of two', () => {
+    const from = (value: string | null, ...options: string[]) => nearestStep(row('volume', value, options));
+    expect(from('33', '30', '35', '40')).toBe('35');
+    expect(from('32', '30', '35', '40')).toBe('30');
+    expect(from('35', '30', '40')).toBe('30');
+    expect(from('35', '40', '30')).toBe('30');
+    expect(from('3', '30', '35')).toBe('30');
+    expect(from('100', '5', '90')).toBe('90');
+    expect([from(null, '30'), from('33')]).toEqual([undefined, undefined]);
   });
 
   it('a value that is chosen is worded as the row it will be', () => {
@@ -110,6 +137,20 @@ describe('the words of a setting', () => {
       ['heavy_dirt', ['Heavy dirt', 'Cleans more thoroughly where it sees heavy dirt or stains.']],
       ['pet_things', ['Around pet things', 'Stronger suction around pet things marked on the map.']],
       ['collision', ['Fewer collisions', 'Off', 'Cleans closest to walls and furniture and may touch them.', 'Balanced', 'Careful', 'Keeps away from furniture and may leave places around it.']],
+      ['volume', ['Volume']],
+      ['voice_assistant', ['Voice assistant', 'The vacuum listens for voice commands, and Roborock collects and uses the voice recordings. Not available in every language.']],
+      ['assistant_light', ['Voice assistant light', 'When off, it stays dark while the assistant is idle.']],
+      ['child_lock', ['Child lock', 'The buttons do nothing while the vacuum stands. While it moves, any of them stops it.']],
+      ['button_light', ['Button lights']],
+      ['status_light', ['Status light', 'A light on the vacuum shows what it is doing.']],
+      ['off_peak', ['Off-peak charging', 'Charges fully only in the chosen hours. Outside them it may stand on the dock without charging.', 'Off', 'At set hours']],
+      ['offline_map', ['Position with an empty battery', 'If the vacuum runs flat away from the dock, the map shows where it stopped.']],
+      ['dnd', ['Do not disturb', 'The vacuum is quieter in the chosen hours every day.', 'Off', 'At set hours']],
+      ['dnd_vol', ['Quieter voice', 'The vacuum speaks more quietly than usual.']],
+      ['dnd_led', ['Dimmed lights']],
+      ['dnd_dust', ['No emptying of the bin']],
+      ['dnd_dry', ['No mop drying']],
+      ['dnd_resume', ['No resuming of a clean', 'After recharging the vacuum does not go on with the clean by itself.']],
     ],
     pl: [
       ['carpet_mode', ['Na dywanach', 'Tylko odkurzaj', 'Mop jest uniesiony, więc dywan pozostaje suchy.', 'Odkurzaj i mopuj', 'Dywan jest sprzątany jak podłoga i może się zamoczyć.', 'Tylko przejeżdżaj', 'Robot wjeżdża na dywan tylko, gdy musi, z uniesionym mopem, i go nie sprząta.', 'Omijaj', 'Robot nie wjeżdża na dywany.']],
@@ -127,16 +168,30 @@ describe('the words of a setting', () => {
       ['heavy_dirt', ['Mocne zabrudzenia', 'Robot dokładniej sprząta tam, gdzie widzi duży brud lub plamy.']],
       ['pet_things', ['Okolice rzeczy zwierząt', 'Mocniejsze ssanie wokół rzeczy zwierząt zaznaczonych na mapie.']],
       ['collision', ['Mniej zderzeń', 'Wyłączone', 'Robot sprząta najbliżej ścian i mebli, może ich dotykać.', 'Zrównoważone', 'Ostrożne', 'Robot trzyma się dalej od mebli i może pominąć miejsca wokół nich.']],
+      ['volume', ['Głośność']],
+      ['voice_assistant', ['Asystent głosowy', 'Robot słucha poleceń głosowych, a nagrania głosu zbiera i przetwarza Roborock. Nie działa w każdym języku.']],
+      ['assistant_light', ['Dioda asystenta głosowego', 'Wyłączona nie świeci, gdy asystent czeka.']],
+      ['child_lock', ['Blokada przycisków', 'Przyciski nie działają, gdy robot stoi. Gdy jedzie, każdy z nich go zatrzyma.']],
+      ['button_light', ['Podświetlenie przycisków']],
+      ['status_light', ['Dioda stanu', 'Światło na robocie pokazuje, co robi.']],
+      ['off_peak', ['Ładowanie poza szczytem', 'Robot ładuje się do pełna tylko w wybranych godzinach. Poza nimi może stać w stacji i się nie ładować.', 'Wyłączone', 'W wybranych godzinach']],
+      ['offline_map', ['Pozycja po rozładowaniu', 'Gdy robot rozładuje się poza stacją, mapa pokaże, gdzie stanął.']],
+      ['dnd', ['Nie przeszkadzać', 'Codziennie w wybranych godzinach robot zachowuje się ciszej.', 'Wyłączone', 'W wybranych godzinach']],
+      ['dnd_vol', ['Cichszy głos', 'Robot mówi ciszej niż zwykle.']],
+      ['dnd_led', ['Przyciemnione światła']],
+      ['dnd_dust', ['Bez opróżniania pojemnika']],
+      ['dnd_dry', ['Bez suszenia mopa']],
+      ['dnd_resume', ['Bez wznawiania sprzątania', 'Po doładowaniu robot sam nie wraca do przerwanego sprzątania.']],
     ],
   };
-  it.each(['en', 'pl'] as const)('every row of carpets and floors has its words (%s)', (language) => {
+  it.each(['en', 'pl'] as const)('every row of carpets, floors and the vacuum itself has its words (%s)', (language) => {
     const say = createTranslator(language);
-    const groups = { ...liveCarpetSettings.device_settings, ...liveFloorSettings.device_settings };
-    const rows = [...groups.carpet.rows, ...groups.floor.rows] as DeviceSettingRow[];
+    const groups = { ...liveCarpetSettings.device_settings, ...liveFloorSettings.device_settings, ...liveRobotSettings.device_settings };
+    const rows = [...groups.carpet.rows, ...groups.floor.rows, ...groups.robot.rows] as DeviceSettingRow[];
     const said = (one: DeviceSettingRow): string[] => [
       deviceName(one.key, say),
       deviceNote(one.key, say),
-      ...(isSwitch(one.key) ? [] : deviceOptions(one, say).flatMap(({ label, note }) => [label, note])),
+      ...(isSwitch(one.key) || one.key === 'volume' ? [] : deviceOptions(one, say).flatMap(({ label, note }) => [label, note])),
     ].filter((text) => text !== undefined);
     expect(rows.map((one) => [one.key, said(one)])).toEqual(WORDS[language]);
   });
@@ -157,10 +212,11 @@ describe('the words of a setting', () => {
   it('a note is there only for a setting that has one, and a reason only where the card has its words', () => {
     expect(deviceNote('smart_wash', t)).toBeUndefined();
     expect(deviceNote('clean_tray', t)).toBe('Cleans the tray where the mop is washed. Takes about a minute.');
-    expect(['task_running', 'recognition_off', 'map_not_saved', 'admins_only', 'something_newer', undefined].map((one) => deviceBlockText(one, t))).toEqual([
+    expect(['task_running', 'recognition_off', 'map_not_saved', 'app_only', 'admins_only', 'something_newer', undefined].map((one) => deviceBlockText(one, t))).toEqual([
       'Available once the clean is over.',
       'Turn on obstacle recognition in the Roborock app first.',
       'Turn on map saving in the Roborock app first.',
+      'This can be changed only in the Roborock app.',
       'Only a Home Assistant administrator can change these settings.',
       null,
       null,

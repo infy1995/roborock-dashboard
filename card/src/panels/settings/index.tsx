@@ -1,5 +1,5 @@
 // "Settings": the settings of the vacuum and its dock, one group at a time (the dock,
-// carpets, floors; `GroupList`), each in its sections; of the dock also Maintenance,
+// carpets, floors, the vacuum itself; `GroupList`), each in its sections; of the dock also Maintenance,
 // the jobs it can be told to do (`DockJobs` of ui/controls.tsx; none with the controls
 // hidden). The rows, their values and what they offer come with the live payload
 // (data/device-settings.ts); opening a group has the integration read those of it that
@@ -16,7 +16,9 @@ import {
   deviceRowStands,
   deviceRowText,
   deviceValue,
+  isSlider,
   isSwitch,
+  nearestStep,
   timedForm,
   type DeviceReads,
   type DeviceSection,
@@ -49,6 +51,10 @@ const SECTION_ICON: Record<SettingsSection, IconName> = {
   driving: 'driving',
   thorough: 'thorough',
   avoiding: 'avoiding',
+  sound: 'sound',
+  buttons: 'buttons',
+  battery: 'battery',
+  quiet: 'quiet',
 };
 
 type Columns = readonly (readonly SettingsSection[])[];
@@ -58,6 +64,8 @@ const COLUMNS: Record<DeviceSettingsGroup, Columns> = {
   dock: [['washing'], ['emptying', 'drying'], ['maintenance']],
   carpet: [['carpets'], ['vacuuming']],
   floor: [['driving'], ['thorough', 'avoiding']],
+  // The quiet hours last: they grow as they are turned on, and move nothing else.
+  robot: [['sound', 'buttons', 'battery'], ['quiet']],
 };
 /** Those of the dock on a medium card, which has two. */
 const DOCK_MEDIUM: Columns = [['washing'], ['emptying', 'drying', 'maintenance']];
@@ -128,9 +136,12 @@ function useGroup(data: PanelProps['data'], groups: readonly DeviceSettingsGroup
 /** Whether only administrators may change these rows: said once, above all the sections. */
 const forAdminsOnly = (rows: readonly DeviceSettingRow[]) => rows.some((row) => row.blocked === 'admins_only');
 
-/** Why rows of a section wait, as its first one that does says; null where none does, or where it is said above the sections. */
+/** Whether the reason of a row is of that row alone, and is said at it: another one of its section can be changed. */
+const saysItself = ({ blocked }: DeviceSettingRow) => blocked === 'app_only';
+
+/** Why rows of a section wait, as its first one that does says; null where none does, or where it is said above the sections or at the row. */
 function blockLine(rows: readonly DeviceSettingRow[], t: Translate): string | null {
-  return forAdminsOnly(rows) ? null : deviceBlockText(rows.find((row) => row.blocked)?.blocked ?? undefined, t);
+  return forAdminsOnly(rows) ? null : deviceBlockText(rows.find((row) => row.blocked && !saysItself(row))?.blocked ?? undefined, t);
 }
 
 /** What another choice of "On carpets" does to the rows that are there only with this one; null where it cannot be changed. */
@@ -145,16 +156,18 @@ function listRow(row: DeviceSettingRow, reads: DeviceReads, pending: PendingSett
   const stands = deviceRowStands(row, reads);
   return {
     key: row.key,
-    kind: isSwitch(row.key) ? 'switch' : 'list',
+    kind: isSwitch(row.key) ? 'switch' : isSlider(row.key) ? 'slider' : 'list',
     label: deviceName(row.key, t),
     note: deviceNote(row.key, t),
     value: stands === 'value' ? deviceRowText(row, t, pending ?? undefined) : stands === 'reading' ? DASH : t('device.unread'),
     stands,
     options: deviceOptions(row, t).map((one) => ({ ...one, timed: timedForm(row.key, one.option) })),
     current: deviceValue(row)?.option ?? null,
+    start: isSlider(row.key) ? nearestStep(row) : undefined,
     time: pending?.time ?? row.time,
     pending,
     blocked: !plain && !!row.blocked,
+    line: !plain && saysItself(row) ? deviceBlockText(row.blocked!, t) : null,
   };
 }
 

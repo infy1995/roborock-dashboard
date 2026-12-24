@@ -3,6 +3,7 @@ import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import { createTranslator } from '../i18n';
 import { mount, texts } from '../testing/fake-hass';
+import { fire, move } from '../testing/slider';
 import { ICONS, type IconName } from './icons';
 import { SettingList, type ListRow } from './setting-list';
 
@@ -405,6 +406,88 @@ describe('SettingList', () => {
     // It is not dimmed: it still says what is wanted.
     await again([waits(true)], { blocked: true });
     expect(head().classList.contains('dim')).toBe(false);
+  });
+
+  it('a row may say under itself why it alone waits, for assistive technology too', async () => {
+    await show(onOff({ blocked: true, line: 'Only in the app.' }), row('b'));
+    expect(texts(root, '.setting-list > .control-note')).toEqual([]);
+    const line = root.querySelector('.setting-item > .control-note')!;
+    expect(line.textContent).toBe('Only in the app.');
+    expect(line.previousElementSibling).toBe(head());
+    expect(head().getAttribute('aria-describedby')).toBe(line.id);
+    expect([head().classList.contains('dim'), head().ariaDisabled]).toEqual([true, 'true']);
+    await tap(head());
+    expect(onChoose).not.toHaveBeenCalled();
+    // The row beside it says nothing and can be opened.
+    expect(head(1).hasAttribute('aria-describedby')).toBe(false);
+    await tap(head(1));
+    expect(values()).toHaveLength(2);
+  });
+
+  describe('a setting with a slider', () => {
+    const STEPS = ['10', '20', '30', '40', '50'];
+    const slider = (more: Partial<ListRow> = {}) =>
+      row('v', { kind: 'slider', value: '20%', current: '20', options: STEPS.map((option) => ({ option, label: `${option}%` })), ...more });
+    const range = () => root.querySelector<HTMLInputElement>('input[type="range"]');
+    const said = () => texts(root, '.setting-value')[0];
+
+    it('opens it under the row, with its first, middle and last step marked, and sends nothing', async () => {
+      await show(slider(), row('b'));
+      expect(range()).toBeNull();
+      await tap(head());
+      expect([range()!.value, range()!.ariaLabel, range()!.getAttribute('aria-valuetext')]).toEqual(['1', 'Row v', '20%']);
+      expect(texts(root, '.setting-marks span')).toEqual(['10%', '30%', '50%']);
+      expect([head().getAttribute('aria-expanded'), glyph(head()), values().length]).toEqual(['true', 'collapse', 0]);
+      // One row at a time.
+      await tap(head(1));
+      expect(range()).toBeNull();
+      expect(onChoose).not.toHaveBeenCalled();
+    });
+
+    it('the row says the step it is moved to, and it stays open as that is sent', async () => {
+      await show(slider());
+      await tap(head());
+      await fire(range()!, 'pointerdown');
+      await move(range()!, 3);
+      expect(said()).toBe('40%');
+      expect(onChoose).not.toHaveBeenCalled();
+      await fire(range()!, 'pointerup');
+      expect(onChoose.mock.calls).toEqual([['v', '40', undefined]]);
+      await again([slider({ value: '40%', pending: { option: '40', sending: true } as ListRow['pending'] })]);
+      expect([range()!.value, said()]).toEqual(['3', '40%']);
+      await again([slider({ value: '40%', current: '40' })]);
+      expect([range()!.value, said()]).toEqual(['3', '40%']);
+      expect(onChoose).toHaveBeenCalledOnce();
+    });
+
+    it('a move that is closed with the row leaves the value of the vacuum', async () => {
+      await show(slider());
+      await tap(head());
+      await fire(range()!, 'pointerdown');
+      await move(range()!, 3);
+      await again([slider({ blocked: true })]);
+      expect([range(), said()]).toEqual([null, '20%']);
+      expect(onChoose).not.toHaveBeenCalled();
+    });
+
+    it('starts from the step given where the value is none', async () => {
+      await show(slider({ value: '33%', current: '33', start: '30' }));
+      await tap(head());
+      expect([range()!.value, range()!.getAttribute('aria-valuetext'), said()]).toEqual(['2', '33%', '33%']);
+      expect(root.querySelector('.setting-slider.unset')).toBeNull();
+    });
+
+    it('without steps is a plain row, and with few marks none twice', async () => {
+      await show(slider({ options: [] }), slider({ key: 'w', options: slider().options.slice(0, 2) }));
+      expect(head().tagName).toBe('DIV');
+      await tap(head(1));
+      expect(texts(root, '.setting-marks span')).toEqual(['10%', '20%']);
+    });
+  });
+
+  it('a switch without a choice is a plain row with its value', async () => {
+    await show(onOff({ options: [], value: 'On', current: '1' }));
+    expect([head().tagName, texts(head(), '.setting-value'), head().querySelector('.setting-switch')]).toEqual(['DIV', ['On'], null]);
   });
 
   it('plain rows show the values only', async () => {
