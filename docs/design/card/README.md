@@ -261,6 +261,7 @@ Built: the settings of the dock, Maintenance and the tab bar.
 ## The 0.16.0 boards
 
 The Settings tab gets groups: Dock, what the tab had before, Carpets and Floors.
+Built: the list of groups and where the sections stand.
 
 - `settings-wide`, `settings-medium`, `settings-phone`: the list of groups, Dock
   chosen. On the wide card it stands at the left, 240 px wide, a section of its own with
@@ -579,14 +580,14 @@ guard.
 | [photo-viewer-wide](photo-viewer-wide.html) | Obstacle photo | 1440×900 | `photos`, panel, Photos tab, the first photo opened | now |
 | [photo-viewer-pin-phone](photo-viewer-pin-phone.html) | Obstacle photos of a pin on a phone | 390 wide | `obstacles`, card, the grouped pin opened, then Next | now |
 | [photos-wide-states](photos-wide-states.html) | Photos, the states of the viewer and of the tab | 1440 wide | none | now |
-| [settings-phone](settings-phone.html) | Settings on a phone | 390 wide | `dock-settings`, card, Settings tab | redesign |
-| [settings-medium](settings-medium.html) | Settings, medium layout | 900×1000 | `dock-settings`, panel, Settings tab | redesign |
-| [settings-wide](settings-wide.html) | Settings | 1440×900 | `dock-settings`, panel, Settings tab, "When to empty" opened | redesign |
-| [settings-carpets-wide](settings-carpets-wide.html) | Settings, carpets | 1440×900 | none yet | redesign |
-| [settings-carpets-phone](settings-carpets-phone.html) | Settings, carpets on a phone | 390 wide | none yet | redesign |
-| [settings-floors-wide](settings-floors-wide.html) | Settings, floors | 1440×900 | none yet | redesign |
-| [settings-floors-medium](settings-floors-medium.html) | Settings, floors, medium layout | 900×1000 | none yet | redesign |
-| [settings-floors-phone](settings-floors-phone.html) | Settings, floors on a phone | 390 wide | none yet | redesign |
+| [settings-phone](settings-phone.html) | Settings on a phone | 390 wide | `device-settings`, card, Settings tab | now |
+| [settings-medium](settings-medium.html) | Settings, medium layout | 900×1000 | `device-settings`, panel, Settings tab | now |
+| [settings-wide](settings-wide.html) | Settings | 1440×900 | `device-settings`, panel, Settings tab, "When to empty" opened | now |
+| [settings-carpets-wide](settings-carpets-wide.html) | Settings, carpets | 1440×900 | `device-settings`, panel, Settings tab, Carpets, "On carpets" opened | redesign |
+| [settings-carpets-phone](settings-carpets-phone.html) | Settings, carpets on a phone | 390 wide | `device-settings`, card, Settings tab, Carpets | redesign |
+| [settings-floors-wide](settings-floors-wide.html) | Settings, floors | 1440×900 | `device-settings`, panel, Settings tab, Floors | redesign |
+| [settings-floors-medium](settings-floors-medium.html) | Settings, floors, medium layout | 900×1000 | `device-settings`, panel, Settings tab, Floors | redesign |
+| [settings-floors-phone](settings-floors-phone.html) | Settings, floors on a phone | 390 wide | `device-settings`, card, Settings tab, Floors | redesign |
 | [settings-groups-states-wide](settings-groups-states-wide.html) | Settings, the states of carpets and floors | 1440 wide | none for the guard (a made board of states) | redesign |
 | [settings-states-wide](settings-states-wide.html) | Settings, the states | 1440 wide | none for the guard (a made board of states); compare "The tray is being cleaned" by hand with `dock-task` | now |
 | [tabs-phone](tabs-phone.html) | The tab bar on a phone | 852 wide (bars of 390 and 320) | none for the guard (a made board); Statistics comes in a later stage | now |

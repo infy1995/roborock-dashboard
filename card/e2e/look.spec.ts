@@ -689,7 +689,7 @@ test('the section heads and the rows of Settings keep their words whole on a nar
   await expect(card.locator('.past-steps .step').first()).toBeVisible();
   await heads(card, 'a clean');
 
-  const dock = await openDemo(page, { lang: 'pl', state: 'dock-settings' });
+  const dock = await openDemo(page, { lang: 'pl', state: 'device-settings' });
   await dock.locator('nav button').nth(3).click();
   await expect(dock.locator('.settings-drying')).toBeVisible();
   await heads(dock, 'Settings');
@@ -722,7 +722,7 @@ for (const [width, height] of [
     await page.setViewportSize({ width, height });
     /** How many boxes scroll on each tab, to show that the walk saw some. */
     const scrolling: Record<string, number> = {};
-    for (const state of ['photos', 'cleaning', 'dock-settings'] as const) {
+    for (const state of ['photos', 'cleaning', 'device-settings'] as const) {
       const card = await openDemo(page, { view: 'panel', state });
       await expect(card.locator('.shell')).toHaveClass(/fixed/);
       if (state === 'photos') {

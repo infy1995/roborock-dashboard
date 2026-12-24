@@ -12,13 +12,13 @@ import {
   useDeviceSettings,
   type DeviceReads,
 } from './device-settings';
-import type { DeviceSettingRow } from './types';
+import type { DeviceSettingRow, DeviceSettingsGroup } from './types';
 
 const t = createTranslator('en');
 const row = (key: string, value: string | null, options: string[] = [], more: Partial<DeviceSettingRow> = {}) =>
   ({ key, status: value === null ? 'unread' : 'ready', value, options, time: null, ...more }) as DeviceSettingRow;
 
-describe('the words of a dock setting', () => {
+describe('the words of a setting', () => {
   it.each([
     ['smart_wash', 'room', 'After each room'],
     ['smart_wash', '600', 'Every 10 min'],
@@ -36,6 +36,9 @@ describe('the words of a dock setting', () => {
     ['dry_status', '0', 'Only by hand'],
     ['dry_time', '10800', '3 h'],
     ['dry_time', '5400', '1 h 30 min'],
+    ['carpet_mode', 'cross', 'Only cross'],
+    // Any other code without a word is never shown.
+    ['carpet_mode', 'mode_7', '–'],
   ])('%s at %s reads "%s"', (key, value, text) => {
     expect(deviceRowText(row(key, value), t)).toBe(text);
   });
@@ -64,6 +67,12 @@ describe('the words of a dock setting', () => {
     // The option is the choice, not the time that is set.
     expect(deviceOptions(row('dry_status', '2', ['2'], { time: '07:05' }), t)).toEqual([
       { option: '2', label: 'At a set time', note: 'If the mop was washed, drying starts at this time.' },
+    ]);
+  });
+
+  it('an option without a word is left out, but for a number', () => {
+    expect(deviceOptions(row('carpet_mode', 'vacuum', ['vacuum', 'mode_7', 'avoid', '7']), t).map(({ label }) => label)).toEqual([
+      'Vacuum only', 'Avoid', '7',
     ]);
   });
 
@@ -104,10 +113,10 @@ describe('useDeviceSettings', () => {
   /** What the hook gave in each render. */
   let asking: boolean[];
   const unasked = row('dry_time', null, [], { status: 'unasked' });
-  type Props = { open?: boolean; epoch?: number; entityId?: string };
+  type Props = { open?: boolean; epoch?: number; entityId?: string; group?: DeviceSettingsGroup };
   let hass: ReturnType<typeof fakeHass>;
-  function Probe({ open = true, epoch = 0, entityId = VACUUM }: Props) {
-    reads = useDeviceSettings(hass, entityId, 'dock', open, epoch);
+  function Probe({ open = true, epoch = 0, entityId = VACUUM, group = 'dock' }: Props) {
+    reads = useDeviceSettings(hass, entityId, group, open, epoch);
     asking.push(deviceRowStands(unasked, reads) === 'reading');
     return null;
   }
@@ -138,8 +147,8 @@ describe('useDeviceSettings', () => {
     await answer(0, { code: 'ok' });
     await again();
     expect(sent()).toHaveLength(1);
-    expect(console.debug).toHaveBeenCalledWith('roborock-dashboard-card: dock settings: asking for the values');
-    expect(console.debug).toHaveBeenCalledWith('roborock-dashboard-card: dock settings: asked, %s', 'ok');
+    expect(console.debug).toHaveBeenCalledWith('roborock-dashboard-card: settings of %s: asking for the values', 'dock');
+    expect(console.debug).toHaveBeenCalledWith('roborock-dashboard-card: settings of %s: asked, %s', 'dock', 'ok');
   });
 
   it('asks nothing while closed, and once more when it opens again', async () => {
@@ -160,6 +169,31 @@ describe('useDeviceSettings', () => {
     expect(sent()).toHaveLength(2);
     await again({ epoch: 1, entityId: 'vacuum.other' });
     expect(sent()[2]).toEqual({ ...ask, entity_id: 'vacuum.other' });
+  });
+
+  it('asks for another group once as it opens, and again for the first one', async () => {
+    await show();
+    await again({ group: 'floor' });
+    await again({ group: 'floor' });
+    // Read from its first render on, also while the answer for the other group is out.
+    expect(asking.at(-1)).toBe(true);
+    await answer(0, { code: 'ok' });
+    expect(asking.at(-1)).toBe(true);
+    await answer(1, { code: 'ok' });
+    expect(asking.at(-1)).toBe(false);
+    await again();
+    expect(sent()).toEqual([ask, { ...ask, group: 'floor' }, ask]);
+  });
+
+  it('ends the retries of a group with it', async () => {
+    await show();
+    await act(() => reads.retry('dry_time'));
+    await again({ group: 'floor' });
+    await again();
+    await answer(3, { code: 'ok' });
+    expect(deviceRowStands(row('dry_time', null), reads)).toBe('unread');
+    await act(() => reads.retry('dry_time'));
+    expect(sent()).toHaveLength(5);
   });
 
   it('asks on a connection that replaces the one before, without a word from it', async () => {

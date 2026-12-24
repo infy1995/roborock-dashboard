@@ -2,9 +2,10 @@
 // pure functions: one is on its way at a time, and the next goes once that one is
 // answered. `useControls` (data/controls.ts) holds the queue, sends what `next`
 // gives and tells what was dropped. It lives in memory only and goes with the card.
+import type { DeviceSettingsGroup } from './types';
 
-/** The cleaning settings (the Clean section), or those of the dock. */
-export type SettingGroup = 'cleaning' | 'dock';
+/** The cleaning settings (the Clean section), or a group of those of the vacuum and its dock. */
+export type SettingGroup = 'cleaning' | DeviceSettingsGroup;
 
 export interface Change {
   id: number;

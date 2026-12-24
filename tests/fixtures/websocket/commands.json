@@ -119,6 +119,16 @@
       "group": "dock",
       "row": "dry_time"
     },
+    "device_settings_carpet": {
+      "type": "roborock_dashboard/device_settings",
+      "entity_id": "vacuum.robot",
+      "group": "carpet"
+    },
+    "device_settings_floor": {
+      "type": "roborock_dashboard/device_settings",
+      "entity_id": "vacuum.robot",
+      "group": "floor"
+    },
     "control_dock_setting": {
       "type": "roborock_dashboard/control",
       "entity_id": "vacuum.robot",

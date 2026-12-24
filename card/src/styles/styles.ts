@@ -549,12 +549,13 @@ ol, ul {
   padding: 8px;
   border-radius: 8px;
 }
-.cleans .record[aria-current], .photo-filter[aria-pressed='true'], .station-action.station-stop,
-.part-question .part-reset, .routine.control[aria-busy='true'],
+.cleans .record[aria-current], .photo-filter[aria-pressed='true'], .group-button[aria-current],
+.station-action.station-stop, .part-question .part-reset, .routine.control[aria-busy='true'],
 .station-action.control[aria-busy='true'] {
   background: color-mix(in srgb, var(--primary-color) 16%, var(--rr-tint-base, var(--rr-section)));
 }
-.cleans .record[aria-current] time, .photo-filter[aria-pressed='true'], .station-action.station-stop,
+.cleans .record[aria-current] time, .photo-filter[aria-pressed='true'], .group-button[aria-current],
+.station-action.station-stop,
 .photo-filter[aria-pressed='true'] .photo-filter-count, .part-question .part-reset,
 .routine.control[aria-busy='true'], .station-action.control[aria-busy='true'] {
   color: var(--rr-primary-ink-strong);
@@ -1491,8 +1492,9 @@ dialog > .viewer {
   gap: 8px;
 }
 /* The filters of Photos on a phone are pills too, the small variant
-   (photos-phone): 13px, 14px at the sides, 6px between name and count. */
-.pill, :is(.narrow, .split) .photo-filter, .control {
+   (photos-phone): 13px, 14px at the sides, 6px between name and count; so are the
+   groups of Settings, but on a wide card. */
+.pill, :is(.narrow, .split) .photo-filter, .group-button, .control {
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -2186,20 +2188,80 @@ button.part > .icon:last-of-type {
   min-height: 0;
 }
 /* "Settings": columns of one width, three on every wide card and two on a medium
-   one, that begin at the same height. The third has no room on a medium card, where
-   what stands in it is in the second. */
+   one and beside the list of groups, that begin at the same height. The third has no
+   room where there are two: what stands in it is in another one. */
 .wide .zones.zones-settings {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   grid-template-areas: "list stage details";
   grid-template-rows: auto;
 }
-.medium .zones.zones-settings {
+.medium .zones.zones-settings, .wide .grouped > .zones.zones-settings {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   grid-template-areas: "list stage";
+}
+.medium .zones.zones-settings {
   grid-template-rows: auto;
 }
-.medium .zones.zones-settings > .zone-details {
+.medium .zones.zones-settings > .zone-details, .wide .grouped > .zones.zones-settings > .zone-details {
   display: none;
+}
+/* The list of groups (ui/group-list.tsx), one element: pills above the sections, on a
+   wide card rows of 44px in a section of 240px at their left. */
+.settings-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.medium .settings-body {
+  gap: 16px;
+}
+.wide .settings-body.grouped {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr);
+  align-items: start;
+  gap: 20px;
+}
+.group-list {
+  --rr-tint-base: var(--rr-card);
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.group-button {
+  gap: 6px;
+  padding: 0 14px;
+  color: var(--primary-text-color);
+  font-size: 13px;
+}
+.group-button[aria-current] {
+  border-color: transparent;
+}
+.group-button > .icon {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+.wide .group-list {
+  --rr-tint-base: var(--rr-section);
+  flex-flow: column nowrap;
+  gap: 4px;
+  padding: 8px;
+  border-radius: min(var(--restore-card-border-radius, var(--ha-card-border-radius, 12px)), 12px);
+  background: var(--rr-section);
+}
+.wide .group-button {
+  gap: 10px;
+  min-height: 44px;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 8px;
+  font-size: 14px;
+  text-align: start;
+}
+.wide .group-button > .icon {
+  width: 20px;
+  height: 20px;
 }
 .settings-notice {
   margin-bottom: 12px;
@@ -3029,9 +3091,11 @@ dialog.settings-sheet {
      does not, and Details scrolls as a whole unless its own block does
      (\`inner\`). On the medium zones the map takes about 55% of the right column,
      at least 16rem, and gives way first. Nothing scrolls inside what scrolls. */
-  .shell.fixed .zones {
+  .shell.fixed :is(.zones, .settings-body) {
     flex: 1;
     min-height: 0;
+  }
+  .shell.fixed .zones {
     grid-template-rows: minmax(0, 1fr);
     /* Each zone as high as its row, not as its content, so that it can scroll. */
     align-items: stretch;
@@ -3041,7 +3105,7 @@ dialog.settings-sheet {
      raise it above what an ordinary header leaves (and the panel would scroll,
      with the zones scrolling inside it): it never exceeds the window less its
      chrome (the header of Home Assistant and the header and tabs of the card). */
-  .shell.fixed > .panel > .zones {
+  .shell.fixed > .panel > :is(.zones, .settings-body) {
     min-height: min(calc(26rem + 20px), calc(100dvh - var(--header-height, 56px) - 150px));
   }
   .shell.fixed .zones > * {
@@ -3176,6 +3240,13 @@ dialog.settings-sheet {
   }
   .shell.fixed:is(.medium, .wide:not(.full)) :is(.zones-photos, .zones-settings) {
     grid-template-rows: minmax(0, 1fr);
+  }
+  /* The list of groups stays beside its columns, which are as high as the view. */
+  .shell.fixed.wide .settings-body.grouped {
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .shell.fixed.wide .grouped > .zones {
+    height: 100%;
   }
   /* A box of the zones that scrolls fades out at its bottom edge while more lies
      below it (ui/region.ts sets \`data-more\`): the last 24px go to what lies

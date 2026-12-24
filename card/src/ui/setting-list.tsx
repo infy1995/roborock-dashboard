@@ -7,6 +7,7 @@ import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { PendingSetting } from '../data/controls';
 import type { Translate } from '../i18n';
 import { focusIfLost, holdsFocus, useFocusFallback } from './focus';
+import { CURRENT_GROUP } from './group-list';
 import { Icon, Spinner } from './icon';
 import type { IconName } from './icons';
 
@@ -202,7 +203,7 @@ function ListItem({
     }
   });
   // A row that goes with the focus gives it to the next one, else to the one before
-  // it, else to the open tab; first to itself, where its section only moved to
+  // it, else to the shown group, else to the open tab; first to itself, where its section only moved to
   // another column. The order is noted as it goes, while its neighbours still stand.
   const heirs = useRef<(string | undefined)[]>([]);
   useLayoutEffect(() => {
@@ -219,13 +220,16 @@ function ListItem({
       const items = itemsOf(root);
       return [
         ...heirs.current.map((key) => items.find((one) => one.dataset.setting === key)?.querySelector<HTMLElement>('.setting-row')),
+        root.querySelector<HTMLElement>(CURRENT_GROUP),
         root.querySelector<HTMLElement>('nav button[aria-current="page"]'),
       ];
     },
     (next) => [
       'roborock-dashboard-card: settings: the focused row %s went; the focus goes to %s',
       row.key,
-      next ? (next.closest<HTMLElement>('.setting-item')?.dataset.setting ?? 'the current tab') : 'nothing',
+      next
+        ? (next.closest<HTMLElement>('.setting-item')?.dataset.setting ?? (next.matches(CURRENT_GROUP) ? 'the current group' : 'the current tab'))
+        : 'nothing',
     ],
   );
   const asks = !plain && row.stands === 'unread';

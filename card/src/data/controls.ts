@@ -1169,7 +1169,7 @@ export function useControls(
   }));
   // The settings wait where the robot refuses them (as in the app); its dock answers in an error too.
   const settingsBlocked = (group: SettingGroup) =>
-    group === 'dock'
+    group !== 'cleaning'
       ? live.state === 'updating' || isOffline(state, live)
       : state === 'error' || (live.state !== null && SETTINGS_GATE.has(live.state));
   const choiceDisabled = busy || settingsBlocked('cleaning');

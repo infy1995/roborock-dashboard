@@ -421,27 +421,27 @@
       "title": "Settings on a phone",
       "width": 390,
       "height": null,
-      "stage": "redesign",
-      "later": "Being built: the list of groups.",
-      "demo": [{ "state": "dock-settings", "view": "card", "tab": "Settings" }]
+      "stage": "now",
+      "later": "Nothing: all is built.",
+      "demo": [{ "state": "device-settings", "view": "card", "tab": "Settings" }]
     },
     {
       "file": "settings-medium.html",
       "title": "Settings, medium layout",
       "width": 900,
       "height": 1000,
-      "stage": "redesign",
-      "later": "Being built: the list of groups.",
-      "demo": [{ "state": "dock-settings", "view": "panel", "tab": "Settings" }]
+      "stage": "now",
+      "later": "Nothing: all is built.",
+      "demo": [{ "state": "device-settings", "view": "panel", "tab": "Settings" }]
     },
     {
       "file": "settings-wide.html",
       "title": "Settings",
       "width": 1440,
       "height": 900,
-      "stage": "redesign",
-      "later": "Being built: the list of groups and the two columns beside it.",
-      "demo": [{ "state": "dock-settings", "view": "panel", "tab": "Settings", "click": ".settings-emptying .setting-item:first-child .setting-row" }]
+      "stage": "now",
+      "later": "Nothing: all is built.",
+      "demo": [{ "state": "device-settings", "view": "panel", "tab": "Settings", "click": ".settings-emptying .setting-item:first-child .setting-row" }]
     },
     {
       "file": "settings-carpets-wide.html",
@@ -449,8 +449,8 @@
       "width": 1440,
       "height": 900,
       "stage": "redesign",
-      "later": "Being built: the rows of this group.",
-      "demo": null
+      "later": "Being built: the switches and what each option means; the rows are plain lists of values until then.",
+      "demo": [{ "state": "device-settings", "view": "panel", "tab": "Settings", "click": [".group-button:nth-child(2)", ".settings-carpets .setting-row"] }]
     },
     {
       "file": "settings-carpets-phone.html",
@@ -458,8 +458,8 @@
       "width": 390,
       "height": null,
       "stage": "redesign",
-      "later": "Being built: the rows of this group.",
-      "demo": null
+      "later": "Being built: the switches and what each option means; the rows are plain lists of values until then.",
+      "demo": [{ "state": "device-settings", "view": "card", "tab": "Settings", "click": ".group-button:nth-child(2)" }]
     },
     {
       "file": "settings-floors-wide.html",
@@ -467,8 +467,8 @@
       "width": 1440,
       "height": 900,
       "stage": "redesign",
-      "later": "Being built: the rows of this group.",
-      "demo": null
+      "later": "Being built: the switches and what each option means; the rows are plain lists of values until then.",
+      "demo": [{ "state": "device-settings", "view": "panel", "tab": "Settings", "click": ".group-button:nth-child(3)" }]
     },
     {
       "file": "settings-floors-medium.html",
@@ -476,8 +476,8 @@
       "width": 900,
       "height": 1000,
       "stage": "redesign",
-      "later": "Being built: the rows of this group.",
-      "demo": null
+      "later": "Being built: the switches and what each option means; the rows are plain lists of values until then.",
+      "demo": [{ "state": "device-settings", "view": "panel", "tab": "Settings", "click": ".group-button:nth-child(3)" }]
     },
     {
       "file": "settings-floors-phone.html",
@@ -485,8 +485,8 @@
       "width": 390,
       "height": null,
       "stage": "redesign",
-      "later": "Being built: the rows of this group.",
-      "demo": null
+      "later": "Being built: the switches and what each option means; the rows are plain lists of values until then.",
+      "demo": [{ "state": "device-settings", "view": "card", "tab": "Settings", "click": ".group-button:nth-child(3)" }]
     },
     {
       "file": "settings-groups-states-wide.html",

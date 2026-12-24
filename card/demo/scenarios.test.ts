@@ -335,6 +335,23 @@ describe('the demo of the settings of the dock', () => {
     expect(row('dry_status')).toMatchObject({ value: '1', time: '06:30' });
   });
 
+  it('keeps all the groups as a choice changes one row', async () => {
+    const fake = createFakeHass('device-settings', () => {});
+    const pushes: LivePayload[] = [];
+    void fake
+      .hass('en')
+      .connection!.subscribeMessage<LivePayload>((payload) => pushes.push(payload), ask(SUBSCRIBE_LIVE));
+    await vi.advanceTimersByTimeAsync(500);
+    const before = pushes.at(-1)!.device_settings!;
+    expect(Object.keys(before)).toEqual(['dock', 'carpet', 'floor']);
+    const change = { action: 'set_device_setting', group: 'floor', setting: 'clean_direction', option: '1' };
+    void fake.hass('en').callWS(ask('roborock_dashboard/control', change));
+    await vi.advanceTimersByTimeAsync(500);
+    const after = pushes.at(-1)!.device_settings!;
+    expect(after.floor!.rows[0]).toMatchObject({ key: 'clean_direction', value: '1', time: null });
+    expect([after.dock, after.carpet, after.floor!.rows.slice(1)]).toEqual([before.dock, before.carpet, before.floor!.rows.slice(1)]);
+  });
+
   it.each(['dock-settings', 'dock-task'] as const)('does a job of the dock until its Stop (%s)', async (scenario) => {
     const fake = createFakeHass(scenario, () => {});
     const pushes: LivePayload[] = [];

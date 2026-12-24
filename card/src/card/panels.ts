@@ -9,6 +9,7 @@ import type { Loadable, PastMapView } from '../data/hooks';
 import type { PhotoChanges } from '../data/photo-changes';
 import type {
   CleaningPayload,
+  DeviceSettingsGroup,
   HistoryPayload,
   LivePayload,
   PastMapPayload,
@@ -84,11 +85,13 @@ export interface DashboardData {
   /** The vacuum the card shows, which what is kept by clean is kept under. */
   entityId: string;
   /**
-   * A hook: call it as one. Has the integration read the settings of the dock
-   * that core does not have, once while the caller lives and again on a new
-   * connection, and asks for one row on a tap; the values come with `live`.
+   * A hook: call it as one. Has the integration read the settings of the open
+   * group that core does not have, once for each group it is given and again on a
+   * new connection, and asks for one row on a tap; the values come with `live`.
    */
-  useDeviceSettings(): DeviceReads;
+  useDeviceSettings(group: DeviceSettingsGroup): DeviceReads;
+  /** The group of Settings chosen last, by vacuum, kept for the life of the card. */
+  settingsGroups: Map<string, DeviceSettingsGroup>;
   /**
    * A hook: call it as one. The list is subscribed while the caller lives; a
    * higher `retries` subscribes anew.

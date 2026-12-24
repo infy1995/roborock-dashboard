@@ -18,6 +18,7 @@ import type { CleanAction } from '../data/clean-actions';
 import type { CleaningPayload, LivePayload } from '../data/types';
 import { cleanTarget, DOCK_TASK_WORDS } from '../format/labels';
 import type { MessageKey, Translate } from '../i18n';
+import { CURRENT_GROUP } from './group-list';
 import { Icon, Spinner } from './icon';
 import type { IconName } from './icons';
 import { Section } from './section';
@@ -160,7 +161,7 @@ function AreaPill(props: Omit<Parameters<typeof ActionButton>[0], 'buttonRef'>) 
 /**
  * A pill of a job of the dock, which goes with the job or as its section moves to
  * another column: its focus goes to itself where it is again, else to the other
- * job, else to the open tab.
+ * job, else to the shown group of settings, else to the open tab.
  */
 function JobPill(props: Omit<Parameters<typeof ActionButton>[0], 'buttonRef'>) {
   const self = useRef<HTMLButtonElement>(null);
@@ -170,11 +171,18 @@ function JobPill(props: Omit<Parameters<typeof ActionButton>[0], 'buttonRef'>) {
     (root) => [
       root.querySelector<HTMLElement>(`.dock-jobs .${own}`),
       root.querySelector<HTMLElement>('.dock-jobs .station-action'),
+      root.querySelector<HTMLElement>(CURRENT_GROUP),
       root.querySelector<HTMLElement>('nav button[aria-current="page"]'),
     ],
     (next) => [
       'roborock-dashboard-card: settings: the focused job went; the focus goes to %s',
-      next ? (next.classList.contains('station-action') ? 'a job' : 'the current tab') : 'nothing',
+      next
+        ? next.classList.contains('station-action')
+          ? 'a job'
+          : next.matches(CURRENT_GROUP)
+            ? 'the current group'
+            : 'the current tab'
+        : 'nothing',
     ],
   );
   return <ActionButton {...props} buttonRef={self} />;

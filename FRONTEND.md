@@ -44,11 +44,16 @@ does today.
   across the panel, without zones, and a clean opened meanwhile keeps its
   zones. In Settings
   (the last tab, only while the vacuum has a setting or, with controls, a job of the dock to show; the open tab stays,
-  with a notice in place of the rows) a zone is a column of sections: Mop washing,
-  then Emptying the bin and Mop drying, then Maintenance (on a `medium` card under Mop drying, on a phone last). The columns are equal, three on every
-  `wide` card and two on a `medium` one, without the map's proportions; a section
+  with a notice in place of the rows) one group of settings is shown at a time: Dock, Carpets or Floors.
+  With more than one of them the list of groups (`GroupList`) stands before the zones, one element
+  that CSS alone places: 240px at the left on a `wide` card, a row of 40px buttons above the sections on
+  others. The card remembers the group by vacuum, and only the shown group is read. A zone is a column of sections. Of the dock: Mop washing,
+  then Emptying the bin and Mop drying, then Maintenance (on a `medium` card under Mop drying, beside the list
+  under Mop washing, on a phone last); of the carpets Carpets, then Vacuuming carpets; of the floors Driving and mops,
+  then Thorough cleaning and Avoiding obstacles. The columns are equal, three on a
+  `wide` card without the list, two beside it and on a `medium` one, without the map's proportions; a section
   without rows is not drawn, and a column that is empty lets the next one move to the
-  left. The notices stand above the zones, over all columns. In "Now" List holds what is to be read
+  left. The notices stand above the zones, over the list of groups and all columns. In "Now" List holds what is to be read
   (the warnings first, then Clean and the routines under it, then "This clean" or the Dock, the parts and "Before
   that" below the three columns); Stage the map, or
   the line "No map" where there is none; Details the timeline of the running
@@ -802,8 +807,8 @@ are the rules of the controls, which the pull requests that add them keep; where
   until then, and a push does not change what is typed, with one exception: a new
   read of the row that fails leaves it without a value and so without options, the
   row closes and what was typed is gone. The field starts from the last
-  time known. Opening the tab, and a new connection while it is open, has the
-  integration read what core does not have (`useDeviceSettings`: no timer): a row
+  time known. Opening the tab or another group, and a new connection while it is open, has the
+  integration read what core does not have of the shown group (`useDeviceSettings`: no timer): a row
   being read is a dimmed dash and no button; one not read says "Not read", and
   a tap asks for that row again and opens nothing. A change goes through the queue of
   the cleaning settings and waits as they do, but Pause and End keep it, and a clean,

@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { useAddedArea } from '../data/added-area';
 import { deletePhoto, requestObstaclePhoto, updatePhoto } from '../data/client';
 import { CLEAN_OVER_MS, awayFromPlace, cleanActions, taskEnd } from '../data/clean-actions';
-import type { LivePayload } from '../data/types';
+import type { DeviceSettingsGroup, LivePayload } from '../data/types';
 import { areaMm } from '../data/zones';
 import { controlState, mapName, roomShown, useControls, type LastValues } from '../data/controls';
 import { useDeviceSettings } from '../data/device-settings';
@@ -101,6 +101,8 @@ export interface CardMemory {
   ended: Map<string, EndMark>;
   /** The task end of the timeline last seen, by vacuum; `old` once it says nothing any more. */
   finished: Map<string, OverMark & { time: number; old?: boolean }>;
+  /** The group of Settings chosen last, by vacuum, in memory only; none yet is the first. */
+  settingsGroups: Map<string, DeviceSettingsGroup>;
 }
 
 export const newCardMemory = (): CardMemory => ({
@@ -113,6 +115,7 @@ export const newCardMemory = (): CardMemory => ({
   last: new Map(),
   ended: new Map(),
   finished: new Map(),
+  settingsGroups: new Map(),
 });
 
 /** States of the vacuum without the settings: none is known, or core cannot reach it. */
@@ -463,7 +466,8 @@ export function Shell(props: {
       return useRecord(hass, entityId, recordId, pushed, ask);
     },
     usePastMap: (recordId, past, ask) => usePastMap(hass, entityId, recordId, past, ask),
-    useDeviceSettings: () => useDeviceSettings(hass, entityId, 'dock', true, epoch),
+    useDeviceSettings: (group) => useDeviceSettings(hass, entityId, group, true, epoch),
+    settingsGroups: memory.settingsGroups,
     usePhotos: (photoRetries) => usePhotos(hass, entityId, photoRetries),
     starPhoto: (uid, starred) => updatePhoto(hass, entityId, uid, starred),
     deletePhoto: (uid) => deletePhoto(hass, entityId, uid),
