@@ -692,7 +692,8 @@ class SimulatedVacuum(V1VacuumSimulator):
         return ["ok"]
 
     def _set_dnd_actions(self, params: Any) -> list[str]:
-        known = dict(self.dnd_actions)
+        """Take the actions as a whole: one that is left out is gone."""
+        known = dict(type(self).dnd_actions)
         if (
             not isinstance(params, dict)
             or not params
@@ -700,7 +701,7 @@ class SimulatedVacuum(V1VacuumSimulator):
             or any(value not in {0, 1} for value in params.values())
         ):
             raise RobotError(PARAM_ERROR)
-        self.dnd_actions = tuple((known | params).items())
+        self.dnd_actions = tuple(params.items())
         return ["ok"]
 
     def _close_off_peak(self, params: Any) -> list[str]:

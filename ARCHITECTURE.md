@@ -861,8 +861,8 @@ request -> check: row, state, blocked (core's status, no request), time, option
    `tests/integration/test_core_compat.py`);
 2. for a read of our own its name in `ReadName` and `READ_FIELDS`, a parser, and its
    command, parameters and parser in `DEVICE_READS` of `source.py`; what is read once
-   per run goes into `RobotRun`. `fresh` knows only the drying
-   (`ControlContext.dryer`);
+   per run goes into `RobotRun`. A row built from a read of its own request names in
+   `fresh` the class of that answer; an answer of another kind counts as none;
 3. the new commands in [AGENTS.md](AGENTS.md#scope-and-safety), after the owner's yes,
    and in `tests/integration/test_control.py`, the reads in `tests/sim/commands.py`,
    the answers in `tests/sim/vacuum.py`, and the scenario `settings` of

@@ -2669,6 +2669,16 @@ def test_the_simulated_robot_refuses_a_wrong_shape(command: str, params: Any) ->
         vacuum.custom_handlers[command](params)
 
 
+@pytest.mark.parametrize(
+    "sent", [{"vol": 0}, {"resume": 0, "vol": 0, "led": 1, "dust": 0, "dry": 1}]
+)
+def test_the_simulated_robot_takes_the_actions_as_a_whole(sent: dict[str, int]) -> None:
+    vacuum = SimulatedVacuum().with_robot_settings()
+    vacuum.custom_handlers["set_dnd_timer_actions"](sent)
+    [answer] = vacuum.custom_handlers["get_dnd_timer"]([])
+    assert answer["actions"] == sent
+
+
 # Do not disturb
 
 
