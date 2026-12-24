@@ -15,7 +15,7 @@ from collections.abc import AsyncIterator
 from dataclasses import asdict, replace
 from datetime import timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 import pytest
 from freezegun.api import FrozenDateTimeFactory
@@ -35,6 +35,7 @@ from custom_components.roborock_dashboard.manager import (
     VacuumManager,
     async_get_managers,
 )
+from custom_components.roborock_dashboard.parsing.room_settings import RoomValues
 from custom_components.roborock_dashboard.parsing.schedules import schedule_version
 from custom_components.roborock_dashboard.parsing.timers import (
     CleanTimer,
@@ -1150,7 +1151,7 @@ async def test_what_cannot_be_compared_is_turned_off(
     def broken(*_: object) -> None:
         raise ZeroDivisionError
 
-    monkeypatch.setattr(control, "difference", broken)
+    monkeypatch.setattr(control, "made_of", broken)
     robot.vacuum.timer_stores = stores
 
     result, got = await robot.outcome(robot.save(NEW, rooms=[KITCHEN]))
@@ -1759,6 +1760,221 @@ async def test_the_entry_is_judged_again_after_it_was_turned_on(
     assert by_name(got).count(SWITCH) == 1
     unsure = [] if differs == OTHER_SETTINGS else [SECOND]
     assert list(robot.manager.unsure_saves) == unsure
+
+
+# An entry that lacks what the robot may leave out: one pass, no sequence
+
+
+class Lack(NamedTuple):
+    key: str
+    # Values that need the key, and its code with them.
+    wanted: RoomValues
+    stored: int
+
+
+LACKING = pytest.mark.parametrize(
+    "lack",
+    [
+        Lack("repeat", replace(examples.NORMAL, passes=2), 2),
+        Lack("seq_type", replace(examples.NORMAL, mode="vac_then_mop"), 1),
+    ],
+    ids=["passes", "sequence"],
+)
+
+
+async def lacks(
+    robot: Robot, monkeypatch: pytest.MonkeyPatch, key: str, status: str
+) -> None:
+    """FIRST without the key, on a robot with every setting in question."""
+    source = robot.manager.source
+    features = replace(source.features(), clean_modes=examples.SAROS_10R)
+    monkeypatch.setattr(source, "features", lambda: features)
+    params = examples.without(examples.HOME_FILLED_IN, key)
+    await robot.has([FIRST, status, [MONDAYS, ["start_clean", params]]])
+    assert robot.view.entries[0].edit == "all"
+    robot.vacuum.sent.clear()
+
+
+def param(robot: Robot, timer_id: str, key: str) -> Any:
+    return robot.timers[timer_id][2][1][1].get(key)
+
+
+@LACKING
+@pytest.mark.parametrize("status", ["on", "off", "disable"])
+async def test_a_change_of_what_the_entry_lacks_is_saved(
+    robot: Robot,
+    monkeypatch: pytest.MonkeyPatch,
+    status: str,
+    lack: Lack,
+) -> None:
+    await lacks(robot, monkeypatch, lack.key, status)
+    result, _ = await robot.outcome(robot.save(FIRST, values=asdict(lack.wanted)))
+    assert result.code == "ok"
+    assert (param(robot, FIRST, lack.key), saves(robot)) == (lack.stored, 1)
+    assert robot.timers[FIRST][1] == "on"
+    assert robot.manager.unsure_saves == {}
+
+
+@LACKING
+@pytest.mark.parametrize("status", ["on", "off", "disable"])
+async def test_a_lost_change_of_what_the_entry_lacks_is_told(
+    robot: Robot,
+    monkeypatch: pytest.MonkeyPatch,
+    status: str,
+    lack: Lack,
+) -> None:
+    await lacks(robot, monkeypatch, lack.key, status)
+    robot.vacuum.timer_stores = "nothing"
+
+    result, got = await robot.outcome(robot.save(FIRST, values=asdict(lack.wanted)))
+
+    assert result.code == "timeout"
+    assert by_name(got) == [*EDITED, DETAIL]
+    assert robot.told(f"timeout ({UNCHANGED})") == 1
+    assert robot.told("saved") == 0
+    assert list(robot.manager.unsure_saves) == [FIRST]
+    # Nor does a later read of the same entry end the doubt, whether on or not.
+    robot.timers[FIRST][1] = "off" if status == "on" else "on"
+    await robot.read_again()
+    assert list(robot.manager.unsure_saves) == [FIRST]
+    assert robot.view.status == "ready"
+
+
+@LACKING
+@pytest.mark.parametrize("status", ["on", "off", "disable"])
+async def test_what_the_entry_lacks_is_so_already(
+    robot: Robot,
+    monkeypatch: pytest.MonkeyPatch,
+    status: str,
+    lack: Lack,
+) -> None:
+    """One pass and no sequence are what it does."""
+    await lacks(robot, monkeypatch, lack.key, status)
+    values = asdict(examples.NORMAL)
+    result, _ = await robot.outcome(robot.save(FIRST, values=values))
+    assert result.code == "ok"
+    assert saves(robot) == (status == "disable")
+    assert robot.timers[FIRST][1] == "on"
+
+
+@LACKING
+async def test_the_old_values_of_one_that_came_on_are_told(
+    robot: Robot,
+    monkeypatch: pytest.MonkeyPatch,
+    lack: Lack,
+) -> None:
+    def turn_on(_params: Any) -> list[str]:
+        robot.timers[FIRST][1] = "on"
+        return ["ok"]
+
+    await lacks(robot, monkeypatch, lack.key, "off")
+    robot.vacuum.handle(SAVE, turn_on)
+    result, _ = await robot.outcome(robot.save(FIRST, values=asdict(lack.wanted)))
+    assert (result.code, result.differs) == ("saved_differently", OTHER_SETTINGS)
+    assert by_name([f"{name} " for name, _ in robot.writes()]) == [SAVE]
+
+
+@LACKING
+@pytest.mark.parametrize("edits", [False, True])
+async def test_a_robot_that_leaves_out_what_it_stored(
+    robot: Robot,
+    monkeypatch: pytest.MonkeyPatch,
+    edits: bool,
+    lack: Lack,
+) -> None:
+    """Of a save that arrived this is no difference."""
+
+    def store(params: Any) -> list[str]:
+        robot.vacuum._save_timer(params)
+        del robot.timers[params[0][0]][2][1][1][lack.key]
+        return ["ok"]
+
+    await lacks(robot, monkeypatch, lack.key, "on")
+    robot.vacuum.handle(SAVE, store)
+    timer_id = FIRST if edits else NEW
+    answer = robot.save(timer_id, time="09:00", values=asdict(lack.wanted))
+    result, _ = await robot.outcome(answer)
+    assert result.code == "ok"
+    assert robot.manager.unsure_saves == {}
+
+
+@LACKING
+async def test_a_new_one_with_other_values_is_not_so_already(
+    robot: Robot,
+    monkeypatch: pytest.MonkeyPatch,
+    lack: Lack,
+) -> None:
+    """Its first save was stored, but not told; the draft was changed since."""
+    await lacks(robot, monkeypatch, lack.key, "on")
+    robot.timers[NEW] = [NEW, *copy.deepcopy(robot.timers[FIRST][1:])]
+    answer = robot.save(NEW, values=asdict(lack.wanted))
+    assert await robot.refusal(answer) == ("settings_changed", [SUMMARY, DETAIL])
+    # As it was saved it is there.
+    answer = robot.save(NEW, version=None, values=asdict(examples.NORMAL))
+    assert (await robot.outcome(answer))[0].code == "ok"
+    assert robot.writes() == []
+
+
+@LACKING
+async def test_a_stray_that_lacks_what_is_asked_for_is_turned_off(
+    robot: Robot,
+    monkeypatch: pytest.MonkeyPatch,
+    lack: Lack,
+) -> None:
+    """Rooms were stored as the whole home; now the whole home is wanted, otherwise."""
+    await lacks(robot, monkeypatch, lack.key, "on")
+    robot.vacuum.timer_stores = "whole_home"
+    robot.vacuum.unanswered = {SAVE}
+    values = asdict(examples.NORMAL)
+    answer = robot.save(NEW, rooms=[KITCHEN], values=values)
+    await robot.tick(0)
+    robot.vacuum.unanswered = {SAVE, DETAIL}
+    await robot.outcome(answer)
+    robot.vacuum.unanswered = set()
+    del robot.timers[NEW][2][1][1][lack.key]
+
+    answer = robot.save(NEW, version=None, values=asdict(lack.wanted))
+    result, _ = await robot.outcome(answer)
+
+    assert (result.code, result.differs) == ("saved_differently", ELSEWHERE)
+    assert robot.timers[NEW][1] == "off"
+
+
+@LACKING
+async def test_values_that_changed_while_it_was_turned_on(
+    robot: Robot,
+    monkeypatch: pytest.MonkeyPatch,
+    lack: Lack,
+) -> None:
+    def change(_params: Any) -> list[str]:
+        robot.timers[FIRST][1] = "on"
+        robot.timers[FIRST][2][1][1][lack.key] = lack.stored
+        return ["ok"]
+
+    await lacks(robot, monkeypatch, lack.key, "off")
+    robot.vacuum.handle(SWITCH, change)
+    values = asdict(examples.NORMAL)
+    result, _ = await robot.outcome(robot.save(FIRST, values=values))
+    assert (result.code, result.differs) == ("saved_differently", OTHER_SETTINGS)
+
+
+@LACKING
+async def test_values_that_are_gone_once_it_was_turned_on(
+    robot: Robot,
+    monkeypatch: pytest.MonkeyPatch,
+    lack: Lack,
+) -> None:
+    def change(_params: Any) -> list[str]:
+        robot.timers[FIRST][1] = "on"
+        del robot.timers[FIRST][2][1][1][lack.key]
+        return ["ok"]
+
+    await lacks(robot, monkeypatch, lack.key, "off")
+    robot.timers[FIRST][2][1][1][lack.key] = lack.stored
+    await robot.read_again()
+    robot.vacuum.handle(SWITCH, change)
+    result, _ = await robot.outcome(robot.save(FIRST, values=asdict(lack.wanted)))
+    assert (result.code, result.differs) == ("saved_differently", OTHER_SETTINGS)
 
 
 async def test_a_new_one_that_is_so_already_ends_the_doubt(robot: Robot) -> None:

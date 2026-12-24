@@ -15,7 +15,7 @@ import hashlib
 import json
 import re
 from collections.abc import Sequence
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from datetime import date, datetime, time, timedelta, tzinfo
 from typing import Final, Literal, cast
 
@@ -44,11 +44,14 @@ __all__ = [
     "UnsureSave",
     "Weekly",
     "When",
+    "change_of",
     "cron_of",
     "difference",
     "edit_of",
+    "in_full",
     "is_stray",
     "kind_of",
+    "made_of",
     "next_run",
     "offered",
     "parse_cron",
@@ -74,6 +77,8 @@ _WEEKLY: Final = re.compile(rf"{_TIME} \* \* ([0-6](?:,[0-6])*)")
 _ONCE: Final = re.compile(rf"{_TIME} ([0-9]{{1,2}}) ([0-9]{{1,2}}) \*")
 _ROOMS: Final = re.compile(r"[1-9][0-9]?(?:,[1-9][0-9]?)*")
 _WHOLE_HOME: Final = frozenset({"0", "ok"})
+# What an entry without the parameter does: one pass, no sequence, on any map.
+_LEFT_OUT: Final[dict[str, int]] = {"repeat": 1, "seq_type": 0, "map_index": -1}
 # The parameters an edit writes again, and ``clean_order_mode``, which the robot adds.
 _KNOWN_KEYS: Final = frozenset(
     {
@@ -207,8 +212,8 @@ def plan_of(timer: CleanTimer, features: CleanModeFeatures) -> CleanPlan | None:
     codes = {
         "fan_power": params.get("fan_power"),
         "water_box_mode": params.get("water_box_mode"),
-        "repeat": params.get("repeat", 1),
-        "seq_type": params.get("seq_type", 0),
+        "repeat": params.get("repeat", _LEFT_OUT["repeat"]),
+        "seq_type": params.get("seq_type", _LEFT_OUT["seq_type"]),
     }
     if routes:
         codes["mop_mode"] = params.get("mop_mode")
@@ -507,9 +512,10 @@ def _came_back(sent: dict[str, object], has: dict[str, object], key: str) -> boo
 def difference(sent: SentSchedule, found: CleanTimer) -> Difference | None:
     """How the entry the robot has differs from what we sent, the worse one first.
 
-    Only what we sent is compared: the robot adds parameters and leaves some out. The
-    time and the rooms have to be there, and what we cannot read counts as another
-    one. The order of the days and of the rooms does not count, nor does the status.
+    Of an entry that our save may have made; else see ``change_of``. Only what we sent
+    is compared: the robot adds parameters and leaves some out. The time and the rooms
+    have to be there, and what we cannot read counts as another one. The order of the
+    days and of the rooms does not count, nor does the status.
     """
     cron, params = sent
     has = found.params
@@ -537,6 +543,29 @@ def same_content(one: CleanTimer, other: CleanTimer) -> bool:
     )
 
 
+def in_full(timer: CleanTimer) -> CleanTimer:
+    """An entry with what it does where it has no such parameter, as ``plan_of``."""
+    if not isinstance(timer.params, dict):
+        return timer
+    return replace(timer, params={**_LEFT_OUT, **timer.params})
+
+
+def change_of(asked: SentSchedule, timer: CleanTimer) -> Difference | None:
+    """What a save would change of an entry that is not of that save.
+
+    As ``difference``, but what the entry lacks was not left out of our save: it stands
+    for what the entry does without it.
+    """
+    return difference(asked, in_full(timer))
+
+
+def made_of(save: UnsureSave, found: CleanTimer) -> Difference | None:
+    """What the robot made of a save; the content of before is not taken for ours."""
+    if save.before is not None and same_content(found, save.before):
+        return change_of(save.sent, found)
+    return difference(save.sent, found)
+
+
 def is_stray(save: UnsureSave, found: CleanTimer | UnreadTimer) -> bool:
     """Whether the robot made something else of a save of ours and may start it.
 
@@ -549,7 +578,7 @@ def is_stray(save: UnsureSave, found: CleanTimer | UnreadTimer) -> bool:
     before = save.before
     if before is not None and before.status == "on" and same_content(found, before):
         return False
-    return found.status == "on" and difference(save.sent, found) == "time_or_place"
+    return found.status == "on" and made_of(save, found) == "time_or_place"
 
 
 def settles(save: UnsureSave, found: CleanTimer | UnreadTimer) -> bool:
@@ -561,7 +590,7 @@ def settles(save: UnsureSave, found: CleanTimer | UnreadTimer) -> bool:
     """
     if isinstance(found, UnreadTimer) or found == save.before:
         return False
-    differs = difference(save.sent, found)
+    differs = made_of(save, found)
     if differs is None:
         return True
     if save.before is not None and same_content(found, save.before):

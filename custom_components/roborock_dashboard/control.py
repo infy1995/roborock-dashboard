@@ -134,11 +134,13 @@ from .parsing.schedules import (
     TurnOnBlock,
     UnsureSave,
     Weekly,
+    change_of,
     cron_of,
-    difference,
     edit_of,
+    in_full,
     is_stray,
     kind_of,
+    made_of,
     offered,
     parse_cron,
     plan_of,
@@ -1972,7 +1974,7 @@ def _is_stray_of_earlier(
     if earlier is None:
         return False
     if isinstance(found, CleanTimer) and (
-        schedule_version(found) == seen or difference(save.sent, found) is None
+        schedule_version(found) == seen or change_of(save.sent, found) is None
     ):
         return False
     return is_stray(earlier, found)
@@ -1983,7 +1985,7 @@ def _check_new(context: ControlContext, save: _Save, read: _ReadSchedule) -> Non
     if read.timer is not None:
         if (
             isinstance(read.timer, CleanTimer)
-            and difference(save.sent, read.timer) is None
+            and change_of(save.sent, read.timer) is None
         ):
             raise AlreadySet  # the same request again, after a lost answer
         raise ControlRefused("settings_changed", "the id is taken")
@@ -2042,7 +2044,7 @@ def _build_save_schedule(
     modes = context.features.clean_modes
     if not offered(save.values, save.rooms, modes, before=before):
         raise ControlRefused("not_offered", "a value the mode does not offer")
-    if isinstance(timer, CleanTimer) and difference(save.sent, timer) is None:
+    if isinstance(timer, CleanTimer) and change_of(save.sent, timer) is None:
         if timer.status == "on":
             raise AlreadySet
         if timer.status == "off":
@@ -2686,19 +2688,23 @@ async def _async_run_schedule(
     return ControlResult(code)
 
 
-def _became(save: UnsureSave, found: _Found) -> Difference | Literal["saved", "unseen"]:
+def _became(
+    save: UnsureSave, found: _Found, *, went: bool = True
+) -> Difference | Literal["saved", "unseen"]:
     """What the robot made of a save, by the last read after it.
 
     ``unseen``: the entry of before is still there, or none. Only one that was not on
     and now is shows that the save arrived with the old content. Never raises: what
-    cannot be compared may start at any time and place.
+    cannot be compared may start at any time and place. ``went``: whether the save was
+    sent at all; else the robot left nothing out of it.
     """
     if found == "gone":
         return "unseen"
     try:
         if isinstance(found, UnreadTimer):
             return "time_or_place"
-        differs, before = difference(save.sent, found), save.before
+        before = save.before
+        differs = made_of(save, found) if went else change_of(save.sent, found)
         if differs is None:
             return "saved"
         if before is None or not same_content(found, before):
@@ -2838,7 +2844,7 @@ async def _async_run_save(
         if found == before:
             return False
         return (
-            difference(save.sent, found) is None
+            made_of(save, found) is None
             or before is None
             or not same_content(found, before)
         )
@@ -2904,8 +2910,8 @@ async def _async_only_turn_on(
     on = await run.switch("on", end)
     if run.after is None:
         return _not_as_asked(run, None)
-    wanted = cast(dict[str, object], before.params)
-    became = _became(UnsureSave((before.cron, wanted), before), run.after)
+    asked = before.cron, cast(dict[str, object], in_full(before).params)
+    became = _became(UnsureSave(asked, before), run.after, went=False)
     if became != "saved":
         return _not_as_asked(run, became)
     if not on:

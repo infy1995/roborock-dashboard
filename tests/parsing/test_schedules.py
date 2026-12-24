@@ -31,11 +31,13 @@ from custom_components.roborock_dashboard.parsing.schedules import (
     UnsureSave,
     Weekly,
     When,
+    change_of,
     cron_of,
     difference,
     edit_of,
     is_stray,
     kind_of,
+    made_of,
     next_run,
     offered,
     parse_cron,
@@ -973,6 +975,48 @@ def test_the_content_of_before_settles_only_as_sent() -> None:
     settings = timer(FILLED_IN | {"water_box_mode": 200})
     assert not settles(UnsureSave(sent(), settings), settings)
     assert settles(UnsureSave(sent(), None), settings)
+
+
+@pytest.mark.parametrize(
+    ("key", "expected"),
+    [
+        ("repeat", "settings"),
+        ("seq_type", "settings"),
+        # Rooms of a map nobody knows may be cleaned on another one.
+        ("map_index", "time_or_place"),
+        # What the robot never tells, or what has no value of its own, says nothing.
+        ("clean_mop", None),
+        ("mop_mode", None),
+    ],
+)
+def test_an_entry_of_its_own_that_lacks_what_is_asked(
+    key: str, expected: Difference | None
+) -> None:
+    cron, params = sent()
+    asked = (cron, params | {"repeat": 2, "seq_type": 1})
+    has = FILLED_IN | {"repeat": 2, "seq_type": 1}
+    lacking = timer(without(has, key), status="off")
+    assert change_of(asked, lacking) == expected
+    # Stored by our save it lacks only what the robot leaves out.
+    assert difference(asked, lacking) is None
+    assert settles(UnsureSave(asked, BEFORE), lacking)
+    # The content of before is not of our save, but where it came on with it.
+    save, came_on = (
+        UnsureSave(asked, lacking),
+        dataclasses.replace(lacking, status="on"),
+    )
+    assert made_of(save, lacking) == expected
+    assert settles(save, came_on) is (expected is None)
+    assert is_stray(save, came_on) is (expected == "time_or_place")
+
+
+def test_an_entry_of_its_own_that_lacks_what_it_does_anyway() -> None:
+    lacking = timer({"segments": "0", "fan_power": 102, "water_box_mode": 235})
+    assert change_of(sent(None), lacking) is None
+    assert change_of(sent(None), timer(HOME | {"repeat": 2})) == "settings"
+    assert change_of(sent(None), timer(HOME, cron="0 9 * * 6")) == "time_or_place"
+    # Without parameters it says nothing of what it cleans.
+    assert change_of(sent(None), timer(None)) == "time_or_place"
 
 
 def test_same_content() -> None:
