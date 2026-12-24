@@ -547,6 +547,20 @@ describe('the groups of settings', () => {
     expect(said()).toEqual([[[], 0, 4], [clean, 4, 4], [['Turn on obstacle recognition first.'], 1, 1]]);
   });
 
+  it('one without a value yet waits too, and has its section say why', async () => {
+    const unknown = (status: DeviceSettingRow['status']) =>
+      withGroups({ floor: FLOORS.map((row) => (row.key === 'heavy_dirt' ? { ...row, status, value: null, options: [], blocked: 'task_running' as const } : row)) });
+    for (const status of ['reading', 'unread'] as const) {
+      const asks = reads();
+      const root = await show({ live: unknown(status), asks });
+      expect(texts(root, '.settings-thorough .control-note'), status).toEqual(['Available once the clean is over.']);
+      // One not read is no change: it can be asked for all the same. One being read is dimmed.
+      expect(rowOf(root, 'Heavy dirt').classList.contains('dim'), status).toBe(status === 'reading');
+      await tap(rowOf(root, 'Heavy dirt'));
+      expect(asks.retry).toHaveBeenCalledTimes(status === 'unread' ? 1 : 0);
+    }
+  });
+
   it('says why also where the first row of the section is free', async () => {
     const live = withGroups({ floor: FLOORS.map((row) => (row.key === 'heavy_dirt' ? { ...row, blocked: 'task_running' as const } : row)) });
     const root = await show({ live });

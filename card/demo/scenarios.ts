@@ -73,10 +73,8 @@ const SOURCES = {
   'settings-sending': { folder: 'settings', frames: [0] },
   'settings-dnd-off': { folder: 'settings', frames: [0] },
   'settings-volume-odd': { folder: 'settings', frames: [0] },
-  'settings-camera-off': { folder: 'settings', frames: [0] },
   'settings-camera-no-consent': { folder: 'settings', frames: [0] },
   'settings-camera-no-photos': { folder: 'settings', frames: [0] },
-  'settings-camera-clean': { folder: 'settings', frames: [0] },
   'settings-camera-busy': { folder: 'settings', frames: [0] },
   'settings-one-group': { folder: 'cleaning', frames: [0] },
   // The same dock while it cleans its tray (fake-hass.ts makes the job).

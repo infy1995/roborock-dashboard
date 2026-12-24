@@ -108,10 +108,8 @@ export const SCENARIOS = {
   'settings-dnd-off': 'Settings: do not disturb is off',
   'settings-volume-odd': 'Settings: a volume between two steps',
   'settings-one-group': 'Settings: of the dock only',
-  'settings-camera-off': 'Camera: recognition is off',
   'settings-camera-no-consent': 'Camera: photos without the consent',
   'settings-camera-no-photos': 'Camera: obstacle photos are off',
-  'settings-camera-clean': 'Camera: during a clean',
   'settings-camera-busy': 'Camera: it waits for live video',
   'dock-task': 'The dock cleans its tray',
   'cleaning-rooms': 'Cleaning rooms: the rooms of the clean on the map',
@@ -769,17 +767,15 @@ function cameraBlock(key: string, on: (key: string) => boolean, consent: boolean
 }
 const photosOff = ({ key }: DeviceSettingRow): Partial<DeviceSettingRow> => (PHOTO_ROWS.includes(key) ? { value: '0' } : {});
 const recognitionOff = ({ key }: DeviceSettingRow): Partial<DeviceSettingRow> =>
-  key === 'collision' ? { blocked: 'recognition_off' } : ['obstacle_recognition', 'pet_care', ...PHOTO_ROWS].includes(key) ? { value: '0' } : {};
+  ['obstacle_recognition', 'pet_care', ...PHOTO_ROWS].includes(key) ? { value: '0' } : {};
 const duringClean = ({ key }: DeviceSettingRow, group: string): Partial<DeviceSettingRow> =>
   group === 'carpet' || THOROUGH.includes(key) || (group === 'camera' && key !== 'fill_light') ? { blocked: 'task_running' } : {};
 const MADE_ROWS: Partial<Record<Scenario, (row: DeviceSettingRow, group: string) => Partial<DeviceSettingRow>>> = {
   'settings-clean': duringClean,
   'settings-no-map': (_, group) => (group === 'carpet' ? { blocked: 'map_not_saved' } : {}),
   'settings-no-recognition': recognitionOff,
-  'settings-camera-off': recognitionOff,
   'settings-camera-no-consent': photosOff,
   'settings-camera-no-photos': photosOff,
-  'settings-camera-clean': duringClean,
   'settings-camera-busy': (_, group) => (group === 'camera' ? { blocked: 'camera_busy' } : {}),
   'settings-admins': () => ({ blocked: 'admins_only' }),
   'settings-two-levels': ({ key }) => (key === 'collision' ? { options: ['1', '2'] } : {}),
@@ -929,6 +925,11 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
   /** What a choice set of the settings of the vacuum and its dock, by row, over those of the recording. */
   const deviceChosen = new Map<string, Pick<DeviceSettingRow, 'value' | 'time'>>();
   /** Those settings of a live payload, with what the choices changed, and the job the dock does. */
+  /** Whether the vacuum recognizes obstacles, as its camera shows; one that does not tell counts as if it does. */
+  const recognizes = (live: LivePayload): boolean => {
+    const row = live.device_settings?.camera?.rows.find(({ key }) => key === 'obstacle_recognition');
+    return !row || { ...row, ...MADE_ROWS[scenario]?.(row, 'camera'), ...deviceChosen.get(row.key) }.value !== '0';
+  };
   const withDeviceSettings = (live: LivePayload): Partial<LivePayload> =>
     deviceChosen.size === 0 && dockTask === null && !MADE_ROWS[scenario] && scenario !== 'settings-one-group'
       ? {}
@@ -942,7 +943,8 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
                   .map((row) => ({ ...row, ...MADE_ROWS[scenario]?.(row, group), ...deviceChosen.get(row.key) }))
                   // As the integration: turning the voice assistant on stays in the Roborock app.
                   .map((row) => (row.key === 'voice_assistant' && row.value === '0' ? { ...row, blocked: row.blocked ?? ('app_only' as const) } : row))
-                  // As the integration: these are there only while the vacuum vacuums carpets only, and while do not disturb is on.
+                  // As the integration: an option of the camera may need another one, and fewer collisions recognition.
+                  .map((row) => (row.key === 'collision' && !recognizes(live) ? { ...row, blocked: row.blocked ?? ('recognition_off' as const) } : row))
                   .map((row, _, all) =>
                     group === 'camera'
                       ? {
@@ -953,6 +955,7 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
                         }
                       : row,
                   )
+                  // As the integration: these are there only while the vacuum vacuums carpets only, and while do not disturb is on.
                   .filter(({ key }) => !VACUUMING.includes(key) || (deviceChosen.get('carpet_mode')?.value ?? 'vacuum') === 'vacuum')
                   .filter(({ key }, _, all) => !SILENCED.includes(key) || all.some((row) => row.key === 'dnd' && row.value === '1')),
                 actions: dockTask ? actions.map(({ key }) => ({ key, blocked: 'dock_busy' as const })) : actions,

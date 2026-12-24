@@ -3412,6 +3412,57 @@ describe('useControls: the settings of the vacuum and its dock', () => {
     expect(debug).toHaveBeenCalledWith('roborock-dashboard-card: control %s: dropped (%s)', 'obstacle_photos', 'blocked');
   });
 
+  describe('an option that went off with another one', () => {
+    const KEYS = ['obstacle_recognition', 'pet_care', 'obstacle_photos', 'pet_photos'];
+    /** The camera with these on, and these off that wait for another one. */
+    const camera = (on: string[], blocked: Record<string, DeviceSettingRow['blocked']> = {}): DeviceSettingRow[] =>
+      KEYS.map((key) => ({ key, status: 'ready', value: on.includes(key) ? '1' : '0', options: ['0', '1'], time: null, blocked: blocked[key] ?? null }));
+    const off = (...keys: string[]) => keys.map((key) => request(key, '0', { group: 'camera' }));
+
+    it('is not sent, and nothing is told, when it was tapped off too', async () => {
+      await show({ camera: camera(KEYS) });
+      await choose('camera', 'pet_care', '0');
+      await choose('camera', 'pet_photos', '0');
+      await again({ camera: camera(['obstacle_recognition', 'obstacle_photos'], { pet_photos: 'pet_care_off' }) });
+      await answer(0, { code: 'ok' });
+      expect(sent()).toEqual(off('pet_care'));
+      expect([latest!.notices, pendingRows()]).toEqual([[], {}]);
+      expect(debug).toHaveBeenCalledWith('roborock-dashboard-card: control %s: already set', 'pet_photos');
+    });
+
+    it('nor are both photos after recognition', async () => {
+      await show({ camera: camera(KEYS) });
+      for (const key of ['obstacle_recognition', 'obstacle_photos', 'pet_photos']) {
+        await choose('camera', key, '0');
+      }
+      await again({ camera: camera(['pet_care'], { obstacle_photos: 'recognition_off', pet_photos: 'recognition_off' }) });
+      await answer(0, { code: 'ok' });
+      expect(sent()).toEqual(off('obstacle_recognition'));
+      expect([latest!.notices, pendingRows()]).toEqual([[], {}]);
+    });
+
+    it('is sent where the vacuum has not taken it along yet', async () => {
+      await show({ camera: camera(KEYS) });
+      await choose('camera', 'pet_care', '0');
+      await choose('camera', 'pet_photos', '0');
+      await answer(0, { code: 'ok' });
+      expect(sent()).toEqual(off('pet_care', 'pet_photos'));
+    });
+
+    it('off, on and off again ends off, also when the first off shows as the on is on its way', async () => {
+      const all = camera(KEYS);
+      const without = camera(KEYS.filter((key) => key !== 'pet_photos'));
+      await show({ camera: all });
+      await choose('camera', 'pet_photos', '0');
+      await answer(0, { code: 'ok' });
+      await choose('camera', 'pet_photos', '1');
+      await choose('camera', 'pet_photos', '0');
+      await again({ camera: without });
+      await answer(1, { code: 'ok' });
+      expect(sent().map((one) => one.option)).toEqual(['0', '1', '0']);
+    });
+  });
+
   it('a row that is blocked no more sends nothing by itself', async () => {
     await show({ floor: FLOOR('task_running') });
     await choose('floor', 'gap_clean', '1');

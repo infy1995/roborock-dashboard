@@ -1011,8 +1011,8 @@ each with how many photos it holds:
 | A kind of obstacle ("Obstacle type": Footwear, Pet, Wire, …) | The photos of that kind. Only kinds with at least one photo have a filter, in the order of their names, "Other" last (obstacles the robot did not name, or whose code this version does not know). When the last photo of the kind you chose goes, its filter goes and the card shows All. |
 
 Under the filters one line says why no new photos come while photos are listed:
-"Saving is off. …" or "Obstacle photos are off in the Roborock app, so no new
-ones come."
+"Saving is off. …" or "Obstacle photos are off on the vacuum, so no new ones
+come."
 
 On a wide screen (three columns, from about 1300 px of the card) the photo of
 the chosen filter that is shown stands beside the photos, its tile ringed: at
@@ -1199,8 +1199,8 @@ Camera:
 | | Pet photos | The vacuum takes photos of pets it meets during a clean. |
 
 What went off with another setting stays off when you turn that one on again: turn it on
-separately. On a vacuum whose camera settings the integration cannot change, the group has
-only Recognition, as text.
+separately. On a vacuum whose camera settings the integration cannot change, the group
+shows its values as text only, on some vacuums that of Recognition alone.
 
 A tap on a row opens its values under it, and a tap on a value applies it at once;
 there is no Save. A setting that is only on or off is a switch: a tap changes it at once. "At a set time" asks for a time first and is sent with "Set", and
@@ -1216,11 +1216,12 @@ offline. Some rows wait, dimmed with their values, and the card says why:
   end of a clean, also a paused one or one that goes on after charging, and so does Camera, but for the fill light. The other settings can be changed during a clean.
 - "Turn on map saving in the Roborock app first." The vacuum
   saves no map, and without one it does not take the settings of carpets.
-- "Turn on obstacle recognition first." Fewer collisions and the photos need Recognition, in the
-  group Camera. "Care around pets needs recognition." says the same of Careful around pets.
+- "Turn on obstacle recognition first." Fewer collisions and the photos need Recognition: turn it
+  on in the group Camera, or in the app where the card only shows it. "Care around pets needs recognition." says the same of Careful around pets.
 - "Pet photos need obstacle photos." and "Pet photos need “Careful around pets”.": turn that one on first.
 - "Photos can be turned on only in the Roborock app, after you agree to them there." The vacuum has no
-  consent to take photos, and the card never gives it. Photos that are on can be turned off here.
+  consent to take photos, and the card never gives it. On some models, and on a vacuum that somebody shared with you,
+  the card cannot turn photos on even with the consent. Photos that are on can be turned off here.
 - "The vacuum is waiting for live video to be confirmed." Somebody opened live video in the app, and it
   waits for a press of a button on the vacuum. Until then nothing of the camera can be changed.
 - "This can be changed only in the Roborock app.", right under one row: the voice assistant is off,

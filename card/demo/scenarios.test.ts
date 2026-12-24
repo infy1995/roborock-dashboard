@@ -419,9 +419,7 @@ describe('the demo of the settings of the dock', () => {
     ['settings-clean', 'task_running', ['carpet_mode', ...VACUUMING, 'gap_clean', 'mop_again', 'heavy_dirt', 'pet_things', ...IN_CLEAN]],
     ['settings-no-map', 'map_not_saved', ['carpet_mode', ...VACUUMING]],
     ['settings-no-recognition', 'recognition_off', ['collision', 'pet_care', 'obstacle_photos', 'pet_photos']],
-    ['settings-camera-off', 'recognition_off', ['collision', 'pet_care', 'obstacle_photos', 'pet_photos']],
     ['settings-camera-no-photos', 'photos_off', ['pet_photos']],
-    ['settings-camera-clean', 'task_running', ['carpet_mode', ...VACUUMING, 'gap_clean', 'mop_again', 'heavy_dirt', 'pet_things', ...IN_CLEAN]],
     ['settings-camera-busy', 'camera_busy', ['obstacle_recognition', 'pet_care', 'fill_light', 'obstacle_photos', 'pet_photos']],
   ])('holds the rows back in "%s" (%s)', async (scenario, reason, keys) => {
     const rows = await madeRows(scenario);
@@ -443,7 +441,14 @@ describe('the demo of the settings of the dock', () => {
     expect(await camera('device-settings', { setting: 'pet_care', option: '0' })).toEqual({ pet_care: '0', obstacle_photos: '1', pet_photos: 'pet_care_off' });
     expect(await camera('device-settings', { setting: 'obstacle_photos', option: '0' })).toEqual({ pet_care: '1', obstacle_photos: '0', pet_photos: 'photos_off' });
     // On again brings none of them back.
-    expect(await camera('settings-camera-off', { setting: 'obstacle_recognition', option: '1' })).toEqual({ pet_care: '0', obstacle_photos: '0', pet_photos: 'pet_care_off' });
+    expect(await camera('settings-no-recognition', { setting: 'obstacle_recognition', option: '1' })).toEqual({ pet_care: '0', obstacle_photos: '0', pet_photos: 'pet_care_off' });
+  });
+
+  it('fewer collisions follows recognition, both ways', async () => {
+    const collision = async (scenario: Scenario, option: string) =>
+      (await madeRows(scenario, { group: 'camera', setting: 'obstacle_recognition', option })).find(({ key }) => key === 'collision')!.blocked;
+    expect(await collision('device-settings', '0')).toBe('recognition_off');
+    expect(await collision('settings-no-recognition', '1')).toBeNull();
   });
 
   it('refuses a delete, not a star, in "photos-admins", and says so in the live data', async () => {

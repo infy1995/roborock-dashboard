@@ -9,7 +9,8 @@ not saved.
 
 ## Turning it on
 
-1. In the Roborock app, switch obstacle photos on for the vacuum. Without that
+1. Switch obstacle photos on for the vacuum: in the Roborock app, where you also agree
+   to them, or later under Camera in the card's [Settings](card.md#settings). Without that
    the robot has no photos to give.
 2. In Home Assistant, choose Configure on the integration (Settings > Devices &
    services > Roborock Dashboard) and turn on
@@ -152,6 +153,7 @@ under Camera in the card's [Settings](card.md#settings) and in the Roborock app.
   vacuum, so no new ones come." The saved ones stay until they expire.
 - Turning Recognition off turns both off, and turning it on again does not bring them back.
 - They can be turned on in the card only if you agreed to the photos in the Roborock app before.
+  On some models, and on a vacuum that somebody shared with you, only the app can turn them on.
 - By default only administrators can change them, see the [option](entities.md#options) "Who can
   change the settings of the camera".
 

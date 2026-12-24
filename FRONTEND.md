@@ -876,8 +876,8 @@ are the rules of the controls, which the pull requests that add them keep; where
   opens nor sends; the section says why once, above its rows, in the words of the first row that waits (`deviceBlockText`, which goes by the row: photos and care around pets
   have words of their own). Only what a single row waits for says so right under that
   row, not dimmed with it: `app_only`, for what can be changed only in the Roborock app (the voice assistant turned off, recognition or care around pets). That of the photos names them, and stands above their section
-  as the others. A row without options only shows its value and waits for nothing: no reason dims it or is said, also `admins_only`. A change of it that waited is
-  dropped at its turn, with the notice. One not read can still be asked for. Where only an
+  as the others. A row without options only shows its value and waits for nothing: no reason of `blocked` dims it or is said, also not `admins_only` (an update or being offline dims it as any other). A change of a blocked row that waited is
+  dropped at its turn, with the notice; one whose value the row shows by then, as another option took it along, goes without a word. One not read can still be asked for. Where only an
   administrator may change the group (`admins_only`, told by the integration for this user; the card
   never looks at the user) one line says so above all the columns, beside the list of groups on a
   wide card and under it on others, and no section repeats it; the jobs of the dock stay open. Under "On
