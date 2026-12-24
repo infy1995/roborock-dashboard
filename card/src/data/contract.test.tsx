@@ -358,6 +358,11 @@ describe('the control command', () => {
     [{ action: 'back_to_clean' }, requests.control_back_to_clean],
     [{ action: 'clean_tray' }, requests.control_clean_tray],
     [{ action: 'drain_tank' }, requests.control_drain_tank],
+    [
+      { action: 'switch_schedule', schedule: '1766570000001', on: false, version: '74493407751456b8' },
+      requests.control_switch_schedule,
+    ],
+    [{ action: 'delete_schedule', schedule: '1766570000001' }, requests.control_delete_schedule],
   ];
 
   it('sends each action as the integration expects', async () => {

@@ -900,8 +900,20 @@
   "schedule.other_map_rooms": "Rooms of another map",
   "schedule.date_passed": "This date has passed.",
   "schedule.open_unknown": "This clean uses something the card doesn't know. You can turn it off or on and delete it here; change it in the Roborock app.",
+  "schedule.open_unknown_app": "This clean uses something the card doesn't know. Change it in the Roborock app.",
   "schedule.open_other_map": "This clean is for another map. You can turn it off or on and delete it here.",
+  "schedule.open_other_map_only": "This clean is for another map.",
   "schedule.open_patrol": "A patrol set up in the Roborock app. You can turn it off or delete it here.",
+  "schedule.open_patrol_only": "A patrol set up in the Roborock app.",
   "schedule.zone": "The vacuum's clock is set to {city}, where it is {time} now. The times below are the vacuum's.",
-  "schedule.kept_in_app": "This vacuum keeps its schedule in the Roborock app."
+  "schedule.kept_in_app": "This vacuum keeps its schedule in the Roborock app.",
+  "schedule.delete": "Delete",
+  "schedule.cancel": "Cancel",
+  "schedule.delete_question": "Delete this clean from the schedule?",
+  "schedule.changed": "This clean changed meanwhile. Check it and turn it on again.",
+  "schedule.unconfirmed": "The vacuum didn't confirm the change. Check the schedule before you try again.",
+  "schedule.zone_unknown": "The vacuum's time zone is not known, so this clean cannot be turned on here.",
+  "schedule.admins_only": "Only a Home Assistant administrator can change the schedule.",
+  "schedule.admins_patrol": "Only a Home Assistant administrator can turn a patrol on.",
+  "schedule.admins_other": "Only a Home Assistant administrator can turn this on."
 }

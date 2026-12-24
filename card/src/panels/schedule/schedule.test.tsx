@@ -3,7 +3,7 @@ import { act } from 'preact/test-utils';
 import liveSchedules from '../../../../tests/fixtures/websocket/live_schedules.json';
 import { PANELS, type DashboardData, type PanelControls } from '../../card/panels';
 import { PhotoChanges } from '../../data/photo-changes';
-import type { ScheduleReads } from '../../data/schedules';
+import type { ScheduleControls, ScheduleReads } from '../../data/schedules';
 import type { LivePayload, ScheduleEntry, SchedulesPayload } from '../../data/types';
 import { createTranslator } from '../../i18n';
 import { button, mount, noFacts, noSchedules, texts, VACUUM } from '../../testing/fake-hass';
@@ -134,11 +134,11 @@ describe('Schedule', () => {
     ]],
     ['something the card does not know', 3, ['12:00 Wed', 'Whole home, Vac & Mop', 'Off'], [
       ['When', 'Time: 12:00', 'Chosen days: Wed'],
-      ['What', 'What to clean: Whole home', 'Mode: Vac & Mop', "This clean uses something the card doesn't know. You can turn it off or on and delete it here; change it in the Roborock app."],
+      ['What', 'What to clean: Whole home', 'Mode: Vac & Mop', "This clean uses something the card doesn't know. Change it in the Roborock app."],
     ]],
     ['another map', 4, ['08:00 Sat', 'Office, Vac & Mop', 'On'], [
       ['When', 'Time: 08:00', 'Chosen days: Sat'],
-      ['What', 'Rooms: Office', 'Mode: Vac & Mop', 'This clean is for another map. You can turn it off or on and delete it here.'],
+      ['What', 'Rooms: Office', 'Mode: Vac & Mop', 'This clean is for another map.'],
     ]],
     ['a room that is gone', 5, ['10:00 Tue', 'Kitchen, Vac & Mop', '1 room is no longer on the map.', 'Off'], [
       ['When', 'Time: 10:00', 'Chosen days: Tue'],
@@ -150,30 +150,31 @@ describe('Schedule', () => {
     ]],
     ['a patrol', 7, ['20:00 Every day', 'Patrol', 'On'], [
       ['When', 'Time: 20:00', 'Chosen days: Every day'],
-      ['What', 'A patrol set up in the Roborock app. You can turn it off or delete it here.'],
+      ['What', 'A patrol set up in the Roborock app.'],
     ]],
     ['something else', 8, ['22:00 Sun', 'Set up in the Roborock app', 'Off'], [
       ['When', 'Time: 22:00', 'Chosen days: Sun'],
-      ['What', "This clean uses something the card doesn't know. You can turn it off or on and delete it here; change it in the Roborock app."],
+      ['What', "This clean uses something the card doesn't know. Change it in the Roborock app."],
     ]],
     ['one the vacuum does not accept', 9, ['11:00 Mon', 'The rooms on the map have changed. Choose them again.', 'triangle'], [
       ['When', 'Time: 11:00', 'Chosen days: Mon'],
       ['What', 'Rooms: Kitchen, Living room', 'Mode: Vac & Mop', 'The rooms on the map have changed. Choose them again.'],
     ]],
     ['a time that cannot be read', 10, ['Set up in the Roborock app', 'Whole home, Vac & Mop', 'On'], [
-      ['What', 'What to clean: Whole home', 'Mode: Vac & Mop', "This clean uses something the card doesn't know. You can turn it off or on and delete it here; change it in the Roborock app."],
+      ['What', 'What to clean: Whole home', 'Mode: Vac & Mop', "This clean uses something the card doesn't know. Change it in the Roborock app."],
     ]],
     // Its time and what it does say the same: once.
     ['nothing that can be read', 11, ['Set up in the Roborock app', ''], [
-      ['What', "This clean uses something the card doesn't know. You can turn it off or on and delete it here; change it in the Roborock app."],
+      ['What', "This clean uses something the card doesn't know. Change it in the Roborock app."],
     ]],
   ])('shows %s in the list and opened', async (_name, digit, row, opened) => {
     const { root } = await show({ schedules: { entries: some(digit), next: null } });
     expect(said(rows(root)[0])).toEqual(row);
     expect(details(root)).toEqual(opened);
-    // Only what is off is quiet; what has no switch yet has none.
+    // Only what is off is quiet.
     expect(root.querySelector('.entry-row.dim') !== null).toBe(recorded(digit).state === 'off');
-    expect(root.querySelector('[role="switch"]')).toBeNull();
+    // With `controls: false` nothing changes anything.
+    expect(root.querySelector('[role="switch"], .schedule-delete, .schedule-locked')).toBeNull();
   });
 
   it('says that rooms are of another map where they have no names', async () => {
@@ -434,6 +435,251 @@ describe('Schedule', () => {
         other.root.querySelector('img.map')!.dispatchEvent(new Event('error'));
       });
       expect(other.root.querySelector('.no-map')).not.toBeNull();
+    });
+  });
+
+  describe('the switches and Delete', () => {
+    /** The changes as the shell gives them; `answer` ends the call that is out. */
+    const changing = (more: Partial<ScheduleControls> = {}) => {
+      let answer!: (code: string) => Promise<void>;
+      const send = vi.fn(() => new Promise((resolve) => {
+        answer = (code) => act(async () => resolve({ code }));
+      }));
+      const scheduleControls = { sending: null, notice: null, send, ...more } as unknown as ScheduleControls;
+      return { scheduleControls, send, answer: (code: string) => answer(code) };
+    };
+    const flips = (root: ParentNode, digit: number) =>
+      rows(root).find((row) => row.dataset.entry === recorded(digit).id)!.querySelector<HTMLElement>('[role="switch"]');
+    const pill = (root: ParentNode, name: string) =>
+      [...root.querySelectorAll<HTMLElement>('.schedule-delete button')].find((one) => one.textContent === name)!;
+    const without = (digit: number) => ({ entries: ALL.entries.filter(({ id }) => id !== recorded(digit).id) });
+    const UNKNOWN = "This clean uses something the card doesn't know.";
+
+    it('are on each clean that is on or off, named by it', async () => {
+      const { root } = await show({ data: changing() });
+      expect(rows(root).map((row) => {
+        const flip = row.querySelector('[role="switch"]');
+        return [row.dataset.entry!.slice(-2), flip && [flip.getAttribute('aria-checked'), flip.getAttribute('aria-disabled')]];
+      })).toEqual([
+        ['04', ['true', null]], ['02', ['true', null]],
+        // A room of it is gone; and the one that runs once has passed.
+        ['05', ['false', 'true']], ['09', null], ['03', ['false', null]], ['06', ['false', 'true']],
+        ['01', ['true', null]], ['07', ['true', null]], ['08', ['false', null]], ['10', ['true', null]], ['11', null],
+      ]);
+      expect([1, 7, 10].map((digit) => flips(root, digit)!.getAttribute('aria-label'))).toEqual([
+        '17:43 Mon, Kitchen, Living room, Vac & Mop', '20:00 Every day, Patrol', 'Set up in the Roborock app, Whole home, Vac & Mop',
+      ]);
+    });
+
+    it('a tap on the row opens and never switches, one on the switch sends and never opens', async () => {
+      const { scheduleControls, send } = changing();
+      const { root, memory } = await show({ data: { scheduleControls } });
+      await tap(opener(root, 2));
+      expect([send.mock.calls.length, memory.open]).toEqual([0, recorded(2).id]);
+      await tap(flips(root, 1)!);
+      await tap(flips(root, 3)!);
+      expect(memory.open).toBe(recorded(2).id);
+      expect(send.mock.calls).toEqual([
+        [{ action: 'switch_schedule', schedule: recorded(1).id, on: false, version: recorded(1).version }],
+        [{ action: 'switch_schedule', schedule: recorded(3).id, on: true, version: recorded(3).version }],
+      ]);
+      // Nothing moves before the vacuum has it.
+      expect(flips(root, 1)!.getAttribute('aria-checked')).toBe('true');
+      await tap(flips(root, 5)!);
+      expect(send).toHaveBeenCalledTimes(2);
+    });
+
+    it('wait for the one that is out, whose ring stays through a push', async () => {
+      const { scheduleControls, send } = changing({ sending: { id: recorded(1).id, action: 'switch_schedule' } });
+      const given = { data: { scheduleControls } };
+      const { root, again } = await show(given);
+      await again({ ...given, schedules: { entries: ALL.entries.map((entry) => (entry.id === recorded(1).id ? { ...entry, state: 'off' as const } : entry)) } });
+      expect([flips(root, 1)!.getAttribute('aria-busy'), flips(root, 1)!.querySelector('.control-spinner')]).toEqual(['true', expect.anything()]);
+      expect([flips(root, 2)!.getAttribute('aria-disabled'), flips(root, 2)!.getAttribute('aria-busy')]).toEqual(['true', null]);
+      expect(pill(root, 'Delete').getAttribute('aria-disabled')).toBe('true');
+      for (const one of [flips(root, 1)!, flips(root, 2)!, pill(root, 'Delete')]) {
+        await tap(one);
+      }
+      expect(send).not.toHaveBeenCalled();
+      expect(root.querySelector('.part-question')).toBeNull();
+    });
+
+    it.each<[string, Partial<ScheduleEntry>, string, string]>([
+      ['time_passed', { ...recorded(6), date: '12-07' }, 'This date has passed.', 'Ten termin już minął.'],
+      ['rooms_gone', recorded(5), '1 room is no longer on the map.', '1 pokoju nie ma już na mapie.'],
+      ['zone_unknown', { ...recorded(6), blocked: 'zone_unknown', date: '12-07' }, "The vacuum's time zone is not known, so this clean cannot be turned on here.", 'Nie wiadomo, w jakiej strefie czasowej działa robot, więc tego sprzątania nie można tu włączyć.'],
+      ['admins_only of a patrol', { ...recorded(7), state: 'off', blocked: 'admins_only' }, 'Only a Home Assistant administrator can turn a patrol on.', 'Patrol może włączyć tylko administrator Home Assistanta.'],
+      ['admins_only of something else', { ...recorded(8), blocked: 'admins_only' }, 'Only a Home Assistant administrator can turn this on.', 'To może włączyć tylko administrator Home Assistanta.'],
+    ])('say once in the row and once opened why it cannot be turned on: %s', async (_name, entry, english, polish) => {
+      for (const [language, line] of [['en', english], ['pl', polish]]) {
+        const { root } = await show({ language, schedules: { next: null, entries: [entry as ScheduleEntry] }, data: changing() });
+        expect(texts(root, '.schedule-list .entry-line').filter((one) => one === line)).toHaveLength(1);
+        expect(texts(root, '.zone-details .control-note').filter((one) => one === line)).toHaveLength(1);
+        expect(root.querySelector('[role="switch"]')!.getAttribute('aria-disabled')).toBe('true');
+      }
+    });
+
+    it('give no words to a reason of a newer integration', async () => {
+      const entry = { ...recorded(3), edit: 'all', blocked: 'new_one' } as unknown as ScheduleEntry;
+      const { root } = await show({ schedules: { entries: [entry] }, data: changing() });
+      expect(root.querySelector('[role="switch"]')!.getAttribute('aria-disabled')).toBe('true');
+      expect(texts(root, '.zone-details .control-note')).toEqual([]);
+      expect(texts(root, '.schedule-list .entry-line')).toEqual(['Whole home, Vac & Mop']);
+    });
+
+    // What can be done here is said only where it can.
+    it.each<[string, Partial<ScheduleEntry>, Partial<SchedulesPayload>, string]>([
+      ['unknown, on', { ...recorded(3), state: 'on' }, {}, `${UNKNOWN} You can turn it off or on and delete it here; change it in the Roborock app.`],
+      ['unknown, off', recorded(3), {}, `${UNKNOWN} You can turn it off or on and delete it here; change it in the Roborock app.`],
+      ['unknown, blocked', { ...recorded(3), blocked: 'rooms_gone' }, {}, `${UNKNOWN} Change it in the Roborock app.`],
+      ['unknown, on, a room gone', { ...recorded(5), state: 'on', blocked: null, edit: 'none' }, {}, `${UNKNOWN} Change it in the Roborock app.`],
+      ['unknown, on, its date passed', { ...recorded(6), state: 'on', blocked: null, edit: 'none' }, {}, `${UNKNOWN} Change it in the Roborock app.`],
+      ['unknown, once, no zone', { ...recorded(6), date: '12-07', state: 'on', blocked: null, edit: 'none' }, { zone: null }, `${UNKNOWN} Change it in the Roborock app.`],
+      ['unknown, once, today', { ...recorded(6), date: '12-07', state: 'on', blocked: null, edit: 'none' }, {}, `${UNKNOWN} You can turn it off or on and delete it here; change it in the Roborock app.`],
+      ['no clean, on, not to be turned on again', { ...recorded(8), state: 'on' }, { can_turn_on_other: false }, `${UNKNOWN} Change it in the Roborock app.`],
+      ['without a switch', recorded(11), {}, `${UNKNOWN} Change it in the Roborock app.`],
+      ['another map', recorded(4), {}, 'This clean is for another map. You can turn it off or on and delete it here.'],
+      ['another map, its date passed', { ...recorded(4), date: '12-04', days: null }, {}, 'This clean is for another map.'],
+      ['a patrol', recorded(7), { can_turn_on_other: false }, 'A patrol set up in the Roborock app. You can turn it off or delete it here.'],
+      ['a patrol that is off', { ...recorded(7), state: 'off' }, {}, 'A patrol set up in the Roborock app.'],
+      ['a patrol, not to be changed', recorded(7), { can_change: false }, 'A patrol set up in the Roborock app.'],
+      ['another map, not to be changed', recorded(4), { can_change: false }, 'This clean is for another map.'],
+      ['unknown, not to be changed', recorded(3), { can_change: false }, `${UNKNOWN} Change it in the Roborock app.`],
+      ['not accepted, only for the app', { ...recorded(4), state: 'disable' }, {}, 'The vacuum does not accept this clean. Change it in the Roborock app.'],
+    ])('leave an opened clean true: %s', async (_name, entry, schedules, line) => {
+      const { root } = await show({ schedules: { next: null, ...schedules, entries: [entry as ScheduleEntry] }, data: changing() });
+      expect(texts(root, '.schedule-what .control-note')[entry.id === recorded(5).id ? 1 : 0]).toBe(line);
+      // Whatever it is, whoever may change the schedule can delete it.
+      expect(!!pill(root, 'Delete')).toBe(schedules.can_change !== false);
+    });
+
+    it('are not there for whoever may not change the schedule, who is told so once', async () => {
+      const { root, again } = await show({ schedules: { can_change: false }, data: changing({ notice: { id: 'x', text: 'Old' } }) });
+      expect(root.querySelector('[role="switch"], .schedule-delete')).toBeNull();
+      expect(rows(root)[0].querySelector('.entry-aside')!.textContent).toBe('On');
+      const line = 'Only a Home Assistant administrator can change the schedule.';
+      expect(texts(root, '.control-note').filter((text) => text === line)).toHaveLength(1);
+      expect(root.querySelector('.schedule-locked')!.nextElementSibling!.classList.contains('zones')).toBe(true);
+      // Nothing to change, nothing to say.
+      await again({ schedules: { can_change: false, entries: [], next: null }, data: changing() });
+      expect(root.textContent).not.toContain(line);
+      await again({ language: 'pl', schedules: { can_change: false }, data: changing() });
+      expect(root.querySelector('.schedule-locked')!.textContent).toBe('Harmonogram może zmieniać tylko administrator Home Assistanta.');
+    });
+
+    it('have what the last change has to say at the top of the tab, announced, over the clock', async () => {
+      const notice = { id: recorded(1).id, text: 'Not confirmed' };
+      const { root } = await show({ schedules: { zone: 'Europe/London', zone_differs: true }, data: changing({ notice }) });
+      const [first, clock] = root.querySelectorAll('.tab-notices');
+      expect(first.querySelector('[role="status"]')!.textContent).toBe('Not confirmed');
+      expect(clock.querySelector('[role="status"]')).toBeNull();
+      expect(first.nextElementSibling).toBe(clock);
+    });
+
+    describe('Delete', () => {
+      const asks = (root: ParentNode) => root.querySelector('.schedule-delete .part-question') !== null;
+
+      it('asks first, with the focus on Cancel; Cancel and Esc give it back', async () => {
+        const { scheduleControls, send } = changing();
+        const { root } = await show({ data: { scheduleControls } });
+        await tap(pill(root, 'Delete'));
+        expect(texts(root, '.schedule-delete p, .schedule-delete button')).toEqual(['Delete this clean from the schedule?', 'Delete', 'Cancel']);
+        expect(document.activeElement).toBe(pill(root, 'Cancel'));
+        await tap(pill(root, 'Cancel'));
+        expect([asks(root), document.activeElement]).toEqual([false, pill(root, 'Delete')]);
+        await tap(pill(root, 'Delete'));
+        const outside = vi.fn();
+        document.body.addEventListener('keydown', outside);
+        const key = (name: string) => act(() => void document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true })));
+        await key('Escape');
+        expect([asks(root), document.activeElement, outside.mock.calls.length]).toEqual([false, pill(root, 'Delete'), 0]);
+        // Without a question Esc is for what is around it.
+        await key('Escape');
+        expect(outside).toHaveBeenCalledOnce();
+        document.body.removeEventListener('keydown', outside);
+        expect(send).not.toHaveBeenCalled();
+      });
+
+      it('goes with its clean as another one is opened', async () => {
+        const { root } = await show({ data: changing() });
+        await tap(pill(root, 'Delete'));
+        await tap(opener(root, 2));
+        expect(asks(root)).toBe(false);
+        expect(document.activeElement).toBe(opener(root, 2));
+      });
+
+      it.each<[string, Form, boolean]>([
+        ['beside the list, the list first', 'wide', true],
+        ['beside the list, the answer first', 'wide', false],
+        ['on a phone, the list first', 'narrow', true],
+        ['on a phone, the answer first', 'narrow', false],
+      ])('closes the clean once it is gone, with the focus on the next row: %s', async (_name, form, listFirst) => {
+        const { scheduleControls, send, answer } = changing();
+        const { root, again, memory } = await show({ form, data: { scheduleControls } });
+        await tap(opener(root, 3));
+        await tap(pill(root, 'Delete'));
+        await tap(pill(root, 'Delete'));
+        expect(send.mock.calls).toEqual([[{ action: 'delete_schedule', schedule: recorded(3).id }]]);
+        const out: Given = { form, data: { scheduleControls: { ...scheduleControls, sending: { id: recorded(3).id, action: 'delete_schedule' } } } };
+        await again(out);
+        expect(pill(root, 'Delete').getAttribute('aria-busy')).toBe('true');
+        // Neither again, nor away from it, while it is out.
+        await tap(pill(root, 'Cancel'));
+        await tap(pill(root, 'Delete'));
+        expect([send.mock.calls.length, asks(root)]).toEqual([1, true]);
+        if (listFirst) {
+          await again({ ...out, schedules: without(3) });
+          await answer('ok');
+        } else {
+          await answer('ok');
+          // The clean closes with the answer, whenever its row goes.
+          expect(memory.open).toBeNull();
+        }
+        await again({ form, schedules: without(3), data: { scheduleControls } });
+        expect([memory.open, asks(root)]).toEqual([null, false]);
+        // By the time of day the one of 15:00 stands after the one of 12:00.
+        expect(document.activeElement).toBe(opener(root, 6));
+      });
+
+      it('of the last one of the list gives the focus to the list', async () => {
+        const { scheduleControls, answer } = changing();
+        const { root, again } = await show({ data: { scheduleControls } });
+        await tap(opener(root, 11));
+        await tap(pill(root, 'Delete'));
+        await tap(pill(root, 'Delete'));
+        await answer('ok');
+        await again({ schedules: without(11), data: { scheduleControls } });
+        expect(document.activeElement).toBe(root.querySelector('.schedule-list'));
+      });
+
+      it('that did not go through leaves the clean open, with the focus on Delete', async () => {
+        const { scheduleControls, answer } = changing();
+        const { root, again, memory } = await show({ form: 'narrow', data: { scheduleControls } });
+        await tap(opener(root, 3));
+        await tap(pill(root, 'Delete'));
+        await tap(pill(root, 'Delete'));
+        await again({ form: 'narrow', data: { scheduleControls: { ...scheduleControls, sending: { id: recorded(3).id, action: 'delete_schedule' } } } });
+        await answer('timeout');
+        await again({ form: 'narrow', data: { scheduleControls } });
+        expect([asks(root), memory.open]).toEqual([false, recorded(3).id]);
+        expect(document.activeElement).toBe(pill(root, 'Delete'));
+        // Deleted elsewhere later, it closes as any other: the focus on the first row.
+        await again({ form: 'narrow', schedules: without(3), data: { scheduleControls } });
+        expect(document.activeElement).toBe(opener(root, 4));
+      });
+
+      it('shows its ring again after another tab, and takes no focus', async () => {
+        const { scheduleControls } = changing({ sending: { id: recorded(1).id, action: 'delete_schedule' } });
+        const { root } = await show({ data: { scheduleControls } });
+        expect([asks(root), pill(root, 'Delete').getAttribute('aria-busy')]).toEqual([true, 'true']);
+        expect(document.activeElement).toBe(document.body);
+      });
+
+      it('reads in Polish', async () => {
+        const { root } = await show({ language: 'pl', data: changing() });
+        await tap(pill(root, 'Usuń'));
+        expect(texts(root, '.schedule-delete p, .schedule-delete button')).toEqual(['Usunąć to sprzątanie z harmonogramu?', 'Usuń', 'Anuluj']);
+      });
     });
   });
 

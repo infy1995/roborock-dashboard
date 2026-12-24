@@ -1,9 +1,9 @@
 // The cleans the vacuum starts by itself, by their time of day, in one section, and
 // what stands in it while there is no list.
 import type { ComponentChildren } from 'preact';
-import { schedulesStand, type ScheduleReads } from '../../data/schedules';
+import { blockText, schedulesStand, type ScheduleControls, type ScheduleReads } from '../../data/schedules';
 import type { ScheduleEntry, SchedulesPayload } from '../../data/types';
-import { cleanText, datePassed, goneText, refusedText, repeatText } from '../../format/schedules';
+import { cleanText, datePassed, goneText, refusedText, repeatText, whenText } from '../../format/schedules';
 import type { Translate } from '../../i18n';
 import { Icon } from '../../ui/icon';
 import { Notice } from '../../ui/notice';
@@ -18,6 +18,8 @@ interface ListProps {
   now: Date;
   /** The clean shown beside the list, whose row is marked. */
   selected: string | null;
+  /** What its switches send; null where nothing may be changed. */
+  controls: ScheduleControls | null;
   t: Translate;
   language: string;
   onOpen(id: string): void;
@@ -57,8 +59,8 @@ export function List(props: ListProps) {
   );
 }
 
-function Row({ entry, schedules, now, selected, t, language, onOpen }: ListProps & { entry: ScheduleEntry }) {
-  const { state, time } = entry;
+function Row({ entry, schedules, now, selected, controls, t, language, onOpen }: ListProps & { entry: ScheduleEntry }) {
+  const { id, state, time, version } = entry;
   const refused = refusedText(entry, t);
   // Why the vacuum does not accept it, or what is missing of what it cleans.
   const warning = refused ?? goneText(entry, t);
@@ -67,6 +69,10 @@ function Row({ entry, schedules, now, selected, t, language, onOpen }: ListProps
   // What is said of the same thing twice is said once.
   const place = refused || clean === when ? null : clean;
   const passed = !refused && datePassed(entry, schedules.zone, now);
+  const flips = controls !== null && (state === 'on' || state === 'off');
+  const block = flips ? blockText(entry, t) : null;
+  const sending = controls?.sending ?? null;
+  const pending = sending?.id === id && sending.action === 'switch_schedule';
   const aside: ComponentChildren =
     state === 'disable' ? <Icon name="warning" size={20} /> : state && t(state === 'on' ? 'device.on' : 'device.off');
   return (
@@ -83,13 +89,25 @@ function Row({ entry, schedules, now, selected, t, language, onOpen }: ListProps
           {place && <span class="entry-line">{place}</span>}
           {warning && <span class="entry-line warn">{warning}</span>}
           {passed && <span class="entry-line">{t('schedule.date_passed')}</span>}
+          {block && <span class="entry-line">{block}</span>}
         </>
       }
-      selected={entry.id === selected}
+      selected={id === selected}
       dim={state === 'off'}
-      toggle={null}
+      toggle={
+        flips
+          ? {
+              checked: state === 'on',
+              pending,
+              // One change at a time; and what cannot be turned on can still be turned off.
+              disabled: !pending && (sending !== null || (state === 'off' && entry.blocked !== null)),
+              name: [...new Set([whenText(entry, t, language), clean])].join(', '),
+              onToggle: () => void controls.send({ action: 'switch_schedule', schedule: id, on: state === 'off', version }),
+            }
+          : null
+      }
       aside={aside}
-      onOpen={() => onOpen(entry.id)}
+      onOpen={() => onOpen(id)}
     />
   );
 }

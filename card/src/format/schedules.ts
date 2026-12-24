@@ -65,11 +65,14 @@ export const whenText = (entry: ScheduleEntry, t: Translate, language: string): 
   entry.time === null ? t('schedule.in_app') : `${entry.time} ${repeatText(entry, t, language)}`;
 
 /**
- * Whether the date of a schedule that runs once is neither today nor tomorrow on the vacuum's
- * clock: it has no year, and one still to come is never further away. False for a clock that is
- * not known.
+ * Whether the time of a schedule that runs once has passed, as the integration says of one that is
+ * off, or its date is neither today nor tomorrow on the vacuum's clock: it has no year, and one
+ * still to come is never further away. False for a clock that is not known.
  */
-export function datePassed({ date }: ScheduleEntry, zone: string | null, now: Date): boolean {
+export function datePassed({ date, blocked }: ScheduleEntry, zone: string | null, now: Date): boolean {
+  if (blocked === 'time_passed') {
+    return true;
+  }
   const today = date === null ? null : wallTime(zone, now)?.date;
   if (!today) {
     return false;
@@ -134,6 +137,18 @@ export function refusedText({ state, edit, rooms }: ScheduleEntry, t: Translate)
     return t('schedule.refused_in_app');
   }
   return t(rooms?.length ? 'schedule.rooms_changed' : 'schedule.map_changed');
+}
+
+/** Whether a schedule can be turned off here and on again, as far as is known (`blocked` is only of one that is off). */
+export function goesBothWays(entry: ScheduleEntry, { zone, can_turn_on_other }: SchedulesPayload, now: Date): boolean {
+  const { state, kind, blocked, date, rooms } = entry;
+  return (
+    (state === 'on' || state === 'off') &&
+    blocked === null &&
+    (kind === 'clean' || can_turn_on_other) &&
+    !rooms?.some(({ on_map }) => on_map === false) &&
+    (date === null || (zone !== null && !datePassed(entry, zone, now)))
+  );
 }
 
 /** How many rooms of a schedule are no longer on the map; null for none. */

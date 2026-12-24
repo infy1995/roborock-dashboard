@@ -377,7 +377,8 @@ Checking) and does not renumber this rule as 6. -->
     `ModalDialog` (`ui/dialog.tsx`: no other `<dialog>` in `ui/` or the panels), the one list of
     warnings and notices `WarningList` (`ui/warnings.tsx`, with `TabNotices` for the notices above
     the zones of a tab), the way back of what opens in place of a list on a phone `Back` (`ui/back.tsx`), the row of a
-    thing that opens and has a switch of its own `EntryRow` (`ui/setting-list.tsx`), the one choice of a
+    thing that opens and has a switch of its own `EntryRow` (`ui/setting-list.tsx`), the question before
+    what cannot be undone `Question` (`ui/question.tsx`: a part's counter, Delete of a schedule), the one choice of a
     setting `SettingChoice` (`ui/settings.tsx`: chips or the water slider, for
     the rows and the phone's sheet `SettingsSheet`) with `RowChoices` around it (the choices
     of a row under their names: in the sheet, a room and the zones), the row a mode adds
@@ -645,11 +646,11 @@ are the rules of the controls, which the pull requests that add them keep; where
 - **Two paths.** Start, pause, resume, to the dock and the station's actions
   call core's services with `hass.callService`, as do Find the robot
   (`vacuum.locate`) and a routine (`button.press`); settings, passes, rooms, zones,
-  the jobs of the dock and a part's counter go through `roborock_dashboard/control`. The card writes
+  the jobs of the dock, a part's counter and a change of a schedule go through `roborock_dashboard/control`. The card writes
   to the vacuum no other way.
 - **Only on a tap or a key.** Nothing is sent on mount, re-render, a push or a
   reconnect, and nothing is sent again by itself. The one exception: 5 s after a
-  call that went through (not a setting, a part's counter, the order of the rooms, a skip, an added area nor Find the robot; a partial answer of rooms or zones
+  call that went through (not a setting, a part's counter, a change of a schedule, the order of the rooms, a skip, an added area nor Find the robot; a partial answer of rooms or zones
   counts, judged by its moment), if it still waits for core's state, the card
   asks once for `roborock_dashboard/refresh` (a job of the dock: unless `dock_task` is known by then, as its
   state says only that the mop is washed); a newer call replaces it, an
@@ -677,8 +678,8 @@ are the rules of the controls, which the pull requests that add them keep; where
 - **No question first.** Each button names what it does: "To the dock" while the
   robot is idle, "End and go to the dock" while a clean runs or is paused, Clean
   with what it cleans and, with several maps, the map. A setting applies when it
-  is chosen. A running clean can always be paused at once. The one exception:
-  the reset of a part's counter asks first, as it cannot be undone. The jobs of the
+  is chosen. A running clean can always be paused at once. The exceptions:
+  the reset of a part's counter and Delete of a schedule ask first, as they cannot be undone. The jobs of the
   dock ask nothing: the sentence over each button says what it does, and Stop ends it.
 - **A part's counter** (the board `now-parts-states-wide`): with controls every
   row of Parts is a button with a chevron, also while a clean runs; a tap opens
@@ -911,9 +912,18 @@ are the rules of the controls, which the pull requests that add them keep; where
   Off stands as text, and a triangle for a clean that the vacuum does not accept, with the
   reason in the warning ink in place of what it cleans; how many of its rooms are gone from the map stands
   under what it cleans in the same ink. One that only the app can set again says that in both places, and
-  nothing of turning it on. While the rooms of the current map are not known, a clean of
-  rooms does not say why it cannot be changed. Today no row has a switch: the tab only shows, the same with
-  `controls: false`. The rooms of a clean are drawn as Clean draws the chosen ones, but take no
+  nothing of turning it on. The switch acts at once and moves only with the live payload: its ring stands
+  until the answer, also through a push, and the other switches and Delete wait, dimmed. There is no queue, and nothing is
+  sent again (`useScheduleControls`, held by the shell, so that a change and what it has to say outlive a look at
+  another tab). One that is off and cannot be turned on waits, dimmed, with the reason under the row and in the opened
+  clean; an unknown reason has no words. An opened clean says that it can be turned off, on or deleted here
+  only where that holds. While the rooms of the current map are not known, a clean of
+  rooms does not say why it cannot be changed. Without the right to
+  change the schedule one line over the list says so, and with `controls: false` nothing does: in both the tab
+  only shows. What a change has to say stands at the top of the tab, one at a time, until the next change, the
+  next version of that clean or a new connection. **Delete** stands at the end of an opened clean and asks first
+  (`Question`), with the focus on Cancel; Esc and Cancel give it back to Delete. Once the clean is deleted the focus
+  goes to the next row, else to the list. The rooms of a clean are drawn as Clean draws the chosen ones, but take no
   tap, and never touch what Clean will clean. Rows stay while they are read again; what
   was not read is never shown as "no cleans". A clean deleted elsewhere closes, and the focus goes
   to the row shown last, else to the first one.
@@ -1261,7 +1271,8 @@ are the rules of the controls, which the pull requests that add them keep; where
   tap hits a pin). The width and look specs walk the tabs by their buttons,
   so a new panel is checked by them without editing them.
   `card/e2e/settings.spec.ts` holds the columns of Settings at each form, its groups and
-  a switch, `card/e2e/schedule.spec.ts` the columns of Schedule and its way back on a phone.
+  a switch, `card/e2e/schedule.spec.ts` the columns of Schedule, its way back and
+  the two targets of a row on a phone, and the focus of the question of Delete.
 - `scripts/wsl_mockup_guard.sh` (rule 10) puts each board beside the demo; it
   does not fail on a difference, so whoever runs it looks at the pictures. Which demo
   state, panel and width belong to each board is in the table of the boards'

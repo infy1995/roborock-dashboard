@@ -2324,6 +2324,28 @@ button.part > .icon:last-of-type {
 .schedule-list .notice:not(:only-child) {
   color: var(--primary-text-color);
 }
+.schedule-locked {
+  margin: 0 0 12px;
+}
+/* Delete stands under both sections; its question takes its place, on a section of its own
+   and so without a tile, in the ink of what is lost. */
+.schedule-delete {
+  grid-column: 1 / -1;
+}
+.schedule-delete .part-question {
+  margin: 0;
+  padding: 0;
+  gap: 8px;
+  background: none;
+}
+.schedule-delete .part-reset:not([aria-busy]) {
+  border-color: var(--divider-color);
+  background: none;
+  font-weight: 500;
+}
+.schedule-delete .part-reset:not([aria-busy], [aria-disabled]) {
+  color: var(--rr-error-ink);
+}
 :is(.schedule-when, .schedule-what) dl {
   max-width: none;
 }
@@ -2985,6 +3007,13 @@ button.setting-row {
   justify-content: end;
   width: 56px;
   height: 44px;
+}
+/* The track fades, not the button, whose focus ring stays whole. */
+.entry-switch[aria-disabled] {
+  cursor: default;
+}
+.entry-switch[aria-disabled] > .setting-switch {
+  opacity: 0.45;
 }
 .entry-aside {
   display: inline-flex;

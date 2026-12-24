@@ -837,13 +837,13 @@ turned them on and they double the pins, turn them off there.
 ## Schedule
 
 The second tab lists the cleans that the vacuum starts by itself at a set time, as you set them in the
-Roborock app, by their time. You can look at them here; change them in the app.
+Roborock app, by their time. Here you can turn them on and off and delete them; to add or edit one, use the app.
 The card shows the tab when your vacuum keeps its schedule itself. Some vacuums keep it in the Roborock app
 instead, among them those of the US region: such a vacuum shows the tab after a restart of
 Home Assistant until it has answered for the first time.
 
-Each row has the time and the days (or the one date), what is cleaned and in which mode, and whether it is on. A
-line under it says when its date has passed and, in the warning colour, when a room of it is no longer on the map or
+Each row has the time and the days (or the one date), what is cleaned and in which mode, and a switch. A
+line under it says when its date has passed or why it cannot be turned on and, in the warning colour, when a room of it is no longer on the map or
 why the vacuum does not accept it and whether you change it in the Roborock app (with a triangle). Patrols and cleans that the
 card cannot read are listed too, as set up in the app. Schedules of [routines](#routines) are not here.
 
@@ -851,6 +851,17 @@ Tap a row to see the clean: when it starts, what it cleans, and its rooms on the
 clean stands beside the list, and the next one is shown first; on a phone it takes the
 place of the list. The rooms are shown only while the vacuum is on their map. Looking at them changes nothing of
 what [Clean](#choosing-rooms) will clean.
+
+The switch of a row turns the clean on or off. It moves once the vacuum has the change; until then a ring turns in it
+and the other switches wait. Some cleans can only be turned off here: one whose date has passed, one with a room that
+is no longer on the map, and one that runs once while the time zone of the vacuum is not known. One that the vacuum
+does not accept has no switch. "Delete" in an opened clean asks first, as it cannot be undone. When something goes
+wrong, a line at the top of the tab says so. After "The vacuum didn't confirm the change" look at the schedule before
+you try again: the card reads it again, and never sends a change twice.
+
+With the option [Who can change the settings of the vacuum](entities.md#options) set to administrators only, the others
+see the schedule without switches and Delete. Turning on a patrol also needs the right to change the camera's
+settings, as it drives through your home with the camera. With `controls: false` the tab shows the schedule only.
 
 All times are those of the vacuum's own clock. When it is set to another time zone than Home Assistant, a line
 above the list says which one and what time it is there. "Couldn't read the

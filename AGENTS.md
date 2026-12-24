@@ -101,7 +101,8 @@ state of a board says so (FRONTEND rule 10).
   photos, starring them, and history. The option does not cover the entities and actions of core's Roborock integration
   nor the app: its description says so.
 - The option "Who can change the settings of the camera" (`change_camera_settings`) does the
-  same for the group `camera` and for deleting saved photos. Its default, and what a missing
+  same for the group `camera`, for deleting saved photos and, together with the option above,
+  for turning on what starts no clean, as a patrol (`can_turn_on_other`, below). Its default, and what a missing
   or damaged value counts as, is administrators only. The integration refuses `photo_delete` of
   anybody else (`admins_only`) before it touches anything, and a `photo_update` that takes the
   star that alone keeps a photo, as the next pruning would delete it: that is judged by the

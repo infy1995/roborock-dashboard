@@ -64,8 +64,8 @@ const look = (panel: Element) => {
       element.getClientRects().length > 0 &&
       !(element.matches('.part-controls') && getComputedStyle(element).paddingTop === '0px'),
   );
-  // A frame of its own: four visible borders on what is not a section.
-  const OWN = ['button', '.map-view', '.map-pin', '.photo-tile', '.photo-frame', 'dialog'];
+  // A frame of its own: four visible borders on what is not a section, nor a control or a picture.
+  const OWN = ['button', '.setting-switch', '.map-view', '.map-pin', '.photo-tile', '.photo-frame', 'dialog'];
   const framed = [...panel.querySelectorAll('*')].filter((element) => {
     if (element.matches('.section') || OWN.some((own) => element.matches(own)) || element.getClientRects().length === 0) {
       return false;

@@ -1,5 +1,5 @@
-// The tab Schedule: the focus and the order of an opened clean on a phone, and the columns of a
-// wide card in the panel view. What the rows say is in its unit tests.
+// The tab Schedule: the focus and the order of an opened clean on a phone, the two targets of a
+// row, the question of Delete, and the columns of a wide card in the panel view. What the rows say is in its unit tests.
 import type { Locator, Page } from '@playwright/test';
 import { expect, loadedMap, openDemo, RECORDED_AT, setNarrow, settled, sticking, test } from './card';
 
@@ -31,6 +31,52 @@ test('on a phone a row opens its clean, the map below, and Back gives the focus 
   expect(await sticking(card)).toEqual([]);
   await back.click();
   await expect(rooms(card).getByRole('button')).toBeFocused();
+});
+
+test('on a phone the switch and the rest of a row are two targets', { tag: '@phone' }, async ({ page }) => {
+  const card = await openSchedule(page);
+  await setNarrow(page, card);
+  const row = rooms(card);
+  const flip = row.getByRole('switch');
+  const [whole, target] = [(await row.boundingBox())!, (await flip.boundingBox())!];
+  expect(whole.height).toBeGreaterThanOrEqual(44);
+  expect(target.height).toBeGreaterThanOrEqual(44);
+  expect(target.width).toBeGreaterThanOrEqual(44);
+  // Inside its own row, so that it lies over no part of the next one.
+  expect(target.y).toBeGreaterThanOrEqual(whole.y);
+  expect(target.y + target.height).toBeLessThanOrEqual(whole.y + whole.height);
+  const before = await flip.getAttribute('aria-checked');
+  const after = before === 'true' ? 'false' : 'true';
+  // At its corner: what opens the row lies under the whole of it.
+  await row.tap({ position: { x: target.x - whole.x + 3, y: target.y - whole.y + 3 } });
+  await expect(flip).toHaveAttribute('aria-checked', after);
+  await expect(card.locator('.schedule-what')).toHaveCount(0);
+  // Right beside it the row opens, and nothing is switched.
+  await row.tap({ position: { x: target.x - whole.x - 6, y: whole.height / 2 } });
+  await expect(card.locator('.schedule-what')).toBeVisible();
+  await card.getByRole('button', { name: 'Back to Schedule', exact: true }).click();
+  await expect(flip).toHaveAttribute('aria-checked', after);
+});
+
+test('Delete asks with the focus on Cancel, and gives it to the next row', { tag: '@desktop' }, async ({ page }) => {
+  const card = await openSchedule(page, { view: 'panel' });
+  await rooms(card).getByRole('button').click();
+  const remove = card.getByRole('button', { name: 'Delete', exact: true });
+  const cancel = card.getByRole('button', { name: 'Cancel', exact: true });
+  await remove.focus();
+  await page.keyboard.press('Enter');
+  await expect(cancel).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(cancel).toHaveCount(0);
+  await expect(remove).toBeFocused();
+  const count = await card.locator('.entries li').count();
+  const next = await card.locator('.entries li').nth(2).getAttribute('data-entry');
+  await page.keyboard.press('Enter');
+  await expect(cancel).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Enter');
+  await expect(card.locator('.entries li')).toHaveCount(count - 1);
+  await expect(card.locator(`[data-entry="${next}"]`).getByRole('button')).toBeFocused();
 });
 
 test('in the panel view the three columns stand side by side, and each scrolls on its own', { tag: '@desktop' }, async ({ page }) => {

@@ -120,9 +120,10 @@ export function noFacts(): VacuumFacts {
 }
 
 /** What a panel gets of the schedules on a vacuum without them. */
-export const noSchedules = (): Pick<DashboardData, 'useSchedules' | 'schedule' | 'mapRooms'> => ({
+export const noSchedules = (): Pick<DashboardData, 'useSchedules' | 'schedule' | 'scheduleControls' | 'mapRooms'> => ({
   useSchedules: () => ({ asking: false, retry: () => {} }),
   schedule: { open: null },
+  scheduleControls: null,
   mapRooms: { grid: null, names: {} },
 });
 

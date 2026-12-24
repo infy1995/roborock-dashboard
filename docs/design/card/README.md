@@ -348,8 +348,8 @@ every `settings-*` board has all five.
 ## The 0.19.0 boards
 
 The tab Schedule, second after Now, and the section Next clean on Now. The card shows
-the tab, with the cleans only to look at: On and Off stand as text where the boards draw
-the switches, and Add, the form and Delete are not there yet. It shows Next clean.
+the tab with the switches and Delete, and Next clean. Add and the form are not there yet: an
+opened clean is only shown, with Delete under it.
 
 - `schedule-wide`, `schedule-medium`, `schedule-phone`: the list, the map and the form, where Now has
   its columns. A switch acts at once; the rest of a row opens the clean, whose changes wait for Save. In the medium
@@ -361,7 +361,8 @@ the switches, and Add, the form and Delete are not there yet. It shows Next clea
   the one that starts next.
 - `schedule-states-wide`: the states of the list, the notices after a change (at the top of the tab, over all columns, one at a
   time), an opened clean that is only shown (plain rows without icons, as the facts of History) and Next clean. A
-  clean that the vacuum does not accept has a triangle in place of its switch. The rows of the
+  clean that the vacuum does not accept has a triangle in place of its switch. For a user who may not
+  change the schedule the board draws dimmed switches; the card has none there, On and Off as text, and no Delete. The rows of the
   boards of states leave the note under the list out where it says nothing about the state.
 - `schedule-form-states-wide`: the form: what Save waits for, one line under it; Once; what can be
   changed of a clean in Customize; the refusals. While changes are not saved every switch waits, also that of the opened
