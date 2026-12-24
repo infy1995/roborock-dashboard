@@ -37,6 +37,7 @@ const at = (more: Partial<QueueMoment> = {}): QueueMoment => ({
   mode: 'vac_and_mop',
   offered: () => true,
   blocked: () => false,
+  changed: () => false,
   ...more,
 });
 /** The queue in short: the option of each change and its stage. */
@@ -152,20 +153,21 @@ describe('next', () => {
     ['mode_changed', { mode: 'mop' }],
     ['mode_changed', { mode: null }],
     ['not_offered', { offered: () => false }],
+    ['settings_changed', { changed: () => true }],
   ] as const)('drops a change as %s', (reason, more) => {
     const { send, dropped, queue } = next([change('fan', 'A')], at(more));
     expect([send, reasons(dropped), queue]).toEqual([null, [`fan ${reason}`], []]);
   });
 
   it('names the first reason of several, in one order', () => {
-    const all = { vacuum: 'vacuum.two', epoch: 1, now: 99_999, blocked: () => true, mode: 'mop', offered: () => false };
+    const all = { vacuum: 'vacuum.two', epoch: 1, now: 99_999, blocked: () => true, mode: 'mop', offered: () => false, changed: () => true };
     const order: string[] = [];
     let moment: Partial<QueueMoment> = all;
-    for (const fixed of ['vacuum', 'epoch', 'now', 'blocked', 'mode', 'offered'] as const) {
+    for (const fixed of ['vacuum', 'epoch', 'now', 'blocked', 'mode', 'offered', 'changed'] as const) {
       order.push(next([change('fan', 'A')], at(moment)).dropped[0].reason);
       moment = { ...moment, [fixed]: at()[fixed] };
     }
-    expect(order).toEqual(['other_vacuum', 'disconnected', 'too_old', 'blocked', 'mode_changed', 'not_offered']);
+    expect(order).toEqual(['other_vacuum', 'disconnected', 'too_old', 'blocked', 'mode_changed', 'not_offered', 'settings_changed']);
     expect(next([change('fan', 'A')], at(moment)).send).not.toBeNull();
   });
 
@@ -222,5 +224,20 @@ describe('holdsOthers', () => {
 
   it('an empty queue holds nothing', () => {
     expect(holdsOthers([])).toBe(false);
+  });
+});
+
+describe('a change of the settings of the rooms', () => {
+  const rooms = change('room_settings', '[]', { group: 'rooms', mode: 'custom' });
+
+  it('goes only in the mode it was made in, whatever its key', () => {
+    expect(next([rooms], at({ mode: 'custom' })).send?.option).toBe('[]');
+    expect(reasons(next([rooms], at({ mode: 'mop' })).dropped)).toEqual(['room_settings mode_changed']);
+    expect(reasons(next([rooms], at({ mode: null })).dropped)).toEqual(['room_settings mode_changed']);
+  });
+
+  it('holds the other controls until it is answered', () => {
+    expect(holdsOthers([rooms])).toBe(true);
+    expect(holdsOthers([{ ...rooms, stage: 'sending' }])).toBe(true);
   });
 });

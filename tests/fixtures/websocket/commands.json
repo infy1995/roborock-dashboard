@@ -100,6 +100,10 @@
       "type": "roborock_dashboard/clean_order",
       "entity_id": "vacuum.robot"
     },
+    "room_settings": {
+      "type": "roborock_dashboard/room_settings",
+      "entity_id": "vacuum.robot"
+    },
     "map_rooms": {
       "type": "roborock_dashboard/map_rooms",
       "entity_id": "vacuum.robot"
@@ -202,6 +206,36 @@
       "map_rooms_version": "208732d03d5584ab",
       "segments": []
     },
+    "control_room_settings": {
+      "type": "roborock_dashboard/control",
+      "entity_id": "vacuum.robot",
+      "action": "set_room_settings",
+      "map": 0,
+      "map_rooms_version": "208732d03d5584ab",
+      "settings_version": "124f0f3c4b17af30",
+      "rooms": [
+        { "id": 3, "mode": "vac_and_mop", "fan": 104, "water": 203, "route": 300, "passes": 2 },
+        { "id": 2, "mode": "vacuum", "fan": 102, "water": 200, "route": null, "passes": 1 }
+      ]
+    },
+    "control_custom_rooms": {
+      "type": "roborock_dashboard/control",
+      "entity_id": "vacuum.robot",
+      "action": "custom_rooms",
+      "map": 0,
+      "map_rooms_version": "208732d03d5584ab",
+      "settings_version": "124f0f3c4b17af30",
+      "segments": [3, 2]
+    },
+    "control_custom_zones": {
+      "type": "roborock_dashboard/control",
+      "entity_id": "vacuum.robot",
+      "action": "custom_zones",
+      "map": 0,
+      "map_rooms_version": "208732d03d5584ab",
+      "zones": [[0.1, 0.2, 0.4, 0.5], [0.5, 0.5, 1, 1]],
+      "settings": { "mode": "vac_and_mop", "fan": 104, "water": 203, "route": 300, "passes": 2 }
+    },
     "control_whole_home": {
       "type": "roborock_dashboard/control",
       "entity_id": "vacuum.robot",
@@ -254,7 +288,9 @@
         "dirty_tank",
         "map_not_saved",
         "recognition_off",
-        "task_running"
+        "task_running",
+        "settings_changed",
+        "not_custom"
       ],
       "examples": {
         "ok": { "code": "ok" },
@@ -275,6 +311,10 @@
         "not_docked": { "code": "refused", "reason": "not_docked" },
         "dock_busy": { "code": "refused", "reason": "dock_busy" },
         "dirty_tank": { "code": "refused", "reason": "dirty_tank" }
+      },
+      "room_settings": {
+        "settings_changed": { "code": "refused", "reason": "settings_changed" },
+        "not_custom": { "code": "refused", "reason": "not_custom" }
       }
     },
     "map_rooms": {
@@ -320,6 +360,79 @@
         "unavailable": { "code": "unavailable" }
       }
     },
+    "room_settings": {
+      "codes": ["ok", "unsupported", "busy", "timeout", "failed", "unavailable"],
+      "examples": {
+        "ok": {
+          "code": "ok",
+          "map": 0,
+          "map_rooms_version": "208732d03d5584ab",
+          "version": "124f0f3c4b17af30",
+          "rooms": [
+            { "id": 1, "own": true, "mode": "vacuum", "fan": 105, "water": 200, "route": 300, "passes": 1 },
+            { "id": 2, "own": false, "mode": "vac_and_mop", "fan": 102, "water": 202, "route": 300, "passes": 1 },
+            { "id": 3, "own": true, "mode": "vac_and_mop", "fan": 103, "water": 203, "route": 300, "passes": 2 }
+          ],
+          "modes": [
+            { "mode": "vac_then_mop", "settings": [
+              { "key": "fan", "options": [101, 102, 103, 104], "default": 102 },
+              { "key": "water", "options": [201, 202, 203], "default": 202 },
+              { "key": "route", "options": [304, 300], "default": 300 },
+              { "key": "passes", "options": [1], "default": 1 }
+            ] },
+            { "mode": "vac_and_mop", "settings": [
+              { "key": "fan", "options": [101, 102, 103, 104], "default": 102 },
+              { "key": "water", "options": [201, 202, 203], "default": 202 },
+              { "key": "route", "options": [304, 300], "default": 300 },
+              { "key": "passes", "options": [1, 2], "default": 1 }
+            ] },
+            { "mode": "mop", "settings": [
+              { "key": "fan", "options": [], "default": 105 },
+              { "key": "water", "options": [201, 202, 203], "default": 202 },
+              { "key": "route", "options": [304, 300, 301, 303], "default": 300 },
+              { "key": "passes", "options": [1, 2], "default": 1 }
+            ] },
+            { "mode": "vacuum", "settings": [
+              { "key": "fan", "options": [101, 102, 103, 104, 108], "default": 102 },
+              { "key": "water", "options": [], "default": 200 },
+              { "key": "route", "options": [304, 300], "default": 300 },
+              { "key": "passes", "options": [1, 2], "default": 1 }
+            ] }
+          ]
+        },
+        "failed": {
+          "code": "failed",
+          "modes": [
+            { "mode": "vac_then_mop", "settings": [
+              { "key": "fan", "options": [101, 102, 103, 104], "default": 102 },
+              { "key": "water", "options": [201, 202, 203], "default": 202 },
+              { "key": "route", "options": [304, 300], "default": 300 },
+              { "key": "passes", "options": [1], "default": 1 }
+            ] },
+            { "mode": "vac_and_mop", "settings": [
+              { "key": "fan", "options": [101, 102, 103, 104], "default": 102 },
+              { "key": "water", "options": [201, 202, 203], "default": 202 },
+              { "key": "route", "options": [304, 300], "default": 300 },
+              { "key": "passes", "options": [1, 2], "default": 1 }
+            ] },
+            { "mode": "mop", "settings": [
+              { "key": "fan", "options": [], "default": 105 },
+              { "key": "water", "options": [201, 202, 203], "default": 202 },
+              { "key": "route", "options": [304, 300, 301, 303], "default": 300 },
+              { "key": "passes", "options": [1, 2], "default": 1 }
+            ] },
+            { "mode": "vacuum", "settings": [
+              { "key": "fan", "options": [101, 102, 103, 104, 108], "default": 102 },
+              { "key": "water", "options": [], "default": 200 },
+              { "key": "route", "options": [304, 300], "default": 300 },
+              { "key": "passes", "options": [1, 2], "default": 1 }
+            ] }
+          ]
+        },
+        "unsupported": { "code": "unsupported" },
+        "unavailable": { "code": "unavailable" }
+      }
+    },
     "read_cleaning": {
       "reads": ["ok", "fresh", "not_needed", "busy", "unavailable", "timeout", "failed"],
       "example": { "read": "not_needed", "cleaning": null },
@@ -345,6 +458,7 @@
     "control": [],
     "read_cleaning": [],
     "clean_order": [],
+    "room_settings": [],
     "refresh": [],
     "device_settings": [],
     "map_rooms": ["not_found"],

@@ -66,6 +66,7 @@ modules = [
   # The state of the robot: live reads, the clean activity, the request gates.
   "custom_components/roborock_dashboard/manager.py",
   "custom_components/roborock_dashboard/live.py",
+  "custom_components/roborock_dashboard/map_bound.py",
   "custom_components/roborock_dashboard/activity.py",
   "custom_components/roborock_dashboard/record_retries.py",
   # The option to save photos, which gates reading them in the background.
@@ -136,4 +137,6 @@ modules = [
   "custom_components/roborock_dashboard/parsing/device_settings.py",
   # What the dock does, and whether it may be told to do a job.
   "custom_components/roborock_dashboard/parsing/dock_task.py",
+  # The settings of each room: the table that a change writes whole.
+  "custom_components/roborock_dashboard/parsing/room_settings.py",
 ]

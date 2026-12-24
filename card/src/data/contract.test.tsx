@@ -43,6 +43,7 @@ import {
 } from './controls';
 import { DEVICE_SECTIONS, DEVICE_SETTINGS, requestDeviceSettings, type DeviceReadCode, type DeviceSection } from './device-settings';
 import { requestCleanOrder } from './order';
+import { requestRoomSettings } from './room-settings';
 import { READ_CLEANING, readCleaning, settingCall, type CleaningRead } from './settings';
 import { usePastMap, type PastMapView } from './hooks';
 import type {
@@ -58,6 +59,7 @@ import type {
   PhotosPayload,
   RecordPayload,
   RecordSummary,
+  RoomSettingsAnswer,
   TimelineEvent,
 } from './types';
 
@@ -83,6 +85,23 @@ function steps(
   }
   return events as TimelineEvent[];
 }
+
+/** The fixture's words are any text to TypeScript; every other field is checked against the card's type. */
+type RoomSettingsJson = Omit<RoomSettingsAnswer, 'code' | 'modes'> & {
+  code: string;
+  modes?: { mode: string; settings: { key: string; options: number[]; default: number | null }[] }[];
+};
+type RoomModeSetting = NonNullable<RoomSettingsAnswer['modes']>[number]['settings'][number];
+const roomSettings = ({ modes, ...rest }: RoomSettingsJson): RoomSettingsAnswer => ({
+  ...rest,
+  code: rest.code as RoomSettingsAnswer['code'],
+  ...(modes && {
+    modes: modes.map(({ mode, settings }) => ({
+      mode,
+      settings: settings.map((one) => ({ ...one, key: one.key as RoomModeSetting['key'] })),
+    })),
+  }),
+});
 
 describe('the payload examples', () => {
   // Assigned without a cast, so that `npm run typecheck` fails when an example
@@ -259,6 +278,42 @@ describe('the control command', () => {
       { action: 'set_device_setting', group: 'floor', setting: 'gap_clean', option: '1' },
       requests.control_floor_switch,
     ],
+    [
+      {
+        action: 'set_room_settings',
+        map: 0,
+        map_rooms_version: '208732d03d5584ab',
+        settings_version: commands.answers.room_settings.examples.ok.version,
+        rooms: [
+          { id: 3, mode: 'vac_and_mop', fan: 104, water: 203, route: 300, passes: 2 },
+          { id: 2, mode: 'vacuum', fan: 102, water: 200, route: null, passes: 1 },
+        ],
+      },
+      requests.control_room_settings,
+    ],
+    [
+      {
+        action: 'custom_rooms',
+        map: 0,
+        map_rooms_version: '208732d03d5584ab',
+        settings_version: commands.answers.room_settings.examples.ok.version,
+        segments: [3, 2],
+      },
+      requests.control_custom_rooms,
+    ],
+    [
+      {
+        action: 'custom_zones',
+        map: 0,
+        map_rooms_version: '208732d03d5584ab',
+        zones: [
+          [0.1, 0.2, 0.4, 0.5],
+          [0.5, 0.5, 1, 1],
+        ],
+        settings: { mode: 'vac_and_mop', fan: 104, water: 203, route: 300, passes: 2 },
+      },
+      requests.control_custom_zones,
+    ],
     [{ action: 'whole_home' }, requests.control_whole_home],
     [{ action: 'skip', place: requests.control_skip.place }, requests.control_skip],
     [
@@ -329,6 +384,8 @@ describe('the control command', () => {
       map_not_saved: true,
       recognition_off: true,
       task_running: true,
+      settings_changed: true,
+      not_custom: true,
     };
     expect(Object.keys(codes)).toEqual(answers.codes);
     expect(Object.keys(reasons)).toEqual(answers.reasons);
@@ -337,6 +394,12 @@ describe('the control command', () => {
       reason: answers.examples.refused.reason as RefusalReason,
     };
     expect(refused).toEqual(answers.examples.refused);
+    // With the settings of each room, as their read answers them.
+    const changed: ControlAnswer = {
+      ...(answers.room_settings.settings_changed as ControlAnswer),
+      room_settings: roomSettings(commands.answers.room_settings.examples.ok),
+    };
+    expect(Object.keys(reasons)).toContain(changed.reason);
     // The integration answers every outcome; only a malformed request is an error.
     expect(errors.control).toEqual([]);
   });
@@ -487,6 +550,34 @@ describe('the control command', () => {
     const features: LivePayload['control_features'] = liveActive.control_features;
     expect(features?.order).toBe(true);
     expect(liveIdle.control_features.order).toBe(false);
+  });
+
+  it('the settings of each room are asked for and answered as the integration builds them', async () => {
+    const { codes, examples } = commands.answers.room_settings;
+    const known: Record<RoomSettingsAnswer['code'], true> = {
+      ok: true, unsupported: true, busy: true, timeout: true, failed: true, unavailable: true,
+    };
+    expect(Object.keys(known)).toEqual(codes);
+    // Typed as the card reads it: `npm run typecheck` fails on another shape.
+    const ok = roomSettings(examples.ok) as Required<RoomSettingsAnswer>;
+    expect(ok.rooms.map(({ id, own }) => [id, own])).toEqual([[1, true], [2, false], [3, true]]);
+    for (const { settings } of ok.modes) {
+      expect(settings.map(({ key }) => key)).toEqual(['fan', 'water', 'route', 'passes']);
+    }
+    const others: Record<'failed' | 'unsupported' | 'unavailable', RoomSettingsAnswer> = {
+      failed: roomSettings(examples.failed),
+      unsupported: roomSettings(examples.unsupported),
+      unavailable: roomSettings(examples.unavailable),
+    };
+    expect(others.failed.modes).toEqual(ok.modes);
+    expect(others.failed.rooms).toBeUndefined();
+    expect(others.unsupported.modes).toBeUndefined();
+    const callWS = vi.fn<(message: object) => Promise<unknown>>(() => Promise.resolve(examples.ok));
+    expect(await requestRoomSettings(fakeHass({ callWS: callWS as never }), VACUUM)).toEqual(examples.ok);
+    expect(callWS.mock.calls).toEqual([[requests.room_settings]]);
+    expect(errors.room_settings).toEqual([]);
+    const features: LivePayload['control_features'] = liveActive.control_features;
+    expect([features?.room_settings, features?.custom_start]).toEqual([true, true]);
   });
 
   it('the rooms of a running room clean are a sorted list or null', () => {

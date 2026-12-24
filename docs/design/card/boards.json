@@ -164,6 +164,24 @@
       "demo": null
     },
     {
+      "file": "now-room-settings-wide.html",
+      "title": "Now, the settings of the rooms",
+      "width": 1440,
+      "height": null,
+      "stage": "now",
+      "later": "Nothing: all is built.",
+      "demo": null
+    },
+    {
+      "file": "now-room-settings-phone.html",
+      "title": "Now, the settings of the rooms on a phone",
+      "width": 1800,
+      "height": null,
+      "stage": "now",
+      "later": "Nothing: all is built.",
+      "demo": null
+    },
+    {
       "file": "now-zones-fullscreen-phone.html",
       "title": "Zones, full screen on a phone",
       "width": 390,

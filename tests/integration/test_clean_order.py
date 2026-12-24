@@ -1,7 +1,7 @@
 """The read of the cleaning order of the rooms, for the card.
 
 One ``get_clean_sequence`` in the control slot, on a client's request only, at
-most one per vacuum within ``ORDER_FRESH_SECONDS``, kept in memory with the map
+most one per vacuum within ``MAP_READ_FRESH_SECONDS``, kept in memory with the map
 and the version of its rooms it was read (or stored by a control) for. A read
 that failed is never answered as a robot without an order.
 """
@@ -20,9 +20,7 @@ import pytest
 from homeassistant.core import HomeAssistant
 from roborock.exceptions import RoborockException
 
-from custom_components.roborock_dashboard.const import (
-    ORDER_FRESH_SECONDS,
-)
+from custom_components.roborock_dashboard.const import MAP_READ_FRESH_SECONDS
 from custom_components.roborock_dashboard.control import ControlResult
 from custom_components.roborock_dashboard.manager import (
     CleanOrderAnswer,
@@ -106,8 +104,9 @@ async def test_the_order_is_read_once_in_the_control_slot(
     task = await held(robot, "order", read(robot))
 
     assert robot.manager.job_in_flight == "cleaning order read"
-    # Another client's read meanwhile is busy; a control waits for it.
-    assert await read(robot) == CleanOrderAnswer("busy")
+    # Another client's read waits for it, and so does a control.
+    again = asyncio.ensure_future(read(robot))
+    await steps()
     control = asyncio.ensure_future(send(robot))
     await steps()
     assert not control.done()
@@ -118,8 +117,11 @@ async def test_the_order_is_read_once_in_the_control_slot(
     assert reads(robot) == 1
     assert LINE.format("read: 3 room(s), 0 not on the map left out") in caplog.messages
     assert not [m for m in caplog.messages if "5, 2" in m]
-    # It is no control: the one that waited goes at once after it.
+    # It is no control: the one that waited goes at once after it, and the other
+    # read is answered with what it stored.
     assert await control == ControlResult("ok")
+    assert await again == READ
+    assert reads(robot) == 1
 
 
 async def test_within_ten_seconds_it_is_answered_from_memory(robot: Setup) -> None:
@@ -127,7 +129,7 @@ async def test_within_ten_seconds_it_is_answered_from_memory(robot: Setup) -> No
     robot.robot.order = [4]
 
     # Whichever client asks.
-    robot.clock.now += ORDER_FRESH_SECONDS - 1
+    robot.clock.now += MAP_READ_FRESH_SECONDS - 1
     assert await read(robot) == READ
     assert reads(robot) == 1
 
@@ -196,7 +198,7 @@ async def test_a_failed_read_is_no_empty_order_and_is_not_repeated(
     assert await read(robot) == CleanOrderAnswer("busy")
     assert LINE.format("not asked: asked less than 10s ago") in caplog.messages
     assert reads(robot) == 1
-    robot.clock.now += ORDER_FRESH_SECONDS
+    robot.clock.now += MAP_READ_FRESH_SECONDS
     assert await read(robot) == READ
 
 
@@ -228,7 +230,7 @@ async def test_the_ten_seconds_run_from_the_end_of_a_slow_read(
     await robot.release()
     assert await task == first
 
-    robot.clock.now += ORDER_FRESH_SECONDS - 1
+    robot.clock.now += MAP_READ_FRESH_SECONDS - 1
     assert await read(robot) == second
     assert reads(robot) == 1
 
@@ -239,7 +241,7 @@ async def test_the_ten_seconds_run_from_the_end_of_a_slow_read(
 
 async def test_a_failed_read_forgets_the_order_before_it(robot: Setup) -> None:
     assert await read(robot) == READ
-    robot.clock.now += ORDER_FRESH_SECONDS
+    robot.clock.now += MAP_READ_FRESH_SECONDS
     robot.robot.errors["order"] = [RobotTimeout("timed out")]
 
     assert await read(robot) == CleanOrderAnswer("timeout")
@@ -375,7 +377,7 @@ async def test_an_order_is_not_answered_for_another_map_or_version(
 
     assert await read(robot) == CleanOrderAnswer("busy")
     assert reads(robot) == 1
-    robot.clock.now += ORDER_FRESH_SECONDS
+    robot.clock.now += MAP_READ_FRESH_SECONDS
     assert await read(robot) == CleanOrderAnswer("ok", flag, (5, 2, 4), rooms.version)
 
 

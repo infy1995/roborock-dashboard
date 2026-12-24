@@ -560,6 +560,25 @@ def test_library_knows_a_robot_that_keeps_an_order_of_the_rooms() -> None:
     assert RoborockCommand.GET_CLEAN_SEQUENCE.value == "get_clean_sequence"
 
 
+def test_library_knows_what_the_settings_of_each_room_hold() -> None:
+    # The passes of a room, and settings of more than 16 rooms: bits 51 and 77 of
+    # the new feature string, under the library's names; and the command.
+    for bit, name in (
+        (51, "is_custom_clean_mode_count_supported"),
+        (77, "is_max_zone_opened_supported"),
+    ):
+        for flags, expected in ((f"{1 << bit:024x}", True), ("0" * 24, False)):
+            features = DeviceFeatures.from_feature_flags(
+                new_feature_info=0,
+                new_feature_info_str=flags,
+                feature_info=[],
+                product_nickname=None,
+            )
+            source = RawCommandSource(SimpleNamespace(device_features=features))
+            assert getattr(source.features(), name) is expected
+    assert RoborockCommand.GET_CUSTOMIZE_CLEAN_MODE.value == "get_customize_clean_mode"
+
+
 def test_library_knows_a_robot_that_takes_the_actions_during_a_clean() -> None:
     # Two bits of the new feature string, under the library's names.
     for bit, name in (

@@ -42,7 +42,7 @@ function controlsOf(state = 'docked', live: LiveState = { state: null, active: f
     pendingSettings: new Map(),
     disabledSettings: new Set(),
     settingsBlocked: () => state === 'error', choiceDisabled: state === 'error',
-    choose: vi.fn(), chooseDevice: vi.fn(),
+    choose: vi.fn(), chooseDevice: vi.fn(), chooseRoom: vi.fn(), roomValues: new Map(), roomPending: () => null,
     pendingPart: null,
     partSending: false,
     resetNotice: null,
@@ -189,6 +189,42 @@ describe('the settings sheet', () => {
     expect(sheet().textContent).toBe('');
   });
 
+  it('tells anew whether more lies below as its content grows, without a scroll', async () => {
+    let grown = () => {};
+    const disconnect = vi.fn();
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(private readonly callback: () => void) {}
+        observe(element: Element) {
+          if (element.classList.contains('sheet')) grown = this.callback;
+        }
+        unobserve() {}
+        disconnect = disconnect;
+      },
+    );
+    await show();
+    await openSheet();
+    expect(sheet().hasAttribute('data-more')).toBe(false);
+    Object.defineProperty(sheet(), 'scrollHeight', { configurable: true, value: 900 });
+    Object.defineProperty(sheet(), 'clientHeight', { configurable: true, value: 600 });
+    grown();
+    expect(sheet().hasAttribute('data-more')).toBe(true);
+    // A focus stops clear of the head and of Clean, as high as they are.
+    Object.defineProperty(sheet().querySelector('.sheet-top')!, 'offsetHeight', { configurable: true, value: 236 });
+    Object.defineProperty(sheet().querySelector('.sheet-foot')!, 'offsetHeight', { configurable: true, value: 110 });
+    const heights = () => ['--sheet-top', '--sheet-foot'].map((name) => sheet().style.getPropertyValue(name));
+    grown();
+    expect(heights()).toEqual(['236px', '110px']);
+    // While it cleans there is no Clean.
+    await again(saros(), controlsOf('cleaning'));
+    grown();
+    expect(heights()).toEqual(['236px', '0px']);
+    await close();
+    await later();
+    expect(disconnect).toHaveBeenCalled();
+  });
+
   it('Clean is in the sheet only while docked or idle, and closes it', async () => {
     const controls = controlsOf('docked');
     await show(saros(), controls);
@@ -196,7 +232,7 @@ describe('the settings sheet', () => {
     const clean = sheet().querySelector<HTMLButtonElement>('.sheet-clean')!;
     expect(clean.textContent).toBe('Clean: whole home');
     // After the last group.
-    expect(sheet().querySelector('.sheet-setting:last-of-type')!.compareDocumentPosition(clean)).toBe(
+    expect([...sheet().querySelectorAll('.setting-group')].at(-1)!.compareDocumentPosition(clean)).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING,
     );
     await act(() => clean.click());

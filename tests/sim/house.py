@@ -36,6 +36,7 @@ _WALL = 0x01
 _CHARGER = 1
 _PATH = 3
 _ROBOT = 8
+_TASK_ROOMS = 11
 
 # The length of a photo's id on the robot's map, in ASCII characters.
 PHOTO_ID_LENGTH = 16
@@ -94,13 +95,15 @@ class Obstacle:
 class MapState:
     """What the map shows at a moment: the path, the robot and the obstacles.
 
-    `obstacles` None shows those of the house (`House.obstacles`).
+    `obstacles` None shows those of the house (`House.obstacles`). `task_rooms`
+    are those of the room clean that runs.
     """
 
     path: list[Point] = field(default_factory=list)
     robot: Point | None = None
     angle: int = 90
     obstacles: tuple[Obstacle, ...] | None = None
+    task_rooms: tuple[int, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -215,6 +218,8 @@ class House:
         robot = state.robot or dock.position
         path = b"".join(struct.pack("<HH", x, y) for x, y in state.path)
         obstacles = self.obstacles if state.obstacles is None else state.obstacles
+        rooms = state.task_rooms
+        task = [block(_TASK_ROOMS, bytes(rooms), count=len(rooms))] if rooms else []
         data = map_file(
             block(_CHARGER, struct.pack("<iii", *dock.position, dock.angle)),
             grid_block(
@@ -229,6 +234,7 @@ class House:
                 header_extra=struct.pack("<II", 4, 0),
             ),
             block(_ROBOT, struct.pack("<iii", *robot, state.angle)),
+            *task,
         )
         return with_digest(data)
 

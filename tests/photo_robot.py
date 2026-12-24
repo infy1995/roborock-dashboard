@@ -35,6 +35,7 @@ from custom_components.roborock_dashboard.parsing.device_settings import (
     DeviceValues,
     RobotStatus,
 )
+from custom_components.roborock_dashboard.parsing.room_settings import RoomTable
 from custom_components.roborock_dashboard.photo_store import (
     PhotoStore,
     vacuum_hash,
@@ -106,6 +107,8 @@ class Robot:
         self.status_values: dict[str, int | None] | None = None
         # The cleaning order of the rooms the robot keeps.
         self.order: list[int] = []
+        # The settings of each room it keeps.
+        self.table: RoomTable = ()
         # What the dock can do, core's values of its settings, and the answers of
         # our own reads.
         self.facts: DeviceFacts = NO_DOCK
@@ -199,6 +202,12 @@ class Robot:
 
     async def clean_order(self) -> list[int]:
         return await self._answer("order", "order", list(self.order))
+
+    async def room_settings(self) -> RoomTable:
+        return await self._answer("room settings", "room settings", self.table)
+
+    def location(self) -> str | None:
+        return self.facts.location
 
     def device_facts(self) -> DeviceFacts:
         return self.facts

@@ -109,3 +109,69 @@ test('a switch changes by click and by keyboard, and a double click ends where i
   await gaps.dblclick();
   await done(true);
 });
+
+test('a room is opened and changed in a narrow column, and stays open', { tag: '@desktop' }, async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 1000 });
+  const card = await openDemo(page, { state: 'dock-settings', view: 'panel' });
+  await expect(card.locator('.shell')).toHaveClass(/medium/);
+  await card.locator('.setting-rows').getByRole('button', { name: /^Mode/ }).click();
+  await card.getByRole('button', { name: 'Customize', exact: true }).click();
+  await card.getByRole('button', { name: /^Room settings/ }).click();
+  const rooms = card.getByRole('group', { name: 'Room settings', exact: true });
+  const hallway = rooms.getByRole('button', { name: /^Hallway/ });
+  await hallway.click();
+  const choices = rooms.getByRole('group', { name: 'Hallway', exact: true });
+  const wanted = choices.locator('.setting-option[aria-pressed="false"]').filter({ hasText: /^×/ });
+  const text = (await wanted.textContent())!;
+  // Nothing of an open room is wider than the column.
+  const [outer, inner] = [(await rooms.boundingBox())!, (await choices.boundingBox())!];
+  expect(inner.x + inner.width).toBeLessThanOrEqual(outer.x + outer.width + 0.5);
+  expect(await rooms.evaluate((box) => box.scrollWidth - box.clientWidth)).toBeLessThanOrEqual(0);
+  await wanted.click();
+  await expect(choices.getByRole('button', { name: text, exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(hallway).toContainText(text);
+  await expect(hallway).toHaveAttribute('aria-expanded', 'true');
+});
+
+test('the rooms scroll in the sheet between its head and Clean, which stay in view', { tag: '@phone' }, async ({ page }) => {
+  const card = await openDemo(page, { state: 'dock-settings', view: 'panel' });
+  await card.locator('.settings-line').click();
+  const sheet = card.locator('dialog.settings-sheet');
+  const rooms = sheet.getByRole('button', { name: /^Room settings/ });
+  // The sheet takes no tap right after it opened.
+  await expect(async () => {
+    await sheet.getByRole('button', { name: 'Customize', exact: true }).click();
+    await expect(rooms).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  await rooms.click();
+  const last = sheet.locator('.room-rows .setting-row').last();
+  const clean = sheet.locator('.sheet-clean');
+  const head = sheet.getByRole('button', { name: 'Close', exact: true });
+  const inView = async () => {
+    const box = (await sheet.boundingBox())!;
+    const [top, bottom] = [(await head.boundingBox())!, (await clean.boundingBox())!];
+    expect(top.y).toBeGreaterThanOrEqual(box.y);
+    expect(bottom.y + bottom.height).toBeLessThanOrEqual(box.y + box.height);
+  };
+  await sheet.locator('.room-rows .setting-row').first().click();
+  await inView();
+  // Nothing the keyboard moves to, down and back up, is left under Clean or the head.
+  const covered = await sheet.evaluate((box) => {
+    const parts = [...box.querySelectorAll<HTMLElement>('.room-rows button')];
+    const edge = (part: string) => box.querySelector(part)!.getBoundingClientRect();
+    return [...parts, ...[...parts].reverse()].flatMap((part) => {
+      part.focus();
+      const { top, bottom } = part.getBoundingClientRect();
+      const [head, foot] = [edge('.sheet-top').bottom, edge('.sheet-foot').top];
+      return top < head || bottom > foot ? [`${part.textContent}: ${top} to ${bottom}, not in ${head} to ${foot}`] : [];
+    });
+  });
+  expect(covered).toEqual([]);
+  await last.click();
+  await sheet.evaluate((box) => box.scrollTo(0, box.scrollHeight));
+  await expect(sheet).not.toHaveAttribute('data-more');
+  await inView();
+  // The end of the last room stands above Clean.
+  const end = (await sheet.locator('.room-rows').boundingBox())!;
+  expect(end.y + end.height).toBeLessThanOrEqual((await clean.boundingBox())!.y);
+});

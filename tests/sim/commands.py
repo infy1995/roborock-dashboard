@@ -63,7 +63,7 @@ READ_ONLY: dict[str, frozenset[Sender]] = {
     "get_consumable": CORE,
     "get_dnd_timer": CORE,
     "get_clean_summary": CORE,
-    # Ours too: the robot's region, once per run, for the carpets.
+    # Ours too: the robot's region, once per run, for the carpets and the rooms.
     "app_get_init_status": BOTH,
     "get_network_info": CORE,
     "get_map_v1": CORE,
@@ -80,6 +80,9 @@ READ_ONLY: dict[str, frozenset[Sender]] = {
     "get_camera_status": OURS,
     # Ours: the cleaning order of the rooms, on a client's request.
     "get_clean_sequence": OURS,
+    # Ours: the settings of each room, on a client's request, around a change
+    # and before a start of rooms with them.
+    "get_customize_clean_mode": OURS,
     # Ours: the settings of the dock that core does not read, on a client's request.
     "get_wash_water_temperature": OURS,
     "get_auto_delivery_cleaning_fluid": OURS,

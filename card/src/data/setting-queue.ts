@@ -4,14 +4,19 @@
 // gives and tells what was dropped. It lives in memory only and goes with the card.
 import type { DeviceSettingsGroup } from './types';
 
-/** The cleaning settings (the Clean section), or a group of those of the vacuum and its dock. */
-export type SettingGroup = 'cleaning' | DeviceSettingsGroup;
+/** The cleaning settings (the Clean section), the settings of the rooms, or a group of those of the vacuum and its dock. */
+export type SettingGroup = 'cleaning' | 'rooms' | DeviceSettingsGroup;
 
 export interface Change {
   id: number;
   group: SettingGroup;
   key: string;
+  /** The value chosen; for the rooms the settings of each changed one (`roomsOption` of data/room-settings.ts). */
   option: string;
+  /** For the rooms: the map and version of its rooms that they are of. */
+  map?: string;
+  /** For the rooms: the settings each may have as the change goes (`roomText`), those it was built on; others were set elsewhere. */
+  built?: ReadonlyMap<number, readonly string[]>;
   /** The time that goes with the option, where it has one. */
   time?: string;
   vacuum: string;
@@ -29,6 +34,7 @@ export type DropReason =
   | 'too_old'
   | 'not_offered'
   | 'mode_changed'
+  | 'settings_changed'
   | 'disconnected'
   | 'other_vacuum'
   | 'paused'
@@ -48,6 +54,8 @@ export interface QueueMoment {
   offered(change: Change): boolean;
   /** Whether the vacuum takes no change of that group, or of that row, now. */
   blocked(change: Change): boolean;
+  /** Whether what the change was built on was changed elsewhere, which it would undo. */
+  changed(change: Change): boolean;
 }
 
 type Queue = readonly Change[];
@@ -97,10 +105,14 @@ function reasonAgainst(change: Change, at: QueueMoment): DropReason | null {
     return 'blocked';
   }
   // A mode not known at the tap is no other mode: whether it offers the option decides.
-  if (change.group === 'cleaning' && change.key !== 'mode' && change.mode !== null && change.mode !== at.mode) {
+  const ofMode = change.group === 'rooms' || (change.group === 'cleaning' && change.key !== 'mode');
+  if (ofMode && change.mode !== null && change.mode !== at.mode) {
     return 'mode_changed';
   }
-  return at.offered(change) ? null : 'not_offered';
+  if (!at.offered(change)) {
+    return 'not_offered';
+  }
+  return at.changed(change) ? 'settings_changed' : null;
 }
 
 /**

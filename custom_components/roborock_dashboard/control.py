@@ -16,7 +16,11 @@ sends them; the rules are those of ``parsing/clean_modes.py``), ``rooms``
 ``zones`` (a clean of zones drawn on the current map, as the app starts it),
 ``reset_part`` (a part's counter starts again, as the app resets it),
 ``order`` (the cleaning order of the rooms of the current map, as the app
-stores it), ``whole_home`` (a clean of the whole home, as the app starts it),
+stores it), ``set_room_settings`` (the settings of some rooms, sent with those of
+all others, as the robot takes only the whole table), ``custom_rooms`` (a clean of
+chosen rooms, each with its own settings, as the app starts it in Customize),
+``custom_zones`` (the same of drawn zones, with one set of settings for them all),
+``whole_home`` (a clean of the whole home, as the app starts it),
 ``skip`` (the robot leaves the place it cleans, as the app skips it),
 ``add_area`` (one more area for the clean that runs, as the app adds it),
 ``back_to_clean`` (a robot on its way to the dock goes on with its open clean, as
@@ -88,11 +92,24 @@ from .parsing.clean_modes import (
     is_unresolvable_water_level,
 )
 from .parsing.dock_task import DockActionRefusal, DockTask, action_refusal
+from .parsing.room_settings import (
+    RoomTable,
+    RoomValues,
+    changed_table,
+    check_values,
+    holds_changes,
+    room_start,
+    segment_of,
+    table_version,
+    values_of,
+    zone_corners,
+    zone_start,
+)
 from .source import ControlAnswerError, ControlFeatures, ControlTimeout
 from .util import short_id
 
 if TYPE_CHECKING:
-    from .manager import ShownCodes, VacuumManager
+    from .manager import RoomSettingsAnswer, ShownCodes, VacuumManager
     from .parsing import MapRooms
 
 __all__ = [
@@ -123,6 +140,9 @@ ACTIONS: Final = (
     "zones",
     "reset_part",
     "order",
+    "set_room_settings",
+    "custom_rooms",
+    "custom_zones",
     "whole_home",
     "skip",
     "add_area",
@@ -177,6 +197,8 @@ type RefusalReason = Literal[
     "map_not_saved",
     "recognition_off",
     "task_running",
+    "settings_changed",
+    "not_custom",
 ]
 
 # The settings a ``partial`` answer names: those of a cleaning mode (the card's
@@ -213,6 +235,8 @@ class ControlContext:
     this very request answered it. ``task_running``, for the same rows: whether a
     clean runs or begins, by what is known (``VacuumManager.task_running``);
     ``robot``: the robot's own status as the read of this very request answered it.
+    ``table``: the settings of each room, only as the read of this very request
+    answered them, never from memory. ``location``: the robot's region, if it is known.
     """
 
     features: ControlFeatures
@@ -232,6 +256,8 @@ class ControlContext:
     dryer: DryerSetting | None = None
     task_running: bool = False
     robot: RobotStatus | None = None
+    table: RoomTable | None = None
+    location: str | None = None
 
     @property
     def codes(self) -> tuple[int | None, int | None, int | None]:
@@ -242,8 +268,19 @@ class ControlContext:
         answer = self.answer
         if answer is not None:
             return answer.fan_power, answer.water_box_mode, answer.mop_mode
-        known = cleaning_values(self.status) if self.known is None else self.known
-        return known[:3]
+        return self._known[:3]
+
+    @property
+    def passes(self) -> int | None:
+        """The passes the robot keeps, by the same sources."""
+        answer = self.answer
+        if answer is not None and answer.repeat is not None:
+            return answer.repeat
+        return self._known[3]
+
+    @property
+    def _known(self) -> ShownCodes:
+        return cleaning_values(self.status) if self.known is None else self.known
 
 
 @dataclass(frozen=True)
@@ -261,7 +298,7 @@ class CommandRule:
     ``before``: a read of the robot that must succeed before the build; without
     an answer the request is ``unavailable`` and nothing goes. A status it gives
     is the context's ``answer``, whatever its age, a drying setting its ``dryer``, the
-    status before a setting its ``robot``.
+    status before a setting its ``robot``, the settings of each room its ``table``.
     ``check``: what core's status or the request itself refuses already, before
     that read is made; ``build`` checks it again after it.
     ``once``: carried out twice the command would do more than asked, so it is
@@ -271,6 +308,8 @@ class CommandRule:
     for its read-back also when nothing is to be sent, by core's status and the
     answer of the read before: only while the first still shows what the second
     denies, so that refused requests do not bring core's poll forward.
+    ``read_back_unanswered``: core is asked for it also when the command got no
+    answer, so that the card soon shows whether the robot began.
     ``waits``: while another control holds the slot, the request may wait for it
     within its 5 s instead of being ``busy`` at once. Only for a setting, which
     done later still does what the user chose; a start or an action does not.
@@ -278,6 +317,9 @@ class CommandRule:
     told what became of it, and one that core does not have is read back by us.
     ``dock``: the job of the dock the row starts. The manager watches it from right
     before it is sent (``VacuumManager.note_dock_action``).
+    ``table``: the row goes by the settings of each room, which ``before`` reads. Each
+    answer of it carries them when they are known after it
+    (``ControlResult.room_settings``).
     """
 
     action: str
@@ -285,14 +327,27 @@ class CommandRule:
     build: Callable[[ControlContext, Mapping[str, object]], list[RobotCommand]]
     describe: Callable[[list[RobotCommand]], str] | None = None
     cleaning: bool = True
-    check: Callable[[ControlContext, Mapping[str, object]], None] | None = None
+    check: Callable[[ControlContext, Mapping[str, object]], object] | None = None
     before: Callable[[VacuumManager], Awaitable[object]] | None = None
     once: bool = False
     follow: bool = False
     read_back_unsent: Callable[[object, CleanStatus], bool] | None = None
+    read_back_unanswered: bool = False
     waits: bool = False
     device: DeviceSetting | None = None
     dock: DockTask | None = None
+    table: bool = False
+
+
+@dataclass(frozen=True)
+class _ReadTable:
+    """The settings of each room as a row's ``before`` read them."""
+
+    table: RoomTable
+
+
+# What a read of a control gave that its context takes.
+type _ReadAnswer = CleanStatus | DryerSetting | RobotStatus | _ReadTable
 
 
 class ControlRefused(Exception):
@@ -500,7 +555,9 @@ _SETTING_COMMANDS: Final = frozenset(
 )
 ROOMS_COMMAND: Final = "app_segment_clean"
 # The actions that start a clean: one command each, so either ``ok`` or nothing.
-_STARTS: Final = frozenset({"rooms", "zones", "whole_home"})
+_STARTS: Final = frozenset(
+    {"rooms", "zones", "custom_rooms", "custom_zones", "whole_home"}
+)
 # The states a room or zone clean may start in, as the app's home screen starts one:
 # idle, or on the dock charging or charged. Any other (a clean, a pause, the
 # way home, the dock's work, an update, building a map, an error, an unknown
@@ -659,20 +716,31 @@ def _check_one_pass_in_vac_then_mop(context: ControlContext, repeat: int) -> Non
         raise ControlRefused("not_offered", "one pass in vac then mop")
 
 
-def _is_custom(context: ControlContext) -> bool:
-    """Whether the robot is in custom mode: any of its values is custom's.
+def _custom_readings(context: ControlContext) -> list[bool]:
+    """Whether the robot is in custom mode, by each way its values may be now.
 
-    By our own answer when it was just asked, else by core's status with what
-    our last controls set; where that is not sure, also when it only may be.
+    Any of its values that is custom's makes it custom mode. By our own answer when
+    it was just asked, else by core's status with what our last controls set, and
+    where that is not sure also by what the robot may have instead.
     """
     candidates = [context.codes]
     if context.answer is None and context.maybe is not None:
         candidates.append(context.maybe[:3])
     features = context.features.clean_modes
-    return any(
+    return [
         get_reported_special_mode(*codes, features) is CleaningMode.CUSTOM
         for codes in candidates
-    )
+    ]
+
+
+def _is_custom(context: ControlContext) -> bool:
+    """Whether the robot is in custom mode, or may be."""
+    return any(_custom_readings(context))
+
+
+def _is_surely_custom(context: ControlContext) -> bool:
+    """Whether the robot is in custom mode by all that is known."""
+    return all(_custom_readings(context))
 
 
 def _build_rooms(
@@ -776,19 +844,12 @@ def _covers_a_room(width: int, letters: str, picture: Box, box: Box) -> bool:
     return False
 
 
-def _zones_of_request(
-    context: ControlContext, data: Mapping[str, object]
-) -> tuple[list[Box], int]:
-    """The zones of a zone clean in the robot's cells, and the passes.
+def _drawn_zones(data: Mapping[str, object]) -> list[list[float]]:
+    """The zones of a request, as drawn on the picture.
 
-    ``map_changed`` as for rooms (the frame comes with the grid); ``not_offered``
-    for no list of 1 to 5 zones of four places from 0 to 1, or passes the app
-    would not send; ``too_many`` for more than ``MAX_ZONES``; ``outside_map``
-    for a zone that holds no cell of a room, on a map that has rooms (the
-    places from 0 to 1 keep it on the picture); ``too_small`` for a side under
-    ``MIN_ZONE_MM`` after the rounding.
+    ``not_offered`` for no list of zones of four places from 0 to 1, ``too_many``
+    for more than ``MAX_ZONES``.
     """
-    rooms = _current_rooms(context, data)
     zones = data.get("zones")
     if not isinstance(zones, list) or not zones:
         raise ControlRefused("not_offered", "not a list of zones")
@@ -801,12 +862,20 @@ def _zones_of_request(
         for zone in zones
     ):
         raise ControlRefused("not_offered", "not a list of zones")
-    repeat = _passes_of_request(context, data)
-    _check_one_pass_in_vac_then_mop(context, repeat)
+    return cast(list[list[float]], zones)
+
+
+def _zone_boxes(rooms: MapRooms, zones: list[list[float]]) -> list[Box]:
+    """Drawn zones in the robot's cells, if each may be cleaned.
+
+    ``too_small`` for a side under ``MIN_ZONE_MM`` after the rounding;
+    ``outside_map`` for a zone that holds no cell of a room, on a map that has
+    rooms (the places from 0 to 1 keep it on the picture).
+    """
     # The picture in cells: its left, bottom, right and top edges.
     picture = _zone_cells(rooms, [0.0, 0.0, 1.0, 1.0])
     letters = cell_letters(rooms.cells)
-    boxes = [_zone_cells(rooms, cast(list[float], zone)) for zone in zones]
+    boxes = [_zone_cells(rooms, zone) for zone in zones]
     for box in boxes:
         x1, y1, x2, y2 = box
         if min(x2 - x1, y2 - y1) * MM_PER_CELL < MIN_ZONE_MM:
@@ -814,7 +883,7 @@ def _zones_of_request(
         # Places from 0 to 1 keep it on the picture; it must hold a room too.
         if rooms.labels and not _covers_a_room(rooms.width, letters, picture, box):
             raise ControlRefused("outside_map", "a zone on no room")
-    return boxes, repeat
+    return boxes
 
 
 def _build_zones(
@@ -828,17 +897,22 @@ def _build_zones(
     (``robot_busy``), for a map or grid that is not the current one
     (``map_changed``), in custom mode on a robot with the exact custom mode
     (``custom_per_room``: the app then cleans each zone with its own settings
-    by another command), and for zones the robot should not get (see
-    ``_zones_of_request``).
+    by another command, ``custom_zones``), for passes the app would not send
+    (``not_offered``), and for zones the robot should not get (see
+    ``_drawn_zones`` and ``_zone_boxes``).
     """
     _check_rooms_robot(context)
-    boxes, repeat = _zones_of_request(context, data)
+    rooms = _current_rooms(context, data)
+    zones = _drawn_zones(data)
+    repeat = _passes_of_request(context, data)
+    _check_one_pass_in_vac_then_mop(context, repeat)
+    boxes = _zone_boxes(rooms, zones)
     if context.features.is_exact_custom_mode_supported and _is_custom(context):
         raise ControlRefused("custom_per_room")
-    zones: list[object] = [
+    entries: list[object] = [
         [*(cells * MM_PER_CELL for cells in box), repeat] for box in boxes
     ]
-    return [(ZONES_COMMAND, zones)]
+    return [(ZONES_COMMAND, entries)]
 
 
 def _describe_zones(commands: list[RobotCommand]) -> str:
@@ -907,6 +981,199 @@ def _describe_order(commands: list[RobotCommand]) -> str:
     """How many rooms the order names (0 clears it), never which."""
     [(_, params)] = commands  # the one command of ``_build_order``
     return f"{len(params)} room(s) in order"
+
+
+ROOM_SETTINGS_COMMAND: Final = "set_customize_clean_mode"
+# The most rooms with settings of their own on a robot without feature 77.
+_MAX_OWN_ROOMS: Final = 16
+
+
+def _values_of_request(given: Mapping[str, object]) -> RoomValues:
+    """The settings of a room or of the zones, as a request gives them."""
+    return RoomValues(
+        mode=cast(AppMode, given["mode"]),  # judged by ``check_values``
+        fan=cast(int, given["fan"]),
+        water=cast(int, given["water"]),
+        route=cast(int | None, given["route"]),
+        passes=cast(int, given["passes"]),
+    )
+
+
+def _room_changes(data: Mapping[str, object]) -> dict[int, RoomValues]:
+    """The settings a request gives, by room."""
+    rooms = cast(list[dict[str, object]], data["rooms"])
+    return {cast(int, room["id"]): _values_of_request(room) for room in rooms}
+
+
+def _check_room_settings(context: ControlContext, data: Mapping[str, object]) -> None:
+    """What refuses a change of the settings of rooms without asking the robot.
+
+    ``not_offered`` for a robot without such settings, ``robot_busy`` unless it waits
+    idle or on its dock without an open clean, ``map_changed`` for a map or grid that
+    is not the current one, ``not_offered`` for rooms that are not on it, each once.
+    The values are judged with the table read.
+    """
+    if not context.features.room_settings:
+        raise ControlRefused("not_offered", "no settings of each room")
+    _check_waiting_robot(context, _ROOMS_STATES)
+    rooms = _current_rooms(context, data)
+    ids = [room["id"] for room in cast(list[dict[str, object]], data["rooms"])]
+    _segments_of_request(rooms, {"segments": ids}, least=1, most=MAX_ROOM_ID)
+
+
+def _table_of_request(context: ControlContext, data: Mapping[str, object]) -> RoomTable:
+    """The table read for this very request, if it is the one the user saw.
+
+    ``settings_changed`` for another one, whatever the integration remembers.
+    """
+    table = context.table
+    if table is None:  # the row's read always gives one
+        raise ControlRefused("settings_changed", "no table")
+    if table_version(table) != data["settings_version"]:
+        raise ControlRefused("settings_changed", "another table")
+    return table
+
+
+def _build_room_settings(
+    context: ControlContext, data: Mapping[str, object]
+) -> list[RobotCommand]:
+    """The command that writes the settings of each room (compared with the app plugin).
+
+    The robot replaces its whole table, so it is built only from the table read for
+    this very request, and only when that is the one the user saw
+    (``settings_changed``): an answer that is empty or short for a moment, or of
+    another floor, would else delete the settings of the other rooms. Those go back
+    as read. ``not_offered`` for a value the mode does not offer and the room does not
+    have, ``too_many`` for more rooms than the robot keeps. The mode the robot is in
+    does not matter and stays.
+    """
+    _check_room_settings(context, data)
+    table = _table_of_request(context, data)
+    modes = context.features.clean_modes
+    passes = context.features.is_custom_clean_mode_count_supported
+    changes = _room_changes(data)
+    own = {segment_of(entry): values_of(entry, modes) for entry in table}
+    for room, values in changes.items():
+        before = own.get(room)
+        kept = 1 if before is None else before.passes
+        if not check_values(values, before, modes) or (
+            # The robot keeps no passes of a room: there is nothing to choose.
+            not passes and values.passes not in {1, kept}
+        ):
+            raise ControlRefused("not_offered", "a value the mode does not offer")
+    written = changed_table(table, changes, modes, passes=passes)
+    if (
+        len(written) > _MAX_OWN_ROOMS
+        and not context.features.is_max_zone_opened_supported
+    ):
+        raise ControlRefused("too_many", f"more than {_MAX_OWN_ROOMS} rooms")
+    return [(ROOM_SETTINGS_COMMAND, cast(list[object], written))]
+
+
+def _describe_room_settings(commands: list[RobotCommand]) -> str:
+    """How many rooms the table holds, never which."""
+    [(_, params)] = commands  # the one command of ``_build_room_settings``
+    return f"a table of {len(params)} room(s)"
+
+
+async def _async_read_table(manager: VacuumManager) -> _ReadTable:
+    return _ReadTable(await manager.async_read_room_table())
+
+
+CUSTOM_ROOMS_COMMAND: Final = "app_segment_clean_subdivision"
+# The region whose robots the app gives another order mode.
+_US: Final = "us"
+
+
+def _check_custom_start(context: ControlContext) -> None:
+    """Refuse a start with settings of its own unless the robot is ready for one.
+
+    ``robot_busy`` as for a plain clean of rooms, ``not_offered`` for a robot without
+    such a start, and ``not_custom`` unless the robot is surely in custom mode: in
+    another one the user sees, and expects, the settings of that mode.
+    """
+    _check_rooms_robot(context)
+    if not context.features.custom_start:
+        raise ControlRefused("not_offered", "no start with settings of each room")
+    if not _is_surely_custom(context):
+        raise ControlRefused("not_custom")
+
+
+def _custom_start_modes(context: ControlContext) -> tuple[int, int]:
+    """The order mode and the outer passes of a start with settings of its own.
+
+    As the app sends them: 0 only in the US, so 1 while the region is not known;
+    the robot's own passes where it keeps them. The places have their own.
+    """
+    stored = context.features.clean_modes.is_clean_count_setting_supported
+    return int(context.location != _US), (stored and context.passes) or 1
+
+
+def _check_custom_rooms(
+    context: ControlContext, data: Mapping[str, object]
+) -> list[int]:
+    """The rooms of a start with their own settings, checked without the robot."""
+    _check_custom_start(context)
+    rooms = _current_rooms(context, data)
+    return _segments_of_request(rooms, data, least=1, most=MAX_ROOM_ID)
+
+
+def _build_custom_rooms(
+    context: ControlContext, data: Mapping[str, object]
+) -> list[RobotCommand]:
+    """The command of a clean of rooms in custom mode (compared with the app plugin).
+
+    One object, not in a list, with the rooms in the order of the request, each with
+    its settings from the table read for this very request (``settings_changed`` when
+    it is not the one the user saw). The one pass of vac then mop is a rule of the
+    settings of the whole home, not of these.
+    """
+    segments = _check_custom_rooms(context, data)
+    table = _table_of_request(context, data)
+    order_mode, repeat = _custom_start_modes(context)
+    modes = context.features.clean_modes
+    params = room_start(table, segments, modes, order_mode=order_mode, repeat=repeat)
+    return [(CUSTOM_ROOMS_COMMAND, params)]
+
+
+CUSTOM_ZONES_COMMAND: Final = "app_zoned_clean_subdivision"
+
+
+def _build_custom_zones(
+    context: ControlContext, data: Mapping[str, object]
+) -> list[RobotCommand]:
+    """The command of a clean of drawn zones in custom mode, as the app sends it.
+
+    The zones are judged as those of a plain clean, and all go with the one set of
+    settings of the request (``not_offered`` for a value its mode does not offer).
+    The robot keeps no settings of zones, so nothing is read.
+    """
+    _check_custom_start(context)
+    rooms = _current_rooms(context, data)
+    zones = _drawn_zones(data)
+    values = _values_of_request(cast(Mapping[str, object], data["settings"]))
+    modes = context.features.clean_modes
+    if not check_values(values, None, modes) or (
+        # The robot has no passes of a place: there is nothing to choose.
+        values.passes != 1 and not context.features.is_custom_clean_mode_count_supported
+    ):
+        raise ControlRefused("not_offered", "a value the mode does not offer")
+    boxes = [
+        (x1 * MM_PER_CELL, y1 * MM_PER_CELL, x2 * MM_PER_CELL, y2 * MM_PER_CELL)
+        for x1, y1, x2, y2 in _zone_boxes(rooms, zones)
+    ]
+    order_mode, repeat = _custom_start_modes(context)
+    params = zone_start(boxes, values, modes, order_mode=order_mode, repeat=repeat)
+    return [(CUSTOM_ZONES_COMMAND, params)]
+
+
+def _describe_custom_start(commands: list[RobotCommand]) -> str:
+    """How many rooms or zones go, never which."""
+    [(name, params)] = commands  # the one command of either start
+    start = cast(dict[str, object], params)
+    count, mode = len(cast(list[object], start["data"])), start["clean_order_mode"]
+    places = "room(s)" if name == CUSTOM_ROOMS_COMMAND else "zone(s)"
+    return f"{count} {places} with their own settings, order mode {mode}"
 
 
 WHOLE_HOME_COMMAND: Final = "app_start"
@@ -1005,7 +1272,7 @@ def _build_add_area(
         rooms.width, cell_letters(rooms.cells), picture, box
     ):
         raise ControlRefused("outside_map", "an area on no room")
-    corners = [x1, y2, x2, y2, x2, y1, x1, y1]
+    corners = zone_corners((x1, y1, x2, y2))
     return [(ADD_AREA_COMMAND, {"zones": [corners], "source": 2})]
 
 
@@ -1317,6 +1584,38 @@ COMMANDS: Final[Mapping[str, CommandRule]] = MappingProxyType(
             describe=_describe_order,
             cleaning=False,
         ),
+        "set_room_settings": CommandRule(
+            action="set_room_settings",
+            sends=frozenset({ROOM_SETTINGS_COMMAND}),
+            build=_build_room_settings,
+            describe=_describe_room_settings,
+            cleaning=False,
+            check=_check_room_settings,
+            before=_async_read_table,
+            waits=True,
+            table=True,
+        ),
+        "custom_rooms": CommandRule(
+            action="custom_rooms",
+            sends=frozenset({CUSTOM_ROOMS_COMMAND}),
+            build=_build_custom_rooms,
+            describe=_describe_custom_start,
+            cleaning=False,
+            check=_check_custom_rooms,
+            before=_async_read_table,
+            once=True,
+            read_back_unanswered=True,
+            table=True,
+        ),
+        "custom_zones": CommandRule(
+            action="custom_zones",
+            sends=frozenset({CUSTOM_ZONES_COMMAND}),
+            build=_build_custom_zones,
+            describe=_describe_custom_start,
+            cleaning=False,
+            once=True,
+            read_back_unanswered=True,
+        ),
         "whole_home": CommandRule(
             action="whole_home",
             sends=frozenset({WHOLE_HOME_COMMAND}),
@@ -1378,12 +1677,18 @@ def rule_of(action: str, data: Mapping[str, object]) -> CommandRule | None:
 
 @dataclass(frozen=True)
 class ControlResult:
-    """The answer of a control; ``reason`` only with ``refused``."""
+    """The answer of a control; ``reason`` only with ``refused``.
+
+    ``room_settings``: for a row that goes by the settings of each room
+    (``CommandRule.table``), those known after it, for whatever code; ``None`` when
+    they are not. The websocket adds them to the ``payload``.
+    """
 
     code: ControlCode
     reason: RefusalReason | None = None
     applied: tuple[PartialSetting, ...] = ()
     unconfirmed: tuple[PartialSetting, ...] = ()
+    room_settings: RoomSettingsAnswer | None = None
 
     def payload(self) -> dict[str, object]:
         """The answer as the websocket sends it.
@@ -1423,6 +1728,18 @@ async def async_control(
     if rule is None:
         _LOGGER.debug("Control %s of %s: not allowed", action, short)
         return ControlResult("not_allowed")
+    result = await _async_answer(manager, rule, data)
+    if rule.table and (known := manager.room_settings_answer()).kept is not None:
+        return replace(result, room_settings=known)
+    return result
+
+
+async def _async_answer(
+    manager: VacuumManager, rule: CommandRule, data: Mapping[str, object]
+) -> ControlResult:
+    """Run a rule in the control slot; what became of it, never an error."""
+    action = rule.action
+    short = short_id(manager.duid)
     progress = _Progress()
     try:
         answer = await manager.async_control(
@@ -1464,7 +1781,7 @@ def _consumables(manager: VacuumManager) -> dict[str, int | None]:
 
 def _context(
     manager: VacuumManager,
-    answer: CleanStatus | DryerSetting | RobotStatus | None = None,
+    answer: _ReadAnswer | None = None,
     *,
     device: bool = False,
 ) -> ControlContext:
@@ -1478,6 +1795,7 @@ def _context(
     source = manager.source
     dryer = answer if isinstance(answer, DryerSetting) else None
     robot = answer if isinstance(answer, RobotStatus) else None
+    table = answer.table if isinstance(answer, _ReadTable) else None
     answer = answer if isinstance(answer, CleanStatus) else None
     sequence = None if answer is None else answer.seq_type
     return ControlContext(
@@ -1498,6 +1816,8 @@ def _context(
         dryer=dryer,
         task_running=device and manager.task_running,
         robot=robot,
+        table=table,
+        location=source.location(),
     )
 
 
@@ -1527,6 +1847,8 @@ async def _async_run(
         _note_order(manager, data, None)
     if rule.device is not None:
         return await _async_run_device(manager, rule, rule.device, commands, progress)
+    if action == "set_room_settings":
+        return await _async_run_table(manager, rule, data, commands, progress)
     # Core's codes just before each command that went through.
     befores: list[dict[str, int | None]] = []
     for name, params in commands:
@@ -1623,6 +1945,81 @@ async def _async_run_device(
     return ControlResult("ok")
 
 
+async def _async_run_table(
+    manager: VacuumManager,
+    rule: CommandRule,
+    data: Mapping[str, object],
+    commands: list[RobotCommand],
+    progress: _Progress,
+) -> ControlResult:
+    """Write the settings of each room and read them back, in this one control.
+
+    The read decides: with the change there it is ``ok`` whatever the robot answered,
+    as it may confirm a write late or not at all, and ``timeout`` when the robot said
+    ``ok`` without it. Without a read of the map of the request the answer to the
+    write counts.
+    """
+    [(name, params)] = commands  # the one command of ``_build_room_settings``
+    short = short_id(manager.duid)
+    features, changes = manager.source.features(), _room_changes(data)
+    manager.forget_room_settings()
+    progress.sent = True
+    outcome = await _async_send(manager, rule.action, name, params, once=rule.once)
+    code: ControlCode = outcome or "ok"
+    table = await _async_read_back_table(manager, data)
+    if table is None:
+        found = "not read back"
+    else:
+        if holds_changes(
+            table,
+            changes,
+            features.clean_modes,
+            passes=features.is_custom_clean_mode_count_supported,
+        ):
+            code, found = "ok", "read back as asked"
+        else:
+            code, found = outcome or "timeout", "read back without the change"
+        written = cast(list[dict[str, object]], params)
+        if others := _others_changed(written, table, changes):
+            _LOGGER.debug(
+                "Control %s of %s: %d other room(s) read back not as sent",
+                rule.action,
+                short,
+                others,
+            )
+    _LOGGER.debug("Control %s of %s: %s (%s)", rule.action, short, code, found)
+    return ControlResult(code)
+
+
+async def _async_read_back_table(
+    manager: VacuumManager, data: Mapping[str, object]
+) -> RoomTable | None:
+    """The settings of each room after a write; ``None`` without those of its map.
+
+    The current map may have changed since the request: the same room number of
+    another floor, or of rooms divided anew, tells nothing of the write.
+    """
+    try:
+        await manager.async_read_room_table()
+    except Exception:  # its type is in the log of the read
+        return None
+    kept = manager.room_settings_answer().kept
+    asked = data["map"], data["map_rooms_version"]
+    if kept is None or (kept.map, kept.version) != asked:
+        return None
+    return kept.value
+
+
+def _others_changed(
+    written: list[dict[str, object]], table: RoomTable, changes: Mapping[int, object]
+) -> int:
+    """How many rooms that were not changed the robot has otherwise than sent."""
+    sent = {segment_of(entry): entry for entry in written}
+    found = {segment_of(entry): entry for entry in table}
+    others = (sent.keys() | found.keys()) - changes.keys()
+    return sum(sent.get(room) != found.get(room) for room in others)
+
+
 def _note_done(
     manager: VacuumManager,
     rule: CommandRule,
@@ -1643,10 +2040,12 @@ def _note_done(
 def _note_not_done(
     manager: VacuumManager, rule: CommandRule, outcome: Literal["timeout", "failed"]
 ) -> None:
-    """Tell the manager of a command that did not go through."""
+    """Tell the manager, and core where it helps, of a command that failed."""
     if rule.follow and outcome == "timeout":
         # It may have been carried out: the robot tells where it goes.
         manager.note_action()
+    if rule.read_back_unanswered and outcome == "timeout":
+        _read_back(manager, rule.action)
     if rule.dock is not None and outcome == "failed":
         # The robot's own refusal; without an answer the action stays watched.
         manager.drop_dock_action()
@@ -1723,7 +2122,7 @@ async def _async_prepare(
     manager: VacuumManager, rule: CommandRule, data: Mapping[str, object]
 ) -> list[RobotCommand] | ControlResult:
     """The commands of a rule, after the read it needs first, if it needs one."""
-    answer: CleanStatus | DryerSetting | RobotStatus | None = None
+    answer: _ReadAnswer | None = None
     if rule.before is not None:
         read = await _async_before(manager, rule, rule.before, data)
         if isinstance(read, ControlResult):
@@ -1746,12 +2145,12 @@ async def _async_before(
     rule: CommandRule,
     read: Callable[[VacuumManager], Awaitable[object]],
     data: Mapping[str, object],
-) -> CleanStatus | DryerSetting | RobotStatus | ControlResult | None:
+) -> _ReadAnswer | ControlResult | None:
     """Make the read a row needs before its build, or say why nothing goes.
 
     Not made when core's status refuses the request already (``check``). The
-    status or the setting it gave, ``None`` for a read of another kind that
-    succeeded.
+    status, the setting or the settings of the rooms it gave, ``None`` for a read of
+    another kind that succeeded.
     """
     action = rule.action
     short = short_id(manager.duid)
@@ -1773,14 +2172,14 @@ async def _async_before(
     if failed is not None:
         _LOGGER.debug("Control %s of %s: unavailable (%s)", action, short, failed)
         return ControlResult("unavailable")
-    kinds = (CleanStatus, DryerSetting, RobotStatus)
+    kinds = (CleanStatus, DryerSetting, RobotStatus, _ReadTable)
     return found if isinstance(found, kinds) else None
 
 
 def _checked(
     manager: VacuumManager,
     rule: CommandRule,
-    check: Callable[[ControlContext, Mapping[str, object]], None],
+    check: Callable[[ControlContext, Mapping[str, object]], object],
     data: Mapping[str, object],
 ) -> ControlResult | None:
     """Run a row's check before its read; why it refuses, or ``None``."""
@@ -1815,7 +2214,7 @@ async def _async_build(
     manager: VacuumManager,
     rule: CommandRule,
     data: Mapping[str, object],
-    answer: CleanStatus | DryerSetting | RobotStatus | None = None,
+    answer: _ReadAnswer | None = None,
 ) -> list[RobotCommand] | ControlResult:
     """The commands of a rule, reading the cleaning sequence first if it needs it.
 
@@ -1911,7 +2310,7 @@ def _build(
     manager: VacuumManager,
     rule: CommandRule,
     data: Mapping[str, object],
-    answer: CleanStatus | DryerSetting | RobotStatus | None = None,
+    answer: _ReadAnswer | None = None,
 ) -> list[RobotCommand] | ControlResult | ReadFirst:
     """The commands of a rule, or why nothing goes; never raises.
 

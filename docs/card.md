@@ -6,7 +6,7 @@ vacuum with obstacle photos a "Photos" panel with the saved ones and, for a vacu
 with settings of its own or of its dock, a "Settings" panel. Its
 controls, on your tap only, pause or resume a clean (and start one in an error),
 end it and return the vacuum to the dock, and run the dock's actions through the core Roborock
-integration's services and switches; the cleaning settings, a clean of the whole
+integration's services and switches; the cleaning settings, also those of each room, a clean of the whole
 home, of chosen rooms or of drawn zones, the order of the rooms, a skip, an added
 area, the way back to a clean, the reset of a part's counter, the
 [settings of the dock, the carpets and the floors](#settings) and the dock's [maintenance](#maintenance) go through the integration's own
@@ -270,7 +270,8 @@ framed like the other sections of the card and right under the buttons: it names
 water: 5, ×1"). A tap on it opens the sheet **How to clean** from the bottom of
 the screen, with every setting as a group of options (the same choices as the
 rows, the same water slider). A choice applies at once and the sheet stays open;
-the notice of a choice the vacuum did not take shows at the top of the sheet.
+the notice of a choice the vacuum did not take shows at the top of the sheet. The
+title, the notice and Clean stay in view while the settings scroll between them.
 While the vacuum is docked or idle, **Clean** at the bottom of the sheet starts
 a clean and closes it; during a clean the sheet has no Clean. Close, Esc or a tap
 beside the sheet close it, and the focus goes back to the Settings line. The line
@@ -279,7 +280,8 @@ card cannot change shows the line without a way on. The card reads the mode whil
 the sheet is open, as it does while the rows are on screen.
 
 - **SmartPlan** and **Customize** set suction, water, passes and route
-  themselves: under Mode the card says so, and shows no other row.
+  themselves: under Mode the card says so, and shows no other row, except in
+  Customize the [settings of each room](#settings-of-each-room).
 - A vacuum with **Vac followed by Mop** reports that mode like Vac & Mop, so
   while the settings are shown the card asks the vacuum for its mode (a read,
   which changes nothing): when they come on screen, when a setting changes and
@@ -321,11 +323,49 @@ the sheet is open, as it does while the rows are on screen.
   notice shows also when the value changed meanwhile, and goes with the next
   choice of that setting or tap of a button, or when the vacuum's state changes or
   the connection comes back; the answer to a choice that a newer one of the same setting followed
-  gives none. Each setting has its own notice.
+  gives none (a change of the [settings of the rooms](#settings-of-each-room) always tells its answer). Each setting has its own notice.
 - A mode button also sends the suction, water and route you last had in a
   regular mode, as the app does, so that a mode comes back with them. The card
   keeps them in memory only.
 - A vacuum whose settings cannot be changed shows the rows as values only.
+
+#### Settings of each room
+
+In **Customize** the vacuum cleans each room with settings of its own. On a vacuum that has
+them, the card shows a row **Room settings** under Mode (on a phone in the sheet How to
+clean). They were tried on a simulated vacuum only, not on a real one yet: after your first
+change, compare the rooms in the Roborock app.
+
+![Settings of each room, one room open, wide layout](images/card-room-settings-wide-light.png)
+
+- The row counts the rooms without settings ("1 not set"). Open, it lists every room of the
+  map with its mode, suction, water, passes and route in one line. A room without settings
+  shows the default ones.
+- Tap a room to change it: all its choices open at once and each applies at once. The first
+  change of a room without settings saves all of its choices. The card sends changes one after another and
+  puts the ones that wait together; Clean waits until they are saved.
+- The settings can be changed while the vacuum is docked or idle and has no clean open; during
+  a clean, or while the dock works, you can only look at them.
+- If the settings changed meanwhile, in the Roborock app or on another dashboard, the card
+  sends nothing, shows the new ones and says so.
+- "Not read" means that the vacuum did not tell its settings: tap the row to ask again. Without
+  the rooms of the map (see [Choosing rooms](#choosing-rooms)) there is no row.
+
+Clean in Customize:
+
+- **Chosen rooms** are cleaned with their settings, on a vacuum that takes such a start. A line
+  under the buttons names the chosen rooms without settings, which get the default ones. While
+  the settings are not read, Clean is off.
+- **Zones** have one set for all of them, **Zone settings**, in the place of Room
+  settings. It starts with the defaults, is kept by the card only until the page is loaded
+  again, and changes nothing on the vacuum until you tap Clean. On a vacuum that offers water off or
+  suction off as a level, such a choice also changes the mode shown, as Vacuum with water is Vac & Mop.
+- **Whole home** goes as before. A line names the rooms without settings, for which the vacuum
+  itself decides. On a phone it is there only once the settings were read, that is
+  after you opened the sheet.
+- When the card or the integration has seen that the mode changed before the start, nothing
+  is started and the card says so. A change made in the Roborock app that Home Assistant has not
+  read yet is not seen: the start still goes, with the settings shown.
 
 #### Choosing rooms
 
@@ -341,13 +381,16 @@ In Rooms:
 - A chosen room has a check before its name, or its number in the
   [cleaning order](#cleaning-order), and the other rooms dim (they lose their colour and darken a little, so the vacuum stays visible). The order
   of the taps does not count, as in the Roborock app, which sends the same
-  command: the vacuum cleans the rooms in the order stored in it.
+  command: the vacuum cleans the rooms in the order stored in it. Only in Customize, on a
+  vacuum that starts rooms with [settings of their own](#settings-of-each-room), the card sends the rooms with a
+  number first, by it, and then the others in the order of the taps.
 - Clean names what it cleans: "Clean: Bedroom, Living room", from three rooms
   "Clean: 3 rooms". With no room chosen it reads "Choose rooms" and is off.
 - A tap on Clean sends the rooms through the integration
   (`roborock_dashboard/control`, `app_segment_clean`) with the passes shown in
   the settings, where the vacuum takes passes with a room clean; otherwise, and
-  in Vac followed by Mop, each room is cleaned once.
+  in Vac followed by Mop, each room is cleaned once. In Customize, on a vacuum with such a
+  start, each room goes with the passes of its own settings.
 - When the map changes (another floor) or its rooms change (divided or merged
   in the app, which gives them a new version), the choice is cleared and Rooms
   stays: choose the rooms again. If the rooms changed after the tap on Clean,
@@ -362,8 +405,11 @@ In Rooms:
 - On a narrow map a long room name is cut with an ellipsis where it would reach
   the next name; its full name is its label. An obstacle's pin stays over the
   names and takes its tap.
-- In Customize, on a vacuum that cleans each room with its own settings, the
-  card does not start a room clean and says so: choose another mode first.
+- In Customize the rooms are cleaned with [settings of their own](#settings-of-each-room).
+  A vacuum without such a start takes them as in any other mode. If the card or
+  the integration sees that the mode turned to Customize or to another one just before the start,
+  nothing is started and the card asks you to check it; a change in the Roborock app that Home
+  Assistant has not read yet is not seen.
 
 The card asks the integration for the rooms of the map when it first shows the
 controls (also when they turn on), after every reconnect, when it switches to
@@ -416,11 +462,12 @@ the vacuum's own coordinates), "What to clean" also offers **Zones**. In Zones:
   zone".
 - Clean reads "Clean: 2 zones" and sends the zones through the integration
   (`roborock_dashboard/control`, `app_zoned_clean`) with the passes shown in the
-  settings; in Vac followed by Mop each zone is cleaned once.
+  settings; in Vac followed by Mop each zone is cleaned once. In Customize they
+  go with the [Zone settings](#settings-of-each-room).
 - Another map, a change of its rooms or a reconnect clears the zones, as it
   clears the chosen rooms; Zones stays chosen. If the vacuum refuses the zones,
   the card says why (the map changed, a zone too small or outside the map, too
-  many zones, or Customize) and sends nothing else.
+  many zones, or the mode turned to Customize) and sends nothing else.
 - When the vacuum is doing something else (it cleans, returns, washes the mop,
   or a clean is not finished) as the rooms or zones reach it, the card says "The
   vacuum is busy now. Try again when it's free."

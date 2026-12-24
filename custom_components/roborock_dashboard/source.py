@@ -50,6 +50,7 @@ from .parsing.clean_modes import (
     SOFT_CLEAN_MODE_MODELS,
     CleanModeFeatures,
     CleanStatus,
+    get_app_modes,
     parse_clean_status,
     product_nickname,
 )
@@ -75,6 +76,7 @@ from .parsing.device_settings import (
     parse_water_temperature,
 )
 from .parsing.dock_task import DockTask
+from .parsing.room_settings import RoomTable, parse_room_settings
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -178,6 +180,9 @@ class RobotRun:
 
     # The robot's region (``de``), from the one ``app_get_init_status`` of the run.
     location: str | None = None
+    # Whether that read was sent, answered or not: the settings of the rooms do not
+    # ask for it again (``VacuumManager``).
+    location_asked: bool = False
 
 
 class HistoryTimelineUnsupported(Exception):
@@ -246,7 +251,8 @@ class ControlFeatures:
     the product model (``roborock.vacuum.a144``), ``None`` when core has none.
     ``is_exact_custom_mode_supported``: the library's field of that name (bit 47
     of the new feature string); on such a robot the app cleans rooms in custom
-    mode with each room's own settings, by a command not on the allowlist.
+    mode with each room's own settings, and zones with theirs, by commands of
+    their own (``custom_start``).
     ``is_order_clean_supported``: the library's field of that name (robot
     feature 123): the robot keeps a cleaning order of the rooms.
     ``is_dynamically_skip_clean_zone_supported`` and
@@ -256,6 +262,9 @@ class ControlFeatures:
     ``is_clean_carousel_self_clean_supported``, of the dock's features, and
     ``is_left_water_drain_supported``, of the robot's: the library's fields of those
     names: the dock cleans its tray, and the robot drains its tank into the dock.
+    ``is_custom_clean_mode_count_supported`` and ``is_max_zone_opened_supported``:
+    the library's fields of those names (bits 51 and 77 of the new feature string):
+    the settings of a room have its passes, and more than 16 rooms may have some.
     """
 
     segment_clean_options: bool
@@ -267,6 +276,23 @@ class ControlFeatures:
     is_dynamically_add_clean_zones_supported: bool = False
     is_clean_carousel_self_clean_supported: bool = False
     is_left_water_drain_supported: bool = False
+    is_custom_clean_mode_count_supported: bool = False
+    is_max_zone_opened_supported: bool = False
+
+    @property
+    def room_settings(self) -> bool:
+        """Whether the robot keeps settings of each room: it has the mode for them.
+
+        Not the library's ``is_customized_clean_supported``, which is off for robots
+        that have the mode, nor ``is_custom_mode_supported`` alone, which a robot
+        that cannot mop may have too.
+        """
+        return "custom" in get_app_modes(self.clean_modes)
+
+    @property
+    def custom_start(self) -> bool:
+        """Whether chosen rooms and zones can be started with settings of their own."""
+        return self.room_settings and self.is_exact_custom_mode_supported
 
     @property
     def dock_tasks(self) -> tuple[DockTask, ...]:
@@ -564,6 +590,19 @@ class CleanDataSource(Protocol):
         raises ``RobotTimeout`` without an answer, ``ValueError`` for an answer
         that is no flat list of integers, and the library's error otherwise.
         """
+        ...
+
+    async def room_settings(self) -> RoomTable:
+        """Read the settings of each room, ``get_customize_clean_mode``.
+
+        Empty when no room has any. Read-only; raises ``RobotTimeout`` without an
+        answer, ``ValueError`` for an answer that is no such table, and the library's
+        error otherwise.
+        """
+        ...
+
+    def location(self) -> str | None:
+        """The robot's region as a read of ours told it in this run; no request."""
         ...
 
     def device_facts(self) -> DeviceFacts:
@@ -1217,6 +1256,14 @@ class RawCommandSource:
                 features, "is_left_water_drain_supported"
             )
             is True,
+            is_custom_clean_mode_count_supported=read_attr(
+                features, "is_custom_clean_mode_count_supported"
+            )
+            is True,
+            is_max_zone_opened_supported=read_attr(
+                features, "is_max_zone_opened_supported"
+            )
+            is True,
         )
 
     async def clean_status(self) -> CleanStatus:
@@ -1236,6 +1283,19 @@ class RawCommandSource:
             # Nothing of the answer in the message.
             raise ValueError("no list of rooms")
         return list(response)
+
+    async def room_settings(self) -> RoomTable:
+        with _timeouts_told_apart(RobotTimeout, "room settings"):
+            response: object = await self._api.command.send(
+                RoborockCommand.GET_CUSTOMIZE_CLEAN_MODE, []
+            )
+        modes = self.features().clean_modes
+        return parse_room_settings(
+            response, routes=modes.is_clean_route_setting_supported
+        )
+
+    def location(self) -> str | None:
+        return self._run.location
 
     def device_facts(self) -> DeviceFacts:
         # Public fields of the library's features of the robot and of its dock,

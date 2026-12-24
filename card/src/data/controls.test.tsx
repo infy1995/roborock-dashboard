@@ -1755,13 +1755,18 @@ describe('useControls: Clean of the chosen rooms', () => {
     state = 'docked',
     target,
     reading,
+    mode,
   }: {
     state?: string;
     target: () => CleanTarget;
     reading?: () => Promise<unknown> | null;
+    /** The mode shown; none is one not known. */
+    mode?: string;
   }) {
     latest = useControls(hass, VACUUM, state, { state: null, active: false }, t, 0, [], {
-      cleaning: null,
+      cleaning: mode
+        ? ({ mode, modes: [], settings: [], passes_stored: true, editable: true, rooms_take_passes: true } as CleaningPayload)
+        : null,
       target,
       ...(reading ? { reading } : {}),
     }, []);
@@ -1783,6 +1788,23 @@ describe('useControls: Clean of the chosen rooms', () => {
     await flush();
     expect(ws.calls.map((call) => call.message)).toEqual([{ type: CONTROL, entity_id: VACUUM, ...ROOMS, repeat: 1 }]);
     expect(JSON.stringify(debug.mock.calls)).toContain('control clean: waits for the cleaning read');
+  });
+
+  it('sends nothing after a read that showed Customize, whose start is another one, and says so', async () => {
+    let settle!: () => void;
+    let read: Promise<void> | null = new Promise<void>((resolve) => (settle = resolve));
+    let target: CleanTarget = ROOMS;
+    const root = await mount(<RoomsProbe target={() => target} reading={() => read} mode="vac_and_mop" />);
+    await press('clean');
+    target = { action: 'custom_rooms', map: 0, map_rooms_version: ROOMS.map_rooms_version, settings_version: 'v', segments: [16] };
+    read = null;
+    await act(() => render(<RoomsProbe target={() => target} reading={() => read} mode="custom" />, root));
+    await act(async () => settle());
+    await flush();
+    expect(ws.calls).toHaveLength(0);
+    expect([...latest!.pending]).toEqual([]);
+    expect(latest!.notices).toEqual(['The mode changed to Customize before the start. Check the settings and start again.']);
+    expect(debug).toHaveBeenCalledWith('roborock-dashboard-card: control clean: not sent, the mode changed');
   });
 
   it('sends nothing after the read when the card went meanwhile', async () => {
@@ -1933,7 +1955,7 @@ describe('useControls: Clean of the chosen rooms', () => {
   });
 
   it.each([
-    [{ code: 'refused', reason: 'custom_per_room' }, "In Customize the vacuum cleans each room with its own settings, which the card can't start. Choose another mode.", 'refused custom_per_room'],
+    [{ code: 'refused', reason: 'custom_per_room' }, "The mode changed to Customize before the start. Check the settings and start again.", 'refused custom_per_room'],
     [{ code: 'refused', reason: 'robot_busy' }, "The vacuum is busy now. Try again when it's free.", 'refused robot_busy'],
     [{ code: 'refused', reason: 'not_offered' }, "The vacuum can't clean these rooms now.", 'refused not_offered'],
     [{ code: 'refused' }, "The vacuum can't clean these rooms now.", 'refused'],
@@ -1980,11 +2002,12 @@ describe('useControls: Clean of the chosen rooms', () => {
 
   it.each([
     [{ code: 'refused', reason: 'map_changed' }, 'The map changed. Draw the zones again.'],
-    [{ code: 'refused', reason: 'custom_per_room' }, "In Customize the vacuum cleans each zone with its own settings, which the card can't start. Choose another mode."],
+    [{ code: 'refused', reason: 'custom_per_room' }, "The mode changed to Customize before the start. Check the settings and start again."],
     [{ code: 'refused', reason: 'too_small' }, 'A zone is too small: each side needs at least 0.5 m.'],
     [{ code: 'refused', reason: 'outside_map' }, 'A zone covers no room of the map. Draw it over a room.'],
     [{ code: 'refused', reason: 'too_many' }, 'At most 5 zones can be cleaned at once.'],
     [{ code: 'refused', reason: 'robot_busy' }, "The vacuum is busy now. Try again when it's free."],
+    [{ code: 'refused', reason: 'not_custom' }, 'The mode changed before the start. Check it and start again.'],
     [{ code: 'refused', reason: 'not_offered' }, "The vacuum can't clean these zones now."],
     [{ code: 'refused' }, "The vacuum can't clean these zones now."],
     [{ code: 'rejected', error: 'invalid_format' }, "The zones couldn't be sent. Draw them again."],

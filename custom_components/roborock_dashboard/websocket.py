@@ -39,6 +39,7 @@ from .manager import (
     REASON_SAVING_OFF,
     CleanOrderAnswer,
     RecordNotListed,
+    RoomSettingsAnswer,
     VacuumManager,
     async_get_managers,
 )
@@ -52,10 +53,21 @@ from .parsing import (
     obstacle_type,
 )
 from .parsing.clean_modes import CleaningSettings
+from .parsing.room_settings import (
+    RoomKey,
+    RoomValues,
+    room_defaults,
+    room_modes,
+    room_options,
+    segment_of,
+    table_version,
+    values_of,
+)
 from .past_map_store import StoredMap
 from .past_map_view import past_map_url
 from .photo_view import photo_url
-from .source import NO_MAP
+from .source import NO_MAP, ControlFeatures
+from .util import short_id
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -68,6 +80,7 @@ COMMAND_RECORD_MAP = "roborock_dashboard/record_map"
 COMMAND_CONTROL = "roborock_dashboard/control"
 COMMAND_READ_CLEANING = "roborock_dashboard/read_cleaning"
 COMMAND_CLEAN_ORDER = "roborock_dashboard/clean_order"
+COMMAND_ROOM_SETTINGS = "roborock_dashboard/room_settings"
 COMMAND_MAP_ROOMS = "roborock_dashboard/map_rooms"
 COMMAND_REFRESH = "roborock_dashboard/refresh"
 COMMAND_DEVICE_SETTINGS = "roborock_dashboard/device_settings"
@@ -324,6 +337,80 @@ def clean_order_payload(answer: CleanOrderAnswer) -> dict[str, Any]:
         "map": answer.map,
         "map_rooms_version": answer.map_rooms_version,
         "segments": list(answer.segments),
+    }
+
+
+def _room_modes_payload(features: ControlFeatures) -> list[dict[str, Any]]:
+    """The modes a room may have, each with its four settings.
+
+    No options where the mode offers no choice: then ``default`` is what is sent.
+    """
+    modes = features.clean_modes
+    payload = []
+    for mode in room_modes(modes):
+        defaults = room_defaults(mode, modes)
+        options: dict[RoomKey, tuple[int, ...]] = {
+            "fan": room_options("fan", mode, modes),
+            "water": room_options("water", mode, modes),
+            "route": room_options("route", mode, modes),
+            # Only some robots keep the passes of a room.
+            "passes": room_options("passes", mode, modes)
+            if features.is_custom_clean_mode_count_supported
+            else (),
+        }
+        payload.append(
+            {
+                "mode": mode,
+                "settings": [
+                    {
+                        "key": key,
+                        "options": list(offered),
+                        "default": getattr(defaults, key),
+                    }
+                    for key, offered in options.items()
+                ],
+            }
+        )
+    return payload
+
+
+def room_settings_payload(
+    answer: RoomSettingsAnswer,
+    features: ControlFeatures | None,
+    rooms: MapRooms | None,
+) -> dict[str, Any]:
+    """The settings of each room of the map, and what a room may be set to.
+
+    ``features`` and ``rooms``: those of the vacuum now, ``None`` when not known.
+    Without ``ok`` there is a code only, and the modes on a robot that has them; an
+    answer for other rooms than those of now is ``unavailable``.
+    """
+    if features is None:
+        return {"code": "unavailable"}
+    if not features.room_settings:
+        return {"code": "unsupported"}
+    modes = _room_modes_payload(features)
+    kept = answer.kept
+    if kept is None:
+        return {"code": answer.code, "modes": modes}
+    if rooms is None or (rooms.map, rooms.version) != (kept.map, kept.version):
+        return {"code": "unavailable", "modes": modes}
+    own: dict[int, RoomValues] = {
+        segment_of(entry): values_of(entry, features.clean_modes)
+        for entry in kept.value
+    }
+    # Every robot with settings of its rooms can vacuum and mop at once.
+    without = room_defaults("vac_and_mop", features.clean_modes)
+    return {
+        "code": answer.code,
+        "map": kept.map,
+        "map_rooms_version": kept.version,
+        "version": table_version(kept.value),
+        "rooms": [
+            {"id": room, "own": room in own, **asdict(own.get(room, without))}
+            for room in sorted(label.id for label in rooms.labels)
+        ],
+        "modes": modes,
     }
 
 
@@ -726,7 +813,24 @@ _REPEAT = probatio.All(_integer, probatio.Range(min=1, max=3))
 _MAP = probatio.All(_integer, probatio.Range(min=0, max=NO_MAP - 1))
 # The ``version`` of ``map_rooms``: 16 lowercase hexadecimal digits.
 _MAP_ROOMS_VERSION = cv.matches_regex(r"[0-9a-f]{16}\Z")
+# The ``version`` of ``room_settings``, of the same form.
+_SETTINGS_VERSION = _MAP_ROOMS_VERSION
 _ROOM_ID = probatio.All(_integer, probatio.Range(min=1, max=MAX_ROOM_ID))
+# Drawn on the picture; their size and place are the row's to check.
+_ZONES = probatio.All(
+    [probatio.ExactSequence([_fraction] * 4)],
+    probatio.Length(min=1, max=MAX_ZONES),
+)
+# The settings of a room, or of the zones. The codes are the row's to check: a room
+# may keep one no mode offers.
+_ROOM_VALUES = {
+    probatio.Required("mode"): probatio.All(str, probatio.Length(min=1, max=64)),
+    probatio.Required("fan"): _integer,
+    probatio.Required("water"): _integer,
+    # None on a robot without routes.
+    probatio.Required("route"): probatio.Any(None, _integer),
+    probatio.Required("passes"): _integer,
+}
 CONTROL_FIELDS: dict[str, probatio.Schema] = {
     "set_setting": probatio.Schema(
         {
@@ -755,10 +859,7 @@ CONTROL_FIELDS: dict[str, probatio.Schema] = {
             probatio.Required("map"): _MAP,
             # The version of the grid and frame the zones were drawn on.
             probatio.Required("map_rooms_version"): _MAP_ROOMS_VERSION,
-            probatio.Required("zones"): probatio.All(
-                [probatio.ExactSequence([_fraction] * 4)],
-                probatio.Length(min=1, max=MAX_ZONES),
-            ),
+            probatio.Required("zones"): _ZONES,
             probatio.Required("repeat"): _REPEAT,
         }
     ),
@@ -774,6 +875,44 @@ CONTROL_FIELDS: dict[str, probatio.Schema] = {
             probatio.Required("segments"): probatio.All(
                 [_ROOM_ID], probatio.Length(max=MAX_ORDER_ROOMS), _ids
             ),
+        }
+    ),
+    "set_room_settings": probatio.Schema(
+        {
+            probatio.Required("map"): _MAP,
+            # The version of the grid the rooms were shown on.
+            probatio.Required("map_rooms_version"): _MAP_ROOMS_VERSION,
+            # The version of the settings that were shown (``room_settings``).
+            probatio.Required("settings_version"): _SETTINGS_VERSION,
+            probatio.Required("rooms"): probatio.All(
+                [probatio.Schema({probatio.Required("id"): _ROOM_ID} | _ROOM_VALUES)],
+                # A room twice is the row's to refuse: Home Assistant logs what the
+                # schema refuses, here the whole list.
+                probatio.Length(min=1, max=MAX_ROOM_ID),
+            ),
+        }
+    ),
+    "custom_rooms": probatio.Schema(
+        {
+            probatio.Required("map"): _MAP,
+            # The version of the grid the rooms were chosen on.
+            probatio.Required("map_rooms_version"): _MAP_ROOMS_VERSION,
+            # The version of the settings that were shown (``room_settings``).
+            probatio.Required("settings_version"): _SETTINGS_VERSION,
+            # In the order they are cleaned.
+            probatio.Required("segments"): probatio.All(
+                [_ROOM_ID], probatio.Length(min=1, max=MAX_ROOM_ID), _ids
+            ),
+        }
+    ),
+    "custom_zones": probatio.Schema(
+        {
+            probatio.Required("map"): _MAP,
+            # The version of the grid and frame the zones were drawn on.
+            probatio.Required("map_rooms_version"): _MAP_ROOMS_VERSION,
+            probatio.Required("zones"): _ZONES,
+            # One set for all of them.
+            probatio.Required("settings"): probatio.Schema(_ROOM_VALUES),
         }
     ),
     "set_device_setting": probatio.Schema(
@@ -848,7 +987,9 @@ async def ws_control(
 
     Every answer is a result with its code (``ok`` and the refusals alike), so
     that the card tells them apart without reading a message. Only a malformed
-    request is an error (Home Assistant's ``invalid_format``).
+    request is an error (Home Assistant's ``invalid_format``). A control that goes by
+    the settings of each room is answered with them, as ``ws_room_settings`` does, when
+    they are known after it.
     """
     manager = _find_manager(hass, msg["entity_id"])
     if manager is None:
@@ -857,7 +998,12 @@ async def ws_control(
         return
     data = {key: value for key, value in msg.items() if key not in _CONTROL_BASE}
     result = await async_control(manager, msg["action"], data)
-    connection.send_result(msg["id"], result.payload())
+    payload = result.payload()
+    if result.room_settings is not None:
+        settings = _room_settings_now(manager, result.room_settings)
+        if settings["code"] == "ok":
+            payload["room_settings"] = settings
+    connection.send_result(msg["id"], payload)
 
 
 @websocket_api.websocket_command(
@@ -915,6 +1061,53 @@ async def ws_clean_order(
     else:
         answer = await manager.async_read_clean_order()
     connection.send_result(msg["id"], clean_order_payload(answer))
+
+
+def _features_now(manager: VacuumManager) -> ControlFeatures | None:
+    """The features of the vacuum, ``None`` when they cannot be read."""
+    try:
+        return manager.source.features()
+    except Exception as err:
+        _LOGGER.debug(
+            "Room settings of %s: features not read: %s",
+            short_id(manager.duid),
+            type(err).__name__,
+        )
+        return None
+
+
+def _room_settings_now(
+    manager: VacuumManager, answer: RoomSettingsAnswer
+) -> dict[str, Any]:
+    """The settings of each room for the card, for the vacuum and its map of now."""
+    return room_settings_payload(answer, _features_now(manager), manager.map_rooms)
+
+
+@websocket_api.websocket_command(
+    {
+        probatio.Required("type"): COMMAND_ROOM_SETTINGS,
+        probatio.Required("entity_id"): cv.entity_id,
+    }
+)
+@websocket_api.async_response
+async def ws_room_settings(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Read the settings of each room of the current map.
+
+    Read-only, on a client's request only: one ``get_customize_clean_mode``, or the
+    settings known from the last seconds. The answer is a code, with the rooms only
+    when the settings are known: a read that failed is no room without its own.
+    """
+    manager = _find_manager(hass, msg["entity_id"])
+    if manager is None:
+        _LOGGER.debug("room_settings of %s: no vacuum found", msg["entity_id"])
+        connection.send_result(msg["id"], {"code": "unavailable"})
+        return
+    answer = await manager.async_read_room_settings()
+    connection.send_result(msg["id"], _room_settings_now(manager, answer))
 
 
 @websocket_api.websocket_command(
@@ -1013,6 +1206,7 @@ def async_register_commands(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_control)
     websocket_api.async_register_command(hass, ws_read_cleaning)
     websocket_api.async_register_command(hass, ws_clean_order)
+    websocket_api.async_register_command(hass, ws_room_settings)
     websocket_api.async_register_command(hass, ws_map_rooms)
     websocket_api.async_register_command(hass, ws_refresh)
     websocket_api.async_register_command(hass, ws_device_settings)

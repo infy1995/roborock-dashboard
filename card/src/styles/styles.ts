@@ -2734,6 +2734,29 @@ button.setting-row {
   position: absolute;
   transform: translateX(-50%);
 }
+/* The rooms under Room settings (ui/room-settings.tsx): inset to the names of the rows,
+   not in the sheet. Each is its name over its settings. */
+.room-rows {
+  margin-inline-start: 34px;
+}
+.room-rows .setting-row {
+  display: flex;
+  gap: 10px;
+  min-height: 56px;
+  padding: 6px 0;
+}
+.room-rows .setting-label {
+  flex: 1;
+  min-width: 0;
+  color: var(--primary-text-color);
+  overflow-wrap: anywhere;
+}
+.room-rows .setting-line {
+  padding-inline-start: 0;
+}
+.room-rows .setting-choice {
+  gap: 12px;
+}
 :is(.narrow, .split) .setting-rows {
   display: none;
 }
@@ -2978,9 +3001,59 @@ dialog.settings-sheet {
 .settings-sheet::backdrop {
   background: rgba(0, 0, 0, 0.6);
 }
+/* The head, with a notice, and Clean stay in view over what scrolls between them; they
+   cover the outline of a focus at its sides too. In a low window only Clean does. */
+.sheet-top, .sheet-foot {
+  position: sticky;
+  z-index: 2;
+  margin-inline: -4px;
+  padding-inline: 4px;
+  background: var(--card-background-color);
+}
+.sheet-top {
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-top: 8px;
+}
+.sheet-foot {
+  --below: max(20px, env(safe-area-inset-bottom));
+  bottom: 0;
+  margin-bottom: calc(-1 * var(--below));
+  padding-bottom: var(--below);
+}
+/* A focus that is scrolled to stops clear of both, whose heights the sheet tells
+   (ui/settings-sheet.tsx), and of the fade above Clean. */
+dialog.settings-sheet {
+  scroll-padding-top: calc(var(--sheet-top, 66px) + 6px);
+}
+dialog.settings-sheet:has(.sheet-foot) {
+  scroll-padding-bottom: calc(var(--sheet-foot, 68px) + 32px);
+}
+/* More lies below: it fades above Clean, not over it. */
+dialog.settings-sheet[data-more]:has(.sheet-foot) {
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+.settings-sheet[data-more] .sheet-foot::before {
+  position: absolute;
+  inset: -24px 0 100%;
+  background: linear-gradient(to bottom, transparent, var(--card-background-color));
+  content: '';
+  pointer-events: none;
+}
+@media (max-height: 500px) {
+  .sheet-top {
+    position: static;
+  }
+  dialog.settings-sheet {
+    scroll-padding-top: 0;
+  }
+}
 .sheet {
   gap: 14px;
-  padding: 8px max(16px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  padding: 0 max(16px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
 }
 .sheet-grip {
   align-self: center;
@@ -2999,13 +3072,22 @@ dialog.settings-sheet {
   background: var(--rr-tile);
   color: var(--secondary-text-color);
 }
-.sheet .setting-group {
+.sheet .setting-group, .room-rows .setting-group {
   gap: 6px;
 }
-.sheet .setting-line {
-  padding: 6px 0 0;
+/* Its choices stand in the column of the sheet, the line under Mode close to them. */
+.sheet-setting {
+  display: contents;
+}
+.sheet-setting > .setting-line {
+  margin-top: -8px;
+  padding: 0;
+}
+.sheet .room-rows {
+  margin-inline-start: 0;
 }
 .sheet-clean {
+  width: 100%;
   height: 52px;
 }
 :is(.narrow, .split) .part-controls {

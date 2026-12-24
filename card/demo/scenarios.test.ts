@@ -4,8 +4,16 @@ import { options } from 'preact';
 import '../src/main';
 import { CARD_TYPE, type RoborockDashboardCard } from '../src/card/element';
 import { SUBSCRIBE_HISTORY, SUBSCRIBE_LIVE, SUBSCRIBE_PHOTOS, RECORD } from '../src/data/client';
+import type { ControlAnswer } from '../src/data/controls';
 import { stubWidth } from '../src/testing/fake-hass';
-import type { HistoryPayload, LivePayload, PhotosPayload, RecordPayload } from '../src/data/types';
+import type {
+  HistoryPayload,
+  LivePayload,
+  MapRoomsPayload,
+  PhotosPayload,
+  RecordPayload,
+  RoomSettingsAnswer,
+} from '../src/data/types';
 import { createFakeHass, SCENARIOS, type Scenario } from './fake-hass';
 import { ID_FIELDS, loadScenario, RECORDED_SCENARIOS, TIME_FIELDS } from './scenarios';
 
@@ -300,6 +308,60 @@ describe('the demo where a call of the vacuum is not confirmed', () => {
     const fake = createFakeHass('control-fails', () => {});
     const answer = await fake.hass('en').callWS(ask('roborock_dashboard/control', { action }));
     expect(answer).toEqual({ code: 'timeout' });
+  });
+});
+
+describe('the demo of the settings of each room', () => {
+  it('answers them for every room of the recorded map', async () => {
+    const hass = createFakeHass('dock-settings', () => {}).hass('en');
+    const rooms = await hass.callWS<MapRoomsPayload>(ask('roborock_dashboard/map_rooms'));
+    const answer = await hass.callWS<RoomSettingsAnswer>(ask('roborock_dashboard/room_settings'));
+    expect([answer.code, answer.map, answer.map_rooms_version]).toEqual(['ok', rooms.map, rooms.version]);
+    expect(answer.rooms!.map(({ id }) => id)).toEqual(rooms.labels.map(({ id }) => id).sort((a, b) => a - b));
+    expect(answer.rooms!.filter(({ own }) => !own)).toHaveLength(1);
+    // Each room has values that its mode offers, or the mode's own.
+    for (const { mode, ...values } of answer.rooms!) {
+      for (const { key, options, default: other } of answer.modes!.find((one) => one.mode === mode)!.settings) {
+        expect(options.length > 0 ? options : [other]).toContain(values[key]);
+      }
+    }
+  });
+
+  it('takes a change on the settings that were shown, and refuses one on older ones', async () => {
+    const hass = createFakeHass('dock-settings', () => {}).hass('en');
+    const before = await hass.callWS<RoomSettingsAnswer>(ask('roborock_dashboard/room_settings'));
+    const { own, ...room } = before.rooms!.at(-1)!;
+    expect(own).toBe(false);
+    const change = ask('roborock_dashboard/control', {
+      action: 'set_room_settings', map: before.map, map_rooms_version: before.map_rooms_version,
+      settings_version: before.version, rooms: [{ ...room, fan: 104 }],
+    });
+    const taken = await hass.callWS<ControlAnswer>(change);
+    expect(taken.code).toBe('ok');
+    expect(taken.room_settings!.version).not.toBe(before.version);
+    expect(taken.room_settings!.rooms).toEqual([...before.rooms!.slice(0, -1), { ...room, own: true, fan: 104 }]);
+    expect(await hass.callWS(change)).toEqual({ ...taken, code: 'refused', reason: 'settings_changed' });
+    expect(await hass.callWS(ask('roborock_dashboard/room_settings'))).toEqual(taken.room_settings);
+  });
+});
+
+describe('the demo that starts rooms and zones with settings of their own', () => {
+  it('is in Customize, says so, and cleans once it took a start', async () => {
+    const fake = createFakeHass('room-settings', () => {});
+    const pushes: LivePayload[] = [];
+    void fake.hass('en').connection.subscribeMessage((payload) => pushes.push(payload as LivePayload), ask(SUBSCRIBE_LIVE));
+    await vi.waitFor(() => expect(pushes).toHaveLength(1));
+    expect([pushes[0].cleaning!.mode, pushes[0].control_features!.custom_start]).toEqual(['custom', true]);
+    const answer = await fake.hass('en').callWS(ask('roborock_dashboard/control', { action: 'custom_rooms', segments: [16] }));
+    expect(answer).toEqual({ code: 'ok' });
+    expect(fake.hass('en').states['vacuum.robot'] ?? Object.values(fake.hass('en').states).find((one) => one?.entity_id.startsWith('vacuum.'))).toMatchObject({ state: 'cleaning' });
+  });
+
+  it('tells the modes also where the settings of the rooms are not read', async () => {
+    const answer = await createFakeHass('room-settings-unread', () => {}).hass('en').callWS<RoomSettingsAnswer>(ask('roborock_dashboard/room_settings'));
+    expect(answer.code).toBe('unavailable');
+    expect(answer.modes!.length).toBeGreaterThan(0);
+    expect(answer.rooms).toBeUndefined();
   });
 });
 

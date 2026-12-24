@@ -64,11 +64,17 @@ const MODE_WORD: Readonly<Record<string, MessageKey>> = {
  */
 export type ModeState = 'known' | 'unknown' | 'none';
 
-export function modeState(cleaning: CleaningPayload): ModeState {
+/**
+ * Settings to show: those of the payload, or those of a room in the same shape
+ * (`asCleaning` of data/room-settings.ts), for which no read will tell the mode.
+ */
+export type ShownCleaning = CleaningPayload & { mode_final?: true };
+
+export function modeState(cleaning: ShownCleaning): ModeState {
   if (cleaning.mode !== null) {
     return 'known';
   }
-  return cleaning.modes.includes(VAC_THEN_MOP) ? 'unknown' : 'none';
+  return cleaning.modes.includes(VAC_THEN_MOP) && !cleaning.mode_final ? 'unknown' : 'none';
 }
 
 /** Whether the robot has Vac followed by Mop, whose mode only a read of the robot tells. */
@@ -328,10 +334,11 @@ export function settingRows(cleaning: CleaningPayload, t: Translate): SettingsVi
 
 /**
  * The settings in one line, for the phone's Settings line: the mode, then the
- * suction, the water (its step on the slider) and the passes, without the route,
- * as the board writes it ("Vac & Mop, suction: max, water: 5, ×1").
+ * suction, the water (its step on the slider) and the passes, as the board writes
+ * it ("Vac & Mop, suction: max, water: 5, ×1"). `withRoute` adds the route, for the
+ * settings of a room, which no row beside the line tells.
  */
-export function settingsSummary(cleaning: CleaningPayload, t: Translate): string {
+export function settingsSummary(cleaning: CleaningPayload, t: Translate, withRoute = false): string {
   const parts = [valueText('mode', cleaning.mode, t)];
   const fan = shownRow(cleaning, 'fan');
   if (fan) {
@@ -347,6 +354,10 @@ export function settingsSummary(cleaning: CleaningPayload, t: Translate): string
   const passes = shownRow(cleaning, 'passes');
   if (passes) {
     parts.push(valueText('passes', passes.current, t));
+  }
+  const route = withRoute ? shownRow(cleaning, 'route') : undefined;
+  if (route) {
+    parts.push(route.current === null ? DASH : lowerText('route', route.current, t));
   }
   return parts.join(', ');
 }
@@ -400,9 +411,9 @@ export function settingCall(key: SettingKey, option: string, last: LastValues = 
   return call;
 }
 
-/** A change that was not sent, by the name of its row. */
-export const notSentNotice = (key: SettingKey, t: Translate): string =>
-  t('settings.not_sent', { setting: t(`settings.${key}` satisfies MessageKey) });
+/** A change that was not sent, by the words of its row. */
+export const notSentText = (row: MessageKey, t: Translate): string => t('settings.not_sent', { setting: t(row) });
+export const notSentNotice = (key: SettingKey, t: Translate): string => notSentText(`settings.${key}`, t);
 
 /**
  * What the answer to a choice says, as the notice and the reason for the log;

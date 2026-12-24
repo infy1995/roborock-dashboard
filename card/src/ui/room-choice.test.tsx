@@ -239,6 +239,20 @@ describe('the zones in What to clean', () => {
     expect(choiceTarget(choice, null)).toBe('none');
   });
 
+  it('starts zones in Customize with their settings, also while those of the rooms are not known', async () => {
+    await inZones();
+    const settings = { mode: 'mop', fan: 105, water: 203, route: 300, passes: 2 };
+    const custom = { version: null, zones: settings, order: [] };
+    expect(choiceTarget(choice, null, custom)).toBe('none');
+    await act(() => choice.setZones([ROOM_ZONE]));
+    expect(choiceTarget(choice, null, custom)).toEqual({
+      action: 'custom_zones', map: 0, map_rooms_version: 'v1', zones: [ROOM_ZONE], settings,
+    });
+    expect(choiceTarget(choice, null, { ...custom, zones: null })).toBe('none');
+    await click(tab('whole'));
+    expect(choiceTarget(choice, null, { ...custom, zones: null })).toEqual({ action: 'whole_home' });
+  });
+
   it('disables Clean for a zone the integration would refuse, and says why', async () => {
     await inZones();
     await act(() => choice.setZones([ROOM_ZONE, THIN_ZONE]));
@@ -422,6 +436,24 @@ describe('the rooms on the map', () => {
       segments: [3, 1],
       repeat: 2,
     });
+  });
+
+  it('starts rooms in Customize with the version shown, those with a number of the order first, and none without it', async () => {
+    await inRooms();
+    await click(room(3));
+    await click(room(1));
+    await click(room(2));
+    // Room 9 of the order is not chosen.
+    const custom = { version: '124f0f3c4b17af30', zones: null, order: [9, 2, 1] };
+    expect(choiceTarget(choice, null, custom)).toEqual({
+      action: 'custom_rooms',
+      map: 0,
+      map_rooms_version: example.version,
+      settings_version: '124f0f3c4b17af30',
+      segments: [2, 1, 3],
+    });
+    expect(choiceTarget(choice, null, { ...custom, order: [] })).toMatchObject({ segments: [3, 1, 2] });
+    expect(choiceTarget(choice, null, { ...custom, version: null })).toBe('none');
   });
 
   it('clears the choice when the map changes, and stays in Rooms', async () => {

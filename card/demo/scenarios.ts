@@ -53,6 +53,10 @@ const SOURCES = {
   // The clean of the recording whose map got another grid after an update (fake-hass.ts makes it).
   'new-grid': { folder: 'cleaning', frames: [0] },
   'dock-settings': { folder: 'dock-settings', frames: [0] },
+  // The same vacuum in Customize, which starts rooms and zones with settings of their own
+  // (fake-hass.ts makes it), and the same one whose settings of the rooms are not read.
+  'room-settings': { folder: 'dock-settings', frames: [0] },
+  'room-settings-unread': { folder: 'dock-settings', frames: [0] },
   // A vacuum with settings of its dock, of carpets and of floors, all of them read.
   'device-settings': { folder: 'settings', frames: [0] },
   // The same vacuum, whose rows wait or are not read (fake-hass.ts makes it): an unfinished clean, no map
