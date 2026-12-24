@@ -144,8 +144,8 @@ describe('Schedule', () => {
       ['When', 'Time: 10:00', 'Chosen days: Tue'],
       ['What', 'Rooms: Kitchen', 'Mode: Vac & Mop', '1 room is no longer on the map.'],
     ]],
-    ['once, on a day that has passed', 6, ['15:00 Once, 4 Dec', 'Whole home, Vac & Mop', 'This date has passed.', 'Off'], [
-      ['When', 'Time: 15:00', 'Once: 4 Dec', 'This date has passed.'],
+    ['once, on a day that has passed', 6, ['15:00 Once, 4 Dec', 'Whole home, Vac & Mop', 'This time has passed.', 'Off'], [
+      ['When', 'Time: 15:00', 'Once: 4 Dec', 'This time has passed.'],
       ['What', 'What to clean: Whole home', 'Mode: Vac & Mop'],
     ]],
     ['a patrol', 7, ['20:00 Every day', 'Patrol', 'On'], [
@@ -505,7 +505,7 @@ describe('Schedule', () => {
     });
 
     it.each<[string, Partial<ScheduleEntry>, string, string]>([
-      ['time_passed', { ...recorded(6), date: '12-07' }, 'This date has passed.', 'Ten termin już minął.'],
+      ['time_passed', { ...recorded(6), date: '12-07' }, 'This time has passed.', 'Ten termin już minął.'],
       ['rooms_gone', recorded(5), '1 room is no longer on the map.', '1 pokoju nie ma już na mapie.'],
       ['zone_unknown', { ...recorded(6), blocked: 'zone_unknown', date: '12-07' }, "The vacuum's time zone is not known, so this clean cannot be turned on here.", 'Nie wiadomo, w jakiej strefie czasowej działa robot, więc tego sprzątania nie można tu włączyć.'],
       ['admins_only of a patrol', { ...recorded(7), state: 'off', blocked: 'admins_only' }, 'Only a Home Assistant administrator can turn a patrol on.', 'Patrol może włączyć tylko administrator Home Assistanta.'],
@@ -684,6 +684,16 @@ describe('Schedule', () => {
         const { root } = await show({ data: { scheduleControls } });
         expect([asks(root), pill(root, 'Delete').getAttribute('aria-busy')]).toEqual([true, 'true']);
         expect(document.activeElement).toBe(document.body);
+      });
+
+      it.each([
+        ['en', 'Delete', 'Delete this patrol from the schedule?'],
+        ['pl', 'Usuń', 'Usunąć ten patrol z harmonogramu?'],
+      ])('names a patrol as one (%s)', async (language, name, question) => {
+        const { root } = await show({ language, data: changing() });
+        await tap(opener(root, 7));
+        await tap(pill(root, name));
+        expect(texts(root, '.schedule-delete p')).toEqual([question]);
       });
 
       it('reads in Polish', async () => {

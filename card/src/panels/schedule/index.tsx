@@ -184,7 +184,7 @@ function Schedules(props: PanelProps & { live: LivePayload; schedules: Schedules
               )}
               <When entry={shown} passed={datePassed(shown, schedules.zone, now)} t={t} language={language} />
               <What entry={shown} grid={data.mapRooms.grid} t={t} changes={controls !== null} bothWays={goesBothWays(shown, schedules, now)} />
-              {controls && <Delete key={shown.id} id={shown.id} controls={controls} onDelete={() => void remove(shown.id)} t={t} />}
+              {controls && <Delete key={shown.id} entry={shown} controls={controls} onDelete={() => void remove(shown.id)} t={t} />}
             </>
           )
         }
@@ -310,7 +310,7 @@ function What({ entry, grid, changes, bothWays, t }: {
  * Deletes the clean, after a question in its place: Cancel and Esc close it, and so does an
  * answer, with the focus back on Delete.
  */
-function Delete({ id, controls, onDelete, t }: { id: string; controls: ScheduleControls; onDelete(): void; t: Translate }) {
+function Delete({ entry: { id, kind }, controls, onDelete, t }: { entry: ScheduleEntry; controls: ScheduleControls; onDelete(): void; t: Translate }) {
   const [asks, setAsks] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const box = useRef<HTMLDivElement>(null);
@@ -344,7 +344,7 @@ function Delete({ id, controls, onDelete, t }: { id: string; controls: ScheduleC
         <Section>
           <Question
             name={t('schedule.delete')}
-            text={t('schedule.delete_question')}
+            text={t(kind === 'patrol' ? 'schedule.delete_question_patrol' : 'schedule.delete_question')}
             confirm={t('schedule.delete')}
             cancel={t('schedule.cancel')}
             icon="delete"

@@ -149,14 +149,14 @@ const adminsOnly = (kind: ScheduleEntry['kind']): MessageKey =>
   kind === 'patrol' ? 'schedule.admins_patrol' : 'schedule.admins_other';
 
 /**
- * What the answer to a change of an entry (of this `kind`) says; null where there is
+ * What the answer to a change of an entry says, by what the entry is now; null where there is
  * nothing to say: it went through, or what was to be turned off is gone, as its row then is.
  */
 export function scheduleNotice(
   call: ScheduleCall,
   answer: ControlAnswer | ControlRejected,
   t: Translate,
-  kind: ScheduleEntry['kind'] = 'clean',
+  { kind = 'clean', state, blocked }: Partial<Pick<ScheduleEntry, 'kind' | 'state' | 'blocked'>> = {},
 ): string | null {
   switch (answer.code) {
     case 'ok':
@@ -170,7 +170,8 @@ export function scheduleNotice(
     case 'refused':
       switch (answer.reason) {
         case 'settings_changed':
-          return turnsOn(call) ? t('schedule.changed') : null;
+          // Not of one that is on by now: turning it "on again" would turn it off.
+          return turnsOn(call) && state === 'off' && blocked === null ? t('schedule.changed') : null;
         case 'time_passed':
           return t('schedule.date_passed');
         case 'admins_only':
@@ -273,7 +274,7 @@ export function useScheduleControls(
     });
   };
 
-  const text = said && !over ? scheduleNotice(said.call, said.answer, t, said.kind) : null;
+  const text = said && !over ? scheduleNotice(said.call, said.answer, t, entry ?? { kind: said.kind }) : null;
   return {
     sending: sent?.entityId === entityId ? { id: sent.call.schedule, action: sent.call.action } : null,
     notice: text === null ? null : { id: said!.call.schedule, text },

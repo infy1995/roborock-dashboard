@@ -26,7 +26,9 @@ change seven settings of the dock (when and how the mop is washed and dried, the
 cleaning solution and emptying the bin) and fifteen of the vacuum: six of how it treats
 carpets and nine of how it drives and cleans on floors (those of the carpets and four of
 the floors not while a clean runs; tried on the simulated vacuum only), and have the dock clean its tray or drain
-the vacuum's tank, on a robot and a dock that can. Apart from these robot controls, the integration
+the vacuum's tank, on a robot and a dock that can. It can also turn a [schedule](card.md#schedule) that the vacuum
+keeps on or off, or delete it (tried on the simulated vacuum only), which cannot be undone; only the card asks before
+a delete. Apart from these robot controls, the integration
 changes only what Home Assistant saved: any signed-in user can
 add [obstacle photos](photos.md) to favorites and remove them,
 [administrators can delete them](photos.md#who-can-see-and-delete-them), and

@@ -910,6 +910,7 @@
   "schedule.delete": "Usuń",
   "schedule.cancel": "Anuluj",
   "schedule.delete_question": "Usunąć to sprzątanie z harmonogramu?",
+  "schedule.delete_question_patrol": "Usunąć ten patrol z harmonogramu?",
   "schedule.changed": "To sprzątanie zmieniło się w międzyczasie. Sprawdź je i włącz ponownie.",
   "schedule.unconfirmed": "Robot nie potwierdził zmiany. Sprawdź harmonogram, zanim spróbujesz ponownie.",
   "schedule.zone_unknown": "Nie wiadomo, w jakiej strefie czasowej działa robot, więc tego sprzątania nie można tu włączyć.",

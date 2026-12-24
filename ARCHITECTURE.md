@@ -128,12 +128,12 @@ start, pause, resume, to the dock, the station's actions, Find the robot, a rout
        and routine buttons -> robot (a routine: through the Roborock cloud)
 
 settings (also of the rooms, the vacuum and the dock), passes, rooms, zones, the whole home, a part's counter,
-the order of the rooms, skip, an added area, back to the clean, the jobs of the dock:
+the order of the rooms, skip, an added area, back to the clean, the jobs of the dock, a schedule on, off or deleted:
   card -> websocket roborock_dashboard/control -> VacuumManager (control slot)
        -> control module (allowlist, checks, command builders)
        -> source.py -> core's properties_api.command.send -> robot
 
-the state after a call of either path, also a job of the dock (not a setting, a part's counter,
+the state after a call of either path, also a job of the dock (not a setting, a part's counter, a schedule,
 the order of the rooms, a skip, an added area or Find the robot):
   card -(5 s after the call went through)-> websocket roborock_dashboard/refresh
        -> VacuumManager.async_refresh_state -> core's coordinator.async_refresh
@@ -173,7 +173,7 @@ then until the place or the state changes).
 Core refreshes its state at the moment a call is answered, before the robot
 changed state, and then waits for its next poll, so the card showed the old
 state for up to a minute. After a call that went through (a button, a routine, a station
-action, rooms or zones, the whole home, back to the clean, a job of the dock; never a setting, a part's counter, the order of the rooms,
+action, rooms or zones, the whole home, back to the clean, a job of the dock; never a setting, a part's counter, a schedule, the order of the rooms,
 a skip, an added area or Find the robot,
 which change no state) the card asks
 once for `roborock_dashboard/refresh`: `useControls` keeps one one-shot timer

@@ -361,7 +361,8 @@ opened clean is only shown, with Delete under it.
   the one that starts next.
 - `schedule-states-wide`: the states of the list, the notices after a change (at the top of the tab, over all columns, one at a
   time), an opened clean that is only shown (plain rows without icons, as the facts of History) and Next clean. A
-  clean that the vacuum does not accept has a triangle in place of its switch. The rows of the
+  clean that the vacuum does not accept has a triangle in place of its switch. Why a clean cannot be
+  turned on stands under its row and in the opened clean; that it can be turned off, on or deleted here is said only where it can. The rows of the
   boards of states leave the note under the list out where it says nothing about the state.
 - `schedule-form-states-wide`: the form: what Save waits for, one line under it; Once; what can be
   changed of a clean in Customize; the refusals. While changes are not saved every switch waits, also that of the opened
@@ -599,7 +600,7 @@ redraws a board only for a state it adds.
   List (rule 7 of [FRONTEND.md](../../../FRONTEND.md)), and the card option
   `controls: false`, which hides every control. No control asks a question
   first: each button names what it does; only the reset of a part's counter
-  asks, as it cannot be undone (`now-parts-states-wide`). No board draws these states, which
+  and Delete of a schedule ask, as they cannot be undone (`now-parts-states-wide`, `schedule-states-wide`). No board draws these states, which
   the card shows by the same rules: an error on the way to the dock (To the
   dock, enabled, and neither Clean nor Resume, as core's start would send the
   robot to the dock), idle away from the dock with a clean open (Resume and End

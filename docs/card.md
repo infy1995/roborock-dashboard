@@ -9,7 +9,7 @@ controls, on your tap only, pause or resume a clean (and start one in an error),
 end it and return the vacuum to the dock, and run the dock's actions through the core Roborock
 integration's services and switches; the cleaning settings, also those of each room, a clean of the whole
 home, of chosen rooms or of drawn zones, the order of the rooms, a skip, an added
-area, the way back to a clean, the reset of a part's counter, the
+area, the way back to a clean, the reset of a part's counter, turning a clean of the [schedule](#schedule) on or off or deleting it, the
 [settings of the dock, the carpets, the floors, the vacuum and its camera](#settings) and the dock's [maintenance](#maintenance) go through the integration's own
 [control command](websocket.md#roborock_dashboardcontrol). The card also makes
 the vacuum say where it is ([Find the robot](#find-the-robot)) and starts the
@@ -217,7 +217,7 @@ The notice goes when the vacuum's state changes or the connection comes back.
 The buttons follow the state that core reports, which it refreshes after a call
 and then on its own schedule. So that the state does not lag, about 5 seconds
 after a call went through (a button, a routine, an action of the dock, a clean of
-rooms or zones, the whole home, the way back to a clean or a job of the dock's [maintenance](#maintenance), never a setting, a part's counter, the order of the rooms, a skip, an added area or Find the robot) the card asks the integration once to have core read the
+rooms or zones, the whole home, the way back to a clean or a job of the dock's [maintenance](#maintenance), never a setting, a part's counter, a change of the schedule, the order of the rooms, a skip, an added area or Find the robot) the card asks the integration once to have core read the
 vacuum again, if the call still waits for the state; when that works, the state
 follows within seconds; when the integration declines it (it refuses while core
 does not hold every map of the vacuum, or when core's last update failed) or the
@@ -843,7 +843,7 @@ instead, among them those of the US region: such a vacuum shows the tab after a 
 Home Assistant until it has answered for the first time.
 
 Each row has the time and the days (or the one date), what is cleaned and in which mode, and a switch. A
-line under it says when its date has passed or why it cannot be turned on and, in the warning colour, when a room of it is no longer on the map or
+line under it says when its time has passed or why it cannot be turned on and, in the warning colour, when a room of it is no longer on the map or
 why the vacuum does not accept it and whether you change it in the Roborock app (with a triangle). Patrols and cleans that the
 card cannot read are listed too, as set up in the app. Schedules of [routines](#routines) are not here.
 
@@ -853,7 +853,7 @@ place of the list. The rooms are shown only while the vacuum is on their map. Lo
 what [Clean](#choosing-rooms) will clean.
 
 The switch of a row turns the clean on or off. It moves once the vacuum has the change; until then a ring turns in it
-and the other switches wait. Some cleans can only be turned off here: one whose date has passed, one with a room that
+and the other switches wait. Some cleans can only be turned off here: one whose time has passed, one with a room that
 is no longer on the map, and one that runs once while the time zone of the vacuum is not known. One that the vacuum
 does not accept has no switch. "Delete" in an opened clean asks first, as it cannot be undone. When something goes
 wrong, a line at the top of the tab says so. After "The vacuum didn't confirm the change" look at the schedule before

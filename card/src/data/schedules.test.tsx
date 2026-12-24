@@ -252,10 +252,10 @@ describe('the words of a change', () => {
   const PLAIN = ["Couldn't send the command.", 'Nie udało się wysłać polecenia.'];
   const BUSY = ["The vacuum is busy now. Try again when it's free.", 'Robot jest teraz zajęty. Spróbuj, gdy będzie wolny.'];
   const ADMINS = ['Only a Home Assistant administrator can change the schedule.', 'Harmonogram może zmieniać tylko administrator Home Assistanta.'];
-  const both = (call: ScheduleCall, answer: ControlAnswer | ControlRejected, kind?: ScheduleEntry['kind']) => [
-    scheduleNotice(call, answer, en, kind),
-    scheduleNotice(call, answer, pl, kind),
-  ];
+  const both = (call: ScheduleCall, answer: ControlAnswer | ControlRejected, kind: ScheduleEntry['kind'] = 'clean') => {
+    const entry = { kind, state: 'off', blocked: null } as const;
+    return [scheduleNotice(call, answer, en, entry), scheduleNotice(call, answer, pl, entry)];
+  };
 
   it.each<[string, ControlAnswer | ControlRejected, (string | null)[]]>([
     ['ok', { code: 'ok' }, [null, null]],
@@ -286,7 +286,7 @@ describe('the words of a change', () => {
     ]);
     // Only one that is gone: it does not start either.
     expect(both(OFF, refused.settings_changed)).toEqual([null, null]);
-    expect(both(ON, refused.time_passed)).toEqual(['This date has passed.', 'Ten termin już minął.']);
+    expect(both(ON, refused.time_passed)).toEqual(['This time has passed.', 'Ten termin już minął.']);
     expect(both(ON, refused.admins_only, 'patrol')).toEqual([
       'Only a Home Assistant administrator can turn a patrol on.', 'Patrol może włączyć tylko administrator Home Assistanta.',
     ]);
@@ -327,7 +327,7 @@ describe('useScheduleControls', () => {
     epoch?: number;
     entityId?: string;
   }
-  const entry = (version = 'v1', id = 'a'): Partial<ScheduleEntry> => ({ id, version, state: 'off', kind: 'clean' });
+  const entry = (version = 'v1', id = 'a'): Partial<ScheduleEntry> => ({ id, version, state: 'off', kind: 'clean', blocked: null });
   function Probe({ entries = [entry()], status = 'ready', epoch = 0, entityId = VACUUM }: Props) {
     controls = useScheduleControls(hass, entityId, epoch, payload(status, entries), en);
     return null;
@@ -423,6 +423,37 @@ describe('useScheduleControls', () => {
     await push();
     expect(controls.notice).toEqual({ id: 'a', text: CHANGED });
     await again({ entries: [entry('v3')] });
+    expect(controls.notice).toBeNull();
+  });
+
+  it.each<[string, boolean, Partial<ScheduleEntry>]>([
+    ['is on by now', true, { state: 'on' }],
+    ['is on by now', false, { state: 'on' }],
+    ['is not accepted any more', true, { state: 'disable' }],
+    ['is not accepted any more', false, { state: 'disable' }],
+    ['cannot be turned on', true, { blocked: 'rooms_gone' }],
+    ['cannot be turned on', false, { blocked: 'rooms_gone' }],
+  ])('does not ask to turn on again a changed clean that %s (shown before the answer: %s)', async (_name, before, now) => {
+    const push = () => again({ entries: [{ ...entry('v2'), ...now }] });
+    await send(ON);
+    if (before) {
+      await push();
+    }
+    await answer(0, { code: 'refused', reason: 'settings_changed' });
+    expect(controls.notice?.text).toBe(before ? undefined : CHANGED);
+    await push();
+    expect(controls.notice).toBeNull();
+  });
+
+  it('keeps what a call has to say for an entry that was not read as the answer came', async () => {
+    const unread: Props = { status: 'unread', entries: [] };
+    await send(ON);
+    await again(unread);
+    await answer(0, { code: 'timeout' });
+    expect(controls.notice?.text).toBe(SAID);
+    await again();
+    expect(controls.notice?.text).toBe(SAID);
+    await again({ entries: [entry('v2')] });
     expect(controls.notice).toBeNull();
   });
 
