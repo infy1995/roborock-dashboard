@@ -904,12 +904,15 @@ are the rules of the controls, which the pull requests that add them keep; where
   without another one the headline is "Set up in the Roborock app". "Schedule" beside the title opens that
   clean in the tab, or the list where the next one is not known. The section is not there without either, thus also during a clean,
   and while the schedules are not known: "Now" says nothing about it, the tab does. A focus in
-  it goes to "This clean" when a clean starts, else to "Details" of the last clean.
+  it goes to "This clean" when a clean starts, else to "Details" of the last clean; "Schedule" gives it to the
+  row it opens, on a phone to the way back, and to the list where it opens no clean there.
 - **The rows of the schedule** (the boards' `schedule-*`; `EntryRow`). Two targets, none inside
   the other: the switch, 56 × 44px, and the rest of the row, which opens the clean. Where there is no switch, On or
   Off stands as text, and a triangle for a clean that the vacuum does not accept, with the
   reason in the warning ink in place of what it cleans; how many of its rooms are gone from the map stands
-  under what it cleans in the same ink. Today no row has a switch: the tab only shows, the same with
+  under what it cleans in the same ink. One that only the app can set again says that in both places, and
+  nothing of turning it on. While the rooms of the current map are not known, a clean of
+  rooms does not say why it cannot be changed. Today no row has a switch: the tab only shows, the same with
   `controls: false`. The rooms of a clean are drawn as Clean draws the chosen ones, but take no
   tap, and never touch what Clean will clean. Rows stay while they are read again; what
   was not read is never shown as "no cleans". A clean deleted elsewhere closes, and the focus goes

@@ -110,7 +110,7 @@ describe('how a schedule cleans, and what is wrong with it', () => {
     ['rooms', { state: 'disable', rooms: [room(1, 'Attic', false)] }, 'The rooms on the map have changed. Choose them again.'],
     ['the whole home', { state: 'disable' }, 'The map has changed. Open this clean and save it again.'],
     // The card could not save it, so it does not say so.
-    ['one of the app', { state: 'disable', edit: 'none' }, null],
+    ['one of the app', { state: 'disable', edit: 'none' }, 'The vacuum does not accept this clean. Change it in the Roborock app.'],
   ])('says why it is not accepted: %s', (_name, more, text) => {
     expect(refusedText(entry(more), en)).toBe(text);
   });

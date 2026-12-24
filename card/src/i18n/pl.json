@@ -894,6 +894,7 @@
   "schedule.unread": "Nie udało się odczytać harmonogramu.",
   "schedule.rooms_changed": "Pokoje na mapie się zmieniły. Wybierz je ponownie.",
   "schedule.map_changed": "Mapa się zmieniła. Otwórz to sprzątanie i zapisz je ponownie.",
+  "schedule.refused_in_app": "Robot nie przyjmuje tego sprzątania. Zmień je w aplikacji Roborock.",
   "schedule.room_gone": "1 pokoju nie ma już na mapie.",
   "schedule.rooms_gone": "Pokoi, których nie ma już na mapie: {count}.",
   "schedule.other_map_rooms": "Pokoje z innej mapy",

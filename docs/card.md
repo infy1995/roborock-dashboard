@@ -844,7 +844,7 @@ Home Assistant until it has answered for the first time.
 
 Each row has the time and the days (or the one date), what is cleaned and in which mode, and whether it is on. A
 line under it says when its date has passed and, in the warning colour, when a room of it is no longer on the map or
-why the vacuum does not accept it (with a triangle). Patrols and cleans that the
+why the vacuum does not accept it and whether you change it in the Roborock app (with a triangle). Patrols and cleans that the
 card cannot read are listed too, as set up in the app. Schedules of [routines](#routines) are not here.
 
 Tap a row to see the clean: when it starts, what it cleans, and its rooms on the map. From 700 px the

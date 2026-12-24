@@ -7,7 +7,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { PanelProps } from '../../card/panels';
 import type { RoomGrid } from '../../data/map-rooms';
 import { schedulesStand } from '../../data/schedules';
-import type { LivePayload, ScheduleEntry } from '../../data/types';
+import type { LivePayload, ScheduleEntry, SchedulesPayload } from '../../data/types';
 import { datePassed, daysText, goneText, inOrder, modeText, onceText, placeText, refusedText, repeatText, zoneLine } from '../../format/schedules';
 import type { MessageKey, Translate } from '../../i18n';
 import { Back } from '../../ui/back';
@@ -20,6 +20,7 @@ import { fitMap, PanelLayout } from '../../ui/panel-layout';
 import { RoomLayer, type RoomChoice } from '../../ui/room-choice';
 import { sayOnChange } from '../../ui/said';
 import { Section } from '../../ui/section';
+import { useVisible } from '../../ui/visible';
 import { TabNotices } from '../../ui/warnings';
 import { List } from './list';
 
@@ -37,17 +38,32 @@ function roomsOnMap({ state, map, rooms }: ScheduleEntry, grid: RoomGrid | null)
 }
 
 export function ScheduleTab(props: PanelProps) {
-  const { data, t, language, form } = props;
-  const { live, schedule: kept } = data;
-  const reads = data.useSchedules('schedule');
+  const { live } = props.data;
+  if (live.status === 'error') {
+    return <ErrorNotice code={live.code} t={props.t} />;
+  }
+  if (live.status !== 'ready' || !live.data.schedules) {
+    return <Notice>{props.t(live.status === 'loading' ? 'notice.loading' : 'notice.unavailable')}</Notice>;
+  }
+  return <Schedules {...props} live={live.data} schedules={live.data.schedules} />;
+}
+
+/** The zones, always there, so that they tell whether the tab is on screen: only then are the schedules asked for. */
+function Schedules(props: PanelProps & { live: LivePayload; schedules: SchedulesPayload }) {
+  const { data, schedules, t, language, form } = props;
+  const kept = data.schedule;
+  const zones = useRef<HTMLDivElement>(null);
+  const visible = useVisible(zones);
+  const { asking, retry } = data.useSchedules(visible ? 'schedule' : null);
+  // It asks as it comes on screen, so until then nothing is said to have failed.
+  const reads = { asking: asking || !visible, retry };
   const [, redraw] = useState(0);
   const phone = form === 'narrow' || form === 'split';
-  const schedules = live.status === 'ready' ? (live.data.schedules ?? null) : null;
-  const stands = schedules ? schedulesStand(schedules, reads) : 'none';
-  const entries = schedules && stands === 'list' ? inOrder(schedules.entries) : [];
+  const stands = schedulesStand(schedules, reads);
+  const entries = stands === 'list' ? inOrder(schedules.entries) : [];
   const has = (id: string | null) => entries.some((entry) => entry.id === id);
   // Only a list read in full says that a clean is gone.
-  if (kept.open !== null && schedules?.status === 'ready' && !has(kept.open)) {
+  if (kept.open !== null && schedules.status === 'ready' && !has(kept.open)) {
     console.debug('roborock-dashboard-card: schedule: the open clean is gone; closed');
     kept.open = null;
   }
@@ -58,7 +74,7 @@ export function ScheduleTab(props: PanelProps) {
     preselected.current = null;
   }
   if (!phone && kept.open === null && preselected.current === null && entries.length > 0) {
-    const next = schedules!.next?.id ?? null;
+    const next = schedules.next?.id ?? null;
     preselected.current = has(next) ? next : entries[0].id;
   }
   const id = kept.open ?? (phone ? null : preselected.current);
@@ -68,7 +84,6 @@ export function ScheduleTab(props: PanelProps) {
   seen.current = shown?.id ?? seen.current;
   // What had the focus may go with this drawing (Back, the row of a clean deleted elsewhere,
   // "Try again"): read here, while it is still on the page.
-  const zones = useRef<HTMLDivElement>(null);
   const held = holdsFocus(zones.current);
   useLayoutEffect(() => {
     if (!held || !zones.current) {
@@ -91,12 +106,6 @@ export function ScheduleTab(props: PanelProps) {
     sayOnChange(data.photoChanges, 'roborock-dashboard-card: Schedule shows: %s', said);
   }, [said, data.photoChanges]);
 
-  if (live.status === 'error') {
-    return <ErrorNotice code={live.code} t={t} />;
-  }
-  if (live.status !== 'ready' || !schedules) {
-    return <Notice>{t(live.status === 'loading' ? 'notice.loading' : 'notice.unavailable')}</Notice>;
-  }
   const open = (next: string | null) => {
     console.debug('roborock-dashboard-card: schedule: a clean %s', next === null ? 'closed' : 'opened');
     kept.open = next;
@@ -132,7 +141,7 @@ export function ScheduleTab(props: PanelProps) {
             />
           )
         }
-        stage={shown && <Stage {...props} live={live.data} entry={shown} phone={phone} />}
+        stage={shown && <Stage {...props} entry={shown} phone={phone} />}
         details={
           shown && (
             <>
@@ -217,20 +226,24 @@ function When({ entry, passed, t, language }: { entry: ScheduleEntry; passed: bo
 
 /** What the clean does, and why it cannot be changed here. */
 function What({ entry, grid, t }: { entry: ScheduleEntry; grid: RoomGrid | null; t: Translate }) {
-  const { kind, rooms, edit } = entry;
+  const { kind, state, map, rooms, edit } = entry;
   const other = ofOtherMap(entry, grid);
   const warning = refusedText(entry, t) ?? goneText(entry, t);
   // The rooms of another map mostly have no names; then the map is what tells them.
   const nameless = other && rooms!.every(({ name }) => name === null);
   const place = nameless ? [t('schedule.other_map_rooms'), entry.map_name].filter(Boolean).join(', ') : placeText(entry, t);
+  // Whether its map is another one is not known yet.
+  const unsure = grid === null && map !== null && !!rooms?.length;
   const reason: MessageKey | null =
-    kind === 'patrol'
-      ? 'schedule.open_patrol'
-      : edit !== 'none'
-        ? null
-        : other && entry.state !== 'disable'
+    edit !== 'none' || state === 'disable'
+      ? null
+      : kind === 'patrol'
+        ? 'schedule.open_patrol'
+        : other
           ? 'schedule.open_other_map'
-          : 'schedule.open_unknown';
+          : unsure
+            ? null
+            : 'schedule.open_unknown';
   return (
     <Section class="schedule-what" title={t('schedule.what')} icon="start">
       {kind !== 'patrol' && rooms !== null && (

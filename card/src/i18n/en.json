@@ -894,6 +894,7 @@
   "schedule.unread": "Couldn't read the schedule.",
   "schedule.rooms_changed": "The rooms on the map have changed. Choose them again.",
   "schedule.map_changed": "The map has changed. Open this clean and save it again.",
+  "schedule.refused_in_app": "The vacuum does not accept this clean. Change it in the Roborock app.",
   "schedule.room_gone": "1 room is no longer on the map.",
   "schedule.rooms_gone": "{count} rooms are no longer on the map.",
   "schedule.other_map_rooms": "Rooms of another map",

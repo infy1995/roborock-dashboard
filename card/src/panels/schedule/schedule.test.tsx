@@ -203,6 +203,33 @@ describe('Schedule', () => {
     expect(useSchedules).toHaveBeenLastCalledWith('schedule');
   });
 
+  it('says of one that only the app can set again that the vacuum does not accept it', async () => {
+    const line = 'The vacuum does not accept this clean. Change it in the Roborock app.';
+    for (const digit of [4, 7]) {
+      const { root } = await show({ schedules: { entries: [{ ...recorded(digit), state: 'disable' }] } });
+      expect(said(rows(root)[0]).slice(1)).toEqual([line, 'triangle']);
+      // Not that it can be turned on.
+      expect(texts(root, '.zone-details .control-note')).toEqual([line]);
+    }
+  });
+
+  it('does not say why a clean cannot be changed while its map is not known', async () => {
+    const { root, again } = await show({ schedules: { entries: some(4) }, data: { mapRooms: { grid: null, names: {} } } });
+    expect(texts(root, '.zone-details .control-note')).toEqual([]);
+    await again({ schedules: { entries: some(4) } });
+    expect(texts(root, '.zone-details .control-note')[0]).toContain('This clean is for another map.');
+  });
+
+  it('shows another clean from its top, and leaves the same one where it is', async () => {
+    const { root, again } = await show();
+    const scrollTo = vi.fn();
+    Object.assign(root.querySelector('.zone-details')!, { scrollTo });
+    await again({});
+    expect(scrollTo).not.toHaveBeenCalled();
+    await tap(opener(root, 6));
+    expect(scrollTo.mock.calls).toEqual([[{ top: 0 }]]);
+  });
+
   describe('while there is no list', () => {
     it.each<[string, Given, string]>([
       ['none', { schedules: { entries: [], next: null } }, 'No cleans are scheduled.'],
@@ -230,6 +257,13 @@ describe('Schedule', () => {
       // The button goes with the answer it waits for; the focus stays in the section.
       await again({ schedules: { status: 'reading', entries: [], next: null } });
       expect(document.activeElement).toBe(root.querySelector('.schedule-list'));
+    });
+
+    it('says of nothing that it failed before the tab is on screen and asked', async () => {
+      vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+      const { root, useSchedules } = await show({ schedules: { status: 'unasked', entries: [], next: null } });
+      expect(useSchedules).not.toHaveBeenCalledWith('schedule');
+      expect(texts(root, '.schedule-list .notice')).toEqual(['Loading…']);
     });
 
     it('a robot without schedules, and live data that is not there', async () => {
@@ -358,6 +392,13 @@ describe('Schedule', () => {
       expect(root.querySelectorAll('.map-room:not(.dim)')).toHaveLength(2);
       expect([rooms.choose, rooms.toggle, rooms.setZones, rooms.clear].some((one) => one.mock.calls.length > 0)).toBe(false);
       expect(rooms.chosen).toEqual([17]);
+    });
+
+    it('leaves out a room that the vacuum no longer has, also while the grid still has it', async () => {
+      const grid = { ...GRID, payload: { ...GRID.payload, labels: [...GRID.payload.labels, { id: 30, x: 0.75, y: 0.25 }] } };
+      const { root } = await show({ schedules: { entries: some(5) }, data: { ...withMap, mapRooms: { grid, names: NAMES } } });
+      await loadMap(root);
+      expect(texts(root, '.map-room:not(.dim)')).toEqual(['Kitchen']);
     });
 
     it.each<[string, ScheduleEntry, string[]]>([

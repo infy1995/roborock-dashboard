@@ -26,13 +26,19 @@ function NextCleanSection({ data, nav, t, language, schedules }: NextCleanProps 
   const { next, uncounted, entries } = schedules;
   const entry = entries.find(({ id }) => id === next?.id);
   const section = useRef<HTMLElement>(null);
-  // A clean that starts takes the section away; else the last clean stays under it.
+  // A clean that starts takes the section away; else the last clean stays under it. Its own link
+  // takes it away too: the row it opened is next, or the list (on a phone the way back has the focus).
   useFocusFallback(
     section,
-    (root) => [held(root, '.this-clean'), root.querySelector<HTMLElement>('.last-clean .section-action')],
+    (root) => [
+      held(root, '.this-clean'),
+      root.querySelector<HTMLElement>('.last-clean .section-action'),
+      root.querySelector<HTMLElement>('.entry-row.selected button'),
+      held(root, '.schedule-list'),
+    ],
     (target) => [
       'roborock-dashboard-card: Next clean went with the focus; the focus goes to %s',
-      !target ? 'nothing' : target.matches('.this-clean') ? 'This clean' : 'Details',
+      !target ? 'nothing' : target.matches('.this-clean') ? 'This clean' : target.matches('.last-clean *') ? 'Details' : 'Schedule',
     ],
   );
   return (

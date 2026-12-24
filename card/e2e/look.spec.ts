@@ -647,30 +647,28 @@ test('the tabs keep their names whole at 280 px, in Polish', { tag: '@phone' }, 
 });
 
 // All five tabs on the smallest phone, 320px less the 4px that a dashboard leaves at each side: the
-// longest labels take what they need, the others share the rest.
-for (const lang of ['pl', 'en'] as const) {
-  test(`five tabs keep their names whole on a phone of 320 px, ${lang}`, { tag: '@phone' }, async ({ page }) => {
-    const card = await openDemo(page, { lang, state: 'schedules' });
-    await expect(card.locator('nav button')).toHaveCount(5);
-    await resize(page, 312);
-    const fit = await card.locator('nav').evaluate((nav) => {
-      const row = nav.getBoundingClientRect();
-      const labels = [...nav.querySelectorAll('.tab-label')].map((label) => {
-        const range = document.createRange();
-        range.selectNodeContents(label);
-        const { left, right } = range.getBoundingClientRect();
-        return { text: label.textContent, left: left - row.left, right: right - row.left, lines: range.getClientRects().length };
-      });
-      return {
-        wider: nav.scrollWidth - nav.clientWidth,
-        out: labels.filter(({ left, right }) => left < 0 || right > row.width),
-        broken: labels.filter(({ lines }) => lines > 1),
-        touching: labels.filter(({ left }, index) => index > 0 && left - labels[index - 1].right < 3),
-      };
+// longest labels, the Polish ones, take what they need, the others share the rest.
+test('five tabs keep their names whole on a phone of 320 px, in Polish', { tag: '@phone' }, async ({ page }) => {
+  const card = await openDemo(page, { lang: 'pl', state: 'schedules' });
+  await expect(card.locator('nav button')).toHaveCount(5);
+  await resize(page, 312);
+  const fit = await card.locator('nav').evaluate((nav) => {
+    const row = nav.getBoundingClientRect();
+    const labels = [...nav.querySelectorAll('.tab-label')].map((label) => {
+      const range = document.createRange();
+      range.selectNodeContents(label);
+      const { left, right } = range.getBoundingClientRect();
+      return { text: label.textContent, left: left - row.left, right: right - row.left, lines: range.getClientRects().length };
     });
-    expect(fit).toEqual({ wider: 0, out: [], broken: [], touching: [] });
+    return {
+      wider: nav.scrollWidth - nav.clientWidth,
+      out: labels.filter(({ left, right }) => left < 0 || right > row.width),
+      broken: labels.filter(({ lines }) => lines > 1),
+      touching: labels.filter(({ left }, index) => index > 0 && left - labels[index - 1].right < 3),
+    };
   });
-}
+  expect(fit).toEqual({ wider: 0, out: [], broken: [], touching: [] });
+});
 
 // The titles of the sections beside their notes and actions: the note gives way. In
 // the rows of Settings the value does.

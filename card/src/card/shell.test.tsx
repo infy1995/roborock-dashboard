@@ -652,6 +652,50 @@ describe('shell and the photos', () => {
     expect(texts(root, 'nav button')).not.toContain('Schedule');
   });
 
+  it('asks for the schedules only while their tab is on screen', async () => {
+    const { root, fake, calls } = await show(PANELS);
+    const asked = () => calls.filter((one) => (one as { type: string }).type === 'roborock_dashboard/schedules').length;
+    const status = (status: string) =>
+      settle(() => fake.latest('live').send({ ...liveSchedules, schedules: { ...liveSchedules.schedules, status } }));
+    await status('ready');
+    await settle(() => button(root, 'Schedule')!.click());
+    const before = asked();
+    const state = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    const turned = () => settle(() => document.dispatchEvent(new Event('visibilitychange')));
+    await turned();
+    for (let edge = 0; edge < 3; edge++) {
+      await status('ready');
+      await status('unasked');
+    }
+    expect(asked()).toBe(before);
+    state.mockReturnValue('visible');
+    await turned();
+    expect(asked()).toBe(before + 1);
+    state.mockRestore();
+  });
+
+  it.each([
+    ['the row it opens, on a wide card', 1200, liveSchedules.schedules.next, '.entry-row.selected button'],
+    ['the way back, on a phone', 375, liveSchedules.schedules.next, '.back'],
+    ['the list, where it opens no clean', 375, null, '.schedule-list'],
+  ])('the link of the next clean gives its focus to %s', async (_name, width, next, place) => {
+    // The cards of the tests before: a real one looks for a place in its own shadow root only.
+    document.body.replaceChildren();
+    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+    const wide = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(width);
+    onTestFinished(() => {
+      vi.unstubAllGlobals();
+      wide.mockRestore();
+    });
+    const { root, fake } = await show(PANELS);
+    await settle(() => fake.latest('live').send({ ...liveSchedules, schedules: { ...liveSchedules.schedules, next } }));
+    const link = root.querySelector<HTMLElement>('.next-clean .section-action')!;
+    link.focus();
+    await settle(() => link.click());
+    expect(root.querySelector(place)).not.toBeNull();
+    expect(document.activeElement).toBe(root.querySelector(place));
+  });
+
   it('subscribes to the photos only while their tab is open, and again after ready', async () => {
     const { root, fake } = await show(PANELS);
     await live(fake, true);

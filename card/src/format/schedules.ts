@@ -125,13 +125,13 @@ export const modeText = ({ values }: ScheduleEntry, t: Translate): string | null
 export const cleanText = (entry: ScheduleEntry, t: Translate): string =>
   [placeText(entry, t), modeText(entry, t)].filter(Boolean).join(', ');
 
-/**
- * Why the vacuum does not accept a schedule and what to do about it; null for one it accepts, and
- * for one that only the app can set again.
- */
+/** Why the vacuum does not accept a schedule and what to do about it; null for one it accepts. */
 export function refusedText({ state, edit, rooms }: ScheduleEntry, t: Translate): string | null {
-  if (state !== 'disable' || edit === 'none') {
+  if (state !== 'disable') {
     return null;
+  }
+  if (edit === 'none') {
+    return t('schedule.refused_in_app');
   }
   return t(rooms?.length ? 'schedule.rooms_changed' : 'schedule.map_changed');
 }
