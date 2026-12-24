@@ -1153,7 +1153,10 @@ def _build_custom_zones(
     zones = _drawn_zones(data)
     values = _values_of_request(cast(Mapping[str, object], data["settings"]))
     modes = context.features.clean_modes
-    if not check_values(values, None, modes):
+    if not check_values(values, None, modes) or (
+        # The robot has no passes of a place: there is nothing to choose.
+        values.passes != 1 and not context.features.is_custom_clean_mode_count_supported
+    ):
         raise ControlRefused("not_offered", "a value the mode does not offer")
     boxes = [
         (x1 * MM_PER_CELL, y1 * MM_PER_CELL, x2 * MM_PER_CELL, y2 * MM_PER_CELL)

@@ -104,7 +104,8 @@ allowlist holds the settings and the passes (`set_setting`), the settings of the
 vacuum and the dock (`set_device_setting`), a clean of
 the chosen rooms (`rooms`), a clean of drawn zones (`zones`), the reset of a
 part's counter (`reset_part`), the cleaning order of the rooms (`order`), the
-settings of each room (`set_room_settings`), a clean
+settings of each room (`set_room_settings`), a clean of rooms or zones with settings of
+their own (`custom_rooms`, `custom_zones`), a clean
 of the whole home (`whole_home`), two jobs of the dock (`clean_tray`, `drain_tank`),
 and the actions during a clean: skip the place
 (`skip`), add an area (`add_area`) and go back to the clean (`back_to_clean`). The
@@ -493,7 +494,8 @@ answer of the robot) the held codes of its settings are unsure
 (`note_unanswered`), as the robot may have carried it out: the card and the
 checks go by core's code, and a room or zone clean is refused
 (`custom_per_room`) when either core's code or the held one is custom's
-(`ControlContext.maybe`), until the hold ends, counted anew from that command.
+(`ControlContext.maybe`), and one with settings of its own (`not_custom`) unless both
+are, until the hold ends, counted anew from that command.
 Known limits: a change back to the very code from before our command, made
 elsewhere before core showed ours, cannot be told from core's old value, so until
 the hold ends the control goes by the code we sent, as the card shows; and two
@@ -865,7 +867,7 @@ coordinator updates observe the status; a timeline read in between builds the
 live state with the activity observed last.
 
 A start of ours (`control._note_done` calls `manager.note_start()`
-after an `ok` of `rooms`, `zones` or `whole_home`, never after a timeout, a
+after an `ok` of `rooms`, `zones`, `custom_rooms`, `custom_zones` or `whole_home`, never after a timeout, a
 refusal or a failure, and before core is asked for the read-back) arms a watch in
 `CleanActivity` with the time of the start (a start goes only from idle, the
 dock or asleep off it, so any state outside those is new). Core's read-back still
@@ -900,8 +902,8 @@ already showed the clean (a cleaning state or an open clean: the activity is
 active) leaves nothing to watch; one that showed the preparation begins the
 clean as `note_start` arms the watch, with its read due as the control ends.
 
-While a start is watched (also before it began), `rooms`, `zones` and
-`whole_home` are refused `robot_busy`: the robot may still sit on its dock, preparing. That
+While a start is watched (also before it began), `rooms`, `zones`, `custom_rooms`,
+`custom_zones` and `whole_home` are refused `robot_busy`: the robot may still sit on its dock, preparing. That
 check is made at the request against the time of the start
 (`start_pending`), so a repeat start goes again 120 s after the start also when
 no core update came to drop the watch.

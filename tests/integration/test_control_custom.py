@@ -61,7 +61,11 @@ PACKAGE = "custom_components.roborock_dashboard"
 LINE = "Control custom_rooms of " + SHORT + ": {}"
 READ = "room settings"
 START = "control app_segment_clean_subdivision"
-FEATURES = dataclasses.replace(ORDER_FEATURES, is_exact_custom_mode_supported=True)
+FEATURES = dataclasses.replace(
+    ORDER_FEATURES,
+    is_exact_custom_mode_supported=True,
+    is_custom_clean_mode_count_supported=True,
+)
 CUSTOM = DOCKED | {"fan_power": 106, "water_box_mode": 204, "mop_mode": 302}
 SMART = {"fan_power": 110, "water_box_mode": 209, "mop_mode": 306}
 VACUUM = {"fan_power": 102, "water_box_mode": 200, "mop_mode": 300}
@@ -621,6 +625,32 @@ async def test_the_zones_go_with_the_settings_of_the_request(
         ZONE_LINE.format("read back asked"),
         ZONE_LINE.format("ok"),
     ]
+
+
+async def test_zones_vacuumed_then_mopped_say_so(zoned: Setup) -> None:
+    values = {"mode": "vac_then_mop", "fan": 102, "water": 235}
+    values |= {"route": 300, "passes": 1}
+
+    assert (await send_zones(zoned, settings=values)).code == "ok"
+
+    [(_, params)] = zoned.robot.sent
+    assert isinstance(params, dict)
+    assert [zone["seq_type"] for zone in params["data"]] == [1, 1]
+
+
+async def test_without_passes_of_a_place_the_zones_go_once(zoned: Setup) -> None:
+    """The robot offers no choice there (feature 51), only the default."""
+    zoned.robot.control_features = dataclasses.replace(
+        FEATURES, is_custom_clean_mode_count_supported=False
+    )
+
+    assert await send_zones(zoned) == ControlResult("refused", "not_offered")
+    assert zoned.robot.sent == []
+
+    assert (await send_zones(zoned, settings=VALUES | {"passes": 1})).code == "ok"
+    [(_, params)] = zoned.robot.sent
+    assert isinstance(params, dict)
+    assert [zone["repeat"] for zone in params["data"]] == [1, 1]
 
 
 async def test_five_zones_are_the_most(zoned: Setup) -> None:
