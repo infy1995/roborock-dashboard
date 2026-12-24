@@ -198,6 +198,7 @@ ACTIONS: Final = (
     "drain_tank",
     "switch_schedule",
     "delete_schedule",
+    "save_schedule",
 )
 # The settings of ``set_setting``, named as on both sides.
 SETTING_KEYS: Final = ("mode", "fan", "water", "route", "passes")
@@ -2217,7 +2218,8 @@ class ControlResult:
     they are not. The websocket adds them to the ``payload``.
     ``differs``: how the entry differs from the one asked for, only with
     ``saved_differently``. ``found``: for ``save_schedule``, whatever the code, what
-    this control read last of the entry; ``None``: nothing.
+    this control read last of the entry; ``None``: nothing. The websocket adds it to the
+    ``payload``, as the user of the connection is shown it.
     """
 
     code: ControlCode

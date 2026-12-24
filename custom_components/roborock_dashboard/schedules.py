@@ -267,6 +267,12 @@ class ScheduleBook:
             entries=entries,
         )
 
+    def entry(
+        self, timer: CleanTimer | UnreadTimer, facts: ScheduleFacts
+    ) -> ScheduleEntry:
+        """One schedule as the card shows it now, whether or not it is in the list."""
+        return _entry(timer, facts, self.wall(facts.utc))
+
     def _following(
         self, entries: tuple[ScheduleEntry, ...], wall: datetime
     ) -> NextClean | None:

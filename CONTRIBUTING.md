@@ -375,7 +375,7 @@ The critical modules are those where a bug costs most or shows least:
   word of the camera, which also holds live video and the consents), `parsing/dock_task.py`
   (whether the dock may be told to do a job), `parsing/room_settings.py` (the
   settings of each room, a table that a change writes whole), and `parsing/schedules.py`
-  (what a schedule means, and how far it may be edited).
+  (what a schedule means, how far it may be edited, and what a save writes).
 - Python, critical: setup and unload (`__init__.py`), the state of the robot
   and the request gates (`manager.py`, `live.py`, `map_bound.py`, `schedules.py`,
   `activity.py`, `record_retries.py`, `options.py`), the one door to `python-roborock`

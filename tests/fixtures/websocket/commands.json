@@ -327,11 +327,34 @@
       "entity_id": "vacuum.robot",
       "action": "delete_schedule",
       "schedule": "1766570000001"
+    },
+    "control_save_schedule": {
+      "type": "roborock_dashboard/control",
+      "entity_id": "vacuum.robot",
+      "action": "save_schedule",
+      "schedule": "1766570000001",
+      "version": "74493407751456b8",
+      "time": "17:43",
+      "days": [1, 2, 3, 4, 5],
+      "place": { "kind": "whole_home" },
+      "values": { "mode": "vac_and_mop", "fan": 102, "water": 202, "route": 300, "passes": 1 }
+    },
+    "control_save_schedule_rooms": {
+      "type": "roborock_dashboard/control",
+      "entity_id": "vacuum.robot",
+      "action": "save_schedule",
+      "schedule": "1766570000009",
+      "version": null,
+      "time": "07:05",
+      "days": [0, 6],
+      "place": { "kind": "rooms", "map": 0, "map_rooms_version": "208732d03d5584ab", "segments": [3, 2] },
+      "values": { "mode": "vacuum", "fan": 102, "water": 200, "route": null, "passes": 1 }
     }
   },
   "answers": {
     "control": {
-      "codes": ["ok", "not_allowed", "refused", "busy", "unavailable", "timeout", "partial", "failed"],
+      "codes": ["ok", "not_allowed", "refused", "busy", "unavailable", "timeout", "partial", "failed", "saved_differently"],
+      "differs": ["time_or_place", "settings"],
       "reasons": [
         "map_changed",
         "not_offered",
@@ -361,7 +384,8 @@
         "ok": { "code": "ok" },
         "not_allowed": { "code": "not_allowed" },
         "refused": { "code": "refused", "reason": "robot_busy" },
-        "partial": { "code": "partial", "applied": ["fan"], "unconfirmed": ["water", "route"] }
+        "partial": { "code": "partial", "applied": ["fan"], "unconfirmed": ["water", "route"] },
+        "saved_differently": { "code": "saved_differently", "differs": "settings" }
       },
       "reset_part": {
         "ok": { "code": "ok" },
@@ -390,6 +414,48 @@
         "settings_changed": { "code": "refused", "reason": "settings_changed" },
         "time_passed": { "code": "refused", "reason": "time_passed" },
         "admins_only": { "code": "refused", "reason": "admins_only" }
+      },
+      "save_schedule": {
+        "saved": {
+          "code": "ok",
+          "schedule": {
+            "id": "1766570000001", "version": "0f4677c1dbab10aa", "state": "on", "kind": "clean",
+            "time": "17:43", "days": [1, 2, 3, 4, 5], "date": null, "map": null, "map_name": null, "rooms": [],
+            "values": { "mode": "vac_and_mop", "fan": 102, "water": 202, "route": 300, "passes": 1 },
+            "edit": "all", "blocked": null
+          }
+        },
+        "saved_but_off": {
+          "code": "ok",
+          "schedule": {
+            "id": "1766570000001", "version": "f298f69330ab8371", "state": "off", "kind": "clean",
+            "time": "17:43", "days": [1, 2, 3, 4, 5], "date": null, "map": null, "map_name": null, "rooms": [],
+            "values": { "mode": "vac_and_mop", "fan": 102, "water": 202, "route": 300, "passes": 1 },
+            "edit": "all", "blocked": null
+          }
+        },
+        "saved_elsewhere": {
+          "code": "saved_differently",
+          "differs": "time_or_place",
+          "schedule": {
+            "id": "1766570000001", "version": "4a2049ca08a00920", "state": "off", "kind": "clean",
+            "time": "01:01", "days": [1, 2, 3, 4, 5], "date": null, "map": null, "map_name": null, "rooms": [],
+            "values": { "mode": "vac_and_mop", "fan": 102, "water": 202, "route": 300, "passes": 1 },
+            "edit": "all", "blocked": null
+          }
+        },
+        "other_settings": {
+          "code": "saved_differently",
+          "differs": "settings",
+          "schedule": {
+            "id": "1766570000001", "version": "1d9adb61dd3cd23f", "state": "on", "kind": "clean",
+            "time": "17:43", "days": [1, 2, 3, 4, 5], "date": null, "map": null, "map_name": null, "rooms": [],
+            "values": { "mode": "vac_and_mop", "fan": 102, "water": 203, "route": 300, "passes": 1 },
+            "edit": "all", "blocked": null
+          }
+        },
+        "gone": { "code": "refused", "reason": "settings_changed", "schedule": null },
+        "not_read": { "code": "timeout" }
       }
     },
     "map_rooms": {
@@ -439,8 +505,44 @@
       "codes": ["ok", "busy", "not_offered", "unavailable"],
       "blocks": ["disable", "rooms_gone", "zone_unknown", "time_passed", "admins_only"],
       "examples": {
-        "ok": { "code": "ok" },
-        "busy": { "code": "busy" },
+        "ok": {
+          "code": "ok",
+          "can_save": true,
+          "takes_rooms": true,
+          "modes": [
+            { "mode": "smart_mode", "settings": [
+              { "key": "fan", "options": [], "default": 110 },
+              { "key": "water", "options": [], "default": 209 },
+              { "key": "route", "options": [], "default": 306 },
+              { "key": "passes", "options": [], "default": 1 }
+            ] },
+            { "mode": "vac_then_mop", "settings": [
+              { "key": "fan", "options": [101, 102, 103, 104], "default": 102 },
+              { "key": "water", "options": [201, 202, 203], "default": 202 },
+              { "key": "route", "options": [304, 300], "default": 300 },
+              { "key": "passes", "options": [1], "default": 1 }
+            ] },
+            { "mode": "vac_and_mop", "settings": [
+              { "key": "fan", "options": [101, 102, 103, 104], "default": 102 },
+              { "key": "water", "options": [201, 202, 203], "default": 202 },
+              { "key": "route", "options": [304, 300], "default": 300 },
+              { "key": "passes", "options": [1, 2], "default": 1 }
+            ] },
+            { "mode": "mop", "settings": [
+              { "key": "fan", "options": [], "default": 105 },
+              { "key": "water", "options": [201, 202, 203], "default": 202 },
+              { "key": "route", "options": [304, 300, 301, 303], "default": 300 },
+              { "key": "passes", "options": [1, 2], "default": 1 }
+            ] },
+            { "mode": "vacuum", "settings": [
+              { "key": "fan", "options": [101, 102, 103, 104, 108], "default": 102 },
+              { "key": "water", "options": [], "default": 200 },
+              { "key": "route", "options": [304, 300], "default": 300 },
+              { "key": "passes", "options": [1, 2], "default": 1 }
+            ] }
+          ]
+        },
+        "busy": { "code": "busy", "can_save": false, "takes_rooms": false, "modes": [] },
         "not_offered": { "code": "not_offered" },
         "unavailable": { "code": "unavailable" }
       }

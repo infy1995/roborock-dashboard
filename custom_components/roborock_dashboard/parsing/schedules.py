@@ -29,7 +29,7 @@ from .clean_modes import (
     get_mode_button_codes,
     has_vac_then_mop,
 )
-from .room_settings import RoomValues, check_values, room_modes
+from .room_settings import RoomValues, check_values, room_defaults, room_modes
 from .timers import CleanTimer, UnreadTimer
 
 __all__ = [
@@ -57,6 +57,7 @@ __all__ = [
     "parse_cron",
     "plan_of",
     "same_content",
+    "schedule_defaults",
     "schedule_modes",
     "schedule_params",
     "schedule_version",
@@ -428,6 +429,15 @@ def schedule_modes(features: CleanModeFeatures) -> tuple[AppMode, ...]:
     if _whole_values("smart_mode", features) is not None:
         modes.add("smart_mode")
     return tuple(mode for mode in get_app_modes(features) if mode in modes)
+
+
+def schedule_defaults(mode: AppMode, features: CleanModeFeatures) -> RoomValues:
+    """The settings a new schedule starts with in one of its modes.
+
+    ``CleanModeUnsupported`` for a mode it cannot have.
+    """
+    whole = _whole_values(mode, features) if mode == "smart_mode" else None
+    return room_defaults(mode, features) if whole is None else whole
 
 
 def offered(

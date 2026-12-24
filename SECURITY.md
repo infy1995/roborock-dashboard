@@ -35,8 +35,10 @@ only while the robot is idle or on its dock; and the reset of one part's
 counter (`reset_consumable`), which any signed-in user can send too, goes in
 any state of the robot, also during a clean, and cannot be undone: only the
 card asks before it, the command does not; and a schedule that the vacuum keeps:
-turned on or off (`upd_timer`) or deleted (`del_timer`), also during a clean,
-only after the robot was asked for it right before. Turning on one that starts no
+turned on or off (`upd_timer`), deleted (`del_timer`) or saved, new or in place of
+the one the user saw (`set_timer`), also during a clean,
+only after the robot was asked for it right before. One that the robot stored for another
+time or place is turned off again. Turning on one that starts no
 clean, such as a patrol, takes the right to change the camera's settings too, which the
 integration checks by what the robot has just answered. The schedules
 were tried on a simulated vacuum only. Only the Saros 10R was checked on

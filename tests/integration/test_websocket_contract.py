@@ -17,7 +17,7 @@ import math
 from collections.abc import Mapping
 from pathlib import Path
 from types import MappingProxyType
-from typing import Any, get_args
+from typing import Any, cast, get_args
 from unittest.mock import AsyncMock, Mock
 
 import probatio
@@ -52,7 +52,11 @@ from custom_components.roborock_dashboard.parsing.clean_modes import (
     get_cleaning_settings,
 )
 from custom_components.roborock_dashboard.parsing.device_settings import DeviceBlock
-from custom_components.roborock_dashboard.parsing.schedules import TurnOnBlock
+from custom_components.roborock_dashboard.parsing.schedules import (
+    Difference,
+    TurnOnBlock,
+)
+from custom_components.roborock_dashboard.parsing.timers import CleanTimer
 from custom_components.roborock_dashboard.source import NO_MAP, ControlFeatures
 from custom_components.roborock_dashboard.websocket import (
     ADMINS_ONLY,
@@ -62,6 +66,7 @@ from custom_components.roborock_dashboard.websocket import (
     cleaning_payload,
     map_rooms_payload,
     room_settings_payload,
+    schedules_answer_payload,
 )
 from tests.integration.test_websocket import _setup
 from tests.json_helpers import as_json
@@ -232,6 +237,10 @@ async def test_every_request_of_the_card_is_accepted(
         # The right is the integration's to add.
         ("control_switch_schedule", {"may_turn_on_other": True}),
         ("control_delete_schedule", {"schedule": ""}),
+        # Home Assistant's own number of the message is no id of a schedule.
+        ("control_save_schedule", {"schedule": 1766570000001}),
+        ("control_save_schedule", {"may_turn_on_other": True}),
+        ("control_save_schedule", {"on": True}),
         ("control_whole_home", {"map": 0}),
         ("control_whole_home", {"repeat": 1}),
         ("control_back_to_clean", {"map": 0}),
@@ -302,9 +311,11 @@ def test_the_answers_of_a_control_are_the_listed_ones() -> None:
                 reason,
                 tuple(example.get("applied", ())),
                 tuple(example.get("unconfirmed", ())),
+                differs=example.get("differs"),
             ).payload()
             == example
         )
+    assert answers["differs"] == list(get_args(Difference.__value__))
 
 
 @pytest.mark.parametrize(
@@ -336,6 +347,9 @@ def test_the_answers_of_a_control_are_the_listed_ones() -> None:
         ("control_dock_setting", {"code": "refused", "reason": "not_offered"}),
         ("control_dock_dry_at", {"code": "refused", "reason": "not_offered"}),
         ("control_camera_photos", {"code": "refused", "reason": "not_offered"}),
+        # It has no list of its schedules.
+        ("control_save_schedule", {"code": "refused", "reason": "not_offered"}),
+        ("control_save_schedule_rooms", {"code": "refused", "reason": "not_offered"}),
     ],
 )
 async def test_a_control_of_the_card_writes_nothing_here(
@@ -460,6 +474,20 @@ SWITCH = {
     "on": False,
     "version": "0123456789abcdef",
 }
+PLACE = {
+    "kind": "rooms",
+    "map": 0,
+    "map_rooms_version": "0123456789abcdef",
+    "segments": [17, 16],
+}
+SAVE = {
+    "schedule": "1766570000001",
+    "version": "0123456789abcdef",
+    "time": "17:43",
+    "days": [1],
+    "place": PLACE,
+    "values": {k: v for k, v in ROOM.items() if k != "id"},
+}
 
 
 @pytest.mark.parametrize(
@@ -471,6 +499,16 @@ SWITCH = {
         # One in a shape we do not know has no version.
         ("switch_schedule", SWITCH | {"version": ""}),
         ("delete_schedule", {"schedule": "1" * 64}),
+        ("save_schedule", SAVE | {"time": "00:00", "days": list(range(7))}),
+        ("save_schedule", SAVE | {"time": "23:59", "version": None}),
+        ("save_schedule", SAVE | {"place": {"kind": "whole_home"}}),
+        (
+            "save_schedule",
+            SAVE | {"place": PLACE | {"segments": list(range(32, 0, -1))}},
+        ),
+        # What comes twice is the row's to refuse.
+        ("save_schedule", SAVE | {"days": [1, 1]}),
+        ("save_schedule", SAVE | {"place": PLACE | {"segments": [16, 16]}}),
         ("set_setting", SETTING | {"setting": "passes", "option": "2"}),
         ("rooms", ROOMS | {"segments": list(range(32, 0, -1))}),
         ("rooms", ROOMS | {"map": NO_MAP - 1, "repeat": 3}),
@@ -539,6 +577,44 @@ def test_the_schema_takes_each_action_up_to_its_limits(
         ("delete_schedule", SWITCH),
         ("switch_schedule", SWITCH | {"may_turn_on_other": True}),
         ("delete_schedule", {"schedule": "1", "may_turn_on_other": True}),
+        *(
+            ("save_schedule", {k: v for k, v in SAVE.items() if k != key})
+            for key in SAVE
+        ),
+        *(
+            ("save_schedule", SAVE | {key: value})
+            for key, values in {
+                "schedule": ("", "1" * 65, 1766570000001, None),
+                "version": ("", "0123456789ABCDEF", 0),
+                "time": ("7:05", "24:00", "07:60", "07:05\n", "22:00-07:00", 705, None),
+                "days": ([], [7], [-1], [True], ["1"], [0] * 8, None, 1),
+                "place": (
+                    None,
+                    {},
+                    "whole_home",
+                    {"kind": "zones"},
+                    {"kind": "rooms"},
+                    # Never both: the rooms would be left out unseen.
+                    PLACE | {"kind": "whole_home"},
+                ),
+                "values": (None, {}, SAVE["values"] | {"id": 1}),
+                "extra": (1,),
+            }.items()
+            for value in values
+        ),
+        *(
+            ("save_schedule", SAVE | {"place": PLACE | {key: value}})
+            for key, value in (
+                ("segments", []),
+                ("segments", [33]),
+                ("segments", [0]),
+                ("segments", [True]),
+                ("segments", None),
+                ("map", NO_MAP),
+                ("map_rooms_version", None),
+                ("extra", 1),
+            )
+        ),
         ("set_setting", SETTING | {"extra": 1}),
         ("rooms", ROOMS | {"map": NO_MAP}),
         ("rooms", ROOMS | {"map": 2**31}),
@@ -733,14 +809,100 @@ async def test_a_schedules_read_answers_as_the_examples(
         return "ok" if panel == "schedule" else "busy"
 
     monkeypatch.setattr(manager, "async_read_schedules", read)
+    monkeypatch.setattr(manager.source, "features", lambda: SCHEDULE_FEATURES)
     first = await _send(client, REQUESTS["schedules"], entity)
+    monkeypatch.setattr(manager.source, "features", lambda: PLAIN_FEATURES)
     second = await _send(client, REQUESTS["schedules_now"], entity)
+    broken = Mock(side_effect=ZeroDivisionError)
+    monkeypatch.setattr(manager.source, "features", broken)
+    unknown = await _send(client, REQUESTS["schedules"], entity)
 
     assert without["result"] == examples["not_offered"]
     assert nothing["result"] == examples["unavailable"]
     assert first["result"] == examples["ok"]
     assert second["result"] == examples["busy"]
-    assert asked == ["schedule", "now"]
+    assert unknown["result"] == {"code": "ok"}
+    assert asked == ["schedule", "now", "schedule"]
+
+
+@pytest.mark.parametrize(
+    ("on_robot", "expected"), [(True, True), (None, True), (False, False)]
+)
+def test_a_save_is_offered_until_the_vacuum_tells_otherwise(
+    on_robot: bool | None, expected: bool
+) -> None:
+    """The first answer goes before the vacuum was asked where it keeps them."""
+    told = schedules_answer_payload("ok", SCHEDULE_FEATURES, on_robot=on_robot)
+    assert told["can_save"] is expected
+    assert (told["takes_rooms"], len(told["modes"])) == (True, 5)
+
+
+# What a save read last of its schedule: a clean of the whole home on weekdays.
+SAVED = CleanTimer(
+    id="1766570000001",
+    status="on",
+    cron="43 17 * * 1,2,3,4,5",
+    method="start_clean",
+    params={
+        "segments": "0",
+        "repeat": 1,
+        "fan_power": 102,
+        "water_box_mode": 202,
+        "seq_type": 0,
+        "map_index": -1,
+        "mop_mode": 300,
+        "clean_order_mode": 0,
+    },
+)
+
+
+async def test_a_save_of_a_schedule_is_answered_with_it(
+    hass: HomeAssistant,
+    make_roborock_entry,
+    hass_ws_client,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    _core, _, (entity,) = await _setup(hass, make_roborock_entry, "a")
+    client = await hass_ws_client(hass)
+    manager = async_get_managers(hass)[0]
+    monkeypatch.setattr(manager.source, "features", lambda: SCHEDULE_FEATURES)
+
+    async def answer(result: ControlResult) -> dict[str, Any]:
+        monkeypatch.setattr(websocket, "async_control", AsyncMock(return_value=result))
+        told = await _send(client, REQUESTS["control_save_schedule"], entity)
+        shown: dict[str, Any] = told["result"]
+        return shown
+
+    off = dataclasses.replace(SAVED, status="off")
+    results = {
+        "saved": ControlResult("ok", found=SAVED),
+        "saved_but_off": ControlResult("ok", found=off),
+        "saved_elsewhere": ControlResult(
+            "saved_differently",
+            differs="time_or_place",
+            found=dataclasses.replace(off, cron="1 1 * * 1,2,3,4,5"),
+        ),
+        "other_settings": ControlResult(
+            "saved_differently",
+            differs="settings",
+            found=dataclasses.replace(
+                SAVED, params=cast(Any, SAVED.params) | {"water_box_mode": 203}
+            ),
+        ),
+        "gone": ControlResult("refused", "settings_changed", found="gone"),
+        # Nothing was read of it.
+        "not_read": ControlResult("timeout"),
+    }
+    told = {name: await answer(result) for name, result in results.items()}
+    assert told == COMMANDS["answers"]["control"]["save_schedule"]
+
+    # What became of the save is told also when the schedule cannot be shown.
+    caplog.set_level(logging.DEBUG, logger="custom_components.roborock_dashboard")
+    broken = Mock(side_effect=ZeroDivisionError)
+    monkeypatch.setattr(manager.source, "features", broken)
+    assert await answer(results["saved"]) == {"code": "ok"}
+    assert ": one not known: ZeroDivisionError" in caplog.text
 
 
 async def test_a_cleaning_read_answers_as_the_example(
@@ -799,6 +961,16 @@ ROOM_FEATURES = ControlFeatures(
     clean_modes=dataclasses.replace(SAROS_10R, is_water_slide_mode_supported=False),
     model=None,
     is_custom_clean_mode_count_supported=True,
+)
+# The same robot, which also keeps schedules, of rooms too, and one that can do nothing
+# of that.
+SCHEDULE_FEATURES = dataclasses.replace(
+    ROOM_FEATURES,
+    is_support_fetch_timer_summary=True,
+    is_multi_map_segment_timer_supported=True,
+)
+PLAIN_FEATURES = ControlFeatures(
+    segment_clean_options=False, clean_modes=CleanModeFeatures(), model=None
 )
 # Room 1 has a suction its mode does not offer, 2 no settings, 25 is on no map.
 ROOM_TABLE = (

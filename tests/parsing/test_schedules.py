@@ -13,7 +13,10 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from custom_components.roborock_dashboard.parsing.clean_modes import CleanModeFeatures
+from custom_components.roborock_dashboard.parsing.clean_modes import (
+    CleanModeFeatures,
+    CleanModeUnsupported,
+)
 from custom_components.roborock_dashboard.parsing.room_settings import (
     RoomValues,
     room_defaults,
@@ -43,6 +46,7 @@ from custom_components.roborock_dashboard.parsing.schedules import (
     parse_cron,
     plan_of,
     same_content,
+    schedule_defaults,
     schedule_modes,
     schedule_params,
     schedule_version,
@@ -707,6 +711,19 @@ def test_schedule_modes() -> None:
     assert schedule_modes(NO_SMART_PLAN) == room_modes(NO_SMART_PLAN)
     # The code of its route is not known there, so it could not be written.
     assert schedule_modes(NO_SHAKE_MOP) == room_modes(NO_SHAKE_MOP)
+
+
+@pytest.mark.parametrize("features", [SAROS_10R, NO_SMART_PLAN, NO_SHAKE_MOP])
+def test_what_a_mode_starts_with_can_be_saved(features: CleanModeFeatures) -> None:
+    for mode in schedule_modes(features):
+        assert offered(schedule_defaults(mode, features), None, features, before=None)
+
+
+def test_smart_plan_starts_with_its_own_codes() -> None:
+    assert schedule_defaults("smart_mode", SAROS_10R) == SMART_PLAN
+    for mode, features in (("smart_mode", NO_SMART_PLAN), ("custom", SAROS_10R)):
+        with pytest.raises(CleanModeUnsupported):
+            schedule_defaults(mode, features)
 
 
 @pytest.mark.parametrize("rooms", [None, (16,)])

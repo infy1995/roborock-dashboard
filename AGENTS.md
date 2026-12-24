@@ -32,7 +32,7 @@ state of a board says so (FRONTEND rule 10).
   floors, its own and its camera) and of the dock, passes, rooms and
   zones, both also with settings of their own, a part's counter, the order and the settings of the rooms, the whole home, two jobs of the
   dock: clean its tray and drain the vacuum's tank, a schedule that the vacuum keeps:
-  on, off or deleted, and during a
+  on, off, deleted or saved, and during a
   clean: skip the place, add an area, go back to the clean):
   never on an update, a timer, a reconnect, a reload or a retry, one control at a time per
   vacuum, and with one read-back after success, also a partial one (the first
@@ -92,8 +92,8 @@ state of a board says so (FRONTEND rule 10).
 - Who may change: every signed-in user, with two exceptions, each an option. With the option "Who can change
   the settings of the vacuum" (`change_device_settings`) set to administrators only, the
   integration refuses `set_device_setting` of anybody else (`admins_only`), whatever the
-  group but that of the camera, and every change of a schedule (turning on, turning off and
-  deleting, `SCHEDULE_ACTIONS`). It asks the user of the connection first of all, before the control: no slot, no
+  group but that of the camera, and every change of a schedule (turning on, turning off,
+  deleting and saving, `SCHEDULE_ACTIONS`). It asks the user of the connection first of all, before the control: no slot, no
   wait, no read, nothing sent; the log names no user. The default, and what a damaged value
   counts as, is everybody. The live payload gives the rows that reason per connection
   (`locked_groups`), at every push, and says `can_change` of the schedules. Everything else stays for everybody: cleaning and its
@@ -238,11 +238,11 @@ state of a board says so (FRONTEND rule 10).
   counts only when its date is today or tomorrow. Wall times are compared as they stand.
   In the hour that a clock change skips or repeats we show the time as written and
   promise nothing.
-- The two writes of a schedule, approved and compared with the app plugin, but tried on
-  the simulated vacuum only: on or off with `upd_timer` (`[id, "on"]` or `[id, "off"]`)
+- The three writes of a schedule (the third, a save, below), approved and compared with
+  the app plugin, but tried on the simulated vacuum only: on or off with `upd_timer` (`[id, "on"]` or `[id, "off"]`)
   and delete with `del_timer` (`[id]`, one id, never an empty list). Only on a robot with
   feature 122 that told that it keeps its schedules itself (`not_offered`), not while its
-  state is not known, during an update or offline (`robot_busy`); a clean holds neither
+  state is not known, during an update or offline (`robot_busy`); a clean holds none
   back. The schedule is read right before, in that very control: without an answer nothing
   is sent (`unavailable`), and what is so already sends nothing. An error answer to that
   read has the list read once: an id not in it is gone.
@@ -258,7 +258,7 @@ state of a board says so (FRONTEND rule 10).
   the client, and the fresh read tells what the schedule is. The live payload gives the
   reason against turning on each schedule (`blocked`) by the same rule (`turn_on_block`),
   and `can_turn_on_other` per connection.
-- Each goes once (below) and is read back in the same control, 1 s after the robot's answer
+- Each of the two goes once (below) and is read back in the same control, 1 s after the robot's answer
   or 5 s after its silence, and once more 5 s later when the change does not show: a
   switch by its detail, a delete by the list. That read decides: `ok` with the change
   there, whatever the robot answered, else `timeout`, or `failed` when it refused the
@@ -267,6 +267,39 @@ state of a board says so (FRONTEND rule 10).
   while a series runs: the later answer counts. After a change that was not seen, or when
   the list holds other ids than we know, the schedules are in doubt (`unasked`) and the
   next request of a client reads them.
+- Saving a schedule makes a new one or replaces all of one: `set_timer` with one entry
+  (`[[id, [cron, ["start_clean", {...}]]]]`), its time on days of the week, on a robot as
+  above that also has feature 114. The whole home is said in so many words, never by
+  leaving the rooms out; rooms go only with feature 4096, for the current map and grid
+  (`map_changed`). The settings are only what their mode offers (`not_offered`), SmartPlan
+  only for the whole home, and custom only where the entry has it already.
+- An edit goes only for the version the user saw (`settings_changed`) and only for an entry
+  we understand in full (`edit_of`), as it writes all of it anew. A new one needs a free id
+  (`settings_changed`; the same request again is `ok`), and at most 10 are made, known
+  patrols not counted (`too_many`). A saved schedule is on: one that is as asked already is
+  not stored again, only turned on when it is off, but one the robot does not accept any
+  more is.
+- The read-back of a save compares what we sent (`made_of`) and decides as above, so `ok`
+  goes only with one, and at most one `upd_timer` follows in the same control. Stored as
+  asked but off, it is turned on (`ok` also when that does not show; where nothing was stored
+  and it was only turned on, `ok` needs it on). On at another time or
+  place, or in a shape we do not know, it is turned off at once. That and other settings,
+  with which it stays on, are `saved_differently`, and `differs` says which. The answer
+  has the entry as last read (`schedule`).
+- A save holds the slot for up to 60 s, and up to about 95 s when it turns a wrong one off
+  last (`SCHEDULE_OFF_SECONDS`); live reads wait meanwhile.
+- A save that no read confirmed is remembered (`unsure_saves`, in memory, also through a
+  reload). When the robot made something of it that is on at another time or place, the next
+  save of that id only turns that off (`saved_differently`), unless the user saw that very
+  entry or it is as asked now. Only a save does so: a read
+  alone never writes.
+- Known limits of a save. The robot does not give `clean_mop` back, so an edit sends 1. A
+  reload cancels a control as a stop does: after one right behind the write, or two silent
+  read-backs, a wrong entry may stay on until the next save of it, and a restart forgets
+  that. After an edit that never arrived, a save with an old version turns off an entry that
+  the user changed in the app meanwhile. And when the local connection fails or the robot
+  answers with an error, the library sends the same command once more over the cloud at
+  once, which could undo a change made in between.
 - The writes the owner approved, sent as the Roborock app sends them (compared
   with the app plugin): one setting with its own command, on every model
   (`set_custom_mode` suction, `set_water_box_custom_mode` water, `set_mop_mode`

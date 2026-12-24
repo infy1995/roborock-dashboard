@@ -70,6 +70,7 @@ from .live import (
     DockAction,
     HandledEvents,
     LiveClean,
+    ScheduleEntry,
     ScheduleView,
     cleaning_values,
     current_room,
@@ -2424,21 +2425,7 @@ class VacuumManager:
             # nothing would tell it to ask again.
             if available and (doubt := book.observe(book.wall(utc), time.monotonic())):
                 self._log_schedules(f"asked anew at the next request: {doubt}")
-            rooms = self._order_rooms()
-            view = book.view(
-                ScheduleFacts(
-                    utc=utc,
-                    home_zone=dt_util.get_default_time_zone(),
-                    features=features.clean_modes,
-                    current_map=self.source.current_map_flag(),
-                    rooms=None
-                    if rooms is None
-                    else frozenset(label.id for label in rooms.labels),
-                    names_of=self.source.rooms_of_map,
-                    map_name=self.source.map_name,
-                    hides_next=self.task_running or not available,
-                )
-            )
+            view = book.view(self._schedule_facts(features, utc))
         except Exception as err:  # as in a core update: log, never raise
             error = type(err).__name__
             if self._schedule_view_error != error:
@@ -2449,6 +2436,37 @@ class VacuumManager:
             return self.live.schedules
         self._schedule_view_error = None
         return view
+
+    def _schedule_facts(
+        self, features: ControlFeatures, utc: datetime
+    ) -> ScheduleFacts:
+        """What the book needs to show a schedule; no request."""
+        rooms = self._order_rooms()
+        return ScheduleFacts(
+            utc=utc,
+            home_zone=dt_util.get_default_time_zone(),
+            features=features.clean_modes,
+            current_map=self.source.current_map_flag(),
+            rooms=None
+            if rooms is None
+            else frozenset(label.id for label in rooms.labels),
+            names_of=self.source.rooms_of_map,
+            map_name=self.source.map_name,
+            hides_next=self.task_running or not self.core_available,
+        )
+
+    def schedule_entry(self, timer: CleanTimer | UnreadTimer) -> ScheduleEntry | None:
+        """One schedule that a control read, as the card shows it.
+
+        Also while the list is not known. ``None`` when it cannot be worked out: what
+        became of the control is told all the same.
+        """
+        try:
+            facts = self._schedule_facts(self.source.features(), dt_util.utcnow())
+            return self._schedule_book.entry(timer, facts)
+        except Exception as err:
+            self._log_schedules(f"one not known: {type(err).__name__}")
+            return None
 
     def _refresh_schedules(self) -> None:
         """Tell the clients of a change of the schedules, if any."""
