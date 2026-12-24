@@ -19,6 +19,7 @@ sends them; the rules are those of ``parsing/clean_modes.py``), ``rooms``
 stores it), ``set_room_settings`` (the settings of some rooms, sent with those of
 all others, as the robot takes only the whole table), ``custom_rooms`` (a clean of
 chosen rooms, each with its own settings, as the app starts it in Customize),
+``custom_zones`` (the same of drawn zones, with one set of settings for them all),
 ``whole_home`` (a clean of the whole home, as the app starts it),
 ``skip`` (the robot leaves the place it cleans, as the app skips it),
 ``add_area`` (one more area for the clean that runs, as the app adds it),
@@ -101,6 +102,8 @@ from .parsing.room_settings import (
     segment_of,
     table_version,
     values_of,
+    zone_corners,
+    zone_start,
 )
 from .source import ControlAnswerError, ControlFeatures, ControlTimeout
 from .util import short_id
@@ -139,6 +142,7 @@ ACTIONS: Final = (
     "order",
     "set_room_settings",
     "custom_rooms",
+    "custom_zones",
     "whole_home",
     "skip",
     "add_area",
@@ -551,7 +555,9 @@ _SETTING_COMMANDS: Final = frozenset(
 )
 ROOMS_COMMAND: Final = "app_segment_clean"
 # The actions that start a clean: one command each, so either ``ok`` or nothing.
-_STARTS: Final = frozenset({"rooms", "zones", "custom_rooms", "whole_home"})
+_STARTS: Final = frozenset(
+    {"rooms", "zones", "custom_rooms", "custom_zones", "whole_home"}
+)
 # The states a room or zone clean may start in, as the app's home screen starts one:
 # idle, or on the dock charging or charged. Any other (a clean, a pause, the
 # way home, the dock's work, an update, building a map, an error, an unknown
@@ -838,19 +844,12 @@ def _covers_a_room(width: int, letters: str, picture: Box, box: Box) -> bool:
     return False
 
 
-def _zones_of_request(
-    context: ControlContext, data: Mapping[str, object]
-) -> tuple[list[Box], int]:
-    """The zones of a zone clean in the robot's cells, and the passes.
+def _drawn_zones(data: Mapping[str, object]) -> list[list[float]]:
+    """The zones of a request, as drawn on the picture.
 
-    ``map_changed`` as for rooms (the frame comes with the grid); ``not_offered``
-    for no list of 1 to 5 zones of four places from 0 to 1, or passes the app
-    would not send; ``too_many`` for more than ``MAX_ZONES``; ``outside_map``
-    for a zone that holds no cell of a room, on a map that has rooms (the
-    places from 0 to 1 keep it on the picture); ``too_small`` for a side under
-    ``MIN_ZONE_MM`` after the rounding.
+    ``not_offered`` for no list of zones of four places from 0 to 1, ``too_many``
+    for more than ``MAX_ZONES``.
     """
-    rooms = _current_rooms(context, data)
     zones = data.get("zones")
     if not isinstance(zones, list) or not zones:
         raise ControlRefused("not_offered", "not a list of zones")
@@ -863,12 +862,20 @@ def _zones_of_request(
         for zone in zones
     ):
         raise ControlRefused("not_offered", "not a list of zones")
-    repeat = _passes_of_request(context, data)
-    _check_one_pass_in_vac_then_mop(context, repeat)
+    return cast(list[list[float]], zones)
+
+
+def _zone_boxes(rooms: MapRooms, zones: list[list[float]]) -> list[Box]:
+    """Drawn zones in the robot's cells, if each may be cleaned.
+
+    ``too_small`` for a side under ``MIN_ZONE_MM`` after the rounding;
+    ``outside_map`` for a zone that holds no cell of a room, on a map that has
+    rooms (the places from 0 to 1 keep it on the picture).
+    """
     # The picture in cells: its left, bottom, right and top edges.
     picture = _zone_cells(rooms, [0.0, 0.0, 1.0, 1.0])
     letters = cell_letters(rooms.cells)
-    boxes = [_zone_cells(rooms, cast(list[float], zone)) for zone in zones]
+    boxes = [_zone_cells(rooms, zone) for zone in zones]
     for box in boxes:
         x1, y1, x2, y2 = box
         if min(x2 - x1, y2 - y1) * MM_PER_CELL < MIN_ZONE_MM:
@@ -876,7 +883,7 @@ def _zones_of_request(
         # Places from 0 to 1 keep it on the picture; it must hold a room too.
         if rooms.labels and not _covers_a_room(rooms.width, letters, picture, box):
             raise ControlRefused("outside_map", "a zone on no room")
-    return boxes, repeat
+    return boxes
 
 
 def _build_zones(
@@ -890,17 +897,22 @@ def _build_zones(
     (``robot_busy``), for a map or grid that is not the current one
     (``map_changed``), in custom mode on a robot with the exact custom mode
     (``custom_per_room``: the app then cleans each zone with its own settings
-    by another command), and for zones the robot should not get (see
-    ``_zones_of_request``).
+    by another command, ``custom_zones``), for passes the app would not send
+    (``not_offered``), and for zones the robot should not get (see
+    ``_drawn_zones`` and ``_zone_boxes``).
     """
     _check_rooms_robot(context)
-    boxes, repeat = _zones_of_request(context, data)
+    rooms = _current_rooms(context, data)
+    zones = _drawn_zones(data)
+    repeat = _passes_of_request(context, data)
+    _check_one_pass_in_vac_then_mop(context, repeat)
+    boxes = _zone_boxes(rooms, zones)
     if context.features.is_exact_custom_mode_supported and _is_custom(context):
         raise ControlRefused("custom_per_room")
-    zones: list[object] = [
+    entries: list[object] = [
         [*(cells * MM_PER_CELL for cells in box), repeat] for box in boxes
     ]
-    return [(ZONES_COMMAND, zones)]
+    return [(ZONES_COMMAND, entries)]
 
 
 def _describe_zones(commands: list[RobotCommand]) -> str:
@@ -976,19 +988,21 @@ ROOM_SETTINGS_COMMAND: Final = "set_customize_clean_mode"
 _MAX_OWN_ROOMS: Final = 16
 
 
+def _values_of_request(given: Mapping[str, object]) -> RoomValues:
+    """The settings of a room or of the zones, as a request gives them."""
+    return RoomValues(
+        mode=cast(AppMode, given["mode"]),  # judged by ``check_values``
+        fan=cast(int, given["fan"]),
+        water=cast(int, given["water"]),
+        route=cast(int | None, given["route"]),
+        passes=cast(int, given["passes"]),
+    )
+
+
 def _room_changes(data: Mapping[str, object]) -> dict[int, RoomValues]:
     """The settings a request gives, by room."""
     rooms = cast(list[dict[str, object]], data["rooms"])
-    return {
-        cast(int, room["id"]): RoomValues(
-            mode=cast(AppMode, room["mode"]),  # judged by ``check_values``
-            fan=cast(int, room["fan"]),
-            water=cast(int, room["water"]),
-            route=cast(int | None, room["route"]),
-            passes=cast(int, room["passes"]),
-        )
-        for room in rooms
-    }
+    return {cast(int, room["id"]): _values_of_request(room) for room in rooms}
 
 
 def _check_room_settings(context: ControlContext, data: Mapping[str, object]) -> None:
@@ -1122,12 +1136,41 @@ def _build_custom_rooms(
     return [(CUSTOM_ROOMS_COMMAND, params)]
 
 
-def _describe_custom_rooms(commands: list[RobotCommand]) -> str:
-    """How many rooms go, never which."""
-    [(_, params)] = commands  # the one command of ``_build_custom_rooms``
+CUSTOM_ZONES_COMMAND: Final = "app_zoned_clean_subdivision"
+
+
+def _build_custom_zones(
+    context: ControlContext, data: Mapping[str, object]
+) -> list[RobotCommand]:
+    """The command of a clean of drawn zones in custom mode, as the app sends it.
+
+    The zones are judged as those of a plain clean, and all go with the one set of
+    settings of the request (``not_offered`` for a value its mode does not offer).
+    The robot keeps no settings of zones, so nothing is read.
+    """
+    _check_custom_start(context)
+    rooms = _current_rooms(context, data)
+    zones = _drawn_zones(data)
+    values = _values_of_request(cast(Mapping[str, object], data["settings"]))
+    modes = context.features.clean_modes
+    if not check_values(values, None, modes):
+        raise ControlRefused("not_offered", "a value the mode does not offer")
+    boxes = [
+        (x1 * MM_PER_CELL, y1 * MM_PER_CELL, x2 * MM_PER_CELL, y2 * MM_PER_CELL)
+        for x1, y1, x2, y2 in _zone_boxes(rooms, zones)
+    ]
+    order_mode, repeat = _custom_start_modes(context)
+    params = zone_start(boxes, values, modes, order_mode=order_mode, repeat=repeat)
+    return [(CUSTOM_ZONES_COMMAND, params)]
+
+
+def _describe_custom_start(commands: list[RobotCommand]) -> str:
+    """How many rooms or zones go, never which."""
+    [(name, params)] = commands  # the one command of either start
     start = cast(dict[str, object], params)
-    rooms, mode = len(cast(list[object], start["data"])), start["clean_order_mode"]
-    return f"{rooms} room(s) with their own settings, order mode {mode}"
+    count, mode = len(cast(list[object], start["data"])), start["clean_order_mode"]
+    places = "room(s)" if name == CUSTOM_ROOMS_COMMAND else "zone(s)"
+    return f"{count} {places} with their own settings, order mode {mode}"
 
 
 WHOLE_HOME_COMMAND: Final = "app_start"
@@ -1226,7 +1269,7 @@ def _build_add_area(
         rooms.width, cell_letters(rooms.cells), picture, box
     ):
         raise ControlRefused("outside_map", "an area on no room")
-    corners = [x1, y2, x2, y2, x2, y1, x1, y1]
+    corners = zone_corners((x1, y1, x2, y2))
     return [(ADD_AREA_COMMAND, {"zones": [corners], "source": 2})]
 
 
@@ -1553,13 +1596,22 @@ COMMANDS: Final[Mapping[str, CommandRule]] = MappingProxyType(
             action="custom_rooms",
             sends=frozenset({CUSTOM_ROOMS_COMMAND}),
             build=_build_custom_rooms,
-            describe=_describe_custom_rooms,
+            describe=_describe_custom_start,
             cleaning=False,
             check=_check_custom_rooms,
             before=_async_read_table,
             once=True,
             read_back_unanswered=True,
             table=True,
+        ),
+        "custom_zones": CommandRule(
+            action="custom_zones",
+            sends=frozenset({CUSTOM_ZONES_COMMAND}),
+            build=_build_custom_zones,
+            describe=_describe_custom_start,
+            cleaning=False,
+            once=True,
+            read_back_unanswered=True,
         ),
         "whole_home": CommandRule(
             action="whole_home",

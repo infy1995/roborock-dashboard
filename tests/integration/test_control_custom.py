@@ -4,6 +4,9 @@
 command of its own (``app_segment_clean_subdivision``), which the plain start of
 rooms refuses in this mode (``custom_per_room``). It goes only while the robot is
 surely in Customize, with the settings the user saw, and never twice.
+
+``custom_zones``: drawn zones go with one set of settings from the request
+(``app_zoned_clean_subdivision``), by the same rules but without the table.
 """
 
 from __future__ import annotations
@@ -29,6 +32,11 @@ from custom_components.roborock_dashboard.control import (
     async_control,
 )
 from custom_components.roborock_dashboard.parsing import MapRooms
+from custom_components.roborock_dashboard.parsing.map_blocks import MapGrid
+from custom_components.roborock_dashboard.parsing.map_rooms import (
+    RoomLabel,
+    frame_of,
+)
 from custom_components.roborock_dashboard.parsing.room_settings import (
     RoomTable,
     table_version,
@@ -63,6 +71,28 @@ DATA: dict[str, object] = {
     "map_rooms_version": ROOMS.version,
     "segments": [5, 4, 3],
     "settings_version": table_version(TABLE),
+}
+
+# A picture of 3 by 2 m in cells of 50 mm, its lower left corner at 25000, 25000 mm;
+# the upper 5 rows are no room.
+ZONE_LINE = "Control custom_zones of " + SHORT + ": {}"
+ZONE_START = "control app_zoned_clean_subdivision"
+ZONE_ROOMS = MapRooms(
+    map=0,
+    version="89abcdef01234567",
+    width=60,
+    height=40,
+    cells="a300q2100",
+    labels=(RoomLabel(16, 0.5, 0.5),),
+    frame=frame_of(MapGrid(top=500, left=500, height=40, width=60, cells=b"")),
+)
+VALUES = {"mode": "mop", "fan": 105, "water": 245, "route": 300, "passes": 2}
+ZONES: dict[str, object] = {
+    "map": 0,
+    "map_rooms_version": ZONE_ROOMS.version,
+    # The second with its corners the other way round.
+    "zones": [[0.0, 0.0, 2 / 3, 1.0], [1.0, 1.0, 0.5, 0.5]],
+    "settings": VALUES,
 }
 
 
@@ -484,3 +514,200 @@ async def test_the_plain_starts_in_customize(
     assert told == ControlResult("ok")
     plain = "app_segment_clean" if action == "rooms" else "app_zoned_clean"
     assert [name for name, _ in robot.robot.sent] == [plain]
+
+
+# Zones
+
+
+@pytest.fixture
+async def zoned(robot: Setup) -> Setup:
+    """The same robot on a map large enough for zones."""
+    show_map(robot, 0, ZONE_ROOMS)
+    await robot.poll(CUSTOM)
+    robot.robot.requests.clear()
+    return robot
+
+
+async def send_zones(setup: Setup, **changes: object) -> ControlResult:
+    return await send(setup, ZONES | changes, "custom_zones")
+
+
+def test_the_row_of_zones_reads_nothing_and_goes_once() -> None:
+    row = COMMANDS["custom_zones"]
+    assert row.sends == frozenset({"app_zoned_clean_subdivision"})
+    assert (row.cleaning, row.once, row.waits, row.table) == (False, True, False, False)
+    assert row.before is None
+
+
+async def test_the_zones_go_with_the_settings_of_the_request(
+    zoned: Setup, caplog: pytest.LogCaptureFixture
+) -> None:
+    zoned.robot.facts = dataclasses.replace(zoned.robot.facts, location="us")
+    # The robot's own passes, not those of the zones.
+    await zoned.poll(CUSTOM | {"repeat": 1})
+    zoned.robot.requests.clear()
+
+    told = await send_zones(zoned)
+    await zoned.settle()
+
+    own = {"need_wash": 1, "wash_mode": 2}
+    own |= {"fan_power": 105, "water_box_mode": 245, "mop_mode": 300}
+    own |= {"seq_type": 0, "repeat": 2, "mop_type": -1, "mop_power": -1}
+    params = {
+        "auto_dustCollection": 1,
+        "auto_dry": 1,
+        "is_new_clean": 1,
+        "clean_order_mode": 0,
+        "repeat": 1,
+        # The corners in mm: upper left, upper right, lower right, lower left, with
+        # the robot's y growing upwards.
+        "data": [
+            {
+                "zones": [25000, 27000, 27000, 27000, 27000, 25000, 25000, 25000],
+                "id": 41,
+            }
+            | own,
+            {
+                "zones": [26500, 26000, 28000, 26000, 28000, 25000, 26500, 25000],
+                "id": 42,
+            }
+            | own,
+        ],
+    }
+    assert zoned.robot.sent == [("app_zoned_clean_subdivision", params)]
+    assert zoned.robot.sent_once == ["app_zoned_clean_subdivision"]
+    # The settings of the rooms are not asked for.
+    assert zoned.robot.requests[0] == ZONE_START
+    assert READ not in zoned.robot.requests
+    assert told == ControlResult("ok")
+    assert zoned.core.refreshes == 1
+    assert zoned.manager.start_watched is True
+    # Counts only, never a place or a value.
+    lines = [m for m in caplog.messages if m.startswith(ZONE_LINE.format(""))]
+    assert lines == [
+        ZONE_LINE.format("2 zone(s) with their own settings, order mode 0"),
+        ZONE_LINE.format("sent (app_zoned_clean_subdivision)"),
+        ZONE_LINE.format("read back asked"),
+        ZONE_LINE.format("ok"),
+    ]
+
+
+async def test_five_zones_are_the_most(zoned: Setup) -> None:
+    whole = [0.0, 0.0, 1.0, 1.0]
+    assert (await send_zones(zoned, zones=[whole] * 6)).reason == "too_many"
+
+    assert (await send_zones(zoned, zones=[whole] * 5)).code == "ok"
+
+    [(_, params)] = zoned.robot.sent
+    assert isinstance(params, dict)
+    assert [zone["id"] for zone in params["data"]] == [41, 42, 43, 44, 45]
+
+
+@pytest.mark.parametrize("values", [VACUUM, SMART], ids=["vac and mop", "SmartPlan"])
+async def test_out_of_customize_no_zone_goes(
+    zoned: Setup, values: dict[str, Any]
+) -> None:
+    await zoned.poll(DOCKED | values)
+
+    assert await send_zones(zoned) == ControlResult("refused", "not_custom")
+    assert zoned.robot.sent == []
+
+
+async def test_a_robot_without_the_start_takes_no_zones(zoned: Setup) -> None:
+    zoned.robot.control_features = ORDER_FEATURES
+
+    assert await send_zones(zoned) == ControlResult("refused", "not_offered")
+    assert zoned.robot.sent == []
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        # Of the mode vacuum, of mop only, and of no mode.
+        {"mode": "vac_and_mop", "fan": 108},
+        {"mode": "vacuum", "fan": 105, "water": 200},
+        {"water": 200},
+        {"route": 999},
+        # The robot has routes.
+        {"route": None},
+        {"passes": 3},
+        # The modes that set everything themselves, and none.
+        {"mode": "custom", "fan": 106, "water": 204, "route": 302},
+        {"mode": "smart_mode", "fan": 110, "water": 209, "route": 306},
+        {"mode": "x"},
+    ],
+)
+async def test_a_value_the_mode_does_not_offer_is_refused(
+    zoned: Setup, caplog: pytest.LogCaptureFixture, changes: dict[str, object]
+) -> None:
+    told = await send_zones(zoned, settings=VALUES | changes)
+
+    assert told == ControlResult("refused", "not_offered")
+    assert zoned.robot.sent == []
+    line = "refused (not_offered: a value the mode does not offer)"
+    assert ZONE_LINE.format(line) in caplog.messages
+
+
+@pytest.mark.parametrize(
+    ("changes", "reason"),
+    [
+        ({"map": 1}, "map_changed"),
+        ({"map_rooms_version": "0" * 16}, "map_changed"),
+        ({"zones": []}, "not_offered"),
+        ({"zones": [[0.0, 0.0, 1.0]]}, "not_offered"),
+        ({"zones": [[0.0, 0.5, 0.1, 1.0]]}, "too_small"),
+    ],
+)
+async def test_zones_are_judged_as_in_a_plain_clean(
+    zoned: Setup, changes: dict[str, object], reason: str
+) -> None:
+    assert await send_zones(zoned, **changes) == ControlResult("refused", reason)  # type: ignore[arg-type]
+    assert zoned.robot.sent == []
+
+
+async def test_a_zone_on_no_room_is_outside_the_map(zoned: Setup) -> None:
+    # Ten rows of no room above the others.
+    rooms = dataclasses.replace(ZONE_ROOMS, cells="a600q1800")
+    show_map(zoned, 0, rooms)
+    await zoned.poll(CUSTOM)
+
+    told = await send_zones(zoned, zones=[[0.0, 0.0, 1.0, 0.25]])
+
+    assert told == ControlResult("refused", "outside_map")
+    assert zoned.robot.sent == []
+
+
+@pytest.mark.parametrize("state", ["segment_cleaning", "paused", "washing_the_mop"])
+async def test_a_robot_that_works_takes_no_zones(zoned: Setup, state: str) -> None:
+    await zoned.poll(CUSTOM | {"state": RoborockStateCode[state]})
+
+    assert (await send_zones(zoned)).reason == "robot_busy"
+    assert zoned.robot.sent == []
+
+
+async def test_no_second_start_while_zones_are_watched(zoned: Setup) -> None:
+    assert (await send_zones(zoned)).code == "ok"
+    later(zoned)
+
+    assert (await send_zones(zoned)).reason == "robot_busy"
+    assert zoned.robot.requests.count(ZONE_START) == 1
+
+
+@pytest.mark.parametrize(
+    ("error", "code", "refreshes"),
+    [
+        (ControlTimeout("timed out"), "timeout", 1),
+        (ControlAnswerError("RoborockException"), "failed", 0),
+    ],
+)
+async def test_only_silence_asks_core_after_zones(
+    zoned: Setup, error: Exception, code: Any, refreshes: int
+) -> None:
+    zoned.robot.errors["control"] = [error]
+
+    assert await send_zones(zoned) == ControlResult(code)
+    await zoned.settle()
+
+    assert zoned.core.refreshes == refreshes
+    assert zoned.manager.start_watched is False
+    assert zoned.robot.requests.count(ZONE_START) == 1

@@ -6,7 +6,8 @@ own, read with ``get_customize_clean_mode`` and written whole with
 So a change takes the table as the robot gave it and replaces the entries of the
 changed rooms only; the others go back as read, also the fields we do not know
 and rooms that are not on the current map. A start of chosen rooms in that mode
-carries the settings of each (``room_start``).
+carries the settings of each (``room_start``), one of zones a set for them all
+(``zone_start``).
 
 Which modes and values a room may have are the rules of ``clean_modes.py``.
 Compared with the app plugin. Pure Python, no Home Assistant; nothing here sends
@@ -53,6 +54,8 @@ __all__ = [
     "segment_of",
     "table_version",
     "values_of",
+    "zone_corners",
+    "zone_start",
 ]
 
 # One entry as the robot gave it, with the fields we do not know.
@@ -289,6 +292,11 @@ def holds_changes(
     )
 
 
+# A zone in the robot's mm: x1, y1, x2, y2, the lower left corner first.
+type ZoneBox = tuple[int, int, int, int]
+
+# The number of the first zone of a start; the robot reports it like a room's.
+_FIRST_ZONE: Final = 41
 # What the app sends for each place of a start, whatever the dock is set to.
 _PLACE: Final[dict[str, object]] = {"need_wash": 1, "wash_mode": 2}
 
@@ -335,4 +343,34 @@ def room_start(
         own = dict(entries.get(segment, without))
         own.pop("segment", None)
         places.append({**own, "id": segment, **_PLACE})
+    return _start(places, order_mode=order_mode, repeat=repeat)
+
+
+def zone_corners(box: ZoneBox) -> list[int]:
+    """The corners of a zone as the robot takes them: upper left, then clockwise.
+
+    The robot's y grows upwards.
+    """
+    x1, y1, x2, y2 = box
+    return [x1, y2, x2, y2, x2, y1, x1, y1]
+
+
+def zone_start(
+    boxes: Iterable[ZoneBox],
+    values: RoomValues,
+    features: CleanModeFeatures,
+    *,
+    order_mode: int,
+    repeat: int,
+) -> dict[str, object]:
+    """The parameters of a clean of zones, all with the same settings of their own.
+
+    The values are those ``check_values`` let through; ``order_mode`` and ``repeat``
+    as in ``room_start``.
+    """
+    own = _own_values(values, features)
+    places: list[dict[str, object]] = [
+        {"zones": zone_corners(box), "id": number, **_PLACE, **own}
+        for number, box in enumerate(boxes, _FIRST_ZONE)
+    ]
     return _start(places, order_mode=order_mode, repeat=repeat)

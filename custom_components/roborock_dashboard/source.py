@@ -251,7 +251,8 @@ class ControlFeatures:
     the product model (``roborock.vacuum.a144``), ``None`` when core has none.
     ``is_exact_custom_mode_supported``: the library's field of that name (bit 47
     of the new feature string); on such a robot the app cleans rooms in custom
-    mode with each room's own settings, by a command not on the allowlist.
+    mode with each room's own settings, and zones with theirs, by commands of
+    their own (``custom_start``).
     ``is_order_clean_supported``: the library's field of that name (robot
     feature 123): the robot keeps a cleaning order of the rooms.
     ``is_dynamically_skip_clean_zone_supported`` and
@@ -290,7 +291,7 @@ class ControlFeatures:
 
     @property
     def custom_start(self) -> bool:
-        """Whether chosen rooms can be started with settings of their own."""
+        """Whether chosen rooms and zones can be started with settings of their own."""
         return self.room_settings and self.is_exact_custom_mode_supported
 
     @property

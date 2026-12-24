@@ -372,6 +372,15 @@ export type ControlCall =
       settings_version: string;
       /** In the order they are cleaned. */
       segments: number[];
+    }
+  | {
+      /** A clean of zones in the mode Customize, all with these settings. */
+      action: 'custom_zones';
+      map: number;
+      /** The `version` of the `map_rooms` grid and frame the zones were drawn on. */
+      map_rooms_version: string;
+      zones: [number, number, number, number][];
+      settings: RoomValues;
     };
 
 /** The cleaning order of the rooms to store. */

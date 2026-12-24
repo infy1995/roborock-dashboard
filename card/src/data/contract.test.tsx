@@ -300,6 +300,19 @@ describe('the control command', () => {
       },
       requests.control_custom_rooms,
     ],
+    [
+      {
+        action: 'custom_zones',
+        map: 0,
+        map_rooms_version: '208732d03d5584ab',
+        zones: [
+          [0.1, 0.2, 0.4, 0.5],
+          [0.5, 0.5, 1, 1],
+        ],
+        settings: { mode: 'vac_and_mop', fan: 104, water: 203, route: 300, passes: 2 },
+      },
+      requests.control_custom_zones,
+    ],
     [{ action: 'whole_home' }, requests.control_whole_home],
     [{ action: 'skip', place: requests.control_skip.place }, requests.control_skip],
     [

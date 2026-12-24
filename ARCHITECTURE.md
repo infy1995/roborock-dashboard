@@ -23,7 +23,7 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 | `map_bound.py` | `MapBound`, a value of the robot kept in memory for one map and the version of its rooms (the cleaning order, the settings of each room): what answers a client without a request within `MAP_READ_FRESH_SECONDS`, the one read that keeps or drops an answer, and what a control stored. No Home Assistant import |
 | `options.py` | The options of the options flow as the integration reads them: the numbers with their defaults and limits, the switch "Save obstacle photos", on only when it is true, and the switch "Keep maps of past cleans", on unless it is false. |
 | `source.py` | `CleanDataSource`, the protocol for where clean data comes from, and `RawCommandSource`, which implements it with core's properties and command channel; also the one door for a control's commands (`async_send`) and the features the controls depend on (`features`), and for the settings of each room the read of their table (`room_settings`), and for the settings of the vacuum and the dock what the two can do (`device_facts`), the values core has (`core_device_values`) and our own reads of the others (`async_read_device`) and of the robot's status before a change (`async_robot_status`), with `RobotRun`, what is read once per run of Home Assistant (the robot's region, and whether it was asked). |
-| `control.py` | The control command of the second path of the writes: the allowlist `RULES`, that is `COMMANDS` (the rows by action: `set_setting`, the cleaning settings and the passes, `rooms`, a clean of the chosen rooms, `zones`, a clean of drawn zones, `reset_part`, a part's counter, `order`, the cleaning order of the rooms, `set_room_settings`, the settings of some rooms, `whole_home`, a clean of the whole home, `clean_tray` and `drain_tank`, the jobs of the dock, and during a clean `skip`, `add_area` and `back_to_clean`) and `DEVICE_RULES` (a row for each setting of the vacuum and the dock, for the action `set_device_setting`), its rows (`CommandRule`, found by `rule_of`), what a row checks against (`ControlContext`), the answers (`ControlResult`) and `async_control`, which builds and sends in the manager's control slot. |
+| `control.py` | The control command of the second path of the writes: the allowlist `RULES`, that is `COMMANDS` (the rows by action: `set_setting`, the cleaning settings and the passes, `rooms`, a clean of the chosen rooms, `zones`, a clean of drawn zones, `reset_part`, a part's counter, `order`, the cleaning order of the rooms, `set_room_settings`, the settings of some rooms, `custom_rooms` and `custom_zones`, a clean of rooms or zones with settings of their own, `whole_home`, a clean of the whole home, `clean_tray` and `drain_tank`, the jobs of the dock, and during a clean `skip`, `add_area` and `back_to_clean`) and `DEVICE_RULES` (a row for each setting of the vacuum and the dock, for the action `set_device_setting`), its rows (`CommandRule`, found by `rule_of`), what a row checks against (`ControlContext`), the answers (`ControlResult`) and `async_control`, which builds and sends in the manager's control slot. |
 | `history.py` | `CleanHistory`, the history of finished cleans of one vacuum: sending one request at a time (a record or its timeline), by the fill or on demand, second reads of early records and notifying listeners. |
 | `history_jobs.py` | The order of the requests: which record or timeline comes next. |
 | `history_cache.py` | `HistoryCache`, the records, their timelines, silent ids and second reads held in memory: which ids belong in it, the request order of missing records and pruning. |
@@ -64,7 +64,7 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 | `parsing/clean_modes.py` | The Roborock app's rules of the cleaning settings: the library-shaped part with the names, signatures and codes of python-roborock's pull requests 1055 and 1064 (implemented from the app's rules; it goes once core ships a python-roborock with them) and ours on top: the modes the card shows (`get_app_mode`, with vac then mop from the robot's `seq_type`), the options of each setting (`get_setting_options`), what a mode button writes (`get_mode_button_codes`, `get_mode_button_commands`), the settings of the live payload (`get_cleaning_settings`), what we use of a `get_status` answer (`parse_clean_status`: the sequence, the settings, the state and the dock's `wash_status` and `dss`) and the old water level a slider model pushes (`is_unresolvable_water_level`, the rule of python-roborock 7.29.1; it goes when core ships it). |
 | `parsing/device_settings.py` | The settings of the vacuum (what it does on carpets and on floors) and of the dock (when and how the mop is washed and dried, the cleaning solution, emptying the bin) as one table, `DEVICE_SETTINGS`: when a robot has the setting (`DeviceFacts`), where its value is read (core or a read of our own), the values it takes by model and dock (the app's rules), its commands, and what the robot has once it took them. `robot_settings` gives the ones the robot has, `get_device_settings` those to show, `blocked` tells why one cannot be changed now, `build_dryer` changes one half of the drying and sends the other back as read, and the `parse_*` functions check the answers of the reads. |
 | `parsing/dock_task.py` | What the dock does while the robot says it washes the mop: `dock_task` names the cleaning of its tray (`clean_tray`) or the draining of the robot's tank (`drain_tank`) from the codes of `state` and `wash_status`. How old the `wash_status` of core is, the manager judges (`_follow_dock_task`). `action_refusal` says why the dock cannot be told to do one of them now. |
-| `parsing/room_settings.py` | The robot's table of the settings of each room: parsed (`parse_room_settings`), its version (`table_version`), the values, modes, options and defaults of a room, and the table a change writes (`changed_table`), with every other entry as read |
+| `parsing/room_settings.py` | The robot's table of the settings of each room: parsed (`parse_room_settings`), its version (`table_version`), the values, modes, options and defaults of a room, and the table a change writes (`changed_table`), with every other entry as read; what a start of rooms or zones with settings of their own sends (`room_start`, `zone_start`) |
 | `parsing/blob.py` | A blob decoder that joins the 300 and 301 frames of a large obstacle photo, with limits on size and on unfinished responses (`create_blob_response_decoder`). |
 
 Besides the code: `manifest.json` (dependencies and the one place of the
@@ -335,8 +335,8 @@ keeps its passes, else 1 to 3, and 1 in vac then mop when the sequence is known
 already (`not_offered`; nothing is read for it); and not custom mode
 (any custom value, by our fresh answer else core's status) on a robot with the
 exact custom mode (`is_exact_custom_mode_supported`, the library's field), where
-the app cleans each room with its own settings by a command that is not on the
-allowlist (`custom_per_room`). It reads nothing first. A row's `describe`
+the app cleans each room with its own settings by another command
+(`custom_per_room`; the row [`custom_rooms`](#settings-of-each-room)). It reads nothing first. A row's `describe`
 says in the debug log how its commands go (the counts of rooms and passes). Its passes are the
 clean's, not the robot's setting: `_sent_values` and `_settings_of` read only
 the commands of the settings (`_SETTING_COMMANDS`).
@@ -356,7 +356,7 @@ corners go lower left first whatever order the card drew them in. The checks
 are those of `rooms` for the robot (`robot_busy`), the map and its grid
 (`map_changed`: the frame changes with the grid), the passes and custom mode
 (`custom_per_room`: the app cleans each zone with its own settings by another
-command there), and for the zones: 1 to 5 lists of four places from 0 to 1
+command there, the row [`custom_zones`](#settings-of-each-room)), and for the zones: 1 to 5 lists of four places from 0 to 1
 (`not_offered`; more than 5 `too_many`), each side at least 500 mm after the
 rounding (`too_small`, `MIN_ZONE_MM`: the app has no minimum, this one is
 ours), and on a map with rooms each zone holding at least one cell of a room
@@ -428,8 +428,8 @@ The actions during a clean are compared with the app plugin too:
   otherwise.
 
 `before` that fails, gives `False` or ends with core without the vacuum is
-`unavailable`. These three rows, `whole_home` and the two jobs of the dock are `once`, and so are the two of the
-dock's drying and the settings that a clean holds back: carried out twice the six would do more than
+`unavailable`. These three rows, `whole_home`, `custom_rooms`, `custom_zones` and the two jobs of the dock are `once`, and so are the two of the
+dock's drying and the settings that a clean holds back: carried out twice the eight would do more than
 asked, a late second send of the drying could undo a newer change, one of a setting
 that a clean holds back could fall into a clean, and the library sends a command again over the cloud
 after 10 s without an answer on the local connection. `source.async_send(once=True)`
@@ -654,6 +654,36 @@ request -> check: feature, robot waiting (as `order`), map and grid, rooms (no r
 - `CommandRule.table` adds the settings known after the control to its answer, whatever its code, so a
   client whose version was old has the new one. Core is not asked for a refresh, as it
   holds nothing of the table.
+
+**A start with them** (`custom_rooms`, and `custom_zones` for drawn zones; compared with
+the app plugin, tried on the simulated vacuum only):
+
+```text
+rooms: request -> check: robot waiting (as `rooms`), `custom_start`, surely custom, map and
+                  grid, rooms (no request)
+               -> before: the table, always asked
+               -> build: check again; same version -> room_start: each room's entry as read,
+                  or the defaults -> app_segment_clean_subdivision, once
+zones: request -> build: the same checks of the robot and the map; the zones as `zones`, the
+                  one set of settings by check_values -> zone_start -> app_zoned_clean_subdivision, once
+```
+
+- "surely custom" (`_is_surely_custom`) wants every reading of the mode to be custom's
+  (`ControlContext.codes`, and `maybe` while a held value is unsure), else `not_custom`;
+  the plain rows refuse when any of them is (`custom_per_room`). So while it is unsure
+  neither goes;
+- the outer passes are the robot's own where it keeps them (`ControlContext.passes`), the
+  outer `clean_order_mode` is 0 only for the region `us` (`source.location()`, nothing is
+  asked for it here); each place has its passes;
+- zones are numbered from 41, as the robot numbers those of a plain clean: the live
+  timeline reports them like rooms, with ids that are no room of the map, so `place`,
+  `skip` and `add_area` work as there;
+- both are in `_STARTS` (watched after `ok`) and `read_back_unanswered`: after a `timeout`
+  core is asked for one read-back, so that the card soon shows whether the clean began.
+
+Known limits: a mode changed in the app that core has not polled yet, and a change of ours
+out of custom without an answer while nothing of ours was held (`note_unanswered`), are not
+seen, so the start goes; the places still carry their own settings.
 
 ### Settings of the vacuum and the dock
 

@@ -816,6 +816,21 @@ _MAP_ROOMS_VERSION = cv.matches_regex(r"[0-9a-f]{16}\Z")
 # The ``version`` of ``room_settings``, of the same form.
 _SETTINGS_VERSION = _MAP_ROOMS_VERSION
 _ROOM_ID = probatio.All(_integer, probatio.Range(min=1, max=MAX_ROOM_ID))
+# Drawn on the picture; their size and place are the row's to check.
+_ZONES = probatio.All(
+    [probatio.ExactSequence([_fraction] * 4)],
+    probatio.Length(min=1, max=MAX_ZONES),
+)
+# The settings of a room, or of the zones. The codes are the row's to check: a room
+# may keep one no mode offers.
+_ROOM_VALUES = {
+    probatio.Required("mode"): probatio.All(str, probatio.Length(min=1, max=64)),
+    probatio.Required("fan"): _integer,
+    probatio.Required("water"): _integer,
+    # None on a robot without routes.
+    probatio.Required("route"): probatio.Any(None, _integer),
+    probatio.Required("passes"): _integer,
+}
 CONTROL_FIELDS: dict[str, probatio.Schema] = {
     "set_setting": probatio.Schema(
         {
@@ -844,10 +859,7 @@ CONTROL_FIELDS: dict[str, probatio.Schema] = {
             probatio.Required("map"): _MAP,
             # The version of the grid and frame the zones were drawn on.
             probatio.Required("map_rooms_version"): _MAP_ROOMS_VERSION,
-            probatio.Required("zones"): probatio.All(
-                [probatio.ExactSequence([_fraction] * 4)],
-                probatio.Length(min=1, max=MAX_ZONES),
-            ),
+            probatio.Required("zones"): _ZONES,
             probatio.Required("repeat"): _REPEAT,
         }
     ),
@@ -872,23 +884,8 @@ CONTROL_FIELDS: dict[str, probatio.Schema] = {
             probatio.Required("map_rooms_version"): _MAP_ROOMS_VERSION,
             # The version of the settings that were shown (``room_settings``).
             probatio.Required("settings_version"): _SETTINGS_VERSION,
-            # The codes are the row's to check: a room may keep one no mode offers.
             probatio.Required("rooms"): probatio.All(
-                [
-                    probatio.Schema(
-                        {
-                            probatio.Required("id"): _ROOM_ID,
-                            probatio.Required("mode"): probatio.All(
-                                str, probatio.Length(min=1, max=64)
-                            ),
-                            probatio.Required("fan"): _integer,
-                            probatio.Required("water"): _integer,
-                            # None on a robot without routes.
-                            probatio.Required("route"): probatio.Any(None, _integer),
-                            probatio.Required("passes"): _integer,
-                        }
-                    )
-                ],
+                [probatio.Schema({probatio.Required("id"): _ROOM_ID} | _ROOM_VALUES)],
                 # A room twice is the row's to refuse: Home Assistant logs what the
                 # schema refuses, here the whole list.
                 probatio.Length(min=1, max=MAX_ROOM_ID),
@@ -906,6 +903,16 @@ CONTROL_FIELDS: dict[str, probatio.Schema] = {
             probatio.Required("segments"): probatio.All(
                 [_ROOM_ID], probatio.Length(min=1, max=MAX_ROOM_ID), _ids
             ),
+        }
+    ),
+    "custom_zones": probatio.Schema(
+        {
+            probatio.Required("map"): _MAP,
+            # The version of the grid and frame the zones were drawn on.
+            probatio.Required("map_rooms_version"): _MAP_ROOMS_VERSION,
+            probatio.Required("zones"): _ZONES,
+            # One set for all of them.
+            probatio.Required("settings"): probatio.Schema(_ROOM_VALUES),
         }
     ),
     "set_device_setting": probatio.Schema(
