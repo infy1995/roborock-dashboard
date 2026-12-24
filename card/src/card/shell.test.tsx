@@ -3045,7 +3045,7 @@ describe('the settings of the rooms in the shell', () => {
     { id: 'history', titleKey: 'panel.history', icon: 'history', component: () => <div /> },
   ];
 
-  async function showRooms(options: { mode?: string; controls?: boolean; features?: object; grid?: null | object; order?: number[] } = {}) {
+  async function showRooms(options: { mode?: string; controls?: boolean; features?: object; grid?: null | object; order?: number[]; modes?: object[] } = {}) {
     const fake = fakeConnection();
     const sent: { type: string; action?: string }[] = [];
     let held: Promise<void> | null = null;
@@ -3057,7 +3057,8 @@ describe('the settings of the rooms in the shell', () => {
         if (held && type === 'roborock_dashboard/map_rooms') {
           return held.then(() => example as T);
         }
-        const settings = { ...commands.answers.room_settings.examples.ok, map: example.map, map_rooms_version: example.version };
+        const { ok } = commands.answers.room_settings.examples;
+        const settings = { ...ok, modes: options.modes ?? ok.modes, map: example.map, map_rooms_version: example.version };
         return Promise.resolve(
           (type === 'roborock_dashboard/map_rooms'
             ? options.grid === undefined ? example : options.grid
@@ -3256,6 +3257,23 @@ describe('the settings of the rooms in the shell', () => {
       map: example.map, map_rooms_version: example.version, zones: [[0, 0, 1, 1]],
       settings: { mode: 'mop', fan: 105, water: 202, route: 300, passes: 2 },
     });
+  });
+
+  it('gives the zones the mode that a choice of the water makes, on a robot without Mop', async () => {
+    const modes = commands.answers.room_settings.examples.ok.modes
+      .filter(({ mode }) => mode !== 'mop')
+      .map((one) => ({
+        ...one,
+        settings: one.settings.map((row) => (row.key === 'water' ? { ...row, options: [200, 201, 202, 203] } : row)),
+      }));
+    await showRooms({ modes });
+    await settle(() => data.controls!.rooms.choose('zones'));
+    await settle();
+    const { choose } = data.controls!.zoneSettings!;
+    await act(() => choose('mode', 'vacuum'));
+    expect(data.controls!.zoneSettings!.values).toMatchObject({ mode: 'vacuum', water: 200 });
+    await act(() => data.controls!.zoneSettings!.choose('water', '203'));
+    expect(data.controls!.zoneSettings!.values).toMatchObject({ mode: 'vac_and_mop', water: 203 });
   });
 
   it('starts chosen rooms without them on a robot that takes no start with them, and says so', async () => {

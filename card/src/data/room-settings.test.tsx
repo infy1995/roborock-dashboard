@@ -12,6 +12,7 @@ import {
   unsetRooms,
   withMode,
   withValue,
+  zoneChoice,
   zoneValues,
   type RoomSettingsInput,
   type RoomSettingsView,
@@ -362,6 +363,55 @@ describe('zoneValues', () => {
     }));
     expect(zoneValues(chosen, less)).toEqual({ ...chosen, route: 300, passes: 1 });
     expect(zoneValues(chosen, SLIDER.filter(({ mode }) => mode !== 'mop'))).toMatchObject({ mode: 'vac_and_mop', fan: 102, water: 240 });
+  });
+});
+
+describe('zoneChoice', () => {
+  /** Every level of water in each mode but Mop, and suction 105 where the suction can be chosen. */
+  const ALL = MODES.map((one) => ({
+    ...one,
+    settings: one.settings.map((row) =>
+      row.key === 'water' && one.mode !== 'mop'
+        ? { ...row, options: [200, 201, 202, 203] }
+        : row.key === 'fan' && row.options.length > 0
+          ? { ...row, options: [105, ...row.options] }
+          : row,
+    ),
+  }));
+  const NO_MOP = ALL.filter(({ mode }) => mode !== 'mop');
+  const DRY: RoomValues = { mode: 'vacuum', fan: 104, water: 200, route: 300, passes: 2 };
+  const WET: RoomValues = { ...DRY, mode: 'vac_and_mop', water: 203 };
+
+  it.each([
+    ['Vacuum with water is Vac & Mop', NO_MOP, DRY, 'water', '203', WET],
+    ['which gives up what only Vacuum offers', NO_MOP, { ...DRY, fan: 108 }, 'water', '203', { ...WET, fan: 102 }],
+    ['but not a gentle suction', NO_MOP, { ...DRY, fan: 105 }, 'water', '203', { ...WET, fan: 105 }],
+    ['Vac & Mop without water is Vacuum', NO_MOP, WET, 'water', '200', DRY],
+    ['suction off is Mop where there is one', ALL, WET, 'fan', '105', { ...WET, mode: 'mop', fan: 105 }],
+    ['and a gentle suction where there is none', NO_MOP, WET, 'fan', '105', { ...WET, fan: 105 }],
+    ['without water it stays Vacuum', ALL, DRY, 'fan', '105', { ...DRY, fan: 105 }],
+    ['Vac followed by Mop is a sequence', ALL, { ...WET, mode: 'vac_then_mop', passes: 1 }, 'water', '200',
+      { ...WET, mode: 'vac_then_mop', passes: 1, water: 200 }],
+    ['a mode that is not offered is not taken', ALL.filter(({ mode }) => mode !== 'vac_and_mop'), DRY, 'water', '203',
+      { ...DRY, water: 203 }],
+  ] as const)('%s', (_name, modes, values, key, option, result) => {
+    const chosen = zoneChoice(values, key, option, modes);
+    expect(chosen).toEqual(result);
+    // Shown and sent as chosen: another render changes nothing.
+    expect(zoneValues(chosen, modes)).toEqual(chosen);
+  });
+
+  it('is an ordinary choice elsewhere, also of the mode', () => {
+    const wet = { ...WET, water: 202 };
+    expect(zoneChoice(wet, 'water', '203', MODES)).toEqual(WET);
+    expect(zoneChoice(wet, 'fan', '101', MODES)).toEqual({ ...wet, fan: 101 });
+    expect(zoneChoice(DRY, 'water', '202', MODES)).toEqual(DRY);
+    expect(zoneChoice(MOPPED, 'water', '221', SLIDER)).toEqual({ ...MOPPED, water: 221 });
+    for (const mode of ['vacuum', 'mop', 'vac_then_mop']) {
+      expect(zoneChoice(wet, 'mode', mode, MODES)).toEqual(withMode(wet, mode, MODES));
+    }
+    // The resets of a new mode are those of a room.
+    expect(zoneChoice(WET, 'mode', 'vacuum', NO_MOP)).toEqual(DRY);
   });
 });
 

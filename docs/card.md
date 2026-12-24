@@ -354,12 +354,14 @@ Clean in Customize:
   the settings are not read, Clean is off.
 - **Zones** have one set for all of them, **Zone settings**, in the place of Room
   settings. It starts with the defaults, is kept by the card only until the page is loaded
-  again, and changes nothing on the vacuum until you tap Clean.
+  again, and changes nothing on the vacuum until you tap Clean. On a vacuum that offers water off or
+  suction off as a level, such a choice also changes the mode shown, as Vacuum with water is Vac & Mop.
 - **Whole home** goes as before. A line names the rooms without settings, for which the vacuum
   itself decides. On a phone it is there only once the settings were read, that is
   after you opened the sheet.
-- When the mode changed before the start, for example in the app, the card starts
-  nothing and says so.
+- When the card or the integration has seen that the mode changed before the start, nothing
+  is started and the card says so. A change made in the Roborock app that Home Assistant has not
+  read yet is not seen: the start still goes, with the settings shown.
 
 #### Choosing rooms
 
@@ -400,8 +402,10 @@ In Rooms:
   the next name; its full name is its label. An obstacle's pin stays over the
   names and takes its tap.
 - In Customize the rooms are cleaned with [settings of their own](#settings-of-each-room).
-  A vacuum without such a start takes them as in any other mode. If the mode turned to
-  Customize or to another one just before the start, the card starts nothing and asks you to check it.
+  A vacuum without such a start takes them as in any other mode. If the card or
+  the integration sees that the mode turned to Customize or to another one just before the start,
+  nothing is started and the card asks you to check it; a change in the Roborock app that Home
+  Assistant has not read yet is not seen.
 
 The card asks the integration for the rooms of the map when it first shows the
 controls (also when they turn on), after every reconnect, when it switches to

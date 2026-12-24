@@ -821,6 +821,8 @@ are the rules of the controls, which the pull requests that add them keep; where
   settings of their own, that row is "Zone settings" instead: one set for all the zones, in
   the shell's memory by vacuum, from the defaults, its summary always in view. A choice sends nothing and has no ring; the
   row waits as What to clean does. What the robot no longer offers falls back to its default.
+  The mode follows from the codes chosen (`zoneChoice`), as that of a room does from the robot's
+  table: Vacuum with water is Vac & Mop, without water it is Vacuum, suction off is Mop.
 - **Clean in Customize.** Rooms and zones start with these settings where the robot takes
   that, else as in any other mode. Rooms wait while the settings are not known; the
   whole home never does, and zones only while the modes of the robot are not known. A note under the buttons (in the sheet under Clean) says that the settings were not

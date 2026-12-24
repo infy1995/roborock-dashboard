@@ -123,12 +123,17 @@ export interface CustomStart {
   order: readonly number[];
 }
 
-/** The settings in a mode: what it offers too stays, the rest gets its default. */
+/**
+ * The settings in a mode: what it offers too stays, the rest gets its default. A code
+ * that makes a mode is not taken into another one, but stays in the mode it was set in.
+ */
 const inMode = (values: RoomValues, to: RoomModeSettings): RoomValues => {
-  const kept = to.settings.map(({ key, options, default: other }) => {
+  const other = values.mode !== to.mode;
+  const kept = to.settings.map(({ key, options, default: standard }) => {
     const value = values[key];
-    const ofMode = key === 'water' ? to.mode === 'vacuum' || value === NO_WATER : key === 'fan' && value === SUCTION_OFF;
-    return [key, value !== null && !ofMode && options.includes(value) ? value : other];
+    const ofMode =
+      other && (key === 'water' ? to.mode === 'vacuum' || value === NO_WATER : key === 'fan' && value === SUCTION_OFF);
+    return [key, value !== null && !ofMode && options.includes(value) ? value : standard];
   });
   return { ...values, ...Object.fromEntries(kept), mode: to.mode };
 };
@@ -157,6 +162,34 @@ export function zoneValues(chosen: RoomValues | undefined, modes: readonly RoomM
   const of = (mode: string | null | undefined) => modes.find((one) => one.mode === mode);
   const to = of(chosen?.mode) ?? of(FIRST_MODE) ?? modes[0];
   return to ? inMode(chosen ?? NOTHING, to) : null;
+}
+
+/**
+ * The mode that the codes mean, as the integration tells it (`get_app_mode`): Vac
+ * followed by Mop is a sequence, which no code changes; 105 is suction off only where
+ * the robot has Mop, else a gentle one. A mode the robot does not offer changes nothing.
+ */
+function modeOfCodes({ mode, fan, water }: RoomValues, modes: readonly RoomModeSettings[]): string | null {
+  const has = (name: string) => modes.some((one) => one.mode === name);
+  if (mode === 'vac_then_mop' || water === null) {
+    return mode;
+  }
+  const meant = water === NO_WATER ? 'vacuum' : fan === SUCTION_OFF && has('mop') ? 'mop' : 'vac_and_mop';
+  return has(meant) ? meant : mode;
+}
+
+/**
+ * The settings of the zones after a choice. Their mode follows from the codes, as that
+ * of a room does once the robot's table is read back: Vacuum with water is Vac & Mop.
+ */
+export function zoneChoice(
+  values: RoomValues,
+  key: SettingKey,
+  option: string,
+  modes: readonly RoomModeSettings[],
+): RoomValues {
+  const chosen = withValue(values, key, option, modes);
+  return key === 'mode' ? chosen : zoneValues({ ...chosen, mode: modeOfCodes(chosen, modes) }, modes)!;
 }
 
 /** The rooms without settings of their own, but for those with a change on its way. */

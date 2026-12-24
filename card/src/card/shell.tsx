@@ -8,7 +8,7 @@ import { areaMm } from '../data/zones';
 import { controlState, mapName, roomShown, useControls, type LastValues, type SettingKey } from '../data/controls';
 import { useDeviceSettings } from '../data/device-settings';
 import { useCleanOrder } from '../data/order';
-import { useRoomSettings, withValue, zoneValues } from '../data/room-settings';
+import { useRoomSettings, zoneChoice, zoneValues } from '../data/room-settings';
 import { rememberLast, useCleaningRead } from '../data/settings';
 import { recharging, vacuumFacts } from '../data/facts';
 import { isTemporary, mapPicture, mapSkipReason, type Hass } from '../data/hass';
@@ -388,7 +388,7 @@ export function Shell(props: {
   const [, redraw] = useState(0);
   const zoneSettings = zoneValues(memory.zoneSettings.get(entityId), roomSettings.modes);
   const chooseZones = (key: SettingKey, option: string) => {
-    memory.zoneSettings.set(entityId, withValue(zoneSettings!, key, option, roomSettings.modes));
+    memory.zoneSettings.set(entityId, zoneChoice(zoneSettings!, key, option, roomSettings.modes));
     console.debug('roborock-dashboard-card: zone settings: %s chosen', key);
     redraw((count) => count + 1);
   };
