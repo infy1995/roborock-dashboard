@@ -324,6 +324,56 @@ async def test_a_read_gives_up_waiting_after_its_own_time(
     assert reads(robot) == 0
 
 
+async def test_a_read_out_of_time_names_what_holds_the_slot_then(
+    robot: Setup, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    first = await held(robot, "order", robot.manager.async_read_clean_order())
+    control = asyncio.ensure_future(send(robot))
+    await steps()
+    monkeypatch.setattr(manager_module, "CONTROL_WAIT_SECONDS", 0.1)
+    waiting = asyncio.ensure_future(read(robot))
+    await steps()
+    order_gate = robot.robot.gate
+    assert order_gate is not None
+    # The order is read; the control has the slot before the waiting read.
+    robot.robot.held, robot.robot.gate = {"control"}, asyncio.Event()
+    order_gate.set()
+
+    assert await waiting == RoomSettingsAnswer("busy")
+
+    assert LINE.format("not asked: control in flight") in caplog.messages
+    await robot.release()
+    await first
+    assert (await control).code == "ok"
+    assert reads(robot) == 0
+
+
+async def test_a_read_that_waits_as_core_is_lost_is_unavailable(robot: Setup) -> None:
+    first = await held(robot, "order", robot.manager.async_read_clean_order())
+    waiting = asyncio.ensure_future(read(robot))
+    await steps()
+    set_update_success(robot.core, False)
+    await robot.release()
+
+    assert await waiting == RoomSettingsAnswer("unavailable")
+    await first
+    assert reads(robot) == 0
+
+
+async def test_a_read_that_waits_as_the_integration_stops_is_unavailable(
+    robot: Setup,
+) -> None:
+    first = await held(robot, "order", robot.manager.async_read_clean_order())
+    waiting = asyncio.ensure_future(read(robot))
+    await steps()
+
+    await robot.manager.async_stop()
+
+    assert await waiting == RoomSettingsAnswer("unavailable")
+    await first
+    assert reads(robot) == 0
+
+
 async def test_behind_a_control_a_read_is_busy_at_once(robot: Setup) -> None:
     ends = asyncio.Event()
     running = asyncio.ensure_future(robot.manager.async_control(ends.wait))
@@ -400,6 +450,60 @@ async def test_a_region_whose_read_never_went_is_still_to_come(starts: Setup) ->
     assert REGION not in starts.robot.requests
     set_update_success(starts.core, True)
     later(starts)
+
+    await read(starts)
+    await starts.settle()
+
+    assert starts.robot.requests.count(REGION) == 1
+
+
+async def test_a_region_that_waited_through_a_reload_is_still_to_come(
+    starts: Setup, caplog: pytest.LogCaptureFixture
+) -> None:
+    async def twice() -> None:
+        await starts.manager.async_read_room_table()
+        # It waits for this control, so it is not asked for again.
+        await starts.manager.async_read_room_table()
+        await asyncio.Event().wait()
+
+    control = asyncio.ensure_future(starts.manager.async_control(twice))
+    await steps()
+    told = [m for m in caplog.messages if m.endswith("region is asked once")]
+    assert len(told) == 1
+    await starts.reload()
+    await control
+    assert REGION not in starts.robot.requests
+
+    await read(starts)
+    await starts.settle()
+
+    assert starts.robot.requests.count(REGION) == 1
+
+
+async def test_a_region_that_failed_as_core_was_lost_is_not_asked_again(
+    starts: Setup,
+) -> None:
+    starts.robot.errors["device"] = [RobotTimeout("timed out")]
+    starts.robot.held, starts.robot.gate = {"device"}, asyncio.Event()
+    await read(starts)
+    await steps()
+    assert starts.robot.requests.count(REGION) == 1
+    set_update_success(starts.core, False)
+    starts.manager._lose_device_reads()
+    await starts.release()
+    set_update_success(starts.core, True)
+    later(starts)
+
+    assert await read(starts) == answer()
+    await starts.settle()
+
+    assert starts.robot.requests.count(REGION) == 1
+
+
+async def test_the_region_asked_for_the_carpets_counts(starts: Setup) -> None:
+    starts.robot.errors["device"] = [RobotTimeout("timed out")]
+    starts.manager.request_device_reads(["robot_location"])
+    await starts.settle()
 
     await read(starts)
     await starts.settle()

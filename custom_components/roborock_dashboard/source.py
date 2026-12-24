@@ -180,8 +180,8 @@ class RobotRun:
 
     # The robot's region (``de``), from the one ``app_get_init_status`` of the run.
     location: str | None = None
-    # Whether the settings of the rooms had it asked (``VacuumManager``), answered
-    # or not.
+    # Whether that read was sent, answered or not: the settings of the rooms do not
+    # ask for it again (``VacuumManager``).
     location_asked: bool = False
 
 

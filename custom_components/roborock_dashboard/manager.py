@@ -1657,9 +1657,15 @@ class VacuumManager:
 
         A start of rooms with their own settings needs it, so only for a robot that
         takes one, after the first settings of its rooms that were read. In the
-        series of the settings of the vacuum; nothing waits for it.
+        series of the settings of the vacuum; nothing waits for it. Only a read that
+        was sent counts, whoever asked for it (``async_read_device_setting``).
         """
-        if self._stopped or self._run.location_asked or self.source.location():
+        if (
+            self._stopped
+            or self._run.location_asked
+            or "robot_location" in self._device_queue
+            or self.source.location()
+        ):
             return
         try:
             wanted = self.source.features().custom_start
@@ -1667,7 +1673,6 @@ class VacuumManager:
             return
         if not wanted:
             return
-        self._run.location_asked = True
         _LOGGER.debug("%s: the robot's region is asked once", self._room_settings.name)
         self.request_device_reads(["robot_location"])
 
@@ -2103,8 +2108,6 @@ class VacuumManager:
             self._leave_device_queue(name)
             self._device_answers.pop(name, None)
             self._device_unread.add(name)
-            if name == "robot_location":  # it never went, so once is still to come
-                self._run.location_asked = False
         self._log_reads(names, f"not asked: {reason}")
         self._refresh_device_settings()
 
@@ -2207,6 +2210,8 @@ class VacuumManager:
         """
         # Before it: no row names a fact any more once it is known.
         groups = self._read_groups([name])
+        if name == "robot_location":
+            self._run.location_asked = True
         try:
             answer = await self.source.async_read_device(name)
         except Exception as err:
@@ -5412,11 +5417,12 @@ class VacuumManager:
             return refusal
         if (
             self._control_pending
-            and (holder := self._control_kind) in CARD_READS
+            and self._control_kind in CARD_READS
             and kind in CARD_READS
             and not await self._control_freed(end)
         ):
-            return ControlSlotRefusal("busy", f"{holder} in flight")
+            # Another job may have it by now than the one that was waited for.
+            return ControlSlotRefusal("busy", f"{self._control_kind} in flight")
         # A stop or a lost core during that wait is told by the caller's checks.
         if not self._control_pending:
             self._control_pending = True
