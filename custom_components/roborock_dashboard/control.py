@@ -2025,7 +2025,8 @@ def _build_save_schedule(
     """The command that stores a schedule, as the app sends it.
 
     Or the one that turns off what the robot made of an earlier save: that goes first,
-    and this request then saves nothing.
+    and this request then saves nothing. An entry that is as asked already is not stored
+    again, only turned on; but one the robot does not accept any more is.
     """
     save, read = _save_of_request(context, data), context.schedule
     if read is None:
@@ -2041,6 +2042,11 @@ def _build_save_schedule(
     modes = context.features.clean_modes
     if not offered(save.values, save.rooms, modes, before=before):
         raise ControlRefused("not_offered", "a value the mode does not offer")
+    if isinstance(timer, CleanTimer) and difference(save.sent, timer) is None:
+        if timer.status == "on":
+            raise AlreadySet
+        if timer.status == "off":
+            return [(SWITCH_TIMER, [save.id, "on"])]
     return [(SAVE_TIMER, set_timer_params(save.id, save.when, save.params))]
 
 
@@ -2703,22 +2709,46 @@ def _became(save: UnsureSave, found: _Found) -> Difference | Literal["saved", "u
         return "time_or_place"
 
 
-@dataclass(frozen=True)
+@dataclass
 class _SaveRun:
-    """The steps of one save of a schedule: read it, switch it, tell how it ended."""
+    """The steps of one save of a schedule: read it, switch it, tell how it ended.
+
+    ``after``: what was read last of it since a command went; ``None``: nothing.
+    ``outcome``: of the last command, as of ``_async_send``.
+    """
 
     manager: VacuumManager
     rule: CommandRule
     timer_id: str
     progress: _Progress
+    after: _Found | None = None
+    outcome: Literal["timeout", "failed"] | None = None
+
+    async def send(self, name: str, params: Params) -> None:
+        self.progress.sent = True
+        self.outcome = await _async_send(
+            self.manager, self.rule.action, name, params, once=self.rule.once
+        )
+
+    async def read_until(
+        self, settled: Callable[[_Found], bool], end: float
+    ) -> _Found | None:
+        """Read the entry back after the last command."""
+        return await _async_read_until(
+            self.manager,
+            lambda: self.find(end),
+            settled,
+            silent=self.outcome == "timeout",
+            end=end,
+        )
 
     async def find(self, end: float) -> _Found:
         """Read the entry; nothing is noted yet, as it may have to be turned off."""
         timer, ids = await self.manager.async_find_timer(self.timer_id, end=end)
         found: _Found = timer or "gone"
-        self.progress.found = found
-        if ids is not None:
-            self.progress.ids = ids
+        self.progress.found = self.after = found
+        # A list from before an entry that shows only now is no list of today.
+        self.progress.ids = ids
         return found
 
     async def switch(self, status: Literal["on", "off"], end: float) -> bool:
@@ -2729,21 +2759,8 @@ class _SaveRun:
                 return (found.status == "on") is (status == "on")
             return found == "gone" and status == "off"
 
-        self.progress.sent = True
-        outcome = await _async_send(
-            self.manager,
-            self.rule.action,
-            SWITCH_TIMER,
-            [self.timer_id, status],
-            once=self.rule.once,
-        )
-        found = await _async_read_until(
-            self.manager,
-            lambda: self.find(end),
-            is_so,
-            silent=outcome == "timeout",
-            end=end,
-        )
+        await self.send(SWITCH_TIMER, [self.timer_id, status])
+        found = await self.read_until(is_so, end)
         return found is not None and is_so(found)
 
     async def turn_off(self) -> bool:
@@ -2755,10 +2772,13 @@ class _SaveRun:
         return off
 
     def ended(self, result: ControlResult, told: str, *, sure: bool) -> ControlResult:
-        """Note what was found, and log how it ended; ``sure``: the read showed it."""
-        manager, found = self.manager, self.progress.found
-        # Never ``None``: the read before the save found something, or that it is gone.
-        manager.note_timer(self.timer_id, None if found == "gone" else found)
+        """Note what was found, and log how it ended; ``sure``: the read showed it.
+
+        Only what was read since: the entry of before tells nothing of a save.
+        """
+        manager, found = self.manager, self.after
+        if found is not None:
+            manager.note_timer(self.timer_id, None if found == "gone" else found)
         if self.progress.ids is not None:
             manager.note_timer_ids(self.progress.ids)
         if not sure:
@@ -2796,6 +2816,9 @@ async def _async_run_save(
     """
     [(name, params)] = commands
     run = _SaveRun(manager, rule, cast(str, data["schedule"]), progress)
+    end = progress.began + SCHEDULE_CONTROL_SECONDS
+    if params == [run.timer_id, "on"]:
+        return await _async_only_turn_on(run, cast(CleanTimer, progress.found), end)
     if name == SWITCH_TIMER:
         off = await run.turn_off()
         told = f"an earlier save was stored differently, {_OFF_TOLD[off]}"
@@ -2805,52 +2828,90 @@ async def _async_run_save(
     before = progress.found if isinstance(progress.found, CleanTimer) else None
     save = UnsureSave((cron, sent), before)
     manager.note_save(run.timer_id, save)
-    progress.sent = True
-    outcome = await _async_send(manager, rule.action, name, params, once=rule.once)
-    end = progress.began + SCHEDULE_CONTROL_SECONDS
+    await run.send(name, params)
 
     def is_seen(found: _Found) -> bool:
         # The status alone tells nothing: somebody may have changed that of the old one.
+        # Nor does the very entry of before, also when it is as asked.
         if not isinstance(found, CleanTimer):
             return found != "gone"
+        if found == before:
+            return False
         return (
             difference(save.sent, found) is None
             or before is None
             or not same_content(found, before)
         )
 
-    found = await _async_read_until(
-        manager, lambda: run.find(end), is_seen, silent=outcome == "timeout", end=end
-    )
-    if found is None:
-        return run.ended(ControlResult("timeout"), "not read back", sure=False)
-    became = _became(save, found)
-    if became == "unseen":
-        code = outcome or "timeout"
-        return run.ended(
-            ControlResult(code), "read back without the change", sure=False
-        )
-    return await _async_follow_save(run, became, found, end)
-
-
-async def _async_follow_save(
-    run: _SaveRun, became: Difference | Literal["saved"], found: _Found, end: float
-) -> ControlResult:
-    """The one switch that may follow a save, by what the robot made of it."""
-    # One in a shape we do not know may be on.
+    found = await run.read_until(is_seen, end)
+    # The one switch that may follow; an entry in a shape we do not know may be on.
+    became = None if found is None else _became(save, found)
     status = found.status if isinstance(found, CleanTimer) else "on"
-    if became == "time_or_place":
-        off = status == "on" and await run.turn_off()
+    if became == "time_or_place" and status == "on":
+        off = await run.turn_off()
         told = f"saved differently (time or place), {_OFF_TOLD[off]}"
-        return run.ended(_STORED_ELSEWHERE, told, sure=off or status != "on")
+        return run.ended(_STORED_ELSEWHERE, told, sure=off)
+    if became != "saved":
+        return _not_as_asked(run, became)
+    if status != "off":
+        return run.ended(ControlResult("ok"), "saved as asked", sure=True)
+    return await _async_turn_on_saved(run, save, end)
+
+
+async def _async_turn_on_saved(
+    run: _SaveRun, save: UnsureSave, end: float
+) -> ControlResult:
+    """Turn on an entry that was stored as asked, but off."""
+    on = False
+    if asyncio.get_running_loop().time() < end:
+        on = await run.switch("on", end)
+        # The entry may have become another one since it was read as asked.
+        became = _became(save, cast(_Found, run.after))
+        if became != "saved":
+            return _not_as_asked(run, became)
+    told = "saved but off, turned on" if on else "saved but off, not turned on"
+    return run.ended(ControlResult("ok"), told, sure=on)
+
+
+def _not_as_asked(
+    run: _SaveRun, became: Difference | Literal["unseen"] | None
+) -> ControlResult:
+    """End a save whose entry is not read back as asked; nothing more is sent.
+
+    ``None``: it was not read back.
+    """
+    if became is None:
+        return run.ended(ControlResult("timeout"), "not read back", sure=False)
+    if became == "unseen":
+        code = run.outcome or "timeout"
+        told = "read back without the change"
+        return run.ended(ControlResult(code), told, sure=False)
     if became == "settings":
         result = ControlResult("saved_differently", differs="settings")
         return run.ended(result, "saved differently (settings)", sure=True)
-    if status != "off":
-        return run.ended(ControlResult("ok"), "saved as asked", sure=True)
-    on = asyncio.get_running_loop().time() < end and await run.switch("on", end)
-    told = "saved but off, turned on" if on else "saved but off, not turned on"
-    return run.ended(ControlResult("ok"), told, sure=on)
+    told = f"saved differently (time or place), {_OFF_TOLD[False]}"
+    return run.ended(_STORED_ELSEWHERE, told, sure=True)
+
+
+async def _async_only_turn_on(
+    run: _SaveRun, before: CleanTimer, end: float
+) -> ControlResult:
+    """Turn on an entry that is as asked but for that; nothing is stored again.
+
+    ``ok`` only when it is read back on, as for ``switch_schedule``, and still as asked.
+    An earlier save of it is then forgotten.
+    """
+    on = await run.switch("on", end)
+    if run.after is None:
+        return _not_as_asked(run, None)
+    wanted = cast(dict[str, object], before.params)
+    became = _became(UnsureSave((before.cron, wanted), before), run.after)
+    if became != "saved":
+        return _not_as_asked(run, became)
+    if not on:
+        return _not_as_asked(run, "unseen")
+    run.manager.forget_save(run.timer_id)
+    return run.ended(ControlResult("ok"), "as asked already, turned on", sure=True)
 
 
 # The rows whose own read-back decides, and how each of them runs.
@@ -3050,6 +3111,13 @@ async def _async_prepare(
         if answer.ids is not None:
             manager.note_timer_ids(answer.ids)
     built = await _async_build(manager, rule, data, answer)
+    if (
+        rule.action == "save_schedule"
+        and isinstance(built, ControlResult)
+        and built.code == "ok"
+    ):
+        # The entry is as asked: what became of an earlier save matters no more.
+        manager.forget_save(cast(str, data["schedule"]))
     if (
         isinstance(built, ControlResult)
         and rule.read_back_unsent is not None

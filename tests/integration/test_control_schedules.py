@@ -153,6 +153,10 @@ class Robot:
         await self.hass.async_block_till_done(wait_background_tasks=True)
         assert self.view.status == "ready"
 
+    async def read_again(self) -> None:
+        self.freezer.tick(timedelta(seconds=10))
+        await self.read()
+
     async def has(self, timer: list[Any]) -> None:
         """One more schedule, which the card shows too."""
         self.timers[timer[0]] = copy.deepcopy(timer)
@@ -1553,20 +1557,234 @@ async def test_an_edit_of_the_settings_alone(robot: Robot, was: str) -> None:
     assert len(robot.writes()) == 1
 
 
-@pytest.mark.parametrize("status", ["off", "disable"])
-async def test_an_unchanged_save_is_ok(robot: Robot, status: str) -> None:
-    robot.vacuum.timer_edit_turns_on = False
-    # As the robot stores it, so that the save leaves the very same entry.
-    stored = {k: v for k, v in as_sent(HOME).items() if k != "clean_mop"}
-    params = stored | {"clean_order_mode": 0}
-    await robot.has([FIRST, status, [MONDAYS, ["start_clean", params]]])
+# An entry that has already what the request asks for
+
+
+async def has_it(robot: Robot, status: str, *rooms: int) -> None:
+    """One as the robot stores it, so that a save would leave the very same entry."""
+    kept = of_rooms(*rooms) if rooms else of(FIRST)
+    params = {k: v for k, v in as_sent(kept[2][1][1]).items() if k != "clean_mop"}
+    content = [MONDAYS, ["start_clean", params | {"clean_order_mode": 0}]]
+    await robot.has([FIRST, status, content])
+    robot.vacuum.sent.clear()
+
+
+async def remembered(robot: Robot) -> None:
+    """An earlier edit of it got no answer, and never arrived."""
+    robot.vacuum.timer_stores = "nothing"
+    robot.vacuum.unanswered = {SAVE}
+    answer = robot.save(FIRST, time="09:00")
+    result, _ = await robot.outcome(answer)
+    assert result.code == "timeout"
+    assert list(robot.manager.unsure_saves) == [FIRST]
+    robot.vacuum.unanswered = set()
+    robot.vacuum.timer_stores = "as_sent"
+    robot.vacuum.sent.clear()
+
+
+async def test_one_that_is_so_already_and_on(robot: Robot) -> None:
+    await has_it(robot, "on")
+    await remembered(robot)
+
+    result, got = await robot.outcome(robot.save(FIRST))
+
+    assert (result.code, result.found) == ("ok", robot.parsed(FIRST))
+    assert by_name(got) == [DETAIL]
+    assert robot.manager.unsure_saves == {}
+
+
+@pytest.mark.parametrize("silent", [False, True])
+@pytest.mark.parametrize("late", [0, 1])
+async def test_one_that_is_so_already_and_off_is_only_turned_on(
+    robot: Robot, late: int, silent: bool
+) -> None:
+    """Whatever this robot makes of a save, none goes."""
+    await has_it(robot, "off", KITCHEN)
+    robot.vacuum.timer_stores = "whole_home"
+    robot.vacuum.timer_late = late
+    answer = robot.save(FIRST, rooms=[KITCHEN])
+    await robot.tick(0)
+    robot.vacuum.unanswered = {DETAIL} if silent else set()
+
+    result, got = await robot.outcome(answer)
+
+    assert robot.writes() == [(SWITCH, [FIRST, "on"])]
+    assert by_name(got) == [DETAIL] * (2 if silent else 1 + late)
+    assert result.code == ("timeout" if silent else "ok")
+    assert robot.told(f"timeout ({SILENT})") == silent
+    assert robot.told("ok (as asked already, turned on)") == (not silent)
+    assert robot.view.status == ("unasked" if silent else "ready")
+    assert robot.manager.unsure_saves == {}
+    # The rooms are what it was asked for; the same save again changes nothing.
+    robot.vacuum.unanswered = set()
+    robot.vacuum.timer_late = 0
+    await robot.read_again()
+    result, _ = await robot.outcome(robot.save(FIRST, rooms=[KITCHEN]))
+    assert result.code == "ok"
+    assert robot.timers[FIRST][1] == "on"
+    assert content(robot.timers[FIRST])[1] == str(KITCHEN)
+    assert saves(robot) == 0
+
+
+async def test_an_earlier_save_is_forgotten_once_it_is_on(robot: Robot) -> None:
+    await has_it(robot, "off")
+    await remembered(robot)
+    robot.vacuum.handle(SWITCH, lambda _params: ["ok"])
+    result, _ = await robot.outcome(robot.save(FIRST))
+    assert result.code == "timeout"
+    assert robot.told(f"timeout ({UNCHANGED})") == 2
+    # Not confirmed, so not forgotten.
+    assert list(robot.manager.unsure_saves) == [FIRST]
+
+    robot.vacuum.handle(SWITCH, robot.vacuum._switch_timer)
+    assert (await robot.outcome(robot.save(FIRST)))[0].code == "ok"
+    assert robot.manager.unsure_saves == {}
+
+
+@pytest.mark.parametrize("gone", [False, True])
+async def test_one_that_changed_while_it_was_turned_on(
+    robot: Robot, gone: bool
+) -> None:
+    await has_it(robot, "off")
+
+    def change(_params: Any) -> list[str]:
+        del robot.timers[FIRST]
+        if not gone:
+            robot.timers[FIRST] = of(FIRST, "on", "0 11 * * 6")
+        return ["ok"]
+
+    robot.vacuum.handle(SWITCH, change)
+    result, _ = await robot.outcome(robot.save(FIRST))
+    expected = ("timeout", None) if gone else ("saved_differently", ELSEWHERE)
+    assert (result.code, result.differs) == expected
+    assert len(robot.writes()) == 1
+
+
+async def test_a_refusal_to_turn_it_on(robot: Robot) -> None:
+    def refuse(_params: Any) -> None:
+        raise RobotError(PARAM_ERROR)
+
+    await has_it(robot, "off")
+    robot.vacuum.handle(SWITCH, refuse)
+    result, _ = await robot.outcome(robot.save(FIRST))
+    assert result.code == "failed"
+
+
+@pytest.mark.parametrize("turns_on", [False, True])
+async def test_one_the_robot_does_not_accept_is_saved_again(
+    robot: Robot, turns_on: bool
+) -> None:
+    await has_it(robot, "disable")
+    robot.vacuum.timer_edit_turns_on = turns_on
 
     result, got = await robot.outcome(robot.save(FIRST))
 
     assert result.code == "ok"
-    turned_on = status == "off"
-    assert by_name(got) == [*EDITED, *(SWITCHED if turned_on else [])]
-    assert robot.timers[FIRST][1] == ("on" if turned_on else "disable")
+    # Exactly as before tells nothing yet, so it is read once more.
+    assert by_name(got) == [*EDITED, *([] if turns_on else [DETAIL])]
+    assert robot.timers[FIRST][1] == ("on" if turns_on else "disable")
+    # Still so, the save may be on its way.
+    unsure = [] if turns_on else [FIRST]
+    assert list(robot.manager.unsure_saves) == unsure
+
+
+async def test_a_wrong_one_in_place_of_the_same_that_comes_late(robot: Robot) -> None:
+    await has_it(robot, "disable", KITCHEN)
+    robot.vacuum.timer_stores = "whole_home"
+    robot.vacuum.timer_late = 1
+
+    result, got = await robot.outcome(robot.save(FIRST, rooms=[KITCHEN]))
+
+    assert (result.code, result.differs) == ("saved_differently", ELSEWHERE)
+    assert by_name(got) == [*EDITED, DETAIL, *SWITCHED, DETAIL]
+    assert robot.timers[FIRST][1] == "off"
+
+
+@pytest.mark.parametrize("same", [False, True])
+async def test_what_was_read_before_the_save_settles_nothing(
+    robot: Robot, same: bool
+) -> None:
+    await has_it(robot, "disable", KITCHEN)
+    rooms = [KITCHEN] if same else [HALLWAY]
+    seen = robot.version(FIRST)
+    robot.vacuum.timer_stores = "whole_home"
+    noted: list[Any] = []
+    note = robot.manager.note_timer
+    robot.manager.note_timer = (  # type: ignore[method-assign] - watched
+        lambda timer_id, timer: noted.append(timer) or note(timer_id, timer)  # type: ignore[func-returns-value]
+    )
+    answer = robot.save(FIRST, rooms=rooms)
+    await robot.tick(0)
+    robot.vacuum.unanswered = {DETAIL}
+    result, _ = await robot.outcome(answer)
+    assert result.code == "timeout"
+    assert len(noted) == 1  # by the read before
+    assert list(robot.manager.unsure_saves) == [FIRST]
+
+    robot.vacuum.unanswered = set()
+    result, _ = await robot.outcome(robot.save(FIRST, rooms=rooms, version=seen))
+    assert (result.code, result.differs) == ("saved_differently", ELSEWHERE)
+    assert robot.timers[FIRST][1] == "off"
+
+
+@pytest.mark.parametrize(
+    ("change", "differs"),
+    [
+        ({"cron": "0 11 * * 6"}, ELSEWHERE),
+        ({"params": {"water_box_mode": 200}}, OTHER_SETTINGS),
+        (None, None),
+    ],
+)
+async def test_the_entry_is_judged_again_after_it_was_turned_on(
+    robot: Robot, change: dict[str, Any] | None, differs: str | None
+) -> None:
+    def turn_on(_params: Any) -> list[str]:
+        if change is None:
+            del robot.timers[SECOND]
+            return ["ok"]
+        cron, [method, params] = robot.timers[SECOND][2]
+        params = params | change.get("params", {})
+        content = [change.get("cron", cron), [method, params]]
+        robot.timers[SECOND] = [SECOND, "on", content]
+        return ["ok"]
+
+    robot.vacuum.timer_edit_turns_on = False
+    robot.vacuum.handle(SWITCH, turn_on)
+
+    result, got = await robot.outcome(robot.save(SECOND))
+
+    code = "timeout" if differs is None else "saved_differently"
+    assert (result.code, result.differs) == (code, differs)
+    # One switch follows a save, never two; the next save turns it off.
+    assert by_name(got).count(SWITCH) == 1
+    unsure = [] if differs == OTHER_SETTINGS else [SECOND]
+    assert list(robot.manager.unsure_saves) == unsure
+
+
+async def test_a_new_one_that_is_so_already_ends_the_doubt(robot: Robot) -> None:
+    robot.vacuum.timer_stores = "whole_home"
+    await lost(robot, NEW)
+    assert list(robot.manager.unsure_saves) == [NEW]
+    # The whole home is what the next draft wants.
+    assert (await robot.outcome(robot.save(NEW)))[0].code == "ok"
+    assert robot.manager.unsure_saves == {}
+
+
+@pytest.mark.parametrize("late", [2, 3])
+async def test_a_list_from_before_the_entry_showed_is_no_doubt(
+    robot: Robot, late: int
+) -> None:
+    """The list has the id already, or not yet; the next read has the entry."""
+    robot.vacuum.timer_missing = "error"
+    robot.vacuum.timer_late = late
+
+    result, got = await robot.outcome(robot.save(NEW))
+
+    assert result.code == "ok"
+    assert by_name(got).count(SUMMARY) == 2
+    assert robot.told("another list than known") == 0
+    assert robot.view.status == "ready"
+    robot.agrees()
 
 
 @pytest.mark.parametrize(
@@ -1721,7 +1939,8 @@ async def test_how_many_there_may_be(
     else:
         assert await robot.refusal(answer) == ("too_many", [SUMMARY])
         timer_id = next(iter(robot.timers))
-        assert (await robot.outcome(robot.save(timer_id)))[0].code == "ok"
+        edit = await robot.outcome(robot.save(timer_id, rooms=[KITCHEN]))
+        assert (edit[0].code, saves(robot)) == ("ok", 1)
 
 
 async def test_a_patrol_nobody_read_yet_counts(robot: Robot) -> None:

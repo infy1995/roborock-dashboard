@@ -2523,7 +2523,9 @@ class VacuumManager:
         How a robot answers for an id it does not have is not known: after an error of
         its own the list tells whether it has it, and else the error is raised. As the
         other reads of a control, each request is given up after ``SEND_ONCE_SECONDS``.
-        The caller notes what was found (``note_timer``, then ``note_timer_ids``).
+        The caller notes what was found (``note_timer``, then ``note_timer_ids``). A
+        list that has the id is noted here, as only the error goes back; but not in a
+        read-back (``end``), whose later read or silence tells more.
         """
         try:
             return await self.source.async_timer(timer_id, once=True), None
@@ -2536,7 +2538,8 @@ class VacuumManager:
             ids = await self.async_timer_ids()
             if timer_id not in ids:
                 return None, ids
-            self.note_timer_ids(ids)  # nobody else gets them
+            if end is None:
+                self.note_timer_ids(ids)
             raise
 
     async def async_timer_ids(self) -> tuple[str, ...]:

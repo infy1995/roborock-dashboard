@@ -965,8 +965,11 @@ def test_settles(found: CleanTimer | UnreadTimer, expected: bool) -> None:
 
 
 def test_the_content_of_before_settles_only_as_sent() -> None:
-    as_sent = timer(FILLED_IN)
-    assert settles(UnsureSave(sent(), as_sent), as_sent)
+    as_sent = timer(FILLED_IN, status="disable")
+    came_on = dataclasses.replace(as_sent, status="on")
+    assert settles(UnsureSave(sent(), as_sent), came_on)
+    # Exactly the entry of before shows no save.
+    assert not settles(UnsureSave(sent(), as_sent), as_sent)
     settings = timer(FILLED_IN | {"water_box_mode": 200})
     assert not settles(UnsureSave(sent(), settings), settings)
     assert settles(UnsureSave(sent(), None), settings)

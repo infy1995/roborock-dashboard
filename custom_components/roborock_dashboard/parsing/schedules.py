@@ -555,10 +555,11 @@ def is_stray(save: UnsureSave, found: CleanTimer | UnreadTimer) -> bool:
 def settles(save: UnsureSave, found: CleanTimer | UnreadTimer) -> bool:
     """Whether a read of the entry ends the doubt about a save of ours.
 
-    Not with the content of before, as the save may still arrive, nor while it is a
-    stray, which the next save is to turn off.
+    Not with the content of before, as the save may still arrive, but for one that asked
+    for that very content and changed whether it is on; nor while it is a stray, which
+    the next save is to turn off.
     """
-    if isinstance(found, UnreadTimer):
+    if isinstance(found, UnreadTimer) or found == save.before:
         return False
     differs = difference(save.sent, found)
     if differs is None:
