@@ -1,7 +1,8 @@
 """The settings of each room of a V1 vacuum, used in the mode Customize.
 
-The robot keeps them as one table with an entry per room, read with
-``get_customize_clean_mode`` and written whole with ``set_customize_clean_mode``.
+The robot keeps them as one table with an entry per room that has settings of its
+own, read with ``get_customize_clean_mode`` and written whole with
+``set_customize_clean_mode``.
 So a change takes the table as the robot gave it and replaces the entries of the
 changed rooms only; the others go back as read, also the fields we do not know
 and rooms that are not on the current map.
@@ -96,8 +97,9 @@ def parse_room_settings(response: object, *, routes: bool) -> RoomTable:
     """The table of the robot's answer, each entry as read.
 
     ``routes``: whether the robot has routes; then every entry has one. An empty
-    table is valid. ``ValueError`` for any other answer than a list of rooms,
-    each once, with settings of a room.
+    table is valid. The table holds the entries of the answer itself, not copies:
+    neither may be changed after. ``ValueError`` for any other answer than a list of
+    rooms, each once, with settings of a room.
     """
     if not isinstance(response, list) or not all(
         isinstance(entry, dict) for entry in response

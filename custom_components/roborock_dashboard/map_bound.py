@@ -123,7 +123,7 @@ class MapBound[T]:
         only while they are the current ones, else nothing is. A client's next read
         then asks the robot, also within ``MAP_READ_FRESH_SECONDS``.
         """
-        self._kept = self._asked = None
+        self.forget()
         if value is None:
             return
         rooms = self._rooms()
@@ -132,3 +132,7 @@ class MapBound[T]:
             return
         self._kept = Kept(map_flag, version, value)
         self._asked = time.monotonic()
+
+    def forget(self) -> None:
+        """Know no value any more; a client's next read asks the robot."""
+        self._kept = self._asked = None

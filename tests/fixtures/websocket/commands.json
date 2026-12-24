@@ -206,6 +206,18 @@
       "map_rooms_version": "208732d03d5584ab",
       "segments": []
     },
+    "control_room_settings": {
+      "type": "roborock_dashboard/control",
+      "entity_id": "vacuum.robot",
+      "action": "set_room_settings",
+      "map": 0,
+      "map_rooms_version": "208732d03d5584ab",
+      "settings_version": "124f0f3c4b17af30",
+      "rooms": [
+        { "id": 3, "mode": "vac_and_mop", "fan": 104, "water": 203, "route": 300, "passes": 2 },
+        { "id": 2, "mode": "vacuum", "fan": 102, "water": 200, "route": null, "passes": 1 }
+      ]
+    },
     "control_whole_home": {
       "type": "roborock_dashboard/control",
       "entity_id": "vacuum.robot",
@@ -258,7 +270,9 @@
         "dirty_tank",
         "map_not_saved",
         "recognition_off",
-        "task_running"
+        "task_running",
+        "settings_changed",
+        "not_custom"
       ],
       "examples": {
         "ok": { "code": "ok" },
@@ -279,6 +293,9 @@
         "not_docked": { "code": "refused", "reason": "not_docked" },
         "dock_busy": { "code": "refused", "reason": "dock_busy" },
         "dirty_tank": { "code": "refused", "reason": "dirty_tank" }
+      },
+      "room_settings": {
+        "settings_changed": { "code": "refused", "reason": "settings_changed" }
       }
     },
     "map_rooms": {

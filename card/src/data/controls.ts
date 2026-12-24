@@ -38,7 +38,16 @@ import {
   type SettingGroup,
 } from './setting-queue';
 import { choosable, notSentNotice, rememberLast, settingCall, settingNotice, settingValue, withTaken } from './settings';
-import type { CleaningPayload, DeviceSettingRow, DeviceSettingsGroup, DeviceSettingsPayload, DockAction, DockTask } from './types';
+import type {
+  CleaningPayload,
+  DeviceSettingRow,
+  DeviceSettingsGroup,
+  DeviceSettingsPayload,
+  DockAction,
+  DockTask,
+  RoomSettingsAnswer,
+  RoomValues,
+} from './types';
 
 export type { StationAction } from './facts';
 
@@ -342,6 +351,16 @@ export type ControlCall =
       map_rooms_version: string;
       /** The rooms in their order; none clears the order. */
       segments: number[];
+    }
+  | {
+      /** The settings of some rooms; every other room keeps its own. */
+      action: 'set_room_settings';
+      map: number;
+      /** The `version` of the `map_rooms` grid the rooms were shown on. */
+      map_rooms_version: string;
+      /** The `version` of the settings that were shown (`RoomSettingsAnswer`). */
+      settings_version: string;
+      rooms: ({ id: number } & RoomValues)[];
     };
 
 /** The cleaning order of the rooms to store. */
@@ -397,11 +416,15 @@ export type RefusalReason =
   | 'dirty_tank'
   | 'map_not_saved'
   | 'recognition_off'
-  | 'task_running';
+  | 'task_running'
+  | 'settings_changed'
+  | 'not_custom';
 
 export interface ControlAnswer {
   code: ControlCode;
   reason?: RefusalReason;
+  /** With any code of a control that goes by the settings of each room: those known after it, as `room_settings` answers them. */
+  room_settings?: RoomSettingsAnswer;
   /** With `partial`: the settings whose command went through. */
   applied?: ControlSetting[];
   /** With `partial`: the settings whose command was not confirmed (it failed or timed out, and may still have been carried out) or was not sent. */

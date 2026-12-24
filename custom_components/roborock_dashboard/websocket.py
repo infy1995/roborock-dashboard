@@ -782,6 +782,11 @@ def _ids(value: list[int]) -> list[int]:
     return value
 
 
+def _rooms_once(value: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    _ids([room["id"] for room in value])
+    return value
+
+
 def _area(value: list[int]) -> list[int]:
     """An added area in the robot's mm: whole cells, the lower left corner first."""
     if any(mm % MM_PER_CELL for mm in value):
@@ -813,6 +818,8 @@ _REPEAT = probatio.All(_integer, probatio.Range(min=1, max=3))
 _MAP = probatio.All(_integer, probatio.Range(min=0, max=NO_MAP - 1))
 # The ``version`` of ``map_rooms``: 16 lowercase hexadecimal digits.
 _MAP_ROOMS_VERSION = cv.matches_regex(r"[0-9a-f]{16}\Z")
+# The ``version`` of ``room_settings``, of the same form.
+_SETTINGS_VERSION = _MAP_ROOMS_VERSION
 _ROOM_ID = probatio.All(_integer, probatio.Range(min=1, max=MAX_ROOM_ID))
 CONTROL_FIELDS: dict[str, probatio.Schema] = {
     "set_setting": probatio.Schema(
@@ -860,6 +867,35 @@ CONTROL_FIELDS: dict[str, probatio.Schema] = {
             # In their order; none clears it.
             probatio.Required("segments"): probatio.All(
                 [_ROOM_ID], probatio.Length(max=MAX_ORDER_ROOMS), _ids
+            ),
+        }
+    ),
+    "set_room_settings": probatio.Schema(
+        {
+            probatio.Required("map"): _MAP,
+            # The version of the grid the rooms were shown on.
+            probatio.Required("map_rooms_version"): _MAP_ROOMS_VERSION,
+            # The version of the settings that were shown (``room_settings``).
+            probatio.Required("settings_version"): _SETTINGS_VERSION,
+            # The codes are the row's to check: a room may keep one no mode offers.
+            probatio.Required("rooms"): probatio.All(
+                [
+                    probatio.Schema(
+                        {
+                            probatio.Required("id"): _ROOM_ID,
+                            probatio.Required("mode"): probatio.All(
+                                str, probatio.Length(min=1, max=64)
+                            ),
+                            probatio.Required("fan"): _integer,
+                            probatio.Required("water"): _integer,
+                            # None on a robot without routes.
+                            probatio.Required("route"): probatio.Any(None, _integer),
+                            probatio.Required("passes"): _integer,
+                        }
+                    )
+                ],
+                probatio.Length(min=1, max=MAX_ROOM_ID),
+                _rooms_once,
             ),
         }
     ),
@@ -935,7 +971,9 @@ async def ws_control(
 
     Every answer is a result with its code (``ok`` and the refusals alike), so
     that the card tells them apart without reading a message. Only a malformed
-    request is an error (Home Assistant's ``invalid_format``).
+    request is an error (Home Assistant's ``invalid_format``). A control that goes by
+    the settings of each room is answered with them, as ``ws_room_settings`` does, when
+    they are known after it.
     """
     manager = _find_manager(hass, msg["entity_id"])
     if manager is None:
@@ -944,7 +982,12 @@ async def ws_control(
         return
     data = {key: value for key, value in msg.items() if key not in _CONTROL_BASE}
     result = await async_control(manager, msg["action"], data)
-    connection.send_result(msg["id"], result.payload())
+    payload = result.payload()
+    if result.room_settings is not None:
+        settings = _room_settings_now(manager, result.room_settings)
+        if settings["code"] == "ok":
+            payload["room_settings"] = settings
+    connection.send_result(msg["id"], payload)
 
 
 @websocket_api.websocket_command(
@@ -1017,6 +1060,13 @@ def _features_now(manager: VacuumManager) -> ControlFeatures | None:
         return None
 
 
+def _room_settings_now(
+    manager: VacuumManager, answer: RoomSettingsAnswer
+) -> dict[str, Any]:
+    """The settings of each room for the card, for the vacuum and its map of now."""
+    return room_settings_payload(answer, _features_now(manager), manager.map_rooms)
+
+
 @websocket_api.websocket_command(
     {
         probatio.Required("type"): COMMAND_ROOM_SETTINGS,
@@ -1041,10 +1091,7 @@ async def ws_room_settings(
         connection.send_result(msg["id"], {"code": "unavailable"})
         return
     answer = await manager.async_read_room_settings()
-    connection.send_result(
-        msg["id"],
-        room_settings_payload(answer, _features_now(manager), manager.map_rooms),
-    )
+    connection.send_result(msg["id"], _room_settings_now(manager, answer))
 
 
 @websocket_api.websocket_command(

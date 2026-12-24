@@ -213,3 +213,12 @@ async def test_a_note_for_other_rooms_or_of_nothing_forgets_what_was_known(
     assert value.bound.recent() is None
     told = "Thing of ...1234 not kept: the map or its rooms changed"
     assert caplog.messages == ([] if stored is None else [told])
+
+
+async def test_a_forgotten_value_is_asked_again_at_once(value: Value) -> None:
+    await value.ask()
+
+    value.bound.forget()
+
+    assert value.bound.known() is None
+    assert value.bound.recent() is None

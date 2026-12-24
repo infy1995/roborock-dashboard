@@ -260,6 +260,19 @@ describe('the control command', () => {
       { action: 'set_device_setting', group: 'floor', setting: 'gap_clean', option: '1' },
       requests.control_floor_switch,
     ],
+    [
+      {
+        action: 'set_room_settings',
+        map: 0,
+        map_rooms_version: '208732d03d5584ab',
+        settings_version: commands.answers.room_settings.examples.ok.version,
+        rooms: [
+          { id: 3, mode: 'vac_and_mop', fan: 104, water: 203, route: 300, passes: 2 },
+          { id: 2, mode: 'vacuum', fan: 102, water: 200, route: null, passes: 1 },
+        ],
+      },
+      requests.control_room_settings,
+    ],
     [{ action: 'whole_home' }, requests.control_whole_home],
     [{ action: 'skip', place: requests.control_skip.place }, requests.control_skip],
     [
@@ -330,6 +343,8 @@ describe('the control command', () => {
       map_not_saved: true,
       recognition_off: true,
       task_running: true,
+      settings_changed: true,
+      not_custom: true,
     };
     expect(Object.keys(codes)).toEqual(answers.codes);
     expect(Object.keys(reasons)).toEqual(answers.reasons);
@@ -338,6 +353,12 @@ describe('the control command', () => {
       reason: answers.examples.refused.reason as RefusalReason,
     };
     expect(refused).toEqual(answers.examples.refused);
+    // With the settings of each room, as their read answers them.
+    const changed: ControlAnswer = {
+      ...(answers.room_settings.settings_changed as ControlAnswer),
+      room_settings: commands.answers.room_settings.examples.ok as RoomSettingsAnswer,
+    };
+    expect(Object.keys(reasons)).toContain(changed.reason);
     // The integration answers every outcome; only a malformed request is an error.
     expect(errors.control).toEqual([]);
   });

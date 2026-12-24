@@ -1624,6 +1624,10 @@ class VacuumManager:
             return RoomSettingsAnswer("unavailable")
         return RoomSettingsAnswer("ok", kept)
 
+    def forget_room_settings(self) -> None:
+        """A control is about to write them: from here on the robot may hold either."""
+        self._room_settings.forget()
+
     async def _ask_room_settings(self) -> Kept[RoomTable]:
         """One ``get_customize_clean_mode``; the region is asked after the first."""
         _LOGGER.debug("%s asked", self._room_settings.name)

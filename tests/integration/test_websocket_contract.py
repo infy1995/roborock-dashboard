@@ -24,7 +24,7 @@ import probatio
 import pytest
 from homeassistant.core import HomeAssistant
 
-from custom_components.roborock_dashboard import control
+from custom_components.roborock_dashboard import control, websocket
 from custom_components.roborock_dashboard.const import MAX_RETENTION
 from custom_components.roborock_dashboard.control import (
     CommandRule,
@@ -174,6 +174,13 @@ async def test_every_request_of_the_card_is_accepted(
         ("control_order", {"segments": None}),
         ("control_order", {"map_rooms_version": None}),
         ("control_order", {"repeat": 1}),
+        ("control_room_settings", {"rooms": []}),
+        ("control_room_settings", {"rooms": None}),
+        ("control_room_settings", {"settings_version": "124F0F3C4B17AF30"}),
+        ("control_room_settings", {"settings_version": None}),
+        ("control_room_settings", {"map_rooms_version": None}),
+        ("control_room_settings", {"map": NO_MAP}),
+        ("control_room_settings", {"passes": 1}),
         ("control_dock_setting", {"group": "robot"}),
         ("control_dock_setting", {"setting": "fan"}),
         # The robot's name of a setting is not the card's.
@@ -385,6 +392,20 @@ ORDER = {
     "map_rooms_version": "0123456789abcdef",
     "segments": [17, 16],
 }
+ROOM = {
+    "id": 32,
+    "mode": "vacuum",
+    "fan": 109,
+    "water": 0,
+    "route": None,
+    "passes": 3,
+}
+SETTINGS = {
+    "map": 0,
+    "map_rooms_version": "0123456789abcdef",
+    "settings_version": "fedcba9876543210",
+    "rooms": [ROOM],
+}
 ZONES = {
     "map": 0,
     "map_rooms_version": "0123456789abcdef",
@@ -412,6 +433,12 @@ ZONES = {
         # Its size and place are the row's to check.
         ("add_area", {"map": NO_MAP - 1, "area": [-50, 0, 0, 50]}),
         ("order", ORDER | {"map": NO_MAP - 1, "segments": list(range(32, 16, -1))}),
+        # A code is the row's to check: a room may keep one that no mode offers.
+        ("set_room_settings", SETTINGS),
+        (
+            "set_room_settings",
+            SETTINGS | {"rooms": [ROOM | {"id": room} for room in range(1, 33)]},
+        ),
         # Geometry is the rows' to check (too_small, outside_map), not the schema's.
         ("zones", ZONES | {"zones": [[0.5, 0.5, 0.5, 0.5], [0.9, 0.9, 0.1, 0.1]]}),
     ],
@@ -445,6 +472,28 @@ def test_the_schema_takes_each_action_up_to_its_limits(
         ("reset_part", {}),
         # One part at a time.
         ("reset_part", {"part": ["filter", "sensor"]}),
+        ("set_room_settings", SETTINGS | {"rooms": [ROOM, ROOM]}),
+        ("set_room_settings", SETTINGS | {"rooms": [ROOM | {"id": 33}]}),
+        ("set_room_settings", SETTINGS | {"rooms": [ROOM | {"id": 0}]}),
+        ("set_room_settings", SETTINGS | {"rooms": [ROOM | {"mode": ""}]}),
+        ("set_room_settings", SETTINGS | {"rooms": [ROOM | {"mode": None}]}),
+        ("set_room_settings", SETTINGS | {"rooms": [ROOM | {"extra": 1}]}),
+        *(
+            ("set_room_settings", SETTINGS | {"rooms": [ROOM | {key: value}]})
+            for key in ("id", "fan", "water", "route", "passes")
+            for value in (True, 1.0, "1")
+        ),
+        *(
+            (
+                "set_room_settings",
+                SETTINGS | {"rooms": [{k: v for k, v in ROOM.items() if k != key}]},
+            )
+            for key in ROOM
+        ),
+        *(
+            ("set_room_settings", {k: v for k, v in SETTINGS.items() if k != key})
+            for key in SETTINGS
+        ),
         ("order", ORDER | {"map": NO_MAP}),
         ("order", {key: v for key, v in ORDER.items() if key != "map_rooms_version"}),
         ("order", {key: v for key, v in ORDER.items() if key != "segments"}),
@@ -690,6 +739,35 @@ async def test_a_room_settings_read_answers_as_the_examples(
     unread = await _send(client, request, entity)
     assert unread["result"] == examples["unavailable"]
     assert "features not read: ZeroDivisionError" in caplog.text
+
+
+async def test_a_change_of_the_rooms_is_answered_with_their_settings(
+    hass: HomeAssistant,
+    make_roborock_entry,
+    hass_ws_client,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _core, _, (entity,) = await _setup(hass, make_roborock_entry, "a")
+    client = await hass_ws_client(hass)
+    answers = COMMANDS["answers"]
+    refused = answers["control"]["room_settings"]["settings_changed"]
+    manager = async_get_managers(hass)[0]
+    rooms = read_map_rooms(the_file(), 0)
+    known = RoomSettingsAnswer("ok", Kept(rooms.map, rooms.version, ROOM_TABLE))
+    result = ControlResult("refused", "settings_changed", room_settings=known)
+    monkeypatch.setattr(websocket, "async_control", AsyncMock(return_value=result))
+    monkeypatch.setattr(manager.source, "features", lambda: ROOM_FEATURES)
+    monkeypatch.setattr(manager, "_map_rooms", rooms)
+
+    told = await _send(client, REQUESTS["control_room_settings"], entity)
+    assert told["result"] == refused | {
+        "room_settings": answers["room_settings"]["examples"]["ok"]
+    }
+
+    # Of another map by now: left out, not told as an answer without them.
+    monkeypatch.setattr(manager, "_map_rooms", None)
+    told = await _send(client, REQUESTS["control_room_settings"], entity)
+    assert told["result"] == refused
 
 
 def test_the_example_of_the_rooms_is_what_the_integration_builds() -> None:
