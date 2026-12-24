@@ -33,7 +33,8 @@ export function beganAt({ begin }: { begin: string | null }): number {
   return begin === null ? 0 : Date.parse(begin);
 }
 
-const DATE_LOCALES = { en: 'en-GB', pl: 'pl-PL' };
+/** The locale that dates are written in, for each language. */
+export const DATE_LOCALES = { en: 'en-GB', pl: 'pl-PL' };
 
 /**
  * The day of a time for a narrow cell: today or yesterday, then a short weekday

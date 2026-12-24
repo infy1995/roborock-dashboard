@@ -21,6 +21,7 @@ import { CLEAN_ORDER } from '../src/data/order';
 import { ROOM_SETTINGS } from '../src/data/room-settings';
 import type { PartKey } from '../src/data/facts';
 import type { Hass, HassConnection, HassEntity } from '../src/data/hass';
+import { SCHEDULES } from '../src/data/schedules';
 import { READ_CLEANING } from '../src/data/settings';
 import type {
   CleaningPayload,
@@ -111,6 +112,7 @@ export const SCENARIOS = {
   'settings-camera-no-consent': 'Camera: photos without the consent',
   'settings-camera-no-photos': 'Camera: obstacle photos are off',
   'settings-camera-busy': 'Camera: it waits for live video',
+  schedules: 'Cleans that the vacuum starts by itself',
   'dock-task': 'The dock cleans its tray',
   'cleaning-rooms': 'Cleaning rooms: the rooms of the clean on the map',
   'new-grid': 'Cleaning, a new grid of the map',
@@ -1495,8 +1497,8 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
           if (type === READ_CLEANING) {
             return readCleaning() as T;
           }
-          if (type === DEVICE_SETTINGS) {
-            // The recording holds the values read already.
+          if (type === DEVICE_SETTINGS || type === SCHEDULES) {
+            // The recording holds what was read already.
             report(`answered ${type}`);
             return { code: 'ok' } as T;
           }

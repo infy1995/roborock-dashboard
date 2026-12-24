@@ -105,13 +105,15 @@ export interface LivePayload {
   schedules?: SchedulesPayload | null;
 }
 
+export type ScheduleStatus = 'unasked' | 'reading' | 'ready' | 'unread' | 'app';
+
 /** The schedules of the live payload. Every time, day and date is the vacuum's, in `zone`. */
 export interface SchedulesPayload {
   /**
    * `unasked` (to be asked for: never read, or in doubt), `reading`, `ready`, `unread` (not read
    * in full: nothing is known, never "none") or `app` (the vacuum keeps them in the Roborock app).
    */
-  status: 'unasked' | 'reading' | 'ready' | 'unread' | 'app';
+  status: ScheduleStatus;
   /** Null without one in the next 7 days, during a clean, and while it cannot be told. */
   next: NextClean | null;
   /** How many more may start by themselves at a time that is not known; never leave them unsaid. */
