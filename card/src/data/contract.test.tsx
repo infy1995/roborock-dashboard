@@ -5,6 +5,7 @@
 import commands from '../../../tests/fixtures/websocket/commands.json';
 import history from '../../../tests/fixtures/websocket/history.json';
 import liveActive from '../../../tests/fixtures/websocket/live_active.json';
+import liveCameraSettings from '../../../tests/fixtures/websocket/live_camera_settings.json';
 import liveCarpetSettings from '../../../tests/fixtures/websocket/live_carpet_settings.json';
 import liveDockSettings from '../../../tests/fixtures/websocket/live_dock_settings.json';
 import liveFloorSettings from '../../../tests/fixtures/websocket/live_floor_settings.json';
@@ -682,6 +683,18 @@ describe('the control command', () => {
       ['collision', '1', 'recognition_off'],
     ]);
     expect(keysOf('driving', 'thorough', 'avoiding')).toEqual(rows.map(({ key }) => key));
+  });
+
+  it('the options of the camera come as the integration builds them', () => {
+    const rows = liveCameraSettings.device_settings.camera.rows as DeviceSettingRow[];
+    expect(rows.map(({ key, value, blocked }) => [key, value, blocked])).toEqual([
+      ['obstacle_recognition', '1', null],
+      ['pet_care', '0', null],
+      ['fill_light', '1', null],
+      ['obstacle_photos', '1', null],
+      ['pet_photos', '0', 'pet_care_off'],
+    ]);
+    expect(keysOf('recognition', 'camera_photos')).toEqual(rows.map(({ key }) => key));
   });
 
   it('the settings of the vacuum itself come as the integration builds them', () => {

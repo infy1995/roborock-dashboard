@@ -3051,6 +3051,7 @@ describe('useControls: the settings of the vacuum and its dock', () => {
     carpet?: DeviceSettingRow[];
     floor?: DeviceSettingRow[];
     robot?: DeviceSettingRow[];
+    camera?: DeviceSettingRow[];
     epoch?: number;
     entityId?: string;
     reading?: () => Promise<unknown> | null;
@@ -3059,8 +3060,8 @@ describe('useControls: the settings of the vacuum and its dock', () => {
   let hass: Hass;
   let target: HTMLElement;
   let debug: ReturnType<typeof vi.spyOn>;
-  function DockProbe({ state = 'docked', live = { state: null, active: false }, dock = ROWS, carpet = [], floor = [], robot = [], epoch = 0, entityId = VACUUM, reading }: Props) {
-    const device = { dock: { rows: dock, actions: [] }, carpet: { rows: carpet, actions: [] }, floor: { rows: floor, actions: [] }, robot: { rows: robot, actions: [] } };
+  function DockProbe({ state = 'docked', live = { state: null, active: false }, dock = ROWS, carpet = [], floor = [], robot = [], camera = [], epoch = 0, entityId = VACUUM, reading }: Props) {
+    const device = { dock: { rows: dock, actions: [] }, carpet: { rows: carpet, actions: [] }, floor: { rows: floor, actions: [] }, robot: { rows: robot, actions: [] }, camera: { rows: camera, actions: [] } };
     latest = useControls(hass, entityId, state, live, t, epoch, [], { cleaning: CLEANING, device, reading }, []);
     return null;
   }
@@ -3395,6 +3396,20 @@ describe('useControls: the settings of the vacuum and its dock', () => {
     await answer(1, { code: 'refused', reason: 'app_only' });
     expect(sent()).toEqual(['0', '1'].map((option) => request('voice_assistant', option, { group: 'robot' })));
     expect(latest!.notices).toEqual(['Couldn\'t change "Voice assistant". This can be changed only in the Roborock app.']);
+  });
+
+  it('photos turned off, then on, are dropped when they turn out to be of the app only', async () => {
+    const photos = (value: string, blocked: DeviceSettingRow['blocked']): DeviceSettingRow[] => [
+      { key: 'obstacle_photos', status: 'ready', value, options: ['0', '1'], time: null, blocked },
+    ];
+    await show({ camera: photos('1', null) });
+    await choose('camera', 'obstacle_photos', '0');
+    await choose('camera', 'obstacle_photos', '1');
+    await again({ camera: photos('0', 'app_only') });
+    await answer(0, { code: 'ok' });
+    expect(sent()).toEqual([request('obstacle_photos', '0', { group: 'camera' })]);
+    expect(latest!.notices).toEqual(['The change of "Obstacle photos" was not sent. Try again.']);
+    expect(debug).toHaveBeenCalledWith('roborock-dashboard-card: control %s: dropped (%s)', 'obstacle_photos', 'blocked');
   });
 
   it('a row that is blocked no more sends nothing by itself', async () => {

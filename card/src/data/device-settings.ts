@@ -3,7 +3,7 @@
 // (`device_settings`), not with the answer.
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { DASH, formatDuration } from '../format/values';
-import { hasMessage, type Translate } from '../i18n';
+import { hasMessage, type MessageKey, type Translate } from '../i18n';
 import { failed } from './client';
 import type { ControlAnswer, ControlRejected } from './controls';
 import type { Hass } from './hass';
@@ -36,7 +36,7 @@ export function requestDeviceSettings(
 }
 
 /** The groups, in the order of their list. */
-export const DEVICE_GROUPS: readonly DeviceSettingsGroup[] = ['dock', 'carpet', 'floor', 'robot'];
+export const DEVICE_GROUPS: readonly DeviceSettingsGroup[] = ['dock', 'carpet', 'floor', 'robot', 'camera'];
 
 /** The rows the card knows, by section, in their order; a row of a newer integration is not shown. */
 export const DEVICE_SECTIONS = {
@@ -52,6 +52,8 @@ export const DEVICE_SECTIONS = {
   buttons: ['child_lock', 'button_light', 'status_light'],
   battery: ['off_peak', 'offline_map'],
   quiet: ['dnd', 'dnd_vol', 'dnd_led', 'dnd_dust', 'dnd_dry', 'dnd_resume'],
+  recognition: ['obstacle_recognition', 'pet_care', 'fill_light'],
+  camera_photos: ['obstacle_photos', 'pet_photos'],
 } as const;
 export type DeviceSection = keyof typeof DEVICE_SECTIONS;
 export type DeviceRowKey = (typeof DEVICE_SECTIONS)[DeviceSection][number];
@@ -72,6 +74,8 @@ const SWITCHES: ReadonlySet<string> = new Set<DeviceRowKey>([
   'dnd_dust',
   'dnd_dry',
   'dnd_resume',
+  ...DEVICE_SECTIONS.recognition,
+  ...DEVICE_SECTIONS.camera_photos,
 ]);
 export const isSwitch = (key: string): boolean => SWITCHES.has(key);
 
@@ -192,20 +196,58 @@ export function deviceOptions(row: DeviceSettingRow, t: Translate): { option: st
   });
 }
 
-/** What a setting does, under its name; undefined where the name says it. */
-export function deviceNote(key: string, t: Translate): string | undefined {
+/** The options of the camera that take another one with them as they are turned off, that one, and the words. */
+const TURNS_OFF: ReadonlyMap<string, { other: DeviceRowKey; says: MessageKey }> = new Map<string, { other: DeviceRowKey; says: MessageKey }>([
+  ['obstacle_recognition', { other: 'obstacle_photos', says: 'device.turns_off_photos' }],
+  ['pet_care', { other: 'pet_photos', says: 'device.turns_off_pet_photos' }],
+  ['obstacle_photos', { other: 'pet_photos', says: 'device.turns_off_pet_photos' }],
+]);
+
+/**
+ * What a setting does, under its name; undefined where the name says it. What turning it
+ * off turns off too is told where the vacuum has that one, among the `rows` of the group.
+ */
+export function deviceNote(key: string, t: Translate, rows: readonly DeviceSettingRow[] = []): string | undefined {
   const note = `device.${key}_note`;
-  return hasMessage(note) ? t(note) : undefined;
+  const more = TURNS_OFF.get(key);
+  const said = [
+    hasMessage(note) && t(note),
+    more && rows.some((row) => row.key === more.other) && t(more.says),
+  ].filter(Boolean);
+  return said.length > 0 ? said.join(' ') : undefined;
 }
 
-/** The reasons the card has words for: not those of the camera, whose group it does not show yet. */
-type SaidBlock = Exclude<DeviceBlock, 'camera_busy' | 'pet_care_off' | 'photos_off'>;
-const BLOCKS: readonly (string | undefined)[] = ['map_not_saved', 'recognition_off', 'task_running', 'app_only', 'admins_only'] satisfies SaidBlock[];
-const isBlock = (reason: string | undefined): reason is SaidBlock => BLOCKS.includes(reason);
+/** The words of each reason; one of a newer integration has none. */
+const BLOCKS = new Map<string | null | undefined, MessageKey>(
+  Object.entries({
+    map_not_saved: 'device.map_not_saved',
+    recognition_off: 'device.recognition_off',
+    task_running: 'device.task_running',
+    app_only: 'device.app_only',
+    camera_busy: 'device.camera_busy',
+    pet_care_off: 'device.pet_care_off',
+    photos_off: 'device.photos_off',
+    admins_only: 'device.admins_only',
+  } satisfies Record<DeviceBlock, MessageKey>),
+);
 
-/** When a row that is blocked can be changed again, or who may; null for a reason of a newer integration. */
-export const deviceBlockText = (reason: string | undefined, t: Translate): string | null =>
-  isBlock(reason) ? t(`device.${reason}`) : null;
+const isCameraPhotos = (key: string): boolean => (DEVICE_SECTIONS.camera_photos as readonly string[]).includes(key);
+
+/** Whether the words for why a row waits are of that row alone ("This can be changed only..."), so that they stand at it. */
+export const saysItself = ({ key, blocked }: Pick<DeviceSettingRow, 'key' | 'blocked'>): boolean =>
+  blocked === 'app_only' && !isCameraPhotos(key);
+
+/** When a row that is blocked can be changed again, or who may; null where it is not, and for a reason of a newer integration. */
+export function deviceBlockText({ key, blocked }: { key: string; blocked?: string | null }, t: Translate): string | null {
+  if (blocked === 'app_only' && isCameraPhotos(key)) {
+    return t('device.app_only_photos');
+  }
+  if (blocked === 'recognition_off' && key === 'pet_care') {
+    return t('device.recognition_off_pet_care');
+  }
+  const words = BLOCKS.get(blocked);
+  return words ? t(words) : null;
+}
 
 /** What is said of a change that was not sent. */
 export const deviceNotSent = (key: string, t: Translate): string =>
@@ -241,7 +283,7 @@ export function deviceNotice(
       return [deviceNotSent(key, t), 'unavailable'];
     case 'refused':
     case 'failed': {
-      const why = deviceBlockText(answer.reason, t);
+      const why = deviceBlockText({ key, blocked: answer.reason }, t);
       return [
         [t('settings.not_changed', { setting }), why].filter(Boolean).join(' '),
         `${answer.code} ${answer.reason ?? ''}`.trim(),

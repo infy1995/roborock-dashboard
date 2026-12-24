@@ -98,7 +98,7 @@ from a pin on the map of "Now" or of a past clean, where a saved photo can be
 added to favorites and deleted too; a photo of "Now" that is shown but not saved
 says so there, and a pin of a past clean without a saved photo says "No photo". While no photo is saved, the tab is there only if
 photos can come: the vacuum supports them, "Save obstacle photos" is on, and
-obstacle photos are not known to be off in the Roborock app. To know that, the
+obstacle photos are not known to be [off on the vacuum](#turning-the-photos-off-on-the-vacuum). To know that, the
 integration reads this setting from the status that the core Roborock integration
 already has, with each of its updates. Only if that status lacks it does the
 integration ask the robot, while saving is on, no photo is saved and none is to
@@ -141,6 +141,19 @@ The card marks a favorite with a star.
 - Both change only what Home Assistant saved. Nothing is sent to the vacuum.
 - If the change cannot be written to the list of photos, nothing changes and the
   card says so.
+
+## Turning the photos off on the vacuum
+
+"Save obstacle photos" decides only whether Home Assistant keeps photos. Whether the
+vacuum takes them at all is a setting of the vacuum itself: "Obstacle photos" and "Pet photos",
+under Camera in the card's [Settings](card.md#settings) and in the Roborock app.
+
+- Turned off there, no new photos come, and the Photos tab says "Obstacle photos are off on the
+  vacuum, so no new ones come." The saved ones stay until they expire.
+- Turning Recognition off turns both off, and turning it on again does not bring them back.
+- They can be turned on in the card only if you agreed to the photos in the Roborock app before.
+- By default only administrators can change them, see the [option](entities.md#options) "Who can
+  change the settings of the camera".
 
 ## Who can see and delete them
 

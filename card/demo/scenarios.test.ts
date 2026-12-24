@@ -397,7 +397,7 @@ describe('the demo of the settings of the dock', () => {
     expect(row('dry_status')).toMatchObject({ value: '1', time: '06:30' });
   });
 
-  /** The rows of carpets and floors that a made state shows, by what is said of each. */
+  /** The rows of carpets, floors and the camera that a made state shows, by what is said of each. */
   const madeRows = async (scenario: Scenario, change?: object) => {
     const fake = createFakeHass(scenario, () => {});
     const pushes: LivePayload[] = [];
@@ -409,15 +409,20 @@ describe('the demo of the settings of the dock', () => {
       void fake.hass('en').callWS(ask('roborock_dashboard/control', { action: 'set_device_setting', ...change }));
       await vi.advanceTimersByTimeAsync(500);
     }
-    const { carpet, floor } = pushes.at(-1)!.device_settings!;
-    return [...carpet!.rows, ...floor!.rows];
+    const { carpet, floor, camera } = pushes.at(-1)!.device_settings!;
+    return [...carpet!.rows, ...floor!.rows, ...camera!.rows];
   };
   const VACUUMING = ['carpet_first', 'carpet_boost', 'carpet_deep_clean', 'carpet_side_brush', 'carpet_wires'];
+  const IN_CLEAN = ['obstacle_recognition', 'pet_care', 'obstacle_photos', 'pet_photos'];
 
   it.each<[Scenario, string, string[]]>([
-    ['settings-clean', 'task_running', ['carpet_mode', ...VACUUMING, 'gap_clean', 'mop_again', 'heavy_dirt', 'pet_things']],
+    ['settings-clean', 'task_running', ['carpet_mode', ...VACUUMING, 'gap_clean', 'mop_again', 'heavy_dirt', 'pet_things', ...IN_CLEAN]],
     ['settings-no-map', 'map_not_saved', ['carpet_mode', ...VACUUMING]],
-    ['settings-no-recognition', 'recognition_off', ['collision']],
+    ['settings-no-recognition', 'recognition_off', ['collision', 'pet_care', 'obstacle_photos', 'pet_photos']],
+    ['settings-camera-off', 'recognition_off', ['collision', 'pet_care', 'obstacle_photos', 'pet_photos']],
+    ['settings-camera-no-photos', 'photos_off', ['pet_photos']],
+    ['settings-camera-clean', 'task_running', ['carpet_mode', ...VACUUMING, 'gap_clean', 'mop_again', 'heavy_dirt', 'pet_things', ...IN_CLEAN]],
+    ['settings-camera-busy', 'camera_busy', ['obstacle_recognition', 'pet_care', 'fill_light', 'obstacle_photos', 'pet_photos']],
   ])('holds the rows back in "%s" (%s)', async (scenario, reason, keys) => {
     const rows = await madeRows(scenario);
     const blocked = rows.filter((row) => row.blocked);
@@ -425,6 +430,20 @@ describe('the demo of the settings of the dock', () => {
     expect(new Set(blocked.map((row) => row.blocked))).toEqual(new Set([reason]));
     // Each keeps its value.
     expect(blocked.every(({ value }) => value !== null)).toBe(true);
+  });
+
+  it('judges the options of the camera as the integration does, also after a change', async () => {
+    const camera = async (scenario: Scenario, change?: { setting: string; option: string }) =>
+      Object.fromEntries((await madeRows(scenario, change && { group: 'camera', ...change }))
+        .filter(({ key }) => ['pet_care', 'obstacle_photos', 'pet_photos'].includes(key))
+        .map(({ key, value, blocked }) => [key, blocked ?? value]));
+    expect(await camera('settings-camera-no-consent')).toEqual({ pet_care: '1', obstacle_photos: 'app_only', pet_photos: 'photos_off' });
+    // Off takes along what cannot be without it.
+    expect(await camera('device-settings', { setting: 'obstacle_recognition', option: '0' })).toEqual({ pet_care: '1', obstacle_photos: 'recognition_off', pet_photos: 'recognition_off' });
+    expect(await camera('device-settings', { setting: 'pet_care', option: '0' })).toEqual({ pet_care: '0', obstacle_photos: '1', pet_photos: 'pet_care_off' });
+    expect(await camera('device-settings', { setting: 'obstacle_photos', option: '0' })).toEqual({ pet_care: '1', obstacle_photos: '0', pet_photos: 'photos_off' });
+    // On again brings none of them back.
+    expect(await camera('settings-camera-off', { setting: 'obstacle_recognition', option: '1' })).toEqual({ pet_care: '0', obstacle_photos: '0', pet_photos: 'pet_care_off' });
   });
 
   it('refuses a delete, not a star, in "photos-admins", and says so in the live data', async () => {

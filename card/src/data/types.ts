@@ -110,9 +110,8 @@ export type DeviceRowStatus = 'ready' | 'reading' | 'unread' | 'unasked';
  * Why a setting cannot be changed now: the vacuum saves no map, does not recognize
  * obstacles, or a clean is on (no setting of the dock has such a reason); or this user
  * may not change the settings of the group, which all its rows then say. `app_only` is of one
- * row: what it could go to is set only in the Roborock app. The camera, whose group the card
- * does not show yet, has three more: it waits for a press of its buttons, or needs an option
- * that is off.
+ * row: what it could go to is set only in the Roborock app. The camera has three more: it waits
+ * for a press of the vacuum's buttons, or needs an option that is off.
  */
 export type DeviceBlock =
   | 'map_not_saved'
@@ -157,8 +156,8 @@ export type DeviceSettingsPayload = Partial<
   Record<DeviceSettingsGroup, { rows: DeviceSettingRow[]; actions: DockAction[] }>
 >;
 
-/** What a setting is of: the dock, how the vacuum treats carpets, how it drives and cleans on floors, or the vacuum itself. */
-export type DeviceSettingsGroup = 'dock' | 'carpet' | 'floor' | 'robot';
+/** What a setting is of: the dock, how the vacuum treats carpets, how it drives and cleans on floors, the vacuum itself, or what its camera does. */
+export type DeviceSettingsGroup = 'dock' | 'carpet' | 'floor' | 'robot' | 'camera';
 
 /** One setting that can be changed in the current mode, by the robot's codes. */
 export interface CleaningSettingRow {

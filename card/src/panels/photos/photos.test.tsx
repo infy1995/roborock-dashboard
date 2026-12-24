@@ -406,15 +406,15 @@ describe('photo panel states', () => {
     }
   });
 
-  it('says that the photos are off in the app when the robot said so', async () => {
+  it('says that the photos are off on the vacuum when the robot said so', async () => {
     // As after the last photo is deleted with the tab open.
     const { root } = await show(payload([], { capture_off: true }));
     expect(root.querySelector('[role="status"]')?.textContent).toBe(
-      'No photos are saved. Obstacle photos are off in the Roborock app.',
+      'No photos are saved. Obstacle photos are off on the vacuum.',
     );
     const pl = await show(payload([], { capture_off: true }), {}, 'pl');
     expect(pl.root.querySelector('[role="status"]')?.textContent).toBe(
-      'Nie ma zapisanych zdjęć. Zdjęcia przeszkód są wyłączone w aplikacji Roborock.',
+      'Nie ma zapisanych zdjęć. Robot ma wyłączone zdjęcia przeszkód.',
     );
   });
 
@@ -1377,7 +1377,10 @@ describe('Photos on the zones', () => {
       'Saving is off. Turn on “Save obstacle photos” in the options of the Roborock Dashboard integration.',
     ]);
     expect(await line({ capture_off: true })).toEqual([
-      'Obstacle photos are off in the Roborock app, so no new ones come.',
+      'Obstacle photos are off on the vacuum, so no new ones come.',
+    ]);
+    expect(texts((await show(payload([pet], { capture_off: true }), {}, 'pl', THREE)).root, '.photo-filters .photo-line')).toEqual([
+      'Robot ma wyłączone zdjęcia przeszkód, więc nowych nie będzie.',
     ]);
     expect(await line({})).toEqual([]);
     // With none listed, Stage says why; the line does not say it twice.

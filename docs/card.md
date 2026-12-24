@@ -980,10 +980,11 @@ again later.
 The saved [obstacle photos](photos.md) of the vacuum.
 
 The card has this tab while photos of the vacuum are saved, also after saving
-or the photos in the Roborock app were switched off. Without saved photos it has
+or the photos on the vacuum were switched off. Without saved photos it has
 the tab only if more can come: the vacuum supports obstacle photos, "Save
 obstacle photos" is on in the [options](entities.md#options), and obstacle
-photos are not known to be off in the Roborock app. The
+photos are not known to be off on the vacuum (the [settings](#settings) of its
+camera, or the Roborock app). The
 integration reads that setting from the status that the core Roborock integration
 already has, with each of its updates (within a poll, 30 to 60 seconds when the
 robot is idle); only for a robot whose status lacks it does it ask the robot,
@@ -1061,7 +1062,7 @@ Instead of photos the panel may say the first of these that applies:
 | --- | --- |
 | No photos are saved. This vacuum does not send obstacle photos. | The vacuum supports no obstacle photos, or the installed Roborock library cannot ask for them, and none of it is saved any more, whether the last one was deleted or expired. Seen only while the tab stays open. |
 | Saving is off. Turn on "Save obstacle photos" in the options of the Roborock Dashboard integration. | No photo is saved and the [option](entities.md#options) is off. Seen only while the tab stays open. |
-| No photos are saved. Obstacle photos are off in the Roborock app. | No photo is saved and the robot's last answer was that it takes no photos of obstacles, a setting of the Roborock app. Seen only while the tab stays open. |
+| No photos are saved. Obstacle photos are off on the vacuum. | No photo is saved and the robot's last answer was that it takes no photos of obstacles, which you turn off under Camera in [Settings](#settings) or in the Roborock app. Seen only while the tab stays open. |
 | No photos yet. They appear after a clean in which the vacuum saw an obstacle. | Everything is on and nothing is saved so far (see [what is saved](photos.md#what-is-saved-and-when)). |
 | The photos cannot be read. See the log of Home Assistant. | The list of saved photos cannot be used (see [Troubleshooting](troubleshooting.md#common-checks)). |
 | No photos in this filter. | There are photos, but none that the chosen filter shows. |
@@ -1125,8 +1126,8 @@ cannot be read), it shows neither.
 
 ## Settings
 
-The last tab holds settings that the Roborock app has too, in four groups: Dock,
-Carpets, Floors and Vacuum. Choose the group in the list at the left, or above the sections on a narrower
+The last tab holds settings that the Roborock app has too, in five groups: Dock,
+Carpets, Floors, Vacuum and Camera. Choose the group in the list at the left, or above the sections on a narrower
 card. The card shows the tab when your vacuum has at least one of these settings, or a job of
 [Maintenance](#maintenance), and only what your vacuum and its dock have; with one group
 there is no list.
@@ -1187,6 +1188,20 @@ Vacuum:
 | Quiet hours | Do not disturb | The hours, every day, in which the vacuum is quieter. |
 | | Quieter voice, Dimmed lights, No emptying of the bin, No mop drying, No resuming of a clean | What is different in those hours. These rows are there only while Do not disturb is on. |
 
+Camera:
+
+| Section | Setting | What it is |
+| --- | --- | --- |
+| Obstacle recognition | Recognition | The vacuum recognizes obstacles with its camera and avoids them. Turning it off turns both photo settings off too. |
+| | Careful around pets | Keeps away from pets and their mess. Turning it off turns Pet photos off too. |
+| | Fill light | A light that comes on by itself in the dark. Without it the vacuum recognizes obstacles less well. |
+| Photos | Obstacle photos | The vacuum takes photos of what it avoids. Turning it off turns Pet photos off too. [Photos saved](photos.md) in Home Assistant stay. |
+| | Pet photos | The vacuum takes photos of pets it meets during a clean. |
+
+What went off with another setting stays off when you turn that one on again: turn it on
+separately. On a vacuum whose camera settings the integration cannot change, the group has
+only Recognition, as text.
+
 A tap on a row opens its values under it, and a tap on a value applies it at once;
 there is no Save. A setting that is only on or off is a switch: a tap changes it at once. "At a set time" asks for a time first and is sent with "Set", and
 "At set hours" asks for both ends of the hours; an end before the start is on the next day.
@@ -1198,32 +1213,40 @@ it. Pause and "End and go to the dock" do not drop these changes. No setting can
 offline. Some rows wait, dimmed with their values, and the card says why:
 
 - "Available once the clean is over." All of Carpets and Thorough cleaning wait for the
-  end of a clean, also a paused one or one that goes on after charging. The other settings can be changed during a clean.
+  end of a clean, also a paused one or one that goes on after charging, and so does Camera, but for the fill light. The other settings can be changed during a clean.
 - "Turn on map saving in the Roborock app first." The vacuum
   saves no map, and without one it does not take the settings of carpets.
-- "Turn on obstacle recognition in the Roborock app first." Fewer collisions
-  needs it. After you turn it on, the row can be changed within about a minute.
+- "Turn on obstacle recognition first." Fewer collisions and the photos need Recognition, in the
+  group Camera. "Care around pets needs recognition." says the same of Careful around pets.
+- "Pet photos need obstacle photos." and "Pet photos need “Careful around pets”.": turn that one on first.
+- "Photos can be turned on only in the Roborock app, after you agree to them there." The vacuum has no
+  consent to take photos, and the card never gives it. Photos that are on can be turned off here.
+- "The vacuum is waiting for live video to be confirmed." Somebody opened live video in the app, and it
+  waits for a press of a button on the vacuum. Until then nothing of the camera can be changed.
 - "This can be changed only in the Roborock app.", right under one row: the voice assistant is off,
-  and only the app can turn it on.
+  and only the app can turn it on. A setting of recognition can say it too.
 
 "Only a Home Assistant administrator can change these settings.", above the sections: the
 [option](entities.md#options) "Who can change the settings of the vacuum" is set to
-administrators, and you are not signed in as one. You see the values, and the jobs of
+administrators, and you are not signed in as one. For Camera it is "Who can change the settings of the camera",
+which is set to administrators from the start. You see the values, and the jobs of
 Maintenance and everything outside this tab work as before.
 
 When the vacuum does not confirm a change, a notice at the top of the tab
 says so and the row shows what the vacuum reports.
 
-Home Assistant's own integration has nine of these values: when to wash and the water
+Home Assistant's own integration has all of Camera and nine of the other values: when to wash and the water
 amount, the two of emptying the bin, Fewer collisions, Volume, Child lock, Status light and Off-peak charging. The others are read from the vacuum when you open the tab or another group, one after another; a row
 shows a dash until its value comes. "Not read" means it did not: tap the row to ask
 again. With `controls: false` the tab shows the values only.
 
 Good to know:
 
-- A change made in the Roborock app while the tab is open shows for the nine values
+- A change made in the Roborock app while the tab is open shows for the values
   that Home Assistant has within 30 to 60 seconds, and for the others only when you
   open the tab or its group again.
+- A dimmed row of Camera goes by what Home Assistant read last, so after the clean, or after
+  live video no longer waits, it can take up to about a minute until you can change it.
 - A row that never opens, with the controls on, only shows its value: the card does not know which values
   your vacuum or its dock takes. Change it in the Roborock app.
 - The time of drying, of off-peak charging and of the quiet hours is the vacuum's own time of day; the card sends no time zone.

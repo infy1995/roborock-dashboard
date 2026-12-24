@@ -317,8 +317,8 @@ All of it is built.
 
 ## The 0.18.0 boards
 
-The Settings tab gets the groups Vacuum, which is built, and Camera, which comes later:
-the list of groups on every `settings-*` board has all five, the card four.
+The Settings tab gets the groups Vacuum and Camera, both built: the list of groups on
+every `settings-*` board has all five.
 
 - `settings-vacuum-wide`, `settings-vacuum-medium`, `settings-vacuum-phone`: Sound and
   voice, Buttons and lights and Battery, beside them Quiet hours, on a phone last: they
@@ -333,8 +333,17 @@ the list of groups on every `settings-*` board has all five, the card four.
 - No board draws a volume between two steps (`settings-volume-odd`: the row says 33%, the
   slider starts from 35%), nor what do not disturb silences on a vacuum that does not tell
   all of it (plain rows with On or Off).
+- `settings-camera-wide`, `settings-camera-phone`: Obstacle recognition and Photos, five
+  switches. What goes off with an option is told in its note, only where the vacuum has it.
+- `settings-camera-states-wide`: why the options wait. One line over a section, that of its
+  first row that waits; the one that photos are turned on only in the Roborock app stands
+  there too, not at its row, as it names the photos. An option that is on can be turned off,
+  but for a clean, live video that waits to be confirmed, and a user who may not.
+- No board draws a camera that is only shown (such as in the state `cleaning`): the row
+  Recognition alone, On or Off as text, with no line over it.
 - The heads: a robot vacuum (Vacuum), a loudspeaker (Sound and voice), a finger on a button
-  (Buttons and lights), a battery with a clock (Battery) and a moon (Quiet hours).
+  (Buttons and lights), a battery with a clock (Battery) and a moon (Quiet hours);
+  a camera (Camera), a cube in a frame (Obstacle recognition) and the pictures of the tab (Photos).
 
 ## The controls
 
@@ -650,6 +659,9 @@ guard.
 | [settings-vacuum-medium](settings-vacuum-medium.html) | Settings, vacuum, medium layout | 900×1000 | `device-settings`, panel, Settings tab, Vacuum | now |
 | [settings-vacuum-phone](settings-vacuum-phone.html) | Settings, vacuum on a phone | 390 wide | `device-settings`, card, Settings tab, Vacuum | now |
 | [settings-vacuum-states-wide](settings-vacuum-states-wide.html) | Settings, the states of the vacuum | 1440 wide | none for the guard (a made board of states); compare by hand, Vacuum opened, with `settings-dnd-off` (the hours opened, their ends typed), `settings-unread`, `settings-admins`, and `device-settings` for the rest | now |
+| [settings-camera-wide](settings-camera-wide.html) | Settings, camera | 1440×900 | `device-settings`, panel, Settings tab, Camera | now |
+| [settings-camera-phone](settings-camera-phone.html) | Settings, camera on a phone | 390 wide | `device-settings`, card, Settings tab, Camera | now |
+| [settings-camera-states-wide](settings-camera-states-wide.html) | Settings, the states of the camera | 1440 wide | none for the guard (a made board of states); compare by hand, Camera opened, with `settings-camera-off`, `settings-camera-no-consent`, `settings-camera-no-photos`, `settings-camera-clean`, `settings-camera-busy` and `settings-admins` | now |
 | [settings-groups-states-wide](settings-groups-states-wide.html) | Settings, the states of carpets and floors | 1440 wide | none for the guard (a made board of states); compare by hand with `settings-clean`, `settings-no-recognition`, `settings-sending` and `settings-unread`, and with `device-settings` for the rest | now |
 | [settings-states-wide](settings-states-wide.html) | Settings, the states | 1440 wide | none for the guard (a made board of states); compare "The tray is being cleaned" by hand with `dock-task` | now |
 | [tabs-phone](tabs-phone.html) | The tab bar on a phone | 852 wide (bars of 390 and 320) | none for the guard (a made board); Statistics comes in a later stage | now |

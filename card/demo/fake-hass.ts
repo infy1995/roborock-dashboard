@@ -75,7 +75,7 @@ export const SCENARIOS = {
   photos: 'Obstacle photos',
   'photos-admins': 'Photos that only administrators may delete',
   'photos-off': 'Photos: saving off, one left',
-  'photos-app-off': 'Photos: off in the Roborock app, one left',
+  'photos-app-off': 'Photos: off on the vacuum, one left',
   'photos-none': 'Photos: none yet',
   'photos-unreadable': 'Photos that cannot be read',
   'photos-refused': 'Photos: changes not saved',
@@ -108,6 +108,11 @@ export const SCENARIOS = {
   'settings-dnd-off': 'Settings: do not disturb is off',
   'settings-volume-odd': 'Settings: a volume between two steps',
   'settings-one-group': 'Settings: of the dock only',
+  'settings-camera-off': 'Camera: recognition is off',
+  'settings-camera-no-consent': 'Camera: photos without the consent',
+  'settings-camera-no-photos': 'Camera: obstacle photos are off',
+  'settings-camera-clean': 'Camera: during a clean',
+  'settings-camera-busy': 'Camera: it waits for live video',
   'dock-task': 'The dock cleans its tray',
   'cleaning-rooms': 'Cleaning rooms: the rooms of the clean on the map',
   'new-grid': 'Cleaning, a new grid of the map',
@@ -742,10 +747,40 @@ const MADE_VACUUM: Partial<Record<Scenario, string>> = {
 const THOROUGH: readonly string[] = DEVICE_SECTIONS.thorough;
 const VACUUMING: readonly string[] = DEVICE_SECTIONS.vacuuming;
 const SILENCED: readonly string[] = DEVICE_SECTIONS.quiet.filter((key) => key !== 'dnd');
+const PHOTO_ROWS: readonly string[] = DEVICE_SECTIONS.camera_photos;
+/** What goes off with an option of the camera, as in the integration. */
+const OFF_WITH: Readonly<Record<string, readonly string[]>> = {
+  obstacle_recognition: PHOTO_ROWS,
+  pet_care: ['pet_photos'],
+  obstacle_photos: ['pet_photos'],
+};
+/** Why an option of the camera that is off cannot be turned on, as the integration judges it, by the options that are on. */
+function cameraBlock(key: string, on: (key: string) => boolean, consent: boolean): DeviceSettingRow['blocked'] {
+  if (on(key) || key === 'obstacle_recognition' || key === 'fill_light') {
+    return null;
+  }
+  if (!on('obstacle_recognition')) {
+    return 'recognition_off';
+  }
+  if (key === 'pet_photos' && !(on('pet_care') && on('obstacle_photos'))) {
+    return on('pet_care') ? 'photos_off' : 'pet_care_off';
+  }
+  return PHOTO_ROWS.includes(key) && !consent ? 'app_only' : null;
+}
+const photosOff = ({ key }: DeviceSettingRow): Partial<DeviceSettingRow> => (PHOTO_ROWS.includes(key) ? { value: '0' } : {});
+const recognitionOff = ({ key }: DeviceSettingRow): Partial<DeviceSettingRow> =>
+  key === 'collision' ? { blocked: 'recognition_off' } : ['obstacle_recognition', 'pet_care', ...PHOTO_ROWS].includes(key) ? { value: '0' } : {};
+const duringClean = ({ key }: DeviceSettingRow, group: string): Partial<DeviceSettingRow> =>
+  group === 'carpet' || THOROUGH.includes(key) || (group === 'camera' && key !== 'fill_light') ? { blocked: 'task_running' } : {};
 const MADE_ROWS: Partial<Record<Scenario, (row: DeviceSettingRow, group: string) => Partial<DeviceSettingRow>>> = {
-  'settings-clean': ({ key }, group) => (group === 'carpet' || THOROUGH.includes(key) ? { blocked: 'task_running' } : {}),
+  'settings-clean': duringClean,
   'settings-no-map': (_, group) => (group === 'carpet' ? { blocked: 'map_not_saved' } : {}),
-  'settings-no-recognition': ({ key }) => (key === 'collision' ? { blocked: 'recognition_off' } : {}),
+  'settings-no-recognition': recognitionOff,
+  'settings-camera-off': recognitionOff,
+  'settings-camera-no-consent': photosOff,
+  'settings-camera-no-photos': photosOff,
+  'settings-camera-clean': duringClean,
+  'settings-camera-busy': (_, group) => (group === 'camera' ? { blocked: 'camera_busy' } : {}),
   'settings-admins': () => ({ blocked: 'admins_only' }),
   'settings-two-levels': ({ key }) => (key === 'collision' ? { options: ['1', '2'] } : {}),
   'settings-dnd-off': ({ key }) => (key === 'dnd' ? { value: '0' } : {}),
@@ -908,6 +943,16 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
                   // As the integration: turning the voice assistant on stays in the Roborock app.
                   .map((row) => (row.key === 'voice_assistant' && row.value === '0' ? { ...row, blocked: row.blocked ?? ('app_only' as const) } : row))
                   // As the integration: these are there only while the vacuum vacuums carpets only, and while do not disturb is on.
+                  .map((row, _, all) =>
+                    group === 'camera'
+                      ? {
+                          ...row,
+                          blocked:
+                            row.blocked ??
+                            cameraBlock(row.key, (key) => all.find((one) => one.key === key)?.value === '1', scenario !== 'settings-camera-no-consent'),
+                        }
+                      : row,
+                  )
                   .filter(({ key }) => !VACUUMING.includes(key) || (deviceChosen.get('carpet_mode')?.value ?? 'vacuum') === 'vacuum')
                   .filter(({ key }, _, all) => !SILENCED.includes(key) || all.some((row) => row.key === 'dnd' && row.value === '1')),
                 actions: dockTask ? actions.map(({ key }) => ({ key, blocked: 'dock_busy' as const })) : actions,
@@ -1016,6 +1061,9 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
         deviceChosen.get(message.setting) ??
         recordedLive().device_settings?.[message.group!]?.rows.find((row) => row.key === message.setting);
       deviceChosen.set(message.setting, { value: message.option, time: message.time ?? (message.setting === 'off_peak' ? null : (before?.time ?? null)) });
+      if (message.option === '0') {
+        OFF_WITH[message.setting]?.forEach((key) => deviceChosen.set(key, { value: '0', time: null }));
+      }
       setTimeout(() => livePushes.forEach((push) => push()));
       return { code: 'ok' };
     }
