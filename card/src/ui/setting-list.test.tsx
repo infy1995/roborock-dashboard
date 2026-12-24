@@ -3,6 +3,7 @@ import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import { createTranslator } from '../i18n';
 import { mount, texts } from '../testing/fake-hass';
+import { fire, move } from '../testing/slider';
 import { ICONS, type IconName } from './icons';
 import { SettingList, type ListRow } from './setting-list';
 
@@ -35,7 +36,7 @@ const onOff = (more: Partial<ListRow> = {}) =>
   });
 const timed = (more: Partial<ListRow> = {}) =>
   row('t', {
-    options: [{ option: '1', label: 'First' }, { option: '2', label: 'At a time', timed: true }],
+    options: [{ option: '1', label: 'First' }, { option: '2', label: 'At a time', timed: 'time' }],
     ...more,
   });
 
@@ -67,11 +68,12 @@ const glyph = (element: Element) => {
   return (Object.keys(ICONS) as IconName[]).find((name) => ICONS[name] === d);
 };
 const input = () => root.querySelector<HTMLInputElement>('input[type="time"]');
+const ends = () => [...root.querySelectorAll<HTMLInputElement>('.setting-time label input')];
 const set = () => root.querySelector<HTMLButtonElement>('.setting-time button')!;
-const type = (time: string) =>
+const type = (time: string, field = input()!) =>
   act(() => {
-    input()!.value = time;
-    input()!.dispatchEvent(new Event('input', { bubbles: true }));
+    field.value = time;
+    field.dispatchEvent(new Event('input', { bubbles: true }));
   });
 const key = (element: Element, name: string) =>
   act(() => void element.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true })));
@@ -406,6 +408,101 @@ describe('SettingList', () => {
     expect(head().classList.contains('dim')).toBe(false);
   });
 
+  it('a row may say under itself why it alone waits, for assistive technology too', async () => {
+    await show(onOff({ blocked: true, line: 'Only in the app.' }), row('b'));
+    expect(texts(root, '.setting-list > .control-note')).toEqual([]);
+    const line = root.querySelector('.setting-item > .control-note')!;
+    expect(line.textContent).toBe('Only in the app.');
+    expect(line.previousElementSibling).toBe(head());
+    expect(head().getAttribute('aria-describedby')).toBe(line.id);
+    expect([head().classList.contains('dim'), head().ariaDisabled]).toEqual([true, 'true']);
+    await tap(head());
+    expect(onChoose).not.toHaveBeenCalled();
+    // The row beside it says nothing and can be opened.
+    expect(head(1).hasAttribute('aria-describedby')).toBe(false);
+    await tap(head(1));
+    expect(values()).toHaveLength(2);
+  });
+
+  describe('a setting with a slider', () => {
+    const STEPS = ['10', '20', '30', '40', '50'];
+    const slider = (more: Partial<ListRow> = {}) =>
+      row('v', { kind: 'slider', value: '20%', current: '20', options: STEPS.map((option) => ({ option, label: `${option}%` })), ...more });
+    const range = () => root.querySelector<HTMLInputElement>('input[type="range"]');
+    const said = () => texts(root, '.setting-value')[0];
+
+    it('opens it under the row, with its first and last step marked, and sends nothing', async () => {
+      await show(slider(), row('b'));
+      expect(range()).toBeNull();
+      await tap(head());
+      expect([range()!.value, range()!.ariaLabel, range()!.getAttribute('aria-valuetext')]).toEqual(['1', 'Row v', '20%']);
+      expect(texts(root, '.setting-marks span')).toEqual(['10%', '50%']);
+      expect([head().getAttribute('aria-expanded'), glyph(head()), values().length]).toEqual(['true', 'collapse', 0]);
+      // One row at a time.
+      await tap(head(1));
+      expect(range()).toBeNull();
+      expect(onChoose).not.toHaveBeenCalled();
+    });
+
+    it('the row says the step it is moved to, and it stays open as that is sent', async () => {
+      await show(slider());
+      await tap(head());
+      await fire(range()!, 'pointerdown');
+      await move(range()!, 3);
+      expect(said()).toBe('40%');
+      expect(onChoose).not.toHaveBeenCalled();
+      await fire(range()!, 'pointerup');
+      expect(onChoose.mock.calls).toEqual([['v', '40', undefined]]);
+      await again([slider({ value: '40%', pending: { option: '40', sending: true } as ListRow['pending'] })]);
+      expect([range()!.value, said()]).toEqual(['3', '40%']);
+      await again([slider({ value: '40%', current: '40' })]);
+      expect([range()!.value, said()]).toEqual(['3', '40%']);
+      expect(onChoose).toHaveBeenCalledOnce();
+    });
+
+    it('a move that is closed with the row leaves the value of the vacuum', async () => {
+      await show(slider());
+      await tap(head());
+      await fire(range()!, 'pointerdown');
+      await move(range()!, 3);
+      await again([slider({ blocked: true })]);
+      expect([range(), said()]).toEqual([null, '20%']);
+      expect(onChoose).not.toHaveBeenCalled();
+    });
+
+    it('Esc closes it and sends the step the keys moved it to', async () => {
+      await show(slider());
+      await tap(head());
+      range()!.focus();
+      await key(range()!, 'ArrowRight');
+      await move(range()!, 2);
+      expect(onChoose).not.toHaveBeenCalled();
+      await key(range()!, 'Escape');
+      expect(range()).toBeNull();
+      expect(document.activeElement).toBe(head());
+      expect(onChoose.mock.calls).toEqual([['v', '30', undefined]]);
+    });
+
+    it('starts from the step given where the value is none', async () => {
+      await show(slider({ value: '33%', current: '33', start: '30' }));
+      await tap(head());
+      expect([range()!.value, range()!.getAttribute('aria-valuetext'), said()]).toEqual(['2', '33%', '33%']);
+      expect(root.querySelector('.setting-slider.unset')).toBeNull();
+    });
+
+    it('without steps is a plain row, and with one it is marked once', async () => {
+      await show(slider({ options: [] }), slider({ key: 'w', options: slider().options.slice(1, 2) }));
+      expect(head().tagName).toBe('DIV');
+      await tap(head(1));
+      expect(texts(root, '.setting-marks span')).toEqual(['20%']);
+    });
+  });
+
+  it('a switch without a choice is a plain row with its value', async () => {
+    await show(onOff({ options: [], value: 'On', current: '1' }));
+    expect([head().tagName, texts(head(), '.setting-value'), head().querySelector('.setting-switch')]).toEqual(['DIV', ['On'], null]);
+  });
+
   it('plain rows show the values only', async () => {
     await show();
     await again([row('a'), row('b', { stands: 'unread', value: 'Not read' }), row('c', { stands: 'reading', value: '–' })], { plain: true });
@@ -466,6 +563,96 @@ describe('SettingList', () => {
       // Another value closes the row without it.
       await tap(values()[0]);
       expect(onChoose.mock.calls).toEqual([['t', '1', undefined]]);
+    });
+  });
+
+  describe('a value with a period', () => {
+    /** Off, or on in a period of `atLeast` minutes or more, from 22:00 to `to` where none is known. */
+    const period = (more: Partial<ListRow> = {}, atLeast = 1, to = '07:00') =>
+      row('p', {
+        options: [
+          { option: '0', label: 'Off' },
+          { option: '1', label: 'At set hours', timed: { from: '22:00', to, atLeast } },
+        ],
+        current: '0',
+        value: 'Off',
+        ...more,
+      });
+    const typed = () => ends().map((field) => field.value);
+    const said = () => root.querySelector('.setting-time [aria-live="polite"]')!.textContent;
+    const waits = () => set().getAttribute('aria-disabled') === 'true';
+    const openForm = async (...given: Parameters<typeof period>) => {
+      await show(period(...given));
+      await tap(head());
+      await tap(values()[1]);
+    };
+    const enter = () => act(() => void root.querySelector('.setting-time')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+
+    it('has a field for each end, named, and one Set that sends both in one text', async () => {
+      await openForm();
+      expect(texts(root, '.setting-time label')).toEqual(['From', 'To']);
+      expect(root.querySelector('.setting-time')!.getAttribute('aria-label')).toBe('At set hours');
+      expect(root.querySelectorAll('.setting-time button')).toHaveLength(1);
+      expect([typed(), said(), waits()]).toEqual([['22:00', '07:00'], 'Ends the next day.', false]);
+      expect(onChoose).not.toHaveBeenCalled();
+      await type('13:05', ends()[0]);
+      await type('15:30', ends()[1]);
+      expect([said(), waits()]).toEqual(['', false]);
+      await tap(set());
+      expect(onChoose.mock.calls).toEqual([['p', '1', '13:05-15:30']]);
+      expect(values()).toEqual([]);
+      expect(document.activeElement).toBe(head());
+    });
+
+    it('starts from the hours of the vacuum, else from those of the setting', async () => {
+      await openForm({ time: '21:30-06:15' });
+      expect(typed()).toEqual(['21:30', '06:15']);
+      root.remove();
+      await openForm({}, 360, '06:00');
+      expect(typed()).toEqual(['22:00', '06:00']);
+    });
+
+    it('a push does not change what is typed', async () => {
+      await openForm({ time: '21:30-06:15' });
+      await type('20:00', ends()[0]);
+      await again([period({ time: '23:00-05:00' })]);
+      expect(typed()).toEqual(['20:00', '06:15']);
+    });
+
+    it.each<[string, string, string, number, string, boolean]>([
+      ['equal ends', '22:00', '22:00', 1, 'The start and the end must differ.', false],
+      ['a minute', '22:00', '22:01', 1, '', true],
+      ['a minute less than a day', '22:00', '21:59', 1, 'Ends the next day.', true],
+      ['midnight as the end', '22:00', '00:00', 1, 'Ends the next day.', true],
+      ['a minute too short', '08:00', '13:59', 360, 'At least 6 hours.', false],
+      ['just long enough', '08:00', '14:00', 360, '', true],
+      ['a minute too short across midnight', '22:00', '03:59', 360, 'At least 6 hours.', false],
+      ['just long enough across midnight', '22:00', '04:00', 360, 'Ends the next day.', true],
+      ['equal ends where they are too short too', '22:00', '22:00', 360, 'At least 6 hours.', false],
+      ['no start', '', '07:00', 1, '', false],
+      ['no end', '22:00', '', 360, '', false],
+    ])('%s: %s to %s', async (_, from, to, atLeast, sentence, goes) => {
+      await openForm({}, atLeast);
+      await type(from, ends()[0]);
+      await type(to, ends()[1]);
+      expect([said(), waits()]).toEqual([sentence, !goes]);
+      // Enter in a field and a tap on Set do the same.
+      await enter();
+      const sent = goes ? [['p', '1', `${from}-${to}`]] : [];
+      expect(onChoose.mock.calls).toEqual(sent);
+      if (!goes) {
+        await tap(set());
+        expect(onChoose).not.toHaveBeenCalled();
+        expect(ends()).toHaveLength(2);
+      }
+    });
+
+    it('in Polish', async () => {
+      const pl = createTranslator('pl');
+      expect((['settings.from', 'settings.to', 'settings.next_day', 'settings.same_ends'] as const).map((one) => pl(one))).toEqual([
+        'Od', 'Do', 'Kończy się następnego dnia.', 'Początek i koniec muszą być różne.',
+      ]);
+      expect(pl('settings.at_least_hours', { n: 6 })).toBe('Co najmniej 6 godzin.');
     });
   });
 });

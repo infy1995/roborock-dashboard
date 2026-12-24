@@ -21,7 +21,7 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 | `activity.py` | Clean activity from core's status trait: `is_clean_open` (what core reports), and `CleanActivity` with the start and end of a clean (also one seen from the state before core reports it), the dock tail and the history gate, and `DockMapRefresh`, when the one map refresh after a clean is due (`is_on_dock`). It sends nothing and does not log. |
 | `live.py` | `LiveClean`, the state the listeners receive: its fields from the status trait, the current room, the obstacles of the map, the version of its rooms (`map_rooms_version`), the rooms of a room clean that runs (`task_rooms`), what the card's buttons and warnings need of core's status (`clean_open`, core's open clean, which `active` may run ahead of; `returning`; `unknown_errors`; `dock_tray`, whether the dock has a cleaning tray, from the library's dock features on `source.py`'s `dock_has_tray`; `back_type`, why the robot goes to its dock; `control_features`, which actions the robot has), the rows of the settings of the vacuum and the dock (`DeviceRow`, which the manager fills), the job the dock does (`dock_task`) and those it can be told to do (`DockAction`, both from the manager), and which timeline events are new. |
 | `map_bound.py` | `MapBound`, a value of the robot kept in memory for one map and the version of its rooms (the cleaning order, the settings of each room): what answers a client without a request within `MAP_READ_FRESH_SECONDS`, the one read that keeps or drops an answer, and what a control stored. No Home Assistant import |
-| `options.py` | The options of the options flow as the integration reads them: the numbers with their defaults and limits, the switch "Save obstacle photos", on only when it is true, and the switch "Keep maps of past cleans", on unless it is false. |
+| `options.py` | The options of the options flow as the integration reads them: the numbers with their defaults and limits, the switch "Save obstacle photos", on only when it is true, the switch "Keep maps of past cleans", on unless it is false, and who may change the settings of the vacuum (`change_device_settings`), everybody unless it is set to administrators, and those of the camera with deleting photos (`change_camera_settings`), administrators unless it is set to all; `may_change` takes the one of the group. |
 | `source.py` | `CleanDataSource`, the protocol for where clean data comes from, and `RawCommandSource`, which implements it with core's properties and command channel; also the one door for a control's commands (`async_send`) and the features the controls depend on (`features`), and for the settings of each room the read of their table (`room_settings`), and for the settings of the vacuum and the dock what the two can do (`device_facts`), the values core has (`core_device_values`) and our own reads of the others (`async_read_device`) and of the robot's status before a change (`async_robot_status`), with `RobotRun`, what is read once per run of Home Assistant (the robot's region, and whether it was asked). |
 | `control.py` | The control command of the second path of the writes: the allowlist `RULES`, that is `COMMANDS` (the rows by action: `set_setting`, the cleaning settings and the passes, `rooms`, a clean of the chosen rooms, `zones`, a clean of drawn zones, `reset_part`, a part's counter, `order`, the cleaning order of the rooms, `set_room_settings`, the settings of some rooms, `custom_rooms` and `custom_zones`, a clean of rooms or zones with settings of their own, `whole_home`, a clean of the whole home, `clean_tray` and `drain_tank`, the jobs of the dock, and during a clean `skip`, `add_area` and `back_to_clean`) and `DEVICE_RULES` (a row for each setting of the vacuum and the dock, for the action `set_device_setting`), its rows (`CommandRule`, found by `rule_of`), what a row checks against (`ControlContext`), the answers (`ControlResult`) and `async_control`, which builds and sends in the manager's control slot. |
 | `history.py` | `CleanHistory`, the history of finished cleans of one vacuum: sending one request at a time (a record or its timeline), by the fill or on demand, second reads of early records and notifying listeners. |
@@ -62,7 +62,8 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 | `parsing/map_blocks.py` | The blocks of the map file with a known layout, decoded into typed records in millimetres (`decode_map` gives a `MapData`): the grid with its cell kinds, room boxes and the one conversion from millimetres to cells (`MapGrid`, `classify_cell`, `to_cells`), the carpet flags, the positions, paths, zones, walls and obstacles, and the smaller blocks. A block that does not fit its layout, a repeated one that is superseded and every block without a decoder stay as raw bytes in `MapData.raw`, a misfit with a `Problem` that names a fixed reason (`length`, `header`, `size`, or `records` for more than `MAX_RECORDS` of them) and never any bytes. Only the grid is used, by `parsing/map_rooms.py` (through `decode_grid`); the integration does not call `decode_map`. |
 | `parsing/map_rooms.py` | The rooms of the current map for the card: `read_map_rooms` splits the map file bytes core holds and builds `MapRooms` from the grid (`map_rooms`): the room of each cell as compact runs of letters (`ROOM_LETTERS`, top row first; `cell_letters` expands them again, for the zones of a control), one place inside each room for its name (`RoomLabel`, the cell farthest from the room's edge by a two-pass chamfer distance over the grid, ties to the cell nearest the room's centre of mass, then the leftmost, then the highest, so in the middle of an L-shaped room and never outside it), the `MapFrame` that turns a place on the picture (fractions of its width and height) into the robot's millimetres and back (the inverse of the library's `dimensions.to_img` that `parsing/obstacles.py` places pins by), and a `version` that follows the rooms, their labels, the frame and the map flag, not the robot's path. `MapRoomsError` names a file without a usable grid. `room_cells` counts the cells of each room of a split map file the same way (the removed cells outside). It logs nothing. `map_rooms` keeps the `MapRooms` of the last 4 grids it built (least recently used out first, keyed by flag, grid and removed cells), so the labels are worked out once per grid however often core refreshes the map; that cache retains those grids' cell bytes (the grid, never the map file or its path). |
 | `parsing/clean_modes.py` | The Roborock app's rules of the cleaning settings: the library-shaped part with the names, signatures and codes of python-roborock's pull requests 1055 and 1064 (implemented from the app's rules; it goes once core ships a python-roborock with them) and ours on top: the modes the card shows (`get_app_mode`, with vac then mop from the robot's `seq_type`), the options of each setting (`get_setting_options`), what a mode button writes (`get_mode_button_codes`, `get_mode_button_commands`), the settings of the live payload (`get_cleaning_settings`), what we use of a `get_status` answer (`parse_clean_status`: the sequence, the settings, the state and the dock's `wash_status` and `dss`) and the old water level a slider model pushes (`is_unresolvable_water_level`, the rule of python-roborock 7.29.1; it goes when core ships it). |
-| `parsing/device_settings.py` | The settings of the vacuum (what it does on carpets and on floors) and of the dock (when and how the mop is washed and dried, the cleaning solution, emptying the bin) as one table, `DEVICE_SETTINGS`: when a robot has the setting (`DeviceFacts`), where its value is read (core or a read of our own), the values it takes by model and dock (the app's rules), its commands, and what the robot has once it took them. `robot_settings` gives the ones the robot has, `get_device_settings` those to show, `blocked` tells why one cannot be changed now, `build_dryer` changes one half of the drying and sends the other back as read, and the `parse_*` functions check the answers of the reads. |
+| `parsing/camera_status.py` | The word of the camera's options (`get_camera_status`): its bits, the rows the card may show (`CAMERA_ROWS`), the word with one of them changed, the second look at every word before it goes (`may_become`) and why a row cannot be changed now (`camera_block`). The rows of the group `camera` are built from it. |
+| `parsing/device_settings.py` | The settings of the vacuum (what it does on carpets and on floors, and its own: volume, lights, child lock, off-peak charging, offline map, do not disturb) and of the dock (when and how the mop is washed and dried, the cleaning solution, emptying the bin) as one table, `DEVICE_SETTINGS`: when a robot has the setting (`DeviceFacts`), where its value is read (core or a read of our own), the values it takes by model and dock (the app's rules), its commands, and what the robot has once it took them. `robot_settings` gives the ones the robot has, `get_device_settings` those to show, `blocked` tells why one cannot be changed now, `build_dryer` changes one half of the drying and `build_dnd_actions` one of what do not disturb suppresses, and both send the rest back as read, and the `parse_*` functions check the answers of the reads. |
 | `parsing/dock_task.py` | What the dock does while the robot says it washes the mop: `dock_task` names the cleaning of its tray (`clean_tray`) or the draining of the robot's tank (`drain_tank`) from the codes of `state` and `wash_status`. How old the `wash_status` of core is, the manager judges (`_follow_dock_task`). `action_refusal` says why the dock cannot be told to do one of them now. |
 | `parsing/room_settings.py` | The robot's table of the settings of each room: parsed (`parse_room_settings`), its version (`table_version`), the values, modes, options and defaults of a room, and the table a change writes (`changed_table`), with every other entry as read; what a start of rooms or zones with settings of their own sends (`room_start`, `zone_start`) |
 | `parsing/blob.py` | A blob decoder that joins the 300 and 301 frames of a large obstacle photo, with limits on size and on unfinished responses (`create_blob_response_decoder`). |
@@ -713,14 +714,47 @@ settings in eight rows: the drying is one command with two (`dry_status`,
 vacuums carpets only (`carpet_mode`). The group `floor` has nine, each its own row.
 `carpet_first` and `mop_again` are one bit each of `switch_status` (`_switch_setting`),
 and `carpet_mode` has a third bit of it (`cross`): one read serves both groups, and `sent`
-changes its own bit of the last answer. `collision` is the one row of the vacuum whose
-value core holds (`collision_avoid_status`). A row
+changes its own bit of the last answer. The group `robot`, the vacuum's own settings,
+has ten in fourteen rows: what do not disturb suppresses is one command with five
+(`dnd_<action>`), which show only while `dnd` is on. All six rows of do not disturb go by
+one answer of ours (`DndSetting`); core polls `get_dnd_timer` too, but keeps only the
+hours. A robot with several periods has none of them (`DeviceFacts.has_dnd_list`: bit 140
+of `new_feature_set` of core's device, for which the library has no name). `off_peak` and
+`dnd` have a period in `time` (`DeviceSetting.period`), checked by `period_params`.
+An `offline_map` answer without its field (`common_switch_status`) counts as not read.
+Core holds the values of `collision`, `volume`, `child_lock`, `status_light` and
+`off_peak`. A row
 whose value core should have but does not is left out; one of our own reads stays,
 with where its value stands (`DeviceRowStatus`). A value that is not among those the
 model takes is shown without a choice, so it can never be replaced. A row that is
 hidden for now (`shown`) is still read: what is read goes by `robot_settings`, what is
 shown by `get_device_settings`. `DeviceRow.blocked` is the reason why a row cannot be
 changed now (`DeviceBlock`, see below); no setting of the dock has one.
+
+**Who may change them.** `locked_groups` (`websocket.py`) gives the groups that the user of a
+connection may not change, by `may_change` of `options.py`: with the option "Who can change the
+settings of the vacuum" set to administrators only all but that of the camera, and unless "Who
+can change the settings of the camera" is set to all users the group `camera`
+(`CAMERA_GROUP`), which it names also without a row of it, as the same option decides who
+may delete a saved photo. It is asked in three places:
+
+- `ws_control`, for `set_device_setting`, before `async_control`: `refused` with
+  `admins_only`, so without the slot, the waiting place or a read. The rows of the
+  allowlist know no user and never give that reason;
+- `live_payload`, at every push and for each connection: each row of a locked group is
+  `blocked` with `admins_only` in place of its own reason, but for one that only shows its
+  value, without options, which nobody changes here (`locked` has no default, so that
+  no caller shows the rows open by leaving it out), and `can_delete_photos` is false with the
+  group `camera` locked. The manager, `LiveClean` and
+  `DeviceRow` are the same for all users. A change of the option reloads the entry, which
+  pushes anew; a change of a user's rights shows with the next push, while a request is
+  judged by the rights at the moment it arrives. The card does not ask who the user is;
+- the photo commands (`websocket_photos.py`): `photo_delete` is `admins_only` before the store is
+  asked anything, and `photo_update` gives the store the time and the days
+  (`unless_due` of `PhotoStore.async_set_starred`), which then raises `KeptByStarError`
+  instead of taking a star that alone keeps the photo from the next pruning. Both go by
+  one rule, `_due`, and it is judged in the turn of the change, so that no other change
+  comes between.
 
 **The reads.** `async_read_device_settings` answers a client at once and puts the
 reads into a queue (`_device_queue`), which one background task works off
@@ -758,32 +792,68 @@ reads into a queue (`_device_queue`), which one background task works off
 **A change** (`_device_rule`) is checked against `ControlContext.device_facts` and
 `device`, the values the card shows (`known_device_values`). `check` refuses a row the
 robot does not have, a robot without a known state, in `updating` or `device_offline`,
-and a time of day that is missing or not wanted; it runs again in the build, after
-the waits, which also refuses a value not offered. A row with `fresh` (the drying)
-reads first (`before`) and is judged and built by that answer (`ControlContext.dryer`):
-`build_dryer` changes one half and sends the other back as read.
+and a time of day or a period that is missing, not wanted or in the other's form; it runs again in the build, after
+the waits, which also refuses a value not offered. A row with `fresh` (the
+drying, and what do not disturb suppresses) reads first (`before`) and is judged and built
+by that answer (`ControlContext.fresh`, by the name of the read): `build_dryer` and
+`build_dnd_actions` change one part and send the others back as read. `context.fresh`
+holds only what this very request read, of the kind the row names; without it the build
+refuses, though the values that show may still hold an earlier answer.
 
 **A change that can be blocked.** `blocked` is the one rule for the row of the card
 and for the refusal of its change: `needs`, what the robot must have on (`map`: it
-saves its map; `recognition`: it recognizes obstacles), and `idle_only`, not while a
-clean runs. All six settings of the carpets have both `idle_only` and `map`. Of the
+saves its map; `recognition`: it recognizes obstacles), `idle_only`, not while a
+clean runs, and `off_only`, which can only be turned off here (`app_only`, the voice
+assistant alone). That last reason belongs to a direction: `blocked` gets the `option`
+asked for, and for the row the one its switch could go to (`other_option`). All six settings of the carpets have both `idle_only` and `map`. Of the
 floors `gap_clean`, `mop_again`, `heavy_dirt` and `pet_things` have `idle_only`,
 `collision` has `recognition`, and the other four nothing.
 
 `recognition` goes by the camera status of core's status, which, as
-`collision_avoid_status`, comes only with core's polls and never as a push: until the
+`collision_avoid_status`, comes only with core's polls and never as a push (after a change
+of the camera the held word counts, below): until the
 next poll (about 30 s on a local connection, 1 min over the cloud) a change can still go after the
 recognition was turned off in the app.
 
-The rows without `idle_only` or `fresh` skip `before` in the picture below and are not `once`:
+The rows without `idle_only` or `fresh`, but for the fill light of the camera, skip `before` in the picture below and are not `once`:
 the library may send them again over the cloud, which changes nothing, as each command
 carries the whole value, unless the row was changed again meanwhile.
+
+**The options of the camera.** The group `camera` has five rows, each some bits of one
+word (`parsing/camera_status.py`), which also holds live video and the consents of the app
+and is written whole. So a change never starts from what core or the hold (below) has:
+`_async_read_camera` asks the robot by two commands (`get_prop` with `get_status`, then
+`get_camera_status`), and only a word that both gave goes on (`ControlContext.camera_word`);
+else `CameraWordsDiffer` ends it as `unavailable`. `build` changes the bits of the row and
+asks `may_become`. `_async_run_camera` sends the word once, waits
+`CAMERA_READ_BACK_SECONDS`, reads it back in the same control, and that read decides.
+Another option that reads back otherwise was changed elsewhere: it is logged, never
+repaired. Turning photos off is judged by those reads alone, as core's status may be old.
+A word that is none as we know it, or of a model whose app does not ask for it, is shown
+without options and never written.
+
+Core's status lags behind a change by up to a poll, and a push brings no camera status. So
+`note_camera_status` holds each word the robot told or took (`RobotRun.camera_hold`, kept
+through a reload), and every reader goes through `camera_status()`: the rows, `collision`,
+the Photos tab and the background photos. A word that core shows already is not held.
+`_follow_camera_status` ends the hold at a successful core update that shows the held word
+or a new one, or at the first one `CAMERA_HOLD_SECONDS` (120 s) or more after the word was
+noted, not at 120 s by itself. The accepted cost: an
+option changed back in the app to the word from before shows up to about 2 minutes late.
+When a write was neither confirmed nor read back, also as a stop cancelled it,
+`release_camera_status` ends the hold: the word read before the write may be the old one
+by then, and core's the right one. One that the robot confirmed is held, also when a stop
+or a reload falls into the wait before its read-back.
 
 ```text
 request -> check: row, state, blocked (core's status, no request), time, option
         -> before: the robot's own status (`async_read_robot_status`, in the slot)
         -> build: check again, now also by that answer; the commands
         -> send, each once -> our read-back (`collision`, without `before`: core's refresh)
+
+camera:  before: the status, then the camera word; both alike, else nothing goes
+        -> as asked already: `ok`, nothing sent, before `blocked` is judged
+        -> build, by that word -> send once -> 2 s -> the camera word again -> core's refresh
 ```
 
 - `VacuumManager.task_running` says whether a clean runs: a start of ours that is
@@ -834,8 +904,8 @@ request -> check: row, state, blocked (core's status, no request), time, option
    `tests/integration/test_core_compat.py`);
 2. for a read of our own its name in `ReadName` and `READ_FIELDS`, a parser, and its
    command, parameters and parser in `DEVICE_READS` of `source.py`; what is read once
-   per run goes into `RobotRun`. `fresh` knows only the drying
-   (`ControlContext.dryer`);
+   per run goes into `RobotRun`. A row built from a read of its own request names in
+   `fresh` the class of that answer; an answer of another kind counts as none;
 3. the new commands in [AGENTS.md](AGENTS.md#scope-and-safety), after the owner's yes,
    and in `tests/integration/test_control.py`, the reads in `tests/sim/commands.py`,
    the answers in `tests/sim/vacuum.py`, and the scenario `settings` of
@@ -1368,7 +1438,8 @@ step ends. A wanted photo is one of the current map that the store does not know
 (saved or deleted), that is not given up (`PHOTO_MAX_ATTEMPTS`) and whose time to
 be asked again after a timeout has come: the one that failed least, and among
 equals the first on the map. Whether the robot takes photos is read first from
-core's status, without a request: `observe_core_status`, called from the manager's
+the camera status (core's, or the held one, see
+[the settings](#settings-of-the-vacuum-and-the-dock)), without a request: `observe_core_status`, called from the manager's
 update next to `observe_core_map` (only for a vacuum with photos), reads
 `capture_from_status()` (bit 10 of `camera_status`, the same bit as the library's
 `get_enabled()`; unknown when the status has none), sets the gate (`_enabled`)
@@ -2021,7 +2092,8 @@ lost the file, and is then left out.
   an old link, as every restart makes one, counts as a failed login and the
   warning quotes it. No part of a request goes into a path of a file.
 - The websocket commands of `websocket_photos.py` list what has a file, with
-  links signed for `PHOTO_URL_HOURS`, and star and delete through the store;
+  links signed for `PHOTO_URL_HOURS`, and star and delete through the store, for
+  a user who may (see "Who may change them" above);
   `obstacle_photo` serves a [tap](#a-tap-on-an-obstacle).
   A subscription hears every change of the store (`add_listener`) and of what
   the collector knows (`PhotoCollector.add_listener`, told only when
@@ -2032,7 +2104,7 @@ lost the file, and is then left out.
   a saved photo has its file; else, for a supported vacuum, while the index is
   unreadable (whether photos exist is not known, and the card can say so), or
   with the option on and not `capture_off`. It asks the robot nothing;
-  `capture_off` is the answer the collector already has (from core's status, or
+  `capture_off` is the answer the collector already has (from the camera status, or
   the question), false until it is known, also with saving off. An option
   change reloads the entry, and the subscriptions move to the new manager. A star or delete that cannot be
   written to the index changes nothing; the listeners hear the old state again,
@@ -2112,7 +2184,8 @@ call asks for the small one) on the trait's channel, through the joining decoder
 below.
 `photos_enabled` asks whether taking such photos is switched on in the app (bit 10
 of the camera status); `capture_from_status` reads the same bit from core's
-status without a request, and `camera_status` its raw value. An
+status without a request, and `camera_status` its raw value, or the word held after a
+change of the camera's options (`hold_camera_status`). An
 unanswered request is raised as `PhotoTimeout`. A robot's error answer to
 `get_photo` (an expired id, say) probably looks like one as well, as the blob
 channel waits for a picture only; one that the library raises is `PhotoRefused`
@@ -2198,8 +2271,8 @@ how it is built.
 | `panels/now/` | The "Now" panel on the three zones (`card/src/panels/now/index.tsx`, with its `arrange`): the timeline of the current clean (`card/src/panels/now/current-clean.tsx`), or the last one (`card/src/panels/now/last-clean.tsx`) with its steps; "Before that" (`card/src/panels/now/recent.tsx`); the warnings, "This clean", the station and the parts from what core's entities say (`card/src/panels/now/tiles.tsx`, from `facts` of `DashboardData`). What a panel last logged is kept with the vacuum's `photoChanges` so that a line is logged on change only (`card/src/ui/said.ts`, also for the zones' line of `card/src/ui/panel-layout.tsx`). |
 | `panels/history/` | The "History" panel on the three zones (`card/src/panels/history/index.tsx`, which owns the one `PanelLayout`: the list in List, or on a phone with a clean open the way back; the shown clean in Stage and Details, the newest one in a medium or wide card until one is opened; the notice of the list alone while no clean is shown and none is listed): the totals of all cleans (`card/src/panels/history/totals.tsx`) above the past cleans in one section, grouped per day under a quiet label, each row with a chevron on a phone (`card/src/panels/history/list.tsx`), one clean, which draws Stage and Details itself with `Zone` in every state of its record (`card/src/panels/history/details.tsx`: its heading with how it ended, its facts as tiles and rows and its timeline in Details), the map of that clean in Stage (`card/src/panels/history/past-map.tsx`); its `arrange` measures whether the heading and the facts fit under the map in three columns (`cramped`). |
 | `panels/photos/` | The "Photos" panel on the three zones (`PanelLayout`, the class `zones-photos`): the filters by kind with their counts in List and the saved photos by day in Stage, in the shared day groups (`card/src/panels/photos/grid.tsx`), in three columns the photo shown beside the grid in Details (`MediaViewer` inline, one selection with the overlay: the newest of the filter by itself, a tap, the arrow keys, the next after a delete, the overlay of "Open full view"), the filter of a kind that loses its last photo falling back to All, and the photo viewer over the grid (`MediaViewer` of `card/src/ui/media-viewer.tsx`) with the photos of the shown filter, new links for pictures that fail, the refusals shown over the grid (those whose photo is not open), the photo shown next after a delete, and the focus on the tile of the photo shown last when it closes, also when a photo closed during its change goes (`card/src/panels/photos/index.tsx`). Whether removing a star lets the next cleanup delete a photo is `card/src/data/photos.ts`. The changes on their way and the refused ones, by photo, are kept for the life of the card element in `CardMemory.photoChanges`, one `PhotoChanges` (`card/src/data/photo-changes.ts`) for each vacuum entity, so they outlast a switch of tabs and of the card's vacuum. |
-| `panels/settings/` | The "Settings" panel on the three zones (`PanelLayout`, the class `zones-settings`: equal columns), one group of settings at a time (`dock`, `carpet`, `floor`): with several the list of groups (`GroupList`) before the zones, the chosen one kept by vacuum in `CardMemory.settingsGroups`, and only the shown one is asked for; the sections of the group, each a `SettingList` of the rows the live payload has, the one open row shared by all; in the dock's group Maintenance with the jobs of the dock (`DockJobs` of `card/src/ui/controls.tsx`, sent by `runDockAction` of `useControls`), and the notices of the controls above them (`card/src/panels/settings/index.tsx`, whose `hasSettings` decides whether the tab is there). |
-| `ui/` | Parts panels share: the one section of every panel, its frame, spacing and title (`card/src/ui/section.tsx`), the icons, one per meaning, as Material Design Icons paths (`card/src/ui/icons.ts`, the `IconName` type) and the `Icon` that draws one by name, or an obstacle kind by its glyph (`card/src/ui/icon.tsx`), the blocks sections hold, the same in "Now" and "History": the round button of an icon (`IconButton`), the days of a list, History's cleans and Photos' tiles, each a group named by its label (`DayGroups`, over `byDay` of `card/src/format/dates.ts`), the pill (`Chip`), number tiles, rows of a label and a value, a part with its bar, as a button where its counter can be reset (`PartRow`; the question under it is of `card/src/panels/now/tiles.tsx`), a clean of a list with the result as an icon (`RecordRow`, with a chevron where it opens the clean in place of the list) and how a clean ended beside its headline (`ResultMark`, `CleanHeadline`) (`card/src/ui/blocks.tsx`), the battery icon of the header (`card/src/ui/battery.tsx`), the Routines section under Clean (`card/src/ui/routines.tsx`), the rows of settings, lists that open their values under them, with the time field of a value that has one, and switches that change at the tap, each blocked on its own or all together (`SettingList`), and the head of a setting row, which the cleaning settings use too (`SettingRow`) (`card/src/ui/setting-list.tsx`), what a button was as it was pressed, by which a switch and a Stop judge the click, and a held Enter that clicks once (`usePress`, `card/src/ui/press.ts`), the list of the groups of settings, one element that the stylesheet places beside or above the sections (`GroupList`, `card/src/ui/group-list.tsx`), the time line of steps, oldest on top, where wanted folded to the newest ones until asked for all, and the section "Timeline" whose head stays while its list of steps may scroll (`StepsSection`, the clean in progress and a past clean) (`card/src/ui/timeline.tsx`), notices (`card/src/ui/notice.tsx`), the list of warnings and notices that "Now" shows, and the notice of a failed reset under the row of its part, a warning with its advice where it has one (`WarningList`, `card/src/ui/warnings.tsx`), the setting rows of the Clean section and the one choice of a setting, chips or the water slider (`SettingRows`, `SettingChoice`, `card/src/ui/settings.tsx`, with `RowChoices`, all the choices of one row under their names, which the sheet of a phone, a room and the zones use), the settings of each room and of the drawn zones as one more row under Mode, for the rows and the sheet alike, and the note under Clean about rooms without settings (`roomSettingsRow`, `zoneSettingsRow`, `startNote`, `card/src/ui/room-settings.tsx`), the line that stands in Stage where there is no map, the same in "Now" and "History" (`card/src/ui/no-map-line.tsx`), keeping the keyboard focus and telling where it is (`card/src/ui/focus.ts`), the three zones every panel is laid out in, List, Stage and Details, which the stylesheet places by the form of the card, and what scrolls in them (`card/src/ui/panel-layout.tsx`: `PanelLayout`, with `Zone` and `pair` for a panel that draws Stage and Details itself, `zonesRef`, the class `zones-<panel>`, the word its `arrange` returns, logged once per change, and `fitMap`, where the map gives way on the medium zones), the picture of a map (`card/src/ui/map-picture.tsx`), which part of that picture holds the map (`card/src/ui/map-shape.ts`), the arithmetic of a zoomed map (`card/src/ui/zoom.ts`), what the mouse and fingers do with it (`card/src/ui/zoom-gestures.ts`) and where the zoom of each map is kept (`card/src/ui/zoom-store.ts`), which layout the width of the card has room for and whether the window is high enough (`card/src/ui/form.ts`), what a box that scrolls on its own is for the keyboard, never a wrapper without a box (`card/src/ui/region.ts`), keeping such a box at its newest content (`card/src/ui/stick.ts`), whether the card can be seen (`card/src/ui/visible.ts`), the pins of the obstacles on a map and the focus that stays with them (`card/src/ui/obstacles.tsx`), what Clean cleans, the whole home or the rooms chosen on Now's map: the choice, held against the grid of the live `map_rooms_version` and cleared by another map, a new version or the loss of the grid, What to clean and the rooms' names (always on the map: buttons in Rooms, read only elsewhere, clear of the pins) and dimming on the map (`card/src/ui/room-choice.tsx`), the state around them that "Now" and "History" share (`card/src/ui/use-obstacle-view.tsx`), the viewer of a pin's obstacles, which asks the robot for a photo on a tap or a step only and tells from the list of saved photos, held while it is open, whether a photo is saved (`PinViewer`, `card/src/ui/pin-viewer.tsx`), the one photo viewer of pins and Photos, a native modal dialog (the one modal of the card, `ModalDialog` of `card/src/ui/dialog.tsx`: shown modal while wanted and made modal again, closed by a click beside it, deaf to the click that opened it; or in place, `inline`, beside the grid of Photos: no steps, position or strip, the arrow keys step, "Open full view" in the picture's corner, the refusals it showed cleared when it shows another photo or goes, and neither counted nor cleared while an overlay covers it) with its guards against the click that opened it, the steps, keys, swipe and strip, star and delete of a saved photo, and the one `Picture` of the card (`MediaViewer`, `card/src/ui/media-viewer.tsx`), which pins join into one (`card/src/ui/cluster.ts`) and the symbol and colour of each kind (`card/src/ui/kinds.ts`). |
+| `panels/settings/` | The "Settings" panel on the three zones (`PanelLayout`, the class `zones-settings`: equal columns), one group of settings at a time (`dock`, `carpet`, `floor`, `robot`): with several the list of groups (`GroupList`) before the zones, the chosen one kept by vacuum in `CardMemory.settingsGroups`, and only the shown one is asked for; the sections of the group, each a `SettingList` of the rows the live payload has, the one open row shared by all; in the dock's group Maintenance with the jobs of the dock (`DockJobs` of `card/src/ui/controls.tsx`, sent by `runDockAction` of `useControls`), and the notices of the controls above them (`card/src/panels/settings/index.tsx`, whose `hasSettings` decides whether the tab is there). |
+| `ui/` | Parts panels share: the one section of every panel, its frame, spacing and title (`card/src/ui/section.tsx`), the icons, one per meaning, as Material Design Icons paths (`card/src/ui/icons.ts`, the `IconName` type) and the `Icon` that draws one by name, or an obstacle kind by its glyph (`card/src/ui/icon.tsx`), the blocks sections hold, the same in "Now" and "History": the round button of an icon (`IconButton`), the days of a list, History's cleans and Photos' tiles, each a group named by its label (`DayGroups`, over `byDay` of `card/src/format/dates.ts`), the pill (`Chip`), number tiles, rows of a label and a value, a part with its bar, as a button where its counter can be reset (`PartRow`; the question under it is of `card/src/panels/now/tiles.tsx`), a clean of a list with the result as an icon (`RecordRow`, with a chevron where it opens the clean in place of the list) and how a clean ended beside its headline (`ResultMark`, `CleanHeadline`) (`card/src/ui/blocks.tsx`), the battery icon of the header (`card/src/ui/battery.tsx`), the Routines section under Clean (`card/src/ui/routines.tsx`), the rows of settings, lists that open their values under them, one that opens a slider, with the form of a value that goes with a time of day or a period (both ends, one "Set"), and switches that change at the tap, each blocked on its own, with a line under it where it alone says why, or all together (`SettingList`), and the head of a setting row, which the cleaning settings use too (`SettingRow`) (`card/src/ui/setting-list.tsx`), the slider of a setting with steps, for the water and the volume, whose steps, marks and words the caller gives (`StepSlider`, `card/src/ui/step-slider.tsx`), what a button was as it was pressed, by which a switch and a Stop judge the click, and a held Enter that clicks once (`usePress`, `card/src/ui/press.ts`), the list of the groups of settings, one element that the stylesheet places beside or above the sections (`GroupList`, `card/src/ui/group-list.tsx`), the time line of steps, oldest on top, where wanted folded to the newest ones until asked for all, and the section "Timeline" whose head stays while its list of steps may scroll (`StepsSection`, the clean in progress and a past clean) (`card/src/ui/timeline.tsx`), notices (`card/src/ui/notice.tsx`), the list of warnings and notices that "Now" shows, and the notice of a failed reset under the row of its part, a warning with its advice where it has one (`WarningList`, `card/src/ui/warnings.tsx`), the setting rows of the Clean section and the one choice of a setting, chips or the water slider (`SettingRows`, `SettingChoice`, `card/src/ui/settings.tsx`, with `RowChoices`, all the choices of one row under their names, which the sheet of a phone, a room and the zones use), the settings of each room and of the drawn zones as one more row under Mode, for the rows and the sheet alike, and the note under Clean about rooms without settings (`roomSettingsRow`, `zoneSettingsRow`, `startNote`, `card/src/ui/room-settings.tsx`), the line that stands in Stage where there is no map, the same in "Now" and "History" (`card/src/ui/no-map-line.tsx`), keeping the keyboard focus and telling where it is (`card/src/ui/focus.ts`), the three zones every panel is laid out in, List, Stage and Details, which the stylesheet places by the form of the card, and what scrolls in them (`card/src/ui/panel-layout.tsx`: `PanelLayout`, with `Zone` and `pair` for a panel that draws Stage and Details itself, `zonesRef`, the class `zones-<panel>`, the word its `arrange` returns, logged once per change, and `fitMap`, where the map gives way on the medium zones), the picture of a map (`card/src/ui/map-picture.tsx`), which part of that picture holds the map (`card/src/ui/map-shape.ts`), the arithmetic of a zoomed map (`card/src/ui/zoom.ts`), what the mouse and fingers do with it (`card/src/ui/zoom-gestures.ts`) and where the zoom of each map is kept (`card/src/ui/zoom-store.ts`), which layout the width of the card has room for and whether the window is high enough (`card/src/ui/form.ts`), what a box that scrolls on its own is for the keyboard, never a wrapper without a box (`card/src/ui/region.ts`), keeping such a box at its newest content (`card/src/ui/stick.ts`), whether the card can be seen (`card/src/ui/visible.ts`), the pins of the obstacles on a map and the focus that stays with them (`card/src/ui/obstacles.tsx`), what Clean cleans, the whole home or the rooms chosen on Now's map: the choice, held against the grid of the live `map_rooms_version` and cleared by another map, a new version or the loss of the grid, What to clean and the rooms' names (always on the map: buttons in Rooms, read only elsewhere, clear of the pins) and dimming on the map (`card/src/ui/room-choice.tsx`), the state around them that "Now" and "History" share (`card/src/ui/use-obstacle-view.tsx`), the viewer of a pin's obstacles, which asks the robot for a photo on a tap or a step only and tells from the list of saved photos, held while it is open, whether a photo is saved (`PinViewer`, `card/src/ui/pin-viewer.tsx`), the one photo viewer of pins and Photos, a native modal dialog (the one modal of the card, `ModalDialog` of `card/src/ui/dialog.tsx`: shown modal while wanted and made modal again, closed by a click beside it, deaf to the click that opened it; or in place, `inline`, beside the grid of Photos: no steps, position or strip, the arrow keys step, "Open full view" in the picture's corner, the refusals it showed cleared when it shows another photo or goes, and neither counted nor cleared while an overlay covers it) with its guards against the click that opened it, the steps, keys, swipe and strip, star and delete of a saved photo, and the one `Picture` of the card (`MediaViewer`, `card/src/ui/media-viewer.tsx`), which pins join into one (`card/src/ui/cluster.ts`) and the symbol and colour of each kind (`card/src/ui/kinds.ts`). |
 | `format/` | Areas, durations, times and days, the texts of steps and codes, and which steps are shown and how they group (`card/src/format/steps.ts`), which also gives a clean start the fields of the clean-start event sent in the same second. `card/src/format/settings.ts` decodes what a settings step changed, without texts. `card/src/format/advice.ts` names the advice under a warning, by the error's or warning's message key. `card/src/format/starts.ts` decides what the start of a clean or a room shows, without texts. |
 | `i18n/` | The texts, in English and Polish. |
 | `styles/` | The styles of the shadow root. |
@@ -2230,7 +2303,9 @@ the list that asked for it, as links signed again within the same second are
 the same, so its pictures are tried again. No clock or visibility rule is
 needed, unlike for the map, as `PhotoView` answers an old link with 404, which is
 not counted as a failed login. Star and delete go through `starPhoto` and
-`deletePhoto` of `DashboardData`, which resolve to null or the error code; the
+`deletePhoto` of `DashboardData`, which resolve to null or the error code; who
+may not delete is said by the live data (`mayDeletePhotos` of `card/src/data/photos.ts`),
+which both callers of the viewer hand it as `canDelete`; the
 panel does not edit its list and shows what the next push says (a delete closes
 the opened photo at once). An opened photo
 takes the place of the grid, which stays mounted and hidden under it, so its

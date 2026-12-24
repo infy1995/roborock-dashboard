@@ -30,7 +30,7 @@ const flushed = (page: Page) => page.evaluate(() => undefined);
 /** The step the slider shows, from its value text ("Medium, 15"). */
 const step = async (slider: Locator) => Number((await slider.getAttribute('aria-valuetext'))!.split(', ').pop());
 
-/** The keys' wait of the slider (KEY_WAIT_MS of src/ui/settings.tsx, which the browser tests do not import). */
+/** The keys' wait of the slider (KEY_WAIT_MS of src/ui/step-slider.tsx, which the browser tests do not import). */
 const KEY_WAIT_MS = 1000;
 
 /** Stops the page's timers a moment from now: from there they run only as the test steps them. */

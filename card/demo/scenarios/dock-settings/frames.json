@@ -824,6 +824,7 @@
      "request": {"type": "roborock_dashboard/subscribe_live", "entity_id": "vacuum.demo_robot"},
      "event": {
       "has_photos_tab": true,
+      "can_delete_photos": true,
       "supports_live": true,
       "active": false,
       "state": "charging",
@@ -867,7 +868,31 @@
         ],
         "actions": [{"key": "clean_tray", "blocked": null}, {"key": "drain_tank", "blocked": null}]
        },
-       "floor": {"rows": [{"key": "mop_again", "status": "unasked", "value": null, "options": [], "time": null, "blocked": null}], "actions": []}
+       "floor": {"rows": [{"key": "mop_again", "status": "unasked", "value": null, "options": [], "time": null, "blocked": null}], "actions": []},
+       "robot": {
+        "rows": [
+         {
+          "key": "volume",
+          "status": "ready",
+          "value": "50",
+          "options": ["10", "15", "20", "25", "30", "35", "40", "45", "50", "55", "60", "65", "70", "75", "80", "85", "90", "95", "100"],
+          "time": null,
+          "blocked": null
+         },
+         {"key": "button_light", "status": "unasked", "value": null, "options": [], "time": null, "blocked": null},
+         {"key": "dnd", "status": "unasked", "value": null, "options": [], "time": null, "blocked": null}
+        ],
+        "actions": []
+       },
+       "camera": {
+        "rows": [
+         {"key": "obstacle_recognition", "status": "ready", "value": "1", "options": ["0", "1"], "time": null, "blocked": null},
+         {"key": "pet_care", "status": "ready", "value": "0", "options": ["0", "1"], "time": null, "blocked": null},
+         {"key": "fill_light", "status": "ready", "value": "1", "options": ["0", "1"], "time": null, "blocked": null},
+         {"key": "obstacle_photos", "status": "ready", "value": "1", "options": ["0", "1"], "time": null, "blocked": null}
+        ],
+        "actions": []
+       }
       }
      }
     },

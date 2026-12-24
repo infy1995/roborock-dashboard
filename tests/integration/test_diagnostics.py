@@ -57,6 +57,8 @@ OPTIONS = {
     "save_obstacle_photos": False,
     "photo_retention_days": 7,
     "keep_past_maps": True,
+    "change_device_settings": "all",
+    "change_camera_settings": "admins",
 }
 
 
@@ -109,6 +111,7 @@ async def _setup(
     api.clean_summary.records = [RECORD_ID]
     coordinator = _coordinator(DUID, properties_api=api)
     coordinator.last_update_success = True
+    coordinator.device.device_info = SimpleNamespace(share=False)
     core = make_roborock_entry([coordinator])
     dr.async_get(hass).async_get_or_create(
         config_entry_id=core.entry_id,
@@ -194,6 +197,7 @@ async def test_the_diagnostics_of_a_set_up_entry(
                     "clean_order": False,
                     "room_settings": False,
                 },
+                "shared": False,
                 "live": {
                     "supported": True,
                     "cleaning": False,

@@ -45,6 +45,8 @@ const SOURCES = {
   'new-clean': { folder: 'past-map', frames: [0, 1] },
   'no-map': { folder: 'no-map', frames: [0, 1] },
   photos: { folder: 'photos', frames: [0] },
+  // The same photos for a user who may not delete them (fake-hass.ts says it).
+  'photos-admins': { folder: 'photos', frames: [0] },
   obstacles: { folder: 'obstacles', frames: [0, 1, 2] },
   // The clean of the recording, with the settings that a choice in the demo changes.
   'settings-cleaning': { folder: 'cleaning', frames: [0, 2] },
@@ -57,16 +59,24 @@ const SOURCES = {
   // (fake-hass.ts makes it), and the same one whose settings of the rooms are not read.
   'room-settings': { folder: 'dock-settings', frames: [0] },
   'room-settings-unread': { folder: 'dock-settings', frames: [0] },
-  // A vacuum with settings of its dock, of carpets and of floors, all of them read.
+  // A vacuum with settings of its dock, of carpets, of floors and of its own, all of them read.
   'device-settings': { folder: 'settings', frames: [0] },
   // The same vacuum, whose rows wait or are not read (fake-hass.ts makes it): an unfinished clean, no map
-  // saved, the recognition of obstacles off, two levels of fewer collisions, a change that is not answered.
+  // saved, the recognition of obstacles off, a user who is no administrator, two levels of fewer collisions, a change that is not answered,
+  // do not disturb off, a volume between two steps of its slider, a vacuum with settings of its dock alone.
   'settings-clean': { folder: 'settings', frames: [0] },
   'settings-no-map': { folder: 'settings', frames: [0] },
   'settings-no-recognition': { folder: 'settings', frames: [0] },
+  'settings-admins': { folder: 'settings', frames: [0] },
   'settings-two-levels': { folder: 'settings', frames: [0] },
   'settings-unread': { folder: 'settings', frames: [0] },
   'settings-sending': { folder: 'settings', frames: [0] },
+  'settings-dnd-off': { folder: 'settings', frames: [0] },
+  'settings-volume-odd': { folder: 'settings', frames: [0] },
+  'settings-camera-no-consent': { folder: 'settings', frames: [0] },
+  'settings-camera-no-photos': { folder: 'settings', frames: [0] },
+  'settings-camera-busy': { folder: 'settings', frames: [0] },
+  'settings-one-group': { folder: 'cleaning', frames: [0] },
   // The same dock while it cleans its tray (fake-hass.ts makes the job).
   'dock-task': { folder: 'dock-settings', frames: [0] },
   // The clean of the recording while the dock washes the mop (fake-hass.ts: core's vacuum Docked, the live state).
@@ -98,7 +108,8 @@ export const TIME_FIELDS = ['begin', 'end', 'time', 'seen'] as const;
  */
 export const ID_FIELDS = ['record_id', 'uid', 'id', 'key', 'task_id'] as const;
 
-const TIME_OF_DAY = /^\d\d:\d\d$/;
+/** A time of day (`07:05`) or a period (`22:00-07:00`), which stay as recorded. */
+const TIME_OF_DAY = /^\d\d:\d\d(-\d\d:\d\d)?$/;
 
 /** A file of the recording, which a payload names where Home Assistant gave a link. */
 const FILE = /^(map-\d+|past-map-\d+|photo-[0-9a-f]+)\.(png|jpg)$/;

@@ -371,7 +371,8 @@ The critical modules are those where a bug costs most or shows least:
   `diagnostics.py` (the download a user attaches to a public issue),
   `control.py` (the allowlist of what may be written to a vacuum),
   `parsing/clean_modes.py` and `parsing/device_settings.py` (the app's setting
-  rules, which decide the values a control writes), `parsing/dock_task.py`
+  rules, which decide the values a control writes), `parsing/camera_status.py` (the
+  word of the camera, which also holds live video and the consents), `parsing/dock_task.py`
   (whether the dock may be told to do a job), and `parsing/room_settings.py` (the
   settings of each room, a table that a change writes whole).
 - Python, critical: setup and unload (`__init__.py`), the state of the robot

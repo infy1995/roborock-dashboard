@@ -1150,6 +1150,16 @@ describe('useControls: the settings', () => {
     expect(pendingRows()).toEqual({});
   });
 
+  it('a waiting choice whose value shows by its turn is still sent', async () => {
+    await show();
+    await choose('fan', '102');
+    await choose('water', '230');
+    const water = saros().settings.map((row) => (row.key === 'water' ? { ...row, current: 230 } : row));
+    await again({ cleaning: saros({ settings: water }) });
+    await answer(0, { code: 'ok' });
+    expect(sent().map(({ setting, option }) => [setting, option])).toEqual([['fan', '102'], ['water', '230']]);
+  });
+
   it('a tap during a read that showed another value is still sent once, and waits for its own', async () => {
     let settle!: () => void;
     const read = new Promise<void>((resolve) => (settle = resolve));
@@ -3050,6 +3060,8 @@ describe('useControls: the settings of the vacuum and its dock', () => {
     /** Its other groups. */
     carpet?: DeviceSettingRow[];
     floor?: DeviceSettingRow[];
+    robot?: DeviceSettingRow[];
+    camera?: DeviceSettingRow[];
     epoch?: number;
     entityId?: string;
     reading?: () => Promise<unknown> | null;
@@ -3058,8 +3070,8 @@ describe('useControls: the settings of the vacuum and its dock', () => {
   let hass: Hass;
   let target: HTMLElement;
   let debug: ReturnType<typeof vi.spyOn>;
-  function DockProbe({ state = 'docked', live = { state: null, active: false }, dock = ROWS, carpet = [], floor = [], epoch = 0, entityId = VACUUM, reading }: Props) {
-    const device = { dock: { rows: dock, actions: [] }, carpet: { rows: carpet, actions: [] }, floor: { rows: floor, actions: [] } };
+  function DockProbe({ state = 'docked', live = { state: null, active: false }, dock = ROWS, carpet = [], floor = [], robot = [], camera = [], epoch = 0, entityId = VACUUM, reading }: Props) {
+    const device = { dock: { rows: dock, actions: [] }, carpet: { rows: carpet, actions: [] }, floor: { rows: floor, actions: [] }, robot: { rows: robot, actions: [] }, camera: { rows: camera, actions: [] } };
     latest = useControls(hass, entityId, state, live, t, epoch, [], { cleaning: CLEANING, device, reading }, []);
     return null;
   }
@@ -3314,6 +3326,31 @@ describe('useControls: the settings of the vacuum and its dock', () => {
     expect(pendingRows()).toEqual({ 'carpet.carpet_mode': 'avoid', 'dock.smart_wash': '600' });
   });
 
+  it('a period goes whole with its option only, and is held until those hours show', async () => {
+    const quiet = (value: string, time: string | null): DeviceSettingRow[] => [
+      { key: 'dnd', status: 'ready', value, options: ['0', '1'], time, blocked: null },
+    ];
+    await show({ robot: quiet('1', '22:00-07:00') });
+    const set = (option: string, time?: string) => act(() => latest!.chooseDevice('robot', 'dnd', option, time));
+    await set('1');
+    await set('0', '22:00-07:00');
+    // Those it has already.
+    await set('1', '22:00-07:00');
+    expect(sent()).toEqual([]);
+    await set('1', '23:00-06:00');
+    expect(sent()).toEqual([request('dnd', '1', { group: 'robot', time: '23:00-06:00' })]);
+    await answer(0, { code: 'ok' });
+    await again({ robot: quiet('1', '22:00-07:00') });
+    expect(pendingRows()).toEqual({ 'robot.dnd': '1' });
+    await again({ robot: quiet('1', '23:00-06:00') });
+    expect(pendingRows()).toEqual({});
+    // Off, it keeps its hours, which say nothing then.
+    await set('0');
+    await answer(1, { code: 'ok' });
+    await again({ robot: quiet('0', '23:00-06:00') });
+    expect(pendingRows()).toEqual({});
+  });
+
   it('on and off again in a row ends as the last tap says', async () => {
     await show({ floor: FLOOR(null) });
     await choose('floor', 'gap_clean', '1');
@@ -3345,6 +3382,95 @@ describe('useControls: the settings of the vacuum and its dock', () => {
     expect(sent()).toEqual([request('smart_wash', '600'), request('mop_reach', '1', { group: 'floor' })]);
     expect(latest!.notices).toEqual(['The change of "Narrow gaps" was not sent. Try again.']);
     expect(debug).toHaveBeenCalledWith('roborock-dashboard-card: control %s: dropped (%s)', 'gap_clean', 'blocked');
+  });
+
+  it('what waits is dropped, with the notice, when the user may not change the settings any more', async () => {
+    await show({ floor: FLOOR(null) });
+    await choose('floor', 'gap_clean', '1');
+    await choose('floor', 'mop_reach', '1');
+    await again({ floor: FLOOR('admins_only').map((row) => ({ ...row, blocked: 'admins_only' as const })) });
+    await answer(0, { code: 'refused', reason: 'admins_only' });
+    expect(sent()).toEqual([request('gap_clean', '1', { group: 'floor' })]);
+    expect(latest!.notices).toEqual([
+      'Couldn\'t change "Narrow gaps". Only a Home Assistant administrator can change these settings.',
+      'The change of "Extending mop" was not sent. Try again.',
+    ]);
+    expect(debug).toHaveBeenCalledWith('roborock-dashboard-card: control %s: dropped (%s)', 'mop_reach', 'blocked');
+  });
+
+  it('the voice assistant turned off, then on before that shows, is told to be of the app only', async () => {
+    await show({ robot: [{ key: 'voice_assistant', status: 'ready', value: '1', options: ['0', '1'], time: null, blocked: null }] });
+    await choose('robot', 'voice_assistant', '0');
+    await choose('robot', 'voice_assistant', '1');
+    await answer(0, { code: 'ok' });
+    await answer(1, { code: 'refused', reason: 'app_only' });
+    expect(sent()).toEqual(['0', '1'].map((option) => request('voice_assistant', option, { group: 'robot' })));
+    expect(latest!.notices).toEqual(['Couldn\'t change "Voice assistant". This can be changed only in the Roborock app.']);
+  });
+
+  it('photos turned off, then on, are dropped when they turn out to be of the app only', async () => {
+    const photos = (value: string, blocked: DeviceSettingRow['blocked']): DeviceSettingRow[] => [
+      { key: 'obstacle_photos', status: 'ready', value, options: ['0', '1'], time: null, blocked },
+    ];
+    await show({ camera: photos('1', null) });
+    await choose('camera', 'obstacle_photos', '0');
+    await choose('camera', 'obstacle_photos', '1');
+    await again({ camera: photos('0', 'app_only') });
+    await answer(0, { code: 'ok' });
+    expect(sent()).toEqual([request('obstacle_photos', '0', { group: 'camera' })]);
+    expect(latest!.notices).toEqual(['The change of "Obstacle photos" was not sent. Try again.']);
+    expect(debug).toHaveBeenCalledWith('roborock-dashboard-card: control %s: dropped (%s)', 'obstacle_photos', 'blocked');
+  });
+
+  describe('an option that went off with another one', () => {
+    const KEYS = ['obstacle_recognition', 'pet_care', 'obstacle_photos', 'pet_photos'];
+    /** The camera with these on, and these off that wait for another one. */
+    const camera = (on: string[], blocked: Record<string, DeviceSettingRow['blocked']> = {}): DeviceSettingRow[] =>
+      KEYS.map((key) => ({ key, status: 'ready', value: on.includes(key) ? '1' : '0', options: ['0', '1'], time: null, blocked: blocked[key] ?? null }));
+    const off = (...keys: string[]) => keys.map((key) => request(key, '0', { group: 'camera' }));
+
+    it('is not sent, and nothing is told, when it was tapped off too', async () => {
+      await show({ camera: camera(KEYS) });
+      await choose('camera', 'pet_care', '0');
+      await choose('camera', 'pet_photos', '0');
+      await again({ camera: camera(['obstacle_recognition', 'obstacle_photos'], { pet_photos: 'pet_care_off' }) });
+      await answer(0, { code: 'ok' });
+      expect(sent()).toEqual(off('pet_care'));
+      expect([latest!.notices, pendingRows()]).toEqual([[], {}]);
+      expect(debug).toHaveBeenCalledWith('roborock-dashboard-card: control %s: already set', 'pet_photos');
+    });
+
+    it('nor are both photos after recognition', async () => {
+      await show({ camera: camera(KEYS) });
+      for (const key of ['obstacle_recognition', 'obstacle_photos', 'pet_photos']) {
+        await choose('camera', key, '0');
+      }
+      await again({ camera: camera(['pet_care'], { obstacle_photos: 'recognition_off', pet_photos: 'recognition_off' }) });
+      await answer(0, { code: 'ok' });
+      expect(sent()).toEqual(off('obstacle_recognition'));
+      expect([latest!.notices, pendingRows()]).toEqual([[], {}]);
+    });
+
+    it('is sent where the vacuum has not taken it along yet', async () => {
+      await show({ camera: camera(KEYS) });
+      await choose('camera', 'pet_care', '0');
+      await choose('camera', 'pet_photos', '0');
+      await answer(0, { code: 'ok' });
+      expect(sent()).toEqual(off('pet_care', 'pet_photos'));
+    });
+
+    it('off, on and off again ends off, also when the first off shows as the on is on its way', async () => {
+      const all = camera(KEYS);
+      const without = camera(KEYS.filter((key) => key !== 'pet_photos'));
+      await show({ camera: all });
+      await choose('camera', 'pet_photos', '0');
+      await answer(0, { code: 'ok' });
+      await choose('camera', 'pet_photos', '1');
+      await choose('camera', 'pet_photos', '0');
+      await again({ camera: without });
+      await answer(1, { code: 'ok' });
+      expect(sent().map((one) => one.option)).toEqual(['0', '1', '0']);
+    });
   });
 
   it('a row that is blocked no more sends nothing by itself', async () => {

@@ -1330,7 +1330,7 @@ async def test_an_unreadable_map_keeps_a_photo_s_retry_but_not_its_wait(
     assert await setup.poll() == [f"photo {IDS[0]}"]
 
 
-FROM_STATUS = "Obstacle photo capture of ...1234: {} (from core's status)"
+FROM_STATUS = "Obstacle photo capture of ...1234: {} (from the camera status)"
 ASKED = "Obstacle photo capture of ...1234: {} (asked)"
 NO_CAMERA_STATUS = (
     "Obstacle photo capture of ...1234: core's status has no camera status; "

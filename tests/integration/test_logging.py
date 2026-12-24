@@ -135,7 +135,8 @@ async def test_options_change_is_logged_once_with_explicit_values(
     assert messages == [
         f"Options of {entry.entry_id} changed "
         "(retention_cleans=50, "
-        "save_obstacle_photos=False, photo_retention_days=7); reloading"
+        "save_obstacle_photos=False, photo_retention_days=7, "
+        "change_device_settings=all, change_camera_settings=admins); reloading"
     ]
     assert _debug(caplog, "retention_cleans=50")
 

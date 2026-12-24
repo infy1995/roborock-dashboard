@@ -38,7 +38,12 @@ from .const import (
 from .history_file import async_delete_history, history_store_key
 from .layer_store import LayerStore, async_delete_layers
 from .manager import VacuumManager
-from .options import photo_days, save_photos
+from .options import (
+    change_camera_settings,
+    change_device_settings,
+    photo_days,
+    save_photos,
+)
 from .past_map_store import PastMapStore, async_delete_past_maps
 from .past_map_view import PastMapView
 from .photo_store import PhotoStore, async_delete_photos, is_vacuum_hash, vacuum_hash
@@ -463,11 +468,14 @@ async def _async_options_updated(
     """Reload so new options take effect."""
     _LOGGER.debug(
         "Options of %s changed (retention_cleans=%s, "
-        "save_obstacle_photos=%s, photo_retention_days=%s); reloading",
+        "save_obstacle_photos=%s, photo_retention_days=%s, "
+        "change_device_settings=%s, change_camera_settings=%s); reloading",
         entry.entry_id,
         entry.options.get(CONF_RETENTION, DEFAULT_RETENTION),
         save_photos(entry.options),
         photo_days(entry.options),
+        change_device_settings(entry.options),
+        change_camera_settings(entry.options),
     )
     await hass.config_entries.async_reload(entry.entry_id)
 

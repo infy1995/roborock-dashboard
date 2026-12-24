@@ -2,7 +2,8 @@
 
 They list, star and delete what is saved in Home Assistant, which asks nothing
 of the robot, and give the link to the photo of a tapped obstacle, which may.
-Neither a photo's uid nor its link is ever logged.
+Neither a photo's uid nor its link is ever logged. Who may delete a photo is
+asked here (``locked_groups``): the store knows no user.
 """
 
 from __future__ import annotations
@@ -19,11 +20,18 @@ from homeassistant.helpers import config_validation as cv
 from .const import PHOTO_MAX_UNSTARRED
 from .links import SignedLinks
 from .manager import VacuumManager
-from .options import photo_days, save_photos
+from .options import CAMERA_GROUP, photo_days, save_photos
 from .parsing.obstacles import obstacle_type
-from .photo_store import PhotoStore
+from .photo_store import KeptByStarError, PhotoStore
 from .photo_view import photo_url
-from .websocket import ERR_UNAVAILABLE, require_manager, subscribe_manager
+from .photos import unix_now
+from .websocket import (
+    ADMINS_ONLY,
+    ERR_UNAVAILABLE,
+    locked_groups,
+    require_manager,
+    subscribe_manager,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -33,6 +41,7 @@ COMMAND_PHOTO_UPDATE = "roborock_dashboard/photo_update"
 COMMAND_PHOTO_DELETE = "roborock_dashboard/photo_delete"
 COMMAND_OBSTACLE_PHOTO = "roborock_dashboard/obstacle_photo"
 
+_ADMINS_DELETE = "only an administrator may delete photos"
 _UID = cv.matches_regex(r"[0-9a-f]{20}\Z")
 
 
@@ -123,9 +132,17 @@ async def _async_change(
     hass: HomeAssistant,
     connection: websocket_api.ActiveConnection,
     msg: dict[str, Any],
-    change: Callable[[PhotoStore], Awaitable[bool]],
+    change: Callable[
+        [PhotoStore, Callable[[], tuple[float, int]] | None], Awaitable[bool]
+    ],
+    *,
+    deletes: bool = False,
 ) -> None:
     """Run a change of one photo and answer how it went.
+
+    A user who may not delete photos is refused a change that ``deletes`` before
+    anything else. Any other change of theirs can ask for the time and the days a
+    photo is kept, so that the store does not take a star that alone keeps its photo.
 
     A vacuum that is not loaded is ``unavailable``: ``not_found`` would say that
     the photo is gone, which nothing checked.
@@ -139,12 +156,22 @@ async def _async_change(
         _LOGGER.debug("%s of %s refused: %s", command, msg["entity_id"], reason)
         connection.send_error(msg["id"], code, reason)
 
+    def due() -> tuple[float, int]:
+        return unix_now(), photo_days(manager.entry.options)
+
+    may_not_delete = CAMERA_GROUP in locked_groups(manager, connection)
+    if deletes and may_not_delete:
+        refuse(ADMINS_ONLY, _ADMINS_DELETE)
+        return
     store = manager.photos.store
     if not store.readable:
         refuse(ERR_UNAVAILABLE, "the index is unreadable")
         return
     try:
-        done = await change(store)
+        done = await change(store, due if may_not_delete else None)
+    except KeptByStarError:
+        refuse(ADMINS_ONLY, _ADMINS_DELETE)
+        return
     except OSError:
         refuse(ERR_UNAVAILABLE, "the index was not written")
         return
@@ -168,12 +195,17 @@ async def ws_photo_update(
     connection: websocket_api.ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
-    """Star or unstar a saved photo."""
+    """Star or unstar a saved photo.
+
+    To take the star that alone keeps a photo is to delete it: only for a user who may.
+    """
     await _async_change(
         hass,
         connection,
         msg,
-        lambda store: store.async_set_starred(msg["uid"], msg["starred"]),
+        lambda store, unless_due: store.async_set_starred(
+            msg["uid"], msg["starred"], unless_due=unless_due
+        ),
     )
 
 
@@ -192,7 +224,11 @@ async def ws_photo_delete(
 ) -> None:
     """Delete a saved photo for good."""
     await _async_change(
-        hass, connection, msg, lambda store: store.async_delete(msg["uid"])
+        hass,
+        connection,
+        msg,
+        lambda store, _: store.async_delete(msg["uid"]),
+        deletes=True,
     )
 
 

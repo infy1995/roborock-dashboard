@@ -5,7 +5,7 @@
 // native modal dialog, or in its place on the page (`inline`). It asks the robot
 // for nothing: the caller gives the pictures, and a step asks through it.
 import type { ComponentChildren } from 'preact';
-import { useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { Change, PhotoChanges } from '../data/photo-changes';
 import { deletedWithoutStar } from '../data/photos';
 import type { Photo, PhotosPayload } from '../data/types';
@@ -95,8 +95,15 @@ export interface MediaItem {
   gone?: boolean;
 }
 
+/** What a refusal of a change of a photo means, where the card has words for its code. */
+export function refusalText(code: string, t: Translate): string | null {
+  return code === 'not_found' ? t('viewer.gone') : code === 'admins_only' ? t('photos.admins_only') : null;
+}
+
 /** What the viewer changes of a saved photo, and how the caller hears of it. */
 export interface MediaActions {
+  /** Whether this user may delete photos (`mayDeletePhotos`); else Delete is dimmed and says why. */
+  canDelete: boolean;
   /** Stars or unstars a photo; resolves to null, or to the code of a refusal. */
   star(uid: string, starred: boolean): Promise<string | null>;
   /** Deletes a photo for good; resolves to null, or to the code of a refusal. */
@@ -198,6 +205,7 @@ export function MediaViewer({
   const root = useRef<HTMLDivElement>(null);
   const titleId = useId();
   const questionId = useId();
+  const deniedId = useId();
   const closeButton = useRef<HTMLButtonElement>(null);
   const backButton = useRef<HTMLButtonElement>(null);
   const starButton = useRef<HTMLButtonElement>(null);
@@ -205,7 +213,7 @@ export function MediaViewer({
   const cancelButton = useRef<HTMLButtonElement>(null);
 
   // The changes on their way and the refused ones: drawn anew as they change.
-  const { changes } = actions;
+  const { changes, canDelete, payload } = actions;
   // The refusals the user saw in the open view, by photo, with their codes: they
   // go with it, so that they do not come back over the page it was opened from.
   const seenRefusals = useRef(new Map<string, string>());
@@ -250,7 +258,25 @@ export function MediaViewer({
   // The question asked, for the item it was asked of; and what asked it, which
   // gets the focus back when it is answered.
   const [question, setQuestion] = useState<{ key: string; kind: Question } | null>(null);
+  // What this user may not do with the item: to take the star that alone keeps a
+  // photo is to delete it. A question open as the right goes is dropped.
+  const saved = item?.photo;
+  const denied: Record<Question, boolean> = {
+    delete: !canDelete,
+    unstar:
+      !canDelete && !!saved?.starred && payload !== null && deletedWithoutStar(saved, payload, Date.now(), 0),
+  };
   const asked = item && question?.key === item.key ? question.kind : null;
+  useLayoutEffect(() => {
+    if (question && denied[question.kind]) {
+      setQuestion(null);
+    }
+  });
+  useEffect(() => {
+    if (wanted && !canDelete) {
+      console.debug('roborock-dashboard-card: viewer: only an administrator may delete photos');
+    }
+  }, [wanted, canDelete]);
   // The question shown at the last draw: the focus moves only when it comes or goes.
   const lastAsked = useRef<Question | null>(null);
   // The item shown last, to hear that it left the items.
@@ -403,15 +429,22 @@ export function MediaViewer({
       console.debug('roborock-dashboard-card: viewer: delete');
       void run(target, 'delete', () => actions.remove(target.uid), () => actions.onDeleted(target));
     };
+    /** Whether only an administrator may do it, which the row of the pills says. */
+    const refusedHere = (kind: Question) => {
+      if (denied[kind]) {
+        console.debug('roborock-dashboard-card: viewer: %s is for administrators; click ignored', kind);
+      }
+      return denied[kind];
+    };
     const toggleStar = (target: Photo) => {
-      if (waiting()) {
+      if (refusedHere('unstar') || waiting()) {
         return;
       }
       changes.refuse(target.uid, null);
       if (
         target.starred &&
-        actions.payload !== null &&
-        deletedWithoutStar(target, actions.payload, Date.now())
+        payload !== null &&
+        deletedWithoutStar(target, payload, Date.now())
       ) {
         ask('unstar');
       } else {
@@ -419,7 +452,7 @@ export function MediaViewer({
       }
     };
     const askDelete = (target: Photo) => {
-      if (!waiting()) {
+      if (!refusedHere('delete') && !waiting()) {
         changes.refuse(target.uid, null);
         ask('delete');
       }
@@ -432,7 +465,12 @@ export function MediaViewer({
         starTo(target, false);
       }
     };
-    const blocked = sending ? 'true' : undefined;
+    // Once: a refusal for the same reason, shown above the pills, says it already.
+    const saysDenied = !canDelete && refused !== 'admins_only';
+    const blocked = (kind: Question) => ({
+      'aria-disabled': sending || denied[kind] ? ('true' as const) : undefined,
+      'aria-describedby': denied[kind] && saysDenied ? deniedId : undefined,
+    });
 
     let frame: ComponentChildren;
     if (typeof picture === 'object') {
@@ -593,9 +631,9 @@ export function MediaViewer({
         {!overlay && title}
         {(refused !== null || item.gone) && (
           <Notice alert>
-            {refused === null || refused === 'not_found'
+            {refused === null
               ? t('viewer.gone')
-              : t('photos.change_failed', { code: refused })}
+              : (refusalText(refused, t) ?? t('photos.change_failed', { code: refused }))}
           </Notice>
         )}
         {asked === null || !photo ? (
@@ -608,7 +646,7 @@ export function MediaViewer({
                   ref={starButton}
                   type="button"
                   class={photo.starred ? 'pill favorite' : 'pill'}
-                  aria-disabled={blocked}
+                  {...blocked('unstar')}
                   onClick={() => toggleStar(photo)}
                 >
                   <Icon name={photo.starred ? 'favorite' : 'star'} size={20} />
@@ -618,12 +656,18 @@ export function MediaViewer({
                   ref={removeButton}
                   type="button"
                   class="pill"
-                  aria-disabled={blocked}
+                  {...blocked('delete')}
                   onClick={() => askDelete(photo)}
                 >
                   <Icon name="delete" size={20} />
                   {t('photos.delete')}
                 </button>
+                {saysDenied && (
+                  <p id={deniedId} class="viewer-line viewer-denied">
+                    <Icon name="info" size={16} />
+                    {t('photos.admins_only')}
+                  </p>
+                )}
               </div>
             ) : (
               photo === null &&

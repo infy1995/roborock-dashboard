@@ -9,6 +9,37 @@ changes bump the minor version.
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-24
+
+### Added
+
+- **Settings of the vacuum itself.** The Settings tab has a new group, Vacuum: quiet
+  hours and what they silence, volume, child lock, lights, the voice assistant,
+  off-peak charging and the position on the map with an empty battery. You see what
+  your vacuum has. The card can only turn the voice assistant off: turning it on needs
+  your consent in the Roborock app.
+- **Settings of the camera.** Another new group, Camera: obstacle recognition, care
+  around pets, the fill light, and photos of obstacles and pets. Turning an option off
+  also turns off the ones that need it. Photos can be turned on only when you have agreed
+  to them in the Roborock app, and turned off without it; both wait until the clean is
+  over. Live video is never touched.
+- **Who can change settings.** Two new options. One can leave the settings of the dock,
+  carpets, floors and vacuum to administrators; by default everybody can change them, as
+  before. The other covers the camera and is for administrators from the start. Everybody
+  can still see the values and clean. The options do not cover the Roborock app, nor the
+  entities and actions of Home Assistant: whoever may control the vacuum there can still
+  send it commands with `vacuum.send_command`.
+
+The new settings were tried on a simulated vacuum only, not on a real one yet: after your
+first change, compare it with the Roborock app.
+
+### Changed
+
+- **Deleting saved photos is for administrators.** After the update other users can no
+  longer delete an obstacle photo, or remove a favorite that would be deleted at once,
+  unless you set the option "Who can change the settings of the camera" to all users.
+  Everybody can still see the photos and add favorites, and old photos are deleted as before.
+
 ## [0.17.0] - 2026-12-24
 
 ### Added

@@ -450,12 +450,12 @@ async def _dock_settings(script: Script, freezer: FrozenDateTimeFactory) -> None
 def _settings_robot() -> SimulatedVacuum:
     vacuum = _robot(days=7, board=True)
     vacuum.map_state.obstacles = ()
-    return vacuum.with_settings()
+    return vacuum.with_settings().with_camera()
 
 
 async def _settings(script: Script, freezer: FrozenDateTimeFactory) -> None:
     """The same for every group, of a robot that has them all."""
-    await _read_settings(script, freezer, "dock", "carpet", "floor")
+    await _read_settings(script, freezer, "dock", "carpet", "floor", "robot", "camera")
 
 
 async def _read_settings(

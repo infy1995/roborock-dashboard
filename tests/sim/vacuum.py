@@ -18,7 +18,7 @@ import struct
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import replace
-from typing import Any, NamedTuple
+from typing import Any, Literal, NamedTuple
 
 from roborock import RoborockInCleaning
 from roborock.data import HomeDataDevice, HomeDataProduct, RoborockCategory
@@ -26,7 +26,7 @@ from roborock.data.v1.v1_code_mappings import (
     RoborockDockTypeCode,
     RoborockStateCode,
 )
-from roborock.data.v1.v1_containers import CleanSummary
+from roborock.data.v1.v1_containers import CleanSummary, DnDTimer
 from roborock.roborock_message import RoborockMessage, RoborockMessageProtocol
 from roborock.testing import (
     DEFAULT_APP_INIT,
@@ -88,6 +88,20 @@ REMOVE_MOP = "enable_remove_mop_status"
 # What `with_room_settings` adds, in the feature string: bits 47 (chosen rooms can be
 # started with their own settings) and 51 (a room has its own passes).
 ROOM_FEATURE_BITS = (47, 51)
+# What `with_robot_settings` adds: bits 2 (what do not disturb suppresses), 14 (the
+# offline map), 37 (the voice assistant)
+# and 58 (its light) of the feature string, and bits 8 (the child lock), 24 (the status
+# light) and 45 (off-peak charging) of the feature number. The light of the buttons is
+# number 119 of the feature list, which the stock simulator has.
+ROBOT_FEATURE_BITS = (2, 14, 37, 58)
+ROBOT_FEATURE_INFO = (1 << 8) | (1 << 24) | (1 << 45)
+# What `with_camera` adds: bit 50 of the feature string, photos of pets. The other
+# options of the camera come with the model.
+CAMERA_FEATURE_BITS = (50,)
+# Its camera word: every option on, with the consent to photos and live video.
+CAMERA_ON = 28071
+# Bits of `common_switch_status` that are of other settings than the offline map.
+OTHER_SWITCHES = 18
 
 
 class Room(NamedTuple):
@@ -175,6 +189,20 @@ def timeline_page(begin: Any, events: list[dict[str, Any]], offset: int) -> Any:
 
 class SimulatedVacuum(V1VacuumSimulator):
     """A V1 vacuum that answers what core and the integration ask."""
+
+    # The robot's own settings.
+    volume = 50
+    voice_assistant = 0
+    assistant_light = 0
+    child_lock = 0
+    button_light = 0
+    status_light = 0
+    offline_map = 0
+    off_peak = 0
+    # Hour, minute, hour, minute; kept while it is off.
+    off_peak_hours = (0, 0, 0, 0)
+    # What do not disturb suppresses; its hours and whether it is on: `dnd_timer`.
+    dnd_actions = (("resume", 1), ("vol", 1), ("led", 0), ("dust", 1), ("dry", 0))
 
     def __init__(
         self,
@@ -283,6 +311,16 @@ class SimulatedVacuum(V1VacuumSimulator):
         self.gap_clean = 0
         self.heavy_dirt = 0
         self.pet_things = 0
+        # The camera word as `get_camera_status` answers it; the status has its own
+        # (`status.camera_status`), which may lag behind. Bit 10: it takes photos.
+        self.camera_word = self.status.camera_status or 1 << 10
+        # What a write of it that is answered changes: also the status, which "word"
+        # leaves behind, or nothing at all.
+        self.camera_write: Literal["both", "word", "none"] = "both"
+        # The commands that are carried out but not answered, and those that the local
+        # connection alone answers with an error, without carrying them out.
+        self.unanswered: set[str] = set()
+        self.local_errors: set[str] = set()
         # The live timeline: of the clean under way, or of the last one until
         # the next starts (raw events, as `get_rt_clean_detail` pages them).
         self.live_begin: int | None = None
@@ -357,6 +395,38 @@ class SimulatedVacuum(V1VacuumSimulator):
         self.switch_status = MOP_AGAIN | CARPET_FIRST
         self.robot_settings |= {WIRES: 1, CLEAN_DIRECTION: 2, REMOVE_MOP: 1}
         self.side_brush_reach = self.mop_reach = self.heavy_dirt = 1
+        return self.with_robot_settings()
+
+    def with_robot_settings(self) -> SimulatedVacuum:
+        """Make this a robot with all of its own settings: sound, lights, charging.
+
+        Off-peak charging is off, do not disturb on, and no two of the rows with a value
+        of 0 or 1 that follow each other are alike. Call it before core connects, and
+        after `with_dock`.
+        """
+        self.app_init.new_feature_info |= ROBOT_FEATURE_INFO
+        flags = self.app_init.new_feature_info_str
+        bits = int(flags, 16)
+        for bit in ROBOT_FEATURE_BITS:
+            bits |= 1 << bit
+        self.app_init.new_feature_info_str = f"{bits:0{len(flags)}x}"
+        self.voice_assistant = self.child_lock = self.status_light = 1
+        self.offline_map = 1
+        return self
+
+    def with_camera(self) -> SimulatedVacuum:
+        """Make this a robot with all options of the camera, all of them on.
+
+        The consent to photos was given in the app, and live video is on. Call it
+        before core connects.
+        """
+        self.product.model = DOCK_MODEL
+        flags = self.app_init.new_feature_info_str
+        bits = int(flags, 16)
+        for bit in CAMERA_FEATURE_BITS:
+            bits |= 1 << bit
+        self.app_init.new_feature_info_str = f"{bits:0{len(flags)}x}"
+        self.status.camera_status = self.camera_word = CAMERA_ON
         return self
 
     def with_room_settings(self) -> SimulatedVacuum:
@@ -436,7 +506,6 @@ class SimulatedVacuum(V1VacuumSimulator):
             "get_room_mapping": lambda params: [
                 [room.segment_id, str(room.iot_id), 0] for room in self.rooms
             ],
-            "get_sound_volume": lambda params: [50],
             "get_dust_collection_mode": lambda params: self.dust_collection_mode,
             "get_wash_towel_mode": lambda params: self.wash_towel_mode,
             "get_smart_wash_params": lambda params: self.smart_wash,
@@ -482,6 +551,30 @@ class SimulatedVacuum(V1VacuumSimulator):
             "set_pet_supplies_deep_clean_status": self._set_status_of("pet_things"),
             "app_set_dirty_replenish_clean_status": self._set_mop_again,
             "set_collision_avoid_status": self._set_collision,
+            # The robot's own settings.
+            "get_sound_volume": lambda params: [self.volume],
+            "change_sound_volume": self._set_volume,
+            "get_voice_service_switch": lambda params: {"data": self.voice_assistant},
+            "set_voice_service_switch": self._set_switch("voice_assistant", "data"),
+            "get_ap_mic_led_status": self._status_of("assistant_light"),
+            "set_ap_mic_led_status": self._set_switch("assistant_light", "status"),
+            "get_child_lock_status": lambda params: {"lock_status": self.child_lock},
+            "set_child_lock_status": self._set_switch("child_lock", "lock_status"),
+            "get_led_status": lambda params: [self.button_light],
+            "set_led_status": self._set_button_light,
+            "get_flow_led_status": self._status_of("status_light"),
+            "set_flow_led_status": self._set_switch("status_light", "status"),
+            "get_valley_electricity_timer": self._off_peak_answer,
+            "set_valley_electricity_timer": self._set_off_peak,
+            "close_valley_electricity_timer": self._close_off_peak,
+            "get_dnd_timer": self._dnd_answer,
+            "set_dnd_timer": self._set_dnd,
+            "close_dnd_timer": self._close_dnd,
+            "set_dnd_timer_actions": self._set_dnd_actions,
+            "get_offline_map_status": lambda params: {
+                "common_switch_status": OTHER_SWITCHES | self.offline_map
+            },
+            "set_offline_map_status": self._set_switch("offline_map", "status"),
             # The timelines of the cleans it keeps (an empty one for any other
             # clean), and the live one (none before a clean has started).
             "get_clean_detail": lambda params: timeline_page(
@@ -497,8 +590,8 @@ class SimulatedVacuum(V1VacuumSimulator):
                 )
             ),
             "get_clean_record": self._clean_record,
-            # Bit 10 on: the robot takes photos of obstacles.
-            "get_camera_status": lambda params: [1 << 10],
+            "get_camera_status": lambda params: [self.camera_word],
+            "set_camera_status": self._set_camera_status,
             "get_random_pkey": lambda params: {
                 "pub_key": {"e": "010001", "n": "00c0ffee"}
             },
@@ -557,6 +650,104 @@ class SimulatedVacuum(V1VacuumSimulator):
 
     def _set_collision(self, params: dict[str, int]) -> list[str]:
         self.status.collision_avoid_status = params["status"]
+        return ["ok"]
+
+    def _set_switch(self, name: str, key: str) -> Handler:
+        """Return a write that keeps the 0 or 1 it is sent under `key` as `name`."""
+
+        def keep(params: Any) -> list[str]:
+            if params not in ({key: 0}, {key: 1}):
+                raise RobotError(PARAM_ERROR)
+            setattr(self, name, params[key])
+            return ["ok"]
+
+        return keep
+
+    def _set_volume(self, params: Any) -> list[str]:
+        match params:
+            case [int(volume)] if 0 <= volume <= 100:
+                self.volume = volume
+                return ["ok"]
+        raise RobotError(PARAM_ERROR)
+
+    def _set_camera_status(self, params: Any) -> list[str]:
+        """Take the whole word, as `camera_write` says."""
+        if not isinstance(params, list) or [type(item) for item in params] != [int]:
+            raise RobotError(PARAM_ERROR)
+        if self.camera_write != "none":
+            self.camera_word = params[0]
+        if self.camera_write == "both":
+            self.status.camera_status = params[0]
+        return ["ok"]
+
+    def _set_button_light(self, params: Any) -> list[str]:
+        if params not in ([0], [1]):
+            raise RobotError(PARAM_ERROR)
+        self.button_light = params[0]
+        return ["ok"]
+
+    def _off_peak_answer(self, params: Any) -> list[dict[str, int]]:
+        names = ("start_hour", "start_minute", "end_hour", "end_minute")
+        hours = dict(zip(names, self.off_peak_hours, strict=True))
+        return [hours | {"enabled": self.off_peak}]
+
+    @staticmethod
+    def _period(params: Any) -> tuple[int, int, int, int]:
+        """The four numbers of a period, else an error."""
+        match params:
+            case [int(sh), int(sm), int(eh), int(em)] if (
+                max(sh, eh) < 24 and max(sm, em) < 60 and (sh, sm) != (eh, em)
+            ):
+                return sh, sm, eh, em
+        raise RobotError(PARAM_ERROR)
+
+    def _set_off_peak(self, params: Any) -> list[str]:
+        """Take a period, which always turns it on."""
+        self.off_peak, self.off_peak_hours = 1, self._period(params)
+        return ["ok"]
+
+    def _dnd_answer(self, params: Any) -> list[dict[str, Any]]:
+        timer = self.dnd_timer
+        return [
+            {
+                "start_hour": timer.start_hour,
+                "start_minute": timer.start_minute,
+                "end_hour": timer.end_hour,
+                "end_minute": timer.end_minute,
+                "enabled": timer.enabled,
+                "actions": dict(self.dnd_actions),
+            }
+        ]
+
+    def _set_dnd(self, params: Any) -> list[str]:
+        """Take a period, which always turns it on and keeps the actions."""
+        self.dnd_timer = DnDTimer(*self._period(params), 1)
+        return ["ok"]
+
+    def _close_dnd(self, params: Any) -> list[str]:
+        """Turn it off; the hours and the actions stay."""
+        if params != []:
+            raise RobotError(PARAM_ERROR)
+        self.dnd_timer = replace(self.dnd_timer, enabled=0)
+        return ["ok"]
+
+    def _set_dnd_actions(self, params: Any) -> list[str]:
+        """Take the actions as a whole: one that is left out is gone."""
+        known = dict(type(self).dnd_actions)
+        if (
+            not isinstance(params, dict)
+            or not params
+            or params.keys() - known.keys()
+            or any(value not in {0, 1} for value in params.values())
+        ):
+            raise RobotError(PARAM_ERROR)
+        self.dnd_actions = tuple(params.items())
+        return ["ok"]
+
+    def _close_off_peak(self, params: Any) -> list[str]:
+        if params != []:
+            raise RobotError(PARAM_ERROR)
+        self.off_peak = 0
         return ["ok"]
 
     def _set_water_temperature(self, params: dict[str, int]) -> list[str]:
@@ -722,6 +913,12 @@ class SimulatedVacuum(V1VacuumSimulator):
         request_id, method, params = request
         self.sent.append((method, params))
         self.request_ids.append(request_id)
+        if method in self.local_errors and channel is self.local_channel:
+            channel.notify_subscribers(_rpc_response(request_id, error=PARAM_ERROR))
+            return
+        if method in self.unanswered:
+            self.custom_handlers[method](params)
+            return
         if (build := self._maps.get(method)) is not None:
             for frame in self._map_response_messages(request_id, build(params)):
                 channel.notify_subscribers(frame)

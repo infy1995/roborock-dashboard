@@ -1,5 +1,6 @@
 {
   "has_photos_tab": false,
+  "can_delete_photos": true,
   "supports_live": true,
   "active": true,
   "state": "cleaning",

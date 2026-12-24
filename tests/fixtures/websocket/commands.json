@@ -133,6 +133,16 @@
       "entity_id": "vacuum.robot",
       "group": "floor"
     },
+    "device_settings_robot": {
+      "type": "roborock_dashboard/device_settings",
+      "entity_id": "vacuum.robot",
+      "group": "robot"
+    },
+    "device_settings_camera": {
+      "type": "roborock_dashboard/device_settings",
+      "entity_id": "vacuum.robot",
+      "group": "camera"
+    },
     "control_dock_setting": {
       "type": "roborock_dashboard/control",
       "entity_id": "vacuum.robot",
@@ -165,6 +175,31 @@
       "group": "floor",
       "setting": "gap_clean",
       "option": "1"
+    },
+    "control_robot_volume": {
+      "type": "roborock_dashboard/control",
+      "entity_id": "vacuum.robot",
+      "action": "set_device_setting",
+      "group": "robot",
+      "setting": "volume",
+      "option": "50"
+    },
+    "control_robot_quiet_hours": {
+      "type": "roborock_dashboard/control",
+      "entity_id": "vacuum.robot",
+      "action": "set_device_setting",
+      "group": "robot",
+      "setting": "dnd",
+      "option": "1",
+      "time": "22:00-07:00"
+    },
+    "control_camera_photos": {
+      "type": "roborock_dashboard/control",
+      "entity_id": "vacuum.robot",
+      "action": "set_device_setting",
+      "group": "camera",
+      "setting": "obstacle_photos",
+      "option": "0"
     },
     "control_rooms": {
       "type": "roborock_dashboard/control",
@@ -290,7 +325,12 @@
         "recognition_off",
         "task_running",
         "settings_changed",
-        "not_custom"
+        "not_custom",
+        "app_only",
+        "camera_busy",
+        "pet_care_off",
+        "photos_off",
+        "admins_only"
       ],
       "examples": {
         "ok": { "code": "ok" },
@@ -305,7 +345,12 @@
       "device_setting": {
         "partial": { "code": "partial", "applied": [], "unconfirmed": ["carpet_mode"] },
         "recognition_off": { "code": "refused", "reason": "recognition_off" },
-        "task_running": { "code": "refused", "reason": "task_running" }
+        "task_running": { "code": "refused", "reason": "task_running" },
+        "app_only": { "code": "refused", "reason": "app_only" },
+        "camera_busy": { "code": "refused", "reason": "camera_busy" },
+        "pet_care_off": { "code": "refused", "reason": "pet_care_off" },
+        "photos_off": { "code": "refused", "reason": "photos_off" },
+        "admins_only": { "code": "refused", "reason": "admins_only" }
       },
       "dock_action": {
         "not_docked": { "code": "refused", "reason": "not_docked" },
@@ -343,7 +388,16 @@
     },
     "device_settings": {
       "codes": ["ok", "busy", "not_offered", "unavailable"],
-      "blocks": ["map_not_saved", "recognition_off", "task_running"],
+      "blocks": [
+        "map_not_saved",
+        "recognition_off",
+        "task_running",
+        "app_only",
+        "camera_busy",
+        "pet_care_off",
+        "photos_off",
+        "admins_only"
+      ],
       "examples": {
         "ok": { "code": "ok" },
         "busy": { "code": "busy" },
@@ -464,8 +518,8 @@
     "map_rooms": ["not_found"],
     "record": ["not_found", "unavailable"],
     "record_map": ["busy", "not_found", "unavailable"],
-    "photo_update": ["not_found", "unavailable"],
-    "photo_delete": ["not_found", "unavailable"],
+    "photo_update": ["admins_only", "not_found", "unavailable"],
+    "photo_delete": ["admins_only", "not_found", "unavailable"],
     "obstacle_photo": ["busy", "no_photo", "not_found", "unavailable"]
   }
 }

@@ -427,6 +427,38 @@
       ]
     },
     {
+      "file": "photo-viewer-no-delete-wide.html",
+      "title": "Obstacle photo, delete for administrators only",
+      "width": 1440,
+      "height": 900,
+      "stage": "now",
+      "demo": [
+        {
+          "state": "photos-admins",
+          "view": "panel",
+          "tab": "Photos",
+          "click": [".photo-tile >> nth=0", "button[aria-label=\"Open full view\"]"],
+          "wait": "dialog.media-viewer .viewer-picture img"
+        }
+      ]
+    },
+    {
+      "file": "photo-viewer-no-delete-phone.html",
+      "title": "Obstacle photo on a phone, delete for administrators only",
+      "width": 390,
+      "height": null,
+      "stage": "now",
+      "demo": [
+        {
+          "state": "photos-admins",
+          "view": "card",
+          "tab": "Photos",
+          "click": ".photo-tile >> nth=1",
+          "wait": "dialog.media-viewer .viewer-picture img"
+        }
+      ]
+    },
+    {
       "file": "photos-wide-states.html",
       "title": "Photos, the states of the viewer and of the tab",
       "width": 1440,
@@ -505,6 +537,69 @@
       "stage": "now",
       "later": "Nothing: all is built.",
       "demo": [{ "state": "device-settings", "view": "card", "tab": "Settings", "click": ".group-button:nth-child(3)" }]
+    },
+    {
+      "file": "settings-vacuum-wide.html",
+      "title": "Settings, vacuum",
+      "width": 1440,
+      "height": 900,
+      "stage": "now",
+      "later": "Nothing: all is built.",
+      "demo": [{ "state": "device-settings", "view": "panel", "tab": "Settings", "click": ".group-button:nth-child(4)" }]
+    },
+    {
+      "file": "settings-vacuum-medium.html",
+      "title": "Settings, vacuum, medium layout",
+      "width": 900,
+      "height": 1000,
+      "stage": "now",
+      "later": "Nothing: all is built.",
+      "demo": [{ "state": "device-settings", "view": "panel", "tab": "Settings", "click": ".group-button:nth-child(4)" }]
+    },
+    {
+      "file": "settings-vacuum-phone.html",
+      "title": "Settings, vacuum on a phone",
+      "width": 390,
+      "height": null,
+      "stage": "now",
+      "later": "Nothing: all is built.",
+      "demo": [{ "state": "device-settings", "view": "card", "tab": "Settings", "click": ".group-button:nth-child(4)" }]
+    },
+    {
+      "file": "settings-vacuum-states-wide.html",
+      "title": "Settings, the states of the vacuum",
+      "width": 1440,
+      "height": null,
+      "stage": "now",
+      "later": "Nothing: all is built.",
+      "demo": null
+    },
+    {
+      "file": "settings-camera-wide.html",
+      "title": "Settings, camera",
+      "width": 1440,
+      "height": 900,
+      "stage": "now",
+      "later": "Nothing: all is built.",
+      "demo": [{ "state": "device-settings", "view": "panel", "tab": "Settings", "click": ".group-button:nth-child(5)" }]
+    },
+    {
+      "file": "settings-camera-phone.html",
+      "title": "Settings, camera on a phone",
+      "width": 390,
+      "height": null,
+      "stage": "now",
+      "later": "Nothing: all is built.",
+      "demo": [{ "state": "device-settings", "view": "card", "tab": "Settings", "click": ".group-button:nth-child(5)" }]
+    },
+    {
+      "file": "settings-camera-states-wide.html",
+      "title": "Settings, the states of the camera",
+      "width": 1440,
+      "height": null,
+      "stage": "now",
+      "later": "Nothing: all is built.",
+      "demo": null
     },
     {
       "file": "settings-groups-states-wide.html",

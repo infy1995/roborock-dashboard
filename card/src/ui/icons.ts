@@ -6,8 +6,10 @@ import {
   mdiAirFilter,
   mdiAlertOutline,
   mdiBatteryAlertVariantOutline,
+  mdiBatteryClockOutline,
   mdiBrush,
   mdiBrushVariant,
+  mdiCameraOutline,
   mdiCheck,
   mdiCheckCircleOutline,
   mdiCheckerboard,
@@ -26,9 +28,11 @@ import {
   mdiFloorPlan,
   mdiFormatListNumbered,
   mdiFullscreen,
+  mdiGestureTapButton,
   mdiFlagCheckered,
   mdiHistory,
   mdiHomeImportOutline,
+  mdiCubeScan,
   mdiImageMultipleOutline,
   mdiInformationOutline,
   mdiMapMarkerRadius,
@@ -44,6 +48,7 @@ import {
   mdiRoutes,
   mdiShapeRectanglePlus,
   mdiRobotVacuum,
+  mdiRobotVacuumVariant,
   mdiRug,
   mdiShieldOutline,
   mdiShimmer,
@@ -62,8 +67,10 @@ import {
   mdiVacuum,
   mdiVacuumOutline,
   mdiVectorSquare,
+  mdiVolumeHigh,
   mdiWater,
   mdiWaterOutline,
+  mdiWeatherNight,
   mdiWeatherWindy,
   mdiWrenchOutline,
 } from '@mdi/js';
@@ -152,6 +159,17 @@ export const ICONS = {
   driving: mdiSteering,
   thorough: mdiShimmer,
   avoiding: mdiShieldOutline,
+  // The group of the vacuum itself (not the tab "Now", `now`), and its sections: sound
+  // and voice, buttons and lights, the battery (its charge is ui/battery.tsx), quiet hours.
+  vacuum: mdiRobotVacuumVariant,
+  sound: mdiVolumeHigh,
+  buttons: mdiGestureTapButton,
+  battery: mdiBatteryClockOutline,
+  quiet: mdiWeatherNight,
+  // The group of the camera, and its section of recognizing obstacles (its photos have the
+  // icon of the tab, `photos`).
+  camera: mdiCameraOutline,
+  recognition: mdiCubeScan,
   // A room chosen on the map that has no place in the cleaning order
   // (ui/room-choice.tsx), what is kept (Save of the order), and the value a setting
   // has in its list (ui/setting-list.tsx).

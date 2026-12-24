@@ -33,6 +33,11 @@ export interface LivePayload {
    */
   has_photos_tab?: boolean;
   /**
+   * Whether this user may delete saved photos, also by taking the star that alone
+   * keeps one. Missing in an older integration, which lets everybody.
+   */
+  can_delete_photos?: boolean;
+  /**
    * The obstacles of the current map, placed on its picture; null when there are
    * none to show. Missing in an older integration.
    */
@@ -103,9 +108,20 @@ export type DeviceRowStatus = 'ready' | 'reading' | 'unread' | 'unasked';
 
 /**
  * Why a setting cannot be changed now: the vacuum saves no map, does not recognize
- * obstacles, or a clean is on. No setting of the dock has such a reason.
+ * obstacles, or a clean is on (no setting of the dock has such a reason); or this user
+ * may not change the settings of the group, which all its rows then say. `app_only` is of one
+ * row: what it could go to is set only in the Roborock app. The camera has three more: it waits
+ * for a press of the vacuum's buttons, or needs an option that is off.
  */
-export type DeviceBlock = 'map_not_saved' | 'recognition_off' | 'task_running';
+export type DeviceBlock =
+  | 'map_not_saved'
+  | 'recognition_off'
+  | 'task_running'
+  | 'app_only'
+  | 'camera_busy'
+  | 'pet_care_off'
+  | 'photos_off'
+  | 'admins_only';
 
 /** One setting of the vacuum or its dock, by the robot's codes as texts. */
 export interface DeviceSettingRow {
@@ -115,7 +131,7 @@ export interface DeviceSettingRow {
   value: string | null;
   /** What may be chosen now, in the order to show it; empty: shown without a choice. */
   options: string[];
-  /** The time of day of the drying schedule (`07:05`), only with `dry_status`. */
+  /** The time of day of the drying schedule (`07:05`, with `dry_status`), or a period (`22:00-07:00`, with `dnd` and `off_peak`). */
   time: string | null;
   /** Null when nothing is against a change. Missing in an older integration: null. */
   blocked?: DeviceBlock | null;
@@ -140,8 +156,8 @@ export type DeviceSettingsPayload = Partial<
   Record<DeviceSettingsGroup, { rows: DeviceSettingRow[]; actions: DockAction[] }>
 >;
 
-/** What a setting is of: the dock, how the vacuum treats carpets, or how it drives and cleans on floors. */
-export type DeviceSettingsGroup = 'dock' | 'carpet' | 'floor';
+/** What a setting is of: the dock, how the vacuum treats carpets, how it drives and cleans on floors, the vacuum itself, or what its camera does. */
+export type DeviceSettingsGroup = 'dock' | 'carpet' | 'floor' | 'robot' | 'camera';
 
 /** One setting that can be changed in the current mode, by the robot's codes. */
 export interface CleaningSettingRow {

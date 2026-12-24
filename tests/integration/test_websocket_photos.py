@@ -11,12 +11,17 @@ from typing import Any
 from unittest.mock import AsyncMock, patch
 
 import pytest
+from homeassistant.auth.const import GROUP_ID_ADMIN, GROUP_ID_READ_ONLY
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import storage
 
-from custom_components.roborock_dashboard import links
-from custom_components.roborock_dashboard.const import PHOTO_URL_HOURS
+from custom_components.roborock_dashboard import links, websocket_photos
+from custom_components.roborock_dashboard.const import (
+    CONF_CHANGE_CAMERA_SETTINGS,
+    CONF_PHOTO_DAYS,
+    PHOTO_URL_HOURS,
+)
 from custom_components.roborock_dashboard.manager import PhotoAnswer, VacuumManager
 from custom_components.roborock_dashboard.photos import PHOTO_RUN
 from tests.entity_helpers import coordinator, manager_of, register_core_device
@@ -27,6 +32,7 @@ from tests.photo_helpers import (
     JPG,
     PNG,
     UIDS,
+    folder,
     photo,
     seed,
     seen_at,
@@ -273,6 +279,225 @@ async def test_a_change_is_refused_with_a_reason(  # noqa: PLR0913, PLR0917 - fi
     assert f"{command} of {entity} refused: the index is unreadable" in _ours(caplog)
     assert (await _ask(client, "photos", entity))["result"]["readable"] is False
     assert UIDS[0] not in _ours(caplog)
+
+
+# Older than the seven days a photo is kept: only its star holds it.
+OLD = photo(UIDS[3], seen_at(9, 11, 0), 18, starred=True)
+
+
+@pytest.fixture
+async def user_client(
+    hass: HomeAssistant, hass_ws_client, hass_read_only_access_token: str
+) -> Any:
+    """The connection of a user who is no administrator."""
+    return await hass_ws_client(hass, access_token=hass_read_only_access_token)
+
+
+@pytest.mark.parametrize(
+    ("command", "uid", "values"),
+    [
+        ("photo_delete", UIDS[0], {}),
+        # Without the photo too: the user is asked first of all.
+        ("photo_delete", UNKNOWN_UID, {}),
+        ("photo_update", OLD.uid, {"starred": False}),
+    ],
+    ids=["delete", "delete unknown", "take the star that keeps it"],
+)
+async def test_only_an_administrator_deletes(  # noqa: PLR0913, PLR0917 - fixtures
+    hass: HomeAssistant,
+    make_roborock_entry,
+    hass_storage: dict[str, Any],
+    user_client,
+    hass_read_only_user,
+    caplog: pytest.LogCaptureFixture,
+    command: str,
+    uid: str,
+    values: dict[str, Any],
+) -> None:
+    entry, entity = await _setup(
+        hass, make_roborock_entry, hass_storage, [*_three(), OLD]
+    )
+    store = manager_of(entry, DUID).photos.store
+    before = store.photos()
+    files = set(folder(hass).iterdir())
+    pushes = []
+    store.add_listener(lambda: pushes.append(1))
+    caplog.clear()
+
+    answer = await _ask(user_client, command, entity, uid=uid, **values)
+
+    assert answer["success"] is False
+    assert answer["error"]["code"] == "admins_only"
+    assert store.photos() == before
+    assert set(folder(hass).iterdir()) == files
+    assert pushes == []
+    ours = _ours(caplog)
+    assert (
+        f"{command} of {entity} refused: only an administrator may delete photos"
+        in ours
+    )
+    for told in (uid, hass_read_only_user.id, hass_read_only_user.name):
+        assert told not in ours
+
+
+async def test_an_administrator_deletes_and_takes_every_star(
+    hass: HomeAssistant,
+    make_roborock_entry,
+    hass_storage: dict[str, Any],
+    hass_ws_client,
+) -> None:
+    entry, entity = await _setup(
+        hass, make_roborock_entry, hass_storage, [*_three(), OLD]
+    )
+    client = await hass_ws_client(hass)
+
+    deleted = await _ask(client, "photo_delete", entity, uid=UIDS[0])
+    unstarred = await _ask(client, "photo_update", entity, uid=OLD.uid, starred=False)
+
+    assert deleted["success"]
+    assert unstarred["success"]
+    store = manager_of(entry, DUID).photos.store
+    assert store.get(UIDS[0]) is None
+    assert not (folder(hass) / f"{UIDS[0]}.jpg").exists()
+
+
+async def test_with_the_option_every_user_deletes(
+    hass: HomeAssistant,
+    make_roborock_entry,
+    hass_storage: dict[str, Any],
+    user_client,
+) -> None:
+    entry, entity = await _setup(
+        hass, make_roborock_entry, hass_storage, [*_three(), OLD]
+    )
+    hass.config_entries.async_update_entry(
+        entry, options={CONF_CHANGE_CAMERA_SETTINGS: "all"}
+    )
+    await hass.async_block_till_done()
+    live = await _ask(user_client, "live", entity)
+    assert live["result"]["can_delete_photos"] is True
+
+    deleted = await _ask(user_client, "photo_delete", entity, uid=UIDS[0])
+    unstarred = await _ask(
+        user_client, "photo_update", entity, uid=OLD.uid, starred=False
+    )
+
+    assert deleted["success"]
+    assert unstarred["success"]
+
+
+async def test_every_user_sees_and_stars(
+    hass: HomeAssistant,
+    make_roborock_entry,
+    hass_storage: dict[str, Any],
+    user_client,
+) -> None:
+    entry, entity = await _setup(
+        hass, make_roborock_entry, hass_storage, [*_three(), OLD]
+    )
+    store = manager_of(entry, DUID).photos.store
+
+    listed = await _ask(user_client, "photos", entity)
+    assert len(listed["result"]["photos"]) == 4
+    for uid, starred in ((UIDS[0], True), (UIDS[0], False), (OLD.uid, True)):
+        answer = await _ask(
+            user_client, "photo_update", entity, uid=uid, starred=starred
+        )
+        assert answer["success"]
+        assert store.get(uid).starred is starred
+
+
+@pytest.mark.parametrize(
+    ("days", "age", "allowed"),
+    [(1, 3, False), (30, 9, True)],
+    ids=["fewer days", "more days"],
+)
+async def test_a_star_is_judged_by_the_days_set(  # noqa: PLR0913, PLR0917 - fixtures
+    hass: HomeAssistant,
+    make_roborock_entry,
+    hass_storage: dict[str, Any],
+    user_client,
+    days: int,
+    age: int,
+    allowed: bool,
+) -> None:
+    starred = photo(UIDS[3], seen_at(age, 11, 0), 18, starred=True)
+    entry, entity = await _setup(hass, make_roborock_entry, hass_storage, [starred])
+    hass.config_entries.async_update_entry(entry, options={CONF_PHOTO_DAYS: days})
+    await hass.async_block_till_done()
+
+    answer = await _ask(
+        user_client, "photo_update", entity, uid=starred.uid, starred=False
+    )
+
+    assert answer["success"] is allowed
+    assert allowed or answer["error"]["code"] == "admins_only"
+    assert manager_of(entry, DUID).photos.store.get(starred.uid).starred is not allowed
+
+
+async def test_a_star_is_judged_by_the_time_of_its_turn(
+    hass: HomeAssistant,
+    make_roborock_entry,
+    hass_storage: dict[str, Any],
+    user_client,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The photo comes due while the change waits for another one of the store."""
+    starred = photo(UIDS[3], seen_at(1, 11, 0), 18, starred=True)
+    entry, entity = await _setup(hass, make_roborock_entry, hass_storage, [starred])
+    store = manager_of(entry, DUID).photos.store
+    now = [starred.seen + 1]
+    monkeypatch.setattr(websocket_photos, "unix_now", lambda: now[0])
+
+    async with store._lock:
+        await user_client.send_json_auto_id(
+            {
+                "type": f"{PREFIX}photo_update",
+                "entity_id": entity,
+                "uid": starred.uid,
+                "starred": False,
+            }
+        )
+        # Answered at once, so the change before it waits for its turn by then.
+        assert (await _ask(user_client, "photos", entity))["success"]
+        now[0] += 400 * 86400
+
+    answer = await user_client.receive_json()
+    assert answer["error"]["code"] == "admins_only"
+    assert store.get(starred.uid).starred
+
+
+async def test_who_may_delete_is_told_and_judged_by_the_rights_of_the_moment(  # noqa: PLR0913, PLR0917 - fixtures
+    hass: HomeAssistant,
+    make_roborock_entry,
+    hass_storage: dict[str, Any],
+    hass_ws_client,
+    hass_read_only_access_token: str,
+    hass_read_only_user,
+    user_client,
+) -> None:
+    entry, entity = await _setup(hass, make_roborock_entry, hass_storage, _three())
+    store = manager_of(entry, DUID).photos.store
+    # Opened once; an administrator beside it is told otherwise.
+    live = await hass_ws_client(hass, access_token=hass_read_only_access_token)
+    await _ask(live, "subscribe_live", entity)
+    assert (await _event(live))["can_delete_photos"] is False
+    admin = await hass_ws_client(hass)
+    assert (await _ask(admin, "live", entity))["result"]["can_delete_photos"] is True
+
+    await hass.auth.async_update_user(hass_read_only_user, group_ids=[GROUP_ID_ADMIN])
+    await store.async_set_starred(UIDS[0], True)  # something to push
+    assert (await _event(live))["can_delete_photos"] is True
+    assert (await _ask(user_client, "photo_delete", entity, uid=UIDS[2]))["success"]
+    assert (await _event(live))["can_delete_photos"] is True
+
+    await hass.auth.async_update_user(
+        hass_read_only_user, group_ids=[GROUP_ID_READ_ONLY]
+    )
+    refused = await _ask(user_client, "photo_delete", entity, uid=UIDS[0])
+    assert refused["error"]["code"] == "admins_only"
+    await store.async_set_starred(UIDS[0], False)
+    assert (await _event(live))["can_delete_photos"] is False
 
 
 async def test_the_list_follows_a_reload(

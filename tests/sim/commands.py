@@ -61,7 +61,8 @@ READ_ONLY: dict[str, frozenset[Sender]] = {
     # Ours too: the cleaning sequence (`seq_type`), which core's status lacks.
     "get_status": BOTH,
     "get_consumable": CORE,
-    "get_dnd_timer": CORE,
+    # Ours too: what do not disturb suppresses, which core drops.
+    "get_dnd_timer": BOTH,
     "get_clean_summary": CORE,
     # Ours too: the robot's region, once per run, for the carpets and the rooms.
     "app_get_init_status": BOTH,
@@ -70,6 +71,9 @@ READ_ONLY: dict[str, frozenset[Sender]] = {
     "get_multi_maps_list": CORE,
     "get_room_mapping": CORE,
     "get_sound_volume": CORE,
+    "get_child_lock_status": CORE,
+    "get_flow_led_status": CORE,
+    "get_valley_electricity_timer": CORE,
     "get_dust_collection_mode": CORE,
     "get_wash_towel_mode": CORE,
     "get_smart_wash_params": CORE,
@@ -77,6 +81,8 @@ READ_ONLY: dict[str, frozenset[Sender]] = {
     "get_clean_detail": OURS,
     "get_rt_clean_detail": OURS,
     "get_clean_record_map": OURS,
+    # The library's question whether the robot takes photos, and our own reads around a
+    # change of an option of the camera.
     "get_camera_status": OURS,
     # Ours: the cleaning order of the rooms, on a client's request.
     "get_clean_sequence": OURS,
@@ -88,7 +94,7 @@ READ_ONLY: dict[str, frozenset[Sender]] = {
     "get_auto_delivery_cleaning_fluid": OURS,
     "app_get_dryer_setting": OURS,
     # Ours: the same of the carpets; `get_prop` asks for the whole status, which has
-    # `switch_status`, also right before a change of them.
+    # `switch_status`, also right before a change of them or of the camera's options.
     "get_carpet_clean_mode": OURS,
     "get_carpet_mode": OURS,
     "app_get_carpet_deep_clean_status": OURS,
@@ -100,6 +106,11 @@ READ_ONLY: dict[str, frozenset[Sender]] = {
     "get_gap_deep_clean_status": OURS,
     "get_dirty_object_detect_status": OURS,
     "get_pet_supplies_deep_clean_status": OURS,
+    # Ours: the same of the robot's own settings that core does not read.
+    "get_voice_service_switch": OURS,
+    "get_ap_mic_led_status": OURS,
+    "get_led_status": OURS,
+    "get_offline_map_status": OURS,
     "get_random_pkey": OURS,
     "get_photo": OURS,
     # Both: core reads the last clean, we read every record of the history.

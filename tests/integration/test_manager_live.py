@@ -30,7 +30,11 @@ from custom_components.roborock_dashboard.const import (
 from custom_components.roborock_dashboard.const import (
     LIVE_INTERVAL_SECONDS as INTERVAL,
 )
-from custom_components.roborock_dashboard.live import LiveClean, status_fields
+from custom_components.roborock_dashboard.live import (
+    DeviceRow,
+    LiveClean,
+    status_fields,
+)
 from custom_components.roborock_dashboard.live import current_room as _room_id
 from custom_components.roborock_dashboard.manager import VacuumManager
 from custom_components.roborock_dashboard.parsing import (
@@ -175,6 +179,8 @@ async def test_state_fields_come_from_status(hass: HomeAssistant) -> None:
         area_m2=23.5,
         duration_s=1234,
         clean_open=True,
+        # The one setting every robot has that core does not tell in full.
+        device_settings=(DeviceRow("robot", "dnd", "unasked", None, (), None),),
     )
     await manager.async_stop()
 

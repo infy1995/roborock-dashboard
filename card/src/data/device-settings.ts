@@ -3,7 +3,7 @@
 // (`device_settings`), not with the answer.
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { DASH, formatDuration } from '../format/values';
-import { hasMessage, type Translate } from '../i18n';
+import { hasMessage, type MessageKey, type Translate } from '../i18n';
 import { failed } from './client';
 import type { ControlAnswer, ControlRejected } from './controls';
 import type { Hass } from './hass';
@@ -36,7 +36,7 @@ export function requestDeviceSettings(
 }
 
 /** The groups, in the order of their list. */
-export const DEVICE_GROUPS: readonly DeviceSettingsGroup[] = ['dock', 'carpet', 'floor'];
+export const DEVICE_GROUPS: readonly DeviceSettingsGroup[] = ['dock', 'carpet', 'floor', 'robot', 'camera'];
 
 /** The rows the card knows, by section, in their order; a row of a newer integration is not shown. */
 export const DEVICE_SECTIONS = {
@@ -48,6 +48,12 @@ export const DEVICE_SECTIONS = {
   driving: ['clean_direction', 'remove_mop', 'side_brush_reach', 'mop_reach'],
   thorough: ['gap_clean', 'mop_again', 'heavy_dirt', 'pet_things'],
   avoiding: ['collision'],
+  sound: ['volume', 'voice_assistant', 'assistant_light'],
+  buttons: ['child_lock', 'button_light', 'status_light'],
+  battery: ['off_peak', 'offline_map'],
+  quiet: ['dnd', 'dnd_vol', 'dnd_led', 'dnd_dust', 'dnd_dry', 'dnd_resume'],
+  recognition: ['obstacle_recognition', 'pet_care', 'fill_light'],
+  camera_photos: ['obstacle_photos', 'pet_photos'],
 } as const;
 export type DeviceSection = keyof typeof DEVICE_SECTIONS;
 export type DeviceRowKey = (typeof DEVICE_SECTIONS)[DeviceSection][number];
@@ -59,16 +65,57 @@ const SWITCHES: ReadonlySet<string> = new Set<DeviceRowKey>([
   'side_brush_reach',
   'mop_reach',
   ...DEVICE_SECTIONS.thorough,
+  'voice_assistant',
+  'assistant_light',
+  ...DEVICE_SECTIONS.buttons,
+  'offline_map',
+  'dnd_vol',
+  'dnd_led',
+  'dnd_dust',
+  'dnd_dry',
+  'dnd_resume',
+  ...DEVICE_SECTIONS.recognition,
+  ...DEVICE_SECTIONS.camera_photos,
 ]);
 export const isSwitch = (key: string): boolean => SWITCHES.has(key);
 
-/** The setting and the option of it that takes a time of day. */
-const TIMED = { key: 'dry_status', option: '2' };
+/** The setting whose options are the steps of a slider. */
+export const isSlider = (key: string): boolean => key === 'volume';
 
-/** Whether this option of a setting goes with a time of day. */
-export const takesTime = (key: string, option: string): boolean => key === TIMED.key && option === TIMED.option;
+/** The step a slider starts from: the nearest one to the value, the lower of two; undefined without a value. */
+export function nearestStep({ value, options }: DeviceSettingRow): string | undefined {
+  const away = (option: string) => Math.abs(Number(option) - Number(value));
+  return value === null ? undefined : [...options].sort((a, b) => away(a) - away(b) || Number(a) - Number(b))[0];
+}
 
-/** A value of a setting, with the time of day where it takes one. */
+/** What an option goes with: a time of day, or a period. */
+export type TimedForm = 'time' | PeriodForm;
+/** A period (`22:00-07:00`; an end before the start is the next day). */
+export interface PeriodForm {
+  /** The ends to start from while the vacuum tells none. */
+  from: string;
+  to: string;
+  /** The shortest one, in minutes. */
+  atLeast: number;
+}
+
+/** The settings with an option that goes with a time of day or a period, and that option. */
+const TIMED: ReadonlyMap<string, { option: string; form: TimedForm }> = new Map([
+  ['dry_status', { option: '2', form: 'time' }],
+  ['dnd', { option: '1', form: { from: '22:00', to: '07:00', atLeast: 1 } }],
+  ['off_peak', { option: '1', form: { from: '22:00', to: '06:00', atLeast: 6 * 60 } }],
+]);
+
+/** What this option of a setting goes with; undefined for none. */
+export function timedForm(key: string, option: string): TimedForm | undefined {
+  const timed = TIMED.get(key);
+  return timed?.option === option ? timed.form : undefined;
+}
+
+/** Whether this option of a setting goes with a time of day or a period. */
+export const takesTime = (key: string, option: string): boolean => timedForm(key, option) !== undefined;
+
+/** A value of a setting, with the time of day or the period where it takes one. */
 export interface DeviceValue {
   option: string;
   time?: string;
@@ -109,6 +156,13 @@ function optionText(row: DeviceSettingRow, option: string, t: Translate): string
   if (isSwitch(key) && (option === '0' || option === '1')) {
     return t(option === '1' ? 'device.on' : 'device.off');
   }
+  // Off, or on in a period, which has the same words for each setting.
+  if (typeof timedForm(key, '1') === 'object' && (option === '0' || option === '1')) {
+    return t(option === '1' ? 'device.set_hours' : 'device.off');
+  }
+  if (isSlider(key)) {
+    return `${option}%`;
+  }
   const seconds = Number(option);
   if (seconds > 0 && key === 'smart_wash') {
     return t('device.smart_wash_every', { n: Math.round(seconds / 60) });
@@ -125,9 +179,12 @@ export function deviceRowText(row: DeviceSettingRow, t: Translate, value: Device
   if (!value) {
     return DASH;
   }
-  return value.time === undefined
-    ? (optionText(row, value.option, t) ?? DASH)
-    : t('device.dry_status_daily', { time: value.time });
+  if (value.time === undefined) {
+    return optionText(row, value.option, t) ?? DASH;
+  }
+  return timedForm(row.key, value.option) === 'time'
+    ? t('device.dry_status_daily', { time: value.time })
+    : value.time.replace('-', '–');
 }
 
 /** What may be chosen for a row now, each with its note where it has one; a code without a word is left out. */
@@ -139,18 +196,58 @@ export function deviceOptions(row: DeviceSettingRow, t: Translate): { option: st
   });
 }
 
-/** What a setting does, under its name; undefined where the name says it. */
-export function deviceNote(key: string, t: Translate): string | undefined {
+/** The options of the camera that take another one with them as they are turned off, that one, and the words. */
+const TURNS_OFF: ReadonlyMap<string, { other: DeviceRowKey; says: MessageKey }> = new Map<string, { other: DeviceRowKey; says: MessageKey }>([
+  ['obstacle_recognition', { other: 'obstacle_photos', says: 'device.turns_off_photos' }],
+  ['pet_care', { other: 'pet_photos', says: 'device.turns_off_pet_photos' }],
+  ['obstacle_photos', { other: 'pet_photos', says: 'device.turns_off_pet_photos' }],
+]);
+
+/**
+ * What a setting does, under its name; undefined where the name says it. What turning it
+ * off turns off too is told where the vacuum has that one, among the `rows` of the group.
+ */
+export function deviceNote(key: string, t: Translate, rows: readonly DeviceSettingRow[] = []): string | undefined {
   const note = `device.${key}_note`;
-  return hasMessage(note) ? t(note) : undefined;
+  const more = TURNS_OFF.get(key);
+  const said = [
+    hasMessage(note) && t(note),
+    more && rows.some((row) => row.key === more.other) && t(more.says),
+  ].filter(Boolean);
+  return said.length > 0 ? said.join(' ') : undefined;
 }
 
-const BLOCKS: readonly (string | undefined)[] = ['map_not_saved', 'recognition_off', 'task_running'] satisfies DeviceBlock[];
-const isBlock = (reason: string | undefined): reason is DeviceBlock => BLOCKS.includes(reason);
+/** The words of each reason; one of a newer integration has none. */
+const BLOCKS = new Map<string | null | undefined, MessageKey>(
+  Object.entries({
+    map_not_saved: 'device.map_not_saved',
+    recognition_off: 'device.recognition_off',
+    task_running: 'device.task_running',
+    app_only: 'device.app_only',
+    camera_busy: 'device.camera_busy',
+    pet_care_off: 'device.pet_care_off',
+    photos_off: 'device.photos_off',
+    admins_only: 'device.admins_only',
+  } satisfies Record<DeviceBlock, MessageKey>),
+);
 
-/** When a row that is blocked can be changed again; null for a reason of a newer integration. */
-export const deviceBlockText = (reason: string | undefined, t: Translate): string | null =>
-  isBlock(reason) ? t(`device.${reason}`) : null;
+const isCameraPhotos = (key: string): boolean => (DEVICE_SECTIONS.camera_photos as readonly string[]).includes(key);
+
+/** Whether the words for why a row waits are of that row alone ("This can be changed only..."), so that they stand at it. */
+export const saysItself = ({ key, blocked }: Pick<DeviceSettingRow, 'key' | 'blocked'>): boolean =>
+  blocked === 'app_only' && !isCameraPhotos(key);
+
+/** When a row that is blocked can be changed again, or who may; null where it is not, and for a reason of a newer integration. */
+export function deviceBlockText({ key, blocked }: { key: string; blocked?: string | null }, t: Translate): string | null {
+  if (blocked === 'app_only' && isCameraPhotos(key)) {
+    return t('device.app_only_photos');
+  }
+  if (blocked === 'recognition_off' && key === 'pet_care') {
+    return t('device.recognition_off_pet_care');
+  }
+  const words = BLOCKS.get(blocked);
+  return words ? t(words) : null;
+}
 
 /** What is said of a change that was not sent. */
 export const deviceNotSent = (key: string, t: Translate): string =>
@@ -186,7 +283,7 @@ export function deviceNotice(
       return [deviceNotSent(key, t), 'unavailable'];
     case 'refused':
     case 'failed': {
-      const why = deviceBlockText(answer.reason, t);
+      const why = deviceBlockText({ key, blocked: answer.reason }, t);
       return [
         [t('settings.not_changed', { setting }), why].filter(Boolean).join(' '),
         `${answer.code} ${answer.reason ?? ''}`.trim(),

@@ -102,6 +102,7 @@ from .parsing import (
     blocked,
     get_device_settings,
     groups_reading,
+    other_option,
     photo_uid,
     read_selected_rooms,
     robot_settings,
@@ -370,12 +371,13 @@ class _SentDeviceValues:
 
     ``sent``: its codes, by their field of ``DeviceValues``. ``old``: the codes of
     these fields that are no news from core: those before the command, and those of
-    the changes before it that core had not shown. ``until``: when its time is over
-    (``time.monotonic()``); who asks for it says when that is judged.
+    the changes before it that core had not shown. ``until``:
+    when its time is over (``time.monotonic()``); who asks for it says when that is
+    judged.
     """
 
-    sent: Mapping[str, int]
-    old: tuple[Mapping[str, int | None], ...]
+    sent: Mapping[str, int | str | None]
+    old: tuple[Mapping[str, int | str | None], ...]
     until: float
 
     def no_news(self, core: DeviceValues, names: Collection[str]) -> bool:
@@ -485,6 +487,7 @@ class VacuumManager:
             coordinator.properties_api,
             device_model(coordinator),
             self._run,
+            read_attr(read_attr(coordinator, "device"), "device_info"),
         )
         self.history = CleanHistory(hass, self.duid, self.source, self.retention)
         self._past_maps_loaded = past_map_store is not None
@@ -1742,6 +1745,48 @@ class VacuumManager:
         ):
             self._device_unanswered = None
 
+    def _follow_camera_status(self) -> None:
+        """Core updated: end the hold of the camera's options when it is over.
+
+        On every vacuum and before whatever goes by them: the rows, the photos.
+        """
+        if not self.coordinator.last_update_success:
+            return
+        try:
+            why = self.source.follow_camera_status()
+        except Exception as err:  # never raise into core
+            why = f"not known: {type(err).__name__}"
+        if why is not None:
+            self._log_device("camera", f"the read options are no longer held: {why}")
+
+    def note_camera_status(self, word: int) -> None:
+        """The robot told its camera word: all that goes by it shows it at once.
+
+        The rows, the fewer collisions, the Photos tab and the photos in the
+        background; until core has it too (``hold_camera_status``).
+        """
+        held = self.source.hold_camera_status(word)
+        self._log_device(
+            "camera",
+            "the read options are held until core shows them"
+            if held
+            else "core shows the options as read",
+        )
+        if not self._stopped:
+            self.photos.observe_core_status()
+            self._refresh_device_settings()
+
+    def release_camera_status(self) -> None:
+        """Nobody knows what the robot has after a write: core's word counts again."""
+        if not self.source.release_camera_status():
+            return
+        self._log_device(
+            "camera", "the read options are no longer held: a change was not confirmed"
+        )
+        if not self._stopped:
+            self.photos.observe_core_status()
+            self._refresh_device_settings()
+
     def device_values_before(self, setting: DeviceSetting) -> DeviceValuesBefore:
         """What a control notes with its change; to be taken right before the send."""
         reads = setting.reads(self.source.device_facts())
@@ -1767,10 +1812,13 @@ class VacuumManager:
         From no values at all: each one there is after them counts as sent.
         """
         only = setting.sent(DeviceValues(), commands)
-        sent: dict[str, int] = {
+        sent: dict[str, int | str | None] = {
             name: code for name, code in asdict(only).items() if code is not None
         }
-        old: list[Mapping[str, int | None]] = [
+        if "off_peak" in sent:
+            # Off has no hours; core's old ones are then told from newer ones.
+            sent.setdefault("off_peak_time", None)
+        old: list[Mapping[str, int | str | None]] = [
             {name: getattr(before.core, name) for name in sent}
         ]
         earlier = [before.held]
@@ -1912,7 +1960,12 @@ class VacuumManager:
                         value=value,
                         options=setting.options(facts, values),
                         time=setting.time(values),
-                        blocked=blocked(setting, facts, task_running=running),
+                        blocked=blocked(
+                            setting,
+                            facts,
+                            option=other_option(value),
+                            task_running=running,
+                        ),
                     )
                 )
         except Exception as err:  # as in a core update: log, never raise
@@ -2245,17 +2298,32 @@ class VacuumManager:
                 self._device_read_ended[name] = time.monotonic()
             self._refresh_device_settings()
 
-    async def async_read_robot_status(self) -> RobotStatus:
+    async def async_read_camera_status(self) -> int:
+        """Read the camera word, for a control in the slot only; raises on failure.
+
+        Nothing is kept of it: ``note_camera_status`` does.
+        """
+        try:
+            word = await self.source.async_camera_status()
+        except Exception as err:
+            self._log_device("camera", f"options not read: {type(err).__name__}")
+            raise
+        self._log_device("camera", "options read")
+        return word
+
+    async def async_read_robot_status(self, *, once: bool = False) -> RobotStatus:
         """Read the robot's own status right before a change that a clean holds back.
 
         For a control in the slot only. Core may learn of a clean begun elsewhere
         half a minute late. The switches it tells are the newest there are: they
         count as the read of ``switch_status``, so that a change of one bit is built
         from the others of this very answer. A failure forgets nothing and is raised.
+        ``once``: for an option of the camera; not asked again over the cloud.
         """
-        status = await self.source.async_robot_status()
+        status = await self.source.async_robot_status(once=once)
         name: ReadName = "switch_status"
-        self._log_reads([name], "the robot's status read before a change")
+        groups = "camera" if once else self._read_groups([name])
+        self._log_device(groups, "the robot's status read before a change")
         if name in self._device_names():
             self._device_answers[name] = status.switch_status
             self._device_unread.discard(name)
@@ -3057,6 +3125,7 @@ class VacuumManager:
         self._core_data, self._core_data_new = data, data is not self._core_data
         self._core_status_is_newest()
         self._follow_device_values()
+        self._follow_camera_status()
         # Here too, so that nothing that fails below hides the end of a wash.
         self._follow_dock_task()
         self._follow_dock_watch()

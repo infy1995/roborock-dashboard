@@ -20,24 +20,35 @@ from custom_components.roborock_dashboard.parsing.device_settings import (
     DeviceFacts,
     DeviceSetting,
     DeviceValues,
+    DndSetting,
     DryerSetting,
     RobotStatus,
     blocked,
+    build_dnd_actions,
     build_dryer,
+    dnd_keys,
     get_device_settings,
     groups_reading,
+    other_option,
+    parse_button_light,
     parse_carpet_boost,
     parse_carpet_clean_mode,
     parse_cleaning_fluid,
+    parse_dnd,
     parse_dryer,
+    parse_offline_map,
     parse_robot_location,
     parse_robot_status,
     parse_setting_status,
     parse_switch_status,
+    parse_voice_assistant,
     parse_water_temperature,
+    period_params,
+    period_text,
     robot_settings,
     setting_groups,
     vacuum_only_code,
+    volume_steps,
     with_answers,
 )
 
@@ -60,6 +71,18 @@ FLOOR_KEYS = [
     "pet_things",
     "collision",
 ]
+ROBOT_KEYS = [
+    "volume",
+    "voice_assistant",
+    "assistant_light",
+    "child_lock",
+    "button_light",
+    "status_light",
+    "off_peak",
+    "offline_map",
+]
+# Do not disturb and what it suppresses.
+DND_KEYS = ["dnd", "dnd_vol", "dnd_led", "dnd_dust", "dnd_dry", "dnd_resume"]
 SETTINGS = {setting.key: setting for setting in DEVICE_SETTINGS}
 # Of the dock.
 ALL_KEYS = [
@@ -72,12 +95,21 @@ ALL_KEYS = [
     "dry_status",
     "dry_time",
 ]
+CAMERA_KEYS = [
+    "obstacle_recognition",
+    "pet_care",
+    "fill_light",
+    "obstacle_photos",
+    "pet_photos",
+]
 
 # A dock that washes, empties and dries, with everything of a Saros 10R. What the
-# robot does on carpets and floors is left out here: `CARPETS` and `FLOORS` have it.
+# robot does on carpets and floors, and its own settings but the volume, are left out
+# here: `CARPETS`, `FLOORS`, `ROBOT` and `DND` have them.
 SAROS_10R = DeviceFacts(
     model="roborock.vacuum.a144",
     dock_type=16,
+    is_dock_known=True,
     is_washable=True,
     is_collectable=True,
     is_dryable=True,
@@ -113,6 +145,19 @@ SAROS_10R = DeviceFacts(
     is_pet_supplies_deep_clean_supported=False,
     is_avoid_collision_mode_supported=False,
     is_two_gears_no_collision_supported=False,
+    is_voice_control_supported=False,
+    is_voice_control_led_supported=False,
+    is_set_child_supported=False,
+    is_led_status_switch_supported=False,
+    is_flow_led_setting_supported=False,
+    is_supported_valley_electricity=False,
+    is_offline_map_supported=False,
+    is_support_custom_dnd=False,
+    has_dnd_list=True,
+    is_ai_recognition_setting_supported=False,
+    is_pet_snapshot_supported=False,
+    product_features=frozenset(),
+    may_take_photos=True,
 )
 # The same robot in Europe with its settings of the carpets.
 CARPETS = replace(
@@ -159,6 +204,38 @@ FLOOR_VALUES = replace(
     pet_things=0,
     collision=1,
 )
+# The same robot with every setting of its own, also the one a Saros 10R lacks.
+ROBOT = replace(
+    SAROS_10R,
+    is_voice_control_supported=True,
+    is_voice_control_led_supported=True,
+    is_set_child_supported=True,
+    is_led_status_switch_supported=True,
+    is_flow_led_setting_supported=True,
+    is_supported_valley_electricity=True,
+    is_offline_map_supported=True,
+)
+# And with do not disturb.
+DND = replace(ROBOT, is_support_custom_dnd=True, has_dnd_list=False)
+# And with every option of its camera, all of them on.
+CAMERA = replace(
+    SAROS_10R,
+    is_ai_recognition_setting_supported=True,
+    is_pet_snapshot_supported=True,
+    product_features=frozenset({"airecognition_pet", "camera_rgb", "realtimevideo"}),
+    camera=28071,
+    recognizes_obstacles=True,
+)
+ROBOT_VALUES = DeviceValues(
+    volume=50,
+    voice_assistant=1,
+    assistant_light=0,
+    child_lock=1,
+    button_light=0,
+    status_light=1,
+    off_peak=0,
+    offline_map=1,
+)
 DRYER = DryerSetting(status=1, dry_time=10800, cron="33 13 * * *")
 VALUES = DeviceValues(
     smart_wash=1,
@@ -194,12 +271,25 @@ def keys(settings: tuple[DeviceSetting, ...]) -> list[str]:
 
 
 def test_the_rows_are_in_the_card_s_order_with_their_reads() -> None:
-    assert keys(DEVICE_SETTINGS) == ALL_KEYS + CARPET_KEYS + FLOOR_KEYS
+    assert keys(DEVICE_SETTINGS) == [
+        *ALL_KEYS,
+        *CARPET_KEYS,
+        *FLOOR_KEYS,
+        *ROBOT_KEYS,
+        *DND_KEYS,
+        *CAMERA_KEYS,
+    ]
     groups = {
         group: [s.key for s in DEVICE_SETTINGS if s.group == group]
         for group in setting_groups()
     }
-    assert groups == {"dock": ALL_KEYS, "carpet": CARPET_KEYS, "floor": FLOOR_KEYS}
+    assert groups == {
+        "dock": ALL_KEYS,
+        "carpet": CARPET_KEYS,
+        "floor": FLOOR_KEYS,
+        "robot": ROBOT_KEYS + DND_KEYS,
+        "camera": CAMERA_KEYS,
+    }
     reads = {s.key: s.reads(FLOORS) for s in DEVICE_SETTINGS}
     assert {key: names for key, names in reads.items() if names} == {
         "wash_water_temperature": ("wash_water_temperature",),
@@ -220,6 +310,11 @@ def test_the_rows_are_in_the_card_s_order_with_their_reads() -> None:
         "mop_again": ("switch_status",),
         "heavy_dirt": ("heavy_dirt",),
         "pet_things": ("pet_things",),
+        "voice_assistant": ("voice_assistant",),
+        "assistant_light": ("assistant_light",),
+        "button_light": ("button_light",),
+        "offline_map": ("offline_map",),
+        **dict.fromkeys(DND_KEYS, ("dnd",)),
     }
     # A change is read back with the row's own reads; another carpet mode may turn the
     # other options off.
@@ -238,12 +333,13 @@ UNREAD_KEYS = ["wash_water_temperature", "cleaning_fluid", "dry_status", "dry_ti
 
 
 def test_the_groups_and_whose_reads_are_whose() -> None:
-    assert setting_groups() == ("dock", "carpet", "floor")
+    assert setting_groups() == ("dock", "carpet", "floor", "robot", "camera")
     assert groups_reading(SAROS_10R, ["dryer"]) == ("dock",)
     assert groups_reading(SAROS_10R, []) == ()
     assert groups_reading(SAROS_10R, ["switch_status"]) == ()
     assert groups_reading(CARPETS, ["dryer", "switch_status"]) == ("dock", "carpet")
     assert groups_reading(FLOORS, ["switch_status"]) == ("carpet", "floor")
+    assert groups_reading(ROBOT, ["offline_map", "dryer"]) == ("dock", "robot")
     # A robot that mops again and has no carpet settings reads it for the floors.
     only = replace(SAROS_10R, is_dirty_replenish_clean_supported=True)
     assert groups_reading(only, ["switch_status"]) == ("floor",)
@@ -279,8 +375,9 @@ def test_a_hidden_row_is_one_the_robot_has(monkeypatch: pytest.MonkeyPatch) -> N
         lambda code: {"status": code},
         lambda code: {"name": "a_name", "status": code},
         lambda code: [{"enable": code}],
+        lambda code: [code],
     ],
-    ids=["an object", "with a name", "a list"],
+    ids=["an object", "with a name", "a list", "alone in a list"],
 )
 def test_a_setting_of_one_code_in_every_form_of_parameters(params: Any) -> None:
     setting = device_settings._code_setting(
@@ -309,6 +406,9 @@ def test_what_holds_each_row_back() -> None:
         "heavy_dirt": (True, None),
         "pet_things": (True, None),
         "collision": (False, "recognition"),
+        **dict.fromkeys(
+            (key for key in CAMERA_KEYS if key != "fill_light"), (True, None)
+        ),
     }
 
 
@@ -354,12 +454,55 @@ def test_why_a_setting_is_blocked(  # noqa: PLR0913, PLR0917 - a row of the tabl
         (SETTINGS["collision"], collision_row),
         (SETTINGS["smart_wash"], dock_row),
     ):
-        assert blocked(setting, known, task_running=running) == reason
+        assert blocked(setting, known, option="1", task_running=running) == reason
 
 
-def test_only_drying_goes_once_and_after_a_fresh_read() -> None:
-    assert {s.key for s in DEVICE_SETTINGS if s.once} == {"dry_status", "dry_time"}
-    assert {s.key for s in DEVICE_SETTINGS if s.fresh} == {"dry_status", "dry_time"}
+def test_the_voice_assistant_is_only_turned_off() -> None:
+    """Turning it on comes with a consent in the app, so 1 is never even built."""
+    row = SETTINGS["voice_assistant"]
+    for running in (False, True):
+        for option, reason in (("0", None), ("1", "app_only"), (None, None)):
+            assert blocked(row, ROBOT, option=option, task_running=running) == reason
+    for value in (0, 1, None):
+        values = replace(ROBOT_VALUES, voice_assistant=value)
+        off = row.build("0", None, ROBOT, values)
+        assert off == (("set_voice_service_switch", {"data": 0}),)
+        for option in ("1", "01", "2", "-1", ""):
+            with pytest.raises(ValueError, match=r"^only to be turned off$"):
+                row.build(option, None, ROBOT, values)
+    assert [s.key for s in DEVICE_SETTINGS if s.off_only] == ["voice_assistant"]
+    sending = [
+        s.key for s in DEVICE_SETTINGS if "set_voice_service_switch" in s.commands
+    ]
+    assert sending == ["voice_assistant"]
+    # Its light goes both ways.
+    light = SETTINGS["assistant_light"]
+    assert blocked(light, ROBOT, option="1", task_running=False) is None
+
+
+def test_the_other_option_is_a_switch_s() -> None:
+    assert [other_option(v) for v in ("0", "1", "2", "", None)] == [
+        "1",
+        "0",
+        *[None] * 3,
+    ]
+
+
+def test_what_carries_more_than_was_changed_goes_once_after_a_fresh_read() -> None:
+    fresh = {
+        "dry_status": DryerSetting,
+        "dry_time": DryerSetting,
+        **dict.fromkeys(DND_KEYS[1:], DndSetting),
+    }
+    assert {s.key: s.fresh for s in DEVICE_SETTINGS if s.fresh} == fresh
+    # The camera word goes once too, with reads of its own before it.
+    assert {s.key for s in DEVICE_SETTINGS if s.once} == {*fresh, *CAMERA_KEYS}
+
+
+def test_which_time_is_a_period() -> None:
+    timed = {s.key: s.period for s in DEVICE_SETTINGS if s.timed is not None}
+    assert timed == {"dry_status": False, "off_peak": True, "dnd": True}
+    assert not [s.key for s in DEVICE_SETTINGS if s.period and s.timed is None]
 
 
 @pytest.mark.parametrize(
@@ -855,10 +998,10 @@ def test_each_answer_goes_to_its_own_value() -> None:
     ) == DeviceValues(wash_mode=10, water_temperature=2, cleaning_fluid=1, dryer=DRYER)
 
 
-def test_only_when_to_dry_has_a_time() -> None:
+def test_of_the_dock_only_when_to_dry_has_a_time() -> None:
     # The stored one, also while another value is chosen (the status is 1).
     assert {key: setting.time(VALUES) for key, setting in SETTINGS.items()} == {
-        **dict.fromkeys(ALL_KEYS + CARPET_KEYS + FLOOR_KEYS),
+        **dict.fromkeys(SETTINGS),
         "dry_status": "13:33",
     }
     assert SETTINGS["dry_status"].time(DeviceValues()) is None
@@ -947,7 +1090,7 @@ def test_the_other_carpet_rows_show_only_while_it_only_vacuums(
     known = replace(CARPET_VALUES, **values)
     assert keys(get_device_settings(CARPETS, known)) == UNREAD_KEYS + expected
     # Read all the same, so that a change to `vacuum` shows them at once.
-    assert keys(robot_settings(CARPETS)) == ALL_KEYS + CARPET_KEYS
+    assert keys(robot_settings(CARPETS)) == [*ALL_KEYS, *CARPET_KEYS, "volume"]
 
 
 @pytest.mark.parametrize(
@@ -1196,7 +1339,7 @@ def test_which_robot_has_which_floor_row(flag: str, gone: str) -> None:
     assert [key for key in FLOOR_KEYS if key not in has] == [gone]
     # Without anything else it is there alone.
     alone = keys(robot_settings(replace(SAROS_10R, **{flag: True})))  # type: ignore[arg-type]
-    assert [key for key in alone if key not in ALL_KEYS] == [gone]
+    assert [key for key in alone if key not in ALL_KEYS] == [gone, "volume"]
 
 
 def test_every_floor_row_shows_whatever_the_carpets_are() -> None:
@@ -1325,3 +1468,677 @@ def test_the_location_is_all_that_is_taken_of_the_init_status() -> None:
     for wrong in broken:
         with pytest.raises(ValueError, match=r"^no location$"):
             parse_robot_location(wrong)
+
+
+# The robot's own settings
+
+
+def robot(key: str, facts: DeviceFacts = ROBOT, **values: object) -> list[str]:
+    changed = replace(ROBOT_VALUES, **values)  # type: ignore[arg-type]
+    return list(SETTINGS[key].options(facts, changed))
+
+
+VOLUMES = [str(volume) for volume in range(10, 101, 5)]
+
+
+def test_a_robot_with_every_setting_of_its_own() -> None:
+    rows = [s for s in get_device_settings(ROBOT, ROBOT_VALUES) if s.group == "robot"]
+    assert keys(tuple(rows)) == ROBOT_KEYS
+    assert {s.key: s.value(ROBOT, ROBOT_VALUES) for s in rows} == {
+        "volume": "50",
+        "voice_assistant": "1",
+        "assistant_light": "0",
+        "child_lock": "1",
+        "button_light": "0",
+        "status_light": "1",
+        "off_peak": "0",
+        "offline_map": "1",
+    }
+    assert {key: robot(key) for key in ROBOT_KEYS} == {
+        **{key: ["0", "1"] for key in ROBOT_KEYS},
+        "volume": VOLUMES,
+    }
+
+
+@pytest.mark.parametrize(
+    ("flag", "key"),
+    [
+        ("is_voice_control_supported", "voice_assistant"),
+        ("is_voice_control_led_supported", "assistant_light"),
+        ("is_set_child_supported", "child_lock"),
+        ("is_led_status_switch_supported", "button_light"),
+        ("is_flow_led_setting_supported", "status_light"),
+        ("is_supported_valley_electricity", "off_peak"),
+        ("is_offline_map_supported", "offline_map"),
+    ],
+)
+def test_each_row_of_the_robot_goes_by_its_one_feature(flag: str, key: str) -> None:
+    def rows(facts: DeviceFacts) -> list[str]:
+        return [s.key for s in robot_settings(facts) if s.group == "robot"]
+
+    without = replace(ROBOT, **{flag: False})  # type: ignore[arg-type]
+    assert rows(without) == [other for other in ROBOT_KEYS if other != key]
+    only = replace(SAROS_10R, **{flag: True})  # type: ignore[arg-type]
+    assert rows(only) == ["volume", key]
+
+
+def test_a_vacuum_without_a_dock_has_its_volume_once_core_has_it() -> None:
+    assert keys(robot_settings(NO_DOCK)) == ["volume"]
+    assert get_device_settings(NO_DOCK, DeviceValues()) == ()
+    shown = get_device_settings(NO_DOCK, DeviceValues(volume=50))
+    assert keys(shown) == ["volume"]
+
+
+@pytest.mark.parametrize("key", ROBOT_KEYS)
+def test_a_row_of_the_robot_without_a_value_has_no_choice(key: str) -> None:
+    assert SETTINGS[key].value(ROBOT, DeviceValues()) is None
+    assert SETTINGS[key].options(ROBOT, DeviceValues()) == ()
+
+
+def test_only_the_volume_has_a_choice_from_any_value() -> None:
+    assert SETTINGS["volume"].value(ROBOT, DeviceValues(volume=33)) == "33"
+    assert robot("volume", volume=33) == VOLUMES
+    assert robot("volume", volume=0) == VOLUMES
+    assert robot("child_lock", child_lock=2) == []
+    assert robot("off_peak", off_peak=2) == []
+
+
+@pytest.mark.parametrize(
+    ("models", "first", "last"),
+    [
+        (("a26", "a27"), 5, 90),
+        (("a14", "a15", "p6", "s5e", "a05"), 30, 100),
+        (("t7", "a11"), 50, 90),
+        (("t7p", "a09", "a10"), 20, 90),
+        (("a144", "a147", "s7", "a1"), 10, 100),
+    ],
+)
+def test_the_volumes_of_a_model(models: tuple[str, ...], first: int, last: int) -> None:
+    for model in models:
+        steps = volume_steps(model)
+        assert (steps[0], steps[1], steps[-1]) == (first, first + 5, last)
+        offered = robot("volume", replace(ROBOT, model=f"roborock.vacuum.{model}"))
+        assert offered == [str(step) for step in steps]
+        assert not {str(first - 5), str(last + 5)} & set(offered)
+
+
+def test_the_volumes_of_an_unknown_model() -> None:
+    assert [*volume_steps(None)] == [*volume_steps("x")] == [*range(10, 101, 5)]
+    assert robot("volume", replace(ROBOT, model=None)) == VOLUMES
+
+
+NIGHT = "22:00-07:00"
+ROBOT_COMMANDS: list[tuple[str, str, str | None, str, object]] = [
+    *(
+        ("volume", str(volume), None, "change_sound_volume", [volume])
+        for volume in range(10, 101, 5)
+    ),
+    *(
+        (key, str(code), None, command, params(code))
+        for key, command, params in (
+            ("voice_assistant", "set_voice_service_switch", lambda n: {"data": n}),
+            ("assistant_light", "set_ap_mic_led_status", lambda n: {"status": n}),
+            ("child_lock", "set_child_lock_status", lambda n: {"lock_status": n}),
+            ("button_light", "set_led_status", lambda n: [n]),
+            ("status_light", "set_flow_led_status", lambda n: {"status": n}),
+            ("offline_map", "set_offline_map_status", lambda n: {"status": n}),
+        )
+        for code in ((0,) if key == "voice_assistant" else (0, 1))
+    ),
+    ("off_peak", "0", None, "close_valley_electricity_timer", []),
+    ("off_peak", "1", NIGHT, "set_valley_electricity_timer", [22, 0, 7, 0]),
+]
+
+
+@pytest.mark.parametrize(
+    ("key", "option", "time", "command", "params"),
+    ROBOT_COMMANDS,
+    ids=[f"{c[0]} {c[1]}" for c in ROBOT_COMMANDS],
+)
+def test_every_option_of_the_robot_has_its_command(
+    key: str, option: str, time: str | None, command: str, params: object
+) -> None:
+    setting = SETTINGS[key]
+    assert option in setting.options(ROBOT, ROBOT_VALUES)
+    commands = setting.build(option, time, ROBOT, ROBOT_VALUES)
+    assert commands == ((command, params),)
+    assert command in setting.commands
+    # What was sent is what the robot has then, and nothing else changed.
+    after = setting.sent(ROBOT_VALUES, commands)
+    assert setting.value(ROBOT, after) == option
+    assert setting.time(after) == time
+    others = [other for other in DEVICE_SETTINGS if other.key != key]
+    assert [o.value(ROBOT, after) for o in others] == [
+        o.value(ROBOT, ROBOT_VALUES) for o in others
+    ]
+
+
+def test_the_robot_s_commands_are_all_tried() -> None:
+    sends = {name for key in ROBOT_KEYS for name in SETTINGS[key].commands}
+    assert sends == {command for _, _, _, command, _ in ROBOT_COMMANDS}
+    tried = {(key, option) for key, option, *_ in ROBOT_COMMANDS}
+    offered = {(key, option) for key in ROBOT_KEYS for option in robot(key)}
+    # Offered as the other end of the switch, and refused (``app_only``).
+    assert offered - tried == {("voice_assistant", "1")}
+    assert tried < offered
+
+
+def test_off_peak_has_its_hours_only_while_it_is_on() -> None:
+    row = SETTINGS["off_peak"]
+    on = replace(ROBOT_VALUES, off_peak=1, off_peak_time=NIGHT)
+    assert row.timed == "1"
+    assert row.time(on) == NIGHT
+    assert row.time(replace(on, off_peak=0)) is None
+    assert row.time(replace(on, off_peak_time=None)) is None
+    off = row.sent(on, row.build("0", None, ROBOT, on))
+    assert (off.off_peak, off.off_peak_time) == (0, None)
+
+
+@pytest.mark.parametrize(
+    ("period", "params"),
+    [
+        (NIGHT, [22, 0, 7, 0]),
+        ("00:00-23:59", [0, 0, 23, 59]),
+        ("23:59-00:00", [23, 59, 0, 0]),
+        ("08:05-08:06", [8, 5, 8, 6]),
+        ("08:06-08:05", [8, 6, 8, 5]),
+    ],
+)
+def test_a_period(period: str, params: list[int]) -> None:
+    assert period_params(period) == params
+    assert period_text(*params) == period
+
+
+@pytest.mark.parametrize(
+    "period",
+    [
+        None,
+        "",
+        "22:00",
+        "22:00-",
+        "24:00-07:00",
+        "22:00-24:00",
+        "22:60-07:00",
+        "2:00-07:00",
+        "22:00-07:00\n",
+        "22:00 - 07:00",
+        "22:00-07:00-08:00",
+        "garbage",
+    ],
+)
+def test_what_is_no_period(period: str | None) -> None:
+    with pytest.raises(ValueError, match=r"^no period$"):
+        period_params(period)
+
+
+@pytest.mark.parametrize("period", ["00:00-00:00", "22:00-22:00"])
+def test_equal_ends_are_no_period(period: str) -> None:
+    with pytest.raises(ValueError, match=r"^too short$"):
+        period_params(period)
+    hour = int(period[:2])
+    assert period_text(hour, 0, hour, 0) is None
+
+
+@pytest.mark.parametrize(
+    "parts",
+    [
+        (24, 0, 7, 0),
+        (22, 60, 7, 0),
+        (22, 0, 7, -1),
+        (100, 0, 7, 0),
+        (22, 0, 7, None),
+        ("22", 0, 7, 0),
+        (22, True, 7, 0),
+        (22.0, 0, 7, 0),
+    ],
+)
+def test_numbers_that_are_no_period(parts: tuple[object, ...]) -> None:
+    assert period_text(*parts) is None
+
+
+@pytest.mark.parametrize(
+    ("period", "goes"),
+    [
+        ("10:00-16:00", True),
+        ("10:00-15:59", False),
+        ("22:00-04:00", True),
+        ("22:00-03:59", False),
+        # 23 hours and 59 minutes.
+        ("22:00-21:59", True),
+        ("22:00-22:00", False),
+        ("22:00", False),
+        (None, False),
+    ],
+)
+def test_off_peak_takes_at_least_six_hours(period: str | None, goes: bool) -> None:
+    build = SETTINGS["off_peak"].build
+    if goes:
+        [(_, params)] = build("1", period, ROBOT, ROBOT_VALUES)
+        assert period_text(*params) == period
+        return
+    with pytest.raises(ValueError, match=r"^(no period|too short)$"):
+        build("1", period, ROBOT, ROBOT_VALUES)
+
+
+def test_no_command_is_ever_all_zero() -> None:
+    """Core turns off-peak charging that was never set on with four zeros; not we."""
+    timed = [setting for setting in DEVICE_SETTINGS if setting.timed is not None]
+    assert keys(tuple(timed)) == ["dry_status", "off_peak", "dnd"]
+    values = replace(ROBOT_VALUES, dryer=DRYER)
+    for setting in timed:
+        assert setting.timed is not None
+        with pytest.raises(ValueError, match=r"too short|no time of day"):
+            setting.build(setting.timed, "00:00-00:00", ROBOT, values)
+
+
+def test_the_answers_of_the_robot_s_own_settings() -> None:
+    for code in (0, 1):
+        assert parse_voice_assistant({"data": code}) == code
+        assert parse_voice_assistant([{"data": code}]) == code
+        assert parse_button_light([code]) == code
+    # Bit 0 of a number that other settings share.
+    assert parse_offline_map({"common_switch_status": 19}) == 1
+    assert parse_offline_map([{"common_switch_status": 18}]) == 0
+
+
+@pytest.mark.parametrize(
+    ("parse", "key", "what"),
+    [
+        (parse_voice_assistant, "data", "voice assistant setting"),
+        (parse_offline_map, "common_switch_status", "offline map setting"),
+    ],
+)
+def test_a_wrong_answer_of_the_robot_is_refused(
+    parse: Any, key: str, what: str
+) -> None:
+    odd = [{key: wrong} for wrong in (True, "1", None, 1.0, [1])]
+    for answer in [*BROKEN, {"status": 1}, *odd]:
+        with pytest.raises(ValueError, match=rf"^no {what}$"):
+            parse(answer)
+
+
+def test_a_wrong_answer_of_the_button_light_is_refused() -> None:
+    odd = [[True], ["1"], [None], [1.0], [0, 1], [{"status": 1}], {"status": 1}, 1]
+    for answer in [*BROKEN, *odd]:
+        with pytest.raises(ValueError, match=r"^no button light setting$"):
+            parse_button_light(answer)
+
+
+# Do not disturb
+
+QUIET = DndSetting(
+    enabled=1,
+    period=NIGHT,
+    actions=(("resume", 1), ("vol", 0), ("led", 1), ("dust", 0), ("dry", 1)),
+)
+QUIET_VALUES = DeviceValues(dnd=QUIET)
+QUIET_ANSWER = {
+    "start_hour": 22,
+    "start_minute": 0,
+    "end_hour": 7,
+    "end_minute": 0,
+    "enabled": 1,
+    "actions": {"resume": 1, "vol": 0, "led": 1, "dust": 0, "dry": 1},
+}
+
+
+def dnd_rows(facts: DeviceFacts, values: DeviceValues = QUIET_VALUES) -> list[str]:
+    rows = get_device_settings(facts, values)
+    return [s.key for s in rows if s.key.startswith("dnd")]
+
+
+def test_do_not_disturb_is_on_every_robot_with_one_period() -> None:
+    assert dnd_rows(DND) == DND_KEYS
+    # Without the feature only when; before the read the one row that waits for it.
+    assert dnd_rows(replace(DND, is_support_custom_dnd=False)) == ["dnd"]
+    assert dnd_rows(DND, DeviceValues()) == ["dnd"]
+    assert dnd_rows(replace(DND, has_dnd_list=True)) == []
+    read = {name for s in robot_settings(DND) for name in s.reads(DND)}
+    assert "dnd" in read
+    none = replace(DND, has_dnd_list=True)
+    assert "dnd" not in {name for s in robot_settings(none) for name in s.reads(none)}
+
+
+def test_what_the_rows_of_do_not_disturb_show() -> None:
+    values = {key: SETTINGS[key].value(DND, QUIET_VALUES) for key in DND_KEYS}
+    assert values == {
+        "dnd": "1",
+        "dnd_vol": "0",
+        "dnd_led": "1",
+        "dnd_dust": "0",
+        "dnd_dry": "1",
+        "dnd_resume": "1",
+    }
+    for key in DND_KEYS:
+        assert SETTINGS[key].options(DND, QUIET_VALUES) == ("0", "1")
+        assert SETTINGS[key].options(DND, DeviceValues()) == ()
+        assert SETTINGS[key].value(DND, DeviceValues()) is None
+
+
+def test_off_hides_what_is_suppressed_and_keeps_the_hours() -> None:
+    row = SETTINGS["dnd"]
+    commands = row.build("0", None, DND, QUIET_VALUES)
+    assert commands == (("close_dnd_timer", []),)
+    off = row.sent(QUIET_VALUES, commands)
+    assert off.dnd == replace(QUIET, enabled=0)
+    assert dnd_rows(DND, off) == ["dnd"]
+    assert row.time(off) == NIGHT
+    assert row.time(DeviceValues()) is None
+
+
+def test_do_not_disturb_turns_on_with_its_hours() -> None:
+    row = SETTINGS["dnd"]
+    off = DeviceValues(dnd=replace(QUIET, enabled=0))
+    commands = row.build("1", "23:30-06:05", DND, off)
+    assert commands == (("set_dnd_timer", [23, 30, 6, 5]),)
+    assert row.sent(off, commands).dnd == replace(QUIET, period="23:30-06:05")
+    # One minute is enough, equal ends are no period.
+    assert row.build("1", "22:00-22:01", DND, off)
+    for period in ("22:00-22:00", "00:00-00:00", "22:00", None):
+        with pytest.raises(ValueError, match=r"^(no period|too short)$"):
+            row.build("1", period, DND, off)
+
+
+def test_a_change_of_do_not_disturb_that_is_not_known() -> None:
+    row = SETTINGS["dnd"]
+    on = row.sent(DeviceValues(), (("set_dnd_timer", [22, 0, 7, 0]),))
+    assert on.dnd == DndSetting(enabled=1, period=NIGHT)
+
+
+@pytest.mark.parametrize("option", ["0", "1"])
+@pytest.mark.parametrize("key", ["resume", "vol", "led", "dust", "dry"])
+@pytest.mark.parametrize("flipped", [False, True])
+def test_one_is_silenced(key: str, option: str, flipped: bool) -> None:
+    """1 is suppressed, on the card as in the command; the others go as read."""
+    told = {name: 1 - code if flipped else code for name, code in QUIET.actions}
+    values = DeviceValues(dnd=replace(QUIET, actions=tuple(told.items())))
+    setting = SETTINGS[f"dnd_{key}"]
+
+    commands = setting.build(option, None, DND, values)
+
+    assert commands == (("set_dnd_timer_actions", told | {key: int(option)}),)
+    assert setting.commands == {"set_dnd_timer_actions"}
+    after = setting.sent(values, commands)
+    assert setting.value(DND, after) == option
+    assert after.dnd is not None
+    assert (after.dnd.enabled, after.dnd.period) == (1, NIGHT)
+    for other in told.keys() - {key}:
+        assert SETTINGS[f"dnd_{other}"].value(DND, after) == str(told[other])
+
+
+@pytest.mark.parametrize(
+    ("change", "gone"),
+    [
+        ({"is_collectable": False}, {"dust"}),
+        ({"is_dryable": False}, {"dry"}),
+        ({"is_collectable": False, "is_dryable": False}, {"dust", "dry"}),
+        # The robot says itself that it has no drying on such a dock.
+        (
+            {"dock_type": 3, "is_dryable": False, "is_supported_drying": False},
+            {"dry"},
+        ),
+    ],
+)
+def test_a_dock_that_lacks_a_job_has_no_action_for_it(
+    change: dict[str, Any], gone: set[str]
+) -> None:
+    facts = replace(DND, **change)
+    left = [key for key in ("resume", "vol", "led", "dust", "dry") if key not in gone]
+    assert dnd_keys(facts) == tuple(left)
+    assert dnd_rows(facts) == [
+        key for key in DND_KEYS if key.removeprefix("dnd_") not in gone
+    ]
+    # Neither in the command, though the robot told it.
+    _, params = build_dnd_actions("vol", "1", QUIET, facts)
+    assert params == {
+        k: v for k, v in (dict(QUIET.actions) | {"vol": 1}).items() if k in left
+    }
+
+
+def test_a_dock_whose_drying_the_library_leaves_out_keeps_it() -> None:
+    o3_dock = replace(DND, dock_type=3, is_dryable=False)
+    assert dnd_rows(o3_dock) == DND_KEYS
+    _, params = build_dnd_actions("vol", "1", QUIET, o3_dock)
+    assert params == dict(QUIET.actions) | {"vol": 1}
+
+
+# A dock the library does not know, and none reported, which it takes for a plain one.
+@pytest.mark.parametrize("dock_type", [None, 0])
+def test_on_a_dock_that_is_not_known_no_action_is_left_out(
+    dock_type: int | None,
+) -> None:
+    facts = replace(
+        DND,
+        dock_type=dock_type,
+        is_dock_known=False,
+        is_collectable=False,
+        is_dryable=False,
+    )
+    others = {k: v for k, v in QUIET.actions if k not in ("dust", "dry")}
+    keys_left = ["dnd", "dnd_vol", "dnd_led", "dnd_resume"]
+    for extra in ({"dust": 1}, {"dry": 0}, {"dust": 0, "dry": 1}):
+        told = replace(QUIET, actions=tuple((others | extra).items()))
+        values = DeviceValues(dnd=told)
+        assert dnd_rows(facts, values) == keys_left
+        for key in keys_left[1:]:
+            assert SETTINGS[key].options(facts, values) == ()
+            with pytest.raises(ValueError, match=r"a dock that is not known$"):
+                SETTINGS[key].build("1", None, facts, values)
+        # When, and off, carry none of them.
+        assert SETTINGS["dnd"].options(facts, values) == ("0", "1")
+        assert SETTINGS["dnd"].build("0", None, facts, values)
+        # On a known dock without the jobs they are left out.
+        known = replace(facts, dock_type=0, is_dock_known=True)
+        [(_, params)] = SETTINGS["dnd_vol"].build("1", None, known, values)
+        assert params == others | {"vol": 1}
+    # Without any of the dock's nothing could be lost.
+    values = DeviceValues(dnd=replace(QUIET, actions=tuple(others.items())))
+    assert SETTINGS["dnd_vol"].options(facts, values) == ("0", "1")
+
+
+def test_without_every_action_none_is_changed() -> None:
+    told = tuple(item for item in QUIET.actions if item[0] != "resume")
+    values = DeviceValues(dnd=replace(QUIET, actions=told))
+    assert dnd_rows(DND, values) == DND_KEYS[:-1]
+    for key in DND_KEYS[1:]:
+        assert SETTINGS[key].options(DND, values) == ()
+        with pytest.raises(ValueError, match=r"^not every action known$"):
+            SETTINGS[key].build("1", None, DND, values)
+        with pytest.raises(ValueError, match=r"^do not disturb is not read$"):
+            SETTINGS[key].build("1", None, DND, DeviceValues())
+    # A robot without them at all.
+    assert dnd_rows(DND, DeviceValues(dnd=replace(QUIET, actions=()))) == ["dnd"]
+    # One the dock has no job for does not count.
+    dry = tuple(item for item in QUIET.actions if item[0] != "dry")
+    values = DeviceValues(dnd=replace(QUIET, actions=dry))
+    no_drying = replace(DND, is_dryable=False)
+    assert SETTINGS["dnd_vol"].options(no_drying, values) == ("0", "1")
+
+
+@pytest.mark.parametrize("wrap", [False, True])
+def test_the_answer_of_do_not_disturb(wrap: bool) -> None:
+    def read(**change: object) -> DndSetting:
+        answer = QUIET_ANSWER | change
+        return parse_dnd([answer] if wrap else answer)
+
+    assert read() == QUIET
+    assert read(enabled=0) == replace(QUIET, enabled=0)
+    assert read(end_hour=22) == replace(QUIET, period=None)
+    assert read(start_hour=None) == replace(QUIET, period=None)
+    for none in (None, [], "secret", {}):
+        assert read(actions=none) == replace(QUIET, actions=())
+    odd = {"resume": True, "vol": 2, "led": "1", "dust": None, "dry": 1, "new": 1}
+    assert read(actions=odd) == replace(QUIET, actions=(("dry", 1),))
+
+
+def test_an_answer_that_is_no_do_not_disturb_is_refused() -> None:
+    odd = [QUIET_ANSWER | {"enabled": code} for code in (True, 2, -1, "1", None)]
+    for answer in [*BROKEN, {"actions": {}}, *odd]:
+        with pytest.raises(ValueError, match=r"^no do not disturb setting$"):
+            parse_dnd(answer)
+
+
+# The options of the camera
+
+
+def camera_values(facts: DeviceFacts) -> dict[str, tuple[str | None, list[str]]]:
+    """The value and the choice of each row that shows."""
+    return {
+        s.key: (s.value(facts, VALUES), list(s.options(facts, VALUES)))
+        for s in get_device_settings(facts, VALUES)
+        if s.group == "camera"
+    }
+
+
+def test_the_rows_of_the_camera_show_its_word() -> None:
+    both = ["0", "1"]
+    assert camera_values(CAMERA) == dict.fromkeys(CAMERA_KEYS, ("1", both))
+    # Recognition and the light alone, then all of them off.
+    assert camera_values(replace(CAMERA, camera=1)) == {
+        "obstacle_recognition": ("1", both),
+        "pet_care": ("0", both),
+        "fill_light": ("1", both),
+        "obstacle_photos": ("0", both),
+        "pet_photos": ("0", both),
+    }
+    off = replace(CAMERA, camera=0b10 << 3)
+    assert camera_values(off) == dict.fromkeys(CAMERA_KEYS, ("0", both))
+    # Core has no word.
+    assert camera_values(replace(CAMERA, camera=None)) == {}
+
+
+@pytest.mark.parametrize(
+    ("facts", "gone"),
+    [
+        ({"is_ai_recognition_setting_supported": False}, {"obstacle_recognition"}),
+        ({"is_pet_snapshot_supported": False}, {"pet_photos"}),
+        (
+            {"product_features": {"camera_rgb", "realtimevideo"}},
+            {"pet_care", "pet_photos"},
+        ),
+        ({"product_features": {"airecognition_pet", "realtimevideo"}}, {"fill_light"}),
+        (
+            {"product_features": {"airecognition_pet", "camera_rgb"}},
+            {"obstacle_photos", "pet_photos"},
+        ),
+        # A model the library does not know.
+        ({"product_features": set()}, set(CAMERA_KEYS) - {"obstacle_recognition"}),
+    ],
+)
+def test_each_option_of_the_camera_needs_its_feature(
+    facts: dict[str, Any], gone: set[str]
+) -> None:
+    if "product_features" in facts:
+        facts = {"product_features": frozenset(facts["product_features"])}
+    assert set(CAMERA_KEYS) - set(camera_values(replace(CAMERA, **facts))) == gone
+
+
+@pytest.mark.parametrize(
+    "facts",
+    [
+        {"camera": 32768},
+        {"camera": -1},
+        {"product_features": frozenset({"airecognition_pet", "camera_rgb"})},
+    ],
+    ids=["too large", "negative", "a model whose app does not ask for it"],
+)
+def test_a_word_that_is_only_shown(facts: dict[str, Any]) -> None:
+    known = replace(CAMERA, **facts)
+    rows = camera_values(known)
+    assert rows
+    for key, (value, options_) in rows.items():
+        assert value in {"0", "1"}
+        assert options_ == []
+        for option in ("0", "1", None):
+            why = blocked(SETTINGS[key], known, option=option, task_running=True)
+            assert why is None
+
+
+def test_a_robot_with_two_lines_of_light_may_change_its_word() -> None:
+    known = replace(CAMERA, product_features=frozenset({"camera_dualline"}))
+    assert camera_values(known) == {"obstacle_recognition": ("1", ["0", "1"])}
+
+
+@pytest.mark.parametrize(
+    ("key", "word", "option", "why"),
+    [
+        # Without an option the row goes by the direction its switch can go.
+        ("pet_care", 28071, None, None),
+        ("pet_care", 28071 & ~3, None, "recognition_off"),
+        ("pet_care", 28071 & ~3, "0", None),
+        ("pet_photos", 28071 & ~2 & ~(1 << 14), None, "pet_care_off"),
+        ("pet_photos", 28071 & ~1024 & ~(1 << 14), None, "photos_off"),
+        ("obstacle_photos", 28071 & ~1024 & ~2048, None, "app_only"),
+        ("obstacle_photos", 28071 & ~2048, None, None),
+        ("fill_light", 28071 & ~(3 << 12) | 1 << 12, None, "camera_busy"),
+    ],
+)
+def test_why_an_option_of_the_camera_is_blocked(
+    key: str, word: int, option: str | None, why: str | None
+) -> None:
+    known = replace(CAMERA, camera=word)
+    assert blocked(SETTINGS[key], known, option=option, task_running=False) == why
+
+
+def test_a_clean_holds_back_the_options_of_the_camera_but_the_light() -> None:
+    running = {
+        key: blocked(SETTINGS[key], CAMERA, option=None, task_running=True)
+        for key in CAMERA_KEYS
+    }
+    assert running == dict.fromkeys(CAMERA_KEYS, "task_running") | {"fill_light": None}
+
+
+def test_a_consent_that_does_not_count_keeps_photos_off() -> None:
+    known = replace(CAMERA, camera=10663, may_take_photos=False)
+    photos = SETTINGS["obstacle_photos"]
+    assert blocked(photos, known, option="1", task_running=False) == "app_only"
+    assert blocked(photos, known, option="0", task_running=False) is None
+
+
+@pytest.mark.parametrize(
+    ("key", "option", "before", "after"),
+    [
+        ("obstacle_recognition", "0", 28071, 10662),
+        ("obstacle_recognition", "1", 10662, 10663),
+        ("pet_care", "0", 28071, 11685),
+        ("pet_care", "1", 11685, 11687),
+        ("fill_light", "0", 28071, 28087),
+        ("fill_light", "1", 28087, 28071),
+        ("obstacle_photos", "0", 28071, 10663),
+        ("obstacle_photos", "1", 10663, 11687),
+        ("pet_photos", "0", 28071, 11687),
+        ("pet_photos", "1", 11687, 28071),
+    ],
+)
+def test_an_option_of_the_camera_is_the_whole_word(
+    key: str, option: str, before: int, after: int
+) -> None:
+    setting = SETTINGS[key]
+    commands = setting.build(option, None, replace(CAMERA, camera=before), VALUES)
+    assert commands == (("set_camera_status", [after]),)
+    assert setting.commands == {"set_camera_status"}
+    # The source holds what was written, not the values.
+    assert setting.sent(VALUES, commands) == VALUES
+
+
+def test_no_word_is_built_without_one_or_past_the_second_look(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    pets = SETTINGS["pet_care"]
+    with pytest.raises(ValueError, match=r"^the camera word is not read$"):
+        pets.build("0", None, replace(CAMERA, camera=None), VALUES)
+    # A wrong change, here one that turns live video off, is stopped.
+    monkeypatch.setattr(
+        device_settings, "changed_word", lambda _row, word, *, on: word & ~(2 | 4)
+    )
+    with pytest.raises(ValueError, match=r"^the camera word may not become this$"):
+        pets.build("0", None, CAMERA, VALUES)
+
+
+def test_the_status_tells_the_camera_word() -> None:
+    assert parse_robot_status([{"state": 8, "camera_status": 3457}]) == RobotStatus(
+        8, None, None, 0, camera_status=3457
+    )
+    for odd in (True, "3457", None):
+        status = parse_robot_status([{"state": 8, "camera_status": odd}])
+        assert status.camera_status is None

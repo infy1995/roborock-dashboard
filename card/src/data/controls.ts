@@ -464,7 +464,12 @@ export type RefusalReason =
   | 'recognition_off'
   | 'task_running'
   | 'settings_changed'
-  | 'not_custom';
+  | 'not_custom'
+  | 'app_only'
+  | 'camera_busy'
+  | 'pet_care_off'
+  | 'photos_off'
+  | 'admins_only';
 
 export interface ControlAnswer {
   code: ControlCode;
@@ -597,8 +602,8 @@ export interface Controls {
    */
   choose(key: SettingKey, option: string): void;
   /**
-   * The choice of a value of a setting of the vacuum or its dock (`time` only with drying
-   * at a set time), in the same queue and by the same rules: `set_device_setting`.
+   * The choice of a value of a setting of the vacuum or its dock (`time` only with an option
+   * that takes one, `timedForm`), in the same queue and by the same rules: `set_device_setting`.
    */
   chooseDevice(group: DeviceSettingsGroup, key: string, option: string, time?: string): void;
   /**
@@ -1774,10 +1779,13 @@ export function useControls(
             : deviceOffers(one.group, one.key, one.option),
       blocked: (one) =>
         at.settingsBlocked(one.group, one.key) || (one.group === 'rooms' && (!table || markOf(table) !== one.map)),
+      // Those of the vacuum and its dock, which one of them can change along with itself.
+      shows: (one) => one.group !== 'cleaning' && one.group !== 'rooms' && sameShown(shownOf(at.settings, one), one),
       // Not blocked, so the table is there.
       changed: (one) => one.group === 'rooms' && roomsChanged(one, table!, rooms!.modes),
     });
     setQueue(step.queue);
+    step.done.forEach(({ key }) => console.debug('roborock-dashboard-card: control %s: already set', key));
     tellDropped(step.dropped, roomsTold);
     const change = step.send;
     if (!change) {
@@ -1970,7 +1978,8 @@ export function useControls(
       setQueue(withoutWaiting(out, row));
       return false;
     }
-    const queued = add(out, change);
+    const afterOwn = out.some((one) => one.stage !== 'waiting' && rowKey(one) === row);
+    const queued = add(out, afterOwn ? { ...change, afterOwn } : change);
     const waiting = queued.filter((one) => one.stage === 'waiting').length;
     if (queued.length === out.length) {
       console.debug('roborock-dashboard-card: control %s: replaced', key);

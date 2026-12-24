@@ -28,8 +28,8 @@ state of a board says so (FRONTEND rule 10).
 
 - The integration changes something on a vacuum only on a signed-in user's
   request (the card's `roborock_dashboard/control`), and only through the
-  allowlist of `control.py` (settings of the cleaning, of the vacuum (carpets and
-  floors) and of the dock, passes, rooms and
+  allowlist of `control.py` (settings of the cleaning, of the vacuum (carpets,
+  floors, its own and its camera) and of the dock, passes, rooms and
   zones, both also with settings of their own, a part's counter, the order and the settings of the rooms, the whole home, two jobs of the
   dock: clean its tray and drain the vacuum's tank, and during a
   clean: skip the place, add an area, go back to the clean):
@@ -38,8 +38,8 @@ state of a board says so (FRONTEND rule 10).
   of two or three commands went through); in one case also when nothing was sent
   (back to the clean, below), after a timeout of a start with settings of its own
   (below) too, and for the settings of the rooms and a setting of the vacuum
-  or the dock that core does not have also after a timeout or a failure, with our own reads. Any signed-in client can send the request, so the integration checks the robot's state itself and does not
-  rely on what the card disables. A control may wait a few seconds for a
+  or the dock that core does not have, or of the camera, also after a timeout or a failure, with our own reads. Any signed-in client can send the request, so the integration checks the robot's state itself and does not
+  rely on what the card disables, nor on it for who the user is (below). A control may wait a few seconds for a
   request of ours in flight, and for the rest of the 2 s after the last control:
   a wait on the user's request, not a timer. One change of a setting, of the cleaning,
   the rooms, the vacuum or the dock, may also wait
@@ -88,9 +88,32 @@ state of a board says so (FRONTEND rule 10).
   `unavailable`); the remaining case is the same as for the map refresh after a
   clean: the persisted copy of core's maps that is empty or unreadable while
   the one in memory is full (see the map refresh after a clean, below).
+- Who may change: every signed-in user, with two exceptions, each an option. With the option "Who can change
+  the settings of the vacuum" (`change_device_settings`) set to administrators only, the
+  integration refuses `set_device_setting` of anybody else (`admins_only`), whatever the
+  group but that of the camera. It asks the user of the connection first of all, before the control: no slot, no
+  wait, no read, nothing sent; the log names no user. The default, and what a damaged value
+  counts as, is everybody. The live payload gives the rows that reason per connection
+  (`locked_groups`), at every push. Everything else stays for everybody: cleaning and its
+  settings, those of the rooms, a part's counter, the jobs of the dock, the reads, seeing
+  photos, starring them, and history. The option does not cover the entities and actions of core's Roborock integration
+  nor the app: its description says so.
+- The option "Who can change the settings of the camera" (`change_camera_settings`) does the
+  same for the group `camera` and for deleting saved photos. Its default, and what a missing
+  or damaged value counts as, is administrators only. The integration refuses `photo_delete` of
+  anybody else (`admins_only`) before it touches anything, and a `photo_update` that takes the
+  star that alone keeps a photo, as the next pruning would delete it: that is judged by the
+  store's own rule of the pruning, in the turn of the change, never by the card. Seeing the
+  photos, adding a star, taking one while the photo stays, the tap on an obstacle and the
+  deletion after the days set stay as they are for everybody. The live payload says
+  `can_delete_photos` per connection, at every push. A new way to delete a photo or take a
+  star asks the same (`locked_groups`).
+- Neither option holds back Home Assistant's own action `vacuum.send_command`: whoever may
+  control the vacuum there can send it any command. The description of the camera's option
+  and docs/entities.md say so.
 - Besides that, the integration changes only what Home Assistant saved:
-  obstacle photos can be added to favorites, removed from them and deleted, by
-  any signed-in user, and with saving on a user's tap on an obstacle of the map
+  obstacle photos can be added to favorites and removed from them by any signed-in
+  user and deleted by those who may (above), and with saving on a user's tap on an obstacle of the map
   saves its photo; and with the option "Keep maps of past cleans" on (the
   default) the map of each finished clean is kept.
 - The photo view and the past map view keep `requires_auth = False` and check
@@ -135,7 +158,7 @@ state of a board says so (FRONTEND rule 10).
   vacuum or the dock (below); while a control holds the slot they are `busy`. Writes are only the
   allowlisted commands of `control.py`, each pinned with its builder in
   `tests/integration/test_control.py` (the settings of the vacuum and the dock in
-  `test_control_device_settings.py`, more of the settings of the rooms in
+  `test_control_device_settings.py`, those of the camera in `test_control_camera.py`, more of the settings of the rooms in
   `test_control_room_settings.py`) and `tests/sim/commands.py`. A new write
   command or a new action needs the owner's yes on its row and its
   confirmation before it is implemented.
@@ -144,7 +167,7 @@ state of a board says so (FRONTEND rule 10).
   (`get_auto_delivery_cleaning_fluid`) and the drying (`app_get_dryer_setting`). They
   are read on a client's request only (`roborock_dashboard/device_settings`), each
   only on a robot that has the setting, one by one in the control slot: a series of
-  the reads of one group of settings (`dock`, `carpet`, `floor`) at most once per
+  the reads of one group of settings (`dock`, `carpet`, `floor`, `robot`) at most once per
   vacuum and group every 10 s from its end, without the reads that ended less than
   10 s ago or are asked for already; the read of a single row without a value at most
   every 10 s from its own end. The reads of a series follow
@@ -155,7 +178,7 @@ state of a board says so (FRONTEND rule 10).
   never let it in. One that
   found no turn 60 s after it was asked for is given up, and all that wait are when
   core loses the vacuum. Two reads belong to a change of such a setting: the drying
-  is read right before each write of it (below), and the setting that was changed
+  and what do not disturb suppresses are read right before each write of them (below), and the setting that was changed
   once after the write, also after a timeout or a failure (the robot may have taken
   it), in its turn but without the 10 s. The answers are kept in memory only; a read
   that failed forgets the value before it and is told as not read.
@@ -183,6 +206,14 @@ state of a board says so (FRONTEND rule 10).
   read right before each write that a clean holds back (below), at once and in that
   control; that answer is also the read of the status for both groups, so its 10 s begin, but
   without one nothing read before is forgotten.
+- Of the vacuum's own settings (the group `robot`) core has the volume, the child lock,
+  the status light and off-peak charging, which we never read. Ours, by the same rules:
+  `get_voice_service_switch`, `get_ap_mic_led_status`, `get_led_status`,
+  `get_offline_map_status` and `get_dnd_timer`. Core polls the last one too, but drops
+  what is suppressed, so all of do not disturb comes from our own answer, never from
+  core's. A robot that keeps several periods of do not disturb (bit 140 of the feature
+  text of the account, which core's device holds) has none of its rows: other commands
+  set them.
 - The writes the owner approved, sent as the Roborock app sends them (compared
   with the app plugin): one setting with its own command, on every model
   (`set_custom_mode` suction, `set_water_box_custom_mode` water, `set_mop_mode`
@@ -292,15 +323,46 @@ state of a board says so (FRONTEND rule 10).
   `set_dirty_object_detect_status`, the places around pet things with
   `set_pet_supplies_deep_clean_status` and fewer collisions with
   `set_collision_avoid_status`.
+- The ten settings of the vacuum itself, approved and compared the same way, and also
+  tried on the simulated vacuum only: the volume with `change_sound_volume` (never
+  `test_sound_volume`), the voice assistant with `set_voice_service_switch` (`data`, only
+  ever 0, below), its
+  light with `set_ap_mic_led_status`, the child lock with `set_child_lock_status`
+  (`lock_status`), the lights of the buttons with `set_led_status`, the status light with
+  `set_flow_led_status`, the offline map with `set_offline_map_status`, off-peak charging
+  with `set_valley_electricity_timer` or `close_valley_electricity_timer`, do not disturb
+  with `set_dnd_timer` or `close_dnd_timer`, and what it suppresses with
+  `set_dnd_timer_actions`. A clean holds none of them back.
+- A consent stays in the app: we never give one or take one back. The app ties turning
+  the voice assistant on to a consent to collect voice data, so here it can only be
+  turned off: no command with `data` 1 can be built (`DeviceSetting.off_only`), and
+  turning it on is refused with `app_only` before any read, also when its value is not
+  known. While it is off its row is blocked with the same reason, by the same rule
+  (`blocked`). Turning it off is never refused for this, and its light goes both ways.
+- Quiet hours and periods. A period goes with "on" in one request and one command, both
+  ends together (`22:00-07:00`, also over midnight), as the command always turns the
+  setting on: there is no change of the hours alone. Equal ends are refused, and less than
+  6 hours of off-peak charging; no end is ever moved. `set_dnd_timer_actions` replaces all
+  the actions (`resume`, `vol`, `led`, `dust`, `dry`), so it is built only from the
+  answer of a `get_dnd_timer` of that very control: one is changed and the others go back
+  as read. When that answer lacks one that the robot has, nothing is sent (`not_offered`),
+  and never a 0 in its place. `dust` and `dry` belong to a dock that empties the bin or
+  dries the mop: only on a dock that is known and has no such job the command has no such
+  key. On a dock core does not report or the library does not know
+  (`DeviceFacts.is_dock_known`) a robot that told one of them gets no change of the
+  actions (`not_offered`), as leaving it out could bring the work back at night; off and
+  the hours carry no actions and still go. 1 means suppressed, in the
+  command, the payload and the card alike. An answer remembered from an earlier read
+  never makes a write whose row reads first (`DeviceSetting.fresh`; the drying too).
 - All of them are refused as the dock's are. Those of the carpets are refused also when the robot saves no map
   (`map_not_saved`), and the collisions when it does not recognize obstacles
   (`recognition_off`, by the camera status of core's status); while core does not tell
   one of these two, it blocks nothing. The camera status comes only
-  with core's polls, and we do not ask the robot for it, so after the user
+  with core's polls, and we ask the robot for it only around a change of the camera (below), so after the user
   turned the recognition off in the app a change can still go until core's next poll
   (about 30 s on a local connection, 1 min over the cloud).
-- A clean holds back all the settings of the carpets and four of the floors (narrow gaps,
-  mopping again, heavy dirt, pet things). The other five (the direction, the mops at the
+- A clean holds back all the settings of the carpets, those of the camera but the fill light, and four of the floors (narrow gaps,
+  mopping again, heavy dirt, pet things). The other five of the floors (the direction, the mops at the
   dock, the extending side brush and mop, the collisions) go also while a clean runs, as
   the dock's do, without a read before. The signs of a clean, which refuse with
   `task_running`: a start of ours that is watched, the clean that is followed, also
@@ -333,18 +395,20 @@ state of a board says so (FRONTEND rule 10).
 - The library sends a command over the local connection and, after 10 s without an
   answer, again over the cloud. The whole home, the two starts with settings of their own, a skip, an added area, back to
   the clean and the two jobs of the dock would do more than asked when carried out twice, a late second send of
-  the dock's drying could undo a newer change, and one of a setting that a clean holds
+  the dock's drying or of what do not disturb suppresses or of an option of the camera could undo a newer change, and one of a setting that a clean holds
   back (above) could fall into a clean, so these go out once
   (`CommandRule.once`): we stop waiting after `SEND_ONCE_SECONDS` (9 s) and answer
   `timeout` (the log says `given up before a second send`). Only silence is cut
   off: after a local connection that fails at once, an error answer or one the
   library cannot take for a result, it still asks over the cloud. The settings of the
   rooms, the other settings of
-  the dock and the five of the floors that go during a clean may go twice: each command
+  the dock, the five of the floors that go during a clean and those of the vacuum itself
+  (the volume, the voice assistant, the lights, the child lock, off-peak charging, the
+  offline map and do not disturb with its hours) may go twice: each command
   carries the whole value (that of the rooms the whole table), so the second changes nothing, unless the same setting was
   changed again meanwhile: then it could undo that change.
-- A skip, back to the clean and the two jobs of the dock, as the dock's drying, the
-  settings of the rooms, a start of rooms with them and those that a clean holds back (above), read the robot first, in
+- A skip, back to the clean and the two jobs of the dock, as the dock's drying, what do not disturb
+  suppresses, the settings of the rooms, a start of rooms with them, the options of the camera and those that a clean holds back (above), read the robot first, in
   the control slot, and send nothing without an answer to that very read: a skip reads
   the live timeline to its end
   (an answer cut short is shown, but sends nothing; the command names no
@@ -358,10 +422,35 @@ state of a board says so (FRONTEND rule 10).
   read-back only while core's status still shows what the answer denies: a way to
   the dock or an open clean (`CommandRule.read_back_unsent`). Core's own limit of
   one asked refresh every 10 s bounds it.
+- The five options of the camera are bits of one word (`set_camera_status`), approved and
+  compared the same way, but tried on the simulated vacuum only. The word also holds live
+  video and the consents, so it is built only from the one that two reads of that very
+  control gave alike (`get_prop` with `get_status`, then `get_camera_status`), never from
+  core's or a remembered one; else nothing is sent (`unavailable`). `changed_word` makes
+  each word and `may_become` checks it (`parsing/camera_status.py`): live video, a consent
+  and all else that is no option of ours are never changed. Another option changes only
+  where one is turned off that it needs: it goes off too (`with_off`), and stays off.
+- What makes the vacuum take photos is turned on only with the consent that this very read
+  shows, and not on a shared vacuum or a model where that bit does not tell which consent it
+  is (`app_only`). Turning photos off needs no consent and no other option, and goes by the
+  two reads alone for a clean and a wait of live video, not by core's status or a start of ours that is watched. While live
+  video waits for a press on the robot nothing changes (`camera_busy`). A word that is none as we
+  know it, or of a model whose app does not ask for it, is shown and never written.
+- The word goes once and is read back once, 2 s later (`CAMERA_READ_BACK_SECONDS`), in the
+  same control, and that read decides; what else it shows differently is logged, never
+  repaired. Each of these requests is given up after 9 s. Known limit: when the
+  local connection fails or the robot answers with an error, the library sends the same
+  word once more over the cloud at once, which would undo what the app changed in between.
+- The word the robot told is shown and used in place of core's until core has it or a new
+  one, or until core's first successful update 120 s (`CAMERA_HOLD_SECONDS`) or more after it, in memory only. A word the robot
+  confirmed is held also when a stop cuts off its read-back; after a write that nobody
+  confirmed core's counts at once. `get_camera_status` is never read for the
+  card; besides these reads it is only the question whether the robot takes photos (below).
 - No second connection and no account or credentials of our own: reads and
   writes go over the core Roborock integration's objects.
 - No polling timers of our own: work is triggered by core's updates (the
-  exceptions are single waits: one after a user's action, below, and 1 s before a
+  exceptions are single waits: one after a user's action, below, the 2 s before the
+  read-back of a change of the camera, above, and 1 s before a
   read of the settings of the vacuum or the dock that a client set off is tried again, when it gave way
   to a live read that then did not start). During a
   clean and its dock tail the live timeline is read at core's updates at least
@@ -396,7 +485,8 @@ state of a board says so (FRONTEND rule 10).
   the cleaning order, the settings of the rooms (also around a change of them and before a
   start with them) and the reads
   of the settings of the vacuum and the dock (above;
-  for those that a clean holds back also the status before a change), the reads around an
+  for those that a clean holds back also the status before a change), the reads around a
+  change of the camera, those around an
   action during a clean, the `get_status` before a job of the dock, the one before back to
   the clean and core's read-back when that sent nothing (above) and core's refresh of
   the vacuum (`roborock_dashboard/refresh`, above) are the other reads a client may set off; the refresh is a full poll
@@ -453,7 +543,8 @@ state of a board says so (FRONTEND rule 10).
   (not for the picture to be saved). The same
   holds for the question whether the robot takes photos (a setting of the
   Roborock app). That is read first, without a request and whatever the
-  option, from the camera status of core's own status (bit 10), at the start
+  option, from the camera status of core's own status, or the one held after a change of
+  the camera (above) (bit 10), at the start
   and with every core update. With no such status the question is the
   fallback, asked only with saving on, at most every 10 minutes: before photos
   are fetched, and also when it alone decides the card's Photos tab (no photo
@@ -548,7 +639,8 @@ state of a board says so (FRONTEND rule 10).
   when the user selects or steps to it, once; the strip of the photo viewer, the
   saved state of a pin and the Photos tab ask the robot for nothing. The card
   offers star and delete only on a photo Home Assistant saved (in the list of
-  saved photos), from Photos and from a pin alike, and logs no photo uid, record
+  saved photos), from Photos and from a pin alike, dims what deletes one where
+  the integration says that this user may not, and logs no photo uid, record
   id or link.
 - Do not put device ids into anything persisted (store keys and contents, entry
   data); use a hash. The one existing exception is the entity `unique_id`, which

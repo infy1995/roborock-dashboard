@@ -2,7 +2,9 @@ import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import liveDockSettings from '../../../../tests/fixtures/websocket/live_dock_settings.json';
 import liveCarpetSettings from '../../../../tests/fixtures/websocket/live_carpet_settings.json';
+import liveCameraSettings from '../../../../tests/fixtures/websocket/live_camera_settings.json';
 import liveFloorSettings from '../../../../tests/fixtures/websocket/live_floor_settings.json';
+import liveRobotSettings from '../../../../tests/fixtures/websocket/live_robot_settings.json';
 import liveIdle from '../../../../tests/fixtures/websocket/live_idle.json';
 import type { DashboardData, PanelControls } from '../../card/panels';
 import type { PendingSetting } from '../../data/controls';
@@ -12,6 +14,7 @@ import { PhotoChanges } from '../../data/photo-changes';
 import type { DeviceSettingRow, DeviceSettingsGroup, DockAction, DockTask, LivePayload } from '../../data/types';
 import { createTranslator } from '../../i18n';
 import { mount, noFacts, texts, VACUUM } from '../../testing/fake-hass';
+import { fire, move } from '../../testing/slider';
 import type { Form } from '../../ui/form';
 import { hasSettings, SettingsPanel } from './index';
 
@@ -21,6 +24,9 @@ const liveOf = (rows: DeviceSettingRow[] | null, actions: DockAction[] = []): Li
 /** As in the middle of a clean, with the recognition of obstacles off. */
 const BLOCKED_CARPETS = liveCarpetSettings.device_settings.carpet.rows as DeviceSettingRow[];
 const BLOCKED_FLOORS = liveFloorSettings.device_settings.floor.rows as DeviceSettingRow[];
+/** With do not disturb on, the voice assistant off, and a volume between two steps. */
+const ROBOT = liveRobotSettings.device_settings.robot.rows as DeviceSettingRow[];
+const CAMERA = (liveCameraSettings.device_settings.camera.rows as DeviceSettingRow[]).map((row) => ({ ...row, value: '1', blocked: null }));
 const free = (rows: DeviceSettingRow[]) => rows.map((row) => ({ ...row, blocked: null }));
 const CARPETS = free(BLOCKED_CARPETS);
 const FLOORS = free(BLOCKED_FLOORS);
@@ -309,14 +315,14 @@ describe('the groups of settings', () => {
     vi.restoreAllMocks();
     document.body.replaceChildren();
   });
-  const all = withGroups({ dock: ROWS, carpet: CARPETS, floor: FLOORS }, jobs());
+  const all = withGroups({ dock: ROWS, carpet: CARPETS, floor: FLOORS, robot: ROBOT, camera: CAMERA }, jobs());
   const names = (root: ParentNode) => texts(root, '.group-button');
   const current = (root: ParentNode) => texts(root, '.group-button[aria-current="true"]');
   const groupButton = (root: ParentNode, name: string) =>
     [...root.querySelectorAll<HTMLElement>('.group-button')].find((one) => one.textContent === name)!;
 
   it.each<[string, Loadable<LivePayload>, string[]]>([
-    ['all three, in their order', withGroups({ floor: FLOORS, carpet: CARPETS, dock: ROWS }), ['Dock', 'Carpets', 'Floors']],
+    ['all five, in their order', withGroups({ camera: CAMERA, robot: ROBOT, floor: FLOORS, carpet: CARPETS, dock: ROWS }), ['Dock', 'Carpets', 'Floors', 'Vacuum', 'Camera']],
     ['two', withGroups({ dock: ROWS, floor: FLOORS }), ['Dock', 'Floors']],
     ['none for one alone', withGroups({ dock: ROWS }), []],
     ['a group without a row the card knows is none', withGroups({ dock: ROWS, floor: [{ ...FLOORS[0], key: 'something_newer' }] }), []],
@@ -330,7 +336,7 @@ describe('the groups of settings', () => {
 
   it('in Polish, named as the tab', async () => {
     const root = await show({ live: all, language: 'pl' });
-    expect(names(root)).toEqual(['Stacja', 'Dywany', 'Podłogi']);
+    expect(names(root)).toEqual(['Stacja', 'Dywany', 'Podłogi', 'Robot', 'Kamera']);
     expect(root.querySelector('[role="navigation"]')!.getAttribute('aria-label')).toBe('Ustawienia');
   });
 
@@ -342,7 +348,7 @@ describe('the groups of settings', () => {
     expect(columns(plain)[0]).toEqual(['Driving and mops']);
   });
 
-  it.each<[DeviceSettingsGroup, DeviceSettingRow[]]>([['carpet', CARPETS], ['floor', FLOORS]])(
+  it.each<[DeviceSettingsGroup, DeviceSettingRow[]]>([['carpet', CARPETS], ['floor', FLOORS], ['robot', ROBOT], ['camera', CAMERA]])(
     'the tab is there for %s alone, also with the controls hidden',
     async (group, rows) => {
       const live = withGroups({ [group]: rows });
@@ -357,6 +363,8 @@ describe('the groups of settings', () => {
 
   const DOCK_PHONE = [['Mop washing'], ['Emptying the bin', 'Mop drying'], ['Maintenance']];
   const FLOOR = [['Driving and mops'], ['Thorough cleaning', 'Avoiding obstacles'], []];
+  const OWN = [['Sound and voice', 'Buttons and lights', 'Battery'], ['Quiet hours'], []];
+  const SIGHT = [['Obstacle recognition'], ['Photos'], []];
   it.each<[string, Form, string[][]]>([
     ['Dock', 'wide', [['Mop washing', 'Maintenance'], ['Emptying the bin', 'Mop drying'], []]],
     ['Dock', 'medium', [['Mop washing'], ['Emptying the bin', 'Mop drying', 'Maintenance'], []]],
@@ -367,6 +375,12 @@ describe('the groups of settings', () => {
     ['Floors', 'wide', FLOOR],
     ['Floors', 'medium', FLOOR],
     ['Floors', 'narrow', FLOOR],
+    ['Vacuum', 'wide', OWN],
+    ['Vacuum', 'medium', OWN],
+    ['Vacuum', 'narrow', OWN],
+    ['Camera', 'wide', SIGHT],
+    ['Camera', 'medium', SIGHT],
+    ['Camera', 'narrow', SIGHT],
   ])('the sections of %s on a %s card, in their columns', async (name, form, expected) => {
     const root = await show({ live: all, form });
     await tap(groupButton(root, name));
@@ -376,7 +390,7 @@ describe('the groups of settings', () => {
   it('has a row for each setting, none of them with a raw key', async () => {
     for (const language of ['en', 'pl']) {
       const root = await show({ live: all, language });
-      for (const [index, rows] of [ROWS, CARPETS, FLOORS].entries()) {
+      for (const [index, rows] of [ROWS, CARPETS, FLOORS, ROBOT, CAMERA].entries()) {
         await tap(root.querySelectorAll('.group-button')[index]);
         expect(lines(root)).toHaveLength(rows.length);
         expect(lines(root).join()).not.toContain('_');
@@ -530,7 +544,21 @@ describe('the groups of settings', () => {
     const clean = ['Available once the clean is over.'];
     expect(said()).toEqual([[clean, 1, 1], [clean, 5, 5]]);
     await tap(groupButton(root, 'Floors'));
-    expect(said()).toEqual([[[], 0, 4], [clean, 4, 4], [['Turn on obstacle recognition in the Roborock app first.'], 1, 1]]);
+    expect(said()).toEqual([[[], 0, 4], [clean, 4, 4], [['Turn on obstacle recognition first.'], 1, 1]]);
+  });
+
+  it('one without a value yet waits too, and has its section say why', async () => {
+    const unknown = (status: DeviceSettingRow['status']) =>
+      withGroups({ floor: FLOORS.map((row) => (row.key === 'heavy_dirt' ? { ...row, status, value: null, options: [], blocked: 'task_running' as const } : row)) });
+    for (const status of ['reading', 'unread'] as const) {
+      const asks = reads();
+      const root = await show({ live: unknown(status), asks });
+      expect(texts(root, '.settings-thorough .control-note'), status).toEqual(['Available once the clean is over.']);
+      // One not read is no change: it can be asked for all the same. One being read is dimmed.
+      expect(rowOf(root, 'Heavy dirt').classList.contains('dim'), status).toBe(status === 'reading');
+      await tap(rowOf(root, 'Heavy dirt'));
+      expect(asks.retry).toHaveBeenCalledTimes(status === 'unread' ? 1 : 0);
+    }
   });
 
   it('says why also where the first row of the section is free', async () => {
@@ -572,6 +600,223 @@ describe('the groups of settings', () => {
     expect(lines(root).slice(1, 5)).toEqual([
       'Leave the mops at the dock: On', 'Extending side brush: On', 'Extending mop: Off', 'Narrow gaps: Off',
     ]);
+  });
+
+  describe('of the vacuum itself', () => {
+    const own = (change: (row: DeviceSettingRow) => Partial<DeviceSettingRow> | null = () => ({})) =>
+      withGroups({ robot: ROBOT.flatMap((row) => (change(row) === null ? [] : { ...row, ...change(row) })) });
+    const only = (...keys: string[]) => own(({ key }) => (keys.includes(key) ? {} : null));
+    const APP = 'This can be changed only in the Roborock app.';
+
+    it('shows each with its value', async () => {
+      const root = await show({ live: own(), controls: null });
+      expect(lines(root)).toEqual([
+        'Volume: 33%', 'Voice assistant: Off', 'Voice assistant light: Off',
+        'Child lock: On', 'Button lights: On', 'Status light: Off',
+        'Off-peak charging: 21:30–06:00', 'Position with an empty battery: Off',
+        'Do not disturb: 22:00–07:00', 'Quieter voice: Off', 'Dimmed lights: On', 'No emptying of the bin: Off', 'No mop drying: On', 'No resuming of a clean: On',
+      ]);
+      expect(root.querySelector('.control-note')).toBeNull();
+    });
+
+    it('in Polish', async () => {
+      const root = await show({ live: own(), language: 'pl' });
+      expect(columns(root)).toEqual([['Dźwięk i głos', 'Przyciski i światła', 'Bateria'], ['Godziny ciszy'], []]);
+      expect(texts(root, '.setting-item > .control-note')).toEqual(['To zmienisz tylko w aplikacji Roborock.']);
+    });
+
+    it('all but three are switches', async () => {
+      const root = await show({ live: own() });
+      const switches = new Set([...root.querySelectorAll('[role="switch"]')].map(nameOf));
+      expect([...root.querySelectorAll('.setting-row')].map(nameOf).filter((name) => !switches.has(name))).toEqual([
+        'Volume', 'Off-peak charging', 'Do not disturb',
+      ]);
+    });
+
+    it.each<[string, string[], string[][]]>([
+      ['no battery setting', ['volume', 'child_lock', 'dnd'], [['Sound and voice', 'Buttons and lights'], ['Quiet hours'], []]],
+      ['volume alone', ['volume'], [['Sound and voice'], [], []]],
+      ['quiet hours alone', ['dnd', 'dnd_vol'], [['Quiet hours'], [], []]],
+    ])('leaves out the sections without rows: %s', async (_, keys, expected) => {
+      expect(columns(await show({ live: only(...keys) }))).toEqual(expected);
+    });
+
+    it('what do not disturb silences is there only as the integration sends it, also without a choice', async () => {
+      const root = await show({ live: own(({ key }) => (key.startsWith('dnd_') ? null : key === 'dnd' ? { value: '0' } : {})) });
+      expect(texts(root, '.settings-quiet .setting-label')).toHaveLength(1);
+      expect(lines(root).at(-1)).toBe('Do not disturb: Off');
+      const plain = await show({ live: own(({ key }) => (key.startsWith('dnd_') ? { options: [] } : {})) });
+      expect(lines(plain).slice(-5)).toEqual([
+        'Quieter voice: Off', 'Dimmed lights: On', 'No emptying of the bin: Off', 'No mop drying: On', 'No resuming of a clean: On',
+      ]);
+      expect(plain.querySelectorAll('.settings-quiet button')).toHaveLength(1);
+    });
+
+    it('the volume opens a slider from the nearest step, and a step is sent as its percentage', async () => {
+      const controls = controlsOf();
+      const root = await show({ live: own(), controls });
+      await tap(rowOf(root, 'Volume'));
+      const range = root.querySelector<HTMLInputElement>('input[type="range"]')!;
+      // 35 of 10, 15, 20...
+      expect([range.value, range.getAttribute('aria-valuetext')]).toEqual(['5', '33%']);
+      expect(controls.chooseDevice).not.toHaveBeenCalled();
+      await fire(range, 'pointerdown');
+      await move(range, 8);
+      expect(lines(root)[0]).toBe('Volume: 50%');
+      await fire(range, 'pointerup');
+      expect(vi.mocked(controls.chooseDevice).mock.calls).toEqual([['robot', 'volume', '50', undefined]]);
+      expect(range.isConnected).toBe(true);
+    });
+
+    it('both ends of the quiet hours go in one change', async () => {
+      const controls = controlsOf();
+      const root = await show({ live: own(), controls });
+      await tap(rowOf(root, 'Do not disturb'));
+      await tap(root.querySelectorAll('.setting-list-option')[1]);
+      expect([...root.querySelectorAll<HTMLInputElement>('input[type="time"]')].map((one) => one.value)).toEqual(['22:00', '07:00']);
+      await tap(root.querySelector('.setting-time button')!);
+      expect(vi.mocked(controls.chooseDevice).mock.calls).toEqual([['robot', 'dnd', '1', '22:00-07:00']]);
+    });
+
+    it('what can be changed only in the app says so at its row, and the rest of its section can be changed', async () => {
+      const controls = controlsOf();
+      const root = await show({ live: own(), controls });
+      expect(texts(root, '.setting-list > .control-note')).toEqual([]);
+      expect(texts(root, '.control-note')).toEqual([APP]);
+      const assistant = rowOf(root, 'Voice assistant');
+      expect(assistant.nextElementSibling!.textContent).toBe(APP);
+      expect(assistant.ariaDisabled).toBe('true');
+      await tap(assistant);
+      expect(controls.chooseDevice).not.toHaveBeenCalled();
+      await tap(rowOf(root, 'Voice assistant light'));
+      expect(vi.mocked(controls.chooseDevice).mock.calls).toEqual([['robot', 'assistant_light', '1', undefined]]);
+    });
+
+    it('any row may say it, beside the line of a section whose other rows wait', async () => {
+      const floors = FLOORS.map((row) => ({ ...row, blocked: ({ gap_clean: 'app_only', mop_again: 'task_running' } as const)[row.key] ?? null }) as DeviceSettingRow);
+      const root = await show({ live: withGroups({ floor: floors }) });
+      expect(texts(root, '.settings-thorough .setting-list > .control-note')).toEqual(['Available once the clean is over.']);
+      expect(rowOf(root, 'Narrow gaps').nextElementSibling!.textContent).toBe(APP);
+      expect(texts(root, '.control-note')).toHaveLength(2);
+    });
+  });
+
+  describe('of the camera', () => {
+    type Change = Partial<DeviceSettingRow>;
+    const camera = (changes: Record<string, Change> = {}) => withGroups({ camera: CAMERA.map((row) => ({ ...row, ...changes[row.key] })) });
+    const off = (blocked: DeviceSettingRow['blocked'] = null): Change => ({ value: '0', blocked });
+    const over = (root: ParentNode, section: string) => texts(root, `.settings-${section} .setting-list > .control-note`);
+    const dimmed = (root: ParentNode) => [...root.querySelectorAll('.setting-row[aria-disabled="true"]')].map(nameOf);
+
+    it('are five switches', async () => {
+      const controls = controlsOf();
+      const root = await show({ live: camera(), controls });
+      expect([...root.querySelectorAll('.setting-row')].map((row) => [nameOf(row), row.getAttribute('role')])).toEqual(
+        ['Recognition', 'Careful around pets', 'Fill light', 'Obstacle photos', 'Pet photos'].map((name) => [name, 'switch']),
+      );
+      expect(root.querySelector('.control-note')).toBeNull();
+      await tap(rowOf(root, 'Pet photos'));
+      expect(vi.mocked(controls.chooseDevice).mock.calls).toEqual([['camera', 'pet_photos', '0', undefined]]);
+    });
+
+    it('in Polish', async () => {
+      expect(columns(await show({ live: camera(), language: 'pl' }))).toEqual([['Rozpoznawanie przeszkód'], ['Zdjęcia'], []]);
+    });
+
+    it.each<[string, Record<string, Change>, string[], string[], string[]]>([
+      ['recognition off', { obstacle_recognition: off(), pet_care: off('recognition_off'), obstacle_photos: off('recognition_off'), pet_photos: off('recognition_off') },
+        ['Care around pets needs recognition.'], ['Turn on obstacle recognition first.'], ['Careful around pets', 'Obstacle photos', 'Pet photos']],
+      // The first row that waits speaks for the section.
+      ['no consent', { obstacle_photos: off('app_only'), pet_photos: off('photos_off') },
+        [], ['Photos can be turned on only in the Roborock app, after you agree to them there.'], ['Obstacle photos', 'Pet photos']],
+      ['no consent for pet photos', { pet_photos: off('app_only') },
+        [], ['Photos can be turned on only in the Roborock app, after you agree to them there.'], ['Pet photos']],
+      ['photos off', { obstacle_photos: off(), pet_photos: off('photos_off') }, [], ['Pet photos need obstacle photos.'], ['Pet photos']],
+      ['care off', { pet_care: off(), pet_photos: off('pet_care_off') }, [], ['Pet photos need “Careful around pets”.'], ['Pet photos']],
+    ])('say over a section why its rows wait, and what is on can be turned off: %s', async (_, changes, recognition, photos, waiting) => {
+      const root = await show({ live: camera(changes) });
+      expect([over(root, 'recognition'), over(root, 'camera_photos')]).toEqual([recognition, photos]);
+      expect(texts(root, '.control-note')).toHaveLength(recognition.length + photos.length);
+      expect(dimmed(root)).toEqual(waiting);
+    });
+
+    it('one of recognition that only the app changes says so at its row', async () => {
+      const root = await show({ live: camera({ pet_care: off('app_only') }) });
+      expect(over(root, 'recognition')).toEqual([]);
+      expect(rowOf(root, 'Careful around pets').nextElementSibling!.textContent).toBe('This can be changed only in the Roborock app.');
+      expect(dimmed(root)).toEqual(['Careful around pets']);
+    });
+
+    it.each<[string, DeviceSettingRow['blocked']]>([['anybody', null], ['administrators only', 'admins_only']])(
+      'one that is only shown is plain text, for %s, with nothing said over it',
+      async (_, blocked) => {
+        const live = withGroups({ dock: ROWS, camera: [{ ...CAMERA[0], options: [], blocked }] });
+        const root = await show({ live });
+        await tap(groupButton(root, 'Camera'));
+        expect(columns(root)).toEqual([['Obstacle recognition'], [], []]);
+        expect(lines(root)).toEqual(['Recognition: On']);
+        expect(texts(root, '.setting-option-note')).toEqual(['The vacuum recognizes obstacles with its camera and avoids them.']);
+        expect(root.querySelector('.control-note, .dim, .locked, button.setting-row')).toBeNull();
+      },
+    );
+  });
+
+  describe('that only administrators may change', () => {
+    const forAdmins = (rows: DeviceSettingRow[]) => rows.map((row) => ({ ...row, blocked: 'admins_only' as const }));
+    const locked = withGroups({ dock: forAdmins(ROWS), carpet: forAdmins(CARPETS), floor: FLOORS }, jobs());
+    const SAID = 'Only a Home Assistant administrator can change these settings.';
+
+    it.each<Form>(['wide', 'medium', 'narrow'])('say so once, between the list of groups and the columns (%s)', async (form) => {
+      const root = await show({ live: locked, form });
+      for (const name of ['Dock', 'Carpets']) {
+        await tap(groupButton(root, name));
+        expect(texts(root, '.setting-list > .control-note')).toEqual([]);
+        const line = root.querySelector('.settings-body.locked > .control-note')!;
+        expect(line.textContent).toBe(SAID);
+        expect(line.previousElementSibling).toBe(root.querySelector('.group-list'));
+        expect(line.nextElementSibling).toBe(root.querySelector('.zones'));
+        const rows = [...root.querySelectorAll('.setting-row')].filter((row) => row.matches('button:not(.unread)'));
+        expect(rows.length).toBeGreaterThan(0);
+        expect(rows.every((row) => row.classList.contains('dim') && row.ariaDisabled === 'true')).toBe(true);
+      }
+      expect(console.debug).toHaveBeenCalledWith('roborock-dashboard-card: settings: group %s: only an administrator may change it', 'carpet');
+      // A group the user may change says nothing.
+      await tap(groupButton(root, 'Floors'));
+      expect(root.querySelector('.locked, .control-note')).toBeNull();
+    });
+
+    it('in Polish', async () => {
+      const root = await show({ live: locked, language: 'pl' });
+      expect(texts(root, '.settings-body > .control-note')).toEqual(['Te ustawienia może zmieniać tylko administrator Home Assistanta.']);
+    });
+
+    it('take no tap, but one not read can still be asked for, and the jobs of the dock run', async () => {
+      const controls = controlsOf();
+      const asks = reads();
+      const root = await show({ live: locked, controls, asks });
+      await tap(rowOf(root, 'When to wash'));
+      expect(root.querySelector('.setting-choice')).toBeNull();
+      await tap(rowOf(root, 'Floor cleaning solution'));
+      expect(asks.retry).toHaveBeenCalledExactlyOnceWith('cleaning_fluid');
+      const tray = [...root.querySelectorAll<HTMLElement>('.settings-maintenance button')].find((one) => one.textContent!.includes('Clean the tray'))!;
+      expect(tray.ariaDisabled).not.toBe('true');
+      await tap(tray);
+      expect(controls.runDockAction).toHaveBeenCalledOnce();
+      await tap(groupButton(root, 'Carpets'));
+      await tap(rowOf(root, 'Carpets first'));
+      expect(controls.chooseDevice).not.toHaveBeenCalled();
+    });
+
+    it('show the values only with the controls hidden', async () => {
+      const root = await show({ live: locked, controls: null });
+      expect(root.querySelector('.locked, .control-note, [aria-disabled], button.setting-row')).toBeNull();
+    });
+  });
+
+  it('an integration that sends no reason leaves the rows as they were', async () => {
+    const old = (rows: DeviceSettingRow[]) => rows.map((row) => ({ ...row, blocked: undefined }) as unknown as DeviceSettingRow);
+    const root = await show({ live: withGroups({ carpet: old(CARPETS), floor: old(FLOORS) }) });
+    expect(root.querySelector('.locked, .dim, [aria-disabled]')).toBeNull();
   });
 
   it('a notice stays above the groups, also of a setting of another one', async () => {

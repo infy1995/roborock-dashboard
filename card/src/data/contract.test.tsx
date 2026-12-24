@@ -5,17 +5,20 @@
 import commands from '../../../tests/fixtures/websocket/commands.json';
 import history from '../../../tests/fixtures/websocket/history.json';
 import liveActive from '../../../tests/fixtures/websocket/live_active.json';
+import liveCameraSettings from '../../../tests/fixtures/websocket/live_camera_settings.json';
 import liveCarpetSettings from '../../../tests/fixtures/websocket/live_carpet_settings.json';
 import liveDockSettings from '../../../tests/fixtures/websocket/live_dock_settings.json';
 import liveFloorSettings from '../../../tests/fixtures/websocket/live_floor_settings.json';
 import liveIdle from '../../../tests/fixtures/websocket/live_idle.json';
 import liveModeUnknown from '../../../tests/fixtures/websocket/live_mode_unknown.json';
+import liveRobotSettings from '../../../tests/fixtures/websocket/live_robot_settings.json';
 import obstaclePhoto from '../../../tests/fixtures/websocket/obstacle_photo.json';
 import pastMaps from '../../../tests/fixtures/websocket/past_map.json';
 import photos from '../../../tests/fixtures/websocket/photos.json';
 import record from '../../../tests/fixtures/websocket/record.json';
 import { createTranslator } from '../i18n';
 import { fakeConnection, fakeHass, mount, settle, VACUUM } from '../testing/fake-hass';
+import { hasSettings } from '../panels/settings';
 import { ErrorNotice } from '../ui/notice';
 import {
   deletePhoto,
@@ -41,7 +44,8 @@ import {
   type DeviceSettingInParts,
   type RefusalReason,
 } from './controls';
-import { DEVICE_SECTIONS, DEVICE_SETTINGS, requestDeviceSettings, type DeviceReadCode, type DeviceSection } from './device-settings';
+import { DEVICE_SECTIONS, DEVICE_SETTINGS, deviceNotice, requestDeviceSettings, type DeviceReadCode, type DeviceSection } from './device-settings';
+import { refusalText } from '../ui/media-viewer';
 import { requestCleanOrder } from './order';
 import { requestRoomSettings } from './room-settings';
 import { READ_CLEANING, readCleaning, settingCall, type CleaningRead } from './settings';
@@ -187,6 +191,16 @@ describe('the requests', () => {
     ]);
   });
 
+  it('tell a delete that only an administrator may do from the other refusals of a photo change', () => {
+    expect(errors.photo_delete).toEqual(['admins_only', 'not_found', 'unavailable']);
+    expect(errors.photo_update).toEqual(errors.photo_delete);
+    expect(errors.photo_delete.map((code) => refusalText(code, createTranslator('en')))).toEqual([
+      'Only an administrator can delete photos.',
+      'This photo was already deleted.',
+      null,
+    ]);
+  });
+
   it('ask for the map of a past clean as the integration expects', async () => {
     expect(requests.record_map).toEqual({
       type: 'roborock_dashboard/record_map',
@@ -277,6 +291,18 @@ describe('the control command', () => {
     [
       { action: 'set_device_setting', group: 'floor', setting: 'gap_clean', option: '1' },
       requests.control_floor_switch,
+    ],
+    [
+      { action: 'set_device_setting', group: 'robot', setting: 'volume', option: '50' },
+      requests.control_robot_volume,
+    ],
+    [
+      { action: 'set_device_setting', group: 'robot', setting: 'dnd', option: '1', time: '22:00-07:00' },
+      requests.control_robot_quiet_hours,
+    ],
+    [
+      { action: 'set_device_setting', group: 'camera', setting: 'obstacle_photos', option: '0' },
+      requests.control_camera_photos,
     ],
     [
       {
@@ -386,6 +412,11 @@ describe('the control command', () => {
       task_running: true,
       settings_changed: true,
       not_custom: true,
+      app_only: true,
+      camera_busy: true,
+      pet_care_off: true,
+      photos_off: true,
+      admins_only: true,
     };
     expect(Object.keys(codes)).toEqual(answers.codes);
     expect(Object.keys(reasons)).toEqual(answers.reasons);
@@ -453,12 +484,14 @@ describe('the control command', () => {
     await requestDeviceSettings(hass, VACUUM, 'dock', requests.device_settings_row.row);
     await requestDeviceSettings(hass, VACUUM, 'carpet');
     await requestDeviceSettings(hass, VACUUM, 'floor');
+    await requestDeviceSettings(hass, VACUUM, 'camera');
     // As sent: no `row` at all without one.
     expect(callWS.mock.calls.map(([message]) => JSON.parse(JSON.stringify(message)))).toEqual([
       requests.device_settings,
       requests.device_settings_row,
       requests.device_settings_carpet,
       requests.device_settings_floor,
+      requests.device_settings_camera,
     ]);
     expect(callWS.mock.calls[0][0]).not.toHaveProperty('row');
     expect(DEVICE_SETTINGS).toBe(requests.device_settings.type);
@@ -484,7 +517,16 @@ describe('the control command', () => {
     });
     // No row of the dock is ever blocked.
     expect(rows.map((row) => row.blocked)).toEqual(rows.map(() => null));
-    const blocks: Record<DeviceBlock, true> = { map_not_saved: true, recognition_off: true, task_running: true };
+    const blocks: Record<DeviceBlock, true> = {
+      map_not_saved: true,
+      recognition_off: true,
+      task_running: true,
+      app_only: true,
+      camera_busy: true,
+      pet_care_off: true,
+      photos_off: true,
+      admins_only: true,
+    };
     expect(Object.keys(blocks)).toEqual(commands.answers.device_settings.blocks);
     // As strings in JSON too: every job, and every reason of a job or none.
     const jobs: Record<DockAction['key'], true> = { clean_tray: true, drain_tank: true };
@@ -647,6 +689,46 @@ describe('the control command', () => {
       ['collision', '1', 'recognition_off'],
     ]);
     expect(keysOf('driving', 'thorough', 'avoiding')).toEqual(rows.map(({ key }) => key));
+  });
+
+  it('the options of the camera come as the integration builds them', () => {
+    const rows = liveCameraSettings.device_settings.camera.rows as DeviceSettingRow[];
+    expect(rows.map(({ key, value, blocked }) => [key, value, blocked])).toEqual([
+      ['obstacle_recognition', '1', null],
+      ['pet_care', '0', null],
+      ['fill_light', '1', null],
+      ['obstacle_photos', '1', null],
+      ['pet_photos', '0', 'pet_care_off'],
+    ]);
+    expect(keysOf('recognition', 'camera_photos')).toEqual(rows.map(({ key }) => key));
+  });
+
+  it('the settings of the vacuum itself come as the integration builds them', () => {
+    const { rows } = liveRobotSettings.device_settings.robot;
+    expect(rows.map(({ key }) => key)).toEqual([
+      'volume', 'voice_assistant', 'assistant_light', 'child_lock', 'button_light', 'status_light', 'off_peak',
+      'offline_map', 'dnd', 'dnd_vol', 'dnd_led', 'dnd_dust', 'dnd_dry', 'dnd_resume',
+    ]);
+    // The voice assistant is off: turning it on stays in the app.
+    expect(rows.filter(({ blocked }) => blocked).map(({ key, blocked }) => [key, blocked])).toEqual([['voice_assistant', 'app_only']]);
+    expect(keysOf('sound', 'buttons', 'battery', 'quiet')).toEqual(rows.map(({ key }) => key));
+    // A volume between two steps, and the two periods.
+    expect(rows[0].value).toBe('33');
+    expect(rows.filter(({ time }) => time).map(({ key, time }) => [key, time])).toEqual([['off_peak', '21:30-06:00'], ['dnd', '22:00-07:00']]);
+    // On a vacuum with nothing else there is a Settings tab too.
+    const live = { ...liveIdle, device_settings: liveRobotSettings.device_settings } as unknown as LivePayload;
+    expect(hasSettings(live, false)).toBe(true);
+  });
+
+  it('a refusal for who the user is comes as the integration builds it, and has its words', async () => {
+    const example = answers.device_setting.admins_only;
+    const hass = fakeHass({ callWS: (() => Promise.resolve(example)) as never });
+    const answer = await sendControl(hass, VACUUM, calls[1][0]);
+    expect(answer).toEqual(example);
+    expect(deviceNotice(answer, 'carpet_first', createTranslator('en'))).toEqual([
+      'Couldn\'t change "Carpets first". Only a Home Assistant administrator can change these settings.',
+      'refused admins_only',
+    ]);
   });
 
   it('passes the answer of the integration on as it is', async () => {

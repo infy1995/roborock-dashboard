@@ -3,7 +3,7 @@
 import { options } from 'preact';
 import '../src/main';
 import { CARD_TYPE, type RoborockDashboardCard } from '../src/card/element';
-import { SUBSCRIBE_HISTORY, SUBSCRIBE_LIVE, SUBSCRIBE_PHOTOS, RECORD } from '../src/data/client';
+import { PHOTO_DELETE, PHOTO_UPDATE, SUBSCRIBE_HISTORY, SUBSCRIBE_LIVE, SUBSCRIBE_PHOTOS, RECORD } from '../src/data/client';
 import type { ControlAnswer } from '../src/data/controls';
 import { stubWidth } from '../src/testing/fake-hass';
 import type {
@@ -397,7 +397,7 @@ describe('the demo of the settings of the dock', () => {
     expect(row('dry_status')).toMatchObject({ value: '1', time: '06:30' });
   });
 
-  /** The rows of carpets and floors that a made state shows, by what is said of each. */
+  /** The rows of carpets, floors and the camera that a made state shows, by what is said of each. */
   const madeRows = async (scenario: Scenario, change?: object) => {
     const fake = createFakeHass(scenario, () => {});
     const pushes: LivePayload[] = [];
@@ -409,15 +409,18 @@ describe('the demo of the settings of the dock', () => {
       void fake.hass('en').callWS(ask('roborock_dashboard/control', { action: 'set_device_setting', ...change }));
       await vi.advanceTimersByTimeAsync(500);
     }
-    const { carpet, floor } = pushes.at(-1)!.device_settings!;
-    return [...carpet!.rows, ...floor!.rows];
+    const { carpet, floor, camera } = pushes.at(-1)!.device_settings!;
+    return [...carpet!.rows, ...floor!.rows, ...camera!.rows];
   };
   const VACUUMING = ['carpet_first', 'carpet_boost', 'carpet_deep_clean', 'carpet_side_brush', 'carpet_wires'];
+  const IN_CLEAN = ['obstacle_recognition', 'pet_care', 'obstacle_photos', 'pet_photos'];
 
   it.each<[Scenario, string, string[]]>([
-    ['settings-clean', 'task_running', ['carpet_mode', ...VACUUMING, 'gap_clean', 'mop_again', 'heavy_dirt', 'pet_things']],
+    ['settings-clean', 'task_running', ['carpet_mode', ...VACUUMING, 'gap_clean', 'mop_again', 'heavy_dirt', 'pet_things', ...IN_CLEAN]],
     ['settings-no-map', 'map_not_saved', ['carpet_mode', ...VACUUMING]],
-    ['settings-no-recognition', 'recognition_off', ['collision']],
+    ['settings-no-recognition', 'recognition_off', ['collision', 'pet_care', 'obstacle_photos', 'pet_photos']],
+    ['settings-camera-no-photos', 'photos_off', ['pet_photos']],
+    ['settings-camera-busy', 'camera_busy', ['obstacle_recognition', 'pet_care', 'fill_light', 'obstacle_photos', 'pet_photos']],
   ])('holds the rows back in "%s" (%s)', async (scenario, reason, keys) => {
     const rows = await madeRows(scenario);
     const blocked = rows.filter((row) => row.blocked);
@@ -427,11 +430,98 @@ describe('the demo of the settings of the dock', () => {
     expect(blocked.every(({ value }) => value !== null)).toBe(true);
   });
 
+  it('judges the options of the camera as the integration does, also after a change', async () => {
+    const camera = async (scenario: Scenario, change?: { setting: string; option: string }) =>
+      Object.fromEntries((await madeRows(scenario, change && { group: 'camera', ...change }))
+        .filter(({ key }) => ['pet_care', 'obstacle_photos', 'pet_photos'].includes(key))
+        .map(({ key, value, blocked }) => [key, blocked ?? value]));
+    expect(await camera('settings-camera-no-consent')).toEqual({ pet_care: '1', obstacle_photos: 'app_only', pet_photos: 'photos_off' });
+    // Off takes along what cannot be without it.
+    expect(await camera('device-settings', { setting: 'obstacle_recognition', option: '0' })).toEqual({ pet_care: '1', obstacle_photos: 'recognition_off', pet_photos: 'recognition_off' });
+    expect(await camera('device-settings', { setting: 'pet_care', option: '0' })).toEqual({ pet_care: '0', obstacle_photos: '1', pet_photos: 'pet_care_off' });
+    expect(await camera('device-settings', { setting: 'obstacle_photos', option: '0' })).toEqual({ pet_care: '1', obstacle_photos: '0', pet_photos: 'photos_off' });
+    // On again brings none of them back.
+    expect(await camera('settings-no-recognition', { setting: 'obstacle_recognition', option: '1' })).toEqual({ pet_care: '0', obstacle_photos: '0', pet_photos: 'pet_care_off' });
+  });
+
+  it('fewer collisions follows recognition, both ways', async () => {
+    const collision = async (scenario: Scenario, option: string) =>
+      (await madeRows(scenario, { group: 'camera', setting: 'obstacle_recognition', option })).find(({ key }) => key === 'collision')!.blocked;
+    expect(await collision('device-settings', '0')).toBe('recognition_off');
+    expect(await collision('settings-no-recognition', '1')).toBeNull();
+  });
+
+  it('refuses a delete, not a star, in "photos-admins", and says so in the live data', async () => {
+    const fake = createFakeHass('photos-admins', () => {});
+    const hass = fake.hass('en');
+    const lives: LivePayload[] = [];
+    const lists: PhotosPayload[] = [];
+    void hass.connection!.subscribeMessage<LivePayload>((payload) => lives.push(payload), ask(SUBSCRIBE_LIVE));
+    void hass.connection!.subscribeMessage<PhotosPayload>((payload) => lists.push(payload), ask(SUBSCRIBE_PHOTOS));
+    await vi.advanceTimersByTimeAsync(500);
+    expect(lives.at(-1)!.can_delete_photos).toBe(false);
+    const { photos } = lists.at(-1)!;
+    const { uid } = photos[0];
+    const refused = expect(hass.callWS({ ...ask(PHOTO_DELETE), uid })).rejects.toEqual({ code: 'admins_only' });
+    await vi.advanceTimersByTimeAsync(500);
+    await refused;
+    const starred = hass.callWS({ ...ask(PHOTO_UPDATE), uid, starred: true });
+    await vi.advanceTimersByTimeAsync(500);
+    await starred;
+    expect(lists.at(-1)!.photos).toHaveLength(photos.length);
+  });
+
+  it('holds every row back, also those of the dock, in "settings-admins"', async () => {
+    const fake = createFakeHass('settings-admins', () => {});
+    const pushes: LivePayload[] = [];
+    void fake.hass('en').connection!.subscribeMessage<LivePayload>((payload) => pushes.push(payload), ask(SUBSCRIBE_LIVE));
+    await vi.advanceTimersByTimeAsync(500);
+    const groups = Object.values(pushes.at(-1)!.device_settings!);
+    expect(groups).toHaveLength(5);
+    expect(new Set(groups.flatMap(({ rows }) => rows.map(({ blocked }) => blocked)))).toEqual(new Set(['admins_only']));
+  });
+
   it('leaves out the rows of vacuuming carpets with another choice than Vacuum only', async () => {
     const keys = (await madeRows('device-settings')).map(({ key }) => key);
     expect(keys).toEqual(expect.arrayContaining(VACUUMING));
     const avoid = await madeRows('device-settings', { group: 'carpet', setting: 'carpet_mode', option: 'avoid' });
     expect(avoid.map(({ key }) => key)).toEqual(keys.filter((key) => !VACUUMING.includes(key)));
+  });
+
+  it('shows the settings of the vacuum itself as the integration does, also after a change', async () => {
+    const own = async (scenario: Scenario, ...changes: object[]) => {
+      const fake = createFakeHass(scenario, () => {});
+      const pushes: LivePayload[] = [];
+      void fake.hass('en').connection!.subscribeMessage<LivePayload>((payload) => pushes.push(payload), ask(SUBSCRIBE_LIVE));
+      await vi.advanceTimersByTimeAsync(500);
+      for (const change of changes) {
+        void fake.hass('en').callWS(ask('roborock_dashboard/control', { action: 'set_device_setting', group: 'robot', ...change }));
+        await vi.advanceTimersByTimeAsync(500);
+      }
+      const { rows } = pushes.at(-1)!.device_settings!.robot!;
+      return { keys: rows.map(({ key }) => key), row: (key: string) => rows.find((one) => one.key === key) };
+    };
+    const all = await own('device-settings');
+    const silenced = ['dnd_vol', 'dnd_led', 'dnd_dust', 'dnd_dry', 'dnd_resume'];
+    expect(all.keys).toEqual(expect.arrayContaining(silenced));
+    expect((await own('settings-volume-odd')).row('volume')!.value).toBe('33');
+    // What it silences goes with do not disturb, whose hours stay; those of off-peak charging go.
+    const off = await own('settings-dnd-off');
+    expect(off.keys).toEqual(all.keys.filter((key) => !silenced.includes(key)));
+    expect(off.row('dnd')).toMatchObject({ value: '0', time: '22:00-07:00' });
+    const on = await own('settings-dnd-off', { setting: 'dnd', option: '1', time: '23:00-06:00' });
+    expect(on.keys).toEqual(all.keys);
+    expect(on.row('dnd')).toMatchObject({ value: '1', time: '23:00-06:00' });
+    const peak = { setting: 'off_peak', option: '1', time: '22:00-06:00' };
+    expect((await own('device-settings', peak)).row('off_peak')).toMatchObject({ value: '1', time: '22:00-06:00' });
+    expect((await own('device-settings', peak, { setting: 'off_peak', option: '0' })).row('off_peak')).toMatchObject({ value: '0', time: null });
+    // It can be turned off only.
+    expect(all.row('voice_assistant')).toMatchObject({ value: '1', blocked: null });
+    expect((await own('device-settings', { setting: 'voice_assistant', option: '0' })).row('voice_assistant')).toMatchObject({ value: '0', blocked: 'app_only' });
+    const fake = createFakeHass('device-settings', () => {});
+    const turn = fake.hass('en').callWS(ask('roborock_dashboard/control', { action: 'set_device_setting', group: 'robot', setting: 'voice_assistant', option: '1' }));
+    await vi.advanceTimersByTimeAsync(500);
+    expect(await turn).toEqual({ code: 'refused', reason: 'app_only' });
   });
 
   it('keeps all the groups as a choice changes one row', async () => {
@@ -442,7 +532,7 @@ describe('the demo of the settings of the dock', () => {
       .connection!.subscribeMessage<LivePayload>((payload) => pushes.push(payload), ask(SUBSCRIBE_LIVE));
     await vi.advanceTimersByTimeAsync(500);
     const before = pushes.at(-1)!.device_settings!;
-    expect(Object.keys(before)).toEqual(['dock', 'carpet', 'floor']);
+    expect(Object.keys(before)).toEqual(['dock', 'carpet', 'floor', 'robot', 'camera']);
     const change = { action: 'set_device_setting', group: 'floor', setting: 'clean_direction', option: '1' };
     void fake.hass('en').callWS(ask('roborock_dashboard/control', change));
     await vi.advanceTimersByTimeAsync(500);
