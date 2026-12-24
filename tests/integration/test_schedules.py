@@ -1177,6 +1177,8 @@ async def test_the_day_is_the_one_of_the_vacuum(world: World) -> None:
 
     assert world.view.next == NextClean(FIRST, datetime(2026, 12, 8, 0, 10), 1)
     assert (world.view.zone, world.view.zone_differs) == ("Asia/Tokyo", True)
+    sent = live_payload(world.manager.live, photos_tab=False, locked=())["schedules"]
+    assert (sent["zone"], sent["zone_differs"]) == ("Asia/Tokyo", True)
 
     await world.update(600)
     assert world.view.next == NextClean(FIRST, datetime(2026, 12, 8, 0, 10), 0)

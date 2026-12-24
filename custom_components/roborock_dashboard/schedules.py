@@ -86,7 +86,7 @@ class ScheduleBook:
         # clock change repeats, those up to it are not to come again.
         self._next: datetime | None = None
         self._passed: datetime | None = None
-        # Whether one passed during the series that runs, or that just ended.
+        # Whether one passed since the latest series began.
         self._passed_meanwhile = False
 
     def may_ask(self, panel: SchedulePanel, now: float) -> bool:
@@ -171,8 +171,6 @@ class ScheduleBook:
                 doubt = "6 h"
         elif self.status == "unread" and age >= SCHEDULE_RETRY_SECONDS:
             doubt = "1 h after a failed read"
-        if self.status != "reading":
-            self._passed_meanwhile = False
         if doubt is not None:
             self.status = "unasked"
         return doubt

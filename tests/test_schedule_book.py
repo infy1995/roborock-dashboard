@@ -91,6 +91,20 @@ def test_a_clean_that_passes_during_the_reads_is_a_doubt_after_them() -> None:
     assert book.observe(book.wall(run), 62) is None
 
 
+def test_a_clean_that_passed_in_the_old_zone_is_no_doubt() -> None:
+    book = ScheduleBook()
+    run = datetime(2026, 12, 7, 16, 30, tzinfo=UTC)
+    read(book, "30 17 * * 1", 0)
+    book.view(FACTS)
+
+    book.begin(book.wall(run - timedelta(seconds=1)))
+    assert book.observe(book.wall(run), 60) is None
+    book.read(ZoneInfo("America/New_York"), 61)
+
+    assert book.observe(book.wall(run), 61) is None
+    assert book.status == "ready"
+
+
 def test_a_clean_that_passed_before_the_reads_is_no_doubt_after_them() -> None:
     book = ScheduleBook()
     run = datetime(2026, 12, 7, 16, 30, tzinfo=UTC)

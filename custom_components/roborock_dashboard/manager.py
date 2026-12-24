@@ -2236,6 +2236,10 @@ class VacuumManager:
             if name in READ_FIELDS and name not in self._device_names():
                 self._drop_device_reads([name], "the robot has no such row now")
                 continue
+            if name == "robot_location" and self.source.location():
+                # The read of where the robot keeps its schedules told it.
+                self._drop_device_reads([name], "region known meanwhile")
+                continue
             # The slot is free and nothing is in flight: it goes at once.
             done = await self.async_control(
                 partial(self._read_device_in_turn, name, again=name == tried),

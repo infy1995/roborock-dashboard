@@ -354,7 +354,7 @@ Each item of `entries`:
 | `map`, `map_name` | integer or null, string or null | The map of its rooms and its name; null for the whole home and when it is not told, the name also when core does not know that map. |
 | `rooms` | list or null | Its rooms in the order of the schedule, by the names of their own map; empty for the whole home, null when what it cleans is not understood. `name` is null when it is not known. `on_map` tells whether the room is still on the current map; null on another map, or when its rooms are not known. |
 | `values` | object or null | The cleaning settings, as those of a room in [`room_settings`](#roborock_dashboardroom_settings); null when they are not understood. |
-| `edit` | string | How much of it can be written anew without losing anything: `all`, `time` (only the time and the days) or `none` (something in it is not known, or its rooms are on another map). |
+| `edit` | string | How much of it can be written anew without losing anything: `all`, `time` (only the time and the days) or `none`: a patrol or something else than a clean, a time that cannot be read, something in it that is not known, rooms on another map, or SmartPlan or custom with rooms or with more than one pass. |
 
 ## `roborock_dashboard/history`
 
@@ -1586,9 +1586,9 @@ next clean, 10 minutes after. With the `status` `unasked` they are read at once 
 The reads go one by one, as those of [`device_settings`](#roborock_dashboarddevice_settings): controls and
 live timeline reads that are due go between them, and the background waits until all are over.
 A read that finds no turn within 60 seconds ends them; the time that a control or another read
-of the card takes does not count. A schedule without an answer is asked once more. When it stays silent, or
-anything but the zone cannot be read, all of them are `unread`; so they are with more than 20
-schedules. Nothing is read without a request, and only where the vacuum keeps them is remembered
+of the card takes does not count. A schedule or the zone without an answer is asked once more.
+When a schedule stays silent, or anything but the zone cannot be read, all of them are `unread`;
+so they are with more than 20 schedules. Nothing is read without a request, and only where the vacuum keeps them is remembered
 through a reload.
 
 ```json

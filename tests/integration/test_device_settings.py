@@ -1510,6 +1510,28 @@ async def test_a_location_that_failed_is_read_by_a_tap(carpets: Setup) -> None:
     assert list(carpet_rows(carpets)) == CARPET_KEYS
 
 
+async def test_a_location_told_while_its_read_waited_is_not_asked(
+    carpets: Setup, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The read of where the robot keeps its schedules tells it too."""
+    told = asyncio.Event()
+    running = asyncio.ensure_future(carpets.manager.async_control(told.wait))
+    await steps()
+    ask(carpets, group="carpet")
+    await steps()
+    carpets.robot.facts = replace(carpets.robot.facts, location="de")
+    told.set()
+    await running
+    await carpets.settle()
+
+    assert carpets.robot.requests == CARPET_READS[1:]
+    assert list(carpet_rows(carpets)) == CARPET_KEYS
+    assert row(carpets, "carpet_mode").value == "vacuum"
+    # Of no group: once the region is known, no row needs its read.
+    told_so = "not asked: region known meanwhile"
+    assert len([m for m in caplog.messages if m.endswith(told_so)]) == 1
+
+
 async def test_a_reload_does_not_ask_for_the_location_again(
     hass: HomeAssistant, setup: Setup
 ) -> None:
