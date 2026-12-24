@@ -97,7 +97,7 @@ state of a board says so (FRONTEND rule 10).
   (`locked_groups`), at every push. Everything else stays for everybody: cleaning and its
   settings, those of the rooms, a part's counter, the jobs of the dock, the reads, photos and
   history. The option does not cover the entities and actions of core's Roborock integration
-  nor the app: its description and docs/entities.md say so.
+  nor the app: its description says so.
 - Besides that, the integration changes only what Home Assistant saved:
   obstacle photos can be added to favorites, removed from them and deleted, by
   any signed-in user, and with saving on a user's tap on an obstacle of the map

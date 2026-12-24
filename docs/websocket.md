@@ -247,7 +247,7 @@ core's status alone, also for the change: when the obstacle recognition is turne
 on in the Roborock app, both follow with core's next poll (about 30 seconds on a local
 connection, 1 minute over the cloud). `admins_only` is worked out for each connection
 at each payload: two subscribers may get different ones, and a user whose rights changed
-gets the new one with the next payload, while a change is judged by the rights of now.
+gets the new one with the next payload, while a change is judged by the rights at the moment it arrives.
 The `actions` never have it.
 
 Each item of `actions`, only for a job that the robot and its dock have:

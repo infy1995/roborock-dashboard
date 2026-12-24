@@ -157,24 +157,40 @@ async def test_live_once_tells_the_user_too(
 
 
 @only_admins
-async def test_rights_given_meanwhile_count_at_the_next_push_and_request(
+async def test_rights_given_meanwhile_count_at_the_next_push_and_request(  # noqa: PLR0913, PLR0917 - fixtures
     hass: HomeAssistant,
     simulated: Simulated,
     hass_read_only_user: Any,
+    hass_read_only_access_token: str,
+    hass_ws_client: Any,
     user_client: Any,
     request_as: Request,
 ) -> None:
+    # Opened before, and never again, on a connection of its own.
+    live = await Subscription.open(
+        await hass_ws_client(hass, access_token=hass_read_only_access_token),
+        "subscribe_live",
+        simulated.vacuum_entity_id,
+    )
+    await live.until(lambda p: blocks(p) == ALL_LOCKED, "the rows of administrators")
+
     async def group_of_user(group: str) -> None:
         await hass.auth.async_update_user(hass_read_only_user, group_ids=[group])
+        # An update that changes nothing is not pushed.
+        simulated.vacuum.status.battery -= 1
+        await simulated.coordinator.async_refresh()
 
     assert await request_as(user_client, "control", **DOCK_SETTING) == REFUSED
 
     await group_of_user(GROUP_ID_ADMIN)
+    free = {group: {None} for group in GROUPS}
+    await live.until(lambda p: blocks(p) == free, "the rows free")
     assert blocks(await request_as(user_client, "live"))["dock"] == {None}
     answer = await request_as(user_client, "control", **DOCK_SETTING)
     assert answer == {"code": "ok"}
 
     await group_of_user(GROUP_ID_READ_ONLY)
+    await live.until(lambda p: blocks(p) == ALL_LOCKED, "the rows held back again")
     assert blocks(await request_as(user_client, "live"))["dock"] == {"admins_only"}
     assert await request_as(user_client, "control", **DOCK_SETTING) == REFUSED
 

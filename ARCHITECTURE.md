@@ -733,8 +733,8 @@ connection may not change, by `may_change` of `options.py`. It is asked in two p
   `blocked` with `admins_only` in place of its own reason (`locked` has no default, so that
   no caller shows the rows open by leaving it out). The manager, `LiveClean` and
   `DeviceRow` are the same for all users. A change of the option reloads the entry, which
-  pushes anew; a change of a user's rights shows with the next push and counts at once for a
-  request. The card does not ask who the user is.
+  pushes anew; a change of a user's rights shows with the next push, while a request is
+  judged by the rights at the moment it arrives. The card does not ask who the user is.
 
 **The reads.** `async_read_device_settings` answers a client at once and puts the
 reads into a queue (`_device_queue`), which one background task works off

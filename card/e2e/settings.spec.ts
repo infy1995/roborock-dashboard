@@ -82,10 +82,11 @@ test('the list of groups stands beside the sections on a wide card and above the
 });
 
 test('who may change the group is told above both columns, which still scroll to their last row', { tag: '@desktop' }, async ({ page }) => {
-  // Low, so that the columns are higher than the view.
-  await page.setViewportSize({ width: 1440, height: 560 });
+  // Just high enough for a view that does not scroll, so that the columns are higher than it.
+  await page.setViewportSize({ width: 1440, height: 660 });
   const card = await openDemo(page, { state: 'settings-admins', view: 'panel' });
   await openSettings(card);
+  await expect(card.locator('.shell')).toHaveClass(/\bfixed\b/);
   const line = (await card.getByText('Only a Home Assistant administrator can change these settings.', { exact: true }).boundingBox())!;
   const list = (await card.locator('.group-list').boundingBox())!;
   const columnsOf = card.locator('.zone-list, .zone-stage');
@@ -96,6 +97,7 @@ test('who may change the group is told above both columns, which still scroll to
   expect(line.x).toBeGreaterThanOrEqual(list.x + list.width);
   expect(line.y).toBe(list.y);
   // The columns scroll, not the panel.
+  expect(await columnsOf.first().evaluate((column) => column.scrollHeight - column.clientHeight)).toBeGreaterThan(0);
   expect(await card.locator('.panel').evaluate((panel) => panel.scrollHeight - panel.clientHeight)).toBeLessThanOrEqual(0);
   for (const column of await columnsOf.all()) {
     const last = column.locator('.setting-row').last();

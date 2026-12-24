@@ -50,7 +50,7 @@
           "save_obstacle_photos": "Keeps the photos your vacuum takes of obstacles and pets on this Home Assistant, also in its backups. They are camera pictures of your home.",
           "photo_retention_days": "Days until a photo is deleted (1 to 90).",
           "keep_past_maps": "Keeps the map of each finished clean, with the robot's route, the obstacles and the dirt. The maps are saved in Home Assistant and in its backups. Off: nothing is read or stored; maps already kept stay and go with their cleans.",
-          "change_device_settings": "Covers the Settings tab: dock, carpets and floors. Anyone can clean. The entities of the Roborock integration and the Roborock app are not affected."
+          "change_device_settings": "Covers the Settings tab: dock, carpets and floors. Anyone can clean. The entities and actions of the Roborock integration and the Roborock app are not affected."
         }
       }
     }
