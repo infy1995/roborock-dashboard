@@ -67,6 +67,7 @@ modules = [
   "custom_components/roborock_dashboard/manager.py",
   "custom_components/roborock_dashboard/live.py",
   "custom_components/roborock_dashboard/map_bound.py",
+  "custom_components/roborock_dashboard/schedules.py",
   "custom_components/roborock_dashboard/activity.py",
   "custom_components/roborock_dashboard/record_retries.py",
   # The option to save photos, which gates reading them in the background.
