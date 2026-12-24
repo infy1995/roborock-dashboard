@@ -253,8 +253,8 @@ Built: the settings of the dock, Maintenance and the tab bar.
   not have is not shown; `controls: false` draws plain rows and no Maintenance.
 - `tabs-phone`: the tab bar of a phone and a narrow card, 52 px high, with the icon
   (20 px) above the label (12 px) and the 2 px line under the current tab; with
-  five tabs, with four on a vacuum without schedules, and at 320 px, where the sides are 2 px. The tabs have equal shares; a
-  tab grows past its share only when its label, with 4 px (2 px at 320) at each side, needs it, and
+  five tabs, with four on a vacuum without schedules, and at 320 px, where the sides are 2 px (they come in 0.19.0; the card has 4 px at every width today). The tabs have equal shares; a
+  tab grows past its share only when its label, with 4 px (2 px at 320, from 0.19.0) at each side, needs it, and
   the others share the rest, so that no label is cut or touches the next one. From the medium form the
   bar stays as it is, with Settings last.
 
@@ -355,7 +355,7 @@ neither yet: until it does, a comparison of the `now-docked-*` boards skips both
   layout When and What stand side by side under the map (under each other where a column would be
   narrower than 260 px) and Delete stands beside Cancel. On a phone the form takes the place of
   the list, with "‹ Schedule" as the way back, the map in What only for Rooms, and Save and Cancel at the bottom of
-  the window, with the line that says what Save waits for under them. A chosen room has a check, never a number: the order of
+  the window, with the line that says what Save waits for under them. A clean that is only shown has its switch in the list there, one step back. A chosen room has a check, never a number: the order of
   the taps does not count. The boards draw the second clean, opened by a tap; by itself a wide card opens
   the one that starts next.
 - `schedule-states-wide`: the states of the list, the notices after a change (at the top of the tab, over all columns, one at a
@@ -363,7 +363,8 @@ neither yet: until it does, a comparison of the `now-docked-*` boards skips both
   clean that the vacuum does not accept has a triangle in place of its switch. The rows of the
   boards of states leave the note under the list out where it says nothing about the state.
 - `schedule-form-states-wide`: the form: what Save waits for, one line under it; Once; what can be
-  changed of a clean in Customize; the refusals.
+  changed of a clean in Customize; the refusals. While changes are not saved every switch waits, also that of the opened
+  clean: it would change the clean that Save is about to replace, and Save would be refused.
 - The boards share one week: it is Monday, 7 December, in the evening, so the next clean is 07:30 on Tuesday.
 - Next clean stands over Last clean in Details, on a phone between Routines and Last clean. It is on every
   `now-docked-*` board. The other boards of Now do not draw it: during a clean, a pause or an
@@ -374,7 +375,8 @@ neither yet: until it does, a comparison of the `now-docked-*` boards skips both
   field and the track of a switch that is off are the control gray, warnings and the question of Delete take their
   inks. `system` and `system-light` have a sample of each.
 - No board draws a wide card with the whole home chosen (the map without a choice and without its hint), a medium or phone form
-  that is only shown, the states on a phone, nor the values of a row of What open (as in Clean on Now).
+  that is only shown, the states on a phone, the values of a row of What open (as in Clean on Now), a vacuum whose time zone is not known (no Next clean and no
+  Once), nor one that has the tab but takes no changes of its cleans (feature 114 missing).
 - The icon: a calendar with a clock (Schedule, When and Next clean).
 
 ## The controls
@@ -701,7 +703,7 @@ guard.
 | [settings-camera-states-wide](settings-camera-states-wide.html) | Settings, the states of the camera | 1440 wide | none for the guard (a made board of states); compare by hand, Camera opened, with `settings-no-recognition`, `settings-camera-no-consent`, `settings-camera-no-photos`, `settings-clean`, `settings-camera-busy` and `settings-admins` | now |
 | [settings-groups-states-wide](settings-groups-states-wide.html) | Settings, the states of carpets and floors | 1440 wide | none for the guard (a made board of states); compare by hand with `settings-clean`, `settings-no-recognition`, `settings-sending` and `settings-unread`, and with `device-settings` for the rest | now |
 | [settings-states-wide](settings-states-wide.html) | Settings, the states | 1440 wide | none for the guard (a made board of states); compare "The tray is being cleaned" by hand with `dock-task` | now |
-| [tabs-phone](tabs-phone.html) | The tab bar on a phone | 852 wide (bars of 390 and 320) | none for the guard (a made board); the Schedule tab is built in 0.19.0 | now |
+| [tabs-phone](tabs-phone.html) | The tab bar on a phone | 852 wide (bars of 390 and 320) | none for the guard (a made board); the Schedule tab and the 2 px sides at 320 px come in 0.19.0 | now |
 | [system](system.html) | Card system | 1440 wide | none | now |
 | [system-light](system-light.html) | Card system, light theme only | 1440 wide | none | now |
 
