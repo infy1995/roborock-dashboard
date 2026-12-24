@@ -4,12 +4,13 @@ import { act } from 'preact/test-utils';
 import history from '../../../../tests/fixtures/websocket/history.json';
 import liveActive from '../../../../tests/fixtures/websocket/live_active.json';
 import liveIdle from '../../../../tests/fixtures/websocket/live_idle.json';
+import record from '../../../../tests/fixtures/websocket/record.json';
 import type { DashboardData, Nav, PanelProps } from '../../card/panels';
 import { controlState } from '../../data/controls';
 import { gridOf, roomAt } from '../../data/map-rooms';
 import type { VacuumFacts } from '../../data/facts';
 import { PhotoChanges } from '../../data/photo-changes';
-import type { HistoryPayload, LivePayload, MapRoomsPayload, RecordSummary, TimelineEvent } from '../../data/types';
+import type { HistoryPayload, LivePayload, MapRoomsPayload, RecordPayload, RecordSummary, TimelineEvent } from '../../data/types';
 import { formatTime } from '../../format/dates';
 import { groupSteps } from '../../format/steps';
 import { createTranslator } from '../../i18n';
@@ -42,6 +43,21 @@ const ready = <T,>(data: T) => ({ status: 'ready' as const, data });
 const list = (items: RecordSummary[], complete = true) =>
   ready<HistoryPayload>({ records: items, total: items.length, complete });
 const picture = { url: '/api/image_proxy/image.map?token=a&_=1', name: 'Downstairs' };
+
+it.each([
+  ['the clean in progress', active, '.steps'],
+  ['the last clean', idle, '.last-steps'],
+])('names the gentle suction in the steps of %s', async (_name, live, where) => {
+  const events: TimelineEvent[] = [
+    { time: begin, type: 'segment_clean_start', raw_type: 0, values: { '2': 16, '3': 5, '4': 25 } },
+  ];
+  const past: RecordPayload = { ...(record as unknown as RecordPayload), events };
+  const cleaning = { ...live.cleaning!, modes: ['vac_and_mop', 'vacuum'] };
+  const root = await mount(
+    element({ live: ready({ ...live, events, cleaning }), useRecord: () => ready(past) }),
+  );
+  expect(texts(root, `${where} .step-detail`)).toEqual(['Vac & Mop, suction: gentle, mop: low, 5']);
+});
 
 /** Something for every block of List. */
 const FULL_FACTS: VacuumFacts = {

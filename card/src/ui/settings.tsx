@@ -8,7 +8,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { Controls, PendingSetting } from '../data/controls';
 import { rowKey } from '../data/setting-queue';
-import { rowValue, settingRows, settingsSummary, type RowId, type SettingGroup } from '../data/settings';
+import { gentleSuction, rowValue, settingRows, settingsSummary, type RowId, type SettingGroup } from '../data/settings';
 import type { CleaningPayload } from '../data/types';
 import type { Translate } from '../i18n';
 import { DASH } from '../format/values';
@@ -512,7 +512,7 @@ export function SettingRows({
         const head = {
           icon: ROW_ICON[row.id],
           label: row.label,
-          value: (row.id === 'water' && isOpen && draft) || rowValue(row, controls.pendingSettings, t),
+          value: (row.id === 'water' && isOpen && draft) || rowValue(row, controls.pendingSettings, t, gentleSuction(cleaning)),
         };
         return (
           <div

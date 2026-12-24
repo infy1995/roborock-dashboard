@@ -7,9 +7,11 @@ import type { ControlAnswer, ControlRejected } from './controls';
 import type { Hass, HassEntity } from './hass';
 import {
   choosable,
+  gentleSuction,
   modeState,
   readsMode,
   rememberLast,
+  rowValue,
   settingCall,
   settingNotice,
   settingRows,
@@ -19,6 +21,7 @@ import {
   valueText,
   type CleaningView,
 } from './settings';
+import { rowKey } from './setting-queue';
 import type { CleaningPayload, LivePayload } from './types';
 
 const t = createTranslator('en');
@@ -179,6 +182,45 @@ describe('modeState', () => {
     [saros({ mode: null, modes: ['vacuum'] }), 'none'],
   ] as const)('%#: %s', (cleaning, state) => {
     expect(modeState(cleaning)).toBe(state);
+  });
+});
+
+describe('suction code 105', () => {
+  // A vacuum without the mode Mop: 105 is its gentlest suction.
+  const gentle = (more: Partial<CleaningPayload> = {}) =>
+    row(saros({ modes: MODES.filter((mode) => mode !== 'mop'), ...more }), 'fan', { current: 105, options: [105, 101, 102] });
+  const mopping = row(saros(), 'fan', { current: 105, options: [105, 101, 102] });
+  const fan = (cleaning: CleaningPayload, translate = t) => settingRows(cleaning, translate).rows[1];
+
+  it('is gentle in the row and its options on a vacuum without the mode Mop', () => {
+    expect(fan(gentle()).value).toBe('Gentle');
+    expect(fan(gentle()).groups[0].options.map(({ text }) => text)).toEqual(['Gentle', 'Quiet', 'Balanced']);
+    expect(fan(gentle(), pl).value).toBe('Delikatny');
+    expect(fan(gentle({ modes: [] })).value).toBe('Gentle');
+  });
+
+  it('is off on a vacuum with the mode Mop', () => {
+    expect(fan(mopping).value).toBe('Off (mop only)');
+    expect(fan(mopping).groups[0].options[0].text).toBe('Off (mop only)');
+  });
+
+  it('is named the same while its change waits', () => {
+    const waits = new Map([[rowKey({ group: 'cleaning', key: 'fan' }), { option: '105' }]]);
+    const before = (cleaning: CleaningPayload) => fan(row(cleaning, 'fan', { current: 101 }));
+    expect(rowValue(before(gentle()), waits, t, true)).toBe('Gentle');
+    expect(rowValue(before(mopping), waits, t, false)).toBe('Off (mop only)');
+  });
+
+  it('is named the same in the summary', () => {
+    expect(settingsSummary(gentle(), t)).toBe('Vac & Mop, suction: gentle, water: 5, ×1');
+    expect(settingsSummary(mopping, t)).toBe('Vac & Mop, suction: off (mop only), water: 5, ×1');
+  });
+
+  it('is told apart only by the settings of the payload', () => {
+    expect(gentleSuction(gentle())).toBe(true);
+    expect(gentleSuction(mopping)).toBe(false);
+    expect(gentleSuction(null)).toBe(false);
+    expect(gentleSuction(undefined)).toBe(false);
   });
 });
 
