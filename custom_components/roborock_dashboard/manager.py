@@ -370,8 +370,7 @@ class _SentDeviceValues:
 
     ``sent``: its codes, by their field of ``DeviceValues``. ``old``: the codes of
     these fields that are no news from core: those before the command, and those of
-    the changes before it that core had not shown. A field one of those did not set is
-    one core has none of then (the hours of off-peak charging that is off). ``until``:
+    the changes before it that core had not shown. ``until``:
     when its time is over (``time.monotonic()``); who asks for it says when that is
     judged.
     """
@@ -384,8 +383,7 @@ class _SentDeviceValues:
         """Whether core shows nothing new of these fields yet."""
         shown = {name: getattr(core, name) for name in names}
         return any(
-            all(old.get(name) == code for name, code in shown.items())
-            for old in self.old
+            all(old[name] == code for name, code in shown.items()) for old in self.old
         )
 
     @property
@@ -1774,6 +1772,9 @@ class VacuumManager:
         sent: dict[str, int | str | None] = {
             name: code for name, code in asdict(only).items() if code is not None
         }
+        if "off_peak" in sent:
+            # Off has no hours; core's old ones are then told from newer ones.
+            sent.setdefault("off_peak_time", None)
         old: list[Mapping[str, int | str | None]] = [
             {name: getattr(before.core, name) for name in sent}
         ]

@@ -2435,10 +2435,10 @@ async def test_a_volume_of_core_that_is_no_step_can_be_changed(own: Setup) -> No
         ("off_peak", "1", None, "no time of day"),
         ("off_peak", "0", NIGHT, "a time of day"),
         ("volume", "35", NIGHT, "a time of day"),
-        # The other form of time, a period too short and one of equal ends.
-        ("off_peak", "1", "22:00", "not to be built"),
-        ("dry_status", "2", NIGHT, "not to be built"),
-        ("dry_status", "2", "00:00-00:00", "not to be built"),
+        ("off_peak", "1", "22:00", "the other form of time"),
+        ("dry_status", "2", NIGHT, "the other form of time"),
+        ("dry_status", "2", "00:00-00:00", "the other form of time"),
+        # Too short, and equal ends.
         ("off_peak", "1", "22:00-03:59", "not to be built"),
         ("off_peak", "1", "00:00-00:00", "not to be built"),
     ],
@@ -2453,10 +2453,12 @@ async def test_a_time_that_does_not_fit_the_row_sends_nothing(  # noqa: PLR0913,
 ) -> None:
     assert own.manager.async_read_device_settings("dock") == "ok"
     await own.settle()
+    own.robot.requests.clear()
 
     assert await change(own, setting, option, time) == refused("not_offered")
 
-    assert own.robot.sent == []
+    # Known without the robot: the drying is not read for it either.
+    assert own.robot.requests == []
     assert LINE.format(f"refused (not_offered: {why})") in caplog.messages
 
 
@@ -2473,6 +2475,19 @@ async def test_a_new_period_stays_until_core_has_it(own: Setup) -> None:
     await core_shows(own, off_peak_time="21:30-06:00")
     await core_shows(own, off_peak_time=NIGHT)
     assert row(own, "off_peak").time == NIGHT
+
+
+async def test_after_off_new_hours_of_core_are_news(own: Setup) -> None:
+    """On with the hours from before is core's old value; with others it is not."""
+    await core_shows(own, off_peak=1, off_peak_time=NIGHT)
+    assert await change(own, "off_peak", "0") == ControlResult("ok")
+    await core_shows(own)
+    assert row(own, "off_peak").value == "0"
+
+    await core_shows(own, off_peak_time="20:00-05:00")
+
+    found = row(own, "off_peak")
+    assert (found.value, found.time) == ("1", "20:00-05:00")
 
 
 async def test_off_and_on_again_with_other_hours(own: Setup) -> None:
@@ -2845,3 +2860,23 @@ class TestSimulatedDoNotDisturb:
         ]
         assert rows() == dict(zip(DND_KEYS, "100101", strict=True))
         check_received(vacuum)
+
+
+class TestSimulatedSeveralQuietPeriods:
+    """A robot whose account data tell of several periods: other commands set them."""
+
+    @pytest.fixture
+    def simulated_vacuum(self) -> SimulatedVacuum:
+        vacuum = SimulatedVacuum().with_settings()
+        vacuum.device_info.new_feature_set = f"{1 << 140:040x}"
+        return vacuum
+
+    async def test_it_has_no_row_of_do_not_disturb(
+        self, hass: HomeAssistant, simulated: Simulated
+    ) -> None:
+        [manager] = async_get_managers(hass)
+        assert manager.async_read_device_settings("robot") == "ok"
+        await TestSimulatedCarpets.settled(hass)
+
+        shown_rows = manager.live.device_settings
+        assert [r.key for r in shown_rows if r.group == "robot"] == ROBOT_KEYS

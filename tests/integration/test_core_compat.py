@@ -943,7 +943,7 @@ def test_core_has_the_values_of_four_settings_of_the_robot() -> None:
     api = SimpleNamespace(
         sound_volume=SoundVolume(volume=33),
         child_lock=ChildLockStatus.from_dict({"lock_status": 1}),
-        flow_led_status=FlowLedStatus.from_dict({"status": 1}),
+        flow_led_status=FlowLedStatus.from_dict({"status": 0}),
         valley_electricity_timer=ValleyElectricityTimer.from_dict(
             timer | {"enabled": 1}
         ),
@@ -954,7 +954,7 @@ def test_core_has_the_values_of_four_settings_of_the_robot() -> None:
     assert RawCommandSource(api).core_device_values() == DeviceValues(
         volume=33,
         child_lock=1,
-        status_light=1,
+        status_light=0,
         off_peak=1,
         off_peak_time="22:00-07:05",
     )

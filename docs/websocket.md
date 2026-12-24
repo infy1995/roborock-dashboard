@@ -243,7 +243,7 @@ The rows of `robot`:
 | `button_light` | The lights of the buttons: `0` off, `1` on. |
 | `status_light` | The status light: `0` off, `1` on. |
 | `off_peak` | Charging in off-peak hours only: `0` no, `1` in the period of `time`, at least 6 hours. |
-| `offline_map` | The map without a connection: `0` no, `1` yes. |
+| `offline_map` | The map without a connection: `0` no, `1` yes. `unread` also when the robot's answer lacks it. |
 | `dnd` | Do not disturb: `0` off, `1` every day in the period of `time`. |
 | `dnd_vol` | In that time the full volume of the voice is suppressed: `0` no, `1` yes. |
 | `dnd_led` | The lights: `0` as always, `1` suppressed. |
@@ -829,7 +829,7 @@ payload](#settings-of-the-vacuum-and-the-dock).
 | `pet_things` | `set_pet_supplies_deep_clean_status` with `{"status": <option>}`. |
 | `collision` | `set_collision_avoid_status` with `{"status": <option>}`. |
 | `volume` | `change_sound_volume` with `[<option>]`. |
-| `voice_assistant` | `set_voice_service_switch` with `{"data": <option>}`. |
+| `voice_assistant` | `set_voice_service_switch` with `{"data": <option>}`. On some vacuums the app also turns off the continued conversation of the assistant; the integration does not. |
 | `assistant_light` | `set_ap_mic_led_status` with `{"status": <option>}`. |
 | `child_lock` | `set_child_lock_status` with `{"lock_status": <option>}`. |
 | `button_light` | `set_led_status` with `[<option>]`. |

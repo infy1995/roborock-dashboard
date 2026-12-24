@@ -1522,6 +1522,8 @@ def _device_rule(setting: DeviceSetting) -> CommandRule:
             raise ControlRefused("not_offered", "no time of day")
         if not timed and "time" in data:
             raise ControlRefused("not_offered", "a time of day")
+        if timed and ("-" in cast(str, data["time"])) is not setting.period:
+            raise ControlRefused("not_offered", "the other form of time")
         if setting.idle_only and data["option"] not in setting.options(facts, values):
             # Known without the read that the build waits for.
             raise ControlRefused("not_offered", "no such option")

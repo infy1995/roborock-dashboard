@@ -720,6 +720,7 @@ one answer of ours (`DndSetting`); core polls `get_dnd_timer` too, but keeps onl
 hours. A robot with several periods has none of them (`DeviceFacts.has_dnd_list`: bit 140
 of `new_feature_set` of core's device, for which the library has no name). `off_peak` and
 `dnd` have a period in `time` (`DeviceSetting.period`), checked by `period_params`.
+An `offline_map` answer without its field (`common_switch_status`) counts as not read.
 Core holds the values of `collision`, `volume`, `child_lock`, `status_light` and
 `off_peak`. A row
 whose value core should have but does not is left out; one of our own reads stays,
@@ -779,7 +780,7 @@ reads into a queue (`_device_queue`), which one background task works off
 **A change** (`_device_rule`) is checked against `ControlContext.device_facts` and
 `device`, the values the card shows (`known_device_values`). `check` refuses a row the
 robot does not have, a robot without a known state, in `updating` or `device_offline`,
-and a time of day that is missing or not wanted; it runs again in the build, after
+and a time of day or a period that is missing, not wanted or in the other's form; it runs again in the build, after
 the waits, which also refuses a value not offered. A row with `fresh` (the
 drying, and what do not disturb suppresses) reads first (`before`) and is judged and built
 by that answer (`ControlContext.fresh`, by the name of the read): `build_dryer` and

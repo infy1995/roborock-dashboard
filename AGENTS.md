@@ -378,7 +378,9 @@ state of a board says so (FRONTEND rule 10).
   off: after a local connection that fails at once, an error answer or one the
   library cannot take for a result, it still asks over the cloud. The settings of the
   rooms, the other settings of
-  the dock and the five of the floors that go during a clean may go twice: each command
+  the dock, the five of the floors that go during a clean and those of the vacuum itself
+  (the volume, the voice assistant, the lights, the child lock, off-peak charging, the
+  offline map and do not disturb with its hours) may go twice: each command
   carries the whole value (that of the rooms the whole table), so the second changes nothing, unless the same setting was
   changed again meanwhile: then it could undo that change.
 - A skip, back to the clean and the two jobs of the dock, as the dock's drying, what do not disturb
