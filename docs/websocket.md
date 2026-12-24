@@ -999,6 +999,8 @@ After the write the integration reads the settings again, and that read decides:
 as asked, whatever the robot answered to the write; `timeout` when the robot
 confirmed the write but they are not. Without an answer to that read, or when the current
 map or its rooms changed meanwhile, the answer to the write counts. The control may take up to about a minute when the robot is slow to answer.
+On a robot that keeps no passes for a room (its `passes` has no `options`) the passes are not
+written: a number the robot has for the room all the same stays, and `room_settings` shows it.
 
 The answer holds `room_settings`, with any `code`, when the integration knows the settings after the
 control for the rooms as they are now: the same object as the answer `ok` of
@@ -1287,7 +1289,7 @@ After the first read that succeeds since Home Assistant started, on a robot with
 | `map`, `map_rooms_version` | integer, string | The map and the version of its rooms (as in [`map_rooms`](#roborock_dashboardmap_rooms)) the settings belong to. Only with `ok`. |
 | `version` | string | The version of the settings of all rooms, also of those that are not on this map: 16 hexadecimal digits that change with any of them. `set_room_settings` takes it as `settings_version`. Only with `ok`. |
 | `rooms` | list | Every room of the map, by id; only with `ok`. `own` is false for a room without settings of its own: its values are then the defaults of vacuuming and mopping. `mode` is null when the values are of no mode the integration knows, `route` null on a robot without routes. The values are the robot's codes. |
-| `modes` | list | The modes a room may have, each with its four `settings` (`fan`, `water`, `route`, `passes`): the `options` offered and the `default`. Without `options` there is no choice in that mode, and the `default` (null for the route of a robot without routes) is what is sent. It comes with every code but `unsupported`, unless the vacuum is not loaded or its features cannot be read. |
+| `modes` | list | The modes a room may have, each with its four `settings` (`fan`, `water`, `route`, `passes`): the `options` offered and the `default`. Without `options` there is no choice in that mode, and the `default` (null for the route of a robot without routes) is what is sent; `passes` without `options` are not written to the robot. It comes with every code but `unsupported`, unless the vacuum is not loaded or its features cannot be read. |
 
 An answer without `ok` means that the settings are not known, never that no room has
 any.

@@ -85,6 +85,23 @@ function steps(
   return events as TimelineEvent[];
 }
 
+/** The fixture's words are any text to TypeScript; every other field is checked against the card's type. */
+type RoomSettingsJson = Omit<RoomSettingsAnswer, 'code' | 'modes'> & {
+  code: string;
+  modes?: { mode: string; settings: { key: string; options: number[]; default: number | null }[] }[];
+};
+type RoomModeSetting = NonNullable<RoomSettingsAnswer['modes']>[number]['settings'][number];
+const roomSettings = ({ modes, ...rest }: RoomSettingsJson): RoomSettingsAnswer => ({
+  ...rest,
+  code: rest.code as RoomSettingsAnswer['code'],
+  ...(modes && {
+    modes: modes.map(({ mode, settings }) => ({
+      mode,
+      settings: settings.map((one) => ({ ...one, key: one.key as RoomModeSetting['key'] })),
+    })),
+  }),
+});
+
 describe('the payload examples', () => {
   // Assigned without a cast, so that `npm run typecheck` fails when an example
   // misses a field of types.ts or holds a value of another type. `Required`:
@@ -356,7 +373,7 @@ describe('the control command', () => {
     // With the settings of each room, as their read answers them.
     const changed: ControlAnswer = {
       ...(answers.room_settings.settings_changed as ControlAnswer),
-      room_settings: commands.answers.room_settings.examples.ok as RoomSettingsAnswer,
+      room_settings: roomSettings(commands.answers.room_settings.examples.ok),
     };
     expect(Object.keys(reasons)).toContain(changed.reason);
     // The integration answers every outcome; only a malformed request is an error.
@@ -518,15 +535,15 @@ describe('the control command', () => {
     };
     expect(Object.keys(known)).toEqual(codes);
     // Typed as the card reads it: `npm run typecheck` fails on another shape.
-    const ok = examples.ok as Required<RoomSettingsAnswer>;
+    const ok = roomSettings(examples.ok) as Required<RoomSettingsAnswer>;
     expect(ok.rooms.map(({ id, own }) => [id, own])).toEqual([[1, true], [2, false], [3, true]]);
     for (const { settings } of ok.modes) {
       expect(settings.map(({ key }) => key)).toEqual(['fan', 'water', 'route', 'passes']);
     }
     const others: Record<'failed' | 'unsupported' | 'unavailable', RoomSettingsAnswer> = {
-      failed: examples.failed as RoomSettingsAnswer,
-      unsupported: examples.unsupported as RoomSettingsAnswer,
-      unavailable: examples.unavailable as RoomSettingsAnswer,
+      failed: roomSettings(examples.failed),
+      unsupported: roomSettings(examples.unsupported),
+      unavailable: roomSettings(examples.unavailable),
     };
     expect(others.failed.modes).toEqual(ok.modes);
     expect(others.failed.rooms).toBeUndefined();
