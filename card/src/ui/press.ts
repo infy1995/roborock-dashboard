@@ -26,6 +26,12 @@ export function usePress<T>(look: (button: Element) => T) {
           event.preventDefault();
         }
       },
+      // A space let go elsewhere clicks nothing: its note is not for a later click.
+      onBlurCapture: (event: FocusEvent) => {
+        if (down.current?.key && down.current.button === event.target) {
+          down.current = null;
+        }
+      },
     },
     /**
      * What was noted for this click, once; null for one that nothing was pressed for.

@@ -37,6 +37,21 @@ describe('usePress', () => {
     expect(clicks).toEqual(['before', null]);
   });
 
+  it('forgets a key when the focus leaves its button, not what the pointer pressed', () => {
+    const blur = (target: HTMLElement) => send(target, new FocusEvent('blur'));
+    key(one);
+    blur(one);
+    click(one, 0);
+    // The focus leaves another button as this one is pressed.
+    key(two);
+    blur(one);
+    click(two, 0);
+    down(one);
+    blur(one);
+    click(one, 1);
+    expect(clicks).toEqual([null, 'before', 'before']);
+  });
+
   it('gives nothing for a click of another button or of another kind', () => {
     down(one);
     click(two, 1);
