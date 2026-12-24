@@ -28,6 +28,7 @@ from custom_components.roborock_dashboard.parsing.room_settings import (
     room_defaults,
     room_modes,
     room_options,
+    room_start,
     segment_of,
     table_version,
     values_of,
@@ -379,3 +380,50 @@ def test_holds_changes_ignores_passes_that_were_not_written() -> None:
     changes = {3: RoomValues("vac_and_mop", 104, 245, 300, 1)}
     assert holds_changes(parsed(), changes, SAROS_10R, passes=False)
     assert not holds_changes(parsed(), changes, SAROS_10R, passes=True)
+
+
+# A start
+
+
+def test_start_of_rooms_goes_in_the_order_given_with_each_entry_as_read() -> None:
+    table = parsed([entry(1, 103, 235, hint=7), entry(2, 102, 200)])
+
+    start = room_start(table, [2, 1], SAROS_10R, order_mode=0, repeat=2)
+
+    places = start.pop("data")
+    assert start == {
+        "auto_dustCollection": 1,
+        "auto_dry": 1,
+        "is_new_clean": 1,
+        "clean_order_mode": 0,
+        "repeat": 2,
+    }
+    assert isinstance(places, list)
+    for place, own in zip(places, (table[1], table[0]), strict=True):
+        rest = {key: value for key, value in own.items() if key != "segment"}
+        assert place == {**rest, "id": own["segment"], "need_wash": 1, "wash_mode": 2}
+    # The table is that of the robot's answer, which stays as it was.
+    assert [one["segment"] for one in table] == [1, 2]
+
+
+def test_start_does_not_let_an_entry_replace_what_the_start_says() -> None:
+    odd = entry(1, 103, 235, id=9, need_wash=0, wash_mode=0)
+
+    start = room_start(parsed([odd]), [1], SAROS_10R, order_mode=1, repeat=1)
+
+    [place] = start["data"]  # type: ignore[misc]
+    assert (place["id"], place["need_wash"], place["wash_mode"]) == (1, 1, 2)
+
+
+def test_start_of_a_room_without_settings_uses_the_defaults() -> None:
+    fixed = {"need_wash": 1, "wash_mode": 2, "seq_type": 0, "repeat": 1}
+    fixed |= {"mop_type": -1, "mop_power": -1}
+    for features, water, route in (
+        (SAROS_10R, 235, {"mop_mode": 300}),
+        (LEVELS, 202, {"mop_mode": 300}),
+        (NO_ROUTES, 202, {}),
+    ):
+        start = room_start((), [4], features, order_mode=1, repeat=1)
+        assert start["data"] == [
+            {"id": 4, "fan_power": 102, "water_box_mode": water, **route, **fixed}
+        ]

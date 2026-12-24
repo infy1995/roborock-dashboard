@@ -508,6 +508,10 @@ class SimulatedVacuum(V1VacuumSimulator):
             # sent at all is `check_received`'s question (tests/sim/commands.py).
             "app_segment_clean": lambda params: ["ok"],
             "app_zoned_clean": lambda params: ["ok"],
+            # The same with settings of their own, in the mode Customize: the clean
+            # is begun, as the status and the map then show it.
+            "app_segment_clean_subdivision": self._start_custom_rooms,
+            "app_zoned_clean_subdivision": self._start_custom_zones,
             # The actions during a clean, taken without a change of the clean.
             "app_skip_current_cleaning_area": lambda params: ["ok"],
             "app_start_replenish_clean_area": lambda params: ["ok"],
@@ -633,6 +637,34 @@ class SimulatedVacuum(V1VacuumSimulator):
         if any("mop_mode" not in entry for entry in params):
             raise RobotError(PARAM_ERROR)
         self.room_table = [dict(entry) for entry in params]
+        return ["ok"]
+
+    def enter_customize(self) -> None:
+        """Put the robot in the mode Customize, by the codes it then reports."""
+        self.status.fan_power = 106
+        self.status.water_box_mode = 204
+        self.status.mop_mode = 302
+
+    def _start_custom(self, params: Any) -> list[int]:
+        """The ids of a start; one that is no object, or without places, is refused."""
+        if not isinstance(params, dict) or not params.get("data"):
+            raise RobotError(PARAM_ERROR)
+        # Whatever the places have, the status shows the codes of the mode.
+        self.enter_customize()
+        return [place["id"] for place in params["data"]]
+
+    def _start_custom_rooms(self, params: Any) -> list[str]:
+        self.map_state.task_rooms = tuple(self._start_custom(params))
+        self.clean_task = RoborockInCleaning.segment_clean_not_complete
+        self.status.state = RoborockStateCode.segment_cleaning
+        self.push()
+        return ["ok"]
+
+    def _start_custom_zones(self, params: Any) -> list[str]:
+        self._start_custom(params)
+        self.clean_task = RoborockInCleaning.zone_clean_not_complete
+        self.status.state = RoborockStateCode.zoned_cleaning
+        self.push()
         return ["ok"]
 
     def _clean_record(self, params: Any) -> Any:

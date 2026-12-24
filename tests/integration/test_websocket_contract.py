@@ -174,6 +174,24 @@ async def test_every_request_of_the_card_is_accepted(
         ("control_order", {"segments": None}),
         ("control_order", {"map_rooms_version": None}),
         ("control_order", {"repeat": 1}),
+        ("control_custom_rooms", {"segments": []}),
+        ("control_custom_rooms", {"segments": [2, 2]}),
+        ("control_custom_rooms", {"segments": [True]}),
+        ("control_custom_rooms", {"segments": list(range(1, 34))}),
+        ("control_custom_rooms", {"map": NO_MAP}),
+        ("control_custom_rooms", {"map_rooms_version": None}),
+        ("control_custom_rooms", {"settings_version": None}),
+        # Each room has its own passes.
+        ("control_custom_rooms", {"repeat": 1}),
+        ("control_custom_zones", {"zones": []}),
+        ("control_custom_zones", {"zones": [[0.1, 0.2, 0.4, 0.5]] * 6}),
+        ("control_custom_zones", {"zones": [[0.1, 0.2, 0.4, 1.5]]}),
+        ("control_custom_zones", {"map": NO_MAP}),
+        ("control_custom_zones", {"map_rooms_version": None}),
+        ("control_custom_zones", {"settings": None}),
+        ("control_custom_zones", {"settings": {}}),
+        # Every setting is one of all the zones, the passes too.
+        ("control_custom_zones", {"repeat": 1}),
         ("control_room_settings", {"rooms": []}),
         ("control_room_settings", {"rooms": None}),
         ("control_room_settings", {"settings_version": "124F0F3C4B17AF30"}),
@@ -434,6 +452,18 @@ ZONES = {
         ("add_area", {"map": NO_MAP - 1, "area": [-50, 0, 0, 50]}),
         ("order", ORDER | {"map": NO_MAP - 1, "segments": list(range(32, 16, -1))}),
         # A code is the row's to check: a room may keep one that no mode offers.
+        (
+            "custom_rooms",
+            {k: v for k, v in SETTINGS.items() if k != "rooms"}
+            | {"segments": list(range(32, 0, -1))},
+        ),
+        (
+            "custom_zones",
+            {k: v for k, v in ZONES.items() if k != "repeat"}
+            | {"zones": [[0, 0, 1, 1]] * 5}
+            # The values are the row's to check.
+            | {"settings": {k: v for k, v in ROOM.items() if k != "id"}},
+        ),
         ("set_room_settings", SETTINGS),
         (
             "set_room_settings",

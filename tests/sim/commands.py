@@ -80,7 +80,8 @@ READ_ONLY: dict[str, frozenset[Sender]] = {
     "get_camera_status": OURS,
     # Ours: the cleaning order of the rooms, on a client's request.
     "get_clean_sequence": OURS,
-    # Ours: the settings of each room, on a client's request and around a change.
+    # Ours: the settings of each room, on a client's request, around a change
+    # and before a start of rooms with them.
     "get_customize_clean_mode": OURS,
     # Ours: the settings of the dock that core does not read, on a client's request.
     "get_wash_water_temperature": OURS,

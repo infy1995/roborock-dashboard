@@ -30,7 +30,10 @@ from roborock.testing.channel import FakeChannel
 
 from custom_components.roborock_dashboard import manager as manager_module
 from custom_components.roborock_dashboard import source as source_module
-from custom_components.roborock_dashboard.const import MIN_ZONE_MM
+from custom_components.roborock_dashboard.const import (
+    CONTROL_SPACING_SECONDS,
+    MIN_ZONE_MM,
+)
 from custom_components.roborock_dashboard.control import (
     COMMANDS,
     ControlResult,
@@ -49,6 +52,7 @@ from custom_components.roborock_dashboard.source import (
     ControlTimeout,
     RawCommandSource,
 )
+from custom_components.roborock_dashboard.websocket import live_payload
 from tests.integration.test_control_zones import ROOMS as ZONE_ROOMS
 from tests.integration.test_control_zones import show_map
 from tests.live_helpers import make_timeline, room_event
@@ -252,6 +256,30 @@ async def test_an_added_area_can_be_skipped(cleaning: Setup) -> None:
 
     assert await skip(cleaning, 36) == ControlResult("ok")
     assert cleaning.robot.sent == [SKIP]
+
+
+@pytest.mark.parametrize("zone", [41, 45])
+async def test_a_zone_is_a_place_that_is_no_room_of_the_map(
+    cleaning: Setup, zone: int
+) -> None:
+    """The robot reports a zone like a room, from 41 up, whoever numbered it."""
+    cleaning.robot.current = in_room(zone)
+    await cleaning.poll(
+        CLEANING
+        | {
+            "state": RoborockStateCode.zoned_cleaning,
+            "in_cleaning": RoborockInCleaning.zone_clean_not_complete,
+        }
+    )
+    assert await skip(cleaning, zone) == ControlResult("ok")
+
+    live = live_payload(cleaning.manager.live, False)
+    assert live["room_id"] == zone
+    assert str(zone) not in live["rooms"]
+    assert live["task_rooms"] is None
+    cleaning.clock.now += CONTROL_SPACING_SECONDS
+    assert await add(cleaning) == ControlResult("ok")
+    assert cleaning.robot.sent == [SKIP, ADD]
 
 
 async def test_a_read_without_an_answer_skips_nothing(
