@@ -198,8 +198,10 @@ export function deviceNote(key: string, t: Translate): string | undefined {
   return hasMessage(note) ? t(note) : undefined;
 }
 
-const BLOCKS: readonly (string | undefined)[] = ['map_not_saved', 'recognition_off', 'task_running', 'app_only', 'admins_only'] satisfies DeviceBlock[];
-const isBlock = (reason: string | undefined): reason is DeviceBlock => BLOCKS.includes(reason);
+/** The reasons the card has words for: not those of the camera, whose group it does not show yet. */
+type SaidBlock = Exclude<DeviceBlock, 'camera_busy' | 'pet_care_off' | 'photos_off'>;
+const BLOCKS: readonly (string | undefined)[] = ['map_not_saved', 'recognition_off', 'task_running', 'app_only', 'admins_only'] satisfies SaidBlock[];
+const isBlock = (reason: string | undefined): reason is SaidBlock => BLOCKS.includes(reason);
 
 /** When a row that is blocked can be changed again, or who may; null for a reason of a newer integration. */
 export const deviceBlockText = (reason: string | undefined, t: Translate): string | null =>

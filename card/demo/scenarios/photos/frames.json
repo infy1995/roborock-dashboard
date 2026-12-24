@@ -814,7 +814,8 @@
          {"key": "dnd", "status": "unasked", "value": null, "options": [], "time": null, "blocked": null}
         ],
         "actions": []
-       }
+       },
+       "camera": {"rows": [{"key": "obstacle_recognition", "status": "ready", "value": "1", "options": [], "time": null, "blocked": null}], "actions": []}
       }
      }
     },

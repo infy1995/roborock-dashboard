@@ -422,6 +422,16 @@ state of a board says so (FRONTEND rule 10).
   read-back only while core's status still shows what the answer denies: a way to
   the dock or an open clean (`CommandRule.read_back_unsent`). Core's own limit of
   one asked refresh every 10 s bounds it.
+- The five options of the camera (`set_camera_status`, the whole word as one number),
+  approved and compared the same way, but tried on the simulated vacuum only. The word also
+  holds live video and the consents, so it is built only from the word that two reads of
+  that very control gave alike (`get_prop` with `get_status`, then `get_camera_status`),
+  never from core's or the held one; else nothing is sent (`unavailable`). Every word goes
+  through `changed_word` and `may_become`; live video and a consent are never changed. It
+  goes once and is read back once, 2 s later, and that decides; what else reads back
+  differently is never repaired. Known limit: after an error of the local connection the
+  library sends the same word once more over the cloud at once, which would undo what the
+  app changed in between.
 - No second connection and no account or credentials of our own: reads and
   writes go over the core Roborock integration's objects.
 - No polling timers of our own: work is triggered by core's updates (the

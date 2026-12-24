@@ -20,14 +20,25 @@ from typing import Any, Final, Literal, cast
 
 from roborock.data.code_mappings import RoborockProductNickname
 from roborock.data.v1.v1_code_mappings import RoborockDockTypeCode
+from roborock.device_features import ProductFeatures
 from roborock.roborock_typing import RoborockCommand
 
+from .camera_status import (
+    CAMERA_ROWS,
+    MAX_WORD,
+    CameraRow,
+    camera_block,
+    changed_word,
+    is_on,
+    may_become,
+)
 from .clean_modes import product_nickname
 
 __all__ = [
     "CLEAN_DIRECTION_SETTING",
     "DEVICE_SETTINGS",
     "DND_ACTIONS",
+    "NO_PHOTO_CONSENT_MODELS",
     "OTHER_DRY_TIMES_MODELS",
     "READ_FIELDS",
     "REMOVE_MOP_SETTING",
@@ -76,11 +87,19 @@ __all__ = [
 ]
 
 # The groups of settings; each is read on its own.
-type DeviceGroup = Literal["dock", "carpet", "floor", "robot"]
+type DeviceGroup = Literal["dock", "carpet", "floor", "robot", "camera"]
 # Why a setting the robot has cannot be changed now: the robot keeps no map, does not
-# recognize obstacles, or has a clean on. No setting of the dock has such a reason.
+# recognize obstacles, or has a clean on; for the camera also that it waits for a press
+# of its buttons, or that an option is off which this one needs. No setting of the dock
+# has such a reason.
 type DeviceBlock = Literal[
-    "map_not_saved", "recognition_off", "task_running", "app_only"
+    "map_not_saved",
+    "recognition_off",
+    "task_running",
+    "app_only",
+    "camera_busy",
+    "pet_care_off",
+    "photos_off",
 ]
 # The reads of our own; core has the other values.
 type ReadName = Literal[
@@ -161,6 +180,13 @@ ROOM_WASH_MODELS: Final = frozenset(
 )
 # Compared with the app plugin.
 OTHER_DRY_TIMES_MODELS: Final = frozenset({"a168", "a245", "a307", "a328"})
+# Compared with the app plugin: the models whose photos need more than the consent in
+# the camera word, so only the app turns them on. The library knows none of them yet.
+NO_PHOTO_CONSENT_MODELS: Final = frozenset({"a279", "a294", "a296", "a307", "a328"})
+# The app asks the camera word only of a robot with one of these.
+_WORD_FEATURES: Final[frozenset[str]] = frozenset(
+    {ProductFeatures.REALTIMEVIDEO, ProductFeatures.CAMERA_DUALLINE}
+)
 # Compared with the app plugin: the models that take code 1 of "vacuum only" in the
 # German region, and those that take 3 in the US.
 _VACUUM_ONLY_1_DE_MODELS: Final = frozenset(
@@ -299,7 +325,12 @@ class DeviceFacts:
     ``has_cleaning_fluid``: the dock reports the state of a cleaning solution.
     ``saves_map``: the robot keeps its map (``lab_status`` 1 or 3), ``None`` when it
     does not tell. ``recognizes_obstacles``: its obstacle recognition is on (bit 0 of
-    ``camera_status``), ``None`` when it does not tell. ``location``: the
+    ``camera_status``), ``None`` when it does not tell. ``camera``: the whole
+    ``camera_status``, for the rows alone: a write is built from the word that its own
+    request read. ``product_features``: the library's features of the product, none for
+    a model it does not know. ``may_take_photos``: the consent to photos in the camera
+    word counts for this robot: not on some models, nor on a vacuum that somebody else
+    shared. ``location``: the
     region the robot was made for (``de``), the one fact from a read of our own;
     ``None`` until it was answered. ``has_dnd_list``: it keeps several periods of do
     not disturb, which other commands read and set. ``is_dock_known``: core reports a
@@ -355,6 +386,11 @@ class DeviceFacts:
     is_offline_map_supported: bool
     is_support_custom_dnd: bool
     has_dnd_list: bool
+    is_ai_recognition_setting_supported: bool
+    is_pet_snapshot_supported: bool  # 50
+    product_features: frozenset[str]
+    may_take_photos: bool
+    camera: int | None = None
     recognizes_obstacles: bool | None = None
     location: str | None = None
 
@@ -364,13 +400,15 @@ class RobotStatus:
     """The robot's own status right before a change that a clean holds back.
 
     ``in_cleaning``: the clean that is open (0: none). ``in_fresh_state``: 1 while the
-    robot could begin a new task. ``None`` for one it does not tell.
+    robot could begin a new task. ``camera_status``: the camera word. ``None`` for one
+    it does not tell.
     """
 
     state: int
     in_cleaning: int | None
     in_fresh_state: int | None
     switch_status: int
+    camera_status: int | None = None
 
 
 @dataclass(frozen=True)
@@ -464,6 +502,8 @@ class DeviceSetting:
     the write, which does not go out a second time. ``needs``: what the robot must have
     on. ``off_only``: turning it on is tied to a consent, which stays in the app; no
     command that turns it on can be built. ``blocked`` judges these three.
+    ``camera``: the option of the camera word it is; its ``build`` takes the word of
+    ``DeviceFacts.camera``, which has to be the one that very request read.
     """
 
     group: DeviceGroup
@@ -487,6 +527,7 @@ class DeviceSetting:
     idle_only: bool = False
     needs: Literal["map", "recognition"] | None = None
     off_only: bool = False
+    camera: CameraRow | None = None
 
 
 def other_option(value: str | None) -> str | None:
@@ -506,8 +547,12 @@ def blocked(
     The one rule for the row of the card and for the refusal of a change. What the
     robot does not tell of itself blocks nothing. ``option``: what it would become, the
     one asked for or for the row its ``other_option``; ``app_only`` belongs to turning
-    it on alone.
+    it on alone. The options of the camera have a rule of their own (``camera_block``).
     """
+    if setting.camera is not None:
+        return _camera_blocked(
+            setting.camera, facts, option=option, task_running=task_running
+        )
     if setting.needs == "map" and facts.saves_map is False:
         return "map_not_saved"
     if setting.needs == "recognition" and facts.recognizes_obstacles is False:
@@ -1160,6 +1205,95 @@ def _dnd_action_setting(key: str) -> DeviceSetting:
     )
 
 
+# The options of the camera: bits of one word, which core has; it is written whole.
+
+
+def _camera_is_read_only(facts: DeviceFacts) -> bool:
+    """Whether the camera word is shown but never written.
+
+    One that is no word as we know it, or of a robot whose app does not ask for it.
+    """
+    word = facts.camera
+    return (
+        word is None
+        or not 0 <= word <= MAX_WORD
+        or not facts.product_features & _WORD_FEATURES
+    )
+
+
+def _camera_blocked(
+    row: CameraRow, facts: DeviceFacts, *, option: str | None, task_running: bool
+) -> DeviceBlock | None:
+    """``blocked`` for an option of the camera; one that is only shown has no reason."""
+    word = facts.camera
+    if word is None or _camera_is_read_only(facts):
+        return None
+    return camera_block(
+        row,
+        word,
+        on=not is_on(row, word) if option is None else option == "1",
+        task_running=task_running,
+        may_take_photos=facts.may_take_photos,
+    )
+
+
+# When a robot has each option.
+_CAMERA_PRESENT: Final[Mapping[str, Callable[[DeviceFacts], bool]]] = {
+    "obstacle_recognition": lambda facts: facts.is_ai_recognition_setting_supported,
+    "pet_care": lambda facts: (
+        ProductFeatures.AIRECOGNITION_PET in facts.product_features
+    ),
+    "fill_light": lambda facts: ProductFeatures.CAMERA_RGB in facts.product_features,
+    "obstacle_photos": lambda facts: (
+        ProductFeatures.REALTIMEVIDEO in facts.product_features
+    ),
+    "pet_photos": lambda facts: (
+        facts.is_pet_snapshot_supported
+        and {ProductFeatures.REALTIMEVIDEO, ProductFeatures.AIRECOGNITION_PET}
+        <= facts.product_features
+    ),
+}
+
+
+def _camera_setting(row: CameraRow) -> DeviceSetting:
+    """One option of the camera; core has the word it is shown from."""
+
+    def value(facts: DeviceFacts, _values: DeviceValues) -> str | None:
+        if facts.camera is None:
+            return None
+        return "1" if is_on(row, facts.camera) else "0"
+
+    def options(facts: DeviceFacts, _values: DeviceValues) -> tuple[str, ...]:
+        return () if _camera_is_read_only(facts) else ("0", "1")
+
+    def build(
+        option: str, _time: str | None, facts: DeviceFacts, _values: DeviceValues
+    ) -> tuple[DeviceCommand, ...]:
+        word, on = facts.camera, option == "1"
+        if word is None:
+            raise ValueError("the camera word is not read")
+        new = changed_word(row, word, on=on)
+        if not may_become(row, word, new, on=on):
+            raise ValueError("the camera word may not become this")
+        return ((RoborockCommand.SET_CAMERA_STATUS.value, [new]),)
+
+    return DeviceSetting(
+        group="camera",
+        key=row.key,
+        reads=_core_has_it,
+        commands=frozenset({RoborockCommand.SET_CAMERA_STATUS.value}),
+        present=_CAMERA_PRESENT[row.key],
+        options=options,
+        value=value,
+        build=build,
+        # The word is no value of the settings: the source holds what was written.
+        sent=lambda values, _commands: values,
+        once=True,
+        idle_only=row.idle_only,
+        camera=row,
+    )
+
+
 # In the card's order.
 DEVICE_SETTINGS: Final[tuple[DeviceSetting, ...]] = (
     DeviceSetting(
@@ -1560,6 +1694,7 @@ DEVICE_SETTINGS: Final[tuple[DeviceSetting, ...]] = (
         period=True,
     ),
     *(_dnd_action_setting(key) for key in ("vol", "led", "dust", "dry", "resume")),
+    *(_camera_setting(row) for row in CAMERA_ROWS),
 )
 
 
@@ -1630,6 +1765,7 @@ def parse_robot_status(response: object) -> RobotStatus:
         in_cleaning=code("in_cleaning"),
         in_fresh_state=code("in_fresh_state"),
         switch_status=switches,
+        camera_status=code("camera_status"),
     )
 
 

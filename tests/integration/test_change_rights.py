@@ -61,7 +61,7 @@ def hass_config_dir(tmp_path: Path) -> str:
 
 @pytest.fixture
 def simulated_vacuum() -> SimulatedVacuum:
-    return SimulatedVacuum().with_settings()
+    return SimulatedVacuum().with_settings().with_camera()
 
 
 @pytest.fixture
@@ -91,11 +91,17 @@ def request_as(simulated: Simulated) -> Request:
 
 
 def blocks(payload: dict[str, Any]) -> dict[str, set[str | None]]:
-    """The reasons of the rows of each group."""
+    """The reasons of the rows of each group but the camera, with an own option."""
     return {
         group: {row["blocked"] for row in found["rows"]}
         for group, found in payload["device_settings"].items()
+        if group != "camera"
     }
+
+
+def camera_blocks(payload: dict[str, Any]) -> set[str | None]:
+    """The reasons of the rows of the camera."""
+    return {row["blocked"] for row in payload["device_settings"]["camera"]["rows"]}
 
 
 ALL_LOCKED: dict[str, set[str | None]] = {group: {"admins_only"} for group in GROUPS}
@@ -332,8 +338,9 @@ async def test_each_option_holds_back_its_own(
 
     free = simulated_options[CONF_CHANGE_DEVICE_SETTINGS] == "all"
     assert blocks(payload) == ({g: {None} for g in GROUPS} if free else ALL_LOCKED)
-    may_delete = simulated_options[CONF_CHANGE_CAMERA_SETTINGS] == "all"
-    assert payload["can_delete_photos"] is may_delete
+    may_change = simulated_options[CONF_CHANGE_CAMERA_SETTINGS] == "all"
+    assert payload["can_delete_photos"] is may_change
+    assert ("admins_only" in camera_blocks(payload)) is not may_change
 
 
 async def test_the_new_option_reaches_an_open_subscription(

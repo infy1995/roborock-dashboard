@@ -33,6 +33,7 @@ app sends it: a row for each, ``DEVICE_RULES``, made from the table of
 
 from __future__ import annotations
 
+import asyncio
 import copy
 import logging
 import math
@@ -51,6 +52,7 @@ from .activity import (
     read_attr,
 )
 from .const import (
+    CAMERA_READ_BACK_SECONDS,
     MAX_ORDER_ROOMS,
     MAX_ROOM_ID,
     MAX_ZONES,
@@ -77,6 +79,7 @@ from .parsing import (
     get_device_settings,
     with_answers,
 )
+from .parsing.camera_status import CameraRow, changed_word, is_on
 from .parsing.clean_modes import (
     APP_MODE_ORDER,
     SEQ_TYPE_CLEAN_THEN_MOP,
@@ -95,6 +98,7 @@ from .parsing.clean_modes import (
     has_vac_then_mop,
     is_unresolvable_water_level,
 )
+from .parsing.device_settings import DeviceBlock
 from .parsing.dock_task import DockActionRefusal, DockTask, action_refusal
 from .parsing.room_settings import (
     RoomTable,
@@ -205,6 +209,9 @@ type RefusalReason = Literal[
     "settings_changed",
     "not_custom",
     "app_only",
+    "camera_busy",
+    "pet_care_off",
+    "photos_off",
     "admins_only",
 ]
 
@@ -245,6 +252,8 @@ class ControlContext:
     ``robot``: the robot's own status as the read of this very request answered it.
     ``table``: the settings of each room, only as the read of this very request
     answered them, never from memory. ``location``: the robot's region, if it is known.
+    ``camera_word``: the camera word that both reads of this very request gave; ``None``
+    without them, and then no word is written, whatever ``device_facts`` knows.
     """
 
     features: ControlFeatures
@@ -266,6 +275,7 @@ class ControlContext:
     robot: RobotStatus | None = None
     table: RoomTable | None = None
     location: str | None = None
+    camera_word: int | None = None
 
     @property
     def codes(self) -> tuple[int | None, int | None, int | None]:
@@ -363,8 +373,20 @@ class _ReadFresh:
     answer: DeviceAnswer
 
 
+@dataclass(frozen=True)
+class _ReadCamera:
+    """The robot's status and its camera word, which both reads gave alike."""
+
+    status: RobotStatus
+    word: int
+
+
 # What a read of a control gave that its context takes.
-type _ReadAnswer = CleanStatus | _ReadFresh | RobotStatus | _ReadTable
+type _ReadAnswer = CleanStatus | _ReadFresh | RobotStatus | _ReadTable | _ReadCamera
+
+
+class CameraWordsDiffer(Exception):
+    """The two reads before a change gave two camera words: one of them is old."""
 
 
 class ControlRefused(Exception):
@@ -1485,6 +1507,65 @@ def _async_read_status(manager: VacuumManager) -> Awaitable[RobotStatus]:
     return manager.async_read_robot_status()
 
 
+async def _async_read_camera(manager: VacuumManager) -> _ReadCamera:
+    """Read the camera word twice, by two commands: only one both gave is built on.
+
+    The word is written whole, with live video and the consents in it, so an old one
+    would bring back what was changed in the app.
+    """
+    status = await manager.async_read_robot_status(once=True)
+    word = await manager.async_read_camera_status()
+    if status.camera_status != word:
+        raise CameraWordsDiffer
+    manager.note_camera_status(word)
+    return _ReadCamera(status, word)
+
+
+def _camera_facts(context: ControlContext, row: CameraRow, option: str) -> DeviceFacts:
+    """The facts a camera word is built from: only the word this request read.
+
+    ``ControlRefused`` without one, though core's or the held one may be known;
+    ``AlreadySet`` when the robot has the option as asked.
+    """
+    word = context.camera_word
+    if word is None or context.device_facts is None:
+        raise ControlRefused("not_offered", "camera not read")
+    if changed_word(row, word, on=option == "1") == word:
+        raise AlreadySet
+    return replace(context.device_facts, camera=word)
+
+
+def _why_blocked(
+    setting: DeviceSetting, context: ControlContext, facts: DeviceFacts, option: str
+) -> DeviceBlock | None:
+    """Why this option of the row may not go now, by all that is known of a clean."""
+    answered = context.robot is not None and answers_task(context.robot)
+    running = context.task_running or answered
+    if setting.camera is not None and setting.camera.photos and option == "0":
+        if context.camera_word is None:
+            return None  # the build is judged again, by the robot's answers
+        running = answered
+    return blocked(setting, facts, option=option, task_running=running)
+
+
+def _read_before(
+    setting: DeviceSetting,
+) -> Callable[[VacuumManager], Awaitable[object]] | None:
+    """What is read right before each write of the row, if anything."""
+
+    async def read(manager: VacuumManager) -> _ReadFresh | None:
+        [name] = setting.reads(manager.source.device_facts())
+        answer = await manager.async_read_device_setting(name)
+        kind = cast(type[DryerSetting | DndSetting], setting.fresh)
+        return _ReadFresh(name, answer) if isinstance(answer, kind) else None
+
+    if setting.camera is not None:
+        return _async_read_camera
+    if setting.idle_only:
+        return _async_read_status
+    return read if setting.fresh else None
+
+
 def _device_rule(setting: DeviceSetting) -> CommandRule:
     """The row of one setting of the vacuum or its dock, from its entry in the table.
 
@@ -1501,7 +1582,12 @@ def _device_rule(setting: DeviceSetting) -> CommandRule:
     is waited for after that but the send, which goes once, as a late second one could
     fall into a clean. The second command of a row follows the first at once, without
     another read or judgement.
+
+    An option of the camera is a part of one word, which two reads right before it have
+    to give alike (``_async_read_camera``). Turning photos off is judged by these alone,
+    as what core tells may be a minute old and would keep them on.
     """
+    camera = setting.camera
 
     def check(context: ControlContext, data: Mapping[str, object]) -> None:
         facts = context.device_facts
@@ -1511,11 +1597,7 @@ def _device_rule(setting: DeviceSetting) -> CommandRule:
         state = _state_name(context)
         if state is None or state in _NO_DEVICE_STATES:
             raise _state_refused(state)
-        answered = context.robot is not None and answers_task(context.robot)
-        running = context.task_running or answered
-        why = blocked(
-            setting, facts, option=cast(str, data["option"]), task_running=running
-        )
+        why = _why_blocked(setting, context, facts, cast(str, data["option"]))
         if why is not None:
             only_answered = why == "task_running" and not context.task_running
             raise ControlRefused(
@@ -1528,7 +1610,9 @@ def _device_rule(setting: DeviceSetting) -> CommandRule:
             raise ControlRefused("not_offered", "a time of day")
         if timed and ("-" in cast(str, data["time"])) is not setting.period:
             raise ControlRefused("not_offered", "the other form of time")
-        if setting.idle_only and data["option"] not in setting.options(facts, values):
+        if (setting.idle_only or camera is not None) and data[
+            "option"
+        ] not in setting.options(facts, values):
             # Known without the read that the build waits for.
             raise ControlRefused("not_offered", "no such option")
 
@@ -1546,23 +1630,14 @@ def _device_rule(setting: DeviceSetting) -> CommandRule:
         values = with_answers(context.device, context.fresh)
         if option not in setting.options(facts, values):
             raise ControlRefused("not_offered", "no such option")
+        if camera is not None:
+            facts = _camera_facts(context, camera, option)
         try:
             commands = setting.build(option, time, facts, values)
         except ValueError:
             raise ControlRefused("not_offered", "not to be built") from None
         return list(commands)
 
-    async def read(manager: VacuumManager) -> _ReadFresh | None:
-        [name] = setting.reads(manager.source.device_facts())
-        answer = await manager.async_read_device_setting(name)
-        kind = cast(type[DryerSetting | DndSetting], setting.fresh)
-        return _ReadFresh(name, answer) if isinstance(answer, kind) else None
-
-    before: Callable[[VacuumManager], Awaitable[object]] | None = None
-    if setting.idle_only:
-        before = _async_read_status
-    elif setting.fresh:
-        before = read
     return CommandRule(
         action="set_device_setting",
         sends=setting.commands,
@@ -1570,7 +1645,7 @@ def _device_rule(setting: DeviceSetting) -> CommandRule:
         describe=lambda _commands: f"building {setting.key}",
         cleaning=False,
         check=check,
-        before=before,
+        before=_read_before(setting),
         once=setting.once or setting.idle_only,
         waits=True,
         device=setting,
@@ -1823,6 +1898,11 @@ def _context(
     source = manager.source
     fresh = {answer.name: answer.answer} if isinstance(answer, _ReadFresh) else {}
     robot = answer if isinstance(answer, RobotStatus) else None
+    facts = source.device_facts() if device else None
+    camera_word = None
+    if facts is not None and isinstance(answer, _ReadCamera):
+        robot, camera_word = answer.status, answer.word
+        facts = replace(facts, camera=camera_word)
     table = answer.table if isinstance(answer, _ReadTable) else None
     answer = answer if isinstance(answer, CleanStatus) else None
     sequence = None if answer is None else answer.seq_type
@@ -1839,13 +1919,14 @@ def _context(
         maybe=manager.known_codes(unsure=True),
         consumables=_consumables(manager),
         place=manager.live.room_id,
-        device_facts=source.device_facts() if device else None,
+        device_facts=facts,
         device=manager.known_device_values() if device else DeviceValues(),
         fresh=fresh,
         task_running=device and manager.task_running,
         robot=robot,
         table=table,
         location=source.location(),
+        camera_word=camera_word,
     )
 
 
@@ -1874,7 +1955,8 @@ async def _async_run(
         # From here on the robot may hold either order, until it confirms.
         _note_order(manager, data, None)
     if rule.device is not None:
-        return await _async_run_device(manager, rule, rule.device, commands, progress)
+        run = _async_run_device if rule.device.camera is None else _async_run_camera
+        return await run(manager, rule, rule.device, commands, progress)
     if action == "set_room_settings":
         return await _async_run_table(manager, rule, data, commands, progress)
     # Core's codes just before each command that went through.
@@ -1971,6 +2053,51 @@ async def _async_run_device(
         )
     _LOGGER.debug("Control %s of %s: ok", rule.action, short_id(manager.duid))
     return ControlResult("ok")
+
+
+async def _async_run_camera(
+    manager: VacuumManager,
+    rule: CommandRule,
+    setting: DeviceSetting,
+    commands: list[RobotCommand],
+    progress: _Progress,
+) -> ControlResult:
+    """Write the camera word once and read it back in this one control.
+
+    The read decides, whatever the robot answered; without one the answer to the write
+    counts. Another option that reads back not as sent was changed elsewhere meanwhile:
+    it is logged and never repaired, as a second write would undo it.
+    """
+    [(name, params)] = commands  # the one command of ``_camera_setting``
+    word = cast(int, cast(list[object], params)[0])
+    row = cast(CameraRow, setting.camera)
+    short = short_id(manager.duid)
+    progress.sent = True
+    outcome = await _async_send(manager, rule.action, name, params, once=True)
+    await asyncio.sleep(CAMERA_READ_BACK_SECONDS)
+    code: ControlCode = outcome or "ok"
+    try:
+        found = await manager.async_read_camera_status()
+    except Exception:  # its type is in the log of the read
+        told = "not read back"
+        if outcome is None:
+            manager.note_camera_status(word)
+    else:
+        manager.note_camera_status(found)
+        own = row.mask if is_on(row, word) else row.mask | row.with_off
+        if (found ^ word) & own:
+            code, told = "timeout", "read back without the change"
+        else:
+            code, told = "ok", "read back as asked"
+        if (found ^ word) & ~own:
+            _LOGGER.debug(
+                "Control %s of %s: other options read back not as sent",
+                rule.action,
+                short,
+            )
+    _read_back(manager, rule.action)
+    _LOGGER.debug("Control %s of %s: %s (%s)", rule.action, short, code, told)
+    return ControlResult(code)
 
 
 async def _async_run_table(
@@ -2200,7 +2327,7 @@ async def _async_before(
     if failed is not None:
         _LOGGER.debug("Control %s of %s: unavailable (%s)", action, short, failed)
         return ControlResult("unavailable")
-    kinds = (CleanStatus, _ReadFresh, RobotStatus, _ReadTable)
+    kinds = (CleanStatus, _ReadFresh, RobotStatus, _ReadTable, _ReadCamera)
     return found if isinstance(found, kinds) else None
 
 

@@ -110,9 +110,19 @@ export type DeviceRowStatus = 'ready' | 'reading' | 'unread' | 'unasked';
  * Why a setting cannot be changed now: the vacuum saves no map, does not recognize
  * obstacles, or a clean is on (no setting of the dock has such a reason); or this user
  * may not change the settings of the group, which all its rows then say. `app_only` is of one
- * row: what it could go to is set only in the Roborock app.
+ * row: what it could go to is set only in the Roborock app. The camera, whose group the card
+ * does not show yet, has three more: it waits for a press of its buttons, or needs an option
+ * that is off.
  */
-export type DeviceBlock = 'map_not_saved' | 'recognition_off' | 'task_running' | 'app_only' | 'admins_only';
+export type DeviceBlock =
+  | 'map_not_saved'
+  | 'recognition_off'
+  | 'task_running'
+  | 'app_only'
+  | 'camera_busy'
+  | 'pet_care_off'
+  | 'photos_off'
+  | 'admins_only';
 
 /** One setting of the vacuum or its dock, by the robot's codes as texts. */
 export interface DeviceSettingRow {

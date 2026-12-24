@@ -18,7 +18,7 @@ import struct
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import replace
-from typing import Any, NamedTuple
+from typing import Any, Literal, NamedTuple
 
 from roborock import RoborockInCleaning
 from roborock.data import HomeDataDevice, HomeDataProduct, RoborockCategory
@@ -95,6 +95,11 @@ ROOM_FEATURE_BITS = (47, 51)
 # number 119 of the feature list, which the stock simulator has.
 ROBOT_FEATURE_BITS = (2, 14, 37, 58)
 ROBOT_FEATURE_INFO = (1 << 8) | (1 << 24) | (1 << 45)
+# What `with_camera` adds: bit 50 of the feature string, photos of pets. The other
+# options of the camera come with the model.
+CAMERA_FEATURE_BITS = (50,)
+# Its camera word: every option on, with the consent to photos and live video.
+CAMERA_ON = 28071
 # Bits of `common_switch_status` that are of other settings than the offline map.
 OTHER_SWITCHES = 18
 
@@ -306,6 +311,16 @@ class SimulatedVacuum(V1VacuumSimulator):
         self.gap_clean = 0
         self.heavy_dirt = 0
         self.pet_things = 0
+        # The camera word as `get_camera_status` answers it; the status has its own
+        # (`status.camera_status`), which may lag behind. Bit 10: it takes photos.
+        self.camera_word = self.status.camera_status or 1 << 10
+        # What a write of it that is answered changes: also the status, which "word"
+        # leaves behind, or nothing at all.
+        self.camera_write: Literal["both", "word", "none"] = "both"
+        # The commands that are carried out but not answered, and those that the local
+        # connection alone answers with an error, without carrying them out.
+        self.unanswered: set[str] = set()
+        self.local_errors: set[str] = set()
         # The live timeline: of the clean under way, or of the last one until
         # the next starts (raw events, as `get_rt_clean_detail` pages them).
         self.live_begin: int | None = None
@@ -397,6 +412,21 @@ class SimulatedVacuum(V1VacuumSimulator):
         self.app_init.new_feature_info_str = f"{bits:0{len(flags)}x}"
         self.voice_assistant = self.child_lock = self.status_light = 1
         self.offline_map = 1
+        return self
+
+    def with_camera(self) -> SimulatedVacuum:
+        """Make this a robot with all options of the camera, all of them on.
+
+        The consent to photos was given in the app, and live video is on. Call it
+        before core connects.
+        """
+        self.product.model = DOCK_MODEL
+        flags = self.app_init.new_feature_info_str
+        bits = int(flags, 16)
+        for bit in CAMERA_FEATURE_BITS:
+            bits |= 1 << bit
+        self.app_init.new_feature_info_str = f"{bits:0{len(flags)}x}"
+        self.status.camera_status = self.camera_word = CAMERA_ON
         return self
 
     def with_room_settings(self) -> SimulatedVacuum:
@@ -560,8 +590,8 @@ class SimulatedVacuum(V1VacuumSimulator):
                 )
             ),
             "get_clean_record": self._clean_record,
-            # Bit 10 on: the robot takes photos of obstacles.
-            "get_camera_status": lambda params: [1 << 10],
+            "get_camera_status": lambda params: [self.camera_word],
+            "set_camera_status": self._set_camera_status,
             "get_random_pkey": lambda params: {
                 "pub_key": {"e": "010001", "n": "00c0ffee"}
             },
@@ -639,6 +669,16 @@ class SimulatedVacuum(V1VacuumSimulator):
                 self.volume = volume
                 return ["ok"]
         raise RobotError(PARAM_ERROR)
+
+    def _set_camera_status(self, params: Any) -> list[str]:
+        """Take the whole word, as `camera_write` says."""
+        if not isinstance(params, list) or [type(item) for item in params] != [int]:
+            raise RobotError(PARAM_ERROR)
+        if self.camera_write != "none":
+            self.camera_word = params[0]
+        if self.camera_write == "both":
+            self.status.camera_status = params[0]
+        return ["ok"]
 
     def _set_button_light(self, params: Any) -> list[str]:
         if params not in ([0], [1]):
@@ -873,6 +913,12 @@ class SimulatedVacuum(V1VacuumSimulator):
         request_id, method, params = request
         self.sent.append((method, params))
         self.request_ids.append(request_id)
+        if method in self.local_errors and channel is self.local_channel:
+            channel.notify_subscribers(_rpc_response(request_id, error=PARAM_ERROR))
+            return
+        if method in self.unanswered:
+            self.custom_handlers[method](params)
+            return
         if (build := self._maps.get(method)) is not None:
             for frame in self._map_response_messages(request_id, build(params)):
                 channel.notify_subscribers(frame)

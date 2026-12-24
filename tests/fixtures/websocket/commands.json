@@ -138,6 +138,11 @@
       "entity_id": "vacuum.robot",
       "group": "robot"
     },
+    "device_settings_camera": {
+      "type": "roborock_dashboard/device_settings",
+      "entity_id": "vacuum.robot",
+      "group": "camera"
+    },
     "control_dock_setting": {
       "type": "roborock_dashboard/control",
       "entity_id": "vacuum.robot",
@@ -187,6 +192,14 @@
       "setting": "dnd",
       "option": "1",
       "time": "22:00-07:00"
+    },
+    "control_camera_photos": {
+      "type": "roborock_dashboard/control",
+      "entity_id": "vacuum.robot",
+      "action": "set_device_setting",
+      "group": "camera",
+      "setting": "obstacle_photos",
+      "option": "0"
     },
     "control_rooms": {
       "type": "roborock_dashboard/control",
@@ -314,6 +327,9 @@
         "settings_changed",
         "not_custom",
         "app_only",
+        "camera_busy",
+        "pet_care_off",
+        "photos_off",
         "admins_only"
       ],
       "examples": {
@@ -331,6 +347,9 @@
         "recognition_off": { "code": "refused", "reason": "recognition_off" },
         "task_running": { "code": "refused", "reason": "task_running" },
         "app_only": { "code": "refused", "reason": "app_only" },
+        "camera_busy": { "code": "refused", "reason": "camera_busy" },
+        "pet_care_off": { "code": "refused", "reason": "pet_care_off" },
+        "photos_off": { "code": "refused", "reason": "photos_off" },
         "admins_only": { "code": "refused", "reason": "admins_only" }
       },
       "dock_action": {
@@ -369,7 +388,16 @@
     },
     "device_settings": {
       "codes": ["ok", "busy", "not_offered", "unavailable"],
-      "blocks": ["map_not_saved", "recognition_off", "task_running", "app_only", "admins_only"],
+      "blocks": [
+        "map_not_saved",
+        "recognition_off",
+        "task_running",
+        "app_only",
+        "camera_busy",
+        "pet_care_off",
+        "photos_off",
+        "admins_only"
+      ],
       "examples": {
         "ok": { "code": "ok" },
         "busy": { "code": "busy" },

@@ -87,7 +87,7 @@ PACKAGE = "custom_components.roborock_dashboard"
 LINE = "Settings (dock) of " + SHORT + ": {}"
 FIXTURES = Path(__file__).parents[1] / "fixtures" / "websocket"
 # A line that cannot name the groups of its reads names all of them.
-ALL_GROUPS = LINE.replace("dock", "dock, carpet, floor, robot")
+ALL_GROUPS = LINE.replace("dock", "dock, carpet, floor, robot, camera")
 READS = ["device wash_water_temperature", "device cleaning_fluid", "device dryer"]
 OWN_ROWS = ["wash_water_temperature", "cleaning_fluid", "dry_status", "dry_time"]
 CORE = DeviceValues(

@@ -93,6 +93,7 @@ def _vacuum(hass: HomeAssistant, manager: VacuumManager) -> dict[str, Any]:
             async_get_core_device(hass, manager.duid), "model", None
         ),
         "features": lambda: _features(manager),
+        "shared": lambda: manager.source.is_shared,
         "live": lambda: _live(manager),
         "history": lambda: _history(manager),
         "photos": lambda: _photos(manager),

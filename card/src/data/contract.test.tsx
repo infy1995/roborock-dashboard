@@ -408,6 +408,9 @@ describe('the control command', () => {
       settings_changed: true,
       not_custom: true,
       app_only: true,
+      camera_busy: true,
+      pet_care_off: true,
+      photos_off: true,
       admins_only: true,
     };
     expect(Object.keys(codes)).toEqual(answers.codes);
@@ -507,7 +510,16 @@ describe('the control command', () => {
     });
     // No row of the dock is ever blocked.
     expect(rows.map((row) => row.blocked)).toEqual(rows.map(() => null));
-    const blocks: Record<DeviceBlock, true> = { map_not_saved: true, recognition_off: true, task_running: true, app_only: true, admins_only: true };
+    const blocks: Record<DeviceBlock, true> = {
+      map_not_saved: true,
+      recognition_off: true,
+      task_running: true,
+      app_only: true,
+      camera_busy: true,
+      pet_care_off: true,
+      photos_off: true,
+      admins_only: true,
+    };
     expect(Object.keys(blocks)).toEqual(commands.answers.device_settings.blocks);
     // As strings in JSON too: every job, and every reason of a job or none.
     const jobs: Record<DockAction['key'], true> = { clean_tray: true, drain_tank: true };

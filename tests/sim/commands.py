@@ -81,6 +81,8 @@ READ_ONLY: dict[str, frozenset[Sender]] = {
     "get_clean_detail": OURS,
     "get_rt_clean_detail": OURS,
     "get_clean_record_map": OURS,
+    # The library's question whether the robot takes photos, and our own reads around a
+    # change of an option of the camera.
     "get_camera_status": OURS,
     # Ours: the cleaning order of the rooms, on a client's request.
     "get_clean_sequence": OURS,
@@ -92,7 +94,7 @@ READ_ONLY: dict[str, frozenset[Sender]] = {
     "get_auto_delivery_cleaning_fluid": OURS,
     "app_get_dryer_setting": OURS,
     # Ours: the same of the carpets; `get_prop` asks for the whole status, which has
-    # `switch_status`, also right before a change of them.
+    # `switch_status`, also right before a change of them or of the camera's options.
     "get_carpet_clean_mode": OURS,
     "get_carpet_mode": OURS,
     "app_get_carpet_deep_clean_status": OURS,

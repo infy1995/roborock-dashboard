@@ -149,6 +149,13 @@ DEVICE_FRESH_SECONDS = 10
 # A value of core's that a control changed is held while core still shows the old
 # one, until core's first update this long after the change.
 DEVICE_HOLD_SECONDS = 30
+# The camera's options that the robot itself told are held this long while core still
+# shows older ones: two of core's slowest polls (one a minute over the cloud), as a push
+# brings no camera status and core's may be the old one until a poll went through.
+# Judged at core's updates, a push too.
+CAMERA_HOLD_SECONDS = 120
+# How long after a write of the camera's options they are read back.
+CAMERA_READ_BACK_SECONDS = 2
 # After a change of when the mop is washed without an answer, its interval counts as
 # the robot's this long, while core shows none that is new.
 WASH_INTERVAL_UNSURE_SECONDS = 60

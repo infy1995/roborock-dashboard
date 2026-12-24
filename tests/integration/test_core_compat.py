@@ -26,7 +26,7 @@ from roborock import (
     WashTowelModes,
 )
 from roborock.data import HomeDataDevice
-from roborock.data.code_mappings import RoborockProductNickname
+from roborock.data.code_mappings import SHORT_MODEL_TO_ENUM, RoborockProductNickname
 from roborock.data.v1 import (
     RoborockDockDustCollectionModeCode,
     RoborockDockTypeCode,
@@ -44,8 +44,10 @@ from roborock.data.v1.v1_containers import (
     ValleyElectricityTimer,
 )
 from roborock.device_features import (
+    PRODUCT_FEATURE_MAP,
     DeviceFeatures,
     NewFeatureStrBit,
+    ProductFeatures,
     RoborockDockFeatures,
 )
 from roborock.devices.device import RoborockDevice
@@ -112,6 +114,7 @@ from custom_components.roborock_dashboard.parsing.clean_modes import (
 )
 from custom_components.roborock_dashboard.parsing.device_settings import (
     DEVICE_SETTINGS,
+    NO_PHOTO_CONSENT_MODELS,
     DeviceFacts,
     DeviceValues,
 )
@@ -786,6 +789,12 @@ def test_library_has_what_the_settings_of_the_dock_depend_on() -> None:
         is_offline_map_supported=False,
         is_support_custom_dnd=False,
         has_dnd_list=False,
+        is_ai_recognition_setting_supported=True,
+        is_pet_snapshot_supported=False,
+        product_features=frozenset(
+            PRODUCT_FEATURE_MAP[RoborockProductNickname.CORALPRO]
+        ),
+        may_take_photos=True,
     )
     without = RawCommandSource(_dock_api(16)).device_facts()
     assert not without.is_hot_wash_towel_supported
@@ -1065,6 +1074,46 @@ def test_library_names_the_commands_of_the_vacuum_s_settings() -> None:
     assert robot - known == {"set_voice_service_switch"}
     assert len(robot & known) == 11
     assert set(reads.values()) - known == {"get_voice_service_switch"}
+
+
+def test_library_has_what_the_options_of_the_camera_depend_on() -> None:
+    assert RoborockCommand.GET_CAMERA_STATUS.value == "get_camera_status"
+    assert RoborockCommand.SET_CAMERA_STATUS.value == "set_camera_status"
+    # Whether somebody else shared the vacuum: the account's word for it.
+    share = {field.name: field for field in fields(HomeDataDevice)}["share"]
+    assert share.default is None
+    api = _dock_api(16, bits=(50,), status=StatusV2(camera_status=28071))
+    facts = RawCommandSource(api, "roborock.vacuum.a144").device_facts()
+    assert facts.is_pet_snapshot_supported
+    assert facts.is_ai_recognition_setting_supported
+    assert (facts.camera, facts.recognizes_obstacles) == (28071, True)
+    assert {"camera_rgb", "airecognition_pet", "realtimevideo"} <= (
+        facts.product_features
+    )
+
+
+def test_the_products_whose_app_does_not_ask_for_the_camera_word() -> None:
+    """Their options are shown and never written; a new one is looked at first."""
+    only_shown = {
+        product.name
+        for product, features in PRODUCT_FEATURE_MAP.items()
+        if ProductFeatures.AIRECOGNITION_SETTING in features
+        and not {ProductFeatures.REALTIMEVIDEO, ProductFeatures.CAMERA_DUALLINE}
+        & set(features)
+    }
+    assert only_shown == {
+        "PEARL",
+        "PEARLS",
+        "PEARLC",
+        "PEARLSLITE",
+        "PEARLE",
+        "PEARLELITE",
+        "VIVIANC",
+        "ULTRONLITE",
+        "TOPAZSC",
+    }
+    # Once the library knows one of these, its rows come: photos only by the app.
+    assert not NO_PHOTO_CONSENT_MODELS & SHORT_MODEL_TO_ENUM.keys()
 
 
 def test_core_s_status_tells_what_holds_a_setting_back() -> None:

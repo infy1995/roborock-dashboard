@@ -466,6 +466,9 @@ export type RefusalReason =
   | 'settings_changed'
   | 'not_custom'
   | 'app_only'
+  | 'camera_busy'
+  | 'pet_care_off'
+  | 'photos_off'
   | 'admins_only';
 
 export interface ControlAnswer {

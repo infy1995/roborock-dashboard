@@ -62,7 +62,7 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 | `parsing/map_blocks.py` | The blocks of the map file with a known layout, decoded into typed records in millimetres (`decode_map` gives a `MapData`): the grid with its cell kinds, room boxes and the one conversion from millimetres to cells (`MapGrid`, `classify_cell`, `to_cells`), the carpet flags, the positions, paths, zones, walls and obstacles, and the smaller blocks. A block that does not fit its layout, a repeated one that is superseded and every block without a decoder stay as raw bytes in `MapData.raw`, a misfit with a `Problem` that names a fixed reason (`length`, `header`, `size`, or `records` for more than `MAX_RECORDS` of them) and never any bytes. Only the grid is used, by `parsing/map_rooms.py` (through `decode_grid`); the integration does not call `decode_map`. |
 | `parsing/map_rooms.py` | The rooms of the current map for the card: `read_map_rooms` splits the map file bytes core holds and builds `MapRooms` from the grid (`map_rooms`): the room of each cell as compact runs of letters (`ROOM_LETTERS`, top row first; `cell_letters` expands them again, for the zones of a control), one place inside each room for its name (`RoomLabel`, the cell farthest from the room's edge by a two-pass chamfer distance over the grid, ties to the cell nearest the room's centre of mass, then the leftmost, then the highest, so in the middle of an L-shaped room and never outside it), the `MapFrame` that turns a place on the picture (fractions of its width and height) into the robot's millimetres and back (the inverse of the library's `dimensions.to_img` that `parsing/obstacles.py` places pins by), and a `version` that follows the rooms, their labels, the frame and the map flag, not the robot's path. `MapRoomsError` names a file without a usable grid. `room_cells` counts the cells of each room of a split map file the same way (the removed cells outside). It logs nothing. `map_rooms` keeps the `MapRooms` of the last 4 grids it built (least recently used out first, keyed by flag, grid and removed cells), so the labels are worked out once per grid however often core refreshes the map; that cache retains those grids' cell bytes (the grid, never the map file or its path). |
 | `parsing/clean_modes.py` | The Roborock app's rules of the cleaning settings: the library-shaped part with the names, signatures and codes of python-roborock's pull requests 1055 and 1064 (implemented from the app's rules; it goes once core ships a python-roborock with them) and ours on top: the modes the card shows (`get_app_mode`, with vac then mop from the robot's `seq_type`), the options of each setting (`get_setting_options`), what a mode button writes (`get_mode_button_codes`, `get_mode_button_commands`), the settings of the live payload (`get_cleaning_settings`), what we use of a `get_status` answer (`parse_clean_status`: the sequence, the settings, the state and the dock's `wash_status` and `dss`) and the old water level a slider model pushes (`is_unresolvable_water_level`, the rule of python-roborock 7.29.1; it goes when core ships it). |
-| `parsing/camera_status.py` | The word of the camera's options (`get_camera_status`): its bits, the rows the card may show (`CAMERA_ROWS`), the word with one of them changed, the second look at every word before it goes (`may_become`) and why a row cannot be changed now (`camera_block`). Nothing uses it yet: the group `camera` has no rows. |
+| `parsing/camera_status.py` | The word of the camera's options (`get_camera_status`): its bits, the rows the card may show (`CAMERA_ROWS`), the word with one of them changed, the second look at every word before it goes (`may_become`) and why a row cannot be changed now (`camera_block`). The rows of the group `camera` are built from it. |
 | `parsing/device_settings.py` | The settings of the vacuum (what it does on carpets and on floors, and its own: volume, lights, child lock, off-peak charging, offline map, do not disturb) and of the dock (when and how the mop is washed and dried, the cleaning solution, emptying the bin) as one table, `DEVICE_SETTINGS`: when a robot has the setting (`DeviceFacts`), where its value is read (core or a read of our own), the values it takes by model and dock (the app's rules), its commands, and what the robot has once it took them. `robot_settings` gives the ones the robot has, `get_device_settings` those to show, `blocked` tells why one cannot be changed now, `build_dryer` changes one half of the drying and `build_dnd_actions` one of what do not disturb suppresses, and both send the rest back as read, and the `parse_*` functions check the answers of the reads. |
 | `parsing/dock_task.py` | What the dock does while the robot says it washes the mop: `dock_task` names the cleaning of its tray (`clean_tray`) or the draining of the robot's tank (`drain_tank`) from the codes of `state` and `wash_status`. How old the `wash_status` of core is, the manager judges (`_follow_dock_task`). `action_refusal` says why the dock cannot be told to do one of them now. |
 | `parsing/room_settings.py` | The robot's table of the settings of each room: parsed (`parse_room_settings`), its version (`table_version`), the values, modes, options and defaults of a room, and the table a change writes (`changed_table`), with every other entry as read; what a start of rooms or zones with settings of their own sends (`room_start`, `zone_start`) |
@@ -817,6 +817,27 @@ The rows without `idle_only` or `fresh` skip `before` in the picture below and a
 the library may send them again over the cloud, which changes nothing, as each command
 carries the whole value, unless the row was changed again meanwhile.
 
+**The options of the camera.** The group `camera` has five rows, each some bits of one
+word (`parsing/camera_status.py`), which also holds live video and the consents of the app
+and is written whole. So a change never starts from what core or the hold (below) has:
+`_async_read_camera` asks the robot by two commands (`get_prop` with `get_status`, then
+`get_camera_status`), and only a word that both gave goes on (`ControlContext.camera_word`);
+else `CameraWordsDiffer` ends it as `unavailable`. `build` changes the bits of the row and
+asks `may_become`. `_async_run_camera` sends the word once, waits
+`CAMERA_READ_BACK_SECONDS`, reads it back in the same control, and that read decides.
+Another option that reads back otherwise was changed elsewhere: it is logged, never
+repaired. Turning photos off is judged by those reads alone, as core's status may be old.
+A word that is none as we know it, or of a model whose app does not ask for it, is shown
+without options and never written.
+
+Core's status lags behind a change by up to a poll, and a push brings no camera status. So
+`note_camera_status` holds each word the robot told or took (`RobotRun.camera_hold`, kept
+through a reload), and every reader goes through `camera_status()`: the rows, `collision`,
+the Photos tab and the background photos. A word that core shows already is not held.
+`_follow_camera_status` ends the hold at a successful core update that shows the held word
+or a new one, or `CAMERA_HOLD_SECONDS` (120 s) after it was noted. The accepted cost: an
+option changed back in the app to the word from before shows up to about 2 minutes late.
+
 ```text
 request -> check: row, state, blocked (core's status, no request), time, option
         -> before: the robot's own status (`async_read_robot_status`, in the slot)
@@ -1406,7 +1427,8 @@ step ends. A wanted photo is one of the current map that the store does not know
 (saved or deleted), that is not given up (`PHOTO_MAX_ATTEMPTS`) and whose time to
 be asked again after a timeout has come: the one that failed least, and among
 equals the first on the map. Whether the robot takes photos is read first from
-core's status, without a request: `observe_core_status`, called from the manager's
+the camera status (core's, or the held one, see
+[the settings](#settings-of-the-vacuum-and-the-dock)), without a request: `observe_core_status`, called from the manager's
 update next to `observe_core_map` (only for a vacuum with photos), reads
 `capture_from_status()` (bit 10 of `camera_status`, the same bit as the library's
 `get_enabled()`; unknown when the status has none), sets the gate (`_enabled`)
@@ -2151,7 +2173,8 @@ call asks for the small one) on the trait's channel, through the joining decoder
 below.
 `photos_enabled` asks whether taking such photos is switched on in the app (bit 10
 of the camera status); `capture_from_status` reads the same bit from core's
-status without a request, and `camera_status` its raw value. An
+status without a request, and `camera_status` its raw value, or the word held after a
+change of the camera's options (`hold_camera_status`). An
 unanswered request is raised as `PhotoTimeout`. A robot's error answer to
 `get_photo` (an expired id, say) probably looks like one as well, as the blob
 channel waits for a picture only; one that the library raises is `PhotoRefused`
