@@ -239,7 +239,8 @@ that a clean blocks also asks the robot, so the two may differ. After a clean th
 stay `task_running` until core's next poll (about 30 seconds, up to 1 minute after a failed one), and after a change
 that was refused by the robot's own answer the row may show null until then. `recognition_off` goes by
 core's status alone, also for the change: when the obstacle recognition is turned off or
-on in the Roborock app, both follow with core's next poll.
+on in the Roborock app, both follow with core's next poll (about 30 seconds on a local
+connection, 1 minute over the cloud).
 
 Each item of `actions`, only for a job that the robot and its dock have:
 

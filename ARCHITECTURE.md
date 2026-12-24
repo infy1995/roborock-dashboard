@@ -665,7 +665,7 @@ floors `gap_clean`, `mop_again`, `heavy_dirt` and `pet_things` have `idle_only`,
 
 `recognition` goes by the camera status of core's status, which, as
 `collision_avoid_status`, comes only with core's polls and never as a push: until the
-next poll (about 30 s, up to 1 min after a failed one) a change can still go after the
+next poll (about 30 s on a local connection, 1 min over the cloud) a change can still go after the
 recognition was turned off in the app.
 
 The rows without `idle_only` or `fresh` skip `before` in the picture below and are not `once`:

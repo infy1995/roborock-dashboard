@@ -94,8 +94,8 @@ state of a board says so (FRONTEND rule 10).
   its record.
 - `python-roborock` is the copy core ships. Reads are read-only
   commands (`get_*`, `app_get_dryer_setting` for the drying of the dock, and for the
-  carpets and the floors `app_get_robot_setting`, `app_get_carpet_deep_clean_status` and
-  `app_get_init_status`), among
+  floors and the carpets `app_get_robot_setting`, for the carpets also
+  `app_get_carpet_deep_clean_status` and `app_get_init_status`), among
   them `get_clean_record_map` with a record's start time, which
   reads the map of a past clean and changes nothing of core's own map, and, when
   the card shows the cleaning settings: as they come on screen, on a change of
@@ -240,13 +240,13 @@ state of a board says so (FRONTEND rule 10).
   `set_dirty_object_detect_status`, the places around pet things with
   `set_pet_supplies_deep_clean_status` and fewer collisions with
   `set_collision_avoid_status`.
-- All of them are refused as the dock's are. What the robot does not tell of itself
-  blocks nothing. Those of the carpets are refused also when the robot saves no map
+- All of them are refused as the dock's are. Those of the carpets are refused also when the robot saves no map
   (`map_not_saved`), and the collisions when it does not recognize obstacles
-  (`recognition_off`, by the camera status of core's status). That status comes only
+  (`recognition_off`, by the camera status of core's status); while core does not tell
+  one of these two, it blocks nothing. The camera status comes only
   with core's polls, and we do not ask the robot for it, so after the user
   turned the recognition off in the app a change can still go until core's next poll
-  (about 30 s, up to 1 min after a failed one).
+  (about 30 s on a local connection, 1 min over the cloud).
 - A clean holds back all the settings of the carpets and four of the floors (narrow gaps,
   mopping again, heavy dirt, pet things). The other five (the direction, the mops at the
   dock, the extending side brush and mop, the collisions) go also while a clean runs, as
@@ -289,7 +289,7 @@ state of a board says so (FRONTEND rule 10).
   library cannot take for a result, it still asks over the cloud. The other settings of
   the dock and the five of the floors that go during a clean may go twice: each command
   carries the whole value, so the second changes nothing, unless the same setting was
-  changed again meanwhile, which is accepted.
+  changed again meanwhile: then it could undo that change.
 - A skip, back to the clean and the two jobs of the dock, as the dock's drying and the
   settings that a clean holds back (above), read the robot first, in
   the control slot, and send nothing without an answer to that very read: a skip reads
