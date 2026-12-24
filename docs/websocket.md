@@ -886,7 +886,7 @@ command sets both ends and turns the setting on.
 Before each change of a `camera` row the integration reads the options twice: with the
 robot's status (one `get_prop` with `get_status`) and with one `get_camera_status`. When
 an answer is missing, or the two differ, as one is old then, the control is `unavailable` and
-sends nothing. When both show the option as asked already it is `ok`, also during a clean or
+sends nothing. When by both nothing in the options would change it is `ok`, also during a clean or
 with another reason against a change, and nothing is sent either. What refuses before
 the reads, by what core reports, still does.
 The number goes once; 2 seconds later one more `get_camera_status` decides: `ok` with the
