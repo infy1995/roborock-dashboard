@@ -40,11 +40,13 @@ from custom_components.roborock_dashboard.parsing.schedules import (
     offered,
     parse_cron,
     plan_of,
+    same_content,
     schedule_modes,
     schedule_params,
     schedule_version,
     segments_text,
     set_timer_params,
+    settles,
     turn_on_block,
     zones_differ,
 )
@@ -940,3 +942,36 @@ def test_an_entry_that_came_on_as_asked_is_no_stray() -> None:
 def test_an_entry_near_the_one_before_is_a_stray(change: dict[str, Any]) -> None:
     found = dataclasses.replace(BEFORE, **change)
     assert is_stray(UnsureSave(sent(), BEFORE), found)
+
+
+@pytest.mark.parametrize(
+    ("found", "expected"),
+    [
+        (timer(FILLED_IN), True),
+        (timer(FILLED_IN, status="off"), True),
+        (timer(FILLED_IN | {"water_box_mode": 200}), True),
+        # A stray, and the same once it cannot start.
+        (timer(FILLED_IN, cron="0 3 * * 6"), False),
+        (timer(FILLED_IN, cron="0 3 * * 6", status="off"), True),
+        (timer(FILLED_IN, cron="0 3 * * 6", status="disable"), True),
+        (UnreadTimer("1766570000000"), False),
+        # The content of before: the save may still arrive.
+        (BEFORE, False),
+        (dataclasses.replace(BEFORE, status="off"), False),
+    ],
+)
+def test_settles(found: CleanTimer | UnreadTimer, expected: bool) -> None:
+    assert settles(UnsureSave(sent(), BEFORE), found) is expected
+
+
+def test_the_content_of_before_settles_only_as_sent() -> None:
+    as_sent = timer(FILLED_IN)
+    assert settles(UnsureSave(sent(), as_sent), as_sent)
+    settings = timer(FILLED_IN | {"water_box_mode": 200})
+    assert not settles(UnsureSave(sent(), settings), settings)
+    assert settles(UnsureSave(sent(), None), settings)
+
+
+def test_same_content() -> None:
+    assert same_content(BEFORE, dataclasses.replace(BEFORE, status="off"))
+    assert not same_content(BEFORE, dataclasses.replace(BEFORE, method="start_patrol"))

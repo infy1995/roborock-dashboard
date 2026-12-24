@@ -150,6 +150,14 @@ class ScheduleBook:
             entries.pop(timer_id, None)
         self._entries = tuple(entries.values())
 
+    def patrols(self) -> frozenset[str]:
+        """The ids of the patrols in the list as last read."""
+        return frozenset(
+            entry.id
+            for entry in self._entries or ()
+            if isinstance(entry, CleanTimer) and kind_of(entry) == "patrol"
+        )
+
     def holds(self, ids: Collection[str]) -> bool:
         """Whether these are the ids of the list, or there is none that could differ."""
         if self.status == "reading":

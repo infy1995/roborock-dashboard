@@ -6,7 +6,7 @@ import re
 import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass, fields, replace
+from dataclasses import dataclass, field, fields, replace
 from typing import Any, Final, Protocol
 
 from roborock.data.v1.v1_code_mappings import RoborockDockTypeCode
@@ -87,6 +87,7 @@ from .parsing.device_settings import (
 )
 from .parsing.dock_task import DockTask
 from .parsing.room_settings import RoomTable, parse_room_settings
+from .parsing.schedules import UnsureSave
 from .parsing.timers import (
     CleanTimer,
     UnreadTimer,
@@ -233,6 +234,8 @@ class RobotRun:
     location_asked: bool = False
     # Here, as a change of any option reloads the entry.
     camera_hold: CameraHold | None = None
+    # The saves of a schedule that no read confirmed yet, by its id.
+    unsure_saves: dict[str, UnsureSave] = field(default_factory=dict)
 
 
 class HistoryTimelineUnsupported(Exception):

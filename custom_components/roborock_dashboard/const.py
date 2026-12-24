@@ -182,6 +182,13 @@ SCHEDULE_READ_BACK_SECONDS = 1
 SCHEDULE_READ_BACK_LATE_SECONDS = 5
 # No request of a change of a schedule starts this long after the change began.
 SCHEDULE_CONTROL_SECONDS = 60
+# But for turning off one that the robot stored otherwise than asked: this long of its
+# own, from then on.
+SCHEDULE_OFF_SECONDS = 25
+# As the app: how many schedules the robot has at most, its patrols not counted, and the
+# id of a new one, a time in milliseconds.
+MAX_SCHEDULES = 10
+SCHEDULE_ID_DIGITS = 13
 # A schedule that runs once is turned on only this long before its time, or earlier.
 SCHEDULE_MARGIN_SECONDS = 120
 

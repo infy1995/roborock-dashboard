@@ -53,11 +53,13 @@ __all__ = [
     "offered",
     "parse_cron",
     "plan_of",
+    "same_content",
     "schedule_modes",
     "schedule_params",
     "schedule_version",
     "segments_text",
     "set_timer_params",
+    "settles",
     "turn_on_block",
     "zones_differ",
 ]
@@ -526,6 +528,15 @@ def difference(sent: SentSchedule, found: CleanTimer) -> Difference | None:
     return None if all(_came_back(params, has, key) for key in numbers) else "settings"
 
 
+def same_content(one: CleanTimer, other: CleanTimer) -> bool:
+    """Whether two entries start the same at the same time, whether on or not."""
+    return (one.cron, one.method, one.params) == (
+        other.cron,
+        other.method,
+        other.params,
+    )
+
+
 def is_stray(save: UnsureSave, found: CleanTimer | UnreadTimer) -> bool:
     """Whether the robot made something else of a save of ours and may start it.
 
@@ -536,11 +547,22 @@ def is_stray(save: UnsureSave, found: CleanTimer | UnreadTimer) -> bool:
     if isinstance(found, UnreadTimer):
         return True
     before = save.before
-    if (
-        before is not None
-        and before.status == "on"
-        and (found.cron, found.method, found.params)
-        == (before.cron, before.method, before.params)
-    ):
+    if before is not None and before.status == "on" and same_content(found, before):
         return False
     return found.status == "on" and difference(save.sent, found) == "time_or_place"
+
+
+def settles(save: UnsureSave, found: CleanTimer | UnreadTimer) -> bool:
+    """Whether a read of the entry ends the doubt about a save of ours.
+
+    Not with the content of before, as the save may still arrive, nor while it is a
+    stray, which the next save is to turn off.
+    """
+    if isinstance(found, UnreadTimer):
+        return False
+    differs = difference(save.sent, found)
+    if differs is None:
+        return True
+    if save.before is not None and same_content(found, save.before):
+        return False
+    return differs == "settings" or found.status != "on"

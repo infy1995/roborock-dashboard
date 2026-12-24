@@ -27,7 +27,8 @@ chosen rooms, each with its own settings, as the app starts it in Customize),
 the app's button does), ``clean_tray`` and ``drain_tank`` (the dock cleans its tray,
 or drains the robot's own tank, as the app starts them), ``switch_schedule`` and
 ``delete_schedule`` (a schedule that the robot keeps is turned on or off, or deleted, as
-the app does it) and ``set_device_setting``
+the app does it), ``save_schedule`` (one is made or changed, as the app stores it, and
+turned off again when the robot stored another time or place) and ``set_device_setting``
 (a setting of the vacuum or its dock, as the
 app sends it: a row for each, ``DEVICE_RULES``, made from the table of
 ``parsing/device_settings.py``).
@@ -42,9 +43,9 @@ import logging
 import math
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field, replace
-from datetime import datetime, timedelta
+from datetime import datetime, time, timedelta
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Final, Literal, cast
+from typing import TYPE_CHECKING, Any, Final, Literal, cast
 
 from roborock import RoborockInCleaning, RoborockStateCode
 
@@ -59,10 +60,13 @@ from .const import (
     CAMERA_READ_BACK_SECONDS,
     MAX_ORDER_ROOMS,
     MAX_ROOM_ID,
+    MAX_SCHEDULES,
     MAX_ZONES,
     MIN_ZONE_MM,
     SCHEDULE_CONTROL_SECONDS,
+    SCHEDULE_ID_DIGITS,
     SCHEDULE_MARGIN_SECONDS,
+    SCHEDULE_OFF_SECONDS,
     SCHEDULE_READ_BACK_LATE_SECONDS,
     SCHEDULE_READ_BACK_SECONDS,
     SEND_ONCE_SECONDS,
@@ -122,12 +126,26 @@ from .parsing.room_settings import (
     zone_start,
 )
 from .parsing.schedules import (
+    CleanPlan,
+    Difference,
     Once,
+    ScheduleShape,
+    SentSchedule,
     TurnOnBlock,
+    UnsureSave,
+    Weekly,
+    cron_of,
+    difference,
+    edit_of,
+    is_stray,
     kind_of,
+    offered,
     parse_cron,
     plan_of,
+    same_content,
+    schedule_params,
     schedule_version,
+    set_timer_params,
     turn_on_block,
 )
 from .parsing.timers import MAX_ID_LENGTH, CleanTimer, UnreadTimer
@@ -197,7 +215,8 @@ PART_FIELDS: Final[Mapping[str, str]] = MappingProxyType(
 # The answer of a control. ``timeout``: it may have been carried out, also after
 # a failure of the library (delivery unknown); never retried. ``partial``: the
 # first of two or three commands went through, a later one did not (the answer
-# names both sides). ``failed``: the robot's error answer.
+# names both sides). ``failed``: the robot's error answer. ``saved_differently``: the
+# robot stored a schedule otherwise than asked (the answer says how).
 type ControlCode = Literal[
     "ok",
     "not_allowed",
@@ -207,6 +226,7 @@ type ControlCode = Literal[
     "timeout",
     "partial",
     "failed",
+    "saved_differently",
 ]
 # Why a request was refused; only with ``refused``. ``admins_only`` is the websocket's
 # (``ws_control``), before any rule is asked, as the rules know no user; but what a
@@ -281,7 +301,8 @@ class ControlContext:
     without them, and then no word is written, whatever ``device_facts`` knows.
     ``schedule``: the schedule of the request, only as the read of this very request
     found it. ``schedules_on_robot``: whether the robot itself keeps its schedules,
-    ``None`` until it told.
+    ``None`` until it told. ``patrols``: the ids of the patrols in the list as last
+    read. ``unsure_saves``: the saves of a schedule that no read confirmed yet, by id.
     """
 
     features: ControlFeatures
@@ -306,6 +327,8 @@ class ControlContext:
     camera_word: int | None = None
     schedule: _ReadSchedule | None = None
     schedules_on_robot: bool | None = None
+    patrols: frozenset[str] = frozenset()
+    unsure_saves: Mapping[str, UnsureSave] = field(default_factory=dict)
 
     @property
     def codes(self) -> tuple[int | None, int | None, int | None]:
@@ -371,7 +394,7 @@ class CommandRule:
     (``ControlResult.room_settings``).
     ``schedule``: the row changes a schedule that the robot keeps. What ``before`` and
     the read-back find is told to the manager, and the read-back decides
-    (``_async_run_schedule``).
+    (``_async_run_schedule``, ``_async_run_save``).
     """
 
     action: str
@@ -429,6 +452,9 @@ class _ReadSchedule:
     now: datetime | None = None
     now_failed: bool = False
 
+
+# What a read of a control found of a schedule.
+type _Found = CleanTimer | UnreadTimer | Literal["gone"]
 
 # What a read of a control gave that its context takes.
 type _ReadAnswer = (
@@ -1850,6 +1876,174 @@ def _build_delete_schedule(
     return [(DELETE_TIMER, [timer_id])]
 
 
+SAVE_TIMER: Final = "set_timer"
+
+
+@dataclass(frozen=True)
+class _Save:
+    """The schedule a request wants saved; ``rooms`` is ``None`` for the whole home."""
+
+    id: str
+    when: Weekly
+    rooms: tuple[int, ...] | None
+    values: RoomValues
+    params: dict[str, object]
+
+    @property
+    def sent(self) -> SentSchedule:
+        return cron_of(self.when), self.params
+
+
+async def _async_read_before_save(
+    manager: VacuumManager, data: Mapping[str, object]
+) -> _ReadSchedule:
+    """Read the schedule that is edited; for a new one the list, and its id if there."""
+    timer_id = cast(str, data["schedule"])
+    ids = None
+    if data["version"] is None:
+        ids = await manager.async_timer_ids()
+        if timer_id not in ids:
+            return _ReadSchedule(None, ids)
+    timer, later = await manager.async_find_timer(timer_id)
+    return _ReadSchedule(timer, ids if later is None else later)
+
+
+def _place_of_save(
+    context: ControlContext, place: Mapping[str, object]
+) -> tuple[tuple[int, ...] | None, int | None]:
+    """The rooms of a save, none twice, and their map; ``None``: the whole home.
+
+    ``map_changed`` and ``not_offered`` as for a clean of rooms.
+    """
+    if place.get("kind") == "whole_home":
+        return None, None
+    if not context.features.is_multi_map_segment_timer_supported:
+        # It would clean the rooms of these numbers on whatever map it is.
+        raise ControlRefused("not_offered", "no rooms in a schedule")
+    rooms = _current_rooms(context, place)
+    segments = _segments_of_request(rooms, place, least=1, most=MAX_ROOM_ID)
+    return tuple(segments), rooms.map
+
+
+def _save_of_request(context: ControlContext, data: Mapping[str, object]) -> _Save:
+    """What a request wants saved, unless it is refused without asking the robot.
+
+    The mode custom is judged only with the entry read (``_build_save_schedule``): one
+    that has it may keep it.
+    """
+    timer_id = _check_schedule(context, data)
+    features = context.features
+    if not features.segment_clean_options:
+        raise ControlRefused("not_offered", "without feature 114")
+    if data["version"] is None and not (
+        len(timer_id) == SCHEDULE_ID_DIGITS
+        and timer_id.isascii()
+        and timer_id.isdigit()
+    ):
+        raise ControlRefused("not_offered", "no id of a new schedule")
+    rooms, map_flag = _place_of_save(context, cast(Mapping[str, object], data["place"]))
+    values = _values_of_request(cast(Mapping[str, object], data["values"]))
+    modes = features.clean_modes
+    if values.mode != "custom" and not offered(values, rooms, modes, before=None):
+        raise ControlRefused("not_offered", "a value the mode does not offer")
+    shape = ScheduleShape(modes, maps=features.is_multi_map_segment_timer_supported)
+    try:
+        hour, minute = map(int, cast(str, data["time"]).split(":"))
+        when = Weekly(time(hour, minute), tuple(cast(list[int], data["days"])))
+        cron_of(when)
+        params = schedule_params(rooms, map_flag, values, shape)
+    except ValueError:
+        raise ControlRefused("not_offered", "not to be built") from None
+    return _Save(timer_id, when, rooms, values, params)
+
+
+def _is_stray_of_earlier(
+    context: ControlContext,
+    save: _Save,
+    found: CleanTimer | UnreadTimer,
+    seen: object,
+) -> bool:
+    """Whether an earlier save of ours was stored otherwise and may start by itself.
+
+    ``seen``: the version the request names. An entry of that version the user saw, and
+    may have changed in the app; one that is as the request wants it is no stray either.
+    """
+    earlier = context.unsure_saves.get(save.id)
+    if earlier is None:
+        return False
+    if isinstance(found, CleanTimer) and (
+        schedule_version(found) == seen or difference(save.sent, found) is None
+    ):
+        return False
+    return is_stray(earlier, found)
+
+
+def _check_new(context: ControlContext, save: _Save, read: _ReadSchedule) -> None:
+    """Refuse a new schedule whose id is taken, or one more than the robot has."""
+    if read.timer is not None:
+        if (
+            isinstance(read.timer, CleanTimer)
+            and difference(save.sent, read.timer) is None
+        ):
+            raise AlreadySet  # the same request again, after a lost answer
+        raise ControlRefused("settings_changed", "the id is taken")
+    others = set(read.ids or ()) - context.patrols
+    if len(others) >= MAX_SCHEDULES:
+        raise ControlRefused("too_many")
+
+
+def _check_edit(
+    context: ControlContext,
+    save: _Save,
+    timer: CleanTimer | UnreadTimer | None,
+    seen: object,
+) -> CleanPlan | None:
+    """The plan of the entry that is edited, unless this edit of it is refused.
+
+    Only the entry the user saw, and only one we understand in full: the save replaces
+    all of it.
+    """
+    if timer is None:
+        raise ControlRefused("settings_changed", "it is gone")
+    if isinstance(timer, UnreadTimer):
+        raise ControlRefused("not_offered", "not understood")
+    if schedule_version(timer) != seen:
+        raise ControlRefused("settings_changed", "another version")
+    modes = context.features.clean_modes
+    plan = plan_of(timer, modes)
+    edit = edit_of(timer, plan, modes, current_map=context.map_flag)
+    if plan is None or edit == "none":
+        raise ControlRefused("not_offered", "not to be edited")
+    if edit == "time" and (save.rooms or (), save.values) != (plan.rooms, plan.values):
+        raise ControlRefused("not_offered", "only its time")
+    return plan
+
+
+def _build_save_schedule(
+    context: ControlContext, data: Mapping[str, object]
+) -> list[RobotCommand]:
+    """The command that stores a schedule, as the app sends it.
+
+    Or the one that turns off what the robot made of an earlier save: that goes first,
+    and this request then saves nothing.
+    """
+    save, read = _save_of_request(context, data), context.schedule
+    if read is None:
+        raise NotRead
+    timer, seen = read.timer, data["version"]
+    if timer is not None and _is_stray_of_earlier(context, save, timer, seen):
+        return [(SWITCH_TIMER, [save.id, "off"])]
+    before = None
+    if seen is None:
+        _check_new(context, save, read)
+    else:
+        before = _check_edit(context, save, timer, seen)
+    modes = context.features.clean_modes
+    if not offered(save.values, save.rooms, modes, before=before):
+        raise ControlRefused("not_offered", "a value the mode does not offer")
+    return [(SAVE_TIMER, set_timer_params(save.id, save.when, save.params))]
+
+
 # The allowlist, by action; the settings of the vacuum have rows of their own.
 COMMANDS: Final[Mapping[str, CommandRule]] = MappingProxyType(
     {
@@ -1978,6 +2172,16 @@ COMMANDS: Final[Mapping[str, CommandRule]] = MappingProxyType(
             once=True,
             schedule=True,
         ),
+        "save_schedule": CommandRule(
+            action="save_schedule",
+            sends=frozenset({SAVE_TIMER, SWITCH_TIMER}),
+            build=_build_save_schedule,
+            cleaning=False,
+            check=_save_of_request,
+            before=_async_read_before_save,
+            once=True,
+            schedule=True,
+        ),
     }
 )
 # The rows of ``set_device_setting``, by the group and the name of the setting.
@@ -2003,6 +2207,9 @@ class ControlResult:
     ``room_settings``: for a row that goes by the settings of each room
     (``CommandRule.table``), those known after it, for whatever code; ``None`` when
     they are not. The websocket adds them to the ``payload``.
+    ``differs``: how the entry differs from the one asked for, only with
+    ``saved_differently``. ``found``: for ``save_schedule``, whatever the code, what
+    this control read last of the entry; ``None``: nothing.
     """
 
     code: ControlCode
@@ -2010,6 +2217,8 @@ class ControlResult:
     applied: tuple[PartialSetting, ...] = ()
     unconfirmed: tuple[PartialSetting, ...] = ()
     room_settings: RoomSettingsAnswer | None = None
+    differs: Difference | None = None
+    found: _Found | None = None
 
     def payload(self) -> dict[str, object]:
         """The answer as the websocket sends it.
@@ -2024,6 +2233,8 @@ class ControlResult:
                 "applied": list(self.applied),
                 "unconfirmed": list(self.unconfirmed),
             }
+        if self.differs is not None:
+            return {"code": self.code, "differs": self.differs}
         if self.reason is None:
             return {"code": self.code}
         return {"code": self.code, "reason": self.reason}
@@ -2033,11 +2244,14 @@ class ControlResult:
 class _Progress:
     """How far a control got: whether a command was handed to the source.
 
-    ``began``: when it got the slot, on the event loop's clock.
+    ``began``: when it got the slot, on the event loop's clock. ``found``: what it read
+    last of a schedule; ``ids``: those of the list, when a read-back asked for it.
     """
 
     sent: bool = False
     began: float = 0.0
+    found: _Found | None = None
+    ids: tuple[str, ...] | None = None
 
 
 async def async_control(
@@ -2062,10 +2276,23 @@ async def async_control(
 async def _async_answer(
     manager: VacuumManager, rule: CommandRule, data: Mapping[str, object]
 ) -> ControlResult:
+    """Run a rule; what became of it, with what a save read of its schedule."""
+    progress = _Progress()
+    result = await _async_answer_in_slot(manager, rule, data, progress)
+    if rule.action != "save_schedule":
+        return result
+    return replace(result, found=progress.found)
+
+
+async def _async_answer_in_slot(
+    manager: VacuumManager,
+    rule: CommandRule,
+    data: Mapping[str, object],
+    progress: _Progress,
+) -> ControlResult:
     """Run a rule in the control slot; what became of it, never an error."""
     action = rule.action
     short = short_id(manager.duid)
-    progress = _Progress()
     try:
         answer = await manager.async_control(
             lambda: _async_run(manager, rule, data, progress), waits=rule.waits
@@ -2152,6 +2379,8 @@ def _context(
         camera_word=camera_word,
         schedule=schedule,
         schedules_on_robot=source.schedules_on_robot(),
+        patrols=manager.schedule_patrols,
+        unsure_saves=manager.unsure_saves,
     )
 
 
@@ -2171,7 +2400,7 @@ async def _async_run(
     progress.began = asyncio.get_running_loop().time()
     action = rule.action
     short = short_id(manager.duid)
-    commands = await _async_prepare(manager, rule, data)
+    commands = await _async_prepare(manager, rule, data, progress)
     if isinstance(commands, ControlResult):
         return commands
     done = 0
@@ -2184,8 +2413,7 @@ async def _async_run(
         run = _async_run_device if rule.device.camera is None else _async_run_camera
         return await run(manager, rule, rule.device, commands, progress)
     if action == "set_room_settings" or rule.schedule:
-        reads_back = _async_run_schedule if rule.schedule else _async_run_table
-        return await reads_back(manager, rule, data, commands, progress)
+        return await _READS_BACK[action](manager, rule, data, commands, progress)
     # Core's codes just before each command that went through.
     befores: list[dict[str, int | None]] = []
     for name, params in commands:
@@ -2382,10 +2610,6 @@ async def _async_run_table(
     return ControlResult(code)
 
 
-# What a read-back found of a schedule.
-type _Found = CleanTimer | UnreadTimer | Literal["gone"]
-
-
 async def _async_run_schedule(
     manager: VacuumManager,
     rule: CommandRule,
@@ -2447,10 +2671,197 @@ async def _async_run_schedule(
         code, told = outcome or "timeout", "read back without the change"
     if code != "ok":
         manager.doubt_schedules()
+    elif params != [timer_id, "off"]:
+        # Deleted, or turned on by a user who wants it as it is.
+        manager.forget_save(timer_id)
     _LOGGER.debug(
         "Control %s of %s: %s (%s)", rule.action, short_id(manager.duid), code, told
     )
     return ControlResult(code)
+
+
+def _became(save: UnsureSave, found: _Found) -> Difference | Literal["saved", "unseen"]:
+    """What the robot made of a save, by the last read after it.
+
+    ``unseen``: the entry of before is still there, or none. Only one that was not on
+    and now is shows that the save arrived with the old content. Never raises: what
+    cannot be compared may start at any time and place.
+    """
+    if found == "gone":
+        return "unseen"
+    try:
+        if isinstance(found, UnreadTimer):
+            return "time_or_place"
+        differs, before = difference(save.sent, found), save.before
+        if differs is None:
+            return "saved"
+        if before is None or not same_content(found, before):
+            return differs
+        came_on = found.status == "on" and before.status != "on"
+        return differs if came_on else "unseen"
+    except Exception:
+        return "time_or_place"
+
+
+@dataclass(frozen=True)
+class _SaveRun:
+    """The steps of one save of a schedule: read it, switch it, tell how it ended."""
+
+    manager: VacuumManager
+    rule: CommandRule
+    timer_id: str
+    progress: _Progress
+
+    async def find(self, end: float) -> _Found:
+        """Read the entry; nothing is noted yet, as it may have to be turned off."""
+        timer, ids = await self.manager.async_find_timer(self.timer_id, end=end)
+        found: _Found = timer or "gone"
+        self.progress.found = found
+        if ids is not None:
+            self.progress.ids = ids
+        return found
+
+    async def switch(self, status: Literal["on", "off"], end: float) -> bool:
+        """Turn the entry on or off, once; whether the read after it shows that."""
+
+        def is_so(found: _Found) -> bool:
+            if isinstance(found, CleanTimer):
+                return (found.status == "on") is (status == "on")
+            return found == "gone" and status == "off"
+
+        self.progress.sent = True
+        outcome = await _async_send(
+            self.manager,
+            self.rule.action,
+            SWITCH_TIMER,
+            [self.timer_id, status],
+            once=self.rule.once,
+        )
+        found = await _async_read_until(
+            self.manager,
+            lambda: self.find(end),
+            is_so,
+            silent=outcome == "timeout",
+            end=end,
+        )
+        return found is not None and is_so(found)
+
+    async def turn_off(self) -> bool:
+        """Turn off what may start where nobody expects it, in a time of its own."""
+        end = asyncio.get_running_loop().time() + SCHEDULE_OFF_SECONDS
+        off = await self.switch("off", end)
+        if off:
+            self.manager.forget_save(self.timer_id)
+        return off
+
+    def ended(self, result: ControlResult, told: str, *, sure: bool) -> ControlResult:
+        """Note what was found, and log how it ended; ``sure``: the read showed it."""
+        manager, found = self.manager, self.progress.found
+        # Never ``None``: the read before the save found something, or that it is gone.
+        manager.note_timer(self.timer_id, None if found == "gone" else found)
+        if self.progress.ids is not None:
+            manager.note_timer_ids(self.progress.ids)
+        if not sure:
+            manager.doubt_schedules()
+        _LOGGER.debug(
+            "Control %s of %s: %s (%s)",
+            self.rule.action,
+            short_id(manager.duid),
+            result.code,
+            told,
+        )
+        return result
+
+
+# How the turning off of a wrong schedule ended, for the log.
+_OFF_TOLD: Final[Mapping[bool, str]] = MappingProxyType(
+    {True: "turned off", False: "not turned off"}
+)
+_STORED_ELSEWHERE: Final = ControlResult("saved_differently", differs="time_or_place")
+
+
+async def _async_run_save(
+    manager: VacuumManager,
+    rule: CommandRule,
+    data: Mapping[str, object],
+    commands: list[RobotCommand],
+    progress: _Progress,
+) -> ControlResult:
+    """Store a schedule once, read it back, and turn a wrong one off, in this control.
+
+    The read decides, as in ``_async_run_schedule``. One stored for another time or
+    place could start where nobody expects it, so it is turned off: whatever the time,
+    before anything is noted or logged about it, and whatever went wrong meanwhile. A
+    save that nothing confirmed is remembered for the next one (``note_save``).
+    """
+    [(name, params)] = commands
+    run = _SaveRun(manager, rule, cast(str, data["schedule"]), progress)
+    if name == SWITCH_TIMER:
+        off = await run.turn_off()
+        told = f"an earlier save was stored differently, {_OFF_TOLD[off]}"
+        return run.ended(_STORED_ELSEWHERE, told, sure=off)
+
+    [[_, [cron, [_, sent]]]] = cast(list[Any], params)
+    before = progress.found if isinstance(progress.found, CleanTimer) else None
+    save = UnsureSave((cron, sent), before)
+    manager.note_save(run.timer_id, save)
+    progress.sent = True
+    outcome = await _async_send(manager, rule.action, name, params, once=rule.once)
+    end = progress.began + SCHEDULE_CONTROL_SECONDS
+
+    def is_seen(found: _Found) -> bool:
+        # The status alone tells nothing: somebody may have changed that of the old one.
+        if not isinstance(found, CleanTimer):
+            return found != "gone"
+        return (
+            difference(save.sent, found) is None
+            or before is None
+            or not same_content(found, before)
+        )
+
+    found = await _async_read_until(
+        manager, lambda: run.find(end), is_seen, silent=outcome == "timeout", end=end
+    )
+    if found is None:
+        return run.ended(ControlResult("timeout"), "not read back", sure=False)
+    became = _became(save, found)
+    if became == "unseen":
+        code = outcome or "timeout"
+        return run.ended(
+            ControlResult(code), "read back without the change", sure=False
+        )
+    return await _async_follow_save(run, became, found, end)
+
+
+async def _async_follow_save(
+    run: _SaveRun, became: Difference | Literal["saved"], found: _Found, end: float
+) -> ControlResult:
+    """The one switch that may follow a save, by what the robot made of it."""
+    # One in a shape we do not know may be on.
+    status = found.status if isinstance(found, CleanTimer) else "on"
+    if became == "time_or_place":
+        off = status == "on" and await run.turn_off()
+        told = f"saved differently (time or place), {_OFF_TOLD[off]}"
+        return run.ended(_STORED_ELSEWHERE, told, sure=off or status != "on")
+    if became == "settings":
+        result = ControlResult("saved_differently", differs="settings")
+        return run.ended(result, "saved differently (settings)", sure=True)
+    if status != "off":
+        return run.ended(ControlResult("ok"), "saved as asked", sure=True)
+    on = asyncio.get_running_loop().time() < end and await run.switch("on", end)
+    told = "saved but off, turned on" if on else "saved but off, not turned on"
+    return run.ended(ControlResult("ok"), told, sure=on)
+
+
+# The rows whose own read-back decides, and how each of them runs.
+_READS_BACK: Final = MappingProxyType(
+    {
+        "set_room_settings": _async_run_table,
+        "switch_schedule": _async_run_schedule,
+        "delete_schedule": _async_run_schedule,
+        "save_schedule": _async_run_save,
+    }
+)
 
 
 async def _async_read_until[T](
@@ -2619,7 +3030,10 @@ def _sent_values(commands: list[RobotCommand]) -> dict[str, int]:
 
 
 async def _async_prepare(
-    manager: VacuumManager, rule: CommandRule, data: Mapping[str, object]
+    manager: VacuumManager,
+    rule: CommandRule,
+    data: Mapping[str, object],
+    progress: _Progress,
 ) -> list[RobotCommand] | ControlResult:
     """The commands of a rule, after the read it needs first, if it needs one."""
     answer: _ReadAnswer | None = None
@@ -2631,6 +3045,7 @@ async def _async_prepare(
     if isinstance(answer, _ReadSchedule):
         # Now, as a refusal and a request that is done already end in the build.
         # The schedule first: one that is gone is then no difference of the list.
+        progress.found = answer.timer or "gone"
         manager.note_timer(cast(str, data["schedule"]), answer.timer)
         if answer.ids is not None:
             manager.note_timer_ids(answer.ids)

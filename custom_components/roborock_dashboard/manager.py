@@ -131,6 +131,7 @@ from .parsing.dock_task import (
     has_wash_step,
 )
 from .parsing.room_settings import RoomTable, segment_of
+from .parsing.schedules import UnsureSave, settles
 from .parsing.timers import CleanTimer, UnreadTimer
 from .past_map_store import PastMapStore, StoredMap
 from .photo_store import PhotoStore, vacuum_hash
@@ -2563,12 +2564,39 @@ class VacuumManager:
             self._schedule_book.gone(timer_id)
         else:
             self._schedule_book.note(timer)
+        self._settle_save(timer)
         self._refresh_schedules()
 
     def note_timer_ids(self, ids: tuple[str, ...]) -> None:
         """Take the ids as a control read them; others than known are a doubt."""
         if not self._schedule_book.holds(ids):
             self._doubt_schedules("another list than known")
+
+    @property
+    def schedule_patrols(self) -> frozenset[str]:
+        """The ids of the patrols among the schedules, as last read."""
+        return self._schedule_book.patrols()
+
+    @property
+    def unsure_saves(self) -> Mapping[str, UnsureSave]:
+        """The saves of a schedule that no read confirmed yet, by its id."""
+        return self._run.unsure_saves
+
+    def note_save(self, timer_id: str, save: UnsureSave) -> None:
+        """A save goes now: until a read settles it the robot may hold anything."""
+        self._run.unsure_saves[timer_id] = save
+
+    def forget_save(self, timer_id: str) -> None:
+        """What became of a save of this one does not matter any more."""
+        self._run.unsure_saves.pop(timer_id, None)
+
+    def _settle_save(self, timer: CleanTimer | UnreadTimer | None) -> None:
+        """Forget a save whose end this read shows; an id that is gone shows none."""
+        if timer is None:
+            return
+        save = self._run.unsure_saves.get(timer.id)
+        if save is not None and settles(save, timer):
+            self.forget_save(timer.id)
 
     def doubt_schedules(self) -> None:
         """A change of a schedule without a known end: a client is to ask anew."""
@@ -2607,7 +2635,9 @@ class VacuumManager:
         async def read_timer(timer_id: str) -> None:
             if book.is_gone(timer_id):
                 return  # a control deleted it, or found that it is gone
-            book.add(timer_id, await source.async_timer(timer_id))
+            timer = await source.async_timer(timer_id)
+            book.add(timer_id, timer)
+            self._settle_save(timer)
 
         for timer_id in await self._ask_schedules(read_ids):
             await self._ask_schedules_twice(partial(read_timer, timer_id), "one detail")
