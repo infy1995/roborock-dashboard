@@ -388,6 +388,7 @@ describe('the control command', () => {
       task_running: true,
       settings_changed: true,
       not_custom: true,
+      app_only: true,
       admins_only: true,
     };
     expect(Object.keys(codes)).toEqual(answers.codes);
@@ -487,7 +488,7 @@ describe('the control command', () => {
     });
     // No row of the dock is ever blocked.
     expect(rows.map((row) => row.blocked)).toEqual(rows.map(() => null));
-    const blocks: Record<DeviceBlock, true> = { map_not_saved: true, recognition_off: true, task_running: true, admins_only: true };
+    const blocks: Record<DeviceBlock, true> = { map_not_saved: true, recognition_off: true, task_running: true, app_only: true, admins_only: true };
     expect(Object.keys(blocks)).toEqual(commands.answers.device_settings.blocks);
     // As strings in JSON too: every job, and every reason of a job or none.
     const jobs: Record<DockAction['key'], true> = { clean_tray: true, drain_tank: true };
@@ -658,6 +659,8 @@ describe('the control command', () => {
       'volume', 'voice_assistant', 'assistant_light', 'child_lock', 'button_light', 'status_light', 'off_peak',
       'offline_map', 'dnd', 'dnd_vol', 'dnd_led', 'dnd_dust', 'dnd_dry', 'dnd_resume',
     ]);
+    // The voice assistant is off: turning it on stays in the app.
+    expect(rows.filter(({ blocked }) => blocked).map(({ key, blocked }) => [key, blocked])).toEqual([['voice_assistant', 'app_only']]);
     // On a vacuum with nothing else there is no Settings tab.
     const live = (settings: object) => ({ ...liveIdle, device_settings: settings }) as unknown as LivePayload;
     expect(hasSettings(live(liveRobotSettings.device_settings), true)).toBe(false);

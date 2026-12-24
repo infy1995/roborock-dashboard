@@ -312,13 +312,20 @@ state of a board says so (FRONTEND rule 10).
   `set_collision_avoid_status`.
 - The ten settings of the vacuum itself, approved and compared the same way, and also
   tried on the simulated vacuum only: the volume with `change_sound_volume` (never
-  `test_sound_volume`), the voice assistant with `set_voice_service_switch` (`data`), its
+  `test_sound_volume`), the voice assistant with `set_voice_service_switch` (`data`, only
+  ever 0, below), its
   light with `set_ap_mic_led_status`, the child lock with `set_child_lock_status`
   (`lock_status`), the lights of the buttons with `set_led_status`, the status light with
   `set_flow_led_status`, the offline map with `set_offline_map_status`, off-peak charging
   with `set_valley_electricity_timer` or `close_valley_electricity_timer`, do not disturb
   with `set_dnd_timer` or `close_dnd_timer`, and what it suppresses with
   `set_dnd_timer_actions`. A clean holds none of them back.
+- A consent stays in the app: we never give one or take one back. The app ties turning
+  the voice assistant on to a consent to collect voice data, so here it can only be
+  turned off: no command with `data` 1 can be built (`DeviceSetting.off_only`), and
+  turning it on is refused with `app_only` before any read, also when its value is not
+  known. While it is off its row is blocked with the same reason, by the same rule
+  (`blocked`). Turning it off is never refused for this, and its light goes both ways.
 - Quiet hours and periods. A period goes with "on" in one request and one command, both
   ends together (`22:00-07:00`, also over midnight), as the command always turns the
   setting on: there is no change of the hours alone. Equal ends are refused, and less than

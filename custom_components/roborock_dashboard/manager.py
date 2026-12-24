@@ -102,6 +102,7 @@ from .parsing import (
     blocked,
     get_device_settings,
     groups_reading,
+    other_option,
     photo_uid,
     read_selected_rooms,
     robot_settings,
@@ -1917,7 +1918,12 @@ class VacuumManager:
                         value=value,
                         options=setting.options(facts, values),
                         time=setting.time(values),
-                        blocked=blocked(setting, facts, task_running=running),
+                        blocked=blocked(
+                            setting,
+                            facts,
+                            option=other_option(value),
+                            task_running=running,
+                        ),
                     )
                 )
         except Exception as err:  # as in a core update: log, never raise

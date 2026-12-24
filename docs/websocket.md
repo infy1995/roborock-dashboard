@@ -190,7 +190,7 @@ Each item of `rows`:
 | `value` | string or null | The robot's code as a text; null while it is not known. |
 | `options` | list of strings | What may be chosen now. Empty when the value is not known, is none the model is known to take, or when the robot does not let it be changed: then show the value without a choice. |
 | `time` | string or null | With `dry_status` the time of day of the stored schedule (`07:05`), also while it is not used; null without one, or when it is not one time a day. With `off_peak` and `dnd` a period (`22:00-07:00`, over midnight when it ends earlier than it starts): of `off_peak` only while it is on, of `dnd` also while it is off. Null for every other row. |
-| `blocked` | string or null | Why it cannot be changed now, while its value still shows: `map_not_saved` (the vacuum saves no map), `recognition_off` (it does not recognize obstacles), `task_running` (a clean is on, also paused or just started by the integration) or `admins_only` (the user of this connection may not change it, by the [option](entities.md#options) "Who can change the settings of the vacuum"; then every row of all groups has it, in place of any other reason); null when nothing is known against it, which is else so for every setting of `dock` and `robot`. Every row of `carpet` may have `map_not_saved` or `task_running`; of `floor`, `gap_clean`, `mop_again`, `heavy_dirt` and `pet_things` may have `task_running`, `collision` `recognition_off`, and the other four are never blocked. Missing in an older integration: null. |
+| `blocked` | string or null | Why it cannot be changed now, while its value still shows: `map_not_saved` (the vacuum saves no map), `recognition_off` (it does not recognize obstacles), `task_running` (a clean is on, also paused or just started by the integration), `app_only` (what it could be changed to can be chosen only in the Roborock app) or `admins_only` (the user of this connection may not change it, by the [option](entities.md#options) "Who can change the settings of the vacuum"; then every row of all groups has it, in place of any other reason); null when nothing is known against it, which is else so for every setting of `dock` and of `robot` but `voice_assistant`: that one is `app_only` while it is off. Every row of `carpet` may have `map_not_saved` or `task_running`; of `floor`, `gap_clean`, `mop_again`, `heavy_dirt` and `pet_things` may have `task_running`, `collision` `recognition_off`, and the other four are never blocked. Missing in an older integration: null. |
 
 The rows of `dock`:
 
@@ -237,7 +237,7 @@ The rows of `robot`:
 | `key` | Its values |
 | --- | --- |
 | `volume` | The volume of the voice in percent, in steps of 5; the ends depend on the model. One in between, set elsewhere, is shown as it is. |
-| `voice_assistant` | The voice assistant of the vacuum: `0` off, `1` on. |
+| `voice_assistant` | The voice assistant of the vacuum: `0` off, `1` on. It can only be turned off here (`app_only`). |
 | `assistant_light` | The light of its microphone: `0` off, `1` on. |
 | `child_lock` | The buttons are locked: `0` no, `1` yes. |
 | `button_light` | The lights of the buttons: `0` off, `1` on. |
@@ -829,7 +829,7 @@ payload](#settings-of-the-vacuum-and-the-dock).
 | `pet_things` | `set_pet_supplies_deep_clean_status` with `{"status": <option>}`. |
 | `collision` | `set_collision_avoid_status` with `{"status": <option>}`. |
 | `volume` | `change_sound_volume` with `[<option>]`. |
-| `voice_assistant` | `set_voice_service_switch` with `{"data": <option>}`. On some vacuums the app also turns off the continued conversation of the assistant; the integration does not. |
+| `voice_assistant` | `set_voice_service_switch` with `{"data": 0}`; `1` is refused (`app_only`). On some vacuums the app also turns off the continued conversation of the assistant; the integration does not. |
 | `assistant_light` | `set_ap_mic_led_status` with `{"status": <option>}`. |
 | `child_lock` | `set_child_lock_status` with `{"lock_status": <option>}`. |
 | `button_light` | `set_led_status` with `[<option>]`. |
@@ -874,6 +874,7 @@ It is `refused`, and sends nothing, with one of these reasons:
 | `robot_busy` | The robot's state is not known, it updates, or it is offline. A clean, a pause, an error and the dock's work do not hold a change back, except a clean and its pause that of the rows above (`task_running`). |
 | `task_running` | A row that a clean holds back (above) while a clean runs or is paused, also right after a start by the integration, by what core reports (a cleaning state, an open clean or an `in_fresh_state` other than 1) or by the robot's own answer. |
 | `map_not_saved` | A `carpet` row while the robot saves no map. |
+| `app_only` | `voice_assistant` `1`, whatever its value, before any read: the app asks there for a consent to collect voice data, which the integration never gives. |
 | `recognition_off` | `collision` while the robot does not recognize obstacles, by the camera status that core has from its last poll. A robot that does not tell it is not refused. |
 | `not_offered` | The robot does not have the row, or the option is not one it offers now; `time` is missing with `dry_status` `2`, `off_peak` `1` or `dnd` `1`, or given with anything else; it has the other form (a period for a time of day); or the period is one the robot does not take (equal ends, for `off_peak` less than 6 hours). |
 

@@ -52,6 +52,7 @@ __all__ = [
     "dnd_keys",
     "get_device_settings",
     "groups_reading",
+    "other_option",
     "parse_button_light",
     "parse_carpet_boost",
     "parse_carpet_clean_mode",
@@ -78,7 +79,9 @@ __all__ = [
 type DeviceGroup = Literal["dock", "carpet", "floor", "robot"]
 # Why a setting the robot has cannot be changed now: the robot keeps no map, does not
 # recognize obstacles, or has a clean on. No setting of the dock has such a reason.
-type DeviceBlock = Literal["map_not_saved", "recognition_off", "task_running"]
+type DeviceBlock = Literal[
+    "map_not_saved", "recognition_off", "task_running", "app_only"
+]
 # The reads of our own; core has the other values.
 type ReadName = Literal[
     "wash_water_temperature",
@@ -455,7 +458,8 @@ class DeviceSetting:
     once it shows.
     ``idle_only``: not while a task runs, so the robot's own status is read right before
     the write, which does not go out a second time. ``needs``: what the robot must have
-    on. ``blocked`` judges both.
+    on. ``off_only``: turning it on is tied to a consent, which stays in the app; no
+    command that turns it on can be built. ``blocked`` judges these three.
     """
 
     group: DeviceGroup
@@ -478,15 +482,27 @@ class DeviceSetting:
     shown: Callable[[DeviceFacts, DeviceValues], bool] = _always
     idle_only: bool = False
     needs: Literal["map", "recognition"] | None = None
+    off_only: bool = False
+
+
+def other_option(value: str | None) -> str | None:
+    """Where a switch can go from its value; ``None`` for one that is no switch's."""
+    return {"0": "1", "1": "0"}.get(value or "")
 
 
 def blocked(
-    setting: DeviceSetting, facts: DeviceFacts, *, task_running: bool
+    setting: DeviceSetting,
+    facts: DeviceFacts,
+    *,
+    option: str | None,
+    task_running: bool,
 ) -> DeviceBlock | None:
     """Why a setting that the robot has cannot be changed now; ``None``: it can.
 
     The one rule for the row of the card and for the refusal of a change. What the
-    robot does not tell of itself blocks nothing.
+    robot does not tell of itself blocks nothing. ``option``: what it would become, the
+    one asked for or for the row its ``other_option``; ``app_only`` belongs to turning
+    it on alone.
     """
     if setting.needs == "map" and facts.saves_map is False:
         return "map_not_saved"
@@ -494,6 +510,8 @@ def blocked(
         return "recognition_off"
     if setting.idle_only and task_running:
         return "task_running"
+    if setting.off_only and option == "1":
+        return "app_only"
     return None
 
 
@@ -652,6 +670,7 @@ def _code_setting(  # noqa: PLR0913 - one argument per column of the table
     idle_only: bool = False,
     needs: Literal["map", "recognition"] | None = None,
     any_value: bool = False,
+    off_only: bool = False,
 ) -> DeviceSetting:
     """A setting that is one code: ``field`` of the values, in ``params`` when sent.
 
@@ -672,6 +691,8 @@ def _code_setting(  # noqa: PLR0913 - one argument per column of the table
     def build(
         option: str, _time: str | None, _facts: DeviceFacts, _values: DeviceValues
     ) -> tuple[DeviceCommand, ...]:
+        if off_only and option != "0":
+            raise ValueError("only to be turned off")
         return ((command, params(int(option))),)
 
     def sent(values: DeviceValues, commands: Sequence[DeviceCommand]) -> DeviceValues:
@@ -695,6 +716,7 @@ def _code_setting(  # noqa: PLR0913 - one argument per column of the table
         shown=shown,
         idle_only=idle_only,
         needs=needs,
+        off_only=off_only,
     )
 
 
@@ -1426,6 +1448,8 @@ DEVICE_SETTINGS: Final[tuple[DeviceSetting, ...]] = (
         present=lambda facts: facts.is_voice_control_supported,
         offered=lambda _facts: [0, 1],
         read="voice_assistant",
+        # In the app turning it on comes with a consent to collect voice data.
+        off_only=True,
     ),
     _code_setting(
         "robot",

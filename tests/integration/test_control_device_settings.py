@@ -2542,6 +2542,58 @@ async def test_a_setting_of_the_robot_that_did_not_go_through(  # noqa: PLR0913,
     assert reads == ([f"device {setting}"] if setting in ROBOT_READS else [])
 
 
+@pytest.mark.parametrize("known", [1, 0, None])
+async def test_the_voice_assistant_is_never_turned_on(
+    own: Setup, caplog: pytest.LogCaptureFixture, known: int | None
+) -> None:
+    """Refused before any read or send, whatever is known of it."""
+    if known is None:
+        own.robot.errors["device"] = [RobotTimeout("timed out")]
+    else:
+        own.robot.device_answers["voice_assistant"] = known
+    own.manager.request_device_reads(["voice_assistant"])
+    await own.settle()
+    own.robot.requests.clear()
+    found = row(own, "voice_assistant")
+    shown_now = None if known is None else str(known)
+    assert (found.value, found.blocked) == (
+        shown_now,
+        "app_only" if known == 0 else None,
+    )
+
+    answer = await change(own, "voice_assistant", "1")
+    await own.settle()
+
+    commands = json.loads((FIXTURES / "commands.json").read_text())
+    example = commands["answers"]["control"]["device_setting"]["app_only"]
+    assert answer.payload() == example
+    assert own.robot.requests == []
+    assert LINE.format("refused (app_only)") in caplog.messages
+
+
+async def test_the_voice_assistant_turned_off_here_and_on_in_the_app(
+    own: Setup,
+) -> None:
+    def shows() -> tuple[str | None, str | None]:
+        found = row(own, "voice_assistant")
+        return found.value, found.blocked
+
+    assert shows() == ("1", None)
+    own.robot.device_answers["voice_assistant"] = 0
+    assert await change(own, "voice_assistant", "0") == ControlResult("ok")
+    assert shows() == ("0", "app_only")
+    await own.settle()
+    assert shows() == ("0", "app_only")
+
+    own.robot.device_answers["voice_assistant"] = 1
+    own.manager.request_device_reads(["voice_assistant"])
+    await own.settle()
+
+    assert shows() == ("1", None)
+    assert await change(own, "voice_assistant", "0") == ControlResult("ok")
+    assert own.robot.sent == [("set_voice_service_switch", {"data": 0})] * 2
+
+
 class TestSimulatedRobot:
     """Over the real source and core's own refresh."""
 

@@ -790,8 +790,10 @@ refuses, though the values that show may still hold an earlier answer.
 
 **A change that can be blocked.** `blocked` is the one rule for the row of the card
 and for the refusal of its change: `needs`, what the robot must have on (`map`: it
-saves its map; `recognition`: it recognizes obstacles), and `idle_only`, not while a
-clean runs. All six settings of the carpets have both `idle_only` and `map`. Of the
+saves its map; `recognition`: it recognizes obstacles), `idle_only`, not while a
+clean runs, and `off_only`, which can only be turned off here (`app_only`, the voice
+assistant alone). That last reason belongs to a direction: `blocked` gets the `option`
+asked for, and for the row the one its switch could go to (`other_option`). All six settings of the carpets have both `idle_only` and `map`. Of the
 floors `gap_clean`, `mop_again`, `heavy_dirt` and `pet_things` have `idle_only`,
 `collision` has `recognition`, and the other four nothing.
 

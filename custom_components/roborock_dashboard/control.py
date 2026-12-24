@@ -204,6 +204,7 @@ type RefusalReason = Literal[
     "task_running",
     "settings_changed",
     "not_custom",
+    "app_only",
     "admins_only",
 ]
 
@@ -1512,7 +1513,10 @@ def _device_rule(setting: DeviceSetting) -> CommandRule:
             raise _state_refused(state)
         answered = context.robot is not None and answers_task(context.robot)
         running = context.task_running or answered
-        if (why := blocked(setting, facts, task_running=running)) is not None:
+        why = blocked(
+            setting, facts, option=cast(str, data["option"]), task_running=running
+        )
+        if why is not None:
             only_answered = why == "task_running" and not context.task_running
             raise ControlRefused(
                 why, "the robot's own status" if only_answered else None

@@ -29,6 +29,7 @@ from custom_components.roborock_dashboard.parsing.device_settings import (
     dnd_keys,
     get_device_settings,
     groups_reading,
+    other_option,
     parse_button_light,
     parse_carpet_boost,
     parse_carpet_clean_mode,
@@ -427,7 +428,38 @@ def test_why_a_setting_is_blocked(  # noqa: PLR0913, PLR0917 - a row of the tabl
         (SETTINGS["collision"], collision_row),
         (SETTINGS["smart_wash"], dock_row),
     ):
-        assert blocked(setting, known, task_running=running) == reason
+        assert blocked(setting, known, option="1", task_running=running) == reason
+
+
+def test_the_voice_assistant_is_only_turned_off() -> None:
+    """Turning it on comes with a consent in the app, so 1 is never even built."""
+    row = SETTINGS["voice_assistant"]
+    for running in (False, True):
+        for option, reason in (("0", None), ("1", "app_only"), (None, None)):
+            assert blocked(row, ROBOT, option=option, task_running=running) == reason
+    for value in (0, 1, None):
+        values = replace(ROBOT_VALUES, voice_assistant=value)
+        off = row.build("0", None, ROBOT, values)
+        assert off == (("set_voice_service_switch", {"data": 0}),)
+        for option in ("1", "01", "2", "-1", ""):
+            with pytest.raises(ValueError, match=r"^only to be turned off$"):
+                row.build(option, None, ROBOT, values)
+    assert [s.key for s in DEVICE_SETTINGS if s.off_only] == ["voice_assistant"]
+    sending = [
+        s.key for s in DEVICE_SETTINGS if "set_voice_service_switch" in s.commands
+    ]
+    assert sending == ["voice_assistant"]
+    # Its light goes both ways.
+    light = SETTINGS["assistant_light"]
+    assert blocked(light, ROBOT, option="1", task_running=False) is None
+
+
+def test_the_other_option_is_a_switch_s() -> None:
+    assert [other_option(v) for v in ("0", "1", "2", "", None)] == [
+        "1",
+        "0",
+        *[None] * 3,
+    ]
 
 
 def test_what_carries_more_than_was_changed_goes_once_after_a_fresh_read() -> None:
@@ -1524,7 +1556,7 @@ ROBOT_COMMANDS: list[tuple[str, str, str | None, str, object]] = [
             ("status_light", "set_flow_led_status", lambda n: {"status": n}),
             ("offline_map", "set_offline_map_status", lambda n: {"status": n}),
         )
-        for code in (0, 1)
+        for code in ((0,) if key == "voice_assistant" else (0, 1))
     ),
     ("off_peak", "0", None, "close_valley_electricity_timer", []),
     ("off_peak", "1", NIGHT, "set_valley_electricity_timer", [22, 0, 7, 0]),
@@ -1558,7 +1590,10 @@ def test_the_robot_s_commands_are_all_tried() -> None:
     sends = {name for key in ROBOT_KEYS for name in SETTINGS[key].commands}
     assert sends == {command for _, _, _, command, _ in ROBOT_COMMANDS}
     tried = {(key, option) for key, option, *_ in ROBOT_COMMANDS}
-    assert tried == {(key, option) for key in ROBOT_KEYS for option in robot(key)}
+    offered = {(key, option) for key in ROBOT_KEYS for option in robot(key)}
+    # Offered as the other end of the switch, and refused (``app_only``).
+    assert offered - tried == {("voice_assistant", "1")}
+    assert tried < offered
 
 
 def test_off_peak_has_its_hours_only_while_it_is_on() -> None:

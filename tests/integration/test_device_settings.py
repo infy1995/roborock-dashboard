@@ -1769,7 +1769,7 @@ async def test_the_example_of_the_robot_is_what_the_integration_sends(
         off_peak_time="21:30-06:00",
     )
     dock.robot.device_answers |= {
-        "voice_assistant": 1,
+        "voice_assistant": 0,
         "assistant_light": 0,
         "button_light": 1,
         "offline_map": 0,
