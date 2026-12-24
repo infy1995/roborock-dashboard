@@ -466,10 +466,14 @@ async def _read_settings(
     manager = script.manager()
     for group in groups:
         assert manager.async_read_device_settings(group) == "ok"
-    # The reads follow one another at once, in one task of the background.
-    async with asyncio.timeout(10):
-        while (task := manager._device_read_task) is not None:
-            await asyncio.wait({task})
+    # The reads follow one another at once, in one task of the background. Bounded by
+    # turns of the loop, as a timeout never ends while the clock of the test stands.
+    for _ in range(10_000):
+        if manager._device_read_task is None:
+            break
+        await asyncio.sleep(0)
+    else:
+        raise AssertionError("the reads of the settings did not end")
     await script.hass.async_block_till_done()
     # Rows of the groups nobody asked for stay unread.
     rows = [row for row in manager.live.device_settings if row.group in groups]
