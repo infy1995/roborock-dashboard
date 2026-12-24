@@ -2648,9 +2648,9 @@ button.setting-row {
 .setting-option[aria-disabled='true'] {
   cursor: default;
 }
-/* The water slider: a native range of the robot's steps, its track 8px on the
-   tile's tint, filled in the primary colour up to the thumb (24px), with the
-   app's marks under it, placed where the thumb's centre stands. */
+/* The slider of the water and of the volume (ui/step-slider.tsx): a native range of the robot's steps, its track 8px on the
+   tile's tint, filled in the primary colour up to the thumb (24px), with its
+   marks under it, placed where the thumb's centre stands. */
 .setting-slider {
   position: relative;
   padding: 8px 12px 0;
@@ -2811,8 +2811,10 @@ button.setting-row {
 .setting-list > .control-note {
   margin: 6px 0 4px;
 }
-/* What a choice brings with it, under the rows. */
-.setting-list > .setting-item ~ .control-note {
+/* What a choice brings with it, under the rows; and why one row alone waits, right
+   under it: not dimmed with it, and clear of its focus ring (4px). */
+.setting-list > .setting-item ~ .control-note,
+.setting-item > .control-note {
   margin: 4px 0 8px;
 }
 /* A switch: the whole row is the button, and its track stands in the place of the value. */
@@ -2827,10 +2829,6 @@ button.setting-row {
 .setting-list .setting-row:is(.on-off, :has(.setting-option-note)) {
   min-height: 56px;
   padding-block: 8px;
-}
-/* Why this row alone waits, under it: not dimmed with it. */
-.setting-item > .control-note {
-  margin: -4px 0 8px;
 }
 .setting-switch {
   display: flex;
@@ -2933,8 +2931,8 @@ button.setting-row {
   color: var(--primary-text-color);
   font: inherit;
 }
-/* The ends of a period, each under its name; with a 12-hour clock they need more room,
-   and \`Set\` goes under them. */
+/* The ends of a period, each under its name; \`Set\` goes under them where there is no
+   room beside them. */
 .setting-time:has(label) {
   align-items: flex-end;
   padding-top: 6px;

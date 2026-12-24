@@ -3387,6 +3387,16 @@ describe('useControls: the settings of the vacuum and its dock', () => {
     expect(debug).toHaveBeenCalledWith('roborock-dashboard-card: control %s: dropped (%s)', 'mop_reach', 'blocked');
   });
 
+  it('the voice assistant turned off, then on before that shows, is told to be of the app only', async () => {
+    await show({ robot: [{ key: 'voice_assistant', status: 'ready', value: '1', options: ['0', '1'], time: null, blocked: null }] });
+    await choose('robot', 'voice_assistant', '0');
+    await choose('robot', 'voice_assistant', '1');
+    await answer(0, { code: 'ok' });
+    await answer(1, { code: 'refused', reason: 'app_only' });
+    expect(sent()).toEqual(['0', '1'].map((option) => request('voice_assistant', option, { group: 'robot' })));
+    expect(latest!.notices).toEqual(['Couldn\'t change "Voice assistant". This can be changed only in the Roborock app.']);
+  });
+
   it('a row that is blocked no more sends nothing by itself', async () => {
     await show({ floor: FLOOR('task_running') });
     await choose('floor', 'gap_clean', '1');

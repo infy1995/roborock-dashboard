@@ -474,6 +474,10 @@ describe('the demo of the settings of the dock', () => {
     // It can be turned off only.
     expect(all.row('voice_assistant')).toMatchObject({ value: '1', blocked: null });
     expect((await own('device-settings', { setting: 'voice_assistant', option: '0' })).row('voice_assistant')).toMatchObject({ value: '0', blocked: 'app_only' });
+    const fake = createFakeHass('device-settings', () => {});
+    const turn = fake.hass('en').callWS(ask('roborock_dashboard/control', { action: 'set_device_setting', group: 'robot', setting: 'voice_assistant', option: '1' }));
+    await vi.advanceTimersByTimeAsync(500);
+    expect(await turn).toEqual({ code: 'refused', reason: 'app_only' });
   });
 
   it('keeps all the groups as a choice changes one row', async () => {

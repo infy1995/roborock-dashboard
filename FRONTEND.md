@@ -840,8 +840,8 @@ are the rules of the controls, which the pull requests that add them keep; where
   it does, always there. A tap sends the opposite of what the row showed as it was pressed,
   and nothing when a push made it so before the click or the row had no value yet when pressed; a held key sends once
   (`usePress` of `ui/press.ts`, which the Stop of the dock uses too). The volume is a slider (`StepSlider`, the
-  water's): the row opens it under itself and tells the step it is moved to, a release sends that step, the row stays
-  open, and a value between two steps is told as it is, with the thumb at the nearest one. Any other row is a list: a tap opens its values right under it at
+  water's): the row opens it under itself and tells the step it is moved to, a release sends that step, and leaving it, also
+  by Esc, sends the step the keys moved it to; the row stays open as a step is sent, and a value between two steps is told as it is, with the thumb at the nearest one. Any other row is a list: a tap opens its values right under it at
   every width, never a sheet, one row at a time across the tab; each value is a button of at least
   44px with its note under it, `aria-pressed` and a check at the one the vacuum has.
   A tap applies it and closes the row, Esc closes it, and the focus goes back to the
@@ -855,7 +855,8 @@ are the rules of the controls, which the pull requests that add them keep; where
   read of the row that fails leaves it without a value and so without options, the
   row closes and what was typed is gone. The field starts from the last
   time known. A period has two fields, From and To, and one "Set" that sends both ends: it is off while an end is
-  missing, both are equal or the period is shorter than the setting takes, and a line says which, or that it ends the next day.
+  missing, both are equal or the period is shorter than the setting takes. A line says that the ends are equal, that the
+  period is too short or that it ends the next day, and nothing while an end is missing.
   In its row it reads "22:00–07:00", and Off while it is off. Opening the tab or another group, and a new connection while it is open, has the
   integration read what core does not have of the shown group (`useDeviceSettings`: no timer): a row
   being read is a dimmed dash and no button; one not read says "Not read", and

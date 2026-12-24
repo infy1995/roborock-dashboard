@@ -326,9 +326,9 @@ the list of groups on every `settings-*` board has all five, the card four.
 - `settings-vacuum-states-wide`: the states. With do not disturb off, what it silences is not
   there. "At set hours" opens two fields and one "Set", which sends both ends; a line under them
   says that the period ends the next day, that the ends are equal, or that it is too short.
-  With a 12-hour clock "Set" goes under the fields. The volume is a slider that opens under
+  "Set" goes under the fields where there is no room beside them. The volume is a slider that opens under
   its row and stays open. One line over the group says that only administrators may change it.
-- The card differs in these: the slider has the marks of its first, middle and last step under
+- The card differs in these: the slider has the marks of its first and last step under
   it, as the water slider has marks; "Set" that takes no tap has the card's look of a main button
   that is off, not a dimmed one; and with a 12-hour clock a field grows no wider than with the other.
 - No board draws the voice assistant turned off (`device-settings`, turned off by a tap): it can be turned on only in the

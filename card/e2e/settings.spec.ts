@@ -114,7 +114,7 @@ test('the volume dragged in its row goes once, on release, and the row stays ope
   await expect(slider).toHaveAttribute('aria-valuetext', '50%');
   // Each mark on one line, also the last one, at the end of the slider.
   const marks = await card.locator('.setting-marks span').evaluateAll((all) => all.map((one) => [one.textContent, one.getClientRects()[0].height < 20]));
-  expect(marks).toEqual([['10%', true], ['55%', true], ['100%', true]]);
+  expect(marks).toEqual([['10%', true], ['100%', true]]);
   const { x, y, width, height } = (await slider.boundingBox())!;
   await page.mouse.move(x + width / 2, y + height / 2);
   await page.mouse.down();

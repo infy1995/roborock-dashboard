@@ -1184,7 +1184,8 @@ Vacuum:
 A tap on a row opens its values under it, and a tap on a value applies it at once;
 there is no Save. A setting that is only on or off is a switch: a tap changes it at once. "At a set time" asks for a time first and is sent with "Set", and
 "At set hours" asks for both ends of the hours; an end before the start is on the next day.
-Volume opens a slider: it is sent when you let go.
+Volume opens a slider: it is sent when you let go. Its keys work as those of the
+[water slider](#cleaning-settings).
 You can change several settings one after another, as with the
 [cleaning settings](#cleaning-settings): each shows a ring until the vacuum has taken
 it. Pause and "End and go to the dock" do not drop these changes. No setting can be changed while the vacuum updates or is

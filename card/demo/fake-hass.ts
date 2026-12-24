@@ -1006,6 +1006,10 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
     }
     report(`answered ${CONTROL} ${message.setting}`);
     if (message.action === 'set_device_setting') {
+      // As the integration: the voice assistant is turned on in the Roborock app only.
+      if (message.setting === 'voice_assistant' && message.option === '1') {
+        return { code: 'refused', reason: 'app_only' };
+      }
       // As the integration: a choice without a time leaves the one that is set, but for the hours of off-peak charging, which core tells only while it is on.
       const before =
         deviceChosen.get(message.setting) ??

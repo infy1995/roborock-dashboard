@@ -242,10 +242,10 @@ function Values({ row, t, onChoose }: { row: ListRow; t: Translate; onChoose(opt
   );
 }
 
-/** The slider of an open row: its marks are the first, the middle and the last step. */
+/** The slider of an open row: its marks are the first and the last step. */
 function Steps({ row, onChoose, onDraft }: { row: ListRow; onChoose(option: string): void; onDraft(text: string | null): void }) {
   const steps = row.options.map(({ option, label }) => ({ value: option, text: label }));
-  const ends = [0, Math.floor((steps.length - 1) / 2), steps.length - 1];
+  const ends = [0, steps.length - 1];
   return (
     <div class="setting-choice">
       <StepSlider

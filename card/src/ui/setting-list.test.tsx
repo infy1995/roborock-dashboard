@@ -431,12 +431,12 @@ describe('SettingList', () => {
     const range = () => root.querySelector<HTMLInputElement>('input[type="range"]');
     const said = () => texts(root, '.setting-value')[0];
 
-    it('opens it under the row, with its first, middle and last step marked, and sends nothing', async () => {
+    it('opens it under the row, with its first and last step marked, and sends nothing', async () => {
       await show(slider(), row('b'));
       expect(range()).toBeNull();
       await tap(head());
       expect([range()!.value, range()!.ariaLabel, range()!.getAttribute('aria-valuetext')]).toEqual(['1', 'Row v', '20%']);
-      expect(texts(root, '.setting-marks span')).toEqual(['10%', '30%', '50%']);
+      expect(texts(root, '.setting-marks span')).toEqual(['10%', '50%']);
       expect([head().getAttribute('aria-expanded'), glyph(head()), values().length]).toEqual(['true', 'collapse', 0]);
       // One row at a time.
       await tap(head(1));
@@ -470,6 +470,19 @@ describe('SettingList', () => {
       expect(onChoose).not.toHaveBeenCalled();
     });
 
+    it('Esc closes it and sends the step the keys moved it to', async () => {
+      await show(slider());
+      await tap(head());
+      range()!.focus();
+      await key(range()!, 'ArrowRight');
+      await move(range()!, 2);
+      expect(onChoose).not.toHaveBeenCalled();
+      await key(range()!, 'Escape');
+      expect(range()).toBeNull();
+      expect(document.activeElement).toBe(head());
+      expect(onChoose.mock.calls).toEqual([['v', '30', undefined]]);
+    });
+
     it('starts from the step given where the value is none', async () => {
       await show(slider({ value: '33%', current: '33', start: '30' }));
       await tap(head());
@@ -477,11 +490,11 @@ describe('SettingList', () => {
       expect(root.querySelector('.setting-slider.unset')).toBeNull();
     });
 
-    it('without steps is a plain row, and with few marks none twice', async () => {
-      await show(slider({ options: [] }), slider({ key: 'w', options: slider().options.slice(0, 2) }));
+    it('without steps is a plain row, and with one it is marked once', async () => {
+      await show(slider({ options: [] }), slider({ key: 'w', options: slider().options.slice(1, 2) }));
       expect(head().tagName).toBe('DIV');
       await tap(head(1));
-      expect(texts(root, '.setting-marks span')).toEqual(['10%', '20%']);
+      expect(texts(root, '.setting-marks span')).toEqual(['20%']);
     });
   });
 
