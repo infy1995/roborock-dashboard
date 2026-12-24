@@ -64,11 +64,17 @@ const MODE_WORD: Readonly<Record<string, MessageKey>> = {
  */
 export type ModeState = 'known' | 'unknown' | 'none';
 
-export function modeState(cleaning: CleaningPayload): ModeState {
+/**
+ * Settings to show: those of the payload, or those of a room in the same shape
+ * (`asCleaning` of data/room-settings.ts), for which no read will tell the mode.
+ */
+export type ShownCleaning = CleaningPayload & { mode_final?: true };
+
+export function modeState(cleaning: ShownCleaning): ModeState {
   if (cleaning.mode !== null) {
     return 'known';
   }
-  return cleaning.modes.includes(VAC_THEN_MOP) ? 'unknown' : 'none';
+  return cleaning.modes.includes(VAC_THEN_MOP) && !cleaning.mode_final ? 'unknown' : 'none';
 }
 
 /** Whether the robot has Vac followed by Mop, whose mode only a read of the robot tells. */

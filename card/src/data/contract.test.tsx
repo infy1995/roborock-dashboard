@@ -43,6 +43,7 @@ import {
 } from './controls';
 import { DEVICE_SECTIONS, DEVICE_SETTINGS, requestDeviceSettings, type DeviceReadCode, type DeviceSection } from './device-settings';
 import { requestCleanOrder } from './order';
+import { requestRoomSettings } from './room-settings';
 import { READ_CLEANING, readCleaning, settingCall, type CleaningRead } from './settings';
 import { usePastMap, type PastMapView } from './hooks';
 import type {
@@ -551,7 +552,7 @@ describe('the control command', () => {
     expect(liveIdle.control_features.order).toBe(false);
   });
 
-  it('the settings of each room are answered as the integration builds them', () => {
+  it('the settings of each room are asked for and answered as the integration builds them', async () => {
     const { codes, examples } = commands.answers.room_settings;
     const known: Record<RoomSettingsAnswer['code'], true> = {
       ok: true, unsupported: true, busy: true, timeout: true, failed: true, unavailable: true,
@@ -571,7 +572,9 @@ describe('the control command', () => {
     expect(others.failed.modes).toEqual(ok.modes);
     expect(others.failed.rooms).toBeUndefined();
     expect(others.unsupported.modes).toBeUndefined();
-    expect(requests.room_settings.type).toBe('roborock_dashboard/room_settings');
+    const callWS = vi.fn<(message: object) => Promise<unknown>>(() => Promise.resolve(examples.ok));
+    expect(await requestRoomSettings(fakeHass({ callWS: callWS as never }), VACUUM)).toEqual(examples.ok);
+    expect(callWS.mock.calls).toEqual([[requests.room_settings]]);
     expect(errors.room_settings).toEqual([]);
     const features: LivePayload['control_features'] = liveActive.control_features;
     expect([features?.room_settings, features?.custom_start]).toEqual([true, true]);

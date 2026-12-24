@@ -5,7 +5,14 @@ import '../src/main';
 import { CARD_TYPE, type RoborockDashboardCard } from '../src/card/element';
 import { SUBSCRIBE_HISTORY, SUBSCRIBE_LIVE, SUBSCRIBE_PHOTOS, RECORD } from '../src/data/client';
 import { stubWidth } from '../src/testing/fake-hass';
-import type { HistoryPayload, LivePayload, PhotosPayload, RecordPayload } from '../src/data/types';
+import type {
+  HistoryPayload,
+  LivePayload,
+  MapRoomsPayload,
+  PhotosPayload,
+  RecordPayload,
+  RoomSettingsAnswer,
+} from '../src/data/types';
 import { createFakeHass, SCENARIOS, type Scenario } from './fake-hass';
 import { ID_FIELDS, loadScenario, RECORDED_SCENARIOS, TIME_FIELDS } from './scenarios';
 
@@ -300,6 +307,23 @@ describe('the demo where a call of the vacuum is not confirmed', () => {
     const fake = createFakeHass('control-fails', () => {});
     const answer = await fake.hass('en').callWS(ask('roborock_dashboard/control', { action }));
     expect(answer).toEqual({ code: 'timeout' });
+  });
+});
+
+describe('the demo of the settings of each room', () => {
+  it('answers them for every room of the recorded map', async () => {
+    const hass = createFakeHass('dock-settings', () => {}).hass('en');
+    const rooms = await hass.callWS<MapRoomsPayload>(ask('roborock_dashboard/map_rooms'));
+    const answer = await hass.callWS<RoomSettingsAnswer>(ask('roborock_dashboard/room_settings'));
+    expect([answer.code, answer.map, answer.map_rooms_version]).toEqual(['ok', rooms.map, rooms.version]);
+    expect(answer.rooms!.map(({ id }) => id)).toEqual(rooms.labels.map(({ id }) => id).sort((a, b) => a - b));
+    expect(answer.rooms!.filter(({ own }) => !own)).toHaveLength(1);
+    // Each room has values that its mode offers, or the mode's own.
+    for (const { mode, ...values } of answer.rooms!) {
+      for (const { key, options, default: other } of answer.modes!.find((one) => one.mode === mode)!.settings) {
+        expect(options.length > 0 ? options : [other]).toContain(values[key]);
+      }
+    }
   });
 });
 

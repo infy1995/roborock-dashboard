@@ -1,0 +1,156 @@
+// The settings of each room, which the robot uses in the mode Customize: read with
+// `roborock_dashboard/room_settings` while the card shows them (data/map-read.ts),
+// or taken from the answer of a control, and what a choice makes of the settings of
+// a room. Nothing here writes to the vacuum.
+import { useRef, useState } from 'preact/hooks';
+import type { SettingKey } from './controls';
+import type { Hass } from './hass';
+import { requestOfMap, useMapRead, type MapOf, type ReadStatus } from './map-read';
+import type { RoomGrid } from './map-rooms';
+import type { ShownCleaning } from './settings';
+import type { RoomModeSettings, RoomRow, RoomSettingsAnswer, RoomValues } from './types';
+
+export const ROOM_SETTINGS = 'roborock_dashboard/room_settings';
+
+/** The settings of the rooms of one map, with the version that a change of them names. */
+export interface RoomTable {
+  version: string;
+  rooms: readonly RoomRow[];
+}
+
+export interface RoomSettingsInput {
+  /** Whether something on screen shows them or needs them. */
+  wanted: boolean;
+  /** Whether the robot keeps settings of each room. */
+  supported: boolean;
+  /** The grid of the map shown. */
+  grid: RoomGrid | null;
+  /** How often the connection was ready again. */
+  epoch: number;
+}
+
+export interface RoomSettingsView {
+  /** `failed` also after `busy` and wherever else a read ended without them: a tap may ask again. */
+  status: ReadStatus;
+  version: string | null;
+  /** Every room of the map, by id; none while they are not known. */
+  rooms: readonly RoomRow[];
+  /** What a room may be set to, from the last answer that said it, also while the rooms are not known. */
+  modes: readonly RoomModeSettings[];
+  read(): void;
+  /** Takes the settings that the answer of a control brought, over a read in flight; not those of other rooms than shown. */
+  take(answer: RoomSettingsAnswer): void;
+  /** What the robot holds for these rooms is not known any more. */
+  forget(of: MapOf): void;
+  /** The settings at this moment, also before the render that shows them; null while they are not known. */
+  now(): (RoomTable & MapOf) | null;
+}
+
+const NO_ROWS: readonly RoomRow[] = [];
+const NO_MODES: readonly RoomModeSettings[] = [];
+
+/** Asks for the settings of the rooms; resolves to the answer, or to the code it was refused with. */
+export const requestRoomSettings = (hass: Hass, entityId: string) =>
+  requestOfMap<RoomSettingsAnswer>(hass, entityId, ROOM_SETTINGS);
+
+const tableOf = ({ version, rooms }: RoomSettingsAnswer): RoomTable | null =>
+  version !== undefined && rooms ? { version, rooms } : null;
+
+/**
+ * The settings of the rooms of one vacuum: read once as they are wanted, once more
+ * for another map or version of its rooms and on a new connection, and on `read`.
+ */
+export function useRoomSettings(hass: Hass, entityId: string, input: RoomSettingsInput): RoomSettingsView {
+  const [known, setKnown] = useState<{ entityId: string; modes: readonly RoomModeSettings[] } | null>(null);
+  const shown = useRef(entityId);
+  shown.current = entityId;
+  /** The modes are of the vacuum, not of the map: also an answer whose rooms are dropped tells them. */
+  const learn = (vacuum: string, { modes }: { modes?: readonly RoomModeSettings[] }) => {
+    if (modes && vacuum === shown.current) {
+      setKnown({ entityId: vacuum, modes });
+    }
+  };
+  const table = useMapRead<RoomTable, RoomSettingsAnswer>(hass, entityId, {
+    ...input,
+    name: 'the room settings',
+    rereadOnReconnect: true,
+    unread: 'failed',
+    request: (to, vacuum) =>
+      requestRoomSettings(to, vacuum).then((answer) => {
+        learn(vacuum, answer as RoomSettingsAnswer);
+        return answer;
+      }),
+    valueOf: tableOf,
+    count: ({ rooms }) => rooms.length,
+  });
+  return {
+    status: table.status,
+    version: table.value?.version ?? null,
+    rooms: table.value?.rooms ?? NO_ROWS,
+    modes: known?.entityId === entityId ? known.modes : NO_MODES,
+    read: () => void table.ask(),
+    take(answer) {
+      learn(entityId, answer);
+      const { map, map_rooms_version: of } = answer;
+      const value = tableOf(answer);
+      const taken = value !== null && map !== undefined && of !== undefined && table.put(value, { map, map_rooms_version: of });
+      console.debug(
+        'roborock-dashboard-card: the room settings: %s',
+        taken ? 'taken from the answer of a control' : 'those of a control are of another map or rooms; left',
+      );
+    },
+    forget: table.forget,
+    now() {
+      const at = table.now();
+      return at && { ...at.value, ...at.of };
+    },
+  };
+}
+
+/** The settings of a room in another mode: what that mode offers too stays, the rest gets its default. */
+export function withMode(values: RoomValues, mode: string, modes: readonly RoomModeSettings[]): RoomValues {
+  const to = modes.find((one) => one.mode === mode);
+  if (!to || mode === values.mode) {
+    return values;
+  }
+  const kept = to.settings.map(({ key, options, default: other }) => {
+    const value = values[key];
+    return [key, value !== null && options.includes(value) ? value : other];
+  });
+  return { ...values, ...Object.fromEntries(kept), mode };
+}
+
+/** The settings of a room after a choice; the same ones where its mode does not offer the option. */
+export function withValue(
+  values: RoomValues,
+  key: SettingKey,
+  option: string,
+  modes: readonly RoomModeSettings[],
+): RoomValues {
+  if (key === 'mode') {
+    return withMode(values, option, modes);
+  }
+  const row = modes.find((one) => one.mode === values.mode)?.settings.find((one) => one.key === key);
+  return row?.options.some((code) => String(code) === option) ? { ...values, [key]: Number(option) } : values;
+}
+
+/**
+ * The settings of a room in the shape of the vacuum's own, so that their rows, their
+ * summary and their choice serve a room too: like there, a setting without a choice
+ * in the mode has no row. Codes of no mode the card knows leave the mode alone to choose.
+ */
+export function asCleaning(values: RoomValues, modes: readonly RoomModeSettings[]): ShownCleaning {
+  const settings = modes.find((one) => one.mode === values.mode)?.settings ?? [];
+  const passes = settings.some(({ key, options }) => key === 'passes' && options.length > 0);
+  return {
+    mode: values.mode,
+    mode_final: true,
+    modes: modes.map((one) => one.mode),
+    settings: settings
+      .filter(({ options }) => options.length > 0)
+      .map(({ key, options }) => ({ key, current: values[key], options })),
+    passes_stored: passes,
+    editable: true,
+    rooms_take_passes: passes,
+  };
+}

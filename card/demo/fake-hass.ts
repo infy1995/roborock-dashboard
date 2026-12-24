@@ -18,6 +18,7 @@ import { CONTROL, REFRESH } from '../src/data/controls';
 import { DEVICE_SECTIONS, DEVICE_SETTINGS } from '../src/data/device-settings';
 import { MAP_ROOMS } from '../src/data/map-rooms';
 import { CLEAN_ORDER } from '../src/data/order';
+import { ROOM_SETTINGS } from '../src/data/room-settings';
 import type { PartKey } from '../src/data/facts';
 import type { Hass, HassConnection, HassEntity } from '../src/data/hass';
 import { READ_CLEANING } from '../src/data/settings';
@@ -35,6 +36,8 @@ import type {
   PhotosPayload,
   RecordPayload,
   RecordSummary,
+  RoomModeSettings,
+  RoomRow,
   TimelineEvent,
 } from '../src/data/types';
 import { demoPhotos, demoUid, drawnPhoto, photoLink } from './photos';
@@ -379,6 +382,25 @@ function madeSettings(scenario: Scenario, mode: string | null, held: Held): Clea
   };
 }
 const SELF_SETTING_MODES = ['smart_mode', 'custom'];
+
+/** The settings a room gets in a mode when nothing is kept. */
+const roomDefaults = (mode: string): Held => modeValues(mode, { fan: 0, water: 0, route: 0, passes: 1 }, {});
+/** What a room of the made vacuum may be set to, as the integration lists it. */
+const ROOM_MODES: RoomModeSettings[] = SAROS_MODES.filter((mode) => !SELF_SETTING_MODES.includes(mode)).map((mode) => ({
+  mode,
+  settings: (['fan', 'water', 'route', 'passes'] as const).map((key) => ({
+    key,
+    options: MODE_OPTIONS[mode][key] ?? [],
+    default: roomDefaults(mode)[key],
+  })),
+}));
+/** The settings the rooms start with: each in another mode, the last without settings of its own. */
+const roomTable = (ids: readonly number[]): RoomRow[] =>
+  ids.map((id, index) => {
+    const own = index < ids.length - 1;
+    const mode = own ? ROOM_MODES[index % ROOM_MODES.length].mode : 'vac_and_mop';
+    return { id, own, mode, ...roomDefaults(mode) };
+  });
 
 /** The answer of the integration to each setting in the scenario where the vacuum does not take them. */
 const FAILING: Readonly<Record<string, object>> = {
@@ -1002,6 +1024,8 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
   }
   /** The state of a recorded scenario that is shown. */
   const frame = () => recorded!.frame(updates);
+  /** The rooms of the map of that state. */
+  const recordedRooms = () => frame().reply({ type: MAP_ROOMS, entity_id: VACUUM }) as MapRoomsPayload;
   /** A recorded scenario holds the answer to a command or subscription of the card. */
   function fromRecording(read: () => unknown): unknown {
     try {
@@ -1380,9 +1404,15 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
             report(`answered ${type}`);
             return null as T;
           }
+          if (recorded && type === ROOM_SETTINGS) {
+            report(`answered ${type}`);
+            const { map, version: of, labels } = recordedRooms();
+            const rooms = roomTable(labels.map(({ id }) => id).sort((one, other) => one - other));
+            return { code: 'ok', map, map_rooms_version: of, version: 'demo', rooms, modes: ROOM_MODES } as T;
+          }
           if (recorded && type === CLEAN_ORDER) {
             report(`answered ${type}`);
-            const { map, version } = frame().reply({ type: MAP_ROOMS, entity_id: VACUUM }) as { map: number; version: string };
+            const { map, version } = recordedRooms();
             return { code: 'ok', map, map_rooms_version: version, segments: storedOrder } as T;
           }
           if (recorded) {
