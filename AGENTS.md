@@ -276,16 +276,18 @@ state of a board says so (FRONTEND rule 10).
   robot that does not keep the passes as a setting.
 - An edit goes only for the version the user saw (`settings_changed`) and only for an entry
   we understand in full (`edit_of`), as it writes all of it anew. A new one needs a free id
-  (`settings_changed`; the same request again is `ok`), and at most 10 are made, known
-  patrols not counted (`too_many`). A saved schedule is on: one that is as asked already is
-  not stored again, only turned on when it is off, but one the robot does not accept any
-  more is.
+  (`settings_changed`, unless the entry there is as asked: the same request again), and at
+  most 10 are made, known patrols not counted (`too_many`). A saved schedule is on: one that
+  is as asked already, also a new one, is not stored again, only turned on when it is off;
+  but an edit stores one the robot does not accept any more.
 - The read-back of a save compares what we sent (`made_of`) and decides as above, so `ok`
-  goes only with one, and at most one `upd_timer` follows in the same control. Stored as
+  goes only with one. A save sends at most one `set_timer`, one `upd_timer` on and one off,
+  in this order and never an on after an off, all in the same control. Stored as
   asked but off, it is turned on (`ok` also when that does not show; where nothing was stored
   and it was only turned on, `ok` needs it on). On at another time or
-  place, or in a shape we do not know, it is turned off at once. That and other settings,
-  with which it stays on, are `saved_differently`, and `differs` says which. The answer
+  place, or in a shape we do not know, it is turned off at once, also when only the read
+  after the turning on shows that. That and other settings, with which it keeps the status
+  the robot gave it, are `saved_differently`, and `differs` says which. The answer
   has the entry as last read (`schedule`).
 - A save holds the slot for up to 60 s, and up to about 95 s when it turns a wrong one off
   last (`SCHEDULE_OFF_SECONDS`); live reads wait meanwhile.

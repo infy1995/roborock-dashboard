@@ -1642,23 +1642,57 @@ async def test_an_earlier_save_is_forgotten_once_it_is_on(robot: Robot) -> None:
     assert robot.manager.unsure_saves == {}
 
 
-@pytest.mark.parametrize("gone", [False, True])
-async def test_one_that_changed_while_it_was_turned_on(
-    robot: Robot, gone: bool
+def comes_on_as(
+    robot: Robot, timer_id: str, content: list[Any] | None, *, stuck: bool = False
 ) -> None:
-    await has_it(robot, "off")
+    """Turned on it has become another one, or none; ``stuck``: it stays on then."""
 
-    def change(_params: Any) -> list[str]:
-        del robot.timers[FIRST]
-        if not gone:
-            robot.timers[FIRST] = of(FIRST, "on", "0 11 * * 6")
+    def switch(params: Any) -> list[str]:
+        if params[1] == "off":
+            return ["ok"] if stuck else robot.vacuum._switch_timer(params)
+        del robot.timers[timer_id]
+        if content is not None:
+            robot.timers[timer_id] = [timer_id, "on", copy.deepcopy(content)]
         return ["ok"]
 
-    robot.vacuum.handle(SWITCH, change)
+    robot.vacuum.handle(SWITCH, switch)
+
+
+# On at another time, in another place, and in a shape that nobody knows.
+WRONG = pytest.mark.parametrize(
+    "content",
+    [of(FIRST, cron="0 11 * * 6")[2], of_rooms(KITCHEN)[2], [MONDAYS]],
+    ids=["time", "place", "shape"],
+)
+
+
+async def test_one_that_is_gone_once_it_was_turned_on(robot: Robot) -> None:
+    await has_it(robot, "off")
+    comes_on_as(robot, FIRST, None)
     result, _ = await robot.outcome(robot.save(FIRST))
-    expected = ("timeout", None) if gone else ("saved_differently", ELSEWHERE)
-    assert (result.code, result.differs) == expected
+    assert (result.code, result.differs) == ("timeout", None)
     assert len(robot.writes()) == 1
+
+
+@WRONG
+@pytest.mark.parametrize("stuck", [False, True])
+async def test_one_that_comes_on_as_another_is_turned_off(
+    robot: Robot, stuck: bool, content: list[Any]
+) -> None:
+    await has_it(robot, "off")
+    await remembered(robot)
+    comes_on_as(robot, FIRST, content, stuck=stuck)
+
+    result, _ = await robot.outcome(robot.save(FIRST))
+
+    assert (result.code, result.differs) == ("saved_differently", ELSEWHERE)
+    assert robot.writes() == [(SWITCH, [FIRST, "on"]), (SWITCH, [FIRST, "off"])]
+    assert robot.timers[FIRST][1] == ("on" if stuck else "off")
+    assert result.found == robot.parsed(FIRST)
+    # Of one in a shape we do not know nobody can tell that it is off.
+    sure = not stuck and len(content) == 2
+    assert robot.told(TURNED_OFF if sure else NOT_TURNED_OFF) == 1
+    assert list(robot.manager.unsure_saves) == ([] if sure else [FIRST])
 
 
 async def test_a_refusal_to_turn_it_on(robot: Robot) -> None:
@@ -1731,7 +1765,6 @@ async def test_what_was_read_before_the_save_settles_nothing(
 @pytest.mark.parametrize(
     ("change", "differs"),
     [
-        ({"cron": "0 11 * * 6"}, ELSEWHERE),
         ({"params": {"water_box_mode": 200}}, OTHER_SETTINGS),
         (None, None),
     ],
@@ -1744,8 +1777,7 @@ async def test_the_entry_is_judged_again_after_it_was_turned_on(
             del robot.timers[SECOND]
             return ["ok"]
         cron, [method, params] = robot.timers[SECOND][2]
-        params = params | change.get("params", {})
-        content = [change.get("cron", cron), [method, params]]
+        content = [cron, [method, params | change["params"]]]
         robot.timers[SECOND] = [SECOND, "on", content]
         return ["ok"]
 
@@ -1756,10 +1788,60 @@ async def test_the_entry_is_judged_again_after_it_was_turned_on(
 
     code = "timeout" if differs is None else "saved_differently"
     assert (result.code, result.differs) == (code, differs)
-    # One switch follows a save, never two; the next save turns it off.
     assert by_name(got).count(SWITCH) == 1
     unsure = [] if differs == OTHER_SETTINGS else [SECOND]
     assert list(robot.manager.unsure_saves) == unsure
+
+
+@WRONG
+@pytest.mark.parametrize("stuck", [False, True])
+async def test_a_saved_one_that_comes_on_as_another_is_turned_off(
+    robot: Robot, stuck: bool, content: list[Any]
+) -> None:
+    """The most that a save sends: itself, one on, and one off as the last."""
+    robot.vacuum.timer_edit_turns_on = False
+    comes_on_as(robot, SECOND, content, stuck=stuck)
+
+    result, _ = await robot.outcome(robot.save(SECOND))
+
+    assert (result.code, result.differs) == ("saved_differently", ELSEWHERE)
+    assert [name for name, _ in robot.writes()] == [SAVE, SWITCH, SWITCH]
+    assert [params[1] for _, params in robot.writes()[1:]] == ["on", "off"]
+    assert robot.timers[SECOND][1] == ("on" if stuck else "off")
+    assert result.found == robot.parsed(SECOND)
+    # Of one in a shape we do not know nobody can tell that it is off.
+    sure = not stuck and len(content) == 2
+    assert robot.told(TURNED_OFF if sure else NOT_TURNED_OFF) == 1
+    assert list(robot.manager.unsure_saves) == ([] if sure else [SECOND])
+    assert robot.view.status == ("ready" if sure else "unasked")
+
+
+@pytest.mark.parametrize("stored", [False, True])
+async def test_one_that_came_on_as_another_is_turned_off_after_the_end(
+    robot: Robot, monkeypatch: pytest.MonkeyPatch, stored: bool
+) -> None:
+    """The last read that begins in time may end after it."""
+    timer_id = SECOND if stored else FIRST
+    if not stored:
+        await has_it(robot, "off")
+    robot.vacuum.timer_edit_turns_on = False
+    comes_on_as(robot, timer_id, of(timer_id, cron="0 11 * * 6")[2])
+    monkeypatch.setattr(control, "SCHEDULE_CONTROL_SECONDS", 3)
+    source = robot.manager.source
+    read = source.async_timer
+
+    async def slow(asked: str, *, once: bool = False) -> Any:
+        if robot.timers[timer_id][1] == "on":
+            await asyncio.sleep(5)
+        return await read(asked, once=once)
+
+    monkeypatch.setattr(source, "async_timer", slow)
+
+    result, _ = await robot.outcome(robot.save(timer_id))
+
+    assert (result.code, result.differs) == ("saved_differently", ELSEWHERE)
+    assert robot.timers[timer_id][1] == "off"
+    assert robot.told(TURNED_OFF) == 1
 
 
 # An entry that lacks what the robot may leave out: one pass, no sequence
@@ -2119,8 +2201,13 @@ async def test_an_edit_of_one_that_is_gone(robot: Robot) -> None:
 
 
 @pytest.mark.parametrize("restarted", [False, True])
-async def test_the_same_new_one_twice(robot: Robot, restarted: bool) -> None:
+@pytest.mark.parametrize("status", ["on", "off", "disable"])
+async def test_the_same_new_one_twice(
+    robot: Robot, status: str, restarted: bool
+) -> None:
+    """One that is there, but off, is turned on; it is never stored again."""
     await lost(robot, NEW)
+    robot.timers[NEW][1] = status
     if restarted:
         robot.hass.data[manager_module.ROBOT_RUNS].clear()
         await reload(robot)
@@ -2130,9 +2217,22 @@ async def test_the_same_new_one_twice(robot: Robot, restarted: bool) -> None:
     result, got = await robot.outcome(answer)
 
     assert (result.code, result.found) == ("ok", robot.parsed(NEW))
-    assert by_name(got) == [SUMMARY, DETAIL]
+    follows = SWITCHED if status == "off" else []
+    assert by_name(got) == [SUMMARY, DETAIL, *follows]
+    assert robot.writes()[1:] == ([(SWITCH, [NEW, "on"])] if follows else [])
+    assert robot.timers[NEW][1] == ("disable" if status == "disable" else "on")
     assert saves(robot) == 1
     assert list(robot.timers) == [FIRST, SECOND, NEW]
+    assert robot.manager.unsure_saves == {}
+
+
+async def test_the_same_new_one_that_does_not_come_on(robot: Robot) -> None:
+    robot.timers[NEW] = of(NEW, "off")
+    robot.vacuum.handle(SWITCH, lambda _params: ["ok"])
+    result, _ = await robot.outcome(robot.save(NEW))
+    assert result.code == "timeout"
+    assert robot.told(f"timeout ({UNCHANGED})") == 1
+    assert robot.writes() == [(SWITCH, [NEW, "on"])]
 
 
 @pytest.mark.parametrize("timer", [of(NEW, "on", "0 11 * * 6"), [NEW, "on", [MONDAYS]]])

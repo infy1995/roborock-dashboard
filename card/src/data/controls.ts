@@ -488,7 +488,7 @@ export type ControlCode =
 
 /**
  * How the vacuum stored a schedule otherwise than asked: at another time or place, when the
- * integration turns it off, or only with other cleaning settings, when it stays on.
+ * integration tries to turn it off, or only with other cleaning settings, when it does not.
  */
 export type ScheduleDifference = 'time_or_place' | 'settings';
 

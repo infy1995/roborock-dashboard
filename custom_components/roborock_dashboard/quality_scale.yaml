@@ -23,7 +23,7 @@ rules:
       the vacuum that a clean holds back changes only without one, after one
       status read, an option of the camera after two reads and with one
       after it, and a schedule after one or two reads and with one or two after
-      each command, of which a save has at most two), and once per clean
+      each command, of which a save has at most three), and once per clean
       one refresh of the current map on the dock; a client may
       bring one of core's polls forward, at most once per vacuum every 10 s,
       and the integration brings one forward itself once per clean, at the

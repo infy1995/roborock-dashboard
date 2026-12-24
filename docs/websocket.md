@@ -1426,8 +1426,9 @@ Makes a schedule that cleans on days of the week, or replaces all of one: `set_t
 entry. It is on afterwards. What it may be set to is in the answer of
 [`schedules`](#roborock_dashboardschedules). Before it the schedule is read (`get_timer_detail`), for a
 new one the list (`get_timer_summary`); without an answer the control is `unavailable` and nothing is
-sent. One that is as asked already is not stored again: it is only turned on when it is off
-(`upd_timer`, `ok` once it is read back on), and `ok` with nothing sent when it is on; but one whose `state` is `disable` is stored.
+sent. One that is as asked already, also a new one whose `id` is there, is not stored again: it is only
+turned on when it is off (`upd_timer`, `ok` once it is read back on), and `ok` with nothing sent when it
+is on. One whose `state` is `disable` is stored again when it is edited; for a new one it is `ok` with nothing sent.
 A clean does not hold a save back.
 
 The schedule is read again as after a [`switch_schedule`](#switch_schedule), and that read decides:
@@ -1435,14 +1436,15 @@ The schedule is read again as after a [`switch_schedule`](#switch_schedule), and
 | What the vacuum has then | What follows | `code` |
 | --- | --- | --- |
 | What was asked | One that is off is turned on (`upd_timer`). | `ok`, also when it stays off or its `state` is `disable`: see `schedule`. |
-| Another time, other days, another place, or a shape that the integration does not know | One that is on is turned off at once (`upd_timer`), so that it does not start where nobody expects it. | `saved_differently` with `differs` `time_or_place`; `schedule` tells whether it is still on. |
-| Only other settings of the cleaning | Nothing, it stays on. | `saved_differently` with `differs` `settings`. |
-| What it had before, or none | Nothing. | `timeout`, or `failed` when the vacuum refused it. |
+| Another time, other days, another place, or a shape that the integration does not know | One that is on is turned off at once (`upd_timer`), so that it does not start where nobody expects it, also when it shows so only after it was turned on. | `saved_differently` with `differs` `time_or_place`; `schedule` tells whether it is still on. |
+| Only other settings of the cleaning | Nothing, it keeps the `state` that the vacuum gave it. | `saved_differently` with `differs` `settings`. |
+| What it had before, but on, while it was not on before | The save arrived, but the vacuum kept the old content. With another time or place it is turned off at once (`upd_timer`); with only other settings nothing. | `saved_differently` with `differs` `time_or_place` or `settings`. |
+| What it had before otherwise, or none | Nothing. | `timeout`, or `failed` when the vacuum refused it. |
 | No answer | Nothing. | `timeout` |
 
 After a save without a known end the integration remembers it, until a read shows what became of it
 or Home Assistant restarts. If the vacuum then has the schedule on at another time or place, the next
-`save_schedule` of it only turns that off and answers `saved_differently`; send it again to save. One
+`save_schedule` of it only tries to turn that off and answers `saved_differently`; send it again to save. One
 that names the `version` of that very entry replaces it at once. A reload of the integration right after the command can leave such a schedule on until then.
 
 With every `code` the answer has `schedule`, the entry as it was read last in this control, in the

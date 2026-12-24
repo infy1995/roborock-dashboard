@@ -978,8 +978,9 @@ for `roborock_dashboard/schedules`, answered at once), as one series in the cont
   (`note_timer_ids`). Each request is given up after `SEND_ONCE_SECONDS`, and none starts
   `SCHEDULE_CONTROL_SECONDS` (60 s) after the control began (`_Progress.began`).
 - **A save** (`save_schedule`) shares all of that but the run, `_async_run_save`: it stores
-  the entry, reads it back (`_SaveRun`) and may switch it once. `_became` tells what the robot
-  made of it. The turning off of a wrong one goes before anything is noted or logged, has
+  the entry, reads it back (`_SaveRun`), may turn it on once, and may turn it off once as the
+  last. `_became` tells after each read what the robot made of it. The turning off of a wrong
+  one (`_async_not_as_asked`) goes before anything is noted or logged, has
   `SCHEDULE_OFF_SECONDS` (25 s) of its own and is read back too, so a save may hold the slot
   for up to about 95 s, in which live reads wait. The save is noted before it goes
   (`note_save`, in `RobotRun`, so it outlives a reload but not a restart), and a read that

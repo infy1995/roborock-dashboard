@@ -1984,12 +1984,13 @@ def _is_stray_of_earlier(
 
 def _check_new(context: ControlContext, save: _Save, read: _ReadSchedule) -> None:
     """Refuse a new schedule whose id is taken, or one more than the robot has."""
-    if read.timer is not None:
-        if (
-            isinstance(read.timer, CleanTimer)
-            and change_of(save.sent, read.timer) is None
-        ):
-            raise AlreadySet  # the same request again, after a lost answer
+    timer = read.timer
+    if timer is not None:
+        if isinstance(timer, CleanTimer) and change_of(save.sent, timer) is None:
+            # The same request again, after a lost answer. One that is off is turned on.
+            if timer.status == "off":
+                return
+            raise AlreadySet
         raise ControlRefused("settings_changed", "the id is taken")
     others = set(read.ids or ()) - context.patrols
     if len(others) >= MAX_SCHEDULES:
@@ -2030,7 +2031,8 @@ def _build_save_schedule(
 
     Or the one that turns off what the robot made of an earlier save: that goes first,
     and this request then saves nothing. An entry that is as asked already is not stored
-    again, only turned on; but one the robot does not accept any more is.
+    again, only turned on; but one the user edits that the robot does not accept any
+    more is.
     """
     save, read = _save_of_request(context, data), context.schedule
     if read is None:
@@ -2853,16 +2855,10 @@ async def _async_run_save(
         )
 
     found = await run.read_until(is_seen, end)
-    # The one switch that may follow; an entry in a shape we do not know may be on.
     became = None if found is None else _became(save, found)
-    status = found.status if isinstance(found, CleanTimer) else "on"
-    if became == "time_or_place" and status == "on":
-        off = await run.turn_off()
-        told = f"saved differently (time or place), {_OFF_TOLD[off]}"
-        return run.ended(_STORED_ELSEWHERE, told, sure=off)
     if became != "saved":
-        return _not_as_asked(run, became)
-    if status != "off":
+        return await _async_not_as_asked(run, became)
+    if cast(CleanTimer, found).status != "off":
         return run.ended(ControlResult("ok"), "saved as asked", sure=True)
     return await _async_turn_on_saved(run, save, end)
 
@@ -2877,17 +2873,18 @@ async def _async_turn_on_saved(
         # The entry may have become another one since it was read as asked.
         became = _became(save, cast(_Found, run.after))
         if became != "saved":
-            return _not_as_asked(run, became)
+            return await _async_not_as_asked(run, became)
     told = "saved but off, turned on" if on else "saved but off, not turned on"
     return run.ended(ControlResult("ok"), told, sure=on)
 
 
-def _not_as_asked(
+async def _async_not_as_asked(
     run: _SaveRun, became: Difference | Literal["unseen"] | None
 ) -> ControlResult:
-    """End a save whose entry is not read back as asked; nothing more is sent.
+    """End a save whose entry is not read back as asked, also after it was turned on.
 
-    ``None``: it was not read back.
+    One that is on at another time or place is turned off, as the last command; nothing
+    else is sent. ``None``: it was not read back.
     """
     if became is None:
         return run.ended(ControlResult("timeout"), "not read back", sure=False)
@@ -2898,8 +2895,11 @@ def _not_as_asked(
     if became == "settings":
         result = ControlResult("saved_differently", differs="settings")
         return run.ended(result, "saved differently (settings)", sure=True)
-    told = f"saved differently (time or place), {_OFF_TOLD[False]}"
-    return run.ended(_STORED_ELSEWHERE, told, sure=True)
+    # One in a shape we do not know may be on.
+    may_start = not isinstance(run.after, CleanTimer) or run.after.status == "on"
+    off = may_start and await run.turn_off()
+    told = f"saved differently (time or place), {_OFF_TOLD[off]}"
+    return run.ended(_STORED_ELSEWHERE, told, sure=off or not may_start)
 
 
 async def _async_only_turn_on(
@@ -2912,13 +2912,13 @@ async def _async_only_turn_on(
     """
     on = await run.switch("on", end)
     if run.after is None:
-        return _not_as_asked(run, None)
+        return await _async_not_as_asked(run, None)
     asked = before.cron, cast(dict[str, object], in_full(before).params)
     became = _became(UnsureSave(asked, before), run.after, went=False)
     if became != "saved":
-        return _not_as_asked(run, became)
+        return await _async_not_as_asked(run, became)
     if not on:
-        return _not_as_asked(run, "unseen")
+        return await _async_not_as_asked(run, "unseen")
     run.manager.forget_save(run.timer_id)
     return run.ended(ControlResult("ok"), "as asked already, turned on", sure=True)
 
