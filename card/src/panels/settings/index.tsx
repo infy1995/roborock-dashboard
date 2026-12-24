@@ -130,10 +130,11 @@ function blockLine(rows: readonly DeviceSettingRow[], t: Translate): string | nu
   return deviceBlockText(rows.find((row) => row.blocked)?.blocked ?? undefined, t);
 }
 
-/** What another choice of "On carpets" does to the rows that are there only with this one. */
+/** What another choice of "On carpets" does to the rows that are there only with this one; null where it cannot be changed. */
 function carpetsLine(live: LivePayload, t: Translate): string | null {
   const [mode] = rowsOf(live, 'carpet', 'carpets');
-  const hides = mode?.value === 'vacuum' && !mode.blocked && rowsOf(live, 'carpet', 'vacuuming').length > 0;
+  const hides =
+    mode?.value === 'vacuum' && !mode.blocked && deviceOptions(mode, t).length > 0 && rowsOf(live, 'carpet', 'vacuuming').length > 0;
   return hides ? t('device.carpet_mode_hides') : null;
 }
 
@@ -199,7 +200,7 @@ export function SettingsPanel({ data, t, form }: PanelProps) {
             open={open}
             blocked={controls?.settingsBlocked(group)}
             line={controls ? blockLine(rows, t) : null}
-            footer={controls && section === 'carpets' ? carpetsLine(live.data, t) : null}
+            footer={controls && section === 'carpets' && !controls.settingsBlocked(group) ? carpetsLine(live.data, t) : null}
             plain={controls === null}
             onOpen={setOpen}
             onChoose={(key, option, time) => controls?.chooseDevice(group, key, option, time)}

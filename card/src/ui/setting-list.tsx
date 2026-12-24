@@ -50,7 +50,7 @@ export function SettingRow({
   checked?: boolean;
   class?: string;
   rowRef?: Ref<HTMLElement>;
-  onTap?: (event: MouseEvent) => void;
+  onTap?: () => void;
 }) {
   const classes = ['setting-row', name, dim && 'dim'].filter(Boolean).join(' ');
   const head = (
@@ -258,12 +258,17 @@ function ListItem({
     ],
   );
   // A tap means the opposite of what the row showed as it was pressed, also when a push
-  // changed it since: then the row may show already what was meant.
-  const press = usePress(() => shown);
-  const flip = (event: MouseEvent) => {
-    const own = press.pressed(event);
-    const meant = (own ? own.was : shown) === '1' ? '0' : '1';
-    if (meant === shown) {
+  // changed it since: then the row may show already what was meant. A press on a row that
+  // was no switch with a value yet meant no change. Every click of the row takes the note,
+  // also one that changes nothing, so that none is left for a later one.
+  const press = usePress(() => (flips ? shown : null));
+  const clicked = useRef<{ was: string | null } | null>(null);
+  const flip = () => {
+    const was = clicked.current ? clicked.current.was : shown;
+    const meant = was === '1' ? '0' : '1';
+    if (was === null) {
+      console.debug('roborock-dashboard-card: settings: a tap on %s ignored (it had no value when pressed)', row.key);
+    } else if (meant === shown) {
       console.debug('roborock-dashboard-card: settings: a tap on %s ignored (it changed under the finger)', row.key);
     } else {
       onChoose(meant);
@@ -276,6 +281,9 @@ function ListItem({
       data-setting={row.key}
       ref={item}
       {...press.handlers}
+      onClickCapture={(event) => {
+        clicked.current = press.pressed(event);
+      }}
       onKeyDown={(event) => {
         if (event.key === 'Escape' && isOpen) {
           event.stopPropagation();
@@ -296,7 +304,7 @@ function ListItem({
         end={asks ? 'readAgain' : isOpen ? 'collapse' : opens || (row.stands === 'reading' && !plain && row.kind === 'list') ? 'next' : undefined}
         class={asks ? 'unread' : ''}
         rowRef={head}
-        onTap={tap && ((event) => !blocked && tap(event))}
+        onTap={tap && (() => !blocked && tap())}
       />
       {isOpen && (
         <Values

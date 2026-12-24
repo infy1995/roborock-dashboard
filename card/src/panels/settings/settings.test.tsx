@@ -560,6 +560,8 @@ describe('the groups of settings', () => {
     ['the vacuum has no other row', { live: withGroups({ carpet: CARPETS.slice(0, 1) }) }],
     ['another choice is set', { live: withGroups({ carpet: [{ ...CARPETS[0], value: 'mop' }, ...CARPETS.slice(1)] }) }],
     ['the controls are hidden', { live: withGroups({ carpet: CARPETS }), controls: null }],
+    ['the choice has no options', { live: withGroups({ carpet: [{ ...CARPETS[0], options: [] }, ...CARPETS.slice(1)] }) }],
+    ['the vacuum updates or is offline', { live: withGroups({ carpet: CARPETS }), controls: controlsOf({ settingsBlocked: () => true }) }],
   ])('says nothing of hidden rows where %s', async (_, props) => {
     expect(texts(await show(props), '.settings-carpets .control-note')).toEqual([]);
   });

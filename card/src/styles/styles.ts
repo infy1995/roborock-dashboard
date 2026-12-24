@@ -2189,8 +2189,8 @@ button.part > .icon:last-of-type {
 .medium .zones > .inner > *, .wide .zones > .inner > * {
   min-height: 0;
 }
-/* "Settings": columns of one width, three on every wide card and two on a medium
-   one and beside the list of groups, that begin at the same height. The third has no
+/* "Settings": columns of one width, three on a wide card without the list of groups,
+   two on one with it and on a medium one, that begin at the same height. The third has no
    room where there are two: what stands in it is in another one. */
 .wide .zones.zones-settings {
   grid-template-columns: repeat(3, minmax(0, 1fr));

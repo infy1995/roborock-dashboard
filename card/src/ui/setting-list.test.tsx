@@ -279,6 +279,33 @@ describe('SettingList', () => {
     expect(onChoose.mock.calls.map(([, option]) => option)).toEqual(['0', '0', '0']);
   });
 
+  // Also one whose last value is still known: it is not shown.
+  const UNREAD = onOff({ stands: 'unread', value: 'Not read', options: [], current: '0' });
+
+  it.each(['pointer', 'key'] as const)('a tap (%s) on a row not read changes nothing when its value came before the click', async (by) => {
+    await show(UNREAD);
+    await press(by, () => again([onOff()]));
+    expect([onChoose.mock.calls, onRetry.mock.calls]).toEqual([[], []]);
+    expect(console.debug).toHaveBeenCalledWith(
+      'roborock-dashboard-card: settings: a tap on %s ignored (it had no value when pressed)', 's',
+    );
+    // Assistive technology presses nothing first: that click goes by what is shown.
+    await tap(head());
+    expect(onChoose.mock.calls).toEqual([['s', '1', undefined]]);
+  });
+
+  it.each([
+    ['not read', UNREAD],
+    ['blocked', onOff({ blocked: true })],
+  ])('a key on a row that is %s leaves nothing for a later click', async (_, before) => {
+    await show(before);
+    await press('key');
+    expect(onChoose).not.toHaveBeenCalled();
+    await again([onOff({ current: '1', value: 'On' })]);
+    await tap(head());
+    expect(onChoose.mock.calls).toEqual([['s', '0', undefined]]);
+  });
+
   it('a held Enter on a switch clicks once', async () => {
     await show(onOff());
     const down = (repeat: boolean) => {

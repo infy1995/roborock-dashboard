@@ -798,7 +798,7 @@ are the rules of the controls, which the pull requests that add them keep; where
   list of them. A setting that is on or off is a switch: the whole row is
   the button (`role="switch"`), at least 56px high with a line under its name that says what
   it does, always there. A tap sends the opposite of what the row showed as it was pressed,
-  and nothing when a push made it so before the click; a held key sends once
+  and nothing when a push made it so before the click or the row had no value yet when pressed; a held key sends once
   (`usePress` of `ui/press.ts`, which the Stop of the dock uses too). Any other row is a list: a tap opens its values right under it at
   every width, never a sheet, one row at a time across the tab; each value is a button of at least
   44px with its note under it, `aria-pressed` and a check at the one the vacuum has.
