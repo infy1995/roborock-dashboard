@@ -43,7 +43,7 @@ function GroupButton({
       class="group-button"
       aria-current={current ? 'true' : undefined}
       ref={self}
-      onClick={() => !current && onSelect(group)}
+      onClick={() => onSelect(group)}
     >
       <Icon name={GROUP_ICON[group]} size={20} />
       {t(`device.group_${group}`)}
@@ -51,7 +51,11 @@ function GroupButton({
   );
 }
 
-/** The groups in their order, the shown one marked; a tap shows another one, and the focus stays on it. */
+/**
+ * The groups in their order, the shown one marked; a tap shows another one, and the
+ * focus stays on it. A tap on the shown one is a choice too: it may only stand in for
+ * one that is not there.
+ */
 export function GroupList({
   groups,
   current,

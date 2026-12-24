@@ -31,12 +31,15 @@ export const DETAILS_FLOOR = 10;
 
 export const px = (value: string) => Number.parseFloat(value) || 0;
 
-/** The words of the log for the zones a form and `full` give. */
-function zonesOf(form: Form, full: boolean | undefined): string {
+/** The words of the log for the zones a form, `full` and `equal` give. */
+function zonesOf(form: Form, full: boolean | undefined, equal: boolean | undefined): string {
   if (form === 'wide' && full) {
     return 'three columns';
   }
-  return form === 'narrow' || form === 'split' ? 'one column' : 'side column';
+  if (form === 'narrow' || form === 'split') {
+    return 'one column';
+  }
+  return equal ? 'two columns' : 'side column';
 }
 
 /** The attributes of a zone: its class and, where it may scroll, its name. */
@@ -140,6 +143,8 @@ export function PanelLayout(
     name: string;
     form: Form;
     full?: boolean;
+    /** Whether the stylesheet gives this panel columns of one width: only the log says so. */
+    equal?: boolean;
     list: ComponentChildren;
     scroll: ZoneScroll;
     /**
@@ -169,7 +174,7 @@ export function PanelLayout(
     }
   }).current;
   useScrollRegions(zones, mark);
-  const placed = zonesOf(form, full);
+  const placed = zonesOf(form, full, props.equal);
   // Once per change, also when the tab is opened again.
   useLayoutEffect(() => {
     sayOnChange(memory, `roborock-dashboard-card: ${name} zones: %s`, placed);

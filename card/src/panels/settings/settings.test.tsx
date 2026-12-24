@@ -447,6 +447,30 @@ describe('the groups of settings', () => {
     expect(new Set(asked.mock.calls.flat())).toEqual(new Set(['floor']));
   });
 
+  it('begins a group at its top, and leaves the scroll alone otherwise', async () => {
+    const kept = new Map<string, DeviceSettingsGroup>();
+    const root = await show({ live: all, kept });
+    const zones = [...root.querySelectorAll<HTMLElement>('.zones > div')];
+    const scrolled = () => zones.map((zone) => zone.scrollTop);
+    zones.forEach((zone) => (zone.scrollTop = 80));
+    await act(() => render(element({ live: { ...all, data: { ...all.data, battery: 41 } }, kept }), root));
+    await act(() => render(element({ live: all, kept, form: 'medium' }), root));
+    await tap(groupButton(root, 'Dock'));
+    expect(scrolled()).toEqual([80, 80, 80]);
+    await tap(groupButton(root, 'Floors'));
+    expect(scrolled()).toEqual([0, 0, 0]);
+    expect([...root.querySelectorAll('.zones > div')]).toEqual(zones);
+  });
+
+  it('a tap on the group that stands in for a missing one is a choice', async () => {
+    const kept = new Map<string, DeviceSettingsGroup>([[VACUUM, 'floor']]);
+    const without = withGroups({ dock: ROWS, carpet: CARPETS });
+    const root = await show({ live: without, kept });
+    await tap(groupButton(root, 'Dock'));
+    await act(() => render(element({ live: all, kept }), root));
+    expect(current(root)).toEqual(['Dock']);
+  });
+
   it('closes the open row with its group', async () => {
     const root = await show({ live: all });
     await tap(rowOf(root, 'When to wash'));

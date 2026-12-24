@@ -11,7 +11,7 @@ describe('the list of the groups of settings', () => {
     document.body.replaceChildren();
   });
 
-  it('has a button with its icon for each group, marks the shown one, and tells a tap on another', async () => {
+  it('has a button with its icon for each group, marks the shown one, and tells every tap', async () => {
     const onSelect = vi.fn<(group: DeviceSettingsGroup) => void>();
     const root = await mount(
       <GroupList groups={['dock', 'carpet', 'floor']} current="carpet" onSelect={onSelect} t={createTranslator('en')} />,
@@ -21,9 +21,9 @@ describe('the list of the groups of settings', () => {
     expect(buttons.map((one) => one.getAttribute('aria-current'))).toEqual([null, 'true', null]);
     expect(buttons.map((one) => one.querySelector('path')!.getAttribute('d'))).toEqual([ICONS.station, ICONS.carpets, ICONS.floors]);
     await act(() => buttons[1].click());
-    expect(onSelect).not.toHaveBeenCalled();
+    expect(onSelect.mock.lastCall).toEqual(['carpet']);
     await act(() => buttons[2].click());
-    expect(onSelect).toHaveBeenCalledExactlyOnceWith('floor');
+    expect(onSelect.mock.calls).toEqual([['carpet'], ['floor']]);
   });
 
   it.each([[true, 'the current tab'], [false, 'nothing']])('a focused list that goes, with a tab bar %s, gives the focus to %s', async (bar, told) => {

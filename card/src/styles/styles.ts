@@ -295,15 +295,17 @@ nav button[aria-current] {
    between its head and its content, and the sections of a group 12px apart.
    Rows of a list inside may have thin lines between them. Inside it the
    secondary text is the one that holds its contrast on the section. */
+.section, .wide .group-list {
+  background: var(--rr-section);
+  /* The radius of the theme's cards, at most 12px. A panel view makes its card
+     square and keeps the theme's radius aside. */
+  border-radius: min(var(--restore-card-border-radius, var(--ha-card-border-radius, 12px)), 12px);
+}
 .section {
   --secondary-text-color: var(--rr-muted-on-tint);
   box-sizing: border-box;
   padding: 16px;
   border: 0;
-  background: var(--rr-section);
-  /* The radius of the theme's cards, at most 12px. A panel view makes its card
-     square and keeps the theme's radius aside. */
-  border-radius: min(var(--restore-card-border-radius, var(--ha-card-border-radius, 12px)), 12px);
 }
 .section + .section {
   margin-top: 12px;
@@ -2247,8 +2249,6 @@ button.part > .icon:last-of-type {
   flex-flow: column nowrap;
   gap: 4px;
   padding: 8px;
-  border-radius: min(var(--restore-card-border-radius, var(--ha-card-border-radius, 12px)), 12px);
-  background: var(--rr-section);
 }
 .wide .group-button {
   gap: 10px;

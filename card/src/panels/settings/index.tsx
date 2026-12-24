@@ -4,7 +4,7 @@
 // hidden). The rows, their values and what they offer come with the live payload
 // (data/device-settings.ts); opening a group has the integration read those of it that
 // core does not have. A choice is `controls.chooseDevice` (data/controls.ts).
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { PanelProps } from '../../card/panels';
 import {
   DEVICE_GROUPS,
@@ -153,6 +153,11 @@ export function SettingsPanel({ data, t, form }: PanelProps) {
   }, [group, shown]);
   // The open row goes with its group, and is closed when that one is shown again.
   useEffect(() => setOpen(null), [group]);
+  // A group begins at its top, wherever the one before it was scrolled to.
+  const zones = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    [...(zones.current?.children ?? [])].forEach((zone) => (zone.scrollTop = 0));
+  }, [group]);
   if (live.status === 'error') {
     return <ErrorNotice code={live.code} t={t} />;
   }
@@ -197,6 +202,8 @@ export function SettingsPanel({ data, t, form }: PanelProps) {
           name="settings"
           form={form}
           full={form === 'wide' && !listed}
+          equal
+          zonesRef={zones}
           memory={data.photoChanges}
           scroll={{ list: list.name, stage: stage?.name, details: details?.name }}
           list={list.sections}

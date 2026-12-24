@@ -185,6 +185,20 @@ describe('useDeviceSettings', () => {
     expect(sent()).toEqual([ask, { ...ask, group: 'floor' }, ask]);
   });
 
+  it('reads anew on the way back to a group before the one between was answered', async () => {
+    await show();
+    await answer(0, { code: 'ok' });
+    expect(asking.at(-1)).toBe(false);
+    await again({ group: 'floor' });
+    await again();
+    expect(asking.at(-1)).toBe(true);
+    // The late answer for the other group is none for this one.
+    await answer(1, { code: 'ok' });
+    expect(asking.at(-1)).toBe(true);
+    await answer(2, { code: 'ok' });
+    expect(asking.at(-1)).toBe(false);
+  });
+
   it('ends the retries of a group with it', async () => {
     await show();
     await act(() => reads.retry('dry_time'));
