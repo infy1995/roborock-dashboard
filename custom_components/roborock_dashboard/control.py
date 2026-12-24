@@ -17,7 +17,8 @@ sends them; the rules are those of ``parsing/clean_modes.py``), ``rooms``
 ``reset_part`` (a part's counter starts again, as the app resets it),
 ``order`` (the cleaning order of the rooms of the current map, as the app
 stores it), ``set_room_settings`` (the settings of some rooms, sent with those of
-all others, as the robot takes only the whole table),
+all others, as the robot takes only the whole table), ``custom_rooms`` (a clean of
+chosen rooms, each with its own settings, as the app starts it in Customize),
 ``whole_home`` (a clean of the whole home, as the app starts it),
 ``skip`` (the robot leaves the place it cleans, as the app skips it),
 ``add_area`` (one more area for the clean that runs, as the app adds it),
@@ -96,6 +97,7 @@ from .parsing.room_settings import (
     changed_table,
     check_values,
     holds_changes,
+    room_start,
     segment_of,
     table_version,
     values_of,
@@ -136,6 +138,7 @@ ACTIONS: Final = (
     "reset_part",
     "order",
     "set_room_settings",
+    "custom_rooms",
     "whole_home",
     "skip",
     "add_area",
@@ -261,8 +264,19 @@ class ControlContext:
         answer = self.answer
         if answer is not None:
             return answer.fan_power, answer.water_box_mode, answer.mop_mode
-        known = cleaning_values(self.status) if self.known is None else self.known
-        return known[:3]
+        return self._known[:3]
+
+    @property
+    def passes(self) -> int | None:
+        """The passes the robot keeps, by the same sources."""
+        answer = self.answer
+        if answer is not None and answer.repeat is not None:
+            return answer.repeat
+        return self._known[3]
+
+    @property
+    def _known(self) -> ShownCodes:
+        return cleaning_values(self.status) if self.known is None else self.known
 
 
 @dataclass(frozen=True)
@@ -290,6 +304,8 @@ class CommandRule:
     for its read-back also when nothing is to be sent, by core's status and the
     answer of the read before: only while the first still shows what the second
     denies, so that refused requests do not bring core's poll forward.
+    ``read_back_unanswered``: core is asked for it also when the command got no
+    answer, so that the card soon shows whether the robot began.
     ``waits``: while another control holds the slot, the request may wait for it
     within its 5 s instead of being ``busy`` at once. Only for a setting, which
     done later still does what the user chose; a start or an action does not.
@@ -307,11 +323,12 @@ class CommandRule:
     build: Callable[[ControlContext, Mapping[str, object]], list[RobotCommand]]
     describe: Callable[[list[RobotCommand]], str] | None = None
     cleaning: bool = True
-    check: Callable[[ControlContext, Mapping[str, object]], None] | None = None
+    check: Callable[[ControlContext, Mapping[str, object]], object] | None = None
     before: Callable[[VacuumManager], Awaitable[object]] | None = None
     once: bool = False
     follow: bool = False
     read_back_unsent: Callable[[object, CleanStatus], bool] | None = None
+    read_back_unanswered: bool = False
     waits: bool = False
     device: DeviceSetting | None = None
     dock: DockTask | None = None
@@ -534,7 +551,7 @@ _SETTING_COMMANDS: Final = frozenset(
 )
 ROOMS_COMMAND: Final = "app_segment_clean"
 # The actions that start a clean: one command each, so either ``ok`` or nothing.
-_STARTS: Final = frozenset({"rooms", "zones", "whole_home"})
+_STARTS: Final = frozenset({"rooms", "zones", "custom_rooms", "whole_home"})
 # The states a room or zone clean may start in, as the app's home screen starts one:
 # idle, or on the dock charging or charged. Any other (a clean, a pause, the
 # way home, the dock's work, an update, building a map, an error, an unknown
@@ -693,20 +710,31 @@ def _check_one_pass_in_vac_then_mop(context: ControlContext, repeat: int) -> Non
         raise ControlRefused("not_offered", "one pass in vac then mop")
 
 
-def _is_custom(context: ControlContext) -> bool:
-    """Whether the robot is in custom mode: any of its values is custom's.
+def _custom_readings(context: ControlContext) -> list[bool]:
+    """Whether the robot is in custom mode, by each way its values may be now.
 
-    By our own answer when it was just asked, else by core's status with what
-    our last controls set; where that is not sure, also when it only may be.
+    Any of its values that is custom's makes it custom mode. By our own answer when
+    it was just asked, else by core's status with what our last controls set, and
+    where that is not sure also by what the robot may have instead.
     """
     candidates = [context.codes]
     if context.answer is None and context.maybe is not None:
         candidates.append(context.maybe[:3])
     features = context.features.clean_modes
-    return any(
+    return [
         get_reported_special_mode(*codes, features) is CleaningMode.CUSTOM
         for codes in candidates
-    )
+    ]
+
+
+def _is_custom(context: ControlContext) -> bool:
+    """Whether the robot is in custom mode, or may be."""
+    return any(_custom_readings(context))
+
+
+def _is_surely_custom(context: ControlContext) -> bool:
+    """Whether the robot is in custom mode by all that is known."""
+    return all(_custom_readings(context))
 
 
 def _build_rooms(
@@ -979,6 +1007,19 @@ def _check_room_settings(context: ControlContext, data: Mapping[str, object]) ->
     _segments_of_request(rooms, {"segments": ids}, least=1, most=MAX_ROOM_ID)
 
 
+def _table_of_request(context: ControlContext, data: Mapping[str, object]) -> RoomTable:
+    """The table read for this very request, if it is the one the user saw.
+
+    ``settings_changed`` for another one, whatever the integration remembers.
+    """
+    table = context.table
+    if table is None:  # the row's read always gives one
+        raise ControlRefused("settings_changed", "no table")
+    if table_version(table) != data["settings_version"]:
+        raise ControlRefused("settings_changed", "another table")
+    return table
+
+
 def _build_room_settings(
     context: ControlContext, data: Mapping[str, object]
 ) -> list[RobotCommand]:
@@ -993,11 +1034,7 @@ def _build_room_settings(
     does not matter and stays.
     """
     _check_room_settings(context, data)
-    table = context.table
-    if table is None:  # the row's read always gives one
-        raise ControlRefused("settings_changed", "no table")
-    if table_version(table) != data["settings_version"]:
-        raise ControlRefused("settings_changed", "another table")
+    table = _table_of_request(context, data)
     modes = context.features.clean_modes
     passes = context.features.is_custom_clean_mode_count_supported
     changes = _room_changes(data)
@@ -1027,6 +1064,70 @@ def _describe_room_settings(commands: list[RobotCommand]) -> str:
 
 async def _async_read_table(manager: VacuumManager) -> _ReadTable:
     return _ReadTable(await manager.async_read_room_table())
+
+
+CUSTOM_ROOMS_COMMAND: Final = "app_segment_clean_subdivision"
+# The region whose robots the app gives another order mode.
+_US: Final = "us"
+
+
+def _check_custom_start(context: ControlContext) -> None:
+    """Refuse a start with settings of its own unless the robot is ready for one.
+
+    ``robot_busy`` as for a plain clean of rooms, ``not_offered`` for a robot without
+    such a start, and ``not_custom`` unless the robot is surely in custom mode: in
+    another one the user sees, and expects, the settings of that mode.
+    """
+    _check_rooms_robot(context)
+    if not context.features.custom_start:
+        raise ControlRefused("not_offered", "no start with settings of each room")
+    if not _is_surely_custom(context):
+        raise ControlRefused("not_custom")
+
+
+def _custom_start_modes(context: ControlContext) -> tuple[int, int]:
+    """The order mode and the outer passes of a start with settings of its own.
+
+    As the app sends them: 0 only in the US, so 1 while the region is not known;
+    the robot's own passes where it keeps them. The places have their own.
+    """
+    stored = context.features.clean_modes.is_clean_count_setting_supported
+    return int(context.location != _US), (stored and context.passes) or 1
+
+
+def _check_custom_rooms(
+    context: ControlContext, data: Mapping[str, object]
+) -> list[int]:
+    """The rooms of a start with their own settings, checked without the robot."""
+    _check_custom_start(context)
+    rooms = _current_rooms(context, data)
+    return _segments_of_request(rooms, data, least=1, most=MAX_ROOM_ID)
+
+
+def _build_custom_rooms(
+    context: ControlContext, data: Mapping[str, object]
+) -> list[RobotCommand]:
+    """The command of a clean of rooms in custom mode (compared with the app plugin).
+
+    One object, not in a list, with the rooms in the order of the request, each with
+    its settings from the table read for this very request (``settings_changed`` when
+    it is not the one the user saw). The one pass of vac then mop is a rule of the
+    settings of the whole home, not of these.
+    """
+    segments = _check_custom_rooms(context, data)
+    table = _table_of_request(context, data)
+    order_mode, repeat = _custom_start_modes(context)
+    modes = context.features.clean_modes
+    params = room_start(table, segments, modes, order_mode=order_mode, repeat=repeat)
+    return [(CUSTOM_ROOMS_COMMAND, params)]
+
+
+def _describe_custom_rooms(commands: list[RobotCommand]) -> str:
+    """How many rooms go, never which."""
+    [(_, params)] = commands  # the one command of ``_build_custom_rooms``
+    start = cast(dict[str, object], params)
+    rooms, mode = len(cast(list[object], start["data"])), start["clean_order_mode"]
+    return f"{rooms} room(s) with their own settings, order mode {mode}"
 
 
 WHOLE_HOME_COMMAND: Final = "app_start"
@@ -1446,6 +1547,18 @@ COMMANDS: Final[Mapping[str, CommandRule]] = MappingProxyType(
             check=_check_room_settings,
             before=_async_read_table,
             waits=True,
+            table=True,
+        ),
+        "custom_rooms": CommandRule(
+            action="custom_rooms",
+            sends=frozenset({CUSTOM_ROOMS_COMMAND}),
+            build=_build_custom_rooms,
+            describe=_describe_custom_rooms,
+            cleaning=False,
+            check=_check_custom_rooms,
+            before=_async_read_table,
+            once=True,
+            read_back_unanswered=True,
             table=True,
         ),
         "whole_home": CommandRule(
@@ -1872,10 +1985,12 @@ def _note_done(
 def _note_not_done(
     manager: VacuumManager, rule: CommandRule, outcome: Literal["timeout", "failed"]
 ) -> None:
-    """Tell the manager of a command that did not go through."""
+    """Tell the manager, and core where it helps, of a command that failed."""
     if rule.follow and outcome == "timeout":
         # It may have been carried out: the robot tells where it goes.
         manager.note_action()
+    if rule.read_back_unanswered and outcome == "timeout":
+        _read_back(manager, rule.action)
     if rule.dock is not None and outcome == "failed":
         # The robot's own refusal; without an answer the action stays watched.
         manager.drop_dock_action()
@@ -2009,7 +2124,7 @@ async def _async_before(
 def _checked(
     manager: VacuumManager,
     rule: CommandRule,
-    check: Callable[[ControlContext, Mapping[str, object]], None],
+    check: Callable[[ControlContext, Mapping[str, object]], object],
     data: Mapping[str, object],
 ) -> ControlResult | None:
     """Run a row's check before its read; why it refuses, or ``None``."""

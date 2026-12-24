@@ -361,6 +361,17 @@ export type ControlCall =
       /** The `version` of the settings that were shown (`RoomSettingsAnswer`). */
       settings_version: string;
       rooms: ({ id: number } & RoomValues)[];
+    }
+  | {
+      /** A clean of rooms in the mode Customize, each with its own settings. */
+      action: 'custom_rooms';
+      map: number;
+      /** The `version` of the `map_rooms` grid the rooms were chosen on. */
+      map_rooms_version: string;
+      /** The `version` of the settings that were shown (`RoomSettingsAnswer`). */
+      settings_version: string;
+      /** In the order they are cleaned. */
+      segments: number[];
     };
 
 /** The cleaning order of the rooms to store. */

@@ -218,6 +218,15 @@
         { "id": 2, "mode": "vacuum", "fan": 102, "water": 200, "route": null, "passes": 1 }
       ]
     },
+    "control_custom_rooms": {
+      "type": "roborock_dashboard/control",
+      "entity_id": "vacuum.robot",
+      "action": "custom_rooms",
+      "map": 0,
+      "map_rooms_version": "208732d03d5584ab",
+      "settings_version": "124f0f3c4b17af30",
+      "segments": [3, 2]
+    },
     "control_whole_home": {
       "type": "roborock_dashboard/control",
       "entity_id": "vacuum.robot",
@@ -295,7 +304,8 @@
         "dirty_tank": { "code": "refused", "reason": "dirty_tank" }
       },
       "room_settings": {
-        "settings_changed": { "code": "refused", "reason": "settings_changed" }
+        "settings_changed": { "code": "refused", "reason": "settings_changed" },
+        "not_custom": { "code": "refused", "reason": "not_custom" }
       }
     },
     "map_rooms": {

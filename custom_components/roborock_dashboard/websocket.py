@@ -895,6 +895,19 @@ CONTROL_FIELDS: dict[str, probatio.Schema] = {
             ),
         }
     ),
+    "custom_rooms": probatio.Schema(
+        {
+            probatio.Required("map"): _MAP,
+            # The version of the grid the rooms were chosen on.
+            probatio.Required("map_rooms_version"): _MAP_ROOMS_VERSION,
+            # The version of the settings that were shown (``room_settings``).
+            probatio.Required("settings_version"): _SETTINGS_VERSION,
+            # In the order they are cleaned.
+            probatio.Required("segments"): probatio.All(
+                [_ROOM_ID], probatio.Length(min=1, max=MAX_ROOM_ID), _ids
+            ),
+        }
+    ),
     "set_device_setting": probatio.Schema(
         {
             probatio.Required("group"): probatio.In(

@@ -290,6 +290,16 @@ describe('the control command', () => {
       },
       requests.control_room_settings,
     ],
+    [
+      {
+        action: 'custom_rooms',
+        map: 0,
+        map_rooms_version: '208732d03d5584ab',
+        settings_version: commands.answers.room_settings.examples.ok.version,
+        segments: [3, 2],
+      },
+      requests.control_custom_rooms,
+    ],
     [{ action: 'whole_home' }, requests.control_whole_home],
     [{ action: 'skip', place: requests.control_skip.place }, requests.control_skip],
     [
