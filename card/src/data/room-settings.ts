@@ -181,17 +181,20 @@ export const roomsOption = (rooms: ReadonlyMap<number, RoomValues>): string =>
 /** The rooms of such an option. */
 export const roomsOfOption = (option: string): RoomChange[] => JSON.parse(option) as RoomChange[];
 
+/** The settings of one room as a text, the same for the same ones. */
+export const roomText = (values: RoomValues): string => roomsOption(new Map([[0, values]]));
+
 /** Whether two rooms are set the same. */
-export const sameRoom = (one: RoomValues, other: RoomValues): boolean =>
-  roomsOption(new Map([[0, one]])) === roomsOption(new Map([[0, other]]));
+export const sameRoom = (one: RoomValues, other: RoomValues): boolean => roomText(one) === roomText(other);
 
 /** What a map and a version of its rooms are held against, in a change that waits. */
 export const markOf = ({ map, map_rooms_version: version }: MapOf): string => `${map} ${version}`;
 
 const ROOMS: MessageKey = 'settings.rooms';
 
-/** What a change of the rooms that was not sent says. */
-export const roomsNotSent = (t: Translate): string => notSentText(ROOMS, t);
+/** What a change of the rooms that was not sent says; `changed`: as they were set elsewhere meanwhile. */
+export const roomsNotSent = (t: Translate, changed = false): string =>
+  changed ? t('settings.rooms_changed') : notSentText(ROOMS, t);
 
 /** What the answer to a change of the rooms says, with the word for the log; null when they are as asked. */
 export function roomSettingsNotice(answer: ControlAnswer | ControlRejected, t: Translate): [string, string] | null {

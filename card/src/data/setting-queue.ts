@@ -15,6 +15,8 @@ export interface Change {
   option: string;
   /** For the rooms: the map and version of its rooms that they are of. */
   map?: string;
+  /** For the rooms: the settings each may have as the change goes (`roomText`), those it was built on; others were set elsewhere. */
+  built?: ReadonlyMap<number, readonly string[]>;
   /** The time that goes with the option, where it has one. */
   time?: string;
   vacuum: string;
@@ -52,6 +54,8 @@ export interface QueueMoment {
   offered(change: Change): boolean;
   /** Whether the vacuum takes no change of that group, or of that row, now. */
   blocked(change: Change): boolean;
+  /** Whether what the change was built on was changed elsewhere, which it would undo. */
+  changed(change: Change): boolean;
 }
 
 type Queue = readonly Change[];
@@ -105,7 +109,10 @@ function reasonAgainst(change: Change, at: QueueMoment): DropReason | null {
   if (ofMode && change.mode !== null && change.mode !== at.mode) {
     return 'mode_changed';
   }
-  return at.offered(change) ? null : 'not_offered';
+  if (!at.offered(change)) {
+    return 'not_offered';
+  }
+  return at.changed(change) ? 'settings_changed' : null;
 }
 
 /**

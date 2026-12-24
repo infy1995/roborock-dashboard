@@ -411,6 +411,128 @@ describe('useControls: what still waits as a change of the rooms is answered', (
   });
 });
 
+describe('useControls: a waiting change of the rooms and changes made elsewhere', () => {
+  const dockFirst = async () => {
+    await start();
+    await act(() => latest.chooseDevice('dock', 'wash_towel_mode', '0'));
+  };
+  const reread = async (data: RoomSettingsAnswer) => {
+    await act(() => rooms.read());
+    await read(data);
+  };
+  const LOG = ['roborock-dashboard-card: control %s: dropped (%s)', 'room_settings', 'settings_changed'];
+
+  it('does not undo one that the answer to the write before it brings', async () => {
+    await both();
+    await answer(0, { code: 'busy', room_settings: after('b', { ...BEDROOM, water: 201 }) });
+    expect(sent()).toHaveLength(1);
+    expect(latest.notices).toEqual(['The vacuum is busy, try again.']);
+    expect(debug).toHaveBeenCalledWith(...LOG);
+  });
+
+  it('does not undo one that a new read brings while it waits behind another setting', async () => {
+    await dockFirst();
+    await tap(3, 'fan', '104');
+    await reread(after('b', { ...KITCHEN, water: 201 }));
+    await answer(0, { code: 'ok' });
+    expect(sent()).toHaveLength(1);
+    expect(latest.notices).toEqual([TEXT.changed]);
+    expect(debug).toHaveBeenCalledWith(...LOG);
+  });
+
+  it.each([
+    ['the same room', 3, 'passes', '1'],
+    ['another room', 2, 'fan', '101'],
+  ] as const)('does not undo it either after one more tap on %s', async (_, id, key, option) => {
+    await dockFirst();
+    await tap(3, 'fan', '104');
+    await reread(after('b', { ...KITCHEN, water: 201 }));
+    await tap(id, key, option);
+    await answer(0, { code: 'ok' });
+    expect(sent()).toHaveLength(1);
+    expect(latest.notices).toEqual([TEXT.changed]);
+  });
+
+  it.each([
+    ['its room', 2, after('b', { ...KITCHEN, fan: 104 }, { ...BEDROOM, water: 201 })],
+    ['the room just written', 3, after('b', { ...KITCHEN, fan: 104, passes: 1 })],
+  ] as const)('does not undo one of %s that the read back of our own write shows', async (_, id, table) => {
+    await start();
+    await tap(3, 'fan', '104');
+    await tap(id, 'route', '304');
+    await answer(0, { code: 'ok', room_settings: table });
+    expect(sent()).toHaveLength(1);
+    expect(latest.notices).toEqual([TEXT.changed]);
+  });
+
+  it('goes by the new version where only other rooms changed', async () => {
+    await both();
+    const first = OK.rooms![0];
+    await answer(0, { code: 'busy', room_settings: after('b', { ...first, passes: 2 }) });
+    expect(sent()[1]).toEqual(write('b', { ...BEDROOM, fan: 101 }));
+  });
+
+  it('goes for the room whose own write before it was not taken', async () => {
+    await start();
+    await tap(3, 'fan', '104');
+    await tap(3, 'water', '201');
+    await answer(0, { code: 'failed', room_settings: OK });
+    expect(sent()[1]).toEqual(write(OK.version!, { ...KITCHEN, fan: 104, water: 201 }));
+  });
+
+  it('counts from the new tap for a room that was put back', async () => {
+    await dockFirst();
+    await tap(2, 'fan', '101');
+    await tap(3, 'fan', '104');
+    await tap(3, 'fan', '103');
+    const kitchen = { ...KITCHEN, water: 201 };
+    await reread(after('b', kitchen));
+    await tap(3, 'fan', '104');
+    await answer(0, { code: 'ok' });
+    expect(sent()[1]).toEqual(write('b', { ...BEDROOM, fan: 101 }, { ...kitchen, fan: 104 }));
+  });
+
+  it('is dropped under the notice of the write also with another setting before it', async () => {
+    await start();
+    await tap(3, 'fan', '104');
+    await act(() => latest.chooseDevice('dock', 'wash_towel_mode', '0'));
+    await tap(2, 'fan', '101');
+    await answer(0, { code: 'busy', room_settings: after('b', { ...BEDROOM, water: 201 }) });
+    expect(latest.roomValues.size).toBe(0);
+    await answer(1, { code: 'ok' });
+    expect([sent().length, latest.notices]).toEqual([2, ['The vacuum is busy, try again.']]);
+  });
+
+  it('tells one for the rooms before when the first tap on newer rooms takes its place, which goes', async () => {
+    await both();
+    await again({ grid: gridAt(NEXT) });
+    await read({ ...after('d'), map_rooms_version: NEXT });
+    await tap(2, 'water', '201');
+    expect(latest.notices).toEqual([TEXT.notSent]);
+    expect([...latest.roomValues.keys()]).toEqual([2]);
+    // The write for the rooms before does not take the new tap along.
+    await answer(0, { code: 'refused', reason: 'map_changed' });
+    expect(sent()[1]).toEqual({ ...write('d', { ...BEDROOM, water: 201 }), map_rooms_version: NEXT });
+  });
+
+  it('takes no tap while a new mode is taken but not shown yet', async () => {
+    await start();
+    await act(() => latest.choose('mode', 'vac_and_mop'));
+    await answer(0, { code: 'ok' });
+    await tap(3, 'fan', '104');
+    expect([sent().length, latest.roomValues.size, latest.notices]).toEqual([1, 0, []]);
+  });
+
+  it('takes a tap as soon as Customize, just chosen, shows', async () => {
+    await start({ cleaning: { ...CUSTOM, mode: 'vac_and_mop' } });
+    await act(() => latest.choose('mode', 'custom'));
+    await answer(0, { code: 'ok' });
+    await again();
+    await tap(3, 'fan', '104');
+    expect(sent()[1]).toEqual(write(OK.version!, { ...KITCHEN, fan: 104 }));
+  });
+});
+
 describe('roomSettingsNotice', () => {
   const [en, pl] = [createTranslator('en'), createTranslator('pl')];
   const UNCONFIRMED_PL = 'Robot nie potwierdził zmiany ustawień pokoi. Karta pokazuje to, co z niego odczytała.';
