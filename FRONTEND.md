@@ -44,11 +44,16 @@ does today.
   across the panel, without zones, and a clean opened meanwhile keeps its
   zones. In Settings
   (the last tab, only while the vacuum has a setting or, with controls, a job of the dock to show; the open tab stays,
-  with a notice in place of the rows) a zone is a column of sections: Mop washing,
-  then Emptying the bin and Mop drying, then Maintenance (on a `medium` card under Mop drying, on a phone last). The columns are equal, three on every
-  `wide` card and two on a `medium` one, without the map's proportions; a section
+  with a notice in place of the rows) one group of settings is shown at a time: Dock, Carpets or Floors.
+  With more than one of them the list of groups (`GroupList`) stands before the zones, one element
+  that CSS alone places: 240px at the left on a `wide` card, a row of 40px buttons above the sections on
+  others. The card remembers the group by vacuum, and only the shown group is read. A zone is a column of sections. Of the dock: Mop washing,
+  then Emptying the bin and Mop drying, then Maintenance (on a `medium` card under Mop drying, beside the list
+  under Mop washing, on a phone last); of the carpets Carpets, then Vacuuming carpets; of the floors Driving and mops,
+  then Thorough cleaning and Avoiding obstacles. The columns are equal, three on a
+  `wide` card without the list, two beside it and on a `medium` one, without the map's proportions; a section
   without rows is not drawn, and a column that is empty lets the next one move to the
-  left. The notices stand above the zones, over all columns. In "Now" List holds what is to be read
+  left. The notices stand above the zones, over the list of groups and all columns. In "Now" List holds what is to be read
   (the warnings first, then Clean and the routines under it, then "This clean" or the Dock, the parts and "Before
   that" below the three columns); Stage the map, or
   the line "No map" where there is none; Details the timeline of the running
@@ -296,9 +301,9 @@ does today.
 4. **Theme.** Colours come from theme variables; the colours of marks on the
    map, the favorite yellow (`--rr-favorite`, `#fdd835`, the owner's
    decision), the white focus of a photo tile in a dark theme
-   (`--rr-photo-focus`, the owner's decision) and the border of the time field in
-   Settings (`#8a8a8a` in both themes, as on the boards; no theme variable gives
-   it in both) are the exceptions. The type takes the theme's family in fixed sizes. The
+   (`--rr-photo-focus`, the owner's decision) and the grey of the controls of
+   Settings, the border of the time field and the track of a switch that is off
+   (`#8a8a8a` in both themes, as on the boards; no theme variable gives it in both), are the exceptions. The type takes the theme's family in fixed sizes. The
    radius is the theme's card radius, at most 12px; in a panel view, which makes
    its card square, the radius the theme keeps aside. Light and dark both work,
    with text at 4.5:1 and icons and nodes at 3:1 against their background (the
@@ -787,9 +792,14 @@ are the rules of the controls, which the pull requests that add them keep; where
   Clean, Resume, the station's starts, What to clean and the routines are disabled. Pause and End drop the
   changes not sent, without a notice; any other change dropped says so
   (`settings.not_sent`).
-- **The settings of the dock** (the boards' `settings-*`; `ui/setting-list.tsx`, the
+- **The settings of the dock, the carpets and the floors** (the boards' `settings-*`; `ui/setting-list.tsx`, the
   rows and words of `data/device-settings.ts`). A row names a setting and its value,
-  without an icon (its section has one). A tap opens its values right under it at
+  without an icon (its section has one). The tab shows one group at a time (rule 2, `ui/group-list.tsx`); a vacuum with one group has no
+  list of them. A setting that is on or off is a switch: the whole row is
+  the button (`role="switch"`), at least 56px high with a line under its name that says what
+  it does, always there. A tap sends the opposite of what the row showed as it was pressed,
+  and nothing when a push made it so before the click or the row had no value yet when pressed; a held key sends once
+  (`usePress` of `ui/press.ts`, which the Stop of the dock uses too). Any other row is a list: a tap opens its values right under it at
   every width, never a sheet, one row at a time across the tab; each value is a button of at least
   44px with its note under it, `aria-pressed` and a check at the one the vacuum has.
   A tap applies it and closes the row, Esc closes it, and the focus goes back to the
@@ -802,12 +812,18 @@ are the rules of the controls, which the pull requests that add them keep; where
   until then, and a push does not change what is typed, with one exception: a new
   read of the row that fails leaves it without a value and so without options, the
   row closes and what was typed is gone. The field starts from the last
-  time known. Opening the tab, and a new connection while it is open, has the
-  integration read what core does not have (`useDeviceSettings`: no timer): a row
+  time known. Opening the tab or another group, and a new connection while it is open, has the
+  integration read what core does not have of the shown group (`useDeviceSettings`: no timer): a row
   being read is a dimmed dash and no button; one not read says "Not read", and
   a tap asks for that row again and opens nothing. A change goes through the queue of
-  the cleaning settings and waits as they do, but Pause and End keep it, and a clean,
-  an error or dock work do not hold it back. While the vacuum updates or is offline
+  the cleaning settings and waits as they do, but Pause and End keep it, and an error or
+  dock work do not hold it back, nor does a clean where the integration does not say so. A row
+  that is `blocked` (a clean is on, no map is saved, obstacles are not recognized) keeps its value, dimmed, and neither
+  opens nor sends; the section says why once, above its rows. A change of it that waited is
+  dropped at its turn, with the notice. One not read can still be asked for. Under "On
+  carpets" a line says that another choice hides the rows of vacuuming carpets, while
+  they are there and the row can be changed. With `controls: false` there are no switches (On and Off as
+  text), no dimmed rows and none of these lines. While the vacuum updates or is offline
   the rows keep their values, dimmed, neither open nor ask, and an open one closes;
   the header says why.
 - **The jobs of the dock** (Maintenance on the boards' `settings-*`; `DockJobs` of
@@ -1149,7 +1165,8 @@ are the rules of the controls, which the pull requests that add them keep; where
   scrolls, the wheel zooms; in a narrow card the page scrolls and Ctrl zooms; a
   tap hits a pin). The width and look specs walk the tabs by their buttons,
   so a new panel is checked by them without editing them.
-  `card/e2e/settings.spec.ts` holds the columns of Settings at each form.
+  `card/e2e/settings.spec.ts` holds the columns of Settings at each form, its groups and
+  a switch.
 - `scripts/wsl_mockup_guard.sh` (rule 10) puts each board beside the demo; it
   does not fail on a difference, so whoever runs it looks at the pictures. Which demo
   state, panel and width belong to each board is in the table of the boards'

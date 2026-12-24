@@ -18,8 +18,10 @@ import type { CleanAction } from '../data/clean-actions';
 import type { CleaningPayload, LivePayload } from '../data/types';
 import { cleanTarget, DOCK_TASK_WORDS } from '../format/labels';
 import type { MessageKey, Translate } from '../i18n';
+import { CURRENT_GROUP } from './group-list';
 import { Icon, Spinner } from './icon';
 import type { IconName } from './icons';
+import { usePress } from './press';
 import { Section } from './section';
 import { SettingRows, SettingsLine } from './settings';
 import { RoomTabs, type RoomChoice } from './room-choice';
@@ -160,7 +162,7 @@ function AreaPill(props: Omit<Parameters<typeof ActionButton>[0], 'buttonRef'>) 
 /**
  * A pill of a job of the dock, which goes with the job or as its section moves to
  * another column: its focus goes to itself where it is again, else to the other
- * job, else to the open tab.
+ * job, else to the shown group of settings, else to the open tab.
  */
 function JobPill(props: Omit<Parameters<typeof ActionButton>[0], 'buttonRef'>) {
   const self = useRef<HTMLButtonElement>(null);
@@ -170,11 +172,18 @@ function JobPill(props: Omit<Parameters<typeof ActionButton>[0], 'buttonRef'>) {
     (root) => [
       root.querySelector<HTMLElement>(`.dock-jobs .${own}`),
       root.querySelector<HTMLElement>('.dock-jobs .station-action'),
+      root.querySelector<HTMLElement>(CURRENT_GROUP),
       root.querySelector<HTMLElement>('nav button[aria-current="page"]'),
     ],
     (next) => [
       'roborock-dashboard-card: settings: the focused job went; the focus goes to %s',
-      next ? (next.classList.contains('station-action') ? 'a job' : 'the current tab') : 'nothing',
+      next
+        ? next.classList.contains('station-action')
+          ? 'a job'
+          : next.matches(CURRENT_GROUP)
+            ? 'the current group'
+            : 'the current tab'
+        : 'nothing',
     ],
   );
   return <ActionButton {...props} buttonRef={self} />;
@@ -207,37 +216,18 @@ function PillView({ pill, of }: { pill: Pill; of: keyof typeof PILL_VIEW }) {
 function useStopGuard(pills: readonly Pill[]) {
   const justStopped = (button: Element) =>
     !isStop(button) && pills.find((one) => button.classList.contains(`action-${one.key}`))?.justStopped?.() === true;
-  const down = useRef<{ key: boolean; button: Element; stop: boolean; early: boolean } | null>(null);
   const stopped = useRef(false);
-  const pillOf = (event: Event) => (event.target as Element).closest('button');
   const isStop = (button: Element) => button.classList.contains('station-stop');
-  const note = (event: Event, key: boolean) => {
-    const button = pillOf(event);
-    down.current = button && { key, button, stop: isStop(button), early: justStopped(button) };
-  };
+  const { handlers, pressed } = usePress((button) => ({ stop: isStop(button), early: justStopped(button) }));
   return {
-    onPointerDownCapture: (event: PointerEvent) => note(event, false),
-    onKeyDownCapture: (event: KeyboardEvent) => {
-      if (event.key !== 'Enter' && event.key !== ' ') {
-        return;
-      }
-      if (!event.repeat) {
-        note(event, true);
-      } else if (event.key === 'Enter') {
-        // A held Enter would click again and again; a held space clicks once, as it is let go.
-        event.preventDefault();
-      }
-    },
+    ...handlers,
     onClickCapture: (event: MouseEvent) => {
-      const button = pillOf(event);
-      const pressed = down.current;
-      down.current = null;
+      const own = pressed(event)?.was ?? null;
+      const button = (event.target as Element).closest('button');
       if (!button) {
         return;
       }
       const stop = isStop(button);
-      // A click without a count came from the keyboard, or from assistive technology, which presses nothing first.
-      const own = pressed?.button === button && pressed.key === (event.detail === 0) ? pressed : null;
       const changed = own !== null && own.stop !== stop;
       const early = own ? own.early : justStopped(button);
       const again = event.detail > 1 && stopped.current;

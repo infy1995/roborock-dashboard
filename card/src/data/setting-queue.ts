@@ -2,9 +2,10 @@
 // pure functions: one is on its way at a time, and the next goes once that one is
 // answered. `useControls` (data/controls.ts) holds the queue, sends what `next`
 // gives and tells what was dropped. It lives in memory only and goes with the card.
+import type { DeviceSettingsGroup } from './types';
 
-/** The cleaning settings (the Clean section), or those of the dock. */
-export type SettingGroup = 'cleaning' | 'dock';
+/** The cleaning settings (the Clean section), or a group of those of the vacuum and its dock. */
+export type SettingGroup = 'cleaning' | DeviceSettingsGroup;
 
 export interface Change {
   id: number;
@@ -17,7 +18,7 @@ export interface Change {
   /** The connection it was tapped on. */
   epoch: number;
   tappedAt: number;
-  /** The cleaning mode shown at the tap; null for the dock, and while the mode is not known. */
+  /** The cleaning mode shown at the tap; null for a setting of the vacuum or its dock, and while the mode is not known. */
   mode: string | null;
   /** `held`: the vacuum took it, and the value is not shown yet. */
   stage: 'waiting' | 'sending' | 'held';
@@ -45,7 +46,7 @@ export interface QueueMoment {
   epoch: number;
   mode: string | null;
   offered(change: Change): boolean;
-  /** Whether the vacuum takes no change of that group now. */
+  /** Whether the vacuum takes no change of that group, or of that row, now. */
   blocked(change: Change): boolean;
 }
 

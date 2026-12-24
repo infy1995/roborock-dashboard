@@ -41,7 +41,7 @@ import {
   type DeviceSettingInParts,
   type RefusalReason,
 } from './controls';
-import { DEVICE_SECTIONS, DEVICE_SETTINGS, requestDeviceSettings, type DeviceReadCode } from './device-settings';
+import { DEVICE_SECTIONS, DEVICE_SETTINGS, requestDeviceSettings, type DeviceReadCode, type DeviceSection } from './device-settings';
 import { requestCleanOrder } from './order';
 import { READ_CLEANING, readCleaning, settingCall, type CleaningRead } from './settings';
 import { usePastMap, type PastMapView } from './hooks';
@@ -251,6 +251,14 @@ describe('the control command', () => {
       { action: 'set_device_setting', group: 'dock', setting: 'dry_status', option: '2', time: '07:05' },
       requests.control_dock_dry_at,
     ],
+    [
+      { action: 'set_device_setting', group: 'carpet', setting: 'carpet_mode', option: 'cross' },
+      requests.control_carpet_mode,
+    ],
+    [
+      { action: 'set_device_setting', group: 'floor', setting: 'gap_clean', option: '1' },
+      requests.control_floor_switch,
+    ],
     [{ action: 'whole_home' }, requests.control_whole_home],
     [{ action: 'skip', place: requests.control_skip.place }, requests.control_skip],
     [
@@ -374,16 +382,20 @@ describe('the control command', () => {
     expect(await sendRefresh(lost, VACUUM)).toEqual({ code: 'rejected', error: 'connection_lost' });
   });
 
-  it('asks for the settings of the dock as the integration expects, and knows its answers', async () => {
+  it('asks for the settings of a group as the integration expects, and knows its answers', async () => {
     const { device_settings: read } = commands.answers;
     const callWS = vi.fn<(message: object) => Promise<unknown>>(() => Promise.resolve(read.examples.busy));
     const hass = fakeHass({ callWS: callWS as never });
     expect(await requestDeviceSettings(hass, VACUUM, 'dock')).toEqual(read.examples.busy);
     await requestDeviceSettings(hass, VACUUM, 'dock', requests.device_settings_row.row);
+    await requestDeviceSettings(hass, VACUUM, 'carpet');
+    await requestDeviceSettings(hass, VACUUM, 'floor');
     // As sent: no `row` at all without one.
     expect(callWS.mock.calls.map(([message]) => JSON.parse(JSON.stringify(message)))).toEqual([
       requests.device_settings,
       requests.device_settings_row,
+      requests.device_settings_carpet,
+      requests.device_settings_floor,
     ]);
     expect(callWS.mock.calls[0][0]).not.toHaveProperty('row');
     expect(DEVICE_SETTINGS).toBe(requests.device_settings.type);
@@ -396,6 +408,9 @@ describe('the control command', () => {
     const lost = fakeHass({ callWS: (() => Promise.reject(3)) as never });
     expect(await requestDeviceSettings(lost, VACUUM, 'dock')).toEqual({ code: 'rejected', error: 'connection_lost' });
   });
+
+  /** The rows the card draws in these sections, in its order. */
+  const keysOf = (...sections: DeviceSection[]): string[] => sections.flatMap((section) => [...DEVICE_SECTIONS[section]]);
 
   it('the settings of the dock are typed as the integration builds them', () => {
     const known: Record<DeviceRowStatus, true> = { ready: true, reading: true, unread: true, unasked: true };
@@ -440,7 +455,7 @@ describe('the control command', () => {
       ['dry_status', '13:33'],
     ]);
     // The card draws each of them, in this order.
-    expect(Object.values(DEVICE_SECTIONS).flat()).toEqual(rows.map(({ key }) => key));
+    expect(keysOf('washing', 'emptying', 'drying')).toEqual(rows.map(({ key }) => key));
     // Without a value there is nothing to choose.
     expect(rows.filter(({ value }) => value === null).map(({ options }) => options)).toEqual([[], []]);
     expect(liveIdle.device_settings).toBeNull();
@@ -520,6 +535,8 @@ describe('the control command', () => {
       ['carpet_side_brush', '1'],
       ['carpet_wires', '0'],
     ]);
+    // The card draws each of them, in this order.
+    expect(keysOf('carpets', 'vacuuming')).toEqual(rows.map(({ key }) => key));
     // In the middle of a clean the integration takes none of them.
     expect(rows.map(({ blocked }) => blocked)).toEqual(rows.map((): DeviceBlock => 'task_running'));
   });
@@ -538,6 +555,7 @@ describe('the control command', () => {
       ['pet_things', '0', 'task_running'],
       ['collision', '1', 'recognition_off'],
     ]);
+    expect(keysOf('driving', 'thorough', 'avoiding')).toEqual(rows.map(({ key }) => key));
   });
 
   it('passes the answer of the integration on as it is', async () => {

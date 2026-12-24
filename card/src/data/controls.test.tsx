@@ -31,7 +31,7 @@ import {
 } from './controls';
 import type { Part, PartKey, StationSwitch } from './facts';
 import type { Hass } from './hass';
-import type { CleaningPayload, DeviceSettingRow } from './types';
+import type { CleaningPayload, DeviceBlock, DeviceSettingRow, DeviceSettingsGroup } from './types';
 import liveDockSettings from '../../../tests/fixtures/websocket/live_dock_settings.json';
 
 const kinds = (state: string, live: string | null = null, active = false, more: Partial<LiveState> = {}) => {
@@ -3007,7 +3007,7 @@ describe('useControls: saving the cleaning order', () => {
   });
 });
 
-describe('useControls: the settings of the dock', () => {
+describe('useControls: the settings of the vacuum and its dock', () => {
   const ROWS = liveDockSettings.device_settings.dock.rows as DeviceSettingRow[];
   /** The rows of the fixture with these changed. */
   const withRow = (key: string, change: Partial<DeviceSettingRow>) =>
@@ -3024,6 +3024,9 @@ describe('useControls: the settings of the dock', () => {
     state?: string;
     live?: { state: string | null; active: boolean };
     dock?: DeviceSettingRow[];
+    /** Its other groups. */
+    carpet?: DeviceSettingRow[];
+    floor?: DeviceSettingRow[];
     epoch?: number;
     entityId?: string;
     reading?: () => Promise<unknown> | null;
@@ -3032,8 +3035,9 @@ describe('useControls: the settings of the dock', () => {
   let hass: Hass;
   let target: HTMLElement;
   let debug: ReturnType<typeof vi.spyOn>;
-  function DockProbe({ state = 'docked', live = { state: null, active: false }, dock = ROWS, epoch = 0, entityId = VACUUM, reading }: Props) {
-    latest = useControls(hass, entityId, state, live, t, epoch, [], { cleaning: CLEANING, dock, reading }, []);
+  function DockProbe({ state = 'docked', live = { state: null, active: false }, dock = ROWS, carpet = [], floor = [], epoch = 0, entityId = VACUUM, reading }: Props) {
+    const device = { dock: { rows: dock, actions: [] }, carpet: { rows: carpet, actions: [] }, floor: { rows: floor, actions: [] } };
+    latest = useControls(hass, entityId, state, live, t, epoch, [], { cleaning: CLEANING, device, reading }, []);
     return null;
   }
   const show = async (props: Props = {}) => {
@@ -3251,6 +3255,95 @@ describe('useControls: the settings of the dock', () => {
       'The vacuum didn\'t confirm the change of "When to wash"; it may have made it.',
       'The change of "Drying time" was not sent. Try again.',
     ]);
+  });
+
+  const FLOOR = (blocked: DeviceBlock | null, gap = '0'): DeviceSettingRow[] => [
+    { key: 'mop_reach', status: 'ready', value: '0', options: ['0', '1'], time: null, blocked: null },
+    { key: 'gap_clean', status: 'ready', value: gap, options: ['0', '1'], time: null, blocked },
+  ];
+  const CARPET = (value: string): DeviceSettingRow[] => [
+    { key: 'carpet_mode', status: 'ready', value, options: ['vacuum', 'mop', 'cross', 'avoid'], time: null, blocked: null },
+  ];
+  const choose = (group: DeviceSettingsGroup, key: string, option: string) =>
+    act(() => latest!.chooseDevice(group, key, option));
+
+  it('goes in the one queue across the groups, each change with its own, held until its own value shows', async () => {
+    const at = { carpet: CARPET('vacuum'), floor: FLOOR(null) };
+    await show(at);
+    await choose('carpet', 'carpet_mode', 'avoid');
+    await choose('floor', 'gap_clean', '1');
+    await tap('smart_wash', '600');
+    // A row is only of its own group.
+    await choose('dock', 'gap_clean', '1');
+    expect(pendingRows()).toEqual({ 'carpet.carpet_mode': 'avoid', 'floor.gap_clean': '1 (waits)', 'dock.smart_wash': '600 (waits)' });
+    await answer(0, { code: 'ok' });
+    await answer(1, { code: 'ok' });
+    expect(sent()).toEqual([
+      request('carpet_mode', 'avoid', { group: 'carpet' }),
+      request('gap_clean', '1', { group: 'floor' }),
+      request('smart_wash', '600'),
+    ]);
+    expect(pendingRows()).toEqual({ 'carpet.carpet_mode': 'avoid', 'floor.gap_clean': '1', 'dock.smart_wash': '600' });
+    await again({ ...at, floor: FLOOR(null, '1') });
+    expect(pendingRows()).toEqual({ 'carpet.carpet_mode': 'avoid', 'dock.smart_wash': '600' });
+    // For good, also when the app sets the old one again.
+    await again(at);
+    expect(pendingRows()).toEqual({ 'carpet.carpet_mode': 'avoid', 'dock.smart_wash': '600' });
+  });
+
+  it('on and off again in a row ends as the last tap says', async () => {
+    await show({ floor: FLOOR(null) });
+    await choose('floor', 'gap_clean', '1');
+    await choose('floor', 'gap_clean', '0');
+    expect(pendingRows()).toEqual({ 'floor.gap_clean': '0 (waits)' });
+    await answer(0, { code: 'ok' });
+    await answer(1, { code: 'ok' });
+    expect(sent().map((one) => one.option)).toEqual(['1', '0']);
+    expect(pendingRows()).toEqual({});
+  });
+
+  it('a blocked row takes no change, and holds back no other one', async () => {
+    const cleans = { state: 'cleaning', live: { state: 'cleaning', active: true }, floor: FLOOR('task_running') };
+    await show(cleans);
+    expect(['gap_clean', 'mop_reach', undefined].map((key) => latest!.settingsBlocked('floor', key))).toEqual([true, false, false]);
+    await choose('floor', 'gap_clean', '1');
+    expect([sent(), latest!.notices]).toEqual([[], []]);
+    await choose('floor', 'mop_reach', '1');
+    expect(sent()).toEqual([request('mop_reach', '1', { group: 'floor' })]);
+  });
+
+  it('a clean that starts drops what waits of a blocked row, with the notice, and lets the others go', async () => {
+    await show({ floor: FLOOR(null) });
+    await tap('smart_wash', '600');
+    await choose('floor', 'gap_clean', '1');
+    await choose('floor', 'mop_reach', '1');
+    await again({ state: 'cleaning', live: { state: 'cleaning', active: true }, floor: FLOOR('task_running') });
+    await answer(0, { code: 'ok' });
+    expect(sent()).toEqual([request('smart_wash', '600'), request('mop_reach', '1', { group: 'floor' })]);
+    expect(latest!.notices).toEqual(['The change of "Narrow gaps" was not sent. Try again.']);
+    expect(debug).toHaveBeenCalledWith('roborock-dashboard-card: control %s: dropped (%s)', 'gap_clean', 'blocked');
+  });
+
+  it('a row that is blocked no more sends nothing by itself', async () => {
+    await show({ floor: FLOOR('task_running') });
+    await choose('floor', 'gap_clean', '1');
+    await again({ floor: FLOOR(null) });
+    expect(sent()).toEqual([]);
+  });
+
+  it.each<[object, string]>([
+    [{ code: 'partial', unconfirmed: ['carpet_mode'] }, 'The vacuum didn\'t confirm the change of "On carpets"; it may have made it.'],
+    [{ code: 'refused', reason: 'task_running' }, 'Couldn\'t change "On carpets". Available once the clean is over.'],
+    [{ code: 'refused', reason: 'map_not_saved' }, 'Couldn\'t change "On carpets". Turn on map saving in the Roborock app first.'],
+  ])('%j is told, the row shows what the vacuum has, and a change of its state takes it away', async (given, text) => {
+    await show({ carpet: CARPET('vacuum') });
+    await choose('carpet', 'carpet_mode', 'avoid');
+    await answer(0, given);
+    expect(latest!.notices).toEqual([text]);
+    expect(pendingRows()).toEqual({});
+    expect(sent()).toHaveLength(1);
+    await again({ carpet: CARPET('vacuum'), state: 'cleaning', live: { state: 'cleaning', active: true } });
+    expect(latest!.notices).toEqual([]);
   });
 
   it('nothing of it is sent to another vacuum', async () => {

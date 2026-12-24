@@ -9,6 +9,7 @@ import { SettingList, type ListRow } from './setting-list';
 const t = createTranslator('en');
 const row = (key: string, more: Partial<ListRow> = {}): ListRow => ({
   key,
+  kind: 'list',
   label: `Row ${key}`,
   value: 'First',
   stands: 'value',
@@ -19,8 +20,19 @@ const row = (key: string, more: Partial<ListRow> = {}): ListRow => ({
   current: '1',
   time: null,
   pending: null,
+  blocked: false,
   ...more,
 });
+/** A switch that is off. */
+const onOff = (more: Partial<ListRow> = {}) =>
+  row('s', {
+    kind: 'switch',
+    note: 'What it does.',
+    value: 'Off',
+    options: [{ option: '0', label: 'Off' }, { option: '1', label: 'On' }],
+    current: '0',
+    ...more,
+  });
 const timed = (more: Partial<ListRow> = {}) =>
   row('t', {
     options: [{ option: '1', label: 'First' }, { option: '2', label: 'At a time', timed: true }],
@@ -29,7 +41,7 @@ const timed = (more: Partial<ListRow> = {}) =>
 
 const onChoose = vi.fn<(key: string, option: string, time?: string) => void>();
 const onRetry = vi.fn<(key: string) => void>();
-type Props = { rows: ListRow[]; blocked?: boolean; plain?: boolean };
+type Props = { rows: ListRow[]; blocked?: boolean; line?: string | null; plain?: boolean };
 /** Two lists that share the open row, as the sections of a tab do. */
 function Lists({ rows, ...more }: Props) {
   const [open, setOpen] = useState<string | null>(null);
@@ -187,6 +199,154 @@ describe('SettingList', () => {
     expect(onRetry).not.toHaveBeenCalled();
     await again(rows);
     expect(values()).toEqual([]);
+  });
+
+  it('a switch is one button that says whether it is on, and changes at the tap', async () => {
+    await show(onOff());
+    expect(head().tagName).toBe('BUTTON');
+    expect([head().getAttribute('role'), head().getAttribute('aria-checked'), head().hasAttribute('aria-expanded')]).toEqual([
+      'switch', 'false', false,
+    ]);
+    // Its name and what it does; the track stands for the value.
+    expect(head().textContent).toBe('Row sWhat it does.');
+    expect(head().querySelector('.setting-switch')).not.toBeNull();
+    await tap(head());
+    expect(onChoose.mock.calls).toEqual([['s', '1', undefined]]);
+    expect(values()).toEqual([]);
+    await again([onOff({ current: '1', value: 'On' })]);
+    expect(head().getAttribute('aria-checked')).toBe('true');
+    await tap(head());
+    expect(onChoose.mock.lastCall).toEqual(['s', '0', undefined]);
+  });
+
+  it('a switch on its way shows the new value with the ring, and a second tap turns it back', async () => {
+    await show(onOff({ value: 'On', pending: { option: '1', sending: true } }));
+    expect([head().getAttribute('aria-checked'), head().getAttribute('aria-busy')]).toEqual(['true', 'true']);
+    expect(head().querySelector('.control-spinner')).not.toBeNull();
+    await tap(head());
+    expect(onChoose.mock.calls).toEqual([['s', '0', undefined]]);
+  });
+
+  it.each<[string, Partial<ListRow>, boolean]>([
+    ['without options', { options: [] }, false],
+    ['with the controls hidden', {}, true],
+  ])('a switch %s says its value in words', async (_, more, plain) => {
+    root = await mount(<Lists rows={[onOff(more)]} plain={plain} />);
+    expect(head().tagName).toBe('DIV');
+    expect(head().hasAttribute('role')).toBe(false);
+    expect(texts(root, '.setting-value')).toEqual(['Off']);
+    await tap(head());
+    expect(onChoose).not.toHaveBeenCalled();
+  });
+
+  it('a switch not read asks for its value, being read is no button', async () => {
+    await show(onOff({ stands: 'unread', value: 'Not read', options: [], current: null }));
+    expect([head().tagName, head().hasAttribute('role')]).toEqual(['BUTTON', false]);
+    await tap(head());
+    expect(onRetry.mock.calls).toEqual([['s']]);
+    expect(onChoose).not.toHaveBeenCalled();
+    await again([onOff({ stands: 'reading', value: '–', options: [], current: null })]);
+    expect(head().tagName).toBe('DIV');
+    // Only a list keeps the place of its chevron.
+    expect(head().querySelector('svg')).toBeNull();
+    await again([row('a', { stands: 'reading', value: '–', options: [], current: null })]);
+    expect(glyph(head())).toBe('next');
+  });
+
+  /** A press and the click it ends in, with what comes between them. */
+  const press = async (by: 'pointer' | 'key', between: () => unknown = () => {}) => {
+    await act(() => void head().dispatchEvent(
+      by === 'pointer' ? new Event('pointerdown', { bubbles: true }) : new KeyboardEvent('keydown', { key: ' ', bubbles: true }),
+    ));
+    await between();
+    await act(() => void head().dispatchEvent(new MouseEvent('click', { bubbles: true, detail: by === 'pointer' ? 1 : 0 })));
+  };
+
+  it.each(['pointer', 'key'] as const)('a tap (%s) means the opposite of what the row showed as it was pressed', async (by) => {
+    const on = onOff({ current: '1', value: 'On' });
+    await show(onOff());
+    // It went on meanwhile, as the user meant: nothing is left to send.
+    await press(by, () => again([on]));
+    expect(onChoose).not.toHaveBeenCalled();
+    expect(console.debug).toHaveBeenCalledWith(
+      'roborock-dashboard-card: settings: a tap on %s ignored (it changed under the finger)', 's',
+    );
+    // The next press starts from what is shown now.
+    await press(by);
+    expect(onChoose.mock.calls).toEqual([['s', '0', undefined]]);
+    // One that nothing was pressed for goes by what is shown.
+    await press(by, () => tap(head()));
+    expect(onChoose.mock.calls.map(([, option]) => option)).toEqual(['0', '0', '0']);
+  });
+
+  // Also one whose last value is still known: it is not shown.
+  const UNREAD = onOff({ stands: 'unread', value: 'Not read', options: [], current: '0' });
+
+  it.each(['pointer', 'key'] as const)('a tap (%s) on a row not read changes nothing when its value came before the click', async (by) => {
+    await show(UNREAD);
+    await press(by, () => again([onOff()]));
+    expect([onChoose.mock.calls, onRetry.mock.calls]).toEqual([[], []]);
+    expect(console.debug).toHaveBeenCalledWith(
+      'roborock-dashboard-card: settings: a tap on %s ignored (it had no value when pressed)', 's',
+    );
+    // Assistive technology presses nothing first: that click goes by what is shown.
+    await tap(head());
+    expect(onChoose.mock.calls).toEqual([['s', '1', undefined]]);
+  });
+
+  it.each([
+    ['not read', UNREAD],
+    ['blocked', onOff({ blocked: true })],
+  ])('a key on a row that is %s leaves nothing for a later click', async (_, before) => {
+    await show(before);
+    await press('key');
+    expect(onChoose).not.toHaveBeenCalled();
+    await again([onOff({ current: '1', value: 'On' })]);
+    await tap(head());
+    expect(onChoose.mock.calls).toEqual([['s', '0', undefined]]);
+  });
+
+  it('a held Enter on a switch clicks once', async () => {
+    await show(onOff());
+    const down = (repeat: boolean) => {
+      const event = new KeyboardEvent('keydown', { key: 'Enter', repeat, bubbles: true, cancelable: true });
+      head().dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    expect([down(false), down(true)]).toEqual([false, true]);
+  });
+
+  it('a blocked row is dimmed with its value and takes no tap, the others do', async () => {
+    const rows = [onOff({ current: '1', value: 'On' }), row('a'), row('b')];
+    await show(...rows);
+    await tap(head(1));
+    await again([{ ...rows[0], blocked: true }, { ...rows[1], blocked: true }, rows[2]], { line: 'Why.' });
+    // The open one closes.
+    expect(values()).toEqual([]);
+    expect([head(0), head(1), head(2)].map((one) => [one.getAttribute('aria-disabled'), one.classList.contains('dim')])).toEqual([
+      ['true', true],
+      ['true', true],
+      [null, false],
+    ]);
+    expect(head(0).getAttribute('aria-checked')).toBe('true');
+    expect(root.querySelector('.setting-list')!.firstElementChild!.textContent).toBe('Why.');
+    await tap(head(0));
+    await tap(head(1));
+    expect(onChoose).not.toHaveBeenCalled();
+    expect(values()).toEqual([]);
+    await tap(head(2));
+    expect(values()).toHaveLength(2);
+  });
+
+  it('a blocked row not read may still ask, unless all wait', async () => {
+    const unread = onOff({ stands: 'unread', value: 'Not read', options: [], current: null, blocked: true });
+    await show(unread);
+    expect([head().getAttribute('aria-disabled'), head().classList.contains('dim')]).toEqual([null, false]);
+    await tap(head());
+    expect(onRetry).toHaveBeenCalledTimes(1);
+    await again([unread], { blocked: true });
+    await tap(head());
+    expect(onRetry).toHaveBeenCalledTimes(1);
   });
 
   it('a push that leaves nothing to choose closes the row, and the focus stays on it', async () => {

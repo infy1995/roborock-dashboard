@@ -1,5 +1,5 @@
-// The settings of the dock: their words, and the requests that have the integration read those that
-// core does not have. The rows and their values come with the live payload
+// The settings of the vacuum and its dock, by group: their words, and the requests that have the
+// integration read those that core does not have. The rows and their values come with the live payload
 // (`device_settings`), not with the answer.
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { DASH, formatDuration } from '../format/values';
@@ -7,7 +7,7 @@ import { hasMessage, type Translate } from '../i18n';
 import { failed } from './client';
 import type { ControlAnswer, ControlRejected } from './controls';
 import type { Hass } from './hass';
-import type { DeviceSettingRow, DeviceSettingsGroup } from './types';
+import type { DeviceBlock, DeviceSettingRow, DeviceSettingsGroup } from './types';
 
 export const DEVICE_SETTINGS = 'roborock_dashboard/device_settings';
 
@@ -35,14 +35,32 @@ export function requestDeviceSettings(
   );
 }
 
+/** The groups, in the order of their list. */
+export const DEVICE_GROUPS: readonly DeviceSettingsGroup[] = ['dock', 'carpet', 'floor'];
+
 /** The rows the card knows, by section, in their order; a row of a newer integration is not shown. */
 export const DEVICE_SECTIONS = {
   washing: ['smart_wash', 'wash_towel_mode', 'wash_water_temperature', 'cleaning_fluid'],
   emptying: ['dust_collection_switch', 'dust_collection_mode'],
   drying: ['dry_status', 'dry_time'],
+  carpets: ['carpet_mode'],
+  vacuuming: ['carpet_first', 'carpet_boost', 'carpet_deep_clean', 'carpet_side_brush', 'carpet_wires'],
+  driving: ['clean_direction', 'remove_mop', 'side_brush_reach', 'mop_reach'],
+  thorough: ['gap_clean', 'mop_again', 'heavy_dirt', 'pet_things'],
+  avoiding: ['collision'],
 } as const;
 export type DeviceSection = keyof typeof DEVICE_SECTIONS;
 export type DeviceRowKey = (typeof DEVICE_SECTIONS)[DeviceSection][number];
+
+/** The settings that are on (`1`) or off (`0`). */
+const SWITCHES: ReadonlySet<string> = new Set<DeviceRowKey>([
+  ...DEVICE_SECTIONS.vacuuming,
+  'remove_mop',
+  'side_brush_reach',
+  'mop_reach',
+  ...DEVICE_SECTIONS.thorough,
+]);
+export const isSwitch = (key: string): boolean => SWITCHES.has(key);
 
 /** The setting and the option of it that takes a time of day. */
 const TIMED = { key: 'dry_status', option: '2' };
@@ -72,11 +90,24 @@ export const deviceName = (key: string, t: Translate): string => {
   return hasMessage(name) ? t(name) : key;
 };
 
-/** The words of an option as the list has them: a number stays a number where the card has no word for it. */
-function optionText(key: string, option: string, t: Translate): string {
-  const name = `device.${key}_${option}`;
+/** The part of the message keys of an option: `collision` has another first level where the robot has only two. */
+const optionKey = ({ key, options }: DeviceSettingRow, option: string): string =>
+  key === 'collision' && option === '1' && options.includes('1') && !options.includes('0')
+    ? 'device.collision_1_of_2'
+    : `device.${key}_${option}`;
+
+/**
+ * The words of an option as the list has them: a number stays a number where the
+ * card has no word for it, and any other code without a word gives null.
+ */
+function optionText(row: DeviceSettingRow, option: string, t: Translate): string | null {
+  const { key } = row;
+  const name = optionKey(row, option);
   if (hasMessage(name)) {
     return t(name);
+  }
+  if (isSwitch(key) && (option === '0' || option === '1')) {
+    return t(option === '1' ? 'device.on' : 'device.off');
   }
   const seconds = Number(option);
   if (seconds > 0 && key === 'smart_wash') {
@@ -86,26 +117,40 @@ function optionText(key: string, option: string, t: Translate): string {
     const hours = seconds / 3600;
     return Number.isInteger(hours) ? t('device.dry_time_hours', { n: hours }) : formatDuration(seconds, t);
   }
-  return option;
+  return Number.isNaN(seconds) ? null : option;
 }
 
-/** What a row says: its value, or the one chosen for it. */
+/** What a row says: its value, or the one chosen for it; a dash for a code the card has no word for. */
 export function deviceRowText(row: DeviceSettingRow, t: Translate, value: DeviceValue | null = deviceValue(row)): string {
   if (!value) {
     return DASH;
   }
   return value.time === undefined
-    ? optionText(row.key, value.option, t)
+    ? (optionText(row, value.option, t) ?? DASH)
     : t('device.dry_status_daily', { time: value.time });
 }
 
-/** What may be chosen for a row now, each with its note where it has one. */
+/** What may be chosen for a row now, each with its note where it has one; a code without a word is left out. */
 export function deviceOptions(row: DeviceSettingRow, t: Translate): { option: string; label: string; note?: string }[] {
-  return row.options.map((option) => {
-    const note = `device.${row.key}_${option}_note`;
-    return { option, label: optionText(row.key, option, t), ...(hasMessage(note) ? { note: t(note) } : {}) };
+  return row.options.flatMap((option) => {
+    const label = optionText(row, option, t);
+    const note = `${optionKey(row, option)}_note`;
+    return label === null ? [] : [{ option, label, ...(hasMessage(note) ? { note: t(note) } : {}) }];
   });
 }
+
+/** What a setting does, under its name; undefined where the name says it. */
+export function deviceNote(key: string, t: Translate): string | undefined {
+  const note = `device.${key}_note`;
+  return hasMessage(note) ? t(note) : undefined;
+}
+
+const BLOCKS: readonly (string | undefined)[] = ['map_not_saved', 'recognition_off', 'task_running'] satisfies DeviceBlock[];
+const isBlock = (reason: string | undefined): reason is DeviceBlock => BLOCKS.includes(reason);
+
+/** When a row that is blocked can be changed again; null for a reason of a newer integration. */
+export const deviceBlockText = (reason: string | undefined, t: Translate): string | null =>
+  isBlock(reason) ? t(`device.${reason}`) : null;
 
 /** What is said of a change that was not sent. */
 export const deviceNotSent = (key: string, t: Translate): string =>
@@ -114,7 +159,8 @@ export const deviceNotSent = (key: string, t: Translate): string =>
 /**
  * What the answer to a change says, as the notice and the reason for the log;
  * null for `ok`. A timeout and a connection lost on the way may have changed the
- * setting; `unavailable` is a read before the change that was not answered.
+ * setting, as may the first of two commands (`partial`); `unavailable` is a read
+ * before the change that was not answered. A refusal for what blocks the row says so.
  */
 export function deviceNotice(
   answer: ControlAnswer | ControlRejected,
@@ -132,14 +178,20 @@ export function deviceNotice(
     case 'ok':
       return null;
     case 'timeout':
-      return [t('device.unconfirmed', { setting }), 'timeout'];
+    case 'partial':
+      return [t('device.unconfirmed', { setting }), answer.code];
     case 'busy':
       return [t('settings.busy'), 'busy'];
     case 'unavailable':
       return [deviceNotSent(key, t), 'unavailable'];
     case 'refused':
-    case 'failed':
-      return [t('settings.not_changed', { setting }), `${answer.code} ${answer.reason ?? ''}`.trim()];
+    case 'failed': {
+      const why = deviceBlockText(answer.reason, t);
+      return [
+        [t('settings.not_changed', { setting }), why].filter(Boolean).join(' '),
+        `${answer.code} ${answer.reason ?? ''}`.trim(),
+      ];
+    }
     default:
       return [t('controls.failed_plain'), answer.code];
   }
@@ -149,7 +201,7 @@ export function deviceNotice(
 export interface DeviceReads {
   /** A user's tap on a row that was not read: asks for that row, once until it is answered. */
   retry(row: string): void;
-  /** Whether the request made as the tab opened is not answered yet. */
+  /** Whether the request made as the group opened is not answered yet. */
   opening: boolean;
   /** The rows whose retry is not answered yet. */
   retrying: ReadonlySet<string>;
@@ -170,9 +222,9 @@ export function deviceRowStands(row: DeviceSettingRow, reads: DeviceReads): 'val
 }
 
 /**
- * Has the integration read the values that core does not have, once as the tab
- * opens, as the connection is ready again or replaced with it open, and for another
- * vacuum.
+ * Has the integration read the values of the open group that core does not have,
+ * once as the group opens, as the connection is ready again or replaced with it
+ * open, and for another vacuum. Another group ends the retries of the one before.
  * No timer, and nothing on a push. The values come with the live payload.
  */
 export function useDeviceSettings(
@@ -196,9 +248,9 @@ export function useDeviceSettings(
       return undefined;
     }
     let current = true;
-    console.debug('roborock-dashboard-card: dock settings: asking for the values');
+    console.debug('roborock-dashboard-card: settings of %s: asking for the values', group);
     requestDeviceSettings(latest.current, entityId, group).then(({ code }) => {
-      console.debug('roborock-dashboard-card: dock settings: asked, %s', code);
+      console.debug('roborock-dashboard-card: settings of %s: asked, %s', group, code);
       if (current) {
         setAnswered(wanted);
       }
@@ -219,9 +271,9 @@ export function useDeviceSettings(
       }
       out.add(row);
       redraw((count) => count + 1);
-      console.debug('roborock-dashboard-card: dock settings: asking for %s', row);
+      console.debug('roborock-dashboard-card: settings of %s: asking for %s', group, row);
       requestDeviceSettings(latest.current, entityId, group, row).then(({ code }) => {
-        console.debug('roborock-dashboard-card: dock settings: asked for %s, %s', row, code);
+        console.debug('roborock-dashboard-card: settings of %s: asked for %s, %s', group, row, code);
         out.delete(row);
         redraw((count) => count + 1);
       });

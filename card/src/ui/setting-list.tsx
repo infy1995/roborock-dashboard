@@ -7,8 +7,10 @@ import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { PendingSetting } from '../data/controls';
 import type { Translate } from '../i18n';
 import { focusIfLost, holdsFocus, useFocusFallback } from './focus';
+import { CURRENT_GROUP } from './group-list';
 import { Icon, Spinner } from './icon';
 import type { IconName } from './icons';
+import { usePress } from './press';
 
 /**
  * The head of a setting: its icon, where the rows have one, its name and its
@@ -25,6 +27,8 @@ export function SettingRow({
   dim = off && pending === null,
   open,
   end,
+  note,
+  checked,
   class: name = '',
   rowRef,
   onTap,
@@ -40,6 +44,10 @@ export function SettingRow({
   /** Whether what it opens is open; left out where a tap opens nothing. */
   open?: boolean;
   end?: IconName;
+  /** What the setting does, under its name. */
+  note?: string;
+  /** Makes the button a switch, which shows whether it is on in the place of its value. */
+  checked?: boolean;
   class?: string;
   rowRef?: Ref<HTMLElement>;
   onTap?: () => void;
@@ -48,10 +56,13 @@ export function SettingRow({
   const head = (
     <>
       {icon && <Icon name={icon} size={20} />}
-      <span class="setting-label">{label}</span>
+      <span class="setting-label">
+        {label}
+        {note !== undefined && <span class="setting-option-note">{note}</span>}
+      </span>
       <span class="setting-value">
         {pending && <Spinner size={16} waiting={!pending.sending} />}
-        {value}
+        {checked === undefined ? value : <span class="setting-switch" />}
       </span>
       {end ? <Icon name={end} size={20} /> : <span />}
     </>
@@ -68,6 +79,8 @@ export function SettingRow({
     <button
       type="button"
       class={classes}
+      role={checked === undefined ? undefined : 'switch'}
+      aria-checked={checked}
       aria-expanded={open}
       aria-disabled={off || undefined}
       aria-busy={pending !== null || undefined}
@@ -91,7 +104,11 @@ export interface ListOption {
 /** A setting of the list. */
 export interface ListRow {
   key: string;
+  /** `list`: a tap opens its values; `switch`: a tap turns it on (`1`) or off (`0`). */
+  kind: 'list' | 'switch';
   label: string;
+  /** What it does, under its name, where that is not plain. */
+  note?: string;
   /** What the row says of its value: the one chosen, while it waits. */
   value: string;
   /** `reading`: a dash, not a button; `unread`: a tap asks for it. */
@@ -103,6 +120,8 @@ export interface ListRow {
   /** The time of day the vacuum has stored, from which the user sets one. */
   time: string | null;
   pending: PendingSetting | null;
+  /** Takes no change now; it may still be asked for where it was not read. */
+  blocked: boolean;
 }
 
 /** The time of day of an option: typed first, sent with "Set" only. A push does not change what is typed. */
@@ -168,7 +187,7 @@ function ListItem({
   row,
   t,
   open,
-  blocked,
+  allBlocked,
   plain,
   onOpen,
   onChoose,
@@ -177,7 +196,7 @@ function ListItem({
   row: ListRow;
   t: Translate;
   open: boolean;
-  blocked: boolean;
+  allBlocked: boolean;
   plain: boolean;
   onOpen(open: boolean): void;
   onChoose(option: string, time?: string): void;
@@ -185,7 +204,14 @@ function ListItem({
 }) {
   const item = useRef<HTMLDivElement>(null);
   const head = useRef<HTMLElement>(null);
-  const opens = !plain && row.stands === 'value' && row.options.length > 0;
+  const asks = !plain && row.stands === 'unread';
+  // A read is no change: only what holds back all the rows holds it back too.
+  const blocked = allBlocked || (row.blocked && !asks);
+  const changes = !plain && row.stands === 'value' && row.options.length > 0;
+  // What a switch is on its way to counts as shown, so that a second tap turns it back.
+  const shown = row.pending?.option ?? row.current;
+  const flips = changes && row.kind === 'switch';
+  const opens = changes && !flips;
   const isOpen = open && opens && !blocked;
   useLayoutEffect(() => {
     if (open && !isOpen) {
@@ -202,7 +228,7 @@ function ListItem({
     }
   });
   // A row that goes with the focus gives it to the next one, else to the one before
-  // it, else to the open tab; first to itself, where its section only moved to
+  // it, else to the shown group, else to the open tab; first to itself, where its section only moved to
   // another column. The order is noted as it goes, while its neighbours still stand.
   const heirs = useRef<(string | undefined)[]>([]);
   useLayoutEffect(() => {
@@ -219,22 +245,45 @@ function ListItem({
       const items = itemsOf(root);
       return [
         ...heirs.current.map((key) => items.find((one) => one.dataset.setting === key)?.querySelector<HTMLElement>('.setting-row')),
+        root.querySelector<HTMLElement>(CURRENT_GROUP),
         root.querySelector<HTMLElement>('nav button[aria-current="page"]'),
       ];
     },
     (next) => [
       'roborock-dashboard-card: settings: the focused row %s went; the focus goes to %s',
       row.key,
-      next ? (next.closest<HTMLElement>('.setting-item')?.dataset.setting ?? 'the current tab') : 'nothing',
+      next
+        ? (next.closest<HTMLElement>('.setting-item')?.dataset.setting ?? (next.matches(CURRENT_GROUP) ? 'the current group' : 'the current tab'))
+        : 'nothing',
     ],
   );
-  const asks = !plain && row.stands === 'unread';
-  const tap = opens ? () => onOpen(!isOpen) : asks ? onRetry : undefined;
+  // A tap means the opposite of what the row showed as it was pressed, also when a push
+  // changed it since: then the row may show already what was meant. A press on a row that
+  // was no switch with a value yet meant no change. Every click of the row takes the note,
+  // also one that changes nothing, so that none is left for a later one.
+  const press = usePress(() => (flips ? shown : null));
+  const clicked = useRef<{ was: string | null } | null>(null);
+  const flip = () => {
+    const was = clicked.current ? clicked.current.was : shown;
+    const meant = was === '1' ? '0' : '1';
+    if (was === null) {
+      console.debug('roborock-dashboard-card: settings: a tap on %s ignored (it had no value when pressed)', row.key);
+    } else if (meant === shown) {
+      console.debug('roborock-dashboard-card: settings: a tap on %s ignored (it changed under the finger)', row.key);
+    } else {
+      onChoose(meant);
+    }
+  };
+  const tap = opens ? () => onOpen(!isOpen) : flips ? flip : asks ? onRetry : undefined;
   return (
     <div
       class={`setting-item${isOpen ? ' open' : ''}`}
       data-setting={row.key}
       ref={item}
+      {...press.handlers}
+      onClickCapture={(event) => {
+        clicked.current = press.pressed(event);
+      }}
       onKeyDown={(event) => {
         if (event.key === 'Escape' && isOpen) {
           event.stopPropagation();
@@ -245,12 +294,14 @@ function ListItem({
     >
       <SettingRow
         label={row.label}
+        note={row.note}
         value={row.value}
+        checked={flips ? shown === '1' : undefined}
         pending={row.pending}
         off={blocked}
         dim={row.stands === 'reading' || undefined}
         open={opens ? isOpen : undefined}
-        end={asks ? 'readAgain' : isOpen ? 'collapse' : opens || (row.stands === 'reading' && !plain) ? 'next' : undefined}
+        end={asks ? 'readAgain' : isOpen ? 'collapse' : opens || (row.stands === 'reading' && !plain && row.kind === 'list') ? 'next' : undefined}
         class={asks ? 'unread' : ''}
         rowRef={head}
         onTap={tap && (() => !blocked && tap())}
@@ -273,15 +324,19 @@ function ListItem({
 /**
  * Settings, one row each. A tap on a row opens its values under it, one row at a
  * time (`open`, kept by the caller, so that several lists share it); a tap on a
- * value applies it and closes the row, with the focus back on it; Esc closes it.
- * A row not read asks for its value instead. While `blocked` the rows keep their
- * values, dimmed, and neither open nor ask. `plain` shows the values only.
+ * value applies it and closes the row, with the focus back on it; Esc closes it;
+ * a switch changes at the tap. A row not read asks for its value instead. While
+ * `blocked` the rows keep their values, dimmed, and neither change nor ask; a row that
+ * is blocked on its own (`ListRow.blocked`) may still ask. `line`, above the rows, says
+ * why some wait; `footer`, under them, what a choice brings with it. `plain` shows the values only.
  */
 export function SettingList({
   rows,
   t,
   open,
   blocked = false,
+  line = null,
+  footer = null,
   plain = false,
   onOpen,
   onChoose,
@@ -292,6 +347,8 @@ export function SettingList({
   /** The key of the row that is open, if one is. */
   open: string | null;
   blocked?: boolean;
+  line?: string | null;
+  footer?: string | null;
   plain?: boolean;
   onOpen(key: string | null): void;
   onChoose(key: string, option: string, time?: string): void;
@@ -299,19 +356,21 @@ export function SettingList({
 }) {
   return (
     <div class={`setting-list${plain ? ' plain' : ''}`}>
+      {line !== null && <p class="control-note">{line}</p>}
       {rows.map((row) => (
         <ListItem
           key={row.key}
           row={row}
           t={t}
           open={open === row.key}
-          blocked={blocked}
+          allBlocked={blocked}
           plain={plain}
           onOpen={(opened) => onOpen(opened ? row.key : null)}
           onChoose={(option, time) => onChoose(row.key, option, time)}
           onRetry={() => onRetry(row.key)}
         />
       ))}
+      {footer !== null && <p class="control-note">{footer}</p>}
     </div>
   );
 }

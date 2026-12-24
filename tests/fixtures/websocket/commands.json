@@ -119,6 +119,16 @@
       "group": "dock",
       "row": "dry_time"
     },
+    "device_settings_carpet": {
+      "type": "roborock_dashboard/device_settings",
+      "entity_id": "vacuum.robot",
+      "group": "carpet"
+    },
+    "device_settings_floor": {
+      "type": "roborock_dashboard/device_settings",
+      "entity_id": "vacuum.robot",
+      "group": "floor"
+    },
     "control_dock_setting": {
       "type": "roborock_dashboard/control",
       "entity_id": "vacuum.robot",
@@ -135,6 +145,22 @@
       "setting": "dry_status",
       "option": "2",
       "time": "07:05"
+    },
+    "control_carpet_mode": {
+      "type": "roborock_dashboard/control",
+      "entity_id": "vacuum.robot",
+      "action": "set_device_setting",
+      "group": "carpet",
+      "setting": "carpet_mode",
+      "option": "cross"
+    },
+    "control_floor_switch": {
+      "type": "roborock_dashboard/control",
+      "entity_id": "vacuum.robot",
+      "action": "set_device_setting",
+      "group": "floor",
+      "setting": "gap_clean",
+      "option": "1"
     },
     "control_rooms": {
       "type": "roborock_dashboard/control",

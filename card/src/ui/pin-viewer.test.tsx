@@ -142,6 +142,7 @@ function element(live: Loadable<LivePayload>, preview = false) {
             useRecord: () => ({ status: 'loading' }),
             usePhotos: useSaved,
             useDeviceSettings: () => ({ retry: () => {}, opening: false, retrying: new Set() }),
+            settingsGroups: new Map(),
             starPhoto,
             deletePhoto,
             obstaclePhoto: photo,

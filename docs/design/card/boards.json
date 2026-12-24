@@ -423,7 +423,7 @@
       "height": null,
       "stage": "now",
       "later": "Nothing: all is built.",
-      "demo": [{ "state": "dock-settings", "view": "card", "tab": "Settings" }]
+      "demo": [{ "state": "device-settings", "view": "card", "tab": "Settings" }]
     },
     {
       "file": "settings-medium.html",
@@ -432,7 +432,7 @@
       "height": 1000,
       "stage": "now",
       "later": "Nothing: all is built.",
-      "demo": [{ "state": "dock-settings", "view": "panel", "tab": "Settings" }]
+      "demo": [{ "state": "device-settings", "view": "panel", "tab": "Settings" }]
     },
     {
       "file": "settings-wide.html",
@@ -441,7 +441,61 @@
       "height": 900,
       "stage": "now",
       "later": "Nothing: all is built.",
-      "demo": [{ "state": "dock-settings", "view": "panel", "tab": "Settings", "click": ".settings-emptying .setting-item:first-child .setting-row" }]
+      "demo": [{ "state": "device-settings", "view": "panel", "tab": "Settings", "click": ".settings-emptying .setting-item:first-child .setting-row" }]
+    },
+    {
+      "file": "settings-carpets-wide.html",
+      "title": "Settings, carpets",
+      "width": 1440,
+      "height": 900,
+      "stage": "now",
+      "later": "Nothing: all is built.",
+      "demo": [{ "state": "device-settings", "view": "panel", "tab": "Settings", "click": [".group-button:nth-child(2)", ".settings-carpets .setting-row"] }]
+    },
+    {
+      "file": "settings-carpets-phone.html",
+      "title": "Settings, carpets on a phone",
+      "width": 390,
+      "height": null,
+      "stage": "now",
+      "later": "Nothing: all is built.",
+      "demo": [{ "state": "device-settings", "view": "card", "tab": "Settings", "click": ".group-button:nth-child(2)" }]
+    },
+    {
+      "file": "settings-floors-wide.html",
+      "title": "Settings, floors",
+      "width": 1440,
+      "height": 900,
+      "stage": "now",
+      "later": "Nothing: all is built.",
+      "demo": [{ "state": "device-settings", "view": "panel", "tab": "Settings", "click": ".group-button:nth-child(3)" }]
+    },
+    {
+      "file": "settings-floors-medium.html",
+      "title": "Settings, floors, medium layout",
+      "width": 900,
+      "height": 1000,
+      "stage": "now",
+      "later": "Nothing: all is built.",
+      "demo": [{ "state": "device-settings", "view": "panel", "tab": "Settings", "click": ".group-button:nth-child(3)" }]
+    },
+    {
+      "file": "settings-floors-phone.html",
+      "title": "Settings, floors on a phone",
+      "width": 390,
+      "height": null,
+      "stage": "now",
+      "later": "Nothing: all is built.",
+      "demo": [{ "state": "device-settings", "view": "card", "tab": "Settings", "click": ".group-button:nth-child(3)" }]
+    },
+    {
+      "file": "settings-groups-states-wide.html",
+      "title": "Settings, the states of carpets and floors",
+      "width": 1440,
+      "height": null,
+      "stage": "now",
+      "later": "Nothing: all is built.",
+      "demo": null
     },
     {
       "file": "settings-states-wide.html",

@@ -1,13 +1,15 @@
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import liveDockSettings from '../../../../tests/fixtures/websocket/live_dock_settings.json';
+import liveCarpetSettings from '../../../../tests/fixtures/websocket/live_carpet_settings.json';
+import liveFloorSettings from '../../../../tests/fixtures/websocket/live_floor_settings.json';
 import liveIdle from '../../../../tests/fixtures/websocket/live_idle.json';
 import type { DashboardData, PanelControls } from '../../card/panels';
 import type { PendingSetting } from '../../data/controls';
 import type { DeviceReads } from '../../data/device-settings';
 import type { Loadable } from '../../data/hooks';
 import { PhotoChanges } from '../../data/photo-changes';
-import type { DeviceSettingRow, DockAction, DockTask, LivePayload } from '../../data/types';
+import type { DeviceSettingRow, DeviceSettingsGroup, DockAction, DockTask, LivePayload } from '../../data/types';
 import { createTranslator } from '../../i18n';
 import { mount, noFacts, texts, VACUUM } from '../../testing/fake-hass';
 import type { Form } from '../../ui/form';
@@ -16,6 +18,22 @@ import { hasSettings, SettingsPanel } from './index';
 const ROWS = liveDockSettings.device_settings.dock.rows as DeviceSettingRow[];
 const liveOf = (rows: DeviceSettingRow[] | null, actions: DockAction[] = []): LivePayload =>
   ({ ...liveIdle, device_settings: rows && { dock: { rows, actions } } }) as unknown as LivePayload;
+/** As in the middle of a clean, with the recognition of obstacles off. */
+const BLOCKED_CARPETS = liveCarpetSettings.device_settings.carpet.rows as DeviceSettingRow[];
+const BLOCKED_FLOORS = liveFloorSettings.device_settings.floor.rows as DeviceSettingRow[];
+const free = (rows: DeviceSettingRow[]) => rows.map((row) => ({ ...row, blocked: null }));
+const CARPETS = free(BLOCKED_CARPETS);
+const FLOORS = free(BLOCKED_FLOORS);
+/** A vacuum with these groups. */
+const withGroups = (groups: Partial<Record<DeviceSettingsGroup, DeviceSettingRow[]>>, actions: DockAction[] = []) => ({
+  status: 'ready' as const,
+  data: {
+    ...liveIdle,
+    device_settings: Object.fromEntries(
+      Object.entries(groups).map(([group, rows]) => [group, { rows, actions: group === 'dock' ? actions : [] }]),
+    ),
+  } as unknown as LivePayload,
+});
 const jobs = (tray: DockAction['blocked'] = null, tank: DockAction['blocked'] = tray): DockAction[] => [
   { key: 'clean_tray', blocked: tray },
   { key: 'drain_tank', blocked: tank },
@@ -45,14 +63,21 @@ interface Props {
   language?: string;
   form?: Form;
   drying?: boolean;
+  /** Hears the group each render asks for. */
+  asked?: (group: DeviceSettingsGroup) => void;
+  kept?: Map<string, DeviceSettingsGroup>;
 }
-const element = ({ live = { status: 'ready', data: liveOf(ROWS) }, controls = controlsOf(), asks = reads(), language = 'en', form = 'wide', drying = false }: Props) => (
+const element = ({ live = { status: 'ready', data: liveOf(ROWS) }, controls = controlsOf(), asks = reads(), language = 'en', form = 'wide', drying = false, asked, kept = new Map() }: Props) => (
   <SettingsPanel
     data={
       {
         live,
         controls,
-        useDeviceSettings: () => asks,
+        useDeviceSettings: (group: DeviceSettingsGroup) => {
+          asked?.(group);
+          return asks;
+        },
+        settingsGroups: kept,
         entityId: VACUUM,
         photoChanges: new PhotoChanges(),
         facts: { ...noFacts(), station: [{ action: 'dry', entityId: 'switch.dry', on: drying }] },
@@ -68,10 +93,12 @@ const show = (props: Props = {}) => mount(element(props));
 /** The titles of the sections, by the column they stand in. */
 const columns = (root: ParentNode) =>
   ['list', 'stage', 'details'].map((zone) => texts(root, `.zone-${zone} .section-title`));
+/** The name of a row, without the line that says what it does. */
+const nameOf = (row: Element) => row.querySelector('.setting-label')!.firstChild!.textContent;
 const lines = (root: ParentNode) =>
-  [...root.querySelectorAll('.setting-row')].map((row) => texts(row, '.setting-label, .setting-value').join(': '));
+  [...root.querySelectorAll('.setting-row')].map((row) => [nameOf(row), ...texts(row, '.setting-value')].join(': '));
 const rowOf = (root: ParentNode, label: string) =>
-  [...root.querySelectorAll<HTMLElement>('.setting-row')].find((row) => row.querySelector('.setting-label')!.textContent === label)!;
+  [...root.querySelectorAll<HTMLElement>('.setting-row')].find((row) => nameOf(row) === label)!;
 const tap = (target: Element) => act(() => (target as HTMLElement).click());
 
 describe('the Settings panel', () => {
@@ -96,7 +123,9 @@ describe('the Settings panel', () => {
       'When to dry: After washing the mop',
       'Drying time: 3 h',
     ]);
-    expect(console.debug).toHaveBeenCalledWith('roborock-dashboard-card: settings: sections %s', 'washing, emptying, drying');
+    expect(console.debug).toHaveBeenCalledWith(
+      'roborock-dashboard-card: settings: group %s, sections %s', 'dock', 'washing, emptying, drying',
+    );
     // The columns that may scroll are named by what they hold.
     expect(root.querySelector('.zone-stage')?.getAttribute('data-scroll-name')).toBe('Emptying the bin, Mop drying');
   });
@@ -148,7 +177,9 @@ describe('the Settings panel', () => {
     ['narrow', [['Mop washing'], ['Emptying the bin', 'Mop drying'], ['Maintenance']]],
   ])('Maintenance stands in its place on a %s card', async (form, expected) => {
     expect(columns(await show({ live: all, form }))).toEqual(expected);
-    expect(console.debug).toHaveBeenCalledWith('roborock-dashboard-card: settings: sections %s', 'washing, emptying, drying, maintenance');
+    expect(console.debug).toHaveBeenCalledWith(
+      'roborock-dashboard-card: settings: group %s, sections %s', 'dock', 'washing, emptying, drying, maintenance',
+    );
   });
 
   it('a job keeps the focus as its section moves to another column', async () => {
@@ -267,5 +298,286 @@ describe('the Settings panel', () => {
     const root = await show({ live });
     expect(root.querySelector('.notice')?.textContent).toBe(text);
     expect(root.querySelector('.zones')).toBeNull();
+  });
+});
+
+describe('the groups of settings', () => {
+  beforeEach(() => {
+    vi.spyOn(console, 'debug').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    document.body.replaceChildren();
+  });
+  const all = withGroups({ dock: ROWS, carpet: CARPETS, floor: FLOORS }, jobs());
+  const names = (root: ParentNode) => texts(root, '.group-button');
+  const current = (root: ParentNode) => texts(root, '.group-button[aria-current="true"]');
+  const groupButton = (root: ParentNode, name: string) =>
+    [...root.querySelectorAll<HTMLElement>('.group-button')].find((one) => one.textContent === name)!;
+
+  it.each<[string, Loadable<LivePayload>, string[]]>([
+    ['all three, in their order', withGroups({ floor: FLOORS, carpet: CARPETS, dock: ROWS }), ['Dock', 'Carpets', 'Floors']],
+    ['two', withGroups({ dock: ROWS, floor: FLOORS }), ['Dock', 'Floors']],
+    ['none for one alone', withGroups({ dock: ROWS }), []],
+    ['a group without a row the card knows is none', withGroups({ dock: ROWS, floor: [{ ...FLOORS[0], key: 'something_newer' }] }), []],
+    ['an empty one neither', withGroups({ dock: ROWS, carpet: [], floor: FLOORS }), ['Dock', 'Floors']],
+  ])('lists %s', async (_, live, expected) => {
+    const root = await show({ live });
+    expect(names(root)).toEqual(expected);
+    expect(root.querySelector('.group-list') === null).toBe(expected.length === 0);
+    expect(root.querySelector('.settings-body')!.classList.contains('grouped')).toBe(expected.length > 0);
+  });
+
+  it('in Polish, named as the tab', async () => {
+    const root = await show({ live: all, language: 'pl' });
+    expect(names(root)).toEqual(['Stacja', 'Dywany', 'Podłogi']);
+    expect(root.querySelector('[role="navigation"]')!.getAttribute('aria-label')).toBe('Ustawienia');
+  });
+
+  it('a dock with jobs alone is a group with the controls only', async () => {
+    const live = withGroups({ dock: [], floor: FLOORS }, jobs());
+    expect(names(await show({ live }))).toEqual(['Dock', 'Floors']);
+    const plain = await show({ live, controls: null });
+    expect(names(plain)).toEqual([]);
+    expect(columns(plain)[0]).toEqual(['Driving and mops']);
+  });
+
+  it.each<[DeviceSettingsGroup, DeviceSettingRow[]]>([['carpet', CARPETS], ['floor', FLOORS]])(
+    'the tab is there for %s alone, also with the controls hidden',
+    async (group, rows) => {
+      const live = withGroups({ [group]: rows });
+      expect(hasSettings(live.data, true)).toBe(true);
+      expect(hasSettings(live.data, false)).toBe(true);
+      const asked = vi.fn();
+      const root = await show({ live, asked });
+      expect(root.querySelector('.group-list')).toBeNull();
+      expect(asked.mock.calls).toEqual([[group]]);
+    },
+  );
+
+  const DOCK_PHONE = [['Mop washing'], ['Emptying the bin', 'Mop drying'], ['Maintenance']];
+  const FLOOR = [['Driving and mops'], ['Thorough cleaning', 'Avoiding obstacles'], []];
+  it.each<[string, Form, string[][]]>([
+    ['Dock', 'wide', [['Mop washing', 'Maintenance'], ['Emptying the bin', 'Mop drying'], []]],
+    ['Dock', 'medium', [['Mop washing'], ['Emptying the bin', 'Mop drying', 'Maintenance'], []]],
+    ['Dock', 'split', DOCK_PHONE],
+    ['Dock', 'narrow', DOCK_PHONE],
+    ['Carpets', 'wide', [['Carpets'], ['Vacuuming carpets'], []]],
+    ['Carpets', 'narrow', [['Carpets'], ['Vacuuming carpets'], []]],
+    ['Floors', 'wide', FLOOR],
+    ['Floors', 'medium', FLOOR],
+    ['Floors', 'narrow', FLOOR],
+  ])('the sections of %s on a %s card, in their columns', async (name, form, expected) => {
+    const root = await show({ live: all, form });
+    await tap(groupButton(root, name));
+    expect(columns(root)).toEqual(expected);
+  });
+
+  it('has a row for each setting, none of them with a raw key', async () => {
+    for (const language of ['en', 'pl']) {
+      const root = await show({ live: all, language });
+      for (const [index, rows] of [ROWS, CARPETS, FLOORS].entries()) {
+        await tap(root.querySelectorAll('.group-button')[index]);
+        expect(lines(root)).toHaveLength(rows.length);
+        expect(lines(root).join()).not.toContain('_');
+      }
+    }
+  });
+
+  it('shows the tapped group, the only one asked for, and keeps the focus on it', async () => {
+    const asked = vi.fn();
+    const kept = new Map<string, DeviceSettingsGroup>();
+    const root = await show({ live: all, asked, kept });
+    expect(current(root)).toEqual(['Dock']);
+    expect(asked.mock.calls).toEqual([['dock']]);
+    const button = groupButton(root, 'Carpets');
+    button.focus();
+    await tap(button);
+    expect(current(root)).toEqual(['Carpets']);
+    expect(asked.mock.lastCall).toEqual(['carpet']);
+    expect(document.activeElement).toBe(button);
+    // The same button at another width.
+    await act(() => render(element({ live: all, asked, kept, form: 'narrow' }), root));
+    expect(document.activeElement).toBe(button);
+    expect(asked.mock.calls.flat()).not.toContain('floor');
+  });
+
+  it('opens on the group chosen last for that vacuum', async () => {
+    const kept = new Map<string, DeviceSettingsGroup>([['vacuum.other', 'floor']]);
+    const root = await show({ live: all, kept });
+    expect(current(root)).toEqual(['Dock']);
+    await tap(groupButton(root, 'Carpets'));
+    expect(current(await show({ live: all, kept }))).toEqual(['Carpets']);
+    expect([...kept]).toEqual([['vacuum.other', 'floor'], [VACUUM, 'carpet']]);
+  });
+
+  it('falls back to the first group there is where the chosen one is not, and gives it the focus', async () => {
+    const kept = new Map<string, DeviceSettingsGroup>([[VACUUM, 'floor']]);
+    const asked = vi.fn();
+    const root = await show({ live: all, kept, asked });
+    rowOf(root, 'Driving direction').focus();
+    await act(() => render(element({ live: withGroups({ dock: ROWS, carpet: CARPETS }), kept, asked }), root));
+    await act(async () => {});
+    expect(current(root)).toEqual(['Dock']);
+    expect(asked.mock.lastCall).toEqual(['dock']);
+    expect(document.activeElement).toBe(groupButton(root, 'Dock'));
+    expect(console.debug).toHaveBeenCalledWith(
+      'roborock-dashboard-card: settings: the focused row %s went; the focus goes to %s', 'clean_direction', 'the current group',
+    );
+  });
+
+  it('a focused job, or a focused group, that goes gives the focus to the shown group', async () => {
+    const root = await show({ live: all });
+    root.querySelector<HTMLElement>('.action-clean_tray')!.focus();
+    await tap(groupButton(root, 'Floors'));
+    await act(async () => {});
+    expect(document.activeElement).toBe(groupButton(root, 'Floors'));
+    expect(console.debug).toHaveBeenCalledWith(
+      'roborock-dashboard-card: settings: the focused job went; the focus goes to %s', 'the current group',
+    );
+    await act(() => render(element({ live: withGroups({ dock: ROWS, carpet: CARPETS }) }), root));
+    await act(async () => {});
+    expect(document.activeElement).toBe(groupButton(root, 'Dock'));
+    expect(console.debug).toHaveBeenCalledWith(
+      'roborock-dashboard-card: settings: the focused group %s went; the focus goes to %s', 'floor', 'the current group',
+    );
+  });
+
+  it('asks for no other group while the vacuum has none for a moment', async () => {
+    const asked = vi.fn();
+    const floor = withGroups({ floor: FLOORS });
+    const root = await show({ live: floor, asked });
+    await act(() => render(element({ live: { status: 'ready', data: liveOf(null) }, asked }), root));
+    expect(root.querySelector('.notice')).not.toBeNull();
+    await act(() => render(element({ live: floor, asked }), root));
+    expect(new Set(asked.mock.calls.flat())).toEqual(new Set(['floor']));
+  });
+
+  it('begins a group at its top, and leaves the scroll alone otherwise', async () => {
+    const kept = new Map<string, DeviceSettingsGroup>();
+    const root = await show({ live: all, kept });
+    const zones = [...root.querySelectorAll<HTMLElement>('.zones > div')];
+    const scrolled = () => zones.map((zone) => zone.scrollTop);
+    zones.forEach((zone) => (zone.scrollTop = 80));
+    await act(() => render(element({ live: { ...all, data: { ...all.data, battery: 41 } }, kept }), root));
+    await act(() => render(element({ live: all, kept, form: 'medium' }), root));
+    await tap(groupButton(root, 'Dock'));
+    expect(scrolled()).toEqual([80, 80, 80]);
+    await tap(groupButton(root, 'Floors'));
+    expect(scrolled()).toEqual([0, 0, 0]);
+    expect([...root.querySelectorAll('.zones > div')]).toEqual(zones);
+  });
+
+  it('a tap on the group that stands in for a missing one is a choice', async () => {
+    const kept = new Map<string, DeviceSettingsGroup>([[VACUUM, 'floor']]);
+    const without = withGroups({ dock: ROWS, carpet: CARPETS });
+    const root = await show({ live: without, kept });
+    await tap(groupButton(root, 'Dock'));
+    await act(() => render(element({ live: all, kept }), root));
+    expect(current(root)).toEqual(['Dock']);
+  });
+
+  it('closes the open row with its group', async () => {
+    const root = await show({ live: all });
+    await tap(rowOf(root, 'When to wash'));
+    expect(root.querySelector('.setting-choice')).not.toBeNull();
+    await tap(groupButton(root, 'Floors'));
+    expect(root.querySelector('.setting-choice')).toBeNull();
+    await tap(groupButton(root, 'Dock'));
+    expect(root.querySelector('.setting-choice')).toBeNull();
+  });
+
+  it('a row of another group than the dock is of that group', async () => {
+    const pendingSettings = new Map<string, PendingSetting>([['carpet.carpet_mode', { option: 'avoid', sending: true }]]);
+    const settingsBlocked = vi.fn(() => false);
+    const controls = controlsOf({ pendingSettings, settingsBlocked });
+    const root = await show({ live: all, controls, kept: new Map([[VACUUM, 'carpet']]) });
+    expect(lines(root)[0]).toBe('On carpets: Avoid');
+    expect(settingsBlocked).toHaveBeenLastCalledWith('carpet');
+    await tap(rowOf(root, 'On carpets'));
+    await tap(root.querySelectorAll('.setting-list-option')[2]);
+    expect(controls.chooseDevice).toHaveBeenCalledExactlyOnceWith('carpet', 'carpet_mode', 'cross', undefined);
+  });
+
+  it('a switch of the group sends the other value at the tap', async () => {
+    const controls = controlsOf({ pendingSettings: new Map([['floor.mop_reach', { option: '1', sending: true }]]) });
+    const root = await show({ live: all, controls, kept: new Map([[VACUUM, 'floor']]) });
+    expect(rowOf(root, 'Driving direction').hasAttribute('role')).toBe(false);
+    expect([...root.querySelectorAll('[role="switch"]')].map((one) => [nameOf(one), one.getAttribute('aria-checked')])).toEqual([
+      ['Leave the mops at the dock', 'true'],
+      ['Extending side brush', 'true'],
+      ['Extending mop', 'true'],
+      ['Narrow gaps', 'false'],
+      ['Mop dirty places again', 'true'],
+      ['Heavy dirt', 'true'],
+      ['Around pet things', 'false'],
+    ]);
+    await tap(rowOf(root, 'Narrow gaps'));
+    await tap(rowOf(root, 'Extending mop'));
+    expect(vi.mocked(controls.chooseDevice).mock.calls).toEqual([
+      ['floor', 'gap_clean', '1', undefined],
+      ['floor', 'mop_reach', '0', undefined],
+    ]);
+  });
+
+  it('says once in a section why its rows wait; the five floor rows that go during a clean do not', async () => {
+    const live = withGroups({ carpet: BLOCKED_CARPETS, floor: BLOCKED_FLOORS });
+    const root = await show({ live });
+    const said = () =>
+      [...root.querySelectorAll('.setting-list')].map((list) => [
+        texts(list, '.control-note'), list.querySelectorAll('[aria-disabled]').length, list.querySelectorAll('.setting-row').length,
+      ]);
+    const clean = ['Available once the clean is over.'];
+    expect(said()).toEqual([[clean, 1, 1], [clean, 5, 5]]);
+    await tap(groupButton(root, 'Floors'));
+    expect(said()).toEqual([[[], 0, 4], [clean, 4, 4], [['Turn on obstacle recognition in the Roborock app first.'], 1, 1]]);
+  });
+
+  it('says why also where the first row of the section is free', async () => {
+    const live = withGroups({ floor: FLOORS.map((row) => (row.key === 'heavy_dirt' ? { ...row, blocked: 'task_running' as const } : row)) });
+    const root = await show({ live });
+    expect(texts(root, '.settings-thorough .control-note')).toEqual(['Available once the clean is over.']);
+    expect(rowOf(root, 'Narrow gaps').hasAttribute('aria-disabled')).toBe(false);
+    expect(rowOf(root, 'Heavy dirt').getAttribute('aria-disabled')).toBe('true');
+  });
+
+  it('only with Vacuum only the carpets have more rows, and the card says that another choice hides them', async () => {
+    const footer = (root: ParentNode) => texts(root, '.settings-carpets .control-note');
+    const only = withGroups({ carpet: CARPETS });
+    const said = 'Any other choice hides the options of vacuuming carpets, and the vacuum turns some of them off.';
+    const root = await show({ live: only });
+    expect(footer(root)).toEqual([said]);
+    // Under the open values too.
+    await tap(rowOf(root, 'On carpets'));
+    expect(root.querySelector('.settings-carpets .setting-list')!.lastElementChild!.textContent).toBe(said);
+    const avoid = withGroups({ carpet: [{ ...CARPETS[0], value: 'avoid' }] });
+    await act(() => render(element({ live: avoid }), root));
+    expect(columns(root)).toEqual([['Carpets'], [], []]);
+    expect(footer(root)).toEqual([]);
+  });
+
+  it.each<[string, Props]>([
+    ['the vacuum has no other row', { live: withGroups({ carpet: CARPETS.slice(0, 1) }) }],
+    ['another choice is set', { live: withGroups({ carpet: [{ ...CARPETS[0], value: 'mop' }, ...CARPETS.slice(1)] }) }],
+    ['the controls are hidden', { live: withGroups({ carpet: CARPETS }), controls: null }],
+    ['the choice has no options', { live: withGroups({ carpet: [{ ...CARPETS[0], options: [] }, ...CARPETS.slice(1)] }) }],
+    ['the vacuum updates or is offline', { live: withGroups({ carpet: CARPETS }), controls: controlsOf({ settingsBlocked: () => true }) }],
+  ])('says nothing of hidden rows where %s', async (_, props) => {
+    expect(texts(await show(props), '.settings-carpets .control-note')).toEqual([]);
+  });
+
+  it('with the controls hidden neither dims a blocked row nor says why, and a switch is On or Off', async () => {
+    const root = await show({ live: withGroups({ floor: BLOCKED_FLOORS }), controls: null });
+    expect(root.querySelector('.control-note, .dim, [aria-disabled], button.setting-row')).toBeNull();
+    expect(lines(root).slice(1, 5)).toEqual([
+      'Leave the mops at the dock: On', 'Extending side brush: On', 'Extending mop: Off', 'Narrow gaps: Off',
+    ]);
+  });
+
+  it('a notice stays above the groups, also of a setting of another one', async () => {
+    const root = await show({ live: all, controls: controlsOf({ notices: ['Couldn\'t change "When to wash".'] }) });
+    await tap(groupButton(root, 'Floors'));
+    expect(texts(root.firstElementChild!, 'li')).toEqual(['Couldn\'t change "When to wash".']);
+    expect(root.firstElementChild!.nextElementSibling).toBe(root.querySelector('.group-list')!.parentElement);
   });
 });

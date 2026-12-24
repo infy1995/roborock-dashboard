@@ -1,4 +1,4 @@
-// The Settings tab: which sections share a column at each form.
+// The Settings tab: which sections share a column at each form, and where the list of groups stands.
 import type { Locator } from '@playwright/test';
 import { expect, openDemo, test } from './card';
 
@@ -16,17 +16,23 @@ const columns = (card: Locator) =>
     };
   });
 
-for (const { form, width, height, titles, share } of [
-  { form: 'wide', width: 1440, height: 900, titles: [['Mop washing'], ['Emptying the bin', 'Mop drying'], ['Maintenance']], share: 1 / 3 },
-  { form: 'medium', width: 900, height: 1000, titles: [['Mop washing'], ['Emptying the bin', 'Mop drying', 'Maintenance']], share: 1 / 2 },
-  { form: 'narrow', width: 390, height: 844, titles: [['Mop washing', 'Emptying the bin', 'Mop drying', 'Maintenance']], share: 1 },
-]) {
-  test(`the settings stand in their columns, ${form}`, { tag: '@desktop' }, async ({ page }) => {
+const openSettings = async (card: Locator) => {
+  await card.locator('nav').getByRole('button', { name: 'Settings', exact: true }).click();
+  await expect(card.locator('.settings-drying')).toBeVisible();
+};
+
+for (const { form, state, width, height, titles, share } of [
+  { form: 'wide', state: 'device-settings', width: 1440, height: 900, titles: [['Mop washing', 'Maintenance'], ['Emptying the bin', 'Mop drying']], share: 1 / 2 },
+  // A vacuum with one group has no list: three columns, of which it fills two.
+  { form: 'wide', state: 'cleaning', width: 1440, height: 900, titles: [['Mop washing'], ['Emptying the bin', 'Mop drying']], share: 1 / 3 },
+  { form: 'medium', state: 'device-settings', width: 900, height: 1000, titles: [['Mop washing'], ['Emptying the bin', 'Mop drying', 'Maintenance']], share: 1 / 2 },
+  { form: 'narrow', state: 'device-settings', width: 390, height: 844, titles: [['Mop washing', 'Emptying the bin', 'Mop drying', 'Maintenance']], share: 1 },
+] as const) {
+  test(`the settings stand in their columns, ${form}, ${state}`, { tag: '@desktop' }, async ({ page }) => {
     await page.setViewportSize({ width, height });
-    const card = await openDemo(page, { state: 'dock-settings', view: 'panel' });
+    const card = await openDemo(page, { state, view: 'panel' });
     await expect(card.locator('.shell')).toHaveClass(new RegExp(form));
-    await card.getByRole('button', { name: 'Settings', exact: true }).click();
-    await expect(card.locator('.settings-drying')).toBeVisible();
+    await openSettings(card);
     const found = await columns(card);
     expect(found.titles).toEqual(titles);
     // Of one width and beginning at one height.
@@ -37,3 +43,69 @@ for (const { form, width, height, titles, share } of [
     expect(Math.abs(found.widths[0] - whole * share)).toBeLessThan(gap);
   });
 }
+
+test('the list of groups stands beside the sections on a wide card and above them on others, one element', {
+  tag: '@desktop',
+}, async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const card = await openDemo(page, { state: 'device-settings', view: 'panel' });
+  await openSettings(card);
+  const list = card.locator('.group-list');
+  const floors = list.getByRole('button', { name: 'Floors', exact: true });
+  await floors.click();
+  await expect(card.locator('.settings-driving')).toBeVisible();
+  await expect(card.locator('.settings-drying')).toHaveCount(0);
+  await expect(floors).toHaveAttribute('aria-current', 'true');
+  await expect(floors).toBeFocused();
+  const boxes = async () => ({
+    list: (await list.boundingBox())!,
+    zones: (await card.locator('.zones-settings').boundingBox())!,
+    buttons: await list.getByRole('button').evaluateAll((all) => all.map((one) => one.getBoundingClientRect().height)),
+  });
+  const wide = await boxes();
+  expect(wide.list.width).toBe(240);
+  expect(wide.zones.x - (wide.list.x + wide.list.width)).toBe(20);
+  expect(wide.zones.y).toBe(wide.list.y);
+  expect(wide.buttons).toEqual([44, 44, 44]);
+  for (const [width, height] of [[900, 1000], [390, 844]]) {
+    await page.setViewportSize({ width, height });
+    await expect(card.locator('.shell')).toHaveClass(width === 900 ? /medium/ : /narrow/);
+    // The same button, still with the focus.
+    await expect(floors).toBeFocused();
+    const above = await boxes();
+    expect(above.buttons, `${width} px`).toEqual([40, 40, 40]);
+    expect(above.zones.y, `${width} px`).toBeGreaterThanOrEqual(above.list.y + above.list.height + 12);
+    expect(above.zones.x, `${width} px`).toBe(above.list.x);
+  }
+  await list.getByRole('button', { name: 'Carpets', exact: true }).click();
+  await expect(card.locator('.settings-vacuuming')).toBeVisible();
+});
+
+test('a switch changes by click and by keyboard, and a double click ends where it began', { tag: '@desktop' }, async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const card = await openDemo(page, { state: 'device-settings', view: 'panel' });
+  await openSettings(card);
+  await card.locator('.group-list').getByRole('button', { name: 'Floors', exact: true }).click();
+  const gaps = card.getByRole('switch', { name: 'Narrow gaps' });
+  const done = async (on: boolean) => {
+    await expect(gaps).toBeChecked({ checked: on });
+    await expect(gaps).not.toHaveAttribute('aria-busy', 'true');
+    await expect(gaps).toBeChecked({ checked: on });
+  };
+  await done(false);
+  // Anywhere on the row, also far from its track.
+  await gaps.click({ position: { x: 5, y: 20 } });
+  await done(true);
+  await expect(gaps).toBeFocused();
+  await page.keyboard.press('Space');
+  await done(false);
+  // Held, with an even number of clicks if each repeat gave one.
+  for (let i = 0; i < 4; i++) {
+    await page.keyboard.down('Enter');
+    await expect(gaps).toBeChecked();
+  }
+  await page.keyboard.up('Enter');
+  await done(true);
+  await gaps.dblclick();
+  await done(true);
+});

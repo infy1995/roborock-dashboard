@@ -49,7 +49,7 @@ let root: HTMLElement;
 function Probe({ state = 'docked', live = REST, epoch = 0, entityId = VACUUM, actions = jobs(), task = null, station = switches() }: Props) {
   latest = useControls(hass, entityId, state, live, t, epoch, station, {
     cleaning: null,
-    dock: ROWS,
+    device: { dock: { rows: ROWS, actions: [] } },
     dockActions: actions,
     dockTask: task,
     target: () => ({ action: 'whole_home' }),

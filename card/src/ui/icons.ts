@@ -10,6 +10,7 @@ import {
   mdiBrushVariant,
   mdiCheck,
   mdiCheckCircleOutline,
+  mdiCheckerboard,
   mdiChevronDown,
   mdiChevronLeft,
   mdiChevronRight,
@@ -42,10 +43,14 @@ import {
   mdiRoutes,
   mdiShapeRectanglePlus,
   mdiRobotVacuum,
+  mdiRug,
+  mdiShieldOutline,
+  mdiShimmer,
   mdiSigma,
   mdiSkipNext,
   mdiStar,
   mdiStarOutline,
+  mdiSteering,
   mdiStop,
   mdiTimelineClockOutline,
   mdiTimerOutline,
@@ -53,6 +58,7 @@ import {
   mdiTrayArrowUp,
   mdiTune,
   mdiTuneVariant,
+  mdiVacuum,
   mdiVacuumOutline,
   mdiWater,
   mdiWaterOutline,
@@ -132,6 +138,14 @@ export const ICONS = {
   readAgain: mdiRefresh,
   // The jobs of the dock that look after itself and the vacuum (Maintenance).
   maintenance: mdiToolboxOutline,
+  // The groups of Settings beside the dock (`station`), and their sections: vacuuming
+  // carpets (not the suction, `suction`), driving, thorough cleaning, avoiding obstacles.
+  carpets: mdiRug,
+  floors: mdiCheckerboard,
+  vacuumCarpets: mdiVacuum,
+  driving: mdiSteering,
+  thorough: mdiShimmer,
+  avoiding: mdiShieldOutline,
   // A room chosen on the map that has no place in the cleaning order
   // (ui/room-choice.tsx), what is kept (Save of the order), and the value a setting
   // has in its list (ui/setting-list.tsx).
