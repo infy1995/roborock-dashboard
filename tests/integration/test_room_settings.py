@@ -511,6 +511,73 @@ async def test_the_region_asked_for_the_carpets_counts(starts: Setup) -> None:
     assert starts.robot.requests.count(REGION) == 1
 
 
+def carpet_mode(setup: Setup) -> str:
+    """Where the row that needs the region stands."""
+    [row] = [r for r in setup.manager.live.device_settings if r.key == "carpet_mode"]
+    return row.status
+
+
+@pytest.fixture
+async def carpets(starts: Setup) -> Setup:
+    """The same robot with carpets, whose region is not known."""
+    starts.robot.facts = dataclasses.replace(CARPETS, location=None)
+    await starts.poll(DOCKED)
+    starts.robot.requests.clear()
+    assert carpet_mode(starts) == "unasked"
+    return starts
+
+
+async def test_a_region_that_failed_for_the_rooms_is_no_failure_of_the_carpets(
+    carpets: Setup,
+) -> None:
+    carpets.robot.errors["device"] = [RobotTimeout("timed out")]
+    await read(carpets)
+    await carpets.settle()
+
+    assert carpets.robot.requests == ["room settings", REGION]
+    assert carpet_mode(carpets) == "unasked"
+    assert carpets.manager.device_read_counts()["unread"] == 0
+
+    # Their own read of it goes at once, not ten seconds later.
+    assert carpets.manager.async_read_device_settings("carpet") == "ok"
+    await carpets.settle()
+    assert carpets.robot.requests.count(REGION) == 2
+
+
+async def test_a_region_not_sent_for_the_rooms_is_no_failure_of_the_carpets(
+    carpets: Setup,
+) -> None:
+    async def lost() -> None:
+        await carpets.manager.async_read_room_table()
+        set_update_success(carpets.core, False)
+        carpets.manager._lose_device_reads()
+
+    await carpets.manager.async_control(lost)
+    await carpets.settle()
+
+    assert REGION not in carpets.robot.requests
+    assert carpets.manager.device_read_counts()["unread"] == 0
+
+
+@pytest.mark.parametrize("row", [None, "carpet_mode"])
+async def test_a_region_that_failed_as_the_carpets_asked_too_is_theirs(
+    carpets: Setup, row: str | None
+) -> None:
+    # The other reads of the row have their answers: only the region is missing.
+    carpets.robot.device_answers |= {"carpet_clean_mode": 3, "switch_status": 19}
+    carpets.robot.errors["device"] = [RobotTimeout("timed out")]
+    carpets.robot.held, carpets.robot.gate = {"device"}, asyncio.Event()
+    await read(carpets)
+    await steps()
+    assert carpets.robot.requests.count(REGION) == 1
+
+    assert carpets.manager.async_read_device_settings("carpet", row) == "ok"
+    await carpets.release()
+
+    assert carpets.robot.requests.count(REGION) == 1
+    assert carpet_mode(carpets) == "unread"
+
+
 async def test_the_region_is_not_read_without_a_need(robot: Setup) -> None:
     # Without the start of rooms with their own settings.
     await read(robot)

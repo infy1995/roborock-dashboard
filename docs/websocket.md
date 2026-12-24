@@ -670,7 +670,7 @@ log lines.
 ```
 
 A user's control of the vacuum: settings, also of the vacuum itself and the dock, passes, rooms, zones, the whole home,
-the reset of a part's counter, the order of the rooms, two jobs of the dock and the
+the reset of a part's counter, the order and the settings of the rooms, two jobs of the dock and the
 actions during a clean. Core's own start, pause,
 resume, the way to the dock, the station's actions, Find the robot and the
 app's routines are not here: the card calls the core Roborock integration's own
@@ -678,8 +678,8 @@ services and buttons for them. The integration
 checks each control itself against its allowlist, as any signed-in client can
 send one, and sends only the robot commands of the allowlist's row. The
 allowlist holds `set_setting`, `set_device_setting`, `rooms`, `zones`, `reset_part`,
-`order`, `whole_home`, `skip`, `add_area`, `back_to_clean`, `clean_tray` and
-`drain_tank`.
+`order`, `set_room_settings`, `whole_home`, `skip`, `add_area`, `back_to_clean`,
+`clean_tray` and `drain_tank`.
 
 | `action` | Its other fields |
 | --- | --- |

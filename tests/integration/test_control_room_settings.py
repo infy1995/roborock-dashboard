@@ -550,26 +550,34 @@ async def test_without_the_read_after_it_the_robot_s_answer_counts(
 
 
 @pytest.mark.parametrize(
+    "other",
+    [
+        dataclasses.replace(ROOMS, map=1),
+        dataclasses.replace(ROOMS, version="fedcba9876543210"),
+    ],
+    ids=["another map", "another version"],
+)
+@pytest.mark.parametrize(
     ("error", "there", "code"),
     [
-        # The same room id of the other floor has the chosen values.
+        # The same room id of the other rooms has the chosen values.
         (SILENCE, WANTED, "timeout"),
         (None, TABLE, "ok"),
     ],
     ids=["not taken", "taken"],
 )
-async def test_a_read_after_it_of_another_map_does_not_judge_the_write(
+async def test_a_read_after_it_of_other_rooms_does_not_judge_the_write(  # noqa: PLR0913, PLR0917 - fixtures and parameters
     robot: Setup,
     caplog: pytest.LogCaptureFixture,
     error: Exception | None,
     there: RoomTable,
     code: Any,
+    other: MapRooms,
 ) -> None:
-    other = dataclasses.replace(ROOMS, map=1)
     takes(robot, None)
     robot.robot.errors["control"] = [error]
     asked = await held(robot, "control")
-    show_map(robot, 1, other)
+    show_map(robot, other.map, other)
     robot.robot.table = there
     await robot.poll(DOCKED, seconds=0)
     await robot.release()

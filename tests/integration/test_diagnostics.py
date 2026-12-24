@@ -33,6 +33,7 @@ from custom_components.roborock_dashboard.history import CleanHistory
 from custom_components.roborock_dashboard.history_file import history_store_key
 from custom_components.roborock_dashboard.layer_store import LayerStore
 from custom_components.roborock_dashboard.parsing import CleanRecordDetail
+from tests.integration.test_control_order import FEATURES
 from tests.integration.test_setup import _coordinator
 from tests.live_helpers import ACTIVE, IDLE, FakeStatus, make_properties_api
 from tests.photo_helpers import DUID, UIDS, VACUUM, photo, seed, seen_at
@@ -233,6 +234,20 @@ async def test_the_diagnostics_of_a_set_up_entry(
             }
         },
     }
+
+
+async def test_the_diagnostics_tell_that_the_robot_has_settings_of_rooms(
+    hass: HomeAssistant,
+    hass_client: ClientSessionGenerator,
+    make_roborock_entry: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    entry = await _setup(hass, make_roborock_entry, {})
+    monkeypatch.setattr(entry.runtime_data[0].source, "features", lambda: FEATURES)
+
+    data, _ = await _download(hass, hass_client, entry)
+
+    assert data["vacuums"][VACUUM[:6]]["features"]["room_settings"] is True
 
 
 async def test_nothing_identifying_is_in_the_download(

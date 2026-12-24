@@ -712,6 +712,9 @@ class VacuumManager:
         # found no turn, and when each last ended (``time.monotonic()``).
         self._device_answers: dict[ReadName, DeviceAnswer] = {}
         self._device_unread: set[ReadName] = set()
+        # The last read of the robot's region was asked by the settings of the rooms,
+        # and no client asked for the carpets since: its failure is none of theirs.
+        self._location_for_rooms = False
         self._device_read_ended: dict[ReadName, float] = {}
         # The reads asked for and not ended, in their order, each with the time it
         # is given up (the event loop's clock), and the one task that works them
@@ -1674,6 +1677,7 @@ class VacuumManager:
         if not wanted:
             return
         _LOGGER.debug("%s: the robot's region is asked once", self._room_settings.name)
+        self._location_for_rooms = True
         self.request_device_reads(["robot_location"])
 
     def _device_settings(
@@ -1991,6 +1995,8 @@ class VacuumManager:
             self._log_device(group, "not asked: the robot has no such row")
             return "not_offered"
         names = list(dict.fromkeys(reads))
+        if "robot_location" in names:
+            self._location_for_rooms = False
         wanted = self._device_reads_wanted(names, None if row is not None else group)
         if isinstance(wanted, tuple):
             code, reason = wanted
@@ -2102,12 +2108,21 @@ class VacuumManager:
                 del self._device_series[group]
                 self._device_series_ended[group] = time.monotonic()
 
+    def _only_for_rooms(self, name: ReadName) -> bool:
+        """Whether no row of the vacuum's settings asked for this read."""
+        return name == "robot_location" and self._location_for_rooms
+
+    def _note_not_read(self, name: ReadName) -> None:
+        """A read failed or did not go: the rows that asked for it are not read."""
+        self._device_answers.pop(name, None)
+        if not self._only_for_rooms(name):
+            self._device_unread.add(name)
+
     def _drop_device_reads(self, names: Collection[ReadName], reason: str) -> None:
         """These reads do not go: their rows are not read, whatever they had."""
         for name in names:
             self._leave_device_queue(name)
-            self._device_answers.pop(name, None)
-            self._device_unread.add(name)
+            self._note_not_read(name)
         self._log_reads(names, f"not asked: {reason}")
         self._refresh_device_settings()
 
@@ -2215,8 +2230,7 @@ class VacuumManager:
         try:
             answer = await self.source.async_read_device(name)
         except Exception as err:
-            self._device_answers.pop(name, None)
-            self._device_unread.add(name)
+            self._note_not_read(name)
             self._log_device(groups, f"{name} not read: {type(err).__name__}")
             raise
         else:
@@ -2227,7 +2241,8 @@ class VacuumManager:
             return answer
         finally:
             self._leave_device_queue(name)
-            self._device_read_ended[name] = time.monotonic()
+            if not self._only_for_rooms(name):  # else the carpets may still ask at once
+                self._device_read_ended[name] = time.monotonic()
             self._refresh_device_settings()
 
     async def async_read_robot_status(self) -> RobotStatus:
