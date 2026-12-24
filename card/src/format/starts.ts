@@ -20,8 +20,8 @@ export type StartView = {
   settings: boolean;
 };
 
-/** What the start of a clean or a room shows, read from its own fields; null: nothing. */
-export function startView({ type, values }: TimelineEvent): StartView | null {
+/** What the start of a clean or a room shows, read from its own fields; null: nothing. `gentle` as in `flowOf`. */
+export function startView({ type, values }: TimelineEvent, gentle = false): StartView | null {
   const mode: Partial<ModeValues> = {};
   for (const [key, name] of [
     ['3', 'suction'],
@@ -43,5 +43,5 @@ export function startView({ type, values }: TimelineEvent): StartView | null {
   // The robot reported no setting: the app would still name a mode, the card
   // names none, except vacuum then mop, which field 8 alone tells (the card's choice).
   if (empty) return { flow: sequence === 1 ? 'vac_then_mop' : null, settings: true };
-  return { flow: flowOf({ ...mode, sequence }), settings: true };
+  return { flow: flowOf({ ...mode, sequence }, gentle), settings: true };
 }

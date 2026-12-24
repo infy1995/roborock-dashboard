@@ -770,6 +770,28 @@ describe('detail lines', () => {
   });
 });
 
+describe('suction 5 of a step', () => {
+  const start = event('segment_clean_start', { '2': 16, '3': 5, '4': 25, '5': 0 });
+  // From Vac & Mop with balanced suction to the same with suction 5.
+  const change = event('parameter_set', { '211': 1, '212': 0x10192, '213': 0x10195 });
+
+  it('is gentle, in Vac & Mop, on a vacuum without the mode Mop', () => {
+    expect(stepDetail(start, en, true)).toBe('Vac & Mop, suction: gentle, mop: low, 5, route: standard');
+    expect(stepDetail(start, pl, true)).toBe(
+      'Odkurzanie i mopowanie, tryb ssania: delikatny, mop: niski, 5, tryb trasy: standardowy',
+    );
+    // The mode stays, so only its settings changed.
+    expect(eventLabel(change, rooms, en, true)).toBe('Switch suction power and water flow manually');
+    expect(stepDetail(change, en, true)).toBe('Switch to suction: gentle, mop: low, 5, route: standard');
+  });
+
+  it('is off, in Mop, on the others', () => {
+    expect(stepDetail(start, en)).toBe('Mop, suction: off (mop only), mop: low, 5, route: standard');
+    expect(eventLabel(change, rooms, en)).toBe('Switch cleaning mode manually');
+    expect(stepDetail(change, en)).toBe('Mop, suction: off (mop only), mop: low, 5, route: standard');
+  });
+});
+
 describe('settings steps', () => {
   const detail = (values: Record<string, number>, t = en) =>
     stepDetail(event('parameter_set', values), t);

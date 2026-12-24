@@ -23,6 +23,8 @@ interface TimelineProps {
    * list shows all of them and folds them again.
    */
   recent?: number;
+  /** Suction 5 of a step is the vacuum's gentlest suction, not off (`gentleSuction`). */
+  gentle?: boolean;
 }
 
 /** How a node is tinted: a room start, a finish and a problem have a colour each. */
@@ -45,14 +47,16 @@ function Step({
   current,
   rooms,
   t,
+  gentle,
 }: {
   event: TimelineEvent;
   kind: 'big' | 'small';
   current: boolean;
   rooms: Record<string, string>;
   t: Translate;
+  gentle: boolean;
 }) {
-  const detail = stepDetail(event, t);
+  const detail = stepDetail(event, t, gentle);
   const icon = stepIcon(event);
   const classes = ['step', kind, isWarning(event) && 'warning', current && 'current'];
   return (
@@ -67,7 +71,7 @@ function Step({
         <span class="step-label">
           {current
             ? t('now.room_in_progress', { room: roomName(event.values['2'], rooms, t)! })
-            : eventLabel(event, rooms, t)}
+            : eventLabel(event, rooms, t, gentle)}
         </span>
         {detail && <span class="step-detail">{detail}</span>}
       </span>
@@ -76,7 +80,7 @@ function Step({
 }
 
 // `currentRoom` defaults to null, which no room number of an event equals.
-export function Timeline({ groups, rooms, t, currentRoom = null, recent }: TimelineProps) {
+export function Timeline({ groups, rooms, t, currentRoom = null, recent, gentle = false }: TimelineProps) {
   const [all, setAll] = useState(false);
   const current = groups
     .map((group) => group.head)
@@ -112,13 +116,13 @@ export function Timeline({ groups, rooms, t, currentRoom = null, recent }: Timel
           return (
             <li key={index}>
               {head && (
-                <Step event={head} kind="big" current={head === current} rooms={rooms} t={t} />
+                <Step event={head} kind="big" current={head === current} rooms={rooms} t={t} gentle={gentle} />
               )}
               {small.length > 0 && (
                 <ol>
                   {small.map(({ event, position }) => (
                     <li key={position}>
-                      <Step event={event} kind="small" current={false} rooms={rooms} t={t} />
+                      <Step event={event} kind="small" current={false} rooms={rooms} t={t} gentle={gentle} />
                     </li>
                   ))}
                 </ol>
