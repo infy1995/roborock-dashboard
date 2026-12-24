@@ -1,0 +1,60 @@
+// The tab Schedule: the focus and the order of an opened clean on a phone, and the columns of a
+// wide card in the panel view. What the rows say is in its unit tests.
+import type { Locator, Page } from '@playwright/test';
+import { expect, loadedMap, openDemo, RECORDED_AT, setNarrow, settled, sticking, test } from './card';
+
+async function openSchedule(page: Page, params: Parameters<typeof openDemo>[1] = {}) {
+  await page.clock.setFixedTime(RECORDED_AT);
+  const card = await openDemo(page, { state: 'schedules', ...params });
+  // The tab: "Next clean" on Now has a button of the same name.
+  await card.getByRole('navigation').getByRole('button', { name: 'Schedule', exact: true }).click();
+  return card;
+}
+
+/** The row of the clean of two rooms that are on the current map; not the first one. */
+const rooms = (card: Locator) => card.locator('.entries li').nth(1);
+
+test('on a phone a row opens its clean, the map below, and Back gives the focus back', { tag: '@phone' }, async ({ page }) => {
+  const card = await openSchedule(page);
+  await setNarrow(page, card);
+  // The whole row opens it, also where its text is not.
+  const box = (await rooms(card).boundingBox())!;
+  await rooms(card).click({ position: { x: box.width - 10, y: box.height - 6 } });
+  const back = card.getByRole('button', { name: 'Back to Schedule', exact: true });
+  await expect(back).toBeFocused();
+  await loadedMap(card);
+  const tops = [];
+  for (const part of [back, card.locator('.schedule-head'), card.locator('.schedule-when'), card.locator('.schedule-what'), card.locator('.map-view')]) {
+    tops.push((await part.boundingBox())!.y);
+  }
+  expect(tops).toEqual([...tops].sort((a, b) => a - b));
+  expect(await sticking(card)).toEqual([]);
+  await back.click();
+  await expect(rooms(card).getByRole('button')).toBeFocused();
+});
+
+test('in the panel view the three columns stand side by side, and each scrolls on its own', { tag: '@desktop' }, async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 700 });
+  const card = await openSchedule(page, { view: 'panel' });
+  await expect(card.locator('.shell')).toHaveClass(/ fixed$/);
+  await loadedMap(card);
+  // More than the demo's vacuum has: enough for both columns to scroll.
+  await card.locator('.schedule-list, .schedule-what').evaluateAll((sections) =>
+    sections.forEach((section) => ((section as HTMLElement).style.minHeight = '1200px')),
+  );
+  const [list, stage, details] = ['list', 'stage', 'details'].map((zone) => card.locator(`.zones-schedule > .zone-${zone}`));
+  const boxes = await Promise.all([list, stage, details].map(async (zone) => (await zone.boundingBox())!));
+  expect(boxes[0].x + boxes[0].width).toBeLessThanOrEqual(boxes[1].x);
+  expect(boxes[1].x + boxes[1].width).toBeLessThanOrEqual(boxes[2].x);
+  const scrolled = (zone: Locator) => zone.evaluate((element) => element.scrollTop);
+  for (const [moved, other] of [[list, details], [details, list]]) {
+    const before = await scrolled(other);
+    await moved.hover();
+    await page.mouse.wheel(0, 300);
+    await expect.poll(() => scrolled(moved)).toBeGreaterThan(0);
+    await settled(page, () => scrolled(moved));
+    expect(await scrolled(other)).toBe(before);
+    expect((await stage.boundingBox())!).toEqual(boxes[1]);
+  }
+  expect(await page.evaluate(() => document.scrollingElement!.scrollTop)).toBe(0);
+});

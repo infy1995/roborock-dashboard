@@ -15,7 +15,7 @@ import type {
   RoomSettingsAnswer,
 } from '../src/data/types';
 import { createFakeHass, SCENARIOS, type Scenario } from './fake-hass';
-import { ID_FIELDS, loadScenario, RECORDED_SCENARIOS, TIME_FIELDS } from './scenarios';
+import { ID_FIELDS, laterDay, loadScenario, RECORDED_SCENARIOS, TIME_FIELDS } from './scenarios';
 
 interface RawFrame {
   states: Record<string, unknown>;
@@ -55,7 +55,7 @@ function nearInstant(value: unknown): boolean {
   }
   return (
     typeof value === 'string' &&
-    /^\d{4}-\d\d-\d\dT/.test(value) &&
+    /^\d{4}-\d\d-\d\d(T|$)/.test(value) &&
     Math.abs(Date.parse(value) - INSTANT) < 40 * DAY_MS
   );
 }
@@ -147,6 +147,32 @@ describe('the loader of the recorded scenarios', () => {
   it('leaves the time of day of a setting as it is', () => {
     const live = loadScenario('dock-settings', LATER).frame(0).event(ask(SUBSCRIBE_LIVE)) as LivePayload;
     expect(live.device_settings!.dock!.rows.find((row) => row.key === 'dry_status')!.time).toBe('13:33');
+  });
+
+  it('moves the days of the schedules with the calendar of the vacuum, and no time of one', () => {
+    const at = (now: string) =>
+      (loadScenario('schedules', new Date(now)).frame(0).event(ask(SUBSCRIBE_LIVE)) as LivePayload).schedules!;
+    expect(at('2026-12-07T19:30:00Z').next).toMatchObject({ date: '2026-12-08', time: '17:30', days_ahead: 1 });
+    // Tomorrow for the vacuum on both sides of its midnight, which is 23:00 UTC.
+    expect(at('2027-02-27T22:50:00Z').next).toMatchObject({ date: '2027-02-28', time: '17:30' });
+    expect(at('2027-02-27T23:10:00Z').next).toMatchObject({ date: '2027-03-01', time: '17:30' });
+    // The weekdays move too: the next clean stays on a day of its schedule, and a week later all is as recorded.
+    const whenOf = ({ entries }: NonNullable<LivePayload['schedules']>) => entries.map(({ time, days }) => [time, days]);
+    for (let day = 7; day <= 14; day++) {
+      const { next, entries } = at(`2026-12-${`${day}`.padStart(2, '0')}T19:30:00Z`);
+      const its = entries.find(({ id }) => id === next!.id)!;
+      expect(its.days, next!.date).toContain(new Date(`${next!.date}T00:00:00Z`).getUTCDay());
+    }
+    expect(whenOf(at('2026-12-08T19:30:00Z')).slice(0, 4)).toEqual([
+      ['17:30', [3, 5]], ['12:00', [0, 1, 2, 3, 4, 5, 6]], ['09:00', [0, 1]], ['08:00', [0]],
+    ]);
+    expect(at('2026-12-14T19:30:00Z').entries).toEqual(at('2026-12-07T19:30:00Z').entries);
+  });
+
+  it('moves a day without a year too', () => {
+    expect([laterDay('12-24', 8, '2026'), laterDay('12-08', -8, '2026'), laterDay('2026-12-31', 1, '2026')]).toEqual([
+      '01-01', '11-30', '2027-01-01',
+    ]);
   });
 
   it('gives the pictures of its own scenario for the names in the recording', () => {
@@ -362,6 +388,13 @@ describe('the demo that starts rooms and zones with settings of their own', () =
     expect(answer.code).toBe('unavailable');
     expect(answer.modes!.length).toBeGreaterThan(0);
     expect(answer.rooms).toBeUndefined();
+  });
+});
+
+describe('the demo of the schedules', () => {
+  it.each(['schedules', 'idle', 'cleaning'] as const)('answers the ask in "%s"', async (scenario) => {
+    const hass = createFakeHass(scenario, () => {}).hass('en');
+    expect(await hass.callWS(ask('roborock_dashboard/schedules', { panel: 'schedule' }))).toEqual({ code: 'ok' });
   });
 });
 

@@ -6,8 +6,8 @@
 // stand above the list, which scrolls under them.
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import type { PanelProps } from '../../card/panels';
+import { Back } from '../../ui/back';
 import { focusIfLost, holdsFocus } from '../../ui/focus';
-import { Icon } from '../../ui/icon';
 import { fitMap, MAP_FLOOR, PanelLayout, px, sceneLine } from '../../ui/panel-layout';
 import { SCROLL_NAME } from '../../ui/region';
 import { Details } from './details';
@@ -139,7 +139,7 @@ export function HistoryPanel(props: PanelProps) {
       scroll={{ list: { inner: true, name: t('region.list') }, details: t('region.clean') }}
       list={
         phone && recordId !== null ? (
-          <Back {...props} />
+          <Back text={t('panel.history')} label={t('details.back')} onBack={() => nav.open('history', null)} />
         ) : (
           <>
             {totals}
@@ -163,31 +163,5 @@ export function HistoryPanel(props: PanelProps) {
             ),
           })}
     />
-  );
-}
-
-/**
- * The way back to the list, where an opened clean took its place. Opening a
- * clean in one column removes the row that had the focus, and so does a card
- * that becomes too narrow for the list: the focus comes here. It shows "‹ History"
- * and is named "Back to History": a button named "History" alone would be the
- * tab's.
- */
-function Back({ nav, t }: PanelProps) {
-  const button = useRef<HTMLButtonElement>(null);
-  useLayoutEffect(() => {
-    focusIfLost(button.current!);
-  }, []);
-  return (
-    <button
-      ref={button}
-      type="button"
-      class="back"
-      aria-label={t('details.back')}
-      onClick={() => nav.open('history', null)}
-    >
-      <Icon name="previous" size={22} />
-      {t('panel.history')}
-    </button>
   );
 }

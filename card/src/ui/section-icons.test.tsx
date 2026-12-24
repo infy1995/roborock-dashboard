@@ -7,7 +7,7 @@ import type { VacuumFacts } from '../data/facts';
 import { PhotoChanges } from '../data/photo-changes';
 import type { HistoryPayload, LivePayload, RecordPayload } from '../data/types';
 import { createTranslator } from '../i18n';
-import { mount, noFacts, VACUUM } from '../testing/fake-hass';
+import { mount, noFacts, noSchedules, VACUUM } from '../testing/fake-hass';
 import { ICONS, type IconName } from './icons';
 
 // The icon of a section is its meaning (FRONTEND rule 11): swapping or dropping
@@ -42,6 +42,7 @@ function data(change: Partial<DashboardData>): DashboardData {
     usePhotos: () => ({ status: 'loading' }),
     useDeviceSettings: () => ({ retry: () => {}, opening: false, retrying: new Set() }),
     settingsGroups: new Map(),
+    ...noSchedules(),
     starPhoto: () => Promise.resolve(null),
     deletePhoto: () => Promise.resolve(null),
     obstaclePhoto: () => Promise.resolve({ code: 'not_found' }),
