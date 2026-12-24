@@ -211,7 +211,7 @@ describe('useRoomSettings', () => {
     ['no version of the rooms', { map_rooms_version: undefined }],
   ])('leaves the settings of a control with %s', async (_, over) => {
     const { answer } = await start();
-    await act(() => shown.take({ ...CHANGED, ...over }));
+    await act(() => void shown.take({ ...CHANGED, ...over }));
     expect(shown.status).toBe('reading');
     // The read in flight still counts.
     await answer(OK);
@@ -247,8 +247,8 @@ describe('useRoomSettings', () => {
   it('logs counts and reasons only', async () => {
     const { answer } = await start();
     await answer(OK);
-    await act(() => shown.take(CHANGED));
-    await act(() => shown.take({ ...CHANGED, map: 1 }));
+    await act(() => void shown.take(CHANGED));
+    await act(() => void shown.take({ ...CHANGED, map: 1 }));
     expect(debug.mock.calls).toEqual([
       ['roborock-dashboard-card: asking for the room settings'],
       ['roborock-dashboard-card: the room settings: read (%s room(s))', 3],

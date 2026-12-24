@@ -3,11 +3,12 @@
 // or taken from the answer of a control, and what a choice makes of the settings of
 // a room. Nothing here writes to the vacuum.
 import { useRef, useState } from 'preact/hooks';
-import type { SettingKey } from './controls';
+import type { MessageKey, Translate } from '../i18n';
+import type { ControlAnswer, ControlRejected, SettingKey } from './controls';
 import type { Hass } from './hass';
 import { requestOfMap, useMapRead, type MapOf, type ReadStatus } from './map-read';
 import type { RoomGrid } from './map-rooms';
-import type { ShownCleaning } from './settings';
+import { notSentText, type ShownCleaning } from './settings';
 import type { RoomModeSettings, RoomRow, RoomSettingsAnswer, RoomValues } from './types';
 
 export const ROOM_SETTINGS = 'roborock_dashboard/room_settings';
@@ -38,8 +39,8 @@ export interface RoomSettingsView {
   /** What a room may be set to, from the last answer that said it, also while the rooms are not known. */
   modes: readonly RoomModeSettings[];
   read(): void;
-  /** Takes the settings that the answer of a control brought, over a read in flight; not those of other rooms than shown. */
-  take(answer: RoomSettingsAnswer): void;
+  /** Takes the settings that the answer of a control brought, over a read in flight; false for those of other rooms than shown. */
+  take(answer: RoomSettingsAnswer): boolean;
   /** What the robot holds for these rooms is not known any more. */
   forget(of: MapOf): void;
   /** The settings at this moment, also before the render that shows them; null while they are not known. */
@@ -98,6 +99,7 @@ export function useRoomSettings(hass: Hass, entityId: string, input: RoomSetting
         'roborock-dashboard-card: the room settings: %s',
         taken ? 'taken from the answer of a control' : 'those of a control are of another map or rooms; left',
       );
+      return taken;
     },
     forget: table.forget,
     now() {
@@ -153,4 +155,65 @@ export function asCleaning(values: RoomValues, modes: readonly RoomModeSettings[
     editable: true,
     rooms_take_passes: passes,
   };
+}
+
+/** The settings of one room in a change. */
+export type RoomChange = RoomValues & { id: number };
+
+/** The changed rooms as the option of a change that waits: by id, so that the same ones are the same text. */
+export const roomsOption = (rooms: ReadonlyMap<number, RoomValues>): string =>
+  JSON.stringify(
+    [...rooms]
+      .sort(([one], [other]) => one - other)
+      .map(([id, { mode, fan, water, route, passes }]) => ({ id, mode, fan, water, route, passes })),
+  );
+
+/** The rooms of such an option. */
+export const roomsOfOption = (option: string): RoomChange[] => JSON.parse(option) as RoomChange[];
+
+/** Whether two rooms are set the same. */
+export const sameRoom = (one: RoomValues, other: RoomValues): boolean =>
+  roomsOption(new Map([[0, one]])) === roomsOption(new Map([[0, other]]));
+
+/** What a map and a version of its rooms are held against, in a change that waits. */
+export const markOf = ({ map, map_rooms_version: version }: MapOf): string => `${map} ${version}`;
+
+const ROOMS: MessageKey = 'settings.rooms';
+
+/** What a change of the rooms that was not sent says. */
+export const roomsNotSent = (t: Translate): string => notSentText(ROOMS, t);
+
+/** What the answer to a change of the rooms says, with the word for the log; null when they are as asked. */
+export function roomSettingsNotice(answer: ControlAnswer | ControlRejected, t: Translate): [string, string] | null {
+  if (answer.code === 'rejected') {
+    return [
+      t(answer.error === 'connection_lost' ? 'settings.rooms_unconfirmed' : 'controls.failed_plain'),
+      `rejected ${answer.error}`,
+    ];
+  }
+  switch (answer.code) {
+    case 'ok':
+      return null;
+    case 'timeout':
+      return [t('settings.rooms_unconfirmed'), 'timeout'];
+    case 'failed':
+      return [t('settings.rooms_failed'), 'failed'];
+    case 'busy':
+      return [t('settings.busy'), 'busy'];
+    case 'unavailable':
+      return [roomsNotSent(t), 'unavailable'];
+    case 'refused': {
+      const why = `refused ${answer.reason ?? ''}`.trim();
+      switch (answer.reason) {
+        case 'settings_changed':
+          return [t('settings.rooms_changed'), why];
+        case 'robot_busy':
+          return [t('controls.robot_busy'), why];
+        default:
+          return [t('settings.not_changed', { setting: t(ROOMS) }), why];
+      }
+    }
+    default:
+      return [t('controls.failed_plain'), answer.code];
+  }
 }

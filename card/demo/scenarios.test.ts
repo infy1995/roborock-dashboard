@@ -4,6 +4,7 @@ import { options } from 'preact';
 import '../src/main';
 import { CARD_TYPE, type RoborockDashboardCard } from '../src/card/element';
 import { SUBSCRIBE_HISTORY, SUBSCRIBE_LIVE, SUBSCRIBE_PHOTOS, RECORD } from '../src/data/client';
+import type { ControlAnswer } from '../src/data/controls';
 import { stubWidth } from '../src/testing/fake-hass';
 import type {
   HistoryPayload,
@@ -324,6 +325,23 @@ describe('the demo of the settings of each room', () => {
         expect(options.length > 0 ? options : [other]).toContain(values[key]);
       }
     }
+  });
+
+  it('takes a change on the settings that were shown, and refuses one on older ones', async () => {
+    const hass = createFakeHass('dock-settings', () => {}).hass('en');
+    const before = await hass.callWS<RoomSettingsAnswer>(ask('roborock_dashboard/room_settings'));
+    const { own, ...room } = before.rooms!.at(-1)!;
+    expect(own).toBe(false);
+    const change = ask('roborock_dashboard/control', {
+      action: 'set_room_settings', map: before.map, map_rooms_version: before.map_rooms_version,
+      settings_version: before.version, rooms: [{ ...room, fan: 104 }],
+    });
+    const taken = await hass.callWS<ControlAnswer>(change);
+    expect(taken.code).toBe('ok');
+    expect(taken.room_settings!.version).not.toBe(before.version);
+    expect(taken.room_settings!.rooms).toEqual([...before.rooms!.slice(0, -1), { ...room, own: true, fan: 104 }]);
+    expect(await hass.callWS(change)).toEqual({ ...taken, code: 'refused', reason: 'settings_changed' });
+    expect(await hass.callWS(ask('roborock_dashboard/room_settings'))).toEqual(taken.room_settings);
   });
 });
 

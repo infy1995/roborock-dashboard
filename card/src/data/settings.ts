@@ -406,9 +406,9 @@ export function settingCall(key: SettingKey, option: string, last: LastValues = 
   return call;
 }
 
-/** A change that was not sent, by the name of its row. */
-export const notSentNotice = (key: SettingKey, t: Translate): string =>
-  t('settings.not_sent', { setting: t(`settings.${key}` satisfies MessageKey) });
+/** A change that was not sent, by the words of its row. */
+export const notSentText = (row: MessageKey, t: Translate): string => t('settings.not_sent', { setting: t(row) });
+export const notSentNotice = (key: SettingKey, t: Translate): string => notSentText(`settings.${key}`, t);
 
 /**
  * What the answer to a choice says, as the notice and the reason for the log;

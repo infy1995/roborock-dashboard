@@ -3022,3 +3022,128 @@ describe('shell and the settings of the vacuum', () => {
     });
   });
 });
+
+describe('the settings of the rooms in the shell', () => {
+  beforeEach(() => {
+    vi.spyOn(console, 'debug').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    document.body.replaceChildren();
+  });
+
+  const example = commands.answers.map_rooms.example;
+  let data: PanelProps['data'];
+  const panels: PanelDef[] = [
+    {
+      id: 'now', titleKey: 'panel.now', icon: 'now',
+      component: (props: PanelProps) => {
+        data = props.data;
+        return <div />;
+      },
+    },
+    { id: 'history', titleKey: 'panel.history', icon: 'history', component: () => <div /> },
+  ];
+
+  async function showRooms(options: { mode?: string; controls?: boolean; features?: object } = {}) {
+    const fake = fakeConnection();
+    const sent: { type: string; action?: string }[] = [];
+    const hass = fakeHass({
+      connection: fake.connection,
+      callWS: <T,>(message: object) => {
+        const { type } = message as { type: string };
+        sent.push(message as { type: string });
+        const settings = { ...commands.answers.room_settings.examples.ok, map: example.map, map_rooms_version: example.version };
+        return Promise.resolve(
+          (type === 'roborock_dashboard/map_rooms'
+            ? example
+            : type === 'roborock_dashboard/room_settings'
+              ? settings
+              : type === 'roborock_dashboard/control'
+                ? { code: 'ok', room_settings: { ...settings, version: 'ffffffffffffffff' } }
+                : { read: 'busy', cleaning: null }) as T,
+        );
+      },
+    });
+    const root = await mount(
+      <Shell hass={hass} entityId={VACUUM} name="Robot" state="docked" stateText="Docked" panels={panels}
+        t={createTranslator('en')} controls={options.controls} />,
+    );
+    const send = (mode = options.mode ?? 'custom') =>
+      settle(() =>
+        fake.latest('live').send({
+          ...liveActive, active: false, clean_open: false, state: 'charging', task_rooms: null,
+          map_rooms_version: example.version,
+          cleaning: { ...liveActive.cleaning, mode, settings: [] },
+          control_features: { order: false, skip: false, add_area: false, room_settings: true, custom_start: true, ...options.features },
+        }),
+      );
+    await send();
+    await settle();
+    const count = (type: string) => sent.filter((one) => one.type === `roborock_dashboard/${type}`).length;
+    const tab = (name: string) => act(() => button(root, name)!.click());
+    return { fake, sent, send, tab, reads: () => count('room_settings'), grids: () => count('map_rooms') };
+  }
+  /** As the rows of the settings, or the open sheet, do. */
+  const rowsShown = async () => {
+    await settle(() => data.controls!.settingsShown(true));
+    await settle();
+  };
+
+  it('reads them as the settings come on screen in Customize, and again on a new connection', async () => {
+    const { reads, send, fake } = await showRooms();
+    expect(reads()).toBe(0);
+    await rowsShown();
+    expect(reads()).toBe(1);
+    await send();
+    expect(reads()).toBe(1);
+    await settle(() => fake.reconnect());
+    await send();
+    await settle();
+    expect(reads()).toBe(2);
+  });
+
+  it('reads none in another mode, until it changes, nor on a robot without them', async () => {
+    const { reads, send } = await showRooms({ mode: 'vacuum' });
+    await rowsShown();
+    expect(reads()).toBe(0);
+    await send('custom');
+    expect(reads()).toBe(1);
+    const other = await showRooms({ features: { room_settings: false } });
+    await rowsShown();
+    expect(other.reads()).toBe(0);
+  });
+
+  it('reads them for Rooms, whose start needs them, only on a robot that takes one and while Now is open', async () => {
+    const { reads, tab } = await showRooms();
+    await settle(() => data.controls!.rooms.choose('rooms'));
+    expect(reads()).toBe(1);
+    await tab('History');
+    expect(reads()).toBe(1);
+    await tab('Now');
+    await settle();
+    expect(reads()).toBe(2);
+    const other = await showRooms({ features: { custom_start: false } });
+    await settle(() => data.controls!.rooms.choose('rooms'));
+    expect(other.reads()).toBe(0);
+  });
+
+  it('reads nothing with the card option controls: false', async () => {
+    const { reads, grids, fake, send } = await showRooms({ controls: false });
+    expect(data.controls).toBeNull();
+    await settle(() => fake.reconnect());
+    await send();
+    expect([reads(), grids()]).toEqual([0, 0]);
+  });
+
+  it('sends a choice with the version that was read, and the next one with the one after it', async () => {
+    const { sent } = await showRooms();
+    await rowsShown();
+    await settle(() => data.controls!.chooseRoom(3, 'fan', '104'));
+    await settle(() => data.controls!.chooseRoom(3, 'fan', '101'));
+    expect(sent.filter((one) => one.action === 'set_room_settings')).toEqual([
+      expect.objectContaining({ map: example.map, map_rooms_version: example.version, settings_version: commands.answers.room_settings.examples.ok.version }),
+      expect.objectContaining({ settings_version: 'ffffffffffffffff' }),
+    ]);
+  });
+});

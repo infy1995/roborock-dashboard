@@ -47,7 +47,7 @@ const controlsOf = (more: Partial<PanelControls> = {}) =>
     notices: [],
     pendingSettings: new Map(),
     settingsBlocked: () => false,
-    chooseDevice: vi.fn(),
+    chooseDevice: vi.fn(), chooseRoom: vi.fn(), roomValues: new Map(), roomPending: () => null,
     pending: new Set(),
     justStopped: () => false,
     dockActions: (['clean_tray', 'drain_tank'] as DockTask[]).map((key) => ({ key, running: false, disabled: false })),

@@ -8,6 +8,7 @@ import { areaMm } from '../data/zones';
 import { controlState, mapName, roomShown, useControls, type LastValues } from '../data/controls';
 import { useDeviceSettings } from '../data/device-settings';
 import { useCleanOrder } from '../data/order';
+import { useRoomSettings } from '../data/room-settings';
 import { rememberLast, useCleaningRead } from '../data/settings';
 import { recharging, vacuumFacts } from '../data/facts';
 import { isTemporary, mapPicture, mapSkipReason, type Hass } from '../data/hass';
@@ -361,6 +362,18 @@ export function Shell(props: {
     place: `${position.panel} ${offered.area}`,
     onMapChanged: () => tell.current(t('rooms.failed_map_changed')),
   });
+  // The settings of each room: only in Customize, while the settings are on screen or
+  // while Clean would start chosen rooms with them.
+  const roomSettings = useRoomSettings(hass, entityId, {
+    wanted:
+      controlsOn &&
+      cleaning?.mode === 'custom' &&
+      (settingsOnScreen ||
+        (offered.area === 'rooms' && position.panel === 'now' && ready?.control_features?.custom_start === true)),
+    supported: ready?.control_features?.room_settings === true,
+    grid: choice.grid,
+    epoch,
+  });
   // The area drawn to add to the clean: kept while the clean is open, also paused
   // or at the dock, and while the live data is missing for a moment. A task end or
   // an End closes it only once the vacuum no longer takes an area.
@@ -380,6 +393,7 @@ export function Shell(props: {
     {
       cleaning,
       device: ready?.device_settings,
+      rooms: roomSettings,
       dockActions: ready?.device_settings?.dock?.actions,
       dockTask: ready?.dock_task,
       reading: read.reading,

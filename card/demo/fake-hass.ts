@@ -323,6 +323,9 @@ type ControlMessage = {
   group?: DeviceSettingsGroup;
   /** The time of day of a setting of the dock that has one. */
   time?: string;
+  /** The version of the settings of the rooms that a change was made on, and the changed rooms. */
+  settings_version?: string;
+  rooms?: Omit<RoomRow, 'own'>[];
 };
 /** The values the made vacuum holds, by setting: they stay when the mode changes, as on the robot. */
 type Held = Record<'fan' | 'water' | 'route' | 'passes', number>;
@@ -850,6 +853,15 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
   }
   /** The cleaning order the vacuum of a recording stores: none until one is saved. */
   let storedOrder: number[] = [];
+  /** The settings of the rooms of a recording, and how often they were changed: their version. */
+  let storedRooms: RoomRow[] | null = null;
+  let roomWrites = 0;
+  function roomSettings() {
+    const { map, version: of, labels } = recordedRooms();
+    storedRooms ??= roomTable(labels.map(({ id }) => id).sort((one, other) => one - other));
+    const version = String(roomWrites).padStart(16, '0');
+    return { code: 'ok', map, map_rooms_version: of, version, rooms: storedRooms, modes: ROOM_MODES };
+  }
   /** The parts whose counter was reset: core has their full life from then on. */
   const resetParts = new Set<PartKey>();
   /** What the dock does, by switch: the mop dries at first where the sensor of its time says so. */
@@ -948,6 +960,20 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
       report(`answered ${CONTROL} order ${message.segments!.join(' ')}`);
       storedOrder = message.segments!;
       return { code: 'ok' };
+    }
+    if (message.action === 'set_room_settings') {
+      // As the integration: only on the settings that were shown, and with those there are after it.
+      if (message.settings_version !== roomSettings().version) {
+        report(`refused ${CONTROL} set_room_settings`);
+        return { code: 'refused', reason: 'settings_changed', room_settings: roomSettings() };
+      }
+      report(`answered ${CONTROL} set_room_settings ${message.rooms!.map(({ id }) => id).join(' ')}`);
+      storedRooms = roomSettings().rooms.map((room) => {
+        const change = message.rooms!.find(({ id }) => id === room.id);
+        return change ? { ...change, own: true } : room;
+      });
+      roomWrites += 1;
+      return { code: 'ok', room_settings: roomSettings() };
     }
     if (message.action === 'rooms') {
       // As core does once the robot took the room clean: it cleans.
@@ -1406,9 +1432,7 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
           }
           if (recorded && type === ROOM_SETTINGS) {
             report(`answered ${type}`);
-            const { map, version: of, labels } = recordedRooms();
-            const rooms = roomTable(labels.map(({ id }) => id).sort((one, other) => one - other));
-            return { code: 'ok', map, map_rooms_version: of, version: 'demo', rooms, modes: ROOM_MODES } as T;
+            return roomSettings() as T;
           }
           if (recorded && type === CLEAN_ORDER) {
             report(`answered ${type}`);

@@ -913,7 +913,7 @@ describe('the controls in Now', () => {
       stop: vi.fn(), justStopped: () => false, dockTask: null, dockActions: [], runDockAction: vi.fn(), pendingSettings: new Map(), disabledSettings: new Set<never>(),
       settingsBlocked: () => false,
       choiceDisabled,
-      choose: vi.fn(), chooseDevice: vi.fn(),
+      choose: vi.fn(), chooseDevice: vi.fn(), chooseRoom: vi.fn(), roomValues: new Map(), roomPending: () => null,
       pendingPart: null,
       partSending: false,
       resetNotice: null,
@@ -1372,7 +1372,7 @@ describe('the cleaning order in Now', () => {
     return {
       buttons: controlState('docked', { state: null, active: false }), station: [], pending: new Set<never>(),
       busy: false, blocked: false, note: null, notices: [], press: vi.fn(), stop: vi.fn(), justStopped: () => false, dockTask: null, dockActions: [], runDockAction: vi.fn(), pendingSettings: new Map(), disabledSettings: new Set<never>(),
-      settingsBlocked: () => false, choiceDisabled: false, choose: vi.fn(), chooseDevice: vi.fn(), pendingPart: null, partSending: false, resetNotice: null,
+      settingsBlocked: () => false, choiceDisabled: false, choose: vi.fn(), chooseDevice: vi.fn(), chooseRoom: vi.fn(), roomValues: new Map(), roomPending: () => null, pendingPart: null, partSending: false, resetNotice: null,
       resetPart: vi.fn(), cleanActions: [], act: vi.fn(), addArea: vi.fn(), saveOrder: vi.fn(), savingOrder: false, tell: vi.fn(), routines: 'hidden' as const,
       pendingRoutine: null, pressRoutine: vi.fn(), cleanLabel: 'Clean: whole home', cleaning: null,
       settingsShown: vi.fn(), askMode: vi.fn(), rooms: choice, starting: [], routineList: [], area: areaOf(),
@@ -1562,7 +1562,7 @@ describe('adding an area to a clean', () => {
     const all: NonNullable<DashboardData['controls']> = {
       buttons: controlState('cleaning', { state: 'segment_cleaning', active: true, open: true }), station: [], pending: new Set(),
       busy: false, blocked: false, note: null, notices: [], press: vi.fn(), stop: vi.fn(), justStopped: () => false, dockTask: null, dockActions: [], runDockAction: vi.fn(), pendingSettings: new Map(), disabledSettings: new Set<never>(),
-      settingsBlocked: () => false, choiceDisabled: false, choose: vi.fn(), chooseDevice: vi.fn(), pendingPart: null, partSending: false, resetNotice: null,
+      settingsBlocked: () => false, choiceDisabled: false, choose: vi.fn(), chooseDevice: vi.fn(), chooseRoom: vi.fn(), roomValues: new Map(), roomPending: () => null, pendingPart: null, partSending: false, resetNotice: null,
       resetPart: vi.fn(), cleanActions: [{ kind: 'skip', disabled: false }, ADD], act: vi.fn(), addArea: vi.fn(),
       saveOrder: vi.fn(), savingOrder: false, tell: vi.fn(), routines: 'hidden', pendingRoutine: null,
       pressRoutine: vi.fn(), cleanLabel: 'Clean: whole home', cleaning: null, settingsShown: vi.fn(), askMode: vi.fn(),

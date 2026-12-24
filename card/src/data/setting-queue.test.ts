@@ -224,3 +224,18 @@ describe('holdsOthers', () => {
     expect(holdsOthers([])).toBe(false);
   });
 });
+
+describe('a change of the settings of the rooms', () => {
+  const rooms = change('room_settings', '[]', { group: 'rooms', mode: 'custom' });
+
+  it('goes only in the mode it was made in, whatever its key', () => {
+    expect(next([rooms], at({ mode: 'custom' })).send?.option).toBe('[]');
+    expect(reasons(next([rooms], at({ mode: 'mop' })).dropped)).toEqual(['room_settings mode_changed']);
+    expect(reasons(next([rooms], at({ mode: null })).dropped)).toEqual(['room_settings mode_changed']);
+  });
+
+  it('holds the other controls until it is answered', () => {
+    expect(holdsOthers([rooms])).toBe(true);
+    expect(holdsOthers([{ ...rooms, stage: 'sending' }])).toBe(true);
+  });
+});
