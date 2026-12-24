@@ -1,5 +1,7 @@
 """What the schedules of a V1 vacuum mean: when they run, what they clean, their edits.
 
+Also what is written to save one, and how the entry the robot then has compares with it.
+
 ``timers.py`` has them as the robot answers them. Every time here is a naive wall time
 of the vacuum, which is what its schedules are in. An entry that is not understood in
 full may be turned off or deleted, never edited: an edit writes the whole entry anew
@@ -12,34 +14,50 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+from collections.abc import Sequence
 from dataclasses import asdict, dataclass
 from datetime import date, datetime, time, timedelta, tzinfo
 from typing import Final, Literal, cast
 
 from .clean_modes import (
+    SEQ_TYPE_CLEAN_THEN_MOP,
     VAC_THEN_MOP,
+    AppMode,
     CleanModeFeatures,
     get_app_mode,
     get_app_modes,
     get_mode_button_codes,
+    has_vac_then_mop,
 )
-from .room_settings import RoomValues, check_values
-from .timers import CleanTimer
+from .room_settings import RoomValues, check_values, room_modes
+from .timers import CleanTimer, UnreadTimer
 
 __all__ = [
     "CleanPlan",
+    "Difference",
     "Once",
     "ScheduleEdit",
     "ScheduleKind",
+    "ScheduleShape",
+    "SentSchedule",
     "TurnOnBlock",
+    "UnsureSave",
     "Weekly",
     "When",
+    "cron_of",
+    "difference",
     "edit_of",
+    "is_stray",
     "kind_of",
     "next_run",
+    "offered",
     "parse_cron",
     "plan_of",
+    "schedule_modes",
+    "schedule_params",
     "schedule_version",
+    "segments_text",
+    "set_timer_params",
     "turn_on_block",
     "zones_differ",
 ]
@@ -234,21 +252,30 @@ def _is_known(
     )
 
 
+def _whole_values(mode: AppMode, features: CleanModeFeatures) -> RoomValues | None:
+    """The values of SmartPlan or custom, which set everything themselves; one pass.
+
+    ``None`` on a robot without the mode, and on one with routes but without the shake
+    mop: that has a code of such a mode for suction and water only.
+    """
+    if mode not in get_app_modes(features):
+        return None
+    fan, water, route = get_mode_button_codes(
+        mode, features, "", current=(None, None, None)
+    )
+    if route is None and features.is_clean_route_setting_supported:
+        return None
+    return RoomValues(mode=mode, fan=fan, water=water, route=route, passes=1)
+
+
 def _values_edit(plan: CleanPlan, features: CleanModeFeatures) -> ScheduleEdit:
     """How far the settings of an entry let it be edited."""
     values = plan.values
     mode = values.mode
     if mode not in ("smart_mode", "custom"):
         return "all" if check_values(values, None, features) else "none"
-    # One code of such a mode names it, so the others are compared as well. An edit
-    # writes it with one pass. A robot with routes but without the shake mop has a code
-    # of such a mode for suction and water only, so there none is exact.
-    exact = mode in get_app_modes(features) and (
-        values.fan,
-        values.water,
-        values.route,
-    ) == get_mode_button_codes(mode, features, "", current=(None, None, None))
-    if plan.rooms or not exact or values.passes != 1:
+    # One code of such a mode names it, so the others are compared as well.
+    if plan.rooms or values != _whole_values(mode, features):
         return "none"
     return "all" if mode == "smart_mode" else "time"
 
@@ -335,3 +362,183 @@ def zones_differ(one: tzinfo, other: tzinfo, now: datetime) -> bool:
         moment.astimezone(one).utcoffset() != moment.astimezone(other).utcoffset()
         for moment in (now, *noons)
     )
+
+
+# What is written
+
+
+@dataclass(frozen=True)
+class ScheduleShape:
+    """What the robot takes in a schedule, by its features."""
+
+    modes: CleanModeFeatures
+    # Whether a schedule names its map (``is_multi_map_segment_timer_supported``).
+    maps: bool
+
+
+# The time and the parameters of a save.
+type SentSchedule = tuple[str, dict[str, object]]
+# ``time_or_place``: it would start at another time or clean another place.
+type Difference = Literal["time_or_place", "settings"]
+
+
+def cron_of(when: When) -> str:
+    """The time of a schedule as the robot takes it, the days rising.
+
+    ``ValueError`` for one that ``parse_cron`` could not read again.
+    """
+    clock = f"{when.at.minute} {when.at.hour}"
+    if isinstance(when, Weekly):
+        cron = f"{clock} * * {','.join(str(day) for day in sorted(when.days))}"
+    else:
+        cron = f"{clock} {when.day} {when.month} *"
+    if parse_cron(cron) is None:
+        raise ValueError("no time of a schedule")
+    return cron
+
+
+def segments_text(rooms: Sequence[int] | None) -> str:
+    """The place of a schedule as the robot takes it; ``None``: the whole home.
+
+    ``ValueError`` for anything but different rooms, so that no rooms, or a room 0,
+    never become the whole home.
+    """
+    if rooms is None:
+        return "0"
+    text = ",".join(str(room) for room in rooms)
+    if _parse_rooms(text) != tuple(rooms):
+        raise ValueError("no rooms of a schedule")
+    return text
+
+
+def schedule_modes(features: CleanModeFeatures) -> tuple[AppMode, ...]:
+    """The modes a new schedule may have, in the order of the app's tabs.
+
+    Those of a room, and SmartPlan, which only the whole home can have.
+    """
+    modes = set(room_modes(features))
+    if _whole_values("smart_mode", features) is not None:
+        modes.add("smart_mode")
+    return tuple(mode for mode in get_app_modes(features) if mode in modes)
+
+
+def offered(
+    values: RoomValues,
+    rooms: Sequence[int] | None,
+    features: CleanModeFeatures,
+    *,
+    before: CleanPlan | None,
+) -> bool:
+    """Whether a schedule may be saved with these settings; the rooms are not checked.
+
+    ``before`` is the plan of the entry that is edited. The mode custom is not offered
+    anew: an entry of the whole home that has it may only keep it.
+    """
+    mode = values.mode
+    if mode not in ("smart_mode", "custom"):
+        return check_values(values, None, features)
+    if rooms is not None or values != _whole_values(mode, features):
+        return False
+    return mode == "smart_mode" or (
+        before is not None and not before.rooms and before.values == values
+    )
+
+
+def schedule_params(
+    rooms: Sequence[int] | None,
+    map_flag: int | None,
+    values: RoomValues,
+    shape: ScheduleShape,
+) -> dict[str, object]:
+    """The parameters of a schedule; ``rooms`` is ``None`` for the whole home.
+
+    ``map_flag`` is the map of the rooms; the whole home goes for any map. The values
+    are those ``offered`` let through. ``ValueError`` for what is no rooms, and for
+    rooms without a map on a robot that takes one: it could clean them on another.
+    """
+    params: dict[str, object] = {
+        "segments": segments_text(rooms),
+        "repeat": values.passes,
+        "fan_power": values.fan,
+        "water_box_mode": values.water,
+        "clean_mop": 1,
+    }
+    if has_vac_then_mop(shape.modes):
+        params["seq_type"] = (
+            SEQ_TYPE_CLEAN_THEN_MOP if values.mode == VAC_THEN_MOP else 0
+        )
+    if shape.maps:
+        if rooms is not None and (map_flag is None or map_flag < 0):
+            raise ValueError("no map of the rooms of a schedule")
+        params["map_index"] = -1 if rooms is None else map_flag
+    if shape.modes.is_clean_route_setting_supported:
+        params["mop_mode"] = values.route
+    return params
+
+
+def set_timer_params(
+    timer_id: str, when: When, params: dict[str, object]
+) -> list[object]:
+    """The parameters of ``set_timer`` for one schedule."""
+    return [[timer_id, [cron_of(when), ["start_clean", params]]]]
+
+
+# What the robot made of it
+
+
+@dataclass(frozen=True)
+class UnsureSave:
+    """A save of ours that nothing confirmed yet."""
+
+    sent: SentSchedule
+    # The entry it was to replace.
+    before: CleanTimer | None
+
+
+def _came_back(sent: dict[str, object], has: dict[str, object], key: str) -> bool:
+    """Whether a number is as sent; one not sent, or left out by the robot, is."""
+    if key not in sent or key not in has:
+        return True
+    return _is_int(has[key]) and has[key] == sent[key]
+
+
+def difference(sent: SentSchedule, found: CleanTimer) -> Difference | None:
+    """How the entry the robot has differs from what we sent, the worse one first.
+
+    Only what we sent is compared: the robot adds parameters and leaves some out. The
+    time and the rooms have to be there, and what we cannot read counts as another
+    one. The order of the days and of the rooms does not count, nor does the status.
+    """
+    cron, params = sent
+    has = found.params
+    when = parse_cron(found.cron)
+    if kind_of(found) != "clean" or not isinstance(has, dict):
+        return "time_or_place"
+    if when is None or when != parse_cron(cron):
+        return "time_or_place"
+    rooms = _parse_rooms(has.get("segments"))
+    asked = _parse_rooms(params["segments"])
+    if rooms is None or asked is None or set(rooms) != set(asked):
+        return "time_or_place"
+    if not _came_back(params, has, "map_index"):
+        return "time_or_place"
+    numbers = params.keys() - {"segments"}
+    return None if all(_came_back(params, has, key) for key in numbers) else "settings"
+
+
+def is_stray(save: UnsureSave, found: CleanTimer | UnreadTimer) -> bool:
+    """Whether the robot made something else of a save of ours and may start it.
+
+    An entry with the content of the one before is none, whether it is on or not: the
+    save did not arrive, and that entry is the user's own.
+    """
+    if isinstance(found, UnreadTimer):
+        return True
+    before = save.before
+    if before is not None and (found.cron, found.method, found.params) == (
+        before.cron,
+        before.method,
+        before.params,
+    ):
+        return False
+    return found.status == "on" and difference(save.sent, found) == "time_or_place"

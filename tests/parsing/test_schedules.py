@@ -6,6 +6,7 @@ The entries are made up, in the shape of those a vacuum answered.
 from __future__ import annotations
 
 import dataclasses
+import json
 from datetime import UTC, datetime, time, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -13,27 +14,44 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from custom_components.roborock_dashboard.parsing.clean_modes import CleanModeFeatures
-from custom_components.roborock_dashboard.parsing.room_settings import RoomValues
+from custom_components.roborock_dashboard.parsing.room_settings import (
+    RoomValues,
+    room_defaults,
+    room_modes,
+)
 from custom_components.roborock_dashboard.parsing.schedules import (
     CleanPlan,
+    Difference,
     Once,
     ScheduleEdit,
     ScheduleKind,
+    ScheduleShape,
+    SentSchedule,
     TurnOnBlock,
+    UnsureSave,
     Weekly,
     When,
+    cron_of,
+    difference,
     edit_of,
+    is_stray,
     kind_of,
     next_run,
+    offered,
     parse_cron,
     plan_of,
+    schedule_modes,
+    schedule_params,
     schedule_version,
+    segments_text,
+    set_timer_params,
     turn_on_block,
     zones_differ,
 )
 from custom_components.roborock_dashboard.parsing.timers import (
     CleanTimer,
     TimerStatus,
+    UnreadTimer,
 )
 from tests.parsing.test_clean_modes import SAROS_10R
 
@@ -567,3 +585,341 @@ def test_one_that_runs_once_needs_time(
 def test_what_is_not_understood_can_be_turned_on() -> None:
     entry = timer(None, status="off", method="start_patrol")
     assert block(entry) is None
+
+
+# What is written
+
+WEEKDAYS = Weekly(AT, (1, 2, 3, 4, 5))
+SHAPE = ScheduleShape(SAROS_10R, maps=True)
+SMART_PLAN = RoomValues("smart_mode", 110, 209, 306, 1)
+CUSTOMIZED = RoomValues("custom", 106, 204, 302, 1)
+
+
+@pytest.mark.parametrize(
+    ("rooms", "map_flag", "segments", "index"),
+    [
+        (None, None, "0", -1),
+        # The whole home goes for any map, whatever the current one is.
+        (None, 2, "0", -1),
+        ((16, 17), 0, "16,17", 0),
+    ],
+)
+def test_the_whole_command(
+    rooms: tuple[int, ...] | None, map_flag: int | None, segments: str, index: int
+) -> None:
+    params = schedule_params(rooms, map_flag, NORMAL, SHAPE)
+    command = set_timer_params("1766570000000", WEEKDAYS, params)
+    assert json.dumps(command) == (
+        '[["1766570000000", ["30 17 * * 1,2,3,4,5", ["start_clean", '
+        f'{{"segments": "{segments}", "repeat": 1, "fan_power": 102, '
+        '"water_box_mode": 235, "clean_mop": 1, "seq_type": 0, '
+        f'"map_index": {index}, "mop_mode": 300}}]]]]'
+    )
+
+
+def test_the_params_of_other_values() -> None:
+    whole = schedule_params(None, None, NORMAL, SHAPE)
+    sequence = dataclasses.replace(NORMAL, mode="vac_then_mop")
+    assert schedule_params(None, None, sequence, SHAPE) == whole | {"seq_type": 1}
+    codes = {"fan_power": 110, "water_box_mode": 209, "mop_mode": 306}
+    assert schedule_params(None, None, SMART_PLAN, SHAPE) == whole | codes
+    twice = dataclasses.replace(NORMAL, passes=2)
+    assert schedule_params(None, None, twice, SHAPE) == whole | {"repeat": 2}
+
+
+@pytest.mark.parametrize(
+    ("shape", "left_out"),
+    [
+        (ScheduleShape(NO_ROUTES, maps=True), "mop_mode"),
+        (ScheduleShape(NO_SEQUENCE, maps=True), "seq_type"),
+        (ScheduleShape(SAROS_10R, maps=False), "map_index"),
+    ],
+)
+def test_the_params_a_robot_does_not_take(shape: ScheduleShape, left_out: str) -> None:
+    whole = schedule_params(None, None, NORMAL, SHAPE)
+    params = schedule_params(None, None, NORMAL, shape)
+    assert list(params.items()) == list(without(whole, left_out).items())
+
+
+@pytest.mark.parametrize("map_flag", [None, -1])
+def test_rooms_need_their_map(map_flag: int | None) -> None:
+    with pytest.raises(ValueError, match="no map"):
+        schedule_params((16,), map_flag, NORMAL, SHAPE)
+
+
+def test_segments_text() -> None:
+    assert segments_text(None) == "0"
+    assert segments_text((17, 1, 32)) == "17,1,32"
+    assert segments_text([16]) == "16"
+
+
+@pytest.mark.parametrize("rooms", [(), [], (0,), (16, 0), (16, 16), (33,), (-1,)])
+def test_what_is_no_rooms_never_becomes_the_whole_home(rooms: Any) -> None:
+    with pytest.raises(ValueError, match="no rooms"):
+        segments_text(rooms)
+    with pytest.raises(ValueError, match="no rooms"):
+        schedule_params(rooms, 0, NORMAL, SHAPE)
+
+
+@pytest.mark.parametrize(
+    ("when", "expected"),
+    [
+        (Weekly(AT, EVERY_DAY), "30 17 * * 0,1,2,3,4,5,6"),
+        (Weekly(time(7, 5), (5, 1)), "5 7 * * 1,5"),
+        (Once(time(0, 0), 2, 29), "0 0 29 2 *"),
+    ],
+)
+def test_cron_of(when: When, expected: str) -> None:
+    assert cron_of(when) == expected
+
+
+@pytest.mark.parametrize(
+    "when",
+    [*(Weekly(AT, (day,)) for day in EVERY_DAY), WEEKDAYS, Once(time(23, 59), 12, 31)],
+)
+def test_a_time_is_read_as_it_was_written(when: When) -> None:
+    assert parse_cron(cron_of(when)) == when
+
+
+@pytest.mark.parametrize(
+    "when", [Weekly(AT, ()), Weekly(AT, (7,)), Weekly(AT, (1, 1)), Once(AT, 2, 30)]
+)
+def test_no_cron_of_what_is_no_time(when: When) -> None:
+    with pytest.raises(ValueError, match="no time"):
+        cron_of(when)
+
+
+# What is offered
+
+
+def test_schedule_modes() -> None:
+    assert schedule_modes(SAROS_10R) == (
+        "smart_mode",
+        "vac_then_mop",
+        "vac_and_mop",
+        "mop",
+        "vacuum",
+    )
+    assert schedule_modes(NO_SMART_PLAN) == room_modes(NO_SMART_PLAN)
+    # The code of its route is not known there, so it could not be written.
+    assert schedule_modes(NO_SHAKE_MOP) == room_modes(NO_SHAKE_MOP)
+
+
+@pytest.mark.parametrize("rooms", [None, (16,)])
+def test_the_modes_of_a_room_are_offered(rooms: tuple[int, ...] | None) -> None:
+    modes = room_modes(SAROS_10R)
+    assert len(modes) == 4
+    for mode in modes:
+        values = room_defaults(mode, SAROS_10R)
+        assert offered(values, rooms, SAROS_10R, before=None)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"fan": 100},
+        {"fan": 105},
+        {"water": 220},
+        {"water": 251},
+        {"route": 299},
+        {"route": None},
+        {"passes": 0},
+        {"passes": 3},
+        {"mode": None},
+    ],
+)
+def test_a_value_outside_is_not_offered(change: dict[str, Any]) -> None:
+    values = dataclasses.replace(NORMAL, **change)
+    assert not offered(values, None, SAROS_10R, before=None)
+    # Nor when the entry has it already.
+    before = CleanPlan((), None, values)
+    assert not offered(values, None, SAROS_10R, before=before)
+
+
+def test_smart_plan_is_offered_for_the_whole_home_with_its_codes() -> None:
+    assert offered(SMART_PLAN, None, SAROS_10R, before=None)
+    assert not offered(SMART_PLAN, (16,), SAROS_10R, before=None)
+    assert not offered(SMART_PLAN, (), SAROS_10R, before=None)
+    assert not offered(SMART_PLAN, None, NO_SMART_PLAN, before=None)
+    changes: list[dict[str, Any]] = [
+        {"fan": 102},
+        {"water": 200},
+        {"route": 300},
+        {"passes": 2},
+    ]
+    for change in changes:
+        values = dataclasses.replace(SMART_PLAN, **change)
+        assert not offered(values, None, SAROS_10R, before=None)
+
+
+def test_no_smart_plan_whose_route_is_not_known() -> None:
+    without_route = dataclasses.replace(SMART_PLAN, route=None)
+    assert not offered(SMART_PLAN, None, NO_SHAKE_MOP, before=None)
+    assert not offered(without_route, None, NO_SHAKE_MOP, before=None)
+    assert offered(without_route, None, NO_ROUTES, before=None)
+
+
+def test_custom_is_only_kept() -> None:
+    before = CleanPlan((), None, CUSTOMIZED)
+    assert offered(CUSTOMIZED, None, SAROS_10R, before=before)
+    assert not offered(CUSTOMIZED, None, SAROS_10R, before=None)
+    assert not offered(CUSTOMIZED, (16,), SAROS_10R, before=before)
+    of_rooms = CleanPlan((16,), 0, CUSTOMIZED)
+    assert not offered(CUSTOMIZED, None, SAROS_10R, before=of_rooms)
+    normal = CleanPlan((), None, NORMAL)
+    assert not offered(CUSTOMIZED, None, SAROS_10R, before=normal)
+    other = dataclasses.replace(CUSTOMIZED, route=300)
+    for had in (before, CleanPlan((), None, other)):
+        assert not offered(other, None, SAROS_10R, before=had)
+
+
+# What the robot made of it
+
+
+def sent(rooms: tuple[int, ...] | None = (16, 17)) -> SentSchedule:
+    return CRON, schedule_params(rooms, 0, NORMAL, SHAPE)
+
+
+# The robot adds the order and leaves ``clean_mop`` out.
+FILLED_IN = without(ROOMS, "clean_mop")
+HOME_FILLED_IN = without(HOME, "clean_mop")
+
+
+@pytest.mark.parametrize(
+    ("params", "expected"),
+    [
+        pytest.param(FILLED_IN, None, id="filled_in"),
+        pytest.param(sent()[1], None, id="as_sent"),
+        pytest.param(FILLED_IN | {"segments": "17,16"}, None, id="other_order"),
+        pytest.param({"segments": "16,17"}, None, id="only_the_rooms"),
+        pytest.param(FILLED_IN | {"own": [None]}, None, id="something_added"),
+        pytest.param(FILLED_IN | {"segments": "0"}, "time_or_place", id="whole_home"),
+        pytest.param(FILLED_IN | {"segments": "ok"}, "time_or_place", id="ok"),
+        pytest.param(FILLED_IN | {"segments": "16"}, "time_or_place", id="one_less"),
+        pytest.param(
+            FILLED_IN | {"segments": "16,17,18"}, "time_or_place", id="one_more"
+        ),
+        pytest.param(
+            FILLED_IN | {"segments": "16,17,17"}, "time_or_place", id="one_twice"
+        ),
+        pytest.param(FILLED_IN | {"segments": ""}, "time_or_place", id="no_room"),
+        pytest.param(
+            FILLED_IN | {"segments": [16, 17]}, "time_or_place", id="rooms_as_list"
+        ),
+        pytest.param(FILLED_IN | {"segments": None}, "time_or_place", id="rooms_none"),
+        pytest.param(
+            without(FILLED_IN, "segments"), "time_or_place", id="rooms_missing"
+        ),
+        pytest.param(without(FILLED_IN, "map_index"), None, id="map_missing"),
+        pytest.param(FILLED_IN | {"map_index": 1}, "time_or_place", id="other_map"),
+        pytest.param(FILLED_IN | {"map_index": -1}, "time_or_place", id="any_map"),
+        pytest.param(FILLED_IN | {"map_index": None}, "time_or_place", id="map_none"),
+        pytest.param(FILLED_IN | {"map_index": "0"}, "time_or_place", id="map_text"),
+        pytest.param(FILLED_IN | {"map_index": False}, "time_or_place", id="map_no"),
+        pytest.param(FILLED_IN | {"water_box_mode": 225}, "settings", id="water"),
+        pytest.param(FILLED_IN | {"fan_power": "102"}, "settings", id="fan_as_text"),
+        pytest.param(FILLED_IN | {"mop_mode": None}, "settings", id="route_none"),
+        pytest.param(FILLED_IN | {"repeat": True}, "settings", id="passes_true"),
+        pytest.param(FILLED_IN | {"seq_type": 1}, "settings", id="sequence"),
+        pytest.param(FILLED_IN | {"clean_mop": 0}, "settings", id="clean_mop"),
+        pytest.param(
+            FILLED_IN | {"water_box_mode": 225, "map_index": 1},
+            "time_or_place",
+            id="water_and_map",
+        ),
+        pytest.param(None, "time_or_place", id="no_params"),
+        pytest.param({}, "time_or_place", id="empty_params"),
+        pytest.param([FILLED_IN], "time_or_place", id="params_as_list"),
+        pytest.param(json.dumps(FILLED_IN), "time_or_place", id="params_as_text"),
+    ],
+)
+def test_difference(params: object, expected: Difference | None) -> None:
+    assert difference(sent(), timer(params)) == expected
+    # Whether it is on does not count.
+    assert difference(sent(), timer(params, status="off")) == expected
+
+
+@pytest.mark.parametrize("cron", ["31 17 * * 1,2,3,4,5", "30 17 * * 1", "", "* * *"])
+def test_another_time_is_a_difference(cron: str) -> None:
+    for params in (FILLED_IN, FILLED_IN | {"water_box_mode": 225}):
+        assert difference(sent(), timer(params, cron=cron)) == "time_or_place"
+
+
+def test_a_date_is_no_weekday() -> None:
+    once = ("30 17 5 1 *", sent()[1])
+    assert difference(once, timer(FILLED_IN, cron="30 17 5 1 *")) is None
+    assert difference(once, timer(FILLED_IN, cron="30 17 * * 1,5")) == "time_or_place"
+
+
+def test_the_order_of_the_days_is_no_difference() -> None:
+    assert difference(sent(), timer(FILLED_IN, cron="30 17 * * 5,4,3,2,1")) is None
+
+
+@pytest.mark.parametrize("method", ["start_patrol", "start_dance", ""])
+def test_another_method_is_a_difference(method: str) -> None:
+    assert difference(sent(), timer(FILLED_IN, method=method)) == "time_or_place"
+
+
+@pytest.mark.parametrize(
+    ("change", "expected"),
+    [
+        ({}, None),
+        ({"segments": "ok"}, None),
+        ({"segments": "16"}, "time_or_place"),
+        ({"map_index": 0}, "time_or_place"),
+    ],
+)
+def test_difference_of_the_whole_home(
+    change: dict[str, Any], expected: Difference | None
+) -> None:
+    found = timer(HOME_FILLED_IN | change)
+    assert difference(sent(None), found) == expected
+
+
+def test_a_map_that_was_not_sent_is_no_difference() -> None:
+    params = schedule_params(None, None, NORMAL, ScheduleShape(SAROS_10R, maps=False))
+    assert difference((CRON, params), timer(HOME_FILLED_IN | {"map_index": 3})) is None
+
+
+BEFORE = timer(HOME_FILLED_IN, cron="0 9 * * 6")
+
+
+@pytest.mark.parametrize("before", [None, BEFORE])
+@pytest.mark.parametrize(
+    ("found", "expected"),
+    [
+        pytest.param(timer(FILLED_IN), False, id="as_sent"),
+        pytest.param(timer(HOME_FILLED_IN), True, id="the_whole_home"),
+        pytest.param(timer(FILLED_IN, cron="0 3 * * 1"), True, id="another_time"),
+        pytest.param(timer(FILLED_IN, cron="every night"), True, id="no_time"),
+        pytest.param(timer(None), True, id="no_params"),
+        pytest.param(timer(HOME_FILLED_IN, status="off"), False, id="off"),
+        pytest.param(timer(HOME_FILLED_IN, status="disable"), False, id="disabled"),
+        pytest.param(timer(FILLED_IN | {"repeat": 2}), False, id="settings"),
+        pytest.param(UnreadTimer("1766570000000"), True, id="unread"),
+    ],
+)
+def test_is_stray(
+    found: CleanTimer | UnreadTimer, expected: bool, before: CleanTimer | None
+) -> None:
+    assert is_stray(UnsureSave(sent(), before), found) is expected
+
+
+@pytest.mark.parametrize("was", ["on", "off", "disable"])
+def test_the_entry_before_is_no_stray(was: TimerStatus) -> None:
+    """Somebody turned it off and on again; the save did not arrive."""
+    before = dataclasses.replace(BEFORE, status=was)
+    assert not is_stray(UnsureSave(sent(), before), BEFORE)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"cron": "0 3 * * 6"},
+        {"method": "start_patrol"},
+        {"params": HOME_FILLED_IN | {"repeat": 2}},
+    ],
+)
+def test_an_entry_near_the_one_before_is_a_stray(change: dict[str, Any]) -> None:
+    found = dataclasses.replace(BEFORE, **change)
+    assert is_stray(UnsureSave(sent(), BEFORE), found)
