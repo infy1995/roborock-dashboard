@@ -136,4 +136,6 @@ modules = [
   "custom_components/roborock_dashboard/parsing/device_settings.py",
   # What the dock does, and whether it may be told to do a job.
   "custom_components/roborock_dashboard/parsing/dock_task.py",
+  # The settings of each room: the table that a change writes whole.
+  "custom_components/roborock_dashboard/parsing/room_settings.py",
 ]
