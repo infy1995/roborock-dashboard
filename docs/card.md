@@ -9,7 +9,7 @@ end it and return the vacuum to the dock, and run the dock's actions through the
 integration's services and switches; the cleaning settings, a clean of the whole
 home, of chosen rooms or of drawn zones, the order of the rooms, a skip, an added
 area, the way back to a clean, the reset of a part's counter, the
-[settings of the dock](#settings) and its [maintenance](#maintenance) go through the integration's own
+[settings of the dock, the carpets and the floors](#settings) and the dock's [maintenance](#maintenance) go through the integration's own
 [control command](websocket.md#roborock_dashboardcontrol). The card also makes
 the vacuum say where it is ([Find the robot](#find-the-robot)) and starts the
 [routines](#routines) of the Roborock app.
@@ -53,7 +53,7 @@ Add to favorites and Delete:
 
 ![Photos, wide layout](images/card-photos-wide.png)
 
-Settings: the settings of the dock and its maintenance:
+Settings: the settings of the dock and its maintenance (Carpets and Floors are groups of their own):
 
 ![Settings, wide layout](images/card-settings-wide-light.png)
 
@@ -102,7 +102,7 @@ the tabs share the row equally.
 Every part of a panel is a filled area without a border (your card's colour a
 little darker or lighter), with corners as round as your theme's cards up to
 12 px, and a small title: the last clean, "Before that", "In total", the timeline,
-Clean, the Dock, the parts, the settings of the dock, the days of the history and of the photos, and the details and
+Clean, the Dock, the parts, the settings, the days of the history and of the photos, and the details and
 timeline of a clean. The warnings are one tinted block in your theme's warning
 colour, without a title, each with its own icon. The header, the tabs and every panel share
 one width: at most 100rem, which is 1600 px at the browser's default text size
@@ -1068,9 +1068,13 @@ cannot be read), it shows neither.
 
 ## Settings
 
-The last tab holds the settings of the dock, the ones the Roborock app has for it.
-The card shows the tab when your vacuum has at least one of them, or a job of
-[Maintenance](#maintenance), and only what your vacuum and its dock have:
+The last tab holds settings that the Roborock app has too, in three groups: Dock,
+Carpets and Floors. Choose the group in the list at the left, or above the sections on a narrower
+card. The card shows the tab when your vacuum has at least one of these settings, or a job of
+[Maintenance](#maintenance), and only what your vacuum and its dock have; with one group
+there is no list.
+
+Dock:
 
 | Section | Setting | What it is |
 | --- | --- | --- |
@@ -1083,30 +1087,68 @@ The card shows the tab when your vacuum has at least one of them, or a job of
 | Mop drying | When to dry | Only by hand, after washing the mop, or every day at a time you set. |
 | | Drying time | How long it dries. |
 
+Carpets:
+
+| Section | Setting | What it is |
+| --- | --- | --- |
+| Carpets | On carpets | Vacuum only (with the mop lifted), vacuum and mop, only cross, or avoid. |
+| Vacuuming carpets | Carpets first | Vacuums the carpets before the other floors. |
+| | Stronger suction | Full suction on carpets. |
+| | Deep cleaning | Goes over a carpet lengthwise and crosswise. |
+| | Side brush on carpets | Keeps the side brush down on carpets. Long pile may tangle in it. |
+| | Keep away from wires | Leaves out wires and small things at the edges of carpets. |
+
+The section Vacuuming carpets is there only with "Vacuum only". Another choice hides it,
+and the vacuum turns some of its settings off.
+
+Floors:
+
+| Section | Setting | What it is |
+| --- | --- | --- |
+| Driving and mops | Driving direction | Automatic, along the floorboards (the floor direction set in the Roborock app), or crosswise. |
+| | Leave the mops at the dock | Takes the mops off before a clean that only vacuums or starts with carpets. |
+| | Extending side brush | Reaches into corners. |
+| | Extending mop | Mops closer to walls. |
+| Thorough cleaning | Narrow gaps | The side brush reaches into gaps under appliances. |
+| | Mop dirty places again | Washes the mop and mops a dirty place once more. |
+| | Heavy dirt | Cleans more thoroughly where it sees heavy dirt or stains. |
+| | Around pet things | Stronger suction around pet things marked on the map. |
+| Avoiding obstacles | Fewer collisions | How far the vacuum keeps from furniture: Off, Balanced or Careful; some vacuums have only Thorough and Careful. |
+
 A tap on a row opens its values under it, and a tap on a value applies it at once;
-there is no Save. Only "At a set time" asks for a time first and is sent with "Set".
+there is no Save. A setting that is only on or off is a switch: a tap changes it at once. Only "At a set time" asks for a time first and is sent with "Set".
 You can change several settings one after another, as with the
 [cleaning settings](#cleaning-settings): each shows a ring until the vacuum has taken
-it. Pause and "End and go to the dock" do not drop these changes. They can be changed during a clean too, not while the vacuum updates or is
-offline. When the vacuum does not confirm a change, a notice at the top of the tab
+it. Pause and "End and go to the dock" do not drop these changes. No setting can be changed while the vacuum updates or is
+offline. Some rows wait, dimmed with their values, and the section says why:
+
+- "Available once the clean is over." All of Carpets and Thorough cleaning wait for the
+  end of a clean, also a paused one or one that goes on after charging. The other settings can be changed during a clean.
+- "Turn on map saving in the Roborock app first." The vacuum
+  saves no map, and without one it does not take the settings of carpets.
+- "Turn on obstacle recognition in the Roborock app first." Fewer collisions
+  needs it. After you turn it on, the row can be changed within about a minute.
+
+When the vacuum does not confirm a change, a notice at the top of the tab
 says so and the row shows what the vacuum reports.
 
-Home Assistant's own integration has four of these values. The water temperature, the
-solution and the two of the drying are read from the vacuum when you open the tab, one after another; a row
+Home Assistant's own integration has five of these values: when to wash and the water
+amount, the two of emptying the bin, and Fewer collisions. The others are read from the vacuum when you open the tab or another group, one after another; a row
 shows a dash until its value comes. "Not read" means it did not: tap the row to ask
 again. With `controls: false` the tab shows the values only.
 
 Good to know:
 
-- A change made in the Roborock app while the tab is open shows for the four values
+- A change made in the Roborock app while the tab is open shows for the five values
   that Home Assistant has within 30 to 60 seconds, and for the others only when you
-  open the tab again.
+  open the tab or its group again.
 - A row that never opens, with the controls on, only shows its value: the card does not know which values
   your vacuum or its dock takes. Change it in the Roborock app.
 - The time of drying is the vacuum's own time of day; the card sends no time zone.
 - When the vacuum does not answer on the local network within 10 seconds, the setting is sent
   again over the cloud. It is the same value, but it would undo a newer change made in the
-  app within those seconds. The settings of the drying are sent once.
+  app within those seconds. The settings of the drying, and those that wait for
+  the end of a clean, are sent once.
 - "Floor cleaning solution" may also show on a dock that can take the solution module but
   does not have it; the setting then does nothing.
 - While the mop dries by a schedule that the card cannot show, such as one for some

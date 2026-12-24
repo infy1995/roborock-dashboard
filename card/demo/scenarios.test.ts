@@ -335,6 +335,43 @@ describe('the demo of the settings of the dock', () => {
     expect(row('dry_status')).toMatchObject({ value: '1', time: '06:30' });
   });
 
+  /** The rows of carpets and floors that a made state shows, by what is said of each. */
+  const madeRows = async (scenario: Scenario, change?: object) => {
+    const fake = createFakeHass(scenario, () => {});
+    const pushes: LivePayload[] = [];
+    void fake
+      .hass('en')
+      .connection!.subscribeMessage<LivePayload>((payload) => pushes.push(payload), ask(SUBSCRIBE_LIVE));
+    await vi.advanceTimersByTimeAsync(500);
+    if (change) {
+      void fake.hass('en').callWS(ask('roborock_dashboard/control', { action: 'set_device_setting', ...change }));
+      await vi.advanceTimersByTimeAsync(500);
+    }
+    const { carpet, floor } = pushes.at(-1)!.device_settings!;
+    return [...carpet!.rows, ...floor!.rows];
+  };
+  const VACUUMING = ['carpet_first', 'carpet_boost', 'carpet_deep_clean', 'carpet_side_brush', 'carpet_wires'];
+
+  it.each<[Scenario, string, string[]]>([
+    ['settings-clean', 'task_running', ['carpet_mode', ...VACUUMING, 'gap_clean', 'mop_again', 'heavy_dirt', 'pet_things']],
+    ['settings-no-map', 'map_not_saved', ['carpet_mode', ...VACUUMING]],
+    ['settings-no-recognition', 'recognition_off', ['collision']],
+  ])('holds the rows back in "%s" (%s)', async (scenario, reason, keys) => {
+    const rows = await madeRows(scenario);
+    const blocked = rows.filter((row) => row.blocked);
+    expect(blocked.map(({ key }) => key)).toEqual(keys);
+    expect(new Set(blocked.map((row) => row.blocked))).toEqual(new Set([reason]));
+    // Each keeps its value.
+    expect(blocked.every(({ value }) => value !== null)).toBe(true);
+  });
+
+  it('leaves out the rows of vacuuming carpets with another choice than Vacuum only', async () => {
+    const keys = (await madeRows('device-settings')).map(({ key }) => key);
+    expect(keys).toEqual(expect.arrayContaining(VACUUMING));
+    const avoid = await madeRows('device-settings', { group: 'carpet', setting: 'carpet_mode', option: 'avoid' });
+    expect(avoid.map(({ key }) => key)).toEqual(keys.filter((key) => !VACUUMING.includes(key)));
+  });
+
   it('keeps all the groups as a choice changes one row', async () => {
     const fake = createFakeHass('device-settings', () => {});
     const pushes: LivePayload[] = [];

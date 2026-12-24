@@ -320,7 +320,7 @@ function ListItem({
  * a switch changes at the tap. A row not read asks for its value instead. While
  * `blocked` the rows keep their values, dimmed, and neither change nor ask; a row that
  * is blocked on its own (`ListRow.blocked`) may still ask. `line`, above the rows, says
- * why some wait. `plain` shows the values only.
+ * why some wait; `footer`, under them, what a choice brings with it. `plain` shows the values only.
  */
 export function SettingList({
   rows,
@@ -328,6 +328,7 @@ export function SettingList({
   open,
   blocked = false,
   line = null,
+  footer = null,
   plain = false,
   onOpen,
   onChoose,
@@ -339,6 +340,7 @@ export function SettingList({
   open: string | null;
   blocked?: boolean;
   line?: string | null;
+  footer?: string | null;
   plain?: boolean;
   onOpen(key: string | null): void;
   onChoose(key: string, option: string, time?: string): void;
@@ -360,6 +362,7 @@ export function SettingList({
           onRetry={() => onRetry(row.key)}
         />
       ))}
+      {footer !== null && <p class="control-note">{footer}</p>}
     </div>
   );
 }

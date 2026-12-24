@@ -261,7 +261,7 @@ Built: the settings of the dock, Maintenance and the tab bar.
 ## The 0.16.0 boards
 
 The Settings tab gets groups: Dock, what the tab had before, Carpets and Floors.
-Built: the list of groups, where the sections stand, the switches and the rows that wait.
+All of it is built.
 
 - `settings-wide`, `settings-medium`, `settings-phone`: the list of groups, Dock
   chosen. On the wide card it stands at the left, 240 px wide, a section of its own with
@@ -285,6 +285,12 @@ Built: the list of groups, where the sections stand, the switches and the rows t
   their section; Fewer collisions waits the same way while the vacuum does not
   recognize obstacles. A switch being sent shows the new value with the ring.
   `controls: false` draws the values as text.
+- No board draws a vacuum that saves no map (`settings-no-map`: the rows of the carpets
+  wait as during a clean, with another sentence), one with two levels of fewer collisions
+  (`settings-two-levels`: Thorough and Careful), Carpets on the medium card (Carpets
+  beside Vacuuming carpets) and a vacuum with one group (no list of groups).
+- The heads: a rug (Carpets), a vacuum cleaner (Vacuuming carpets), a steering wheel
+  (Driving and mops), sparkles (Thorough cleaning) and a shield (Avoiding obstacles).
 
 ## The controls
 
@@ -585,12 +591,12 @@ guard.
 | [settings-phone](settings-phone.html) | Settings on a phone | 390 wide | `device-settings`, card, Settings tab | now |
 | [settings-medium](settings-medium.html) | Settings, medium layout | 900×1000 | `device-settings`, panel, Settings tab | now |
 | [settings-wide](settings-wide.html) | Settings | 1440×900 | `device-settings`, panel, Settings tab, "When to empty" opened | now |
-| [settings-carpets-wide](settings-carpets-wide.html) | Settings, carpets | 1440×900 | `device-settings`, panel, Settings tab, Carpets, "On carpets" opened | redesign |
-| [settings-carpets-phone](settings-carpets-phone.html) | Settings, carpets on a phone | 390 wide | `device-settings`, card, Settings tab, Carpets | redesign |
-| [settings-floors-wide](settings-floors-wide.html) | Settings, floors | 1440×900 | `device-settings`, panel, Settings tab, Floors | redesign |
-| [settings-floors-medium](settings-floors-medium.html) | Settings, floors, medium layout | 900×1000 | `device-settings`, panel, Settings tab, Floors | redesign |
-| [settings-floors-phone](settings-floors-phone.html) | Settings, floors on a phone | 390 wide | `device-settings`, card, Settings tab, Floors | redesign |
-| [settings-groups-states-wide](settings-groups-states-wide.html) | Settings, the states of carpets and floors | 1440 wide | none for the guard (a made board of states) | redesign |
+| [settings-carpets-wide](settings-carpets-wide.html) | Settings, carpets | 1440×900 | `device-settings`, panel, Settings tab, Carpets, "On carpets" opened | now |
+| [settings-carpets-phone](settings-carpets-phone.html) | Settings, carpets on a phone | 390 wide | `device-settings`, card, Settings tab, Carpets | now |
+| [settings-floors-wide](settings-floors-wide.html) | Settings, floors | 1440×900 | `device-settings`, panel, Settings tab, Floors | now |
+| [settings-floors-medium](settings-floors-medium.html) | Settings, floors, medium layout | 900×1000 | `device-settings`, panel, Settings tab, Floors | now |
+| [settings-floors-phone](settings-floors-phone.html) | Settings, floors on a phone | 390 wide | `device-settings`, card, Settings tab, Floors | now |
+| [settings-groups-states-wide](settings-groups-states-wide.html) | Settings, the states of carpets and floors | 1440 wide | none for the guard (a made board of states); compare by hand with `settings-clean`, `settings-no-recognition`, `settings-sending` and `settings-unread`, and with `device-settings` for the rest | now |
 | [settings-states-wide](settings-states-wide.html) | Settings, the states | 1440 wide | none for the guard (a made board of states); compare "The tray is being cleaned" by hand with `dock-task` | now |
 | [tabs-phone](tabs-phone.html) | The tab bar on a phone | 852 wide (bars of 390 and 320) | none for the guard (a made board); Statistics comes in a later stage | now |
 | [system](system.html) | Card system | 1440 wide | none | now |

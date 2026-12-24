@@ -1,3 +1,5 @@
+import liveCarpetSettings from '../../../tests/fixtures/websocket/live_carpet_settings.json';
+import liveFloorSettings from '../../../tests/fixtures/websocket/live_floor_settings.json';
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import { createTranslator } from '../i18n';
@@ -5,12 +7,14 @@ import { fakeHass, mount, pendingWS, settle, VACUUM } from '../testing/fake-hass
 import {
   DEVICE_SETTINGS,
   deviceBlockText,
+  deviceName,
   deviceNote,
   deviceNotice,
   deviceOptions,
   deviceRowStands,
   deviceRowText,
   deviceValue,
+  isSwitch,
   useDeviceSettings,
   type DeviceReads,
 } from './device-settings';
@@ -45,7 +49,8 @@ describe('the words of a setting', () => {
     ['remove_mop', '3', '3'],
     // No switch: its codes are no on and off.
     ['cleaning_fluid', '4', '4'],
-    ['clean_direction', '1', '1'],
+    ['clean_direction', '1', 'Along the floorboards'],
+    ['clean_direction', '3', '3'],
     // Any other code without a word is never shown.
     ['carpet_mode', 'mode_7', '–'],
   ])('%s at %s reads "%s"', (key, value, text) => {
@@ -83,6 +88,68 @@ describe('the words of a setting', () => {
     expect(deviceOptions(row('carpet_mode', 'vacuum', ['vacuum', 'mode_7', 'avoid', '7']), t).map(({ label }) => label)).toEqual([
       'Vacuum only', 'Avoid', '7',
     ]);
+  });
+
+  // The approved words of each row: its name, what it does, then its options with theirs.
+  const WORDS: Record<'en' | 'pl', [string, string[]][]> = {
+    en: [
+      ['carpet_mode', ['On carpets', 'Vacuum only', 'The mop is lifted, so the carpet stays dry.', 'Vacuum and mop', 'The carpet is cleaned like the floor and may get wet.', 'Only cross', 'The vacuum crosses a carpet only when it has to, with the mop lifted, and does not clean it.', 'Avoid', 'The vacuum does not go onto carpets.']],
+      ['carpet_first', ['Carpets first', 'Vacuums the carpets before the other floors.']],
+      ['carpet_boost', ['Stronger suction', 'Full suction on carpets.']],
+      ['carpet_deep_clean', ['Deep cleaning', 'Goes over a carpet lengthwise and crosswise. Takes longer.']],
+      ['carpet_side_brush', ['Side brush on carpets', 'The side brush stays down on carpets. Good for short pile, long pile may tangle in it.']],
+      ['carpet_wires', ['Keep away from wires', 'Leaves out wires and small things at the edges of carpets.']],
+      ['clean_direction', ['Driving direction', 'Automatic', 'Along the longer side of each room.', 'Along the floorboards', 'Follows the floor direction set in the Roborock app.', 'Crosswise', 'Each clean goes at right angles to the one before. Takes longer.']],
+      ['remove_mop', ['Leave the mops at the dock', 'Takes the mops off before a clean that only vacuums or starts with carpets.']],
+      ['side_brush_reach', ['Extending side brush', 'Reaches into corners.']],
+      ['mop_reach', ['Extending mop', 'Mops closer to walls.']],
+      ['gap_clean', ['Narrow gaps', 'The side brush reaches into gaps under appliances.']],
+      ['mop_again', ['Mop dirty places again', 'Washes the mop and mops a dirty place once more.']],
+      ['heavy_dirt', ['Heavy dirt', 'Cleans more thoroughly where it sees heavy dirt or stains.']],
+      ['pet_things', ['Around pet things', 'Stronger suction around pet things marked on the map.']],
+      ['collision', ['Fewer collisions', 'Off', 'Cleans closest to walls and furniture and may touch them.', 'Balanced', 'Careful', 'Keeps away from furniture and may leave places around it.']],
+    ],
+    pl: [
+      ['carpet_mode', ['Na dywanach', 'Tylko odkurzaj', 'Mop jest uniesiony, więc dywan pozostaje suchy.', 'Odkurzaj i mopuj', 'Dywan jest sprzątany jak podłoga i może się zamoczyć.', 'Tylko przejeżdżaj', 'Robot wjeżdża na dywan tylko, gdy musi, z uniesionym mopem, i go nie sprząta.', 'Omijaj', 'Robot nie wjeżdża na dywany.']],
+      ['carpet_first', ['Najpierw dywany', 'Robot odkurza dywany przed resztą podłóg.']],
+      ['carpet_boost', ['Mocniejsze ssanie', 'Na dywanach robot ssie z pełną mocą.']],
+      ['carpet_deep_clean', ['Dokładne czyszczenie', 'Robot przejeżdża dywan wzdłuż i wszerz. Trwa dłużej.']],
+      ['carpet_side_brush', ['Szczotka boczna na dywanach', 'Szczotka nie unosi się na dywanie. Dobre przy krótkim włosiu, długie może się wkręcić.']],
+      ['carpet_wires', ['Omijanie kabli przy dywanach', 'Robot omija kable i drobne rzeczy przy brzegach dywanów.']],
+      ['clean_direction', ['Kierunek jazdy', 'Automatyczny', 'Wzdłuż dłuższego boku pokoju.', 'Wzdłuż desek', 'Zgodnie z kierunkiem podłogi ustawionym w aplikacji Roborock.', 'Na krzyż', 'Każde sprzątanie idzie w poprzek poprzedniego. Trwa dłużej.']],
+      ['remove_mop', ['Odpinanie mopów', 'Robot zostawia mopy w stacji, gdy tylko odkurza albo zaczyna od dywanów.']],
+      ['side_brush_reach', ['Wysuwana szczotka', 'Sięga w narożniki.']],
+      ['mop_reach', ['Wysuwany mop', 'Myje bliżej ścian.']],
+      ['gap_clean', ['Szczeliny', 'Szczotka boczna sięga w szczeliny pod sprzętami.']],
+      ['mop_again', ['Ponowne mopowanie', 'Robot myje mop i jeszcze raz przeciera brudne miejsce.']],
+      ['heavy_dirt', ['Mocne zabrudzenia', 'Robot dokładniej sprząta tam, gdzie widzi duży brud lub plamy.']],
+      ['pet_things', ['Okolice rzeczy zwierząt', 'Mocniejsze ssanie wokół rzeczy zwierząt zaznaczonych na mapie.']],
+      ['collision', ['Mniej zderzeń', 'Wyłączone', 'Robot sprząta najbliżej ścian i mebli, może ich dotykać.', 'Zrównoważone', 'Ostrożne', 'Robot trzyma się dalej od mebli i może pominąć miejsca wokół nich.']],
+    ],
+  };
+  it.each(['en', 'pl'] as const)('every row of carpets and floors has its words (%s)', (language) => {
+    const say = createTranslator(language);
+    const groups = { ...liveCarpetSettings.device_settings, ...liveFloorSettings.device_settings };
+    const rows = [...groups.carpet.rows, ...groups.floor.rows] as DeviceSettingRow[];
+    const said = (one: DeviceSettingRow): string[] => [
+      deviceName(one.key, say),
+      deviceNote(one.key, say),
+      ...(isSwitch(one.key) ? [] : deviceOptions(one, say).flatMap(({ label, note }) => [label, note])),
+    ].filter((text) => text !== undefined);
+    expect(rows.map((one) => [one.key, said(one)])).toEqual(WORDS[language]);
+  });
+
+  it('the first level of fewer collisions has other words where the robot has only two', () => {
+    const three = row('collision', '1', ['0', '1', '2']);
+    const two = row('collision', '1', ['1', '2']);
+    expect([deviceRowText(three, t), deviceRowText(two, t)]).toEqual(['Balanced', 'Thorough']);
+    expect(deviceOptions(two, t)).toEqual([
+      { option: '1', label: 'Thorough', note: 'Cleans close to furniture and may touch it lightly.' },
+      { option: '2', label: 'Careful', note: 'Keeps away from furniture and may leave places around it.' },
+    ]);
+    expect(deviceRowText(two, createTranslator('pl'))).toBe('Dokładne');
+    // Without the levels it offers nobody can tell.
+    expect(deviceRowText(row('collision', '1'), t)).toBe('Balanced');
   });
 
   it('a note is there only for a setting that has one, and a reason only where the card has its words', () => {

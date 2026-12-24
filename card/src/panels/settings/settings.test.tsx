@@ -93,10 +93,12 @@ const show = (props: Props = {}) => mount(element(props));
 /** The titles of the sections, by the column they stand in. */
 const columns = (root: ParentNode) =>
   ['list', 'stage', 'details'].map((zone) => texts(root, `.zone-${zone} .section-title`));
+/** The name of a row, without the line that says what it does. */
+const nameOf = (row: Element) => row.querySelector('.setting-label')!.firstChild!.textContent;
 const lines = (root: ParentNode) =>
-  [...root.querySelectorAll('.setting-row')].map((row) => texts(row, '.setting-label, .setting-value').join(': '));
+  [...root.querySelectorAll('.setting-row')].map((row) => [nameOf(row), ...texts(row, '.setting-value')].join(': '));
 const rowOf = (root: ParentNode, label: string) =>
-  [...root.querySelectorAll<HTMLElement>('.setting-row')].find((row) => row.querySelector('.setting-label')!.textContent === label)!;
+  [...root.querySelectorAll<HTMLElement>('.setting-row')].find((row) => nameOf(row) === label)!;
 const tap = (target: Element) => act(() => (target as HTMLElement).click());
 
 describe('the Settings panel', () => {
@@ -501,7 +503,7 @@ describe('the groups of settings', () => {
     const controls = controlsOf({ pendingSettings: new Map([['floor.mop_reach', { option: '1', sending: true }]]) });
     const root = await show({ live: all, controls, kept: new Map([[VACUUM, 'floor']]) });
     expect(rowOf(root, 'Driving direction').hasAttribute('role')).toBe(false);
-    expect([...root.querySelectorAll('[role="switch"]')].map((one) => [one.querySelector('.setting-label')!.textContent, one.getAttribute('aria-checked')])).toEqual([
+    expect([...root.querySelectorAll('[role="switch"]')].map((one) => [nameOf(one), one.getAttribute('aria-checked')])).toEqual([
       ['Leave the mops at the dock', 'true'],
       ['Extending side brush', 'true'],
       ['Extending mop', 'true'],
@@ -537,6 +539,29 @@ describe('the groups of settings', () => {
     expect(texts(root, '.settings-thorough .control-note')).toEqual(['Available once the clean is over.']);
     expect(rowOf(root, 'Narrow gaps').hasAttribute('aria-disabled')).toBe(false);
     expect(rowOf(root, 'Heavy dirt').getAttribute('aria-disabled')).toBe('true');
+  });
+
+  it('only with Vacuum only the carpets have more rows, and the card says that another choice hides them', async () => {
+    const footer = (root: ParentNode) => texts(root, '.settings-carpets .control-note');
+    const only = withGroups({ carpet: CARPETS });
+    const said = 'Any other choice hides the options of vacuuming carpets, and the vacuum turns some of them off.';
+    const root = await show({ live: only });
+    expect(footer(root)).toEqual([said]);
+    // Under the open values too.
+    await tap(rowOf(root, 'On carpets'));
+    expect(root.querySelector('.settings-carpets .setting-list')!.lastElementChild!.textContent).toBe(said);
+    const avoid = withGroups({ carpet: [{ ...CARPETS[0], value: 'avoid' }] });
+    await act(() => render(element({ live: avoid }), root));
+    expect(columns(root)).toEqual([['Carpets'], [], []]);
+    expect(footer(root)).toEqual([]);
+  });
+
+  it.each<[string, Props]>([
+    ['the vacuum has no other row', { live: withGroups({ carpet: CARPETS.slice(0, 1) }) }],
+    ['another choice is set', { live: withGroups({ carpet: [{ ...CARPETS[0], value: 'mop' }, ...CARPETS.slice(1)] }) }],
+    ['the controls are hidden', { live: withGroups({ carpet: CARPETS }), controls: null }],
+  ])('says nothing of hidden rows where %s', async (_, props) => {
+    expect(texts(await show(props), '.settings-carpets .control-note')).toEqual([]);
   });
 
   it('with the controls hidden neither dims a blocked row nor says why, and a switch is On or Off', async () => {

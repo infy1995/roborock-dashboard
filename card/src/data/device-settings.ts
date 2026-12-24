@@ -90,12 +90,19 @@ export const deviceName = (key: string, t: Translate): string => {
   return hasMessage(name) ? t(name) : key;
 };
 
+/** The part of the message keys of an option: `collision` has another first level where the robot has only two. */
+const optionKey = ({ key, options }: DeviceSettingRow, option: string): string =>
+  key === 'collision' && option === '1' && options.includes('1') && !options.includes('0')
+    ? 'device.collision_1_of_2'
+    : `device.${key}_${option}`;
+
 /**
  * The words of an option as the list has them: a number stays a number where the
  * card has no word for it, and any other code without a word gives null.
  */
-function optionText(key: string, option: string, t: Translate): string | null {
-  const name = `device.${key}_${option}`;
+function optionText(row: DeviceSettingRow, option: string, t: Translate): string | null {
+  const { key } = row;
+  const name = optionKey(row, option);
   if (hasMessage(name)) {
     return t(name);
   }
@@ -119,15 +126,15 @@ export function deviceRowText(row: DeviceSettingRow, t: Translate, value: Device
     return DASH;
   }
   return value.time === undefined
-    ? (optionText(row.key, value.option, t) ?? DASH)
+    ? (optionText(row, value.option, t) ?? DASH)
     : t('device.dry_status_daily', { time: value.time });
 }
 
 /** What may be chosen for a row now, each with its note where it has one; a code without a word is left out. */
 export function deviceOptions(row: DeviceSettingRow, t: Translate): { option: string; label: string; note?: string }[] {
   return row.options.flatMap((option) => {
-    const label = optionText(row.key, option, t);
-    const note = `device.${row.key}_${option}_note`;
+    const label = optionText(row, option, t);
+    const note = `${optionKey(row, option)}_note`;
     return label === null ? [] : [{ option, label, ...(hasMessage(note) ? { note: t(note) } : {}) }];
   });
 }

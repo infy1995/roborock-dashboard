@@ -34,9 +34,9 @@ the live clean timeline as entities, plus a card with **Now**, **History**,
   vacuum to the dock, change suction, water, route and passes, clean the whole
   home, rooms or drawn zones, and set the order of the rooms. The card also finds
   the robot and runs the routines of the Roborock app.
-- **Settings of the dock.** On supported robots: when and how the dock washes and
-  dries the mop and empties the bin. It can also clean its tray and drain the
-  vacuum's tank.
+- **Settings of the dock, carpets and floors.** On supported robots: how the dock washes
+  and dries the mop and empties the bin, what the robot does on carpets, how it drives and
+  how close it goes to furniture. The dock can also clean its tray and drain the vacuum's tank.
 - **Changes during a clean.** On supported robots: skip a room, add an area, empty
   the bin, wash the mop, or send the vacuum back to cleaning.
 - **Entities for automations.** Events for a finished clean and for each step of

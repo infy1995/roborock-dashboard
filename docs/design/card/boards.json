@@ -448,8 +448,8 @@
       "title": "Settings, carpets",
       "width": 1440,
       "height": 900,
-      "stage": "redesign",
-      "later": "Being built: the lines that say what a setting or an option does, and the words of the driving direction and of fewer collisions.",
+      "stage": "now",
+      "later": "Nothing: all is built.",
       "demo": [{ "state": "device-settings", "view": "panel", "tab": "Settings", "click": [".group-button:nth-child(2)", ".settings-carpets .setting-row"] }]
     },
     {
@@ -457,8 +457,8 @@
       "title": "Settings, carpets on a phone",
       "width": 390,
       "height": null,
-      "stage": "redesign",
-      "later": "Being built: the lines that say what a setting or an option does, and the words of the driving direction and of fewer collisions.",
+      "stage": "now",
+      "later": "Nothing: all is built.",
       "demo": [{ "state": "device-settings", "view": "card", "tab": "Settings", "click": ".group-button:nth-child(2)" }]
     },
     {
@@ -466,8 +466,8 @@
       "title": "Settings, floors",
       "width": 1440,
       "height": 900,
-      "stage": "redesign",
-      "later": "Being built: the lines that say what a setting or an option does, and the words of the driving direction and of fewer collisions.",
+      "stage": "now",
+      "later": "Nothing: all is built.",
       "demo": [{ "state": "device-settings", "view": "panel", "tab": "Settings", "click": ".group-button:nth-child(3)" }]
     },
     {
@@ -475,8 +475,8 @@
       "title": "Settings, floors, medium layout",
       "width": 900,
       "height": 1000,
-      "stage": "redesign",
-      "later": "Being built: the lines that say what a setting or an option does, and the words of the driving direction and of fewer collisions.",
+      "stage": "now",
+      "later": "Nothing: all is built.",
       "demo": [{ "state": "device-settings", "view": "panel", "tab": "Settings", "click": ".group-button:nth-child(3)" }]
     },
     {
@@ -484,8 +484,8 @@
       "title": "Settings, floors on a phone",
       "width": 390,
       "height": null,
-      "stage": "redesign",
-      "later": "Being built: the lines that say what a setting or an option does, and the words of the driving direction and of fewer collisions.",
+      "stage": "now",
+      "later": "Nothing: all is built.",
       "demo": [{ "state": "device-settings", "view": "card", "tab": "Settings", "click": ".group-button:nth-child(3)" }]
     },
     {
@@ -493,8 +493,8 @@
       "title": "Settings, the states of carpets and floors",
       "width": 1440,
       "height": null,
-      "stage": "redesign",
-      "later": "Being built: the switches, the rows that wait and the values of both groups.",
+      "stage": "now",
+      "later": "Nothing: all is built.",
       "demo": null
     },
     {

@@ -2774,9 +2774,17 @@ button.setting-row {
 .setting-list > .control-note {
   margin: 6px 0 4px;
 }
+/* What a choice brings with it, under the rows. */
+.setting-list > .setting-item ~ .control-note {
+  margin: 4px 0 8px;
+}
 /* A switch: the whole row is the button, and its track stands in the place of the value. */
 .setting-list .setting-row[role='switch'] {
   flex-wrap: nowrap;
+  padding-inline-end: 0;
+}
+/* One being read has no icon to keep a place for: its dash stands at the edge, as the track does. */
+.setting-list .setting-row:has(.setting-option-note):not(:has(> .icon)) {
   padding-inline-end: 0;
 }
 .setting-list .setting-row:has(.setting-option-note) {

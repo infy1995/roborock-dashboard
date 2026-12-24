@@ -15,7 +15,7 @@ import {
   SUBSCRIBE_PHOTOS,
 } from '../src/data/client';
 import { CONTROL, REFRESH } from '../src/data/controls';
-import { DEVICE_SETTINGS } from '../src/data/device-settings';
+import { DEVICE_SECTIONS, DEVICE_SETTINGS } from '../src/data/device-settings';
 import { MAP_ROOMS } from '../src/data/map-rooms';
 import { CLEAN_ORDER } from '../src/data/order';
 import type { PartKey } from '../src/data/facts';
@@ -38,7 +38,7 @@ import type {
   TimelineEvent,
 } from '../src/data/types';
 import { demoPhotos, demoUid, drawnPhoto, photoLink } from './photos';
-import { isRecorded, loadScenario } from './scenarios';
+import { folderOf, isRecorded, loadScenario } from './scenarios';
 
 export const SCENARIOS = {
   cleaning: 'Cleaning',
@@ -92,6 +92,12 @@ export const SCENARIOS = {
   'settings-cleaning': 'Cleaning settings during a clean',
   'dock-settings': 'Settings of the dock',
   'device-settings': 'Settings of the dock, of carpets and of floors',
+  'settings-clean': 'Settings while a clean is unfinished',
+  'settings-no-map': 'Settings: the vacuum saves no map',
+  'settings-no-recognition': 'Settings: the recognition of obstacles is off',
+  'settings-two-levels': 'Settings: two levels of fewer collisions',
+  'settings-unread': 'Settings that are being read or were not read',
+  'settings-sending': 'Settings: a change without an answer',
   'dock-task': 'The dock cleans its tray',
   'cleaning-rooms': 'Cleaning rooms: the rooms of the clean on the map',
   'new-grid': 'Cleaning, a new grid of the map',
@@ -691,12 +697,33 @@ const NO_WARNINGS: Record<string, string> = {
 const MADE_VACUUM: Partial<Record<Scenario, string>> = {
   'dock-work': 'docked',
   unfinished: 'docked',
+  'settings-clean': 'docked',
   'error-open': 'error',
   error: 'error',
   'error-unknown': 'error',
   offline: 'unavailable',
 };
+/**
+ * The rows of the recorded settings of carpets and floors in a state the recording
+ * does not have, as the integration would send them.
+ */
+const THOROUGH: readonly string[] = DEVICE_SECTIONS.thorough;
+const VACUUMING: readonly string[] = DEVICE_SECTIONS.vacuuming;
+const MADE_ROWS: Partial<Record<Scenario, (row: DeviceSettingRow, group: string) => Partial<DeviceSettingRow>>> = {
+  'settings-clean': ({ key }, group) => (group === 'carpet' || THOROUGH.includes(key) ? { blocked: 'task_running' } : {}),
+  'settings-no-map': (_, group) => (group === 'carpet' ? { blocked: 'map_not_saved' } : {}),
+  'settings-no-recognition': ({ key }) => (key === 'collision' ? { blocked: 'recognition_off' } : {}),
+  'settings-two-levels': ({ key }) => (key === 'collision' ? { options: ['1', '2'] } : {}),
+  'settings-unread': ({ key }) =>
+    key === 'carpet_deep_clean' || key === 'clean_direction'
+      ? { status: 'unread', value: null, options: [] }
+      : ['carpet_side_brush', 'carpet_wires', 'mop_reach'].includes(key)
+        ? { status: 'reading', value: null, options: [] }
+        : {},
+};
 const MADE_LIVE: Partial<Record<Scenario, Partial<LivePayload>>> = {
+  // The clean was begun and is not over; the vacuum charges on its dock.
+  'settings-clean': { state: 'charging', active: true, clean_open: true, room_id: null },
   // Charging in the middle of a clean (below full): Resume continues it. An open clean is active, as the integration says it.
   unfinished: { state: 'charging', active: true, battery: 62, clean_open: true, room_id: null },
   'error-open': { state: 'error', active: true, clean_open: true, room_id: null },
@@ -805,7 +832,7 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
   const resetParts = new Set<PartKey>();
   /** What the dock does, by switch: the mop dries at first where the sensor of its time says so. */
   const dock = new Map<string, boolean>([
-    ['mop_drying', !['sparse', 'dock-settings', 'device-settings', 'dock-task'].includes(scenario)],
+    ['mop_drying', scenario !== 'sparse' && !(isRecorded(scenario) && ['dock-settings', 'settings'].includes(folderOf(scenario)))],
     ['mop_washing', scenario === 'dock-work' || scenario === 'dock-task'],
   ]);
   /** The job of its own that the dock does: from the tap on it, until its Stop turns the washing off. */
@@ -821,7 +848,7 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
   const deviceChosen = new Map<string, Pick<DeviceSettingRow, 'value' | 'time'>>();
   /** Those settings of a live payload, with what the choices changed, and the job the dock does. */
   const withDeviceSettings = (live: LivePayload): Partial<LivePayload> =>
-    deviceChosen.size === 0 && dockTask === null
+    deviceChosen.size === 0 && dockTask === null && !MADE_ROWS[scenario]
       ? {}
       : {
           ...(dockTask && { state: 'washing_the_mop', dock_task: dockTask }),
@@ -829,7 +856,10 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
             Object.entries(live.device_settings!).map(([group, { rows, actions }]) => [
               group,
               {
-                rows: rows.map((row) => ({ ...row, ...deviceChosen.get(row.key) })),
+                rows: rows
+                  .map((row) => ({ ...row, ...MADE_ROWS[scenario]?.(row, group), ...deviceChosen.get(row.key) }))
+                  // As the integration: these are there only while the vacuum vacuums carpets only.
+                  .filter(({ key }) => !VACUUMING.includes(key) || (deviceChosen.get('carpet_mode')?.value ?? 'vacuum') === 'vacuum'),
                 actions: dockTask ? actions.map(({ key }) => ({ key, blocked: 'dock_busy' as const })) : actions,
               },
             ]),
@@ -1089,6 +1119,7 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
   /** Whether a command is never answered, so that waiting for it can be looked at. */
   const silent = (type: string) =>
     scenario === 'loading' ||
+    (scenario === 'settings-sending' && type === CONTROL) ||
     (scenario === 'history-loading' && type === SUBSCRIBE_HISTORY) ||
     (scenario === 'record-loading' && type === RECORD);
 
