@@ -1785,6 +1785,20 @@ describe('useControls: Clean of the chosen rooms', () => {
     expect(JSON.stringify(debug.mock.calls)).toContain('control clean: waits for the cleaning read');
   });
 
+  it('sends nothing after a read that showed another mode, whose start is another one', async () => {
+    let settle!: () => void;
+    let read: Promise<void> | null = new Promise<void>((resolve) => (settle = resolve));
+    let target: CleanTarget = ROOMS;
+    await mount(<RoomsProbe target={() => target} reading={() => read} />);
+    await press('clean');
+    target = { action: 'custom_rooms', map: 0, map_rooms_version: ROOMS.map_rooms_version, settings_version: 'v', segments: [16] };
+    read = null;
+    await act(async () => settle());
+    await flush();
+    expect(ws.calls).toHaveLength(0);
+    expect([...latest!.pending]).toEqual([]);
+  });
+
   it('sends nothing after the read when the card went meanwhile', async () => {
     let settle!: () => void;
     const read = new Promise<void>((resolve) => (settle = resolve));
@@ -1985,6 +1999,7 @@ describe('useControls: Clean of the chosen rooms', () => {
     [{ code: 'refused', reason: 'outside_map' }, 'A zone covers no room of the map. Draw it over a room.'],
     [{ code: 'refused', reason: 'too_many' }, 'At most 5 zones can be cleaned at once.'],
     [{ code: 'refused', reason: 'robot_busy' }, "The vacuum is busy now. Try again when it's free."],
+    [{ code: 'refused', reason: 'not_custom' }, 'The mode changed before the start. Check it and start again.'],
     [{ code: 'refused', reason: 'not_offered' }, "The vacuum can't clean these zones now."],
     [{ code: 'refused' }, "The vacuum can't clean these zones now."],
     [{ code: 'rejected', error: 'invalid_format' }, "The zones couldn't be sent. Draw them again."],

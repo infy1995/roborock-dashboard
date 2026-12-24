@@ -13,8 +13,9 @@
 // number or takes one (data/order.ts). While a room clean runs, its rooms
 // stand out on the map the same way, read-only (`TaskRoomLayer`).
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
-import type { CleanTarget, RoomsCall } from '../data/controls';
+import type { CleanTarget, RoomStart } from '../data/controls';
 import {
+  customRoomsCall,
   dimMask,
   roomAt,
   roomOutline,
@@ -22,8 +23,9 @@ import {
   type MapRoomsState,
   type RoomGrid,
 } from '../data/map-rooms';
+import type { CustomStart } from '../data/room-settings';
 import type { CleaningPayload, MapFrame } from '../data/types';
-import { zoneFrame, zonesCall, zonesLabel, zonesProblem, type Zone } from '../data/zones';
+import { customZonesCall, zoneFrame, zonesCall, zonesLabel, zonesProblem, type Zone } from '../data/zones';
 import { roomName } from '../format/labels';
 import type { Translate } from '../i18n';
 import { useChoiceFocusFallback } from './focus';
@@ -173,14 +175,14 @@ export interface StartingRooms {
   /** The rooms to show as the clean's: none once the robot's come or they no longer hold. */
   rooms: readonly number[];
   /** A clean of rooms was sent: they show at once. */
-  sent(call: RoomsCall): void;
+  sent(call: RoomStart): void;
   /** The answer of that call: `ok`, or not (refused, failed): then they go at once. One of another call is ignored. */
-  answered(call: RoomsCall, ok: boolean): void;
+  answered(call: RoomStart, ok: boolean): void;
 }
 
 interface Starting {
   /** The call that sent them, which its answer belongs to. */
-  call: RoomsCall;
+  call: RoomStart;
   rooms: readonly number[];
   /** The grid they were chosen on (`keyOf`), the vacuum and the connection. */
   on: string;
@@ -283,17 +285,34 @@ const NO_ROOMS: readonly number[] = [];
 /**
  * What Clean cleans now (data/controls.ts): the whole home, the chosen rooms,
  * the drawn zones, or none (no room chosen; no zone, or one the integration
- * would refuse).
+ * would refuse). `custom`: rooms and zones start with settings of their own
+ * (in Customize), and with none while those are not known.
  */
-export function choiceTarget(choice: RoomChoice, cleaning: CleaningPayload | null): CleanTarget {
+export function choiceTarget(
+  choice: RoomChoice,
+  cleaning: CleaningPayload | null,
+  custom: CustomStart | null = null,
+): CleanTarget {
   if (choice.area === 'whole') {
     return { action: 'whole_home' };
   }
   const { grid, frame, zones } = choice;
   if (choice.area === 'zones') {
-    return !grid || !frame || zones.length === 0 || zonesProblem(grid, frame, zones) ? 'none' : zonesCall(grid, zones, cleaning);
+    if (!grid || !frame || zones.length === 0 || zonesProblem(grid, frame, zones)) {
+      return 'none';
+    }
+    if (!custom) {
+      return zonesCall(grid, zones, cleaning);
+    }
+    return custom.zones ? customZonesCall(grid, zones, custom.zones) : 'none';
   }
-  return !grid || choice.chosen.length === 0 ? 'none' : roomsCall(grid, choice.chosen, cleaning);
+  if (!grid || choice.chosen.length === 0) {
+    return 'none';
+  }
+  if (!custom) {
+    return roomsCall(grid, choice.chosen, cleaning);
+  }
+  return custom.version === null ? 'none' : customRoomsCall(grid, choice.chosen, custom.version, custom.order);
 }
 
 /** The most rooms Clean names; from one more it counts them. */

@@ -446,6 +446,7 @@ function NowZones(
               clean={data.controls.cleanLabel}
               cleaning={data.controls.cleaning}
               roomSettings={data.controls.roomSettings}
+              zoneSettings={data.controls.zoneSettings}
               onShown={data.controls.settingsShown}
               onAskMode={data.controls.askMode}
               form={props.form}

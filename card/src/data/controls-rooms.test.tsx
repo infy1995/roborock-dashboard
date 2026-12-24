@@ -5,6 +5,7 @@ import { act } from 'preact/test-utils';
 import commands from '../../../tests/fixtures/websocket/commands.json';
 import { createTranslator } from '../i18n';
 import { fakeHass, mount, pendingWS, VACUUM } from '../testing/fake-hass';
+import { choiceTarget, type RoomChoice } from '../ui/room-choice';
 import { CONTROL, useControls, type ControlAnswer, type Controls, type LiveState } from './controls';
 import type { Hass } from './hass';
 import type { RoomGrid } from './map-rooms';
@@ -50,6 +51,8 @@ interface Props {
   entityId?: string;
   cleaning?: CleaningPayload | null;
   grid?: RoomGrid | null;
+  /** The rooms chosen for Clean; none is the whole home. */
+  chosen?: number[];
 }
 
 let latest: Controls;
@@ -60,15 +63,22 @@ let root: HTMLElement;
 let debug: ReturnType<typeof vi.spyOn>;
 let clock: number;
 const mapChanged = vi.fn();
+const roomsSent = vi.fn();
 
-function Probe({ state = 'docked', live = FREE, epoch = 0, entityId = VACUUM, cleaning = CUSTOM, grid = GRID }: Props) {
+function Probe({ state = 'docked', live = FREE, epoch = 0, entityId = VACUUM, cleaning = CUSTOM, grid = GRID, chosen }: Props) {
   rooms = useRoomSettings(hass, entityId, { wanted: true, supported: true, grid, epoch });
   latest = useControls(hass, entityId, state, live, t, epoch, [], {
     cleaning,
     rooms,
     device: { dock: { rows: [TRAY], actions: [] } },
-    target: () => ({ action: 'whole_home' }),
+    target: () =>
+      choiceTarget(
+        { area: chosen ? 'rooms' : 'whole', chosen: chosen ?? [], grid, zones: [], frame: null } as unknown as RoomChoice,
+        cleaning,
+        { version: rooms.version, zones: null, order: [3] },
+      ),
     mapChanged,
+    roomsSent,
   }, []);
   return null;
 }
@@ -117,6 +127,7 @@ beforeEach(() => {
   ws = pendingWS();
   hass = fakeHass({ callWS: ws.callWS });
   mapChanged.mockClear();
+  roomsSent.mockClear();
   debug = vi.spyOn(console, 'debug').mockImplementation(() => {});
 });
 afterEach(() => {
@@ -581,5 +592,88 @@ describe('roomSettingsNotice', () => {
   ] as const)('words %j', (data, english, polish, log) => {
     expect(roomSettingsNotice(data, en)).toEqual([english, log]);
     expect(roomSettingsNotice(data, pl)).toEqual([polish, log]);
+  });
+});
+
+describe('Clean of rooms with their own settings', () => {
+  const chosen = [2, 3];
+  const custom = (version = OK.version) => ({
+    type: CONTROL, entity_id: VACUUM, action: 'custom_rooms', map: 0,
+    map_rooms_version: OK.map_rooms_version, settings_version: version, segments: [3, 2],
+  });
+  const clean = () => act(() => latest.press('clean'));
+  const off = () => latest.buttons.main!.disabled;
+
+  it('is off until the settings were read, also after a read that failed', async () => {
+    await show({ chosen });
+    expect(off()).toBe(true);
+    await clean();
+    await read({ code: 'busy' });
+    expect(off()).toBe(true);
+    await clean();
+    expect(sent()).toEqual([]);
+    await act(() => rooms.read());
+    await read();
+    expect(off()).toBe(false);
+  });
+
+  it('goes once, with the settings that were shown, the room of the order first', async () => {
+    await start({ chosen });
+    await clean();
+    await clean();
+    expect(sent()).toEqual([custom()]);
+    expect(roomsSent).toHaveBeenCalledWith(expect.objectContaining({ action: 'custom_rooms', segments: [3, 2] }));
+    expect(debug).toHaveBeenCalledWith('roborock-dashboard-card: control clean: sending custom_rooms (%s room(s))', 2);
+    await answer(0, { code: 'ok', room_settings: OK });
+    expect(roomsSent).toHaveBeenLastCalledWith(expect.objectContaining({ action: 'custom_rooms' }), true);
+    expect(latest.notices).toEqual([]);
+    expect(off()).toBe(true);
+  });
+
+  it('waits for a change of a room on its way, and goes with the version after it', async () => {
+    await start({ chosen });
+    await tap(3, 'fan', '104');
+    expect(off()).toBe(true);
+    await clean();
+    expect(sent()).toHaveLength(1);
+    await answer(0, { code: 'ok', room_settings: after(NEXT, { ...KITCHEN, fan: 104 }) });
+    expect(off()).toBe(false);
+    await clean();
+    expect(sent().slice(1)).toEqual([custom(NEXT)]);
+  });
+
+  it('refused as the settings changed shows the new ones, says so, and sends nothing until the next tap', async () => {
+    await start({ chosen });
+    await clean();
+    await answer(0, { code: 'refused', reason: 'settings_changed', room_settings: after(NEXT, { ...KITCHEN, fan: 101 }) });
+    expect(latest.notices).toEqual(['The room settings changed meanwhile. Check them and start again.']);
+    expect([rooms.version, rooms.rooms.find(({ id }) => id === 3)!.fan]).toEqual([NEXT, 101]);
+    expect(sent()).toHaveLength(1);
+    await clean();
+    expect(sent()[1]).toEqual(custom(NEXT));
+  });
+
+  it('refused so without the new ones leaves none shown', async () => {
+    await start({ chosen });
+    await clean();
+    await answer(0, { code: 'refused', reason: 'settings_changed' });
+    expect([rooms.status, rooms.version, off()]).toEqual(['failed', null, true]);
+  });
+
+  it('refused as the mode changed says so and keeps the settings', async () => {
+    await start({ chosen });
+    await clean();
+    await answer(0, { code: 'refused', reason: 'not_custom' });
+    expect(latest.notices).toEqual(['The mode changed before the start. Check it and start again.']);
+    expect(rooms.version).toBe(OK.version);
+  });
+
+  it('takes no settings from an answer of a vacuum that is no longer shown', async () => {
+    await start({ chosen });
+    await clean();
+    await again({ chosen, entityId: 'vacuum.other' });
+    await read();
+    await answer(0, { code: 'refused', reason: 'settings_changed', room_settings: after(NEXT, { ...KITCHEN, fan: 101 }) });
+    expect(rooms.version).toBe(OK.version);
   });
 });

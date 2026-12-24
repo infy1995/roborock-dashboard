@@ -6,13 +6,14 @@ import type { CleaningPayload, RoomModeSettings, RoomRow, RoomValues } from '../
 import { createTranslator } from '../i18n';
 import { mount, texts } from '../testing/fake-hass';
 import { ControlsSection } from './controls';
-import type { RoomsShown } from './room-settings';
+import type { RoomChoice } from './room-choice';
+import { startNote, type RoomsShown, type ZonesShown } from './room-settings';
 
 const { modes, rooms } = commands.answers.room_settings.examples.ok as unknown as { modes: RoomModeSettings[]; rooms: RoomRow[] };
 const NAMES = { 1: 'Kitchen', 2: 'Bathroom', 3: 'Living room' };
 
 const table = (more: Partial<RoomsShown> = {}): RoomsShown => ({
-  status: 'ready', rooms, modes, read: vi.fn(), names: NAMES, language: 'en', ...more,
+  status: 'ready', rooms, modes, read: vi.fn(), names: NAMES, language: 'en', starts: false, ...more,
 });
 const custom = (more: Partial<CleaningPayload> = {}): CleaningPayload => ({
   mode: 'custom', modes: ['vac_and_mop', 'mop', 'vacuum', 'custom'], settings: [],
@@ -35,9 +36,9 @@ const changing = (id: number, values: Partial<RoomValues>, sending = true): Part
 });
 
 let root: HTMLElement;
-type Shown = { rooms?: RoomsShown | null; controls?: Controls; cleaning?: CleaningPayload; language?: string };
-const section = ({ rooms: shown = table(), controls = controlsOf(), cleaning = custom(), language = 'en' }: Shown) => (
-  <ControlsSection controls={controls} clean="Clean" cleaning={cleaning} roomSettings={shown} t={createTranslator(language)} />
+type Shown = { rooms?: RoomsShown | null; zones?: ZonesShown | null; controls?: Controls; cleaning?: CleaningPayload; language?: string };
+const section = ({ zones = null, rooms: shown = zones ? null : table(), controls = controlsOf(), cleaning = custom(), language = 'en' }: Shown) => (
+  <ControlsSection controls={controls} clean="Clean" cleaning={cleaning} roomSettings={shown} zoneSettings={zones} t={createTranslator(language)} />
 );
 const show = async (what: Shown = {}) => (root = await mount(section(what)));
 const again = (what: Shown) => act(() => render(section(what), root));
@@ -266,5 +267,103 @@ describe('the settings of the rooms', () => {
     const pass = [...sheet.querySelectorAll<HTMLElement>('.room-rows .setting-option')].find((one) => one.textContent === '×2')!;
     await act(() => pass.click());
     expect(controls.chooseRoom).toHaveBeenCalledExactlyOnceWith(1, 'passes', '2');
+  });
+});
+
+describe('what stands under Clean about them', () => {
+  const chosen = (...ids: number[]) => ({ area: 'rooms', chosen: ids }) as unknown as RoomChoice;
+  const whole = { area: 'whole', chosen: [2] } as unknown as RoomChoice;
+  const starts = table({ starts: true });
+  const two = table({ starts: true, rooms: rooms.map((one) => ({ ...one, own: one.id === 1 })) });
+  const en = createTranslator('en');
+  const pl = createTranslator('pl');
+  const none = new Map<number, RoomValues>();
+
+  it.each([
+    ['a chosen room not set gets the default', starts, chosen(1, 2), 'Not set: Bathroom. Cleaned with the default: Vac & Mop.', 'Bez ustawień: Bathroom. Robot użyje domyślnych: Odkurzanie i mopowanie.'],
+    ['all of them by name', two, chosen(3, 1, 2), 'Not set: Bathroom, Living room. Cleaned with the default: Vac & Mop.', 'Bez ustawień: Bathroom, Living room. Robot użyje domyślnych: Odkurzanie i mopowanie.'],
+    ['the whole home is up to the vacuum', two, whole, 'Not set: Bathroom, Living room. The vacuum decides how to clean there.', 'Bez ustawień: Bathroom, Living room. Robot sam zdecyduje, jak tam sprzątać.'],
+    ['so are chosen rooms that do not start with these', table(), chosen(2), 'Not set: Bathroom. The vacuum decides how to clean there.', 'Bez ustawień: Bathroom. Robot sam zdecyduje, jak tam sprzątać.'],
+    ['rooms that are set say nothing', starts, chosen(1, 3), null, null],
+    ['the rooms wait for a read that failed', table({ starts: true, status: 'failed', rooms: [] }), chosen(1), "Couldn't read the room settings, so rooms can't be cleaned yet. Tap Room settings to read them again.", 'Nie udało się odczytać ustawień pokoi, więc nie można jeszcze ich sprzątać. Dotknij „Ustawienia pokoi”, żeby odczytać je ponownie.'],
+    ['not for one in flight', table({ starts: true, status: 'reading', rooms: [] }), chosen(1), null, null],
+    ['the whole home does not', table({ starts: true, status: 'failed', rooms: [] }), whole, null, null],
+  ] as const)('%s', (_what, shown, choice, english, polish) => {
+    expect(startNote(shown, choice, none, en)).toBe(english);
+    expect(startNote(shown, choice, none, pl)).toBe(polish);
+  });
+
+  it('leaves out a room with a change on its way', () => {
+    expect(startNote(starts, whole, new Map([[2, rooms[1]]]), en)).toBeNull();
+  });
+
+  it('stands under Clean, also in the sheet, but not in an error nor while no clean can start', async () => {
+    const note = () => texts(root, '.control-note');
+    await show();
+    const text = 'Not set: Bathroom. The vacuum decides how to clean there.';
+    expect(note()).toEqual([text]);
+    await act(() => root.querySelector<HTMLElement>('.settings-line')!.click());
+    expect(texts(root.querySelector('.sheet-foot')!, '.control-note')).toEqual([text]);
+    await again({ controls: controlsOf({ blocked: true }) });
+    expect(note()).toEqual([]);
+    await again({ controls: controlsOf({ buttons: controlState('cleaning', { state: 'cleaning', active: true }) }) });
+    expect(note()).toEqual([]);
+  });
+});
+
+describe('the settings of the zones', () => {
+  const zones = (more: Partial<ZonesShown> = {}): ZonesShown => ({
+    status: 'ready', modes, read: vi.fn(), choose: vi.fn(),
+    values: { mode: 'vac_and_mop', fan: 104, water: 202, route: 300, passes: 2 }, ...more,
+  });
+  beforeEach(() => {
+    vi.spyOn(console, 'debug').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    document.body.replaceChildren();
+  });
+
+  it('are one row with their summary, which opens every choice at once and stays open', async () => {
+    const shown = zones();
+    const controls = controlsOf();
+    await show({ zones: shown, controls });
+    expect(lines()).toEqual(['All zones are cleaned with the settings below.']);
+    expect(note('Zone settings')).toMatch(/^Vac & Mop, suction: .*×2, standard$/);
+    await tap('Zone settings');
+    expect(texts(rows(), '.setting-group-label').map((one) => one.split(':')[0])).toEqual(['Mode', 'Suction', 'Water', 'Passes', 'Route']);
+    await act(() => chip('Mop').click());
+    expect(shown.choose).toHaveBeenCalledExactlyOnceWith('mode', 'mop');
+    expect([controls.choose, controls.chooseRoom].some((one) => vi.mocked(one).mock.calls.length > 0)).toBe(false);
+    expect(row('Zone settings').getAttribute('aria-expanded')).toBe('true');
+    // Another choice of what to clean closes them, and does not open the rooms.
+    await again({});
+    expect(row('Room settings').getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('say it in Polish', async () => {
+    await show({ zones: zones(), language: 'pl' });
+    expect(texts(rows(), '.setting-label')[1]).toMatch(/^Ustawienia stref/);
+    expect(lines()).toEqual(['Wszystkie strefy są sprzątane według ustawień poniżej.']);
+  });
+
+  it('wait as the zones do', async () => {
+    const shown = zones();
+    await show({ zones: shown, controls: controlsOf({ choiceDisabled: true }) });
+    await tap('Zone settings');
+    expect(row('Zone settings').classList).toContain('dim');
+    await act(() => chip('Mop').click());
+    expect(shown.choose).not.toHaveBeenCalled();
+  });
+
+  it('are a dimmed dash until it is known what they may be, and are asked for again with a tap', async () => {
+    await show({ zones: zones({ values: null, status: 'reading' }) });
+    expect(value('Zone settings')).toBe('–');
+    expect(row('Zone settings').tagName).toBe('DIV');
+    const shown = zones({ values: null, status: 'failed' });
+    await again({ zones: shown });
+    expect(value('Zone settings')).toBe('Not read');
+    await tap('Zone settings');
+    expect(shown.read).toHaveBeenCalledOnce();
   });
 });

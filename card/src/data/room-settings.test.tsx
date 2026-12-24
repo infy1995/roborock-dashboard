@@ -9,8 +9,10 @@ import {
   asCleaning,
   ROOM_SETTINGS,
   useRoomSettings,
+  unsetRooms,
   withMode,
   withValue,
+  zoneValues,
   type RoomSettingsInput,
   type RoomSettingsView,
 } from './room-settings';
@@ -340,6 +342,34 @@ describe('withMode', () => {
     // A number of passes that the robot does not offer stays in the same mode.
     expect(withMode({ ...VACUUMED, passes: 3 }, 'vacuum', MODES)).toEqual({ ...VACUUMED, passes: 3 });
     expect(withMode(VACUUMED, 'smart_mode', MODES)).toBe(VACUUMED);
+  });
+});
+
+describe('zoneValues', () => {
+  it('begin with the defaults of Vac & Mop, else of the first mode, and are not known without modes', () => {
+    expect(zoneValues(undefined, SLIDER)).toEqual({ mode: 'vac_and_mop', fan: 102, water: 235, route: 300, passes: 1 });
+    const vacuums = SLIDER.filter(({ mode }) => mode === 'vacuum');
+    expect(zoneValues(undefined, vacuums)).toMatchObject({ mode: 'vacuum', fan: 102, water: 200, passes: 1 });
+    expect(zoneValues(undefined, [])).toBeNull();
+  });
+
+  it('keep what was chosen, but for what the robot offers no more', () => {
+    const chosen = { mode: 'mop', fan: 105, water: 240, route: 303, passes: 2 };
+    expect(zoneValues(chosen, SLIDER)).toEqual(chosen);
+    const less = SLIDER.map((one) => ({
+      ...one,
+      settings: one.settings.map((row) => (row.key === 'route' ? { ...row, options: [300] } : row.key === 'passes' ? { ...row, options: [] } : row)),
+    }));
+    expect(zoneValues(chosen, less)).toEqual({ ...chosen, route: 300, passes: 1 });
+    expect(zoneValues(chosen, SLIDER.filter(({ mode }) => mode !== 'mop'))).toMatchObject({ mode: 'vac_and_mop', fan: 102, water: 240 });
+  });
+});
+
+describe('unsetRooms', () => {
+  it('are those without settings of their own and without a change on its way', () => {
+    const row = (id: number, own: boolean) => ({ id, own, ...MOPPED });
+    const rows = [row(1, true), row(2, false), row(3, false)];
+    expect(unsetRooms(rows, new Map([[3, MOPPED]])).map(({ id }) => id)).toEqual([2]);
   });
 });
 

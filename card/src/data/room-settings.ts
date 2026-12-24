@@ -113,6 +113,26 @@ export function useRoomSettings(hass: Hass, entityId: string, input: RoomSetting
 const NO_WATER = 200;
 const SUCTION_OFF = 105;
 
+/** What a start in Customize goes by, on a vacuum that takes one with settings of its own. */
+export interface CustomStart {
+  /** The version of the settings of the rooms that are shown; null while they are not known. */
+  version: string | null;
+  /** The settings of the zones; null while what they may be is not known. */
+  zones: RoomValues | null;
+  /** The cleaning order of the rooms, as far as it was read. */
+  order: readonly number[];
+}
+
+/** The settings in a mode: what it offers too stays, the rest gets its default. */
+const inMode = (values: RoomValues, to: RoomModeSettings): RoomValues => {
+  const kept = to.settings.map(({ key, options, default: other }) => {
+    const value = values[key];
+    const ofMode = key === 'water' ? to.mode === 'vacuum' || value === NO_WATER : key === 'fan' && value === SUCTION_OFF;
+    return [key, value !== null && !ofMode && options.includes(value) ? value : other];
+  });
+  return { ...values, ...Object.fromEntries(kept), mode: to.mode };
+};
+
 /**
  * The settings of a room in another mode: what that mode offers too stays, the rest
  * gets its default. So does a code that makes a mode, also where the mode offers it
@@ -121,16 +141,27 @@ const SUCTION_OFF = 105;
  */
 export function withMode(values: RoomValues, mode: string, modes: readonly RoomModeSettings[]): RoomValues {
   const to = modes.find((one) => one.mode === mode);
-  if (!to || mode === values.mode) {
-    return values;
-  }
-  const kept = to.settings.map(({ key, options, default: other }) => {
-    const value = values[key];
-    const ofMode = key === 'water' ? mode === 'vacuum' || value === NO_WATER : key === 'fan' && value === SUCTION_OFF;
-    return [key, value !== null && !ofMode && options.includes(value) ? value : other];
-  });
-  return { ...values, ...Object.fromEntries(kept), mode };
+  return !to || mode === values.mode ? values : inMode(values, to);
 }
+
+/** The mode the zones begin in, as a room without settings does. */
+const FIRST_MODE = 'vac_and_mop';
+/** Nothing chosen: no mode offers any of it, so all of it gets the default. */
+const NOTHING: RoomValues = { mode: null, fan: SUCTION_OFF, water: NO_WATER, route: null, passes: 0 };
+
+/**
+ * The settings of the zones, from those the user chose before, if any: what the robot
+ * does not offer (any more) gets its default. Null while its modes are not known.
+ */
+export function zoneValues(chosen: RoomValues | undefined, modes: readonly RoomModeSettings[]): RoomValues | null {
+  const of = (mode: string | null | undefined) => modes.find((one) => one.mode === mode);
+  const to = of(chosen?.mode) ?? of(FIRST_MODE) ?? modes[0];
+  return to ? inMode(chosen ?? NOTHING, to) : null;
+}
+
+/** The rooms without settings of their own, but for those with a change on its way. */
+export const unsetRooms = (rooms: readonly RoomRow[], changed: ReadonlyMap<number, RoomValues>): readonly RoomRow[] =>
+  rooms.filter(({ id, own }) => !own && !changed.has(id));
 
 /** The settings of a room after a choice; the same ones where its mode does not offer the option. */
 export function withValue(

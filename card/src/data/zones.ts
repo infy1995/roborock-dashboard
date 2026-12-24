@@ -6,9 +6,9 @@
 // the frame of the room grid (`map_rooms`), as this file does only to show its
 // size and to tell a zone it would refuse.
 import type { Translate } from '../i18n';
-import type { ZonesCall } from './controls';
+import type { CustomZonesCall, ZonesCall } from './controls';
 import type { RoomGrid } from './map-rooms';
-import type { CleaningPayload, MapFrame } from './types';
+import type { CleaningPayload, MapFrame, RoomValues } from './types';
 
 /** A zone: its left, top, right and bottom edges, in fractions of the picture (left < right, top < bottom). */
 export type Zone = readonly [number, number, number, number];
@@ -169,6 +169,20 @@ function coversARoom(grid: RoomGrid, frame: MapFrame, zone: Zone): boolean {
   return false;
 }
 
+/** The zones as both controls send them, with the map and the version of its rooms. */
+const drawnOn = (grid: RoomGrid, zones: readonly Zone[]) => ({
+  map: grid.payload.map,
+  map_rooms_version: grid.payload.version,
+  zones: zones.map((zone) => zone.map(rounded) as [number, number, number, number]),
+});
+
+/** The same in Customize, all of them with these settings. */
+export const customZonesCall = (grid: RoomGrid, zones: readonly Zone[], settings: RoomValues): CustomZonesCall => ({
+  action: 'custom_zones',
+  ...drawnOn(grid, zones),
+  settings,
+});
+
 /**
  * The control that cleans these zones of this grid: the map's flag, the grid's
  * version, the zones in fractions of the picture and the robot's live passes,
@@ -177,13 +191,7 @@ function coversARoom(grid: RoomGrid, frame: MapFrame, zone: Zone): boolean {
 export function zonesCall(grid: RoomGrid, zones: readonly Zone[], cleaning: CleaningPayload | null | undefined): ZonesCall {
   const passes = cleaning?.settings.find((row) => row.key === 'passes')?.current ?? null;
   const repeat = cleaning && cleaning.mode !== 'vac_then_mop' && passes !== null ? passes : 1;
-  return {
-    action: 'zones',
-    map: grid.payload.map,
-    map_rooms_version: grid.payload.version,
-    zones: zones.map((zone) => zone.map(rounded) as [number, number, number, number]),
-    repeat,
-  };
+  return { action: 'zones', ...drawnOn(grid, zones), repeat };
 }
 
 /** The first problem of the zones, if one has any. */

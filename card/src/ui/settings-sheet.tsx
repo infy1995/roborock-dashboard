@@ -8,7 +8,7 @@
 // Close, Esc and a click beside it close it, and the browser gives the focus
 // back to the Settings line.
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
-import type { RefObject } from 'preact';
+import type { ComponentChildren, RefObject } from 'preact';
 import type { Controls } from '../data/controls';
 import { gentleSuction, settingRows } from '../data/settings';
 import type { CleaningPayload } from '../data/types';
@@ -39,6 +39,7 @@ export function SettingsSheet({
   cleaning,
   controls,
   clean,
+  note,
   own = null,
   onAskMode,
   t,
@@ -52,6 +53,8 @@ export function SettingsSheet({
   controls: Controls;
   /** Clean, where the vacuum can be started (docked or idle); null shows none. */
   clean: SheetClean | null;
+  /** What stands under Clean, as in the section. */
+  note?: ComponentChildren;
   /** The row after them, as `SettingRows` has it. */
   own?: OwnRow | null;
   /** A tap on the mode not read yet, which asks the vacuum once more. */
@@ -60,7 +63,7 @@ export function SettingsSheet({
 }) {
   const view = settingRows(cleaning, t);
   const blocked = controls.settingsBlocked('cleaning');
-  const [ownOpen, setOwnOpen] = useState(false);
+  const [open, setOpen] = useState<OwnRow['id'] | null>(null);
   // A focused control that a push took away (a group, an option) leaves the focus on the
   // page: it goes to Close, which stays, as SettingRows gives it to what took the place.
   const body = useRef<HTMLDivElement>(null);
@@ -126,7 +129,7 @@ export function SettingsSheet({
               {row.id === 'mode' && line !== null && <p class={`setting-line${blocked ? ' dim' : ''}`}>{line}</p>}
             </div>
           ))}
-          {own?.render(ownOpen, setOwnOpen)}
+          {own?.render(open === own.id, (opened) => setOpen(opened ? own.id : null))}
           {clean && (
             <div class="sheet-foot">
               <ActionButton
@@ -142,6 +145,7 @@ export function SettingsSheet({
                   }
                 }}
               />
+              {note}
             </div>
           )}
         </div>

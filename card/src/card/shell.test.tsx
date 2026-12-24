@@ -3128,11 +3128,11 @@ describe('the settings of the rooms in the shell', () => {
     expect(other.reads()).toBe(0);
   });
 
-  it('gives them to Now in Customize only, with the names of the rooms, and neither reads nor shows them for Zones', async () => {
-    const { reads, send } = await showRooms();
+  it('gives them to Now in Customize only, with the names of the rooms, and neither reads nor shows them for Zones that take none', async () => {
+    const { reads, send } = await showRooms({ features: { custom_start: false } });
     await settle(() => data.controls!.rooms.choose('zones'));
     await rowsShown();
-    expect([reads(), data.controls!.roomSettings]).toEqual([0, null]);
+    expect([reads(), data.controls!.roomSettings, data.controls!.zoneSettings]).toEqual([0, null, null]);
     await settle(() => data.controls!.rooms.choose('whole'));
     await settle();
     expect(reads()).toBe(1);
@@ -3141,6 +3141,42 @@ describe('the settings of the rooms in the shell', () => {
     });
     await send('vacuum');
     expect(data.controls!.roomSettings).toBeNull();
+  });
+
+  it('keeps one set for the zones in the card, from the defaults, sends nothing for it, and forgets it with no tab', async () => {
+    const { reads, sent, send, tab } = await showRooms();
+    expect(data.controls!.zoneSettings).toBeNull();
+    await settle(() => data.controls!.rooms.choose('zones'));
+    await settle();
+    expect([reads(), data.controls!.roomSettings]).toEqual([1, null]);
+    const values = () => data.controls!.zoneSettings!.values;
+    expect(values()).toEqual({ mode: 'vac_and_mop', fan: 102, water: 202, route: 300, passes: 1 });
+    await act(() => data.controls!.zoneSettings!.choose('passes', '2'));
+    await act(() => data.controls!.zoneSettings!.choose('mode', 'mop'));
+    expect(values()).toEqual({ mode: 'mop', fan: 105, water: 202, route: 300, passes: 2 });
+    // What is not offered changes nothing.
+    await act(() => data.controls!.zoneSettings!.choose('fan', '104'));
+    expect(values()!.fan).toBe(105);
+    await tab('History');
+    await tab('Now');
+    await send();
+    expect(values()).toMatchObject({ mode: 'mop', passes: 2 });
+    expect(sent.some((one) => one.action !== undefined)).toBe(false);
+    await settle(() => data.controls!.rooms.choose('rooms'));
+    expect(data.controls!.zoneSettings).toBeNull();
+    expect(data.controls!.roomSettings).toMatchObject({ starts: true });
+  });
+
+  it('starts chosen rooms and zones with them', async () => {
+    const { sent } = await showRooms();
+    await settle(() => data.controls!.rooms.choose('rooms'));
+    await settle();
+    await act(() => data.controls!.rooms.toggle(3));
+    await settle(() => data.controls!.press('clean'));
+    expect(sent.at(-1)).toMatchObject({
+      action: 'custom_rooms', segments: [3], settings_version: commands.answers.room_settings.examples.ok.version,
+    });
+    expect(data.controls!.starting).toEqual([3]);
   });
 
   it('reads nothing with the card option controls: false', async () => {

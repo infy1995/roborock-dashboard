@@ -3,17 +3,19 @@
 // of the Clean section and in the sheet of a phone alike. Open, it lists every room of
 // the map with its settings in one line, and a room opens all its choices at once
 // (`RowChoices` of ui/settings.tsx). What they are is data/room-settings.ts, what a
-// choice sends `controls.chooseRoom` (data/controls.ts).
+// choice sends `controls.chooseRoom` (data/controls.ts). In Zones the row is Zone
+// settings instead: one set for all of them, kept by the card (card/shell.tsx).
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { Controls, PendingSetting, SettingKey } from '../data/controls';
-import { asCleaning, type RoomSettingsView } from '../data/room-settings';
+import { asCleaning, unsetRooms, type RoomSettingsView } from '../data/room-settings';
 import { rowKey } from '../data/setting-queue';
-import { gentleSuction, settingRows, settingsSummary } from '../data/settings';
-import type { RoomModeSettings, RoomRow } from '../data/types';
+import { gentleSuction, settingRows, settingsSummary, valueText } from '../data/settings';
+import type { RoomModeSettings, RoomRow, RoomValues } from '../data/types';
 import { roomName } from '../format/labels';
 import { DASH } from '../format/values';
 import { localeFor, type Translate } from '../i18n';
 import { focusFirstIfLost, holdsFocus } from './focus';
+import type { RoomChoice } from './room-choice';
 import { RowChoices, type OwnRow } from './settings';
 import { SettingRow } from './setting-list';
 
@@ -21,9 +23,50 @@ import { SettingRow } from './setting-list';
 export interface RoomsShown extends Pick<RoomSettingsView, 'status' | 'rooms' | 'modes' | 'read'> {
   names: Record<string, string>;
   language: string;
+  /** Whether Clean starts chosen rooms with these settings. */
+  starts: boolean;
+}
+
+/** The settings of the drawn zones, one set for all of them. */
+export interface ZonesShown extends Pick<RoomSettingsView, 'status' | 'modes' | 'read'> {
+  /** Null while what they may be is not known. */
+  values: RoomValues | null;
+  choose(key: SettingKey, option: string): void;
+}
+
+/** Rooms with their names, by name. */
+const byName = <T extends { id: number }>(rooms: readonly T[], { names, language }: RoomsShown, t: Translate) =>
+  rooms
+    .map((room) => ({ room, name: roomName(room.id, names, t)! }))
+    .sort((one, other) => one.name.localeCompare(other.name, localeFor(language), { numeric: true }));
+
+/**
+ * What stands under Clean: why the chosen rooms cannot be cleaned while their settings
+ * were not read, or which of the rooms it cleans have none and what they get. Null for nothing.
+ */
+export function startNote(
+  table: RoomsShown,
+  choice: Pick<RoomChoice, 'area' | 'chosen'> | null,
+  changed: ReadonlyMap<number, RoomValues>,
+  t: Translate,
+): string | null {
+  const chosen = choice?.area === 'rooms' ? choice.chosen : null;
+  const starts = chosen !== null && table.starts;
+  if (starts && table.rooms.length === 0) {
+    return table.status === 'failed' ? t('rooms.settings_unread') : null;
+  }
+  const unset = byName(unsetRooms(table.rooms, changed), table, t).filter(({ room }) => chosen?.includes(room.id) ?? true);
+  if (unset.length === 0) {
+    return null;
+  }
+  const rooms = unset.map(({ name }) => name).join(', ');
+  return starts
+    ? t('rooms.unset_default', { rooms, mode: valueText('mode', unset[0].room.mode, t) })
+    : t('rooms.unset_vacuum', { rooms });
 }
 
 const KEYS: readonly SettingKey[] = ['mode', 'fan', 'water', 'route', 'passes'];
+const NONE: ReadonlyMap<string, PendingSetting> = new Map();
 const MODE = rowKey({ group: 'cleaning', key: 'mode' });
 
 /** The changes of a room that the vacuum has not taken yet, by the row of their setting. */
@@ -38,6 +81,51 @@ const pendingOfRoom = (controls: Controls, id: number): ReadonlyMap<string, Pend
 /** One ring for several changes; null for none. */
 const ringOf = (pending: readonly PendingSetting[]): { sending: boolean } | null =>
   pending.length > 0 ? { sending: pending.some((one) => one.sending) } : null;
+
+/** Every choice of one set of settings at once, under its name. */
+function Choices({
+  values,
+  set = values,
+  modes,
+  name,
+  pending = NONE,
+  disabled,
+  onChoose,
+  t,
+}: {
+  /** The settings chosen, whose mode says what there is to choose. */
+  values: RoomValues;
+  /** Those the vacuum has, which are the pressed ones. */
+  set?: RoomValues;
+  modes: readonly RoomModeSettings[];
+  name: string;
+  pending?: ReadonlyMap<string, PendingSetting>;
+  disabled: boolean;
+  onChoose(key: SettingKey, option: string): void;
+  t: Translate;
+}) {
+  const { settings, ...rest } = asCleaning(values, modes);
+  const shown = {
+    ...rest,
+    mode: set.mode,
+    settings: settings.map((row) => ({ ...row, current: set[row.key as Exclude<SettingKey, 'mode'>] })),
+  };
+  return (
+    <div class="setting-choice" role="group" aria-label={name}>
+      {settingRows(shown, t).rows.map((row) => (
+        <RowChoices
+          key={row.id}
+          row={row}
+          gentle={gentleSuction(shown)}
+          pending={pending}
+          disabled={() => disabled}
+          onChoose={onChoose}
+          t={t}
+        />
+      ))}
+    </div>
+  );
+}
 
 /** One room: its settings in a line and, open, every choice its mode has. */
 function RoomItem({
@@ -63,13 +151,10 @@ function RoomItem({
   t: Translate;
 }) {
   const changed = controls.roomValues.get(room.id);
-  const values = asCleaning(changed ?? room, modes);
+  const values = changed ?? room;
   const pending = pendingOfRoom(controls, room.id);
   const unset = !room.own && !changed;
-  const summary = settingsSummary(values, t, true);
-  // The choices are those of the mode chosen, as the next tap builds on it; what is
-  // pressed is what the vacuum has.
-  const shown = { ...values, mode: room.mode, settings: values.settings.map((row) => ({ ...row, current: room[row.key as Exclude<SettingKey, 'mode'>] })) };
+  const summary = settingsSummary(asCleaning(values, modes), t, true);
   return (
     <div class={`setting-item${open ? ' open' : ''}`}>
       <SettingRow
@@ -85,19 +170,16 @@ function RoomItem({
       />
       {open && unset && <p class="setting-line">{t('settings.room_first')}</p>}
       {open && (
-        <div class="setting-choice" role="group" aria-label={name}>
-          {settingRows(shown, t).rows.map((row) => (
-            <RowChoices
-              key={row.id}
-              row={row}
-              gentle={gentleSuction(shown)}
-              pending={pending}
-              disabled={() => disabled}
-              onChoose={(key, option) => controls.chooseRoom(room.id, key, option)}
-              t={t}
-            />
-          ))}
-        </div>
+        <Choices
+          values={values}
+          set={room}
+          modes={modes}
+          name={name}
+          pending={pending}
+          disabled={disabled}
+          onChoose={(key, option) => controls.chooseRoom(room.id, key, option)}
+          t={t}
+        />
       )}
     </div>
   );
@@ -123,17 +205,14 @@ function RoomSettings({
   onOpen(open: boolean): void;
   t: Translate;
 }) {
-  const { rooms, status, names } = table;
+  const { rooms, status } = table;
   const [openRoom, setOpenRoom] = useState<number | null>(null);
   const known = rooms.length > 0;
   const unread = !known && status === 'failed';
   const blocked = controls.settingsBlocked('rooms');
   // A change of the mode on its way decides whether these count at all.
   const disabled = !editable || blocked || controls.pendingSettings.has(MODE);
-  const unset = rooms.filter(({ id, own }) => !own && !controls.roomValues.has(id)).length;
-  const sorted = rooms
-    .map((room) => ({ room, name: roomName(room.id, names, t)! }))
-    .sort((one, other) => one.name.localeCompare(other.name, localeFor(table.language), { numeric: true }));
+  const unset = unsetRooms(rooms, controls.roomValues).length;
 
   // What had the focus and went (the rooms as they are read again, an option of another
   // mode) gives it to its room, else to the row of them all.
@@ -168,7 +247,7 @@ function RoomSettings({
       {open && known && (
         <div class="room-rows" role="group" aria-label={t('settings.rooms')}>
           {blocked && <p class="setting-line">{t('settings.rooms_wait')}</p>}
-          {sorted.map(({ room, name }) => (
+          {byName(rooms, table, t).map(({ room, name }) => (
             <RoomItem
               key={room.id}
               room={room}
@@ -190,6 +269,35 @@ function RoomSettings({
 
 /** The settings of the rooms as the row under Mode, for the rows and the sheet. */
 export const roomSettingsRow = (table: RoomsShown, controls: Controls, editable: boolean, t: Translate): OwnRow => ({
+  id: 'rooms',
   line: t('settings.rooms_line'),
   render: (open, onOpen) => <RoomSettings table={table} controls={controls} editable={editable} open={open} onOpen={onOpen} t={t} />,
 });
+
+/** The settings of the zones as that row: its choices change nothing of the vacuum, and wait as the zones do. */
+export const zoneSettingsRow = ({ status, values, modes, read, choose }: ZonesShown, controls: Controls, t: Translate): OwnRow => {
+  const unread = !values && status === 'failed';
+  const disabled = controls.choiceDisabled;
+  return {
+    id: 'zones',
+    line: t('settings.zones_line'),
+    render: (open, onOpen) => (
+      <>
+        <SettingRow
+          icon="zoneSettings"
+          label={t('settings.zones')}
+          note={values ? settingsSummary(asCleaning(values, modes), t, true) : undefined}
+          value={values ? '' : unread ? t('device.unread') : DASH}
+          dim={values ? disabled : !unread}
+          open={values ? open : undefined}
+          end={unread ? 'readAgain' : values && open ? 'collapse' : 'next'}
+          class={unread ? 'unread' : ''}
+          onTap={values ? () => onOpen(!open) : unread ? read : undefined}
+        />
+        {open && values && (
+          <Choices values={values} modes={modes} name={t('settings.zones')} disabled={disabled} onChoose={choose} t={t} />
+        )}
+      </>
+    ),
+  };
+};

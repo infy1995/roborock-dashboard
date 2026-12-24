@@ -94,6 +94,8 @@ export const SCENARIOS = {
   'settings-fails': 'Cleaning settings: the vacuum does not take them',
   'settings-cleaning': 'Cleaning settings during a clean',
   'dock-settings': 'Settings of the dock',
+  'room-settings': 'Settings of the rooms and of the zones',
+  'room-settings-unread': 'Settings of the rooms that were not read',
   'device-settings': 'Settings of the dock, of carpets and of floors',
   'settings-clean': 'Settings while a clean is unfinished',
   'settings-no-map': 'Settings: the vacuum saves no map',
@@ -872,11 +874,13 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
   /** The job of its own that the dock does: from the tap on it, until its Stop turns the washing off. */
   let dockTask: DockTask | null = scenario === 'dock-task' ? 'clean_tray' : null;
   const recorded = isRecorded(scenario) ? loadScenario(scenario, new Date(now)) : null;
+  /** A vacuum in Customize that starts rooms and zones with settings of their own, which no recording has. */
+  const customStart = scenario === 'room-settings' || scenario === 'room-settings-unread';
   /**
    * What a choice of a setting changed: the mode and the values held, over the
    * settings the scenario starts with. Undefined until the first choice.
    */
-  let chosenMode: string | null | undefined;
+  let chosenMode: string | null | undefined = customStart ? 'custom' : undefined;
   const held: Held = { ...SAROS_START };
   /** What a choice set of the settings of the dock, carpets and floors, by row, over those of the recording. */
   const deviceChosen = new Map<string, Pick<DeviceSettingRow, 'value' | 'time'>>();
@@ -975,16 +979,16 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
       roomWrites += 1;
       return { code: 'ok', room_settings: roomSettings() };
     }
-    if (message.action === 'rooms') {
+    if (message.action === 'rooms' || message.action === 'custom_rooms') {
       // As core does once the robot took the room clean: it cleans.
-      report(`answered ${CONTROL} rooms ${message.segments!.join(' ')}`);
+      report(`answered ${CONTROL} ${message.action} ${message.segments!.join(' ')}`);
       moveTo('cleaning');
       setTimeout(changed);
       return { code: 'ok' };
     }
-    if (message.action === 'zones') {
+    if (message.action === 'zones' || message.action === 'custom_zones') {
       // As core does once the robot took the zone clean: it cleans.
-      report(`answered ${CONTROL} zones ${message.zones!.length}`);
+      report(`answered ${CONTROL} ${message.action} ${message.zones!.length}`);
       moveTo('cleaning');
       setTimeout(changed);
       return { code: 'ok' };
@@ -1222,6 +1226,9 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
           // The battery drops with each return, to show that the card asked again.
           const live = payload as LivePayload;
           payload = { ...live, battery: live.battery === null ? null : live.battery - returns, ...withSettings(), ...withDeviceSettings(live) };
+          if (customStart) {
+            payload = { ...(payload as LivePayload), control_features: { ...live.control_features!, custom_start: true } };
+          }
           if (scenario === 'dock-work') {
             // The clean is still open while the dock washes the mop: the robot's finer state says so, no room.
             payload = { ...(payload as LivePayload), state: 'washing_the_mop', room_id: null };
@@ -1432,7 +1439,8 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
           }
           if (recorded && type === ROOM_SETTINGS) {
             report(`answered ${type}`);
-            return roomSettings() as T;
+            const { code, modes, ...read } = roomSettings();
+            return (scenario === 'room-settings-unread' ? { code: 'unavailable', modes } : { code, modes, ...read }) as T;
           }
           if (recorded && type === CLEAN_ORDER) {
             report(`answered ${type}`);

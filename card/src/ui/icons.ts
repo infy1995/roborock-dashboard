@@ -61,6 +61,7 @@ import {
   mdiTuneVariant,
   mdiVacuum,
   mdiVacuumOutline,
+  mdiVectorSquare,
   mdiWater,
   mdiWaterOutline,
   mdiWeatherWindy,
@@ -137,6 +138,8 @@ export const ICONS = {
   route: mdiRoutes,
   // The settings of each room (ui/room-settings.tsx), not the area of a clean (`area`).
   rooms: mdiDoorOpen,
+  // The one set of settings of the drawn zones (ui/room-settings.tsx), not the drawing of them.
+  zoneSettings: mdiVectorSquare,
   // A setting that was not read: a tap on its row asks for it again.
   readAgain: mdiRefresh,
   // The jobs of the dock that look after itself and the vacuum (Maintenance).

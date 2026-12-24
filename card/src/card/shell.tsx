@@ -3,12 +3,12 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { useAddedArea } from '../data/added-area';
 import { deletePhoto, requestObstaclePhoto, updatePhoto } from '../data/client';
 import { CLEAN_OVER_MS, awayFromPlace, cleanActions, taskEnd } from '../data/clean-actions';
-import type { DeviceSettingsGroup, LivePayload } from '../data/types';
+import type { DeviceSettingsGroup, LivePayload, RoomValues } from '../data/types';
 import { areaMm } from '../data/zones';
-import { controlState, mapName, roomShown, useControls, type LastValues } from '../data/controls';
+import { controlState, mapName, roomShown, useControls, type LastValues, type SettingKey } from '../data/controls';
 import { useDeviceSettings } from '../data/device-settings';
 import { useCleanOrder } from '../data/order';
-import { useRoomSettings } from '../data/room-settings';
+import { useRoomSettings, withValue, zoneValues } from '../data/room-settings';
 import { rememberLast, useCleaningRead } from '../data/settings';
 import { recharging, vacuumFacts } from '../data/facts';
 import { isTemporary, mapPicture, mapSkipReason, type Hass } from '../data/hass';
@@ -102,6 +102,8 @@ export interface CardMemory {
   ended: Map<string, EndMark>;
   /** The task end of the timeline last seen, by vacuum; `old` once it says nothing any more. */
   finished: Map<string, OverMark & { time: number; old?: boolean }>;
+  /** The settings of the zones chosen in Customize, by vacuum, in memory only; none yet are the defaults. */
+  zoneSettings: Map<string, RoomValues>;
   /** The group of Settings chosen last, by vacuum, in memory only; none yet is the first. */
   settingsGroups: Map<string, DeviceSettingsGroup>;
 }
@@ -116,6 +118,7 @@ export const newCardMemory = (): CardMemory => ({
   last: new Map(),
   ended: new Map(),
   finished: new Map(),
+  zoneSettings: new Map(),
   settingsGroups: new Map(),
 });
 
@@ -363,19 +366,32 @@ export function Shell(props: {
     onMapChanged: () => tell.current(t('rooms.failed_map_changed')),
   });
   // The settings of each room: only in Customize, while the settings are on screen (not
-  // where Zones is chosen, which they are not for) or while Clean would start chosen rooms with them.
+  // where Zones is chosen, which they are not for) or while Clean would start chosen rooms
+  // with them, or zones, whose settings are of the modes that come with them.
   const zonesChosen = offered.area === 'zones' && controlState(props.state, liveState).main?.kind === 'clean';
+  const customStart = cleaning?.mode === 'custom' && ready?.control_features?.custom_start === true;
   const roomsShown = cleaning?.mode === 'custom' && ready?.control_features?.room_settings === true && !zonesChosen;
   const roomSettings = useRoomSettings(hass, entityId, {
     wanted:
       controlsOn &&
       cleaning?.mode === 'custom' &&
       ((settingsOnScreen && roomsShown) ||
-        (offered.area === 'rooms' && position.panel === 'now' && ready?.control_features?.custom_start === true)),
+        (offered.area !== 'whole' && position.panel === 'now' && customStart)),
     supported: ready?.control_features?.room_settings === true,
     grid: choice.grid,
     epoch,
   });
+  // One set for all the zones: it changes nothing of the vacuum, and goes with their start.
+  const [, redraw] = useState(0);
+  const zoneSettings = zoneValues(memory.zoneSettings.get(entityId), roomSettings.modes);
+  const chooseZones = (key: SettingKey, option: string) => {
+    memory.zoneSettings.set(entityId, withValue(zoneSettings!, key, option, roomSettings.modes));
+    console.debug('roborock-dashboard-card: zone settings: %s chosen', key);
+    redraw((count) => count + 1);
+  };
+  const custom = customStart
+    ? { version: roomSettings.version, zones: zoneSettings, order: order.segments }
+    : null;
   // The area drawn to add to the clean: kept while the clean is open, also paused
   // or at the dock, and while the live data is missing for a moment. A task end or
   // an End closes it only once the vacuum no longer takes an area.
@@ -401,7 +417,7 @@ export function Shell(props: {
       reading: read.reading,
       last: () => memory.last.get(entityId) ?? {},
       // In an error Clean is core's start, as the integration refuses ours then.
-      target: () => (props.state === 'error' ? null : choiceTarget(offered, cleaning)),
+      target: () => (props.state === 'error' ? null : choiceTarget(offered, cleaning, custom)),
       actions,
       ends: {
         sent: (vacuum) => {
@@ -514,7 +530,13 @@ export function Shell(props: {
             rooms: offered,
             starting: starting.rooms,
             cleaning,
-            roomSettings: roomsShown ? { ...roomSettings, names: choice.names, language: hass.language } : null,
+            roomSettings: roomsShown
+              ? { ...roomSettings, names: choice.names, language: hass.language, starts: customStart }
+              : null,
+            zoneSettings:
+              customStart && zonesChosen
+                ? { status: roomSettings.status, modes: roomSettings.modes, read: roomSettings.read, values: zoneSettings, choose: chooseZones }
+                : null,
             settingsShown: setSettingsOnScreen,
             askMode: read.ask,
             routineList: findRoutines(hass, entityId),

@@ -345,6 +345,26 @@ describe('the demo of the settings of each room', () => {
   });
 });
 
+describe('the demo that starts rooms and zones with settings of their own', () => {
+  it('is in Customize, says so, and cleans once it took a start', async () => {
+    const fake = createFakeHass('room-settings', () => {});
+    const pushes: LivePayload[] = [];
+    void fake.hass('en').connection.subscribeMessage((payload) => pushes.push(payload as LivePayload), ask(SUBSCRIBE_LIVE));
+    await vi.waitFor(() => expect(pushes).toHaveLength(1));
+    expect([pushes[0].cleaning!.mode, pushes[0].control_features!.custom_start]).toEqual(['custom', true]);
+    const answer = await fake.hass('en').callWS(ask('roborock_dashboard/control', { action: 'custom_rooms', segments: [16] }));
+    expect(answer).toEqual({ code: 'ok' });
+    expect(fake.hass('en').states['vacuum.robot'] ?? Object.values(fake.hass('en').states).find((one) => one?.entity_id.startsWith('vacuum.'))).toMatchObject({ state: 'cleaning' });
+  });
+
+  it('tells the modes also where the settings of the rooms are not read', async () => {
+    const answer = await createFakeHass('room-settings-unread', () => {}).hass('en').callWS<RoomSettingsAnswer>(ask('roborock_dashboard/room_settings'));
+    expect(answer.code).toBe('unavailable');
+    expect(answer.modes!.length).toBeGreaterThan(0);
+    expect(answer.rooms).toBeUndefined();
+  });
+});
+
 describe('the demo of the settings of the dock', () => {
   beforeEach(() => {
     vi.useFakeTimers({ shouldAdvanceTime: false });

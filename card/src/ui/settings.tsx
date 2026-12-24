@@ -440,6 +440,8 @@ export function RowChoices({
 
 /** A row under Mode for a mode whose settings are not one set of the vacuum (ui/room-settings.tsx). */
 export interface OwnRow {
+  /** What it is of: another one is not open where this one was. */
+  id: 'rooms' | 'zones';
   /** The line under Mode, in the place of the one of the mode. */
   line: string;
   /** The row and, open, what it opens. */
@@ -546,15 +548,15 @@ export function SettingRows({
     console.debug('roborock-dashboard-card: settings: mode %s', view.mode);
   }, [view.mode]);
 
-  const [open, setOpen] = useState<RowId | 'own' | null>(null);
+  const [open, setOpen] = useState<RowId | OwnRow['id'] | null>(null);
   // What the water slider was moved to: the row shows it until the robot's value comes.
   const [draft, setDraft] = useState<string | null>(null);
-  const items = useRef(new Map<RowId | 'own', HTMLElement>());
-  const buttons = useRef(new Map<RowId | 'own', HTMLElement>());
+  const items = useRef(new Map<RowId | OwnRow['id'], HTMLElement>());
+  const buttons = useRef(new Map<RowId | OwnRow['id'], HTMLElement>());
   // An open row that a push took away closes; a focus in it goes to Mode, what took
   // its place. A focused option that a push took away from a row that stays gives
   // the focus to that row's button.
-  const gone = open !== null && !(open === 'own' ? own : view.rows.some((row) => row.id === open));
+  const gone = open !== null && own?.id !== open && !view.rows.some((row) => row.id === open);
   const focusWasIn = open !== null && holdsFocus(items.current.get(open) ?? null);
   useLayoutEffect(() => {
     if (!focusWasIn && !gone) {
@@ -651,13 +653,13 @@ export function SettingRows({
       })}
       {own && (
         <div
-          key="own"
-          class={`setting-item${open === 'own' ? ' open' : ''}`}
+          key={own.id}
+          class={`setting-item${open === own.id ? ' open' : ''}`}
           ref={(element) => {
-            if (element) items.current.set('own', element);
+            if (element) items.current.set(own.id, element);
           }}
         >
-          {own.render(open === 'own', (opened) => setOpen(opened ? 'own' : null))}
+          {own.render(open === own.id, (opened) => setOpen(opened ? own.id : null))}
         </div>
       )}
     </div>

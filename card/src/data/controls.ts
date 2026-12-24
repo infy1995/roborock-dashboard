@@ -35,6 +35,7 @@ import {
   type RoomSettingsView,
   type RoomTable,
 } from './room-settings';
+import type { MapOf } from './map-read';
 import { callRoutine, findRoutines, routinesState, type RoutinesState } from './routines';
 import {
   add,
@@ -412,16 +413,27 @@ export type RoomsCall = Extract<ControlCall, { action: 'rooms' }>;
 /** A clean of the drawn zones. */
 export type ZonesCall = Extract<ControlCall, { action: 'zones' }>;
 
+/** The same two in Customize, with the settings of each room, or of the zones. */
+export type CustomRoomsCall = Extract<ControlCall, { action: 'custom_rooms' }>;
+export type CustomZonesCall = Extract<ControlCall, { action: 'custom_zones' }>;
+
+/** A clean of chosen rooms, of either kind. */
+export type RoomStart = RoomsCall | CustomRoomsCall;
+type ZoneStart = ZonesCall | CustomZonesCall;
+const isRoomStart = (call: ControlCall): call is RoomStart => call.action === 'rooms' || call.action === 'custom_rooms';
+const isZoneStart = (call: ControlCall): call is ZoneStart => call.action === 'zones' || call.action === 'custom_zones';
+
 /** A clean of the whole home. */
 export type WholeHomeCall = Extract<ControlCall, { action: 'whole_home' }>;
 
 /**
  * What Clean cleans: the whole home, the chosen rooms, the drawn zones, or
- * `none` in Rooms with no room chosen and in Zones with no zone or one that the
- * integration would refuse, when Clean is disabled. Null is core's own start,
+ * `none` in Rooms with no room chosen, in Zones with no zone or one that the
+ * integration would refuse, and in either in Customize while its settings are not
+ * known, when Clean is disabled. Null is core's own start,
  * for a Clean in an error, which the integration refuses.
  */
-export type CleanTarget = RoomsCall | ZonesCall | WholeHomeCall | 'none' | null;
+export type CleanTarget = RoomStart | ZoneStart | WholeHomeCall | 'none' | null;
 
 /** The answer of the integration to a control (docs/websocket.md). */
 export type ControlCode =
@@ -650,7 +662,7 @@ export interface SettingsInput {
    * integration took it. For the card to show the rooms sent until the robot's
    * own come; it changes nothing of what is sent.
    */
-  roomsSent?: (call: RoomsCall, answer?: boolean) => void;
+  roomsSent?: (call: RoomStart, answer?: boolean) => void;
   /** The vacuum took an added area (`add_area` answered `ok`). */
   areaTaken?: () => void;
   /** The cleaning order: the call that stores it on the map shown (null without one), and what became of it. */
@@ -660,6 +672,12 @@ export interface SettingsInput {
   };
 }
 
+/** The words of a refusal of a start in Customize alone, of rooms and of zones. */
+const CUSTOM_REFUSED: Partial<Record<RefusalReason, MessageKey>> = {
+  settings_changed: 'rooms.failed_settings_changed',
+  not_custom: 'controls.failed_not_custom',
+};
+
 /** The words of a zone clean's refusal, by its reason; any other reason is `zones.failed_refused`. */
 const ZONES_REFUSED: Partial<Record<RefusalReason, MessageKey>> = {
   map_changed: 'zones.failed_map_changed',
@@ -668,6 +686,15 @@ const ZONES_REFUSED: Partial<Record<RefusalReason, MessageKey>> = {
   too_small: 'zones.failed_too_small',
   outside_map: 'zones.failed_outside',
   too_many: 'zones.failed_too_many',
+  ...CUSTOM_REFUSED,
+};
+
+/** The same of a clean of rooms; any other reason is `rooms.failed_refused`. */
+const ROOMS_REFUSED: Partial<Record<RefusalReason, MessageKey>> = {
+  map_changed: 'rooms.failed_map_changed',
+  custom_per_room: 'rooms.failed_custom',
+  robot_busy: 'controls.robot_busy',
+  ...CUSTOM_REFUSED,
 };
 
 /**
@@ -703,15 +730,7 @@ export function roomsNotice(
       if (action === 'whole_home') {
         return [t(reason === 'robot_busy' ? 'controls.robot_busy' : 'controls.failed_plain'), `refused ${reason}`.trim()];
       }
-      const key =
-        reason === 'map_changed'
-          ? 'rooms.failed_map_changed'
-          : reason === 'custom_per_room'
-            ? 'rooms.failed_custom'
-            : reason === 'robot_busy'
-              ? 'controls.robot_busy'
-              : 'rooms.failed_refused';
-      return [t(key), `refused ${reason}`.trim()];
+      return [t(ROOMS_REFUSED[reason as RefusalReason] ?? 'rooms.failed_refused'), `refused ${reason}`.trim()];
     }
     default:
       return [t('controls.failed_plain'), answer.code];
@@ -1505,17 +1524,19 @@ export function useControls(
     clearFailures();
     setCalls((old) => [...old, mine]);
     if (rooms) {
-      const sendRoomsNow = (at: typeof now, call: RoomsCall | ZonesCall | WholeHomeCall | { action: 'back_to_clean' }) => {
-        if (call.action === 'rooms' || call.action === 'zones') {
-          console.debug(
-            `roborock-dashboard-card: control clean: sending ${call.action} (%s ${call.action === 'rooms' ? 'room' : 'zone'}(s), %s pass(es))`,
-            call.action === 'rooms' ? call.segments.length : call.zones.length,
-            call.repeat,
-          );
+      const sendRoomsNow = (at: typeof now, call: RoomStart | ZoneStart | WholeHomeCall | { action: 'back_to_clean' }) => {
+        if (isRoomStart(call) || isZoneStart(call)) {
+          const [count, what] = isRoomStart(call) ? [call.segments.length, 'room(s)'] : [call.zones.length, 'zone(s)'];
+          const sending = `roborock-dashboard-card: control clean: sending ${call.action} (%s ${what}`;
+          if ('repeat' in call) {
+            console.debug(`${sending}, %s pass(es))`, count, call.repeat);
+          } else {
+            console.debug(`${sending})`, count);
+          }
         } else {
           console.debug(`roborock-dashboard-card: control ${mine.kind}: sending ${call.action}`);
         }
-        if (call.action === 'rooms') {
+        if (isRoomStart(call)) {
           at.settings.roomsSent?.(call);
         }
         sendControl(at.hass, at.entityId, call).then((answer) => {
@@ -1523,9 +1544,17 @@ export function useControls(
           const notice =
             call.action === 'back_to_clean'
               ? actionNotice(answer, latest.current.t, call.action)
-              : roomsNotice(answer, latest.current.t, call.action);
-          if (call.action === 'rooms') {
+              : roomsNotice(
+                  answer,
+                  latest.current.t,
+                  isRoomStart(call) ? 'rooms' : isZoneStart(call) ? 'zones' : call.action,
+                );
+          if (isRoomStart(call)) {
             latest.current.settings.roomsSent?.(call, notice === null);
+          }
+          // Those of a vacuum that is no longer shown are not of this table.
+          if (call.action === 'custom_rooms' && mounted.current && latest.current.entityId === now.entityId) {
+            takeRooms(answer, call);
           }
           console.debug(`roborock-dashboard-card: control ${mine.kind}: answered %s`, notice ? notice[1] : 'ok');
           // A clean that went through, also in part, changes the robot's state: core's reads it once.
@@ -1581,7 +1610,8 @@ export function useControls(
           (kept ? !at.callHolds(kept) : seen.current.has(mine.id)) ||
           fresh === null ||
           fresh === 'none' ||
-          fresh.action === 'whole_home'
+          // Also as the read showed another mode: it would start with settings that were not shown.
+          fresh.action !== rooms.action
         ) {
           started.current.delete(mine.id);
           console.debug('roborock-dashboard-card: control clean: not sent, the card, the state, the rooms or the zones changed');
@@ -1781,6 +1811,20 @@ export function useControls(
   };
 
   /**
+   * The settings of the rooms that an answer brought are the ones shown from now on;
+   * without them they are not known where they are known to be others, or where the
+   * control may have changed them (`unsure`).
+   */
+  const takeRooms = (answer: ControlAnswer | ControlRejected, call: MapOf, unsure = false) => {
+    const { rooms } = latest.current.settings;
+    const brought = answer.code === 'rejected' ? undefined : answer.room_settings;
+    const taken = brought !== undefined && rooms!.take(brought);
+    if (!taken && (unsure || (answer.code === 'refused' && answer.reason === 'settings_changed'))) {
+      rooms!.forget(call);
+    }
+  };
+
+  /**
    * What the answer to a change of the rooms leaves: the settings it brought are the
    * ones shown and the ones the next change names; without them they are not known
    * where the change may have gone through or they are known to be others. What still
@@ -1791,11 +1835,7 @@ export function useControls(
   const settleRooms = (answer: ControlAnswer | ControlRejected, call: Extract<ControlCall, { action: 'set_room_settings' }>) => {
     const { rooms, mapChanged } = latest.current.settings;
     const reason = answer.code === 'refused' ? answer.reason : undefined;
-    const brought = answer.code === 'rejected' ? undefined : answer.room_settings;
-    const taken = brought !== undefined && rooms!.take(brought);
-    if (!taken && (['ok', 'timeout', 'failed'].includes(answer.code) || reason === 'settings_changed')) {
-      rooms!.forget(call);
-    }
+    takeRooms(answer, call, ['ok', 'timeout', 'failed'].includes(answer.code));
     if (reason === 'map_changed') {
       mapChanged?.(call.map_rooms_version);
     }
