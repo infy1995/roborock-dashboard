@@ -167,11 +167,22 @@ export function loadScenario(name: RecordedScenario, now: Date): RecordedScenari
 
   const later = (iso: string) => new Date(Date.parse(iso) + by * 1000).toISOString();
 
+  /** The date of the recording in a zone of the vacuum, and how many days later it is there now. */
+  function calendar(zone: string): { recorded: string; days: number } {
+    const recorded = wallTime(zone, new Date(snapshot.instant))!.date;
+    return { recorded, days: Math.round((Date.parse(wallTime(zone, now)!.date) - Date.parse(recorded)) / 86_400_000) };
+  }
+
   /** A day in a zone of the vacuum, moved as far as the date there is from that of the recording. */
   function movedDay(date: string, zone: string): string {
-    const recorded = wallTime(zone, new Date(snapshot.instant))!.date;
-    const days = Math.round((Date.parse(wallTime(zone, now)!.date) - Date.parse(recorded)) / 86_400_000);
+    const { recorded, days } = calendar(zone);
     return laterDay(date, days, recorded.slice(0, 4));
+  }
+
+  /** Weekdays (0 is Sunday) moved as far, so that the next clean stays on a day of its schedule. */
+  function movedWeekdays(weekdays: number[], zone: string): number[] {
+    const { days } = calendar(zone);
+    return weekdays.map((day) => (((day + days) % 7) + 7) % 7).sort((a, b) => a - b);
   }
 
   function picture(file: string): string {
@@ -185,6 +196,9 @@ export function loadScenario(name: RecordedScenario, now: Date): RecordedScenari
   /** A copy of a payload in the demo's time, with its pictures as links. */
   function moved(value: unknown, field = '', zone = 'UTC'): unknown {
     if (Array.isArray(value)) {
+      if (field === 'days') {
+        return movedWeekdays(value, zone);
+      }
       return value.map((item) => moved(item, field, zone));
     }
     if (value && typeof value === 'object') {

@@ -742,7 +742,8 @@ describe('what the zones tell the stylesheet', () => {
 
   /**
    * The zones in a shell: List with or without warnings, and Details with a
-   * block whose steps start `head` px below its top, "Before that" `before` and the
+   * block whose steps start `head` px below its top (without steps what it holds ends
+   * `note` px below it), "Before that" `before` and the
    * next clean `next` px high.
    */
   function build({
@@ -752,6 +753,7 @@ describe('what the zones tell the stylesheet', () => {
     list = 1000,
     warnings = null as number | null,
     head = 84 as number | null,
+    note = 60,
     before = 0,
     next = 0,
     noMap = false,
@@ -777,6 +779,8 @@ describe('what the zones tell the stylesheet', () => {
     block.getBoundingClientRect = () => ({ top: 100 }) as DOMRect;
     const steps = shell.querySelector('.steps-list');
     if (steps) steps.getBoundingClientRect = () => ({ top: 100 + head! }) as DOMRect;
+    const empty = shell.querySelector('.steps-empty');
+    if (empty) empty.getBoundingClientRect = () => ({ bottom: 100 + note }) as DOMRect;
     const none = shell.querySelector('.no-map');
     if (none) height(none, 28, 'offsetHeight');
     const previous = shell.querySelector('.previous-cleans');
@@ -816,8 +820,11 @@ describe('what the zones tell the stylesheet', () => {
     [true, 474, 64, 222, '', false, '240px'],
     [true, 473, 64, 222, '', true, ''],
     [true, 300, 64, 0, '', false, '240px'],
-    // A timeline without steps needs no floor.
-    [false, 100, null, 0, '', false, ''],
+    // Without steps the block keeps its own height, 60 + 16: under a map of 55% (91 + 16 + 76), and 76 + 12 + 222.
+    [false, 183, null, 0, '', false, '76px'],
+    [false, 182, null, 0, '', true, ''],
+    [true, 310, null, 222, '', false, '76px'],
+    [true, 309, null, 222, '', true, ''],
   ])(
     'three columns %s, zones %spx, head %s, before that %s, root font %s: cramped %s, floor %s',
     (full, zones, head, before, size, cramped, floor) => {

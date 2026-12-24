@@ -2415,7 +2415,7 @@ too, also in its cramped two columns of a clean without a timeline). What the st
 cannot know (`crowded`, `cramped`, `--details-floor`, `--map-floor`, `--warnings-room`)
 `arrange` of `card/src/panels/now/index.tsx` measures in the same pass as the
 regions, also when the warnings or other parts change their size alone, in a
-fixed view only; the head of the block counts in the floor. What it measures
+fixed view only; the head of the block counts in the floor, and without steps the block needs its own height. What it measures
 does not depend on what it sets. It returns `cramped` or `not cramped`, which
 `PanelLayout` logs once per change (`now details: %s`); an empty word keeps the
 last one said. History stands on the same zones: `HistoryPanel` owns the one

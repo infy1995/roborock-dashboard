@@ -95,24 +95,30 @@ test('under the next clean the steps keep their floor, or Details scrolls as a w
   await expect(card.locator('.zone-details > .next-clean')).toBeVisible();
   await expect(card.locator('.last-steps .step').first()).toBeVisible();
   // The side column, then three columns with "Before that" below: down to where Details no longer fits.
-  for (const width of [1280, 1440]) {
+  // Then three columns with a last clean without steps, which keeps its own height.
+  for (const [width, from, to] of [[1280, 1000, 660], [1440, 1000, 660], [1440, 800, 660]]) {
     const seen = new Set<boolean>();
-    for (let height = 1000; height >= 660; height -= 20) {
+    if (from === 800) {
+      await card.locator('.last-clean').evaluate((last) => last.querySelector('.last-steps')?.remove());
+    }
+    for (let height = from; height >= to; height -= 20) {
       await page.setViewportSize({ width, height });
       await drawn(page);
       const { cramped, steps, over } = await card.locator('.zone-details').evaluate((zone) => ({
         cramped: zone.classList.contains('cramped'),
-        steps: zone.querySelector('.last-steps')!.clientHeight,
-        // How far the steps reach below their section, or the last section below the zone.
+        steps: zone.querySelector('.last-steps')?.clientHeight,
+        // How far the last clean reaches below its section, or the last section below the zone.
         over: Math.max(
-          zone.querySelector('.last-steps')!.getBoundingClientRect().bottom -
+          zone.querySelector('.last-clean')!.lastElementChild!.getBoundingClientRect().bottom -
             zone.querySelector('.last-clean')!.getBoundingClientRect().bottom,
           zone.lastElementChild!.getBoundingClientRect().bottom - zone.getBoundingClientRect().bottom,
         ),
       }));
       seen.add(cramped);
       if (!cramped) {
-        expect(steps, `the steps at ${width} x ${height}`).toBeGreaterThanOrEqual(160);
+        if (from === 1000) {
+          expect(steps, `the steps at ${width} x ${height}`).toBeGreaterThanOrEqual(160);
+        }
         expect(over, `below Details at ${width} x ${height}`).toBeLessThanOrEqual(1);
       }
     }

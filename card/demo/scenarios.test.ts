@@ -149,14 +149,24 @@ describe('the loader of the recorded scenarios', () => {
     expect(live.device_settings!.dock!.rows.find((row) => row.key === 'dry_status')!.time).toBe('13:33');
   });
 
-  it('moves the day of the next clean with the calendar of the vacuum, and no time or day of a schedule', () => {
+  it('moves the days of the schedules with the calendar of the vacuum, and no time of one', () => {
     const at = (now: string) =>
       (loadScenario('schedules', new Date(now)).frame(0).event(ask(SUBSCRIBE_LIVE)) as LivePayload).schedules!;
     expect(at('2026-12-07T19:30:00Z').next).toMatchObject({ date: '2026-12-08', time: '17:30', days_ahead: 1 });
     // Tomorrow for the vacuum on both sides of its midnight, which is 23:00 UTC.
     expect(at('2027-02-27T22:50:00Z').next).toMatchObject({ date: '2027-02-28', time: '17:30' });
     expect(at('2027-02-27T23:10:00Z').next).toMatchObject({ date: '2027-03-01', time: '17:30' });
-    expect(at('2027-02-27T23:10:00Z').entries).toEqual(at('2026-12-07T19:30:00Z').entries);
+    // The weekdays move too: the next clean stays on a day of its schedule, and a week later all is as recorded.
+    const whenOf = ({ entries }: NonNullable<LivePayload['schedules']>) => entries.map(({ time, days }) => [time, days]);
+    for (let day = 7; day <= 14; day++) {
+      const { next, entries } = at(`2026-12-${`${day}`.padStart(2, '0')}T19:30:00Z`);
+      const its = entries.find(({ id }) => id === next!.id)!;
+      expect(its.days, next!.date).toContain(new Date(`${next!.date}T00:00:00Z`).getUTCDay());
+    }
+    expect(whenOf(at('2026-12-08T19:30:00Z')).slice(0, 4)).toEqual([
+      ['17:30', [3, 5]], ['12:00', [0, 1, 2, 3, 4, 5, 6]], ['09:00', [0, 1]], ['08:00', [0]],
+    ]);
+    expect(at('2026-12-14T19:30:00Z').entries).toEqual(at('2026-12-07T19:30:00Z').entries);
   });
 
   it('moves a day without a year too', () => {

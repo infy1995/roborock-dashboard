@@ -110,7 +110,7 @@ does today.
   newest step; its title and note stay in view above the steps. A cramped
   Details of three columns follows the end of the steps, and "Before that" below
   them is there to scroll to. A timeline without steps yet shows its notice, which
-  is no list that scrolls and needs no floor. A box of the zones that scrolls fades out at its bottom edge (24px, to what lies behind it, in a light and a dark theme; a mask, so it takes no click and adds no scrolling box) while more lies below it, and not at its end or where all fits (`data-more` of `ui/region.ts`).
+  is no list that scrolls; without steps the timeline or the last clean needs its own height in place of the 10rem, else Details is cramped. A box of the zones that scrolls fades out at its bottom edge (24px, to what lies behind it, in a light and a dark theme; a mask, so it takes no click and adds no scrolling box) while more lies below it, and not at its end or where all fits (`data-more` of `ui/region.ts`).
   "History": List, the totals and the list of cleans (the region "List of
   cleans"), which scrolls on its own under the totals beside the clean also in a
   card, the two at most as high as the window less 14rem (at least 28rem, never

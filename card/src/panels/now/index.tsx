@@ -43,7 +43,7 @@ import { Parts, partsToShow, Station, stationShown, ThisClean, Warnings } from '
  * - on `.zones` of the medium zones, `--map-floor` where the map gives way below
  *   16rem so that Details keeps a usable height (`fitMap` of ui/panel-layout);
  * - on Details, `cramped` where its block (the timeline or the last clean) does
- *   not get the floor of its steps: on the medium zones below the map's floor (or the line "No map"), in
+ *   not get the floor of its steps, or without steps its own height: on the medium zones below the map's floor (or the line "No map"), in
  *   three columns above "Before that", and under the next clean where it is there. Then the zone scrolls as a whole and the
  *   block does not; otherwise `.zones` gets the least height of that block, with the
  *   next clean above it, as `--details-floor`, so that the map gives way to it first.
@@ -98,19 +98,23 @@ export function arrange(zones: HTMLElement): string | undefined {
 
 /**
  * The least height of the block of Details that scrolls on its own: its head
- * above the steps, their floor and its padding below; null without steps, which
- * then need no floor. Measured from the top of its content, so that a scroll of
- * it changes nothing.
+ * above the steps, their floor and its padding below; without steps, where
+ * nothing in it scrolls, the height of what it holds. Null without the block.
+ * Measured from the top of its content, so that a scroll of it changes nothing.
  */
 function blockFloor(details: HTMLElement, floor: number): number | null {
   const block = details.querySelector<HTMLElement>(':scope > .steps, :scope > .last-clean');
   const steps = block?.querySelector<HTMLElement>(':scope > .steps-list, :scope > .last-steps');
-  if (!block || !steps) {
+  if (!block) {
     return null;
   }
+  const { top } = block.getBoundingClientRect();
+  const below = px(getComputedStyle(block).paddingBottom);
+  if (!steps) {
+    return block.lastElementChild!.getBoundingClientRect().bottom - top + below;
+  }
   // The head stays in place (only the list scrolls), so no scroll is added.
-  const head = steps.getBoundingClientRect().top - block.getBoundingClientRect().top;
-  return head + floor + px(getComputedStyle(block).paddingBottom);
+  return steps.getBoundingClientRect().top - top + floor + below;
 }
 
 /** Where "Before that" is: in Details in three columns, else in List after "This clean" or after the parts. */

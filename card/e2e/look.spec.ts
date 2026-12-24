@@ -309,7 +309,7 @@ const faint = (panel: Element) => {
   }
   const inside = '.section, .stat';
   for (const element of panel.querySelectorAll(
-    '.section-title, .section-note, .section-action, .step-label, .step-detail, .step time, .stat-label, .stat-value, .part-left, .now-warnings li, .day-label, .cleans .record time, .cleans .record-line',
+    '.section-title, .section-note, .section-action, .step-label, .step-detail, .step time, .stat-label, .stat-value, .part-left, .now-warnings li, .day-label, .cleans .record time, .cleans .record-line, .entry-time, .entry-line, .next-clean-what',
   )) {
     if (shown(element) && element.closest(inside)) {
       check(element, 4.5);
