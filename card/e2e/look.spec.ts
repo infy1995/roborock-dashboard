@@ -9,6 +9,7 @@ import {
   expect,
   expectWarningInk,
   openDemo,
+  RECORDED_AT,
   resize,
   setWidth,
   tabNames,
@@ -716,6 +717,8 @@ for (const [width, height] of [
   test(`what scrolls on every tab is one named region, none inside another, at ${width} x ${height}`, {
     tag: '@desktop',
   }, async ({ page }) => {
+    // The days that head the photos, and so the height of their grid, depend on the hour.
+    await page.clock.setFixedTime(RECORDED_AT);
     await page.setViewportSize({ width, height });
     /** How many boxes scroll on each tab, to show that the walk saw some. */
     const scrolling: Record<string, number> = {};
