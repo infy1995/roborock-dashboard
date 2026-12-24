@@ -754,6 +754,7 @@
   "device.task_running": "Dostępne po zakończeniu sprzątania.",
   "device.recognition_off": "Najpierw włącz rozpoznawanie przeszkód w aplikacji Roborock.",
   "device.map_not_saved": "Najpierw włącz zapisywanie mapy w aplikacji Roborock.",
+  "device.admins_only": "Te ustawienia może zmieniać tylko administrator Home Assistanta.",
   "device.clean_tray": "Wyczyść tacę",
   "device.clean_tray_note": "Czyści tacę, na której stacja myje mop. Trwa około minuty.",
   "device.drain_tank": "Opróżnij zbiornik robota",

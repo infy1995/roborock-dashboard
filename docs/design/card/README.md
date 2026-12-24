@@ -288,7 +288,8 @@ All of it is built.
 - No board draws a vacuum that saves no map (`settings-no-map`: the rows of the carpets
   wait as during a clean, with another sentence), one with two levels of fewer collisions
   (`settings-two-levels`: Thorough and Careful), Carpets on the medium card (Carpets
-  beside Vacuuming carpets) and a vacuum with one group (no list of groups).
+  beside Vacuuming carpets), a vacuum with one group (no list of groups) and a group that only
+  administrators may change (`settings-admins`: every row dimmed, one line above the columns).
 - The heads: a rug (Carpets), a vacuum cleaner (Vacuuming carpets), a steering wheel
   (Driving and mops), sparkles (Thorough cleaning) and a shield (Avoiding obstacles).
 

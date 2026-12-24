@@ -3347,6 +3347,20 @@ describe('useControls: the settings of the vacuum and its dock', () => {
     expect(debug).toHaveBeenCalledWith('roborock-dashboard-card: control %s: dropped (%s)', 'gap_clean', 'blocked');
   });
 
+  it('what waits is dropped, with the notice, when the user may not change the settings any more', async () => {
+    await show({ floor: FLOOR(null) });
+    await choose('floor', 'gap_clean', '1');
+    await choose('floor', 'mop_reach', '1');
+    await again({ floor: FLOOR('admins_only').map((row) => ({ ...row, blocked: 'admins_only' as const })) });
+    await answer(0, { code: 'refused', reason: 'admins_only' });
+    expect(sent()).toEqual([request('gap_clean', '1', { group: 'floor' })]);
+    expect(latest!.notices).toEqual([
+      'Couldn\'t change "Narrow gaps". Only a Home Assistant administrator can change these settings.',
+      'The change of "Extending mop" was not sent. Try again.',
+    ]);
+    expect(debug).toHaveBeenCalledWith('roborock-dashboard-card: control %s: dropped (%s)', 'mop_reach', 'blocked');
+  });
+
   it('a row that is blocked no more sends nothing by itself', async () => {
     await show({ floor: FLOOR('task_running') });
     await choose('floor', 'gap_clean', '1');

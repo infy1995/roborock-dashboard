@@ -574,6 +574,64 @@ describe('the groups of settings', () => {
     ]);
   });
 
+  describe('that only administrators may change', () => {
+    const forAdmins = (rows: DeviceSettingRow[]) => rows.map((row) => ({ ...row, blocked: 'admins_only' as const }));
+    const locked = withGroups({ dock: forAdmins(ROWS), carpet: forAdmins(CARPETS), floor: FLOORS }, jobs());
+    const SAID = 'Only a Home Assistant administrator can change these settings.';
+
+    it.each<Form>(['wide', 'medium', 'narrow'])('say so once, between the list of groups and the columns (%s)', async (form) => {
+      const root = await show({ live: locked, form });
+      for (const name of ['Dock', 'Carpets']) {
+        await tap(groupButton(root, name));
+        expect(texts(root, '.setting-list > .control-note')).toEqual([]);
+        const line = root.querySelector('.settings-body.locked > .control-note')!;
+        expect(line.textContent).toBe(SAID);
+        expect(line.previousElementSibling).toBe(root.querySelector('.group-list'));
+        expect(line.nextElementSibling).toBe(root.querySelector('.zones'));
+        const rows = [...root.querySelectorAll('.setting-row')].filter((row) => row.matches('button:not(.unread)'));
+        expect(rows.length).toBeGreaterThan(0);
+        expect(rows.every((row) => row.classList.contains('dim') && row.ariaDisabled === 'true')).toBe(true);
+      }
+      expect(console.debug).toHaveBeenCalledWith('roborock-dashboard-card: settings: group %s: only an administrator may change it', 'carpet');
+      // A group the user may change says nothing.
+      await tap(groupButton(root, 'Floors'));
+      expect(root.querySelector('.locked, .control-note')).toBeNull();
+    });
+
+    it('in Polish', async () => {
+      const root = await show({ live: locked, language: 'pl' });
+      expect(texts(root, '.settings-body > .control-note')).toEqual(['Te ustawienia może zmieniać tylko administrator Home Assistanta.']);
+    });
+
+    it('take no tap, but one not read can still be asked for, and the jobs of the dock run', async () => {
+      const controls = controlsOf();
+      const asks = reads();
+      const root = await show({ live: locked, controls, asks });
+      await tap(rowOf(root, 'When to wash'));
+      expect(root.querySelector('.setting-choice')).toBeNull();
+      await tap(rowOf(root, 'Floor cleaning solution'));
+      expect(asks.retry).toHaveBeenCalledExactlyOnceWith('cleaning_fluid');
+      const tray = [...root.querySelectorAll<HTMLElement>('.settings-maintenance button')].find((one) => one.textContent!.includes('Clean the tray'))!;
+      expect(tray.ariaDisabled).not.toBe('true');
+      await tap(tray);
+      expect(controls.runDockAction).toHaveBeenCalledOnce();
+      await tap(groupButton(root, 'Carpets'));
+      await tap(rowOf(root, 'Carpets first'));
+      expect(controls.chooseDevice).not.toHaveBeenCalled();
+    });
+
+    it('show the values only with the controls hidden', async () => {
+      const root = await show({ live: locked, controls: null });
+      expect(root.querySelector('.locked, .control-note, [aria-disabled], button.setting-row')).toBeNull();
+    });
+  });
+
+  it('an integration that sends no reason leaves the rows as they were', async () => {
+    const old = (rows: DeviceSettingRow[]) => rows.map((row) => ({ ...row, blocked: undefined }) as unknown as DeviceSettingRow);
+    const root = await show({ live: withGroups({ carpet: old(CARPETS), floor: old(FLOORS) }) });
+    expect(root.querySelector('.locked, .dim, [aria-disabled]')).toBeNull();
+  });
+
   it('a notice stays above the groups, also of a setting of another one', async () => {
     const root = await show({ live: all, controls: controlsOf({ notices: ['Couldn\'t change "When to wash".'] }) });
     await tap(groupButton(root, 'Floors'));

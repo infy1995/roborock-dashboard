@@ -427,6 +427,16 @@ describe('the demo of the settings of the dock', () => {
     expect(blocked.every(({ value }) => value !== null)).toBe(true);
   });
 
+  it('holds every row back, also those of the dock, in "settings-admins"', async () => {
+    const fake = createFakeHass('settings-admins', () => {});
+    const pushes: LivePayload[] = [];
+    void fake.hass('en').connection!.subscribeMessage<LivePayload>((payload) => pushes.push(payload), ask(SUBSCRIBE_LIVE));
+    await vi.advanceTimersByTimeAsync(500);
+    const groups = Object.values(pushes.at(-1)!.device_settings!);
+    expect(groups).toHaveLength(3);
+    expect(new Set(groups.flatMap(({ rows }) => rows.map(({ blocked }) => blocked)))).toEqual(new Set(['admins_only']));
+  });
+
   it('leaves out the rows of vacuuming carpets with another choice than Vacuum only', async () => {
     const keys = (await madeRows('device-settings')).map(({ key }) => key);
     expect(keys).toEqual(expect.arrayContaining(VACUUMING));

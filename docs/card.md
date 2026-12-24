@@ -1180,6 +1180,11 @@ offline. Some rows wait, dimmed with their values, and the section says why:
 - "Turn on obstacle recognition in the Roborock app first." Fewer collisions
   needs it. After you turn it on, the row can be changed within about a minute.
 
+"Only a Home Assistant administrator can change these settings.", above the sections: the
+[option](entities.md#options) "Who can change the settings of the vacuum" is set to
+administrators, and you are not signed in as one. You see the values, and the jobs of
+Maintenance and everything outside this tab work as before.
+
 When the vacuum does not confirm a change, a notice at the top of the tab
 says so and the row shows what the vacuum reports.
 
