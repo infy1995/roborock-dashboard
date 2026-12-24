@@ -529,16 +529,18 @@ def difference(sent: SentSchedule, found: CleanTimer) -> Difference | None:
 def is_stray(save: UnsureSave, found: CleanTimer | UnreadTimer) -> bool:
     """Whether the robot made something else of a save of ours and may start it.
 
-    An entry with the content of the one before is none, whether it is on or not: the
-    save did not arrive, and that entry is the user's own.
+    An entry that was on and has its old content is none: the save did not arrive, and
+    that entry is the user's own. One that was not on and now is shows that the save
+    arrived, so its old content is what the robot made of it.
     """
     if isinstance(found, UnreadTimer):
         return True
     before = save.before
-    if before is not None and (found.cron, found.method, found.params) == (
-        before.cron,
-        before.method,
-        before.params,
+    if (
+        before is not None
+        and before.status == "on"
+        and (found.cron, found.method, found.params)
+        == (before.cron, before.method, before.params)
     ):
         return False
     return found.status == "on" and difference(save.sent, found) == "time_or_place"

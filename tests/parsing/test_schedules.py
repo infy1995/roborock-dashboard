@@ -905,11 +905,28 @@ def test_is_stray(
     assert is_stray(UnsureSave(sent(), before), found) is expected
 
 
-@pytest.mark.parametrize("was", ["on", "off", "disable"])
-def test_the_entry_before_is_no_stray(was: TimerStatus) -> None:
-    """Somebody turned it off and on again; the save did not arrive."""
+@pytest.mark.parametrize(
+    ("was", "status", "expected"),
+    [
+        ("on", "on", False),
+        ("on", "off", False),
+        ("off", "off", False),
+        ("off", "on", True),
+        ("disable", "on", True),
+    ],
+)
+def test_the_entry_before_is_a_stray_only_when_it_came_on(
+    was: TimerStatus, status: TimerStatus, expected: bool
+) -> None:
     before = dataclasses.replace(BEFORE, status=was)
-    assert not is_stray(UnsureSave(sent(), before), BEFORE)
+    found = dataclasses.replace(BEFORE, status=status)
+    assert is_stray(UnsureSave(sent(), before), found) is expected
+
+
+def test_an_entry_that_came_on_as_asked_is_no_stray() -> None:
+    before = timer(FILLED_IN | {"water_box_mode": 225}, status="off")
+    found = dataclasses.replace(before, status="on")
+    assert not is_stray(UnsureSave(sent(), before), found)
 
 
 @pytest.mark.parametrize(
