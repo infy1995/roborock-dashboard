@@ -62,13 +62,34 @@ const SWITCHES: ReadonlySet<string> = new Set<DeviceRowKey>([
 ]);
 export const isSwitch = (key: string): boolean => SWITCHES.has(key);
 
-/** The setting and the option of it that takes a time of day. */
-const TIMED = { key: 'dry_status', option: '2' };
+/** What an option goes with: a time of day, or a period. */
+export type TimedForm = 'time' | PeriodForm;
+/** A period (`22:00-07:00`; an end before the start is the next day). */
+export interface PeriodForm {
+  /** The ends to start from while the vacuum tells none. */
+  from: string;
+  to: string;
+  /** The shortest one, in minutes. */
+  atLeast: number;
+}
 
-/** Whether this option of a setting goes with a time of day. */
-export const takesTime = (key: string, option: string): boolean => key === TIMED.key && option === TIMED.option;
+/** The settings with an option that goes with a time of day or a period, and that option. */
+const TIMED: ReadonlyMap<string, { option: string; form: TimedForm }> = new Map([
+  ['dry_status', { option: '2', form: 'time' }],
+  ['dnd', { option: '1', form: { from: '22:00', to: '07:00', atLeast: 1 } }],
+  ['off_peak', { option: '1', form: { from: '22:00', to: '06:00', atLeast: 6 * 60 } }],
+]);
 
-/** A value of a setting, with the time of day where it takes one. */
+/** What this option of a setting goes with; undefined for none. */
+export function timedForm(key: string, option: string): TimedForm | undefined {
+  const timed = TIMED.get(key);
+  return timed?.option === option ? timed.form : undefined;
+}
+
+/** Whether this option of a setting goes with a time of day or a period. */
+export const takesTime = (key: string, option: string): boolean => timedForm(key, option) !== undefined;
+
+/** A value of a setting, with the time of day or the period where it takes one. */
 export interface DeviceValue {
   option: string;
   time?: string;

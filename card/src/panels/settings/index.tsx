@@ -17,7 +17,7 @@ import {
   deviceRowText,
   deviceValue,
   isSwitch,
-  takesTime,
+  timedForm,
   type DeviceReads,
   type DeviceSection,
 } from '../../data/device-settings';
@@ -150,7 +150,7 @@ function listRow(row: DeviceSettingRow, reads: DeviceReads, pending: PendingSett
     note: deviceNote(row.key, t),
     value: stands === 'value' ? deviceRowText(row, t, pending ?? undefined) : stands === 'reading' ? DASH : t('device.unread'),
     stands,
-    options: deviceOptions(row, t).map((one) => ({ ...one, timed: takesTime(row.key, one.option) })),
+    options: deviceOptions(row, t).map((one) => ({ ...one, timed: timedForm(row.key, one.option) })),
     current: deviceValue(row)?.option ?? null,
     time: pending?.time ?? row.time,
     pending,

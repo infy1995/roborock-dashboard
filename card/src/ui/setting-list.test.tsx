@@ -35,7 +35,7 @@ const onOff = (more: Partial<ListRow> = {}) =>
   });
 const timed = (more: Partial<ListRow> = {}) =>
   row('t', {
-    options: [{ option: '1', label: 'First' }, { option: '2', label: 'At a time', timed: true }],
+    options: [{ option: '1', label: 'First' }, { option: '2', label: 'At a time', timed: 'time' }],
     ...more,
   });
 
@@ -67,11 +67,12 @@ const glyph = (element: Element) => {
   return (Object.keys(ICONS) as IconName[]).find((name) => ICONS[name] === d);
 };
 const input = () => root.querySelector<HTMLInputElement>('input[type="time"]');
+const ends = () => [...root.querySelectorAll<HTMLInputElement>('.setting-time label input')];
 const set = () => root.querySelector<HTMLButtonElement>('.setting-time button')!;
-const type = (time: string) =>
+const type = (time: string, field = input()!) =>
   act(() => {
-    input()!.value = time;
-    input()!.dispatchEvent(new Event('input', { bubbles: true }));
+    field.value = time;
+    field.dispatchEvent(new Event('input', { bubbles: true }));
   });
 const key = (element: Element, name: string) =>
   act(() => void element.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true })));
@@ -466,6 +467,96 @@ describe('SettingList', () => {
       // Another value closes the row without it.
       await tap(values()[0]);
       expect(onChoose.mock.calls).toEqual([['t', '1', undefined]]);
+    });
+  });
+
+  describe('a value with a period', () => {
+    /** Off, or on in a period of `atLeast` minutes or more, from 22:00 to `to` where none is known. */
+    const period = (more: Partial<ListRow> = {}, atLeast = 1, to = '07:00') =>
+      row('p', {
+        options: [
+          { option: '0', label: 'Off' },
+          { option: '1', label: 'At set hours', timed: { from: '22:00', to, atLeast } },
+        ],
+        current: '0',
+        value: 'Off',
+        ...more,
+      });
+    const typed = () => ends().map((field) => field.value);
+    const said = () => root.querySelector('.setting-time [aria-live="polite"]')!.textContent;
+    const waits = () => set().getAttribute('aria-disabled') === 'true';
+    const openForm = async (...given: Parameters<typeof period>) => {
+      await show(period(...given));
+      await tap(head());
+      await tap(values()[1]);
+    };
+    const enter = () => act(() => void root.querySelector('.setting-time')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+
+    it('has a field for each end, named, and one Set that sends both in one text', async () => {
+      await openForm();
+      expect(texts(root, '.setting-time label')).toEqual(['From', 'To']);
+      expect(root.querySelector('.setting-time')!.getAttribute('aria-label')).toBe('At set hours');
+      expect(root.querySelectorAll('.setting-time button')).toHaveLength(1);
+      expect([typed(), said(), waits()]).toEqual([['22:00', '07:00'], 'Ends the next day.', false]);
+      expect(onChoose).not.toHaveBeenCalled();
+      await type('13:05', ends()[0]);
+      await type('15:30', ends()[1]);
+      expect([said(), waits()]).toEqual(['', false]);
+      await tap(set());
+      expect(onChoose.mock.calls).toEqual([['p', '1', '13:05-15:30']]);
+      expect(values()).toEqual([]);
+      expect(document.activeElement).toBe(head());
+    });
+
+    it('starts from the hours of the vacuum, else from those of the setting', async () => {
+      await openForm({ time: '21:30-06:15' });
+      expect(typed()).toEqual(['21:30', '06:15']);
+      root.remove();
+      await openForm({}, 360, '06:00');
+      expect(typed()).toEqual(['22:00', '06:00']);
+    });
+
+    it('a push does not change what is typed', async () => {
+      await openForm({ time: '21:30-06:15' });
+      await type('20:00', ends()[0]);
+      await again([period({ time: '23:00-05:00' })]);
+      expect(typed()).toEqual(['20:00', '06:15']);
+    });
+
+    it.each<[string, string, string, number, string, boolean]>([
+      ['equal ends', '22:00', '22:00', 1, 'The start and the end must differ.', false],
+      ['a minute', '22:00', '22:01', 1, '', true],
+      ['a minute less than a day', '22:00', '21:59', 1, 'Ends the next day.', true],
+      ['midnight as the end', '22:00', '00:00', 1, 'Ends the next day.', true],
+      ['a minute too short', '08:00', '13:59', 360, 'At least 6 hours.', false],
+      ['just long enough', '08:00', '14:00', 360, '', true],
+      ['a minute too short across midnight', '22:00', '03:59', 360, 'At least 6 hours.', false],
+      ['just long enough across midnight', '22:00', '04:00', 360, 'Ends the next day.', true],
+      ['equal ends where they are too short too', '22:00', '22:00', 360, 'At least 6 hours.', false],
+      ['no start', '', '07:00', 1, '', false],
+      ['no end', '22:00', '', 360, '', false],
+    ])('%s: %s to %s', async (_, from, to, atLeast, sentence, goes) => {
+      await openForm({}, atLeast);
+      await type(from, ends()[0]);
+      await type(to, ends()[1]);
+      expect([said(), waits()]).toEqual([sentence, !goes]);
+      // Enter in a field and a tap on Set do the same.
+      await enter();
+      const sent = goes ? [['p', '1', `${from}-${to}`]] : [];
+      expect(onChoose.mock.calls).toEqual(sent);
+      if (!goes) {
+        await tap(set());
+        expect(onChoose).not.toHaveBeenCalled();
+        expect(ends()).toHaveLength(2);
+      }
+    });
+
+    it('in Polish', async () => {
+      const pl = createTranslator('pl');
+      expect((['settings.from', 'settings.to', 'settings.next_day', 'settings.same_ends'] as const).map((one) => pl(one))).toEqual([
+        'Od', 'Do', 'Kończy się następnego dnia.', 'Początek i koniec muszą być różne.',
+      ]);
+      expect(pl('settings.at_least_hours', { n: 6 })).toBe('Co najmniej 6 godzin.');
     });
   });
 });

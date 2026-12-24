@@ -5,6 +5,7 @@
 import type { ComponentChildren, Ref } from 'preact';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { PendingSetting } from '../data/controls';
+import type { TimedForm } from '../data/device-settings';
 import type { Translate } from '../i18n';
 import { focusIfLost, holdsFocus, useFocusFallback } from './focus';
 import { CURRENT_GROUP } from './group-list';
@@ -97,8 +98,8 @@ export interface ListOption {
   option: string;
   label: string;
   note?: string;
-  /** It goes with a time of day, which the user sets before it is sent. */
-  timed?: boolean;
+  /** It goes with a time of day or a period, which the user sets before it is sent. */
+  timed?: TimedForm;
 }
 
 /** A setting of the list. */
@@ -117,30 +118,83 @@ export interface ListRow {
   options: readonly ListOption[];
   /** The option it is set to, null while that is not known. */
   current: string | null;
-  /** The time of day the vacuum has stored, from which the user sets one. */
+  /** The time of day (`07:05`) or the period (`22:00-07:00`) of the vacuum, from which the user sets one. */
   time: string | null;
   pending: PendingSetting | null;
   /** Takes no change now; it may still be asked for where it was not read. */
   blocked: boolean;
 }
 
-/** The time of day of an option: typed first, sent with "Set" only. A push does not change what is typed. */
-function TimeField({ label, time, t, onSet }: { label: string; time: string | null; t: Translate; onSet(time: string): void }) {
-  const [typed, setTyped] = useState(time ?? '');
+const minutesOf = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
+
+/** What is said of a period, the first that fits, and whether it can be set; nothing is said while an end is empty. */
+function judgePeriod(from: string, to: string, atLeast: number, t: Translate): { line: string; ready: boolean } {
+  if (!from || !to) {
+    return { line: '', ready: false };
+  }
+  const day = 24 * 60;
+  const length = (minutesOf(to) - minutesOf(from) + day) % day;
+  if (length < atLeast) {
+    // Equal ends are too short as well, where that has a length to name.
+    return { line: atLeast > 1 ? t('settings.at_least_hours', { n: atLeast / 60 }) : t('settings.same_ends'), ready: false };
+  }
+  return { line: to < from ? t('settings.next_day') : '', ready: true };
+}
+
+/**
+ * The time of day of an option, or both ends of its period: typed first, sent with
+ * "Set" only, a period in one text. A push does not change what is typed.
+ */
+function TimeForm({
+  label,
+  form,
+  time,
+  t,
+  onSet,
+}: {
+  label: string;
+  form: TimedForm;
+  time: string | null;
+  t: Translate;
+  onSet(time: string): void;
+}) {
+  const period = form === 'time' ? null : form;
+  const [typed, setTyped] = useState(() => (period ? (time?.split('-') ?? [period.from, period.to]) : [time ?? '']));
+  const { line, ready } = period ? judgePeriod(typed[0], typed[1], period.atLeast, t) : { line: null, ready: typed[0] !== '' };
+  const field = (index: number, name?: string) => (
+    <input
+      type="time"
+      aria-label={name}
+      value={typed[index]}
+      onInput={(event) => {
+        const { value } = event.currentTarget;
+        setTyped((all) => all.map((one, at) => (at === index ? value : one)));
+      }}
+    />
+  );
   return (
     <form
       class="setting-time"
+      aria-label={period ? label : undefined}
       onSubmit={(event) => {
         event.preventDefault();
-        if (typed) {
-          onSet(typed);
+        if (ready) {
+          onSet(typed.join('-'));
         }
       }}
     >
-      <input type="time" aria-label={label} value={typed} onInput={(event) => setTyped(event.currentTarget.value)} />
-      <button type="submit" class="control control-main" aria-disabled={typed === '' || undefined}>
+      {period
+        ? (['settings.from', 'settings.to'] as const).map((name, index) => (
+            <label key={name}>
+              {t(name)}
+              {field(index)}
+            </label>
+          ))
+        : field(0, label)}
+      <button type="submit" class="control control-main" aria-disabled={!ready || undefined}>
         {t('settings.set_time')}
       </button>
+      {line !== null && <p aria-live="polite">{line}</p>}
     </form>
   );
 }
@@ -170,7 +224,7 @@ function Values({ row, t, onChoose }: { row: ListRow; t: Translate; onChoose(opt
               {waits ? <Spinner waiting={!waits.sending} /> : option === row.current && <Icon name="chosen" size={20} />}
             </button>,
             timed && timing === option && (
-              <TimeField key={`${option} time`} label={label} time={row.time} t={t} onSet={(time) => onChoose(option, time)} />
+              <TimeForm key={`${option} time`} label={label} form={timed} time={row.time} t={t} onSet={(time) => onChoose(option, time)} />
             ),
           ];
         })}

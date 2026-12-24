@@ -15,6 +15,8 @@ import {
   deviceRowText,
   deviceValue,
   isSwitch,
+  takesTime,
+  timedForm,
   useDeviceSettings,
   type DeviceReads,
 } from './device-settings';
@@ -163,6 +165,16 @@ describe('the words of a setting', () => {
       null,
       null,
     ]);
+  });
+
+  it('three options go with a time, two of them with a period', () => {
+    expect(timedForm('dry_status', '2')).toBe('time');
+    expect(timedForm('dnd', '1')).toEqual({ from: '22:00', to: '07:00', atLeast: 1 });
+    expect(timedForm('off_peak', '1')).toEqual({ from: '22:00', to: '06:00', atLeast: 360 });
+    for (const [key, option] of [['dry_status', '1'], ['dnd', '0'], ['off_peak', '0'], ['dnd_vol', '1'], ['toString', '1']]) {
+      expect([key, timedForm(key, option), takesTime(key, option)]).toEqual([key, undefined, false]);
+    }
+    expect([takesTime('dry_status', '2'), takesTime('dnd', '1'), takesTime('off_peak', '1')]).toEqual([true, true, true]);
   });
 
   it('the time is part of the value only where it is used', () => {

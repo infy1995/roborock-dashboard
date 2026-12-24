@@ -2905,7 +2905,7 @@ button.setting-row {
   flex: none;
   color: var(--rr-primary-ink);
 }
-/* The time of day of a value, under it: sent with \`Set\` only. */
+/* The time of day of a value, or both ends of its period, under it: sent with \`Set\` only. */
 .setting-time {
   display: flex;
   flex-wrap: wrap;
@@ -2926,6 +2926,34 @@ button.setting-row {
   background: var(--rr-section);
   color: var(--primary-text-color);
   font: inherit;
+}
+/* The ends of a period, each under its name; with a 12-hour clock they need more room,
+   and \`Set\` goes under them. */
+.setting-time:has(label) {
+  align-items: flex-end;
+  padding-top: 6px;
+}
+.setting-time label {
+  display: flex;
+  flex: 1 1 88px;
+  flex-direction: column;
+  gap: 4px;
+  max-width: 120px;
+  color: var(--secondary-text-color);
+  font-size: 12px;
+}
+.setting-time label input {
+  min-width: 0;
+  font-size: 14px;
+}
+.setting-time p {
+  flex: 1 0 100%;
+  margin: 0;
+  color: var(--secondary-text-color);
+  font-size: 12px;
+}
+.setting-time p:empty {
+  margin-top: -8px;
 }
 /* Without the browser's own clock, which is drawn for its colour scheme and not for
    the theme: the time is typed, and a touch opens the picker anyway. */
