@@ -165,6 +165,10 @@ class ScheduleBook:
             return self._listed is None or set(self._expected()) == set(ids)
         return self._entries is None or {e.id for e in self._entries} == set(ids)
 
+    def is_in(self, zone: ZoneInfo | None) -> bool:
+        """Whether the times are shown by the clock of this zone."""
+        return self._zone == zone
+
     def doubt(self) -> None:
         """A change may have been carried out or not: a client is to ask anew.
 

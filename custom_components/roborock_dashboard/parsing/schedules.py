@@ -54,6 +54,7 @@ __all__ = [
     "made_of",
     "next_run",
     "offered",
+    "once_on",
     "parse_cron",
     "plan_of",
     "same_content",
@@ -178,6 +179,20 @@ def next_run(when: When, now: datetime) -> datetime | None:
         if run > now and _runs_on(when, day):
             return run
     return None
+
+
+def once_on(at: time, asked: date, now: datetime, *, margin: timedelta) -> Once | None:
+    """The time that runs once on the date asked for; ``None``: not to be saved so.
+
+    ``now`` is the wall time of the vacuum. That date has to be the one on which its
+    clock shows the time next, today or tomorrow, and at least ``margin`` from now: the
+    robot keeps no year, so one whose time has passed would start a year later.
+    """
+    when = Once(at, asked.month, asked.day)
+    run = datetime.combine(now.date(), at)
+    if run <= now:
+        run += timedelta(days=1)
+    return when if run.date() == asked and run - now >= margin else None
 
 
 def kind_of(timer: CleanTimer) -> ScheduleKind:

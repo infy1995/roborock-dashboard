@@ -73,7 +73,7 @@ SILENT = "not read back"
 UNCHANGED = "read back without the change"
 AS_ASKED = "read back as asked"
 # What no line of the log may hold: the ids, a time, a cron and the zone.
-SECRETS = ("17665700000", "17:43", "43 17", "43 21", "segments", "Warsaw")
+SECRETS = ("17665700000", "17:43", "43 17", "43 21", "2026-12", "segments", "Warsaw")
 
 
 def refused(reason: Any) -> ControlResult:
@@ -201,7 +201,7 @@ class Robot:
         return {
             "schedule": timer_id,
             "time": "17:43",
-            "days": [1],
+            **({} if "date" in change else {"days": [1]}),
             "place": place,
             "values": asdict(NORMAL),
         } | ({"version": self.version(timer_id)} | change)
@@ -2341,6 +2341,10 @@ ROOMS_LATER = {"map_rooms_version": "0" * 16}
     [
         ({"days": [1, 1]}, "not_offered"),
         ({"days": []}, "not_offered"),
+        ({"date": "2026-02-30"}, "not_offered"),
+        ({"date": "2026-W50-2"}, "not_offered"),
+        ({"date": "08.12.2026"}, "not_offered"),
+        ({"date": "2026-12-08", "time": "24:00"}, "not_offered"),
         ({"time": "24:00"}, "not_offered"),
         ({"schedule": "17665700000090"}, "not_offered"),
         ({"schedule": "176657000000x"}, "not_offered"),
@@ -2492,6 +2496,215 @@ async def test_nothing_is_saved_without_an_answer(robot: Robot, silent: str) -> 
     result, _ = await robot.outcome(robot.save(timer_id))
     assert (result.code, result.found) == ("unavailable", None)
     assert robot.writes() == []
+
+
+# A save for one date, by the clock of the vacuum: 20:30 on 7 December
+
+ON_TODAY, ON_TOMORROW = "2026-12-07", "2026-12-08"
+ONCE: dict[str, Any] = {"date": ON_TOMORROW}
+NEW_ONCE, EDITED_ONCE = [SUMMARY, ZONE, SAVE, DETAIL], [DETAIL, ZONE, SAVE, DETAIL]
+
+
+@pytest.mark.parametrize("edits", [False, True])
+@pytest.mark.parametrize(
+    ("change", "cron"),
+    [
+        ({"date": ON_TODAY, "time": "21:43"}, TODAY),
+        (ONCE, TOMORROW),
+        ({"date": ON_TODAY, "time": "20:32"}, "32 20 7 12 *"),
+        ({"date": ON_TOMORROW, "time": "20:30"}, "30 20 8 12 *"),
+    ],
+)
+async def test_a_once(
+    robot: Robot, change: dict[str, Any], cron: str, edits: bool
+) -> None:
+    timer_id = SECOND if edits else NEW
+
+    result, got = await robot.outcome(robot.save(timer_id, **change))
+
+    assert (result.code, result.found) == ("ok", robot.parsed(timer_id))
+    assert by_name(got) == (EDITED_ONCE if edits else NEW_ONCE)
+    assert robot.writes() == [
+        (SAVE, [[timer_id, [cron, ["start_clean", as_sent(HOME)]]]])
+    ]
+    assert robot.timers[timer_id][1] == "on"
+    robot.agrees()
+
+
+async def test_a_once_on_christmas_day(robot: Robot) -> None:
+    robot.freezer.move_to("2026-12-24T19:30:00+00:00")
+    result, _ = await robot.outcome(
+        robot.save(NEW, date="2026-12-25", time="17:30", rooms=[KITCHEN])
+    )
+    assert result.code == "ok"
+    assert robot.timers[NEW][2][0] == "30 17 25 12 *"
+
+
+async def test_a_once_becomes_one_on_days_and_back(robot: Robot) -> None:
+    for change, cron in ((ONCE, TOMORROW), ({}, MONDAYS), (ONCE, TOMORROW)):
+        result, _ = await robot.outcome(robot.save(FIRST, **change))
+        assert result.code == "ok"
+        assert robot.timers[FIRST][2][0] == cron
+        await robot.read_again()
+
+
+@pytest.mark.parametrize("edits", [False, True])
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"date": ON_TODAY},
+        # Less than two minutes away.
+        {"date": ON_TODAY, "time": "20:31"},
+        # Not the next time the clock shows it.
+        {"date": ON_TOMORROW, "time": "21:43"},
+        {"date": "2026-12-06"},
+        {"date": "2026-12-09"},
+        {"date": "2027-12-08"},
+    ],
+)
+async def test_a_once_whose_time_is_not_the_next(
+    robot: Robot, change: dict[str, Any], edits: bool
+) -> None:
+    timer_id = SECOND if edits else NEW
+    reason, got = await robot.refusal(robot.save(timer_id, **change))
+    assert (reason, got) == ("time_passed", [DETAIL if edits else SUMMARY, ZONE])
+    assert robot.writes() == []
+    assert robot.told("save_schedule of") == robot.told("refused (time_passed)") == 1
+
+
+async def test_a_once_after_the_vacuum_changed_its_zone(robot: Robot) -> None:
+    """There it is 8 December already, 08:30."""
+    assert robot.view.zone == "Europe/Warsaw"
+    robot.vacuum.robot_zone = "Pacific/Auckland"
+    answer = robot.save(NEW, date=ON_TODAY, time="21:43")
+    assert (await robot.refusal(answer))[0] == "time_passed"
+    assert robot.writes() == []
+    # The date that the card shows is by the old zone, so the card is to ask again.
+    assert robot.view.status == "unasked"
+    assert robot.told("asked anew at the next request: another zone than known") == 1
+    await robot.read_again()
+    assert robot.view.zone == "Pacific/Auckland"
+    assert (await robot.outcome(robot.save(NEW, **ONCE)))[0].code == "ok"
+    assert robot.view.status == "ready"
+
+
+@pytest.mark.parametrize("timer_id", [FIRST, NEW])
+async def test_a_once_without_an_answer_to_the_zone(
+    robot: Robot, timer_id: str
+) -> None:
+    robot.vacuum.unanswered = {ZONE}
+    result, _ = await robot.outcome(robot.save(timer_id, **ONCE))
+    assert result.code == "unavailable"
+    assert robot.writes() == []
+    assert robot.told("zone not read: ") == 1
+    # The days of the week do not ask for it.
+    assert (await robot.outcome(robot.save(timer_id)))[0].code == "ok"
+
+
+async def test_a_save_of_a_once_in_a_zone_nobody_knows(robot: Robot) -> None:
+    robot.vacuum.robot_zone = "Mars/Olympus"
+    assert (await robot.refusal(robot.save(NEW, **ONCE)))[0] == "not_offered"
+    assert robot.told("refused (not_offered: zone not known)") == 1
+    assert robot.writes() == []
+
+
+@pytest.mark.parametrize("zone", ["answers", "silent", "unknown"])
+@pytest.mark.parametrize("edits", [False, True])
+async def test_a_stray_goes_before_the_date_and_the_zone(
+    robot: Robot, edits: bool, zone: str
+) -> None:
+    timer_id = SECOND if edits else NEW
+    seen = robot.version(timer_id)
+    once = {"date": ON_TODAY, "time": "21:43", "rooms": [KITCHEN]}
+    robot.vacuum.timer_stores = "whole_home"
+    robot.vacuum.unanswered = {SAVE}
+    answer = robot.save(timer_id, **once)
+    await robot.tick(0)
+    robot.vacuum.unanswered = {SAVE, DETAIL}
+    assert (await robot.outcome(answer))[0].code == "timeout"
+    assert content(robot.timers[timer_id]) == (TODAY, "0", -1, "on")
+    # Its time has passed by now.
+    robot.freezer.tick(timedelta(hours=2))
+    robot.vacuum.unanswered = {ZONE} if zone == "silent" else set()
+    if zone == "unknown":
+        robot.vacuum.robot_zone = "Mars/Olympus"
+    robot.vacuum.sent.clear()
+
+    result, _ = await robot.outcome(robot.save(timer_id, **once, version=seen))
+
+    assert (result.code, result.differs) == ("saved_differently", ELSEWHERE)
+    assert robot.writes() == [(SWITCH, [timer_id, "off"])]
+    assert robot.timers[timer_id][1] == "off"
+    assert robot.manager.unsure_saves == {}
+
+
+@pytest.mark.parametrize("edits", [False, True])
+@pytest.mark.parametrize("late", [0, 1])
+@pytest.mark.parametrize("stores", ["other_time", "other_date", "whole_home"])
+async def test_a_once_stored_otherwise_is_turned_off(
+    robot: Robot, stores: Any, late: int, edits: bool
+) -> None:
+    robot.vacuum.timer_stores = stores
+    robot.vacuum.timer_late = late
+    timer_id = FIRST if edits else NEW
+
+    result, got = await robot.outcome(robot.save(timer_id, rooms=[KITCHEN], **ONCE))
+
+    assert (result.code, result.differs) == ("saved_differently", ELSEWHERE)
+    begin, more = EDITED_ONCE if edits else NEW_ONCE, [DETAIL] * late
+    assert by_name(got) == [*begin, *more, *SWITCHED, *more]
+    assert robot.timers[timer_id][1] == "off"
+    assert robot.told(TURNED_OFF) == 1
+    robot.agrees()
+
+
+async def test_a_once_stored_but_off_is_turned_on(robot: Robot) -> None:
+    robot.vacuum.timer_edit_turns_on = False
+    result, got = await robot.outcome(robot.save(SECOND, **ONCE))
+    assert (result.code, robot.timers[SECOND][1]) == ("ok", "on")
+    assert by_name(got) == [*EDITED_ONCE, *SWITCHED]
+
+
+@pytest.mark.parametrize("new", [False, True])
+async def test_a_once_that_is_so_already(robot: Robot, new: bool) -> None:
+    """On it stays as it is; off it is turned on, while its time is still to come."""
+    await robot.has(of(THIRD, "off", TOMORROW))
+    kept = {"version": None} if new else {}
+
+    result, _ = await robot.outcome(robot.save(THIRD, **ONCE, **kept))
+    assert result.code == "ok"
+    assert robot.writes() == [(SWITCH, [THIRD, "on"])]
+
+    await robot.read_again()
+    result, _ = await robot.outcome(robot.save(THIRD, **ONCE, **kept))
+    assert (result.code, len(robot.writes())) == ("ok", 1)
+
+
+@pytest.mark.parametrize("new", [False, True])
+async def test_a_once_that_is_so_already_but_passed(robot: Robot, new: bool) -> None:
+    await robot.has(of(THIRD, "off", "43 17 7 12 *"))
+    kept = {"version": None} if new else {}
+    answer = robot.save(THIRD, date=ON_TODAY, **kept)
+    assert (await robot.refusal(answer))[0] == "time_passed"
+    assert robot.writes() == []
+
+
+async def test_a_once_of_the_app_that_passed_gets_a_new_date(robot: Robot) -> None:
+    await robot.has(of(THIRD, "off", "43 17 24 11 *"))
+    assert robot.blocked(THIRD) == "time_passed"
+    result, _ = await robot.outcome(robot.save(THIRD, **ONCE))
+    assert result.code == "ok"
+    assert robot.timers[THIRD][1:2] + robot.timers[THIRD][2][:1] == ["on", TOMORROW]
+
+
+async def test_a_save_with_days_and_a_date_or_neither(robot: Robot) -> None:
+    neither = robot.request(NEW)
+    del neither["days"]
+    for data in (robot.request(NEW) | ONCE, neither):
+        answer = asyncio.ensure_future(
+            async_control(robot.manager, "save_schedule", data)
+        )
+        assert await robot.refusal(answer) == ("not_offered", [])
 
 
 async def test_a_clean_holds_no_save_back(robot: Robot) -> None:

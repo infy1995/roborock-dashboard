@@ -349,6 +349,17 @@
       "days": [0, 6],
       "place": { "kind": "rooms", "map": 0, "map_rooms_version": "208732d03d5584ab", "segments": [3, 2] },
       "values": { "mode": "vacuum", "fan": 102, "water": 200, "route": null, "passes": 1 }
+    },
+    "control_save_schedule_once": {
+      "type": "roborock_dashboard/control",
+      "entity_id": "vacuum.robot",
+      "action": "save_schedule",
+      "schedule": "1766570000009",
+      "version": null,
+      "time": "15:00",
+      "date": "2026-12-08",
+      "place": { "kind": "whole_home" },
+      "values": { "mode": "vac_and_mop", "fan": 102, "water": 202, "route": 300, "passes": 1 }
     }
   },
   "answers": {

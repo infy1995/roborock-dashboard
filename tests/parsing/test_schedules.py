@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import dataclasses
 import json
-from datetime import UTC, datetime, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -43,6 +43,7 @@ from custom_components.roborock_dashboard.parsing.schedules import (
     made_of,
     next_run,
     offered,
+    once_on,
     parse_cron,
     plan_of,
     same_content,
@@ -237,6 +238,88 @@ def test_a_cron_we_do_not_know(cron: str) -> None:
 )
 def test_next_run(when: When, now: datetime, expected: datetime | None) -> None:
     assert next_run(when, now) == expected
+
+
+NOON = datetime(2026, 12, 24, 12, 0)
+
+
+@pytest.mark.parametrize(
+    ("at", "asked", "now", "goes"),
+    [
+        pytest.param(AT, date(2026, 12, 24), NOON, True, id="today"),
+        # Its next time is still today.
+        pytest.param(AT, date(2026, 12, 25), NOON, False, id="too_early"),
+        pytest.param(AT, date(2026, 12, 23), NOON, False, id="yesterday"),
+        pytest.param(AT, date(2026, 12, 26), NOON, False, id="in_two_days"),
+        pytest.param(AT, date(2027, 12, 24), NOON, False, id="in_a_year"),
+        pytest.param(time(9), date(2026, 12, 25), NOON, True, id="tomorrow"),
+        pytest.param(time(9), date(2026, 12, 24), NOON, False, id="passed"),
+        pytest.param(time(12), date(2026, 12, 24), NOON, False, id="now"),
+        pytest.param(time(12), date(2026, 12, 25), NOON, True, id="now_tomorrow"),
+        pytest.param(time(12, 2), date(2026, 12, 24), NOON, True, id="in_120_s"),
+        pytest.param(
+            time(12, 2),
+            date(2026, 12, 24),
+            NOON + timedelta(seconds=1),
+            False,
+            id="in_119_s",
+        ),
+        # Not put off to the day after for that.
+        pytest.param(
+            time(12, 2),
+            date(2026, 12, 25),
+            NOON + timedelta(seconds=1),
+            False,
+            id="in_119_s_but_tomorrow",
+        ),
+        pytest.param(
+            time(0, 1),
+            date(2026, 12, 25),
+            datetime(2026, 12, 24, 23, 59),
+            True,
+            id="over_midnight",
+        ),
+        pytest.param(
+            time(0, 0),
+            date(2026, 12, 25),
+            datetime(2026, 12, 24, 23, 59),
+            False,
+            id="over_midnight_too_late",
+        ),
+        pytest.param(
+            time(7),
+            date(2027, 1, 1),
+            datetime(2026, 12, 31, 20, 0),
+            True,
+            id="over_new_year",
+        ),
+        pytest.param(
+            time(7),
+            date(2026, 1, 1),
+            datetime(2026, 12, 31, 20, 0),
+            False,
+            id="new_year_of_another_year",
+        ),
+        pytest.param(
+            time(7),
+            date(2028, 2, 29),
+            datetime(2028, 2, 28, 20, 0),
+            True,
+            id="leap_day",
+        ),
+        # An hour that the clock change in Warsaw skips is taken as written.
+        pytest.param(
+            time(2, 30),
+            date(2027, 3, 28),
+            datetime(2027, 3, 27, 20, 0),
+            True,
+            id="skipped_hour",
+        ),
+    ],
+)
+def test_once_on(at: time, asked: date, now: datetime, goes: bool) -> None:
+    expected = Once(at, asked.month, asked.day) if goes else None
+    assert once_on(at, asked, now, margin=timedelta(seconds=120)) == expected
 
 
 # The clean

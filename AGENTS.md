@@ -268,12 +268,19 @@ state of a board says so (FRONTEND rule 10).
   the list holds other ids than we know, the schedules are in doubt (`unasked`) and the
   next request of a client reads them.
 - Saving a schedule makes a new one or replaces all of one: `set_timer` with one entry
-  (`[[id, [cron, ["start_clean", {...}]]]]`), its time on days of the week, on a robot as
-  above that also has feature 114. The whole home is said in so many words, never by
+  (`[[id, [cron, ["start_clean", {...}]]]]`), its time on days of the week or on one date, on a
+  robot as above that also has feature 114. The whole home is said in so many words, never by
   leaving the rooms out; rooms go only with feature 4096, for the current map and grid
   (`map_changed`). The settings are only what their mode offers (`not_offered`), SmartPlan
   only for the whole home, and custom only where the entry has it already, as 2 passes on a
   robot that does not keep the passes as a setting.
+- A save has either `days` or `date`, never both. A date is stored only when it is the
+  nearest on which that time comes in the robot's zone, so today or tomorrow, and at least
+  2 minutes away (`time_passed`); another one is never put in its place. The zone is read for
+  it in that control, last: without its answer nothing is sent (`unavailable`), nor for a zone
+  nobody knows (`not_offered`). Turning on a stored one that runs once goes by the same. Only
+  one that is as asked and on already is `ok` without that check, as nothing is sent. A zone
+  other than the one the clients were told puts the schedules in doubt.
 - An edit goes only for the version the user saw (`settings_changed`) and only for an entry
   we understand in full (`edit_of`), as it writes all of it anew. A new one needs a free id
   (`settings_changed`, unless the entry there is as asked: the same request again), and at

@@ -350,6 +350,7 @@ def test_the_answers_of_a_control_are_the_listed_ones() -> None:
         # It has no list of its schedules.
         ("control_save_schedule", {"code": "refused", "reason": "not_offered"}),
         ("control_save_schedule_rooms", {"code": "refused", "reason": "not_offered"}),
+        ("control_save_schedule_once", {"code": "refused", "reason": "not_offered"}),
     ],
 )
 async def test_a_control_of_the_card_writes_nothing_here(
@@ -488,6 +489,7 @@ SAVE = {
     "place": PLACE,
     "values": {k: v for k, v in ROOM.items() if k != "id"},
 }
+SAVE_ONCE = {k: v for k, v in SAVE.items() if k != "days"} | {"date": "2026-12-08"}
 
 
 @pytest.mark.parametrize(
@@ -508,6 +510,9 @@ SAVE = {
         ),
         # What comes twice is the row's to refuse.
         ("save_schedule", SAVE | {"days": [1, 1]}),
+        ("save_schedule", SAVE_ONCE),
+        # What is no date is too.
+        ("save_schedule", SAVE_ONCE | {"date": "2026-02-30"}),
         ("save_schedule", SAVE | {"place": PLACE | {"segments": [16, 16]}}),
         ("set_setting", SETTING | {"setting": "passes", "option": "2"}),
         ("rooms", ROOMS | {"segments": list(range(32, 0, -1))}),
@@ -580,6 +585,12 @@ def test_the_schema_takes_each_action_up_to_its_limits(
         *(
             ("save_schedule", {k: v for k, v in SAVE.items() if k != key})
             for key in SAVE
+        ),
+        # One of the two, never both.
+        ("save_schedule", SAVE | {"date": "2026-12-08"}),
+        *(
+            ("save_schedule", SAVE_ONCE | {"date": v})
+            for v in ("", "2026-12-8", "2026-12-08 ", 20261208, None)
         ),
         *(
             ("save_schedule", SAVE | {key: value})
