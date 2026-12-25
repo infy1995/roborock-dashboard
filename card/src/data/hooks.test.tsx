@@ -1244,8 +1244,8 @@ describe('usePastMap', () => {
     await hook.show(unavailable);
     await hook.show(ready);
     expect(debug.mock.calls.map((call) => call.join(' '))).toEqual([
-      "roborock-dashboard-card: the map of a past clean is not shown, today's map is: %s missing",
-      "roborock-dashboard-card: the map of a past clean is not shown, today's map is: %s unavailable",
+      'roborock-dashboard-card: the kept map of a past clean or patrol is not shown: %s missing',
+      'roborock-dashboard-card: the kept map of a past clean or patrol is not shown: %s unavailable',
     ]);
   });
 
@@ -1276,7 +1276,7 @@ describe('usePastMap keeps what it knows for each record', () => {
     expect(seen.at(-1)).toEqual({ kind: 'fallback', reason: 'missing' });
     expect(calls).toEqual([]);
     expect(debug.mock.calls.map((call) => call.join(' '))).toContain(
-      "roborock-dashboard-card: the map of a past clean is not shown, today's map is: %s missing",
+      'roborock-dashboard-card: the kept map of a past clean or patrol is not shown: %s missing',
     );
   });
 

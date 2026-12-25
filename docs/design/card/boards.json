@@ -616,7 +616,7 @@
       "width": 1440,
       "height": 900,
       "stage": "now",
-      "later": "The map of an opened patrol with the line under it, and the button of its photos (release 0.21.0).",
+      "later": "The button of the photos of an opened patrol (release 0.21.0).",
       "demo": [{ "state": "patrols", "view": "panel", "tab": "History", "click": "[data-area=\"patrols\"]", "wait": ".clean-facts" }]
     },
     {
@@ -633,8 +633,7 @@
       "title": "History, a patrol without a map",
       "width": 1440,
       "height": 900,
-      "stage": "redesign",
-      "later": "All of it (release 0.21.0).",
+      "stage": "now",
       "demo": null
     },
     {
@@ -644,7 +643,7 @@
       "height": null,
       "screens": "Five phone screens of 390 px in two rows: the list of patrols, a patrol opened from it whose map has photos, the photos after the tap, the line when the vacuum no longer has them, and a patrol whose map is not kept.",
       "stage": "now",
-      "later": "The map of an opened patrol with the line under it, its photos, and the line without a map (release 0.21.0).",
+      "later": "The photos of an opened patrol (release 0.21.0).",
       "demo": [
         { "state": "patrols", "view": "card", "tab": "History", "click": "[data-area=\"patrols\"]", "wait": ".totals" },
         { "state": "patrols", "view": "card", "tab": "History", "click": ["[data-area=\"patrols\"]", ".record >> nth=0"], "wait": ".clean-facts" }

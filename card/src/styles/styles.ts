@@ -2779,6 +2779,10 @@ dialog > .viewer {
 .sheet > .control-advice {
   margin: 0;
 }
+/* The line under the map of a patrol: as near as the other lines of a past map. */
+.control-note.past-map-note {
+  margin-top: 8px;
+}
 /* A block of its own in List, or under the map in Stage: the gap between the blocks is the zones' own. */
 .control-note.map-note {
   margin: 0;

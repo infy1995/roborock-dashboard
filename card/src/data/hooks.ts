@@ -508,7 +508,7 @@ export function usePastMap(
       logged.current = reason;
       if (reason !== null) {
         console.debug(
-          "roborock-dashboard-card: the map of a past clean is not shown, today's map is: %s",
+          'roborock-dashboard-card: the kept map of a past clean or patrol is not shown: %s',
           reason,
         );
       }

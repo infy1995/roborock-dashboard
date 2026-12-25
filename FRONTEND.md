@@ -500,8 +500,10 @@ What the card does today, in every panel:
   says why: "Keeping the maps of past cleans is switched off." or "No map of this
   clean is kept." The card asks for the map only once for each clean it is
   opened, never for the newest clean it shows by itself and never after a push of
-  the history. For a patrol it asks for none and shows no map of today either: the line
-  says "The card doesn't show maps or photos of patrols yet. You can find them in the Roborock app." A pin in History asks the robot for nothing: it opens the photo
+  the history. The map of a patrol is asked for and shown the same way, the picture alone, with
+  "The recorded route of a patrol may be incomplete." in 12px right under it. Without one there is never
+  a map of today, as the patrol cleaned nothing on it, only the line: "No map of this patrol is kept." or that
+  keeping is switched off. A pin in History asks the robot for nothing: it opens the photo
   the integration saved for it, or says "No photo". While the record itself
   loads or failed, its notice stands at the top of Stage, as the line without a
   map does, and Details is empty; the zones stay when the record comes.
