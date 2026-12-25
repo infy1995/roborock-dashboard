@@ -151,4 +151,6 @@ modules = [
   "custom_components/roborock_dashboard/parsing/room_settings.py",
   # What a schedule means, and how far it may be edited.
   "custom_components/roborock_dashboard/parsing/schedules.py",
+  # What the statistics say: a wrong figure looks like a right one.
+  "custom_components/roborock_dashboard/statistics.py",
 ]
