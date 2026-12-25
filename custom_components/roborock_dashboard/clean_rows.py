@@ -69,10 +69,10 @@ class CleanRow:
     Stored as a JSON array of its fields in this order (``ROW_FIELDS``): id,
     begin, end, duration, area, cleaned_area, passes, complete, finish_reason,
     start_type, clean_type, map_flag, error, mop_washes, emptyings, rooms,
-    errors, obstacles, map_rooms. ``rooms`` is an array of ``[room, seconds,
-    started, finished, skipped]``, ``obstacles`` and ``map_rooms`` are arrays of
-    ``[key, count]``. The store keeps each array as one string of compact JSON
-    (``CleanRowStore``).
+    errors, obstacles, map_rooms, avoid_count. ``rooms`` is an array of ``[room,
+    seconds, started, finished, skipped]``, ``obstacles`` and ``map_rooms`` are
+    arrays of ``[key, count]``. The store keeps each array as one string of compact
+    JSON (``CleanRowStore``).
     """
 
     id: int
@@ -95,6 +95,8 @@ class CleanRow:
     # Obstacle kind -> how many, and room id -> cells.
     obstacles: dict[int, int] | None = None
     map_rooms: dict[int, int] | None = None
+    # Last, as rows stored before 0.20.0 end without it (``from_json``).
+    avoid_count: int | None = None
 
 
 def _count(timeline: Sequence[CleanTimelineEvent], kind: CleanTimelineEventType) -> int:
@@ -204,6 +206,7 @@ def build_row(
         ),
         obstacles=_obstacles(stored),
         map_rooms=None if layers is None else room_cells(layers),
+        avoid_count=record.avoid_count,
     )
 
 
@@ -232,6 +235,8 @@ def _pairs(value: dict[int, int] | None) -> list[list[int]] | None:
 
 
 ROW_FIELDS = tuple(field.name for field in fields(CleanRow))
+# With and without the last field, as a version before 0.20.0 stored a row.
+_ROW_LENGTHS = (len(ROW_FIELDS), len(ROW_FIELDS) - 1)
 _LISTS = frozenset({"rooms", "errors", "obstacles", "map_rooms"})
 
 
@@ -295,10 +300,13 @@ def _to_rooms(value: Any) -> tuple[RoomRun, ...] | None:
 
 
 def from_json(data: object) -> CleanRow:
-    """Return the row of a stored array; raise ``ValueError`` for another shape."""
-    if not isinstance(data, list) or len(data) != len(ROW_FIELDS):
+    """Return the row of a stored array; raise ``ValueError`` for another shape.
+
+    A row stored before 0.20.0 has no ``avoid_count``, the last field: not known.
+    """
+    if not isinstance(data, list) or len(data) not in _ROW_LENGTHS:
         raise ValueError("not a row")
-    named = dict(zip(ROW_FIELDS, data, strict=True))
+    named = dict(zip(ROW_FIELDS, data, strict=False))
     if not _is_int(named["id"]) or named["id"] <= 0:
         raise ValueError("not a record id")
     plain = {name: value for name, value in named.items() if name not in _LISTS}

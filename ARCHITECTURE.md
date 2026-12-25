@@ -2130,7 +2130,10 @@ later version; the manager fills it.
   `finish_reason`, `start_type`, `clean_type`, `map_flag`, `error`,
   `mop_washes`, `emptyings`, `rooms` (arrays of `[room, seconds, started,
   finished, skipped]`), `errors`, `obstacles` and `map_rooms` (arrays of `[key,
-  count]`). The store keeps each array as one string of compact JSON, because
+  count]`), and `avoid_count`, the obstacles the robot says it avoided. The last
+  came with 0.20.0: a stored row of one value less is read without it, a save writes
+  every row in full, and the next sync fills it in while the history still holds the
+  record. The version of the file did not change. The store keeps each array as one string of compact JSON, because
   Home Assistant's store indents every value of an array on a line of its own:
   a row of 8 rooms takes about 0.3 KB instead of 1.7 KB, 10 000 rows about
   3.2 MB, written in about 40 ms of the event loop.
