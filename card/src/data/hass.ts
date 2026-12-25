@@ -44,7 +44,8 @@ export interface Hass {
   >;
   /** The device registry, by device id. */
   devices?: Record<string, { identifiers: [string, string][] } | undefined>;
-  config: { components: string[] };
+  /** `time_zone` is that of Home Assistant, by its name (`Europe/Warsaw`). */
+  config: { components: string[]; time_zone?: string };
   language: string;
   /** The theme in use; `darkMode` is what the user (or the system) chose. */
   themes?: { darkMode?: boolean };

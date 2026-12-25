@@ -43,10 +43,15 @@ does today.
   filters stay and Stage says why. In History
   List holds the totals of all cleans and below them the list of cleans, which
   scrolls under them (on a phone, with a clean open, the way back instead of
-  both). Where the history holds a patrol, the switch Cleans, Patrols (`HistoryViews`, a
-  `RadioTabs`) stands first in List, above the totals, in the same place at every width, and stays
-  while the list scrolls (on a phone it scrolls with the page); with one part there is no
-  switch. "In total" does not stand above Patrols. Choosing the other part closes the opened record,
+  both). The switch Cleans, Patrols, Statistics (`HistoryViews`, a
+  `RadioTabs`) stands first in List, above the totals, in the same place and as wide at every width, and stays
+  while what is under it scrolls (on a phone it scrolls with the page). Patrols is there where the
+  history holds one, Statistics with an integration that has them; with one part there is no
+  switch. "In total" stands above Cleans only. Statistics (the class `zones-statistics`) has columns of
+  one width, three on a wide card and two on a medium one, and "Cleans over time" in the first.
+  The chosen week or month stays while another part or a failure stands in its place, until
+  History is left; a focus whose bar or section goes moves to the chosen bar, else to the notice.
+  Choosing another part closes the opened record,
   a record opened from "Now" shows Cleans, and each part has its own newest record beside
   the list and starts at its top (its place is not kept). Stage holds the map of the shown clean, or a line at its top (no map, or
   the notice of a record that loads or failed), and Details its heading, its
@@ -386,7 +391,7 @@ Checking) and does not renumber this rule as 6. -->
     the zones of a tab), the way back of what opens in place of a list on a phone `Back` (`ui/back.tsx`), the row of a
     thing that opens and has a switch of its own `EntryRow` (`ui/setting-list.tsx`), the question before
     what cannot be undone `Question` (`ui/question.tsx`: a part's counter, Delete of a schedule), the choice of one of a
-    few things side by side as radio buttons `RadioTabs` (`ui/radio-tabs.tsx`: What to clean, how often a clean of the schedule runs, what History lists), the one choice of a
+    few things side by side as radio buttons `RadioTabs` (`ui/radio-tabs.tsx`: What to clean, how often a clean of the schedule runs, what History shows, weeks or months; its arrow keys are `onRadioKey`), one figure over time as bars of which one is chosen `Bars` (`ui/bars.tsx`: the statistics), the one choice of a
     setting `SettingChoice` (`ui/settings.tsx`: chips or the water slider, for
     the rows and the phone's sheet `SettingsSheet`) with `RowChoices` around it (the choices
     of a row under their names: in the sheet, a room and the zones), the row a mode adds

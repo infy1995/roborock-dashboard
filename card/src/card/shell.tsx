@@ -18,6 +18,7 @@ import { useMapRooms } from '../data/map-rooms';
 import { PhotoChanges } from '../data/photo-changes';
 import { findRoutines } from '../data/routines';
 import { useScheduleControls, useSchedules } from '../data/schedules';
+import { useStatistics } from '../data/statistics';
 import { cleanTarget, stateLabel } from '../format/labels';
 import { formatPercent } from '../format/values';
 import type { Translate } from '../i18n';
@@ -522,6 +523,7 @@ export function Shell(props: {
     scheduleControls: props.controls === false ? null : scheduleControls,
     mapRooms: { grid: choice.grid, names: choice.names },
     usePhotos: (photoRetries) => usePhotos(hass, entityId, photoRetries),
+    useStatistics: (wanted) => useStatistics(hass, entityId, wanted),
     starPhoto: (uid, starred) => updatePhoto(hass, entityId, uid, starred),
     deletePhoto: (uid) => deletePhoto(hass, entityId, uid),
     obstaclePhoto: (uid) => requestObstaclePhoto(hass, entityId, uid),

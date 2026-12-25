@@ -195,6 +195,7 @@ class Recorder:
         live = await self._subscribe(frame, "subscribe_live")
         history = await self._subscribe(frame, "subscribe_history", limit=HISTORY_LIMIT)
         await self._subscribe(frame, "subscribe_photos")
+        await self._subscribe(frame, "subscribe_statistics")
         await self._map_rooms(frame)
         await self._records(frame, history)
         for item in (live["obstacles"] or {}).get("items", []):

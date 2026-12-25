@@ -1950,7 +1950,7 @@ button.part > .icon:last-of-type {
 }
 /* Inside the row, as the list cuts off what stands out of it; so too the tiles
    of Photos' grid where it scrolls on its own in a card (three columns). */
-:is(.medium, .wide) .zones-history > .zone-list button:focus-visible,
+:is(.medium, .wide) :is(.zones-history, .zones-statistics) > .zone-list button:focus-visible,
 .wide.full .zones-photos > .zone-stage button:focus-visible {
   outline-offset: -2px;
 }
@@ -2228,6 +2228,139 @@ button.part > .icon:last-of-type {
 }
 .medium .zones.zones-settings > .zone-details, .wide .grouped > .zones.zones-settings > .zone-details {
   display: none;
+}
+/* The statistics of History: columns of one width as in Settings, three on a wide card and
+   two on a medium one. The switch above the first keeps the width and the place it has over
+   the list, which is as wide as clamp(280px, 30%, 340px) of all the zones: here the same
+   share of its column. */
+.wide .zones.zones-statistics {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-areas: "list stage details";
+  grid-template-rows: auto;
+}
+.medium .zones.zones-statistics {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-areas: "list stage" "details stage";
+  grid-template-rows: auto;
+}
+.zones-statistics > .zone-list > .clean-tabs {
+  box-sizing: border-box;
+  flex: none;
+  max-width: 100%;
+}
+.medium .zones-statistics > .zone-list > .clean-tabs {
+  width: clamp(280px, 60% + 4.8px, 340px);
+}
+.wide .zones-statistics > .zone-list > .clean-tabs {
+  width: clamp(280px, 90% + 12px, 340px);
+}
+.wide.full .zones-statistics > .zone-list > .clean-tabs {
+  width: 340px;
+}
+.statistics-scroll {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.statistics-scroll > * {
+  flex: none;
+}
+/* The cleans of the weeks or months: the choice between them, the bars, then the chosen
+   one with its days, two tiles and the rows, 12px apart. */
+.over-time {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.over-time > .section-head {
+  margin-bottom: 0;
+}
+.over-time .stat-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.over-time .stat {
+  padding: 8px;
+}
+.over-time dl {
+  max-width: none;
+  margin-top: 0;
+}
+.over-time dt {
+  font-size: inherit;
+}
+.over-time dl > div {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.over-time dl > div:first-child {
+  padding-top: 0;
+}
+.over-time dl > div:last-child {
+  padding-bottom: 0;
+}
+.period-title {
+  font-weight: 500;
+}
+.period-days {
+  color: var(--secondary-text-color);
+  font-size: 12px;
+}
+/* The bars (ui/bars.tsx): eight places, the newest at the right edge, those before the
+   first bar empty. A bar is a button as high as the tallest one with the label under it. */
+.bars {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  column-gap: 4px;
+}
+.bar {
+  display: grid;
+  grid-template: 88px 16px / minmax(0, 1fr);
+  row-gap: 4px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--secondary-text-color);
+  font: inherit;
+  font-size: 12px;
+  line-height: 16px;
+  cursor: pointer;
+}
+.bar[aria-checked='true'] {
+  color: var(--primary-text-color);
+  font-weight: 500;
+}
+.bar-track {
+  display: flex;
+  align-items: flex-end;
+  border-bottom: 1px solid var(--divider-color);
+}
+/* What stands for a bar that is not chosen is 65% of the primary colour; the stripes of
+   the period that goes on are a darker mix of the same. */
+.bar-fill {
+  --bar: color-mix(in srgb, var(--primary-color) 65%, var(--rr-section));
+  --stripe: color-mix(in srgb, var(--primary-color) 43%, var(--rr-section));
+  width: 100%;
+  height: max(2px, var(--share) * 100%);
+  border-radius: 4px 4px 0 0;
+  background: var(--bar);
+}
+.bar[aria-checked='true'] .bar-fill {
+  --bar: var(--primary-color);
+  --stripe: color-mix(in srgb, var(--primary-color) 72%, var(--rr-section));
+}
+.bar-fill.open {
+  background: repeating-linear-gradient(135deg, var(--bar) 0 4px, var(--stripe) 4px 8px);
+}
+.bar-fill.none {
+  height: 2px;
+  border-radius: 0;
+  background: var(--secondary-text-color);
+}
+.bar-label {
+  display: flex;
+  justify-content: center;
+  min-width: 0;
+  white-space: nowrap;
 }
 /* The list of groups (ui/group-list.tsx), one element: pills above the sections, on a
    wide card rows of 44px in a section of 240px at their left. */
@@ -2740,6 +2873,10 @@ button.part > .icon:last-of-type {
   font: inherit;
   overflow-wrap: anywhere;
   cursor: pointer;
+}
+/* Three long words side by side on the smallest phone. */
+:is(.narrow, .split) .clean-tab {
+  padding: 0 2px;
 }
 .clean-tab[aria-checked='true'] {
   background: color-mix(in srgb, var(--rr-tile) 85%, var(--primary-text-color));
@@ -3740,6 +3877,14 @@ dialog.settings-sheet[data-more]:has(.sheet-foot) {
   }
   .shell.fixed .zones-history .history-scroll {
     flex: 1;
+  }
+  /* The statistics scroll under the switch, each column on its own. */
+  .shell.fixed .zones-statistics .statistics-scroll {
+    flex: 1;
+    overflow: auto;
+  }
+  .shell.fixed:is(.medium, .wide:not(.full)) .zones-statistics {
+    grid-template-rows: minmax(0, 1fr);
   }
   /* The grid of Photos scrolls on its own from its top: there is no map in
      Stage to keep in view. On the medium zones it has the whole column. The

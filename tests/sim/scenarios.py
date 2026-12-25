@@ -25,6 +25,7 @@ from typing import Any
 
 from freezegun.api import FrozenDateTimeFactory
 
+from custom_components.roborock_dashboard.clean_rows import CleanRow
 from custom_components.roborock_dashboard.const import CONF_SAVE_PHOTOS
 from custom_components.roborock_dashboard.manager import PastMapAnswer
 from custom_components.roborock_dashboard.parsing.device_settings import DeviceGroup
@@ -35,7 +36,13 @@ from custom_components.roborock_dashboard.parsing.timers import (
     parse_timer_detail,
 )
 from tests.sim.core import FROZEN_AT
-from tests.sim.history import DAILY, DEEP, add_patrols, build_history
+from tests.sim.history import (
+    DAILY,
+    DEEP,
+    add_patrols,
+    build_history,
+    older_rows,
+)
 from tests.sim.house import (
     BATHROOM,
     BEDROOM,
@@ -93,6 +100,8 @@ class Scenario:
     # When Home Assistant starts, on the frozen clock.
     start: datetime = INSTANT - timedelta(hours=4)
     options: dict[str, Any] = field(default_factory=dict)
+    # The figures of older cleans, which Home Assistant kept before it starts.
+    rows: tuple[CleanRow, ...] = ()
 
 
 def _robot(*, days: int = 0, board: bool = False, maps: bool = True) -> SimulatedVacuum:
@@ -601,6 +610,14 @@ SCENARIOS: dict[str, Scenario] = {
         options=SAVING,
     ),
     "patrols": Scenario(_patrol_robot, _patrols, (Frame(_nothing),), options=SAVING),
+    # The same robot, whose cleans Home Assistant has counted for ten weeks.
+    "statistics": Scenario(
+        _patrol_robot,
+        _patrols,
+        (Frame(_nothing),),
+        options=SAVING,
+        rows=older_rows(),
+    ),
     "no-map": Scenario(
         _no_map_robot,
         _whole_home,

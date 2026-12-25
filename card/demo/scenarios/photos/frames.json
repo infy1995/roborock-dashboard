@@ -1066,6 +1066,135 @@
        }
       ]
      }
+    },
+    {
+     "request": {"type": "roborock_dashboard/subscribe_statistics", "entity_id": "vacuum.demo_robot"},
+     "event": {
+      "readable": true,
+      "today": "2026-12-07",
+      "since": "2026-12-03",
+      "recent_days": 30,
+      "weeks": [
+       {
+        "start": "2026-11-30",
+        "end": "2026-12-06",
+        "cleans": 4,
+        "interrupted": 0,
+        "area": 35.5,
+        "duration": 886,
+        "mop_washes": 4,
+        "emptyings": 4,
+        "avoided": 0,
+        "patrols": 0,
+        "partial": []
+       },
+       {
+        "start": "2026-12-07",
+        "end": "2026-12-13",
+        "cleans": 1,
+        "interrupted": 0,
+        "area": 9.8,
+        "duration": 245,
+        "mop_washes": 1,
+        "emptyings": 1,
+        "avoided": 0,
+        "patrols": 0,
+        "partial": []
+       }
+      ],
+      "months": [
+       {
+        "start": "2026-12-01",
+        "end": "2026-12-31",
+        "cleans": 5,
+        "interrupted": 0,
+        "area": 45.3,
+        "duration": 1131,
+        "mop_washes": 5,
+        "emptyings": 5,
+        "avoided": 0,
+        "patrols": 0,
+        "partial": []
+       }
+      ],
+      "maps": [
+       {
+        "map": 0,
+        "name": "Downstairs",
+        "current": true,
+        "untold": 0,
+        "untold_last": null,
+        "untold_last_day": null,
+        "zones": {"times": 0, "last": null, "last_day": null},
+        "rooms": [
+         {
+          "room": 16,
+          "name": "Kitchen",
+          "since": "2026-12-03",
+          "restarted": false,
+          "last": "2026-12-05T18:10:02+00:00",
+          "times": 1,
+          "seconds": null,
+          "cells": 2592,
+          "last_day": "2026-12-05"
+         },
+         {
+          "room": 17,
+          "name": "Living room",
+          "since": "2026-12-03",
+          "restarted": false,
+          "last": "2026-12-07T18:10:02+00:00",
+          "times": 2,
+          "seconds": null,
+          "cells": 3928,
+          "last_day": "2026-12-07"
+         },
+         {"room": 18, "name": "Hallway", "since": "2026-12-03", "restarted": false, "last": null, "times": 0, "seconds": null, "cells": 2346, "last_day": null},
+         {
+          "room": 19,
+          "name": "Bedroom",
+          "since": "2026-12-03",
+          "restarted": false,
+          "last": "2026-12-04T18:10:02+00:00",
+          "times": 1,
+          "seconds": null,
+          "cells": 4761,
+          "last_day": "2026-12-04"
+         },
+         {"room": 20, "name": "Bathroom", "since": "2026-12-03", "restarted": false, "last": null, "times": 0, "seconds": null, "cells": 1566, "last_day": null},
+         {
+          "room": 21,
+          "name": "Dining room",
+          "since": "2026-12-03",
+          "restarted": false,
+          "last": null,
+          "times": 0,
+          "seconds": null,
+          "cells": 2376,
+          "last_day": null
+         },
+         {
+          "room": 22,
+          "name": "Office",
+          "since": "2026-12-03",
+          "restarted": false,
+          "last": "2026-12-06T18:10:02+00:00",
+          "times": 1,
+          "seconds": null,
+          "cells": 2916,
+          "last_day": "2026-12-06"
+         }
+        ]
+       }
+      ],
+      "obstacles": {
+       "cleans": 5,
+       "unnamed": 0,
+       "kinds": [{"kind": 2, "cleans": 4}, {"kind": 0, "cleans": 3}, {"kind": 48, "cleans": 3}, {"kind": 49, "cleans": 3}, {"kind": 99, "cleans": 3}]
+      },
+      "errors": {"cleans": 5, "unnamed": 0, "codes": []},
+      "pace": null
+     }
     }
    ]
   }

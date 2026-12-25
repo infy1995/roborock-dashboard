@@ -21,6 +21,12 @@ from freezegun.api import FrozenDateTimeFactory
 from homeassistant.core import HomeAssistant
 from PIL import Image
 
+from custom_components.roborock_dashboard.clean_rows import to_json
+from custom_components.roborock_dashboard.const import (
+    CLEAN_ROWS_STORAGE_VERSION,
+    DOMAIN,
+)
+from custom_components.roborock_dashboard.photo_store import vacuum_hash
 from tests.sim.core import FROZEN_AT, Simulated
 from tests.sim.scenarios import INSTANT, SCENARIOS, Scenario, read_schedules
 from tests.sim.script import Script
@@ -52,8 +58,20 @@ def scenario(request: pytest.FixtureRequest) -> Scenario:
 
 
 @pytest.fixture
-def simulated_vacuum(scenario: Scenario) -> SimulatedVacuum:
-    return scenario.vacuum()
+def simulated_vacuum(
+    scenario: Scenario, hass_storage: dict[str, Any]
+) -> SimulatedVacuum:
+    """The robot, with the figures that Home Assistant kept of its older cleans."""
+    vacuum = scenario.vacuum()
+    if scenario.rows:
+        key = f"{DOMAIN}.cleans.{vacuum_hash(vacuum.duid)}"
+        rows = [json.dumps(to_json(row)) for row in scenario.rows]
+        hass_storage[key] = {
+            "version": CLEAN_ROWS_STORAGE_VERSION,
+            "key": key,
+            "data": {"rows": rows},
+        }
+    return vacuum
 
 
 @pytest.fixture

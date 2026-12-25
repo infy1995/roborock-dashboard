@@ -631,6 +631,7 @@ redraws a board only for a state it adds.
   with one part left there is no switch. It stays while what is under it
   scrolls, but on a phone, where it scrolls with the page, and it is not on an
   opened clean or patrol there. A clean opened from Now shows Cleans.
+  The boards of the cleans draw all three parts; a demo state without a patrol has two.
 - **Patrols** (`history-patrols-wide`, `history-patrols-phone`): the rows of
   the cleans, with the kind of the patrol in place of the area and the time,
   and "7 min, App" under it. The result is the same icon and word as of a clean.
@@ -644,6 +645,7 @@ redraws a board only for a state it adds.
   a phone has one, in this order. There are two spans of time: the period
   chosen on the bars, and the last 30 days, which the heads of Rooms, Most
   frequent obstacles and Errors name.
+  Of its sections the card has Cleans over time; the other four come later.
 - **The bars** are the one new block: eight places without scrolling, the
   height is the area, the highest one 88 px. Each is a button, with its label
   108 px high and at 320 px 28.5 px wide, 4 px apart. The chosen one is the
@@ -726,7 +728,7 @@ guard.
 | [now-parts-states-wide](now-parts-states-wide.html) | Now, the Parts section: resetting a counter | 1440 wide | none for the guard (a made board of states); compared by hand with `parts-soon` (its rows opened, a reset sent) and `parts-fails` (the notice) | now |
 | [now-routines-find-wide](now-routines-find-wide.html) | Now, routines and finding the robot | 1440 wide | none for the guard (a made board of states); compared by hand with `idle` (two routines) and `control-fails` (the notices) | now |
 | [now-warnings-states-wide](now-warnings-states-wide.html) | Now, the warnings with advice | 1440 wide | none for the guard (a made board of states); compared by hand with `warnings` | now |
-| [now-notes-states-wide](now-notes-states-wide.html) | Now, what the vacuum says | 1440 wide | none for the guard (a made board of states) | redesign |
+| [now-notes-states-wide](now-notes-states-wide.html) | Now, what the vacuum says | 1440 wide | none for the guard (a made board of states) | now |
 | [schedule-wide](schedule-wide.html) | Schedule | 1440×900 | `schedules`, panel view, Schedule, the second row | redesign |
 | [schedule-medium](schedule-medium.html) | Schedule, medium layout | 900×1000 | `schedules`, panel view, Schedule, the second row | redesign |
 | [schedule-phone](schedule-phone.html) | Schedule on a phone | 860 wide (two screens of 390) | `schedules`, card view, Schedule: the list, then the second row opened | redesign |
@@ -738,12 +740,12 @@ guard.
 | [history-wide-no-timeline](history-wide-no-timeline.html) | History, a robot without past timelines | 1440×900 | `idle` (a made state: the recordings have no such clean), panel, History tab: the sixth row opened, a clean whose timeline the robot does not support | now |
 | [history-medium](history-medium.html) | History, medium layout | 900×1000 | `past-map`, panel, History tab | now |
 | [history-phone](history-phone.html) | History on a phone | 860 wide (two screens of 390) | `past-map`, card, History tab: the list, then the fourth row opened | now |
-| [history-statistics-wide](history-statistics-wide.html) | History, the statistics | 1440×900 | none yet: no demo state has statistics | redesign |
-| [history-statistics-medium](history-statistics-medium.html) | History, the statistics, medium layout | 900×1000 | none yet: no demo state has statistics | redesign |
-| [history-statistics-phone](history-statistics-phone.html) | History, the statistics on a phone | 390 wide | none yet: no demo state has statistics | redesign |
-| [history-statistics-states-wide](history-statistics-states-wide.html) | History, the states of the statistics | 1440 wide | none for the guard (a made board of states) | redesign |
-| [history-patrols-wide](history-patrols-wide.html) | History, the patrols | 1440×900 | none yet: no demo state has patrols | redesign |
-| [history-patrols-phone](history-patrols-phone.html) | History, the patrols on a phone | 860 wide (two screens of 390) | none yet: no demo state has patrols | redesign |
+| [history-statistics-wide](history-statistics-wide.html) | History, the statistics | 1440×900 | `statistics`, panel, History tab, Statistics chosen | now |
+| [history-statistics-medium](history-statistics-medium.html) | History, the statistics, medium layout | 900×1000 | `statistics`, panel, History tab, Statistics chosen | now |
+| [history-statistics-phone](history-statistics-phone.html) | History, the statistics on a phone | 390 wide | `statistics`, card, History tab, Statistics chosen | now |
+| [history-statistics-states-wide](history-statistics-states-wide.html) | History, the states of the statistics | 1440 wide | none for the guard (a made board of states); compared by hand with `statistics` (another week, months, a figure known in part), `patrols` (the first week) and `empty-history` (nothing yet) | now |
+| [history-patrols-wide](history-patrols-wide.html) | History, the patrols | 1440×900 | `patrols`, panel, History tab, Patrols chosen | now |
+| [history-patrols-phone](history-patrols-phone.html) | History, the patrols on a phone | 860 wide (two screens of 390) | `patrols`, card, History tab, Patrols chosen: the list, then the first row opened | now |
 | [photos-wide](photos-wide.html) | Photos, grid | 1440×900 | `photos`, panel, Photos tab | now |
 | [photos-medium](photos-medium.html) | Photos, medium layout | 900×1000 | `photos`, panel, Photos tab | now |
 | [photos-phone](photos-phone.html) | Photos on a phone | 860 wide (two screens of 390) | `photos`, card, Photos tab: the grid, then the second photo opened | now |

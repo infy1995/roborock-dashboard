@@ -97,6 +97,7 @@ function element(
         retryMore: () => {},
         useRecord: () => ({ status: 'loading' }),
         usePhotos: () => photos,
+        useStatistics: () => ({ status: 'loading' }),
         useDeviceSettings: () => ({ retry: () => {}, opening: false, retrying: new Set() }),
         settingsGroups: new Map(),
         ...noSchedules(),

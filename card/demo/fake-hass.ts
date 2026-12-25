@@ -13,6 +13,7 @@ import {
   SUBSCRIBE_HISTORY,
   SUBSCRIBE_LIVE,
   SUBSCRIBE_PHOTOS,
+  SUBSCRIBE_STATISTICS,
 } from '../src/data/client';
 import { CONTROL, REFRESH } from '../src/data/controls';
 import { DEVICE_SECTIONS, DEVICE_SETTINGS } from '../src/data/device-settings';
@@ -36,6 +37,7 @@ import type {
   PastMapObstacle,
   Photo,
   PhotosPayload,
+  StatisticsPayload,
   RecordPayload,
   RecordSummary,
   RoomModeSettings,
@@ -76,6 +78,7 @@ export const SCENARIOS = {
   'past-map-pending': 'Map of a past clean, read when opened',
   'past-map-unavailable': 'No map of a past clean: today\x27s map of the floor',
   patrols: 'Patrols beside the cleans',
+  statistics: 'Statistics of ten weeks',
   photos: 'Obstacle photos',
   'photos-admins': 'Photos that only administrators may delete',
   'photos-off': 'Photos: saving off, one left',
@@ -478,17 +481,26 @@ function livePayload(scenario: Scenario, updated: boolean): LivePayload {
 
 function historyPayload(scenario: Scenario, limit: number): HistoryPayload {
   if (scenario === 'empty-history' || scenario === 'filling-empty') {
-    return { records: [], total: 0, complete: scenario === 'empty-history' };
+    return { records: [], total: 0, complete: scenario === 'empty-history', patrols: { records: [], total: 0 } };
   }
   if (scenario === 'sparse') {
-    return { records: [blank], total: 1, complete: true };
+    return { records: [blank], total: 1, complete: true, patrols: { records: [], total: 0 } };
   }
   const records = scenario === 'first-fill' ? examples : allRecords;
   return {
     records: records.slice(0, limit),
     total: records.length,
     complete: scenario !== 'first-fill',
+    patrols: { records: [], total: 0 },
   };
+}
+
+/** The figures of the past cleans; without any, as the integration says it. */
+function statisticsPayload(scenario: Scenario): StatisticsPayload {
+  const figures = past.event({ type: SUBSCRIBE_STATISTICS, entity_id: VACUUM }) as StatisticsPayload;
+  return scenario === 'empty-history' || scenario === 'filling-empty'
+    ? { ...figures, since: null, weeks: [], months: [], maps: [], obstacles: null, errors: null, pace: null }
+    : figures;
 }
 
 /** Steps moved so that the first one is at the begin of a clean. */
@@ -1382,6 +1394,8 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
           payload = fromRecording(() => frame().event(message));
         } else if (type === SUBSCRIBE_LIVE) {
           payload = { ...livePayload(scenario, updated), has_photos_tab: photosTab() };
+        } else if (type === SUBSCRIBE_STATISTICS) {
+          payload = statisticsPayload(scenario);
         } else {
           payload = historyPayload(scenario, limit);
         }

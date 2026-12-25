@@ -2346,6 +2346,194 @@
     {
      "request": {"type": "roborock_dashboard/subscribe_photos", "entity_id": "vacuum.demo_robot"},
      "event": {"supported": true, "saving": true, "capture_off": false, "readable": true, "keep_days": 7, "max_unstarred": 500, "photos": []}
+    },
+    {
+     "request": {"type": "roborock_dashboard/subscribe_statistics", "entity_id": "vacuum.demo_robot"},
+     "event": {
+      "readable": true,
+      "today": "2026-12-07",
+      "since": "2026-11-20",
+      "recent_days": 30,
+      "weeks": [
+       {
+        "start": "2026-11-16",
+        "end": "2026-11-22",
+        "cleans": 3,
+        "interrupted": 0,
+        "area": 63.3,
+        "duration": 1582,
+        "mop_washes": 9,
+        "emptyings": 3,
+        "avoided": 0,
+        "patrols": 0,
+        "partial": []
+       },
+       {
+        "start": "2026-11-23",
+        "end": "2026-11-29",
+        "cleans": 9,
+        "interrupted": 0,
+        "area": 152.8,
+        "duration": 3819,
+        "mop_washes": 21,
+        "emptyings": 9,
+        "avoided": 0,
+        "patrols": 0,
+        "partial": []
+       },
+       {
+        "start": "2026-11-30",
+        "end": "2026-12-06",
+        "cleans": 9,
+        "interrupted": 1,
+        "area": 146.8,
+        "duration": 3671,
+        "mop_washes": 20,
+        "emptyings": 8,
+        "avoided": 7,
+        "patrols": 0,
+        "partial": []
+       },
+       {
+        "start": "2026-12-07",
+        "end": "2026-12-13",
+        "cleans": 1,
+        "interrupted": 0,
+        "area": 12.4,
+        "duration": 310,
+        "mop_washes": 2,
+        "emptyings": 1,
+        "avoided": 0,
+        "patrols": 0,
+        "partial": []
+       }
+      ],
+      "months": [
+       {
+        "start": "2026-11-01",
+        "end": "2026-11-30",
+        "cleans": 13,
+        "interrupted": 0,
+        "area": 228.5,
+        "duration": 5711,
+        "mop_washes": 32,
+        "emptyings": 13,
+        "avoided": 0,
+        "patrols": 0,
+        "partial": []
+       },
+       {
+        "start": "2026-12-01",
+        "end": "2026-12-31",
+        "cleans": 9,
+        "interrupted": 1,
+        "area": 146.8,
+        "duration": 3671,
+        "mop_washes": 20,
+        "emptyings": 8,
+        "avoided": 7,
+        "patrols": 0,
+        "partial": []
+       }
+      ],
+      "maps": [
+       {
+        "map": 0,
+        "name": "Downstairs",
+        "current": true,
+        "untold": 0,
+        "untold_last": null,
+        "untold_last_day": null,
+        "zones": {"times": 3, "last": "2026-12-05T18:15:02+00:00", "last_day": "2026-12-05"},
+        "rooms": [
+         {
+          "room": 16,
+          "name": "Kitchen",
+          "since": "2026-11-20",
+          "restarted": false,
+          "last": "2026-12-07T08:30:02+00:00",
+          "times": 13,
+          "seconds": 162,
+          "cells": 2592,
+          "last_day": "2026-12-07"
+         },
+         {
+          "room": 17,
+          "name": "Living room",
+          "since": "2026-11-20",
+          "restarted": false,
+          "last": "2026-12-06T10:00:02+00:00",
+          "times": 7,
+          "seconds": 245,
+          "cells": 3928,
+          "last_day": "2026-12-06"
+         },
+         {
+          "room": 18,
+          "name": "Hallway",
+          "since": "2026-11-20",
+          "restarted": false,
+          "last": "2026-12-06T10:00:02+00:00",
+          "times": 5,
+          "seconds": 145,
+          "cells": 2346,
+          "last_day": "2026-12-06"
+         },
+         {
+          "room": 19,
+          "name": "Bedroom",
+          "since": "2026-11-20",
+          "restarted": false,
+          "last": "2026-12-06T10:00:02+00:00",
+          "times": 4,
+          "seconds": 297,
+          "cells": 4761,
+          "last_day": "2026-12-06"
+         },
+         {
+          "room": 20,
+          "name": "Bathroom",
+          "since": "2026-11-20",
+          "restarted": false,
+          "last": "2026-12-06T10:00:02+00:00",
+          "times": 5,
+          "seconds": 196,
+          "cells": 1566,
+          "last_day": "2026-12-06"
+         },
+         {
+          "room": 21,
+          "name": "Dining room",
+          "since": "2026-11-20",
+          "restarted": false,
+          "last": "2026-12-07T08:30:02+00:00",
+          "times": 8,
+          "seconds": 148,
+          "cells": 2376,
+          "last_day": "2026-12-07"
+         },
+         {
+          "room": 22,
+          "name": "Office",
+          "since": "2026-11-20",
+          "restarted": false,
+          "last": "2026-12-06T10:00:02+00:00",
+          "times": 5,
+          "seconds": 182,
+          "cells": 2916,
+          "last_day": "2026-12-06"
+         }
+        ]
+       }
+      ],
+      "obstacles": {
+       "cleans": 22,
+       "unnamed": 0,
+       "kinds": [{"kind": 0, "cleans": 1}, {"kind": 1, "cleans": 1}, {"kind": 2, "cleans": 1}, {"kind": 5, "cleans": 1}, {"kind": 10, "cleans": 1}]
+      },
+      "errors": {"cleans": 22, "unnamed": 0, "codes": [{"code": 8, "cleans": 1}]},
+      "pace": null
+     }
     }
    ]
   },
@@ -3135,6 +3323,194 @@
       "total": 23,
       "complete": true,
       "patrols": {"records": [], "total": 0}
+     }
+    },
+    {
+     "request": {"type": "roborock_dashboard/subscribe_statistics", "entity_id": "vacuum.demo_robot"},
+     "event": {
+      "readable": true,
+      "today": "2026-12-07",
+      "since": "2026-11-20",
+      "recent_days": 30,
+      "weeks": [
+       {
+        "start": "2026-11-16",
+        "end": "2026-11-22",
+        "cleans": 3,
+        "interrupted": 0,
+        "area": 63.3,
+        "duration": 1582,
+        "mop_washes": 9,
+        "emptyings": 3,
+        "avoided": 0,
+        "patrols": 0,
+        "partial": []
+       },
+       {
+        "start": "2026-11-23",
+        "end": "2026-11-29",
+        "cleans": 9,
+        "interrupted": 0,
+        "area": 152.8,
+        "duration": 3819,
+        "mop_washes": 21,
+        "emptyings": 9,
+        "avoided": 0,
+        "patrols": 0,
+        "partial": []
+       },
+       {
+        "start": "2026-11-30",
+        "end": "2026-12-06",
+        "cleans": 9,
+        "interrupted": 1,
+        "area": 146.8,
+        "duration": 3671,
+        "mop_washes": 20,
+        "emptyings": 8,
+        "avoided": 7,
+        "patrols": 0,
+        "partial": []
+       },
+       {
+        "start": "2026-12-07",
+        "end": "2026-12-13",
+        "cleans": 2,
+        "interrupted": 0,
+        "area": 45.7,
+        "duration": 3634,
+        "mop_washes": 5,
+        "emptyings": 2,
+        "avoided": 0,
+        "patrols": 0,
+        "partial": []
+       }
+      ],
+      "months": [
+       {
+        "start": "2026-11-01",
+        "end": "2026-11-30",
+        "cleans": 13,
+        "interrupted": 0,
+        "area": 228.5,
+        "duration": 5711,
+        "mop_washes": 32,
+        "emptyings": 13,
+        "avoided": 0,
+        "patrols": 0,
+        "partial": []
+       },
+       {
+        "start": "2026-12-01",
+        "end": "2026-12-31",
+        "cleans": 10,
+        "interrupted": 1,
+        "area": 180.1,
+        "duration": 6995,
+        "mop_washes": 23,
+        "emptyings": 9,
+        "avoided": 7,
+        "patrols": 0,
+        "partial": []
+       }
+      ],
+      "maps": [
+       {
+        "map": 0,
+        "name": "Downstairs",
+        "current": true,
+        "untold": 0,
+        "untold_last": null,
+        "untold_last_day": null,
+        "zones": {"times": 3, "last": "2026-12-05T18:15:02+00:00", "last_day": "2026-12-05"},
+        "rooms": [
+         {
+          "room": 16,
+          "name": "Kitchen",
+          "since": "2026-11-20",
+          "restarted": false,
+          "last": "2026-12-07T08:30:02+00:00",
+          "times": 13,
+          "seconds": 162,
+          "cells": 2592,
+          "last_day": "2026-12-07"
+         },
+         {
+          "room": 17,
+          "name": "Living room",
+          "since": "2026-11-20",
+          "restarted": false,
+          "last": "2026-12-07T18:22:02+00:00",
+          "times": 8,
+          "seconds": 245,
+          "cells": 3928,
+          "last_day": "2026-12-07"
+         },
+         {
+          "room": 18,
+          "name": "Hallway",
+          "since": "2026-11-20",
+          "restarted": false,
+          "last": "2026-12-07T18:22:02+00:00",
+          "times": 6,
+          "seconds": 218,
+          "cells": 2346,
+          "last_day": "2026-12-07"
+         },
+         {
+          "room": 19,
+          "name": "Bedroom",
+          "since": "2026-11-20",
+          "restarted": false,
+          "last": "2026-12-07T18:22:02+00:00",
+          "times": 5,
+          "seconds": 297,
+          "cells": 4761,
+          "last_day": "2026-12-07"
+         },
+         {
+          "room": 20,
+          "name": "Bathroom",
+          "since": "2026-11-20",
+          "restarted": false,
+          "last": "2026-12-06T10:00:02+00:00",
+          "times": 5,
+          "seconds": 196,
+          "cells": 1566,
+          "last_day": "2026-12-06"
+         },
+         {
+          "room": 21,
+          "name": "Dining room",
+          "since": "2026-11-20",
+          "restarted": false,
+          "last": "2026-12-07T08:30:02+00:00",
+          "times": 8,
+          "seconds": 148,
+          "cells": 2376,
+          "last_day": "2026-12-07"
+         },
+         {
+          "room": 22,
+          "name": "Office",
+          "since": "2026-11-20",
+          "restarted": false,
+          "last": "2026-12-06T10:00:02+00:00",
+          "times": 5,
+          "seconds": 182,
+          "cells": 2916,
+          "last_day": "2026-12-06"
+         }
+        ]
+       }
+      ],
+      "obstacles": {
+       "cleans": 23,
+       "unnamed": 0,
+       "kinds": [{"kind": 0, "cleans": 1}, {"kind": 1, "cleans": 1}, {"kind": 2, "cleans": 1}, {"kind": 5, "cleans": 1}, {"kind": 10, "cleans": 1}]
+      },
+      "errors": {"cleans": 23, "unnamed": 0, "codes": [{"code": 8, "cleans": 1}, {"code": 39, "cleans": 1}]},
+      "pace": null
      }
     }
    ]

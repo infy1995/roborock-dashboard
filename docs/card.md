@@ -929,10 +929,10 @@ schedule." has "Try again" beside it; the card never shows a schedule it could n
 
 ## History
 
-When the vacuum has made a patrol, a switch at the top chooses what is listed: "Cleans" or
-"[Patrols](#patrols)". Without a patrol there is no switch. The card keeps the choice
+A switch at the top chooses what is shown: "Cleans", "[Patrols](#patrols)" when the vacuum
+has made one, or "[Statistics](#statistics)". The card keeps the choice
 while you change its tabs, not when you leave the dashboard view; a clean opened from
-"Now" shows the cleans. Choosing the other list closes what was open.
+"Now" shows the cleans. Choosing another part closes what was open.
 
 Above the list, "In total" shows the number of cleans, the area and the time
 that the core Roborock integration counts over the life of the vacuum, each only
@@ -971,6 +971,20 @@ maps or photos of patrols yet: you can find them in the Roborock app. Cleans and
 together towards the length of the history set in the [options](entities.md#options), and
 "Show older" adds to both lists.
 
+### Statistics
+
+"Cleans over time" shows the cleaned area of the last eight weeks or months as bars, the
+newest at the right. A week starts on Monday, and the striped bar is the week or month that
+still goes on. Tap a bar, or move with the arrow keys, for its figures: the number of cleans, the
+area, the time, the interrupted cleans, the mop washes, the bin emptyings, the avoided obstacles
+and, if there were any, the patrols. A patrol counts for no other figure.
+
+The figures come from the cleans that Home Assistant has [kept](entities.md#clean-history), not
+from the counters of the vacuum, so they differ from "In total". "Data since" says when they
+begin, and before that there is no bar. "At least" stands before a figure that the vacuum did
+not give for some of the cleans, and a dash where it gave none. The days are those of
+Home Assistant's time zone. The statistics ask the vacuum for nothing.
+
 ### Beside each other
 
 From 700 px inside the card, as in a panel view, the list and one clean stand
@@ -1001,8 +1015,8 @@ the robot for it: if its timeline has not been read yet, select its row to ask
 for it, which may show "Loading…" while the integration asks the robot. When the
 card is narrowed to one column, that clean is closed again, while a clean you selected
 stays open. While the history is loading, empty or cannot be loaded, "In total"
-(when there is one) and the notice of the list stand alone across the card (with
-patrols but no cleans they stay in the column of the list, under the switch);
+(when there is one) and the notice of the list stand alone across the card (without a clean
+yet they stay in the column of the list, under the switch);
 from 700 px a clean you opened meanwhile stays beside them, below that the clean
 replaces "In total", the list and the notice until "‹ History".
 

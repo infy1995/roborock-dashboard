@@ -3,18 +3,20 @@
 // Stage, its heading, its facts and its steps in Details. A medium or wide card
 // shows the newest clean beside the list until one is opened; on a phone an
 // opened clean takes the place of the list, with a way back in List. The totals
-// stand above the list, which scrolls under them. Where the history holds patrols,
-// a switch above it all chooses what is listed: the cleans or the patrols, above
-// which stand no totals.
-import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
+// stand above the list, which scrolls under them. A switch above it all chooses what
+// is shown: the cleans, the patrols where there are any, above which stand no totals,
+// or the statistics, in columns of their own.
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { PanelProps } from '../../card/panels';
 import { Back } from '../../ui/back';
 import { focusIfLost, holdsFocus } from '../../ui/focus';
 import { fitMap, MAP_FLOOR, PanelLayout, px, sceneLine } from '../../ui/panel-layout';
 import { SCROLL_NAME } from '../../ui/region';
 import { sayOnChange } from '../../ui/said';
+import { useVisible } from '../../ui/visible';
 import { Details } from './details';
 import { List, newestFirst } from './list';
+import { Statistics, type Picked } from './statistics';
 import { Totals } from './totals';
 import { HistoryViews, listOf, viewsOf } from './view';
 
@@ -75,7 +77,7 @@ export function HistoryPanel(props: PanelProps) {
       sayOnChange(data.photoChanges, 'roborock-dashboard-card: history shows the %s', view);
     }
   }, [switched, view, data.photoChanges]);
-  const records = history.status === 'ready' ? listOf(history.data, view).records : null;
+  const records = history.status === 'ready' && view !== 'statistics' ? listOf(history.data, view).records : null;
   const listed = records !== null && records.length > 0;
   const phone = form === 'narrow' || form === 'split';
   const columns = !phone && listed;
@@ -100,6 +102,9 @@ export function HistoryPanel(props: PanelProps) {
   // A preselected clean closes in a card that becomes too narrow for it. A focus
   // it had goes to its row; read here, while the clean is still on the page.
   const zones = useRef<HTMLDivElement>(null);
+  const onScreen = useVisible(zones);
+  const figures = data.useStatistics(view === 'statistics' && onScreen);
+  const [picked, setPicked] = useState<Picked>({ unit: 'week', start: null });
   const closing =
     shown === null && zones.current?.querySelector('.zone-stage:focus-within, .zone-details:focus-within')
       ? preselected.current
@@ -165,6 +170,38 @@ export function HistoryPanel(props: PanelProps) {
   const totals = view === 'cleans' && (
     <Totals key="totals" totals={data.facts.totals} t={t} language={props.language} />
   );
+  if (view === 'statistics') {
+    return (
+      <PanelLayout
+        // The columns of the statistics; the element is that of the other views.
+        name="statistics"
+        form={form}
+        full={form === 'wide'}
+        equal
+        memory={data.photoChanges}
+        zonesRef={zones}
+        scroll={{ list: { inner: true, name: t('history.statistics') } }}
+        list={
+          <>
+            {choice}
+            <div key={view} class="statistics-scroll" {...{ [SCROLL_NAME]: t('history.statistics') }}>
+              <Statistics
+                figures={figures}
+                memory={data.photoChanges}
+                zones={zones}
+                picked={picked}
+                onPick={setPicked}
+                t={t}
+                language={props.language}
+              />
+            </div>
+          </>
+        }
+        stage={null}
+        details={null}
+      />
+    );
+  }
   const listName = t(view === 'patrols' ? 'history.patrols' : 'region.list');
 
   if (shown === null && !listed && !switched) {

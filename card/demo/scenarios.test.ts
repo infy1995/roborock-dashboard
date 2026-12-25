@@ -16,7 +16,7 @@ import type {
   ScheduleReadAnswer,
 } from '../src/data/types';
 import { createFakeHass, SCENARIOS, type Scenario } from './fake-hass';
-import { ID_FIELDS, laterDay, loadScenario, RECORDED_SCENARIOS, TIME_FIELDS } from './scenarios';
+import { DAY_FIELDS, FULL_DATE, ID_FIELDS, laterDay, loadScenario, RECORDED_SCENARIOS, TIME_FIELDS } from './scenarios';
 
 interface RawFrame {
   states: Record<string, unknown>;
@@ -60,6 +60,10 @@ function nearInstant(value: unknown): boolean {
     Math.abs(Date.parse(value) - INSTANT) < 40 * DAY_MS
   );
 }
+
+/** A day of the statistics, which stays as recorded. */
+const isDay = (field: string, value: unknown): boolean =>
+  (DAY_FIELDS as readonly string[]).includes(field) && FULL_DATE.test(String(value));
 
 /** What the loader answers for every request of a source scenario, frame by frame. */
 function everything(name: (typeof RECORDED_SCENARIOS)[number], now: Date): unknown[] {
@@ -140,7 +144,8 @@ describe('the loader of the recorded scenarios', () => {
     (name) => {
       const answers = everything(name, LATER);
       const unshifted = values(answers).filter(
-        ([field, value]) => !(ID_FIELDS as readonly string[]).includes(field) && nearInstant(value),
+        ([field, value]) =>
+          !(ID_FIELDS as readonly string[]).includes(field) && !isDay(field, value) && nearInstant(value),
       );
       expect(unshifted).toEqual([]);
       const ids = (of: unknown) =>

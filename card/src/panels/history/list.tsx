@@ -1,7 +1,7 @@
 // The past cleans, or the patrols, newest first, in one section, grouped by the day
 // they began on.
 import { useLayoutEffect, useRef } from 'preact/hooks';
-import type { HistoryView, PanelProps } from '../../card/panels';
+import type { PanelProps } from '../../card/panels';
 import type { HistoryPayload, RecordSummary } from '../../data/types';
 import { beganAt, dayLabel, formatTime, inDayOrder } from '../../format/dates';
 import { typeName } from '../../format/labels';
@@ -12,10 +12,10 @@ import { focusIfLost } from '../../ui/focus';
 import { ErrorNotice, Notice } from '../../ui/notice';
 import { scrollsOnItsOwn } from '../../ui/region';
 import { Section } from '../../ui/section';
-import { listOf } from './view';
+import { listOf, type ListView } from './view';
 
 /** What a list says of itself, by what it lists. */
-const WORDS: Record<HistoryView, Record<'empty' | 'loading' | 'failed', MessageKey>> = {
+const WORDS: Record<ListView, Record<'empty' | 'loading' | 'failed', MessageKey>> = {
   cleans: {
     empty: 'history.empty',
     loading: 'history.loading_older',
@@ -30,7 +30,7 @@ const WORDS: Record<HistoryView, Record<'empty' | 'loading' | 'failed', MessageK
 
 interface ListProps extends PanelProps {
   /** What it lists. */
-  view: HistoryView;
+  view: ListView;
   /** The clean whose row gets the focus back when the list returns. */
   returnTo: number | null;
   /** The clean shown beside the list, whose row is marked. */
