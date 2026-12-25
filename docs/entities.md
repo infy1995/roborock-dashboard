@@ -523,7 +523,7 @@ Maps of past cleans:
   clean that just ended this works also while the dock works, once the
   integration has read the end of its task: an earlier open is refused, and the
   clean has to be opened again.
-- The map of a patrol is read the same way, after those of all the cleans, and
+- The map of a patrol is read the same way, after those of the cleans (but for one that got no answer twice), and
   never while the robot patrols. Only its picture with the route is kept, without
   obstacle pins and layers, which would be of earlier cleans. A patrol whose map gets no
   answer is given up alone.

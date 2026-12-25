@@ -1943,7 +1943,7 @@ after the live read, the photos and the history. It starts only when:
 - the record is one the history holds and final (`CleanHistory.map_candidates`:
   not waiting for its second read; news of this run or not, silent
   or not, so also after a restart), listed by the robot, with no map kept and not given up;
-  the newest first, the patrols after all the cleans. The robot's list and the retention bound them. A held record
+  the newest first, the patrols after the cleans, but before a clean whose map timed out twice. The robot's list and the retention bound them. A held record
   that is not asked is logged as one summary line per reason (`_log_map_skips`:
   not read for good yet, not listed by the robot; a list that cannot be read
   calls none unlisted) with the count and the newest and oldest id, written

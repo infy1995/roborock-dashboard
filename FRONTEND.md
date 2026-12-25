@@ -501,7 +501,7 @@ What the card does today, in every panel:
   clean is kept." The card asks for the map only once for each clean it is
   opened, never for the newest clean it shows by itself and never after a push of
   the history. The map of a patrol is asked for and shown the same way, the picture alone, with
-  "The recorded route of a patrol may be incomplete." in 12px right under it. Without one there is never
+  "The recorded route of a patrol may be incomplete." in 12px under the map's frame. Without one there is never
   a map of today, as the patrol cleaned nothing on it, only the line: "No map of this patrol is kept." or that
   keeping is switched off. A pin in History asks the robot for nothing: it opens the photo
   the integration saved for it, or says "No photo". While the record itself

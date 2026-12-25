@@ -744,6 +744,67 @@ async def test_a_patrol_silent_three_times_is_given_up_without_a_sign(
     assert pause_of(setup).level == 0
 
 
+async def test_a_clean_silent_twice_does_not_hold_the_patrols_back_in_a_pause(
+    setup: Setup,
+) -> None:
+    await patrol(setup, N1)
+    setup.robot.errors["map"] = [timeout()] * 4
+    assert await setup.poll() == [f"map {OLD}"]
+    assert await setup.poll() == [f"map {N1}"]
+    assert await setup.poll(seconds=300) == [f"map {OLD}"]
+    assert pause_of(setup).paused
+    # The probe of the step is the patrol, silent once, not the clean, silent twice.
+    assert await setup.poll(seconds=300) == [f"map {N1}"]
+    # Both silent twice: the clean goes first again.
+    assert await setup.poll(seconds=600) == [f"map {OLD}"]
+    assert await setup.poll() == [f"map {N1}"]
+
+
+async def test_the_probe_of_a_patrol_given_up_on_a_sign_ends(setup: Setup) -> None:
+    await patrol(setup, N1)
+    assert await asked(setup, OLD) == PastMapAnswer("ready")
+    setup.robot.errors["map"] = [timeout(), timeout()]
+    assert await setup.poll() == [f"map {N1}"]
+    for _ in range(2):  # with the map's, three in a row
+        setup.manager.photos.note_timeout()
+    setup.robot.core_map = b"a new core map"  # a sign, and the step ends
+    assert await setup.poll() == [f"map {N1}"]
+    assert setup.manager._maps_given_up == {N1: NO_ANSWER}
+    pause = pause_of(setup)
+    assert not pause.probe_in_flight
+    assert pause.level == 0  # its step starts again
+    assert setup.manager.photos.pause_seconds_left() == 300
+
+
+async def test_a_patrol_that_left_the_history_meanwhile_times_out_as_a_patrol(
+    setup: Setup,
+) -> None:
+    assert await asked(setup, OLD) == PastMapAnswer("ready")
+    await patrol(setup, N1)
+    setup.robot.errors["map"] = [timeout()]
+    await hold_map(setup)
+    del setup.manager.history._cache.records[N1]
+    await setup.release()
+    assert pause_of(setup).row == 1
+    assert pause_of(setup).map_timeout_proofs is None
+
+
+async def test_a_map_asked_as_that_of_a_patrol_is_kept_as_one(setup: Setup) -> None:
+    """Also when the record tells another type by the time it comes."""
+    robot_of(setup).found = PastMap(
+        PNG, MapObstacles(100, 100, (MapObstacle(None, None, "k", 49, 86, 0.5, 0.5),))
+    )
+    assert await asked(setup, OLD) == PastMapAnswer("ready")
+    await patrol(setup, N1)
+    await hold_map(setup)
+    records = setup.manager.history._cache.records
+    records[N1] = replace(records[N1], raw_clean_type=None)
+    await setup.release()
+    stored = maps(setup).get(N1)
+    assert stored is not None
+    assert stored.obstacles is None
+
+
 async def test_a_command_the_robot_does_not_know_for_a_patrol_stops_all_maps(
     setup: Setup,
 ) -> None:
@@ -1606,7 +1667,7 @@ async def test_a_stopped_manager_answers_nothing_and_stores_nothing(
     assert answer == PastMapAnswer("unavailable")
     assert answer.reason == "stopping"
     # A map that arrives after the stop is not kept.
-    await setup.manager._keep_past_map(OLD, PastMap(PNG, None))
+    await setup.manager._keep_past_map(OLD, PastMap(PNG, None), False, patrol=False)
     assert maps(setup).get(OLD) is None
 
 

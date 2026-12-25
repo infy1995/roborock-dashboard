@@ -139,6 +139,15 @@ def test_without_the_mop_path_the_file_is_as_if_the_robot_had_sent_none() -> Non
     assert without_mop_path(without) == without
 
 
+def test_a_header_with_too_small_a_length_is_no_reason_to_fail() -> None:
+    """The library does not go by the length either."""
+    source = map_file(block(3, le(1, 4) * 4, count=2), block(18, bytes(4), count=4))
+    wrong = source[:4] + bytes(4) + source[8:]
+    without = without_mop_path(wrong)
+    assert without[4:8] == bytes(4)
+    assert [b.type for b in split_map_file(without).blocks] == [3]
+
+
 @pytest.mark.parametrize("data", [b"", b"no map file", b"rr" + bytes(40)])
 def test_no_mop_path_is_taken_out_of_an_unreadable_file(data: bytes) -> None:
     with pytest.raises(MapFileParseError):

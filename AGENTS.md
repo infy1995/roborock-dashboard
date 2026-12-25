@@ -728,7 +728,8 @@ state of a board says so (FRONTEND rule 10).
   timelines are read as those of cleans, under the one length of the history, and
   they get a row of figures with their type.
 - The map of a patrol is read as that of a clean, with the same command, option and gates:
-  in the background after the maps of all cleans that are due, the newest first, or on a
+  in the background after the maps of all cleans that are due, the newest first (a clean
+  whose map got no answer twice waits behind the patrols), or on a
   user's open, and never early nor, as that of a clean, while the robot patrols. Only its
   picture is kept, drawn without the
   mop path: its obstacles and mopped flags are of earlier cleans. It has no pins (nor has
@@ -770,7 +771,7 @@ state of a board says so (FRONTEND rule 10).
   photos and the history, and only when nothing else is due, with no clean,
   patrol or dock work on, one request per update: for any record the history holds
   (not only news of this run) that is read for good, is listed by the robot,
-  has no map kept and is not given up, newest first, the patrols after the cleans, also after a restart. It takes the run's one
+  has no map kept and is not given up, newest first, the patrols after the cleans (above), also after a restart. It takes the run's one
   photo or map claim shared with the photos (`queue=False`) and never abandons
   another request. A user's open of a record may ask for its map once, with
   `fetch`, for a record the history holds and the robot lists; it waits for a

@@ -5461,7 +5461,8 @@ class VacuumManager:
         The cleans go before the patrols, and the newest first.
         A record whose request got no answer waits for its time to be asked
         again (``retry_delay``), except for the probe of a pause; one without
-        an answer twice goes last, so that the next one is asked.
+        an answer twice goes behind all others, also a clean behind the patrols, so
+        that it is not the probe of every step of a pause.
         """
         pause = self.photos.pause
         now = time.monotonic()
@@ -5488,8 +5489,8 @@ class VacuumManager:
             ),
             # ``min`` keeps the order of equals: the newest first.
             key=lambda record_id: (
-                self.history.is_patrol(record_id),
                 retries.get(record_id, (0, now))[0] >= PAST_MAP_TIMEOUTS_TO_THE_BACK,
+                self.history.is_patrol(record_id),
             ),
             default=None,
         )
@@ -5671,7 +5672,7 @@ class VacuumManager:
                 self.photos.note_no_outcome(probe)
                 self._no_early_map(record_id, "the robot did not answer")
             else:
-                self._map_timed_out(record_id, proofs, probe)
+                self._map_timed_out(record_id, proofs, probe, patrol=patrol)
             return
         except PastMapUnavailable as err:
             # An answer is final: this record has no map (also an error answer).
@@ -5702,9 +5703,11 @@ class VacuumManager:
         if not patrol:  # it proves nothing of the maps of cleans
             pause.maps_received = True
         pause.map_retries.pop(record_id, None)
-        await self._keep_past_map(record_id, found, early)
+        await self._keep_past_map(record_id, found, early, patrol=patrol)
 
-    def _map_timed_out(self, record_id: int, proofs: int, probe: bool) -> None:
+    def _map_timed_out(
+        self, record_id: int, proofs: int, probe: bool, *, patrol: bool
+    ) -> None:
         """A map request timed out: asked again, or no map is taken to be there.
 
         ``proofs``: the vacuum's signs that MQTT works when the request started.
@@ -5727,7 +5730,7 @@ class VacuumManager:
         timeouts = 1 if previous is None else previous[0] + 1
         pause.map_timeouts[record_id] = (timeouts, pause.proofs)
         signed = previous is not None and proofs > previous[1]
-        if self.history.is_patrol(record_id):
+        if patrol:
             if signed:
                 self.photos.note_no_outcome(probe)
             if signed or timeouts >= PATROL_MAP_TIMEOUTS:
@@ -5886,7 +5889,7 @@ class VacuumManager:
         )
 
     async def _keep_past_map(  # noqa: PLR0911 - one return per outcome
-        self, record_id: int, found: PastMap, early: bool = False
+        self, record_id: int, found: PastMap, early: bool, *, patrol: bool
     ) -> None:
         """Keep a map that came, if its record still wants it.
 
@@ -5916,7 +5919,6 @@ class VacuumManager:
                 record_id,
             )
             return
-        patrol = self.history.is_patrol(record_id)
         obstacles = None if patrol else found.obstacles
         try:
             kept = await self.past_maps.async_add(
