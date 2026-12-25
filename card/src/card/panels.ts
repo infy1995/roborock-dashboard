@@ -8,7 +8,7 @@ import type { VacuumFacts } from '../data/facts';
 import type { Loadable, PastMapView } from '../data/hooks';
 import type { RoomGrid } from '../data/map-rooms';
 import type { PhotoChanges } from '../data/photo-changes';
-import type { HeldDraft, ScheduleControls, SchedulePanel, ScheduleReads } from '../data/schedules';
+import type { HeldDraft, ScheduleControls, ScheduleOffer, SchedulePanel, ScheduleReads } from '../data/schedules';
 import type {
   CleaningPayload,
   DeviceSettingsGroup,
@@ -69,6 +69,8 @@ export interface ScheduleMemory {
   open: string | null;
   /** The clean being set in the form, also while another tab is open; null without one. */
   draft: HeldDraft | null;
+  /** What the form may offer, as told last; null until then. */
+  offer: ScheduleOffer | null;
 }
 
 export interface DashboardData {

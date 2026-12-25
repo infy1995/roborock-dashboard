@@ -298,14 +298,14 @@
       "width": 1440,
       "height": 900,
       "stage": "redesign",
-      "later": "Add and the form with Save and Cancel come later in 0.19.0. Until then an opened clean is only shown, with Delete under it.",
+      "later": "Once comes later in 0.19.0. The rest is built.",
       "demo": [
         {
           "state": "schedules",
           "view": "panel",
           "tab": "Schedule",
           "click": ".entries li:nth-child(2) .setting-row",
-          "wait": ".zones-schedule .map-room"
+          "wait": ".schedule-save"
         }
       ]
     },
@@ -315,14 +315,14 @@
       "width": 900,
       "height": 1000,
       "stage": "redesign",
-      "later": "Add and the form with Save and Cancel come later in 0.19.0. Until then an opened clean is only shown, with Delete under it.",
+      "later": "Once comes later in 0.19.0. The rest is built.",
       "demo": [
         {
           "state": "schedules",
           "view": "panel",
           "tab": "Schedule",
           "click": ".entries li:nth-child(2) .setting-row",
-          "wait": ".zones-schedule .map-room"
+          "wait": ".schedule-save"
         }
       ]
     },
@@ -333,7 +333,7 @@
       "height": null,
       "screens": "Two phone screens of 390 px: the list, and a clean opened from it.",
       "stage": "redesign",
-      "later": "Add and the form with Save and Cancel come later in 0.19.0. Until then an opened clean is only shown, with Delete under it, its map under What.",
+      "later": "Once comes later in 0.19.0. The rest is built.",
       "demo": [
         { "state": "schedules", "view": "card", "tab": "Schedule" },
         {
@@ -341,7 +341,7 @@
           "view": "card",
           "tab": "Schedule",
           "click": ".entries li:nth-child(2) .setting-row",
-          "wait": ".zones-schedule .map-room"
+          "wait": ".schedule-save"
         }
       ]
     },
@@ -351,7 +351,7 @@
       "width": 1440,
       "height": null,
       "stage": "redesign",
-      "later": "Add comes later in 0.19.0. The states of the list and of an opened clean are built, with the switches, their notices and Delete, and so is Next clean.",
+      "later": "The states of the list and of an opened clean are built, with the switches, their notices, Delete and Add, and so is Next clean. A clean that runs once is only shown until Once comes later in 0.19.0.",
       "demo": null
     },
     {
@@ -360,7 +360,7 @@
       "width": 1440,
       "height": null,
       "stage": "redesign",
-      "later": "The whole form comes later in 0.19.0.",
+      "later": "Once comes later in 0.19.0. The rest of the form is built, but the sentences of the refusals.",
       "demo": null
     },
     {
@@ -705,7 +705,7 @@
       "width": 1440,
       "height": null,
       "stage": "now",
-      "later": "The section A schedule comes later in 0.19.0. The rest is built.",
+      "later": "Once in the section A schedule comes later in 0.19.0. The rest is built.",
       "demo": null
     },
     {
@@ -714,7 +714,7 @@
       "width": 1440,
       "height": null,
       "stage": "now",
-      "later": "The section A schedule comes later in 0.19.0. The rest is built.",
+      "later": "Once in the section A schedule comes later in 0.19.0. The rest is built.",
       "demo": null
     }
   ]

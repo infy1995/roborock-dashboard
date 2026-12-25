@@ -2,6 +2,7 @@ import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import liveSchedules from '../../../../tests/fixtures/websocket/live_schedules.json';
 import type { DashboardData, Nav } from '../../card/panels';
+import type { ScheduleDraft } from '../../data/schedules';
 import type { LivePayload, SchedulesPayload } from '../../data/types';
 import { createTranslator } from '../../i18n';
 import { button, mount, noSchedules, texts } from '../../testing/fake-hass';
@@ -75,6 +76,22 @@ describe('Next clean', () => {
     act(() => button(root, 'Schedule')!.click());
     expect(unknown.data.schedule.open).toBeNull();
     expect(unknown.open.mock.calls).toEqual([['schedule']]);
+  });
+
+  it('takes an empty form in Schedule away, and none with changes', async () => {
+    const draft: ScheduleDraft = {
+      id: '1', version: null, time: '', days: [], whole: true, rooms: [], grid: null, only: null,
+      values: { mode: 'vacuum', fan: 102, water: 200, route: null, passes: 1 },
+    };
+    const { node, data } = setup({ next: today });
+    const root = await mount(node);
+    const kept = { draft: { ...draft, time: '07:00' }, from: draft };
+    data.schedule.draft = kept;
+    act(() => button(root, 'Schedule')!.click());
+    expect(data.schedule.draft).toBe(kept);
+    data.schedule.draft = { draft, from: draft };
+    act(() => button(root, 'Schedule')!.click());
+    expect(data.schedule.draft).toBeNull();
   });
 
   it('has no link without the tab', async () => {

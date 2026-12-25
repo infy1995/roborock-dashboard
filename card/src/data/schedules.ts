@@ -1,5 +1,5 @@
 // What the vacuum starts by itself: the requests that have the integration read it, and those that
-// turn a schedule on or off or delete it. The schedules come with the live payload (`schedules`),
+// turn a schedule on or off, delete or save it. The schedules come with the live payload (`schedules`),
 // not with an answer. Below them the draft of the form: what a choice makes of it, why it cannot
 // be saved, and the request that saves it.
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
@@ -27,6 +27,15 @@ function requestSchedules(
     (answer) => answer,
     (error: unknown) => ({ code: 'rejected' as const, error: failed(SCHEDULES, error) }),
   );
+}
+
+/** What the form of a schedule may offer, as the integration says with the answer to an ask. */
+export interface ScheduleOffer {
+  /** Whether the vacuum lets a schedule be made or changed here, whoever asks. */
+  saves: boolean;
+  /** Whether one may be of chosen rooms. */
+  takesRooms: boolean;
+  modes: readonly RoomModeSettings[];
 }
 
 /** The card's own requests for the schedules, while a panel that shows them is on screen. */
@@ -68,9 +77,11 @@ export function useSchedules(
   status: ScheduleStatus | null,
   available: boolean,
   epoch: number,
+  /** Hears what the form may offer, of the vacuum that was asked. */
+  onOffer?: (offer: ScheduleOffer) => void,
 ): ScheduleReads {
-  const latest = useRef(hass);
-  latest.current = hass;
+  const latest = useRef({ hass, onOffer });
+  latest.current = { hass, onOffer };
   // What is asked for; a new one asks again, and what an older one still waits for no longer counts.
   const wanted = panel !== null && available ? `${entityId} ${panel} ${epoch}` : null;
   const [answered, setAnswered] = useState<string | null>(null);
@@ -87,8 +98,14 @@ export function useSchedules(
     missed.current = false;
     setAnswered(null);
     console.debug('roborock-dashboard-card: schedules for %s: asking, %s', panel, why);
-    requestSchedules(latest.current, entityId, panel).then(({ code }) => {
+    const { hass: asked, onOffer: learn } = latest.current;
+    requestSchedules(asked, entityId, panel).then((answer) => {
+      const { code } = answer;
       console.debug('roborock-dashboard-card: schedules for %s: asked, %s', panel, code);
+      // An answer without them says nothing new of the vacuum.
+      if ('modes' in answer && answer.modes) {
+        learn?.({ saves: answer.can_save === true, takesRooms: answer.takes_rooms === true, modes: answer.modes });
+      }
       if (out.current === mine) {
         out.current = null;
         missed.current = code !== 'ok';
@@ -133,7 +150,7 @@ export function useSchedules(
 }
 
 /** A change of one schedule. */
-export type ScheduleCall = Extract<ControlCall, { action: 'switch_schedule' | 'delete_schedule' }>;
+export type ScheduleCall = Extract<ControlCall, { action: 'switch_schedule' | 'delete_schedule' | 'save_schedule' }>;
 
 /** The changes of the schedules, one at a time: none waits for its turn, and none is sent again. */
 export interface ScheduleControls {
@@ -141,8 +158,13 @@ export interface ScheduleControls {
   sending: { id: string; action: ScheduleCall['action'] } | null;
   /** What the last call has to say, by entry; until the next call, a new connection or the entry's next version. */
   notice: { id: string; text: string } | null;
-  /** Sends one change on a user's tap; `busy`, and nothing sent, while another one is out. */
-  send(call: ScheduleCall): Promise<ControlAnswer | ControlRejected>;
+  /**
+   * Sends one change on a user's tap; `busy`, and nothing sent, while another one is out.
+   * `answered` hears its answer before anything is drawn with it, also after another tab.
+   */
+  send(call: ScheduleCall, answered?: (answer: ControlAnswer | ControlRejected) => void): Promise<ControlAnswer | ControlRejected>;
+  /** Takes the notice away, as with the draft that it was of. */
+  forget(): void;
 }
 
 /** Whether this turns something on: only that may be refused for what the entry is. */
@@ -173,7 +195,12 @@ export function scheduleNotice(
       return t(answer.error === 'connection_lost' ? 'schedule.unconfirmed' : 'controls.failed_plain');
     case 'refused':
       switch (answer.reason) {
+        case 'map_changed':
+          return t('rooms.failed_map_changed');
         case 'settings_changed':
+          if (call.action === 'save_schedule') {
+            break;
+          }
           // Not of one that is on by now: turning it "on again" would turn it off.
           return turnsOn(call) && state === 'off' && blocked === null ? t('schedule.changed') : null;
         case 'time_passed':
@@ -183,6 +210,9 @@ export function scheduleNotice(
         case 'robot_busy':
           return t('controls.robot_busy');
       }
+      break;
+    case 'saved_differently':
+      return t('schedule.unconfirmed');
   }
   return t('controls.failed_plain');
 }
@@ -233,8 +263,9 @@ export function useScheduleControls(
   const [said, setSaid] = useState<Said | null>(null);
 
   const entry = said ? entryOf(schedules, said.call.schedule) : undefined;
-  // Only a list read in full says that it is gone.
-  const over = said !== null && (said.entityId !== entityId || said.epoch !== epoch || (!entry && schedules?.status === 'ready'));
+  // Only a list read in full says that it is gone. One that was to be saved need not be there.
+  const gone = !entry && schedules?.status === 'ready' && said?.call.action !== 'save_schedule';
+  const over = said !== null && (said.entityId !== entityId || said.epoch !== epoch || gone);
   const version = entry?.version ?? null;
   useLayoutEffect(() => {
     if (over) {
@@ -242,12 +273,12 @@ export function useScheduleControls(
     } else if (said && version !== null && version !== said.version) {
       // The change that the answer told of may come after it.
       const told = said.version === null || (said.answer.code === 'refused' && said.answer.reason === 'settings_changed'
-        && said.call.action === 'switch_schedule' && said.call.version === said.version);
+        && said.call.action !== 'delete_schedule' && said.call.version === said.version);
       setSaid(told ? { ...said, version } : null);
     }
   }, [said, over, version]);
 
-  const send = (call: ScheduleCall): Promise<ControlAnswer | ControlRejected> => {
+  const send: ScheduleControls['send'] = (call, answered) => {
     const now = latest.current;
     if (out.current?.entityId === now.entityId) {
       console.debug('roborock-dashboard-card: control %s: not sent: another change is out', call.action);
@@ -261,11 +292,12 @@ export function useScheduleControls(
     console.debug(
       'roborock-dashboard-card: control %s: sending%s',
       call.action,
-      call.action === 'delete_schedule' ? '' : call.on ? ' (on)' : ' (off)',
+      call.action !== 'switch_schedule' ? '' : call.on ? ' (on)' : ' (off)',
     );
     return sendControl(now.hass, now.entityId, call).then((answer) => {
       const why = answer.code === 'rejected' ? answer.error : answer.reason;
       console.debug('roborock-dashboard-card: control %s: answered %s', call.action, why ? `${answer.code} ${why}` : answer.code);
+      answered?.(answer);
       // Not where the card went on to another vacuum, and sent something there.
       if (out.current === mine) {
         const done = latest.current;
@@ -283,6 +315,7 @@ export function useScheduleControls(
     sending: sent?.entityId === entityId ? { id: sent.call.schedule, action: sent.call.action } : null,
     notice: text === null ? null : { id: said!.call.schedule, text },
     send,
+    forget: () => setSaid(null),
   };
 }
 

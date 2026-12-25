@@ -13,6 +13,7 @@ import type {
   PhotosPayload,
   RecordPayload,
   RoomSettingsAnswer,
+  ScheduleReadAnswer,
 } from '../src/data/types';
 import { createFakeHass, SCENARIOS, type Scenario } from './fake-hass';
 import { ID_FIELDS, laterDay, loadScenario, RECORDED_SCENARIOS, TIME_FIELDS } from './scenarios';
@@ -394,7 +395,9 @@ describe('the demo that starts rooms and zones with settings of their own', () =
 describe('the demo of the schedules', () => {
   it.each(['schedules', 'idle', 'cleaning'] as const)('answers the ask in "%s"', async (scenario) => {
     const hass = createFakeHass(scenario, () => {}).hass('en');
-    expect(await hass.callWS(ask('roborock_dashboard/schedules', { panel: 'schedule' }))).toEqual({ code: 'ok' });
+    const { modes, ...rest } = await hass.callWS<ScheduleReadAnswer>(ask('roborock_dashboard/schedules', { panel: 'schedule' }));
+    expect(rest).toEqual({ code: 'ok', can_save: true, takes_rooms: true });
+    expect(modes!.map(({ mode }) => mode)).toEqual(['smart_mode', 'vac_then_mop', 'vac_and_mop', 'mop', 'vacuum']);
   });
 });
 
@@ -411,6 +414,13 @@ describe('the demo of a change of a schedule', () => {
     const off = pushed.at(-1)!.schedules!;
     expect([off.next, off.entries.find(({ id }) => id === next!.id)!.state]).toEqual([null, 'off']);
     expect(off.entries).toHaveLength(entries.length);
+    const save = { action: 'save_schedule', time: '06:10', days: [2], values: entries.find(({ id }) => id === next!.id)!.values };
+    const added = { ...save, schedule: '1766570000099', version: null, place: { kind: 'rooms', map: 0, map_rooms_version: '', segments: [17] } };
+    expect(await callWS(ask('roborock_dashboard/control', added))).toEqual({ code: 'ok' });
+    const saved = pushed.at(-1)!.schedules!;
+    expect(saved.entries).toHaveLength(entries.length + 1);
+    expect(saved.entries.at(-1)).toMatchObject({ time: '06:10', days: [2], state: 'on', edit: 'all', rooms: [{ id: 17, name: 'Living room', on_map: true }] });
+    expect(await callWS(ask('roborock_dashboard/control', { action: 'delete_schedule', schedule: '1766570000099' }))).toEqual({ code: 'ok' });
     expect(await change('delete_schedule')).toEqual({ code: 'ok' });
     expect(pushed.at(-1)!.schedules!.entries.map(({ id }) => id)).toEqual(entries.map(({ id }) => id).filter((id) => id !== next!.id));
   });

@@ -1,0 +1,497 @@
+import { render } from 'preact';
+import { act } from 'preact/test-utils';
+import commands from '../../../../tests/fixtures/websocket/commands.json';
+import liveSchedules from '../../../../tests/fixtures/websocket/live_schedules.json';
+import type { DashboardData, ScheduleMemory } from '../../card/panels';
+import type { ControlAnswer } from '../../data/controls';
+import type { RoomGrid } from '../../data/map-rooms';
+import { PhotoChanges } from '../../data/photo-changes';
+import type { ScheduleCall, ScheduleControls } from '../../data/schedules';
+import type { LivePayload, RoomModeSettings, ScheduleEntry, SchedulesPayload } from '../../data/types';
+import { createTranslator } from '../../i18n';
+import { mount, noFacts, noSchedules, texts, VACUUM } from '../../testing/fake-hass';
+import { HOUSE, houseGrid } from '../../testing/zones';
+import type { Form } from '../../ui/form';
+import { ScheduleTab } from './index';
+
+const ALL = liveSchedules.schedules as SchedulesPayload;
+const recorded = (digit: number) => ALL.entries.find(({ id }) => id.endsWith(String(digit).padStart(2, '0')))!;
+const MODES = commands.answers.schedules.examples.ok.modes as RoomModeSettings[];
+const OFFER = { saves: true, takesRooms: true, modes: MODES };
+const NOW = new Date('2026-12-07T19:30:00Z');
+/** The room 16 in the upper left quarter, 17 over the lower half. */
+const gridWith = (version: string, map = 0): RoomGrid => ({
+  ...houseGrid,
+  payload: { ...HOUSE, map, version, labels: [{ id: 16, x: 0.25, y: 0.25 }, { id: 17, x: 0.5, y: 0.75 }] },
+});
+const GRID = gridWith('v1');
+const NAMES = { '16': 'Kitchen', '17': 'Living room' };
+/** Of two rooms, and of the whole home. */
+const ROOMS = { ...recorded(1), values: { mode: 'vac_and_mop', fan: 102, water: 202, route: 300, passes: 1 } } as ScheduleEntry;
+const WHOLE = { ...ROOMS, id: '1766570000012', version: 'aaaa', time: '10:15', days: [2], map: null, map_name: null, rooms: [] } as ScheduleEntry;
+const PICTURE = { url: '/map.png', asked: 0 } as unknown as ReturnType<DashboardData['mapPicture']>;
+
+interface Given {
+  entries?: ScheduleEntry[];
+  schedules?: Partial<SchedulesPayload>;
+  offer?: ScheduleMemory['offer'];
+  grid?: RoomGrid | null;
+  form?: Form;
+  language?: string;
+  /** False without the controls of the card. */
+  controls?: boolean;
+  /** The clean that is open. */
+  open?: string | null;
+}
+
+/** The tab with the memory and the controls that the shell keeps, so that it can go and come back. */
+async function show(first: Given = {}) {
+  const memory: ScheduleMemory = { open: first.open ?? null, draft: null, offer: first.offer === undefined ? OFFER : first.offer };
+  const kept = { photoChanges: new PhotoChanges(), failedPictures: new Set(), mapShape: {}, mapZoom: { places: new Map() } };
+  let given = first;
+  let sending: ScheduleControls['sending'] = null;
+  let settle: ((answer: ControlAnswer) => void) | null = null;
+  const forget = vi.fn();
+  const send = vi.fn((call: ScheduleCall, answered?: (answer: ControlAnswer) => void) => {
+    sending = { id: call.schedule, action: call.action };
+    void draw();
+    return new Promise<ControlAnswer>((resolve) => {
+      settle = (answer) => {
+        sending = null;
+        answered?.(answer);
+        resolve(answer);
+      };
+    });
+  });
+  const element = () => {
+    const { entries = [ROOMS, WHOLE], schedules, grid = GRID, form = 'wide', language = 'en', controls = true } = given;
+    return (
+      <ScheduleTab
+        data={
+          {
+            ...noSchedules(),
+            live: {
+              status: 'ready',
+              data: { ...liveSchedules, schedules: { ...ALL, next: null, entries, ...schedules } } as unknown as LivePayload,
+            },
+            entityId: VACUUM,
+            facts: noFacts(),
+            mapPicture: () => PICTURE,
+            mapRooms: { grid, names: NAMES },
+            controls: null,
+            ...kept,
+            schedule: memory,
+            scheduleControls: controls ? { sending, notice: null, send, forget } : null,
+            useSchedules: () => ({ asking: false, retry: vi.fn() }),
+          } as unknown as DashboardData
+        }
+        nav={{ panel: 'schedule', recordId: null, available: () => true, open: () => {} }}
+        t={createTranslator(language)}
+        language={language}
+        form={form}
+      />
+    );
+  };
+  const root = await mount(element());
+  const draw = () => render(element(), root);
+  return {
+    root, memory, send, forget,
+    again: (next: Given = {}) => act(() => {
+      given = { ...given, ...next };
+      draw();
+    }),
+    /** Another tab, then this one again. */
+    leave: () => act(() => render(null, root)),
+    answer: (answer: ControlAnswer, entries?: ScheduleEntry[]) =>
+      act(async () => {
+        given = { ...given, ...(entries && { entries }) };
+        settle!(answer);
+        draw();
+      }),
+  };
+}
+
+const press = (target: Element | null | undefined) =>
+  act(() => {
+    (target as HTMLElement).focus();
+    (target as HTMLElement).click();
+  });
+/** A button by the words on it, in the form or in the head of the list. */
+const named = (root: ParentNode, name: string, within = '.zone-details') =>
+  [...root.querySelectorAll<HTMLElement>(`${within} button`)].find((one) => one.textContent === name);
+const add = (root: ParentNode) => named(root, 'Add', '.schedule-list')!;
+const save = (root: ParentNode) => root.querySelector<HTMLElement>('.schedule-save .control-main')!;
+const cancel = (root: ParentNode) => root.querySelector<HTMLElement>('.schedule-save .control-secondary')!;
+const line = (root: ParentNode) => root.querySelector('.schedule-save > .control-note')?.textContent;
+const field = (root: ParentNode) => root.querySelector<HTMLInputElement>('.schedule-time input');
+const setTime = (root: ParentNode, time: string) =>
+  act(() => {
+    field(root)!.value = time;
+    field(root)!.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+const day = (root: ParentNode, name: string) => root.querySelector<HTMLElement>(`.schedule-days [aria-label="${name}"]`);
+const pressed = (root: ParentNode) =>
+  [...root.querySelectorAll('.schedule-days [aria-pressed="true"]')].map((one) => one.getAttribute('aria-label'));
+const place = (root: ParentNode, name: string) =>
+  [...root.querySelectorAll<HTMLElement>('.schedule-what .clean-tab')].find((one) => one.textContent!.startsWith(name));
+const row = (root: ParentNode, id: string) => root.querySelector<HTMLElement>(`[data-entry="${id}"]`)!;
+const opener = (root: ParentNode, id: string) => row(root, id).querySelector<HTMLElement>('.setting-row')!;
+const flip = (root: ParentNode, id: string) => row(root, id).querySelector<HTMLElement>('[role="switch"]')!;
+const heading = (root: ParentNode) => root.querySelector('.schedule-head')?.textContent;
+/** The rooms of the map with their checks, which are buttons of their own. */
+const room = (root: ParentNode, name: string) =>
+  [...root.querySelectorAll<HTMLElement>('.map-view [role="checkbox"], .map-view [aria-pressed], .map-view [aria-checked]')].find((one) =>
+    (one.getAttribute('aria-label') ?? one.textContent)!.includes(name),
+  );
+/** Tells the map its size, as a browser does once the picture is there. */
+const loadMap = (root: ParentNode) =>
+  act(() => {
+    const img = root.querySelector<HTMLImageElement>('img.map')!;
+    Object.defineProperty(img, 'naturalWidth', { value: 400, configurable: true });
+    Object.defineProperty(img, 'naturalHeight', { value: 300, configurable: true });
+    img.dispatchEvent(new Event('load'));
+  });
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'], now: NOW });
+  vi.spyOn(console, 'debug').mockImplementation(() => {});
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  document.body.replaceChildren();
+});
+
+describe('the form of a new clean', () => {
+  it('goes from nothing to its call, and says on the way what Save waits for', async () => {
+    const { root, send, answer, memory } = await show();
+    await press(add(root));
+    expect(heading(root)).toBe('New clean');
+    expect(document.activeElement).toBe(field(root));
+    expect([field(root)!.value, pressed(root), line(root), named(root, 'Delete')]).toEqual(['', [], 'Choose a time and at least one day.', undefined]);
+    expect(texts(root, '.schedule-when .control-note')).toEqual([]);
+    expect(save(root).getAttribute('aria-disabled')).toBe('true');
+    await press(save(root));
+    expect(send).not.toHaveBeenCalled();
+    await setTime(root, '07:05');
+    await press(day(root, 'Saturday'));
+    // Monday evening for the vacuum.
+    expect(texts(root, '.schedule-when .control-note')).toEqual(['Next: Saturday, 12 December']);
+    expect(line(root)).toBe('');
+    await press(day(root, 'Sunday'));
+    await press(place(root, 'Rooms'));
+    expect(line(root)).toBe('Choose at least one room.');
+    await loadMap(root);
+    await press(room(root, 'Living room'));
+    expect(line(root)).toBe('');
+    await press(save(root));
+    expect(send.mock.calls.map(([call]) => call)).toEqual([
+      {
+        action: 'save_schedule', schedule: String(NOW.getTime()), version: null, time: '07:05', days: [0, 6],
+        place: { kind: 'rooms', map: 0, map_rooms_version: 'v1', segments: [17] },
+        values: { mode: 'vac_and_mop', fan: 102, water: 202, route: 300, passes: 1 },
+      },
+    ]);
+    // Everything waits with it.
+    expect(save(root).getAttribute('aria-busy')).toBe('true');
+    await press(cancel(root));
+    await press(day(root, 'Monday'));
+    await press(room(root, 'Kitchen'));
+    await press(opener(root, ROOMS.id));
+    await press(add(root));
+    expect([pressed(root), heading(root)]).toEqual([['Saturday', 'Sunday'], 'New clean']);
+    expect(add(root).getAttribute('aria-disabled')).toBe('true');
+    expect(root.querySelector('.schedule-unsaved')).toBeNull();
+    const saved = { ...ROOMS, id: String(NOW.getTime()), version: 'n1', time: '07:05', days: [0, 6] };
+    await answer({ code: 'ok' }, [ROOMS, WHOLE, saved]);
+    expect([memory.open, heading(root), field(root)!.value]).toEqual([saved.id, undefined, '07:05']);
+    expect(opener(root, saved.id).getAttribute('aria-current')).toBe('true');
+    // Save stays where it was, with the focus.
+    expect(root.contains(document.activeElement)).toBe(true);
+    expect(document.activeElement).not.toBe(document.body);
+  });
+
+  it('is not sent while its answer is out, and stays when that is not ok', async () => {
+    const { root, send, answer } = await show();
+    await press(add(root));
+    await setTime(root, '07:05');
+    await press(day(root, 'Friday'));
+    await press(save(root));
+    await press(save(root));
+    expect(send).toHaveBeenCalledTimes(1);
+    await answer({ code: 'timeout' });
+    expect([heading(root), field(root)!.value, pressed(root)]).toEqual(['New clean', '07:05', ['Friday']]);
+    await press(save(root));
+    expect(send.mock.calls[1][0]).toEqual(send.mock.calls[0][0]);
+  });
+
+  it('is there as it was after another tab and in another form of the card, and Cancel gives back what was open', async () => {
+    const { root, memory, again, leave } = await show({ open: WHOLE.id });
+    await press(add(root));
+    expect(opener(root, WHOLE.id).getAttribute('aria-current')).toBeNull();
+    await setTime(root, '06:00');
+    await leave();
+    await again({ form: 'narrow' });
+    expect([heading(root), field(root)!.value]).toEqual(['New clean', '06:00']);
+    await again({ form: 'medium' });
+    expect(field(root)!.value).toBe('06:00');
+    await press(cancel(root));
+    expect([memory.open, memory.draft?.draft.id, field(root)!.value]).toEqual([WHOLE.id, WHOLE.id, '10:15']);
+    expect(document.activeElement).toBe(add(root));
+  });
+
+  it('is saved also where the answer comes while another tab is open', async () => {
+    const { root, memory, answer, leave } = await show();
+    await press(add(root));
+    await setTime(root, '07:05');
+    await press(day(root, 'Friday'));
+    await press(save(root));
+    await leave();
+    await answer({ code: 'ok' }, [ROOMS, { ...WHOLE, id: String(NOW.getTime()) }]);
+    expect(memory.open).toBe(String(NOW.getTime()));
+    expect(field(root)!.value).toBe('10:15');
+  });
+
+  it.each([
+    ['another clean at its time', [{ ...WHOLE, time: '07:05', days: [1, 2, 3, 4, 5] }], 'Another clean is already set for this time: Mon–Fri.'],
+    ['no place left', Array.from({ length: 10 }, (_, at) => ({ ...WHOLE, id: `x${at}` })), 'The schedule is full: it holds 10 cleans.'],
+  ])('cannot be saved with %s', async (_name, entries, text) => {
+    const { root } = await show({ entries });
+    await press(add(root));
+    await setTime(root, '07:05');
+    for (const name of ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday']) {
+      await press(day(root, name));
+    }
+    expect([line(root), save(root).getAttribute('aria-disabled')]).toEqual([text, 'true']);
+  });
+
+  it('has SmartPlan for the whole home only, and says that it chooses the rest', async () => {
+    const { root, memory } = await show();
+    await press(add(root));
+    await press(named(root, 'ModeVac & Mop'));
+    await press([...root.querySelectorAll('.setting-rows button')].find((one) => one.textContent === 'SmartPlan'));
+    expect(memory.draft!.draft.values.mode).toBe('smart_mode');
+    expect(root.querySelector('.setting-rows')!.textContent).toContain('sets suction, water, passes and route itself');
+    await press(place(root, 'Rooms'));
+    expect(memory.draft!.draft.values.mode).toBe('vac_and_mop');
+    expect([...root.querySelectorAll('.setting-rows button')].map((one) => one.textContent)).not.toContain('SmartPlan');
+  });
+
+  it('has no Rooms on a vacuum that takes none', async () => {
+    const { root } = await show({ offer: { ...OFFER, takesRooms: false } });
+    await press(add(root));
+    expect(place(root, 'Rooms')).toBeUndefined();
+    expect(texts(root, '.schedule-what dl > div')).toEqual(['What to cleanWhole home']);
+  });
+
+  it('waits for the rooms of the map as Clean does, and asks for them again on another map', async () => {
+    const { root, again } = await show();
+    await press(add(root));
+    await setTime(root, '07:05');
+    await press(day(root, 'Friday'));
+    await press(place(root, 'Rooms'));
+    await loadMap(root);
+    await press(room(root, 'Kitchen'));
+    expect(line(root)).toBe('');
+    await again({ grid: null });
+    expect([line(root), save(root).getAttribute('aria-disabled')]).toEqual(['', 'true']);
+    expect(root.querySelector('.schedule-what')!.textContent).toContain('The rooms of the map are not known yet');
+    await again({ grid: gridWith('v2') });
+    expect(line(root)).toBe('The map changed. Choose the rooms again.');
+  });
+
+  it('asks for no room of a clean while the map is not known, and has its rooms once it is', async () => {
+    const { root, again } = await show({ open: ROOMS.id, grid: null });
+    expect([line(root), save(root).getAttribute('aria-disabled')]).toEqual(['', 'true']);
+    await again({ grid: GRID });
+    expect([place(root, 'Rooms')!.textContent, save(root).getAttribute('aria-disabled')]).toEqual(['Rooms (2)', null]);
+  });
+
+  it('is not there without the modes, for whoever may not change the schedule and where nothing can be saved', async () => {
+    const { root, again, memory } = await show({ offer: null });
+    expect(add(root).getAttribute('aria-disabled')).toBe('true');
+    await press(add(root));
+    expect([heading(root), root.querySelector('form, .schedule-save')]).toEqual([undefined, null]);
+    memory.offer = OFFER;
+    await again({ schedules: { can_change: false } });
+    expect(add(root).getAttribute('aria-disabled')).toBe('true');
+    expect(root.querySelector('.schedule-save')).toBeNull();
+    await again({ schedules: {}, controls: false });
+    expect([add(root), root.querySelector('.schedule-save')]).toEqual([undefined, null]);
+    memory.offer = { ...OFFER, saves: false };
+    await again({ controls: true });
+    expect([add(root), root.querySelector('.schedule-save')]).toEqual([undefined, null]);
+  });
+
+  it('reads in Polish', async () => {
+    const { root } = await show({ language: 'pl' });
+    await press(named(root, 'Dodaj', '.schedule-list'));
+    expect([heading(root), line(root)]).toEqual(['Nowe sprzątanie', 'Wybierz godzinę i co najmniej jeden dzień.']);
+    expect(texts(root, '.schedule-days button')).toEqual(['Pn', 'Wt', 'Śr', 'Cz', 'Pt', 'So', 'Nd']);
+    await setTime(root, '07:05');
+    await press(day(root, 'Sobota'));
+    expect(texts(root, '.schedule-when .control-note')).toEqual(['Najbliższe: sobota, 12 grudnia']);
+    expect([save(root).textContent, cancel(root).textContent]).toEqual(['Zapisz', 'Anuluj']);
+  });
+});
+
+describe('the form of a clean of the list', () => {
+  it('changes only the minute, and keeps the rooms and the values', async () => {
+    const { root, send } = await show({ open: ROOMS.id });
+    expect([field(root)!.value, pressed(root), place(root, 'Rooms')!.getAttribute('aria-checked')]).toEqual(['17:43', ['Monday'], 'true']);
+    expect(texts(root, '.schedule-days button')).toEqual(['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su']);
+    await setTime(root, '17:44');
+    await press(save(root));
+    expect(send.mock.calls[0][0]).toEqual({
+      action: 'save_schedule', schedule: ROOMS.id, version: ROOMS.version, time: '17:44', days: [1],
+      place: { kind: 'rooms', map: 0, map_rooms_version: 'v1', segments: [16, 17] }, values: ROOMS.values,
+    });
+  });
+
+  it('may be saved as it is', async () => {
+    const { root, send } = await show({ open: WHOLE.id });
+    await press(save(root));
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['on', 'Save'],
+    ['off', 'Save and turn on'],
+    ['disable', 'Save and turn on'],
+  ] as const)('of one that is %s has "%s"', async (state, label) => {
+    const { root } = await show({ entries: [{ ...ROOMS, state }] });
+    expect(save(root).textContent).toBe(label);
+  });
+
+  it('says above it that the vacuum does not accept it, and asks for its rooms', async () => {
+    const { root } = await show({ entries: [recorded(9)] });
+    expect(root.querySelector('.schedule-warning')!.textContent).toBe('The rooms on the map have changed. Choose them again.');
+    expect(line(root)).toBe('Choose at least one room.');
+  });
+
+  it('changes only the time and the days of one in Customize, whose rest is text', async () => {
+    const { root, send } = await show({ entries: [recorded(2)] });
+    expect(texts(root, '.schedule-what dt, .schedule-what dd')).toEqual(['What to clean', 'Whole home', 'Mode', 'Customize']);
+    expect(texts(root, '.schedule-what .control-note')).toEqual(['Only the time and days can be changed here.']);
+    await press(day(root, 'Monday'));
+    await press(save(root));
+    expect(send.mock.calls[0][0]).toMatchObject({ days: [0, 1, 6], values: recorded(2).values });
+  });
+
+  it.each([
+    ['another map', recorded(4)],
+    ['something the card does not know', recorded(3)],
+    ['a patrol', recorded(7)],
+    ['one that runs once', recorded(6)],
+    ['a time that cannot be read', recorded(10)],
+  ])('is not there for %s', async (_name, entry) => {
+    const { root } = await show({ entries: [entry] });
+    expect(root.querySelector('.schedule-save, .schedule-days')).toBeNull();
+    expect(root.querySelector('.schedule-what')).not.toBeNull();
+  });
+
+  it('holds back the other rows, Add and every switch while it has changes, until Cancel', async () => {
+    const { root, send, forget, memory } = await show({ open: ROOMS.id });
+    expect(root.querySelector('.schedule-unsaved')).toBeNull();
+    await press(day(root, 'Tuesday'));
+    expect(root.querySelector('.schedule-list .schedule-unsaved')!.textContent).toBe('Save or cancel the changes first.');
+    for (const target of [flip(root, ROOMS.id), flip(root, WHOLE.id), opener(root, WHOLE.id), opener(root, ROOMS.id), add(root)]) {
+      await press(target);
+    }
+    expect([flip(root, ROOMS.id), flip(root, WHOLE.id), opener(root, WHOLE.id), add(root)].map((one) => one.getAttribute('aria-disabled'))).toEqual(
+      Array(4).fill('true'),
+    );
+    expect([send.mock.calls.length, memory.open, pressed(root)]).toEqual([0, ROOMS.id, ['Monday', 'Tuesday']]);
+    await press(cancel(root));
+    expect(forget).toHaveBeenCalledTimes(1);
+    expect([pressed(root), root.querySelector('.schedule-unsaved')]).toEqual([['Monday'], null]);
+    expect(document.activeElement).toBe(cancel(root));
+    await press(flip(root, ROOMS.id));
+    expect(send.mock.calls[0][0]).toMatchObject({ action: 'switch_schedule', schedule: ROOMS.id });
+    // A change of its own clean is out: the form waits with it.
+    await press(day(root, 'Tuesday'));
+    expect(pressed(root)).toEqual(['Monday']);
+  });
+
+  it('keeps its changes when the clean changes meanwhile, and takes the new values without any', async () => {
+    const other = { ...ROOMS, version: 'bbbb', time: '18:00', days: [4] };
+    const { root, again, send } = await show({ open: ROOMS.id });
+    await again({ entries: [other, WHOLE] });
+    expect([field(root)!.value, pressed(root)]).toEqual(['18:00', ['Thursday']]);
+    await press(day(root, 'Friday'));
+    await again({ entries: [{ ...other, version: 'cccc', time: '19:00' }, WHOLE] });
+    expect([field(root)!.value, pressed(root)]).toEqual(['18:00', ['Thursday', 'Friday']]);
+    await press(save(root));
+    expect(send.mock.calls[0][0]).toMatchObject({ version: 'bbbb', time: '18:00' });
+  });
+
+  it('says why its clean cannot be saved once it cannot be changed here any more', async () => {
+    const { root, again } = await show({ open: ROOMS.id });
+    await press(day(root, 'Tuesday'));
+    await again({ entries: [{ ...ROOMS, edit: 'none' }, WHOLE], grid: gridWith('u1', 1) });
+    expect(line(root)).toBe('This clean is for another map. You can turn it off or on and delete it here.');
+    expect(save(root).getAttribute('aria-disabled')).toBe('true');
+    await press(cancel(root));
+    expect(root.querySelector('.schedule-save')).toBeNull();
+  });
+
+  it('stays with its changes when its clean is gone, and closes without any', async () => {
+    const { root, again, memory } = await show({ open: ROOMS.id });
+    await press(day(root, 'Tuesday'));
+    await again({ entries: [WHOLE] });
+    expect([pressed(root), memory.open]).toEqual([['Monday', 'Tuesday'], ROOMS.id]);
+    await press(cancel(root));
+    expect([memory.open, field(root)!.value]).toEqual([null, '10:15']);
+  });
+
+  it('goes with its changes as the user deletes its clean', async () => {
+    const { root, again, answer, memory } = await show({ open: ROOMS.id });
+    await press(day(root, 'Tuesday'));
+    await press(named(root, 'Delete'));
+    await press(root.querySelector('.part-question .part-reset'));
+    // The list says it before the answer.
+    await again({ entries: [WHOLE] });
+    expect(field(root)!.value).toBe('10:15');
+    await answer({ code: 'ok' });
+    expect([memory.open, field(root)!.value]).toEqual([null, '10:15']);
+  });
+
+  it('is on a phone in the place of the list, with the map in What only for rooms', async () => {
+    const { root, memory } = await show({ form: 'narrow' });
+    expect(root.querySelector('.schedule-save')).toBeNull();
+    await press(opener(root, ROOMS.id));
+    expect(heading(root)).toBe('17:43, Mon');
+    expect(root.querySelector('.schedule-list')).toBeNull();
+    expect(texts(root, '.schedule-what .schedule-hint')).toEqual(['Tap rooms to choose them']);
+    expect(root.querySelectorAll('.map-view')).toHaveLength(1);
+    expect(root.querySelector('.schedule-what .map-view')).not.toBeNull();
+    // Save is the last thing of the tab.
+    expect(root.querySelector('.zone-details')!.lastElementChild!.lastElementChild!.classList.contains('schedule-save')).toBe(true);
+    await press(place(root, 'Whole home'));
+    expect(root.querySelector('.map-view')).toBeNull();
+    const back = root.querySelector<HTMLElement>('.back')!;
+    expect(back.getAttribute('aria-disabled')).toBe('true');
+    await press(back);
+    expect(memory.open).toBe(ROOMS.id);
+    expect(texts(root, '.schedule-unsaved')).toEqual(['Save or cancel the changes first.']);
+    await press(cancel(root));
+    expect(memory.open).toBeNull();
+    expect(document.activeElement).toBe(opener(root, ROOMS.id));
+  });
+
+  it('logs what is done with it, and nothing of the clean', async () => {
+    const { root } = await show({ open: ROOMS.id });
+    await setTime(root, '05:51');
+    await press(cancel(root));
+    await press(add(root));
+    const lines = vi.mocked(console.debug).mock.calls.map((words) => words.join(' '));
+    expect(lines).toEqual(expect.arrayContaining([
+      expect.stringContaining('the form changed: %s the time'),
+      expect.stringContaining('the form cancelled%s , its changes dropped'),
+      expect.stringContaining('a new clean'),
+    ]));
+    for (const secret of ['05:51', '17:43', ROOMS.id, 'Kitchen', String(NOW.getTime())]) {
+      expect(lines.join('\n')).not.toContain(secret);
+    }
+  });
+});

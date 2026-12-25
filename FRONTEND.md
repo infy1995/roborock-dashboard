@@ -32,7 +32,7 @@ does today.
   the cleans, Stage the map with the rooms of the shown one, and Details When and What,
   which stand side by side on a `medium` card where each has 260px. From `medium` the next clean is shown by itself, else
   the first; on a phone a clean opens in place of the list, its map last and only with rooms of the
-  current map. Without a clean to show the section stands alone, across the panel. The line about
+  current map, in the form inside What and only for Rooms. Without a clean to show the section stands alone, across the panel. The line about
   the clock of the vacuum stands once, above the zones. In Photos List holds the section "Show" with
   the filters (on a phone above the photos), Stage the photos by day in tiles
   (the refusals that no viewer shows above them), and Details, in three columns
@@ -919,7 +919,7 @@ are the rules of the controls, which the pull requests that add them keep; where
   clean; an unknown reason has no words. An opened clean says that it can be turned off, on or deleted here
   only where that holds. While the rooms of the current map are not known, a clean of
   rooms does not say why it cannot be changed. Without the right to
-  change the schedule one line over the list says so, all switches are dimmed and there is no Delete. With
+  change the schedule one line over the list says so, all switches are dimmed and there is no Delete, no form, and Add is dimmed. With
   `controls: false` On and Off stand as text, without that line. What a change has to say stands at the top of the tab, one at a time, until the next change, the
   next version of that clean or a new connection. **Delete** stands at the end of an opened clean and asks first
   (`Question`), with the focus on Cancel; Esc and Cancel give it back to Delete. Once the clean is deleted the focus
@@ -927,6 +927,19 @@ are the rules of the controls, which the pull requests that add them keep; where
   tap, and never touch what Clean will clean. Rows stay while they are read again; what
   was not read is never shown as "no cleans". A clean deleted elsewhere closes, and the focus goes
   to the row shown last, else to the first one.
+- **The form of a schedule** (`panels/schedule/form.tsx`; the boards' `schedule-*`). A clean that can be
+  changed here opens as the form, and Add opens an empty one, once the integration told the modes; the rest stays text. The
+  form changes a draft (`data/schedules.ts`) that the shell keeps by vacuum, so it outlives another tab, another
+  vacuum, another width and a reconnect; only Save sends, once. Without a change of the user's the draft
+  follows the list and the map; with one it stays whatever comes, also when its clean is gone. While it has changes the other
+  rows, Add, the way back and every switch, also that of its own clean, wait under one line
+  ("Save or cancel the changes first."), as a switch would give the clean another version and Save would be refused.
+  Save waits only for what a line under it names (or, while the rooms of the map are not known, the line of
+  What), never for a change; it reads "Save and turn on" for a clean that is not on. While it is
+  out the whole form waits. Cancel drops the changes: a new clean gives back what was open before it and the focus
+  to Add; on a phone the list comes back. On the map the rooms of the draft have checks, no
+  numbers, and never touch what Clean cleans. On a phone Save and Cancel stick to the bottom of the
+  window as the last thing of the tab, so that nothing stays under them.
 - **The jobs of the dock** (Maintenance on the boards' `settings-*`; `DockJobs` of
   `ui/controls.tsx`): "Clean the tray" and "Drain the vacuum's tank", each a pill without
   an icon under a sentence of what it does. A tap sends the control once. The pill waits
@@ -1271,8 +1284,8 @@ are the rules of the controls, which the pull requests that add them keep; where
   tap hits a pin). The width and look specs walk the tabs by their buttons,
   so a new panel is checked by them without editing them.
   `card/e2e/settings.spec.ts` holds the columns of Settings at each form, its groups and
-  a switch, `card/e2e/schedule.spec.ts` the columns of Schedule, its way back and
-  the two targets of a row on a phone, and the focus of the question of Delete.
+  a switch, `card/e2e/schedule.spec.ts` the columns of Schedule, its way back,
+  Save at the bottom of a phone and the two targets of a row on a phone, and the focus of the question of Delete.
 - `scripts/wsl_mockup_guard.sh` (rule 10) puts each board beside the demo; it
   does not fail on a difference, so whoever runs it looks at the pictures. Which demo
   state, panel and width belong to each board is in the table of the boards'

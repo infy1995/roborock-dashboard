@@ -34,8 +34,9 @@ describe('useSchedules', () => {
     epoch?: number;
     entityId?: string;
   }
+  const offered = vi.fn();
   function Probe({ panel = 'schedule', status = 'unasked', available = true, epoch = 0, entityId = VACUUM }: Props) {
-    reads = useSchedules(hass, entityId, panel, status, available, epoch);
+    reads = useSchedules(hass, entityId, panel, status, available, epoch, offered);
     asking.push(reads.asking);
     return null;
   }
@@ -72,6 +73,17 @@ describe('useSchedules', () => {
     expect(sent()).toHaveLength(1);
     expect(console.debug).toHaveBeenCalledWith('roborock-dashboard-card: schedules for %s: asking, %s', 'schedule', 'on screen');
     expect(console.debug).toHaveBeenCalledWith('roborock-dashboard-card: schedules for %s: asked, %s', 'schedule', 'ok');
+  });
+
+  it('hands on what the form may offer, and nothing of an answer that does not say it', async () => {
+    offered.mockClear();
+    const { ok } = commands.answers.schedules.examples;
+    await show();
+    await answer(0, ok);
+    expect(offered.mock.calls).toEqual([[{ saves: true, takesRooms: true, modes: ok.modes }]]);
+    await again({ epoch: 1 });
+    await answer(1, { code: 'unavailable' });
+    expect(offered).toHaveBeenCalledTimes(1);
   });
 
   it('asks again for another panel, on a new connection and for another vacuum', async () => {
@@ -470,6 +482,41 @@ describe('useScheduleControls', () => {
     expect([controls.sending?.id, controls.notice]).toEqual(['a', null]);
     await answer(1, { code: 'timeout' });
     expect(controls.notice?.text).toBe(SAID);
+  });
+
+  describe('a Save', () => {
+    const SAVE = saveCall({ ...newDraft(commands.answers.schedules.examples.ok.modes as RoomModeSettings[], 5), time: '07:05', days: [1] }, null);
+    const PLAIN = "Couldn't send the command.";
+
+    it('keeps what it has to say for a new clean that the list does not hold, until it is forgotten', async () => {
+      const answered = vi.fn();
+      await settle(() => void controls.send(SAVE, answered));
+      expect(controls.sending).toEqual({ id: '5', action: 'save_schedule' });
+      await answer(0, { code: 'timeout' });
+      expect(answered).toHaveBeenCalledWith({ code: 'timeout' });
+      expect(controls.notice).toEqual({ id: '5', text: SAID });
+      await again({ entries: [entry('v2')] });
+      expect(controls.notice!.text).toBe(SAID);
+      await settle(() => controls.forget());
+      expect(controls.notice).toBeNull();
+    });
+
+    it.each([
+      [{ code: 'refused', reason: 'map_changed' }, 'The map changed. Choose the rooms again.'],
+      [{ code: 'saved_differently' }, SAID],
+      [{ code: 'ok' }, undefined],
+    ])('that was answered %o says "%s"', async (data, text) => {
+      await send(SAVE);
+      await answer(0, data);
+      expect(controls.notice?.text).toBe(text);
+    });
+
+    it('never says of a changed clean to turn it on again', async () => {
+      await send(SAVE);
+      await answer(0, { code: 'refused', reason: 'settings_changed' });
+      expect(controls.notice!.text).not.toBe(CHANGED);
+      expect(controls.notice!.text).toBe(PLAIN);
+    });
   });
 
   it('logs what was sent and answered, and no schedule', async () => {

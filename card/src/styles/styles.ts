@@ -552,12 +552,12 @@ ol, ul {
   border-radius: 8px;
 }
 .cleans .record[aria-current], .entry-row.selected, .photo-filter[aria-pressed='true'], .group-button[aria-current],
-.station-action.station-stop, .part-question .part-reset, .routine.control[aria-busy='true'],
+.schedule-days [aria-pressed='true'], .station-action.station-stop, .part-question .part-reset, .routine.control[aria-busy='true'],
 .station-action.control[aria-busy='true'] {
   background: color-mix(in srgb, var(--primary-color) 16%, var(--rr-tint-base, var(--rr-section)));
 }
 .cleans .record[aria-current] time, .entry-row.selected .setting-label, .photo-filter[aria-pressed='true'], .group-button[aria-current],
-.station-action.station-stop,
+.schedule-days [aria-pressed='true'], .station-action.station-stop,
 .photo-filter[aria-pressed='true'] .photo-filter-count, .part-question .part-reset,
 .routine.control[aria-busy='true'], .station-action.control[aria-busy='true'] {
   color: var(--rr-primary-ink-strong);
@@ -2346,6 +2346,126 @@ button.part > .icon:last-of-type {
 .schedule-delete .part-reset:not([aria-busy], [aria-disabled]) {
   color: var(--rr-error-ink);
 }
+/* The form of a clean (panels/schedule/form.tsx): the time and the days, then what it does. */
+.schedule-warning ul {
+  margin: 0;
+}
+.schedule-head, .schedule-warning, .schedule-actions {
+  grid-column: 1 / -1;
+}
+.schedule-time {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--secondary-text-color);
+}
+.time-field {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.schedule-time .time-field input {
+  /* Room for a clock of twelve hours too. */
+  min-width: 132px;
+  padding-inline-end: 38px;
+  font-size: 16px;
+  font-weight: 500;
+}
+/* The clock is only drawn: a tap on it is one on the field. */
+.time-field > .icon {
+  position: absolute;
+  inset-inline-end: 12px;
+  color: var(--secondary-text-color);
+  pointer-events: none;
+}
+.schedule-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+  margin-top: 12px;
+}
+.schedule-days button {
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 20px;
+  background: var(--rr-tile);
+  color: var(--primary-text-color);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.schedule-days[aria-disabled] button, .time-field input[aria-disabled] {
+  opacity: 0.45;
+  cursor: default;
+}
+.schedule-what .clean-tabs {
+  margin-bottom: 8px;
+}
+.schedule-what .setting-rows {
+  margin-bottom: -4px;
+}
+.schedule-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.schedule-save > .control-row.schedule-save-row {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: 8px;
+}
+.schedule-save > .schedule-save-row .control {
+  height: 48px;
+}
+.schedule-save > .control-note {
+  margin-top: 8px;
+}
+.schedule-save > .control-note:empty {
+  display: none;
+}
+.control-note.schedule-unsaved {
+  margin: 0 0 8px;
+}
+/* Under the map Delete stands beside Cancel, its question under both. */
+:is(.medium, .wide:not(.full)) .schedule-actions {
+  flex-flow: row wrap;
+  align-items: flex-start;
+}
+:is(.medium, .wide:not(.full)) .schedule-save {
+  flex: 1 1 320px;
+}
+:is(.medium, .wide:not(.full)) .schedule-actions .schedule-delete > .control {
+  height: 48px;
+}
+:is(.medium, .wide:not(.full)) .schedule-actions > div:has(.part-question) {
+  flex: 1 0 100%;
+}
+/* On a phone the map stands in What, and Save sticks to the bottom of the window as the
+   last thing of the tab, so that what is scrolled to its end is clear of it. */
+:is(.narrow, .split) .schedule-what .setting-rows {
+  display: flex;
+}
+:is(.narrow, .split) .schedule-what .map-frame {
+  margin: 0 0 12px;
+}
+.control-note.schedule-hint {
+  margin: 0 0 8px;
+}
+:is(.narrow, .split) .schedule-actions {
+  display: contents;
+}
+:is(.narrow, .split) .schedule-save {
+  position: sticky;
+  z-index: 2;
+  /* One more, so that no line of what scrolls shows under it at a fraction of a pixel. */
+  bottom: -1px;
+  margin: 0 -16px -16px;
+  padding: 12px 16px max(16px, env(safe-area-inset-bottom));
+  border-top: 1px solid var(--divider-color);
+  background: var(--card-background-color);
+}
 :is(.schedule-when, .schedule-what) dl {
   max-width: none;
 }
@@ -2955,6 +3075,10 @@ button.setting-row {
 .entry-row.selected {
   border-radius: 8px;
 }
+/* It cannot be opened now; its switch says itself that it waits. */
+.entry-row.waits > :not(.entry-switch), .back[aria-disabled] {
+  opacity: 0.45;
+}
 .entry-row > .setting-row {
   display: block;
   min-height: 0;
@@ -3070,7 +3194,7 @@ button.setting-row {
   margin: 0;
   padding: 2px 12px 8px;
 }
-.setting-time input {
+:is(.setting-time, .time-field) input {
   box-sizing: border-box;
   min-width: 96px;
   height: 44px;
@@ -3113,7 +3237,7 @@ button.setting-row {
 }
 /* Without the browser's own clock, which is drawn for its colour scheme and not for
    the theme: the time is typed, and a touch opens the picker anyway. */
-.setting-time input::-webkit-calendar-picker-indicator {
+:is(.setting-time, .time-field) input::-webkit-calendar-picker-indicator {
   display: none;
 }
 .setting-time .control.control-main {

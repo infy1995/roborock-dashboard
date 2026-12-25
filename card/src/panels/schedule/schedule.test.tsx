@@ -34,7 +34,7 @@ interface Given {
 /** The tab with one memory of the vacuum, as the shell keeps it; `again` draws it with something else. */
 async function show(given: Given = {}) {
   const kept: Partial<DashboardData> = {
-    schedule: { open: null, draft: null }, photoChanges: new PhotoChanges(), failedPictures: new Set(), mapShape: {}, mapZoom: { places: new Map() },
+    schedule: { open: null, draft: null, offer: null }, photoChanges: new PhotoChanges(), failedPictures: new Set(), mapShape: {}, mapZoom: { places: new Map() },
   };
   const useSchedules = vi.fn();
   const element = ({ schedules, reads, form = 'wide', data, language = 'en' }: Given) => (
@@ -555,7 +555,7 @@ describe('Schedule', () => {
 
     it('wait for whoever may not change the schedule, who is told so once and has no Delete', async () => {
       const { scheduleControls, send } = changing({ notice: { id: 'x', text: 'Old' } });
-      const { root, again } = await show({ schedules: { can_change: false }, data: { scheduleControls } });
+      const { root, again, memory } = await show({ schedules: { can_change: false }, data: { scheduleControls } });
       const switches = [...root.querySelectorAll<HTMLElement>('[role="switch"]')];
       expect(switches.map((one) => one.getAttribute('aria-disabled'))).toEqual(Array(9).fill('true'));
       expect([flips(root, 1)!.getAttribute('aria-checked'), flips(root, 3)!.getAttribute('aria-checked')]).toEqual(['true', 'false']);
@@ -571,7 +571,10 @@ describe('Schedule', () => {
       const patrol = { ...recorded(7), state: 'off', blocked: 'admins_only' } as ScheduleEntry;
       await again({ schedules: { can_change: false, entries: [patrol], next: null }, data: changing() });
       expect(texts(root, '.schedule-list .entry-line')).toEqual(['Patrol']);
-      // Nothing to change, nothing to say.
+      // An empty list says it for Add, unless the vacuum takes no new clean anyway.
+      await again({ schedules: { can_change: false, entries: [], next: null }, data: changing() });
+      expect(root.textContent).toContain(line);
+      memory.offer = { saves: false, takesRooms: true, modes: [] };
       await again({ schedules: { can_change: false, entries: [], next: null }, data: changing() });
       expect(root.textContent).not.toContain(line);
       await again({ language: 'pl', schedules: { can_change: false }, data: changing() });

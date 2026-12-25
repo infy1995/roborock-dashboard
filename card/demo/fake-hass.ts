@@ -21,7 +21,7 @@ import { CLEAN_ORDER } from '../src/data/order';
 import { ROOM_SETTINGS } from '../src/data/room-settings';
 import type { PartKey } from '../src/data/facts';
 import type { Hass, HassConnection, HassEntity } from '../src/data/hass';
-import { SCHEDULES } from '../src/data/schedules';
+import { SCHEDULES, type SaveCall } from '../src/data/schedules';
 import { READ_CLEANING } from '../src/data/settings';
 import type {
   CleaningPayload,
@@ -413,6 +413,14 @@ const ROOM_MODES: RoomModeSettings[] = SAROS_MODES.filter((mode) => !SELF_SETTIN
     default: roomDefaults(mode)[key],
   })),
 }));
+/** Those of a schedule: SmartPlan too, for the whole home, which offers no choice. */
+const SCHEDULE_MODES: RoomModeSettings[] = [
+  {
+    mode: 'smart_mode',
+    settings: ([['fan', 110], ['water', 209], ['route', 306], ['passes', 1]] as const).map(([key, code]) => ({ key, options: [], default: code })),
+  },
+  ...ROOM_MODES,
+];
 /** The settings the rooms start with: each in another mode, the last without settings of its own. */
 const roomTable = (ids: readonly number[]): RoomRow[] =>
   ids.map((id, index) => {
@@ -931,16 +939,18 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
   /** What a choice set of the settings of the vacuum and its dock, by row, over those of the recording. */
   const deviceChosen = new Map<string, Pick<DeviceSettingRow, 'value' | 'time'>>();
   /** The schedules that a tap turned on or off, or deleted (null), over those of the recording. */
-  const switched = new Map<string, Pick<ScheduleEntry, 'state' | 'version'> | null>();
+  const switched = new Map<string, Pick<ScheduleEntry, 'state' | 'version'> | ScheduleEntry | null>();
   let scheduleWrites = 0;
   /** Those schedules of a live payload; the next clean goes with its schedule, as the demo works out no other one. */
-  const withSchedules = ({ schedules }: LivePayload): Partial<LivePayload> => {
+  const withSchedules = ({ schedules, rooms: names }: LivePayload): Partial<LivePayload> => {
     if (switched.size === 0 || !schedules) {
       return {};
     }
-    const entries = schedules.entries.flatMap((entry) =>
-      switched.get(entry.id) === null ? [] : [{ ...entry, ...switched.get(entry.id) }],
-    );
+    const known = new Set(schedules.entries.map(({ id }) => id));
+    const added = [...switched].flatMap(([id, entry]) => (entry && 'kind' in entry && !known.has(id) ? [entry] : []));
+    const entries = [...schedules.entries, ...added]
+      .flatMap((entry) => (switched.get(entry.id) === null ? [] : [{ ...entry, ...switched.get(entry.id) }]))
+      .map((entry) => ({ ...entry, rooms: entry.rooms && entry.rooms.map((room) => ({ ...room, name: room.name ?? names[room.id] ?? null })) }));
     const next = entries.some(({ id, state }) => id === schedules.next?.id && state === 'on') ? schedules.next : null;
     return { schedules: { ...schedules, next, entries } };
   };
@@ -1025,8 +1035,25 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
       const { schedule: id, on } = message;
       scheduleWrites += 1;
       const version = String(scheduleWrites).padStart(16, '0');
-      switched.set(id!, message.action === 'delete_schedule' ? null : { state: on ? 'on' : 'off', version });
+      switched.set(id!, message.action === 'delete_schedule' ? null : { ...switched.get(id!), state: on ? 'on' : 'off', version });
       // As the integration: what it read back comes before its answer.
+      livePushes.forEach((push) => push());
+      return { code: 'ok' };
+    }
+    if (message.action === 'save_schedule') {
+      if (scenario === 'control-fails') {
+        return { code: 'timeout' };
+      }
+      report(`answered ${CONTROL} ${message.action}`);
+      scheduleWrites += 1;
+      const version = String(scheduleWrites).padStart(16, '0');
+      const { schedule: id, time, days, place, values } = message as unknown as SaveCall;
+      const saved: ScheduleEntry = {
+        id, version, time, days, values, state: 'on', kind: 'clean', date: null, map_name: null, edit: 'all', blocked: null,
+        map: place.kind === 'rooms' ? place.map : null,
+        rooms: place.kind === 'rooms' ? place.segments.map((room) => ({ id: room, name: null, on_map: true })) : [],
+      };
+      switched.set(id, saved);
       livePushes.forEach((push) => push());
       return { code: 'ok' };
     }
@@ -1531,7 +1558,7 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
           if (type === DEVICE_SETTINGS || type === SCHEDULES) {
             // The recording holds what was read already.
             report(`answered ${type}`);
-            return { code: 'ok' } as T;
+            return { code: 'ok', ...(type === SCHEDULES && { can_save: true, takes_rooms: true, modes: SCHEDULE_MODES }) } as T;
           }
           if (type === REFRESH) {
             // Core's refresh of the state: the demo's state moves by its own script.

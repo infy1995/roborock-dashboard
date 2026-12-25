@@ -348,8 +348,8 @@ every `settings-*` board has all five.
 ## The 0.19.0 boards
 
 The tab Schedule, second after Now, and the section Next clean on Now. The card shows
-the tab with the switches and Delete, and Next clean. Add and the form are not there yet: an
-opened clean is only shown, with Delete under it.
+all of it but Once: a clean that runs once is only shown, and When has no choice between
+chosen days and Once.
 
 - `schedule-wide`, `schedule-medium`, `schedule-phone`: the list, the map and the form, where Now has
   its columns. A switch acts at once; the rest of a row opens the clean, whose changes wait for Save. In the medium
@@ -378,6 +378,7 @@ opened clean is only shown, with Delete under it.
 - The light theme: the opened row and the chosen days are the tint and the ink of the primary color, the border of the time
   field and the track of a switch that is off are the control gray, warnings and the question of Delete take their
   inks. `system` and `system-light` have a sample of each.
+- The plus of Add is thicker in the card than on the boards: the thin one is the zoom of the map (FRONTEND rule 11).
 - No board draws a wide card with the whole home chosen (the map without a choice and without its hint), a medium or phone form
   that is only shown, the states on a phone, the values of a row of What open (as in Clean on Now), a vacuum whose time zone is not known (no Next clean and no
   Once), nor one that has the tab but takes no changes of its cleans (feature 114 missing).
