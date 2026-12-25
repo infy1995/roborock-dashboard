@@ -1,5 +1,7 @@
 """The passes of the rooms of a clean, worked out of its timeline."""
 
+from collections.abc import Callable
+
 import pytest
 
 from custom_components.roborock_dashboard.parsing import (
@@ -7,9 +9,11 @@ from custom_components.roborock_dashboard.parsing import (
     CleanTimelineEventType,
     RoomPass,
     room_passes,
+    skipped_rooms,
 )
 
 T = CleanTimelineEventType
+type Ended = Callable[[int, int], CleanTimelineEvent]
 
 
 def step(time: int, kind: int, **values: int) -> CleanTimelineEvent:
@@ -40,7 +44,7 @@ def over(time: int) -> CleanTimelineEvent:
 
 def run(
     *timeline: CleanTimelineEvent, complete: bool = True, ends: int | None = None
-) -> list[tuple[int, int, bool]]:
+) -> list[tuple[int, int | None, bool]]:
     """Return the passes as (room, seconds, finished)."""
     found = room_passes(timeline, complete=complete, end=ends)
     return [(item.room, item.seconds, item.finished) for item in found]
@@ -118,12 +122,28 @@ def test_a_state_change_without_its_state_changes_nothing() -> None:
 
 @pytest.mark.parametrize(
     ("code", "seconds"),
-    [(5, 100), (16, 100), (18, 100), (6304, 100), (6, 0), (10, 0), (22, 0), (9999, 0)],
+    [(5, 100), (16, 100), (18, 100), (6304, 100), (6, 0), (10, 0), (22, 0)],
 )
 def test_only_the_states_of_cleaning_count(code: int, seconds: int) -> None:
     timeline = [state(0, code), start(10, 3), end(110, 3), over(300)]
 
     assert run(*timeline) == [(3, seconds, True)]
+
+
+@pytest.mark.parametrize("code", [0, 9999])
+def test_a_state_that_nobody_knows_makes_the_time_of_its_pass_unknown(
+    code: int,
+) -> None:
+    during = [state(0, 18), start(10, 3), state(50, code), state(60, 18), end(110, 3)]
+    before = [state(0, code), start(120, 4), state(130, 18), end(150, 4)]
+    at_once = [start(10, 3), state(50, code), state(50, 18), end(110, 3)]
+    # Left before the pass began.
+    outside = [state(0, code), state(155, 18), start(160, 5), end(200, 5)]
+
+    assert run(*during, over(300)) == [(3, None, True)]
+    assert run(*before, over(300)) == [(4, None, True)]
+    assert run(*at_once, over(300)) == [(3, 100, True)]
+    assert run(*outside, over(300)) == [(5, 40, True)]
 
 
 @pytest.mark.parametrize("complete", [True, False])
@@ -154,6 +174,22 @@ def test_a_skip_of_the_room_or_of_no_named_place_ends_its_pass(
     timeline = [start(10, 3), skip, end(50, 3), over(300)]
 
     assert run(*timeline, complete=complete) == [(3, 40, False)]
+
+
+def test_a_skip_is_of_the_room_it_names_else_of_the_one_the_robot_is_in() -> None:
+    timeline = [
+        # In no room yet.
+        step(5, 63),
+        start(10, 3),
+        step(20, 63, f2=4),
+        step(30, 63, f2=36),
+        step(50, 63),
+        step(60, 63),
+        step(70, 63, f2=3),
+    ]
+
+    assert skipped_rooms(timeline) == (4, 36, 3, 3)
+    assert skipped_rooms(()) == ()
 
 
 def test_an_added_area_before_the_pass_does_not_touch_it() -> None:
@@ -229,6 +265,40 @@ def test_a_task_end_that_the_clean_went_on_after_is_not_its_end() -> None:
         (4, 26, False),
     ]
     assert run(*timeline, ends=600) == [(3, 100, True), (3, 50, True), (4, 26, True)]
+
+
+@pytest.mark.parametrize(
+    "goes_on", [[], [step(120, 13, f131=2)], [enter(120, 3)], [enter(120, 4)]]
+)
+def test_a_start_after_a_task_end_says_that_the_clean_went_on(
+    goes_on: list[CleanTimelineEvent],
+) -> None:
+    timeline = [over(110), *goes_on, start(130, 3), end(200, 3)]
+
+    assert run(*timeline, complete=False, ends=300) == [(3, 70, True)]
+
+
+@pytest.mark.parametrize("ended", [end, lambda time, _: enter(time, 4)])
+def test_no_end_right_before_any_task_end_proves_anything(ended: Ended) -> None:
+    def ended_at(time: int, complete: bool = False) -> bool:
+        timeline = [
+            start(10, 3),
+            ended(time, 3),
+            over(110),
+            step(500, 13, f131=2),
+            start(510, 5),
+            end(560, 5),
+            over(900),
+        ]
+        found = run(*timeline, complete=complete)
+        assert found[1] == (5, 50, True)
+        return found[0][2]
+
+    assert ended_at(99)
+    assert not ended_at(100)
+    assert not ended_at(106)
+    assert not ended_at(110)
+    assert ended_at(106, complete=True)
 
 
 @pytest.mark.parametrize("complete", [True, False])

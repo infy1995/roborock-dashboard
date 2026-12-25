@@ -33,6 +33,7 @@ from .parsing import (
     CleanTimelineEventType,
     RoomPass,
     room_passes,
+    skipped_rooms,
 )
 from .parsing.map_file import MapFile
 from .parsing.map_rooms import room_cells
@@ -61,10 +62,10 @@ class RoomRun:
     """What one room of a clean came to, as raw counts: no single label.
 
     ``started`` and ``finished`` count the room's passes (``room_passes``),
-    ``skipped`` its skips (timeline event 63). ``seconds`` is the time of cleaning
-    in all of its passes, ``None`` when none of them finished. A row made before
-    0.21.0, whose record left the history since, has them as they were then: only
-    the events 42 and 43, and the whole time between the two.
+    ``skipped`` its skips (``skipped_rooms``). ``seconds`` is the time of cleaning
+    in all of its passes, ``None`` when none of them finished or it is not known.
+    A row made before 0.21.0, whose record left the history since, has them as they
+    were then: only the events 42 and 43, and the whole time between the two.
     """
 
     room: int
@@ -134,17 +135,15 @@ def _rooms(
         timeline, complete=record.complete == _COMPLETE, end=record.end
     ):
         passes.setdefault(item.room, []).append(item)
-    skips: Counter[int] = Counter()
+    skips = Counter(skipped_rooms(timeline))
     # As keys: each room once, in order.
     order: dict[int, None] = {}
     for event in timeline:
         room, kind = event.segment_id, event.event_type
-        if room is None:
-            continue
-        if kind is CleanTimelineEventType.segment_skipped:
-            skips[room] += 1
-            order[room] = None
-        elif kind is CleanTimelineEventType.segment_clean_start and room in passes:
+        if room is not None and (
+            kind is CleanTimelineEventType.segment_skipped
+            or (kind is CleanTimelineEventType.segment_clean_start and room in passes)
+        ):
             order[room] = None
     return tuple(
         RoomRun(
@@ -161,12 +160,15 @@ def _rooms(
 def _seconds(passes: Sequence[RoomPass], duration: int | None) -> int | None:
     """Return the time of a room that was finished, over all of its passes.
 
+    ``None`` when the time of one of them is not known.
+
     The states of the timeline give a little more than the record's duration in some
     cleans. Far more is wrong, and stays for the statistics to leave out.
     """
-    if not any(item.finished for item in passes):
+    times = [item.seconds for item in passes if item.seconds is not None]
+    if len(times) < len(passes) or not any(item.finished for item in passes):
         return None
-    seconds = sum(item.seconds for item in passes)
+    seconds = sum(times)
     if duration is not None and duration < seconds <= duration + _DURATION_SLACK:
         return duration
     return seconds

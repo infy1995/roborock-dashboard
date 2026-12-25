@@ -62,7 +62,7 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 | `parsing/obstacles.py` | The obstacles of the maps: those with a photo (`ObstaclePhotoRef`, `obstacle_photo_refs`), those of one map placed on its picture (`MapObstacles`, `map_obstacles`), our id of a photo (`photo_uid`) and the translation keys of the obstacle types (`OBSTACLE_KEYS`, `obstacle_type`). |
 | `parsing/past_map.py` | The map of a past clean: `PastMap` (its PNG and the obstacles placed on it, none for a rotated map, and the layers that `source.py` cut from the same answer), `past_map_from_content` which builds it from the library's parsed `MapContent`, and `PastMapUnavailable` with the reasons `empty` and `unparseable`. |
 | `parsing/map_file.py` | The container of the robot's map file: `split_map_file` reads its header and cuts it into `MapBlock`s with every length bounded, and keeps the blocks before any damage (`MapFile.truncated`). Only `parsing/map_rooms.py` and `parsing/map_layers.py` use it. |
-| `parsing/map_layers.py` | The layers of a past clean's map: `cut_layers` keeps of a map file only the blocks of `LAYER_BLOCKS` (charger, grid, path, clean zones, selected rooms, carpet and mopped flags, mop path flags, dirt rectangles), byte for byte, behind a new 20-byte header (`b""` when none is there; never an obstacle or photo block), `read_layers` splits such a file again, and `has_mopped` says whether block 17 marks where the mop went (bit 4, which stays in the robot's map; without the block it is no data). `LAYERS_VERSION` names what the file holds. It logs nothing. |
+| `parsing/map_layers.py` | The layers of a past clean's map: `cut_layers` keeps of a map file only the blocks of `LAYER_BLOCKS` (charger, grid, path, clean zones, selected rooms, carpet and mopped flags, mop path flags, dirt rectangles), byte for byte, behind a new 20-byte header (`b""` when none is there; never an obstacle or photo block), `read_layers` splits such a file again, and `has_mopped` says whether block 17 marks mopped cells (bit 4; the marks stay in the robot's map, so they say something only of a clean that mopped; without the block it is no data). Only the log of the layers uses it. `LAYERS_VERSION` names what the file holds. It logs nothing. |
 | `parsing/map_blocks.py` | The blocks of the map file with a known layout, decoded into typed records in millimetres (`decode_map` gives a `MapData`): the grid with its cell kinds, room boxes and the one conversion from millimetres to cells (`MapGrid`, `classify_cell`, `to_cells`), the carpet flags, the positions, paths, zones, walls and obstacles, and the smaller blocks. A block that does not fit its layout, a repeated one that is superseded and every block without a decoder stay as raw bytes in `MapData.raw`, a misfit with a `Problem` that names a fixed reason (`length`, `header`, `size`, or `records` for more than `MAX_RECORDS` of them) and never any bytes. Only the grid is used, by `parsing/map_rooms.py` (through `decode_grid`); the integration does not call `decode_map`. |
 | `parsing/map_rooms.py` | The rooms of the current map for the card: `read_map_rooms` splits the map file bytes core holds and builds `MapRooms` from the grid (`map_rooms`): the room of each cell as compact runs of letters (`ROOM_LETTERS`, top row first; `cell_letters` expands them again, for the zones of a control), one place inside each room for its name (`RoomLabel`, the cell farthest from the room's edge by a two-pass chamfer distance over the grid, ties to the cell nearest the room's centre of mass, then the leftmost, then the highest, so in the middle of an L-shaped room and never outside it), the `MapFrame` that turns a place on the picture (fractions of its width and height) into the robot's millimetres and back (the inverse of the library's `dimensions.to_img` that `parsing/obstacles.py` places pins by), and a `version` that follows the rooms, their labels, the frame and the map flag, not the robot's path. `MapRoomsError` names a file without a usable grid. `room_cells` counts the cells of each room of a split map file the same way (the removed cells outside). It logs nothing. `map_rooms` keeps the `MapRooms` of the last 4 grids it built (least recently used out first, keyed by flag, grid and removed cells), so the labels are worked out once per grid however often core refreshes the map; that cache retains those grids' cell bytes (the grid, never the map file or its path). |
 | `parsing/clean_modes.py` | The Roborock app's rules of the cleaning settings: the library-shaped part with the names, signatures and codes of python-roborock's pull requests 1055 and 1064 (implemented from the app's rules; it goes once core ships a python-roborock with them) and ours on top: the modes the card shows (`get_app_mode`, with vac then mop from the robot's `seq_type`), the options of each setting (`get_setting_options`), what a mode button writes (`get_mode_button_codes`, `get_mode_button_commands`), the settings of the live payload (`get_cleaning_settings`), what we use of a `get_status` answer (`parse_clean_status`: the sequence, the settings, the state and the dock's `wash_status` and `dss`) and the old water level a slider model pushes (`is_unresolvable_water_level`, the rule of python-roborock 7.29.1; it goes when core ships it). |
@@ -2171,23 +2171,25 @@ one per vacuum, loaded by the setup as `_LAYER_STORES` and given to the manager)
   when the record is read again with fewer fields.
 - The rooms of a row come from the timeline, in the order they are first started or
   skipped, as counts and no single label (`RoomRun`): how many passes started and
-  finished (`room_passes`, below), how often the room was skipped (event 63), and the
-  time of all its passes, `None` when none finished. A time up to 70 s longer than
-  the record's duration is cut to it. What a count means for a statistic is decided
-  by `statistics.py` (below).
+  finished (`room_passes`, below), how often the room was skipped (`skipped_rooms`:
+  event 63), and the time of all its passes, `None` when none finished or one is not
+  known. A time up to 70 s longer than the record's duration is cut to it. What a
+  count means for a statistic is decided by `statistics.py` (below).
 - A pass of a room (`parsing/room_passes.py`; ids 1 to 31, as an added area or a zone
   is no room) begins with event 42; the same event again for the room the robot is in
   changes nothing. It ends with the room's end (43) or skip (63), with any other place
   (41 or 42), with the end of the task (12) or with the timeline: a clean of the whole
-  home tells no 43. Its time counts only while the robot's state (field 112 of event
-  11, until the next one) is one of `CLEANING_STATES` or `going_to_target`, and before
-  the first such event: a trip to the dock, a wash, a charge and a pause are no time of
-  the room. A skip of another place does not touch it, one that names no place is of
-  this room. In a completed clean every pass is finished but a skipped one. In any other,
-  it is finished when the room's 43 or another real room ended it, without an added area
-  (61) in it, and never when it ended in the last 10 s, as the robot
-  tells a 43 also when the user ends the clean. The end is the last task end that the
-  clean did not go on after, else the record's, else the last event.
+  home tells no 43. A 43 of a room that no 42 began counts for nothing. Its time
+  counts only while the robot's state (field 112 of event 11, until the next one) is
+  one of `CLEANING_STATES` or `going_to_target`, and before the first such event: a
+  trip to the dock, a wash, a charge and a pause are no time of the room. A state that
+  the library does not know makes the time not known, never 0. A skip of another place
+  does not touch it, one that names no place is of this room. In a completed clean
+  every pass is finished but a skipped one. In any other, it is finished when the
+  room's 43 or another real room ended it, without an added area (61) in it, and never
+  when it ended in the 10 s before any end of the task (12) or in the last 10 s of the
+  clean, as the robot tells a 43 also when the user ends the clean. That last end is
+  the last 12 that no 42 comes after, else the record's, else the last event.
 - A row made before 0.21.0 is worked out anew while the history holds its record. One
   whose record is gone keeps the figures of the older rule: only the events 42 and 43, and
   the whole time between them. Nothing marks such a row.

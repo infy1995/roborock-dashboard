@@ -44,6 +44,7 @@ from custom_components.roborock_dashboard.parsing import (
 from custom_components.roborock_dashboard.parsing.map_rooms import room_cells
 from custom_components.roborock_dashboard.past_map_store import StoredMap
 from custom_components.roborock_dashboard.photo_store import vacuum_hash
+from custom_components.roborock_dashboard.statistics import Visit, visits
 from tests.map_helpers import layered_map_file
 
 T = CleanTimelineEventType
@@ -277,6 +278,46 @@ def test_a_room_takes_no_longer_than_its_clean(
     assert build_row(5, record(duration=duration), steps, None, None).rooms == (
         RoomRun(16, seconds, 1, 1, 0),
     )
+
+
+def test_a_skip_without_a_room_is_one_of_the_room_the_robot_is_in() -> None:
+    steps = [
+        room(1100, T.segment_clean_start, 16),
+        event(1200, T.segment_skipped),
+        event(1900, T.task_end),
+    ]
+    row = build_row(5, record(complete=1, map_flag=0), steps, None, None)
+
+    assert row.rooms == (RoomRun(16, None, 1, 0, 1),)
+    # The robot told the end of no room, but the skipped one was not cleaned.
+    assert visits(row) == {}
+
+
+def test_a_state_that_nobody_knows_makes_a_visit_without_a_time() -> None:
+    steps = [
+        event(1000, T.state_change, f112=18),
+        room(1100, T.segment_clean_start, 16),
+        event(1300, T.task_end),
+        room(1400, T.segment_clean_start, 16),
+        event(1410, T.state_change, f112=9999),
+        room(1600, T.segment_clean_end, 16),
+        event(1900, T.task_end),
+    ]
+    row = build_row(5, record(complete=1, map_flag=0), steps, None, None)
+
+    assert row.rooms == (RoomRun(16, None, 2, 2, 0),)
+    assert visits(row) == {16: Visit(1000, None)}
+
+
+@pytest.mark.parametrize("complete", [None, 0, 2, -1])
+def test_only_the_value_one_says_that_a_clean_was_completed(
+    complete: int | None,
+) -> None:
+    steps = [room(1100, T.segment_clean_start, 16), event(1900, T.task_end)]
+
+    row = build_row(5, record(complete=complete), steps, None, None)
+
+    assert row.rooms == (RoomRun(16, None, 1, 0, 0),)
 
 
 def test_a_row_whose_timeline_is_gone_keeps_the_figures_of_its_rooms() -> None:

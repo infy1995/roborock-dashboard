@@ -23,9 +23,8 @@ _MAGIC = b"rr"
 # The fixed file header: magic, header length, body length, major, minor,
 # index and sequence.
 _HEADER_SIZE = 20
-# The bit of a carpet flag (block 17) that marks where the mop went: it is set along
-# the path of every clean with mopping and in no other, so it says nothing of dirt.
-# And the flag values without it (deleted to see whether any other is left).
+# The bit of a carpet flag (block 17) that marks the mopped cells of the robot's map,
+# not dirt. And the flag values without it (deleted to see whether any other is left).
 _MOPPED_BIT = 0x04
 _WITHOUT_MOPPED = bytes(value for value in range(256) if not value & _MOPPED_BIT)
 
@@ -79,8 +78,11 @@ def read_layers(data: bytes) -> MapFile | None:
 def has_mopped(layers: MapFile) -> bool:
     """Whether the robot marked some cell as mopped (bit 4 of block 17).
 
-    The marks stay in the robot's map, so they may be of an earlier clean. Without
-    block 17 there is no data, which is not the same as nothing mopped.
+    The marks stay in the robot's map: in the map of a record that mopped nothing, as
+    of a patrol, they are of an earlier clean. So they say something only of a clean
+    that mopped, which the caller has to know. The log of the layers just names what
+    the file holds. Without block 17 there is no data, which is not the same as
+    nothing mopped.
     """
     block = layers.find(BlockType.CARPET_FLAGS)
     return block is not None and bool(block.payload.translate(None, _WITHOUT_MOPPED))

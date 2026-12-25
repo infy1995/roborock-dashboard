@@ -62,7 +62,7 @@ def test_no_obstacle_or_photo_block_is_ever_kept(obstacles: bool) -> None:
     assert not {13, 14, 15, 16} & {b.type for b in result.blocks}
 
 
-def test_without_the_dirt_block_the_others_stay_and_there_is_no_dirt() -> None:
+def test_without_the_flags_the_other_blocks_stay_and_nothing_is_mopped() -> None:
     result = read_layers(cut_layers(layered_map_file(flags=None)))
 
     assert result is not None

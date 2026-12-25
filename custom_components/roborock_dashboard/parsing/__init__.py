@@ -143,7 +143,13 @@ from .record import (
     is_patrol,
     parse_record_response,
 )
-from .room_passes import CLEANING_STATES, ROOM_IDS, RoomPass, room_passes
+from .room_passes import (
+    CLEANING_STATES,
+    ROOM_IDS,
+    RoomPass,
+    room_passes,
+    skipped_rooms,
+)
 
 __all__ = [
     "CLEANING_STATES",
@@ -266,6 +272,7 @@ __all__ = [
     "room_of",
     "room_passes",
     "setting_groups",
+    "skipped_rooms",
     "split_map_file",
     "to_cells",
     "vacuum_only_code",
