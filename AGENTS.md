@@ -110,9 +110,9 @@ state of a board says so (FRONTEND rule 10).
   a restored state. The rights go by the user of that very call: with administrators only
   anybody else is refused, as is always a user that Home Assistant does not know, before the
   control. A call without a user goes through: that of an automation, HomeKit or a voice
-  satellite, which an administrator set up. A select whose value core did not have at the start
-  is added when it comes, without a request. The
-  option's description says so. A further setting gets one only with the owner's yes: core has an
+  satellite, which an administrator set up; the option's description says so. A select whose value
+  core did not have at the start is added when it comes, without a request.
+  A further setting gets one only with the owner's yes: core has an
   entity for some, and one that core does not poll would be unknown after every restart.
 - The option "Who can change the settings of the camera" (`change_camera_settings`) does the
   same for the group `camera`, for deleting saved photos and, together with the option above,

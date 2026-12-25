@@ -122,7 +122,7 @@ rules are in
 [AGENTS.md](AGENTS.md#scope-and-safety), the card's side in
 [FRONTEND.md](FRONTEND.md#controls).
 
-There are two paths, both started by a user only: the first by a tap in the
+There are two paths, both started by a request only: the first by a tap in the
 card, the second by a request of any signed-in websocket client, which the card
 is, and for three settings of the dock also by a call of an action on their
 [select entities](#settings-of-the-vacuum-and-the-dock), by a person, an automation or
