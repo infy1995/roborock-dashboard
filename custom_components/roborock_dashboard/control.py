@@ -50,7 +50,6 @@ from typing import TYPE_CHECKING, Any, Final, Literal, cast
 from roborock import RoborockInCleaning, RoborockStateCode
 
 from .activity import (
-    CLEANING_STATES,
     answers_task,
     is_clean_open,
     is_cleaning,
@@ -75,6 +74,7 @@ from .const import (
 from .live import cleaning_values
 from .manager import ControlSlotRefusal
 from .parsing import (
+    CLEANING_STATES,
     DEVICE_SETTINGS,
     MM_PER_CELL,
     ROOM_LETTERS,

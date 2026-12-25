@@ -20,7 +20,6 @@ from roborock.data.v1.v1_code_mappings import RoborockStateCode
 
 from custom_components.roborock_dashboard import control
 from custom_components.roborock_dashboard import manager as manager_module
-from custom_components.roborock_dashboard.activity import CLEANING_STATES
 from custom_components.roborock_dashboard.control import (
     COMMANDS,
     ControlRefused,
@@ -28,6 +27,7 @@ from custom_components.roborock_dashboard.control import (
     async_control,
 )
 from custom_components.roborock_dashboard.manager import async_get_managers
+from custom_components.roborock_dashboard.parsing import CLEANING_STATES
 from custom_components.roborock_dashboard.source import (
     ControlAnswerError,
     ControlTimeout,

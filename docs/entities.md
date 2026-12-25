@@ -502,7 +502,7 @@ Maps of past cleans:
   reload) and when the integration is removed. Turning the option off stops the
   reading and keeps what is kept, which is still shown.
 - Beside each map the integration keeps, from the same answer, the layers of
-  that clean: the robot's route, the floor grid, where it found dirt, the dock
+  that clean: the robot's route, the floor grid, where it mopped and found dirt, the dock
   and the rooms and zones it was asked to clean (no obstacles), which gives the
   [statistics](card.md#statistics) the size of each room. They lie in `layers/<hash>/<id>.v1.map.gz` of the same
   folder, one file per clean, so they are in the backups too, and go with the
@@ -518,11 +518,12 @@ Maps of past cleans:
 - Besides, one small row of figures is kept per finished clean, for the
   [statistics](card.md#statistics) of the card: the numbers of its record (times, areas,
   passes, how it started and ended, errors), how many times the mop was washed
-  and the bin emptied, how long each room took (from the robot's start of the
-  room to its end of the room: whatever happens in between counts, such as a
-  pause, or a mop wash if the robot does not end the room first), how many
+  and the bin emptied, how long each room took (only the time in which the robot
+  cleaned, without pauses and trips to the dock; for cleans that had already left
+  the history before version 0.21.0, all the time between the start and the end of the
+  room) and whether it was finished, how many
   obstacles of each kind
-  the map showed and how many cells each room has. A room number above 32 in a
+  the map showed and how many cells each room has. A room number above 31 in a
   row is no room (an added area is 36). A row holds no room names,
   photos, positions or the vacuum's id, and is built from what Home Assistant
   already has, so the robot is never asked for it. Unlike maps, rows are kept
@@ -556,7 +557,7 @@ Dashboard). Changing an option reloads the integration.
 | Cleans to keep per vacuum | 10 to 1000 cleans | 30 | Number of past cleans kept in the [clean history](#clean-history) of each vacuum. |
 | Save obstacle photos | on or off | off | Keeps the photos your vacuum takes of obstacles and pets on this Home Assistant, also in its backups. They are camera pictures of your home. Only the photos of the map in use are saved, one at a time, after the timeline and before the clean history and maps; turning it off keeps what was saved until it expires. A photo you [select on the map](photos.md#a-photo-from-the-map) is asked for and shown also with this off, but not saved. See [Obstacle photos](photos.md). |
 | Keep photos for | 1 to 90 days | 7 | Days until a saved photo is deleted. At most 500 photos outside [favorites](photos.md#favorites-and-delete) per vacuum are kept; favorites do not expire. Removing the integration deletes all of them. |
-| Keep maps of past cleans | on or off | on | Keeps the map of each finished clean, with the robot's route, the obstacles and the dirt. The maps are saved in Home Assistant and in its backups. Off: nothing is read or stored; maps already kept stay and go with their cleans. See [Maps of past cleans](#clean-history). |
+| Keep maps of past cleans | on or off | on | Keeps the map of each finished clean with the robot's route and the obstacles, and the data of the dirt and of where it mopped. Both are saved in Home Assistant and in its backups. Off: nothing is read or stored; maps already kept stay and go with their cleans. See [Maps of past cleans](#clean-history). |
 | Who can change the settings of the vacuum | All users, or Administrators only | All users | Covers the [Settings tab](card.md#settings) of the card: dock, carpets, floors and vacuum, and the schedule: adding or changing a clean, turning it on or off and deleting it. Turning on a patrol, which drives through your home with the camera, also needs the right to change the settings of the camera. With "Administrators only" the integration refuses a change by anybody else, also one that does not come from the card, and the card shows them the values, dimmed. Anyone can still clean, change the cleaning settings and those of the rooms, reset a part's counter and start the jobs of the dock. It does not cover the entities and actions of Home Assistant's own Roborock integration, which any user can use, nor the Roborock app. |
 | Who can change the settings of the camera | All users, or Administrators only | Administrators only | Covers the group Camera in the Settings tab: recognition, fill light and taking photos. Also covers [deleting saved photos](photos.md#who-can-see-and-delete-them), and removing a favorite that would be deleted at once; anyone can view them, add favorites and select an obstacle on the map. Turning on a patrol in the [schedule](card.md#schedule) needs this right too, besides that to change the settings of the vacuum; turning one off or deleting it does not. The integration refuses anybody else, also when the request does not come from the card. It does not cover the Roborock app. |
 

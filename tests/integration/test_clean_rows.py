@@ -5,6 +5,7 @@ from __future__ import annotations
 import copy
 import json
 import logging
+from dataclasses import replace
 from datetime import timedelta
 from pathlib import Path
 from typing import Any
@@ -44,6 +45,7 @@ from custom_components.roborock_dashboard.parsing import (
 from custom_components.roborock_dashboard.parsing.map_rooms import room_cells
 from custom_components.roborock_dashboard.past_map_store import StoredMap
 from custom_components.roborock_dashboard.photo_store import vacuum_hash
+from custom_components.roborock_dashboard.statistics import Visit, visits
 from tests.map_helpers import layered_map_file
 
 T = CleanTimelineEventType
@@ -176,32 +178,154 @@ def test_rooms_count_their_starts_ends_and_skips_in_the_order_they_appear() -> N
     )
 
 
-def test_an_end_without_a_start_counts_as_finished_and_adds_no_time() -> None:
+def test_an_end_without_a_start_is_no_run_of_the_room() -> None:
     steps = [room(100, T.segment_clean_end, 16)]
 
-    assert build_row(5, record(), steps, None, None).rooms == (
-        RoomRun(16, None, 0, 1, 0),
-    )
+    assert build_row(5, record(), steps, None, None).rooms == ()
 
 
 def test_each_count_of_a_room_is_its_own() -> None:
     steps = [
-        # A pass finished, a pass cut off, a start while one is open, a skip.
+        # A pass finished, one skipped, a skip on its own.
         room(100, T.segment_clean_start, 16),
         room(160, T.segment_clean_end, 16),
         room(170, T.segment_clean_start, 16),
-        room(200, T.segment_clean_start, 16),
-        room(230, T.segment_clean_end, 16),
-        room(240, T.segment_skipped, 16),
+        # The same start again is no other pass.
+        room(172, T.segment_clean_start, 16),
+        room(200, T.segment_skipped, 16),
         room(250, T.segment_skipped, 16),
         # A start, then a skip.
         room(260, T.segment_clean_start, 18),
         room(270, T.segment_skipped, 18),
+        # An added area is no room.
+        room(280, T.segment_clean_start, 36),
     ]
 
     assert build_row(5, record(), steps, None, None).rooms == (
-        RoomRun(16, 90, 3, 2, 2),
+        RoomRun(16, 90, 2, 1, 2),
         RoomRun(18, None, 1, 0, 1),
+    )
+
+
+def test_the_time_of_a_room_is_only_that_of_cleaning() -> None:
+    steps = [
+        event(90, T.state_change, f112=18),
+        room(100, T.segment_clean_start, 16),
+        # To the dock and back, in the middle of the room.
+        event(200, T.state_change, f112=26),
+        event(700, T.state_change, f112=18),
+        # The next room is named before the wash.
+        room(750, T.segment_enter, 17),
+        event(752, T.state_change, f112=26),
+        event(1100, T.state_change, f112=18),
+        room(1120, T.segment_clean_start, 17),
+        event(1200, T.task_end, f121=10),
+    ]
+
+    # A whole home that tells the end of no room.
+    assert build_row(5, record(complete=1), steps, None, None).rooms == (
+        RoomRun(16, 150, 1, 1, 0),
+        RoomRun(17, 80, 1, 1, 0),
+    )
+    # The user ended it: the room it was in is not finished.
+    assert build_row(5, record(complete=0), steps, None, None).rooms == (
+        RoomRun(16, 150, 1, 1, 0),
+        RoomRun(17, None, 1, 0, 0),
+    )
+
+
+def test_an_interrupted_first_half_counts_to_the_time_of_a_finished_room() -> None:
+    steps = [
+        room(100, T.segment_clean_start, 16),
+        event(160, T.task_end),
+        event(400, T.clean_resume, f131=2),
+        room(410, T.segment_clean_start, 16),
+        room(450, T.segment_clean_end, 16),
+        event(600, T.task_end),
+    ]
+
+    assert build_row(5, record(complete=0), steps, None, None).rooms == (
+        RoomRun(16, 100, 2, 1, 0),
+    )
+    # Of a completed clean every pass counts as finished.
+    assert build_row(5, record(complete=1), steps, None, None).rooms == (
+        RoomRun(16, 100, 2, 2, 0),
+    )
+
+
+def test_the_end_of_the_record_bounds_a_timeline_without_a_task_end() -> None:
+    steps = [
+        room(1100, T.segment_clean_start, 16),
+        room(1994, T.segment_clean_end, 16),
+    ]
+
+    # The record ends at 2000.
+    assert build_row(5, record(complete=0), steps, None, None).rooms == (
+        RoomRun(16, None, 1, 0, 0),
+    )
+
+
+@pytest.mark.parametrize(
+    ("duration", "seconds"),
+    [(None, 300), (301, 300), (300, 300), (297, 297), (230, 230), (229, 300)],
+)
+def test_a_room_takes_no_longer_than_its_clean(
+    duration: int | None, seconds: int
+) -> None:
+    # A little over is the robot's own count; far over is wrong, which the
+    # statistics leave out.
+    steps = [room(100, T.segment_clean_start, 16), room(400, T.segment_clean_end, 16)]
+
+    assert build_row(5, record(duration=duration), steps, None, None).rooms == (
+        RoomRun(16, seconds, 1, 1, 0),
+    )
+
+
+def test_a_skip_without_a_room_is_one_of_the_room_the_robot_is_in() -> None:
+    steps = [
+        room(1100, T.segment_clean_start, 16),
+        event(1200, T.segment_skipped),
+        event(1900, T.task_end),
+    ]
+    row = build_row(5, record(complete=1, map_flag=0), steps, None, None)
+
+    assert row.rooms == (RoomRun(16, None, 1, 0, 1),)
+    # The robot told the end of no room, but the skipped one was not cleaned.
+    assert visits(row) == {}
+
+
+def test_a_state_that_nobody_knows_makes_a_visit_without_a_time() -> None:
+    steps = [
+        event(1000, T.state_change, f112=18),
+        room(1100, T.segment_clean_start, 16),
+        event(1300, T.task_end),
+        room(1400, T.segment_clean_start, 16),
+        event(1410, T.state_change, f112=9999),
+        room(1600, T.segment_clean_end, 16),
+        event(1900, T.task_end),
+    ]
+    row = build_row(5, record(complete=1, map_flag=0), steps, None, None)
+
+    assert row.rooms == (RoomRun(16, None, 2, 2, 0),)
+    assert visits(row) == {16: Visit(1000, None)}
+
+
+@pytest.mark.parametrize("complete", [None, 0, 2, -1])
+def test_only_the_value_one_says_that_a_clean_was_completed(
+    complete: int | None,
+) -> None:
+    steps = [room(1100, T.segment_clean_start, 16), event(1900, T.task_end)]
+
+    row = build_row(5, record(complete=complete), steps, None, None)
+
+    assert row.rooms == (RoomRun(16, None, 1, 0, 0),)
+
+
+def test_a_row_whose_timeline_is_gone_keeps_the_figures_of_its_rooms() -> None:
+    kept = CleanRow(id=5, rooms=(RoomRun(16, 6000, 1, 1, 0),))
+
+    assert merge_rows(kept, build_row(5, record(), None, None, None)).rooms == (
+        RoomRun(16, 6000, 1, 1, 0),
     )
 
 
@@ -274,6 +398,15 @@ def test_a_new_value_replaces_an_old_one() -> None:
     assert merged.obstacles == {13: 2}
     assert merged.map_rooms == {1: 5}
     assert merged.begin == 1000
+
+
+def test_a_record_without_complete_keeps_the_rooms_judged_with_it() -> None:
+    old = replace(FULL, complete=1)
+    rooms = (RoomRun(16, None, 1, 0, 0),)
+
+    assert merge_rows(old, CleanRow(id=5, rooms=rooms)).rooms == FULL.rooms
+    assert merge_rows(old, CleanRow(id=5, complete=0, rooms=rooms)).rooms == rooms
+    assert merge_rows(FULL, CleanRow(id=5, rooms=rooms)).rooms == rooms
 
 
 def test_json_round_trip_and_nothing_but_numbers_and_states() -> None:

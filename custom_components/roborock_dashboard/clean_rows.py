@@ -11,6 +11,7 @@ length and the option to keep maps do not prune them.
 from __future__ import annotations
 
 import logging
+from collections import Counter
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, fields, replace
 from typing import Any
@@ -26,7 +27,14 @@ from .const import (
     CLEAN_ROWS_STORAGE_VERSION,
     DOMAIN,
 )
-from .parsing import CleanRecordDetail, CleanTimelineEvent, CleanTimelineEventType
+from .parsing import (
+    CleanRecordDetail,
+    CleanTimelineEvent,
+    CleanTimelineEventType,
+    RoomPass,
+    room_passes,
+    skipped_rooms,
+)
 from .parsing.map_file import MapFile
 from .parsing.map_rooms import room_cells
 from .past_map_store import StoredMap
@@ -41,6 +49,9 @@ UNKNOWN_OBSTACLE = -1
 UNKNOWN_ERROR = -1
 _PAIR = 2
 _ROOM_FIELDS = 5
+_COMPLETE = 1
+# How much longer than the record says the time of one room may be, in seconds.
+_DURATION_SLACK = 70
 # What the JSON writer takes: a number outside a signed 64-bit integer would
 # make every save of the file fail.
 _INT_MIN, _INT_MAX = -(2**63), 2**63 - 1
@@ -50,9 +61,11 @@ _INT_MIN, _INT_MAX = -(2**63), 2**63 - 1
 class RoomRun:
     """What one room of a clean came to, as raw counts: no single label.
 
-    ``started`` and ``finished`` count the room's passes (timeline events 42 and
-    43), ``skipped`` its skips (63). ``seconds`` is the summed time of the
-    passes that finished after a start; ``None`` when no such pass.
+    ``started`` and ``finished`` count the room's passes (``room_passes``),
+    ``skipped`` its skips (``skipped_rooms``). ``seconds`` is the time of cleaning
+    in all of its passes, ``None`` when none of them finished or it is not known.
+    A row made before 0.21.0, whose record left the history since, has them as they
+    were then: only the events 42 and 43, and the whole time between the two.
     """
 
     room: int
@@ -113,42 +126,52 @@ def _mop_washes(
     return _count(timeline, CleanTimelineEventType.mop_wash_start)
 
 
-_STARTED, _FINISHED, _SKIPPED = 0, 1, 2
-_ROOM_EVENTS = (
-    CleanTimelineEventType.segment_clean_start,
-    CleanTimelineEventType.segment_clean_end,
-    CleanTimelineEventType.segment_skipped,
-)
-
-
-def _rooms(timeline: Sequence[CleanTimelineEvent]) -> tuple[RoomRun, ...]:
-    """Return the rooms of a timeline in the order they first appear.
-
-    Each room keeps the counts of its starts, ends and skips. An end without a
-    start counts as finished and adds no time; a start while the room's
-    previous pass is open leaves that pass without an end.
-    """
-    order: list[int] = []
-    counts: dict[int, list[int]] = {}
-    seconds: dict[int, int] = {}
-    open_since: dict[int, int] = {}
+def _rooms(
+    timeline: Sequence[CleanTimelineEvent], record: CleanRecordDetail
+) -> tuple[RoomRun, ...]:
+    """Return the rooms of a timeline in the order they first start or are skipped."""
+    passes: dict[int, list[RoomPass]] = {}
+    for item in room_passes(
+        timeline, complete=record.complete == _COMPLETE, end=record.end
+    ):
+        passes.setdefault(item.room, []).append(item)
+    skips = Counter(skipped_rooms(timeline))
+    # As keys: each room once, in order.
+    order: dict[int, None] = {}
     for event in timeline:
         room, kind = event.segment_id, event.event_type
-        if room is None or kind not in _ROOM_EVENTS:
-            continue
-        if room not in counts:
-            order.append(room)
-            counts[room] = [0, 0, 0]
-        if kind is CleanTimelineEventType.segment_clean_start:
-            counts[room][_STARTED] += 1
-            open_since[room] = event.time
-        elif kind is CleanTimelineEventType.segment_clean_end:
-            counts[room][_FINISHED] += 1
-            if (begin := open_since.pop(room, None)) is not None:
-                seconds[room] = seconds.get(room, 0) + max(0, event.time - begin)
-        else:
-            counts[room][_SKIPPED] += 1
-    return tuple(RoomRun(room, seconds.get(room), *counts[room]) for room in order)
+        if room is not None and (
+            kind is CleanTimelineEventType.segment_skipped
+            or (kind is CleanTimelineEventType.segment_clean_start and room in passes)
+        ):
+            order[room] = None
+    return tuple(
+        RoomRun(
+            room,
+            _seconds(passes.get(room, []), record.duration),
+            started=len(passes.get(room, [])),
+            finished=sum(item.finished for item in passes.get(room, [])),
+            skipped=skips[room],
+        )
+        for room in order
+    )
+
+
+def _seconds(passes: Sequence[RoomPass], duration: int | None) -> int | None:
+    """Return the time of a room that was finished, over all of its passes.
+
+    ``None`` when the time of one of them is not known.
+
+    The states of the timeline give a little more than the record's duration in some
+    cleans. Far more is wrong, and stays for the statistics to leave out.
+    """
+    times = [item.seconds for item in passes if item.seconds is not None]
+    if len(times) < len(passes) or not any(item.finished for item in passes):
+        return None
+    seconds = sum(times)
+    if duration is not None and duration < seconds <= duration + _DURATION_SLACK:
+        return duration
+    return seconds
 
 
 def _obstacles(stored: StoredMap | None) -> dict[int, int] | None:
@@ -194,7 +217,7 @@ def build_row(
             if timeline is None
             else _count(timeline, CleanTimelineEventType.dust_collection_start)
         ),
-        rooms=None if timeline is None else _rooms(timeline),
+        rooms=None if timeline is None else _rooms(timeline, record),
         errors=(
             None
             if timeline is None
@@ -219,7 +242,13 @@ def layer_row(record_id: int, layers: MapFile) -> CleanRow:
 
 
 def merge_rows(old: CleanRow, new: CleanRow) -> CleanRow:
-    """Return ``new`` over ``old`` by field; a ``None`` never replaces a value."""
+    """Return ``new`` over ``old`` by field; a ``None`` never replaces a value.
+
+    How the rooms are judged depends on ``complete``: a new record that does not tell
+    it does not replace the rooms of one that did.
+    """
+    if new.complete is None and old.complete is not None and old.rooms is not None:
+        new = replace(new, rooms=old.rooms)
     return replace(
         new,
         **{

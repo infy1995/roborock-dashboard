@@ -148,6 +148,7 @@ async def test_a_timeline_that_arrives_later_fills_in_the_rooms(
         [
             step(T.segment_clean_start, NEWEST + 5, {2: 16}),
             step(T.segment_clean_end, NEWEST + 65, {2: 16}),
+            step(T.task_end, NEWEST + 100, {}),
         ],
     )
     robot.supports_history = True
