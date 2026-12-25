@@ -144,8 +144,8 @@ export function AreaPills({ view, onCancel, t }: { view: AreaView; onCancel(): v
       <ActionPills
         of="area"
         pills={[
-          { key: 'area_clean', icon: 'start', label, stop: !disabled || pending, disabled, pending, onPress: press },
-          { key: 'area_cancel', icon: 'close', label: t('order.cancel'), disabled: false, pending: false, onPress: onCancel },
+          { key: 'area_clean', icon: 'start', label, stop: !disabled || pending, halts: false, disabled, pending, onPress: press },
+          { key: 'area_cancel', icon: 'close', label: t('order.cancel'), halts: false, disabled: false, pending: false, onPress: onCancel },
         ]}
       />
     </>

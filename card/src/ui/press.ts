@@ -61,6 +61,8 @@ export function usePress<T>(look: (button: Element) => T) {
  * is there; `part` gives any element of it, for the page to listen on, as the new
  * content may be other elements than the old one or the same ones. The sections and the
  * dialogs are guarded, as all of them may move; the map and the tabs stay where they are.
+ * What stops, pauses or sends the vacuum home (`data-halts`, from `halts` of `ActionButton`)
+ * takes every tap at once; only the repeats of a key that is held are no tap on it.
  * A click of assistive technology, which presses nothing first, counts.
  */
 export function useSwapGuard(stands: string, part: () => Element | null | undefined): void {
@@ -90,7 +92,11 @@ function guard(root: Node, early: (at: number) => boolean): () => void {
   let pointer: number | null = null;
   let held: number | null = null;
   const drop = (event: Event, at: number | null) => {
-    if (!early(at ?? performance.now()) || !(event.target as Element).closest(':is(.section, .modal-dialog) button')) {
+    const button = (event.target as Element).closest(':is(.section, .modal-dialog) button');
+    if (!button || !early(at ?? performance.now())) {
+      return;
+    }
+    if (button.matches('[data-halts]') && !(event as Partial<KeyboardEvent>).repeat) {
       return;
     }
     console.debug('roborock-dashboard-card: controls: a tap ignored (%s)', 'what it was for was just replaced');

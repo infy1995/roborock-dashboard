@@ -71,13 +71,13 @@ describe('useSwapGuard', () => {
   let now: number;
   const taps: string[] = [];
   /** One button whose element stays as it changes its meaning, and what stands beside it. */
-  function Probe({ stands }: { stands: string }) {
+  function Probe({ stands, halts }: { stands: string; halts?: boolean }) {
     const part = useRef<HTMLElement>(null);
     useSwapGuard(stands, () => part.current);
     return (
       <div>
         <section class="section" ref={part}>
-          <button onClick={() => taps.push(stands)}>{stands}</button>
+          <button data-halts={halts} onClick={() => taps.push(stands)}>{stands}</button>
           <p onClick={() => taps.push('text')}>Text</p>
         </section>
         <nav>
@@ -196,6 +196,20 @@ describe('useSwapGuard', () => {
     tap(root.querySelector('p')!);
     tap(root.querySelector<HTMLElement>('nav button')!);
     expect(taps).toEqual(['Clean', 'text', 'tab']);
+  });
+
+  it('lets what stops the vacuum take every tap at once, by pointer and by key, but no repeat of a held key', async () => {
+    key('keydown', 'Enter');
+    await act(() => render(<Probe stands="Pause" halts />, root));
+    key('keydown', 'Enter', true);
+    expect(taps).toEqual(['Cancel']);
+    key('keyup', 'Enter');
+    tap();
+    key('keydown', 'Enter');
+    key('keyup', 'Enter');
+    key('keydown', ' ');
+    key('keyup', ' ');
+    expect(taps).toEqual(['Cancel', 'Pause', 'Pause', 'Pause']);
   });
 
   it('listens no more once it is gone', () => {

@@ -28,6 +28,8 @@ export interface DraftRoom {
   floor: AdvisedRoom['floor'];
   /** Who decided its settings: `kept` is left as it is now, and not saved. */
   by: 'advice' | 'user' | 'kept';
+  /** Kept by the card itself, with nothing to go back to: neither the suggestion nor the user's own. */
+  fixed: boolean;
   /** The settings that differ from now, only those its mode offers. */
   differs: ReadonlySet<SettingKey>;
 }
@@ -75,6 +77,8 @@ interface Choice {
   by: 'user' | 'kept';
   /** The user's own settings, also of a room that is kept since. */
   own?: RoomValues;
+  /** Whether the user chose its mode or its water, not only something else beside the suggested ones. */
+  choseWater?: boolean;
 }
 
 interface Draft {
@@ -127,20 +131,24 @@ export function adviceMinutes(
 
 /** The rooms of a draft with a goal: the goal moves only those that the user left to the suggestion. */
 function draftRooms(
-  { advised, choices }: Draft,
+  { advised: suggestion, choices }: Draft,
   goal: AdviceGoal,
   rows: readonly RoomRow[],
   modes: readonly RoomModeSettings[],
 ): DraftRoom[] {
   return rows.map((now) => {
     const { id } = now;
-    const room = advised.find((one) => one.id === id);
+    const room = suggestion.find((one) => one.id === id);
     const choice = choices.get(id);
     const { reasons, ...suggested } = room?.goals[goal] ?? { reasons: [], ...now };
     // One that the suggestion does not name stays as it is, and so does one that became dry
-    // since: only the user gives such a room water.
-    const by = choice?.by ?? (room && !(now.own && isDry(now) && !isDry(suggested)) ? 'advice' : 'kept');
-    const values: RoomValues = by === 'kept' ? now : by === 'user' ? choice!.own! : suggested;
+    // since, also where the user changed only its suction, say: only who chose the mode or
+    // the water gives such a room water.
+    const wets = (values: RoomValues) => now.own && isDry(now) && !isDry(values);
+    const own = choice?.own && (choice.choseWater || !wets(choice.own)) ? choice.own : null;
+    const advised = room !== undefined && !wets(suggested);
+    const by = choice?.by === 'kept' ? 'kept' : own ? 'user' : advised ? 'advice' : 'kept';
+    const values: RoomValues = by === 'kept' ? now : by === 'user' ? own! : suggested;
     return {
       id,
       now,
@@ -149,6 +157,7 @@ function draftRooms(
       kind: room?.kind ?? null,
       floor: room?.floor ?? null,
       by,
+      fixed: !own && !advised,
       differs: new Set(ROOM_KEYS.filter((key) => values[key] !== now[key] && offers(values, key, modes))),
     };
   });
@@ -329,12 +338,13 @@ export function useRoomAdvice(
       }
       const own = withValue(room.values, setting, option, modes);
       if (!sameSet(own, room.values, modes)) {
-        choose(id, { by: 'user', own });
+        const choseWater = setting === 'mode' || setting === 'water' || (room.by === 'user' && shown!.choices.get(id)!.choseWater);
+        choose(id, { by: 'user', own, choseWater });
       }
     },
     keep(id, on) {
-      const own = shown?.choices.get(id)?.own;
-      choose(id, on ? { by: 'kept', own } : own ? { by: 'user', own } : null);
+      const was = shown?.choices.get(id);
+      choose(id, on ? { ...was, by: 'kept' } : was?.own ? { ...was, by: 'user' } : null);
     },
     sent: () => setDraft((old) => old && { ...old, sent: changes }),
     close: () => setDraft(null),

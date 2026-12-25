@@ -104,20 +104,22 @@ function AdviceRoom({
         <>
           <div class="suggest-now">
             <p>{room.now.own ? t('suggest.now', { summary: now }) : t('settings.room_unset', { summary: now })}</p>
-            <button
-              type="button"
-              class="section-action suggest-keep"
-              aria-pressed={kept}
-              aria-disabled={saving || undefined}
-              onClick={() => {
-                if (!saving) {
-                  suggestion.keep(room.id, !kept);
-                }
-              }}
-            >
-              {kept && <Icon name="chosen" size={18} />}
-              {t('suggest.keep')}
-            </button>
+            {!room.fixed && (
+              <button
+                type="button"
+                class="section-action suggest-keep"
+                aria-pressed={kept}
+                aria-disabled={saving || undefined}
+                onClick={() => {
+                  if (!saving) {
+                    suggestion.keep(room.id, !kept);
+                  }
+                }}
+              >
+                {kept && <Icon name="chosen" size={18} />}
+                {t('suggest.keep')}
+              </button>
+            )}
           </div>
           <Choices
             values={room.values}

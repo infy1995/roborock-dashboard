@@ -10,7 +10,7 @@ const VALUES = { mode: 'vac_and_mop', fan: 103, water: 201, route: 300, passes: 
 const room = (more: Partial<DraftRoom> = {}): DraftRoom => ({
   id: 1, now: NOW, values: VALUES,
   reasons: [{ code: 'kind', fan: 103, water: 201 }, { code: 'often', passes: 2, days: 3 }],
-  kind: 'bedroom', floor: 'wood', by: 'advice', differs: new Set(['mode', 'fan', 'water', 'route', 'passes']), ...more,
+  kind: 'bedroom', floor: 'wood', by: 'advice', fixed: false, differs: new Set(['mode', 'fan', 'water', 'route', 'passes']), ...more,
 });
 const reason = (one: AdviceReason, more: Partial<DraftRoom> = {}) => [
   reasonText(one, room(more), en, 'en'),

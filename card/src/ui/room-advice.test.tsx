@@ -36,7 +36,7 @@ const draft = (id: number, values: Partial<RoomValues>, more: Partial<DraftRoom>
   const now = rooms.find((one) => one.id === id)!;
   const all = { mode: now.mode, fan: now.fan, water: now.water, route: now.route, passes: now.passes, ...values };
   return {
-    id, now, values: all, reasons: [{ code: 'usual' }], kind: null, floor: null, by: 'advice',
+    id, now, values: all, reasons: [{ code: 'usual' }], kind: null, floor: null, by: 'advice', fixed: false,
     differs: new Set((Object.keys(values) as SettingKey[]).filter((key) => all[key] !== now[key])), ...more,
   };
 };
@@ -211,6 +211,15 @@ describe('the suggestion', () => {
     expect(given.keep).toHaveBeenCalledWith(1, false);
   });
 
+  it('has nothing to take back in a room that the card keeps by itself', async () => {
+    const [kitchen] = ROOMS;
+    const kept = { ...kitchen, by: 'kept' as const, fixed: true, values: kitchen.now, differs: new Set<SettingKey>() };
+    await show({ suggestion: suggestion({ rooms: [kept] }) });
+    await tap(row('Kitchen'));
+    expect([notes('Kitchen'), root.querySelector('.suggest-keep')]).toEqual([['No change'], null]);
+    expect(root.querySelector('.setting-choice')).not.toBeNull();
+  });
+
   it('gives the focus of a choice that went to its room', async () => {
     await show({ suggestion: suggestion() });
     await tap(row('Kitchen'));
@@ -338,6 +347,26 @@ describe('where the suggestion stands', () => {
     await tap(button('Close', sheet()));
     await act(() => new Promise<void>((done) => setTimeout(done)));
     expect(document.activeElement!.classList.contains('setting-row')).toBe(false);
+  });
+
+  it('that a push closes under the finger holds back Clean, and never Pause or End', async () => {
+    const press = vi.fn();
+    const pressed = (element: Element) =>
+      act(() => {
+        element.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+        element.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+      });
+    const docked = controlsOf({ press });
+    const cleaning = controlsOf({ press, buttons: controlState('cleaning', { state: null, active: true }) });
+    await show({ suggestion: suggestion() });
+    await again({ controls: docked });
+    await pressed(root.querySelector('.control-clean')!);
+    expect(press).not.toHaveBeenCalled();
+    await again({ controls: docked, suggestion: suggestion() });
+    await again({ controls: cleaning });
+    await pressed(root.querySelector('.control-pause')!);
+    await pressed(root.querySelector('.control-end')!);
+    expect(press.mock.calls).toEqual([['pause'], ['end']]);
   });
 
   it('moves from the sheet to the section as the card gets wide', async () => {

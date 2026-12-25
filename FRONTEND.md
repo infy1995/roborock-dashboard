@@ -816,7 +816,10 @@ are the rules of the controls, which the pull requests that add them keep; where
   The same holds for what takes the place of something else: where Clean, the editor of the
   order and the suggestion for the rooms stand in for each other, also in the sheet, a tap or key
   on a button counts only when it began on what is there now, 0.5 s or more after that came
-  (`useSwapGuard` of `ui/press.ts`), so that a double tap on Cancel starts no clean. The buttons are
+  (`useSwapGuard` of `ui/press.ts`), so that a double tap on Cancel starts no clean. What stops,
+  pauses or sends the vacuum home is never held back so, wherever it stands: Pause, End, To the dock and every
+  Stop of the dock take a tap at once. Such a button says so itself (`halts` of `ActionButton`; `HALTS` of
+  `data/controls.ts` decides it for each kind and `halts` for each pill, neither of which can be left out). The buttons are
   disabled (as Clean is) while the robot updates or builds a map. There is no
   "Mop drying off" row: the time left shows only while the dry switch is on, the
   moment its button reads "Stop drying".
@@ -907,7 +910,9 @@ are the rules of the controls, which the pull requests that add them keep; where
   - The draft is in memory only and stays while another tab is shown. It closes with
     another map or version of its rooms, another mode or vacuum, with Zones chosen and as a clean begins. Settings changed elsewhere do not close it: it is compared
     with the new ones, and a notice asks to check and save again, not where they are what a save of its own
-    left. A room that became dry elsewhere stays as it is: only the user gives it water. On a phone
+    left. A room that became dry elsewhere stays as it is, also where the user had changed only its suction,
+    passes or route: only who chooses its mode or its water gives it water. A room that the card keeps by itself
+    has no "Leave as it is". On a phone
     the Settings line reads "Suggestion for the rooms" instead of the settings while a draft waits.
     Which room is open is not kept between the sheet and the section.
   - The focus goes to its title, and as it closes back to the button that opened it.

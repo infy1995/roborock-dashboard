@@ -101,6 +101,19 @@ export const SERVICE_OF: Readonly<Record<ServiceKind, Service>> = {
   end: 'return_to_base',
 };
 
+/**
+ * Which of them stop, pause or send the vacuum home. A tap on such a button always counts, also
+ * right after it came on screen (`halts` of `ActionButton`); that of any other may be dropped then.
+ */
+export const HALTS: Readonly<Record<ButtonKind, boolean>> = {
+  clean: false,
+  resume: false,
+  back: false,
+  pause: true,
+  dock: true,
+  end: true,
+};
+
 /** How long a button stays pending after its call ended, if the state does not change. */
 export const PENDING_MS = 10_000;
 

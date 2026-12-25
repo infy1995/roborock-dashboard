@@ -14,7 +14,7 @@
 import type { ComponentChildren, Ref } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { focusFirstIfLost, focusIfLost, holdsFocus, sectionFallbacks, useChoiceFocusFallback, useFocusFallback } from './focus';
-import type { ButtonKind, ControlButton, Controls, StationAction, StationButton } from '../data/controls';
+import { HALTS, type ButtonKind, type ControlButton, type Controls, type StationAction, type StationButton } from '../data/controls';
 import type { CleanAction } from '../data/clean-actions';
 import type { CleaningPayload, LivePayload } from '../data/types';
 import { cleanTarget, DOCK_TASK_WORDS } from '../format/labels';
@@ -55,6 +55,7 @@ export function ActionButton({
   name,
   buttonRef,
   autofocus,
+  halts = false,
   onPress,
 }: {
   class: string;
@@ -69,6 +70,8 @@ export function ActionButton({
   buttonRef?: Ref<HTMLButtonElement>;
   /** It takes the focus as its dialog opens. */
   autofocus?: boolean;
+  /** It stops, pauses or sends the vacuum home: `useSwapGuard` (ui/press.ts) never drops its tap. */
+  halts?: boolean;
   onPress(event: MouseEvent): void;
 }) {
   // A button is never `disabled`: that would take the focus away from the one
@@ -82,6 +85,7 @@ export function ActionButton({
       aria-busy={pending || undefined}
       aria-label={name}
       autofocus={autofocus}
+      data-halts={halts || undefined}
       onClick={onPress}
     >
       {pending ? <Spinner size={size} /> : icon && <Icon name={icon} size={size} />}
@@ -121,6 +125,7 @@ function ControlButtonView({
       pending={pending}
       name={button.kind === 'dock' ? t('controls.dock') : undefined}
       buttonRef={self}
+      halts={HALTS[button.kind]}
       onPress={() => controls.press(button.kind)}
     />
   );
@@ -135,6 +140,8 @@ interface Pill {
   label: string;
   /** The Stop of what runs, or Clean this area: it takes the look of a pressed chip. */
   stop?: boolean;
+  /** Whether it stops what runs. Never left out: a tap on such a pill always counts (`halts` of `ActionButton`). */
+  halts: boolean;
   disabled: boolean;
   pending: boolean;
   /** Whether it was a Stop a moment ago, so that a press of it starts nothing. */
@@ -207,12 +214,12 @@ const PILL_VIEW = { dock: ActionButton, clean: CleanPill, area: AreaPill, job: J
 /** One pill, drawn by what it is of. Its taps go through the `useStopGuard` of what holds it. */
 function PillView({ pill, of }: { pill: Pill; of: keyof typeof PILL_VIEW }) {
   const View = PILL_VIEW[of];
-  const { key, stop, icon, label, disabled, pending, onPress } = pill;
+  const { key, stop, halts, icon, label, disabled, pending, onPress } = pill;
   return (
     <View
       class={`control control-secondary station-action action-${key}${stop ? ' station-stop' : ''}`}
       size={18}
-      {...{ icon, label, disabled, pending, onPress }}
+      {...{ icon, label, halts, disabled, pending, onPress }}
     />
   );
 }
@@ -278,6 +285,7 @@ function dockPill(action: StationAction, running: boolean, disabled: boolean, co
         : (`controls.${running ? 'stop_' : ''}${action}` satisfies MessageKey),
     ),
     stop: running,
+    halts: running,
     disabled,
     pending: controls.pending.has(action),
     justStopped: () => controls.justStopped(action),
@@ -311,6 +319,7 @@ export function DockJobs({ line, controls, t }: { line: MessageKey | null; contr
     icon: running ? ('stop' as const) : undefined,
     label: t(running ? 'controls.stop' : (`device.${key}` satisfies MessageKey)),
     stop: running,
+    halts: running,
     disabled,
     pending: controls.pending.has(running ? 'wash' : key),
     justStopped,
@@ -362,6 +371,7 @@ function cleanPill(
             key: one.kind,
             icon: 'addZone',
             label: t('area.add'),
+            halts: false,
             disabled,
             pending: controls.pending.has(one.kind),
             onPress: () => {
@@ -377,6 +387,7 @@ function cleanPill(
         key: one.kind,
         icon: 'skip',
         label: skipLabel(live, t),
+        halts: false,
         disabled: one.disabled,
         pending: controls.pending.has(one.kind),
         onPress: () => controls.act('skip'),
@@ -386,6 +397,7 @@ function cleanPill(
         key: one.kind,
         icon: ICON_OF.back,
         label: t('controls.back'),
+        halts: HALTS.back,
         disabled: one.disabled,
         pending: controls.pending.has(one.kind),
         onPress: () => controls.press('back'),
