@@ -27,6 +27,12 @@ export interface LivePayload {
    */
   map_entity?: string | null;
   /**
+   * Whether `map_entity` is only the last map told before a patrol, whose picture does
+   * not show where the vacuum is: on patrol and for a while after it. Missing in an
+   * older integration, which keeps no such map and counts as false.
+   */
+  map_before_patrol?: boolean;
+  /**
    * Whether there are saved photos, or there can be: the vacuum supports them,
    * saving is on and the Roborock app does not have them off. Missing in an
    * older integration, which counts as false.

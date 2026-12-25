@@ -769,4 +769,13 @@ describe('the days since the last clean', () => {
     expect(daysSinceClean([ended(200), { ...ended(100), end: null }], now)).toBeNull();
     expect(daysSinceClean([{ begin: null, end: null }], now)).toBeNull();
   });
+
+  it('take the end of the live timeline where the newest record tells none, unless it is of an earlier clean', () => {
+    const seconds = (hours: number) => (now - hours * HOUR) / 1000;
+    const open = { ...ended(100), end: null };
+    expect(daysSinceClean([ended(200), open], now, seconds(99))).toBe(4);
+    expect(daysSinceClean([ended(200), open], now, seconds(1))).toBeNull();
+    expect(daysSinceClean([ended(200), open], now, seconds(200))).toBeNull();
+    expect(daysSinceClean([], now, seconds(100))).toBeNull();
+  });
 });

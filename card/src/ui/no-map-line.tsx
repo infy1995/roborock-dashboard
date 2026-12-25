@@ -4,7 +4,6 @@
 // clean is kept" of History, as the boards draw them. And the line under the map
 // that is there on patrol, of Now and Schedule alike.
 import type { ComponentChildren } from 'preact';
-import { isPatrol } from '../data/facts';
 import type { LivePayload } from '../data/types';
 import type { Translate } from '../i18n';
 import { Icon } from './icon';
@@ -22,7 +21,7 @@ export function NoMapLine({ children }: { children: ComponentChildren }) {
   return <InfoLine class="no-map">{children}</InfoLine>;
 }
 
-/** Under the picture of the last map, which a vacuum on patrol does not tell to be the current one. */
-export function MapNote({ live, t }: { live: Pick<LivePayload, 'state'>; t: Translate }) {
-  return isPatrol(live) ? <p class="control-note map-note">{t('now.map_before_patrol')}</p> : null;
+/** Under the picture of the map from before a patrol, for as long as the integration keeps it, also after the patrol. */
+export function MapNote({ live, t }: { live: Pick<LivePayload, 'map_before_patrol'>; t: Translate }) {
+  return live.map_before_patrol ? <p class="control-note map-note">{t('now.map_before_patrol')}</p> : null;
 }

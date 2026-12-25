@@ -23,12 +23,11 @@ describe('the line under the map of before a patrol', () => {
   it.each([
     ['en', 'The map from before the patrol. It does not show where the vacuum is.'],
     ['pl', 'Mapa sprzed patrolu. Nie pokazuje, gdzie jest robot.'],
-  ])('is there only on patrol (%s)', async (language, words) => {
+  ])('is there while that map is shown, and not by an integration that does not tell (%s)', async (language, words) => {
     const t = createTranslator(language);
-    const text = async (state: string | null) => (await mount(<MapNote live={{ state }} t={t} />)).textContent;
-    expect(await text('patrol')).toBe(words);
-    for (const state of ['manual_mode', 'charging', null]) {
-      expect(await text(state)).toBe('');
-    }
+    const text = async (kept?: boolean) => (await mount(<MapNote live={{ map_before_patrol: kept }} t={t} />)).textContent;
+    expect(await text(true)).toBe(words);
+    expect(await text(false)).toBe('');
+    expect(await text()).toBe('');
   });
 });

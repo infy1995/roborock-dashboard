@@ -104,7 +104,8 @@ const VACUUM_FIRST_HOURS = 72;
  * The whole days since the newest of the cleans (never a patrol) ended, only once that is
  * more than `VACUUM_FIRST_HOURS` ago; null before, and where its end is not known.
  * `liveEnd` is the task end of the live timeline (in seconds): a later one is of a clean
- * whose record was not read yet, so it counts in place of that of the list.
+ * whose record was not read yet, or of the newest one where its record tells no end (the
+ * robot may leave it out), so it counts in place of that of the list.
  */
 export function daysSinceClean(
   records: readonly Pick<RecordSummary, 'begin' | 'end'>[],
@@ -114,7 +115,12 @@ export function daysSinceClean(
   // One without a beginning is never the newest: its time would be NaN, which sorts nothing.
   const began = ({ begin }: Pick<RecordSummary, 'begin'>) => Date.parse(begin ?? '') || 0;
   const [newest] = [...records].sort((a, b) => began(b) - began(a));
-  const hours = newest?.end ? (now - Math.max(Date.parse(newest.end), (liveEnd ?? 0) * 1000)) / HOUR_MS : 0;
+  if (!newest) {
+    return null;
+  }
+  const end = Math.max(Date.parse(newest.end ?? '') || 0, (liveEnd ?? 0) * 1000);
+  // One before the newest began is of an earlier clean: when the newest ended is not known.
+  const hours = end && end >= began(newest) ? (now - end) / HOUR_MS : 0;
   return hours > VACUUM_FIRST_HOURS ? Math.floor(hours / 24) : null;
 }
 

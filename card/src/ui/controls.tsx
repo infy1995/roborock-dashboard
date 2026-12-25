@@ -101,6 +101,13 @@ function ControlButtonView({
   controls: Controls;
   t: Translate;
 }) {
+  // It goes when the vacuum goes on patrol, is driven by hand or goes offline: a focus it had
+  // goes to the section, which says so, never to another button, which a second Enter would press.
+  const self = useRef<HTMLButtonElement>(null);
+  useFocusFallback(self, sectionFallbacks, (next) => [
+    'roborock-dashboard-card: controls: the focused button went; the focus goes to %s',
+    next ? (next.matches('.map-view') ? 'the map' : 'the Clean section') : 'nothing',
+  ]);
   // Back to cleaning stands in Resume's place; as a pill of This clean it is no button of this kind.
   const main = button.kind === 'clean' || button.kind === 'resume' || button.kind === 'pause' || button.kind === 'back';
   return (
@@ -111,6 +118,7 @@ function ControlButtonView({
       disabled={button.disabled}
       pending={pending}
       name={button.kind === 'dock' ? t('controls.dock') : undefined}
+      buttonRef={self}
       onPress={() => controls.press(button.kind)}
     />
   );

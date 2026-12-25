@@ -199,9 +199,9 @@ describe('Schedule', () => {
     expect(root.querySelector('.schedule-list > .control-note')!.textContent).toContain('below 20%');
   });
 
-  it('says on patrol that the map is the one from before it, also without the rooms of a map', async () => {
-    const live = (state: string) =>
-      ({ status: 'ready', data: { ...liveSchedules, state, schedules: { ...ALL, entries: some(1) } } as unknown as LivePayload }) as const;
+  it('says that the map is the one from before a patrol, as long as it is shown, also without the rooms of a map', async () => {
+    const live = (state: string, kept = true) =>
+      ({ status: 'ready', data: { ...liveSchedules, state, map_before_patrol: kept, schedules: { ...ALL, entries: some(1) } } as unknown as LivePayload }) as const;
     const none = { grid: null, names: {} };
     const { root, again } = await show({ data: { live: live('patrol'), mapPicture: () => picture, mapRooms: none } });
     const line = root.querySelector('.zone-stage > .map-note')!;
@@ -211,6 +211,8 @@ describe('Schedule', () => {
     await again({ data: { live: live('patrol'), mapRooms: none } });
     expect(root.querySelector('.map-note')).toBeNull();
     await again({ data: { live: live('charging'), mapPicture: () => picture } });
+    expect(root.querySelector('.map-note')).not.toBeNull();
+    await again({ data: { live: live('charging', false), mapPicture: () => picture } });
     expect(root.querySelector('.map-note')).toBeNull();
   });
 

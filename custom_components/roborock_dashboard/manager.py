@@ -830,6 +830,8 @@ class VacuumManager:
         # (``time.monotonic()``), until it tells a flag again.
         self._last_map_flag: int | None = None
         self._patrol_seen: float | None = None
+        # Whether the map entity as last read is that kept one.
+        self._map_before_patrol = False
         # What was last logged about the obstacles of the map.
         self._obstacles_logged: str | None = None
         # The rooms of the current map, read again only for other bytes of the map
@@ -3121,10 +3123,12 @@ class VacuumManager:
         status update. On patrol the robot does not tell which map it is on: then,
         and after it until the robot tells a map, at most ``PATROL_MAP_SECONDS``, it
         is the entity of the last one it told, for its picture only. Everything else
-        (the rooms, the obstacles, the controls) goes on seeing no current map.
+        (the rooms, the obstacles, the controls) goes on seeing no current map, and
+        ``_map_before_patrol`` says that it is that one.
         """
         short = short_id(self.duid)
-        found = "found"
+        self._map_before_patrol = False
+        kept = False
         try:
             flag = self.source.current_map_flag()
             now = time.monotonic()
@@ -3137,10 +3141,11 @@ class VacuumManager:
                 self._last_map_flag = flag
             elif seen is not None and now - seen < PATROL_MAP_SECONDS:
                 flag = self._last_map_flag
-                found = "found, the map from before the patrol"
+                kept = True
             entity_id, reason = self._map_entity(flag)
             if entity_id is not None:
-                reason = found
+                reason = "found, the map from before the patrol" if kept else "found"
+                self._map_before_patrol = kept
         except Exception as err:
             err_name = type(err).__name__
             if err_name != self._map_entity_logged:
@@ -3469,6 +3474,7 @@ class VacuumManager:
             supports_live=supports_live,
             rooms=rooms,
             map_entity=map_entity,
+            map_before_patrol=self._map_before_patrol,
             obstacles=obstacles,
             map_rooms_version=map_rooms.version if map_rooms else None,
             task_rooms=self._task_rooms(map_rooms),
@@ -3748,6 +3754,7 @@ class VacuumManager:
                 "supports_live": self.source.supports_live,
                 "rooms": self._read_room_names(),
                 "map_entity": map_entity,
+                "map_before_patrol": self._map_before_patrol,
                 "obstacles": self._read_obstacles(map_entity),
                 "map_rooms_version": map_rooms.version if map_rooms else None,
                 "task_rooms": self._task_rooms(map_rooms),

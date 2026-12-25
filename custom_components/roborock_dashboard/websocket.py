@@ -718,6 +718,7 @@ def live_payload(
         "room_id": live.room_id,
         "rooms": rooms_payload(live.rooms),
         "map_entity": live.map_entity,
+        "map_before_patrol": live.map_before_patrol,
         "obstacles": obstacles_payload(live.obstacles),
         "map_rooms_version": live.map_rooms_version,
         "task_rooms": None if live.task_rooms is None else list(live.task_rooms),

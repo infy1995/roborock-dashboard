@@ -157,7 +157,8 @@ but under the timeline), the map in the middle, and the timeline, or the
 
 While the vacuum is on patrol it does not tell which map it is on. The last map stays then, without
 room names and obstacles, and a line under it says that it is from before the patrol and does not
-show where the vacuum is. "Schedule" shows the same.
+show where the vacuum is. Both stay after the patrol until the vacuum tells its map again, for about 2 minutes at
+most. "Schedule" shows the same.
 
 Without a map, the line "No map" stands where the map was and the timeline or
 the last clean takes the rest of that column.

@@ -547,7 +547,7 @@ describe('what the vacuum says of its map', () => {
 
 describe('on patrol', () => {
   const BEFORE = 'The map from before the patrol. It does not show where the vacuum is.';
-  const patrol: LivePayload = { ...idle, state: 'patrol', map_entity: 'image.map', map_rooms_version: null, obstacles: null, rooms: {} };
+  const patrol: LivePayload = { ...idle, state: 'patrol', map_entity: 'image.map', map_before_patrol: true, map_rooms_version: null, obstacles: null, rooms: {} };
 
   it('says under the picture of the last map what it is', async () => {
     const { root } = await show({ live: ready(patrol), mapPicture: () => picture });
@@ -558,10 +558,15 @@ describe('on patrol', () => {
     expect(lines().filter((said) => said.includes('Now shows')).at(-1)).toContain('patrol');
   });
 
-  it('says nothing of a map that is not there, nor in another state', async () => {
+  it('says so also after the patrol, as long as that map is shown', async () => {
+    const { root } = await show({ live: ready({ ...patrol, state: 'returning_home' }), mapPicture: () => picture });
+    expect(root.querySelector('.zone-stage > .map-note')!.textContent).toBe(BEFORE);
+  });
+
+  it('says nothing of a map that is not there, nor of the one the vacuum tells', async () => {
     expect((await show({ live: ready(patrol) })).root.querySelector('.zone-stage')!.textContent).toBe('No map');
-    for (const state of ['manual_mode', 'charging']) {
-      const { root } = await show({ live: ready({ ...patrol, state }), mapPicture: () => picture });
+    for (const kept of [false, undefined]) {
+      const { root } = await show({ live: ready({ ...patrol, map_before_patrol: kept }), mapPicture: () => picture });
       expect(root.querySelector('.zone-stage .map-note')).toBeNull();
     }
   });

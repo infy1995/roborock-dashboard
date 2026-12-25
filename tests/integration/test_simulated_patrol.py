@@ -82,6 +82,7 @@ async def test_the_last_map_stays_on_patrol_and_nothing_else_of_it(
     assert live.state == "patrol"
     assert not live.active
     assert live.map_entity == before.map_entity
+    assert (before.map_before_patrol, live.map_before_patrol) == (False, True)
     assert (live.map_rooms_version, live.obstacles, live.rooms) == (None, None, {})
     # Nobody else is told a current map.
     assert manager.source.current_map_flag() is None
@@ -96,6 +97,7 @@ async def test_the_last_map_stays_on_patrol_and_nothing_else_of_it(
         before.map_rooms_version,
     )
     assert live.obstacles is not None
+    assert not live.map_before_patrol
     # A push tells the new state before the poll that tells the map again: it stays.
     assert told(caplog) == [KEPT, FOUND]
     assert not simulated.vacuum.unknown_commands()
@@ -115,12 +117,14 @@ async def test_the_same_flag_after_a_patrol_is_no_map_only_after_a_while(
     live = script.manager().live
     assert live.state == "returning_home"
     assert live.map_entity is not None
+    assert live.map_before_patrol
     # The picture only: nothing else has a map.
     assert (live.map_rooms_version, live.obstacles, live.rooms) == (None, None, {})
     assert told(caplog) == [KEPT]
     await script.wait(PATROL_MAP_SECONDS)
     await script.wait(30)
-    assert script.manager().live.map_entity is None
+    live = script.manager().live
+    assert (live.map_entity, live.map_before_patrol) == (None, False)
     assert told(caplog) == [KEPT, NO_MAP]
 
 

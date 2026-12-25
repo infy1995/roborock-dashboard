@@ -574,7 +574,9 @@ What the card does today, in every panel:
   button that goes while it has it (alone, or with the section, as a routine
   started a clean) gives it to the Clean section, else the map, and never to
   another routine, also where one stays: a repeated or second Enter would start
-  it and send the robot out; Find the robot that leaves the header while it has it
+  it and send the robot out; so does a main button or the button of the dock
+  that goes while it has it (a patrol, a drive by hand, offline, the way to the dock), never to the button
+  that stays; Find the robot that leaves the header while it has it
   gives it to the open tab.
 - **Nothing jumps:** "Show earlier" opens below its button; the steps of a
   running clean stay at their end until the user scrolls away, also the timeline
@@ -782,7 +784,7 @@ are the rules of the controls, which the pull requests that add them keep; where
   dock; Find the robot stays): a sentence with the info icon (`InfoLine`, a full text in place of the buttons) says so and where to
   stop it, over the rows of the settings, which wait, dimmed; on a phone the Settings line does. On patrol the
   picture of the last map stays, without names, pins or a choice, as the vacuum tells no map, with `MapNote`
-  under it, in Now and Schedule alike. In the mode Mop, when the newest clean (never a patrol) ended more than 72 hours ago and
+  under it, in Now and Schedule alike; both stay after the patrol for as long as the integration keeps that picture (`map_before_patrol`). In the mode Mop, when the newest clean (never a patrol) ended more than 72 hours ago and
   Clean could start now (`daysSinceClean`, not in an error), a plain line stands over Clean, and the same over the settings of the phone's sheet; it is advice, never
   a warning, and holds nothing back. Updating, building a map and an error dim What to clean and the
   settings. To the dock is disabled while the robot is docked; while it returns

@@ -944,6 +944,7 @@
       "room_id": null,
       "rooms": {"16": "Kitchen", "17": "Living room", "18": "Hallway", "19": "Bedroom", "20": "Bathroom", "21": "Dining room", "22": "Office"},
       "map_entity": "image.demo_robot_downstairs",
+      "map_before_patrol": false,
       "obstacles": {
        "width": 736,
        "height": 496,
@@ -1604,6 +1605,7 @@
       "room_id": null,
       "rooms": {"16": "Kitchen", "17": "Living room", "18": "Hallway", "19": "Bedroom", "20": "Bathroom", "21": "Dining room", "22": "Office"},
       "map_entity": "image.demo_robot_downstairs",
+      "map_before_patrol": false,
       "obstacles": {
        "width": 736,
        "height": 496,

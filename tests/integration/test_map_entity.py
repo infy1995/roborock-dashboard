@@ -326,15 +326,18 @@ async def test_on_patrol_the_last_map_told_stays(
     core.poll(state=RoborockStateCode.patrol)
     # The state came before the poll that has no map any more.
     assert manager.live.map_entity == down
+    assert not manager.live.map_before_patrol
     api.maps.current_map = 63
     core.poll()
     core.poll()
     assert manager.live.map_entity == down
+    assert manager.live.map_before_patrol
 
     # What the robot tells counts at once, also another map, also on patrol.
     api.maps.current_map = 2
     core.poll()
     assert manager.live.map_entity == up
+    assert not manager.live.map_before_patrol
     api.maps.current_map = 63
     core.poll()
     assert manager.live.map_entity == up
@@ -345,9 +348,11 @@ async def test_on_patrol_the_last_map_told_stays(
     freezer.tick(PATROL_MAP_SECONDS - 1)
     core.poll(**IDLE)
     assert manager.live.map_entity == up
+    assert manager.live.map_before_patrol
     freezer.tick(1)
     core.poll()
     assert manager.live.map_entity is None
+    assert not manager.live.map_before_patrol
     api.maps.current_map = 1
     core.poll()
     assert manager.live.map_entity == down
@@ -386,6 +391,23 @@ async def test_a_start_during_a_patrol_knows_no_map(
     await manager.async_start()
     core.poll()
     assert manager.live.map_entity is None
+    assert not manager.live.map_before_patrol
+    await manager.async_stop()
+
+
+async def test_a_kept_map_that_cannot_be_read_is_not_told_as_one(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    manager, core, api = make_manager(hass, current=1)
+    down = register(hass, "Down")
+    core_images(monkeypatch, {down: image(1)})
+    await manager.async_start()
+    api.maps.current_map = 63
+    core.poll(state=RoborockStateCode.patrol)
+    assert manager.live.map_before_patrol
+    monkeypatch.setattr(manager, "_map_entity", lambda flag: 1 / 0)
+    core.poll()
+    assert (manager.live.map_entity, manager.live.map_before_patrol) == (None, False)
     await manager.async_stop()
 
 
