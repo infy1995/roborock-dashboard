@@ -2511,7 +2511,8 @@ NEW_ONCE, EDITED_ONCE = [SUMMARY, ZONE, SAVE, DETAIL], [DETAIL, ZONE, SAVE, DETA
     [
         ({"date": ON_TODAY, "time": "21:43"}, TODAY),
         (ONCE, TOMORROW),
-        ({"date": ON_TODAY, "time": "20:32"}, "32 20 7 12 *"),
+        # Not to the second: the clock goes on while the test waits.
+        ({"date": ON_TODAY, "time": "20:33"}, "33 20 7 12 *"),
         ({"date": ON_TOMORROW, "time": "20:30"}, "30 20 8 12 *"),
         # Today it is less than two minutes away.
         ({"date": ON_TOMORROW, "time": "20:31"}, "31 20 8 12 *"),

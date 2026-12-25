@@ -401,6 +401,7 @@ function Schedules(props: PanelProps & { live: LivePayload; schedules: Schedules
               closed={shown && looks && (refusedText(shown, t) ?? closedText(shown, looks, t))}
               clock={clock}
               dateSent={dateSent}
+              passed={shown !== null && datePassed(shown, schedules.zone, now)}
               phone={phone}
               saving={saving && locked}
               locked={locked}

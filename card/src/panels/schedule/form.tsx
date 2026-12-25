@@ -37,7 +37,7 @@ function problemText(problem: DraftProblem, once: boolean, grid: RoomGrid | null
     case 'not_editable':
       return closed;
     case 'zone':
-      return t('schedule.zone_unknown');
+      return t('schedule.once_no_zone');
     case 'when':
       return t(once ? 'schedule.need_time' : 'schedule.need_when');
     case 'rooms':
@@ -60,6 +60,7 @@ export function ScheduleForm({
   closed,
   clock,
   dateSent,
+  passed,
   phone,
   saving,
   locked,
@@ -85,6 +86,8 @@ export function ScheduleForm({
   clock: WallTime | null;
   /** The date that a Save which is out has sent, of one that runs once. */
   dateSent: string | undefined;
+  /** The clean as stored runs once, and its date has passed. */
+  passed: boolean;
   phone: boolean;
   /** Its Save is out: everything waits with it. */
   saving: boolean;
@@ -107,6 +110,7 @@ export function ScheduleForm({
   const { draft } = held;
   const { grid } = choice;
   const isNew = draft.version === null;
+  const showsPassed = passed && draft.once;
   const nearest = dateSent ?? nearestDate(draft, clock);
   const warning = entry && (refusedText(entry, t) ?? goneText(entry, t));
   // On a phone the way back says here why it waits, where nothing moves for it.
@@ -187,28 +191,31 @@ export function ScheduleForm({
             }
           />
         )}
-        {/* Once has no days: unseen in their place, so that nothing moves with the choice. */}
-        <div
-          class={`schedule-days${draft.once ? ' held' : ''}`}
-          role="group"
-          aria-label={t('schedule.chosen_days')}
-          aria-hidden={draft.once || undefined}
-          aria-disabled={locked || undefined}
-        >
-          {DAYS_FROM_MONDAY.map((day) => (
-            <button
-              key={day}
-              type="button"
-              aria-label={dayName(day, language)}
-              aria-pressed={draft.days.includes(day)}
-              aria-disabled={locked || undefined}
-              onClick={() => onChange('the days', (now) => ({ ...now.draft, days: toggled(now.draft.days, day) }))}
-            >
-              {dayText(day, t)}
-            </button>
-          ))}
+        {/* Once has no days: unseen in their place, so that nothing moves with the choice; what to say of a date that has passed stands there. */}
+        <div class="schedule-often">
+          <div
+            class={`schedule-days${draft.once ? ' held' : ''}`}
+            role="group"
+            aria-label={t('schedule.chosen_days')}
+            aria-hidden={draft.once || undefined}
+            aria-disabled={locked || undefined}
+          >
+            {DAYS_FROM_MONDAY.map((day) => (
+              <button
+                key={day}
+                type="button"
+                aria-label={dayName(day, language)}
+                aria-pressed={draft.days.includes(day)}
+                aria-disabled={locked || undefined}
+                onClick={() => onChange('the days', (now) => ({ ...now.draft, days: toggled(now.draft.days, day) }))}
+              >
+                {dayText(day, t)}
+              </button>
+            ))}
+          </div>
+          {showsPassed && <p class="control-note schedule-passed">{t('schedule.date_passed')}</p>}
         </div>
-        <p class="control-note schedule-nearest">{nearest !== null && nearestText(nearest, t, language)}</p>
+        <p class="control-note schedule-nearest">{nearest !== null && nearestText(nearest, showsPassed, t, language)}</p>
       </Section>
       <Section class="schedule-what" title={t('schedule.what')} icon="start">
         {draft.only === 'time' ? (

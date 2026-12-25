@@ -579,15 +579,28 @@ describe('the form of a clean of the list', () => {
       expect(send.mock.calls[0][0]).toMatchObject({ schedule: ROOMS.id, version: ROOMS.version, date: '2026-12-08' });
     });
 
+    const passed = (root: ParentNode) => texts(root, '.schedule-passed');
+
     it.each([
-      ['its date has passed', '12-04'],
-      ['it is of tomorrow', '12-08'],
-    ])('opens one of the app, and saves it on the nearest date: %s', async (_name, date) => {
-      const { root, send } = await show({ entries: [{ ...recorded(6), date }] });
-      expect([chosen(root), field(root)!.value, nearest(root)]).toEqual([['Once'], '15:00', 'Next: Tuesday, 8 December']);
+      ['its date has passed', '12-04', ['This time has passed.'], 'After saving: Tuesday, 8 December'],
+      ['it is of tomorrow', '12-08', [], 'Next: Tuesday, 8 December'],
+    ])('opens one of the app, and saves it on the nearest date: %s', async (_name, date, said, shown) => {
+      const { root, send } = await show({ entries: [{ ...recorded(6), blocked: null, date }] });
+      expect([chosen(root), field(root)!.value, nearest(root)]).toEqual([['Once'], '15:00', shown]);
+      expect(passed(root)).toEqual(said);
       expect(save(root).textContent).toBe('Save and turn on');
       await press(save(root));
       expect(send.mock.calls[0][0]).toMatchObject({ schedule: recorded(6).id, time: '15:00', date: '2026-12-08' });
+    });
+
+    it('says that the stored date has passed only in the place of the days, for as long as it is Once', async () => {
+      const { root } = await show({ language: 'pl', form: 'narrow', open: recorded(6).id, entries: [{ ...recorded(6), date: '12-07', blocked: 'time_passed' }] });
+      expect([passed(root), nearest(root)]).toEqual([['Ten termin już minął.'], 'Po zapisaniu: wtorek, 8 grudnia']);
+      expect(days(root).parentElement).toBe(root.querySelector('.schedule-passed')!.parentElement);
+      await press(often(root, 'W wybrane dni'));
+      expect([passed(root), days(root).classList.contains('held')]).toEqual([[], false]);
+      await press(day(root, 'Piątek'));
+      expect(nearest(root)).toBe('Najbliższe: piątek, 11 grudnia');
     });
 
     it('moves its date with the day of the vacuum, and sends the one that is shown', async () => {
@@ -646,7 +659,7 @@ describe('the form of a clean of the list', () => {
       expect(day(root, 'Monday')).not.toBeNull();
       await press(cancel(root));
       await press(opener(root, recorded(6).id));
-      expect([chosen(root), line(root)]).toEqual([['Once'], "The vacuum's time zone is not known, so this clean cannot be turned on here."]);
+      expect([chosen(root), line(root)]).toEqual([['Once'], "The vacuum's time zone is not known, so a clean that runs once cannot be set. Choose days."]);
       await press(save(root));
       expect(send).not.toHaveBeenCalled();
       await press(often(root, 'Chosen days'));

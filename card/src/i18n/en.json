@@ -873,6 +873,8 @@
   "schedule.save": "Save",
   "schedule.save_on": "Save and turn on",
   "schedule.need_when": "Choose a time and at least one day.",
+  "schedule.after_save": "After saving: {weekday}, {date}",
+  "schedule.once_no_zone": "The vacuum's time zone is not known, so a clean that runs once cannot be set. Choose days.",
   "schedule.need_time": "Choose a time.",
   "schedule.need_room": "Choose at least one room.",
   "schedule.overlaps": "Another clean is already set for this time: {days}.",

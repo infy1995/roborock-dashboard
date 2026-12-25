@@ -894,7 +894,9 @@ const dateAfter = ({ date }: WallTime, days: number): string =>
 
 /**
  * How far away the date of a schedule that runs once is (`12-25`): 0 is today, 1 tomorrow; null
- * for any other, which has passed: it has no year, and one still to come is never further away.
+ * for any other, which counts as passed: it has no year. One still to come is further away only
+ * in the last 2 minutes of a day, when one right after midnight is set for the day after
+ * tomorrow (`onceAhead`): until midnight that one counts as passed too.
  */
 export const daysAhead = (date: string, now: WallTime): 0 | 1 | null =>
   ([0, 1] as const).find((days) => dateAfter(now, days).slice(5) === date) ?? null;

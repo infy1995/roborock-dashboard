@@ -385,6 +385,8 @@ while the card keeps their place, so that nothing of the form moves with the cho
 - No board draws a wide card with the whole home chosen (the map without a choice and without its hint), a medium or phone form
   that is only shown, the states on a phone, the values of a row of What open (as in Clean on Now), a vacuum whose time zone is not known (no Next clean and no
   Once), nor one that has the tab but takes no changes of its cleans (feature 114 missing).
+- No board draws the form of a clean that runs once and whose date has passed: "This time has passed." stands in the place of the days,
+  and the line of the date reads "After saving: Tuesday, 8 December" in place of "Next: …".
 - The icon: a calendar with a clock (Schedule, When and Next clean).
 
 ## The controls

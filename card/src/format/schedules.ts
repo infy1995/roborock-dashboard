@@ -57,9 +57,12 @@ export const dayName = (day: number, language: string): string =>
   // 1 September 2024 was a Sunday.
   capitalize(datePart(`2024-09-0${1 + day}`, { weekday: 'long' }, language));
 
-/** The nearest date of a draft (`2026-12-25`): `Next: Friday, 25 December`. */
-export const nearestText = (date: string, t: Translate, language: string): string =>
-  t('schedule.nearest', {
+/**
+ * The nearest date of a draft (`2026-12-25`): `Next: Friday, 25 December`; `After saving: …` for a
+ * clean whose own date has passed, which does not start then as it is.
+ */
+export const nearestText = (date: string, passed: boolean, t: Translate, language: string): string =>
+  t(passed ? 'schedule.after_save' : 'schedule.nearest', {
     weekday: datePart(date, { weekday: 'long' }, language),
     date: datePart(date, { day: 'numeric', month: 'long' }, language),
   });

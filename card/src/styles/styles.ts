@@ -2396,6 +2396,18 @@ button.part > .icon:last-of-type {
   color: var(--secondary-text-color);
   pointer-events: none;
 }
+/* The days, and in their place what a clean that runs once says there. */
+.schedule-often {
+  display: grid;
+}
+.schedule-often > * {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+.control-note.schedule-passed {
+  align-self: end;
+  margin: 0;
+}
 .schedule-days {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
