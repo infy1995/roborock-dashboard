@@ -9,7 +9,7 @@ controls, on your tap only, pause or resume a clean (and start one in an error),
 end it and return the vacuum to the dock, and run the dock's actions through the core Roborock
 integration's services and switches; the cleaning settings, also those of each room, a clean of the whole
 home, of chosen rooms or of drawn zones, the order of the rooms, a skip, an added
-area, the way back to a clean, the reset of a part's counter, turning a clean of the [schedule](#schedule) on or off or deleting it, the
+area, the way back to a clean, the reset of a part's counter, setting a clean of the [schedule](#schedule), turning it on or off or deleting it, the
 [settings of the dock, the carpets, the floors, the vacuum and its camera](#settings) and the dock's [maintenance](#maintenance) go through the integration's own
 [control command](websocket.md#roborock_dashboardcontrol). The card also makes
 the vacuum say where it is ([Find the robot](#find-the-robot)) and starts the
@@ -836,8 +836,8 @@ turned them on and they double the pins, turn them off there.
 
 ## Schedule
 
-The second tab lists the cleans that the vacuum starts by itself at a set time, as you set them in the
-Roborock app, by their time. Here you can turn them on and off and delete them; to add or edit one, use the app.
+The second tab lists the cleans that the vacuum starts by itself at a set time, whether you set them here or in the
+Roborock app, by their time. Here you can add, change and delete them, and turn them on and off.
 The card shows the tab when your vacuum keeps its schedule itself. Some vacuums keep it in the Roborock app
 instead, among them those of the US region: such a vacuum shows the tab after a restart of
 Home Assistant until it has answered for the first time.
@@ -852,6 +852,45 @@ clean stands beside the list, and the next one is shown first; on a phone it tak
 place of the list. The rooms are shown only while the vacuum is on their map. Looking at them changes nothing of
 what [Clean](#choosing-rooms) will clean.
 
+### Setting a clean
+
+"Add" opens an empty form, and a clean that can be changed here opens as one. In it you choose
+
+- **When:** a time and at least one day of the week. A line under the days says which date comes next.
+  A clean that runs only once can be set in the Roborock app.
+- **What:** the whole home, or rooms that you tap on the map the vacuum uses now, and the mode with its suction,
+  water, route and passes, as for [a clean](#cleaning-settings). SmartPlan is there for the whole home only.
+  Customize cannot be chosen: of a clean of the whole home that has it, only the time and the days can be changed here.
+
+Nothing goes to the vacuum until you tap "Save". A saved clean is turned on, so for one that is off the button reads
+"Save and turn on". "Cancel" drops the changes. The form keeps them while you look at another tab, but not
+when the page is loaded again; until you save or cancel, the other cleans wait.
+A line under "Save" says what is still missing. The vacuum holds 10 cleans, not counting patrols, and two of
+them cannot be set for the same time on the same day.
+
+After "Save" the integration reads the clean back from the vacuum, which usually takes a few seconds and at most about a
+minute and a half. The form waits meanwhile, with a ring in the button. If all is well the clean is then
+open; else a line at the top of the tab says what happened:
+
+| The card says | What to do |
+| --- | --- |
+| "The schedule changed meanwhile, so nothing was saved." | Somebody changed or deleted this clean. What you set is still in the form: compare it with the list, and save again. |
+| "The map changed. Choose the rooms again." | The rooms of the map were changed. The time, the days and the mode are still there. |
+| "The vacuum saved a different time or place than you chose, so the card turned this clean off." | It will not start. Check it and save again, or delete it. |
+| "The vacuum saved a different time or place than you chose and didn't confirm turning it off." | It may start at a time or in a place that you did not choose, so delete it. |
+| "Saved, but the vacuum changed some of the cleaning settings." | The clean is saved. Look at its mode, suction, water, route and passes. |
+| "Saved, but this clean is off." or "Saved, but the vacuum still does not accept this clean." | It will not start as it is. Turn it on, or choose its rooms again. |
+| "The vacuum didn't confirm the change." | It may be saved or not. The form stays as it is; a second "Save" is of the same clean and makes no second one. |
+
+When the card could not confirm a save, look at the clean in the schedule before you rely on it.
+
+Setting a schedule here has not been tried on a real vacuum yet, only on a simulated one: look at the first one in the
+Roborock app.
+
+The vacuum skips a clean when its battery is below 20% or it is already cleaning.
+
+### Turning a clean on or off, and deleting it
+
 The switch of a row turns the clean on or off. It moves once the vacuum has the change; until then a ring turns in it
 and the other switches wait. Some cleans can only be turned off here: one whose time has passed, one with a room that
 is no longer on the map, and one that runs once while the time zone of the vacuum is not known. One that the vacuum
@@ -860,7 +899,7 @@ wrong, a line at the top of the tab says so. After "The vacuum didn't confirm th
 you try again: the card reads it again, and never sends a change twice.
 
 With the option [Who can change the settings of the vacuum](entities.md#options) set to administrators only, the others
-see the schedule with the switches dimmed and without Delete. Turning on a patrol also needs the right to change the camera's
+see the schedule with "Add" and the switches dimmed, and cannot change or delete a clean. Turning on a patrol also needs the right to change the camera's
 settings, as it drives through your home with the camera. With `controls: false` the tab shows the schedule only.
 
 All times are those of the vacuum's own clock. When it is set to another time zone than Home Assistant, a line

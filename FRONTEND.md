@@ -939,7 +939,12 @@ are the rules of the controls, which the pull requests that add them keep; where
   nothing of the form moves under a second quick tap. On a phone it names what Save waits for first, else why the way back
   waits. While a change of another clean is out Save waits too, dimmed and without a line: the ring of that clean's switch
   in the list says it (on a phone one step back). Save reads "Save and turn on" for a clean that is not on. While it is
-  out the whole form waits. Cancel drops the changes: a new clean gives back what was open before it and the focus
+  out the whole form waits, for up to a minute and a half, as it was sent: a push changes nothing of it. A saved clean is open
+  then, without a notice unless it is off, is not accepted or has other settings than those chosen. Any other answer keeps the
+  form with one notice at the top of the tab, and nothing is sent again by itself (`afterSave`): after a clean that
+  changed or was stored at another time or place the next Save replaces what the vacuum has now, after one that is gone it makes a new
+  clean, and after a change of the map the rooms are to be chosen again; one that was not confirmed stays the same clean. Of one
+  stored elsewhere the notice says to delete it unless it is known to be off. Cancel drops the changes: a new clean gives back what was open before it and the focus
   to Add; on a phone the list comes back. On the map the rooms of the draft have checks, no
   numbers, and never touch what Clean cleans; the hint to tap them is not there while no tap is taken. On a phone Save and Cancel stick to the bottom of the
   window as the last thing of the tab, so that nothing stays under them.
@@ -1288,7 +1293,7 @@ are the rules of the controls, which the pull requests that add them keep; where
   so a new panel is checked by them without editing them.
   `card/e2e/settings.spec.ts` holds the columns of Settings at each form, its groups and
   a switch, `card/e2e/schedule.spec.ts` the columns of Schedule, its way back,
-  Save at the bottom of a phone and the two targets of a row on a phone, and the focus of the question of Delete.
+  Save at the bottom of a phone, rooms by touch, the form by keyboard and the two targets of a row on a phone, and the focus of the question of Delete.
 - `scripts/wsl_mockup_guard.sh` (rule 10) puts each board beside the demo; it
   does not fail on a difference, so whoever runs it looks at the pictures. Which demo
   state, panel and width belong to each board is in the table of the boards'

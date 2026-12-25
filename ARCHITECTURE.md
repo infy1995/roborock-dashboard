@@ -1006,7 +1006,10 @@ for `roborock_dashboard/schedules`, answered at once), as one series in the cont
   entry (`newDraft`, `draftOf`), what a choice makes of it, what keeps it from being saved (`problemOf`)
   and its `save_schedule` (`saveCall`, which throws while something of its own does, so that rooms without
   one never become the whole home). Its rooms count only on the map and the version of the rooms
-  they were chosen on. `CardMemory.schedules` keeps it by vacuum with the state it came from.
+  they were chosen on. `CardMemory.schedules` keeps it by vacuum with the state it came from. `afterSave` tells what the answer
+  to its Save leaves of it: nothing, the same clean, a change of the entry in the answer, or a new clean where that entry is
+  gone. The integration tells the list before it answers (`note_timer`, then the answer), so a saved clean can be opened at
+  the answer; the card also takes them the other way round (`ScheduleMemory.saved`).
 
 ### Attaching
 

@@ -677,8 +677,8 @@ guard.
 | [schedule-wide](schedule-wide.html) | Schedule | 1440×900 | `schedules`, panel view, Schedule, the second row | redesign |
 | [schedule-medium](schedule-medium.html) | Schedule, medium layout | 900×1000 | `schedules`, panel view, Schedule, the second row | redesign |
 | [schedule-phone](schedule-phone.html) | Schedule on a phone | 860 wide (two screens of 390) | `schedules`, card view, Schedule: the list, then the second row opened | redesign |
-| [schedule-states-wide](schedule-states-wide.html) | Schedule, the states | 1440 wide | none for the guard (a made board of states) | redesign |
-| [schedule-form-states-wide](schedule-form-states-wide.html) | Schedule, the states of the form | 1440 wide | none for the guard (a made board of states) | redesign |
+| [schedule-states-wide](schedule-states-wide.html) | Schedule, the states | 1440 wide | none for the guard (a made board of states); compared by hand with `schedules` and, for the notices of a Save, `schedules-silent` and `schedules-elsewhere` (rooms chosen) | redesign |
+| [schedule-form-states-wide](schedule-form-states-wide.html) | Schedule, the states of the form | 1440 wide | none for the guard (a made board of states); compared by hand with `schedules` | redesign |
 | [history-wide](history-wide.html) | History | 1440×900 | `past-map`, panel, History tab | now |
 | [history-wide-cramped](history-wide-cramped.html) | History, three columns in a low window | 1440×644 | `past-map`, panel, History tab (a window 700 px high) | now |
 | [history-wide-no-map](history-wide-no-map.html) | History, a clean without a map | 1440×900 | `no-map`, panel, History tab | now |

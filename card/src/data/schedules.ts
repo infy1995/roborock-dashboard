@@ -1,7 +1,7 @@
 // What the vacuum starts by itself: the requests that have the integration read it, and those that
 // turn a schedule on or off, delete or save it. The schedules come with the live payload (`schedules`),
 // not with an answer. Below them the draft of the form: what a choice makes of it, why it cannot
-// be saved, and the request that saves it.
+// be saved, the request that saves it, and what the answer leaves of it.
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { MessageKey, Translate } from '../i18n';
 import { failed } from './client';
@@ -174,6 +174,35 @@ const turnsOn = (call: ScheduleCall): boolean => call.action === 'switch_schedul
 const adminsOnly = (kind: ScheduleEntry['kind']): MessageKey =>
   kind === 'patrol' ? 'schedule.admins_patrol' : 'schedule.admins_other';
 
+/** What only the answer to a Save says; undefined for what it says as any other change. */
+function saveNotice(answer: ControlAnswer | ControlRejected, t: Translate): string | null | undefined {
+  if (answer.code === 'rejected') {
+    return t('schedule.unconfirmed');
+  }
+  const { code, reason, differs, schedule } = answer;
+  const state = schedule?.state ?? null;
+  switch (code) {
+    case 'ok':
+      return state === 'off' ? t('schedule.saved_off') : state === 'disable' ? t('schedule.saved_refused') : null;
+    case 'saved_differently':
+      if (differs === 'settings') {
+        return t('schedule.saved_settings');
+      }
+      // One that cannot be read may be on.
+      return differs && t(state === 'off' || state === 'disable' ? 'schedule.saved_elsewhere' : 'schedule.saved_elsewhere_on');
+    case 'refused':
+      switch (reason) {
+        case 'settings_changed':
+          return t('schedule.save_changed');
+        case 'time_passed':
+          return t('schedule.save_passed');
+        case 'too_many':
+          return t('schedule.full');
+      }
+  }
+  return undefined;
+}
+
 /**
  * What the answer to a change of an entry says, by what the entry is now; null where there is
  * nothing to say: it went through, or what was to be turned off is gone, as its row then is.
@@ -184,6 +213,10 @@ export function scheduleNotice(
   t: Translate,
   { kind = 'clean', state, blocked }: Partial<Pick<ScheduleEntry, 'kind' | 'state' | 'blocked'>> = {},
 ): string | null {
+  const ofSave = call.action === 'save_schedule' ? saveNotice(answer, t) : undefined;
+  if (ofSave !== undefined) {
+    return ofSave;
+  }
   switch (answer.code) {
     case 'ok':
       return null;
@@ -198,9 +231,6 @@ export function scheduleNotice(
         case 'map_changed':
           return t('rooms.failed_map_changed');
         case 'settings_changed':
-          if (call.action === 'save_schedule') {
-            break;
-          }
           // Not of one that is on by now: turning it "on again" would turn it off.
           return turnsOn(call) && state === 'off' && blocked === null ? t('schedule.changed') : null;
         case 'time_passed':
@@ -272,7 +302,8 @@ export function useScheduleControls(
       setSaid(null);
     } else if (said && version !== null && version !== said.version) {
       // The change that the answer told of may come after it.
-      const told = said.version === null || (said.answer.code === 'refused' && said.answer.reason === 'settings_changed'
+      const read = said.answer.code === 'rejected' ? null : said.answer.schedule;
+      const told = said.version === null || read?.version === version || (said.answer.code === 'refused' && said.answer.reason === 'settings_changed'
         && said.call.action !== 'delete_schedule' && said.call.version === said.version);
       setSaid(told ? { ...said, version } : null);
     }
@@ -295,7 +326,7 @@ export function useScheduleControls(
       call.action !== 'switch_schedule' ? '' : call.on ? ' (on)' : ' (off)',
     );
     return sendControl(now.hass, now.entityId, call).then((answer) => {
-      const why = answer.code === 'rejected' ? answer.error : answer.reason;
+      const why = answer.code === 'rejected' ? answer.error : (answer.reason ?? answer.differs);
       console.debug('roborock-dashboard-card: control %s: answered %s', call.action, why ? `${answer.code} ${why}` : answer.code);
       answered?.(answer);
       // Not where the card went on to another vacuum, and sent something there.
@@ -596,6 +627,64 @@ export function saveCall(draft: ScheduleDraft, grid: RoomGrid | null): SaveCall 
     days: rising(days),
     place: whole ? { kind: 'whole_home' } : { kind: 'rooms', ...placeOf(grid!), segments: [...rooms] },
     values,
+  };
+}
+
+/**
+ * A draft over what the vacuum has of its clean now: with all that was set, but for what that
+ * entry cannot take. The next Save is a change of that very version.
+ */
+function overEntry({ draft, from }: HeldDraft, entry: ScheduleEntry, modes: readonly RoomModeSettings[], grid: RoomGrid | null): HeldDraft {
+  const { version, edit, time, rooms, values } = entry;
+  if (edit === 'none' || time === null || rooms === null || values === null) {
+    return { draft: { ...draft, version }, from };
+  }
+  const now = draftOf(entry, grid);
+  // The place and the settings of a clean in Customize are not the user's, nor for another one.
+  return draft.only === 'time' || now.only === 'time'
+    ? { draft: { ...now, time: draft.time, days: draft.days }, from: now }
+    : { draft: { ...draft, version, values: withPassesOf(draft.values, now, modes) }, from: now };
+}
+
+/**
+ * What the answer to its Save leaves of a draft; null once it is saved, as its entry is shown
+ * then. A read that came with `timeout` or `failed` may be from before the write, so the draft
+ * stays the same clean, and a second Save makes no second one.
+ */
+export function afterSave(
+  held: HeldDraft,
+  answer: ControlAnswer | ControlRejected,
+  modes: readonly RoomModeSettings[],
+  grid: RoomGrid | null,
+  now: number,
+): HeldDraft | null {
+  if (answer.code === 'rejected') {
+    return held;
+  }
+  const { code, reason, differs, schedule } = answer;
+  if (code === 'ok' || (code === 'saved_differently' && differs === 'settings')) {
+    return null;
+  }
+  const { draft } = held;
+  if (code === 'refused' && reason === 'map_changed') {
+    // The mark of the grid stays: without it the rooms of the entry would come back.
+    return { ...held, draft: { ...draft, rooms: [] } };
+  }
+  const isAnother = code === 'refused' && reason === 'settings_changed';
+  if (schedule && (isAnother || (code === 'saved_differently' && differs === 'time_or_place'))) {
+    return overEntry(held, schedule, modes, grid);
+  }
+  if (!isAnother || schedule === undefined) {
+    return held;
+  }
+  // Its entry is gone, so it is a new clean, without what only that entry could have.
+  const from = newDraft(modes, now);
+  return {
+    draft:
+      draft.only === 'time'
+        ? { ...from, time: draft.time, days: draft.days }
+        : { ...draft, id: from.id, version: null, values: withPassesOf(draft.values, from, modes) },
+    from,
   };
 }
 

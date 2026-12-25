@@ -9,6 +9,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { PanelProps } from '../../card/panels';
 import type { RoomGrid } from '../../data/map-rooms';
 import {
+  afterSave,
   blockText,
   changed,
   draftOf,
@@ -120,17 +121,25 @@ function Schedules(props: PanelProps & { live: LivePayload; schedules: Schedules
   const { offer } = kept;
   const forms = controls !== null && stands === 'list' && offer !== null && offer.saves && offer.modes.length > 0 ? offer : null;
   const drafted = kept.draft && (entries.find(({ id }) => id === kept.draft!.draft.id) ?? null);
-  if (kept.draft && drafted) {
+  // While its Save is out it stays as it was sent, whatever the list says before the answer.
+  const out = kept.draft !== null && sending?.action === 'save_schedule' && sending.id === kept.draft.draft.id;
+  if (kept.draft && drafted && !out) {
     kept.draft = heldNow(kept.draft, drafted, grid);
-  } else if (kept.draft && schedules.status === 'ready' && kept.draft.draft.id === (deleted.current?.id ?? (sending?.action === 'delete_schedule' ? sending.id : null))) {
+  } else if (kept.draft && !drafted && schedules.status === 'ready' && kept.draft.draft.id === (deleted.current?.id ?? (sending?.action === 'delete_schedule' ? sending.id : null))) {
     // The user deleted it, changes and all.
     kept.draft = null;
   }
   // A new clean, and one with changes, stays whatever comes: also with its entry gone.
   const unsaved = kept.draft !== null && changed(kept.draft.draft, kept.draft.from);
-  const stays = kept.draft !== null && (unsaved || kept.draft.draft.version === null);
+  const stays = kept.draft !== null && (out || unsaved || kept.draft.draft.version === null);
+  if (kept.saved) {
+    kept.saved.entries ??= schedules.entries;
+    if (has(kept.saved.id) || kept.saved.entries !== schedules.entries) {
+      kept.saved = null;
+    }
+  }
   // Only a list read in full says that a clean is gone.
-  if (kept.open !== null && schedules.status === 'ready' && !has(kept.open) && !(unsaved && kept.draft!.draft.id === kept.open)) {
+  if (kept.open !== null && schedules.status === 'ready' && !has(kept.open) && kept.saved?.id !== kept.open && !(stays && kept.draft!.draft.id === kept.open)) {
     console.debug('roborock-dashboard-card: schedule: the open clean is gone; closed');
     kept.open = null;
   }
@@ -161,8 +170,9 @@ function Schedules(props: PanelProps & { live: LivePayload; schedules: Schedules
   const seen = useRef<string | null>(null);
   seen.current = shown?.id ?? seen.current;
   const add = useRef<HTMLButtonElement>(null);
-  // What the next drawing gives the focus: the time of a new clean, or Add once that is cancelled.
-  const next = useRef<'time' | 'add' | null>(null);
+  // What the next drawing gives the focus: the time of a new clean, Add once that is cancelled,
+  // or Save of a form that is of another clean now.
+  const next = useRef<'time' | 'add' | 'save' | null>(null);
   // What had the focus may go with this drawing (Back, the row of a clean deleted elsewhere,
   // "Try again"): read here, while it is still on the page.
   const focused = holdsFocus(zones.current);
@@ -188,7 +198,8 @@ function Schedules(props: PanelProps & { live: LivePayload; schedules: Schedules
     if (section) {
       section.tabIndex = -1;
     }
-    focusFirstIfLost([wanted === 'add' ? add.current : null, zones.current.querySelector<HTMLElement>('.back'), row?.querySelector('button'), section]);
+    const first = wanted === 'add' ? add.current : wanted === 'save' ? zones.current.querySelector<HTMLElement>('.schedule-save button') : null;
+    focusFirstIfLost([first, zones.current.querySelector<HTMLElement>('.back'), row?.querySelector('button'), section]);
   });
   // Another clean begins at its top, wherever the one before it was scrolled to.
   useLayoutEffect(() => {
@@ -233,8 +244,9 @@ function Schedules(props: PanelProps & { live: LivePayload; schedules: Schedules
   const cancel = () => {
     const isNew = held?.draft.version === null;
     console.debug('roborock-dashboard-card: schedule: the form cancelled%s', unsaved ? ', its changes dropped' : '');
-    // What was said of another clean stays.
-    if (controls!.notice?.id === held?.draft.id) {
+    // What was said of another clean stays; one that is not in the list was the one of this form.
+    const about = controls!.notice?.id;
+    if (about !== undefined && (about === held?.draft.id || !has(about))) {
       controls!.forget();
     }
     kept.draft = null;
@@ -250,12 +262,32 @@ function Schedules(props: PanelProps & { live: LivePayload; schedules: Schedules
     if (!kept.draft || sending !== null || problemOf(kept.draft.draft, entries, grid) !== null) {
       return;
     }
-    const { draft } = kept.draft;
+    const sent = kept.draft;
+    const { id: own } = sent.draft;
     // On what the card keeps, as the answer may come while another tab is open.
-    void controls!.send(saveCall(draft, grid), ({ code }) => {
-      if (code === 'ok' && kept.draft?.draft.id === draft.id) {
-        kept.draft = null;
-        kept.open = draft.id;
+    void controls!.send(saveCall(sent.draft, grid), (answer) => {
+      if (kept.draft?.draft.id !== own) {
+        return;
+      }
+      const left = afterSave(sent, answer, forms!.modes, grid, Date.now());
+      kept.draft = left;
+      if (left === null) {
+        kept.open = own;
+        kept.saved = { id: own };
+        return;
+      }
+      if (left === sent) {
+        return;
+      }
+      const { id: now, version } = left.draft;
+      const became = answer.code !== 'rejected' && answer.reason === 'map_changed' ? 'without its rooms'
+        : version === null ? 'a new clean, as its own is gone' : 'a change of what the vacuum has now';
+      console.debug('roborock-dashboard-card: schedule: the form after its Save: %s', became);
+      if (version !== null) {
+        kept.open = now;
+      }
+      if (now !== own) {
+        next.current = 'save';
       }
     });
   };

@@ -17,6 +17,7 @@ import type {
   PastMapPayload,
   PhotosPayload,
   RecordPayload,
+  ScheduleEntry,
 } from '../data/types';
 import type { Routine } from '../data/routines';
 import type { MessageKey, Translate } from '../i18n';
@@ -71,6 +72,11 @@ export interface ScheduleMemory {
   draft: HeldDraft | null;
   /** What the form may offer, as told last; null until then. */
   offer: ScheduleOffer | null;
+  /**
+   * The clean just saved, until the list has it: it stays open though the answer came first.
+   * `entries`: the list as first drawn after the answer; the next one decides.
+   */
+  saved?: { id: string; entries?: readonly ScheduleEntry[] } | null;
 }
 
 export interface DashboardData {

@@ -524,16 +524,133 @@ describe('the form of a clean of the list', () => {
     expect(texts(root, '.schedule-nearest')).toEqual(['']);
   });
 
+  it('shows after another tab too that its Save is out, and takes nothing meanwhile', async () => {
+    const { root, send, leave, again, answer } = await show({ open: ROOMS.id });
+    await press(day(root, 'Tuesday'));
+    await press(save(root));
+    await leave();
+    await again();
+    expect([save(root).getAttribute('aria-busy'), field(root)!.readOnly, flip(root, WHOLE.id).getAttribute('aria-disabled')]).toEqual(['true', true, 'true']);
+    await press(day(root, 'Friday'));
+    await press(save(root));
+    await press(cancel(root));
+    expect([pressed(root), send.mock.calls.length]).toEqual([['Monday', 'Tuesday'], 1]);
+    await answer({ code: 'timeout' });
+    expect([save(root).getAttribute('aria-busy'), field(root)!.readOnly]).toEqual([null, false]);
+  });
+
+  describe('that the vacuum has otherwise', () => {
+    const CHANGED = { code: 'refused', reason: 'settings_changed' } as const;
+
+    it('keeps what was set, and the next Save is of the clean of now', async () => {
+      const { root, send, answer } = await show({ open: ROOMS.id });
+      await setTime(root, '06:10');
+      await press(save(root));
+      const now = { ...ROOMS, version: 'ffff', state: 'off' as const, days: [4] };
+      await answer({ ...CHANGED, schedule: now }, [now, WHOLE]);
+      expect(send).toHaveBeenCalledTimes(1);
+      expect([field(root)!.value, pressed(root), save(root).textContent]).toEqual(['06:10', ['Monday'], 'Save and turn on']);
+      await press(save(root));
+      expect(send.mock.calls[1][0]).toEqual({ ...send.mock.calls[0][0], version: 'ffff' });
+    });
+
+    it('is no new clean any more once the vacuum has it', async () => {
+      const { root, memory, answer } = await show();
+      await press(add(root));
+      await setTime(root, '06:10');
+      await press(day(root, 'Friday'));
+      await press(save(root));
+      const id = String(NOW.getTime());
+      const now = { ...WHOLE, id, version: 'ffff' };
+      await answer({ ...CHANGED, schedule: now }, [ROOMS, now]);
+      expect([heading(root), save(root).textContent, pressed(root), memory.open]).toEqual([undefined, 'Save', ['Friday'], id]);
+    });
+
+    it('is a new clean once its own is gone, with the focus still on Save, and Cancel takes what was said', async () => {
+      const { root, send, answer, say, forget, memory } = await show({ open: ROOMS.id });
+      await setTime(root, '06:10');
+      await press(save(root));
+      await answer({ ...CHANGED, schedule: null }, [WHOLE]);
+      expect([heading(root), field(root)!.value, memory.open]).toEqual(['New clean', '06:10', null]);
+      expect(document.activeElement).toBe(save(root));
+      await press(save(root));
+      expect(send.mock.calls[1][0]).toEqual({ ...send.mock.calls[0][0], schedule: String(NOW.getTime()), version: null });
+      await answer({ code: 'timeout' });
+      await say(ROOMS.id);
+      await press(cancel(root));
+      expect(forget).toHaveBeenCalledTimes(1);
+    });
+
+    // Without a change of the user's the form follows the list, but not while its Save is out.
+    it.each<[string, ScheduleEntry[], ControlAnswer]>([
+      ['stored elsewhere', [{ ...ROOMS, version: 'ffff', state: 'off', rooms: [] }, WHOLE], { code: 'saved_differently', differs: 'time_or_place' }],
+      ['gone', [WHOLE], CHANGED],
+    ])('keeps its rooms when it was saved as it is, with the list before the answer: %s', async (_name, entries, answered) => {
+      const { root, send, again, answer } = await show({ open: ROOMS.id });
+      await press(save(root));
+      await again({ entries });
+      expect(place(root, 'Rooms')!.getAttribute('aria-checked')).toBe('true');
+      await answer({ ...answered, schedule: entries.find(({ id }) => id === ROOMS.id) ?? null });
+      expect(place(root, 'Rooms')!.getAttribute('aria-checked')).toBe('true');
+      await press(save(root));
+      expect(send.mock.calls[1][0]).toMatchObject({ place: { segments: [16, 17] } });
+    });
+
+    it('asks for the rooms again after a change of the map', async () => {
+      const { root, answer, send } = await show({ open: ROOMS.id });
+      await setTime(root, '06:10');
+      await press(save(root));
+      await answer({ code: 'refused', reason: 'map_changed' });
+      expect([field(root)!.value, line(root)]).toEqual(['06:10', 'Choose at least one room.']);
+      await press(save(root));
+      expect(send).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('opens the saved clean also when the answer comes before the list with it', async () => {
+    const entries = [ROOMS, WHOLE];
+    const { root, memory, answer, again } = await show({ entries });
+    await press(add(root));
+    await setTime(root, '06:10');
+    await press(day(root, 'Friday'));
+    await press(save(root));
+    const id = String(NOW.getTime());
+    await answer({ code: 'ok' });
+    await again();
+    expect(memory.open).toBe(id);
+    await again({ entries: [...entries, { ...WHOLE, id, time: '06:10' }] });
+    expect([memory.open, field(root)!.value]).toEqual([id, '06:10']);
+    // From then on it closes as any other one that is gone.
+    await again({ entries });
+    expect(memory.open).toBeNull();
+  });
+
+  it('does not wait for a saved clean that the next list does not hold', async () => {
+    const { root, memory, answer, again } = await show({ entries: [ROOMS] });
+    await press(add(root));
+    await setTime(root, '06:10');
+    await press(day(root, 'Friday'));
+    await press(save(root));
+    await answer({ code: 'ok' });
+    await again({ entries: [ROOMS, WHOLE] });
+    expect(memory.open).toBeNull();
+  });
+
   it('logs what is done with it, and nothing of the clean', async () => {
-    const { root } = await show({ open: ROOMS.id });
+    const { root, answer } = await show({ open: ROOMS.id });
     await setTime(root, '05:51');
     await press(cancel(root));
     await press(add(root));
+    await setTime(root, '05:51');
+    await press(day(root, 'Friday'));
+    await press(save(root));
+    await answer({ code: 'refused', reason: 'settings_changed', schedule: null });
     const lines = vi.mocked(console.debug).mock.calls.map((words) => words.join(' '));
     expect(lines).toEqual(expect.arrayContaining([
       expect.stringContaining('the form changed: %s the time'),
       expect.stringContaining('the form cancelled%s , its changes dropped'),
       expect.stringContaining('a new clean'),
+      expect.stringContaining('the form after its Save: %s a new clean, as its own is gone'),
     ]));
     for (const secret of ['05:51', '17:43', ROOMS.id, 'Kitchen', String(NOW.getTime())]) {
       expect(lines.join('\n')).not.toContain(secret);

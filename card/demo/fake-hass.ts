@@ -114,6 +114,8 @@ export const SCENARIOS = {
   'settings-camera-no-photos': 'Camera: obstacle photos are off',
   'settings-camera-busy': 'Camera: it waits for live video',
   schedules: 'Cleans that the vacuum starts by itself',
+  'schedules-silent': 'Schedule: the vacuum does not confirm a save',
+  'schedules-elsewhere': 'Schedule: the vacuum saves another place',
   'dock-task': 'The dock cleans its tray',
   'cleaning-rooms': 'Cleaning rooms: the rooms of the clean on the map',
   'new-grid': 'Cleaning, a new grid of the map',
@@ -1041,21 +1043,24 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
       return { code: 'ok' };
     }
     if (message.action === 'save_schedule') {
-      if (scenario === 'control-fails') {
+      if (scenario === 'control-fails' || scenario === 'schedules-silent') {
         return { code: 'timeout' };
       }
       report(`answered ${CONTROL} ${message.action}`);
       scheduleWrites += 1;
       const version = String(scheduleWrites).padStart(16, '0');
-      const { schedule: id, time, days, place, values } = message as unknown as SaveCall;
+      const { schedule: id, time, days, place: chosen, values } = message as unknown as SaveCall;
+      // One stored elsewhere is turned off, as the integration does it.
+      const elsewhere = scenario === 'schedules-elsewhere' && chosen.kind === 'rooms';
+      const place: typeof chosen = elsewhere ? { kind: 'whole_home' } : chosen;
       const saved: ScheduleEntry = {
-        id, version, time, days, values, state: 'on', kind: 'clean', date: null, map_name: null, edit: 'all', blocked: null,
+        id, version, time, days, values, state: elsewhere ? 'off' : 'on', kind: 'clean', date: null, map_name: null, edit: 'all', blocked: null,
         map: place.kind === 'rooms' ? place.map : null,
         rooms: place.kind === 'rooms' ? place.segments.map((room) => ({ id: room, name: null, on_map: true })) : [],
       };
       switched.set(id, saved);
       livePushes.forEach((push) => push());
-      return { code: 'ok' };
+      return elsewhere ? { code: 'saved_differently', differs: 'time_or_place', schedule: saved } : { code: 'ok', schedule: saved };
     }
     if (message.action === 'whole_home' || message.action === 'back_to_clean') {
       if (scenario === 'control-fails') {

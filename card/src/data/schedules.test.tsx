@@ -9,9 +9,9 @@ import type { ControlAnswer, ControlRejected, SettingKey } from './controls';
 import { gridOf } from './map-rooms';
 import { toggled } from './order';
 import {
-  blockText, changed, draftOf, draftRooms, heldNow, modesFor, nearestDate, newDraft, problemOf, saveCall, scheduleNotice, SCHEDULES,
+  afterSave, blockText, changed, draftOf, draftRooms, heldNow, modesFor, nearestDate, newDraft, problemOf, saveCall, scheduleNotice, SCHEDULES,
   schedulesStand, useScheduleControls, useSchedules, wallTime, withEntryRooms, withPlace, withRoom, withSetting,
-  type ScheduleCall, type ScheduleControls, type ScheduleDraft, type SchedulePanel, type ScheduleReads,
+  type HeldDraft, type SaveCall, type ScheduleCall, type ScheduleControls, type ScheduleDraft, type SchedulePanel, type ScheduleReads,
 } from './schedules';
 import type { RoomModeSettings, RoomValues, ScheduleBlock, ScheduleEntry, SchedulesPayload, ScheduleStatus } from './types';
 
@@ -313,6 +313,68 @@ describe('the words of a change', () => {
     expect(both(DELETE, refused.admins_only, 'patrol')).toEqual(ADMINS);
   });
 
+  describe('of a Save', () => {
+    const SAVE = { action: 'save_schedule', schedule: 'a' } as SaveCall;
+    const saves = commands.answers.control.save_schedule as unknown as Record<string, ControlAnswer>;
+    const stored = (name: string, state: ScheduleEntry['state']) =>
+      ({ ...saves[name], schedule: { ...saves[name].schedule, state } }) as ControlAnswer;
+    const TURNED_OFF = [
+      'The vacuum saved a different time or place than you chose, so the card turned this clean off. Check it or delete it.',
+      'Robot zapisał inną godzinę lub inne miejsce, więc karta wyłączyła to sprzątanie. Sprawdź je albo usuń.',
+    ];
+    const NOT_TURNED_OFF = [
+      "The vacuum saved a different time or place than you chose and didn't confirm turning it off. Delete this clean.",
+      'Robot zapisał inną godzinę lub inne miejsce, a wyłączenia nie potwierdził. Usuń to sprzątanie.',
+    ];
+    const CHANGED = [
+      'The schedule changed meanwhile, so nothing was saved. Check it and save again.',
+      'Harmonogram zmienił się w międzyczasie, więc nic nie zapisano. Sprawdź go i zapisz ponownie.',
+    ];
+
+    it.each<[string, ControlAnswer | ControlRejected, (string | null)[]]>([
+      ['ok, on', saves.saved, [null, null]],
+      ['ok, without its entry', { code: 'ok' }, [null, null]],
+      ['ok, off', saves.saved_but_off, ['Saved, but this clean is off.', 'Zapisano, ale to sprzątanie jest wyłączone.']],
+      ['ok, not accepted', stored('saved', 'disable'), [
+        'Saved, but the vacuum still does not accept this clean.', 'Zapisano, ale robot nadal nie przyjmuje tego sprzątania.',
+      ]],
+      ['another time or place, off', saves.saved_elsewhere, TURNED_OFF],
+      ['another time or place, not accepted', stored('saved_elsewhere', 'disable'), TURNED_OFF],
+      ['another time or place, on', stored('saved_elsewhere', 'on'), NOT_TURNED_OFF],
+      // It may be on.
+      ['one that cannot be read', stored('saved_elsewhere', null), NOT_TURNED_OFF],
+      ['one that is not told', { code: 'saved_differently', differs: 'time_or_place' }, NOT_TURNED_OFF],
+      ['other settings', saves.other_settings, [
+        'Saved, but the vacuum changed some of the cleaning settings. Check them.',
+        'Zapisano, ale robot zmienił część ustawień sprzątania. Sprawdź je.',
+      ]],
+      ['another difference of a newer integration', { code: 'saved_differently' }, UNCONFIRMED],
+      ['timeout', { code: 'timeout', schedule: null }, UNCONFIRMED],
+      ['a lost connection', { code: 'rejected', error: 'connection_lost' }, UNCONFIRMED],
+      ['a rejected message', { code: 'rejected', error: 'unknown_error' }, UNCONFIRMED],
+      ['settings_changed', { code: 'refused', reason: 'settings_changed' }, CHANGED],
+      ['settings_changed, gone', saves.gone, CHANGED],
+      ['map_changed', { code: 'refused', reason: 'map_changed' }, [
+        'The map changed. Choose the rooms again.', 'Mapa się zmieniła. Wybierz pokoje ponownie.',
+      ]],
+      ['time_passed', { code: 'refused', reason: 'time_passed' }, [
+        'This time has passed. Check the date and save again.', 'Ta godzina już minęła. Sprawdź datę i zapisz ponownie.',
+      ]],
+      ['too_many', { code: 'refused', reason: 'too_many' }, [
+        'The schedule is full: it holds 10 cleans.', 'Harmonogram jest pełny, mieści 10 sprzątań.',
+      ]],
+      ['admins_only', { code: 'refused', reason: 'admins_only' }, ADMINS],
+      ['robot_busy', { code: 'refused', reason: 'robot_busy' }, BUSY],
+      ['busy', { code: 'busy' }, BUSY],
+      ['not_offered', { code: 'refused', reason: 'not_offered' }, PLAIN],
+      ['unavailable', { code: 'unavailable' }, PLAIN],
+      ['failed', { code: 'failed' }, PLAIN],
+      ['not_allowed', { code: 'not_allowed' }, PLAIN],
+    ])('%s', (_name, answer, text) => {
+      expect(both(SAVE, answer)).toEqual(text);
+    });
+  });
+
   it('of what cannot be turned on, where no other line of the entry says it', () => {
     const said = (blocked: ScheduleBlock | null, more: Partial<ScheduleEntry> = {}) => {
       const entry = { state: 'off', kind: 'clean', blocked, ...more } as ScheduleEntry;
@@ -486,7 +548,6 @@ describe('useScheduleControls', () => {
 
   describe('a Save', () => {
     const SAVE = saveCall({ ...newDraft(commands.answers.schedules.examples.ok.modes as RoomModeSettings[], 5), time: '07:05', days: [1] }, null);
-    const PLAIN = "Couldn't send the command.";
 
     it('keeps what it has to say for a new clean that the list does not hold, until it is forgotten', async () => {
       const answered = vi.fn();
@@ -501,21 +562,17 @@ describe('useScheduleControls', () => {
       expect(controls.notice).toBeNull();
     });
 
-    it.each([
-      [{ code: 'refused', reason: 'map_changed' }, 'The map changed. Choose the rooms again.'],
-      [{ code: 'saved_differently' }, SAID],
-      [{ code: 'ok' }, undefined],
-    ])('that was answered %o says "%s"', async (data, text) => {
-      await send(SAVE);
-      await answer(0, data);
-      expect(controls.notice?.text).toBe(text);
-    });
-
-    it('never says of a changed clean to turn it on again', async () => {
-      await send(SAVE);
-      await answer(0, { code: 'refused', reason: 'settings_changed' });
-      expect(controls.notice!.text).not.toBe(CHANGED);
-      expect(controls.notice!.text).toBe(PLAIN);
+    it.each([['before', true], ['after', false]])('keeps what it has to say with the change shown %s the answer', async (_name, before) => {
+      const push = () => again({ entries: [entry('v2')] });
+      await send({ ...SAVE, schedule: 'a', version: 'v1' });
+      if (before) {
+        await push();
+      }
+      await answer(0, { code: 'ok', schedule: entry('v2') });
+      await push();
+      expect(controls.notice).toEqual({ id: 'a', text: 'Saved, but this clean is off.' });
+      await again({ entries: [entry('v3')] });
+      expect(controls.notice).toBeNull();
     });
   });
 
@@ -525,6 +582,8 @@ describe('useScheduleControls', () => {
     await answer(0, { code: 'refused', reason: 'robot_busy' });
     await send({ ...DELETE, schedule: '1766570000001' });
     await answer(1, { code: 'ok' });
+    await send({ action: 'save_schedule', schedule: '1766570000001' } as SaveCall);
+    await answer(2, { code: 'saved_differently', differs: 'settings' });
     const lines = vi.mocked(console.debug).mock.calls.map(([format, ...words]) =>
       words.reduce<string>((line, word) => line.replace('%s', String(word)), String(format)).replace('roborock-dashboard-card: ', ''));
     expect(lines).toEqual([
@@ -533,6 +592,8 @@ describe('useScheduleControls', () => {
       'control switch_schedule: answered refused robot_busy',
       'control delete_schedule: sending',
       'control delete_schedule: answered ok',
+      'control save_schedule: sending',
+      'control save_schedule: answered saved_differently settings',
     ]);
   });
 });
@@ -786,6 +847,104 @@ describe('the draft of a clean', () => {
     expect(saveCall(draft, GRID)).toMatchObject({ schedule: '1766570000099', version: null });
     // It may be in the list by then.
     expect(problemOf(draft, [inRooms({ id: draft.id, time: '07:05', days: [1] })], GRID)).toBeNull();
+  });
+});
+
+describe('the draft after its Save', () => {
+  const MODES = commands.answers.schedules.examples.ok.modes as RoomModeSettings[];
+  const ONE_PASS = MODES.map(({ mode, settings }) => ({
+    mode, settings: settings.map((row) => (row.key === 'passes' ? { ...row, options: [] } : row)),
+  }));
+  const LATER = 1766570000500;
+  const GRID = gridOf(commands.answers.map_rooms.example)!;
+  const VALUES: RoomValues = { mode: 'vac_and_mop', fan: 103, water: 203, route: 300, passes: 2 };
+  const entryOf = (more: Partial<ScheduleEntry> = {}): ScheduleEntry => ({
+    id: '1766570000001', version: '74493407751456b8', state: 'on', kind: 'clean', time: '17:30', days: [1, 3], date: null,
+    map: 0, map_name: null, rooms: [{ id: 1, name: 'Room 1', on_map: true }], values: VALUES, edit: 'all', blocked: null, ...more,
+  });
+  const from = draftOf(entryOf(), GRID);
+  /** The user chose another time and one more room. */
+  const edited: HeldDraft = { from, draft: { ...from, time: '06:10', rooms: [1, 2] } };
+  const blank = newDraft(MODES, 1766570000099);
+  const added: HeldDraft = { from: blank, draft: { ...blank, time: '06:10', days: [2], whole: false, rooms: [2], grid: from.grid } };
+  const after = (held: HeldDraft, answer: ControlAnswer | ControlRejected, modes: readonly RoomModeSettings[] = MODES) =>
+    afterSave(held, answer, modes, GRID, LATER);
+  const refused = (schedule?: ScheduleEntry | null): ControlAnswer =>
+    ({ code: 'refused', reason: 'settings_changed', ...(schedule !== undefined && { schedule }) });
+  const elsewhere = (schedule?: ScheduleEntry): ControlAnswer => ({ ...refused(schedule), code: 'saved_differently', differs: 'time_or_place' });
+  const other = entryOf({ version: 'ffff', state: 'off', time: '09:00', rooms: [] });
+
+  it.each<[string, ControlAnswer]>([
+    ['ok', { code: 'ok', schedule: other }],
+    ['ok without its entry', { code: 'ok' }],
+    ['other settings', { code: 'saved_differently', differs: 'settings', schedule: other }],
+  ])('is gone once it is saved: %s', (_name, answer) => {
+    expect([after(edited, answer), after(added, answer)]).toEqual([null, null]);
+  });
+
+  it.each<[string, ControlAnswer | ControlRejected]>([
+    // What these read may be from before the write.
+    ...(['timeout', 'failed'] as const).flatMap((code): [string, ControlAnswer][] => [
+      [code, { code }], [`${code}, none`, { code, schedule: null }], [`${code}, another`, { code, schedule: other }],
+    ]),
+    ['rejected', { code: 'rejected', error: 'connection_lost' }],
+    ['changed, not told to what', refused()],
+    ['elsewhere, not told where', elsewhere()],
+    ['a difference of a newer integration', { code: 'saved_differently', schedule: other }],
+    ['busy', { code: 'busy' }],
+    ['another reason', { code: 'refused', reason: 'not_offered', schedule: other }],
+  ])('stays the same clean: %s', (_name, answer) => {
+    expect(after(edited, answer)).toBe(edited);
+    expect(after(added, answer)).toBe(added);
+  });
+
+  it.each<[string, (entry: ScheduleEntry) => ControlAnswer]>([['changed meanwhile', refused], ['stored elsewhere', elsewhere]])(
+    'becomes a change of what the vacuum has, with all that was set: %s',
+    (_name, answer) => {
+      for (const held of [edited, added]) {
+        const entry = { ...other, id: held.draft.id };
+        const next = after(held, answer(entry))!;
+        expect(next).toEqual({ draft: { ...held.draft, version: 'ffff' }, from: draftOf(entry, GRID) });
+        expect(changed(next.draft, next.from)).toBe(true);
+        expect(saveCall(next.draft, GRID)).toMatchObject({ schedule: held.draft.id, version: 'ffff', time: '06:10', place: { segments: held.draft.rooms } });
+      }
+    },
+  );
+
+  it('is a new clean once its own is gone', () => {
+    const next = after(edited, refused(null))!;
+    expect(next.from).toEqual(newDraft(MODES, LATER));
+    expect(next.draft).toEqual({ ...edited.draft, id: String(LATER), version: null });
+    expect(after(edited, refused(null), ONE_PASS)!.draft.values).toEqual({ ...VALUES, passes: 1 });
+  });
+
+  it('has the passes that the vacuum has now, where they cannot be chosen', () => {
+    const once = { ...other, values: { ...VALUES, passes: 1 } };
+    expect(after(edited, refused(once), ONE_PASS)!.draft.values).toEqual({ ...VALUES, passes: 1 });
+    expect(after(edited, refused(once))!.draft.values).toEqual(VALUES);
+  });
+
+  it('keeps only the time and the days where no more may be changed, or could be', () => {
+    const custom = { ...other, edit: 'time' as const, values: { ...VALUES, mode: 'custom' } };
+    const timed = { ...draftOf(custom, GRID), time: '06:10' };
+    expect(after(edited, refused(custom))!.draft).toEqual(timed);
+    const held = { draft: { ...timed, version: 'eeee' }, from: { ...draftOf(custom, GRID), version: 'eeee' } };
+    expect(after(held, refused(other))!.draft).toEqual({ ...draftOf(other, GRID), time: '06:10' });
+    expect(after(held, refused(null))!.draft).toEqual({ ...newDraft(MODES, LATER), time: '06:10', days: [1, 3] });
+  });
+
+  it('stays beside one that cannot be changed here, which is what keeps it from being saved', () => {
+    const unread = entryOf({ version: '', state: null, kind: 'other', time: null, days: null, rooms: null, values: null, edit: 'none' });
+    const next = after(edited, elsewhere(unread))!;
+    expect(next).toEqual({ draft: { ...edited.draft, version: '' }, from });
+    expect(problemOf(next.draft, [unread], GRID)).toBe('not_editable');
+  });
+
+  it('is without its rooms on another map, and those of its entry do not come back', () => {
+    const next = after(edited, { code: 'refused', reason: 'map_changed', schedule: other })!;
+    expect(next.draft).toEqual({ ...edited.draft, rooms: [] });
+    expect(heldNow(next, entryOf(), GRID).draft.rooms).toEqual([]);
+    expect(problemOf(next.draft, [], GRID)).toBe('rooms');
   });
 });
 

@@ -416,13 +416,41 @@ describe('the demo of a change of a schedule', () => {
     expect(off.entries).toHaveLength(entries.length);
     const save = { action: 'save_schedule', time: '06:10', days: [2], values: entries.find(({ id }) => id === next!.id)!.values };
     const added = { ...save, schedule: '1766570000099', version: null, place: { kind: 'rooms', map: 0, map_rooms_version: '', segments: [17] } };
-    expect(await callWS(ask('roborock_dashboard/control', added))).toEqual({ code: 'ok' });
+    const answer = await callWS<ControlAnswer>(ask('roborock_dashboard/control', added));
+    expect([answer.code, answer.schedule]).toMatchObject(['ok', { id: '1766570000099', state: 'on' }]);
     const saved = pushed.at(-1)!.schedules!;
     expect(saved.entries).toHaveLength(entries.length + 1);
     expect(saved.entries.at(-1)).toMatchObject({ time: '06:10', days: [2], state: 'on', edit: 'all', rooms: [{ id: 17, name: 'Living room', on_map: true }] });
     expect(await callWS(ask('roborock_dashboard/control', { action: 'delete_schedule', schedule: '1766570000099' }))).toEqual({ code: 'ok' });
     expect(await change('delete_schedule')).toEqual({ code: 'ok' });
     expect(pushed.at(-1)!.schedules!.entries.map(({ id }) => id)).toEqual(entries.map(({ id }) => id).filter((id) => id !== next!.id));
+  });
+});
+
+describe('the demo of a Save that does not go as asked', () => {
+  const saveRooms = async (scenario: Scenario) => {
+    const { connection, callWS } = createFakeHass(scenario, () => {}).hass('en');
+    const pushed: LivePayload[] = [];
+    await connection.subscribeMessage<LivePayload>((live) => pushed.push(live), ask(SUBSCRIBE_LIVE));
+    await vi.waitFor(() => expect(pushed).toHaveLength(1));
+    const [first] = pushed[0].schedules!.entries;
+    const answer = await callWS<ControlAnswer>(ask('roborock_dashboard/control', {
+      action: 'save_schedule', schedule: first.id, version: first.version, time: '06:10', days: [2], values: first.values,
+      place: { kind: 'rooms', map: 0, map_rooms_version: '', segments: [17] },
+    }));
+    return { answer, first, now: pushed.at(-1)!.schedules!.entries.find(({ id }) => id === first.id)! };
+  };
+
+  it('is not confirmed, and the schedule stays as it was', async () => {
+    const { answer, first, now } = await saveRooms('schedules-silent');
+    expect(answer).toEqual({ code: 'timeout' });
+    expect(now).toEqual(first);
+  });
+
+  it('is stored as the whole home and turned off, which the list and the answer say', async () => {
+    const { answer, now } = await saveRooms('schedules-elsewhere');
+    expect(answer).toMatchObject({ code: 'saved_differently', differs: 'time_or_place', schedule: { version: now.version, state: 'off' } });
+    expect(now).toMatchObject({ state: 'off', rooms: [], time: '06:10' });
   });
 });
 
