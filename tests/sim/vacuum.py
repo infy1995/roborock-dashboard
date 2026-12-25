@@ -1061,6 +1061,12 @@ class SimulatedVacuum(V1VacuumSimulator):
         return list(dict.fromkeys(self._unknown))
 
     @property
+    def over_mqtt(self) -> list[str]:
+        """The commands that came over MQTT, in order."""
+        requests = map(_decode_request, self.mqtt_channel.published_messages)
+        return [request[1] for request in requests if request is not None]
+
+    @property
     def charge_status(self) -> RoborockChargeStatus:
         if self.waits_off_peak:
             return RoborockChargeStatus.charge_waiting

@@ -134,6 +134,7 @@ the order of the rooms, skip, an added area, back to the clean, the jobs of the 
   card -> websocket roborock_dashboard/control -> VacuumManager (control slot)
        -> control module (allowlist, checks, command builders)
        -> source.py -> core's properties_api.command.send -> robot
+          (the order and the settings of the rooms: maps.rpc_channel, MQTT only)
 
 the state after a call of either path, also a job of the dock (not a setting, a part's counter, a schedule,
 the order of the rooms, a skip, an added area or Find the robot):
@@ -256,7 +257,8 @@ features from `source.features()`, core's status, the current map) and returns
 the commands in order or raises `ControlRefused`. Anything else is answered
 `not_allowed` at once, without the slot, and so is a build that makes no
 command or one the row does not name. It validates and builds; `source.py`
-sends (`async_send`, over core's public `properties_api.command.send`). The
+sends (`async_send`, over core's public `properties_api.command.send`, and the order and
+the settings of the rooms over `maps.rpc_channel`). The
 websocket command checks each action's fields with a schema of its own
 (`CONTROL_FIELDS` of `websocket.py`). The manager gets one control slot per
 vacuum for it (`VacuumManager.async_control`):
@@ -403,12 +405,9 @@ in their order, `[]` to clear it. It checks, in this order: robot feature 123
 without the suction and the watched job of the dock: `robot_busy`; on its way to the
 dock the robot refuses an order itself); the map and its grid as for `rooms` (`map_changed`, also for an
 empty order); and at most `MAX_ORDER_ROOMS` (16) rooms of that grid, each once
-(`not_offered`). The robot confirms it over MQTT only, so the library, which asks
-over the local connection first, sends it again after its 10 s and the call takes
-10 to 13 s. The slot is held until then. The same order stored twice is the same
-order, but `failed` may also mean that only the library's second send was refused
-(a clean started meanwhile), so the order is not known then and the next
-read asks the robot.
+(`not_offered`). The vacuum answers it over the cloud connection only, so
+`source.async_send` sends it over MQTT at once ([below](#settings-of-each-room)).
+After any answer but `ok` the order is not known and the next read asks the robot.
 It is no cleaning setting (`cleaning` is `False`). Its `describe` logs the count
 of rooms, never which.
 
@@ -670,9 +669,16 @@ request -> check: feature, robot waiting (as `order`), map and grid, rooms (no r
   gave. When it fails, or is of another map or other rooms than the request, what the
   write gave counts. Rooms that were not
   changed but came back otherwise are only counted in the log;
-- the library may send the table twice (it is not `once`): the second changes
-  nothing, unless the app changed the table in between.
-  Two reads and a write of up to about 20 s each hold the slot for up to a minute;
+- the vacuum answers this write and that of the order (`_MQTT_COMMANDS` of `source.py`)
+  over the cloud connection only. Over the local one first, as the library sends, each
+  took over 10 s and went out twice. So `async_send` takes the channel of core's map list
+  (`maps.rpc_channel`), the library's public one that knows MQTT alone and sends nothing
+  again. When it surely sent nothing (`_NOT_SENT_TEXTS`: no channel or connection, or a
+  failure before the publish) the command goes once the usual way
+  (`command.send`). There the library may send the table twice (it is not `once`): the
+  second changes nothing, unless the app changed the table in between. A timeout, an error
+  answer and any other failure, as a publish that failed on its way, end it;
+- two reads and a write of up to about 20 s each hold the slot for up to a minute;
 - `CommandRule.table` adds the settings known after the control to its answer, whatever its code, so a
   client whose version was old has the new one. Core is not asked for a refresh, as it
   holds nothing of the table.
