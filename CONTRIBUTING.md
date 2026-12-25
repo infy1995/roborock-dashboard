@@ -295,8 +295,9 @@ render or console error.
 
 ### Browser tests
 
-The specs in `card/e2e/` use the card in a real browser (Playwright, Chromium),
-in a desktop window and an emulated phone, against the states of the demo page.
+The specs in `card/e2e/` use the card in a real browser (Playwright, Chromium, and
+WebKit for the phone), in a desktop window and an emulated phone, against the
+states of the demo page.
 They cover what only a browser shows: the layout at the widths Home Assistant
 gives the card, what scrolls, the look in each language and theme, the keyboard
 focus, what a click, a wheel or a touch hits, the map out of view and after a
@@ -313,8 +314,7 @@ per width or per condition, and parametrise only where the layout really differs
 
 They do not cover a real Home Assistant, the integration or a robot: all but the
 bundle test run against the demo page, and the widths are numbers measured once
-(`card/e2e/widths.ts`). Other browser engines and real phones are not covered
-either. The screenshots are saved to be looked at; nothing is compared with
+(`card/e2e/widths.ts`). Real phones are not covered either. The screenshots are saved to be looked at; nothing is compared with
 them.
 
 Run them with
@@ -338,6 +338,19 @@ In CI the `e2e` job installs only Chromium's headless shell and relies on the
 system libraries of the runner image (no `--with-deps`, which runs apt). It
 uploads the screenshots and the report as the artifact `card-browser-tests`, also
 when a test fails, and keeps it for 14 days.
+
+The `webkit` job runs the tests of the phone once more on WebKit, the engine of
+every browser on an iPhone (`card/playwright.webkit.config.ts`). Tests with moving
+or two-finger touches (`touchSession` in `card/e2e/card.ts`) are skipped there:
+Playwright makes those in Chromium only. It is WebKit on Linux, so what iOS itself
+adds, such as its keyboard or the edges of the screen, still needs a real iPhone.
+Its artifact is `card-webkit-tests`. The job uses the script of WSL, in the same
+container, as other fonts make the texts wider on WebKit. Locally (with Docker, in
+WSL with `wsl -- bash -l`):
+
+```bash
+bash scripts/wsl_e2e.sh --config playwright.webkit.config.ts
+```
 
 The `e2e-updated` check of a pull request into `develop` fails when it changes
 `card/src/` (not counting `*.test.ts`, `*.test.tsx` and `card/src/testing/`) but

@@ -11,6 +11,7 @@ import {
   shot,
   sticking,
   test,
+  touchSession,
   withoutContainerUnits,
 } from './card';
 
@@ -740,7 +741,7 @@ test.describe('fingers on the map', { tag: '@phone' }, () => {
       document.body.style.paddingBlock = '600px';
     });
     await frame.evaluate((view) => view.scrollIntoView({ block: 'center' }));
-    const session = await page.context().newCDPSession(page);
+    const session = await touchSession(page);
     const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', fingers: At[]) =>
       session.send('Input.dispatchTouchEvent', {
         type,

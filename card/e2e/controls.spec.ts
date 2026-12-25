@@ -3,7 +3,7 @@
 // and what a choice sends is in the unit tests (src/ui/settings.test.tsx), and the
 // sheet of a phone, which needs a real modal dialog.
 import type { Locator, Page } from '@playwright/test';
-import { drawn, expect, keepLog, loadedMap, openDemo, resize, test } from './card';
+import { drawn, expect, keepLog, loadedMap, openDemo, resize, test, touchSession } from './card';
 
 /**
  * Counts the controls the card sends, by its debug line at the moment it sends one
@@ -572,7 +572,7 @@ test('drawing with a finger on the phone happens full screen and its handles are
   await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
   await expect(dialog.locator('.zone-layer.editing')).toBeVisible();
   await drawn(page);
-  const session = await page.context().newCDPSession(page);
+  const session = await touchSession(page);
   const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', fingers: [number, number][]) =>
     session.send('Input.dispatchTouchEvent', { type, touchPoints: fingers.map(([x, y], id) => ({ x, y, id })) });
   const swipe = async (from: [number, number], to: [number, number]) => {

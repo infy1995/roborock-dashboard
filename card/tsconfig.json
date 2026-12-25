@@ -20,6 +20,7 @@
     "demo",
     "e2e",
     "playwright.config.ts",
+    "playwright.webkit.config.ts",
     "vite.config.ts",
     "vite.demo.config.ts",
     "eslint.config.js"
