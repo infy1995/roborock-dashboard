@@ -206,7 +206,7 @@ function Cleans({
                 t={t}
                 language={language}
                 current={record.record_id === selected}
-                onOpen={() => nav.open('history', record.record_id)}
+                onOpen={() => nav.open('history', record.record_id, view)}
               />
             )}
           </DayGroups>

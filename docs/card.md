@@ -954,7 +954,7 @@ and offers "Try again". How many cleans are kept is set in the
 ### Patrols
 
 A patrol (video, pet or object) is not a clean: it has a list of its own, is never the
-"Last clean" on "Now", and "In total" is not shown above it, as that counts cleans. A row
+"Last clean" on "Now", and "In total" is not shown above it. A row
 shows the time it began, the kind of patrol, how long it took and how it was started, and
 the same icon as a clean for how it ended.
 
@@ -994,7 +994,8 @@ the robot for it: if its timeline has not been read yet, select its row to ask
 for it, which may show "Loading…" while the integration asks the robot. When the
 card is narrowed to one column, that clean is closed again, while a clean you selected
 stays open. While the history is loading, empty or cannot be loaded, "In total"
-(when there is one) and the notice of the list stand alone across the card;
+(when there is one) and the notice of the list stand alone across the card (with
+patrols but no cleans they stay in the column of the list, under the switch);
 from 700 px a clean you opened meanwhile stays beside them, below that the clean
 replaces "In total", the list and the notice until "‹ History".
 

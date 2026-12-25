@@ -46,9 +46,9 @@ does today.
   both). Where the history holds a patrol, the switch Cleans, Patrols (`HistoryViews`, a
   `RadioTabs`) stands first in List, above the totals, in the same place at every width, and stays
   while the list scrolls (on a phone it scrolls with the page); with one part there is no
-  switch. Patrols has no totals, which count cleans. Choosing a part closes the opened record,
+  switch. "In total" does not stand above Patrols. Choosing the other part closes the opened record,
   a record opened from "Now" shows Cleans, and each part has its own newest record beside
-  the list and its own place in it. Stage holds the map of the shown clean, or a line at its top (no map, or
+  the list and starts at its top (its place is not kept). Stage holds the map of the shown clean, or a line at its top (no map, or
   the notice of a record that loads or failed), and Details its heading, its
   facts and its timeline, in this order; while no clean is shown and none is listed (the history loads,
   failed or is empty) and there is no switch, the totals and the notice of the list stand alone
@@ -566,7 +566,7 @@ What the card does today, in every panel:
   History: on a phone the list is not there while a clean is open; Stage and
   Details are drawn anew when another clean is shown (never when its record
   goes from loading to ready); and the zones go while no clean is shown and none
-  is listed, when the list shows only its notice anyway. In Photos the photo
+  is listed and there is no switch, when the list shows only its notice anyway. In Photos the photo
   beside the grid hides below three columns (an open question goes with it, a
   focus in it goes to its tile) and comes back wider without the focus; a
   question of it also goes when a tap, a filter or the overlay of "Open full

@@ -1,7 +1,7 @@
-// One past clean, or a patrol, which has no map and no tiles: its map in Stage; when it began, how it ended, what the robot
-// recorded and its steps in Details. It draws both zones itself (`Zone`), in
-// every state of its record, so that a record that comes changes what is in
-// them, never the zones.
+// One past clean, or a patrol, which has no map and no tiles: its map in Stage;
+// when it began, how it ended, what the robot recorded and its steps in Details.
+// It draws both zones itself (`Zone`), in every state of its record, so that a
+// record that comes changes what is in them, never the zones.
 import { useMemo, useRef } from 'preact/hooks';
 import type { PanelProps } from '../../card/panels';
 import { AWAY } from '../../data/client';

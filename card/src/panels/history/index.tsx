@@ -4,8 +4,8 @@
 // shows the newest clean beside the list until one is opened; on a phone an
 // opened clean takes the place of the list, with a way back in List. The totals
 // stand above the list, which scrolls under them. Where the history holds patrols,
-// a switch above it all chooses what is listed: the cleans or the patrols, which
-// have no totals.
+// a switch above it all chooses what is listed: the cleans or the patrols, above
+// which stand no totals.
 import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
 import type { PanelProps } from '../../card/panels';
 import { Back } from '../../ui/back';
@@ -92,7 +92,7 @@ export function HistoryPanel(props: PanelProps) {
   }
   if (columns && recordId === null && preselected.current === null) {
     console.debug(
-      'roborock-dashboard-card: showing the newest clean as stored, without asking the robot',
+      `roborock-dashboard-card: showing the newest ${view === 'patrols' ? 'patrol' : 'clean'} as stored, without asking the robot`,
     );
     preselected.current = newestFirst(records)[0].record_id;
   }
@@ -107,6 +107,24 @@ export function HistoryPanel(props: PanelProps) {
   // Back had the focus and goes (the card became wider): read here, while it is
   // still on the page.
   const backGoes = !(phone && recordId !== null) && holdsFocus(zones.current?.querySelector('.back') ?? null);
+  // The switch goes with the last patrol, and with it the list of patrols: whether
+  // the focus was in one of them, or in what stood beside, is read here too.
+  const alone = useRef<HTMLDivElement>(null);
+  const hadSwitch = useRef(false);
+  const switchGoes = hadSwitch.current && !switched && holdsFocus(zones.current);
+  useLayoutEffect(() => {
+    hadSwitch.current = switched;
+    const place = zones.current ?? alone.current;
+    const next =
+      switchGoes &&
+      (place?.querySelector<HTMLElement>('[data-record]') ?? place?.querySelector<HTMLElement>('.notice'));
+    if (next) {
+      if (next.matches('.notice')) {
+        next.tabIndex = -1;
+      }
+      focusIfLost(next);
+    }
+  });
   useLayoutEffect(() => {
     // No row when the clean closed because the history failed or loads again:
     // then the zones went too.
@@ -132,14 +150,18 @@ export function HistoryPanel(props: PanelProps) {
       views={views}
       view={view}
       onView={(next) => {
-        // The row of the other view is no place for the focus.
+        // The list that is shown already: the opened record stays.
+        if (next === view) {
+          return;
+        }
+        // Where a click gives the switch no focus (Safari), the row of a record
+        // opened before must not take it when its list comes back.
         seen.current = null;
         nav.open('history', null, next);
       }}
       t={t}
     />
   );
-  // The totals count cleans only.
   const totals = view === 'cleans' && (
     <Totals key="totals" totals={data.facts.totals} t={t} language={props.language} />
   );
@@ -149,7 +171,7 @@ export function HistoryPanel(props: PanelProps) {
     // Nothing to list, to show or to choose: the notice of the list alone,
     // across the panel, as Now's while its live data loads.
     return (
-      <div class="history-alone">
+      <div class="history-alone" ref={alone}>
         {totals}
         <List key="list" {...props} view={view} returnTo={seen.current} selected={null} />
       </div>
@@ -173,7 +195,7 @@ export function HistoryPanel(props: PanelProps) {
           <>
             {choice}
             {totals}
-            {/* Keyed by the view: each list has a place of its own in its box. */}
+            {/* Keyed by the view: each list starts at its top. */}
             <div key={view} class="history-scroll" {...{ [SCROLL_NAME]: listName }}>
               <List key="list" {...props} view={view} returnTo={seen.current} selected={phone ? null : shown} />
             </div>

@@ -269,7 +269,7 @@ describe('history list', () => {
     expect(row.type).toBe('button');
     expect(row.tabIndex).toBe(0);
     await settle(() => row.click());
-    expect(open).toHaveBeenCalledWith('history', interrupted.record_id);
+    expect(open).toHaveBeenCalledWith('history', interrupted.record_id, 'cleans');
   });
 
   it('offers older cleans only while there are more', async () => {
@@ -2320,15 +2320,28 @@ describe('the patrols', () => {
     expect(texts(root, '.past-steps p')).toEqual(['The robot recorded no steps for this patrol.']);
   });
 
-  it.each([
-    [500, 'narrow'],
-    [1100, 'wide'],
-  ])('in the card at %s px: another view closes the opened record, and Now opens the cleans (%s)', async (width) => {
+  it('each list has a box of its own, so that neither starts where the other was scrolled', async () => {
+    const root = await mount(element({ history: both }));
+    const box = root.querySelector('.history-scroll');
+    await mount(element({ history: both }, { view: 'patrols' }), root);
+    expect(root.querySelector('.history-scroll')).not.toBe(box);
+  });
+
+  it('names the kind of the record it shows by itself in the log', async () => {
     const debug = vi.spyOn(console, 'debug').mockImplementation(() => {});
+    await mount(element({ history: both }, { view: 'patrols' }, 'en', 'wide'));
+    const lines = debug.mock.calls.map(([line, ...words]) => String(line).replace('%s', String(words[0])));
+    expect(lines.filter((line) => line.includes('as stored'))).toEqual([
+      'roborock-dashboard-card: showing the newest patrol as stored, without asking the robot',
+    ]);
+  });
+
+  /** The card at a width, on History, with what `history` sends. */
+  async function inCard(width: number, first: HistoryPayload) {
     stubWidth(width);
     const fake = fakeConnection();
     const callWS = vi.fn((message: { record_id?: number }) =>
-      Promise.resolve(message.record_id === 21 ? opened : full),
+      Promise.resolve(patrols.records.some((one) => one.record_id === message.record_id) ? opened : full),
     );
     const root = await mount(
       <Shell
@@ -2344,10 +2357,81 @@ describe('the patrols', () => {
         t={t}
       />,
     );
-    const phone = width === 500;
+    const send = (payload: HistoryPayload) => settle(() => fake.latest('history').send(payload));
     await settle(() => fake.latest('live').send(idle));
-    await settle(() => fake.latest('history').send(both.data));
+    await send(first);
     await settle(() => button(root, 'History')!.click());
+    return { root, send };
+  }
+
+  describe.each([500, 1100])('in the card at %s px', (width) => {
+    it.each<[string, (root: ParentNode) => HTMLElement]>([
+      ['the switch', (root) => tab(root, 'Patrols')],
+      ['the row of a patrol', (root) => rows(root)[1]],
+    ])('the last patrol goes with the focus on %s: the focus goes to what took the place', async (_name, target) => {
+      const { root, send } = await inCard(width, both.data);
+      await settle(() => tab(root, 'Patrols').click());
+      target(root).focus();
+      await send(page(fixture.records).data);
+      expect(root.querySelector('[role="radiogroup"]')).toBeNull();
+      expect(document.activeElement).toBe(rows(root)[0]);
+
+      await send(both.data);
+      target(root).focus();
+      await send(page([]).data);
+      expect(document.activeElement).toBe(root.querySelector('.notice'));
+      expect(document.activeElement!.textContent).toBe(t('history.empty'));
+    });
+
+    it('the last patrol that goes takes no focus that is elsewhere', async () => {
+      const { root, send } = await inCard(width, both.data);
+      button(root, 'Now')!.focus();
+      await send(page(fixture.records).data);
+      expect(document.activeElement).toBe(button(root, 'Now'));
+    });
+
+    it('an opened clean stays as patrols come, though they were shown before', async () => {
+      const { root, send } = await inCard(width, both.data);
+      await settle(() => tab(root, 'Patrols').click());
+      await send(page(fixture.records).data);
+      await settle(() => rows(root)[1].click());
+      await send(both.data);
+      if (width === 500) {
+        await settle(() => back(root)!.click());
+      }
+      expect(chosen(root)).toEqual(['Cleans']);
+      expect(ids(root)).toEqual(fixture.records.map((one) => one.record_id));
+    });
+
+    it('a list chosen anew takes no focus to the row of a record opened before', async () => {
+      const { root } = await inCard(width, both.data);
+      await settle(() => tab(root, 'Patrols').click());
+      await settle(() => rows(root)[1].click());
+      if (width === 500) {
+        await settle(() => back(root)!.click());
+      }
+      // As in Safari, where a click gives a button no focus.
+      (document.activeElement as HTMLElement).blur();
+      await settle(() => tab(root, 'Cleans').click());
+      await settle(() => tab(root, 'Patrols').click());
+      expect(document.activeElement).toBe(document.body);
+    });
+  });
+
+  it('an opened clean stays when its own list is chosen again', async () => {
+    const { root } = await inCard(1100, both.data);
+    await settle(() => rows(root)[1].click());
+    await settle(() => tab(root, 'Cleans').click());
+    expect(root.querySelector('.record[aria-current]')!.getAttribute('data-record')).toBe(String(interrupted.record_id));
+  });
+
+  it.each([
+    [500, 'narrow'],
+    [1100, 'wide'],
+  ])('in the card at %s px: another view closes the opened record, and Now opens the cleans (%s)', async (width) => {
+    const debug = vi.spyOn(console, 'debug').mockImplementation(() => {});
+    const { root } = await inCard(width, both.data);
+    const phone = width === 500;
     await settle(() => tab(root, 'Patrols').click());
     expect(debug).toHaveBeenCalledWith('roborock-dashboard-card: history shows the %s', 'patrols');
     await settle(() => rows(root)[1].click());
