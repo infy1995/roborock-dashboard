@@ -35,6 +35,7 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 | `photo_store.py` | `PhotoStore`, the saved obstacle photos of one vacuum: their files, the index of them and of the deleted ones, pruning, and the deletion of all of a vacuum's photos. |
 | `past_map_store.py` | `PastMapStore`, the kept maps of past cleans of one vacuum: the PNG of each and an index with its obstacles, retention by the records the history holds, and the deletion of all of a vacuum's maps. |
 | `clean_rows.py` | One row of figures per finished clean (`CleanRow`): `build_row` works it out of a record, its timeline, its kept map and its layer file, `merge_rows` fills a known row in without losing a value, `to_json` and `from_json` store it, and `CleanRowStore` keeps the rows of one vacuum for good in a Home Assistant store (see [Clean rows storage](#clean-rows-storage)). |
+| `statistics.py` | What the rows come to, as pure functions: the weeks and months (`periods`), the most frequent obstacles and errors of the last 30 days (`ranked_obstacles`, `ranked_errors`), the cleaning per day (`pace`) and per map how often and when each room was cleaned (`map_stats`, see [Statistics of the rooms](#statistics-of-the-rooms)). `statistics_view` puts them all together for one day (`StatisticsView`). A day is one of the zone the caller names; what is not known is `None`, never 0. No request, no Home Assistant import |
 | `layer_store.py` | `LayerStore`, the layers kept of the past cleans of one vacuum (the route, the grid and the dirt, see `parsing/map_layers.py`): one gzip file per clean, no index, never overwritten, files that an interrupted write left deleted at the load, pruning by the records the history holds, and the deletion of all of a vacuum's layers. |
 | `past_map_view.py` | `PastMapView`, the HTTP view that serves the picture of one kept map of a past clean to a signed-in user, for a record the history still holds, and `past_map_url`, its path. |
 | `links.py` | `SignedLinks`, the signed links one websocket connection gets to pictures that Home Assistant serves (photos and maps), kept until half their life is over, and `connection_links`, which keeps them with the connection. |
@@ -46,12 +47,12 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 | `entity.py` | `DashboardEntity`, the base of the entities, linked to the vacuum device core registered, available exactly when the vacuum is (writing its state on a change), and `LiveDashboardEntity` for those following the live clean; adds the entities of each manager once that device exists. |
 | `event.py` | The event entities: "Clean timeline", one event per new timeline step, and "Clean finished", one per clean newly added to the history, none for a patrol. |
 | `sensor.py` | The "Last clean event" and "Live timeline events" sensors. |
-| `websocket.py` | The commands that serve the live clean and the clean history to the card, among them `record_map` and the `past_map` of a record, `control` with one schema per action, `map_rooms`, the room grid and frame of the current map, `clean_order`, the cleaning order of its rooms, `room_settings`, their settings and what they may be set to, `device_settings`, which starts the reads of the settings of the vacuum or the dock, `schedules`, which starts those of the schedules the vacuum keeps and says what one may be set to, and `refresh`, which has core read the vacuum once more ([docs/websocket.md](docs/websocket.md)). |
+| `websocket.py` | The commands that serve the live clean and the clean history to the card, among them `subscribe_statistics`, the figures of the cleans, `record_map` and the `past_map` of a record, `control` with one schema per action, `map_rooms`, the room grid and frame of the current map, `clean_order`, the cleaning order of its rooms, `room_settings`, their settings and what they may be set to, `device_settings`, which starts the reads of the settings of the vacuum or the dock, `schedules`, which starts those of the schedules the vacuum keeps and says what one may be set to, and `refresh`, which has core read the vacuum once more ([docs/websocket.md](docs/websocket.md)). |
 | `card.py` | Serves the built card bundle and registers it as a dashboard resource, or as an extra JavaScript URL with YAML-mode resources. |
 | `config_flow.py` | The confirm-only config flow and the options flow. |
 | `const.py` | Domain, option names, defaults and limits, timing constants and signal names. |
 | `util.py` | `short_id`, the form in which device ids appear in logs. |
-| `diagnostics.py` | The diagnostics Home Assistant offers for download, in every state in which it offers them (also while it retries, without managers): the version, the options as `options.py` reads them, the states of core's Roborock entries and, per vacuum under the first characters of its hash (and its `short_id`), the model, the source's features and the flags and counts of the live clean, the history, the photos, the past maps and their layers, the clean rows, how many of our reads of the settings of the vacuum and the dock have a value or failed, how many schedules there are and whether they were read, and the manager's `job_in_flight`. A store that cannot be read gives no count. No ids, times, names, uids, links or bytes; each part of a vacuum that fails gives only its error type, and `async_redact_data` is a second guard. |
+| `diagnostics.py` | The diagnostics Home Assistant offers for download, in every state in which it offers them (also while it retries, without managers): the version, the options as `options.py` reads them, the states of core's Roborock entries and, per vacuum under the first characters of its hash (and its `short_id`), the model, the source's features and the flags and counts of the live clean, the history, the photos, the past maps and their layers, the clean rows, how many weeks and months their statistics have, how many of our reads of the settings of the vacuum and the dock have a value or failed, how many schedules there are and whether they were read, and the manager's `job_in_flight`. A store that cannot be read gives no count. No ids, times, names, uids, links or bytes; each part of a vacuum that fails gives only its error type, and `async_redact_data` is a second guard. |
 | `parsing/__init__.py` | The public names of the parsing package, the map parser's (`split_map_file`, `decode_map` and their records) among them. |
 | `parsing/enums.py` | Timeline event types, payload field numbers and change sources; unlisted codes become `unknown`. |
 | `parsing/models.py` | Timeline models: `CleanTimelineEvent`, `CleanTimeline` and `TimelinePage`. |
@@ -2132,8 +2133,8 @@ one per vacuum, loaded by the setup as `_LAYER_STORES` and given to the manager)
 
 ## Clean rows storage
 
-`clean_rows.py` keeps one row of figures per finished clean, for statistics in a
-later version; the manager fills it.
+`clean_rows.py` keeps one row of figures per finished clean, for the statistics
+(`statistics.py`); the manager fills it.
 
 - The file is a Home Assistant `Store` (`roborock_dashboard.cleans.<vacuum
   hash>`, version `CLEAN_ROWS_STORAGE_VERSION`, atomic writes): `{"rows": [...]}`,
@@ -2172,7 +2173,7 @@ later version; the manager fills it.
   started (event 42), finished (43) and were skipped (63), and the summed time of
   the finished passes that had a start (`None` when none). An end without a
   start counts as finished and adds no time. What a count means for a statistic
-  is decided by the version that reads it.
+  is decided by `statistics.py` (below).
 - The manager's `_request_rows_sync` runs at the history's change listeners (a
   kept map reaches them through the store) and its final listeners (a record
   turning final, also by a second read that changed nothing or one dropped
@@ -2199,8 +2200,55 @@ later version; the manager fills it.
   not ours, is not readable: nothing is written in that run and the file is left
   as it is (logged once). A file Home Assistant moved aside reads as no rows,
   which the next sync rebuilds from the history.
+- A sync that changed rows tells the listeners of the store once, at its end
+  (`notify`), also when it stopped on an error half way, and so does a file that was
+  read (`async_load`), for a client that came while a new vacuum still read it.
+  `upsert` itself tells nobody:
+  a first sync reads a layer file per clean, and each would be a push.
 - `async_delete_clean_rows` removes the file of one vacuum; `async_remove_entry`
   does it for every noted vacuum.
+
+## Statistics
+
+`VacuumManager.statistics` works the figures out of the kept rows, of the maps core
+knows and of the grid of the current map as last read (`cells_by_room`), on the days of
+Home Assistant's time zone. `roborock_dashboard/subscribe_statistics` sends them to a
+client as it subscribes and at each `notify` of the rows. Nothing keeps them and nothing
+asks the robot. A new day, a new grid, a new name of a room or a map and another current
+map push nothing alone: they show at the next push or subscription. 10 000 rows take
+about 0.15 s of the event loop for each client at each push, so each row is looked at
+once per map and not once per room (`_Clean`).
+
+For this command alone `subscribe_manager` works the first payload out before it accepts
+the subscription, so a failure refuses it (`refuse_on_failure`, `unavailable`): the rows
+may not change for days. The other subscriptions stay, and their next push heals them. A
+later failure is caught and logged by the store's
+`notify`, and the client keeps what it has.
+
+## Statistics of the rooms
+
+`statistics.py` credits a room with a clean only when the row says so (`visits`),
+and says "not known" (`None`) rather than "long ago":
+
+- The room ended, was not skipped, and took at least 30 s or an unknown time (also
+  when it ended more often than it started, as a pass is missing then); or no
+  room of the completed clean has an end and this one was started. A clean of zones
+  is never credited to a room.
+- A clean with some area that names no room, or whose map is not known, is
+  `untold`: any room may have been in it (without a known map, a room of any map).
+- A room that was split or merged starts anew (`restarted`). It is seen by its cells
+  per room, compared in time: more than a fifth of difference from the last known
+  size, from 100 cells, or a room number that was not on the map before: that room
+  counts from the first row that has its cells or a visit of it. A row
+  without cells says nothing about the size, so its visits right before a split are
+  not credited, and `since` stays `None` until the next visit (`unsure`). The grid of
+  the current map is the last step; it does not tell the day of the split either.
+  Cells or a grid without any room count as none.
+- A room counts from the first sign of it, its cells in a row or a visit, also when no
+  size of it is known yet. Without one `since` is `None`, never the oldest clean.
+- Not seen: a split into rooms of about the same size as before, and any split of a
+  room whose size before it is in no row, as when no map was kept. Its visits then go
+  on counting, and a room that is new in the current grid has no day.
 
 ## Showing the photos
 
@@ -2251,7 +2299,7 @@ Clean data (the live timeline, record ids, records, the timelines of past
 cleans, room names and what the robot supports) reaches the manager and the
 history only through `CleanDataSource`: `supports_live`, `supports_history`,
 `supports_dust_count`, `live_timeline`, `record_ids`, `record`, `timeline`,
-`room_names`, `rooms_of_map`, `current_map_flag` and `map_name`, and for the
+`room_names`, `rooms_of_map`, `current_map_flag`, `known_map_flags` and `map_name`, and for the
 obstacles and their photos `supports_photos`, `obstacle_photos`,
 `map_obstacles`, `photo` and `photos_enabled`, and for the map of a past clean
 `supports_past_maps` and `record_map`, and for the map refresh after a clean

@@ -242,6 +242,7 @@ async def test_the_diagnostics_of_a_set_up_entry(
                     "back_reads_stopped": False,
                 },
                 "clean_rows": {"readable": True, "count": 1},
+                "statistics": {"weeks": 8, "months": 8},
                 "device_settings": {"read": 0, "unread": 0},
                 "schedules": None,
                 "job_in_flight": None,
@@ -336,6 +337,7 @@ async def test_unreadable_stores_have_no_counts(
     assert vacuum["photos"]["starred"] is None
     assert vacuum["past_maps"] == {"keep": True, "readable": False, "count": None}
     assert vacuum["clean_rows"] == {"readable": False, "count": None}
+    assert vacuum["statistics"] is None
 
 
 async def test_the_layers_show_only_flags_and_a_count(

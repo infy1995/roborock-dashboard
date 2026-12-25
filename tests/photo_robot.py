@@ -153,6 +153,9 @@ class Robot:
     def current_map_flag(self) -> int | None:
         return self.map_flag
 
+    def known_map_flags(self) -> tuple[int, ...]:
+        return tuple(sorted(self.map_names))
+
     def map_name(self, map_flag: int) -> str | None:
         return self.map_names.get(map_flag)
 

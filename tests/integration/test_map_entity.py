@@ -38,6 +38,7 @@ def make_source(current: object, names: dict[int, object] | None = None) -> Any:
 def test_protocol_declares_the_map_reads() -> None:
     assert callable(CleanDataSource.current_map_flag)
     assert callable(CleanDataSource.map_name)
+    assert callable(CleanDataSource.known_map_flags)
 
 
 def test_current_map_flag_is_the_flag_core_reports() -> None:
@@ -52,6 +53,14 @@ def test_current_map_flag_is_none_for_what_is_no_map(value: object) -> None:
 
 def test_current_map_flag_is_none_without_the_maps_trait() -> None:
     assert RawCommandSource(make_properties_api()).current_map_flag() is None
+
+
+def test_known_map_flags_are_those_of_core_s_maps() -> None:
+    maps = {1: "Up", 0: "Down", 63: "Ghost", -1: "Ghost", "2": "Odd"}
+    assert make_source(0, maps).known_map_flags() == (0, 1)
+    assert RawCommandSource(make_properties_api()).known_map_flags() == ()
+    api = make_properties_api(home=SimpleNamespace(home_map_info=None))
+    assert RawCommandSource(api).known_map_flags() == ()
 
 
 def test_map_name_is_the_name_core_uses_for_the_entity() -> None:

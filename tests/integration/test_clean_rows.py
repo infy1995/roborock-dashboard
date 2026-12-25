@@ -428,6 +428,24 @@ async def test_without_a_file_the_store_is_empty_and_readable(
     assert KEY not in hass_storage
 
 
+async def test_the_listeners_are_told_once_when_the_file_is_read(
+    hass: HomeAssistant, hass_storage: dict[str, Any]
+) -> None:
+    store = CleanRowStore(hass, VACUUM)
+    told: list[bool] = []
+    store.add_listener(lambda: told.append(store.readable))
+
+    await store.async_load()
+    assert told == [True]
+
+    # Nothing to tell of a file that cannot be read.
+    hass_storage[KEY] = {"version": 1, "key": KEY, "data": {"rows": 5}}
+    unreadable = CleanRowStore(hass, VACUUM)
+    unreadable.add_listener(lambda: told.append(unreadable.readable))
+    await unreadable.async_load()
+    assert (told, unreadable.readable) == ([True], False)
+
+
 async def test_rows_are_written_on_flush_and_read_back(
     hass: HomeAssistant, hass_storage: dict[str, Any]
 ) -> None:

@@ -11,7 +11,7 @@ length and the option to keep maps do not prune them.
 from __future__ import annotations
 
 import logging
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, fields, replace
 from typing import Any
 
@@ -396,6 +396,33 @@ class CleanRowStore:
         self._readable = False
         # Whether a change is not written yet.
         self._unwritten = False
+        self._listeners: list[Callable[[], None]] = []
+
+    def add_listener(self, listener: Callable[[], None]) -> Callable[[], None]:
+        """Call ``listener`` at each ``notify``; returns how to remove it again."""
+        self._listeners.append(listener)
+
+        def remove() -> None:
+            if listener in self._listeners:
+                self._listeners.remove(listener)
+
+        return remove
+
+    def notify(self) -> None:
+        """Tell the listeners that the rows changed or were read.
+
+        Whoever changes them calls it once for all of its changes, not ``upsert``. A
+        listener that fails is logged and the others are told.
+        """
+        for listener in tuple(self._listeners):
+            try:
+                listener()
+            except Exception as err:
+                _LOGGER.debug(
+                    "Clean rows %s: a listener failed: %s",
+                    self._name,
+                    type(err).__name__,
+                )
 
     @property
     def readable(self) -> bool:
@@ -407,12 +434,19 @@ class CleanRowStore:
         """How many rows are kept."""
         return len(self._rows)
 
+    def rows(self) -> list[CleanRow]:
+        """Return all the rows, in no order."""
+        return list(self._rows.values())
+
     def get(self, record_id: int) -> CleanRow | None:
         """Return the row of a record, if there is one."""
         return self._rows.get(record_id)
 
     async def async_load(self) -> None:
-        """Read the file; no file, or one Home Assistant moved aside, is no rows."""
+        """Read the file; no file, or one Home Assistant moved aside, is no rows.
+
+        Tells the listeners: a client may have come while a new vacuum still read it.
+        """
         self._rows, self._readable, self._unwritten = {}, False, False
         try:
             data = await self._store.async_load()
@@ -425,6 +459,7 @@ class CleanRowStore:
             )
             return
         self._rows, self._readable = rows, True
+        self.notify()
 
     def upsert(self, rows: Iterable[CleanRow]) -> tuple[int, int]:
         """Add the rows and fill in the known ones; return how many of each.

@@ -934,6 +934,31 @@ async def test_subscribe_history_sends_initial_updates_and_respects_limit(
     await vacuum.poll()  # fetches BASE, no event pushed
 
 
+async def test_a_first_history_that_fails_keeps_the_subscription(
+    vacuum: Vacuum, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    def fail(*_: Any) -> Any:
+        raise RuntimeError("no history")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(f"{PACKAGE}.websocket.history_payload", fail)
+        await vacuum.client.send_json_auto_id(
+            {
+                "type": "roborock_dashboard/subscribe_history",
+                "entity_id": vacuum.entity,
+            }
+        )
+        answer = await vacuum.client.receive_json()
+        assert answer["success"], answer
+        # Home Assistant logs the error and tells the client.
+        assert not (await vacuum.client.receive_json())["success"]
+    assert "RuntimeError: no history" in caplog.text
+
+    vacuum.manager.history._call_change_listeners()
+    event = await vacuum.client.receive_json()
+    assert (event["id"], event["type"]) == (answer["id"], "event")
+
+
 async def test_subscribe_history_unknown_entity_is_not_found(vacuum: Vacuum) -> None:
     await vacuum.client.send_json_auto_id(
         {

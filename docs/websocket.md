@@ -41,6 +41,7 @@ that the read cannot switch the maps.
 | [`roborock_dashboard/subscribe_live`](#roborock_dashboardsubscribe_live) | The live clean, on every change. |
 | [`roborock_dashboard/history`](#roborock_dashboardhistory) | The finished cleans, in short. |
 | [`roborock_dashboard/subscribe_history`](#roborock_dashboardsubscribe_history) | The finished cleans, on every change. |
+| [`roborock_dashboard/subscribe_statistics`](#roborock_dashboardsubscribe_statistics) | The figures of the cleans: weeks, months, rooms, obstacles and errors, on every change. |
 | [`roborock_dashboard/record`](#roborock_dashboardrecord) | One finished clean, in full. |
 | [`roborock_dashboard/record_map`](#roborock_dashboardrecord_map) | Where the map of a finished clean stands, and the link to it. |
 | [`roborock_dashboard/photos`](#roborock_dashboardphotos) | The saved obstacle photos, once. |
@@ -440,6 +441,76 @@ its summary differs: a client that shows a [record](#roborock_dashboardrecord) l
 in the message can read it again, with `"fetch": false` to have it answered from
 the history alone. The subscription sends nothing to the robot. End it with
 `unsubscribe_events`.
+
+## `roborock_dashboard/subscribe_statistics`
+
+```json
+{"id": 5, "type": "roborock_dashboard/subscribe_statistics", "entity_id": "vacuum.my_vacuum"}
+```
+
+Returns an empty result, then sends an event message with the figures below, at once
+and whenever the [rows of figures kept per clean](entities.md#clean-history) change.
+They are worked out of those rows: nothing is asked of the robot. Nothing is sent when
+only something else changes: the day turns, the vacuum goes to another map, the grid of
+the current map changes, or a room or a map gets another name. That shows in the next
+event, so a client that stays open subscribes again on a new day.
+`unavailable` refuses the subscription when the figures cannot be worked out now. End it
+with `unsubscribe_events`.
+
+`null` means "not known" and is never 0. A day is one of Home Assistant's time zone, as
+`2026-12-25`, a clean belongs to the day it began and never to one after `today`, and a
+week starts on Monday. A patrol is no clean: only `patrols` counts it.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `readable` | bool | Whether the kept rows could be read. If not, there are no figures. |
+| `today` | string | The day the figures are of. |
+| `since` | string or null | The day of the oldest clean. `null` without any clean: then the lists are empty and the other figures `null`. |
+| `recent_days` | int | How many days, today included, the figures of the last days cover (30). |
+| `weeks`, `months` | list | The newest periods up to the current one, oldest first and none left out: 8, or fewer when the one that holds `since` is newer. |
+| `maps` | list | The maps Home Assistant knows, the current one first. |
+| `obstacles` | object or null | `{cleans, unnamed, kinds}`: the most frequent kinds of obstacle of the last days, 5 at most, each `{kind, cleans}` with the number of cleans that met it. `cleans` is how many cleans told their obstacles, `unnamed` how many of them met one of an unknown kind. `null` when fewer than 3 told them. |
+| `errors` | object or null | `{cleans, unnamed, codes}`: the same for the errors, each `{code, cleans}`. An empty `codes` means that there was no error only when `unnamed` is 0 too. |
+| `pace` | int or null | Seconds of cleaning per day over the last 56 days; a minimum when the duration of some cleans is not known. Over the days since the oldest clean when there are fewer. `null` when these are less than 28 days, with less than 5 cleans in the 56 days, when the last clean is 28 days ago or more, when more than half of these cleans have no known duration, or when it rounds to 0. |
+
+A period:
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `start`, `end` | string | Its first and last day. |
+| `cleans` | int | How many cleans began in it. |
+| `interrupted` | int or null | How many of them did not complete. One whose end the vacuum did not tell is not among them. |
+| `area` | float or null | The cleaned area in m². |
+| `duration` | int or null | Seconds of cleaning. |
+| `mop_washes`, `emptyings`, `avoided` | int or null | Mop washes, emptyings of the bin and avoided obstacles. |
+| `patrols` | int | Patrols, counted from the day `since` on. |
+| `partial` | list | Which of the six figures from `interrupted` to `avoided` some clean does not tell: the number is then a minimum. |
+
+A map:
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `map`, `name`, `current` | int, string, bool | Its flag, its name and whether the vacuum is on it. |
+| `untold` | int | How many cleans of the last days do not tell which rooms they cleaned; one whose map is not known counts on every map. |
+| `untold_last`, `untold_last_day` | string or null | When the last such clean began, of all kept ones, and its day. Any room may have been cleaned then. |
+| `zones` | object | `{times, last, last_day}`: the cleans of zones of the last days, and the last of all. They count for no room. |
+| `rooms` | list | The rooms with a name, and on the current map those of its grid, by number. |
+
+A room:
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `room`, `name` | int, string or null | Its number, and its name when it has one. |
+| `since` | string or null | The first day that counts for it: that of the first clean that shows the room or cleaned it. `null` when that day is not known. |
+| `restarted` | bool | Whether the count began anew, as the room was split or merged, its number is new on the map, or a room that still has a name is gone from it (then without a day). |
+| `last`, `last_day` | string or null | When the last clean of the room began, and its day. `null`: none is known, which is "not cleaned since `since`" only when `since` is known and `untold_last` is `null`. |
+| `times` | int | How often it was cleaned in the last days. |
+| `seconds` | int or null | The median time of these cleans in the room, from 3 known times on. |
+| `cells` | int or null | Its size in cells of the map (5 cm by 5 cm). |
+
+A split or a merge is seen by the size of the rooms, which comes with the
+[maps of past cleans](#the-map-of-a-past-clean). With "Keep maps of past cleans" turned
+off after a split that only the current map shows, `since` of its rooms stays `null`.
 
 ## `roborock_dashboard/record`
 
@@ -1820,6 +1891,7 @@ current map, or core holds none), and for bytes that are no usable map.
 | `not_found` ("Vacuum not found") | The entity does not exist, has no device, or its device is not a vacuum this integration currently manages (for example while the integration is not loaded). `photo_update`, `photo_delete`, `obstacle_photo` and `record_map` answer `unavailable` instead (for a photo change `not_found` says only that the photo is gone), and the last two have codes of their own ([`obstacle_photo`](#roborock_dashboardobstacle_photo), [`record_map`](#roborock_dashboardrecord_map)). |
 | `not_found` ("Record not found") | `record` only: the id is neither stored nor in the robot's list of past cleans. |
 | `unavailable` ("Record not available now; try again later") | `record` only: the record is not stored and cannot be read now, or `fetch` is false (see above). |
+| `unavailable` ("Not available now") | `subscribe_statistics` only: the first payload could not be worked out. The client may subscribe again. |
 | `admins_only` ("only an administrator may delete photos") | `photo_update` and `photo_delete` only: the user may not delete photos (`can_delete_photos`), and the request would delete one or take the star that alone keeps it. Nothing was changed. |
 | `not_found` ("no such photo") | `photo_update` and `photo_delete` only: there is no saved photo with this `uid`. |
 | `unavailable` ("the index is unreadable", "the index was not written" or "Vacuum not found") | `photo_update` and `photo_delete` only: the list of saved photos cannot be used or written, or the vacuum is not loaded or `entity_id` matches none. Nothing was changed. |
@@ -1834,7 +1906,7 @@ result for every outcome, also for a vacuum that is not loaded; only
 The [debug log](troubleshooting.md#log-messages-to-look-for) says why a record
 or its timeline was not read, and why a photo change was refused.
 
-The history, record and photo results hold no device ids.
+The history, statistics, record and photo results hold no device ids.
 
 ## Reloads
 
