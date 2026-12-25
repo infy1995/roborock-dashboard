@@ -94,6 +94,6 @@ async def test_a_change_of_one_room_keeps_the_others(
         "set_customize_clean_mode",
         "get_customize_clean_mode",
     ]
-    # The vacuum answers the write over the cloud connection only, the reads over both.
+    # The vacuum usually does not answer the write over the local connection.
     assert vacuum.over_mqtt[before_mqtt:] == ["set_customize_clean_mode"]
     assert [name for name, _ in vacuum.sent[before:]].count("app_get_init_status") == 1

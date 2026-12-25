@@ -1178,7 +1178,7 @@ are the rules of the controls, which the pull requests that add them keep; where
   place of Clean with a note ("rooms without a number come last", or "the
   vacuum chooses the order"), Save, Start over and Cancel; on a phone Save and
   Cancel are the action row and the note and Start over the section below.
-  Save alone writes, once; while it waits (10 to 20 s) Save has the ring, the
+  Save alone writes, once; while it waits (usually about a second) Save has the ring, the
   editor and the other controls wait. No answer, or a lost connection, leaves
   the editor and forgets the order, with a notice; a busy vacuum keeps both.
   The draft lives in the shell: a tab switch keeps it; another vacuum, another

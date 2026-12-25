@@ -1194,8 +1194,8 @@ with core's sensors of the part, not in this answer.
 Stores the order in which the robot cleans the rooms of the current map, as the
 Roborock app does (compared with the app plugin): the robot gets
 `set_clean_sequence` with the ids, and keeps the order for the cleans to come. An
-empty list clears it. The robot confirms it over the cloud connection only, so it goes
-there at once; the answer usually takes about a second. Another control meanwhile is `busy` (a `set_setting`, `set_device_setting` or `set_room_settings` after about 5 seconds).
+empty list clears it. The robot usually does not confirm it over the local connection, so it goes
+over the cloud at once; the answer usually takes about a second. Another control meanwhile is `busy` (a `set_setting`, `set_device_setting` or `set_room_settings` after about 5 seconds).
 
 It is `refused`, and sends nothing, with one of these reasons, the first that
 applies:

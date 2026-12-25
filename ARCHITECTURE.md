@@ -405,7 +405,7 @@ in their order, `[]` to clear it. It checks, in this order: robot feature 123
 without the suction and the watched job of the dock: `robot_busy`; on its way to the
 dock the robot refuses an order itself); the map and its grid as for `rooms` (`map_changed`, also for an
 empty order); and at most `MAX_ORDER_ROOMS` (16) rooms of that grid, each once
-(`not_offered`). The vacuum answers it over the cloud connection only, so
+(`not_offered`). The vacuum usually does not answer it over the local connection, so
 `source.async_send` sends it over MQTT at once ([below](#settings-of-each-room)).
 After any answer but `ok` the order is not known and the next read asks the robot.
 It is no cleaning setting (`cleaning` is `False`). Its `describe` logs the count
@@ -669,16 +669,19 @@ request -> check: feature, robot waiting (as `order`), map and grid, rooms (no r
   gave. When it fails, or is of another map or other rooms than the request, what the
   write gave counts. Rooms that were not
   changed but came back otherwise are only counted in the log;
-- the vacuum answers this write and that of the order (`_MQTT_COMMANDS` of `source.py`)
-  over the cloud connection only. Over the local one first, as the library sends, each
-  took over 10 s and went out twice. So `async_send` takes the channel of core's map list
+- the vacuum usually does not answer this write and that of the order (`_MQTT_COMMANDS` of
+  `source.py`) over the local connection. Sent over it first, as the library does, such a
+  write took over 10 s and went out twice. So `async_send` takes the channel of core's map list
   (`maps.rpc_channel`), the library's public one that knows MQTT alone and sends nothing
-  again. When it surely sent nothing (`_NOT_SENT_TEXTS`: no channel or connection, or a
-  failure before the publish) the command goes once the usual way
+  again. When it surely sent nothing (the trait gives no channel, a caught
+  `AttributeError` or `ValueError`; or a failure before the publish, as no connection,
+  told by `_NOT_SENT_TEXTS`) the command goes once the usual way
   (`command.send`). There the library may send the table twice (it is not `once`): the
   second changes nothing, unless the app changed the table in between. A timeout, an error
-  answer and any other failure, as a publish that failed on its way, end it;
-- two reads and a write of up to about 20 s each hold the slot for up to a minute;
+  answer and any other failure, as a publish that failed on its way, end it, and so does a vacuum that is itself off
+  the cloud: it is silent there, and the local connection is not tried after that;
+- two reads and a write of usually at most 20 s each hold the slot for up to about a minute,
+  longer when the MQTT connection itself hangs;
 - `CommandRule.table` adds the settings known after the control to its answer, whatever its code, so a
   client whose version was old has the new one. Core is not asked for a refresh, as it
   holds nothing of the table.

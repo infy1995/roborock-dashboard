@@ -1087,7 +1087,8 @@ def _build_order(
     than ``MAX_ORDER_ROOMS`` rooms, a room twice or one that is no room of the
     map (``not_offered``).
 
-    The robot confirms it over the cloud connection only, so it goes there at once
+    The robot usually does not confirm it over the local connection, so it goes over
+    the cloud at once
     (``Source.async_send``). After any answer but ``ok`` the order is not known and
     the next read asks the robot.
     """

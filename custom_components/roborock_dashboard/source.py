@@ -113,9 +113,9 @@ MAX_PAGES = 20
 NO_MAP = 63  # The map flag of "no map".
 RECORD_COMMAND = "get_clean_record"
 TIMELINE_COMMAND = "get_clean_detail"
-# The writes that the vacuum answers over the cloud connection only: asked the
-# library's usual way, over the local connection first, each takes over 10 s and goes
-# out twice.
+# The writes that the vacuum usually does not answer over the local connection, but does
+# over the cloud: asked the library's usual way, over the local one first, such a write
+# takes over 10 s and goes out twice.
 _MQTT_COMMANDS: Final = frozenset({"set_clean_sequence", "set_customize_clean_mode"})
 # The settings that core does not read, and the robot's location: the command, its
 # parameters and the parser of the answer. A text: not among the library's commands.
@@ -868,26 +868,33 @@ _FAILURE_TEXTS = (
     "Error connecting to local device ",
 )
 
+# The session did not start, which it does before it subscribes or publishes anything.
+_NOT_STARTED_TEXTS = (
+    "Error starting MQTT session: ",
+    "Unexpected error starting session: ",
+    "Authorization error starting MQTT session: ",
+)
 # Those of a command over MQTT that surely did not go out: no connection, or a failure
 # before the publish. Not a publish that failed on the way, which may have arrived.
 _NOT_SENT_TEXTS = (
+    *_NOT_STARTED_TEXTS,
     "No available connection to send command",
     "Failed to publish MQTT message: Could not publish message, "
     "MQTT client not connected",
     "Failed to encode MQTT message: ",
     "Error subscribing to topic: ",
-    "Error starting MQTT session: ",
-    "Unexpected error starting session: ",
-    "Authorization error starting MQTT session: ",
 )
 
 
 def _surely_not_sent(err: RoborockException) -> bool:
     """Whether a command over MQTT failed before anything went out.
 
-    A text with "timed out" never counts: it is told as a timeout.
+    A text with "timed out" is told as a timeout and does not count, but for a session
+    that did not start: a firewall that drops the cloud ends so every time.
     """
     text = str(err)
+    if text.startswith(_NOT_STARTED_TEXTS):
+        return True
     return text.startswith(_NOT_SENT_TEXTS) and "timed out" not in text
 
 

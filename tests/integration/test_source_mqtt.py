@@ -1,4 +1,4 @@
-"""The two commands that the vacuum answers over the cloud connection only.
+"""The two commands that the vacuum usually does not answer over the local connection.
 
 They go over the library's MQTT channel at once. The library's own channel, which
 asks over the local connection first, gets one only when it surely was not sent:
@@ -207,6 +207,23 @@ async def test_without_the_channel_the_library_s_own_way_is_taken(
         (
             "subscribe",
             RoborockException("Authorization error starting MQTT session: made up"),
+        ),
+        # A session that did not start in time, as behind a firewall that drops it.
+        (
+            "subscribe",
+            MqttSessionException("Error starting MQTT session: made up timed out"),
+        ),
+        (
+            "subscribe",
+            MqttSessionException(
+                "Unexpected error starting session: made up timed out"
+            ),
+        ),
+        (
+            "subscribe",
+            RoborockException(
+                "Authorization error starting MQTT session: made up timed out"
+            ),
         ),
     ],
 )

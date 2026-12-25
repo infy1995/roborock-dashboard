@@ -332,6 +332,6 @@ async def test_the_robot_keeps_the_order_it_was_sent(
 
     writes = [item for item in simulated.vacuum.sent if item[0] in WRITES]
     assert writes == [("set_clean_sequence", order), ("set_clean_sequence", [])]
-    # The vacuum answers it over the cloud connection only.
+    # The vacuum usually does not answer it over the local connection.
     assert simulated.vacuum.over_mqtt.count("set_clean_sequence") == 2
     check_received(simulated.vacuum)

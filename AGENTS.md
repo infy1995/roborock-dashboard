@@ -353,12 +353,15 @@ state of a board says so (FRONTEND rule 10).
   the same map and rooms the answer to the write counts. The three may hold the slot for up to about a minute.
 - The order and the settings of the rooms (`set_clean_sequence` and
   `set_customize_clean_mode`) go over MQTT at once, on the library's public MQTT-only
-  channel (`maps.rpc_channel`), as the vacuum answers these two over the cloud connection
-  only. There the library sends nothing a second time. Only a failure that surely sent
-  nothing (no channel, no connection, a failure before the publish: `_NOT_SENT_TEXTS` of
-  `source.py`) lets the command go once more, the library's usual way. Silence is
-  `timeout`, the robot's error answer `failed`, and any other failure `timeout`:
-  nothing is sent again.
+  channel (`maps.rpc_channel`), as the vacuum usually does not answer these two over the
+  local connection. There the library sends nothing a second time. Only when surely nothing
+  was sent (the library gives no such channel, or a failure before the publish, as no
+  connection: `_NOT_SENT_TEXTS` of `source.py`) the command goes once more, the library's
+  usual way. Silence is `timeout`, the robot's error answer `failed`, and any other failure
+  `timeout`: nothing is sent again. Known limit: a vacuum that is itself off the cloud while
+  Home Assistant's connection to it works gives no answer, so these two end in `timeout`.
+  They are not sent again over the local connection, as a second send after silence could
+  undo a newer change.
 - The two starts with settings of their own, approved and compared the same way, but
   tried on the simulated vacuum only: rooms with `app_segment_clean_subdivision` and
   zones with `app_zoned_clean_subdivision`, each one object (not in a list), only on a

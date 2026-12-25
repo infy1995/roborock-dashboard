@@ -449,8 +449,9 @@ docked or idle. It opens the map with the stored numbers:
 - Rooms without a number are cleaned last; with no number at all the vacuum
   chooses the order itself.
 - **Save** sends the order to the vacuum, over the Roborock cloud, which usually takes
-  about a second.
-  If the vacuum does not confirm it, open the order again to see what it keeps.
+  about a second. If the vacuum does not confirm it, open the order again to see what it
+  keeps. While the vacuum itself is off the cloud and Home Assistant is not, neither this
+  nor the [settings of each room](#settings-of-each-room) can be saved from the card.
 
 The card asks the vacuum for the order as you tap Order; the ring on it says
 that the editor is coming. Where the order cannot be read, the editor does not open and the card says so.

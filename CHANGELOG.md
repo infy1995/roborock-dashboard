@@ -11,9 +11,9 @@ changes bump the minor version.
 
 ### Fixed
 
-- Saving the settings of the rooms or the order of the rooms takes about a second instead of
-  more than ten. The vacuum answers these two over the cloud connection only, so they now go
-  there at once.
+- Saving the settings of the rooms or the order of the rooms usually takes about a second
+  instead of more than ten. The vacuum usually does not answer these two over the local
+  connection, so they now go over the cloud at once.
 
 ## [0.20.0] - 2026-12-25
 
