@@ -1,7 +1,8 @@
 // The statistics of History: what the integration counted of the cleans it kept. A figure
 // it does not know is a dash, never 0, and one that some cleans do not tell is a minimum.
-import type { RefObject } from 'preact';
+import type { ComponentChildren, RefObject } from 'preact';
 import { useEffect, useLayoutEffect } from 'preact/hooks';
+import type { Part } from '../../data/facts';
 import type { Loadable } from '../../data/hooks';
 import type { StatisticsPayload, StatisticsPeriod } from '../../data/types';
 import {
@@ -15,7 +16,6 @@ import {
   type PeriodUnit,
 } from '../../format/statistics';
 import { DASH, formatArea, formatDuration, formatWhole } from '../../format/values';
-import type { Translate } from '../../i18n';
 import { Bars } from '../../ui/bars';
 import { FactList, Stat, StatGrid } from '../../ui/blocks';
 import { focusIfLost, holdsFocus } from '../../ui/focus';
@@ -23,11 +23,10 @@ import { ErrorNotice, Notice } from '../../ui/notice';
 import { RadioTabs } from '../../ui/radio-tabs';
 import { sayOnChange } from '../../ui/said';
 import { Section } from '../../ui/section';
-
-interface Words {
-  t: Translate;
-  language: string;
-}
+import { partDatesPart } from './part-dates';
+import { errorsPart, obstaclesPart } from './recent-stats';
+import { roomsPart } from './room-stats';
+import type { StatisticsPart, Words } from './statistics-part';
 
 /** The period the user chose; the panel keeps it, as the section may go and come back. */
 export interface Picked {
@@ -146,13 +145,44 @@ function stateOf(figures: Loadable<StatisticsPayload>): string | null {
   return !figures.data.readable ? 'not readable' : figures.data.since === null ? 'no clean yet' : 'shown';
 }
 
-/** The first column of the statistics. */
+/** The sections beside the cleans over time, by the column of a wide card. */
+export interface StatisticsParts {
+  stage: StatisticsPart[];
+  details: StatisticsPart[];
+}
+
+/** None until there is a clean to count. */
+export function statisticsParts(
+  figures: Loadable<StatisticsPayload>,
+  parts: Part[],
+  words: Words,
+): StatisticsParts {
+  if (figures.status !== 'ready' || !figures.data.readable || figures.data.since === null) {
+    return { stage: [], details: [] };
+  }
+  const { data } = figures;
+  return {
+    stage: [roomsPart(data, words), obstaclesPart(data, words)],
+    details: [errorsPart(data, words), partDatesPart(data, parts, words)],
+  };
+}
+
+/** What the log says of the parts: which stand there, and why another does not. */
+export function partsState({ stage, details }: StatisticsParts): string | null {
+  const parts = [...stage, ...details];
+  return parts.length === 0
+    ? null
+    : parts.map((part) => (part.missing === undefined ? part.key : `no ${part.key} (${part.missing})`)).join(', ');
+}
+
+/** The first column of the statistics, with `children` under the cleans over time. */
 export function Statistics({
   figures,
   memory,
   zones,
   picked,
   onPick,
+  children,
   ...words
 }: {
   figures: Loadable<StatisticsPayload>;
@@ -160,6 +190,7 @@ export function Statistics({
   memory: object;
   /** The zones of the panel, in which a focus may be lost. */
   zones: RefObject<HTMLElement | null>;
+  children?: ComponentChildren;
 } & Choice & Words) {
   const { t } = words;
   const state = stateOf(figures);
@@ -195,8 +226,11 @@ export function Statistics({
     return <Notice alert>{t('statistics.unreadable')}</Notice>;
   }
   return (
-    <Section class="over-time" icon="overTime" title={t('statistics.over_time')}>
-      <CleansOverTime figures={figures.data} picked={picked} onPick={onPick} {...words} />
-    </Section>
+    <>
+      <Section class="over-time" icon="overTime" title={t('statistics.over_time')}>
+        <CleansOverTime figures={figures.data} picked={picked} onPick={onPick} {...words} />
+      </Section>
+      {children}
+    </>
   );
 }

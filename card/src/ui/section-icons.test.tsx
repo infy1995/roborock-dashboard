@@ -2,10 +2,11 @@ import history from '../../../tests/fixtures/websocket/history.json';
 import liveActive from '../../../tests/fixtures/websocket/live_active.json';
 import liveIdle from '../../../tests/fixtures/websocket/live_idle.json';
 import record from '../../../tests/fixtures/websocket/record.json';
-import { PANELS, type DashboardData } from '../card/panels';
+import statistics from '../../../tests/fixtures/websocket/statistics.json';
+import { PANELS, type DashboardData, type HistoryView } from '../card/panels';
 import type { VacuumFacts } from '../data/facts';
 import { PhotoChanges } from '../data/photo-changes';
-import type { HistoryPayload, LivePayload, RecordPayload } from '../data/types';
+import type { HistoryPayload, LivePayload, RecordPayload, StatisticsPayload } from '../data/types';
 import { createTranslator } from '../i18n';
 import { mount, noFacts, noSchedules, VACUUM } from '../testing/fake-hass';
 import { ICONS, type IconName } from './icons';
@@ -26,7 +27,7 @@ const facts: VacuumFacts = {
   station: [],
   drying: '1.5 h',
   warnings: [{ key: 'dirty_water_full' }],
-  parts: [{ key: 'filter', percent: 93, used: 1234, life: 150, left: 0.922, text: null, overdue: false, soon: false }],
+  parts: [{ key: 'filter', percent: 93, used: 1234, life: 150, left: 0.922, hoursLeft: 138, text: null, overdue: false, soon: false }],
   totals: { count: '321', area: '4567 m²', time: '89 h', hours: 89 },
   currentRoom: null,
 };
@@ -61,12 +62,17 @@ function data(change: Partial<DashboardData>): DashboardData {
   };
 }
 
-async function panel(id: 'now' | 'history', change: Partial<DashboardData>, recordId: number | null = null) {
+async function panel(
+  id: 'now' | 'history',
+  change: Partial<DashboardData>,
+  recordId: number | null = null,
+  view: HistoryView = 'cleans',
+) {
   const Panel = PANELS.find((one) => one.id === id)!.component;
   return mount(
     <Panel
       data={data(change)}
-      nav={{ panel: id, recordId, view: 'cleans', available: () => true, open: () => {} }}
+      nav={{ panel: id, recordId, view, available: () => true, open: () => {} }}
       t={t}
       form="narrow"
       language="en"
@@ -79,6 +85,11 @@ const shown: Record<string, () => Promise<HTMLElement>> = {
   cleaning: () => panel('now', { live: ready(active) }),
   list: () => panel('history', {}),
   details: () => panel('history', {}, full.record_id),
+  statistics: () => {
+    const cleans = { records, total: records.length, complete: true, patrols: { records: [], total: 0 } };
+    const useStatistics = () => ready<StatisticsPayload>(statistics);
+    return panel('history', { history: ready<HistoryPayload>(cleans), useStatistics }, null, 'statistics');
+  },
 };
 
 beforeEach(() => {
@@ -99,6 +110,11 @@ describe('the icons of the sections of Now and History', () => {
     ['cleaning', '.this-clean', 'This clean, since', 'currentClean'],
     ['cleaning', '.steps', 'Timeline', 'timeline'],
     ['details', '.past-steps', 'Timeline', 'timeline'],
+    ['statistics', '.over-time', 'Cleans over time', 'overTime'],
+    ['statistics', '.room-stats', 'Rooms', 'roomStats'],
+    ['statistics', '.obstacles-stats', 'Most frequent obstacles', 'recognition'],
+    ['statistics', '.errors-stats', 'Errors', 'errors'],
+    ['statistics', '.part-dates', 'When to replace parts', 'partDates'],
   ])('%s: %s ("%s") shows the icon %s', async (state, selector, title, icon) => {
     const root = await shown[state]();
     const section = root.querySelector(selector)!;

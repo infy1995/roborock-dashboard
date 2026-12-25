@@ -7,6 +7,7 @@ import {
   CleanHeadline,
   DayGroups,
   FactList,
+  FigureList,
   IconButton,
   PartRow,
   RecordRow,
@@ -74,6 +75,24 @@ describe('the tiles', () => {
   });
 });
 
+describe('FigureList', () => {
+  it('shows a figure, small lines and an icon only where a row has them', async () => {
+    const root = await mount(
+      <FigureList
+        rows={[
+          { key: 1, label: 'Office', value: 'today', notes: ['once', 'counted since 26 November'] },
+          { key: 2, label: 'Filter', icon: <i class="glyph" /> },
+        ]}
+      />,
+    );
+    const [office, filter] = [...root.querySelectorAll('.figures > li')];
+    expect([...office.children].map((one) => one.textContent)).toEqual(['Office', 'today', 'once', 'counted since 26 November']);
+    expect(office.classList.contains('with-icon')).toBe(false);
+    expect([...filter.children].map((one) => one.className)).toEqual(['glyph', 'figure-label']);
+    expect(filter.classList.contains('with-icon')).toBe(true);
+  });
+});
+
 describe('FactList', () => {
   it('leaves out null rows and keeps dashes', async () => {
     const root = await mount(
@@ -100,6 +119,7 @@ const part = (value: Partial<Part>): Part => ({
   used: 42,
   life: 150,
   left: 0.72,
+  hoursLeft: 108,
   text: null,
   overdue: false,
   soon: false,

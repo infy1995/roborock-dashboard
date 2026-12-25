@@ -211,10 +211,12 @@
     "kinds": [
       {
         "kind": 2,
+        "type": "shoe",
         "cleans": 2
       },
       {
         "kind": 5,
+        "type": "power_strip",
         "cleans": 1
       }
     ]

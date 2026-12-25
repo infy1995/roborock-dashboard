@@ -4,6 +4,7 @@
 // paths imported here reach the bundle.
 import {
   mdiAirFilter,
+  mdiAlertCircleOutline,
   mdiAlertOutline,
   mdiBatteryAlertVariantOutline,
   mdiBatteryClockOutline,
@@ -58,6 +59,7 @@ import {
   mdiShimmer,
   mdiSigma,
   mdiSkipNext,
+  mdiSofaOutline,
   mdiStar,
   mdiStarOutline,
   mdiSteering,
@@ -76,6 +78,7 @@ import {
   mdiWaterOutline,
   mdiWeatherNight,
   mdiWeatherWindy,
+  mdiWrenchClock,
   mdiWrenchOutline,
 } from '@mdi/js';
 
@@ -119,6 +122,12 @@ export const ICONS = {
   totals: mdiSigma,
   // The cleans of each week or month (panels/history/statistics.tsx).
   overTime: mdiChartBar,
+  // When each room was cleaned, not its settings (`rooms`).
+  roomStats: mdiSofaOutline,
+  // The errors of many cleans, not one that is there now (`warning`).
+  errors: mdiAlertCircleOutline,
+  // When the parts are due, not what is left of them (`parts`).
+  partDates: mdiWrenchClock,
   // The parts of the robot and of its dock.
   parts: mdiWrenchOutline,
   filter: mdiAirFilter,

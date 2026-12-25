@@ -645,7 +645,6 @@ redraws a board only for a state it adds.
   a phone has one, in this order. There are two spans of time: the period
   chosen on the bars, and the last 30 days, which the heads of Rooms, Most
   frequent obstacles and Errors name.
-  Of its sections the card has Cleans over time; the other four come later.
 - **The bars** are the one new block: eight places without scrolling, the
   height is the area, the highest one 88 px. Each is a button, with its label
   108 px high and at 320 px 28.5 px wide, 4 px apart. The chosen one is the

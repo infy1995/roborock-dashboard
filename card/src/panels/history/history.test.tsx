@@ -6,7 +6,7 @@ import { act } from 'preact/test-utils';
 import { PANELS, type DashboardData, type HistoryView, type Nav } from '../../card/panels';
 import { newCardMemory, Shell } from '../../card/shell';
 import { type Loadable, type PastMapView, usePastMap, useRecord } from '../../data/hooks';
-import type { VacuumFacts } from '../../data/facts';
+import type { Part, VacuumFacts } from '../../data/facts';
 import { PhotoChanges } from '../../data/photo-changes';
 import type {
   HistoryPayload,
@@ -2349,6 +2349,10 @@ describe('the patrols', () => {
   describe('the statistics', () => {
     const none = { patrols: { records: [], total: 0 } };
     const figures = ready<StatisticsPayload>(statistics);
+    const [TIME, ROOMS, SEEN] = ['Cleans over time', 'Rooms', 'Most frequent obstacles'];
+    const [ERRORS, PARTS] = ['Errors', 'When to replace parts'];
+    const filter: Part = { key: 'filter', percent: 19, used: 122, life: 150, left: 0.19, hoursLeft: 28, text: null, overdue: false, soon: true };
+    const worn = { ...noFacts(), parts: [filter] };
 
     it.each([
       ['cleans', page(fixture.records, none)],
@@ -2391,6 +2395,48 @@ describe('the patrols', () => {
       expect(root.querySelector('.bar')).toBeNull();
       await mount(at('statistics'), root);
       expect(texts(root, '.period-title')).toEqual(['November']);
+    });
+
+    it.each<[Form, string[][], (string | null)[]]>([
+      ['narrow', [[TIME], [ROOMS, SEEN], [ERRORS, PARTS]], ['Statistics', `${ROOMS}, ${SEEN}`, `${ERRORS}, ${PARTS}`]],
+      ['medium', [[TIME, ERRORS, PARTS], [ROOMS, SEEN], []], [`${TIME}, ${ERRORS}, ${PARTS}`, `${ROOMS}, ${SEEN}`, null]],
+      ['wide', [[TIME], [ROOMS, SEEN], [ERRORS, PARTS]], ['Statistics', `${ROOMS}, ${SEEN}`, `${ERRORS}, ${PARTS}`]],
+    ])('have their sections in columns of their own (%s)', async (form, titles, names) => {
+      const root = await mount(
+        element({ history: both, useStatistics: () => figures, facts: worn }, { view: 'statistics' }, 'en', form),
+      );
+      const zones = [...root.querySelectorAll('.zones-statistics > *')];
+      expect(zones.map((zone) => texts(zone, '.section-title'))).toEqual(titles);
+      expect(zones.map((zone) => zone.getAttribute('data-scroll-name') ?? null)).toEqual(names);
+    });
+
+    it.each<Form>(['medium', 'wide'])('name no column without a section (%s)', async (form) => {
+      const bare = ready<StatisticsPayload>({ ...statistics, maps: [], obstacles: null, errors: null, pace: null });
+      const root = await mount(element({ history: both, useStatistics: () => bare }, { view: 'statistics' }, 'en', form));
+      const names = [...root.querySelectorAll('[data-scroll-name]')].map((one) => one.getAttribute('data-scroll-name'));
+      expect(new Set(names)).toEqual(new Set(['Statistics']));
+      expect(texts(root, '.section-title')).toEqual([TIME]);
+    });
+
+    it('log once which sections stand beside the bars, and why one does not', async () => {
+      const debug = vi.spyOn(console, 'debug').mockImplementation(() => {});
+      const memory = { photoChanges: new PhotoChanges() };
+      const log = (): string[] =>
+        debug.mock.calls
+          .map(([line, ...words]) => String(line).replace('%s', String(words[0])))
+          .filter((line) => line.includes('beside the cleans over time'));
+      const show = (data: StatisticsPayload, into?: HTMLElement) =>
+        mount(
+          element({ ...memory, history: both, useStatistics: () => ready(data), facts: worn }, { view: 'statistics' }),
+          into,
+        );
+      const root = await show(statistics);
+      await show({ ...statistics, pace: 12 }, root);
+      expect(log()).toEqual(['roborock-dashboard-card: statistics beside the cleans over time: rooms, obstacles, errors, parts']);
+      await show({ ...statistics, maps: [], pace: null }, root);
+      expect(log().at(-1)).toMatch(/: no rooms \(no room known\), obstacles, errors, no parts \(no pace yet\)$/);
+      await show({ ...statistics, since: null }, root);
+      expect(log()).toHaveLength(2);
     });
   });
 

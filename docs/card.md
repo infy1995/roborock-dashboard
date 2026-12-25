@@ -979,6 +979,32 @@ still goes on. Tap a bar, or move with the arrow keys, for its figures: the numb
 area, the time, the interrupted cleans, the mop washes, the bin emptyings, the avoided obstacles
 and, if there were any, the patrols. A patrol counts for no other figure.
 
+"Rooms" shows when each room was cleaned last, the one that has waited longest first, and
+how often in the last 30 days. From three cleans on it adds the time that the vacuum usually takes there.
+
+- A room counts as cleaned when the vacuum finished it in 30 seconds or more, not when it was
+  skipped or only entered. When the vacuum told the end of no room in a finished clean, a room
+  that it began counts too, without a time.
+- With more than one map, the rooms stand under the name of their map, the current one first.
+- "Not once since" stands at a room that no clean of the data has cleaned. When a clean did not
+  say which rooms it cleaned, that room says "no data" instead, and a line under the
+  rooms says that some dates may be too old. The line is not there when every room was cleaned
+  after that clean.
+- A room that you split or merged is counted anew. "Counted since" says from which day. The card
+  sees this by the size of the room on the [maps of past cleans](entities.md#options). With "Keep
+  maps of past cleans" turned off, it may miss such a change, or the room may stay at "no data"
+  although it is cleaned. Turn the option on, and the room counts again from its next clean.
+- "Zones" is the last row. A clean of zones counts for no room.
+
+"Most frequent obstacles" and "Errors" show in how many cleans of the last 30 days the vacuum
+met each of them, five at most. Several of one kind in a clean count once. Both need three
+cleans that tell it. Without an error the card says in how many cleans there was none.
+
+"When to replace parts" says about when the filter and the brushes are due and the sensors want
+cleaning, the soonest first. It is an estimate, from the hours that each part has left and from how
+much the vacuum cleaned per day in the last eight weeks. It needs four weeks of data, at least five
+cleans in those eight weeks and one within the last 28 days. The parts of the dock are not in it, as they count uses and not hours.
+
 The figures come from the cleans that Home Assistant has [kept](entities.md#clean-history), not
 from the counters of the vacuum, so they differ from "In total". "Data since" says when they
 begin, and before that there is no bar. "At least" stands before a figure that the vacuum did
@@ -1015,8 +1041,8 @@ the robot for it: if its timeline has not been read yet, select its row to ask
 for it, which may show "Loading…" while the integration asks the robot. When the
 card is narrowed to one column, that clean is closed again, while a clean you selected
 stays open. While the history is loading, empty or cannot be loaded, "In total"
-(when there is one) and the notice of the list stand alone across the card (without a clean
-yet they stay in the column of the list, under the switch);
+(when there is one) and the notice of the list stand alone across the card (with the switch
+above them they stay in the column of the list);
 from 700 px a clean you opened meanwhile stays beside them, below that the clean
 replaces "In total", the list and the notice until "‹ History".
 

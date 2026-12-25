@@ -39,6 +39,7 @@ from tests.sim.core import FROZEN_AT
 from tests.sim.history import (
     DAILY,
     DEEP,
+    LEFT_OUT,
     add_patrols,
     build_history,
     older_rows,
@@ -63,6 +64,8 @@ INSTANT = datetime.fromisoformat(FROZEN_AT)
 
 # The parts used up and the totals of the boards' robot (made up).
 _PART_HOURS = {"filter": 42, "main_brush": 108, "side_brush": 118, "sensor": 31}
+# The same for the statistics: each part is due at another time.
+_WORN_HOURS = {"filter": 122, "main_brush": 244, "side_brush": 186, "sensor": 26}
 _CLEANS, _AREA_M2, _HOURS = 214, 3120, 186
 # The dock's status with its dirty water tank full (`dss`, bits 4 and 5).
 _DIRTY_TANK_FULL = 0x99
@@ -104,17 +107,24 @@ class Scenario:
     rows: tuple[CleanRow, ...] = ()
 
 
-def _robot(*, days: int = 0, board: bool = False, maps: bool = True) -> SimulatedVacuum:
+def _robot(
+    *,
+    days: int = 0,
+    board: bool = False,
+    maps: bool = True,
+    part_hours: dict[str, int] = _PART_HOURS,
+    without: frozenset[int] = frozenset(),
+) -> SimulatedVacuum:
     """Return a robot with the past of `days` days.
 
     `board`: with a dock that dries the mop, a share of the clean, and the
-    parts and totals of the boards.
+    parts and totals of the boards, the parts used for `part_hours`.
     """
     vacuum = SimulatedVacuum()
     if not maps:
         vacuum.without_maps()
     if days:
-        build_history(vacuum, days, rooms=maps)
+        build_history(vacuum, days, rooms=maps, without=without)
     if board:
         app_init = vacuum.app_init
         flags = app_init.new_feature_info_str
@@ -125,7 +135,7 @@ def _robot(*, days: int = 0, board: bool = False, maps: bool = True) -> Simulate
         )
         vacuum.status.rdt = 0
         vacuum.status.clean_percent = 0
-        for part, hours in _PART_HOURS.items():
+        for part, hours in part_hours.items():
             name = "sensor_dirty_time" if part == "sensor" else f"{part}_work_time"
             setattr(vacuum.consumables, name, hours * 3600)
         vacuum.clean_summary = replace(
@@ -355,11 +365,15 @@ def _past_robot() -> SimulatedVacuum:
 # --- patrols --------------------------------------------------------------
 
 
-def _patrol_robot() -> SimulatedVacuum:
-    vacuum = _robot(days=7, board=True)
+def _patrol_robot(**more: Any) -> SimulatedVacuum:
+    vacuum = _robot(days=7, board=True, **more)
     vacuum.map_state.obstacles = ()
     add_patrols(vacuum)
     return vacuum
+
+
+def _counted_robot() -> SimulatedVacuum:
+    return _patrol_robot(part_hours=_WORN_HOURS, without=LEFT_OUT)
 
 
 async def _patrols(script: Script, freezer: FrozenDateTimeFactory) -> None:
@@ -610,9 +624,10 @@ SCENARIOS: dict[str, Scenario] = {
         options=SAVING,
     ),
     "patrols": Scenario(_patrol_robot, _patrols, (Frame(_nothing),), options=SAVING),
-    # The same robot, whose cleans Home Assistant has counted for ten weeks.
+    # The same robot, whose cleans Home Assistant has counted for ten weeks. One room
+    # was last cleaned weeks ago and one never.
     "statistics": Scenario(
-        _patrol_robot,
+        _counted_robot,
         _patrols,
         (Frame(_nothing),),
         options=SAVING,
