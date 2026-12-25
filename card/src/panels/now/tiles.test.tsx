@@ -26,13 +26,13 @@ const ALL: VacuumFacts = {
   fluidEmpty: null,
   warnings: [{ key: 'dirty_water_full' }, { error: 'vacuum', code: 'wheels_jammed', text: 'Wheels jammed' }],
   parts: [
-    { key: 'filter', percent: 93, used: 1234, life: 150, left: 0.922, text: null, overdue: false, soon: false },
-    { key: 'side_brush', percent: 0, used: 210, life: 200, left: 0, text: null, overdue: true, soon: false },
-    { key: 'dock_brush', percent: 71, used: null, life: 300, left: 0.704, text: null, overdue: false, soon: false },
+    { key: 'filter', percent: 93, used: 1234, life: 150, left: 0.922, hoursLeft: null, text: null, overdue: false, soon: false },
+    { key: 'side_brush', percent: 0, used: 210, life: 200, left: 0, hoursLeft: null, text: null, overdue: true, soon: false },
+    { key: 'dock_brush', percent: 71, used: null, life: 300, left: 0.704, hoursLeft: null, text: null, overdue: false, soon: false },
     // A dock part in a unit without a bar: nothing to say of it.
-    { key: 'strainer', percent: null, used: null, life: 150, left: null, text: null, overdue: false, soon: false },
+    { key: 'strainer', percent: null, used: null, life: 150, left: null, hoursLeft: null, text: null, overdue: false, soon: false },
     // A part in a unit without a bar keeps the words of Home Assistant.
-    { key: 'sensor', percent: null, used: null, life: 30, left: null, text: '3 weeks', overdue: false, soon: false },
+    { key: 'sensor', percent: null, used: null, life: 30, left: null, hoursLeft: null, text: '3 weeks', overdue: false, soon: false },
   ],
   totals: { count: '321', area: '4567 m²', time: '89 h', hours: 89 },
   currentRoom: null,
@@ -102,7 +102,7 @@ describe('the parts', () => {
     const root = await parts({
       ...noFacts(),
       parts: (['filter', 'main_brush', 'side_brush', 'sensor', 'dock_brush', 'strainer'] as const).map(
-        (key) => ({ key, percent: 25, used: null, life: 100, left: 0.25, text: null, overdue: false, soon: false }),
+        (key) => ({ key, percent: 25, used: null, life: 100, left: 0.25, hoursLeft: null, text: null, overdue: false, soon: false }),
       ),
     });
     expect(texts(root, '.part-name')).toEqual([
@@ -161,7 +161,7 @@ const actions = (root: ParentNode) =>
 describe('the question before a part counter starts again', () => {
   const ask = 'Part replaced? The counter starts again, and this cannot be undone.';
   const made = (key: PartKey, percent = 50): Part => ({
-    key, percent, used: 10, life: 100, left: percent / 100, text: null, overdue: false, soon: percent <= 20,
+    key, percent, used: 10, life: 100, left: percent / 100, hoursLeft: null, text: null, overdue: false, soon: percent <= 20,
   });
   const PARTS = [made('filter'), made('main_brush', 18), made('sensor'), made('strainer')];
   let root: HTMLElement;

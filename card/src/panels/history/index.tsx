@@ -115,7 +115,7 @@ export function HistoryPanel(props: PanelProps) {
   const onScreen = useVisible(zones);
   const figures = data.useStatistics(view === 'statistics' && onScreen);
   const [picked, setPicked] = useState<Picked>({ unit: 'week', start: null });
-  const parts = statisticsParts(figures, { t, language: props.language });
+  const parts = statisticsParts(figures, data.facts.parts, { t, language: props.language });
   const partsShown = view === 'statistics' ? partsState(parts) : null;
   useEffect(() => {
     if (partsShown !== null) {

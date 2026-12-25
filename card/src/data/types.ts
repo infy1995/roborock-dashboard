@@ -568,7 +568,7 @@ export interface StatisticsPayload {
   months: StatisticsPeriod[];
   maps: StatisticsMap[];
   /** In how many of `cleans` each was met; null where too few cleans told them. */
-  obstacles: { cleans: number; unnamed: number; kinds: { kind: number; cleans: number }[] } | null;
+  obstacles: { cleans: number; unnamed: number; kinds: { kind: number; type: string; cleans: number }[] } | null;
   errors: { cleans: number; unnamed: number; codes: { code: number; cleans: number }[] } | null;
   /** Seconds of cleaning per day; null while it cannot be told. */
   pace: number | null;

@@ -119,6 +119,7 @@ const part = (value: Partial<Part>): Part => ({
   used: 42,
   life: 150,
   left: 0.72,
+  hoursLeft: 108,
   text: null,
   overdue: false,
   soon: false,

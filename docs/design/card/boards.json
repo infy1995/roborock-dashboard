@@ -438,7 +438,7 @@
       "width": 1440,
       "height": 900,
       "stage": "now",
-      "later": "Rooms, Most frequent obstacles, Errors and When to replace parts.",
+      "later": "Nothing: all is built.",
       "demo": [{ "state": "statistics", "view": "panel", "tab": "History", "click": "[data-area=\"statistics\"]", "wait": ".bars" }]
     },
     {
@@ -447,7 +447,7 @@
       "width": 900,
       "height": 1000,
       "stage": "now",
-      "later": "Rooms, Most frequent obstacles, Errors and When to replace parts.",
+      "later": "Nothing: all is built.",
       "demo": [{ "state": "statistics", "view": "panel", "tab": "History", "click": "[data-area=\"statistics\"]", "wait": ".bars" }]
     },
     {
@@ -456,7 +456,7 @@
       "width": 390,
       "height": null,
       "stage": "now",
-      "later": "Rooms, Most frequent obstacles, Errors and When to replace parts.",
+      "later": "Nothing: all is built.",
       "demo": [{ "state": "statistics", "view": "card", "tab": "History", "click": "[data-area=\"statistics\"]", "wait": ".bars" }]
     },
     {
@@ -465,7 +465,7 @@
       "width": 1440,
       "height": null,
       "stage": "now",
-      "later": "Rooms, Most frequent obstacles, Errors and When to replace parts.",
+      "later": "Nothing: all is built.",
       "demo": null
     },
     {

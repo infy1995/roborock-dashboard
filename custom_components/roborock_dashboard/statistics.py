@@ -17,6 +17,7 @@ from statistics import median
 from typing import Literal
 
 from .clean_rows import UNKNOWN_ERROR, UNKNOWN_OBSTACLE, CleanRow
+from .parsing.obstacles import OBSTACLE_KEYS
 from .parsing.record import is_patrol
 from .source import NO_MAP
 
@@ -35,6 +36,13 @@ MEDIAN_MIN_VISITS = 3
 # differs by a few percent from clean to clean, a tiny one by more.
 SAME_ROOM_SHARE = 0.8
 COMPARED_FROM_CELLS = 100
+
+# The lowest code of each kind of obstacle that has more than one, as a cat and a dog
+# are both a pet.
+_FIRST_OF_KIND = {
+    code: min(other for other, name in OBSTACLE_KEYS.items() if name == key)
+    for code, key in OBSTACLE_KEYS.items()
+}
 
 _COMPLETE = 1
 _ZONE_CLEAN = 2
@@ -221,13 +229,17 @@ def ranked_obstacles(
 ) -> Ranked | None:
     """Return the most frequent kinds of obstacle of the recent cleans.
 
-    An obstacle without a kind is not listed, but its clean counts to the base and
-    as ``unnamed``.
+    Codes of the same kind count as one, the lowest of them. An obstacle without a
+    kind is not listed, but its clean counts to the base and as ``unnamed``.
     ``None`` when fewer than ``MIN_BASE`` cleans knew their obstacles.
     """
     recent = _recent(cleans, zone, today)
     return _ranked(
-        [row.obstacles for row in recent if row.obstacles is not None],
+        [
+            {_FIRST_OF_KIND.get(code, code) for code in row.obstacles}
+            for row in recent
+            if row.obstacles is not None
+        ],
         UNKNOWN_OBSTACLE,
     )
 

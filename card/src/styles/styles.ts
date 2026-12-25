@@ -2319,6 +2319,16 @@ button.part > .icon:last-of-type {
   padding: 8px 0;
   border-bottom: 1px solid var(--divider-color);
 }
+.figures > .with-icon {
+  grid-template-columns: 18px minmax(0, 1fr) fit-content(65%);
+  column-gap: 8px;
+}
+.figures > .with-icon > .icon {
+  color: var(--secondary-text-color);
+}
+.figures > .with-icon > .figure-note {
+  grid-column: 2 / -1;
+}
 .figures > li:first-child {
   padding-top: 0;
 }

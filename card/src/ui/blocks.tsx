@@ -171,7 +171,7 @@ export function FigureList({ rows }: { rows: FigureRow[] }) {
   );
 }
 
-const PART_NAMES: Record<PartKey, MessageKey> = {
+export const PART_NAMES: Record<PartKey, MessageKey> = {
   filter: 'part.filter',
   main_brush: 'part.main_brush',
   side_brush: 'part.side_brush',
@@ -180,7 +180,7 @@ const PART_NAMES: Record<PartKey, MessageKey> = {
   strainer: 'part.strainer',
 };
 
-const PART_ICONS: Record<PartKey, IconName> = {
+export const PART_ICONS: Record<PartKey, IconName> = {
   filter: 'filter',
   main_brush: 'mainBrush',
   side_brush: 'sideBrush',

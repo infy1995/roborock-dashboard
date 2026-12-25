@@ -2030,7 +2030,7 @@ describe('useControls: Clean of the chosen rooms', () => {
 
 describe("useControls: the reset of a part's counter", () => {
   const made = (key: PartKey, percent: number | null): Part => ({
-    key, percent, used: 10, life: 100, left: 0.5, text: null, overdue: false, soon: false,
+    key, percent, used: 10, life: 100, left: 0.5, hoursLeft: null, text: null, overdue: false, soon: false,
   });
   const FULL = [made('filter', 100), made('main_brush', 18)];
   let ws: ReturnType<typeof pendingWS>;

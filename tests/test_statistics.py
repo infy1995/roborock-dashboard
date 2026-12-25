@@ -252,6 +252,12 @@ def test_the_most_frequent_codes(rank: Any, having: Any, field: str) -> None:
     assert ranked(*unknown) == Ranked(4, ((3, 1),), 3)
 
 
+def test_the_kinds_of_obstacle_that_share_a_name_count_as_one() -> None:
+    # A cat and a dog, 50 and 49, are both a pet; 99 is of no kind we know.
+    rows = [clean(ago(0), **obstacles(*codes)) for codes in ((49, 50), (50,), (99,))]
+    assert ranked_obstacles(rows, WARSAW, TODAY) == Ranked(3, ((49, 2), (99, 1)), 0)
+
+
 def test_an_error_counts_once_per_clean() -> None:
     rows = [clean(ago(0), errors=(8, 8, 5)) for _ in range(3)]
     assert ranked_errors(rows, WARSAW, TODAY) == Ranked(3, ((5, 3), (8, 3)), 0)

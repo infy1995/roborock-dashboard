@@ -1396,7 +1396,13 @@
       "obstacles": {
        "cleans": 10,
        "unnamed": 0,
-       "kinds": [{"kind": 0, "cleans": 1}, {"kind": 1, "cleans": 1}, {"kind": 2, "cleans": 1}, {"kind": 5, "cleans": 1}, {"kind": 10, "cleans": 1}]
+       "kinds": [
+        {"kind": 0, "type": "wire", "cleans": 1},
+        {"kind": 1, "type": "pet_waste", "cleans": 1},
+        {"kind": 2, "type": "shoe", "cleans": 1},
+        {"kind": 5, "type": "power_strip", "cleans": 1},
+        {"kind": 10, "type": "fabric", "cleans": 1}
+       ]
       },
       "errors": {"cleans": 10, "unnamed": 0, "codes": [{"code": 8, "cleans": 1}]},
       "pace": null
@@ -2051,7 +2057,13 @@
       "obstacles": {
        "cleans": 11,
        "unnamed": 0,
-       "kinds": [{"kind": 0, "cleans": 2}, {"kind": 1, "cleans": 2}, {"kind": 2, "cleans": 2}, {"kind": 5, "cleans": 2}, {"kind": 10, "cleans": 2}]
+       "kinds": [
+        {"kind": 0, "type": "wire", "cleans": 2},
+        {"kind": 1, "type": "pet_waste", "cleans": 2},
+        {"kind": 2, "type": "shoe", "cleans": 2},
+        {"kind": 5, "type": "power_strip", "cleans": 2},
+        {"kind": 10, "type": "fabric", "cleans": 2}
+       ]
       },
       "errors": {"cleans": 11, "unnamed": 0, "codes": [{"code": 8, "cleans": 1}]},
       "pace": null

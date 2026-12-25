@@ -1190,7 +1190,13 @@
       "obstacles": {
        "cleans": 5,
        "unnamed": 0,
-       "kinds": [{"kind": 2, "cleans": 4}, {"kind": 0, "cleans": 3}, {"kind": 48, "cleans": 3}, {"kind": 49, "cleans": 3}, {"kind": 99, "cleans": 3}]
+       "kinds": [
+        {"kind": 2, "type": "shoe", "cleans": 4},
+        {"kind": 0, "type": "wire", "cleans": 3},
+        {"kind": 48, "type": "cords", "cleans": 3},
+        {"kind": 49, "type": "pet", "cleans": 3},
+        {"kind": 99, "type": "unknown", "cleans": 3}
+       ]
       },
       "errors": {"cleans": 5, "unnamed": 0, "codes": []},
       "pace": null

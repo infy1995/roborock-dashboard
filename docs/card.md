@@ -993,6 +993,15 @@ how often in the last 30 days. From three cleans on it adds the time that the va
   maps of past cleans" turned off, it does not see a change that gives no new room.
 - "Zones" is the last row. A clean of zones counts for no room.
 
+"Most frequent obstacles" and "Errors" show in how many cleans of the last 30 days the vacuum
+met each of them, five at most. Several of one kind in a clean count once. Both need three
+cleans that tell it.
+
+"When to replace parts" says about when the filter and the brushes are due and the sensors want
+cleaning, the soonest first. It is an estimate, from the hours that each part has left and from how
+much the vacuum cleaned per day in the last eight weeks. It needs four weeks of data and at least five
+cleans. The parts of the dock are not in it, as they count uses and not hours.
+
 The figures come from the cleans that Home Assistant has [kept](entities.md#clean-history), not
 from the counters of the vacuum, so they differ from "In total". "Data since" says when they
 begin, and before that there is no bar. "At least" stands before a figure that the vacuum did

@@ -2,6 +2,7 @@
 // it does not know is a dash, never 0, and one that some cleans do not tell is a minimum.
 import type { ComponentChildren, RefObject } from 'preact';
 import { useEffect, useLayoutEffect } from 'preact/hooks';
+import type { Part } from '../../data/facts';
 import type { Loadable } from '../../data/hooks';
 import type { StatisticsPayload, StatisticsPeriod } from '../../data/types';
 import {
@@ -22,6 +23,8 @@ import { ErrorNotice, Notice } from '../../ui/notice';
 import { RadioTabs } from '../../ui/radio-tabs';
 import { sayOnChange } from '../../ui/said';
 import { Section } from '../../ui/section';
+import { partDatesPart } from './part-dates';
+import { errorsPart, obstaclesPart } from './recent-stats';
 import { roomsPart } from './room-stats';
 import type { StatisticsPart, Words } from './statistics-part';
 
@@ -149,11 +152,19 @@ export interface StatisticsParts {
 }
 
 /** None until there is a clean to count. */
-export function statisticsParts(figures: Loadable<StatisticsPayload>, words: Words): StatisticsParts {
+export function statisticsParts(
+  figures: Loadable<StatisticsPayload>,
+  parts: Part[],
+  words: Words,
+): StatisticsParts {
   if (figures.status !== 'ready' || !figures.data.readable || figures.data.since === null) {
     return { stage: [], details: [] };
   }
-  return { stage: [roomsPart(figures.data, words)], details: [] };
+  const { data } = figures;
+  return {
+    stage: [roomsPart(data, words), obstaclesPart(data, words)],
+    details: [errorsPart(data, words), partDatesPart(data, parts, words)],
+  };
 }
 
 /** What the log says of the parts: which stand there, and why another does not. */

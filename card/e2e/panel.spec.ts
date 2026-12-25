@@ -319,6 +319,31 @@ test.describe('the timeline under the map of the side column while a clean runs'
   });
 });
 
+// The last row of each column of the statistics, in a window too low for them.
+for (const [width, last] of [
+  [900, ['Main brush', 'Wire']],
+  [1440, ['Patrols', 'Wire', 'Main brush']],
+] as const) {
+  test(`each column of the statistics scrolls to its end (${width} px)`, { tag: '@desktop' }, async ({ page }) => {
+    await page.setViewportSize({ width, height: 660 });
+    const card = await openPanel(page, { state: 'statistics' });
+    await tab(card, 'History').click();
+    await card.getByRole('radio', { name: 'Statistics', exact: true }).click();
+    await expect(card.locator('.part-dates')).toBeVisible();
+    await expectStill(page, card);
+    const columns = card.locator('.zones-statistics').getByRole('region');
+    await expect(columns).toHaveCount(last.length);
+    for (const [index, name] of last.entries()) {
+      const column = columns.nth(index);
+      if (await overflows(column)) {
+        await wheel(page, column, 10000);
+      }
+      await expect(column.getByText(name, { exact: true }).last()).toBeInViewport({ ratio: 1 });
+      expect(await column.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(0);
+    }
+  });
+}
+
 test('at 900 px the facts and timeline of a clean scroll as one', { tag: '@desktop' }, async ({
   page,
 }) => {

@@ -20,6 +20,8 @@ export interface Part {
   life: number;
   /** 0..1 of the full life, for the bar; 0 when overdue; null if the unit is not one of a time. */
   left: number | null;
+  /** Hours left, 0 or less when overdue; null for the dock's parts and without a unit of a time. */
+  hoursLeft: number | null;
   /** The time left in Home Assistant's words, only for a part of the vacuum in another unit. */
   text: string | null;
   overdue: boolean;
@@ -319,7 +321,8 @@ export function vacuumFacts(
     );
     const text = hours === undefined && !uses ? words(from) : null;
     const soon = !overdue && percent !== null && percent <= SOON_PERCENT;
-    parts.push({ key, percent, used, life, left, text, overdue, soon });
+    const hoursLeft = hours === undefined || uses ? null : value * hours;
+    parts.push({ key, percent, used, life, left, hoursLeft, text, overdue, soon });
   }
 
   const warnings: Warning[] = WARNINGS.filter(({ from }) => values.get(from)?.state === 'on').map(

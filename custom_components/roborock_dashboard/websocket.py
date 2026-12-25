@@ -211,7 +211,10 @@ def statistics_payload(view: StatisticsView) -> dict[str, Any]:
         and {
             "cleans": obstacles.cleans,
             "unnamed": obstacles.unnamed,
-            "kinds": [{"kind": kind, "cleans": n} for kind, n in obstacles.top],
+            "kinds": [
+                {"kind": kind, "type": obstacle_type(kind), "cleans": n}
+                for kind, n in obstacles.top
+            ],
         },
         "errors": errors
         and {

@@ -48,9 +48,11 @@ does today.
   while what is under it scrolls (on a phone it scrolls with the page). Patrols is there where the
   history holds one, Statistics with an integration that has them; with one part there is no
   switch. "In total" stands above Cleans only. Statistics (the class `zones-statistics`) has columns of
-  one width, three on a wide card and two on a medium one: "Cleans over time" in the first and
-  "Rooms" in the second. On a medium card what the third column holds stands in the first, under
-  "Cleans over time", and scrolls with it.
+  one width, three on a wide card and two on a medium one: "Cleans over time" in the first,
+  "Rooms" and "Most frequent obstacles" in the second, "Errors" and "When to replace parts" in the
+  third. On a medium card the sections of the third stand in the first, under "Cleans over time", and
+  scroll with it. A section without its figures is left out, and what is not known is never shown as
+  none.
   The chosen week or month stays while another part or a failure stands in its place, until
   History is left; a focus whose bar or section goes moves to the chosen bar, else to the notice.
   Choosing another part closes the opened record,
@@ -376,7 +378,9 @@ Checking) and does not renumber this rule as 6. -->
    The outline star (`star`) is the action "Add to favorites"; the filled star
    (`favorite`) marks a starred photo, the pill "Remove from favorites" and the
    Favorites filter.
-   The settings of each room are a door (`rooms`), when each was cleaned a sofa (`roomStats`), those of the drawn zones a square with
+   The settings of each room are a door (`rooms`), when each was cleaned a sofa (`roomStats`),
+   the errors of many cleans a circle (`errors`), not the triangle of a warning, and when the parts are
+   due a wrench with a clock (`partDates`), those of the drawn zones a square with
    handles (`zoneSettings`), which is not the drawing of a zone.
    Where a board draws another glyph for a meaning, the board changes (the main
    brush is a brush, as the broom is an obstacle kind; the Timeline title is a
