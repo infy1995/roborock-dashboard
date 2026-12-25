@@ -19,6 +19,11 @@ changes bump the minor version.
   can change the settings of the vacuum" covers it too; turning on a patrol also needs the
   right to change the camera's settings.
 
+### Fixed
+
+- On an iPhone the page could be moved to the right during a clean of chosen rooms, and
+  while choosing them, when the picture of the map has wide margins.
+
 ## [0.18.0] - 2026-12-24
 
 ### Added

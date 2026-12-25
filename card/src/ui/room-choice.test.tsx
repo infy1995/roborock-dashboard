@@ -661,6 +661,7 @@ describe('the dimming of the rooms not chosen', () => {
     expect(STYLES).toMatch(/\.map-rooms-dim \{[^}]*mix-blend-mode: saturation;/);
     expect(STYLES).toMatch(/\.map-rooms-shade \{[^}]*opacity: 0\.38;/);
     expect(STYLES).toMatch(/\.map-over \{(?:(?!isolation: isolate)[^}])*\}/);
+    expect(STYLES).toMatch(/\.map-cut \{[^}]*overflow: clip;/);
     // The pins' ranks and the blend stay inside the zoom layer.
     expect(STYLES).toMatch(/\.map-zoom \{[^}]*isolation: isolate;/);
   });
@@ -671,8 +672,11 @@ describe('the rooms of a running clean on the map', () => {
 
   it('rings the room the robot is in along its outline, over the dimmed others, and nothing to tap', async () => {
     const root = await mount(<TaskRoomLayer grid={grid} rooms={[1, 3]} ring={3} />);
-    expect(root.firstElementChild!.matches('canvas.map-rooms-dim')).toBe(true);
-    const svg = root.querySelector('svg.map-room-ring')!;
+    // Both have the box of the picture, so they are cut to the map (.map-cut).
+    const cut = root.firstElementChild!;
+    expect(cut.matches('.map-cut')).toBe(true);
+    expect(cut.querySelector('div > canvas.map-rooms-dim')).not.toBeNull();
+    const svg = cut.querySelector('svg.map-room-ring')!;
     expect(svg.getAttribute('viewBox')).toBe('0 0 8 6');
     expect(svg.getAttribute('aria-hidden')).toBe('true');
     expect([...svg.querySelectorAll('path')].map((path) => [path.getAttribute('class'), path.getAttribute('d')])).toEqual([

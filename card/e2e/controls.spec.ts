@@ -339,6 +339,45 @@ for (const [form, width, shown] of [
   });
 }
 
+// The dimming and the ring have the box of the picture, which is larger than the
+// whole map where the picture has margins. WebKit then let a finger move the page.
+test('the rooms of a clean, chosen or running, do not widen the page where the picture has wide margins', { tag: '@phone' }, async ({ page }) => {
+  for (const [state, layer] of [
+    ['cleaning-rooms', 'svg.map-room-ring'],
+    ['past-map', 'canvas.map-rooms-dim'],
+  ] as const) {
+    const card = await openDemo(page, { state });
+    await loadedMap(card);
+    if (state === 'past-map') {
+      await expect(card.locator('.map-room.read')).not.toHaveCount(0);
+      await card.getByRole('radio', { name: 'Rooms' }).click();
+    }
+    await expect(card.locator(layer)).toBeVisible();
+    const measure = () => card.evaluate((host, layer) => {
+      const root = host.shadowRoot!;
+      // The picture of the demo has no margins: as large as one that has.
+      const holder = [...root.querySelectorAll<HTMLElement>('*')].find((element) => element.style.getPropertyValue('--img-width'))!;
+      holder.style.setProperty('--img-left', '-40%');
+      holder.style.setProperty('--img-width', '180%');
+      // Names and pins lie on the map itself, never on the margins this moves them to.
+      for (const spot of root.querySelectorAll<HTMLElement>('.map-over > :not(.map-cut, .map-rooms-dim, .map-rooms-shade, .map-room-ring)')) {
+        spot.style.display = 'none';
+      }
+      const { left, right } = root.querySelector('img.map')!.getBoundingClientRect();
+      const drawn = root.querySelector(layer)!.getBoundingClientRect();
+      return {
+        beyond: right > document.documentElement.clientWidth,
+        together: Math.abs(drawn.left - left) < 0.5 && Math.abs(drawn.right - right) < 0.5,
+        wider: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      };
+    }, layer);
+    // Again when the card drew the map anew meanwhile.
+    await expect(async () => {
+      expect(await measure(), state).toEqual({ beyond: true, together: true, wider: 0 });
+    }).toPass({ timeout: 5000 });
+  }
+});
+
 // The rooms of a room clean that runs: that the dimming and the ring are drawn
 // over the picture itself, at its size and place, needs a real browser. Which
 // rooms dim and which is ringed is in the unit tests (src/panels/now/now.test.tsx).
