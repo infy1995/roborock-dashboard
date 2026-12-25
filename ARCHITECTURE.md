@@ -2802,7 +2802,7 @@ type-checks and lints them.
 
 | Script | What it does |
 | --- | --- |
-| `scripts/wsl_test.sh` | Python tests with coverage in WSL, from a fresh copy on the Linux disk. |
+| `scripts/wsl_test.sh` | Python tests with coverage in WSL, from a fresh copy on the Linux disk, the whole suite in several processes. |
 | `scripts/wsl_precommit.sh` | Runs the hooks of `.pre-commit-config.yaml` on all files in WSL. |
 | `scripts/wsl_card.sh` | Lints, tests and builds the card in WSL, using `scripts/card_common.sh`. |
 | `scripts/wsl_demo.sh` | Serves the card demo in WSL, from a copy of its own. |

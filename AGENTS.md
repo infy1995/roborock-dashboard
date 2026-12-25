@@ -840,6 +840,10 @@ A change that adds behaviour must be understandable from a debug log.
   reviewer adds a spec for a case a unit test already covers.
 - A new browser test is shown to fail with the behaviour broken before it is
   trusted.
+- The Python tests run in several processes at once, in any order: a test shares
+  nothing with another one (no fixed port or path, files only under `tmp_path`)
+  and waits for what happens, not for a number of turns of the loop, where a
+  thread or a timer is involved.
 - `scripts/wsl_test.sh` and `scripts/wsl_card.sh` each build in one folder
   shared by all checkouts and worktrees: never run two of the same at once.
   After a change of the pins run `wsl_test.sh` with `REFRESH=1`.

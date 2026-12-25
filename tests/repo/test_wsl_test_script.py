@@ -97,6 +97,7 @@ def test_runs_pytest_from_a_fresh_copy(checkout: tuple[Path, Path]) -> None:
     args = (home / "args").read_text().splitlines()
     assert args[:2] == ["-m", "pytest"]
     assert args[-3:] == ["tests/test_x.py", "-k", "a b"]
+    assert "-n" not in args  # starting processes takes longer than a few tests
     for name in COPIED:
         assert (copy / name).is_file(), name
     for name in NOT_COPIED:
@@ -123,7 +124,7 @@ def test_deleted_file_is_gone_from_the_next_copy(
 
 
 def test_a_whole_run_checks_the_coverage_minimums(
-    checkout: tuple[Path, Path],
+    checkout: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Without arguments: the suite with a JSON report, then the minimums."""
     repo, home = checkout
@@ -134,6 +135,7 @@ def test_a_whole_run_checks_the_coverage_minimums(
         'echo >> "$HOME/calls"\ncase "$1" in -m) exit 0;; *) exit 5;; esac\n',
     )
     python.chmod(0o755)
+    monkeypatch.delenv("WORKERS", raising=False)
 
     result = _run(repo, home)
 
@@ -142,7 +144,19 @@ def test_a_whole_run_checks_the_coverage_minimums(
     assert len(calls) == 2
     assert calls[0].split()[:2] == ["-m", "pytest"]
     assert "--cov-report=json" in calls[0].split()
+    cores = int(subprocess.check_output(["nproc"]))
+    assert f" -n {cores * 3 // 4} --dist worksteal " in calls[0]
     assert calls[1].split() == ["scripts/check_coverage.py", "coverage.json"]
+
+
+def test_workers_sets_the_number_of_processes(
+    checkout: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo, home = checkout
+    monkeypatch.setenv("WORKERS", "0")
+    _run(repo, home)
+    args = (home / "args").read_text().splitlines()
+    assert args[args.index("-n") + 1] == "0"
 
 
 def test_a_failed_whole_run_skips_the_minimums(checkout: tuple[Path, Path]) -> None:

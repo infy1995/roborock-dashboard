@@ -62,6 +62,15 @@ to the repository root, run one at a time, and expect reports such as
 arguments also checks the coverage minimums; a run of some tests only shows
 their coverage.
 
+The whole suite runs in several processes at once (`pytest-xdist`, which the test
+plugin installs), in CI and in `wsl_test.sh` (`WORKERS=0` for one process); the
+release runs it in one. Without the script add `-n auto` to `pytest`. So a test
+shares nothing with another one: no fixed port or path, and files only under
+`tmp_path`, which is also Home Assistant's configuration folder
+(`hass_config_dir` in `tests/conftest.py`). A test that waits for a thread or a
+timer waits for what it brings about (`until` in `tests/live_helpers.py`), not for
+a number of turns of the loop.
+
 `python-roborock` is pinned to the version required by the Home Assistant
 release that the test plugin pins, because the integration runs on core's copy
 of the library. The `--constraint <URL>` line of `requirements_test.txt` holds

@@ -98,9 +98,9 @@ async def simulated(  # noqa: PLR0913, PLR0917 - fixtures
     # folder, the index of them into Home Assistant's mocked storage. Every
     # test has the same vacuum and times: a folder shared by the tests would
     # hold the files of an earlier one without their index, which makes the
-    # index unreadable. A module of these tests overrides `hass_config_dir`.
+    # index unreadable. `hass_config_dir` in tests/conftest.py sees to it.
     assert Path(hass.config.config_dir) == tmp_path, (
-        "override hass_config_dir with tmp_path in the module of this test"
+        "hass_config_dir must be the tmp_path of this test"
     )
     freezer.move_to(simulated_start)
     # aiohttp's access log reads the local time zone offset, which freezegun's

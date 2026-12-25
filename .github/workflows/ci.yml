@@ -42,8 +42,10 @@ jobs:
         run: mypy
       - name: Tests with coverage
         # xunit1 puts the test file on each case, for the summary's file count.
+        # One process for each of the runner's 4 cores.
         run: >-
-          python -m pytest --cov --cov-report=term-missing --cov-report=json
+          python -m pytest -n 4 --dist worksteal
+          --cov --cov-report=term-missing --cov-report=json
           --junitxml=junit-python.xml -o junit_family=xunit1 --durations=25
       - name: Python test summary
         if: ${{ !cancelled() }}
