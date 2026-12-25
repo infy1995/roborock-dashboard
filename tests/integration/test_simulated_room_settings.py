@@ -123,7 +123,7 @@ async def test_all_settings_are_deleted_once_the_vacuum_left_customize(
     await hass.async_block_till_done()
     read = await ask("room_settings")
     assert any(room["own"] for room in read["rooms"])
-    before = len(vacuum.sent)
+    before, before_mqtt = len(vacuum.sent), len(vacuum.over_mqtt)
     reset = {
         "action": "reset_room_settings",
         "map": read["map"],
@@ -150,3 +150,4 @@ async def test_all_settings_are_deleted_once_the_vacuum_left_customize(
         for name, params in vacuum.sent[before:]
         if name == "set_customize_clean_mode"
     ] == [[]]
+    assert vacuum.over_mqtt[before_mqtt:] == ["set_customize_clean_mode"]

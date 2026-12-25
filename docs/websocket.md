@@ -1272,7 +1272,8 @@ with. It is missing when they are not known.
 ```
 
 Deletes the settings of all rooms, which cannot be undone (compared with the app plugin, tried on the
-simulated vacuum only): the robot gets `set_customize_clean_mode` with an empty list, once. Ask the
+simulated vacuum only): the robot gets `set_customize_clean_mode` with an empty list, over the cloud and in no case twice. Without
+a connection to the cloud nothing is sent, and the control is a `timeout`. Ask the
 user before you send it. The fields are those of [`set_room_settings`](#set_room_settings).
 
 The robot must have left the mode Customize: change the mode with [`set_setting`](#set_setting) first, and send this

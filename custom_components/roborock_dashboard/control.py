@@ -2209,7 +2209,8 @@ COMMANDS: Final[Mapping[str, CommandRule]] = MappingProxyType(
             cleaning=False,
             check=_check_reset_rooms,
             before=_async_read_table,
-            # A late second send would delete what was set in the app meanwhile.
+            # A late second send would delete what was set in the app meanwhile. It goes
+            # over MQTT alone, so not at all where that has no connection.
             once=True,
             table=True,
         ),

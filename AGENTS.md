@@ -372,7 +372,7 @@ state of a board says so (FRONTEND rule 10).
   local connection. There the library sends nothing a second time. Only when surely nothing
   was sent (the library gives no such channel, or a failure before the publish, as no
   connection: `_NOT_SENT_TEXTS` of `source.py`) the command goes once more, the library's
-  usual way. Silence is `timeout`, the robot's error answer `failed`, and any other failure
+  usual way, but never the deletion of all rooms' settings (below), as that way may use both connections. Silence is `timeout`, the robot's error answer `failed`, and any other failure
   `timeout`: nothing is sent again. Known limit: a vacuum that is itself off the cloud while
   Home Assistant's connection to it works gives no answer, so these two end in `timeout`.
   They are not sent again over the local connection, as a second send after silence could
@@ -383,7 +383,8 @@ state of a board says so (FRONTEND rule 10).
   robot waits, current map and grid, the table read right before is the one the user saw),
   and is refused while the robot is in custom mode or may be (`not_offered`), judged by core's
   status with what our controls set, as in a start with them. A table that is empty already sends nothing (`ok`).
-  It goes out once (below) and never waits for another control. It is `ok` only when the table read back in the
+  It goes out over MQTT alone (above) and once (below), in no case twice: when it could not go over MQTT it is
+  not sent at all, so without the cloud it does not work. It never waits for another control. It is `ok` only when the table read back in the
   same control is empty: else, also without that read, `timeout`, or `failed` when the robot refused it.
   The card first leaves custom mode for vacuuming, by the change of the mode, and sends this one only
   on its `ok`, right then, for the same vacuum, connection, map, grid and page: never later, never
@@ -539,11 +540,12 @@ state of a board says so (FRONTEND rule 10).
   (`CommandRule.once`): we stop waiting after `SEND_ONCE_SECONDS` (9 s) and answer
   `timeout` (the log says `given up before a second send`). Only silence is cut
   off: after a local connection that fails at once, an error answer or one the
-  library cannot take for a result, it still asks over the cloud. The other settings of
+  library cannot take for a result, it still asks over the cloud, but for the deletion of the rooms' settings,
+  which has MQTT alone. The other settings of
   the dock, the five of the floors that go during a clean and those of the vacuum itself
   (the volume, the voice assistant, the lights, the child lock, off-peak charging, the
   offline map and do not disturb with its hours) may go twice, and so may the order and
-  the settings of the rooms, but only when they could not go over MQTT (above): each command
+  a change of the settings of the rooms, but only when they could not go over MQTT (above): each command
   carries the whole value (that of the rooms the whole table), so the second changes nothing, unless the same setting was
   changed again meanwhile: then it could undo that change.
 - A skip, back to the clean and the two jobs of the dock, as the dock's drying, what do not disturb

@@ -473,7 +473,8 @@ that a clean holds back could fall into a clean, and the library sends a command
 after 10 s without an answer on the local connection. `source.async_send(once=True)`
 stops waiting after `SEND_ONCE_SECONDS` (9 s), which is a `ControlTimeout`. Only
 silence is cut off so: a local connection that fails at once, an error answer and
-one the library cannot take for a result still go on to the cloud. The rows during
+one the library cannot take for a result still go on to the cloud (not for `reset_room_settings`, which goes
+over MQTT alone, [below](#settings-of-each-room)). The rows during
 a clean are also `follow`: after an `ok` or a `timeout` the manager reads the live
 timeline once more (`note_action`, see [Live clean](#live-clean)).
 
@@ -814,7 +815,10 @@ request -> check: feature, robot waiting (as `order`), map and grid, rooms (no r
   leaves that mode right before it, which core's status does not show yet, so the codes that our
   controls set count, never core's alone;
 - an empty table read before it is `ok` without a write, whatever version the user saw;
-- it is `once` and does not wait for another control: late, it would delete what was set meanwhile;
+- it is `once` and does not wait for another control: late, it would delete what was set meanwhile. It goes over
+  MQTT as the table does, but never the usual way after that, where the library goes on to the cloud after any
+  failure of the local connection, also one after the publish. So what could not go over MQTT is not sent: a
+  `timeout`, with the table still there. Our 9 s end before the library's wait of 10 s;
 - `_async_run_reset_rooms` judges the read after it: `ok` only for an empty table. The robot's
   ok without that read is a `timeout`.
 
