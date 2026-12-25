@@ -9,7 +9,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field, fields, replace
 from typing import Any, Final, Protocol
 
-from roborock.data.v1.v1_code_mappings import RoborockDockTypeCode
+from roborock.data.v1.v1_code_mappings import RoborockDockState, RoborockDockTypeCode
 from roborock.device_features import PRODUCT_FEATURE_MAP
 from roborock.devices.rpc.v1_channel import BlobRpcChannel, RpcChannel, RpcStrategy
 from roborock.devices.traits.v1.obstacle_photos import parse_photo_data
@@ -411,6 +411,25 @@ class CleanDataSource(Protocol):
         """Whether the dock has a cleaning tray, which the strainer is called then.
 
         Read from the library's features of the dock, without a request.
+        """
+        ...
+
+    @property
+    def reports_unsaved_map(self) -> bool:
+        """Whether the robot tells why its map is not saved; no request."""
+        ...
+
+    def quiet_hours(self) -> tuple[str, str] | None:
+        """The hours of do not disturb in core while it is on; no request.
+
+        ``None`` while it is off, whose hours are what is left of an earlier period.
+        """
+        ...
+
+    def waits_off_peak(self) -> bool:
+        """Whether the robot waits for its off-peak hours to charge; no request.
+
+        Only while core has a period that is on: else there is nothing to wait for.
         """
         ...
 
@@ -913,6 +932,16 @@ def _code(value: object) -> int | None:
     return int(value)
 
 
+def _timer_period(timer: object) -> str | None:
+    """The period of one of core's timers (``22:00-07:00``), also while it is off."""
+    return period_text(
+        read_attr(timer, "start_hour"),
+        read_attr(timer, "start_minute"),
+        read_attr(timer, "end_hour"),
+        read_attr(timer, "end_minute"),
+    )
+
+
 def _named_rooms(rooms: Any) -> dict[int, str]:
     """Return ``{segment_id: name}`` of the rooms of a map that have a name."""
     if rooms is None:
@@ -1016,6 +1045,31 @@ class RawCommandSource:
         return (
             getattr(dock, "is_clean_carousel_self_clean_supported", False) is True
             or getattr(dock, "is_no_water_flow_carousel", False) is True
+        )
+
+    @property
+    def reports_unsaved_map(self) -> bool:
+        features = read_attr(self._api, "device_features")
+        return read_attr(features, "is_unsave_map_reason_supported") is True
+
+    def quiet_hours(self) -> tuple[str, str] | None:
+        # Not the status's own ``dnd_enabled``: whether that means switched on or in
+        # force now is not known.
+        timer = read_attr(self._api, "dnd")
+        if _code(read_attr(timer, "enabled")) != 1:
+            return None
+        period = _timer_period(timer)
+        if period is None:
+            return None
+        start, _dash, end = period.partition("-")
+        return start, end
+
+    def waits_off_peak(self) -> bool:
+        timer = read_attr(self._api, "valley_electricity_timer")
+        dock = read_attr(read_attr(self._api, "status"), "dock_state")
+        return (
+            _code(read_attr(timer, "enabled")) == 1
+            and dock is RoborockDockState.off_peak_waiting
         )
 
     @property
@@ -1647,14 +1701,7 @@ class RawCommandSource:
             status_light=_code(read_attr(light, "status")),
             off_peak=off_peak_on,
             # The hours of a period that is off are what is left of an earlier one.
-            off_peak_time=period_text(
-                read_attr(off_peak, "start_hour"),
-                read_attr(off_peak, "start_minute"),
-                read_attr(off_peak, "end_hour"),
-                read_attr(off_peak, "end_minute"),
-            )
-            if off_peak_on == 1
-            else None,
+            off_peak_time=_timer_period(off_peak) if off_peak_on == 1 else None,
         )
 
     async def async_read_device(self, name: ReadName) -> DeviceAnswer:

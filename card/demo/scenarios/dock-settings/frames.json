@@ -903,7 +903,8 @@
         "actions": []
        }
       },
-      "schedules": {"status": "app", "next": null, "uncounted": 0, "zone": null, "zone_differs": false, "can_change": true, "can_turn_on_other": true, "entries": []}
+      "schedules": {"status": "app", "next": null, "uncounted": 0, "zone": null, "zone_differs": false, "can_change": true, "can_turn_on_other": true, "entries": []},
+      "notes": {"pause_minutes": null, "quiet_hours": ["22:00", "07:00"], "map": null, "off_peak": false, "off_peak_from": null}
      }
     },
     {

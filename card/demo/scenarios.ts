@@ -91,6 +91,12 @@ const SOURCES = {
   'dock-work': { folder: 'cleaning', frames: [0] },
   // The same clean with the robot's state made by fake-hass.ts: unfinished on the dock, in an error, offline.
   unfinished: { folder: 'cleaning', frames: [0] },
+  // What the vacuum says on Now that is no fault (fake-hass.ts): with the clean paused, unfinished, and over.
+  'notes-paused': { folder: 'cleaning', frames: [0] },
+  'notes-paused-soon': { folder: 'cleaning', frames: [0] },
+  'notes-quiet': { folder: 'cleaning', frames: [0] },
+  'notes-off-peak': { folder: 'cleaning', frames: [2] },
+  'notes-off-peak-no-hour': { folder: 'cleaning', frames: [2] },
   'error-open': { folder: 'cleaning', frames: [0] },
   error: { folder: 'cleaning', frames: [0] },
   'error-unknown': { folder: 'cleaning', frames: [0] },

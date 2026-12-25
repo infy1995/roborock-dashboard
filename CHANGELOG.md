@@ -9,6 +9,14 @@ changes bump the minor version.
 
 ## [Unreleased]
 
+### Added
+
+- **More of what the vacuum knows, on Now.** While a clean is paused, Now says when the
+  vacuum may end it by itself. It also says when Do not disturb may keep the vacuum from
+  going on after charging, when the vacuum waits for off-peak hours to charge to full, and
+  when it reports that the dock was moved or that the map has changed a lot. Each shows only
+  if your vacuum reports it.
+
 ### Changed
 
 - **Patrols have a list of their own.** When your vacuum has made a patrol, History has a

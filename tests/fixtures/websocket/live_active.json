@@ -165,5 +165,6 @@
     "rooms_take_passes": true
   },
   "device_settings": null,
-  "schedules": null
+  "schedules": null,
+  "notes": { "pause_minutes": null, "quiet_hours": null, "map": null, "off_peak": false, "off_peak_from": null }
 }

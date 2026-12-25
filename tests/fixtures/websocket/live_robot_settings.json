@@ -142,5 +142,6 @@
       "actions": []
     }
   },
-  "schedules": null
+  "schedules": null,
+  "notes": { "pause_minutes": null, "quiet_hours": ["22:00", "07:00"], "map": "dock_moved", "off_peak": true, "off_peak_from": "22:00" }
 }

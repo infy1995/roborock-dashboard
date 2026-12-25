@@ -68,6 +68,30 @@ describe('controls section', () => {
     }
   });
 
+  it('says that do not disturb may hold back a clean only where it says that the vacuum may go on by itself', async () => {
+    const said = async (state: string, live: LiveState | undefined, language = 'en') =>
+      note(
+        await mount(
+          <ControlsSection
+            controls={controlsOf(state, live)}
+            clean="Clean"
+            quietHours={['22:00', '07:00']}
+            t={createTranslator(language)}
+          />,
+        ),
+      );
+    const charging = { ...OPEN, charging: true };
+    expect(await said('docked', charging)).toBe(
+      'Resume continues this clean. The vacuum may also go on by itself once charged, but during Do not disturb (22:00–07:00) it may not.',
+    );
+    expect(await said('docked', charging, 'pl')).toBe(
+      'Wznów kontynuuje to sprzątanie. Robot może też ruszyć sam po naładowaniu, ale w godzinach „Nie przeszkadzać” (22:00–07:00) może tego nie zrobić.',
+    );
+    expect(await said('docked', OPEN)).toBe('Resume continues this clean.');
+    expect(await said('docked', undefined)).toBeNull();
+    expect(await said('error', charging)).toBe('Fix the problem first, then tap Resume.');
+  });
+
   it('lets a lone To the dock keep its words on a phone', async () => {
     // `has-dock` makes it the round icon beside Clean (the stylesheet).
     const lone = await show(controlsOf('error', { ...OPEN, returning: true }));

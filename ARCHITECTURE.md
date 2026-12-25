@@ -20,6 +20,7 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 | `request_pause.py` | `RequestPause`, one per vacuum in `PhotoRun`: the row of timeouts, the steps of the pause and its probe, the signs that MQTT works, the map timeouts per record and the photos asked again after a timeout (`retry_delay`). Pure state with the time passed in; it sends and logs nothing. |
 | `activity.py` | Clean activity from core's status trait: `is_clean_open` (what core reports), and `CleanActivity` with the start and end of a clean (also one seen from the state before core reports it), the dock tail and the history gate, and `DockMapRefresh`, when the one map refresh after a clean is due (`is_on_dock`). It sends nothing and does not log. |
 | `live.py` | `LiveClean`, the state the listeners receive: its fields from the status trait, the current room, the obstacles of the map, the version of its rooms (`map_rooms_version`), the rooms of a room clean that runs (`task_rooms`), what the card's buttons and warnings need of core's status (`clean_open`, core's open clean, which `active` may run ahead of; `returning`; `unknown_errors`; `dock_tray`, whether the dock has a cleaning tray, from the library's dock features on `source.py`'s `dock_has_tray`; `back_type`, why the robot goes to its dock; `control_features`, which actions the robot has), the rows of the settings of the vacuum and the dock (`DeviceRow`, which the manager fills), the job the dock does (`dock_task`) and those it can be told to do (`DockAction`, both from the manager), the schedules of the vacuum with the clean it starts next (`ScheduleView`, from `schedules.py`), and which timeline events are new. |
+| `notes.py` | `StatusNotes`, what Now says that is no fault (when a paused clean may end, the hours of do not disturb, what the robot reports of its map, the wait for off-peak hours), and `status_notes`, which works it out from core's status trait and what `source.py` tells of core's timers; pure, a fact that is not known gives none. |
 | `schedules.py` | `ScheduleBook`, the schedules of one vacuum as last read, in memory only: whether a client's request may have them read (`may_ask`), what a series of reads brought (`begin`, `expect`, `add`, then `read`, `in_app` or `failed`), what a control read of one meanwhile (`note`, `gone`), when they are in doubt (`observe`, `doubt`), the ids of the patrols (`patrols`), and what the card shows of them with the next clean (`view`) or of one (`entry`). No request, no Home Assistant import |
 | `map_bound.py` | `MapBound`, a value of the robot kept in memory for one map and the version of its rooms (the cleaning order, the settings of each room): what answers a client without a request within `MAP_READ_FRESH_SECONDS`, the one read that keeps or drops an answer, and what a control stored. No Home Assistant import |
 | `options.py` | The options of the options flow as the integration reads them: the numbers with their defaults and limits, the switch "Save obstacle photos", on only when it is true, the switch "Keep maps of past cleans", on unless it is false, and who may change the settings of the vacuum (`change_device_settings`), everybody unless it is set to administrators, and those of the camera with deleting photos (`change_camera_settings`), administrators unless it is set to all; `may_change` takes the one of the group. |
@@ -1281,6 +1282,13 @@ They are positions as fractions of that picture, with its size in pixels, which
 `parsing/obstacles.py` works out; a rotated map gives none. A failed read keeps
 the old ones only while the map entity is the same. A change of them alone is a
 change of `LiveClean`; the counts of what was left out are only logged.
+
+The notes of Now (`LiveClean.notes`, `notes.py`) are worked out at the start, on
+each core update and when a read of the settings ends, as the answer of do not
+disturb says whether it holds back a clean. Nothing is sent for them: until a
+client had that setting read, its hours count as holding back. Off-peak charging
+is told only while core's timer is on, as the robot may report a wait of an
+earlier one. A failure keeps the notes shown before.
 
 The rooms of the current map are read the same way, at the start and on each
 core update, from the raw bytes of the parsed content of the current map

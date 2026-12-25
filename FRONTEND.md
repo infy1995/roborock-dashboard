@@ -416,9 +416,16 @@ Checking) and does not renumber this rule as 6. -->
    same item (`format/advice.ts`, `advice.*`). Only warnings have it, not
    notices, History or a timeline; without advice a warning is its name alone.
    What is not a fault is not a warning: the missing floor cleaning solution,
-   which a home may never use, is a plain row of the Dock section.
+   which a home may never use, is a plain row of the Dock section. So is what the
+   vacuum says of itself (`notes` of the live payload): when it may end a paused
+   clean is a line of This clean under its figures, what it reports of its map a
+   line of its own under the warnings (on a phone above the map), the wait for
+   off-peak hours a row of the Dock. They are plain secondary text without an icon,
+   a colour or a role, take no space when there is nothing to say, and say "may"
+   and "reports": the card does not know it better than the vacuum.
 - **The Dock section** shows whenever the vacuum is not cleaning and it has
-  something to say: the time left of drying the mop, the row "Floor cleaning
+  something to say, in this order: the row "Charging" while the vacuum waits for
+  off-peak hours, the time left of drying the mop, the row "Floor cleaning
   solution: empty or removed" while core's sensor says so (no colour, no icon,
   no advice; no row without the sensor or its value), and the station's buttons.
 

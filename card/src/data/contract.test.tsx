@@ -59,6 +59,7 @@ import type {
   DeviceRowStatus,
   DeviceSettingRow,
   DockAction,
+  LiveNotes,
   LivePayload,
   MapRoomsPayload,
   PastMapPayload,
@@ -795,6 +796,19 @@ describe('the control command', () => {
     // On a vacuum with nothing else there is a Settings tab too.
     const live = { ...liveIdle, device_settings: liveRobotSettings.device_settings } as unknown as LivePayload;
     expect(hasSettings(live, false)).toBe(true);
+  });
+
+  it('the notes of Now come as the integration builds them', () => {
+    const said = (liveRobotSettings as unknown as LivePayload).notes;
+    expect(said).toEqual({
+      pause_minutes: null,
+      quiet_hours: ['22:00', '07:00'],
+      map: 'dock_moved',
+      off_peak: true,
+      off_peak_from: '22:00',
+    } satisfies LiveNotes);
+    const none: LiveNotes = { pause_minutes: null, quiet_hours: null, map: null, off_peak: false, off_peak_from: null };
+    expect([liveActive.notes, liveIdle.notes]).toEqual([none, none]);
   });
 
   it('the schedules come as the integration builds them', () => {

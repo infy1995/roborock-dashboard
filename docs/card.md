@@ -163,7 +163,7 @@ names what it does.
 | State | Buttons |
 | --- | --- |
 | Docked | Clean: whole home (with several maps, the map: "Clean: whole home, Ground floor"); To the dock, off |
-| Docked, a clean unfinished | Resume (it continues that clean; no choice of what to clean); To the dock, off; a note says what Resume does |
+| Docked, a clean unfinished | Resume (it continues that clean; no choice of what to clean); To the dock, off; a note says what Resume does and, while the vacuum charges, that it may also go on by itself, though perhaps not during [Do not disturb](#settings) |
 | Idle away from the dock | Clean (Resume while a clean is unfinished); To the dock (End and go to the dock while a clean is unfinished) |
 | Cleaning | Pause; End and go to the dock, which ends the clean |
 | Paused | Resume; End and go to the dock (only Resume when no clean is open, or while the robot's own state has not arrived; it is off until that arrives) |
@@ -536,6 +536,10 @@ main brush. The water tank warnings have one too. An error without advice reads
 as its name alone, and History and the timeline show none: the error is past
 there.
 
+Under the warnings, in plain text and with no icon, stands what the vacuum reports of its
+map: that the dock is not where the map shows it, or that the map has changed a lot. Neither
+is a fault. The card cannot change the map: check it in the Roborock app.
+
 ### While the vacuum cleans
 
 - "This clean, since 11:41" is a section of its own: the room being cleaned, or
@@ -554,6 +558,8 @@ there.
   or reports an error), the card shows what it showed before. On a trip to the
   dock and while the dock works, the large line says that instead of the room
   ("Going to wash the mop", "Going to empty the bin").
+- While the clean is paused and the vacuum tells it, a line under the figures says in about how
+  many minutes the vacuum may end the clean by itself, or that it may do so soon.
 - Under them stand the [buttons of the clean](#controls): skipping the place,
   [adding an area](#adding-an-area), emptying the bin, washing the mop and going back to cleaning. A tap sends one
   command for what the card showed. After Skip the buttons come back with the new
@@ -670,7 +676,7 @@ actions (see [Controls](#controls)), and the counter of a part can be reset.
 | Section | While the vacuum cleans | Between cleans |
 | --- | --- | --- |
 | This clean | The room, how far the clean is, its area and duration, and the buttons of the clean (see [Controls](#controls)) | – |
-| Dock | – | Time left of drying the mop, while it dries; the floor cleaning solution, while it is empty or removed; the buttons of the dock's actions (see [Controls](#controls)) |
+| Dock | – | Charging, while the vacuum waits for [off-peak hours](#settings) to charge to full, and from when, if known; time left of drying the mop, while it dries; the floor cleaning solution, while it is empty or removed; the buttons of the dock's actions (see [Controls](#controls)) |
 | Parts | Time left of each part | The same |
 
 - **Floor cleaning solution.** While the core Roborock integration's sensor of

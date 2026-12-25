@@ -115,6 +115,7 @@ request of this vacuum finds that the library cannot ask for photos (for
 | `cleaning` | object or null | The cleaning settings as the Roborock app offers them, see [below](#cleaning-settings); null until core reports the robot's suction. |
 | `device_settings` | object or null | The settings of the vacuum and the dock and the jobs the dock can be told to do, see [below](#settings-of-the-vacuum-and-the-dock); null for a robot without any of both. Missing in an older integration: null. |
 | `schedules` | object or null | The cleans that the vacuum starts by itself, see [below](#schedules-of-the-vacuum); null for a robot without a list of them. Missing in an older integration: null. |
+| `notes` | object | What the vacuum says that is no fault, see [below](#notes). Missing in an older integration: nothing is said. |
 | `dock_task` | string or null | The job of its own that the dock does while `state` says that the mop is washed: `clean_tray`, it cleans its tray, or `drain_tank`, it drains the vacuum's tank. Null for a wash of the mop, for anything else, and while it is not known which: core reads it only with its polls, so it may come later than `state`. When core had read the same number before the state changed, of this job or of one of the same kind before it, it comes only after a [`refresh`](#roborock_dashboardrefresh), or once core reads another number, or not at all. After a reload of the integration in the middle of a second job it can name the job before it, until core's next poll. Missing in an older integration: null. |
 
 `obstacles`:
@@ -149,6 +150,19 @@ Each item of `events`:
 | `type` | string | An [event type](entities.md#event-types); `unknown` for a type this version does not know. |
 | `raw_type` | integer | The type number the robot sent. |
 | `values` | object | The integer [raw fields](entities.md#raw-fields), keyed by field number as a string. Battery (`"1"`) and room number (`"2"`) are here. |
+
+### Notes
+
+`notes` is worked out from what the core Roborock integration holds, without a request. A fact
+that is not known, or that the vacuum does not report, says nothing.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `pause_minutes` | number or null | In about how many whole minutes the vacuum may end the paused clean; 0: in less than one. Null: the vacuum is not paused in a clean, or does not tell. |
+| `quiet_hours` | list of two strings, or null | The start and the end of do not disturb (`["22:00", "07:00"]`), in which the vacuum may not go on with an unfinished clean by itself. Null: do not disturb is off or not known, it lets a clean go on, or the vacuum keeps several such periods. |
+| `map` | string or null | `dock_moved`: the vacuum reports that the dock is not where its map shows it. `map_changed`: it reports that the map has changed a lot. |
+| `off_peak` | boolean | Whether the vacuum waits for its off-peak hours to charge to full. |
+| `off_peak_from` | string or null | When those hours begin (`22:00`); null when that is not known, or `off_peak` is false. |
 
 ### Cleaning settings
 

@@ -8,11 +8,11 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { Controls } from '../../data/controls';
 import type { Part, PartKey, VacuumFacts, Warning } from '../../data/facts';
-import type { LivePayload } from '../../data/types';
+import type { LiveNotes, LivePayload } from '../../data/types';
 import { formatTime } from '../../format/dates';
 import { cleanTarget } from '../../format/labels';
 import { DASH, formatArea, formatDuration } from '../../format/values';
-import type { Translate } from '../../i18n';
+import type { MessageKey, Translate } from '../../i18n';
 import { FactList, isCleaned, PartRow, Stat, StatGrid } from '../../ui/blocks';
 import { CleanPills, StationButtons, type AddArea } from '../../ui/controls';
 import { focusIfLost, holdsFocus } from '../../ui/focus';
@@ -37,7 +37,8 @@ export function cleanHeadline(live: LivePayload, state: string | null, t: Transl
 /**
  * "This clean": what it cleans now and how far it is, as a share with its bar,
  * and its area and time as tiles. The share only where core reports it, the bar
- * only with its number, and each tile only with its value. Under them the actions
+ * only with its number, and each tile only with its value. Under them when the
+ * vacuum may end the clean, while it is paused and tells it, and the actions
  * of the clean, where the controls offer some, or `area`, the pills of the area
  * being drawn in their place.
  */
@@ -73,6 +74,7 @@ export function ThisClean({
       <Stat key="time" icon="time" label={t('tiles.time')} value={formatDuration(live.duration_s, t)} />
     ),
   ].filter(Boolean);
+  const pause = live.notes?.pause_minutes ?? null;
   return (
     <Section
       class="this-clean part-this-clean"
@@ -95,39 +97,65 @@ export function ThisClean({
         />
       )}
       {stats.length > 0 && <StatGrid>{stats}</StatGrid>}
+      {pause !== null && (
+        <p class="control-note">{pause > 0 ? t('now.pause_ends', { n: pause }) : t('now.pause_ends_soon')}</p>
+      )}
       {area ?? (controls && <CleanPills live={live} controls={controls} addArea={addArea} t={t} />)}
     </Section>
   );
 }
 
-/**
- * Whether the Dock section has anything to show: the mop drying, the floor
- * cleaning solution missing, or a button of the station.
- */
-export const stationShown = (drying: string | null, controls: Controls | null | undefined, fluidEmpty: boolean | null) =>
-  drying !== null || fluidEmpty === true || (controls?.station.length ?? 0) > 0;
+const MAP_NOTES = { dock_moved: 'now.map_dock_moved', map_changed: 'now.map_changed' } as const;
+
+/** What the vacuum says of its map; none for a note this card does not know. */
+export const mapNote = (notes: LiveNotes | undefined): MessageKey | null =>
+  (notes?.map && MAP_NOTES[notes.map]) || null;
+
+/** Whether and since when it charges to full, while it waits for off-peak hours; null while it does not wait. */
+export function offPeakText(notes: LiveNotes | undefined, t: Translate): string | null {
+  if (!notes?.off_peak) {
+    return null;
+  }
+  return notes.off_peak_from === null ? t('tiles.charging_off_peak') : t('tiles.charging_from', { time: notes.off_peak_from });
+}
 
 /**
- * The dock while the vacuum rests: how long the mop still dries, while it does,
+ * Whether the Dock section has anything to show: the wait for off-peak hours, the
+ * mop drying, the floor cleaning solution missing, or a button of the station.
+ */
+export const stationShown = (
+  drying: string | null,
+  controls: Controls | null | undefined,
+  fluidEmpty: boolean | null,
+  charging: string | null = null,
+) => charging !== null || drying !== null || fluidEmpty === true || (controls?.station.length ?? 0) > 0;
+
+/**
+ * The dock while the vacuum rests: when it charges to full, while it waits for
+ * off-peak hours (`charging`), how long the mop still dries, while it does,
  * that the floor cleaning solution is empty or removed, while core says so (a
- * plain row, not a warning), and the buttons of its actions (Empty the bin, Wash the mop, Dry the mop, each
+ * plain row, not a warning, as the others are), and the buttons of its actions (Empty the bin, Wash the mop, Dry the mop, each
  * with its Stop) where core has their switches and the controls are on.
  */
 export function Station({
   drying,
   fluidEmpty,
+  charging = null,
   controls,
   t,
 }: {
   drying: string | null;
   fluidEmpty: boolean | null;
+  /** `offPeakText`. */
+  charging?: string | null;
   controls: Controls | null | undefined;
   t: Translate;
 }) {
-  if (!stationShown(drying, controls, fluidEmpty)) {
+  if (!stationShown(drying, controls, fluidEmpty, charging)) {
     return null;
   }
   const rows: [string, string | null][] = [
+    [t('tiles.charging'), charging],
     [t('tiles.drying'), drying === null ? null : t('tiles.left', { value: drying })],
     [t('tiles.fluid'), fluidEmpty ? t('tiles.fluid_empty') : null],
   ];

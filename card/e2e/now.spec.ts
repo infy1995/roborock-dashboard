@@ -160,3 +160,31 @@ test('the pills of This clean stay inside it, with a long room name too', { tag:
     await shot(card, testInfo, `clean-pills-${width}`);
   }
 });
+
+// Two plain lines of the vacuum's own: one in This clean, one that stands alone in the column.
+test('what a paused vacuum says fits a phone, under the warnings and the figures', { tag: '@desktop' }, async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 320, height: 900 });
+  const card = await openDemo(page, { state: 'notes-paused', lang: 'pl' });
+  const map = card.locator('.map-note');
+  const pause = card.locator('.this-clean .control-note');
+  await expect(map).toContainText('stacja stoi w innym miejscu');
+  await expect(pause).toHaveText('Za ok. 25 min robot może zakończyć wstrzymane sprzątanie.');
+  await expect(async () => {
+    const box = async (part: string) => (await card.locator(part).first().boundingBox())!;
+    const [warnings, note] = [await box('.now-warnings'), await box('.map-note')];
+    const [picture, clean] = [await box('.map-frame'), await box('.this-clean')];
+    // The order of the phone: the warnings, the note at the gap of the blocks, the map, This clean.
+    expect(note.y - warnings.y - warnings.height).toBeCloseTo(12, 0);
+    expect(note.y + note.height).toBeLessThanOrEqual(picture.y);
+    expect(picture.y + picture.height).toBeLessThan(clean.y);
+    const line = (await pause.boundingBox())!;
+    const [figures, actions] = [await box('.this-clean .stat-grid'), await box('.this-clean .station-actions')];
+    expect(line.y).toBeGreaterThanOrEqual(figures.y + figures.height);
+    expect(line.y + line.height).toBeLessThanOrEqual(actions.y);
+    expect(await card.locator('.zones').evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+    for (const text of [map, pause]) {
+      expect(await text.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+    }
+  }).toPass({ timeout: 5000 });
+  await shot(card, testInfo, 'notes-paused-320');
+});
