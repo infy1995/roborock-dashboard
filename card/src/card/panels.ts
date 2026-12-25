@@ -6,7 +6,9 @@ import type { Controls } from '../data/controls';
 import type { DeviceReads } from '../data/device-settings';
 import type { VacuumFacts } from '../data/facts';
 import type { Loadable, PastMapView } from '../data/hooks';
+import type { RoomGrid } from '../data/map-rooms';
 import type { PhotoChanges } from '../data/photo-changes';
+import type { ScheduleControls, ScheduleKeep, ScheduleOffer, SchedulePanel, ScheduleReads } from '../data/schedules';
 import type {
   CleaningPayload,
   DeviceSettingsGroup,
@@ -15,12 +17,14 @@ import type {
   PastMapPayload,
   PhotosPayload,
   RecordPayload,
+  ScheduleEntry,
 } from '../data/types';
 import type { Routine } from '../data/routines';
 import type { MessageKey, Translate } from '../i18n';
 import { HistoryPanel } from '../panels/history';
 import { NowPanel } from '../panels/now';
 import { PhotosPanel } from '../panels/photos';
+import { ScheduleTab } from '../panels/schedule';
 import { hasSettings, SettingsPanel } from '../panels/settings';
 import type { CleanOrder } from '../data/order';
 import type { Form } from '../ui/form';
@@ -58,7 +62,18 @@ export type PanelControls = Controls & {
   order: CleanOrder & { offered: boolean };
 };
 
-export type PanelId = 'now' | 'history' | 'photos' | 'settings';
+export type PanelId = 'now' | 'schedule' | 'history' | 'photos' | 'settings';
+
+/** What the card keeps of the tab Schedule of a vacuum, in memory only. */
+export interface ScheduleMemory extends ScheduleKeep {
+  /** What the form may offer, as told last; null until then. */
+  offer: ScheduleOffer | null;
+  /**
+   * The clean just saved, until the list has it: it stays open though the answer came first.
+   * `entries`: the list as first drawn after the answer; the next one decides.
+   */
+  saved?: { id: string; entries?: readonly ScheduleEntry[] } | null;
+}
 
 export interface DashboardData {
   live: Loadable<LivePayload>;
@@ -97,6 +112,17 @@ export interface DashboardData {
   useDeviceSettings(group: DeviceSettingsGroup): DeviceReads;
   /** The group of Settings chosen last, by vacuum, kept for the life of the card. */
   settingsGroups: Map<string, DeviceSettingsGroup>;
+  /**
+   * A hook: call it as one. Has the integration read the schedules while `panel`
+   * shows them, null while it does not; they come with `live`.
+   */
+  useSchedules(panel: SchedulePanel | null): ScheduleReads;
+  /** Kept by vacuum for the life of the card; a panel that changes it draws itself again. */
+  schedule: ScheduleMemory;
+  /** The switches of the schedules and Delete; null where the card option `controls: false` hides them. */
+  scheduleControls: ScheduleControls | null;
+  /** The rooms of the current map, also with the controls hidden; no grid while they are not known. */
+  mapRooms: { grid: RoomGrid | null; names: Record<string, string> };
   /**
    * A hook: call it as one. The list is subscribed while the caller lives; a
    * higher `retries` subscribes anew.
@@ -174,6 +200,13 @@ export interface PanelDef {
 
 export const PANELS: readonly PanelDef[] = [
   { id: 'now', titleKey: 'panel.now', icon: 'now', component: NowPanel },
+  {
+    id: 'schedule',
+    titleKey: 'panel.schedule',
+    icon: 'schedule',
+    component: ScheduleTab,
+    shown: ({ live }) => live.status === 'ready' && !!live.data.schedules && live.data.schedules.status !== 'app',
+  },
   { id: 'history', titleKey: 'panel.history', icon: 'history', component: HistoryPanel },
   {
     id: 'photos',

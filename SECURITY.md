@@ -22,7 +22,8 @@ rooms and zones (`roborock_dashboard/control`), which any signed-in user can
 call: the integration checks each request itself against an allowlist and
 sends only what that holds. That includes the settings of the vacuum, its dock, carpets,
 floors and camera. Two options decide who may change these: everybody by default, and
-for the camera only administrators; the integration checks it. Live video and the
+for the camera only administrators; the integration checks it. The first also decides who
+may change a schedule that the vacuum keeps. Live video and the
 consents given in the Roborock app are never changed. The options do not cover Home Assistant's own
 action `vacuum.send_command`, with which whoever may control the vacuum there can send
 it any command. The allowlist also holds the cleaning settings (suction, water,
@@ -33,7 +34,15 @@ current map (`app_segment_clean` or `app_zoned_clean`, as the app starts one),
 only while the robot is idle or on its dock; and the reset of one part's
 counter (`reset_consumable`), which any signed-in user can send too, goes in
 any state of the robot, also during a clean, and cannot be undone: only the
-card asks before it, the command does not. Only the Saros 10R was checked on
+card asks before it, the command does not; and a schedule that the vacuum keeps:
+turned on or off (`upd_timer`), deleted (`del_timer`) or saved, new or in place of
+the one the user saw (`set_timer`), also during a clean,
+only after the robot was asked for it right before. One that the robot stored for another
+time or place gets one try to turn it off when a read after the save shows that. When
+that is not confirmed, the schedule may still be on: check it then. Turning on one that starts no
+clean, such as a patrol, takes the right to change the camera's settings too, which the
+integration checks by what the robot has just answered. The schedules
+were tried on a simulated vacuum only. Only the Saros 10R was checked on
 a real robot (of the counters only that of the dock's cleaning tray); other
 models are unverified live. Besides that, the only changes it makes are to what Home
 Assistant saved: any signed-in user can add saved
@@ -46,7 +55,7 @@ map; without the option to save photos, that picture is held in memory only.
 
 ## Reporting a vulnerability
 
-Private vulnerability reporting is not enabled for this repository. Please
-open a regular issue titled "Security" with minimal detail. Do not include
-exploit specifics, tokens, account data or maps. The maintainer will follow up
-in the issue.
+Please report it privately with
+[Report a vulnerability](https://github.com/infy1995/roborock-dashboard/security/advisories/new)
+(the Security tab of the repository), not in a public issue. Only the maintainer
+sees the report and answers there. Do not include tokens, account data or maps.

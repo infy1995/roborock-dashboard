@@ -34,20 +34,9 @@ updates:
       # hand in the same pull request to what the failing test names.
       - dependency-name: python-roborock
 
-  # The image of the development Home Assistant in dev/compose.yaml, in a pull
-  # request of its own. Sharing one with pytest-homeassistant would mean moving
-  # the whole pip entry above into a multi-ecosystem group, or adding a second
-  # pip entry for / on develop, and entries of one ecosystem and branch may not
-  # overlap. Prefer the pip pull request: set the image tag there by hand (the
-  # failing test names it); this one usually closes itself once that is merged.
-  - package-ecosystem: docker-compose
-    target-branch: develop
-    directory: /dev
-    schedule:
-      interval: weekly
-    open-pull-requests-limit: 5
-    commit-message:
-      prefix: chore(deps)
+  # No entry for the image in dev/compose.yaml: its tag follows
+  # pytest-homeassistant and is set by hand in that pull request (see above), so
+  # a pull request with the image alone can only fail.
 
   - package-ecosystem: npm
     target-branch: develop
@@ -60,3 +49,8 @@ updates:
     groups:
       card:
         update-types: [minor, patch]
+    ignore:
+      # typescript-eslint takes TypeScript only below 6.1, so npm ci fails with a
+      # newer one. Remove this once its peer range allows TypeScript 7.
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]

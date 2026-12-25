@@ -37,6 +37,8 @@ from custom_components.roborock_dashboard.control import (
     async_control,
 )
 from custom_components.roborock_dashboard.manager import async_get_managers
+from custom_components.roborock_dashboard.parsing.timers import CleanTimer
+from custom_components.roborock_dashboard.source import RobotTimeout
 from tests.sim.commands import CONTROL_WRITES, READ_ONLY, WRITES, check_received
 from tests.sim.core import SEAMS, Simulated, SimulatedWebApi
 from tests.sim.house import OFFICE
@@ -108,6 +110,70 @@ async def test_unkept_record_is_refused(simulated: Simulated) -> None:
     trait = simulated.coordinator.properties_api.clean_summary
     with pytest.raises(RoborockException, match="param error"):
         await trait.get_clean_record(1765100000)
+
+
+TIMERS = [
+    ["1766570000000", "on", ["30 17 * * 1", ["start_clean", {"repeat": 1}]]],
+    ["1766570000001", "off", ["0 9 * * 6", ["start_clean"]]],
+]
+
+
+async def test_the_schedules_the_robot_keeps(
+    hass: HomeAssistant, simulated: Simulated
+) -> None:
+    [manager] = async_get_managers(hass)
+    source, vacuum = manager.source, simulated.vacuum
+    assert source.features().is_support_fetch_timer_summary
+    assert source.features().is_multi_map_segment_timer_supported
+    vacuum.with_schedules(*TIMERS)
+
+    await source.async_robot_init()
+    assert source.schedules_on_robot() is True
+    assert await source.async_timezone() == "Europe/Warsaw"
+    ids = await source.async_timer_ids()
+    assert ids == ("1766570000000", "1766570000001")
+    assert [await source.async_timer(timer_id) for timer_id in ids] == [
+        CleanTimer(ids[0], "on", "30 17 * * 1", "start_clean", {"repeat": 1}),
+        CleanTimer(ids[1], "off", "0 9 * * 6", "start_clean", None),
+    ]
+    assert await source.async_timer("1") is None
+    vacuum.timer_missing = "error"
+    with pytest.raises(RoborockException, match="param error"):
+        await source.async_timer("1")
+    check_received(vacuum)
+
+
+async def test_the_default_robot_refuses_the_list_of_schedules(
+    hass: HomeAssistant, simulated: Simulated
+) -> None:
+    [manager] = async_get_managers(hass)
+    await manager.source.async_robot_init()
+    assert manager.source.schedules_on_robot() is False
+    assert await manager.source.async_timezone() == "US/Pacific"
+    with pytest.raises(RoborockException, match="param error"):
+        await manager.source.async_timer_ids()
+
+
+async def test_a_silent_read_of_a_schedule_is_silent_on_both_connections(
+    hass: HomeAssistant, simulated: Simulated, freezer: FrozenDateTimeFactory
+) -> None:
+    [manager] = async_get_managers(hass)
+    vacuum = simulated.vacuum.with_schedules(*TIMERS)
+    first, second = (timer[0] for timer in TIMERS)
+    vacuum.timer_silent = {first: 1}
+    # Not a task of hass: async_block_till_done would wait for it for good.
+    read = asyncio.ensure_future(manager.source.async_timer(first))
+    for _connection in ("local", "cloud"):
+        await hass.async_block_till_done()
+        assert not read.done()
+        freezer.tick(timedelta(seconds=11))
+        async_fire_time_changed(hass)
+    with pytest.raises(RobotTimeout):
+        await read
+    assert vacuum.sent[-2:] == [("get_timer_detail", [first])] * 2
+    # The next one is answered, and another schedule always was.
+    assert await manager.source.async_timer(first) is not None
+    assert await manager.source.async_timer(second) is not None
 
 
 def test_seams_exist() -> None:

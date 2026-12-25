@@ -5,7 +5,7 @@ import { createTranslator } from '../i18n';
 import { mount, texts } from '../testing/fake-hass';
 import { fire, move } from '../testing/slider';
 import { ICONS, type IconName } from './icons';
-import { SettingList, type ListRow } from './setting-list';
+import { EntryRow, SettingList, type ListRow } from './setting-list';
 
 const t = createTranslator('en');
 const row = (key: string, more: Partial<ListRow> = {}): ListRow => ({
@@ -34,6 +34,60 @@ const onOff = (more: Partial<ListRow> = {}) =>
     current: '0',
     ...more,
   });
+describe('a row that opens, with a switch of its own', () => {
+  const show = (toggle: Parameters<typeof EntryRow>[0]['toggle'], onOpen = vi.fn()) =>
+    mount(<EntryRow label="17:30" note="Whole home" selected dim={false} toggle={toggle} aside="On" onOpen={onOpen} />);
+  const toggleOf = (more: object = {}) => ({ checked: true, pending: false, disabled: false, name: '17:30, on', onToggle: vi.fn(), ...more });
+
+  it('has two targets, none inside the other', async () => {
+    const onOpen = vi.fn();
+    const toggle = toggleOf();
+    const root = await show(toggle, onOpen);
+    const [opener, flip] = root.querySelectorAll('button');
+    expect(root.querySelector('button button')).toBeNull();
+    expect([opener.textContent, opener.getAttribute('aria-current')]).toEqual(['17:30Whole home', 'true']);
+    expect([flip.getAttribute('role'), flip.getAttribute('aria-checked'), flip.getAttribute('aria-label')]).toEqual(['switch', 'true', '17:30, on']);
+    opener.click();
+    expect([onOpen.mock.calls.length, toggle.onToggle.mock.calls.length]).toEqual([1, 0]);
+    flip.click();
+    expect([onOpen.mock.calls.length, toggle.onToggle.mock.calls.length]).toEqual([1, 1]);
+    // What stands in the place of a switch is not there beside one.
+    expect(root.textContent).not.toContain('On');
+  });
+
+  it.each([['disabled', 'aria-disabled'], ['pending', 'aria-busy']])('takes no tap while it is %s', async (state, attribute) => {
+    const toggle = toggleOf({ [state]: true });
+    const flip = (await show(toggle)).querySelector<HTMLElement>('[role="switch"]')!;
+    flip.click();
+    expect(toggle.onToggle).not.toHaveBeenCalled();
+    expect(flip.getAttribute(attribute)).toBe('true');
+    expect(flip.querySelector('.control-spinner') !== null).toBe(state === 'pending');
+  });
+
+  it.each<[string, object, object, number]>([
+    ['stayed as it was', {}, {}, 1],
+    ['was turned off meanwhile', {}, { checked: false }, 0],
+    ['took no tap when pressed', { disabled: true }, {}, 0],
+  ])('flips what was seen as the finger went down: it %s', async (_, before, after, flips) => {
+    const toggle = toggleOf();
+    const root = await show({ ...toggle, ...before });
+    const flip = () => root.querySelector<HTMLElement>('[role="switch"]')!;
+    const tap = () => flip().dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+    flip().dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    await mount(<EntryRow label="17:30" note="Whole home" selected dim={false} toggle={{ ...toggle, ...after }} onOpen={vi.fn()} />, root);
+    tap();
+    expect(toggle.onToggle).toHaveBeenCalledTimes(flips);
+    // The next tap is a new one.
+    tap();
+    expect(toggle.onToggle).toHaveBeenCalledTimes(flips + 1);
+  });
+
+  it('without a switch says what stands in its place', async () => {
+    const root = await show(null);
+    expect([root.querySelectorAll('button').length, root.querySelector('.entry-aside')!.textContent]).toEqual([1, 'On']);
+  });
+});
+
 const timed = (more: Partial<ListRow> = {}) =>
   row('t', {
     options: [{ option: '1', label: 'First' }, { option: '2', label: 'At a time', timed: 'time' }],

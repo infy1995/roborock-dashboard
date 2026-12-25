@@ -23,11 +23,12 @@ What follows from `main` being the default branch:
 - GitHub reads `.github/dependabot.yml` and the pull request template from
   `main` and runs the scheduled workflows there, so a change to them takes
   effect with the next release.
-- Dependabot's version updates target `develop`. Its security updates always
-  target the default branch and ignore the settings of `dependabot.yml`, so
-  `release-source` fails on them: do not merge such a pull request into `main`;
-  change its base to `develop`, or make the same bump in a pull request of your
-  own and close it.
+- Dependabot's version updates target `develop`. Its security updates would
+  always target the default branch and ignore the settings of `dependabot.yml`,
+  so `release-source` would fail on them. They stay off in the repository's
+  settings; the Dependabot alerts are on. Make the bump an alert asks for in a
+  pull request of your own into `develop`. A package that Home Assistant pins
+  waits for its next release.
 
 ## Development flow
 
@@ -61,6 +62,15 @@ to the repository root, run one at a time, and expect reports such as
 arguments also checks the coverage minimums; a run of some tests only shows
 their coverage.
 
+The whole suite runs in several processes at once (`pytest-xdist`, which the test
+plugin installs), in CI and in `wsl_test.sh` (`WORKERS=0` for one process); the
+release runs it in one. Without the script add `-n auto` to `pytest`. So a test
+shares nothing with another one: no fixed port or path, and files only under
+`tmp_path`, which is also Home Assistant's configuration folder
+(`hass_config_dir` in `tests/conftest.py`). A test that waits for a thread or a
+timer waits for what it brings about (`until` in `tests/live_helpers.py`), not for
+a number of turns of the loop.
+
 `python-roborock` is pinned to the version required by the Home Assistant
 release that the test plugin pins, because the integration runs on core's copy
 of the library. The `--constraint <URL>` line of `requirements_test.txt` holds
@@ -74,11 +84,8 @@ GitHub's API and the job's token, because raw.githubusercontent.com limits
 runners by address (HTTP 429).
 
 Dependabot bumps `pytest-homeassistant` (with the other Python packages; a new
-year's release, such as 2027.1.0, comes in a pull request of its own) and, in a
-separate pull request, the image tag in `dev/compose.yaml`. Sharing one pull
-request would mean moving the whole `pip` entry into a multi-ecosystem group, or
-adding a second `pip` entry for the same directory and branch, and entries of
-one ecosystem and branch may not overlap. It never bumps `python-roborock`.
+year's release, such as 2027.1.0, comes in a pull request of its own). It never
+bumps `python-roborock` or the image tag in `dev/compose.yaml`.
 `tests/repo/test_ha_pins.py` fails until `python-roborock` equals the version
 that the installed Home Assistant's roborock manifest requires, the release in
 the `--constraint` line equals the installed Home Assistant version and so does
@@ -88,9 +95,10 @@ the `--constraint` line and the image tag there by hand, set to the versions the
 tests name. Set the `--constraint` line first: after a plugin bump the old
 constraints can make `pip install` itself fail with a version conflict, before
 the test can name the fix. After such a commit Dependabot no longer rebases that
-pull request, and `@dependabot recreate` would drop the hand edits. The image
-pull request usually closes itself once the `pip` one is merged; otherwise
-close it.
+pull request, and `@dependabot recreate` would drop the hand edits.
+
+Dependabot leaves TypeScript at 6.0 until `typescript-eslint` accepts a newer one
+(the `ignore` in `.github/dependabot.yml`).
 
 The minimum Home Assistant version (`homeassistant` in `hacs.json`, repeated in
 the README) follows the version policy in [AGENTS.md](AGENTS.md#code).
@@ -105,6 +113,26 @@ paragraph in [Development flow](#development-flow) for the workflow). The
 plugin replaces `pytest-homeassistant-custom-component`, which has no release
 for Home Assistant 2026.11 or newer. Do not install both, as their fixtures
 overlap.
+
+The `ha-beta` workflow (`.github/workflows/ha-beta.yml`) runs the Python tests of
+`develop` on the newest Home Assistant on Tuesdays and Thursdays, betas included,
+and ends in seconds while there is nothing newer than the pins. It changes no pin
+and is not a required check; GitHub tells of a failure by e-mail. A failed
+"Install" step means that the packages of the beta do not fit together yet. A
+failed test is looked at before that release comes out: the fix goes into
+`develop`, and when it does not work on the pinned release too, it waits for the
+pull request that bumps it. `test_core_compat.py` also fails on purpose when a
+newer `python-roborock` brings what we work around. "Run workflow" on `main`
+takes one release by name, for example the minimum of `hacs.json`. GitHub takes
+the schedule and that button from `main` only, so a change of the workflow counts
+from the next release on; the scripts and tests it runs are those of `develop`.
+Locally:
+
+```bash
+python scripts/ha_beta_requirements.py requirements_beta.txt --last-beta   # needs gh
+python scripts/install_requirements.py requirements_beta.txt   # in an environment of its own
+pytest -n auto --ignore=tests/repo
+```
 
 The card bundle is not committed; run `npm run verify` in `card/` (or
 `scripts/wsl_card.sh`) to lint, test (with the coverage minimums) and build it before
@@ -127,8 +155,13 @@ in strict mode; its settings are in `pyproject.toml` and its version is pinned i
 CI (`.github/workflows`) runs ruff, mypy, the Python tests, the card checks and
 the [browser tests](#browser-tests) of the card. The hassfest and HACS
 validation workflows run only on GitHub; they cannot be run locally. A new push
-to a pull request cancels the older runs of CI, CodeQL, hassfest and HACS; their
-runs on `develop` and `main` are not cancelled. Every job has a `timeout-minutes`.
+to a pull request cancels the older runs of CI, CodeQL, hassfest, HACS and `ha-beta`; their
+runs on `develop` and `main` are not cancelled. Every job has a `timeout-minutes`,
+and every Python test a limit of 120 seconds (`timeout` in `pyproject.toml`), on
+the simulated vacuum of 30 unless the test names its own. The log of the Python
+tests names the 25 slowest. The `card` job also zips the
+integration as a release does and checks the zip
+(`scripts/check_release_zip.py`).
 
 CodeQL scans the workflows, the card and the Python code
 (`.github/workflows/codeql.yml`: pushes and pull requests of `main` and
@@ -262,8 +295,9 @@ render or console error.
 
 ### Browser tests
 
-The specs in `card/e2e/` use the card in a real browser (Playwright, Chromium),
-in a desktop window and an emulated phone, against the states of the demo page.
+The specs in `card/e2e/` use the card in a real browser (Playwright, Chromium, and
+WebKit for the phone), in a desktop window and an emulated phone, against the
+states of the demo page.
 They cover what only a browser shows: the layout at the widths Home Assistant
 gives the card, what scrolls, the look in each language and theme, the keyboard
 focus, what a click, a wheel or a touch hits, the map out of view and after a
@@ -280,8 +314,7 @@ per width or per condition, and parametrise only where the layout really differs
 
 They do not cover a real Home Assistant, the integration or a robot: all but the
 bundle test run against the demo page, and the widths are numbers measured once
-(`card/e2e/widths.ts`). Other browser engines and real phones are not covered
-either. The screenshots are saved to be looked at; nothing is compared with
+(`card/e2e/widths.ts`). Real phones are not covered either. The screenshots are saved to be looked at; nothing is compared with
 them.
 
 Run them with
@@ -305,6 +338,19 @@ In CI the `e2e` job installs only Chromium's headless shell and relies on the
 system libraries of the runner image (no `--with-deps`, which runs apt). It
 uploads the screenshots and the report as the artifact `card-browser-tests`, also
 when a test fails, and keeps it for 14 days.
+
+The `webkit` job runs the tests of the phone once more on WebKit, the engine of
+every browser on an iPhone (`card/playwright.webkit.config.ts`). Tests with moving
+or two-finger touches (`touchSession` in `card/e2e/card.ts`) are skipped there:
+Playwright makes those in Chromium only. It is WebKit on Linux, so what iOS itself
+adds, such as its keyboard or the edges of the screen, still needs a real iPhone.
+Its artifact is `card-webkit-tests`. The job uses the script of WSL, in the same
+container, as other fonts make the texts wider on WebKit. Locally (with Docker, in
+WSL with `wsl -- bash -l`):
+
+```bash
+bash scripts/wsl_e2e.sh --config playwright.webkit.config.ts
+```
 
 The `e2e-updated` check of a pull request into `develop` fails when it changes
 `card/src/` (not counting `*.test.ts`, `*.test.tsx` and `card/src/testing/`) but
@@ -373,11 +419,12 @@ The critical modules are those where a bug costs most or shows least:
   `parsing/clean_modes.py` and `parsing/device_settings.py` (the app's setting
   rules, which decide the values a control writes), `parsing/camera_status.py` (the
   word of the camera, which also holds live video and the consents), `parsing/dock_task.py`
-  (whether the dock may be told to do a job), and `parsing/room_settings.py` (the
-  settings of each room, a table that a change writes whole).
+  (whether the dock may be told to do a job), `parsing/room_settings.py` (the
+  settings of each room, a table that a change writes whole), and `parsing/schedules.py`
+  (what a schedule means, how far it may be edited, and what a save writes).
 - Python, critical: setup and unload (`__init__.py`), the state of the robot
-  and the request gates (`manager.py`, `live.py`, `map_bound.py`, `activity.py`,
-  `record_retries.py`, `options.py`), the one door to `python-roborock`
+  and the request gates (`manager.py`, `live.py`, `map_bound.py`, `schedules.py`,
+  `activity.py`, `record_retries.py`, `options.py`), the one door to `python-roborock`
   (`source.py`), the parsers of what the robot sends (`parsing/`, among them
   `parsing/map_rooms.py`, the room grid and frame the card places rooms and
   zones by), the history
@@ -524,9 +571,10 @@ is not compared. CI runs the check, and the release workflow runs it with
 
 Only the repository owner can publish a release: the release job runs only when
 the workflow was triggered by the owner. The rulesets of `develop` and `main`
-require a pull request and green checks from everyone but repository admins,
-who may bypass them; `develop` also forbids deletion and force-push to
-everyone. Only the owner, the one collaborator, has write access and so can
+require a pull request and green checks (on `develop` also `pr-title`) from
+everyone but repository admins, who may bypass them; on `main` they may do so
+only in a pull request, so nobody can push to it directly. `develop` also forbids
+deletion and force-push to everyone. Only the owner, the one collaborator, has write access and so can
 merge. `.github/CODEOWNERS` enforces nothing: it asks the
 owner to review a pull request by someone else that changes the version, the
 changelog, the rule files, the pins and configuration, the workflows or the
@@ -590,7 +638,8 @@ after the push (`scripts/version_changed.py`); when it is unchanged, or release
 `vX.Y.Z` already exists, the workflow ends without publishing. Otherwise the
 same job checks that the versions match, runs ruff and the Python tests (with
 the coverage minimums), builds the card bundle, zips the contents of the integration folder
-as `roborock_dashboard.zip` and extracts the changelog section as notes. A
+as `roborock_dashboard.zip`, checks that zip (`scripts/check_release_zip.py`: all
+files, the version, the card) and extracts the changelog section as notes. A
 red build ships nothing. A second job, the only one with write access, then
 creates the GitHub release `vX.Y.Z` (and the tag, on the merge commit) with the
 zip and the notes. The release body is the curated `CHANGELOG.md` section on

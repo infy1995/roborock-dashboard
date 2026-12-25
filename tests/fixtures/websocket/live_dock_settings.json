@@ -96,5 +96,6 @@
         { "key": "drain_tank", "blocked": "dirty_tank" }
       ]
     }
-  }
+  },
+  "schedules": null
 }

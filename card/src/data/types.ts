@@ -98,6 +98,101 @@ export interface LivePayload {
    * null for a robot without any of both. Missing in an older integration, which counts as null.
    */
   device_settings?: DeviceSettingsPayload | null;
+  /**
+   * What the vacuum starts by itself, as it was last read (the card asks with `schedules`);
+   * null for a robot without a list of its schedules. Missing in an older integration, which counts as null.
+   */
+  schedules?: SchedulesPayload | null;
+}
+
+export type ScheduleStatus = 'unasked' | 'reading' | 'ready' | 'unread' | 'app';
+
+/** The schedules of the live payload. Every time, day and date is the vacuum's, in `zone`. */
+export interface SchedulesPayload {
+  /**
+   * `unasked` (to be asked for: never read, or in doubt), `reading`, `ready`, `unread` (not read
+   * in full: nothing is known, never "none") or `app` (the vacuum keeps them in the Roborock app).
+   */
+  status: ScheduleStatus;
+  /** Null without one in the next 7 days, during a clean, and while it cannot be told. */
+  next: NextClean | null;
+  /** How many more may start by themselves at a time that is not known; never leave them unsaid. */
+  uncounted: number;
+  /** The time zone of the vacuum (`Europe/Warsaw`); null when it is not known. */
+  zone: string | null;
+  /** Whether its clock differs from Home Assistant's. */
+  zone_differs: boolean;
+  /** Whether this user may change the schedules; else every change is refused with `admins_only`. */
+  can_change: boolean;
+  /** Whether this user may also turn on what starts no clean, such as a patrol. */
+  can_turn_on_other: boolean;
+  /** In the order of the vacuum; as last read, also while they are read again. */
+  entries: ScheduleEntry[];
+}
+
+/** The clean that the vacuum starts next by itself. */
+export interface NextClean {
+  /** The `id` of its entry. */
+  id: string;
+  /** `2026-12-25`. */
+  date: string;
+  /** `17:30`. */
+  time: string;
+  /** 0 today, 1 tomorrow and so on, for the vacuum. */
+  days_ahead: number;
+}
+
+/**
+ * Why a schedule cannot be turned on: the vacuum does not accept it any more, a room of it is gone
+ * from the map, or it runs once and the zone is not known or its time has passed; or only an
+ * administrator may, as it starts no clean.
+ */
+export type ScheduleBlock = 'disable' | 'rooms_gone' | 'zone_unknown' | 'time_passed' | 'admins_only';
+
+/** One schedule of the vacuum. */
+export interface ScheduleEntry {
+  id: string;
+  /** Another one after any change of the schedule; empty when `state` is null. */
+  version: string;
+  /** `disable`: the vacuum does not accept it any more, after a change of the map. Null: not in a shape that is known. */
+  state: 'on' | 'off' | 'disable' | null;
+  kind: 'clean' | 'patrol' | 'other';
+  /** `17:30`; null for a time that cannot be read. */
+  time: string | null;
+  /** Rising, 0 is Sunday; null for one that runs once or whose time cannot be read. */
+  days: number[] | null;
+  /** The month and the day (`12-24`) of one that runs once; the vacuum keeps no year. */
+  date: string | null;
+  /** The map of its rooms; null for the whole home, and when it is not told. */
+  map: number | null;
+  map_name: string | null;
+  /**
+   * Its rooms, by the names of their own map; none at all for the whole home, null when what it
+   * does is not understood. `on_map`: null on another map than the current one, or without its rooms.
+   */
+  rooms: { id: number; name: string | null; on_map: boolean | null }[] | null;
+  values: RoomValues | null;
+  /** What may be changed: `all`, only the `time` and the days, or `none`. */
+  edit: 'all' | 'time' | 'none';
+  /** Null when nothing is against turning it on, also for one that is on; `can_change` stands beside it. */
+  blocked: ScheduleBlock | null;
+}
+
+/** The code of the answer of `schedules`. */
+export type ScheduleReadCode = 'ok' | 'busy' | 'not_offered' | 'unavailable';
+
+/**
+ * The answer of `schedules`, given before the reads. The rest comes with `ok` and `busy`; missing
+ * in an older integration, which saves none.
+ */
+export interface ScheduleReadAnswer {
+  code: ScheduleReadCode;
+  /** Whether the vacuum lets a schedule be made or changed here, whoever asks (`can_change` tells that). */
+  can_save?: boolean;
+  /** Whether one may be of chosen rooms, not only of the whole home. */
+  takes_rooms?: boolean;
+  /** What a schedule may be set to; `smart_mode` only of the whole home. */
+  modes?: RoomModeSettings[];
 }
 
 /**
@@ -265,7 +360,7 @@ export interface RoomRow extends RoomValues {
   own: boolean;
 }
 
-/** What a room may be set to in one mode, always all four settings. */
+/** What a room or a schedule may be set to in one mode, always all four settings. */
 export interface RoomModeSettings {
   mode: string;
   /** Without `options` the mode offers no choice, and `default` is what is sent. */

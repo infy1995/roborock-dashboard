@@ -18,16 +18,25 @@ from homeassistant.auth.const import GROUP_ID_ADMIN, GROUP_ID_READ_ONLY
 from homeassistant.core import HomeAssistant
 from roborock import RoborockInCleaning
 
+from custom_components.roborock_dashboard import control
+from custom_components.roborock_dashboard import manager as manager_module
 from custom_components.roborock_dashboard.const import (
     CONF_CHANGE_CAMERA_SETTINGS,
     CONF_CHANGE_DEVICE_SETTINGS,
 )
 from custom_components.roborock_dashboard.live import DeviceRow
 from custom_components.roborock_dashboard.manager import async_get_managers
+from custom_components.roborock_dashboard.parsing.schedules import schedule_version
+from custom_components.roborock_dashboard.parsing.timers import (
+    CleanTimer,
+    parse_timer_detail,
+)
 from custom_components.roborock_dashboard.util import short_id
 from custom_components.roborock_dashboard.websocket import device_settings_payload
+from tests.parsing.test_schedules import HOME
 from tests.sim.commands import WRITES
 from tests.sim.core import Simulated
+from tests.sim.house import HALLWAY, KITCHEN
 from tests.sim.vacuum import SimulatedVacuum
 from tests.sim.websocket import Subscription, within
 
@@ -52,6 +61,29 @@ DOCK_SETTING = {
     "group": "dock",
     "setting": "wash_towel_mode",
     "option": "1",
+}
+SWITCH_SCHEDULE = {
+    "action": "switch_schedule",
+    "schedule": "1766570000001",
+    "on": False,
+    "version": "",
+}
+DELETE_SCHEDULE = {"action": "delete_schedule", "schedule": "1766570000001"}
+# A new one of the whole home, on Mondays.
+SAVE_SCHEDULE = {
+    "action": "save_schedule",
+    "schedule": "1766570000009",
+    "version": None,
+    "time": "18:05",
+    "days": [1],
+    "place": {"kind": "whole_home"},
+    "values": {
+        "mode": "vac_and_mop",
+        "fan": 102,
+        "water": 202,
+        "route": 300,
+        "passes": 1,
+    },
 }
 only_admins = pytest.mark.parametrize("simulated_options", [ADMINS])
 
@@ -227,7 +259,17 @@ async def test_rights_given_meanwhile_count_at_the_next_push_and_request(  # noq
 
 
 @only_admins
-@pytest.mark.parametrize("change", [CARPET_FIRST, DOCK_SETTING], ids=["read", "plain"])
+@pytest.mark.parametrize(
+    "change",
+    [
+        CARPET_FIRST,
+        DOCK_SETTING,
+        SWITCH_SCHEDULE,
+        SWITCH_SCHEDULE | {"on": True},
+        DELETE_SCHEDULE,
+    ],
+    ids=["read", "plain", "schedule off", "schedule on", "schedule deleted"],
+)
 async def test_a_request_past_the_card_is_refused_before_anything(  # noqa: PLR0913, PLR0917 - fixtures
     hass: HomeAssistant,
     simulated: Simulated,
@@ -235,7 +277,7 @@ async def test_a_request_past_the_card_is_refused_before_anything(  # noqa: PLR0
     user_client: Any,
     request_as: Request,
     caplog: pytest.LogCaptureFixture,
-    change: dict[str, str],
+    change: dict[str, Any],
 ) -> None:
     caplog.set_level(logging.DEBUG, "custom_components.roborock_dashboard")
     [manager] = async_get_managers(hass)
@@ -263,7 +305,7 @@ async def test_a_request_past_the_card_is_refused_before_anything(  # noqa: PLR0
         r.getMessage() for r in caplog.records if r.name.startswith("custom_components")
     ]
     line = (
-        f"Control set_device_setting of {short_id(manager.duid)}: refused (admins_only)"
+        f"Control {change['action']} of {short_id(manager.duid)}: refused (admins_only)"
     )
     assert line in ours
     for told in (hass_read_only_user.id, hass_read_only_user.name):
@@ -377,3 +419,328 @@ async def test_the_new_option_reaches_an_open_subscription(
     await hass.async_block_till_done()
 
     await live.until(lambda p: blocks(p) == ALL_LOCKED, "the rows of administrators")
+
+
+CLEAN, PATROL, PATROL_ON, OLD_PATROL = (f"176657000000{n}" for n in range(1, 5))
+PATROLS = ["43 17 * * 1", ["start_patrol"]]
+SCHEDULES = (
+    [CLEAN, "off", ["43 17 * * 1", ["start_clean", HOME]]],
+    [PATROL, "off", PATROLS],
+    [PATROL_ON, "on", PATROLS],
+    [OLD_PATROL, "disable", PATROLS],
+)
+EVERYBODY = {CONF_CHANGE_DEVICE_SETTINGS: "all", CONF_CHANGE_CAMERA_SETTINGS: "all"}
+
+
+def schedule_rights(payload: dict[str, Any]) -> tuple[bool, bool, list[str | None]]:
+    """What the user may do with the schedules, and what is against turning each on."""
+    schedules = payload["schedules"]
+    blocked = [entry["blocked"] for entry in schedules["entries"]]
+    return schedules["can_change"], schedules["can_turn_on_other"], blocked
+
+
+class TestSchedules:
+    """The schedules: the vacuum's option, and for a patrol the camera's too."""
+
+    @pytest.fixture
+    def simulated_vacuum(self) -> SimulatedVacuum:
+        return SimulatedVacuum().with_schedules(*SCHEDULES)
+
+    @pytest.fixture(autouse=True)
+    def without_waits(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(manager_module, "CONTROL_SPACING_SECONDS", 0)
+        monkeypatch.setattr(control, "SCHEDULE_READ_BACK_SECONDS", 0)
+
+    @pytest.fixture
+    def read(self, hass: HomeAssistant, request_as: Request) -> Request:
+        """Have the schedules read as a user, and give what that user is shown."""
+
+        async def read(client: Any) -> dict[str, Any]:
+            answer = await request_as(client, "schedules", panel="schedule")
+            assert (answer["code"], answer["can_save"]) == ("ok", True)
+            await hass.async_block_till_done(wait_background_tasks=True)
+            payload = await request_as(client, "live")
+            assert payload["schedules"]["status"] == "ready"
+            return payload
+
+        return read
+
+    @pytest.fixture
+    def switch(self, simulated: Simulated, request_as: Request) -> Request:
+        """Turn a schedule on or off, by default in the version the robot has now."""
+
+        async def switch(
+            client: Any, timer_id: str, *, on: bool, version: str | None = None
+        ) -> dict[str, Any]:
+            assert simulated.vacuum.timers is not None
+            timer = parse_timer_detail(timer_id, [simulated.vacuum.timers[timer_id]])
+            assert isinstance(timer, CleanTimer)
+            return await request_as(
+                client,
+                "control",
+                action="switch_schedule",
+                schedule=timer_id,
+                on=on,
+                version=version or schedule_version(timer),
+            )
+
+        return switch
+
+    @pytest.mark.parametrize(
+        "simulated_options",
+        [
+            {CONF_CHANGE_DEVICE_SETTINGS: device, CONF_CHANGE_CAMERA_SETTINGS: camera}
+            for device in ("all", "admins")
+            for camera in ("all", "admins")
+        ],
+    )
+    async def test_two_users_see_their_own_rights(  # noqa: PLR0913, PLR0917 - fixtures
+        self,
+        hass: HomeAssistant,
+        simulated: Simulated,
+        simulated_options: dict[str, str],
+        hass_ws_client: Any,
+        user_client: Any,
+        request_as: Request,
+        read: Request,
+    ) -> None:
+        admin = await hass_ws_client(hass)
+        theirs = schedule_rights(await read(user_client))
+        mine = schedule_rights(await request_as(admin, "live"))
+
+        assert mine == (True, True, [None, None, None, "disable"])
+        may_change = simulated_options[CONF_CHANGE_DEVICE_SETTINGS] == "all"
+        may_other = set(simulated_options.values()) == {"all"}
+        patrol = None if may_other else "admins_only"
+        assert theirs == (may_change, may_other, [None, patrol, None, "disable"])
+
+    @pytest.mark.parametrize("simulated_options", [EVERYBODY])
+    async def test_the_new_options_reach_an_open_subscription(
+        self,
+        hass: HomeAssistant,
+        simulated: Simulated,
+        user_client: Any,
+        request_as: Request,
+    ) -> None:
+        live = await Subscription.open(
+            user_client, "subscribe_live", simulated.vacuum_entity_id
+        )
+        [manager] = async_get_managers(hass)
+        assert manager.async_read_schedules("schedule") == "ok"
+        first = await live.until(
+            lambda p: p["schedules"]["status"] == "ready", "the schedules"
+        )
+        assert schedule_rights(first) == (True, True, [None, None, None, "disable"])
+
+        hass.config_entries.async_update_entry(simulated.entry, options=ADMINS)
+        await hass.async_block_till_done()
+        [manager] = async_get_managers(hass)
+        # A reload forgets what was read.
+        assert manager.async_read_schedules("schedule") == "ok"
+
+        await live.until(
+            lambda p: (
+                schedule_rights(p)
+                == (False, False, [None, "admins_only", None, "disable"])
+            ),
+            "the rights of administrators",
+        )
+
+    @only_admins
+    async def test_locked_they_are_read_and_not_changed(
+        self,
+        simulated: Simulated,
+        user_client: Any,
+        request_as: Request,
+        read: Request,
+        switch: Request,
+    ) -> None:
+        payload = await read(user_client)
+        assert len(payload["schedules"]["entries"]) == len(SCHEDULES)
+        simulated.vacuum.sent.clear()
+
+        for answer in (
+            await switch(user_client, CLEAN, on=True),
+            await switch(user_client, PATROL_ON, on=False),
+            await request_as(user_client, "control", **DELETE_SCHEDULE),
+            await request_as(user_client, "control", **SAVE_SCHEDULE),
+        ):
+            assert answer == REFUSED
+        assert simulated.vacuum.sent == []
+
+    @pytest.mark.parametrize(
+        "simulated_options",
+        [
+            {CONF_CHANGE_DEVICE_SETTINGS: device, CONF_CHANGE_CAMERA_SETTINGS: camera}
+            for device in ("all", "admins")
+            for camera in ("all", "admins")
+        ],
+    )
+    async def test_a_save_is_answered_as_the_connection_is_shown_it(  # noqa: PLR0913, PLR0917 - fixtures
+        self,
+        hass: HomeAssistant,
+        simulated: Simulated,
+        simulated_options: dict[str, str],
+        hass_ws_client: Any,
+        user_client: Any,
+        request_as: Request,
+        read: Request,
+    ) -> None:
+        await read(user_client)
+        simulated.vacuum.sent.clear()
+        rights = simulated_options.values()
+        may_save = simulated_options[CONF_CHANGE_DEVICE_SETTINGS] == "all"
+        admin = await hass_ws_client(hass)
+
+        for client, new, saves, patrol in (
+            (user_client, "1766570000008", may_save, set(rights) == {"all"}),
+            (admin, "1766570000009", True, True),
+        ):
+            answer = await request_as(
+                client, "control", **SAVE_SCHEDULE | {"schedule": new}
+            )
+            if not saves:
+                assert answer == REFUSED
+                assert simulated.vacuum.sent == []
+                continue
+            shown = (await request_as(client, "live"))["schedules"]["entries"]
+            assert answer == {"code": "ok", "schedule": shown[-1]}
+            assert (shown[-1]["id"], shown[-1]["state"]) == (new, "on")
+            # An id that a patrol has: the answer shows it, and who may turn it on.
+            answer = await request_as(
+                client, "control", **SAVE_SCHEDULE | {"schedule": PATROL}
+            )
+            assert answer == {
+                "code": "refused",
+                "reason": "settings_changed",
+                "schedule": shown[1],
+            }
+            assert shown[1]["blocked"] == (None if patrol else "admins_only")
+
+    async def test_a_save_of_rooms_goes_with_their_map(
+        self,
+        simulated: Simulated,
+        user_client: Any,
+        request_as: Request,
+        read: Request,
+    ) -> None:
+        await read(user_client)
+        grid = await request_as(user_client, "map_rooms")
+        place = {
+            "kind": "rooms",
+            "map": grid["map"],
+            "map_rooms_version": grid["version"],
+            "segments": [HALLWAY, KITCHEN],
+        }
+
+        answer = await request_as(
+            user_client, "control", **SAVE_SCHEDULE | {"place": place}
+        )
+
+        assert answer["code"] == "ok"
+        entry = answer["schedule"]
+        assert [room["id"] for room in entry["rooms"]] == [HALLWAY, KITCHEN]
+        assert (entry["map"], entry["time"]) == (grid["map"], "18:05")
+        [params] = [p for name, p in simulated.vacuum.sent if name == "set_timer"]
+        assert params[0][1][1][1]["segments"] == f"{HALLWAY},{KITCHEN}"
+
+    async def test_a_save_is_answered_also_while_the_list_is_not_read(
+        self,
+        hass: HomeAssistant,
+        simulated: Simulated,
+        user_client: Any,
+        request_as: Request,
+        switch: Request,
+    ) -> None:
+        simulated.vacuum.custom_handlers["get_timer_summary"] = lambda _params: "ok"
+        await request_as(user_client, "schedules", panel="schedule")
+        await hass.async_block_till_done(wait_background_tasks=True)
+        timers = simulated.vacuum.timers
+        assert timers is not None
+        timers[CLEAN][2] = [
+            "43 17 * * 1",
+            ["start_clean", HOME | {"water_box_mode": 202}],
+        ]
+        timer = parse_timer_detail(CLEAN, [timers[CLEAN]])
+        assert isinstance(timer, CleanTimer)
+
+        answer = await request_as(
+            user_client,
+            "control",
+            **SAVE_SCHEDULE | {"schedule": CLEAN, "version": schedule_version(timer)},
+        )
+
+        assert answer["code"] == "ok"
+        entry = answer["schedule"]
+        assert (entry["id"], entry["time"], entry["state"]) == (CLEAN, "18:05", "on")
+        schedules = (await request_as(user_client, "live"))["schedules"]
+        assert (schedules["status"], schedules["entries"]) == ("unread", [])
+
+    async def test_without_the_camera_a_patrol_is_not_turned_on(
+        self,
+        simulated: Simulated,
+        user_client: Any,
+        request_as: Request,
+        read: Request,
+        switch: Request,
+    ) -> None:
+        """The defaults: everybody changes the vacuum, administrators the camera."""
+        await read(user_client)
+        simulated.vacuum.sent.clear()
+
+        assert await switch(user_client, PATROL, on=True) == REFUSED
+        assert simulated.vacuum.sent == [("get_timer_detail", [PATROL])]
+
+        for answer in (
+            await switch(user_client, CLEAN, on=True),
+            await switch(user_client, CLEAN, on=False),
+            await switch(user_client, PATROL_ON, on=False),
+            await request_as(
+                user_client, "control", action="delete_schedule", schedule=PATROL
+            ),
+        ):
+            assert answer == {"code": "ok"}
+        assert [item for item in simulated.vacuum.sent if item[0] in WRITES] == [
+            ("upd_timer", [CLEAN, "on"]),
+            ("upd_timer", [CLEAN, "off"]),
+            ("upd_timer", [PATROL_ON, "off"]),
+            ("del_timer", [PATROL]),
+        ]
+
+    async def test_one_that_became_a_patrol_is_judged_by_the_fresh_read(
+        self,
+        simulated: Simulated,
+        user_client: Any,
+        read: Request,
+        switch: Request,
+    ) -> None:
+        shown = (await read(user_client))["schedules"]["entries"][0]
+        assert (shown["kind"], shown["blocked"]) == ("clean", None)
+        assert simulated.vacuum.timers is not None
+        simulated.vacuum.timers[CLEAN][2] = PATROLS
+
+        old = await switch(user_client, CLEAN, on=True, version=shown["version"])
+        assert old == {"code": "refused", "reason": "settings_changed"}
+        assert await switch(user_client, CLEAN, on=True) == REFUSED
+        assert [item for item in simulated.vacuum.sent if item[0] in WRITES] == []
+
+    async def test_an_administrator_turns_a_patrol_on(
+        self,
+        hass: HomeAssistant,
+        simulated: Simulated,
+        hass_ws_client: Any,
+        read: Request,
+        switch: Request,
+    ) -> None:
+        client = await hass_ws_client(hass)
+        await read(client)
+
+        assert await switch(client, PATROL, on=True) == {"code": "ok"}
+        assert ("upd_timer", [PATROL, "on"]) in simulated.vacuum.sent
+
+    @pytest.mark.parametrize("simulated_options", [EVERYBODY])
+    async def test_a_user_with_both_rights_turns_a_patrol_on(
+        self, user_client: Any, read: Request, switch: Request
+    ) -> None:
+        await read(user_client)
+        assert await switch(user_client, PATROL, on=True) == {"code": "ok"}

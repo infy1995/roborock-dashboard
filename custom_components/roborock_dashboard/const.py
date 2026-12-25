@@ -165,6 +165,33 @@ WASH_INTERVAL_UNSURE_SECONDS = 60
 DOCK_WATCH_SECONDS = 60
 # A read that found no turn in the slot this long after it was asked for is given up.
 DEVICE_SERIES_SECONDS = 60
+# The schedules of the vacuum are not read again this long after the last series of
+# reads ended, answered or not; for the next clean on Now, not this long.
+SCHEDULE_FRESH_SECONDS = 10
+SCHEDULE_NOW_SECONDS = 600
+# What was read this long ago is asked anew at the next request of a client, and what
+# could not be read this long after it failed. Judged at core's updates, no timer.
+SCHEDULE_OLD_SECONDS = 6 * 3600
+SCHEDULE_RETRY_SECONDS = 3600
+# A read of the schedules without a turn this long is given up, and the series with
+# it; the time that others hold the control slot does not count.
+SCHEDULE_TURN_SECONDS = 60
+# How long after a change of a schedule it is read back: after an answer of the robot,
+# and after its silence or when the first read back did not show the change yet.
+SCHEDULE_READ_BACK_SECONDS = 1
+SCHEDULE_READ_BACK_LATE_SECONDS = 5
+# No request of a change of a schedule starts this long after the change began.
+SCHEDULE_CONTROL_SECONDS = 60
+# But for turning off one that the robot stored otherwise than asked: this long of its
+# own, from then on.
+SCHEDULE_OFF_SECONDS = 25
+# As the app: how many schedules the robot has at most, its patrols not counted, and the
+# id of a new one, a time in milliseconds.
+MAX_SCHEDULES = 10
+SCHEDULE_ID_DIGITS = 13
+# A schedule that runs once is saved or turned on only this long before its time, or
+# earlier.
+SCHEDULE_MARGIN_SECONDS = 120
 
 CARD_URL = f"/{DOMAIN}/roborock-dashboard-card.js"
 

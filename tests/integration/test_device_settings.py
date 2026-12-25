@@ -60,6 +60,7 @@ from tests.live_helpers import (
     FakeStatus,
     make_properties_api,
     set_update_success,
+    until,
 )
 from tests.parsing.test_device_settings import (
     ALL_KEYS,
@@ -131,14 +132,6 @@ async def dock(setup: Setup, monkeypatch: pytest.MonkeyPatch) -> Setup:
 async def steps() -> None:
     for _ in range(10):
         await asyncio.sleep(0)
-
-
-async def until(what: Callable[[], object]) -> None:
-    for _ in range(5000):
-        if what():
-            return
-        await asyncio.sleep(0.001)
-    raise AssertionError("waited in vain")
 
 
 def when(setup: Setup, shown: Callable[[], bool], act: Callable[[], object]) -> None:
@@ -1508,6 +1501,28 @@ async def test_a_location_that_failed_is_read_by_a_tap(carpets: Setup) -> None:
     assert carpets.robot.requests == ["device robot_location"]
     # The others were read, and show at once.
     assert list(carpet_rows(carpets)) == CARPET_KEYS
+
+
+async def test_a_location_told_while_its_read_waited_is_not_asked(
+    carpets: Setup, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The read of where the robot keeps its schedules tells it too."""
+    told = asyncio.Event()
+    running = asyncio.ensure_future(carpets.manager.async_control(told.wait))
+    await steps()
+    ask(carpets, group="carpet")
+    await steps()
+    carpets.robot.facts = replace(carpets.robot.facts, location="de")
+    told.set()
+    await running
+    await carpets.settle()
+
+    assert carpets.robot.requests == CARPET_READS[1:]
+    assert list(carpet_rows(carpets)) == CARPET_KEYS
+    assert row(carpets, "carpet_mode").value == "vacuum"
+    # Of no group: once the region is known, no row needs its read.
+    told_so = "not asked: region known meanwhile"
+    assert len([m for m in caplog.messages if m.endswith(told_so)]) == 1
 
 
 async def test_a_reload_does_not_ask_for_the_location_again(

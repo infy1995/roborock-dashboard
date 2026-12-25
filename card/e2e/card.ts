@@ -1,9 +1,13 @@
 // What the browser tests of the card share: opening the demo page and looking at
 // the card on it. Specs take `test` and `expect` from here.
-import { expect, test as base, type Locator, type Page, type TestInfo } from '@playwright/test';
+import { expect, test as base, type CDPSession, type Locator, type Page, type TestInfo } from '@playwright/test';
 import type { Scenario } from '../demo/fake-hass';
 
 export { expect };
+
+// Only a notice: the browser does the rest of a change of size in the next frame.
+// WebKit reports it as an error of the page, Chromium does not.
+const RESIZE_NOTICE = 'ResizeObserver loop completed with undelivered notifications.';
 
 /** Playwright's `test`, which also fails for any error the page reports. */
 export const test = base.extend<{ noPageErrors: void }>({
@@ -17,11 +21,23 @@ export const test = base.extend<{ noPageErrors: void }>({
         }
       });
       await use();
-      expect(errors, 'errors on the page').toEqual([]);
+      expect(
+        errors.filter((error) => !error.endsWith(RESIZE_NOTICE)),
+        'errors on the page',
+      ).toEqual([]);
     },
     { auto: true },
   ],
 });
+
+/**
+ * Chromium's own protocol, for touches that move and for two fingers, which
+ * Playwright cannot make. Another browser has none, so the test is skipped there.
+ */
+export async function touchSession(page: Page): Promise<CDPSession> {
+  test.skip(page.context().browser()!.browserType().name() !== 'chromium', 'made touches need Chromium');
+  return page.context().newCDPSession(page);
+}
 
 interface DemoParams {
   state: Scenario;
@@ -148,6 +164,18 @@ export async function resize(page: Page, px: number): Promise<void> {
 export async function setNarrow(page: Page, card: Locator): Promise<void> {
   await setWidth(page, 500);
   await expect(card.locator('.shell')).toHaveClass('shell narrow');
+}
+
+/**
+ * Opens a tab. Clicked until it is open: a click in the moment the first data of
+ * the page moves the tabs is pressed on one element and released on another.
+ */
+export async function openTab(card: Locator, name: string): Promise<void> {
+  const tab = card.getByRole('navigation').getByRole('button', { name, exact: true });
+  await expect(async () => {
+    await tab.click({ timeout: 1000 });
+    await expect(tab).toHaveAttribute('aria-current', 'page', { timeout: 500 });
+  }).toPass({ timeout: 10_000 });
 }
 
 /**

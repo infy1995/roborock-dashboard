@@ -269,7 +269,7 @@ nav button[aria-current] {
   gap: 2px;
   min-width: max-content;
   height: 52px;
-  padding: 0 4px;
+  padding: 0 2px;
   font-size: 12px;
   line-height: 16px;
 }
@@ -551,13 +551,13 @@ ol, ul {
   padding: 8px;
   border-radius: 8px;
 }
-.cleans .record[aria-current], .photo-filter[aria-pressed='true'], .group-button[aria-current],
-.station-action.station-stop, .part-question .part-reset, .routine.control[aria-busy='true'],
+.cleans .record[aria-current], .entry-row.selected, .photo-filter[aria-pressed='true'], .group-button[aria-current],
+.schedule-days [aria-pressed='true'], .station-action.station-stop, .part-question .part-reset, .routine.control[aria-busy='true'],
 .station-action.control[aria-busy='true'] {
   background: color-mix(in srgb, var(--primary-color) 16%, var(--rr-tint-base, var(--rr-section)));
 }
-.cleans .record[aria-current] time, .photo-filter[aria-pressed='true'], .group-button[aria-current],
-.station-action.station-stop,
+.cleans .record[aria-current] time, .entry-row.selected .setting-label, .photo-filter[aria-pressed='true'], .group-button[aria-current],
+.schedule-days [aria-pressed='true'], .station-action.station-stop,
 .photo-filter[aria-pressed='true'] .photo-filter-count, .part-question .part-reset,
 .routine.control[aria-busy='true'], .station-action.control[aria-busy='true'] {
   color: var(--rr-primary-ink-strong);
@@ -778,6 +778,20 @@ dt {
   /* Not isolated from the picture: the saturation blend of .map-rooms-dim
      reaches it. The stacking context is .map-zoom's. */
 }
+/* What on that layer has the box of the picture (the dimmed rooms and the ring of
+   ui/room-choice.tsx) is cut a little beyond the whole map, where a ring at its
+   edge still fits. Without it the margins of the picture widen the page, and
+   Safari lets a finger move it sideways. Not isolated either, for the blend. */
+.map-cut {
+  position: absolute;
+  inset: -8px;
+  overflow: hidden;
+  overflow: clip;
+}
+.map-cut > div {
+  position: absolute;
+  inset: 8px;
+}
 /* The layer of the buttons: the full box the view holds the map in, which the
    whole map is drawn ${INSET} of (the formula of .map-zoom's without that
    factor, the two must stay in step), at least as large as the buttons with their
@@ -853,6 +867,10 @@ dt {
    placed in its box as the picture is; as large at any zoom (it undoes the zoom
    of its layer around --spot-y of its height, the middle by default); it takes
    its own taps. */
+/* What shows a tap at once needs no flash of the browser, which is a square around a round one. */
+.map-spot, .schedule-days button {
+  -webkit-tap-highlight-color: transparent;
+}
 .map-spot {
   position: absolute;
   left: calc(var(--img-left, 0%) + var(--img-width, 100%) * var(--x));
@@ -862,7 +880,6 @@ dt {
   transform: translate(-50%, calc(-1 * var(--spot-y, 50%))) scale(var(--unzoom, 1));
   transform-origin: 50% var(--spot-y, 50%);
   pointer-events: auto;
-  -webkit-tap-highlight-color: transparent;
 }
 .map-pin {
   /* Its tip is the spot. */
@@ -1653,13 +1670,13 @@ dialog > .viewer {
   margin-top: 12px;
 }
 /* A warning: its icon (the ink of the warning) and its text, in the strong ink. */
-.now-warnings li, .sheet-notice li, .part-notice li, .find-notice li, .settings-notice li {
+.now-warnings li, .sheet-notice li, .part-notice li, .find-notice li, .tab-notices li {
   display: flex;
   align-items: flex-start;
   gap: 10px;
   line-height: 20px;
 }
-.now-warnings li + li, .sheet-notice li + li, .settings-notice li + li {
+.now-warnings li + li, .sheet-notice li + li, .tab-notices li + li {
   margin-top: 4px;
 }
 /* The advice of a warning, a second and smaller line under its name; a warning
@@ -1673,7 +1690,7 @@ dialog > .viewer {
 .now-warnings li.advised + li {
   margin-top: 10px;
 }
-.now-warnings li > .icon, .sheet-notice li > .icon, .part-notice li > .icon, .find-notice li > .icon, .settings-notice li > .icon {
+.now-warnings li > .icon, .sheet-notice li > .icon, .part-notice li > .icon, .find-notice li > .icon, .tab-notices li > .icon {
   flex: none;
   color: var(--rr-warning-ink);
 }
@@ -2276,7 +2293,7 @@ button.part > .icon:last-of-type {
   width: 20px;
   height: 20px;
 }
-.settings-notice {
+.tab-notices {
   margin-bottom: 12px;
 }
 .zone-list {
@@ -2288,6 +2305,213 @@ button.part > .icon:last-of-type {
 .zone-details {
   grid-area: details;
 }
+/* "Schedule": without a clean to show the section of the list alone, across the panel, as
+   History's; on the medium zones the map takes what the clean leaves below it, whose two
+   sections stand side by side where each has 260px. */
+:is(.medium, .wide) .zones-schedule:not(:has(> .zone-details > *)) {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "list";
+}
+:is(.medium, .wide) .zones-schedule:not(:has(> .zone-details > *)) > :not(.zone-list) {
+  display: none;
+}
+:is(.medium, .wide:not(.full)) .zones-schedule > .zone-details {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
+  align-items: start;
+  align-content: start;
+}
+:is(.narrow, .split) .zones-schedule {
+  --map-max-height: min(28rem, 50dvh);
+}
+/* On a phone the heading of an opened clean, then when and what, then the map of its rooms. */
+.schedule-head {
+  font-size: 16px;
+  font-weight: 500;
+}
+:is(.narrow, .split) .zones.zones-schedule > .zone-details > * {
+  order: 0;
+}
+.zones :is(.schedule-list, .next-clean) > .section-head {
+  margin-bottom: 8px;
+}
+:is(.schedule-list, .next-clean) > .control-note {
+  margin-top: 8px;
+}
+.schedule-list .notice:not(:only-child) {
+  color: var(--primary-text-color);
+}
+.control-note.schedule-locked {
+  margin: 0 0 12px;
+}
+/* Delete stands under both sections; its question takes its place, on a section of its own
+   and so without a tile, in the ink of what is lost. */
+.schedule-delete {
+  grid-column: 1 / -1;
+}
+.schedule-delete .part-question {
+  margin: 0;
+  padding: 0;
+  gap: 8px;
+  background: none;
+}
+.schedule-delete .part-reset:not([aria-busy]) {
+  border-color: var(--divider-color);
+  background: none;
+  font-weight: 500;
+}
+.schedule-delete .part-reset:not([aria-busy], [aria-disabled]) {
+  color: var(--rr-error-ink);
+}
+/* The form of a clean (panels/schedule/form.tsx): the time and the days, then what it does. */
+.schedule-warning ul {
+  margin: 0;
+}
+.schedule-head, .schedule-warning, .schedule-actions {
+  grid-column: 1 / -1;
+}
+.schedule-time {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--secondary-text-color);
+}
+.time-field {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.schedule-time .time-field input {
+  /* Room for a clock of twelve hours too. */
+  min-width: 132px;
+  padding-inline-end: 38px;
+  font-size: 16px;
+  font-weight: 500;
+}
+/* The clock is only drawn: a tap on it is one on the field. */
+.time-field > .icon {
+  position: absolute;
+  inset-inline-end: 12px;
+  color: var(--secondary-text-color);
+  pointer-events: none;
+}
+/* The days, and in their place what a clean that runs once says there. */
+.schedule-often {
+  display: grid;
+}
+.schedule-often > * {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+.control-note.schedule-passed {
+  align-self: end;
+  margin: 0;
+}
+.schedule-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+  margin-top: 12px;
+}
+.schedule-days button {
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 20px;
+  background: var(--rr-tile);
+  color: var(--primary-text-color);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.schedule-days[aria-disabled] button, .time-field input[aria-disabled] {
+  opacity: 0.45;
+  cursor: default;
+}
+.schedule-what .clean-tabs {
+  margin-bottom: 8px;
+}
+.schedule-when .clean-tabs {
+  margin-top: 12px;
+}
+.schedule-what .setting-rows {
+  margin-bottom: -4px;
+}
+.schedule-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.schedule-save > .control-row.schedule-save-row {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: 8px;
+}
+.schedule-save > .schedule-save-row .control {
+  height: 48px;
+}
+/* A line that comes or goes moves nothing: its place is kept. */
+.schedule-save > .control-note, .control-note.schedule-nearest {
+  min-height: 1.4em;
+}
+.schedule-save > .control-note {
+  margin-top: 8px;
+}
+.control-note.schedule-unsaved {
+  margin: 0 0 8px;
+}
+/* Under the map Delete stands beside Cancel, its question under both. */
+:is(.medium, .wide:not(.full)) .schedule-actions {
+  flex-flow: row wrap;
+  align-items: flex-start;
+}
+:is(.medium, .wide:not(.full)) .schedule-save {
+  flex: 1 1 320px;
+}
+:is(.medium, .wide:not(.full)) .schedule-actions .schedule-delete > .control {
+  height: 48px;
+}
+:is(.medium, .wide:not(.full)) .schedule-actions > div:has(.part-question) {
+  flex: 1 0 100%;
+}
+/* On a phone the map stands in What, and Save sticks to the bottom of the window as the
+   last thing of the tab, so that what is scrolled to its end is clear of it. */
+:is(.narrow, .split) .schedule-what .setting-rows {
+  display: flex;
+}
+:is(.narrow, .split) .schedule-what .map-frame {
+  margin: 0 0 12px;
+}
+.control-note.schedule-hint {
+  margin: 0 0 8px;
+}
+:is(.schedule-hint, .schedule-days).held {
+  visibility: hidden;
+}
+:is(.narrow, .split) .schedule-actions {
+  display: contents;
+}
+:is(.narrow, .split) .schedule-save {
+  position: sticky;
+  z-index: 2;
+  /* One more, so that no line of what scrolls shows under it at a fraction of a pixel. */
+  bottom: -1px;
+  margin: 0 -16px -16px;
+  padding: 12px 16px max(4px, env(safe-area-inset-bottom) - 12px);
+  border-top: 1px solid var(--divider-color);
+  background: var(--card-background-color);
+}
+/* With the 12px that the foot has less below it, room for a second line on a small phone. */
+:is(.narrow, .split) .schedule-save > .control-note {
+  min-height: calc(1.4em + 12px);
+}
+:is(.schedule-when, .schedule-what) dl {
+  max-width: none;
+}
+:is(.schedule-when, .schedule-what) dd {
+  text-align: end;
+}
 /* In the zones the gap between the blocks is the zones' own, and a section's
    content starts 12px under its head (the head's margin). */
 .zones .section + .section, .zones .map-frame, .zones .section-head + * {
@@ -2295,8 +2519,8 @@ button.part > .icon:last-of-type {
 }
 /* On a phone the blocks are one column in the order the boards give each state:
    cleaning, the warnings, the map, This clean, the timeline, Before that and the
-   parts; docked, the warnings, the map, the last clean, the station, the parts
-   and Before that. History: the totals above the list; the way back and the
+   parts; docked, the warnings, the map, the next and the last clean, the station,
+   the parts and Before that. History: the totals above the list; the way back and the
    heading of the clean (one class stronger than Details' own order, so that it
    wins wherever it stands), the map, the facts, the timeline. Tab still follows
    the zones. */
@@ -2867,6 +3091,97 @@ button.setting-row {
 .setting-row.unread :is(.setting-value, .icon) {
   color: var(--rr-primary-ink);
 }
+/* The rows of a list of things that open (EntryRow), each with its own switch or what
+   stands in its place. The button that opens reaches over the whole row; the switch lies
+   above it. The lines between them stop at the one that is shown. */
+.entries {
+  list-style: none;
+}
+.entry-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 20px;
+  gap: 8px;
+  align-items: center;
+  box-sizing: border-box;
+  min-height: 64px;
+  margin: 0 -8px;
+  padding: 8px;
+  border-bottom: 1px solid var(--divider-color);
+}
+.entries > li:last-child > .entry-row, .entry-row.selected, .entries > li:has(+ li > .entry-row.selected) > .entry-row {
+  border-bottom-color: transparent;
+}
+.entry-row.selected {
+  border-radius: 8px;
+}
+/* It cannot be opened now; its switch says itself that it waits. */
+.entry-row.waits > :not(.entry-switch), .back[aria-disabled] {
+  opacity: 0.45;
+}
+.entry-row > .setting-row {
+  display: block;
+  min-height: 0;
+}
+.entry-row > .setting-row::after {
+  position: absolute;
+  inset: 0;
+  border-radius: 8px;
+  content: '';
+}
+/* The ring goes round the row, inside it, as the list may cut off what stands out. */
+.entry-row > .setting-row:focus-visible {
+  outline: none;
+}
+.entry-row > .setting-row:focus-visible::after {
+  outline: 2px solid var(--primary-color);
+  outline-offset: -2px;
+}
+.entry-row > .setting-row > span:empty {
+  display: none;
+}
+.entry-row .setting-label {
+  color: var(--primary-text-color);
+}
+.entry-row.dim:not(.selected) .setting-label, .entry-row > .icon, .entry-aside {
+  color: var(--secondary-text-color);
+}
+.entry-when {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 8px;
+}
+.entry-time {
+  font-size: 16px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.entry-line {
+  display: block;
+}
+.entry-line.warn, .control-note.warn, .entry-aside > .icon {
+  color: var(--rr-warning-ink);
+}
+.entry-switch {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  align-items: center;
+  justify-content: end;
+  width: 56px;
+  height: 44px;
+}
+/* The track fades, not the button, whose focus ring stays whole. */
+.entry-switch[aria-disabled] {
+  cursor: default;
+}
+.entry-switch[aria-disabled] > .setting-switch {
+  opacity: 0.45;
+}
+.entry-aside {
+  display: inline-flex;
+}
 /* The values of an open row, one under the other on the tile's tint, each with its
    note; the one that is set looks like a pressed chip and has a check. */
 .setting-values {
@@ -2919,7 +3234,7 @@ button.setting-row {
   margin: 0;
   padding: 2px 12px 8px;
 }
-.setting-time input {
+:is(.setting-time, .time-field) input {
   box-sizing: border-box;
   min-width: 96px;
   height: 44px;
@@ -2962,7 +3277,7 @@ button.setting-row {
 }
 /* Without the browser's own clock, which is drawn for its colour scheme and not for
    the theme: the time is typed, and a touch opens the picker anyway. */
-.setting-time input::-webkit-calendar-picker-indicator {
+:is(.setting-time, .time-field) input::-webkit-calendar-picker-indicator {
   display: none;
 }
 .setting-time .control.control-main {
@@ -3199,14 +3514,23 @@ dialog.settings-sheet[data-more]:has(.sheet-foot) {
 .this-clean .control-note {
   margin-bottom: 0;
 }
-/* The last clean: a 16px headline with how it ended, its icon and word. */
-.last-clean-headline {
+/* The last clean: a 16px headline with how it ended, its icon and word. The next
+   clean: when it starts, and under it what it cleans. */
+.last-clean-headline, .next-clean-when {
   font-size: 16px;
   font-weight: 500;
   line-height: 22px;
 }
 .last-clean-headline:focus:not(:focus-visible) {
   outline: none;
+}
+.next-clean-when, .next-clean-what {
+  overflow-wrap: anywhere;
+}
+.next-clean-what {
+  margin-top: 2px;
+  color: var(--secondary-text-color);
+  font-size: 12px;
 }
 .last-steps {
   margin-top: 12px;
@@ -3417,6 +3741,12 @@ dialog.settings-sheet[data-more]:has(.sheet-foot) {
     overflow: auto;
   }
   .shell.fixed:is(.medium, .wide:not(.full)) :is(.zones-photos, .zones-settings) {
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .shell.fixed:is(.medium, .wide:not(.full)) .zones-schedule:has(> .zone-details > *) {
+    grid-template-rows: minmax(var(--map-floor, 16rem), 1fr) minmax(0, auto);
+  }
+  .shell.fixed:is(.medium, .wide:not(.full)) .zones-schedule:not(:has(> .zone-details > *)) {
     grid-template-rows: minmax(0, 1fr);
   }
   /* The list of groups stays beside its columns, which are as high as the view. */

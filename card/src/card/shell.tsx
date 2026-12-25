@@ -17,6 +17,7 @@ import { useLocate, type Locate } from '../data/locate';
 import { useMapRooms } from '../data/map-rooms';
 import { PhotoChanges } from '../data/photo-changes';
 import { findRoutines } from '../data/routines';
+import { useScheduleControls, useSchedules } from '../data/schedules';
 import { cleanTarget, stateLabel } from '../format/labels';
 import { formatPercent } from '../format/values';
 import type { Translate } from '../i18n';
@@ -30,7 +31,7 @@ import { choiceTarget, roomsLabel, useRoomChoice, useStartingRooms, type RoomCho
 import { Section } from '../ui/section';
 import { WarningList } from '../ui/warnings';
 import type { ZoomMemory } from '../ui/zoom-store';
-import type { DashboardData, Nav, PanelDef, PanelId } from './panels';
+import type { DashboardData, Nav, PanelDef, PanelId, ScheduleMemory } from './panels';
 
 /** Cleans asked for at first, and with every step back in time. */
 const HISTORY_PAGE = 20;
@@ -106,6 +107,8 @@ export interface CardMemory {
   zoneSettings: Map<string, RoomValues>;
   /** The group of Settings chosen last, by vacuum, in memory only; none yet is the first. */
   settingsGroups: Map<string, DeviceSettingsGroup>;
+  /** What the tab Schedule keeps, by vacuum, in memory only. */
+  schedules: Map<string, ScheduleMemory>;
 }
 
 export const newCardMemory = (): CardMemory => ({
@@ -120,6 +123,7 @@ export const newCardMemory = (): CardMemory => ({
   finished: new Map(),
   zoneSettings: new Map(),
   settingsGroups: new Map(),
+  schedules: new Map(),
 });
 
 /** States of the vacuum without the settings: none is known, or core cannot reach it. */
@@ -131,14 +135,14 @@ const NO_ERRORS: readonly ('vacuum' | 'dock')[] = [];
 /** No rooms of the clean: one array, so that the rooms sent see no change. */
 const NO_TASK_ROOMS: readonly number[] = [];
 
-/** Those of one vacuum, new the first time. */
-function photoChangesOf(memory: CardMemory, entityId: string): PhotoChanges {
-  let changes = memory.photoChanges.get(entityId);
-  if (!changes) {
-    changes = new PhotoChanges();
-    memory.photoChanges.set(entityId, changes);
+/** What is kept of one vacuum, new the first time. */
+function keptOf<T>(kept: Map<string, T>, entityId: string, create: () => T): T {
+  let value = kept.get(entityId);
+  if (value === undefined) {
+    value = create();
+    kept.set(entityId, value);
   }
-  return changes;
+  return value;
 }
 
 /**
@@ -284,8 +288,10 @@ export function Shell(props: {
     () => busy.current,
   );
   const cleaning = stated ? read.cleaning : null;
-  // The rooms of the current map, asked as their version changes, and what Clean cleans.
-  const mapRooms = useMapRooms(hass, entityId, ready?.map_rooms_version, controlsOn && stated, epoch);
+  // The rooms of the current map, asked as their version changes, and what Clean cleans. Schedule
+  // shows its rooms on them also where the controls are hidden.
+  const roomsWanted = stated && (controlsOn || position.panel === 'schedule');
+  const mapRooms = useMapRooms(hass, entityId, ready?.map_rooms_version, roomsWanted, epoch);
   const choice = useRoomChoice(mapRooms, ready?.rooms ?? NO_ROOMS, ready?.map_rooms_version);
   // In an error Clean is always the whole home (the integration refuses rooms and zones then):
   // the one value for what it sends, its name and What to clean; the choice comes back after it.
@@ -488,6 +494,10 @@ export function Shell(props: {
     controlsOn && props.state !== 'unavailable' && !(props.state === 'error' && ready?.state === 'device_offline');
   const map = mapName(hass, entityId, ready?.map_entity);
 
+  // Here, so that a call and what it has to say outlive a change of the tab.
+  const scheduleMemory = keptOf<ScheduleMemory>(memory.schedules, entityId, () => ({ open: null, draft: null, offer: null }));
+  const scheduleControls = useScheduleControls(hass, entityId, epoch, ready?.schedules ?? null, scheduleMemory, choice.grid, t);
+
   const data: DashboardData = {
     live,
     history,
@@ -503,6 +513,13 @@ export function Shell(props: {
     usePastMap: (recordId, past, ask) => usePastMap(hass, entityId, recordId, past, ask),
     useDeviceSettings: (group) => useDeviceSettings(hass, entityId, group, true, epoch),
     settingsGroups: memory.settingsGroups,
+    useSchedules: (panel) =>
+      useSchedules(hass, entityId, panel, ready?.schedules?.status ?? null, stated, epoch, (offer) => {
+        scheduleMemory.offer = offer;
+      }),
+    schedule: scheduleMemory,
+    scheduleControls: props.controls === false ? null : scheduleControls,
+    mapRooms: { grid: choice.grid, names: choice.names },
     usePhotos: (photoRetries) => usePhotos(hass, entityId, photoRetries),
     starPhoto: (uid, starred) => updatePhoto(hass, entityId, uid, starred),
     deletePhoto: (uid) => deletePhoto(hass, entityId, uid),
@@ -546,7 +563,7 @@ export function Shell(props: {
             area: { ...added, send: sendArea },
             order: { ...order, offered: orderAllowed },
           },
-    photoChanges: photoChangesOf(memory, entityId),
+    photoChanges: keptOf(memory.photoChanges, entityId, () => new PhotoChanges()),
   };
   // The open panel is never taken away from the user.
   const tabs = panels.filter(

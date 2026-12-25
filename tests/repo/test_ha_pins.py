@@ -1,8 +1,8 @@
 """The pins of the test Home Assistant agree with the installed release.
 
 pytest-homeassistant installs the Home Assistant release the tests run on.
-Dependabot never bumps python-roborock, and bumps the image of the development
-Home Assistant in a pull request of its own, so these tests name what has to
+Dependabot bumps neither python-roborock nor the image of the development Home
+Assistant, so these tests name what has to
 follow by hand in the pull request that bumps the plugin: python-roborock (the
 version core's roborock manifest requires), the release in the `--constraint`
 URL of requirements_test.txt (Home Assistant's package constraints) and the

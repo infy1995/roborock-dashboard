@@ -2,6 +2,7 @@
 import { render, type ComponentChild } from 'preact';
 import { act } from 'preact/test-utils';
 import { vi } from 'vitest';
+import type { DashboardData } from '../card/panels';
 import type { VacuumFacts } from '../data/facts';
 import type { Hass, HassConnection } from '../data/hass';
 
@@ -117,6 +118,14 @@ export function noFacts(): VacuumFacts {
     currentRoom: null,
   };
 }
+
+/** What a panel gets of the schedules on a vacuum without them. */
+export const noSchedules = (): Pick<DashboardData, 'useSchedules' | 'schedule' | 'scheduleControls' | 'mapRooms'> => ({
+  useSchedules: () => ({ asking: false, retry: () => {} }),
+  schedule: { open: null, draft: null, offer: null },
+  scheduleControls: null,
+  mapRooms: { grid: null, names: {} },
+});
 
 /** Renders into an element of the document and flushes the effects. */
 export async function mount(node: ComponentChild, container?: HTMLElement): Promise<HTMLElement> {

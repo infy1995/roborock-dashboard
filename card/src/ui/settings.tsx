@@ -36,12 +36,15 @@ const ROW_ICON: Record<RowId, IconName> = {
   passes_route: 'route',
 };
 
+/** What the rows need of the controls: also a form that sends nothing by itself has it (panels/schedule/form.tsx). */
+export type RowControls = Pick<Controls, 'pendingSettings' | 'disabledSettings' | 'settingsBlocked' | 'choose'>;
+
 /** The change of a group's setting that waits or is not shown yet, if any. */
-export const pendingOf = (controls: Controls, group: SettingGroup): PendingSetting | null =>
+export const pendingOf = (controls: RowControls, group: SettingGroup): PendingSetting | null =>
   controls.pendingSettings.get(rowKey({ group: 'cleaning', key: group.key })) ?? null;
 
 /** Whether a group takes no change now: the settings are blocked, or a change of the mode decides what it offers. */
-export const groupBlocked = (controls: Controls, group: SettingGroup): boolean =>
+export const groupBlocked = (controls: RowControls, group: SettingGroup): boolean =>
   controls.settingsBlocked('cleaning') || controls.disabledSettings.has(group.key);
 
 /** The marks of the water slider, as the app has them: 5, 15 and 25. */
@@ -264,7 +267,7 @@ export function SettingRows({
   onAskMode,
 }: {
   cleaning: CleaningPayload;
-  controls: Controls;
+  controls: RowControls;
   t: Translate;
   own?: OwnRow | null;
   onShown?: (shown: boolean) => void;

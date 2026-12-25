@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable, Collection, Iterable, Sequence
 from dataclasses import asdict
-from typing import Any, Final
+from typing import Any, Final, get_args
 
 import probatio
 from homeassistant.components import websocket_api
@@ -34,16 +34,24 @@ from .control import (
 from .history import CleanHistory
 from .history_entry import HistoryEntry
 from .links import SignedLinks, connection_links
-from .live import DeviceRow, DockAction, LiveClean
+from .live import (
+    DeviceRow,
+    DockAction,
+    LiveClean,
+    NextClean,
+    ScheduleEntry,
+    ScheduleView,
+)
 from .manager import (
     REASON_SAVING_OFF,
     CleanOrderAnswer,
     RecordNotListed,
     RoomSettingsAnswer,
+    ScheduleReadCode,
     VacuumManager,
     async_get_managers,
 )
-from .options import CAMERA_GROUP, may_change, save_photos
+from .options import CAMERA_GROUP, ROBOT_GROUP, may_change, save_photos
 from .parsing import (
     DEVICE_SETTINGS,
     MM_PER_CELL,
@@ -52,7 +60,7 @@ from .parsing import (
     MapRooms,
     obstacle_type,
 )
-from .parsing.clean_modes import CleaningSettings
+from .parsing.clean_modes import AppMode, CleaningSettings, CleanModeFeatures
 from .parsing.device_settings import setting_groups
 from .parsing.room_settings import (
     RoomKey,
@@ -64,9 +72,12 @@ from .parsing.room_settings import (
     table_version,
     values_of,
 )
+from .parsing.schedules import Once, Weekly, schedule_defaults, schedule_modes
+from .parsing.timers import MAX_ID_LENGTH
 from .past_map_store import StoredMap
 from .past_map_view import past_map_url
 from .photo_view import photo_url
+from .schedules import SchedulePanel
 from .source import NO_MAP, ControlFeatures
 from .util import short_id
 
@@ -85,6 +96,7 @@ COMMAND_ROOM_SETTINGS = "roborock_dashboard/room_settings"
 COMMAND_MAP_ROOMS = "roborock_dashboard/map_rooms"
 COMMAND_REFRESH = "roborock_dashboard/refresh"
 COMMAND_DEVICE_SETTINGS = "roborock_dashboard/device_settings"
+COMMAND_SCHEDULES = "roborock_dashboard/schedules"
 
 DEFAULT_HISTORY_LIMIT = 50
 ERR_UNAVAILABLE = "unavailable"
@@ -344,23 +356,23 @@ def clean_order_payload(answer: CleanOrderAnswer) -> dict[str, Any]:
     }
 
 
-def _room_modes_payload(features: ControlFeatures) -> list[dict[str, Any]]:
-    """The modes a room may have, each with its four settings.
+def _room_modes_payload(
+    modes: CleanModeFeatures, offered_modes: Iterable[AppMode], *, passes: bool
+) -> list[dict[str, Any]]:
+    """The modes a room or a schedule may have, each with its four settings.
 
-    No options where the mode offers no choice: then ``default`` is what is sent.
+    ``passes``: whether the robot keeps those of what the modes are for. No options
+    where the mode offers no choice: then ``default`` is what is sent.
     """
-    modes = features.clean_modes
     payload = []
-    for mode in room_modes(modes):
-        defaults = room_defaults(mode, modes)
+    for mode in offered_modes:
+        # Of a room too: the modes that both may have start alike.
+        defaults = schedule_defaults(mode, modes)
         options: dict[RoomKey, tuple[int, ...]] = {
             "fan": room_options("fan", mode, modes),
             "water": room_options("water", mode, modes),
             "route": room_options("route", mode, modes),
-            # Only some robots keep the passes of a room.
-            "passes": room_options("passes", mode, modes)
-            if features.is_custom_clean_mode_count_supported
-            else (),
+            "passes": room_options("passes", mode, modes) if passes else (),
         }
         payload.append(
             {
@@ -393,7 +405,11 @@ def room_settings_payload(
         return {"code": "unavailable"}
     if not features.room_settings:
         return {"code": "unsupported"}
-    modes = _room_modes_payload(features)
+    modes = _room_modes_payload(
+        features.clean_modes,
+        room_modes(features.clean_modes),
+        passes=features.is_custom_clean_mode_count_supported,
+    )
     kept = answer.kept
     if kept is None:
         return {"code": answer.code, "modes": modes}
@@ -454,6 +470,103 @@ def device_settings_payload(
     return groups or None
 
 
+def _next_clean_payload(following: NextClean | None) -> dict[str, Any] | None:
+    if following is None:
+        return None
+    return {
+        "id": following.id,
+        "date": following.run.date().isoformat(),
+        "time": f"{following.run:%H:%M}",
+        "days_ahead": following.days_ahead,
+    }
+
+
+def _schedule_payload(
+    entry: ScheduleEntry, *, can_turn_on_other: bool
+) -> dict[str, Any]:
+    when = entry.when
+    blocked: str | None = entry.blocked
+    if (
+        blocked is None
+        and entry.state == "off"
+        and entry.kind != "clean"
+        and not can_turn_on_other
+    ):
+        blocked = ADMINS_ONLY
+    return {
+        "id": entry.id,
+        "version": entry.version,
+        "state": entry.state,
+        "kind": entry.kind,
+        "time": None if when is None else f"{when.at:%H:%M}",
+        "days": list(when.days) if isinstance(when, Weekly) else None,
+        # The robot keeps no year.
+        "date": f"{when.month:02}-{when.day:02}" if isinstance(when, Once) else None,
+        "map": entry.map,
+        "map_name": entry.map_name,
+        "rooms": None
+        if entry.rooms is None
+        else [asdict(room) for room in entry.rooms],
+        "values": None if entry.values is None else asdict(entry.values),
+        "edit": entry.edit,
+        "blocked": blocked,
+    }
+
+
+def schedules_payload(
+    view: ScheduleView | None, *, locked: Collection[str]
+) -> dict[str, Any] | None:
+    """The schedules of the vacuum, their times as the vacuum's wall time.
+
+    ``locked``: the groups the user of the connection may not change. Whoever may change
+    the vacuum's own settings may change its schedules; to turn on what starts no clean,
+    such as a patrol with the camera, takes the right to the camera too.
+    ``None`` for a robot without a list of them to read.
+    """
+    if view is None:
+        return None
+    can_change = ROBOT_GROUP not in locked
+    can_turn_on_other = can_change and CAMERA_GROUP not in locked
+    return {
+        "status": view.status,
+        "next": _next_clean_payload(view.next),
+        "uncounted": view.uncounted,
+        "zone": view.zone,
+        "zone_differs": view.zone_differs,
+        "can_change": can_change,
+        "can_turn_on_other": can_turn_on_other,
+        "entries": [
+            _schedule_payload(entry, can_turn_on_other=can_turn_on_other)
+            for entry in view.entries
+        ],
+    }
+
+
+def schedules_answer_payload(
+    code: ScheduleReadCode, features: ControlFeatures | None, *, on_robot: bool | None
+) -> dict[str, Any]:
+    """The answer to a request for the schedules, with what one that is saved may be.
+
+    ``can_save`` is what the vacuum can, not what the user may; none of it comes when
+    the ``features`` are not known. ``on_robot``: whether the vacuum itself keeps
+    them. This goes before the reads, so where it did not tell yet (``None``) that is
+    not held against it: without its word no list is shown, and no save goes either.
+    """
+    if features is None:
+        return {"code": code}
+    modes = features.clean_modes
+    return {
+        "code": code,
+        "can_save": features.segment_clean_options and on_robot is not False,
+        "takes_rooms": features.is_multi_map_segment_timer_supported,
+        "modes": _room_modes_payload(
+            modes,
+            schedule_modes(modes),
+            passes=modes.is_clean_count_setting_supported,
+        ),
+    }
+
+
 def locked_groups(
     manager: VacuumManager, connection: websocket_api.ActiveConnection
 ) -> frozenset[str]:
@@ -506,6 +619,7 @@ def live_payload(
         "device_settings": device_settings_payload(
             live.device_settings, live.dock_actions, locked=locked
         ),
+        "schedules": schedules_payload(live.schedules, locked=locked),
     }
 
 
@@ -873,6 +987,34 @@ _ROOM_VALUES = {
     probatio.Required("route"): probatio.Any(None, _integer),
     probatio.Required("passes"): _integer,
 }
+# Home Assistant logs what a schema refuses: these hold types and bounds only, the rest
+# is the row's to refuse.
+_SCHEDULE_ID = probatio.All(str, probatio.Length(min=1, max=MAX_ID_LENGTH))
+_SCHEDULE_PLACE = probatio.Any(
+    # Said in so many words, so that no missing room ever means it.
+    probatio.Schema({probatio.Required("kind"): "whole_home"}),
+    probatio.Schema(
+        {
+            probatio.Required("kind"): "rooms",
+            probatio.Required("map"): _MAP,
+            # The version of the grid the rooms were chosen on.
+            probatio.Required("map_rooms_version"): _MAP_ROOMS_VERSION,
+            probatio.Required("segments"): probatio.All(
+                [_ROOM_ID], probatio.Length(min=1, max=MAX_ROOM_ID)
+            ),
+        }
+    ),
+)
+_TIME_OF_DAY = r"(?:[01][0-9]|2[0-3]):[0-5][0-9]"
+
+
+def _days_or_date(value: dict[str, Any]) -> dict[str, Any]:
+    """A schedule runs on days of the week or once: never both, nor neither."""
+    if ("days" in value) is ("date" in value):
+        raise probatio.Invalid("not one of days and date")
+    return value
+
+
 CONTROL_FIELDS: dict[str, probatio.Schema] = {
     "set_setting": probatio.Schema(
         {
@@ -971,8 +1113,7 @@ CONTROL_FIELDS: dict[str, probatio.Schema] = {
             # A time of day, 00:00 to 23:59, or a period of two (22:00-07:00). Which
             # setting and option takes which is the row's to check.
             probatio.Optional("time"): cv.matches_regex(
-                r"(?:[01][0-9]|2[0-3]):[0-5][0-9]"
-                r"(?:-(?:[01][0-9]|2[0-3]):[0-5][0-9])?\Z"
+                rf"{_TIME_OF_DAY}(?:-{_TIME_OF_DAY})?\Z"
             ),
         }
     ),
@@ -980,6 +1121,38 @@ CONTROL_FIELDS: dict[str, probatio.Schema] = {
     "clean_tray": probatio.Schema({}),
     "drain_tank": probatio.Schema({}),
     "back_to_clean": probatio.Schema({}),
+    "switch_schedule": probatio.Schema(
+        {
+            probatio.Required("schedule"): _SCHEDULE_ID,
+            probatio.Required("on"): bool,
+            # As shown; one in a shape we do not know has an empty one.
+            probatio.Required("version"): probatio.Any("", _SETTINGS_VERSION),
+        }
+    ),
+    "delete_schedule": probatio.Schema({probatio.Required("schedule"): _SCHEDULE_ID}),
+    "save_schedule": probatio.Schema(
+        probatio.All(
+            {
+                # Of a new one the id it is to get.
+                probatio.Required("schedule"): _SCHEDULE_ID,
+                # As shown; ``None`` for a new one.
+                probatio.Required("version"): probatio.Any(None, _SETTINGS_VERSION),
+                probatio.Required("time"): cv.matches_regex(rf"{_TIME_OF_DAY}\Z"),
+                # 0 is Sunday.
+                probatio.Optional("days"): probatio.All(
+                    [probatio.All(_integer, probatio.Range(min=0, max=6))],
+                    probatio.Length(min=1, max=7),
+                ),
+                # Of one that runs once, as the user saw it (2026-12-25).
+                probatio.Optional("date"): probatio.All(
+                    str, probatio.Length(min=10, max=10)
+                ),
+                probatio.Required("place"): _SCHEDULE_PLACE,
+                probatio.Required("values"): probatio.Schema(_ROOM_VALUES),
+            },
+            _days_or_date,
+        )
+    ),
     "skip": probatio.Schema(
         {
             # The place the card shows: a room, or an area added during the clean.
@@ -999,6 +1172,10 @@ CONTROL_FIELDS: dict[str, probatio.Schema] = {
 }
 # What every control has; the rest is the action's.
 _CONTROL_BASE = ("id", "type", "entity_id", "action")
+# The actions that change a schedule, for whom the vacuum's own settings are open.
+SCHEDULE_ACTIONS: Final = frozenset(
+    {"switch_schedule", "delete_schedule", "save_schedule"}
+)
 
 
 def _control_fields(msg: dict[str, Any]) -> dict[str, Any]:
@@ -1033,17 +1210,22 @@ async def ws_control(
     that the card tells them apart without reading a message. Only a malformed
     request is an error (Home Assistant's ``invalid_format``). A control that goes by
     the settings of each room is answered with them, as ``ws_room_settings`` does, when
-    they are known after it. A setting that the user may not change is refused here,
-    before the control: no wait, no read, nothing sent.
+    they are known after it, and a save of a schedule with what it read last of it
+    (``schedule``). A setting or a schedule that the user may not change is refused
+    here, before the control: no wait, no read, nothing sent. Whether one that starts no
+    clean may be turned on shows only when it is read, so its row gets the right with
+    the request.
     """
     manager = _find_manager(hass, msg["entity_id"])
     if manager is None:
         _LOGGER.debug("control of %s: no vacuum found", msg["entity_id"])
         connection.send_result(msg["id"], ControlResult("unavailable").payload())
         return
-    if msg["action"] == "set_device_setting" and msg["group"] in locked_groups(
-        manager, connection
-    ):
+    locked = locked_groups(manager, connection)
+    of_schedule = msg["action"] in SCHEDULE_ACTIONS
+    # Of the other actions only that of a setting has a group.
+    group = ROBOT_GROUP if of_schedule else msg.get("group")
+    if group in locked:
         _LOGGER.debug(
             "Control %s of %s: refused (%s)",
             msg["action"],
@@ -1055,12 +1237,23 @@ async def ws_control(
         )
         return
     data = {key: value for key, value in msg.items() if key not in _CONTROL_BASE}
+    if of_schedule:
+        data["may_turn_on_other"] = CAMERA_GROUP not in locked
     result = await async_control(manager, msg["action"], data)
     payload = result.payload()
     if result.room_settings is not None:
         settings = _room_settings_now(manager, result.room_settings)
         if settings["code"] == "ok":
             payload["room_settings"] = settings
+    if result.found == "gone":
+        payload["schedule"] = None
+    elif (
+        result.found is not None
+        and (entry := manager.schedule_entry(result.found)) is not None
+    ):
+        payload["schedule"] = _schedule_payload(
+            entry, can_turn_on_other=CAMERA_GROUP not in locked
+        )
     connection.send_result(msg["id"], payload)
 
 
@@ -1121,13 +1314,17 @@ async def ws_clean_order(
     connection.send_result(msg["id"], clean_order_payload(answer))
 
 
-def _features_now(manager: VacuumManager) -> ControlFeatures | None:
-    """The features of the vacuum, ``None`` when they cannot be read."""
+def _features_now(manager: VacuumManager, what: str) -> ControlFeatures | None:
+    """The features of the vacuum, ``None`` when they cannot be read.
+
+    ``what`` they are for, for the log.
+    """
     try:
         return manager.source.features()
     except Exception as err:
         _LOGGER.debug(
-            "Room settings of %s: features not read: %s",
+            "%s of %s: features not read: %s",
+            what,
             short_id(manager.duid),
             type(err).__name__,
         )
@@ -1138,7 +1335,8 @@ def _room_settings_now(
     manager: VacuumManager, answer: RoomSettingsAnswer
 ) -> dict[str, Any]:
     """The settings of each room for the card, for the vacuum and its map of now."""
-    return room_settings_payload(answer, _features_now(manager), manager.map_rooms)
+    features = _features_now(manager, "Room settings")
+    return room_settings_payload(answer, features, manager.map_rooms)
 
 
 @websocket_api.websocket_command(
@@ -1252,6 +1450,42 @@ def ws_device_settings(
     connection.send_result(msg["id"], {"code": code})
 
 
+@websocket_api.websocket_command(
+    {
+        probatio.Required("type"): COMMAND_SCHEDULES,
+        probatio.Required("entity_id"): cv.entity_id,
+        probatio.Required("panel"): probatio.In(get_args(SchedulePanel.__value__)),
+    }
+)
+@callback
+def ws_schedules(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Start the reads of the schedules that the vacuum keeps.
+
+    Read-only, on a client's request only. The answer is given before the reads: a
+    code, and what a schedule that is saved may be. The schedules come with the live
+    payload. ``panel``: the part of the card that shows them, which decides how old they
+    may be.
+    """
+    manager = _find_manager(hass, msg["entity_id"])
+    if manager is None:
+        _LOGGER.debug("schedules of %s: no vacuum found", msg["entity_id"])
+        connection.send_result(msg["id"], {"code": "unavailable"})
+        return
+    code = manager.async_read_schedules(msg["panel"])
+    if code not in {"ok", "busy"}:
+        connection.send_result(msg["id"], {"code": code})
+        return
+    features = _features_now(manager, "Schedules")
+    on_robot = manager.source.schedules_on_robot()
+    connection.send_result(
+        msg["id"], schedules_answer_payload(code, features, on_robot=on_robot)
+    )
+
+
 @callback
 def async_register_commands(hass: HomeAssistant) -> None:
     """Register the commands (once per Home Assistant start)."""
@@ -1268,3 +1502,4 @@ def async_register_commands(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_map_rooms)
     websocket_api.async_register_command(hass, ws_refresh)
     websocket_api.async_register_command(hass, ws_device_settings)
+    websocket_api.async_register_command(hass, ws_schedules)

@@ -13,9 +13,10 @@ import type {
   PhotosPayload,
   RecordPayload,
   RoomSettingsAnswer,
+  ScheduleReadAnswer,
 } from '../src/data/types';
 import { createFakeHass, SCENARIOS, type Scenario } from './fake-hass';
-import { ID_FIELDS, loadScenario, RECORDED_SCENARIOS, TIME_FIELDS } from './scenarios';
+import { ID_FIELDS, laterDay, loadScenario, RECORDED_SCENARIOS, TIME_FIELDS } from './scenarios';
 
 interface RawFrame {
   states: Record<string, unknown>;
@@ -55,7 +56,7 @@ function nearInstant(value: unknown): boolean {
   }
   return (
     typeof value === 'string' &&
-    /^\d{4}-\d\d-\d\dT/.test(value) &&
+    /^\d{4}-\d\d-\d\d(T|$)/.test(value) &&
     Math.abs(Date.parse(value) - INSTANT) < 40 * DAY_MS
   );
 }
@@ -147,6 +148,32 @@ describe('the loader of the recorded scenarios', () => {
   it('leaves the time of day of a setting as it is', () => {
     const live = loadScenario('dock-settings', LATER).frame(0).event(ask(SUBSCRIBE_LIVE)) as LivePayload;
     expect(live.device_settings!.dock!.rows.find((row) => row.key === 'dry_status')!.time).toBe('13:33');
+  });
+
+  it('moves the days of the schedules with the calendar of the vacuum, and no time of one', () => {
+    const at = (now: string) =>
+      (loadScenario('schedules', new Date(now)).frame(0).event(ask(SUBSCRIBE_LIVE)) as LivePayload).schedules!;
+    expect(at('2026-12-07T19:30:00Z').next).toMatchObject({ date: '2026-12-08', time: '17:30', days_ahead: 1 });
+    // Tomorrow for the vacuum on both sides of its midnight, which is 23:00 UTC.
+    expect(at('2027-02-27T22:50:00Z').next).toMatchObject({ date: '2027-02-28', time: '17:30' });
+    expect(at('2027-02-27T23:10:00Z').next).toMatchObject({ date: '2027-03-01', time: '17:30' });
+    // The weekdays move too: the next clean stays on a day of its schedule, and a week later all is as recorded.
+    const whenOf = ({ entries }: NonNullable<LivePayload['schedules']>) => entries.map(({ time, days }) => [time, days]);
+    for (let day = 7; day <= 14; day++) {
+      const { next, entries } = at(`2026-12-${`${day}`.padStart(2, '0')}T19:30:00Z`);
+      const its = entries.find(({ id }) => id === next!.id)!;
+      expect(its.days, next!.date).toContain(new Date(`${next!.date}T00:00:00Z`).getUTCDay());
+    }
+    expect(whenOf(at('2026-12-08T19:30:00Z')).slice(0, 4)).toEqual([
+      ['17:30', [3, 5]], ['12:00', [0, 1, 2, 3, 4, 5, 6]], ['09:00', [0, 1]], ['08:00', [0]],
+    ]);
+    expect(at('2026-12-14T19:30:00Z').entries).toEqual(at('2026-12-07T19:30:00Z').entries);
+  });
+
+  it('moves a day without a year too', () => {
+    expect([laterDay('12-24', 8, '2026'), laterDay('12-08', -8, '2026'), laterDay('2026-12-31', 1, '2026')]).toEqual([
+      '01-01', '11-30', '2027-01-01',
+    ]);
   });
 
   it('gives the pictures of its own scenario for the names in the recording', () => {
@@ -362,6 +389,108 @@ describe('the demo that starts rooms and zones with settings of their own', () =
     expect(answer.code).toBe('unavailable');
     expect(answer.modes!.length).toBeGreaterThan(0);
     expect(answer.rooms).toBeUndefined();
+  });
+});
+
+describe('the demo of the schedules', () => {
+  it.each(['schedules', 'idle', 'cleaning'] as const)('answers the ask in "%s"', async (scenario) => {
+    const hass = createFakeHass(scenario, () => {}).hass('en');
+    const { modes, ...rest } = await hass.callWS<ScheduleReadAnswer>(ask('roborock_dashboard/schedules', { panel: 'schedule' }));
+    expect(rest).toEqual({ code: 'ok', can_save: true, takes_rooms: true });
+    expect(modes!.map(({ mode }) => mode)).toEqual(['smart_mode', 'vac_then_mop', 'vac_and_mop', 'mop', 'vacuum']);
+  });
+});
+
+describe('the demo of a change of a schedule', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('works out the next clean anew, by the clock of the vacuum', async () => {
+    // A Monday evening for the vacuum.
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-07T19:30:00Z') });
+    // The demo moves its recording to the time it is loaded at.
+    vi.resetModules();
+    const demo = await import('./fake-hass');
+    const { connection, callWS } = demo.createFakeHass('schedules', () => {}).hass('en');
+    const pushed: LivePayload[] = [];
+    await connection.subscribeMessage<LivePayload>((live) => pushed.push(live), ask(SUBSCRIBE_LIVE));
+    await vi.waitFor(() => expect(pushed).toHaveLength(1));
+    const { next, entries } = pushed[0].schedules!;
+    expect(next).toMatchObject({ date: '2026-12-08', time: '17:30' });
+    const { id, version, values } = entries.find((one) => one.id === next!.id)!;
+    const save = async (time: string, days?: number[], date?: string) => {
+      await callWS(ask('roborock_dashboard/control', {
+        action: 'save_schedule', schedule: id, version, time, ...(days ? { days } : { date }), values, place: { kind: 'whole_home' },
+      }));
+      return pushed.at(-1)!.schedules!.next;
+    };
+    expect(await save('06:10', [2])).toEqual({ id, date: '2026-12-08', time: '06:10', days_ahead: 1 });
+    expect(await save('23:50', [1])).toEqual({ id, date: '2026-12-07', time: '23:50', days_ahead: 0 });
+    expect(await save('06:10', undefined, '2026-12-08')).toEqual({ id, date: '2026-12-08', time: '06:10', days_ahead: 1 });
+    expect(pushed.at(-1)!.schedules!.entries.find((one) => one.id === id)).toMatchObject({ days: null, date: '12-08' });
+    // One that is stored stays the next one until its time, also when it could not be saved any more.
+    await save('20:33', undefined, '2026-12-07');
+    vi.setSystemTime(new Date('2026-12-07T19:32:00Z'));
+    const [other] = entries.filter((one) => one.id !== id && one.state === 'on' && one.kind === 'clean');
+    await callWS(ask('roborock_dashboard/control', { action: 'switch_schedule', schedule: other.id, on: false, version: other.version }));
+    expect(pushed.at(-1)!.schedules!.next).toEqual({ id, date: '2026-12-07', time: '20:33', days_ahead: 0 });
+    // Another clean is sooner than one of the next Monday.
+    const later = await save('00:01', [1]);
+    expect(later!.id).not.toBe(id);
+    expect(later!.date < '2026-12-14').toBe(true);
+  });
+
+  it('pushes it before the answer, and takes the next clean with it', async () => {
+    const { connection, callWS } = createFakeHass('schedules', () => {}).hass('en');
+    const pushed: LivePayload[] = [];
+    await connection.subscribeMessage<LivePayload>((live) => pushed.push(live), ask(SUBSCRIBE_LIVE));
+    await vi.waitFor(() => expect(pushed).toHaveLength(1));
+    const { next, entries } = pushed[0].schedules!;
+    const change = (action: string, more: object = {}) =>
+      callWS(ask('roborock_dashboard/control', { action, schedule: next!.id, ...more }));
+    expect(await change('switch_schedule', { on: false, version: '' })).toEqual({ code: 'ok' });
+    const off = pushed.at(-1)!.schedules!;
+    expect(off.entries.find(({ id }) => id === next!.id)!.state).toBe('off');
+    expect(off.next!.id).not.toBe(next!.id);
+    expect(off.entries).toHaveLength(entries.length);
+    const save = { action: 'save_schedule', time: '06:10', days: [2], values: entries.find(({ id }) => id === next!.id)!.values };
+    const added = { ...save, schedule: '1766570000099', version: null, place: { kind: 'rooms', map: 0, map_rooms_version: '', segments: [17] } };
+    const answer = await callWS<ControlAnswer>(ask('roborock_dashboard/control', added));
+    expect([answer.code, answer.schedule]).toMatchObject(['ok', { id: '1766570000099', state: 'on' }]);
+    const saved = pushed.at(-1)!.schedules!;
+    expect(saved.entries).toHaveLength(entries.length + 1);
+    expect(saved.entries.at(-1)).toMatchObject({ time: '06:10', days: [2], state: 'on', edit: 'all', rooms: [{ id: 17, name: 'Living room', on_map: true }] });
+    expect(await callWS(ask('roborock_dashboard/control', { action: 'delete_schedule', schedule: '1766570000099' }))).toEqual({ code: 'ok' });
+    expect(await change('delete_schedule')).toEqual({ code: 'ok' });
+    expect(pushed.at(-1)!.schedules!.entries.map(({ id }) => id)).toEqual(entries.map(({ id }) => id).filter((id) => id !== next!.id));
+  });
+});
+
+describe('the demo of a Save that does not go as asked', () => {
+  const saveRooms = async (scenario: Scenario) => {
+    const { connection, callWS } = createFakeHass(scenario, () => {}).hass('en');
+    const pushed: LivePayload[] = [];
+    await connection.subscribeMessage<LivePayload>((live) => pushed.push(live), ask(SUBSCRIBE_LIVE));
+    await vi.waitFor(() => expect(pushed).toHaveLength(1));
+    const [first] = pushed[0].schedules!.entries;
+    const answer = await callWS<ControlAnswer>(ask('roborock_dashboard/control', {
+      action: 'save_schedule', schedule: first.id, version: first.version, time: '06:10', days: [2], values: first.values,
+      place: { kind: 'rooms', map: 0, map_rooms_version: '', segments: [17] },
+    }));
+    return { answer, first, now: pushed.at(-1)!.schedules!.entries.find(({ id }) => id === first.id)! };
+  };
+
+  it('is not confirmed, and the schedule stays as it was', async () => {
+    const { answer, first, now } = await saveRooms('schedules-silent');
+    expect(answer).toEqual({ code: 'timeout' });
+    expect(now).toEqual(first);
+  });
+
+  it('is stored as the whole home and turned off, which the list and the answer say', async () => {
+    const { answer, now } = await saveRooms('schedules-elsewhere');
+    expect(answer).toMatchObject({ code: 'saved_differently', differs: 'time_or_place', schedule: { version: now.version, state: 'off' } });
+    expect(now).toMatchObject({ state: 'off', rooms: [], time: '06:10' });
   });
 });
 

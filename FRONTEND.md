@@ -26,8 +26,14 @@ does today.
   `wide`) and, for three columns, its width again (`full`: from 1300px of
   content, in the wide form). The stylesheet places one tree (rule 8), so
   nothing loses its state when the width changes.
-- "Now", History, Photos and Settings stand on three zones (`PanelLayout` of
-  `card/src/ui/panel-layout.tsx`). In Photos List holds the section "Show" with
+- "Now", Schedule, History, Photos and Settings stand on three zones (`PanelLayout` of
+  `card/src/ui/panel-layout.tsx`). In Schedule (second after "Now", only while the vacuum
+  keeps schedules that the card can show; the open tab stays, with a notice) List holds the section of
+  the cleans, Stage the map with the rooms of the shown one, and Details When and What,
+  which stand side by side on a `medium` card where each has 260px. From `medium` the next clean is shown by itself, else
+  the first; on a phone a clean opens in place of the list, its map last and only with rooms of the
+  current map, in the form inside What and only for Rooms. Without a clean to show the section stands alone, across the panel. The line about
+  the clock of the vacuum stands once, above the zones. In Photos List holds the section "Show" with
   the filters (on a phone above the photos), Stage the photos by day in tiles
   (the refusals that no viewer shows above them), and Details, in three columns
   only, the photo shown beside them (`MediaViewer` inline); on the side column
@@ -59,11 +65,11 @@ does today.
   (the warnings first, then Clean and the routines under it, then "This clean" or the Dock, the parts and "Before
   that" below the three columns); Stage the map, or
   the line "No map" where there is none; Details the timeline of the running
-  clean or the last clean, and "Before that" in three columns. Their forms:
+  clean, or "Next clean" and the last clean, and "Before that" in three columns. Their forms:
   - one column (`narrow`, `split`): no box of its own, the blocks in the order
     the boards give each state. Cleaning: the warnings, the map, "This clean", the
-    timeline, "Before that", the parts. Docked: the warnings, the map, the last
-    clean, the Dock, the parts, "Before that";
+    timeline, "Before that", the parts. Docked: the warnings, the map, Clean and the
+    routines, "Next clean", the last clean, the Dock, the parts, "Before that";
   - the side column (`medium`, and `wide` below 1300px): List on the left
     (30% of the width, 280 to 340px), the map above Details on the right;
   - three columns (`wide` and `full`): List and Details 340px, the map in
@@ -92,7 +98,8 @@ does today.
   warnings fixed at its top and never over the focus; Stage never, the map fills
   it and stays in view; in Details the list of steps of its block (the region
   "Timeline", or the last clean's steps), below the block's head, which stays in
-  place (the title and note, the last clean's headline), above "Before that". In the side column the map gives way
+  place (the title and note, the last clean's headline), above "Before that" and under "Next clean", which
+  both keep their height. In the side column the map gives way
   to Details last, down to 16rem for the map and 10rem of steps below the head
   of the block (`--details-floor`); where 16rem would leave Details less than
   10rem in all (a large text in a low window), the map gives way first, down to
@@ -103,7 +110,7 @@ does today.
   newest step; its title and note stay in view above the steps. A cramped
   Details of three columns follows the end of the steps, and "Before that" below
   them is there to scroll to. A timeline without steps yet shows its notice, which
-  is no list that scrolls and needs no floor. A box of the zones that scrolls fades out at its bottom edge (24px, to what lies behind it, in a light and a dark theme; a mask, so it takes no click and adds no scrolling box) while more lies below it, and not at its end or where all fits (`data-more` of `ui/region.ts`).
+  is no list that scrolls; without steps the timeline or the last clean needs its own height in place of the 10rem, else Details is cramped. A box of the zones that scrolls fades out at its bottom edge (24px, to what lies behind it, in a light and a dark theme; a mask, so it takes no click and adds no scrolling box) while more lies below it, and not at its end or where all fits (`data-more` of `ui/region.ts`).
   "History": List, the totals and the list of cleans (the region "List of
   cleans"), which scrolls on its own under the totals beside the clean also in a
   card, the two at most as high as the window less 14rem (at least 28rem, never
@@ -138,7 +145,8 @@ does today.
   in a card on the side column and on a phone the grid is as tall as its tiles
   and the page scrolls. "Settings": each of its columns on its own, from its top,
   as a region named by its sections ("Emptying the bin, Mop drying"); it has no
-  map, and the notices of the settings stay above the columns.
+  map, and the notices of the settings stay above the columns. "Schedule": List and Details, each on
+  its own; the map stays, and on the side column keeps its floor as in History.
 - The whole map is drawn at 0.8 of the size its view fits it in, in the middle,
   with a margin (a tenth of that box) on every side; zooming in goes on from
   there, and the largest magnification on screen is 5 times that box (6.25
@@ -239,8 +247,8 @@ does today.
   headline still names the room or "Zone cleaning"; on a trip to the dock, also paused on it, and while the dock
   works it says the state (`now-clean-actions-wide`, `now-dock-work-wide`). On a
   phone (`narrow`, `split`) a tab is 52px high with its icon (20px) above its label
-  (12px), and the tabs share the row equally; one whose label needs more, with 4px at
-  each side, takes it and the others share the rest, so no label is cut
+  (12px), and the tabs share the row equally; one whose label needs more, with 2px at
+  each side, takes it and the others share the rest, so no label is cut, also with five tabs at 320px
   (`tabs-phone`). From the medium form they are 44px high, with
   14px of padding, 4px between them and 6px between the icon and the label. The
   current tab's icon and label are in the primary ink with a 2px line under it.
@@ -367,7 +375,11 @@ Checking) and does not renumber this rule as 6. -->
     (`ui/media-viewer.tsx`: no other `<img>` of a photo in `ui/` or the panels; the
     map's own `MapPicture` has the only other), the one modal
     `ModalDialog` (`ui/dialog.tsx`: no other `<dialog>` in `ui/` or the panels), the one list of
-    warnings and notices `WarningList` (`ui/warnings.tsx`), the one choice of a
+    warnings and notices `WarningList` (`ui/warnings.tsx`, with `TabNotices` for the notices above
+    the zones of a tab), the way back of what opens in place of a list on a phone `Back` (`ui/back.tsx`), the row of a
+    thing that opens and has a switch of its own `EntryRow` (`ui/setting-list.tsx`), the question before
+    what cannot be undone `Question` (`ui/question.tsx`: a part's counter, Delete of a schedule), the choice of one of a
+    few things side by side as radio buttons `RadioTabs` (`ui/radio-tabs.tsx`: What to clean, how often a clean of the schedule runs), the one choice of a
     setting `SettingChoice` (`ui/settings.tsx`: chips or the water slider, for
     the rows and the phone's sheet `SettingsSheet`) with `RowChoices` around it (the choices
     of a row under their names: in the sheet, a room and the zones), the row a mode adds
@@ -635,11 +647,11 @@ are the rules of the controls, which the pull requests that add them keep; where
 - **Two paths.** Start, pause, resume, to the dock and the station's actions
   call core's services with `hass.callService`, as do Find the robot
   (`vacuum.locate`) and a routine (`button.press`); settings, passes, rooms, zones,
-  the jobs of the dock and a part's counter go through `roborock_dashboard/control`. The card writes
+  the jobs of the dock, a part's counter and a change of a schedule go through `roborock_dashboard/control`. The card writes
   to the vacuum no other way.
 - **Only on a tap or a key.** Nothing is sent on mount, re-render, a push or a
   reconnect, and nothing is sent again by itself. The one exception: 5 s after a
-  call that went through (not a setting, a part's counter, the order of the rooms, a skip, an added area nor Find the robot; a partial answer of rooms or zones
+  call that went through (not a setting, a part's counter, a change of a schedule, the order of the rooms, a skip, an added area nor Find the robot; a partial answer of rooms or zones
   counts, judged by its moment), if it still waits for core's state, the card
   asks once for `roborock_dashboard/refresh` (a job of the dock: unless `dock_task` is known by then, as its
   state says only that the mop is washed); a newer call replaces it, an
@@ -667,8 +679,8 @@ are the rules of the controls, which the pull requests that add them keep; where
 - **No question first.** Each button names what it does: "To the dock" while the
   robot is idle, "End and go to the dock" while a clean runs or is paused, Clean
   with what it cleans and, with several maps, the map. A setting applies when it
-  is chosen. A running clean can always be paused at once. The one exception:
-  the reset of a part's counter asks first, as it cannot be undone. The jobs of the
+  is chosen. A running clean can always be paused at once. The exceptions:
+  the reset of a part's counter and Delete of a schedule ask first, as they cannot be undone. The jobs of the
   dock ask nothing: the sentence over each button says what it does, and Stop ends it.
 - **A part's counter** (the board `now-parts-states-wide`): with controls every
   row of Parts is a button with a chevron, also while a clean runs; a tap opens
@@ -886,6 +898,74 @@ are the rules of the controls, which the pull requests that add them keep; where
   text), no dimmed rows and none of these lines. While the vacuum updates or is offline
   the rows keep their values, dimmed, neither open nor ask, and an open one closes;
   the header says why.
+- **Next clean** (the `now-docked-*` boards, its states on `schedule-states-wide`; `NextClean` of
+  `panels/now/next-clean.tsx`): a section of "Now" over the last clean, also with `controls: false`. Its headline is
+  when the vacuum starts next by itself ("Today 21:00", "Tomorrow 07:30", "Saturday 12 Dec, 09:00"), always the
+  time of the vacuum; under it what it cleans and in which mode. Cleans that are on and whose time
+  cannot be read are never left unsaid: a line counts them ("Not counting 2 set up in the Roborock app."), and
+  without another one the headline is "Set up in the Roborock app". "Schedule" beside the title opens that
+  clean in the tab, or the list where the next one is not known; a form there with changes, or whose Save is out, stays. The section is not there without either, thus also during a clean,
+  and while the schedules are not known: "Now" says nothing about it, the tab does. A focus in
+  it goes to "This clean" when a clean starts, else to "Details" of the last clean; "Schedule" gives it to the
+  row it opens, on a phone to the way back, and to the list where it opens no clean there.
+- **The rows of the schedule** (the boards' `schedule-*`; `EntryRow`). Two targets, none inside
+  the other: the switch, 56 × 44px, and the rest of the row, which opens the clean. Where there is no switch, On or
+  Off stands as text, and a triangle for a clean that the vacuum does not accept, with the
+  reason in the warning ink in place of what it cleans; how many of its rooms are gone from the map stands
+  under what it cleans in the same ink. One that only the app can set again says that in both places, and
+  nothing of turning it on. The switch acts at once and moves only with the live payload: its ring stands
+  until the answer, also through a push, and the other switches and Delete wait, dimmed. There is no queue, and nothing is
+  sent again (`useScheduleControls`, held by the shell, so that a change and what it has to say outlive a look at
+  another tab). One that is off and cannot be turned on waits, dimmed, with the reason under the row and in the opened
+  clean; an unknown reason has no words. An opened clean says that it can be turned off, on or deleted here
+  only where that holds. While the rooms of the current map are not known, a clean of
+  rooms does not say why it cannot be changed. Without the right to
+  change the schedule one line over the list says so, all switches are dimmed and there is no Delete, no form, and Add is dimmed. With
+  `controls: false` On and Off stand as text, without that line. What a change has to say stands at the top of the tab, one at a time, until the next change, the
+  next version of that clean or a new connection. **Delete** stands at the end of an opened clean and asks first
+  (`Question`), with the focus on Cancel; Esc and Cancel give it back to Delete. Once the clean is deleted the focus
+  goes to the next row, else to the list. The rooms of a clean are drawn as Clean draws the chosen ones, but take no
+  tap, and never touch what Clean will clean. Rows stay while they are read again; what
+  was not read is never shown as "no cleans". A clean deleted elsewhere closes, and the focus goes
+  to the row shown last, else to the first one.
+- **The form of a schedule** (`panels/schedule/form.tsx`; the boards' `schedule-*`). A clean that can be
+  changed here opens as the form, and Add opens an empty one, once the integration told the modes; the rest stays text. The
+  form changes a draft (`data/schedules.ts`) that the shell keeps by vacuum, so it outlives another tab, another
+  vacuum, another width and a reconnect; only Save sends, once. Without a change of the user's the draft
+  follows the list and the map; with one it stays whatever comes, also when its clean is gone, and out of sight while the user may not change schedules, whichever clean is looked at then. While it has changes the other
+  rows, Add, the way back and every switch, also that of its own clean, wait with one line
+  ("Save or cancel the changes first.", under the title of the list, on a phone under Save), as a switch would give the clean another version and Save would be refused.
+  Save waits only for what a line under it names (or, while the rooms of the map are not known, the line of
+  What), never for a change of the user's; the place of that line, as that of the nearest date, is always kept, so that
+  nothing of the form moves under a second quick tap. On a phone it names what Save waits for first, else why the way back
+  waits. While a change of another clean is out Save waits too, dimmed and without a line: the ring of that clean's switch
+  in the list says it (on a phone one step back). Save reads "Save and turn on" for a clean that is not on. While it is
+  out the whole form waits, for up to a minute and a half, as it was sent: a push changes nothing of it. A saved clean is open
+  then, without a notice unless it is off, is not accepted or has other settings than those chosen. Any other answer keeps the
+  form with one notice at the top of the tab, and nothing is sent again by itself (`afterSave`): after a clean that
+  changed or was stored at another time or place the next Save replaces what the vacuum has now, after one that is gone it makes a new
+  clean, and after a change of the map the rooms are to be chosen again; one that was not confirmed stays the same clean. Of one
+  stored elsewhere the notice says to delete it unless it is known to be off. A form without a change of the user's takes over a clean that
+  somebody else changed, so that "Save and turn on" undoes nothing. Once the list has the clean as the form shows it, the form is done as after a
+  saved one, also when its Save was not confirmed. What a Save has to say stays with its draft, else with its clean, through a reconnect and
+  another vacuum, until the next Save, Cancel or a change of that clean here. Without a changed draft it goes also with another version of the clean and
+  as the user opens another one, taps Add or goes back to the list. On a phone, where no row stands beside the form, that notice has a second line with what
+  the vacuum has now ("On the vacuum now: …"), where it differs from what was set; it comes with the notice, so nothing moves later. Cancel drops the changes: a new clean gives back what was open before it and the focus
+  to Add; on a phone the list comes back. On the map the rooms of the draft have checks, no
+  numbers, and never touch what Clean cleans; the hint to tap them is not there while no tap is taken. On a phone Save and Cancel stick to the bottom of the
+  window as the last thing of the tab, so that nothing stays under them.
+- **How often a clean of the schedule runs** (When of the form; `RadioTabs`). "Chosen days" and "Once" are a change like
+  any other, and going there and back loses no day. Once has no date to choose: the line of the nearest date says it, the
+  first that is at least 2 minutes away, worked out by the vacuum's clock at every drawing, never by the browser's. The form draws itself anew as each minute begins, so the
+  date moves by itself, but not while its Save is out. That very date goes with Save, and the
+  integration says whether it still comes next. When it does not, the form stays, with the new date and a notice; only where the clock of the
+  device is wrong by minutes the date is the same one, and a second Save is refused too. The days stand unseen in their
+  place meanwhile, so that nothing moves with the choice. Without the clock of the vacuum the choice is not there, but for a
+  clean that runs once already, whose Save then waits with the reason. One of the app opens in the form also when its date
+  has passed: "This time has passed." stands then in the place of the days, and the line of the date reads "After saving: …", as
+  nothing starts then before a Save, which puts the nearest date in its place. A stored date is still to come
+  today until its time, tomorrow and the day after, and any other has passed (`daysAhead`, as the integration counts): for that notice,
+  the list and another clean at the same time, which counts by the day of the week of its date while that is still to come.
 - **The jobs of the dock** (Maintenance on the boards' `settings-*`; `DockJobs` of
   `ui/controls.tsx`): "Clean the tray" and "Drain the vacuum's tank", each a pill without
   an icon under a sentence of what it does. A tap sends the control once. The pill waits
@@ -1230,7 +1310,8 @@ are the rules of the controls, which the pull requests that add them keep; where
   tap hits a pin). The width and look specs walk the tabs by their buttons,
   so a new panel is checked by them without editing them.
   `card/e2e/settings.spec.ts` holds the columns of Settings at each form, its groups and
-  a switch.
+  a switch, `card/e2e/schedule.spec.ts` the columns of Schedule, its way back,
+  Save at the bottom of a phone, rooms by touch, the form by keyboard and the two targets of a row on a phone, and the focus of the question of Delete.
 - `scripts/wsl_mockup_guard.sh` (rule 10) puts each board beside the demo; it
   does not fail on a difference, so whoever runs it looks at the pictures. Which demo
   state, panel and width belong to each board is in the table of the boards'

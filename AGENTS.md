@@ -31,14 +31,15 @@ state of a board says so (FRONTEND rule 10).
   allowlist of `control.py` (settings of the cleaning, of the vacuum (carpets,
   floors, its own and its camera) and of the dock, passes, rooms and
   zones, both also with settings of their own, a part's counter, the order and the settings of the rooms, the whole home, two jobs of the
-  dock: clean its tray and drain the vacuum's tank, and during a
+  dock: clean its tray and drain the vacuum's tank, a schedule that the vacuum keeps:
+  on, off, deleted or saved, and during a
   clean: skip the place, add an area, go back to the clean):
   never on an update, a timer, a reconnect, a reload or a retry, one control at a time per
   vacuum, and with one read-back after success, also a partial one (the first
   of two or three commands went through); in one case also when nothing was sent
   (back to the clean, below), after a timeout of a start with settings of its own
   (below) too, and for the settings of the rooms and a setting of the vacuum
-  or the dock that core does not have, or of the camera, also after a timeout or a failure, with our own reads. Any signed-in client can send the request, so the integration checks the robot's state itself and does not
+  or the dock that core does not have, or of the camera, or a schedule, also after a timeout or a failure, with our own reads. Any signed-in client can send the request, so the integration checks the robot's state itself and does not
   rely on what the card disables, nor on it for who the user is (below). A control may wait a few seconds for a
   request of ours in flight, and for the rest of the 2 s after the last control:
   a wait on the user's request, not a timer. One change of a setting, of the cleaning,
@@ -91,15 +92,17 @@ state of a board says so (FRONTEND rule 10).
 - Who may change: every signed-in user, with two exceptions, each an option. With the option "Who can change
   the settings of the vacuum" (`change_device_settings`) set to administrators only, the
   integration refuses `set_device_setting` of anybody else (`admins_only`), whatever the
-  group but that of the camera. It asks the user of the connection first of all, before the control: no slot, no
+  group but that of the camera, and every change of a schedule (turning on, turning off,
+  deleting and saving, `SCHEDULE_ACTIONS`). It asks the user of the connection first of all, before the control: no slot, no
   wait, no read, nothing sent; the log names no user. The default, and what a damaged value
   counts as, is everybody. The live payload gives the rows that reason per connection
-  (`locked_groups`), at every push. Everything else stays for everybody: cleaning and its
+  (`locked_groups`), at every push, and says `can_change` of the schedules. Everything else stays for everybody: cleaning and its
   settings, those of the rooms, a part's counter, the jobs of the dock, the reads, seeing
   photos, starring them, and history. The option does not cover the entities and actions of core's Roborock integration
   nor the app: its description says so.
 - The option "Who can change the settings of the camera" (`change_camera_settings`) does the
-  same for the group `camera` and for deleting saved photos. Its default, and what a missing
+  same for the group `camera`, for deleting saved photos and, together with the option above,
+  for turning on what starts no clean, as a patrol (`can_turn_on_other`, below). Its default, and what a missing
   or damaged value counts as, is administrators only. The integration refuses `photo_delete` of
   anybody else (`admins_only`) before it touches anything, and a `photo_update` that takes the
   star that alone keeps a photo, as the next pruning would delete it: that is judged by the
@@ -125,7 +128,8 @@ state of a board says so (FRONTEND rule 10).
   commands (`get_*`, `app_get_dryer_setting` for the drying of the dock, and for the
   floors and the carpets `app_get_robot_setting`, for the carpets also
   `app_get_carpet_deep_clean_status`, and for them and after a read of the settings of
-  the rooms `app_get_init_status`), among
+  the rooms `app_get_init_status`, for the schedules also `get_timezone`,
+  `get_timer_summary` and `get_timer_detail`), among
   them `get_clean_record_map` with a record's start time, which
   reads the map of a past clean and changes nothing of core's own map, and, when
   the card shows the cleaning settings: as they come on screen, on a change of
@@ -155,11 +159,11 @@ state of a board says so (FRONTEND rule 10).
   table of rooms, or names none of the map, is told as such, never as rooms
   without settings. The card's reads of the sequence, of the order and of the settings of
   the rooms wait within their 5 s for each other and for a read of the settings of the
-  vacuum or the dock (below); while a control holds the slot they are `busy`. Writes are only the
+  vacuum or the dock or of the schedules (below); while a control holds the slot they are `busy`. Writes are only the
   allowlisted commands of `control.py`, each pinned with its builder in
   `tests/integration/test_control.py` (the settings of the vacuum and the dock in
   `test_control_device_settings.py`, those of the camera in `test_control_camera.py`, more of the settings of the rooms in
-  `test_control_room_settings.py`) and `tests/sim/commands.py`. A new write
+  `test_control_room_settings.py` and of the schedules in `test_control_schedules.py`) and `tests/sim/commands.py`. A new write
   command or a new action needs the owner's yes on its row and its
   confirmation before it is implemented.
 - Three settings of the dock are not in core: the water temperature
@@ -195,7 +199,7 @@ state of a board says so (FRONTEND rule 10).
   of both groups: one read serves both, and a change of one bit keeps the others. The
   robot's region, which decides the code of "vacuum only", comes from
   `app_get_init_status`: read with
-  the group `carpet` until it told it, and after a read of the settings of the rooms on a
+  the group `carpet` or the schedules (below) until it told it, and after a read of the settings of the rooms on a
   robot that can start rooms with them, there only while no such read was sent, answered or
   not, since the start of Home Assistant. It is kept in memory by the
   vacuum's hash, also through a reload. After a change of what the robot does on
@@ -214,6 +218,100 @@ state of a board says so (FRONTEND rule 10).
   core's. A robot that keeps several periods of do not disturb (bit 140 of the feature
   text of the account, which core's device holds) has none of its rows: other commands
   set them.
+- The schedules stored on the vacuum are read on a client's request only
+  (`roborock_dashboard/schedules`), on a robot with feature 122, never from a timer:
+  `get_timezone`, `get_timer_summary`, then one `get_timer_detail` per schedule, and once
+  per run `app_get_init_status` for where the robot keeps them, until it told. The tab
+  asks as it comes on screen, at most every 10 s per vacuum from the end of the last
+  series. Now asks as it comes on screen or reconnects when the last read is more than 10
+  minutes old, and while it stays on screen once the shown clean has passed or 6 h after
+  the last read, and once an hour after a read that failed; else the answer comes from
+  memory. The slot is free between the requests, and they wait as the reads of the
+  settings do, but the time that others hold the slot does not count to the 60 s. A
+  detail or the zone without an answer is asked once more in a series. Around a change
+  of a schedule (below) its own reads go without the 10 s and the 10 minutes. After any failure
+  but that of the zone (also no turn in time, a lost core, or a robot that does not tell
+  where it keeps them) the schedules are told as not read, never as none. Kept in memory
+  only.
+- The next clean is the first wall time after the robot's wall time now, within 7 days,
+  of the schedules that are on, start a clean and have a time we can read. A "once"
+  is still to come when its date is today, with its time not passed, tomorrow or the day
+  after; any other date has passed, as the robot keeps no year. Wall times are compared as
+  they stand.
+  In the hour that a clock change skips or repeats we show the time as written and
+  promise nothing.
+- The three writes of a schedule (the third, a save, below), approved and compared with
+  the app plugin, but tried on the simulated vacuum only: on or off with `upd_timer` (`[id, "on"]` or `[id, "off"]`)
+  and delete with `del_timer` (`[id]`, one id, never an empty list). Only on a robot with
+  feature 122 that told that it keeps its schedules itself (`not_offered`), not while its
+  state is not known, during an update or offline (`robot_busy`); a clean holds none
+  back. The schedule is read right before, in that very control: without an answer nothing
+  is sent (`unavailable`), and what is so already sends nothing. An error answer to that
+  read has the list read once: an id not in it is gone.
+- Off and delete go whatever the schedule became since the user saw it; one that is gone
+  cannot be turned off (`settings_changed`), nor one in a shape we do not know (`not_offered`).
+  On goes only for the version the user saw (`settings_changed`), and not for one the robot
+  does not accept any more, with a room that is gone from the current map, or that runs
+  once in a zone nobody knows (`not_offered`), nor for one that runs once and is due in
+  less than 2 minutes or not still to come (`time_passed`): for that one the
+  zone is read too, and without its answer nothing is sent. What starts no clean, as a
+  patrol, is turned on only by who may change both the vacuum's settings and the camera's
+  (above), else `admins_only`: the integration adds that right to the request, never
+  the client, and the fresh read tells what the schedule is. The live payload gives the
+  reason against turning on each schedule (`blocked`) by the same rule (`turn_on_block`),
+  and `can_turn_on_other` per connection.
+- Each of the two goes once (below) and is read back in the same control, 1 s after the robot's answer
+  or 5 s after its silence, and once more 5 s later when the change does not show: a
+  switch by its detail, a delete by the list. That read decides: `ok` with the change
+  there, whatever the robot answered, else `timeout`, or `failed` when it refused the
+  write. An `ok` of the robot alone proves nothing. No request of the read-back starts 60 s
+  after the change began, and nothing is written again. What these reads tell is shown at once, also
+  while a series runs: the later answer counts. After a change that was not seen, or when
+  the list holds other ids than we know, the schedules are in doubt (`unasked`) and the
+  next request of a client reads them.
+- Saving a schedule makes a new one or replaces all of one: `set_timer` with one entry
+  (`[[id, [cron, ["start_clean", {...}]]]]`), its time on days of the week or on one date, on a
+  robot as above that also has feature 114. The whole home is said in so many words, never by
+  leaving the rooms out; rooms go only with feature 4096, for the current map and grid
+  (`map_changed`). The settings are only what their mode offers (`not_offered`), SmartPlan
+  only for the whole home, and custom only where the entry has it already, as 2 passes on a
+  robot that does not keep the passes as a setting.
+- A save has either `days` or `date`, never both. A date is stored only when it is the
+  first on which that time comes at least 2 minutes from now in the robot's zone
+  (`time_passed`). Another one is never put in its place. The zone is read for
+  it in that control, last: without its answer nothing is sent (`unavailable`), nor for a zone
+  nobody knows (`not_offered`). Turning on a stored one that runs once goes by the same. Only
+  one that is as asked and on already is `ok` without that check, as nothing is sent. A zone
+  other than the one the clients were told puts the schedules in doubt.
+- An edit goes only for the version the user saw (`settings_changed`) and only for an entry
+  we understand in full (`edit_of`), as it writes all of it anew. A new one needs a free id
+  (`settings_changed`, unless the entry there is as asked: the same request again), and at
+  most 10 are made, known patrols not counted (`too_many`). A saved schedule is on: one that
+  is as asked already, also a new one, is not stored again, only turned on when it is off;
+  but an edit stores one the robot does not accept any more.
+- The read-back of a save compares what we sent (`made_of`) and decides as above, so `ok`
+  goes only with one. A save sends at most one `set_timer`, one `upd_timer` on and one off,
+  in this order and never an on after an off, all in the same control. Stored as
+  asked but off, it is turned on (`ok` also when that does not show; where nothing was stored
+  and it was only turned on, `ok` needs it on). On at another time or
+  place, or in a shape we do not know, it is turned off at once, also when only the read
+  after the turning on shows that. That and other settings, with which it keeps the status
+  the robot gave it, are `saved_differently`, and `differs` says which. The answer
+  has the entry as last read (`schedule`).
+- A save holds the slot for up to 60 s, and up to about 95 s when it turns a wrong one off
+  last (`SCHEDULE_OFF_SECONDS`); live reads wait meanwhile.
+- A save that no read confirmed is remembered (`unsure_saves`, in memory, also through a
+  reload). When the robot made something of it that is on at another time or place, the next
+  save of that id only turns that off (`saved_differently`), unless the user saw that very
+  entry or it is as asked now. Only a save does so: a read
+  alone never writes.
+- Known limits of a save. The robot does not give `clean_mop` back, so an edit sends 1. A
+  reload cancels a control as a stop does: after one right behind the write, or two silent
+  read-backs, a wrong entry may stay on until the next save of it, and a restart forgets
+  that. After an edit that never arrived, a save with an old version turns off an entry that
+  the user changed in the app meanwhile. And when the local connection fails or the robot
+  answers with an error, the library sends the same command once more over the cloud at
+  once, which could undo a change made in between.
 - The writes the owner approved, sent as the Roborock app sends them (compared
   with the app plugin): one setting with its own command, on every model
   (`set_custom_mode` suction, `set_water_box_custom_mode` water, `set_mop_mode`
@@ -395,7 +493,7 @@ state of a board says so (FRONTEND rule 10).
 - The library sends a command over the local connection and, after 10 s without an
   answer, again over the cloud. The whole home, the two starts with settings of their own, a skip, an added area, back to
   the clean and the two jobs of the dock would do more than asked when carried out twice, a late second send of
-  the dock's drying or of what do not disturb suppresses or of an option of the camera could undo a newer change, and one of a setting that a clean holds
+  the dock's drying or of what do not disturb suppresses or of an option of the camera or of a schedule could undo a newer change, and one of a setting that a clean holds
   back (above) could fall into a clean, so these go out once
   (`CommandRule.once`): we stop waiting after `SEND_ONCE_SECONDS` (9 s) and answer
   `timeout` (the log says `given up before a second send`). Only silence is cut
@@ -408,7 +506,7 @@ state of a board says so (FRONTEND rule 10).
   carries the whole value (that of the rooms the whole table), so the second changes nothing, unless the same setting was
   changed again meanwhile: then it could undo that change.
 - A skip, back to the clean and the two jobs of the dock, as the dock's drying, what do not disturb
-  suppresses, the settings of the rooms, a start of rooms with them, the options of the camera and those that a clean holds back (above), read the robot first, in
+  suppresses, the settings of the rooms, a start of rooms with them, the options of the camera, a schedule and those that a clean holds back (above), read the robot first, in
   the control slot, and send nothing without an answer to that very read: a skip reads
   the live timeline to its end
   (an answer cut short is shown, but sends nothing; the command names no
@@ -450,8 +548,9 @@ state of a board says so (FRONTEND rule 10).
   writes go over the core Roborock integration's objects.
 - No polling timers of our own: work is triggered by core's updates (the
   exceptions are single waits: one after a user's action, below, the 2 s before the
-  read-back of a change of the camera, above, and 1 s before a
-  read of the settings of the vacuum or the dock that a client set off is tried again, when it gave way
+  read-back of a change of the camera, the 1 s or 5 s before that of a schedule and the
+  5 s before its second one, above, and 1 s before a
+  read of the settings of the vacuum or the dock or of the schedules that a client set off is tried again, when it gave way
   to a live read that then did not start). During a
   clean and its dock tail the live timeline is read at core's updates at least
   15 s apart, and, when core shows a new state of the robot, at the first core
@@ -485,8 +584,9 @@ state of a board says so (FRONTEND rule 10).
   the cleaning order, the settings of the rooms (also around a change of them and before a
   start with them) and the reads
   of the settings of the vacuum and the dock (above;
-  for those that a clean holds back also the status before a change), the reads around a
-  change of the camera, those around an
+  for those that a clean holds back also the status before a change), those of the
+  schedules (above), the reads around a
+  change of the camera or of a schedule, those around an
   action during a clean, the `get_status` before a job of the dock, the one before back to
   the clean and core's read-back when that sent nothing (above) and core's refresh of
   the vacuum (`roborock_dashboard/refresh`, above) are the other reads a client may set off; the refresh is a full poll
@@ -534,8 +634,8 @@ state of a board says so (FRONTEND rule 10).
   clean runs, one at a time, only with the option to save them on. They go after
   live reads, core's refresh when the dock is done and the one map refresh after
   a clean, and before the history and
-  the past maps (while a series of reads of the settings of the vacuum or the dock is under way, all
-  three wait for its end): the robot serves only the
+  the past maps (while a series of reads of the settings of the vacuum or the dock or of
+  the schedules is under way, all three wait for its end): the robot serves only the
   photos of its newest clean, while records, timelines and maps stay readable as
   long as it lists the clean. A photo that got an answer lets the next one go at
   once, one without an answer waits for core's next update, and a live read
@@ -646,9 +746,11 @@ state of a board says so (FRONTEND rule 10).
   data); use a hash. The one existing exception is the entity `unique_id`, which
   contains the full device id (`duid`) and must not be changed.
 - The diagnostics download holds counts, flags and states only (the model, the
-  version, the robot's state, the kind of job in flight): no device ids (vacuums
+  version, the robot's state, the kind of job in flight; of the schedules how many
+  there are and whether they and their zone were read): no device ids (vacuums
   by hash prefix and `short_id`), record ids or times, names, photo uids, links
-  or bytes; an error only by its type.
+  or bytes, and no id, time, day, room or zone of a schedule; an error only by its
+  type. The log keeps to the same for the schedules.
 
 ## Code
 
@@ -733,7 +835,8 @@ A change that adds behaviour must be understandable from a debug log.
   tree outside the repository. The pre-commit hooks (in WSL:
   `scripts/wsl_precommit.sh`) run the Python checks; they are optional.
 - The browser tests live with the card, in `card/e2e/`; the `e2e` job of CI runs
-  them (in WSL: `scripts/wsl_e2e.sh`, see
+  them on Chromium and the `webkit` job those of the phone on WebKit, the engine of
+  the iPhone (in WSL: `scripts/wsl_e2e.sh`, see
   [Browser tests](CONTRIBUTING.md#browser-tests)). A pull request that changes
   what the card shows or does adds or updates a spec in `card/e2e/` (the
   `no-e2e` label only when there is nothing to see). Behaviour that needs a real
@@ -747,6 +850,10 @@ A change that adds behaviour must be understandable from a debug log.
   reviewer adds a spec for a case a unit test already covers.
 - A new browser test is shown to fail with the behaviour broken before it is
   trusted.
+- The Python tests run in several processes at once, in any order: a test shares
+  nothing with another one (no fixed port or path, files only under `tmp_path`)
+  and waits for what happens, not for a number of turns of the loop, where a
+  thread or a timer is involved.
 - `scripts/wsl_test.sh` and `scripts/wsl_card.sh` each build in one folder
   shared by all checkouts and worktrees: never run two of the same at once.
   After a change of the pins run `wsl_test.sh` with `REFRESH=1`.

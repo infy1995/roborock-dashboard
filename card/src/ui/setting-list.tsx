@@ -30,6 +30,7 @@ export function SettingRow({
   open,
   end,
   note,
+  current,
   checked,
   describedBy,
   class: name = '',
@@ -37,8 +38,9 @@ export function SettingRow({
   onTap,
 }: {
   icon?: IconName;
-  label: string;
-  value: ComponentChildren;
+  label: ComponentChildren;
+  /** Left out where the row only opens something (`EntryRow`). */
+  value?: ComponentChildren;
   /** A change the vacuum does not show yet: whether one of it is on its way, or it waits for its turn. */
   pending?: { sending: boolean } | null;
   /** Takes no tap now; the caller's `onTap` still hears it. */
@@ -48,7 +50,9 @@ export function SettingRow({
   open?: boolean;
   end?: IconName;
   /** What the setting does, under its name. */
-  note?: string;
+  note?: ComponentChildren;
+  /** The entry of a list that is shown beside it. */
+  current?: boolean;
   /** Makes the button a switch, which shows whether it is on in the place of its value. */
   checked?: boolean;
   /** The id of a line beside it that says more of it. */
@@ -86,6 +90,7 @@ export function SettingRow({
       class={classes}
       role={checked === undefined ? undefined : 'switch'}
       aria-checked={checked}
+      aria-current={current || undefined}
       aria-expanded={open}
       aria-disabled={off || undefined}
       aria-busy={pending !== null || undefined}
@@ -95,6 +100,75 @@ export function SettingRow({
     >
       {head}
     </button>
+  );
+}
+
+/**
+ * A row of a list of things that open, with a switch of its own: two targets, as no
+ * button may hold another. The one that opens is the head of a setting row, and the
+ * stylesheet lets it take every tap of the row but those on the switch.
+ */
+export function EntryRow({
+  label,
+  note,
+  selected,
+  dim,
+  toggle,
+  aside,
+  waits = false,
+  onOpen,
+  rowRef,
+}: {
+  label: ComponentChildren;
+  /** The lines under it. */
+  note?: ComponentChildren;
+  /** It is the one shown beside the list. */
+  selected: boolean;
+  /** Its first line is quiet, as it is off. */
+  dim: boolean;
+  toggle: { checked: boolean; pending: boolean; disabled: boolean; name: string; onToggle(): void } | null;
+  /** What stands in the place of the switch where there is none. */
+  aside?: ComponentChildren;
+  /** It cannot be opened now: dimmed, and a tap on it does nothing. */
+  waits?: boolean;
+  onOpen(): void;
+  rowRef?: Ref<HTMLElement>;
+}) {
+  // What the switch showed as it was pressed, null for one that took no tap: a push may change it since.
+  const usable = toggle !== null && !toggle.disabled && !toggle.pending;
+  const press = usePress(() => (usable ? toggle.checked : null));
+  return (
+    <div class={['entry-row', selected && 'selected', dim && 'dim', waits && 'waits'].filter(Boolean).join(' ')}>
+      <SettingRow label={label} note={note} current={selected} off={waits} dim={false} rowRef={rowRef} onTap={() => !waits && onOpen()} />
+      {toggle ? (
+        <button
+          type="button"
+          class="entry-switch"
+          role="switch"
+          aria-label={toggle.name}
+          aria-checked={toggle.checked}
+          aria-disabled={toggle.disabled || undefined}
+          aria-busy={toggle.pending || undefined}
+          {...press.handlers}
+          onClick={(event) => {
+            const pressed = press.pressed(event);
+            if (!usable) {
+              return;
+            }
+            if (pressed && pressed.was !== toggle.checked) {
+              console.debug('roborock-dashboard-card: a tap on the switch of a row ignored (it changed under the finger)');
+              return;
+            }
+            toggle.onToggle();
+          }}
+        >
+          {toggle.pending ? <Spinner /> : <span class="setting-switch" />}
+        </button>
+      ) : (
+        <span class="entry-aside">{aside}</span>
+      )}
+      <Icon name="next" size={20} />
+    </div>
   );
 }
 

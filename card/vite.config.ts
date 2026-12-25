@@ -106,6 +106,12 @@ export default defineConfig(({ command }) => ({
         // The rows of the Settings tab that send a setting, and the tab.
         'src/ui/setting-list.tsx': CRITICAL,
         'src/panels/settings/**': CRITICAL,
+        // The way back of an opened clean on a phone, shared by History and Schedule, and what
+        // the tab Schedule says of the cleans that start by themselves.
+        'src/ui/back.tsx': CRITICAL,
+        'src/panels/schedule/**': CRITICAL,
+        // The question before what cannot be undone.
+        'src/ui/question.tsx': CRITICAL,
         // The settings sheet of a phone: its focus, its notices.
         'src/ui/settings-sheet.tsx': CRITICAL,
       },

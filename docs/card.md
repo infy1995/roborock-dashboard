@@ -1,14 +1,15 @@
 # Dashboard card
 
 The card shows one vacuum: its name and battery level, a "Now" panel with the
-current clean or the last one, a "History" panel with the past cleans, for a
+current clean or the last one, for a vacuum that keeps its own schedule a
+"Schedule" panel with it, a "History" panel with the past cleans, for a
 vacuum with obstacle photos a "Photos" panel with the saved ones and, for a vacuum
 with settings of its own or of its dock, a "Settings" panel. Its
 controls, on your tap only, pause or resume a clean (and start one in an error),
 end it and return the vacuum to the dock, and run the dock's actions through the core Roborock
 integration's services and switches; the cleaning settings, also those of each room, a clean of the whole
 home, of chosen rooms or of drawn zones, the order of the rooms, a skip, an added
-area, the way back to a clean, the reset of a part's counter, the
+area, the way back to a clean, the reset of a part's counter, setting a clean of the [schedule](#schedule), turning it on or off or deleting it, the
 [settings of the dock, the carpets, the floors, the vacuum and its camera](#settings) and the dock's [maintenance](#maintenance) go through the integration's own
 [control command](websocket.md#roborock_dashboardcontrol). The card also makes
 the vacuum say where it is ([Find the robot](#find-the-robot)) and starts the
@@ -42,6 +43,14 @@ Choosing rooms on the map before a clean (the Clean section shows the chosen roo
 and "Order" opens the [cleaning order](#cleaning-order)):
 
 ![Choosing rooms on the map](images/card-rooms-wide.png)
+
+Schedule: the cleans that the vacuum starts by itself, and the opened one with its
+time, days, rooms and mode (on a phone the list comes first, and the clean opens in its
+place):
+
+![Schedule, wide layout, one clean open](images/card-schedule-wide-light.png)
+
+![Schedule on a phone](images/card-schedule-phone-light.png)
 
 History: the totals and past cleans, the map of the selected clean with its
 obstacles, and its facts:
@@ -127,12 +136,12 @@ on the left (the warnings first, then [Clean](#controls) and the
 [routines](#routines), then, while the vacuum cleans, "This clean",
 "Before that" and the parts; between cleans the Dock, the parts and
 "Before that"; in three columns "Before that" is not in the list
-but under the timeline), the map in the middle, and the timeline or the last
-clean (the details) on the right.
+but under the timeline), the map in the middle, and the timeline, or the
+[next clean](#next-clean) and the last one (the details), on the right.
 
 | Width inside the card | Layout |
 | --- | --- |
-| below 700 px (a phone, most columns of a dashboard) | One column: the warnings, the map, Clean and the routines, then, while cleaning, "This clean", the timeline, "Before that" and the parts; between cleans the last clean, the Dock, the parts and "Before that". |
+| below 700 px (a phone, most columns of a dashboard) | One column: the warnings, the map, Clean and the routines, then, while cleaning, "This clean", the timeline, "Before that" and the parts; between cleans the [next clean](#next-clean), the last clean, the Dock, the parts and "Before that". |
 | 700 to 1299 px (for example a panel view on a laptop) | The list on the left (30% of the width, 280 to 340 px), on its right the map, and below the map (in this side column) the timeline or the last clean. "Before that" is in the list: above the parts while the vacuum cleans, below the parts between cleans. |
 | from 1300 px (for example a panel view on a monitor, or on a laptop with the side bar of Home Assistant closed) | Three columns: the list (340 px) on the left, the map in the middle, the timeline or the last clean (340 px) on the right, with "Before that" under it. "Now" is then at most 100rem wide (1600 px at the default text size), in the middle of the card. |
 
@@ -216,7 +225,7 @@ The notice goes when the vacuum's state changes or the connection comes back.
 The buttons follow the state that core reports, which it refreshes after a call
 and then on its own schedule. So that the state does not lag, about 5 seconds
 after a call went through (a button, a routine, an action of the dock, a clean of
-rooms or zones, the whole home, the way back to a clean or a job of the dock's [maintenance](#maintenance), never a setting, a part's counter, the order of the rooms, a skip, an added area or Find the robot) the card asks the integration once to have core read the
+rooms or zones, the whole home, the way back to a clean or a job of the dock's [maintenance](#maintenance), never a setting, a part's counter, a change of the schedule, the order of the rooms, a skip, an added area or Find the robot) the card asks the integration once to have core read the
 vacuum again, if the call still waits for the state; when that works, the state
 follows within seconds; when the integration declines it (it refuses while core
 does not hold every map of the vacuum, or when core's last update failed) or the
@@ -640,6 +649,17 @@ and an icon for how it ended (a check mark or a warning triangle); select one to
 open it in the history. A "History" link beside the title opens the tab. With no
 History tab the rows are not buttons and there is no link.
 
+### Next clean
+
+When your vacuum keeps its [schedule](#schedule) itself, "Next clean" stands above the last clean: when the vacuum
+starts next by itself ("Today 21:00", "Tomorrow 07:30", or a day further with its date, up to
+7 days ahead), what it cleans and in which mode. The time is that of the vacuum's own clock. "Schedule"
+beside the title opens that clean in its tab. Cleans whose time the card cannot read are
+counted in a line ("Not counting one set up in the Roborock app."); when there is no other, the section says only
+"Set up in the Roborock app". It is not there while a clean runs or is not finished, without a clean in the next 7 days, or
+when the schedule or the vacuum's time zone could not be read. The schedule is read when "Now"
+comes on the screen, at most every 10 minutes, so a change made in the Roborock app can show up later.
+
 ### Parts and Dock
 
 "Now" shows what the core Roborock integration's own entities tell about the
@@ -821,6 +841,84 @@ pins at all may have no obstacles on its map (see
 The core Roborock integration can draw obstacles into the map picture itself
 ("Obstacles" and "Obstacles with photo" in its options, off by default). If you
 turned them on and they double the pins, turn them off there.
+
+## Schedule
+
+The second tab lists the cleans that the vacuum starts by itself at a set time, whether you set them here or in the
+Roborock app, by their time. Here you can add, change and delete them, and turn them on and off.
+The card shows the tab when your vacuum keeps its schedule itself. Some vacuums keep it in the Roborock app
+instead, among them those of the US region: such a vacuum shows the tab after a restart of
+Home Assistant until it has answered for the first time.
+
+Each row has the time and the days (or the one date), what is cleaned and in which mode, and a switch. A
+line under it says when its time has passed or why it cannot be turned on and, in the warning colour, when a room of it is no longer on the map or
+why the vacuum does not accept it and whether you change it in the Roborock app (with a triangle). Patrols and cleans that the
+card cannot read are listed too, as set up in the app. Schedules of [routines](#routines) are not here.
+
+Tap a row to see the clean: when it starts, what it cleans, and its rooms on the map. From 700 px the
+clean stands beside the list, and the next one is shown first; on a phone it takes the
+place of the list. The rooms are shown only while the vacuum is on their map. Looking at them changes nothing of
+what [Clean](#choosing-rooms) will clean.
+
+### Setting a clean
+
+"Add" opens an empty form, and a clean that can be changed here opens as one. In it you choose
+
+- **When:** a time, and either "Chosen days", at least one day of the week, or "Once". A line under them says which
+  date comes next. A clean that runs once has no date to choose: it is the next time the vacuum's clock shows that
+  hour, at least 2 minutes from now, so nearly always today or tomorrow. "Once" is not there while the time zone of the vacuum is not known.
+- **What:** the whole home, or rooms that you tap on the map the vacuum uses now, and the mode with its suction,
+  water, route and passes, as for [a clean](#cleaning-settings). SmartPlan is there for the whole home only.
+  Customize cannot be chosen: of a clean of the whole home that has it, only the time and the days can be changed here.
+
+Nothing goes to the vacuum until you tap "Save". A saved clean is turned on, so for one that is off the button reads
+"Save and turn on". "Cancel" drops the changes. The form keeps them while you look at another tab, but not
+when the page is loaded again; until you save or cancel, the other cleans wait.
+A line under "Save" says what is still missing. The vacuum holds 10 cleans, not counting patrols, and two of
+them cannot be set for the same time on the same day.
+
+After "Save" the integration reads the clean back from the vacuum, which usually takes a few seconds and at most about a
+minute and a half. The form waits meanwhile, with a ring in the button. If all is well the clean is then
+open; else a line at the top of the tab says what happened. It stays until you save again, cancel, change that
+clean, open another one, tap "Add" or, on a phone, go back to the list, also
+through a lost connection and while the card shows another vacuum. On a phone, where the list is not beside the form, a second line
+says what the vacuum has now, when that is not what you set:
+
+| The card says | What to do |
+| --- | --- |
+| "The schedule changed meanwhile, so nothing was saved." | Somebody changed this clean. What you changed is still in the form: compare it with what the vacuum has now, and save again. If you had changed nothing, the form shows the clean as it is now. |
+| "This clean is no longer in the schedule." | Somebody deleted it. What you set is still in the form, and saving adds it as a new clean. |
+| "This time has passed. Check the date and save again." | The time was less than 2 minutes away, or already over, as the vacuum was asked. The form shows the date that comes next: save again, or choose another time. If the date stays the same and saving fails again, the clock of your phone or computer is wrong by some minutes: correct it. |
+| "The map changed. Choose the rooms again." | The rooms of the map were changed. The time, the days and the mode are still there. |
+| "The vacuum saved a different time or place than you chose, so the card turned this clean off." | It will not start. Check it and save again, or delete it. |
+| "The vacuum saved a different time or place than you chose and didn't confirm turning it off." | It may start at a time or in a place that you did not choose, so delete it. |
+| "Saved, but the vacuum changed some of the cleaning settings." | The clean is saved. Look at its mode, suction, water, route and passes. When the line also says that the clean is off, it will not start until you turn it on. |
+| "Saved, but this clean is off." or "Saved, but the vacuum still does not accept this clean." | It will not start as it is. Turn it on, or choose its rooms again. |
+| "The vacuum didn't confirm the change." | It may be saved or not. The form stays as it is; a second "Save" is of the same clean and makes no second one. Once the vacuum shows the clean as you set it, the form and this line go by themselves. |
+
+When the card could not confirm a save, look at the clean in the schedule before you rely on it.
+
+Setting a schedule here has not been tried on a real vacuum yet, only on a simulated one: look at the first one in the
+Roborock app.
+
+The vacuum skips a clean when its battery is below 20% or it is already cleaning.
+
+### Turning a clean on or off, and deleting it
+
+The switch of a row turns the clean on or off. It moves once the vacuum has the change; until then a ring turns in it
+and the other switches wait. Some cleans can only be turned off here: one whose time has passed (save it in its form for the next date), one with a room that
+is no longer on the map, and one that runs once while the time zone of the vacuum is not known. One that the vacuum
+does not accept has no switch. "Delete" in an opened clean asks first, as it cannot be undone. When something goes
+wrong, a line at the top of the tab says so. After "The vacuum didn't confirm the change" look at the schedule before
+you try again: the card reads it again, and never sends a change twice.
+
+With the option [Who can change the settings of the vacuum](entities.md#options) set to administrators only, the others
+see the schedule with "Add" and the switches dimmed, and cannot change or delete a clean. Turning on a patrol also needs the right to change the camera's
+settings, as it drives through your home with the camera. With `controls: false` the tab shows the schedule only.
+
+All times are those of the vacuum's own clock. When it is set to another time zone than Home Assistant, a line
+above the list says which one and what time it is there. "Couldn't read the
+schedule." has "Try again" beside it; the card never shows a schedule it could not read as empty.
 
 ## History
 
@@ -1317,7 +1415,7 @@ scroll. What does not fit scrolls on its own:
   map gives way last: it keeps at least 16 rem, and the timeline at least 10 rem
   of steps under its title; where both do not fit, the whole right column scrolls
   as one, its title with it. In three columns (from 1300 px) "Before that" stays
-  under the timeline or the last clean, which keeps the room that is left.
+  under the timeline or the last clean, which keeps the room that is left; the next clean stays above the last one.
 - "Now" with many warnings in a low window: where what is below the warnings
   would have less than 10 rem, the whole list scrolls as one, the warnings with
   it, so that nothing scrolls inside something else that scrolls.
@@ -1330,6 +1428,7 @@ scroll. What does not fit scrolls on its own:
   keeps at least 16 rem as on "Now". Without a map its line stands at the top and
   the details take the rest of that column.
 - "Photos": the photos, below the tabs, which stay.
+- "Schedule": the list, and the details of the clean; the map stays.
 - "Settings": each of its columns.
 
 A window lower than 650 px, for example a 1920×1080 screen at 150% display

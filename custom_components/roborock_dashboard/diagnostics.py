@@ -4,7 +4,7 @@ The download is meant to be attached to a public issue, so it holds counts,
 flags and states only: no device id (a vacuum is named by the first characters
 of its hash and by its `short_id`, the last four characters of its id), no record
 id or time, no photo uid or link, no room or device name, no entity id, no entry
-data and no bytes of a picture or a map.
+data, nothing of a schedule but how many there are, and no bytes of a picture or a map.
 """
 
 from __future__ import annotations
@@ -101,6 +101,7 @@ def _vacuum(hass: HomeAssistant, manager: VacuumManager) -> dict[str, Any]:
         "layers": lambda: _layers(manager),
         "clean_rows": lambda: _clean_rows(manager),
         "device_settings": manager.device_read_counts,
+        "schedules": lambda: _schedules(manager),
         "job_in_flight": lambda: manager.job_in_flight,
     }
     return {
@@ -215,4 +216,19 @@ def _clean_rows(manager: VacuumManager) -> dict[str, Any]:
     return {
         "readable": store.readable,
         "count": store.count if store.readable else None,
+    }
+
+
+def _schedules(manager: VacuumManager) -> dict[str, Any] | None:
+    """Counts and flags only; ``None`` for a robot without a list to read."""
+    view = manager.live.schedules
+    if view is None:
+        return None
+    return {
+        "status": view.status,
+        "on_robot": manager.source.schedules_on_robot(),
+        "entries": len(view.entries),
+        "unread": sum(entry.state is None for entry in view.entries),
+        "zone_known": view.zone is not None,
+        "zone_differs": view.zone_differs,
     }

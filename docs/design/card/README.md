@@ -252,9 +252,9 @@ Built: the settings of the dock, Maintenance and the tab bar.
   says why the actions are dimmed, or that drying starts over. What the vacuum does
   not have is not shown; `controls: false` draws plain rows and no Maintenance.
 - `tabs-phone`: the tab bar of a phone and a narrow card, 52 px high, with the icon
-  (20 px) above the label (12 px) and the 2 px line under the current tab; also with
-  five tabs (Statistics comes later) and at 320 px. The tabs have equal shares; a
-  tab grows past its share only when its label, with 4 px at each side, needs it, and
+  (20 px) above the label (12 px) and the 2 px line under the current tab; with
+  five tabs, with four on a vacuum without schedules, and at 320 px. The tabs have equal shares; a
+  tab grows past its share only when its label, with 2 px at each side, needs it (the bars of 390 px draw 4 px), and
   the others share the rest, so that no label is cut or touches the next one. From the medium form the
   bar stays as it is, with Settings last.
 
@@ -344,6 +344,50 @@ every `settings-*` board has all five.
 - The heads: a robot vacuum (Vacuum), a loudspeaker (Sound and voice), a finger on a button
   (Buttons and lights), a battery with a clock (Battery) and a moon (Quiet hours);
   a camera (Camera), a cube in a frame (Obstacle recognition) and the pictures of the tab (Photos).
+
+## The 0.19.0 boards
+
+The tab Schedule, second after Now, and the section Next clean on Now. The card shows
+all of it. In one thing it differs on purpose: for Once the boards of the states close the gap of the days,
+while the card keeps their place, so that nothing of the form moves with the choice.
+
+- `schedule-wide`, `schedule-medium`, `schedule-phone`: the list, the map and the form, where Now has
+  its columns. A switch acts at once; the rest of a row opens the clean, whose changes wait for Save. In the medium
+  layout When and What stand side by side under the map (under each other where a column would be
+  narrower than 260 px) and Delete stands beside Cancel. On a phone the form takes the place of
+  the list, with "‹ Schedule" as the way back, the map in What only for Rooms, and Save and Cancel at the bottom of
+  the window, with the line that says what Save waits for under them. A clean that is only shown has its switch in the list there, one step back. A chosen room has a check, never a number: the order of
+  the taps does not count. The boards draw the second clean, opened by a tap; by itself a wide card opens
+  the one that starts next.
+- `schedule-states-wide`: the states of the list, the notices after a change (at the top of the tab, over all columns, one at a
+  time), an opened clean that is only shown (plain rows without icons, as the facts of History) and Next clean. A
+  clean that the vacuum does not accept has a triangle in place of its switch. Why a clean cannot be
+  turned on stands under its row and in the opened clean; that it can be turned off, on or deleted here is said only where it can. The rows of the
+  boards of states leave the note under the list out where it says nothing about the state.
+- `schedule-form-states-wide`: the form: what Save waits for, one line under it; Once; what can be
+  changed of a clean in Customize; the refusals. While changes are not saved every switch waits, also that of the opened
+  clean: it would change the clean that Save is about to replace, and Save would be refused.
+- The boards share one week: it is Monday, 7 December, in the evening, so the next clean is 07:30 on Tuesday.
+- Next clean stands over Last clean in Details, on a phone between Routines and Last clean. It is on every
+  `now-docked-*` board, whose demo state is `schedules`. The other boards of Now do not draw it: during a clean, a pause or an
+  unfinished clean there is none, and the boards of states show only their own section.
+- The other boards show four tabs: a vacuum without schedules, or one that keeps them in the Roborock app, has no
+  tab Schedule, so they are right as they are.
+- On a phone the card has the map of an opened clean that is only shown under What, not in it: one map
+  serves every width.
+- The light theme: the opened row and the chosen days are the tint and the ink of the primary color, the border of the time
+  field and the track of a switch that is off are the control gray, warnings and the question of Delete take their
+  inks. `system` and `system-light` have a sample of each.
+- The lines of the form that come and go (the nearest date, what Save waits for) keep their place when empty, which the
+  boards do not draw; on a phone the second one also says why the way back waits.
+- On a phone the notice of a Save that the vacuum has otherwise has a second, smaller line with what the vacuum has now, as the
+  advice of a warning on Now. No board draws it.
+- No board draws a wide card with the whole home chosen (the map without a choice and without its hint), a medium or phone form
+  that is only shown, the states on a phone, the values of a row of What open (as in Clean on Now), a vacuum whose time zone is not known (no Next clean and no
+  Once), nor one that has the tab but takes no changes of its cleans (feature 114 missing).
+- No board draws the form of a clean that runs once and whose date has passed: "This time has passed." stands in the place of the days,
+  and the line of the date reads "After saving: Tuesday, 8 December" in place of "Next: …".
+- The icon: a calendar with a clock (Schedule, When and Next clean).
 
 ## The controls
 
@@ -562,7 +606,7 @@ redraws a board only for a state it adds.
   List (rule 7 of [FRONTEND.md](../../../FRONTEND.md)), and the card option
   `controls: false`, which hides every control. No control asks a question
   first: each button names what it does; only the reset of a part's counter
-  asks, as it cannot be undone (`now-parts-states-wide`). No board draws these states, which
+  and Delete of a schedule ask, as they cannot be undone (`now-parts-states-wide`, `schedule-states-wide`). No board draws these states, which
   the card shows by the same rules: an error on the way to the dock (To the
   dock, enabled, and neither Clean nor Resume, as core's start would send the
   robot to the dock), idle away from the dock with a clean open (Resume and End
@@ -609,12 +653,12 @@ guard.
 | [now-paused-phone](now-paused-phone.html) | Now paused, phone | 390 wide | `paused`, card | now |
 | [now-no-map-medium](now-no-map-medium.html) | Now without a map, medium layout | 900×1000 | `no-map`, panel | now |
 | [now-no-map-phone](now-no-map-phone.html) | Now without a map, phone | 390 wide | `no-map`, card | now |
-| [now-docked-wide](now-docked-wide.html) | Now, docked | 1440×900 | `long-clean`, panel | now |
-| [now-docked-medium](now-docked-medium.html) | Now docked, medium layout | 900×1000 | `long-clean`, panel | now |
-| [now-docked-cramped-medium](now-docked-cramped-medium.html) | Now docked, medium layout in a low window | 1280×644 | `long-clean`, panel (a window 700 px high) | now |
-| [now-docked-phone](now-docked-phone.html) | Now docked, phone | 390 wide | `long-clean`, card | now |
-| [now-docked-zones-wide](now-docked-zones-wide.html) | Now docked, zones | 1440×900 | `long-clean`, panel: Zones, Add zone twice | now |
-| [now-docked-zones-phone](now-docked-zones-phone.html) | Now docked, zones, phone | 390 wide | `long-clean`, card: Zones, Edit zones, Add zone twice, Done | now |
+| [now-docked-wide](now-docked-wide.html) | Now, docked | 1440×900 | `schedules`, panel | now |
+| [now-docked-medium](now-docked-medium.html) | Now docked, medium layout | 900×1000 | `schedules`, panel | now |
+| [now-docked-cramped-medium](now-docked-cramped-medium.html) | Now docked, medium layout in a low window | 1280×644 | `schedules`, panel (a window 700 px high) | now |
+| [now-docked-phone](now-docked-phone.html) | Now docked, phone | 390 wide | `schedules`, card | now |
+| [now-docked-zones-wide](now-docked-zones-wide.html) | Now docked, zones | 1440×900 | `schedules`, panel: Zones, Add zone twice | now |
+| [now-docked-zones-phone](now-docked-zones-phone.html) | Now docked, zones, phone | 390 wide | `schedules`, card: Zones, Edit zones, Add zone twice, Done | now |
 | [now-cleaning-rooms-wide](now-cleaning-rooms-wide.html) | Now, cleaning, the rooms of the clean | 1440×900 | `cleaning-rooms`, panel | now |
 | [now-dock-work-wide](now-dock-work-wide.html) | Now, the dock works during a clean | 1440×900 | `dock-work`, panel (the recorded `cleaning` clean with core's vacuum Docked and the live state `washing_the_mop`, no room named) | now |
 | [now-settings-sheet-phone](now-settings-sheet-phone.html) | Settings sheet on a phone | 1800 wide (four screens of 390×844) | none for the guard (a board of four screens); compared by hand, card 390 wide, the Settings line opened: with `settings` (screens 1 and 4), `settings-fails` (the notice of the second screen: a choice in the sheet that the demo refuses) and a choice in `settings` (the pending state of the third). No board draws the sheet with the mode not read (`settings-unknown`): its groups without options show a dash, dimmed, as the rows of board 7 of `now-settings-wide` do | now |
@@ -633,6 +677,11 @@ guard.
 | [now-parts-states-wide](now-parts-states-wide.html) | Now, the Parts section: resetting a counter | 1440 wide | none for the guard (a made board of states); compared by hand with `parts-soon` (its rows opened, a reset sent) and `parts-fails` (the notice) | now |
 | [now-routines-find-wide](now-routines-find-wide.html) | Now, routines and finding the robot | 1440 wide | none for the guard (a made board of states); compared by hand with `idle` (two routines) and `control-fails` (the notices) | now |
 | [now-warnings-states-wide](now-warnings-states-wide.html) | Now, the warnings with advice | 1440 wide | none for the guard (a made board of states); compared by hand with `warnings` | now |
+| [schedule-wide](schedule-wide.html) | Schedule | 1440×900 | `schedules`, panel view, Schedule, the second row | redesign |
+| [schedule-medium](schedule-medium.html) | Schedule, medium layout | 900×1000 | `schedules`, panel view, Schedule, the second row | redesign |
+| [schedule-phone](schedule-phone.html) | Schedule on a phone | 860 wide (two screens of 390) | `schedules`, card view, Schedule: the list, then the second row opened | redesign |
+| [schedule-states-wide](schedule-states-wide.html) | Schedule, the states | 1440 wide | none for the guard (a made board of states); compared by hand with `schedules` and, for the notices of a Save, `schedules-silent` and `schedules-elsewhere` (rooms chosen) | redesign |
+| [schedule-form-states-wide](schedule-form-states-wide.html) | Schedule, the states of the form | 1440 wide | none for the guard (a made board of states); compared by hand with `schedules` | redesign |
 | [history-wide](history-wide.html) | History | 1440×900 | `past-map`, panel, History tab | now |
 | [history-wide-cramped](history-wide-cramped.html) | History, three columns in a low window | 1440×644 | `past-map`, panel, History tab (a window 700 px high) | now |
 | [history-wide-no-map](history-wide-no-map.html) | History, a clean without a map | 1440×900 | `no-map`, panel, History tab | now |
@@ -664,7 +713,7 @@ guard.
 | [settings-camera-states-wide](settings-camera-states-wide.html) | Settings, the states of the camera | 1440 wide | none for the guard (a made board of states); compare by hand, Camera opened, with `settings-no-recognition`, `settings-camera-no-consent`, `settings-camera-no-photos`, `settings-clean`, `settings-camera-busy` and `settings-admins` | now |
 | [settings-groups-states-wide](settings-groups-states-wide.html) | Settings, the states of carpets and floors | 1440 wide | none for the guard (a made board of states); compare by hand with `settings-clean`, `settings-no-recognition`, `settings-sending` and `settings-unread`, and with `device-settings` for the rest | now |
 | [settings-states-wide](settings-states-wide.html) | Settings, the states | 1440 wide | none for the guard (a made board of states); compare "The tray is being cleaned" by hand with `dock-task` | now |
-| [tabs-phone](tabs-phone.html) | The tab bar on a phone | 852 wide (bars of 390 and 320) | none for the guard (a made board); Statistics comes in a later stage | now |
+| [tabs-phone](tabs-phone.html) | The tab bar on a phone | 852 wide (bars of 390 and 320) | none for the guard (a made board) | now |
 | [system](system.html) | Card system | 1440 wide | none | now |
 | [system-light](system-light.html) | Card system, light theme only | 1440 wide | none | now |
 

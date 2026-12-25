@@ -42,9 +42,11 @@ jobs:
         run: mypy
       - name: Tests with coverage
         # xunit1 puts the test file on each case, for the summary's file count.
+        # One process for each of the runner's 4 cores.
         run: >-
-          python -m pytest --cov --cov-report=term-missing --cov-report=json
-          --junitxml=junit-python.xml -o junit_family=xunit1
+          python -m pytest -n 4 --dist worksteal
+          --cov --cov-report=term-missing --cov-report=json
+          --junitxml=junit-python.xml -o junit_family=xunit1 --durations=25
       - name: Python test summary
         if: ${{ !cancelled() }}
         run: python scripts/test_summary.py "Python summary" junit-python.xml >> "$GITHUB_STEP_SUMMARY"
@@ -70,6 +72,14 @@ jobs:
           cache-dependency-path: card/package-lock.json
       - run: npm ci
       - run: npm run verify
+      # The same two steps as in release.yml, so that a broken release file shows
+      # here and not first in the release.
+      - name: Zip the integration
+        working-directory: custom_components/roborock_dashboard
+        run: zip -r "$RUNNER_TEMP/roborock_dashboard.zip" . -x "__pycache__/*" "*/__pycache__/*"
+      - name: Check the zip
+        working-directory: .
+        run: python3 scripts/check_release_zip.py "$RUNNER_TEMP/roborock_dashboard.zip"
 
   e2e:
     runs-on: ubuntu-latest
@@ -104,4 +114,30 @@ jobs:
           path: |
             card/e2e-screenshots
             card/playwright-report
+          retention-days: 14
+
+  # The browser tests of the phone on WebKit, the engine of Safari and of every
+  # browser on an iPhone, also of the Home Assistant app there. In the Playwright
+  # container, by the script used in WSL: with the fonts of the runner image the
+  # texts are wider on WebKit.
+  webkit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      RESULTS: .cache/wsl-builds/roborock-dashboard-e2e/card
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: bash scripts/wsl_e2e.sh --config playwright.webkit.config.ts
+      - name: WebKit test summary
+        if: ${{ !cancelled() }}
+        run: python3 scripts/test_summary.py "WebKit summary" "$HOME/$RESULTS/junit-e2e.xml" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: card-webkit-tests
+          path: |
+            ~/${{ env.RESULTS }}/e2e-screenshots
+            ~/${{ env.RESULTS }}/playwright-report
           retention-days: 14

@@ -4,7 +4,7 @@
 // path, the integration's control command (`sendControl`): the cleaning settings
 // (`choose`, worded and checked by data/settings.ts), those of the vacuum and its dock
 // (`chooseDevice`, worded by data/device-settings.ts), the settings of the rooms
-// (`chooseRoom`, data/room-settings.ts) and a part's counter
+// (`chooseRoom`, data/room-settings.ts), the schedules (data/schedules.ts) and a part's counter
 // (`resetPart`), the cleaning order of the rooms (`saveOrder`), the two jobs of
 // the dock (`runDockAction`), the whole home,
 // the way back to a clean and, during one, the skip of the place (`act`) and an
@@ -62,6 +62,7 @@ import type {
   DockTask,
   RoomSettingsAnswer,
   RoomValues,
+  ScheduleEntry,
 } from './types';
 
 export type { StationAction } from './facts';
@@ -378,6 +379,42 @@ export type ControlCall =
       rooms: ({ id: number } & RoomValues)[];
     }
   | {
+      /** Turns a schedule of the vacuum on or off. */
+      action: 'switch_schedule';
+      /** The `id` of its entry. */
+      schedule: string;
+      on: boolean;
+      /** The `version` of the entry that was shown: only that one is turned on. */
+      version: string;
+    }
+  | {
+      action: 'delete_schedule';
+      schedule: string;
+    }
+  | ({
+      /** Makes a schedule that cleans on days of the week or once, or replaces all of one; it is on then. */
+      action: 'save_schedule';
+      /** The `id` of its entry; of a new one the time in milliseconds, 13 digits. */
+      schedule: string;
+      /** The `version` of the entry that was shown: only that one is replaced. Null for a new one. */
+      version: string | null;
+      /** `17:30`, by the vacuum's clock. */
+      time: string;
+      place: SchedulePlace;
+      values: RoomValues;
+    } & (
+      | {
+          /** 0 is Sunday; each once. */
+          days: number[];
+          date?: undefined;
+        }
+      | {
+          /** Of one that runs once: the date shown (`2026-12-25`), the vacuum's; the integration checks that it is still the next one. */
+          date: string;
+          days?: undefined;
+        }
+    ))
+  | {
       /** A clean of rooms in the mode Customize, each with its own settings. */
       action: 'custom_rooms';
       map: number;
@@ -396,6 +433,17 @@ export type ControlCall =
       map_rooms_version: string;
       zones: [number, number, number, number][];
       settings: RoomValues;
+    };
+
+/** What a schedule cleans: all of it, or rooms of the current map. */
+export type SchedulePlace =
+  | { kind: 'whole_home' }
+  | {
+      kind: 'rooms';
+      map: number;
+      /** The `version` of the `map_rooms` grid the rooms were chosen on. */
+      map_rooms_version: string;
+      segments: number[];
     };
 
 /** The cleaning order of the rooms to store. */
@@ -444,7 +492,14 @@ export type ControlCode =
   | 'unavailable'
   | 'timeout'
   | 'partial'
-  | 'failed';
+  | 'failed'
+  | 'saved_differently';
+
+/**
+ * How the vacuum stored a schedule otherwise than asked: at another time or place, when the
+ * integration tries to turn it off, or only with other cleaning settings, when it does not.
+ */
+export type ScheduleDifference = 'time_or_place' | 'settings';
 
 /** Why the allowlist's row refused a control; only with `refused`. */
 export type RefusalReason =
@@ -469,13 +524,23 @@ export type RefusalReason =
   | 'camera_busy'
   | 'pet_care_off'
   | 'photos_off'
-  | 'admins_only';
+  | 'admins_only'
+  | 'time_passed';
 
 export interface ControlAnswer {
   code: ControlCode;
   reason?: RefusalReason;
   /** With any code of a control that goes by the settings of each room: those known after it, as `room_settings` answers them. */
   room_settings?: RoomSettingsAnswer;
+  /** Only with `saved_differently`. */
+  differs?: ScheduleDifference;
+  /**
+   * With any code of `save_schedule`: its entry as last read, null when that read found none.
+   * Missing when nothing was read of it. With `timeout` and `failed` that read
+   * may be from before the write, so null does not say that nothing was stored: do not save it
+   * again under a new id for that.
+   */
+  schedule?: ScheduleEntry | null;
   /** With `partial`: the settings whose command went through. */
   applied?: ControlSetting[];
   /** With `partial`: the settings whose command was not confirmed (it failed or timed out, and may still have been carried out) or was not sent. */

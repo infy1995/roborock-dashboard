@@ -80,7 +80,7 @@
       "height": 900,
       "stage": "now",
       "later": "The station buttons of the Dock section.",
-      "demo": [{ "state": "long-clean", "view": "panel", "wait": ".last-clean .step" }]
+      "demo": [{ "state": "schedules", "view": "panel", "wait": ".last-clean .step" }]
     },
     {
       "file": "now-docked-medium.html",
@@ -89,7 +89,7 @@
       "height": 1000,
       "stage": "now",
       "later": "The station buttons of the Dock section.",
-      "demo": [{ "state": "long-clean", "view": "panel", "wait": ".last-clean .step" }]
+      "demo": [{ "state": "schedules", "view": "panel", "wait": ".last-clean .step" }]
     },
     {
       "file": "now-docked-cramped-medium.html",
@@ -98,7 +98,7 @@
       "height": 644,
       "stage": "now",
       "later": "The station buttons of the Dock section.",
-      "demo": [{ "state": "long-clean", "view": "panel", "wait": ".last-clean .step" }]
+      "demo": [{ "state": "schedules", "view": "panel", "wait": ".last-clean .step" }]
     },
     {
       "file": "now-docked-phone.html",
@@ -107,7 +107,7 @@
       "height": null,
       "stage": "now",
       "later": "The station buttons of the Dock section.",
-      "demo": [{ "state": "long-clean", "view": "card", "wait": ".last-clean .step" }]
+      "demo": [{ "state": "schedules", "view": "card", "wait": ".last-clean .step" }]
     },
     {
       "file": "now-cleaning-rooms-wide.html",
@@ -133,8 +133,8 @@
       "width": 1440,
       "height": 900,
       "stage": "now",
-      "later": "The rest is built: the zones on the map with their number and size, the handles and the \u00d7 of each, Add zone, the hint, Zones (2) in What to clean and Clean: 2 zones.",
-      "demo": [{ "state": "long-clean", "view": "panel", "click": [".clean-tab[data-area=\"zones\"] >> visible=true", ".map-tool-add", ".map-tool-add"], "wait": ".map-zone" }]
+      "later": "Nothing: all is built, the zones on the map with their number and size, the handles and the \u00d7 of each, Add zone, the hint, Zones (2) in What to clean and Clean: 2 zones.",
+      "demo": [{ "state": "schedules", "view": "panel", "click": [".clean-tab[data-area=\"zones\"] >> visible=true", ".map-tool-add", ".map-tool-add"], "wait": ".map-zone" }]
     },
     {
       "file": "now-docked-zones-phone.html",
@@ -142,8 +142,8 @@
       "width": 390,
       "height": null,
       "stage": "now",
-      "later": "The rest is built: the zones drawn read-only on the map with Edit zones (which opens now-zones-fullscreen-phone), Zones (2) in What to clean and Clean: 2 zones.",
-      "demo": [{ "state": "long-clean", "view": "card", "click": [".clean-tab[data-area=\"zones\"] >> visible=true", ".map-tool-edit", ".zones-dialog .map-tool-add", ".zones-dialog .map-tool-add", ".zones-done"], "wait": ".map-zone" }]
+      "later": "Nothing: all is built, the zones drawn read-only on the map with Edit zones (which opens now-zones-fullscreen-phone), Zones (2) in What to clean and Clean: 2 zones.",
+      "demo": [{ "state": "schedules", "view": "card", "click": [".clean-tab[data-area=\"zones\"] >> visible=true", ".map-tool-edit", ".zones-dialog .map-tool-add", ".zones-dialog .map-tool-add", ".zones-done"], "wait": ".map-zone" }]
     },
     {
       "file": "now-settings-sheet-phone.html",
@@ -290,6 +290,77 @@
       "height": null,
       "stage": "now",
       "later": "Nothing: all is built. Compared by hand with the demo state `new-grid`.",
+      "demo": null
+    },
+    {
+      "file": "schedule-wide.html",
+      "title": "Schedule",
+      "width": 1440,
+      "height": 900,
+      "stage": "redesign",
+      "later": "Nothing: all is built.",
+      "demo": [
+        {
+          "state": "schedules",
+          "view": "panel",
+          "tab": "Schedule",
+          "click": ".entries li:nth-child(2) .setting-row",
+          "wait": ".schedule-save"
+        }
+      ]
+    },
+    {
+      "file": "schedule-medium.html",
+      "title": "Schedule, medium layout",
+      "width": 900,
+      "height": 1000,
+      "stage": "redesign",
+      "later": "Nothing: all is built.",
+      "demo": [
+        {
+          "state": "schedules",
+          "view": "panel",
+          "tab": "Schedule",
+          "click": ".entries li:nth-child(2) .setting-row",
+          "wait": ".schedule-save"
+        }
+      ]
+    },
+    {
+      "file": "schedule-phone.html",
+      "title": "Schedule on a phone",
+      "width": 860,
+      "height": null,
+      "screens": "Two phone screens of 390 px: the list, and a clean opened from it.",
+      "stage": "redesign",
+      "later": "Nothing: all is built.",
+      "demo": [
+        { "state": "schedules", "view": "card", "tab": "Schedule" },
+        {
+          "state": "schedules",
+          "view": "card",
+          "tab": "Schedule",
+          "click": ".entries li:nth-child(2) .setting-row",
+          "wait": ".schedule-save"
+        }
+      ]
+    },
+    {
+      "file": "schedule-states-wide.html",
+      "title": "Schedule, the states",
+      "width": 1440,
+      "height": null,
+      "stage": "redesign",
+      "later": "The states of the list and of an opened clean are built, with the switches, their notices, Delete and Add, and so is Next clean.",
+      "demo": null
+    },
+    {
+      "file": "schedule-form-states-wide.html",
+      "title": "Schedule, the states of the form",
+      "width": 1440,
+      "height": null,
+      "stage": "redesign",
+      "later": "Nothing: all is built. The card keeps the place of the days for Once; its date is the first one at least 2 minutes ahead.",
       "demo": null
     },
     {
@@ -625,7 +696,7 @@
       "width": 852,
       "height": null,
       "stage": "now",
-      "later": "The Statistics tab.",
+      "later": "Nothing: all is built. The card has the 2 px sides at every width.",
       "demo": null
     },
     {
@@ -643,6 +714,7 @@
       "width": 1440,
       "height": null,
       "stage": "now",
+      "later": "Nothing: all is built.",
       "demo": null
     }
   ]

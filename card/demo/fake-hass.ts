@@ -21,6 +21,7 @@ import { CLEAN_ORDER } from '../src/data/order';
 import { ROOM_SETTINGS } from '../src/data/room-settings';
 import type { PartKey } from '../src/data/facts';
 import type { Hass, HassConnection, HassEntity } from '../src/data/hass';
+import { dateAfter, daysAhead, nearestDate, SCHEDULES, wallTime, type SaveCall } from '../src/data/schedules';
 import { READ_CLEANING } from '../src/data/settings';
 import type {
   CleaningPayload,
@@ -38,6 +39,7 @@ import type {
   RecordSummary,
   RoomModeSettings,
   RoomRow,
+  ScheduleEntry,
   TimelineEvent,
 } from '../src/data/types';
 import { demoPhotos, demoUid, drawnPhoto, photoLink } from './photos';
@@ -111,6 +113,9 @@ export const SCENARIOS = {
   'settings-camera-no-consent': 'Camera: photos without the consent',
   'settings-camera-no-photos': 'Camera: obstacle photos are off',
   'settings-camera-busy': 'Camera: it waits for live video',
+  schedules: 'Cleans that the vacuum starts by itself',
+  'schedules-silent': 'Schedule: the vacuum does not confirm a save',
+  'schedules-elsewhere': 'Schedule: the vacuum saves another place',
   'dock-task': 'The dock cleans its tray',
   'cleaning-rooms': 'Cleaning rooms: the rooms of the clean on the map',
   'new-grid': 'Cleaning, a new grid of the map',
@@ -331,6 +336,9 @@ type ControlMessage = {
   part?: PartKey;
   /** The group of a setting of the vacuum or its dock. */
   group?: DeviceSettingsGroup;
+  /** The schedule of a change, and whether it is turned on. */
+  schedule?: string;
+  on?: boolean;
   /** The time of day of a setting of the dock that has one. */
   time?: string;
   /** The version of the settings of the rooms that a change was made on, and the changed rooms. */
@@ -407,6 +415,14 @@ const ROOM_MODES: RoomModeSettings[] = SAROS_MODES.filter((mode) => !SELF_SETTIN
     default: roomDefaults(mode)[key],
   })),
 }));
+/** Those of a schedule: SmartPlan too, for the whole home, which offers no choice. */
+const SCHEDULE_MODES: RoomModeSettings[] = [
+  {
+    mode: 'smart_mode',
+    settings: ([['fan', 110], ['water', 209], ['route', 306], ['passes', 1]] as const).map(([key, code]) => ({ key, options: [], default: code })),
+  },
+  ...ROOM_MODES,
+];
 /** The settings the rooms start with: each in another mode, the last without settings of its own. */
 const roomTable = (ids: readonly number[]): RoomRow[] =>
   ids.map((id, index) => {
@@ -924,6 +940,32 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
   const held: Held = { ...SAROS_START };
   /** What a choice set of the settings of the vacuum and its dock, by row, over those of the recording. */
   const deviceChosen = new Map<string, Pick<DeviceSettingRow, 'value' | 'time'>>();
+  /** The schedules that a tap turned on or off, or deleted (null), over those of the recording. */
+  const switched = new Map<string, Pick<ScheduleEntry, 'state' | 'version'> | ScheduleEntry | null>();
+  let scheduleWrites = 0;
+  /** Those schedules of a live payload, with the next clean worked out anew; one of the recording that runs once is the next where that says so. */
+  const withSchedules = ({ schedules, rooms: names }: LivePayload): Partial<LivePayload> => {
+    if (switched.size === 0 || !schedules) {
+      return {};
+    }
+    const known = new Set(schedules.entries.map(({ id }) => id));
+    const added = [...switched].flatMap(([id, entry]) => (entry && 'kind' in entry && !known.has(id) ? [entry] : []));
+    const entries = [...schedules.entries, ...added]
+      .flatMap((entry) => (switched.get(entry.id) === null ? [] : [{ ...entry, ...switched.get(entry.id) }]))
+      .map((entry) => ({ ...entry, rooms: entry.rooms && entry.rooms.map((room) => ({ ...room, name: room.name ?? names[room.id] ?? null })) }));
+    const now = wallTime(schedules.zone, new Date());
+    const starts = entries.flatMap(({ id, state, kind, time, days, date: once }) => {
+      // One that is stored already runs also when it is less than the 2 minutes of a Save away.
+      const ahead = now && daysAhead({ date: once, time }, now);
+      const stored = ahead !== null ? dateAfter(now!, ahead) : id === schedules.next?.id ? schedules.next.date : null;
+      const date = once === null ? nearestDate({ time: time ?? '', once: false, days: days ?? [] }, now) : stored;
+      const days_ahead = date === null || now === null ? null : (Date.parse(date) - Date.parse(now.date)) / 86_400_000;
+      return state === 'on' && kind === 'clean' && days_ahead !== null ? [{ id, date: date!, time: time!, days_ahead }] : [];
+    });
+    const [next = null] = starts.sort((one, other) => `${one.date} ${one.time}`.localeCompare(`${other.date} ${other.time}`));
+    // None is told during a clean.
+    return { schedules: { ...schedules, next: schedules.next && next, entries } };
+  };
   /** Whether the vacuum recognizes obstacles, as its camera shows; one that does not tell counts as if it does. */
   const recognizes = (live: LivePayload): boolean => {
     const row = live.device_settings?.camera?.rows.find(({ key }) => key === 'obstacle_recognition');
@@ -996,6 +1038,39 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
       // Core reads the counters a moment later.
       setTimeout(changed, ANSWER_MS);
       return { code: 'ok' };
+    }
+    if (message.action === 'switch_schedule' || message.action === 'delete_schedule') {
+      if (scenario === 'control-fails') {
+        return { code: 'timeout' };
+      }
+      report(`answered ${CONTROL} ${message.action}`);
+      const { schedule: id, on } = message;
+      scheduleWrites += 1;
+      const version = String(scheduleWrites).padStart(16, '0');
+      switched.set(id!, message.action === 'delete_schedule' ? null : { ...switched.get(id!), state: on ? 'on' : 'off', version });
+      // As the integration: what it read back comes before its answer.
+      livePushes.forEach((push) => push());
+      return { code: 'ok' };
+    }
+    if (message.action === 'save_schedule') {
+      if (scenario === 'control-fails' || scenario === 'schedules-silent') {
+        return { code: 'timeout' };
+      }
+      report(`answered ${CONTROL} ${message.action}`);
+      scheduleWrites += 1;
+      const version = String(scheduleWrites).padStart(16, '0');
+      const { schedule: id, time, days = null, date = null, place: chosen, values } = message as unknown as SaveCall;
+      // One stored elsewhere is turned off, as the integration does it.
+      const elsewhere = scenario === 'schedules-elsewhere' && chosen.kind === 'rooms';
+      const place: typeof chosen = elsewhere ? { kind: 'whole_home' } : chosen;
+      const saved: ScheduleEntry = {
+        id, version, time, days, values, state: elsewhere ? 'off' : 'on', kind: 'clean', date: date && date.slice(5), map_name: null, edit: 'all', blocked: null,
+        map: place.kind === 'rooms' ? place.map : null,
+        rooms: place.kind === 'rooms' ? place.segments.map((room) => ({ id: room, name: null, on_map: true })) : [],
+      };
+      switched.set(id, saved);
+      livePushes.forEach((push) => push());
+      return elsewhere ? { code: 'saved_differently', differs: 'time_or_place', schedule: saved } : { code: 'ok', schedule: saved };
     }
     if (message.action === 'whole_home' || message.action === 'back_to_clean') {
       if (scenario === 'control-fails') {
@@ -1295,7 +1370,7 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
         if (type === SUBSCRIBE_LIVE) {
           // The battery drops with each return, to show that the card asked again.
           const live = payload as LivePayload;
-          payload = { ...live, battery: live.battery === null ? null : live.battery - returns, ...withSettings(), ...withDeviceSettings(live) };
+          payload = { ...live, battery: live.battery === null ? null : live.battery - returns, ...withSettings(), ...withDeviceSettings(live), ...withSchedules(live) };
           if (customStart) {
             payload = { ...(payload as LivePayload), control_features: { ...live.control_features!, custom_start: true } };
           }
@@ -1495,10 +1570,10 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
           if (type === READ_CLEANING) {
             return readCleaning() as T;
           }
-          if (type === DEVICE_SETTINGS) {
-            // The recording holds the values read already.
+          if (type === DEVICE_SETTINGS || type === SCHEDULES) {
+            // The recording holds what was read already.
             report(`answered ${type}`);
-            return { code: 'ok' } as T;
+            return { code: 'ok', ...(type === SCHEDULES && { can_save: true, takes_rooms: true, modes: SCHEDULE_MODES }) } as T;
           }
           if (type === REFRESH) {
             // Core's refresh of the state: the demo's state moves by its own script.

@@ -7,9 +7,11 @@ Commands of the Home Assistant websocket API serve the live clean, the
 version 0.x. Like other websocket commands they need an authenticated
 connection. None needs an administrator, with two exceptions: with the option
 "Who can change the settings of the vacuum" set to administrators only, the
-integration refuses a [`set_device_setting`](#set_device_setting) of anybody else
+integration refuses a [`set_device_setting`](#set_device_setting), a [`switch_schedule`](#switch_schedule),
+a [`delete_schedule`](#delete_schedule) and a [`save_schedule`](#save_schedule) of anybody else
 (`admins_only`), and unless "Who can change the settings of the camera" is set to
-all users, one of the group `camera`, a [`photo_delete`](#roborock_dashboardphoto_delete) of anybody else and
+all users, one of the group `camera`, turning on a schedule that starts no clean,
+a [`photo_delete`](#roborock_dashboardphoto_delete) of anybody else and
 some of [`photo_update`](#roborock_dashboardphoto_update). Most commands only read. Pause,
 resume, a start in an error, the way to the dock, Find the robot, the routines and
 the dock's emptying, mop washing and drying shown by the card use core's Home Assistant services instead of this websocket API. `photo_update` and `photo_delete`
@@ -20,7 +22,7 @@ for the map of a past clean and, with "Keep maps of past cleans" on, keeps it.
 may change only what its allowlist holds: the cleaning settings and passes, the
 settings of the vacuum (carpets, floors, its own and its camera) and of the dock, a clean of chosen rooms, of drawn zones or of the whole home, the reset of a part's
 counter, the cleaning order of the rooms and their settings, two jobs of the dock (cleaning its tray,
-draining the vacuum's tank), and during a clean the skip of the place,
+draining the vacuum's tank), a schedule that the vacuum keeps (on, off, deleted or saved), and during a clean the skip of the place,
 one more area and the way back to the clean.
 [`read_cleaning`](#roborock_dashboardread_cleaning) asks the robot only for its
 cleaning sequence, which it reads and changes nothing, and
@@ -28,6 +30,7 @@ cleaning sequence, which it reads and changes nothing, and
 the rooms, [`room_settings`](#roborock_dashboardroom_settings) for the settings of each
 room and, once, for the robot's region. [`device_settings`](#roborock_dashboarddevice_settings) starts the reads of
 the settings of the vacuum and the dock that core does not have, and changes nothing.
+So does [`schedules`](#roborock_dashboardschedules) for the schedules that the vacuum keeps, and it says what one may be set to.
 [`refresh`](#roborock_dashboardrefresh) asks core to read the vacuum once more:
 it sends no command, and is only run while core holds every map of the robot, so
 that the read cannot switch the maps.
@@ -45,11 +48,12 @@ that the read cannot switch the maps.
 | [`roborock_dashboard/photo_update`](#roborock_dashboardphoto_update) | Nothing; it stars or unstars a photo (adds it to favorites or removes it). |
 | [`roborock_dashboard/photo_delete`](#roborock_dashboardphoto_delete) | Nothing; it deletes a photo. |
 | [`roborock_dashboard/obstacle_photo`](#roborock_dashboardobstacle_photo) | A link to the photo of an obstacle on the map. |
-| [`roborock_dashboard/control`](#roborock_dashboardcontrol) | The answer to a control of the vacuum: a cleaning setting or the passes, a setting of the vacuum or the dock, a clean of rooms or zones, the reset of a part's counter, the order of the rooms, the settings of some rooms, a job of the dock, an action during a clean. |
+| [`roborock_dashboard/control`](#roborock_dashboardcontrol) | The answer to a control of the vacuum: a cleaning setting or the passes, a setting of the vacuum or the dock, a clean of rooms or zones, the reset of a part's counter, the order of the rooms, the settings of some rooms, a job of the dock, a schedule turned on or off, deleted or saved, an action during a clean. |
 | [`roborock_dashboard/read_cleaning`](#roborock_dashboardread_cleaning) | The cleaning settings, once the robot's cleaning sequence is read. |
 | [`roborock_dashboard/clean_order`](#roborock_dashboardclean_order) | The cleaning order of the rooms of the current map. |
 | [`roborock_dashboard/room_settings`](#roborock_dashboardroom_settings) | The settings of each room of the current map, and what a room may be set to. |
 | [`roborock_dashboard/device_settings`](#roborock_dashboarddevice_settings) | A code only; it starts the reads of the settings of the vacuum or the dock that core does not have. |
+| [`roborock_dashboard/schedules`](#roborock_dashboardschedules) | A code only; it starts the reads of the schedules that the vacuum keeps. |
 | [`roborock_dashboard/map_rooms`](#roborock_dashboardmap_rooms) | The room of each cell of the current map and the frame of its picture. |
 | [`roborock_dashboard/refresh`](#roborock_dashboardrefresh) | A code only; it has core read the vacuum once more. |
 
@@ -76,7 +80,7 @@ Returns the current payload once, as the result of the command.
 The command first returns an empty result, then sends an event message with the
 current payload, and another one after every successful read of the timeline,
 every change of the status fields, every change of the obstacles on the map, every change of the version of its
-rooms, every change of the settings of the vacuum or the dock, every change of the saved photos, every
+rooms, every change of the settings of the vacuum or the dock, every change of its schedules, every change of the saved photos, every
 change of the robot's answer whether it takes obstacle photos, and when a photo
 request of this vacuum finds that the library cannot ask for photos (for
 `has_photos_tab`). Each message carries the whole payload, not a difference. End it with the standard `unsubscribe_events` command, passing the
@@ -110,6 +114,7 @@ request of this vacuum finds that the library cannot ask for photos (for
 | `events` | list | The steps of the timeline, in the order the robot sends them. |
 | `cleaning` | object or null | The cleaning settings as the Roborock app offers them, see [below](#cleaning-settings); null until core reports the robot's suction. |
 | `device_settings` | object or null | The settings of the vacuum and the dock and the jobs the dock can be told to do, see [below](#settings-of-the-vacuum-and-the-dock); null for a robot without any of both. Missing in an older integration: null. |
+| `schedules` | object or null | The cleans that the vacuum starts by itself, see [below](#schedules-of-the-vacuum); null for a robot without a list of them. Missing in an older integration: null. |
 | `dock_task` | string or null | The job of its own that the dock does while `state` says that the mop is washed: `clean_tray`, it cleans its tray, or `drain_tank`, it drains the vacuum's tank. Null for a wash of the mop, for anything else, and while it is not known which: core reads it only with its polls, so it may come later than `state`. When core had read the same number before the state changed, of this job or of one of the same kind before it, it comes only after a [`refresh`](#roborock_dashboardrefresh), or once core reads another number, or not at all. After a reload of the integration in the middle of a second job it can name the job before it, until core's next poll. Missing in an older integration: null. |
 
 `obstacles`:
@@ -312,6 +317,50 @@ the job, for 60 seconds; when core never does, it may stay so until core's next 
 (30 seconds apart on a local connection, 60 over the cloud) or a control request. It
 does not tell a clean that was just started, and an update or an offline robot only as
 `not_docked`: the control then answers `robot_busy`.
+
+### Schedules of the vacuum
+
+`schedules` holds what the vacuum itself starts at a set time, as it was last read. Every
+time, day and date in it is the vacuum's wall time, in its own `zone`, never converted:
+
+```json
+{"status": "ready",
+ "next": {"id": "1766570000000", "date": "2026-12-25", "time": "17:30", "days_ahead": 1},
+ "uncounted": 0, "zone": "Europe/Warsaw", "zone_differs": false,
+ "can_change": true, "can_turn_on_other": false,
+ "entries": [{"id": "1766570000000", "version": "0123456789abcdef", "state": "on", "kind": "clean",
+   "time": "17:30", "days": [1, 2, 3, 4, 5], "date": null, "map": 0, "map_name": "Ground floor",
+   "rooms": [{"id": 16, "name": "Kitchen", "on_map": true}],
+   "values": {"mode": "vac_and_mop", "fan": 102, "water": 235, "route": 300, "passes": 1}, "edit": "all", "blocked": null}]}
+```
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `status` | string | `unasked`: to be asked for with [`schedules`](#roborock_dashboardschedules), as no client did since the start, the next clean passed, the last read is 6 hours old, or an hour passed since a read that failed. `reading`: asked. `ready`: read in full. `unread`: not read in full, so nothing of them is known, never that there are none. `app`: the vacuum does not keep them itself, they are in the Roborock app. |
+| `next` | object or null | The clean that the vacuum starts next: the `id` of its entry, its `date` and `time`, and `days_ahead`, 0 for today and 1 for tomorrow by the vacuum's clock. Only of the entries that are on, start a clean and have a time that can be read, within 7 days; one that runs once counts only today, tomorrow and the day after, as its date has no year. Null without one, while a clean runs or is not finished, while the zone is not known, and while core lost the vacuum. In the hour that a clock change skips or repeats it is the time as written. |
+| `uncounted` | integer | How many more entries may start by themselves at a time that is not known, so that `next` leaves them out: say so, also when `next` is null. 0 while `next` is not told at all (a clean, no zone, a lost vacuum). |
+| `zone` | string or null | The time zone of the vacuum; null when it was not read or Home Assistant does not know it. |
+| `zone_differs` | boolean | Whether the clock of that zone differs from Home Assistant's now or at noon of one of the next 7 days. Zones of other names with the same clock do not differ. |
+| `can_change` | boolean | Whether the user of this connection may change the schedules: an administrator, or anybody unless the [option](entities.md#options) "Who can change the settings of the vacuum" is set to administrators only. Without it [`switch_schedule`](#switch_schedule), [`delete_schedule`](#delete_schedule) and [`save_schedule`](#save_schedule) are refused with `admins_only`. Worked out at each payload. |
+| `can_turn_on_other` | boolean | Whether that user may also turn on a schedule that starts no clean, such as a patrol: with `can_change`, and as an administrator or with the option "Who can change the settings of the camera" set to all users. |
+| `entries` | list | The schedules, in the vacuum's order. They stay while they are read again and while `status` is `unasked` after a read; empty with `unread` and `app`. |
+
+Each item of `entries`:
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `id` | string | The vacuum's id of the schedule. |
+| `version` | string | 16 hexadecimal digits that change with anything in the schedule, also with `state`; empty when `state` is null. |
+| `state` | string or null | `on`, `off`, or `disable`: the vacuum does not accept it any more, after a change of its map. Null for a schedule in a shape that the integration does not know; then nothing else of it is known. |
+| `kind` | string | What it starts: `clean`, `patrol` or `other`. |
+| `time` | string or null | `17:30`; null for a time that cannot be read. |
+| `days` | list of integers or null | The days of the week, rising, 0 is Sunday; null for one that runs once and when the time cannot be read. |
+| `date` | string or null | The month and the day (`12-24`) of one that runs once: the vacuum keeps no year. |
+| `map`, `map_name` | integer or null, string or null | The map of its rooms and its name; null for the whole home and when it is not told, the name also when core does not know that map. |
+| `rooms` | list or null | Its rooms in the order of the schedule, by the names of their own map; empty for the whole home, null when what it cleans is not understood. `name` is null when it is not known. `on_map` tells whether the room is still on the current map; null on another map, or when its rooms are not known. |
+| `values` | object or null | The cleaning settings, as those of a room in [`room_settings`](#roborock_dashboardroom_settings); null when they are not understood. |
+| `edit` | string | How much of it can be written anew without losing anything: `all`, `time` (only the time and the days) or `none`: a patrol or something else than a clean, a time that cannot be read, something in it that is not known, rooms on another map, or SmartPlan or custom with rooms or with more than one pass. |
+| `blocked` | string or null | Why it cannot be turned on, the first that applies: `disable` (the `state` of that name), `rooms_gone` (one of its rooms is gone from the current map), `zone_unknown` (it runs once, and `zone` is null), `time_passed` (it runs once, and its time is less than 2 minutes away, passed, or on another day than today, tomorrow and the day after) or `admins_only` (its `kind` is not `clean`, and `can_turn_on_other` is false). Null when nothing is known against it, for one that is on and when `state` is null. It says nothing of turning it off or deleting it, nor of `can_change`. As known at the last payload; [`switch_schedule`](#switch_schedule) judges anew. |
 
 ## `roborock_dashboard/history`
 
@@ -729,7 +778,7 @@ log lines.
 ```
 
 A user's control of the vacuum: settings, also of the vacuum itself and the dock, passes, rooms, zones, the whole home,
-the reset of a part's counter, the order and the settings of the rooms, two jobs of the dock and the
+the reset of a part's counter, the order and the settings of the rooms, two jobs of the dock, turning a schedule on or off, deleting or saving it, and the
 actions during a clean. Core's own start, pause,
 resume, the way to the dock, the station's actions, Find the robot and the
 app's routines are not here: the card calls the core Roborock integration's own
@@ -738,7 +787,7 @@ checks each control itself against its allowlist, as any signed-in client can
 send one, and sends only the robot commands of the allowlist's row. The
 allowlist holds `set_setting`, `set_device_setting`, `rooms`, `zones`, `reset_part`,
 `order`, `set_room_settings`, `custom_rooms`, `custom_zones`, `whole_home`, `skip`, `add_area`, `back_to_clean`,
-`clean_tray` and `drain_tank`.
+`clean_tray`, `drain_tank`, `switch_schedule`, `delete_schedule` and `save_schedule`.
 
 | `action` | Its other fields |
 | --- | --- |
@@ -756,6 +805,9 @@ allowlist holds `set_setting`, `set_device_setting`, `rooms`, `zones`, `reset_pa
 | `add_area` | `map`: as for `rooms`; `area`: `[x1, y1, x2, y2]` in the robot's millimetres, integers and multiples of 50, `x1` below `x2` and `y1` below `y2`. |
 | `back_to_clean` | None. |
 | `clean_tray`, `drain_tank` | None. |
+| `switch_schedule` | `schedule`: the `id` of a [schedule](#schedules-of-the-vacuum), a string of 1 to 64 characters; `on`: true or false; `version`: the `version` of the schedule as shown, 16 lowercase hexadecimal digits or empty; required also to turn it off, where it is not looked at. |
+| `delete_schedule` | `schedule`: as for `switch_schedule`. |
+| `save_schedule` | `schedule`: as for `switch_schedule`, for a new one an id of 13 digits, the time in milliseconds; `version`: the `version` of the schedule as shown, 16 lowercase hexadecimal digits, or null for a new one; `time`: a time of day from `00:00` to `23:59`; either `days`: 1 to 7 days of the week, 0 (Sunday) to 6, or `date`: the one date (`2026-12-08`) of a schedule that runs once, never both; `place`: `{"kind": "whole_home"}`, or `{"kind": "rooms"}` with `map` and `map_rooms_version` as for `rooms` and `segments`, 1 to 32 room ids from 1 to 32; `values`: one object with `mode`, `fan`, `water`, `route` and `passes` as for a room of `set_room_settings`. |
 
 A field of another action, or one out of these bounds, is `invalid_format`.
 The schema does not judge a zone's geometry: the order of its corners, its size
@@ -1328,6 +1380,105 @@ The vacuum drains its own water tank into the dock: `app_empty_inbuilt_water_tan
 | `not_docked` | Also with a charging problem. |
 | `dirty_tank` | The last check: the dock's dirty water tank is full or missing, or the robot's answer has no status of the dock. |
 
+### `switch_schedule`
+
+```json
+{"id": 25, "type": "roborock_dashboard/control", "entity_id": "vacuum.my_vacuum", "action": "switch_schedule", "schedule": "1766570000001", "on": false, "version": "208732d03d5584ab"}
+```
+
+Turns a [schedule](#schedules-of-the-vacuum) that the vacuum keeps on or off: `upd_timer` with
+`[id, "on"]` or `[id, "off"]`. The schedule is read first (`get_timer_detail`), and for turning
+on one that runs once the vacuum's time zone too; without an answer the control is `unavailable`
+and nothing is sent. One that is so already is `ok` with nothing sent. A clean does not hold it back.
+
+After the command the schedule is read again, 1 second after an answer of the robot and 5 seconds
+after none, and once more 5 seconds later when it does not show the change. That read decides, not the
+robot's answer: `ok` with the change there, else `timeout`, or `failed` when the robot refused the
+command. The [live payload](#live-payload) shows what these reads found, also after a refusal; after a
+`timeout` or `failed` its `status` is `unasked`, unless there was no list yet or its last read failed.
+
+| `reason` | When |
+| --- | --- |
+| `robot_busy` | The robot's state is not known, or it updates or is offline. |
+| `not_offered` | The vacuum has no list of schedules, or did not tell that it keeps them itself; or the schedule is in a shape that the integration does not know. To turn it on also: its `state` is `disable`, one of its rooms is gone from the current map, or it runs once and the vacuum's time zone is not known. |
+| `settings_changed` | The schedule is gone. To turn it on also: it is another than the `version`. |
+| `time_passed` | To turn it on: it runs once, and its time is less than 2 minutes away, passed, or on another day than today, tomorrow and the day after. |
+| `admins_only` | The user may not change the schedules (`can_change`): judged first, as the request arrives; nothing is read, and it waits for nothing. To turn it on also: it starts something else than a clean, such as a patrol, and the user may not turn that on (`can_turn_on_other`); judged by the schedule just read. |
+
+### `delete_schedule`
+
+```json
+{"id": 26, "type": "roborock_dashboard/control", "entity_id": "vacuum.my_vacuum", "action": "delete_schedule", "schedule": "1766570000001"}
+```
+
+Deletes a schedule that the vacuum keeps, of any kind and state: `del_timer` with `[id]`. All is as
+for [`switch_schedule`](#switch_schedule), except that the read after it is that of the list
+(`get_timer_summary`), that one that is gone already is `ok`, and that the only reasons are `robot_busy`,
+`not_offered` (no list of schedules on the vacuum) and `admins_only` (without `can_change`).
+
+### `save_schedule`
+
+```json
+{"id": 27, "type": "roborock_dashboard/control", "entity_id": "vacuum.my_vacuum", "action": "save_schedule", "schedule": "1766570000001", "version": "208732d03d5584ab", "time": "17:30", "days": [1, 2, 3, 4, 5], "place": {"kind": "whole_home"}, "values": {"mode": "vac_and_mop", "fan": 102, "water": 202, "route": 300, "passes": 1}}
+```
+
+Makes a schedule that cleans on days of the week or once, or replaces all of one: `set_timer` with the one
+entry. It is on afterwards. What it may be set to is in the answer of
+[`schedules`](#roborock_dashboardschedules). Before it the schedule is read (`get_timer_detail`), for a
+new one the list (`get_timer_summary`); without an answer the control is `unavailable` and nothing is
+sent. One that is as asked already, also a new one whose `id` is there, is not stored again: it is only
+turned on when it is off (`upd_timer`, `ok` once it is read back on), and `ok` with nothing sent when it
+is on. One whose `state` is `disable` is stored again when it is edited; for a new one it is `ok` with nothing sent.
+A clean does not hold a save back.
+
+With `date` in place of `days` the schedule runs once. It has to be the first date on which the vacuum's
+clock shows that time at least 2 minutes from now; otherwise it is refused with `time_passed`,
+and no other date is stored instead. So the vacuum's time zone is read too (`get_timezone`); without an
+answer the control is `unavailable`. One that is on as asked already is `ok` whatever its date.
+
+```json
+{"id": 28, "type": "roborock_dashboard/control", "entity_id": "vacuum.my_vacuum", "action": "save_schedule", "schedule": "1766570000009", "version": null, "time": "15:00", "date": "2026-12-08", "place": {"kind": "whole_home"}, "values": {"mode": "vac_and_mop", "fan": 102, "water": 202, "route": 300, "passes": 1}}
+```
+
+The schedule is read again as after a [`switch_schedule`](#switch_schedule), and that read decides:
+
+| What the vacuum has then | What follows | `code` |
+| --- | --- | --- |
+| What was asked | One that is off is turned on (`upd_timer`). | `ok`, also when it stays off or its `state` is `disable`: see `schedule`. |
+| Another time, other days or another date, another place, or a shape that the integration does not know | One that is on is turned off at once (`upd_timer`), so that it does not start where nobody expects it, also when it shows so only after it was turned on. | `saved_differently` with `differs` `time_or_place`; `schedule` tells whether it is still on. |
+| Only other settings of the cleaning | Nothing, it keeps the `state` that the vacuum gave it. | `saved_differently` with `differs` `settings`. |
+| What it had before, but on, while it was not on before | The save arrived, but the vacuum kept the old content. With another time or place it is turned off at once (`upd_timer`); with only other settings nothing. | `saved_differently` with `differs` `time_or_place` or `settings`. |
+| What it had before otherwise, or none | Nothing. | `timeout`, or `failed` when the vacuum refused it. |
+| No answer | Nothing. | `timeout` |
+
+After a save without a known end (not one that only turned a schedule on) the integration remembers it, until a read shows what became of it
+or Home Assistant restarts. If the vacuum then has the schedule on at another time or place, the next
+`save_schedule` of it only tries to turn that off and answers `saved_differently`; send it again to save. One
+that names the `version` of that very entry replaces it at once. A reload of the integration right after the command can leave such a schedule on until then.
+
+With every `code` the answer has `schedule`, the entry as it was read last in this control, in the
+form of [`entries`](#schedules-of-the-vacuum); null when that read found none. It is missing when
+nothing was read of it, and when it could not be worked out. Unless the `code` is `ok` or
+`saved_differently`, that read may be from before the write: null with `timeout` or `failed` does not
+say that a new schedule was not stored. So never save it again with a new `id`, which could make a second
+one: send it with the same `id`.
+
+```json
+{"code": "saved_differently", "differs": "settings", "schedule": {"id": "1766570000001", "version": "1d9adb61dd3cd23f", "state": "on", "...": "..."}}
+```
+
+The control may take up to a minute when the vacuum is slow to answer, and up to about 95 seconds when a
+wrong schedule is turned off at the end.
+
+| `reason` | When |
+| --- | --- |
+| `robot_busy`, `admins_only` | As for `switch_schedule`; `admins_only` only without `can_change`. |
+| `not_offered` | The vacuum has no list of schedules, did not tell that it keeps them itself, or takes none with settings (feature 114); rooms on a vacuum whose schedules name no map, a room that is not on the map, a day or a room twice, a setting that the mode does not offer, more than one pass on a vacuum that does not keep the passes as a setting (unless the schedule has them already), `smart_mode` for rooms, or `custom` anywhere but in a schedule of the whole home that has it; an `id` of a new one that is not 13 digits; a `date` that does not exist, or any while Home Assistant does not know the vacuum's time zone; or the schedule cannot be changed so far (`edit`). |
+| `time_passed` | The `date` is not the first on which the vacuum's clock shows that `time` at least 2 minutes from now. |
+| `map_changed` | The rooms are not of the current map, or were chosen on an older version of it. |
+| `settings_changed` | The schedule is gone or another than the `version`; or a new one has an `id` that is taken by another schedule than this very one. |
+| `too_many` | The vacuum has 10 schedules, known patrols not counted. |
+
 ### Answers
 
 Every answer is a result with a `code`, also a refusal, so that it needs no
@@ -1339,14 +1490,15 @@ message:
 
 | `code` | When |
 | --- | --- |
-| `ok` | All the commands of the control went through, or the robot already is as asked and nothing was sent (the vac then mop button, `back_to_clean`). Core is asked to read the vacuum again, once, except after the vac then mop button that sent nothing; after a `back_to_clean` that sent nothing only [while its status is old](#back_to_clean), and after a [setting of the vacuum or the dock](#set_device_setting) that core does not have, or a [`set_room_settings`](#set_room_settings), the integration reads it itself. |
+| `ok` | All the commands of the control went through, or the robot already is as asked and nothing was sent (the vac then mop button, `back_to_clean`). Core is asked to read the vacuum again, once, except after the vac then mop button that sent nothing; after a `back_to_clean` that sent nothing only [while its status is old](#back_to_clean), and after a [setting of the vacuum or the dock](#set_device_setting) that core does not have, a [`set_room_settings`](#set_room_settings) or a change of a [schedule](#switch_schedule), the integration reads it itself. A [`save_schedule`](#save_schedule) that was stored as asked is `ok` also when it stays off. |
 | `not_allowed` | The action is not in the allowlist, or its row built no command it may send (a mistake of the row). Nothing was sent. |
-| `refused` | The allowlist's row refused it, or the user may not do it (`admins_only`); `reason` says why: `map_changed`, `not_offered`, `custom_per_room`, `robot_busy`, `too_many`, `too_small`, `outside_map`, `place_changed`, `nothing_to_resume`, `not_docked`, `dock_busy`, `dirty_tank`, `map_not_saved`, `recognition_off`, `task_running`, `settings_changed`, `not_custom` or `admins_only` (those of each action above). Nothing was sent. |
+| `refused` | The allowlist's row refused it, or the user may not do it (`admins_only`); `reason` says why: `map_changed`, `not_offered`, `custom_per_room`, `robot_busy`, `too_many`, `too_small`, `outside_map`, `place_changed`, `nothing_to_resume`, `not_docked`, `dock_busy`, `dirty_tank`, `map_not_saved`, `recognition_off`, `task_running`, `settings_changed`, `not_custom`, `admins_only` or `time_passed` (those of each action above). Nothing was sent. |
 | `busy` | Another control of this vacuum is in flight (a `set_setting`, `set_device_setting` or `set_room_settings` waits for it first, below), a read of the integration (a live timeline read, core's refresh after dock work, the refresh of the map after a clean, a photo, a past map, a record asked on demand, or a read for a client: the cleaning sequence, the cleaning order, the settings of the rooms or a setting of the vacuum or the dock) was still in flight after 5 seconds (these include the wait for another control and the one after the last control, below), or the control needs the cleaning sequence, which was asked less than 10 seconds ago and is not known (no answer, none in it, or a sequence command that did not go through). Nothing was sent. |
-| `unavailable` | The vacuum is not loaded or `entity_id` matches none, the last update of the core Roborock integration failed (also while the control waited, and while it read the cleaning sequence), the robot's features or its cleaning sequence cannot be read, the read before a `skip`, a `back_to_clean`, a `clean_tray`, a `drain_tank`, a `set_room_settings`, a `custom_rooms`, a change of the dock's drying or of a [setting that a clean holds back](#set_device_setting) got no answer (for `skip` also none to its end, for the drying also no complete one, for the jobs of the dock also none with a state, for `set_room_settings` and `custom_rooms` also none with settings of rooms of the map), or the integration is stopping or failed before anything was sent. |
-| `timeout` | A command was not answered in time, or the library could not tell whether it reached the robot (a publish that failed, say), or the integration stopped after it was sent, or the settings read after a `set_room_settings` are not as asked: it may have been carried out. It is not sent again. Core is asked to read the vacuum again, once, only after `custom_rooms` and `custom_zones`. `whole_home`, `custom_rooms`, `custom_zones`, `skip`, `add_area`, `back_to_clean`, `clean_tray`, `drain_tank` and each command of a change of the dock's drying or of a [setting that a clean holds back](#set_device_setting) are given up after 9 seconds without an answer, before the library would send them a second time over the cloud. |
+| `unavailable` | The vacuum is not loaded or `entity_id` matches none, the last update of the core Roborock integration failed (also while the control waited, and while it read the cleaning sequence), the robot's features or its cleaning sequence cannot be read, the read before a `skip`, a `back_to_clean`, a `clean_tray`, a `drain_tank`, a `set_room_settings`, a `custom_rooms`, a `switch_schedule`, a `delete_schedule`, a `save_schedule`, a change of the dock's drying or of a [setting that a clean holds back](#set_device_setting) got no answer (for `skip` also none to its end, for the drying also no complete one, for the jobs of the dock also none with a state, for `set_room_settings` and `custom_rooms` also none with settings of rooms of the map), or the integration is stopping or failed before anything was sent. |
+| `timeout` | A command was not answered in time, or the library could not tell whether it reached the robot (a publish that failed, say), or the integration stopped after it was sent, or the settings read after a `set_room_settings` are not as asked, or the change of a schedule was not seen: it may have been carried out. It is not sent again. Core is asked to read the vacuum again, once, only after `custom_rooms` and `custom_zones`. `whole_home`, `custom_rooms`, `custom_zones`, `skip`, `add_area`, `back_to_clean`, `clean_tray`, `drain_tank`, `switch_schedule`, `delete_schedule`, `save_schedule` and each command of a change of the dock's drying or of a [setting that a clean holds back](#set_device_setting) are given up after 9 seconds without an answer, before the library would send them a second time over the cloud. |
 | `partial` | The first of two or three commands went through and a later one was not confirmed. Core is asked to read the vacuum again, once. The answer also holds `applied` and `unconfirmed`: the settings (`fan`, `water`, `route`) the commands that went through wrote, and those of the one that was not confirmed (it failed or timed out, and may still have been carried out) and of the ones not sent. They come from what each command carries, so a route that the button does not send is never named: `{"code": "partial", "applied": ["fan"], "unconfirmed": ["water", "route"]}`. For a `set_device_setting` (`carpet_mode` only) `applied` is empty and `unconfirmed` holds its `key`, `{"code": "partial", "applied": [], "unconfirmed": ["carpet_mode"]}`, and the integration reads the setting back itself instead of core. |
 | `failed` | The robot answered with an error. |
+| `saved_differently` | Only of [`save_schedule`](#save_schedule): the vacuum stored the schedule otherwise than asked, or had done so with an earlier save. `differs` says how: `time_or_place` or `settings`. |
 
 A control that comes less than 2 seconds after the last one of the vacuum ended
 is not refused: it waits for the rest of them, then is checked and sent. One
@@ -1400,7 +1552,7 @@ live subscribers.
 | `ok` | The status request was answered. Its answer may hold no sequence: then a later control that needs it may answer `busy` until 10 seconds passed. |
 | `fresh` | It was asked in the last 10 seconds, answered or not; nothing was asked now. |
 | `not_needed` | The robot has no vac then mop; nothing was asked. |
-| `busy` | A control was in flight, or a request of the integration or another read for a client (the cleaning order, the settings of the rooms or [of the vacuum or the dock](#roborock_dashboarddevice_settings)) still was after 5 seconds. Nothing was asked. |
+| `busy` | A control was in flight, or a request of the integration or another read for a client (the cleaning order, the settings of the rooms or [of the vacuum or the dock](#roborock_dashboarddevice_settings), or the [schedules](#roborock_dashboardschedules)) still was after 5 seconds. Nothing was asked. |
 | `unavailable` | The vacuum is not loaded or `entity_id` matches none, the last update of the core Roborock integration failed, its features cannot be read, or the integration is stopping. |
 | `timeout` | The robot did not answer. |
 | `failed` | The robot answered with an error, or the request failed. |
@@ -1434,7 +1586,7 @@ known.
 | --- | --- |
 | `ok` | The order was read, or is known from the last 10 seconds for this map and this version of its rooms. |
 | `unsupported` | The robot keeps no order. Nothing was asked. |
-| `busy` | A control was in flight, or a request of the integration or another read for a client (the cleaning sequence, the settings of the rooms or [of the vacuum or the dock](#roborock_dashboarddevice_settings)) still was after 5 seconds; or the robot was asked less than 10 seconds ago and gave no order for the map and rooms as they are now. Nothing was asked. |
+| `busy` | A control was in flight, or a request of the integration or another read for a client (the cleaning sequence, the settings of the rooms or [of the vacuum or the dock](#roborock_dashboarddevice_settings), or the [schedules](#roborock_dashboardschedules)) still was after 5 seconds; or the robot was asked less than 10 seconds ago and gave no order for the map and rooms as they are now. Nothing was asked. |
 | `timeout` | The robot did not answer. |
 | `failed` | The robot answered with an error or with no list of rooms, or the request failed. |
 | `unavailable` | The vacuum is not loaded or `entity_id` matches none, the last update of the core Roborock integration failed, its features cannot be read, there are no rooms of the current map (see [`map_rooms`](#roborock_dashboardmap_rooms)), the map or its rooms changed during the read, the robot's order names rooms but none of the current map, or the integration is stopping. |
@@ -1526,6 +1678,53 @@ kept through a reload.
 | `not_offered` | The robot has no such setting, or none of the group. |
 | `unavailable` | The vacuum is not loaded or `entity_id` matches none, the last update of the core Roborock integration failed, what the vacuum and the dock can do cannot be read, or the integration is stopping. |
 
+## `roborock_dashboard/schedules`
+
+```json
+{"id": 23, "type": "roborock_dashboard/schedules", "entity_id": "vacuum.my_vacuum", "panel": "schedule"}
+```
+
+Has the integration read the [schedules](#schedules-of-the-vacuum) that the vacuum keeps, all
+read-only: `get_timezone`, `get_timer_summary` and one `get_timer_detail` per schedule, and
+before them `app_get_init_status` until it told once, since Home Assistant started, where the
+vacuum keeps its schedules. The answer comes before the reads: a code, and what a schedule may be set to. The
+schedules come with the live payload. `panel` is the part of the card that shows them:
+`schedule`, for which they are read again 10 seconds after the last reads ended, or `now`, the
+next clean, 10 minutes after. With the `status` `unasked` they are read at once for both.
+
+The reads go one by one, as those of [`device_settings`](#roborock_dashboarddevice_settings): controls and
+live timeline reads that are due go between them, and the background waits until all are over.
+A read that finds no turn within 60 seconds ends them; the time that a control or another read
+of the card takes does not count. A schedule or the zone without an answer is asked once more.
+A [change of a schedule](#switch_schedule) reads it by itself, whenever the last reads were.
+When a schedule stays silent, or anything but the zone cannot be read, all of them are `unread`;
+so they are with more than 20 schedules. Nothing is read without a request, and only where the vacuum keeps them is remembered
+through a reload.
+
+```json
+{"code": "ok", "can_save": true, "takes_rooms": true,
+ "modes": [{"mode": "smart_mode", "settings": [
+   {"key": "fan", "options": [], "default": 110},
+   {"key": "water", "options": [], "default": 209},
+   {"key": "route", "options": [], "default": 306},
+   {"key": "passes", "options": [], "default": 1}]}]}
+```
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `can_save` | boolean | Whether the vacuum takes a [`save_schedule`](#save_schedule), whoever asks: `can_change` of the live payload is about the user. True also while the vacuum did not tell yet where it keeps its schedules; the `status` `app` or `unread` tells then that there is nothing to save to. |
+| `takes_rooms` | boolean | Whether a schedule may be of chosen rooms, not only of the whole home. |
+| `modes` | list | The modes a schedule may have, as those of [`room_settings`](#roborock_dashboardroom_settings); `smart_mode` only for the whole home. Without `options` the `default` is what is sent, but for the passes: `passes` has no `options` on a vacuum that does not keep the passes as a setting (`passes_stored` of the live `cleaning`), and a schedule that has 2 there may keep them, so a form sends the passes that the entry has (in `vac_then_mop` and `smart_mode` always the `default`). |
+
+These three come with `ok` and `busy`, unless what the vacuum can do cannot be read.
+
+| `code` | When |
+| --- | --- |
+| `ok` | The reads start, or run already; or none is needed, as they ended too short a time ago for this `panel`, or the vacuum is known not to keep its schedules itself (`app`). |
+| `busy` | They were not read (`unread`), and asked too short a time ago. |
+| `not_offered` | The vacuum has no list of its schedules. |
+| `unavailable` | The vacuum is not loaded or `entity_id` matches none, the last update of the core Roborock integration failed, what the vacuum can do cannot be read, or the integration is stopping. |
+
 ## `roborock_dashboard/refresh`
 
 ```json
@@ -1607,7 +1806,7 @@ current map, or core holds none), and for bytes that are no usable map.
 
 `record_map` has its own [codes](#roborock_dashboardrecord_map): it answers
 `unavailable` for a vacuum that is not loaded, like `obstacle_photo`,
-`photo_update` and `photo_delete`. `map_rooms` answers `null` for what it cannot give and `not_found` for an unknown vacuum. `control`, `read_cleaning`, `clean_order`, `room_settings`, `device_settings` and `refresh` answer with a
+`photo_update` and `photo_delete`. `map_rooms` answers `null` for what it cannot give and `not_found` for an unknown vacuum. `control`, `read_cleaning`, `clean_order`, `room_settings`, `device_settings`, `schedules` and `refresh` answer with a
 result for every outcome, also for a vacuum that is not loaded; only
 `invalid_format` is an error of them.
 

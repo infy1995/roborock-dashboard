@@ -164,5 +164,6 @@
     "editable": true,
     "rooms_take_passes": true
   },
-  "device_settings": null
+  "device_settings": null,
+  "schedules": null
 }

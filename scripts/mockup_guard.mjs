@@ -246,7 +246,7 @@ async function renderDemo(browser, demoUrl, shot, theme, width, height) {
       }
     }
     if (shot.tab) {
-      await card.getByRole('button', { name: shot.tab, exact: true }).click();
+      await card.getByRole('navigation').getByRole('button', { name: shot.tab, exact: true }).click();
       await card.locator(TAB_READY[shot.tab] ?? 'nav').first().waitFor({ timeout: TIMEOUT });
     }
     // One selector, or a list clicked in order. The viewer ignores a click that

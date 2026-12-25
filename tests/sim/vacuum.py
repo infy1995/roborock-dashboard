@@ -11,6 +11,7 @@ does, and answers a command nothing handles with an RPC error that
 from __future__ import annotations
 
 import asyncio
+import copy
 import gzip
 import json
 import logging
@@ -147,6 +148,18 @@ UNKNOWN_METHOD = {"code": -32601, "message": "Method not found."}
 # The robot's refusal of a parameter, as the Saros answers a timeline request
 # that lacks a key. Not seen for a record it does not keep; made up for it.
 PARAM_ERROR = {"code": -10005, "message": "param error"}
+# What the app sends of a clean in `set_timer`, on a robot with maps and routes;
+# `seq_type` only on one with vac then mop. Anything else is an error here.
+TIMER_PARAMS = {
+    "segments",
+    "repeat",
+    "fan_power",
+    "water_box_mode",
+    "clean_mop",
+    "seq_type",
+    "map_index",
+    "mop_mode",
+}
 
 
 class RobotError(Exception):
@@ -203,6 +216,33 @@ class SimulatedVacuum(V1VacuumSimulator):
     off_peak_hours = (0, 0, 0, 0)
     # What do not disturb suppresses; its hours and whether it is on: `dnd_timer`.
     dnd_actions = (("resume", 1), ("vol", 1), ("led", 0), ("dust", 1), ("dry", 0))
+    # The zone `get_timezone` answers.
+    robot_zone = DEFAULT_APP_INIT.local_info.timezone
+    # The schedules it keeps, by id and in order, as `get_timer_detail` answers
+    # them; None: a robot whose schedules are kept elsewhere (`with_schedules`).
+    timers: dict[str, list[Any]] | None = None
+    # How it answers the detail of an id it does not have: not known of a robot.
+    timer_missing: Literal["empty", "error"] = "empty"
+    # After how many reads of a schedule or the list a change of one shows.
+    timer_late = 0
+    # Not known of a robot either: whether a save turns on an entry that is off, and
+    # what it makes of the plain form of `set_timer`.
+    timer_edit_turns_on = True
+    timer_stores: Literal[
+        "as_sent",
+        "whole_home",
+        "other_time",
+        "other_date",
+        "other_water",
+        "disabled",
+        "nothing",
+    ] = "as_sent"
+    # Seen on a robot: it adds the order of the cleaning and leaves `clean_mop` out.
+    timer_fills_in = True
+    # The changes that do not show yet, each with the reads left until it does.
+    _late_timers: tuple[tuple[int, Callable[[], object]], ...] = ()
+    # The request ids that `timer_silent` left without an answer.
+    _silent_reads: frozenset[int] = frozenset()
 
     def __init__(
         self,
@@ -321,6 +361,9 @@ class SimulatedVacuum(V1VacuumSimulator):
         # connection alone answers with an error, without carrying them out.
         self.unanswered: set[str] = set()
         self.local_errors: set[str] = set()
+        # How many of the next reads of a schedule get no answer, by its id. A read
+        # sent again over the other connection has the same request id and is one.
+        self.timer_silent: dict[str, int] = {}
         # The live timeline: of the clean under way, or of the last one until
         # the next starts (raw events, as `get_rt_clean_detail` pages them).
         self.live_begin: int | None = None
@@ -441,6 +484,18 @@ class SimulatedVacuum(V1VacuumSimulator):
         for bit in ROOM_FEATURE_BITS:
             bits |= 1 << bit
         self.app_init.new_feature_info_str = f"{bits:0{len(flags)}x}"
+        return self
+
+    def with_schedules(self, *timers: list[Any]) -> SimulatedVacuum:
+        """Make this a robot that keeps its schedules itself, with these to begin with.
+
+        Each as the robot answers it: `[id, status, [cron, [method, params]]]`; they
+        are copied. Call it after the other `with_*`. Once core is connected it
+        holds for what is asked from then on, our own read of the init status too.
+        """
+        self.app_init.local_info.featureset = 0
+        self.app_init.local_info.timezone = self.robot_zone = "Europe/Warsaw"
+        self.timers = {timer[0]: copy.deepcopy(timer) for timer in timers}
         return self
 
     def without_maps(self) -> None:
@@ -575,6 +630,13 @@ class SimulatedVacuum(V1VacuumSimulator):
                 "common_switch_status": OTHER_SWITCHES | self.offline_map
             },
             "set_offline_map_status": self._set_switch("offline_map", "status"),
+            # The schedules.
+            "get_timezone": lambda params: [self.robot_zone],
+            "get_timer_summary": lambda params: list(self._read_timers()),
+            "get_timer_detail": self._timer_detail,
+            "set_timer": self._save_timer,
+            "upd_timer": self._switch_timer,
+            "del_timer": self._delete_timer,
             # The timelines of the cleans it keeps (an empty one for any other
             # clean), and the live one (none before a clean has started).
             "get_clean_detail": lambda params: timeline_page(
@@ -805,6 +867,109 @@ class SimulatedVacuum(V1VacuumSimulator):
         self.robot_settings[params["name"]] = params["status"]
         return ["ok"]
 
+    def _kept_timers(self) -> dict[str, list[Any]]:
+        if self.timers is None:
+            raise RobotError(PARAM_ERROR)
+        return self.timers
+
+    def _read_timers(self) -> dict[str, list[Any]]:
+        """The schedules as a read finds them, with the changes that are due by it."""
+        timers = self._kept_timers()
+        for left, change in self._late_timers:
+            if left == 0:
+                change()
+        self._late_timers = tuple((n - 1, do) for n, do in self._late_timers if n)
+        return timers
+
+    def _change_timer(self, change: Callable[[], object]) -> list[str]:
+        if self.timer_late:
+            self._late_timers += ((self.timer_late, change),)
+        else:
+            change()
+        return ["ok"]
+
+    def _save_timer(self, params: Any) -> list[str]:
+        """Store one schedule in place of the one with its id, or as a new one."""
+        timers = self._kept_timers()
+        match params:
+            case [[str(timer_id), [str(cron), ["start_clean", dict(sent)]]]] if (
+                TIMER_PARAMS - {"seq_type"} <= sent.keys() <= TIMER_PARAMS
+            ):
+                pass
+            case _:
+                raise RobotError(PARAM_ERROR)
+        if self.timer_stores == "nothing":
+            return ["ok"]
+        stored = dict(sent)
+        if self.timer_fills_in:
+            del stored["clean_mop"]
+            stored["clean_order_mode"] = 0
+        status = "on"
+        match self.timer_stores:
+            case "whole_home":
+                stored |= {"segments": "0", "map_index": -1}
+            case "other_time":
+                cron = " ".join(["1", "1", *cron.split()[2:]])
+            case "other_date":
+                cron = " ".join([*cron.split()[:2], "1 1 *"])
+            case "other_water":
+                stored["water_box_mode"] = 200
+            case "disabled":
+                status = "disable"
+
+        def store() -> None:
+            old = timers.get(timer_id)
+            keeps = old is not None and not self.timer_edit_turns_on
+            timers[timer_id] = [
+                timer_id,
+                old[1] if old is not None and keeps else status,
+                [cron, ["start_clean", stored]],
+            ]
+
+        return self._change_timer(store)
+
+    def _switch_timer(self, params: Any) -> list[str]:
+        timers = self._kept_timers()
+        match params:
+            case [str(timer_id), "on" | "off" as status] if timer_id in timers:
+                return self._change_timer(
+                    lambda: timers[timer_id].__setitem__(1, status)
+                )
+        raise RobotError(PARAM_ERROR)
+
+    def _delete_timer(self, params: Any) -> list[str]:
+        """Forget one schedule; whatever an empty list would do, none is sent."""
+        timers = self._kept_timers()
+        match params:
+            case [str(timer_id)] if timer_id in timers:
+                return self._change_timer(lambda: timers.pop(timer_id, None))
+        raise RobotError(PARAM_ERROR)
+
+    def _timer_detail(self, params: Any) -> list[Any]:
+        """Answer one schedule in a list, or as `timer_missing` says."""
+        timers = self._read_timers()
+        match params:
+            case [str(timer_id)] if timer_id in timers:
+                return [timers[timer_id]]
+            case [str()] if self.timer_missing == "empty":
+                return []
+        raise RobotError(PARAM_ERROR)
+
+    def _stays_silent(self, request_id: int, method: str, params: Any) -> bool:
+        """Whether a request gets no answer: `unanswered`, else `timer_silent`."""
+        if method in self.unanswered:
+            self.custom_handlers[method](params)
+            return True
+        if method != "get_timer_detail":
+            return False
+        if request_id not in self._silent_reads:
+            left = self.timer_silent.get(params[0], 0)
+            if left == 0:
+                return False
+            self.timer_silent[params[0]] = left - 1
+            self._silent_reads |= {request_id}
+        return True
+
     def _dock_job(self, job: int) -> list[str]:
         """Begin a job of the dock: the robot reports washing, and pushes that."""
         self.status.state = RoborockStateCode.washing_the_mop
@@ -916,8 +1081,7 @@ class SimulatedVacuum(V1VacuumSimulator):
         if method in self.local_errors and channel is self.local_channel:
             channel.notify_subscribers(_rpc_response(request_id, error=PARAM_ERROR))
             return
-        if method in self.unanswered:
-            self.custom_handlers[method](params)
+        if self._stays_silent(request_id, method, params):
             return
         if (build := self._maps.get(method)) is not None:
             for frame in self._map_response_messages(request_id, build(params)):

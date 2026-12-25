@@ -149,13 +149,16 @@ def test_the_allowlist() -> None:
         "clean_tray",
         "custom_rooms",
         "custom_zones",
+        "delete_schedule",
         "drain_tank",
         "order",
         "reset_part",
         "rooms",
+        "save_schedule",
         "set_room_settings",
         "set_setting",
         "skip",
+        "switch_schedule",
         "whole_home",
         "zones",
     ]
@@ -231,6 +234,7 @@ def test_the_allowlist() -> None:
         "change_sound_volume",
         "close_dnd_timer",
         "close_valley_electricity_timer",
+        "del_timer",
         "reset_consumable",
         "resume_segment_clean",
         "resume_zoned_clean",
@@ -260,11 +264,13 @@ def test_the_allowlist() -> None:
         "set_right_brush_stretch_status",
         "set_smart_wash_params",
         "set_stretch_tag_status",
+        "set_timer",
         "set_valley_electricity_timer",
         "set_voice_service_switch",
         "set_wash_towel_mode",
         "set_wash_water_temperature",
         "set_water_box_custom_mode",
+        "upd_timer",
     ]
     assert sorted({name for rule in RULES for name in rule.sends}) == ours
     assert sorted(CONTROL_WRITES) == ours
@@ -276,8 +282,11 @@ def test_the_allowlist() -> None:
         "clean_tray",
         "custom_rooms",
         "custom_zones",
+        "delete_schedule",
         "drain_tank",
+        "save_schedule",
         "skip",
+        "switch_schedule",
         "whole_home",
     ]
     assert sorted(key for key, rule in DEVICE_RULES.items() if rule.once) == [

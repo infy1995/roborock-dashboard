@@ -2,6 +2,7 @@
 // The loader of the recorded scenarios (scenarios/, see its README): what the
 // integration sent on the simulated vacuum, moved to the demo's time.
 import type { Hass, HassEntity } from '../src/data/hass';
+import { wallTime } from '../src/data/schedules';
 
 interface Recorded {
   request: Record<string, unknown>;
@@ -77,6 +78,11 @@ const SOURCES = {
   'settings-camera-no-photos': { folder: 'settings', frames: [0] },
   'settings-camera-busy': { folder: 'settings', frames: [0] },
   'settings-one-group': { folder: 'cleaning', frames: [0] },
+  // A vacuum that starts cleans by itself: the whole home, rooms, another map, a patrol.
+  schedules: { folder: 'schedules', frames: [0] },
+  // The same vacuum, which does not confirm a Save, or stores the whole home in place of what was chosen (fake-hass.ts).
+  'schedules-silent': { folder: 'schedules', frames: [0] },
+  'schedules-elsewhere': { folder: 'schedules', frames: [0] },
   // The same dock while it cleans its tray (fake-hass.ts makes the job).
   'dock-task': { folder: 'dock-settings', frames: [0] },
   // The clean of the recording while the dock washes the mop (fake-hass.ts: core's vacuum Docked, the live state).
@@ -110,6 +116,19 @@ export const ID_FIELDS = ['record_id', 'uid', 'id', 'key', 'task_id'] as const;
 
 /** A time of day (`07:05`) or a period (`22:00-07:00`), which stay as recorded. */
 const TIME_OF_DAY = /^\d\d:\d\d(-\d\d:\d\d)?$/;
+
+/**
+ * A day of the vacuum's calendar, in a field `date`: `2026-12-25`, or `12-25` without a
+ * year. It is moved by whole days, as far as the date of its zone moved.
+ */
+const DATE = /^(\d{4}-)?\d\d-\d\d$/;
+
+/** A day of the calendar, `days` later; one without a year counts in that of `year`. */
+export function laterDay(date: string, days: number, year: string): string {
+  const whole = date.length === 5 ? `${year}-${date}` : date;
+  const moved = new Date(Date.parse(`${whole}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+  return moved.slice(-date.length);
+}
 
 /** A file of the recording, which a payload names where Home Assistant gave a link. */
 const FILE = /^(map-\d+|past-map-\d+|photo-[0-9a-f]+)\.(png|jpg)$/;
@@ -151,6 +170,24 @@ export function loadScenario(name: RecordedScenario, now: Date): RecordedScenari
 
   const later = (iso: string) => new Date(Date.parse(iso) + by * 1000).toISOString();
 
+  /** The date of the recording in a zone of the vacuum, and how many days later it is there now. */
+  function calendar(zone: string): { recorded: string; days: number } {
+    const recorded = wallTime(zone, new Date(snapshot.instant))!.date;
+    return { recorded, days: Math.round((Date.parse(wallTime(zone, now)!.date) - Date.parse(recorded)) / 86_400_000) };
+  }
+
+  /** A day in a zone of the vacuum, moved as far as the date there is from that of the recording. */
+  function movedDay(date: string, zone: string): string {
+    const { recorded, days } = calendar(zone);
+    return laterDay(date, days, recorded.slice(0, 4));
+  }
+
+  /** Weekdays (0 is Sunday) moved as far, so that the next clean stays on a day of its schedule. */
+  function movedWeekdays(weekdays: number[], zone: string): number[] {
+    const { days } = calendar(zone);
+    return weekdays.map((day) => (((day + days) % 7) + 7) % 7).sort((a, b) => a - b);
+  }
+
   function picture(file: string): string {
     const url = PICTURES[`./scenarios/${folder}/${file}`];
     if (!url) {
@@ -160,12 +197,20 @@ export function loadScenario(name: RecordedScenario, now: Date): RecordedScenari
   }
 
   /** A copy of a payload in the demo's time, with its pictures as links. */
-  function moved(value: unknown, field = ''): unknown {
+  function moved(value: unknown, field = '', zone = 'UTC'): unknown {
     if (Array.isArray(value)) {
-      return value.map((item) => moved(item, field));
+      if (field === 'days') {
+        return movedWeekdays(value, zone);
+      }
+      return value.map((item) => moved(item, field, zone));
     }
     if (value && typeof value === 'object') {
-      return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, moved(item, key)]));
+      // The days of the schedules are those of the zone that stands beside them.
+      const its = 'zone' in value && typeof value.zone === 'string' ? value.zone : zone;
+      return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, moved(item, key, its)]));
+    }
+    if (field === 'date' && typeof value === 'string' && DATE.test(value)) {
+      return movedDay(value, zone);
     }
     if ((TIME_FIELDS as readonly string[]).includes(field)) {
       if (typeof value === 'number') {

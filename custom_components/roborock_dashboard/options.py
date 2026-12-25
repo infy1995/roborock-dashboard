@@ -24,6 +24,8 @@ from .const import (
 type Changers = Literal["all", "admins"]
 # The group of the camera's settings and of deleting saved photos, with its own option.
 CAMERA_GROUP: Final = "camera"
+# The group of the vacuum's own settings; who may change them may change its schedules.
+ROBOT_GROUP: Final = "robot"
 
 
 def retention(options: Mapping[str, Any]) -> int:

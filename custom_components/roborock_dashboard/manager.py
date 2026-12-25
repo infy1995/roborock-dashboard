@@ -18,6 +18,7 @@ from dataclasses import asdict, dataclass, field, replace
 from datetime import datetime, timedelta
 from functools import partial
 from typing import Any, Final, Literal
+from zoneinfo import ZoneInfo
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
@@ -26,6 +27,7 @@ from homeassistant.helpers.entity_platform import async_get_platforms
 from homeassistant.util import dt as dt_util
 from homeassistant.util.hass_dict import HassKey
 from roborock import RoborockInCleaning, RoborockStateCode
+from roborock.exceptions import RoborockException
 
 from .activity import (
     CleanActivity,
@@ -53,6 +55,7 @@ from .const import (
     MAP_READ_FRESH_SECONDS,
     PAST_MAP_TIMEOUTS_TO_THE_BACK,
     ROBOROCK_DOMAIN,
+    SCHEDULE_TURN_SECONDS,
     SEQUENCE_FRESH_SECONDS,
     STATE_REFRESH_SPACING_SECONDS,
     THROTTLE_SLACK_SECONDS,
@@ -67,6 +70,8 @@ from .live import (
     DockAction,
     HandledEvents,
     LiveClean,
+    ScheduleEntry,
+    ScheduleView,
     cleaning_values,
     current_room,
     dock_action_codes,
@@ -127,10 +132,13 @@ from .parsing.dock_task import (
     has_wash_step,
 )
 from .parsing.room_settings import RoomTable, segment_of
+from .parsing.schedules import UnsureSave, settles
+from .parsing.timers import CleanTimer, UnreadTimer
 from .past_map_store import PastMapStore, StoredMap
 from .photo_store import PhotoStore, vacuum_hash
 from .photos import PhotoCollector, unix_now
 from .request_pause import retry_delay
+from .schedules import ScheduleBook, ScheduleFacts, SchedulePanel
 from .source import (
     NO_MAP,
     CleanDataSource,
@@ -141,6 +149,7 @@ from .source import (
     RawCommandSource,
     RobotRun,
     RobotTimeout,
+    robot_answered,
 )
 from .util import short_id
 
@@ -358,9 +367,21 @@ DEVICE_READ: Final = "setting read"
 SEQUENCE_READ: Final = "cleaning sequence read"
 ORDER_READ: Final = "cleaning order read"
 ROOM_SETTINGS_READ: Final = "room settings read"
+SCHEDULE_READ: Final = "schedule read"
 CARD_READS: Final = frozenset(
-    {DEVICE_READ, SEQUENCE_READ, ORDER_READ, ROOM_SETTINGS_READ}
+    {DEVICE_READ, SEQUENCE_READ, ORDER_READ, ROOM_SETTINGS_READ, SCHEDULE_READ}
 )
+
+# The answer to a client that asks for the schedules, given before the reads: ``ok``
+# (they start, run already or are answered from memory), ``busy`` (not read, and asked
+# a moment ago), ``not_offered`` (the robot has no list of them) and ``unavailable``.
+type ScheduleReadCode = Literal["ok", "busy", "not_offered", "unavailable"]
+
+
+class SchedulesNotRead(Exception):
+    """The series of reads of the schedules ended before it read all; says why."""
+
+
 # What was learned of each robot in this run of Home Assistant, by vacuum hash.
 ROBOT_RUNS: HassKey[dict[str, RobotRun]] = HassKey(f"{DOMAIN}_robot_runs")
 
@@ -735,6 +756,14 @@ class VacuumManager:
         self._device_unanswered: _SentDeviceValues | None = None
         # The rows last logged, by group, or the type of the error that hid them.
         self._device_rows_logged: dict[DeviceGroup, tuple[str, ...]] | str = {}
+        # The schedules of the vacuum as last read (memory only), the one series of
+        # reads of them while it runs, and the type of the error that keeps the card
+        # from what is known of them.
+        self._schedule_book = ScheduleBook()
+        self._schedule_task: asyncio.Task[ZoneInfo | Literal["app"] | None] | None = (
+            None
+        )
+        self._schedule_view_error: str | None = None
         # Set when an attempt starts, so failed attempts are throttled too.
         self._last_refresh: float | None = None
         # The time of the last read that set the rhythm of the interval reads: any
@@ -2149,8 +2178,19 @@ class VacuumManager:
                     list(self._device_queue),
                     "cancelled" if error is None else type(error).__name__,
                 )
-        if not self._device_queue and not self._control_pending:
+        if self._series_first is None and not self._control_pending:
             self._control_done()  # the photos and records that the reads held back
+
+    @property
+    def _series_first(self) -> Literal["settings first", "schedules first"] | None:
+        """The reads for a client that the background waits for, if any.
+
+        A photo, a record or a map after each of them would keep the card waiting
+        for its values.
+        """
+        if self._device_queue:
+            return "settings first"
+        return None if self._schedule_task is None else "schedules first"
 
     def _leave_device_queue(self, name: ReadName) -> None:
         """A read ended or does not go; with the last one of a group its series ends."""
@@ -2201,6 +2241,10 @@ class VacuumManager:
             if name in READ_FIELDS and name not in self._device_names():
                 self._drop_device_reads([name], "the robot has no such row now")
                 continue
+            if name == "robot_location" and self.source.location():
+                # The read of where the robot keeps its schedules told it.
+                self._drop_device_reads([name], "region known meanwhile")
+                continue
             # The slot is free and nothing is in flight: it goes at once.
             done = await self.async_control(
                 partial(self._read_device_in_turn, name, again=name == tried),
@@ -2216,40 +2260,68 @@ class VacuumManager:
                 await asyncio.sleep(DEVICE_GIVE_WAY_SECONDS)
 
     async def _device_turn(self, name: ReadName, end: float) -> bool:
-        """Wait until a read of the series may go; False when out of time.
+        """Wait until a read of the settings may go; False when out of time."""
+        turn = await self._read_turn(
+            end, lambda what: self._log_reads([name], f"{name} {what}")
+        )
+        return turn is not None
+
+    async def _read_turn(
+        self, end: float, say: Callable[[str], None], *, slot_counts: bool = True
+    ) -> float | None:
+        """Wait until a read of a series may go; ``None`` when out of time.
 
         It holds nothing and abandons nothing while it waits, for the control slot
         and for every request of ours in flight: a control or a due live read that
         comes meanwhile goes first, and may abandon the request as it does without
-        a series. Only background photos, records and maps wait for the whole queue,
-        as a chain of them would never let a read in. A lost core and a stop cancel
-        it. The caller takes the slot at once, before anything else runs. ``end``: on
-        the event loop's clock.
+        a series. Only background photos, records and maps wait for the whole
+        series, as a chain of them would never let a read in. A lost core and a stop
+        cancel it. The caller takes the slot at once, before anything else runs.
+        ``end``: on the event loop's clock; returned, and later by the time that
+        others held the control slot unless ``slot_counts``. ``say`` logs what it
+        waits for.
         """
         loop = asyncio.get_running_loop()
         told: str | None = None
         while (left := end - loop.time()) > 0:
             pending = self._control_waits_for()
             if not self._control_pending and not pending:
-                return True
+                return end
             if (reason := self.job_in_flight) != told:
                 told = reason
-                self._log_reads([name], f"{name} waits ({reason})")
-            if self._control_pending:
+                say(f"waits ({reason})")
+            if not self._control_pending:
+                await asyncio.wait(set(pending.values()), timeout=left)
+            elif slot_counts:
                 await self._control_freed(end)
             else:
-                await asyncio.wait(set(pending.values()), timeout=left)
-        return False
+                since = loop.time()
+                await self._control_freed(None)
+                end += loop.time() - since
+        return None
+
+    def _gives_way(self, say: Callable[[str], None] | None) -> bool:
+        """Whether a read of a series sends nothing now: a due live read goes first.
+
+        That one starts as the slot is given back. ``say`` logs it; ``None``: it was
+        told a moment ago.
+        """
+        if not self._live_read_due(time.monotonic()):
+            return False
+        if say is not None:
+            say("waits (a live read goes first)")
+        return True
 
     async def _read_device_in_turn(self, name: ReadName, *, again: bool) -> bool:
         """One read of the series, in the control slot; False when it gave way.
 
-        A live read that is due goes first: nothing is sent, and it starts as the
-        slot is given back. ``again``: it gave way a moment ago, which is told once.
+        ``again``: it gave way a moment ago, which is told once.
         """
-        if self._live_read_due(time.monotonic()):
-            if not again:
-                self._log_reads([name], f"{name} waits (a live read goes first)")
+
+        def say(what: str) -> None:
+            self._log_reads([name], f"{name} {what}")
+
+        if self._gives_way(None if again else say):
             return False
         with contextlib.suppress(Exception):  # logged, and its rows are not read
             await self.async_read_device_setting(name)
@@ -2331,6 +2403,400 @@ class VacuumManager:
             self._leave_device_queue(name)
             self._refresh_device_settings()
         return status
+
+    def _log_schedules(self, what: str) -> None:
+        """Log about the schedules: never an id, a time, a room or a zone of one."""
+        _LOGGER.debug("Schedules of %s: %s", short_id(self.duid), what)
+
+    def _schedule_view(self) -> ScheduleView | None:
+        """The schedules as the card shows them; ``None`` for a robot without a list.
+
+        No request. Takes note of the time first, which may turn what was read into
+        ``unasked``. What was told before stays when it fails, but never a list after a
+        series that did not read all.
+        """
+        book = self._schedule_book
+        try:
+            features = self.source.features()
+            if not features.is_support_fetch_timer_summary:
+                return None
+            utc, available = dt_util.utcnow(), self.core_available
+            # Not while core lost the vacuum: a client that asks then is refused, and
+            # nothing would tell it to ask again.
+            if available and (doubt := book.observe(book.wall(utc), time.monotonic())):
+                self._log_schedules(f"asked anew at the next request: {doubt}")
+            view = book.view(self._schedule_facts(features, utc))
+        except Exception as err:  # as in a core update: log, never raise
+            error = type(err).__name__
+            if self._schedule_view_error != error:
+                self._schedule_view_error = error
+                self._log_schedules(f"not known: {error}")
+            if book.status == "unread":
+                return ScheduleView("unread")
+            return self.live.schedules
+        self._schedule_view_error = None
+        return view
+
+    def _schedule_facts(
+        self, features: ControlFeatures, utc: datetime
+    ) -> ScheduleFacts:
+        """What the book needs to show a schedule; no request."""
+        rooms = self._order_rooms()
+        return ScheduleFacts(
+            utc=utc,
+            home_zone=dt_util.get_default_time_zone(),
+            features=features.clean_modes,
+            current_map=self.source.current_map_flag(),
+            rooms=None
+            if rooms is None
+            else frozenset(label.id for label in rooms.labels),
+            names_of=self.source.rooms_of_map,
+            map_name=self.source.map_name,
+            hides_next=self.task_running or not self.core_available,
+        )
+
+    def schedule_entry(self, timer: CleanTimer | UnreadTimer) -> ScheduleEntry | None:
+        """One schedule that a control read, as the card shows it.
+
+        Also while the list is not known. ``None`` when it cannot be worked out: what
+        became of the control is told all the same.
+        """
+        try:
+            facts = self._schedule_facts(self.source.features(), dt_util.utcnow())
+            return self._schedule_book.entry(timer, facts)
+        except Exception as err:
+            self._log_schedules(f"one not known: {type(err).__name__}")
+            return None
+
+    def _refresh_schedules(self) -> None:
+        """Tell the clients of a change of the schedules, if any."""
+        if self._stopped:
+            return
+        view = self._schedule_view()
+        if view != self.live.schedules:
+            self.live = replace(self.live, schedules=view)
+            self._notify(())
+
+    @callback
+    def async_read_schedules(self, panel: SchedulePanel) -> ScheduleReadCode:
+        """Start the reads of the vacuum's schedules, for a client.
+
+        Answered before them; the schedules come with the live payload. How often the
+        robot is asked, ``ScheduleBook.may_ask`` tells; a client that asks while a
+        series runs joins it. Never raises.
+        """
+        if (refusal := self._control_refusal()) is not None:
+            self._log_schedules(f"not asked: {refusal.reason}")
+            return "unavailable"
+        try:
+            offered = self.source.features().is_support_fetch_timer_summary
+        except Exception as err:
+            self._log_schedules(f"not asked: features not read: {type(err).__name__}")
+            return "unavailable"
+        if not offered:
+            self._log_schedules("not asked: the robot has no list of them")
+            return "not_offered"
+        if self._schedule_task is not None:
+            self._log_schedules("not asked: a series runs")
+            return "ok"
+        book = self._schedule_book
+        if not book.may_ask(panel, time.monotonic()):
+            self._log_schedules("not asked: asked a moment ago")
+            return "busy" if book.status == "unread" else "ok"
+        self._log_schedules(f"asked ({panel})")
+        if self.source.schedules_on_robot() is False:
+            self._schedules_in_app()  # known in this run: nothing to read
+        else:
+            self._start_schedule_reads()
+        return "ok"
+
+    def _start_schedule_reads(self) -> None:
+        reads = self._read_schedules()
+        try:
+            # Not eagerly: the client is answered before the first read.
+            task = self.entry.async_create_background_task(
+                self.hass,
+                reads,
+                f"{DOMAIN} schedules {short_id(self.duid)}",
+                eager_start=False,
+            )
+        except Exception as err:
+            reads.close()
+            self._schedules_failed(f"not started: {type(err).__name__}")
+            return
+        self._schedule_task = task
+        task.add_done_callback(self._schedule_reads_done)
+        self._schedule_book.begin(self._schedule_book.wall(dt_util.utcnow()))
+        self._log_schedules("reading")
+        self._refresh_schedules()
+
+    async def async_find_timer(
+        self, timer_id: str, *, end: float | None = None
+    ) -> tuple[CleanTimer | UnreadTimer | None, tuple[str, ...] | None]:
+        """Read one schedule for a control in the slot; ``None``: the robot has none.
+
+        With it the ids of the list, when that was read too. The list is not asked for
+        from ``end`` on (the loop's clock).
+
+        How a robot answers for an id it does not have is not known: after an error of
+        its own the list tells whether it has it, and else the error is raised. As the
+        other reads of a control, each request is given up after ``SEND_ONCE_SECONDS``.
+        The caller notes what was found (``note_timer``, then ``note_timer_ids``). A
+        list that has the id is noted here, as only the error goes back; but not in a
+        read-back (``end``), whose later read or silence tells more.
+        """
+        try:
+            return await self.source.async_timer(timer_id, once=True), None
+        except RoborockException as err:
+            if not robot_answered(err):
+                raise
+            if end is not None and self.hass.loop.time() >= end:
+                raise  # too late for one more request
+            self._log_schedules("one detail refused, the list is asked")
+            ids = await self.async_timer_ids()
+            if timer_id not in ids:
+                return None, ids
+            if end is None:
+                self.note_timer_ids(ids)
+            raise
+
+    async def async_timer_ids(self) -> tuple[str, ...]:
+        """Read the ids of the schedules, for a control in the slot only."""
+        return await self.source.async_timer_ids(once=True)
+
+    async def async_robot_now(self) -> datetime | None:
+        """The wall time of the vacuum, its zone read now, for a control in the slot.
+
+        ``None`` for a zone that Home Assistant does not know. Another one than the
+        clients are shown is a doubt: they name dates by it.
+        """
+        name = await self.source.async_timezone(once=True)
+        zone = await dt_util.async_get_time_zone(name)
+        if not self._schedule_book.is_in(zone):
+            self._doubt_schedules("another zone than known")
+        if zone is None:
+            self._log_schedules("zone not known to Home Assistant")
+            return None
+        return dt_util.utcnow().astimezone(zone).replace(tzinfo=None)
+
+    def note_timer(self, timer_id: str, timer: CleanTimer | UnreadTimer | None) -> None:
+        """Take one schedule as a control read it; ``None``: the robot has it no more.
+
+        The clients are told, and a series that runs reads on from it.
+        """
+        if timer is None:
+            self._schedule_book.gone(timer_id)
+        else:
+            self._schedule_book.note(timer)
+        self._settle_save(timer)
+        self._refresh_schedules()
+
+    def note_timer_ids(self, ids: tuple[str, ...]) -> None:
+        """Take the ids as a control read them; others than known are a doubt."""
+        if not self._schedule_book.holds(ids):
+            self._doubt_schedules("another list than known")
+
+    @property
+    def schedule_patrols(self) -> frozenset[str]:
+        """The ids of the patrols among the schedules, as last read."""
+        return self._schedule_book.patrols()
+
+    @property
+    def unsure_saves(self) -> Mapping[str, UnsureSave]:
+        """The saves of a schedule that no read confirmed yet, by its id."""
+        return self._run.unsure_saves
+
+    def note_save(self, timer_id: str, save: UnsureSave) -> None:
+        """A save goes now: until a read settles it the robot may hold anything."""
+        self._run.unsure_saves[timer_id] = save
+
+    def forget_save(self, timer_id: str) -> None:
+        """What became of a save of this one does not matter any more."""
+        self._run.unsure_saves.pop(timer_id, None)
+
+    def _settle_save(self, timer: CleanTimer | UnreadTimer | None) -> None:
+        """Forget a save whose end this read shows; an id that is gone shows none."""
+        if timer is None:
+            return
+        save = self._run.unsure_saves.get(timer.id)
+        if save is not None and settles(save, timer):
+            self.forget_save(timer.id)
+
+    def doubt_schedules(self) -> None:
+        """A change of a schedule without a known end: a client is to ask anew."""
+        self._doubt_schedules("a change without an answer")
+
+    def _doubt_schedules(self, why: str) -> None:
+        if self._schedule_book.status in ("unread", "app"):
+            return  # there is no list to doubt
+        self._schedule_book.doubt()
+        self._log_schedules(f"asked anew at the next request: {why}")
+        self._refresh_schedules()
+
+    async def _read_schedules(self) -> ZoneInfo | Literal["app"] | None:
+        """Read all schedules, one request after another; the zone of their times.
+
+        Any schedule or the list that cannot be read ends it with an error: a part of
+        the list is never taken for all of it. ``app``: the robot keeps none itself.
+        """
+        source = self.source
+        if source.schedules_on_robot() is None:
+            await self._ask_schedules(self._read_robot_init)
+        if (on_robot := source.schedules_on_robot()) is None:
+            raise SchedulesNotRead("featureset not told")
+        if not on_robot:
+            return "app"
+        zone = await self._read_robot_zone()
+        book = self._schedule_book
+
+        # Each answer is taken while its read still holds the slot, so that it and what
+        # a control notes come into the book in the order the robot told them.
+        async def read_ids() -> tuple[str, ...]:
+            ids = await source.async_timer_ids()
+            book.expect(ids)
+            return ids
+
+        async def read_timer(timer_id: str) -> None:
+            if book.is_gone(timer_id):
+                return  # a control deleted it, or found that it is gone
+            timer = await source.async_timer(timer_id)
+            book.add(timer_id, timer)
+            self._settle_save(timer)
+
+        for timer_id in await self._ask_schedules(read_ids):
+            await self._ask_schedules_twice(partial(read_timer, timer_id), "one detail")
+        return zone
+
+    async def _ask_schedules_twice[T](
+        self, read: Callable[[], Awaitable[T]], what: str
+    ) -> T:
+        """One request of the series, once more when it got no answer."""
+        try:
+            return await self._ask_schedules(read)
+        except RobotTimeout:
+            self._log_schedules(f"{what} without an answer, asked again")
+        return await self._ask_schedules(read)
+
+    async def _read_robot_init(self) -> None:
+        if self.source.schedules_on_robot() is not None:
+            return  # a read of the robot's region told it while this one waited
+        # The same request tells the robot's region: the settings of the rooms do not
+        # send it again (``_ask_location``).
+        self._run.location_asked = True
+        await self.source.async_robot_init()
+
+    async def _read_robot_zone(self) -> ZoneInfo | None:
+        """The zone of the schedules; ``None`` when it is not told or not known."""
+        try:
+            name = await self._ask_schedules_twice(
+                self.source.async_timezone, "the zone"
+            )
+        except SchedulesNotRead:
+            raise
+        except Exception as err:
+            self._log_schedules(f"zone not read: {type(err).__name__}")
+            return None
+        if (zone := await dt_util.async_get_time_zone(name)) is None:
+            self._log_schedules("zone not known to Home Assistant")
+        return zone
+
+    async def _ask_schedules[T](self, read: Callable[[], Awaitable[T]]) -> T:
+        """One request of the series, in its turn in the control slot.
+
+        As for the settings, a control, a due live read and the card's other reads go
+        first, but the time that a control takes is not held against it. Raises what
+        the read raises, and ``SchedulesNotRead`` when it did not go.
+        """
+        loop = asyncio.get_running_loop()
+        end = loop.time() + SCHEDULE_TURN_SECONDS
+        say: Callable[[str], None] | None = self._log_schedules
+
+        async def in_turn() -> tuple[T] | Exception | None:
+            if self._gives_way(say):
+                return None
+            # The error goes back as a value: when the series was ended meanwhile,
+            # nobody is there to take it.
+            try:
+                return (await read(),)
+            except Exception as err:
+                return err
+
+        while True:
+            turn = await self._read_turn(end, self._log_schedules, slot_counts=False)
+            if turn is None:
+                raise SchedulesNotRead("no turn in time")
+            end = turn
+            # The slot is free and nothing is in flight: it goes at once.
+            done = await self.async_control(in_turn, kind=SCHEDULE_READ)
+            if isinstance(done, ControlSlotRefusal):
+                raise SchedulesNotRead(done.reason)
+            if isinstance(done, Exception):
+                raise done
+            if done is not None:
+                return done[0]
+            say = self._log_schedules
+            if not self._control_pending and not self._control_waits_for():
+                # The live read it gave way to did not start: no loop without a pause.
+                say = None
+                await asyncio.sleep(DEVICE_GIVE_WAY_SECONDS)
+
+    def _schedule_reads_done(
+        self, task: asyncio.Task[ZoneInfo | Literal["app"] | None]
+    ) -> None:
+        """Take what the series read, or that it did not read all."""
+        if self._schedule_task is not task:
+            return  # core lost the vacuum: ended already
+        # Before anything is told: a client that hears of it may ask at once.
+        self._schedule_task = None
+        if self._stopped:
+            return
+        if task.cancelled():
+            self._schedules_failed("cancelled")
+        elif (error := task.exception()) is not None:
+            told = isinstance(error, SchedulesNotRead)
+            self._schedules_failed(str(error) if told else type(error).__name__)
+        elif (zone := task.result()) == "app":
+            self._schedules_in_app()
+        else:
+            self._schedule_book.read(zone, time.monotonic())
+            self._refresh_schedules()
+            self._log_schedules_read()
+        if self._series_first is None and not self._control_pending:
+            self._control_done()  # the photos and records that the reads held back
+
+    def _log_schedules_read(self) -> None:
+        """Log how many schedules of each kind there are."""
+        view = self.live.schedules
+        if view is None or self._schedule_view_error is not None:
+            return  # what the clients have is older; logged by its error
+        kinds = [entry.kind for entry in view.entries]
+        self._log_schedules(
+            f"read: {len(kinds)} entries ({kinds.count('clean')} cleans, "
+            f"{kinds.count('patrol')} patrol, {kinds.count('other')} other; "
+            f"{sum(entry.edit == 'none' for entry in view.entries)} not editable)"
+        )
+
+    def _schedules_in_app(self) -> None:
+        self._schedule_book.in_app(time.monotonic())
+        self._log_schedules("kept in the app")
+        self._refresh_schedules()
+
+    def _schedules_failed(self, reason: str) -> None:
+        """The schedules were not read in full: they are told as not read."""
+        self._schedule_book.failed(time.monotonic())
+        self._log_schedules(f"not read: {reason}")
+        self._refresh_schedules()
+
+    def _lose_schedule_reads(self) -> None:
+        """Core lost the vacuum: the series ends now.
+
+        A read in flight keeps the slot until it ended; its answer is not taken.
+        """
+        task, self._schedule_task = self._schedule_task, None
+        if task is None:
+            return
+        task.cancel()
+        self._schedules_failed("last core update failed")
 
     def _state_refresh_block(self) -> tuple[StateRefresh, str] | None:
         """Why core's refresh may not run now, with its answer; else None.
@@ -2820,6 +3286,7 @@ class VacuumManager:
             self._read_failed = False
             self._abandon_live_read()
             self._lose_device_reads()
+            self._lose_schedule_reads()
         for listener in tuple(self._availability_listeners):
             try:
                 listener(available)
@@ -2879,6 +3346,7 @@ class VacuumManager:
             control_features=self._control_features(),
             device_settings=self._device_rows(),
             dock_actions=self._dock_actions(),
+            schedules=self._schedule_view(),
         )
         # Sends nothing: what core's status says about the photos is known before
         # the first update, so no question goes and the tab is right after a reload.
@@ -3153,12 +3621,13 @@ class VacuumManager:
             now = time.monotonic()
             activity = self._activity
             active = self._follow_clean(now)
-            # The settings only now: a clean that began or ended decides what of
-            # them is blocked.
+            # The settings and the schedules only now: a clean that began or ended
+            # decides what of them is blocked, and whether a next clean is told.
             fields = {
                 **self._status_fields(),
                 **source_fields,
                 "device_settings": self._device_rows(),
+                "schedules": self._schedule_view(),
             }
             if not active and not activity.in_tail:
                 self._forget_yielded()
@@ -3282,15 +3751,16 @@ class VacuumManager:
                 "Clean of %s: start sent by a control; the clean already shows",
                 short,
             )
-            self._refresh_device_settings()
+            self._refresh_task_views()
             return
         _LOGGER.debug(
             "Clean of %s: start sent by a control; watched from the robot's next state",
             short,
         )
         if not activity.begins_at(self.coordinator.properties_api.status):
-            # It holds back the settings that wait for the end of a clean at once.
-            self._refresh_device_settings()
+            # It holds back the settings that wait for the end of a clean at once, and
+            # no next clean is told.
+            self._refresh_task_views()
             return
         try:
             # As at a core update: the begin, its fields and its read.
@@ -3299,6 +3769,7 @@ class VacuumManager:
                 self.live,
                 **self._status_fields(),
                 device_settings=self._device_rows(),
+                schedules=self._schedule_view(),
             )
             self._state_read_pending = True
             self._notify(())
@@ -3309,7 +3780,17 @@ class VacuumManager:
                 short,
                 type(err).__name__,
             )
-            self._refresh_device_settings()
+            self._refresh_task_views()
+
+    def _refresh_task_views(self) -> None:
+        """Tell the clients in one push what goes by ``task_running``, if it changed."""
+        if self._stopped:
+            return
+        live = self.live
+        rows, view = self._device_rows(), self._schedule_view()
+        if (rows, view) != (live.device_settings, live.schedules):
+            self.live = replace(live, device_settings=rows, schedules=view)
+            self._notify(())
 
     @property
     def start_watched(self) -> bool:
@@ -4127,8 +4608,8 @@ class VacuumManager:
             )
         elif self._map_task is not None:
             self.history.async_note_wait("past map request in flight", early, before)
-        elif self._device_queue:
-            self.history.async_note_wait("settings first", early, before)
+        elif (first := self._series_first) is not None:
+            self.history.async_note_wait(first, early, before)
         elif self._photo_could_start():
             self.history.async_note_wait("obstacle photos first", early, before)
         elif self._history_sent:
@@ -4329,15 +4810,11 @@ class VacuumManager:
             )
 
     def _photo_gates_open(self) -> bool:
-        """Whether this vacuum may send a photo request now, the run's job aside.
-
-        Not between the reads of the settings either: a photo after each of them
-        would keep the card waiting for its values.
-        """
+        """Whether this vacuum may send a photo request now, the run's job aside."""
         return not (
             self._stopped
             or self._control_pending
-            or self._device_queue
+            or self._series_first is not None
             or self._own_requests()
             or self._history_task is not None
             or self._photo_task is not None
@@ -4681,7 +5158,7 @@ class VacuumManager:
             return
         if (
             self._control_pending
-            or self._device_queue
+            or self._series_first is not None
             or self._own_requests()
             or self._history_task is not None
             or self._photo_task is not None
@@ -5516,12 +5993,12 @@ class VacuumManager:
             return await self._control_turn(end)
         return ControlSlotRefusal("busy", "another control in flight")
 
-    async def _control_freed(self, end: float) -> bool:
+    async def _control_freed(self, end: float | None) -> bool:
         """Wait until nothing holds the control slot; False when out of time.
 
         Takes no waiting place: a control that waits is handed the slot first, and
-        this goes on waiting. ``end``: on the event loop's clock. The caller takes
-        the slot at once, before anything else runs.
+        this goes on waiting. ``end``: on the event loop's clock, ``None``: however
+        long it takes. The caller takes the slot at once, before anything else runs.
         """
         while self._control_pending:
             self._control_free.clear()
@@ -6059,7 +6536,7 @@ class VacuumManager:
             unsubscribe()
         expire, self._expire_task = self._expire_task, None
         rows, self._rows_task = self._rows_task, None
-        device_reads = self._device_read_task
+        device_reads, schedule_reads = self._device_read_task, self._schedule_task
         self._device_queue, self._device_series = {}, {}
         for unsubscribe_rows in self._unsubscribe_rows:
             unsubscribe_rows()
@@ -6081,6 +6558,7 @@ class VacuumManager:
                 rows,
                 action,
                 device_reads,
+                schedule_reads,
             )
             if task
         }
@@ -6093,14 +6571,9 @@ class VacuumManager:
         # A control's command that is not sent yet is dropped; one that was sent
         # is not waited for (its answer would change nothing here).
         control, self._control_task = self._control_task, None
-        if control is not None:
-            control.cancel()
-        if expire is not None:
-            expire.cancel()
-        if rows is not None:
-            rows.cancel()
-        if device_reads is not None:
-            device_reads.cancel()
+        for job in (control, expire, rows, device_reads, schedule_reads):
+            if job is not None:
+                job.cancel()
         self.photos.clear_held()
         if tasks:
             await asyncio.wait(tasks)

@@ -64,8 +64,8 @@ const look = (panel: Element) => {
       element.getClientRects().length > 0 &&
       !(element.matches('.part-controls') && getComputedStyle(element).paddingTop === '0px'),
   );
-  // A frame of its own: four visible borders on what is not a section.
-  const OWN = ['button', '.map-view', '.map-pin', '.photo-tile', '.photo-frame', 'dialog'];
+  // A frame of its own: four visible borders on what is not a section, nor a control or a picture.
+  const OWN = ['button', 'input', '.setting-switch', '.map-view', '.map-pin', '.photo-tile', '.photo-frame', 'dialog'];
   const framed = [...panel.querySelectorAll('*')].filter((element) => {
     if (element.matches('.section') || OWN.some((own) => element.matches(own)) || element.getClientRects().length === 0) {
       return false;
@@ -151,6 +151,7 @@ const look = (panel: Element) => {
 
 for (const [state, theme] of [
   ['photos', 'light'],
+  ['schedules', 'light'],
   ['warnings', 'light'],
   ['cleaning', 'light'],
   ['cleaning', 'dark'],
@@ -308,7 +309,7 @@ const faint = (panel: Element) => {
   }
   const inside = '.section, .stat';
   for (const element of panel.querySelectorAll(
-    '.section-title, .section-note, .section-action, .step-label, .step-detail, .step time, .stat-label, .stat-value, .part-left, .now-warnings li, .day-label, .cleans .record time, .cleans .record-line',
+    '.section-title, .section-note, .section-action, .step-label, .step-detail, .step time, .stat-label, .stat-value, .part-left, .now-warnings li, .day-label, .cleans .record time, .cleans .record-line, .entry-time, .entry-line, .next-clean-what',
   )) {
     if (shown(element) && element.closest(inside)) {
       check(element, 4.5);
@@ -466,10 +467,13 @@ for (const [theme, secondary] of [
       filterStars: 0,
       inline: 0,
       rings: 0,
+      // Schedule: the first line of the clean that is shown, on its tint, and of one that is off.
+      shownEntries: 0,
+      quietEntries: 0,
     };
     // `older-fails` is a made clean in progress whose steps have a problem, which
     // the recorded one has none of.
-    for (const state of ['photos', 'warnings', 'cleaning', 'older-fails'] as const) {
+    for (const state of ['photos', 'schedules', 'warnings', 'cleaning', 'older-fails'] as const) {
       const card = await openDemo(page, { view: 'panel', state, theme });
       if (secondary !== null) {
         await page.evaluate((colour) => {
@@ -501,6 +505,8 @@ for (const [theme, secondary] of [
         seen.states += await panel.locator('.record-state svg.icon').count();
         seen.historyStats += await panel.locator('.zones-history .stat').count();
         seen.dayLabels += await panel.locator('.day-label').count();
+        seen.shownEntries += await panel.locator('.entry-row.selected .entry-time').count();
+        seen.quietEntries += await panel.locator('.entry-row.dim .entry-time').count();
         seen.shownRows += await panel.locator('.cleans .record[aria-current] time').count();
         seen.results += await panel.locator('.clean-head .result-mark').count();
         seen.chevrons += await panel.locator('.record-chevron svg.icon').filter({ visible: true }).count();
@@ -577,6 +583,7 @@ for (const [theme, secondary] of [
     expect(seen.viewer, 'photo viewer seen').toBeGreaterThan(0);
     expect(seen.stars, 'stars of the photos seen').toBeGreaterThan(0);
     expect(seen.questions, 'the question of a delete seen').toBeGreaterThan(0);
+    expect(seen.quietEntries, 'a clean that is off seen').toBeGreaterThan(0);
     expect(seen.captions, 'captions of the tiles seen').toBeGreaterThan(0);
     expect(seen.counts, 'counts of the filters seen').toBeGreaterThan(0);
     expect(seen.filterStars, 'the star of Favorites seen').toBeGreaterThan(0);
@@ -585,6 +592,7 @@ for (const [theme, secondary] of [
       expect(seen.back, 'way back seen').toBeGreaterThan(0);
     } else {
       expect(seen.shownRows, 'shown row seen').toBeGreaterThan(0);
+      expect(seen.shownEntries, 'the shown clean of the schedule seen').toBeGreaterThan(0);
       expect(seen.inline, 'the photo beside the grid seen').toBeGreaterThan(0);
       expect(seen.rings, 'the ring of its tile seen').toBeGreaterThan(0);
     }
@@ -636,6 +644,30 @@ test('the tabs keep their names whole at 280 px, in Polish', { tag: '@phone' }, 
   }
   // Nothing is wider than the row.
   expect(await card.locator('nav').evaluate((nav) => nav.scrollWidth - nav.clientWidth)).toBeLessThanOrEqual(0);
+});
+
+// All five tabs on the smallest phone, 320px less the 4px that a dashboard leaves at each side: the
+// longest labels, the Polish ones, take what they need, the others share the rest.
+test('five tabs keep their names whole on a phone of 320 px, in Polish', { tag: '@phone' }, async ({ page }) => {
+  const card = await openDemo(page, { lang: 'pl', state: 'schedules' });
+  await expect(card.locator('nav button')).toHaveCount(5);
+  await resize(page, 312);
+  const fit = await card.locator('nav').evaluate((nav) => {
+    const row = nav.getBoundingClientRect();
+    const labels = [...nav.querySelectorAll('.tab-label')].map((label) => {
+      const range = document.createRange();
+      range.selectNodeContents(label);
+      const { left, right } = range.getBoundingClientRect();
+      return { text: label.textContent, left: left - row.left, right: right - row.left, lines: range.getClientRects().length };
+    });
+    return {
+      wider: nav.scrollWidth - nav.clientWidth,
+      out: labels.filter(({ left, right }) => left < 0 || right > row.width),
+      broken: labels.filter(({ lines }) => lines > 1),
+      touching: labels.filter(({ left }, index) => index > 0 && left - labels[index - 1].right < 3),
+    };
+  });
+  expect(fit).toEqual({ wider: 0, out: [], broken: [], touching: [] });
 });
 
 // The titles of the sections beside their notes and actions: the note gives way. In

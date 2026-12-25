@@ -66,7 +66,6 @@ def test_every_dependabot_update_targets_develop() -> None:
     assert [block.split("\n", 1)[0] for block in blocks] == [
         "github-actions",
         "pip",
-        "docker-compose",
         "npm",
     ]
     for block in blocks:

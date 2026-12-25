@@ -6,6 +6,10 @@ asyncio_default_fixture_loop_scope = "function"
 addopts = "-p no:respx"
 testpaths = ["tests"]
 pythonpath = ["scripts"]
+# pytest-timeout: a test that hangs fails by its name instead of using up the
+# time limit of the whole CI job. Tests on the simulated vacuum get 30 seconds
+# unless they name a limit (tests/integration/conftest.py).
+timeout = 120
 
 [tool.ruff]
 line-length = 88
@@ -67,6 +71,7 @@ modules = [
   "custom_components/roborock_dashboard/manager.py",
   "custom_components/roborock_dashboard/live.py",
   "custom_components/roborock_dashboard/map_bound.py",
+  "custom_components/roborock_dashboard/schedules.py",
   "custom_components/roborock_dashboard/activity.py",
   "custom_components/roborock_dashboard/record_retries.py",
   # The option to save photos, which gates reading them in the background.
@@ -86,6 +91,7 @@ modules = [
   "custom_components/roborock_dashboard/parsing/obstacles.py",
   "custom_components/roborock_dashboard/parsing/past_map.py",
   "custom_components/roborock_dashboard/parsing/record.py",
+  "custom_components/roborock_dashboard/parsing/timers.py",
   # The history, its file, and the order of its requests to the robot.
   "custom_components/roborock_dashboard/history.py",
   "custom_components/roborock_dashboard/history_file.py",
@@ -109,6 +115,7 @@ modules = [
   "scripts/check_changelog.py",
   "scripts/check_coverage.py",
   "scripts/check_e2e.py",
+  "scripts/check_release_zip.py",
   "scripts/check_versions.py",
 ]
 
@@ -141,4 +148,6 @@ modules = [
   "custom_components/roborock_dashboard/parsing/dock_task.py",
   # The settings of each room: the table that a change writes whole.
   "custom_components/roborock_dashboard/parsing/room_settings.py",
+  # What a schedule means, and how far it may be edited.
+  "custom_components/roborock_dashboard/parsing/schedules.py",
 ]

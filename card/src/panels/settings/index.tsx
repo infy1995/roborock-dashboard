@@ -37,7 +37,7 @@ import { ErrorNotice, Notice } from '../../ui/notice';
 import { PanelLayout } from '../../ui/panel-layout';
 import { Section } from '../../ui/section';
 import { SettingList, type ListRow } from '../../ui/setting-list';
-import { WarningList } from '../../ui/warnings';
+import { TabNotices } from '../../ui/warnings';
 
 /** The sections: those of the settings, and the jobs of the dock. */
 type SettingsSection = DeviceSection | 'maintenance';
@@ -241,11 +241,7 @@ export function SettingsPanel({ data, t, form }: PanelProps) {
   }));
   return (
     <>
-      {notices.length > 0 && (
-        <Section class="settings-notice" warning role="group" aria-label={t('tiles.warnings')}>
-          <WarningList warnings={[]} notices={notices} t={t} />
-        </Section>
-      )}
+      <TabNotices notices={notices} t={t} />
       <div class={['settings-body', listed && 'grouped', locked && 'locked'].filter(Boolean).join(' ')}>
         {listed && <GroupList groups={groups} current={group} onSelect={choose} t={t} />}
         {locked && <p class="control-note">{t('device.admins_only')}</p>}
