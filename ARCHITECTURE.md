@@ -35,7 +35,8 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 | `photo_store.py` | `PhotoStore`, the saved obstacle photos of one vacuum: their files, the index of them and of the deleted ones, pruning, and the deletion of all of a vacuum's photos. |
 | `past_map_store.py` | `PastMapStore`, the kept maps of past cleans of one vacuum: the PNG of each and an index with its obstacles, retention by the records the history holds, and the deletion of all of a vacuum's maps. |
 | `clean_rows.py` | One row of figures per finished clean (`CleanRow`): `build_row` works it out of a record, its timeline, its kept map and its layer file, `merge_rows` fills a known row in without losing a value, `to_json` and `from_json` store it, and `CleanRowStore` keeps the rows of one vacuum for good in a Home Assistant store (see [Clean rows storage](#clean-rows-storage)). |
-| `statistics.py` | What the rows come to, as pure functions: the weeks and months (`periods`), the most frequent obstacles and errors of the last 30 days (`ranked_obstacles`, `ranked_errors`), the cleaning per day (`pace`) and per map how often and when each room was cleaned (`map_stats`, see [Statistics of the rooms](#statistics-of-the-rooms)). `statistics_view` puts them all together for one day (`StatisticsView`). A day is one of the zone the caller names; what is not known is `None`, never 0. No request, no Home Assistant import |
+| `statistics.py` | What the rows come to, as pure functions: the weeks and months (`periods`), the most frequent obstacles and errors of the last 30 days (`ranked_obstacles`, `ranked_errors`), the cleaning per day (`pace`) and per map how often and when each room was cleaned (`map_stats`, see [Statistics of the rooms](#statistics-of-the-rooms)). The days of each room of the current map come from the same rules (`visit_days`, for `room_advice.py`). `statistics_view` puts them all together for one day (`StatisticsView`). A day is one of the zone the caller names; what is not known is `None`, never 0. No request, no Home Assistant import |
+| `room_advice.py` | The settings suggested for each room, as pure functions: `past_clean` takes from a record and its timeline what the rule needs, `room_advice` gives for each room the settings of three goals with their reasons, and its time (see [Suggested settings of each room](#suggested-settings-of-each-room)). No request, no log, no Home Assistant import |
 | `layer_store.py` | `LayerStore`, the layers kept of the past cleans of one vacuum (the route, the grid and where it mopped, see `parsing/map_layers.py`): one gzip file per clean, no index, never overwritten, files that an interrupted write left deleted at the load, pruning by the records the history holds, and the deletion of all of a vacuum's layers. |
 | `past_map_view.py` | `PastMapView`, the HTTP view that serves the picture of one kept map of a past clean to a signed-in user, for a record the history still holds, and `past_map_url`, its path. |
 | `links.py` | `SignedLinks`, the signed links one websocket connection gets to pictures that Home Assistant serves (photos and maps), kept until half their life is over, and `connection_links`, which keeps them with the connection. |
@@ -65,7 +66,7 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 | `parsing/map_file.py` | The container of the robot's map file: `split_map_file` reads its header and cuts it into `MapBlock`s with every length bounded, and keeps the blocks before any damage (`MapFile.truncated`). Only `parsing/map_rooms.py` and `parsing/map_layers.py` use it. |
 | `parsing/map_layers.py` | The layers of a past clean's map: `cut_layers` keeps of a map file only the blocks of `LAYER_BLOCKS` (charger, grid, path, clean zones, selected rooms, carpet and mopped flags, mop path flags, dirt rectangles), byte for byte, behind a new 20-byte header (`b""` when none is there; never an obstacle or photo block), `read_layers` splits such a file again, and `has_mopped` says whether block 17 marks mopped cells (bit 4; the marks stay in the robot's map, so they say something only of a clean that mopped; without the block it is no data). Only the log of the layers uses it. `LAYERS_VERSION` names what the file holds. It logs nothing. |
 | `parsing/map_blocks.py` | The blocks of the map file with a known layout, decoded into typed records in millimetres (`decode_map` gives a `MapData`): the grid with its cell kinds, room boxes and the one conversion from millimetres to cells (`MapGrid`, `classify_cell`, `to_cells`), the carpet flags, the positions, paths, zones, walls and obstacles, and the smaller blocks. A block that does not fit its layout, a repeated one that is superseded and every block without a decoder stay as raw bytes in `MapData.raw`, a misfit with a `Problem` that names a fixed reason (`length`, `header`, `size`, or `records` for more than `MAX_RECORDS` of them) and never any bytes. Only the grid is used, by `parsing/map_rooms.py` (through `decode_grid`); the integration does not call `decode_map`. |
-| `parsing/map_rooms.py` | The rooms of the current map for the card: `read_map_rooms` splits the map file bytes core holds and builds `MapRooms` from the grid (`map_rooms`): the room of each cell as compact runs of letters (`ROOM_LETTERS`, top row first; `cell_letters` expands them again, for the zones of a control), one place inside each room for its name (`RoomLabel`, the cell farthest from the room's edge by a two-pass chamfer distance over the grid, ties to the cell nearest the room's centre of mass, then the leftmost, then the highest, so in the middle of an L-shaped room and never outside it), the `MapFrame` that turns a place on the picture (fractions of its width and height) into the robot's millimetres and back (the inverse of the library's `dimensions.to_img` that `parsing/obstacles.py` places pins by), and a `version` that follows the rooms, their labels, the frame and the map flag, not the robot's path. `MapRoomsError` names a file without a usable grid. `room_cells` counts the cells of each room of a split map file the same way (the removed cells outside). It logs nothing. `map_rooms` keeps the `MapRooms` of the last 4 grids it built (least recently used out first, keyed by flag, grid and removed cells), so the labels are worked out once per grid however often core refreshes the map; that cache retains those grids' cell bytes (the grid, never the map file or its path). |
+| `parsing/map_rooms.py` | The rooms of the current map for the card: `read_map_rooms` splits the map file bytes core holds and builds `MapRooms` from the grid (`map_rooms`): the room of each cell as compact runs of letters (`ROOM_LETTERS`, top row first; `cell_letters` expands them again, for the zones of a control), one place inside each room for its name (`RoomLabel`, the cell farthest from the room's edge by a two-pass chamfer distance over the grid, ties to the cell nearest the room's centre of mass, then the leftmost, then the highest, so in the middle of an L-shaped room and never outside it), the `MapFrame` that turns a place on the picture (fractions of its width and height) into the robot's millimetres and back (the inverse of the library's `dimensions.to_img` that `parsing/obstacles.py` places pins by), and a `version` that follows the rooms, their labels, the frame and the map flag, not the robot's path. `MapRoomsError` names a file without a usable grid. `room_cells` counts the cells of each room of a split map file the same way (the removed cells outside). It logs nothing. `map_rooms` keeps the `MapRooms` of the last 4 grids it built (least recently used out first, keyed by flag, grid and removed cells), so the labels are worked out once per grid however often core refreshes the map; that cache retains those grids' cell bytes (the grid, never the map file or its path). `read_floors` gives the floor that the map tells of each room (block 24). |
 | `parsing/clean_modes.py` | The Roborock app's rules of the cleaning settings: the library-shaped part with the names, signatures and codes of python-roborock's pull requests 1055 and 1064 (implemented from the app's rules; it goes once core ships a python-roborock with them) and ours on top: the modes the card shows (`get_app_mode`, with vac then mop from the robot's `seq_type`), the options of each setting (`get_setting_options`), what a mode button writes (`get_mode_button_codes`, `get_mode_button_commands`), the settings of the live payload (`get_cleaning_settings`), what we use of a `get_status` answer (`parse_clean_status`: the sequence, the settings, the state and the dock's `wash_status` and `dss`) and the old water level a slider model pushes (`is_unresolvable_water_level`, the rule of python-roborock 7.29.1; it goes when core ships it). |
 | `parsing/camera_status.py` | The word of the camera's options (`get_camera_status`): its bits, the rows the card may show (`CAMERA_ROWS`), the word with one of them changed, the second look at every word before it goes (`may_become`) and why a row cannot be changed now (`camera_block`). The rows of the group `camera` are built from it. |
 | `parsing/device_settings.py` | The settings of the vacuum (what it does on carpets and on floors, and its own: volume, lights, child lock, off-peak charging, offline map, do not disturb) and of the dock (when and how the mop is washed and dried, the cleaning solution, emptying the bin) as one table, `DEVICE_SETTINGS`: when a robot has the setting (`DeviceFacts`), where its value is read (core or a read of our own), the values it takes by model and dock (the app's rules), its commands, and what the robot has once it took them. `robot_settings` gives the ones the robot has, `get_device_settings` those to show, `blocked` tells why one cannot be changed now, `build_dryer` changes one half of the drying and `build_dnd_actions` one of what do not disturb suppresses, and both send the rest back as read, and the `parse_*` functions check the answers of the reads. |
@@ -625,6 +626,43 @@ What the watch does not see:
 The live payload carries each job with why not now (`_dock_actions`, by core's status
 and the watch, no request). It may stay `dock_busy` after the 60 s until core's next
 update (30 s apart on a local connection, 60 s over the cloud) or a control request.
+
+### Suggested settings of each room
+
+The command `room_advice` suggests settings for each room of the current map. It asks the
+robot nothing and stores nothing: `VacuumManager.room_advice` gathers what is in memory and
+`room_advice.py` works it out anew at each request.
+
+```
+kept rows  -> cleans_of -> visit_days: the days of each room, the days nobody can place
+history    -> _past_cleans -> past_clean -> room_passes: the settings and time per room
+core's map -> read_floors, cells_by_room
+last read of the settings of the rooms -> values_of
+    -> room_advice(AdviceInput) -> Advice -> room_advice_payload
+```
+
+Only cleans of this map that were read for good count, no patrol and no clean of zones.
+Without the grid of the current map, without the settings read for it and its version, and
+while a clean is open there is no suggestion (`unavailable`).
+
+- **The usual** of the home: for the suction, the water, the route and the passes, each on
+  its own, the value of at least 60% of the finished passes, seen in at least 3 cleans.
+  The timeline tells the codes without their hundreds. Max+ counts as Max, and a level of
+  the water slider as the nearest of its three steps.
+- **The kind** of a room, told by its start in the timeline, moves the suction and the water
+  by one step. **Dry** stays dry: a room whose own settings have no water, or that was
+  cleaned at least 3 times and never mopped. **The floor** has the last word: high water
+  only on tiles. **Often**: a room cleaned every 5 days or more rarely gets two passes. That
+  needs 3 days of cleans over 14 days within the last 60, and no clean between them that
+  did not tell its rooms.
+- The goals quick, usual and thorough differ in the passes alone.
+- **It does not learn from itself.** What the rule decides for a room is no vote for the
+  usual: rooms of a kind do not vote at all, a room cleaned rarely not on the passes, a dry
+  one not on water and route, and water counts as at most what the floor allows. So a
+  suggestion that was saved and cleaned with gives the same values again.
+- **The time** of a room is the median of at least 2 cleans, by water and by passes, two
+  passes being 1.6 times one when only one of them is known. A room without one gets the
+  pace of the others by its cells, once rooms with two thirds of the cells have a time.
 
 ### Settings of each room
 
@@ -2449,7 +2487,8 @@ decoder refuses is logged there and then ends as a timeout. All of this goes
 away once python-roborock joins the frames itself (their issue 991).
 
 `current_map_flag` and `map_name` read the current map flag and a map's name from
-core's map traits, also without sending anything. The manager turns them into
+core's map traits, also without sending anything, and `map_floors` the floor of each room
+from the bytes of the current map that core holds. The manager turns the first two into
 the `entity_id` of core's `image` entity of that map (`_map_entity`): the source
 has no `hass`, so the lookup is in the manager. It builds core's `unique_id`
 (`<duid slug>_map_<map name>`), finds the entity in the entity registry and

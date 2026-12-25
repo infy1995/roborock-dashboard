@@ -150,6 +150,9 @@ class Robot:
     def rooms_of_map(self, map_flag: int) -> dict[int, str]:
         return self.names.get(map_flag, {})
 
+    def map_floors(self) -> dict[int, int]:
+        return {}
+
     def current_map_flag(self) -> int | None:
         return self.map_flag
 

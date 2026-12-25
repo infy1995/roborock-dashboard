@@ -28,7 +28,8 @@ one more area and the way back to the clean.
 cleaning sequence, which it reads and changes nothing, and
 [`clean_order`](#roborock_dashboardclean_order) only for its cleaning order of
 the rooms, [`room_settings`](#roborock_dashboardroom_settings) for the settings of each
-room and, once, for the robot's region. [`device_settings`](#roborock_dashboarddevice_settings) starts the reads of
+room and, once, for the robot's region. [`room_advice`](#roborock_dashboardroom_advice) suggests
+settings for each room and asks the robot nothing. [`device_settings`](#roborock_dashboarddevice_settings) starts the reads of
 the settings of the vacuum and the dock that core does not have, and changes nothing.
 So does [`schedules`](#roborock_dashboardschedules) for the schedules that the vacuum keeps, and it says what one may be set to.
 [`refresh`](#roborock_dashboardrefresh) asks core to read the vacuum once more:
@@ -53,6 +54,7 @@ that the read cannot switch the maps.
 | [`roborock_dashboard/read_cleaning`](#roborock_dashboardread_cleaning) | The cleaning settings, once the robot's cleaning sequence is read. |
 | [`roborock_dashboard/clean_order`](#roborock_dashboardclean_order) | The cleaning order of the rooms of the current map. |
 | [`roborock_dashboard/room_settings`](#roborock_dashboardroom_settings) | The settings of each room of the current map, and what a room may be set to. |
+| [`roborock_dashboard/room_advice`](#roborock_dashboardroom_advice) | Suggested settings for each room of the current map, with the reasons and the time of each room. |
 | [`roborock_dashboard/device_settings`](#roborock_dashboarddevice_settings) | A code only; it starts the reads of the settings of the vacuum or the dock that core does not have. |
 | [`roborock_dashboard/schedules`](#roborock_dashboardschedules) | A code only; it starts the reads of the schedules that the vacuum keeps. |
 | [`roborock_dashboard/map_rooms`](#roborock_dashboardmap_rooms) | The room of each cell of the current map and the frame of its picture. |
@@ -1729,6 +1731,58 @@ any.
 | `failed` | The robot answered with an error or with anything else than settings of rooms, or the request failed. |
 | `unavailable` | As for `clean_order`: also when the robot has settings, but none of a room of the current map. |
 
+## `roborock_dashboard/room_advice`
+
+```json
+{"id": 27, "type": "roborock_dashboard/room_advice", "entity_id": "vacuum.my_vacuum"}
+```
+
+Asks for settings to suggest for each room of the current map. The integration works them
+out of what it holds: the finished cleans of the history, the figures of the cleans, core's
+map and the settings of the rooms as last read. Nothing goes to the robot, nothing is
+stored and no control waits for it. Every signed-in user may ask. To use a suggestion,
+send it with [`set_room_settings`](#set_room_settings). It is not pushed.
+
+```json
+{"code": "ok", "map": 0, "map_rooms_version": "208732d03d5584ab", "settings_version": "124f0f3c4b17af30",
+ "usual": {"fan": 104, "water": 203, "route": 300, "passes": 1},
+ "rooms": [{"id": 2, "kind": "bedroom", "floor": "wood",
+   "goals": {
+     "quick": {"mode": "vac_and_mop", "fan": 103, "water": 202, "route": 300, "passes": 1,
+               "reasons": [{"code": "kind", "fan": 103, "water": 202}]},
+     "usual": {"mode": "vac_and_mop", "fan": 103, "water": 202, "route": 300, "passes": 2,
+               "reasons": [{"code": "kind", "fan": 103, "water": 202}, {"code": "often", "passes": 2, "days": 7}]},
+     "thorough": {"mode": "vac_and_mop", "fan": 103, "water": 202, "route": 300, "passes": 2,
+                  "reasons": [{"code": "kind", "fan": 103, "water": 202}]}},
+   "seconds": {"dry": null, "wet": [250, 400]}}]}
+```
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `map`, `map_rooms_version`, `settings_version` | integer, string, string | The map, the version of its rooms and the version of the settings of the rooms (`version` of [`room_settings`](#roborock_dashboardroom_settings)) that the suggestion belongs to. |
+| `usual` | object | What the home is usually cleaned with, as the past cleans tell it: `fan`, `water`, `route` and `passes`, each only when they agree on one. The values are the robot's codes. |
+| `rooms` | list | Every room of the map, by id. |
+| `rooms[].kind` | string or null | The type set for the room in the app when it moves a setting: `bedroom`, `hall`, `dining`, `kitchen` or `bathroom`; else null. |
+| `rooms[].floor` | string or null | `wood` or `tile`, or null when the map does not tell. |
+| `rooms[].goals` | object | The settings for the goals `quick`, `usual` and `thorough`: `mode`, `fan`, `water`, `route` (null on a robot without routes) and `passes`, as for a room of `set_room_settings`. The goals differ only in the passes. |
+| `rooms[].goals.*.reasons` | list | Why, at least one, in the order of the table below. A setting that the reason decided is in it by its name. |
+| `rooms[].seconds` | object | How long the room takes, `dry` (without water) and `wet`: seconds in one pass and in two; null, then for all rooms, while the past cleans tell too little. |
+
+| Reason | Meaning |
+| --- | --- |
+| `dry` | The room was never mopped, so it is only vacuumed. |
+| `kind` | The kind of the room moved the `fan`, the `water` or both. |
+| `floor` | The `water` is lower than it would be: a floor that is not known to be tiles gets no high level. |
+| `often` | The room is cleaned rarely, every `days` days on average, so it gets two `passes`. Only with the goal `usual`. |
+| `usual` | Nothing moved a setting: the room gets what the home is usually cleaned with. |
+| `basic` | The past cleans tell too little: the defaults of the mode. |
+
+| `code` | When |
+| --- | --- |
+| `ok` | There is a suggestion. |
+| `unsupported` | The robot keeps no settings of each room. |
+| `unavailable` | The vacuum is not loaded or `entity_id` matches none, its features cannot be read, the rooms of the current map are not known, their settings were not read for this map and this version of its rooms (ask [`room_settings`](#roborock_dashboardroom_settings) first), or a clean is open. |
+
 ## `roborock_dashboard/device_settings`
 
 ```json
@@ -1900,7 +1954,7 @@ current map, or core holds none), and for bytes that are no usable map.
 
 `record_map` has its own [codes](#roborock_dashboardrecord_map): it answers
 `unavailable` for a vacuum that is not loaded, like `obstacle_photo`,
-`photo_update` and `photo_delete`. `map_rooms` answers `null` for what it cannot give and `not_found` for an unknown vacuum. `control`, `read_cleaning`, `clean_order`, `room_settings`, `device_settings`, `schedules` and `refresh` answer with a
+`photo_update` and `photo_delete`. `map_rooms` answers `null` for what it cannot give and `not_found` for an unknown vacuum. `control`, `read_cleaning`, `clean_order`, `room_settings`, `room_advice`, `device_settings`, `schedules` and `refresh` answer with a
 result for every outcome, also for a vacuum that is not loaded; only
 `invalid_format` is an error of them.
 

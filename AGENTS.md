@@ -743,6 +743,13 @@ state of a board says so (FRONTEND rule 10).
   of Home Assistant's time zone. Patrols count apart and give nothing to a figure of the
   cleans. What is not known is told as not known: never as 0, as no error or as "long
   ago". The log and the diagnostics hold only how many rows, weeks and months there are.
+- The settings suggested for each room (`roborock_dashboard/room_advice`) are worked out
+  of what is in memory, on a client's request only, for every signed-in user: no request
+  to the robot, no slot, nothing stored or sent. Only the user's own `set_room_settings`
+  saves one. A room that is kept dry is never suggested water, and high water only goes on
+  a floor known to be tiles. The rule never learns from itself: what it decides for a room
+  is no vote for the usual of the home. The dirt flags of a map are not used. The log holds
+  counts and reason codes only, no room, kind or day.
 - In the background the map is the last job of a core update, after live reads,
   core's refresh when the dock is done, the map refresh after a clean, the
   photos and the history, and only when nothing else is due, with no clean,

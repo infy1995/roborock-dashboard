@@ -6,6 +6,7 @@ import asyncio
 import contextlib
 import logging
 import time
+from collections import Counter
 from collections.abc import (
     Awaitable,
     Callable,
@@ -26,7 +27,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import async_get_platforms
 from homeassistant.util import dt as dt_util
 from homeassistant.util.hass_dict import HassKey
-from roborock import RoborockInCleaning, RoborockStateCode
+from roborock import RoborockCleanType, RoborockInCleaning, RoborockStateCode
 from roborock.exceptions import RoborockException
 
 from .activity import (
@@ -34,6 +35,7 @@ from .activity import (
     DockMapRefresh,
     begin_matches,
     is_clean_open,
+    is_cleaning,
     is_on_patrol,
     read_attr,
     tells_task,
@@ -137,13 +139,14 @@ from .parsing.dock_task import (
     has_wash_step,
 )
 from .parsing.map_rooms import cells_by_room
-from .parsing.room_settings import RoomTable, segment_of
+from .parsing.room_settings import RoomTable, segment_of, values_of
 from .parsing.schedules import UnsureSave, settles
 from .parsing.timers import CleanTimer, UnreadTimer
 from .past_map_store import PastMapStore, StoredMap
 from .photo_store import PhotoStore, vacuum_hash
 from .photos import PhotoCollector, unix_now
 from .request_pause import retry_delay
+from .room_advice import Advice, AdviceInput, PastClean, past_clean, room_advice
 from .schedules import ScheduleBook, ScheduleFacts, SchedulePanel
 from .source import (
     NO_MAP,
@@ -157,7 +160,13 @@ from .source import (
     RobotTimeout,
     robot_answered,
 )
-from .statistics import KnownMap, StatisticsView, statistics_view
+from .statistics import (
+    KnownMap,
+    StatisticsView,
+    cleans_of,
+    statistics_view,
+    visit_days,
+)
 from .util import short_id
 
 _LOGGER = logging.getLogger(__name__)
@@ -3287,6 +3296,80 @@ class VacuumManager:
             len(view.months),
         )
         return view
+
+    def room_advice(self, features: ControlFeatures) -> Advice | None:
+        """Work out settings to suggest for each room of the current map.
+
+        Out of what is in memory: the held cleans, the kept rows, core's map and the
+        settings of the rooms as last read; sends nothing. ``None`` when the rooms or
+        their settings are not known for the map of now, and while a clean is open.
+        """
+        short = short_id(self.duid)
+        grid, kept = self._map_rooms, self.room_settings_answer().kept
+        status = self.coordinator.properties_api.status
+        if grid is None or self.source.current_map_flag() != grid.map:
+            reason = "no rooms of the current map"
+        elif kept is None:
+            reason = "no settings read for its rooms"
+        elif is_clean_open(status) or is_cleaning(status):
+            reason = "a clean is open"
+        else:
+            cells = cells_by_room(grid)
+            today = dt_util.now().date()
+            days = visit_days(
+                cleans_of(self.clean_rows.rows()),
+                grid.map,
+                cells,
+                dt_util.get_default_time_zone(),
+                today,
+            )
+            given = AdviceInput(
+                rooms=cells,
+                floors=self.source.map_floors(),
+                cleans=self._past_cleans(grid.map),
+                visit_days=days.rooms,
+                untold_days=days.untold,
+                today=today,
+                own={
+                    segment_of(entry): values_of(entry, features.clean_modes)
+                    for entry in kept.value
+                },
+                features=features.clean_modes,
+                keeps_passes=features.is_custom_clean_mode_count_supported,
+            )
+            advice = room_advice(given)
+            used = Counter(
+                item.code for room in advice.rooms for item in room.goals["usual"][1]
+            )
+            _LOGGER.debug(
+                "Room advice of %s: %d rooms, %d cleans, %d usual settings, reasons %s",
+                short,
+                len(advice.rooms),
+                len(given.cleans),
+                len(advice.usual),
+                ", ".join(f"{code} {count}" for code, count in sorted(used.items()))
+                or "none",
+            )
+            return advice
+        _LOGGER.debug("Room advice of %s: none (%s)", short, reason)
+        return None
+
+    def _past_cleans(self, map_flag: int) -> list[PastClean]:
+        """The held cleans of rooms or the whole home of a map, read for good."""
+        found = []
+        for entry in self.history.entries():
+            record = entry.record
+            if (
+                entry.is_patrol
+                or record.clean_type is RoborockCleanType.draw_zone
+                or record.map_flag != map_flag
+                or not self.history.is_final(entry.record_id)
+            ):
+                continue
+            timeline = self.history.timeline(entry.record_id)
+            if timeline is not None:
+                found.append(past_clean(record, timeline))
+        return found
 
     def _task_rooms(self, map_rooms: MapRooms | None) -> tuple[int, ...] | None:
         """Return the rooms of the room clean that runs, on the current map's grid.

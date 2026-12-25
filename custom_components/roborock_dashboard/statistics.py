@@ -523,6 +523,65 @@ def _room_stats(
     )
 
 
+def _of_map(rows: Iterable[CleanRow], zone: tzinfo, today: date) -> list[_Clean]:
+    """Return the cleans of one map with what its rooms need, oldest first."""
+    return [
+        # A layer without any room says nothing about them, as none does.
+        _Clean(counted_day(begin, zone, today), row.map_rooms or None, visits(row))
+        for begin, row in _dated(rows)
+    ]
+
+
+def _untold(cleans: Iterable[CleanRow], map_flag: int) -> list[CleanRow]:
+    """Return the cleans that may have been of any room of a map."""
+    return [
+        row
+        for row in cleans
+        if is_untold(row) and (row.map_flag == map_flag or not _has_map(row))
+    ]
+
+
+@dataclass(frozen=True)
+class VisitDays:
+    """The days on which each room of a map was cleaned, each once, oldest first.
+
+    Since a room was last split or merged. ``untold``: the days of the cleans that may
+    have been of any room.
+    """
+
+    rooms: dict[int, tuple[date, ...]]
+    untold: tuple[date, ...]
+
+
+def visit_days(
+    cleans: Iterable[CleanRow],
+    map_flag: int,
+    cells: dict[int, int],
+    zone: tzinfo,
+    today: date,
+) -> VisitDays:
+    """Return the days of the rooms of the current map, whose ``cells`` are given.
+
+    By the rules of ``map_stats``, of what ``cleans_of`` returns.
+    """
+    ordered = list(cleans)
+    of_map = _of_map((row for row in ordered if row.map_flag == map_flag), zone, today)
+    untold = _of_map(_untold(ordered, map_flag), zone, today)
+    return VisitDays(
+        {
+            room: tuple(
+                dict.fromkeys(
+                    clean.day
+                    for clean in _kept(of_map, room, cells).cleans
+                    if room in clean.visits
+                )
+            )
+            for room in cells
+        },
+        tuple(dict.fromkeys(clean.day for clean in untold)),
+    )
+
+
 def map_stats(
     cleans: Iterable[CleanRow], known: KnownMap, zone: tzinfo, today: date
 ) -> MapStats:
@@ -534,16 +593,8 @@ def map_stats(
     ordered = list(cleans)
     rows = [row for row in ordered if row.map_flag == known.map]
     zones = [row for row in rows if row.clean_type == _ZONE_CLEAN]
-    untold = [
-        row
-        for row in ordered
-        if is_untold(row) and (row.map_flag == known.map or not _has_map(row))
-    ]
-    of_map = [
-        # A layer without any room says nothing about them, as none does.
-        _Clean(counted_day(begin, zone, today), row.map_rooms or None, visits(row))
-        for begin, row in _dated(rows)
-    ]
+    untold = _untold(ordered, known.map)
+    of_map = _of_map(rows, zone, today)
     rooms = sorted({*known.rooms, *(known.cells or ())} & {*ROOM_IDS})
     return MapStats(
         map=known.map,

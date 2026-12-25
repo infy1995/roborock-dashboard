@@ -80,6 +80,7 @@ from .parsing.timers import MAX_ID_LENGTH
 from .past_map_store import StoredMap
 from .past_map_view import past_map_url
 from .photo_view import photo_url
+from .room_advice import Advice, Reason
 from .schedules import SchedulePanel
 from .source import NO_MAP, ControlFeatures
 from .statistics import (
@@ -105,6 +106,7 @@ COMMAND_CONTROL = "roborock_dashboard/control"
 COMMAND_READ_CLEANING = "roborock_dashboard/read_cleaning"
 COMMAND_CLEAN_ORDER = "roborock_dashboard/clean_order"
 COMMAND_ROOM_SETTINGS = "roborock_dashboard/room_settings"
+COMMAND_ROOM_ADVICE = "roborock_dashboard/room_advice"
 COMMAND_MAP_ROOMS = "roborock_dashboard/map_rooms"
 COMMAND_REFRESH = "roborock_dashboard/refresh"
 COMMAND_DEVICE_SETTINGS = "roborock_dashboard/device_settings"
@@ -534,6 +536,58 @@ def room_settings_payload(
             for room in sorted(label.id for label in rooms.labels)
         ],
         "modes": modes,
+    }
+
+
+def _reason_payload(reason: Reason) -> dict[str, Any]:
+    """Why a room is suggested what it is, with the values that this decided."""
+    payload: dict[str, Any] = {"code": reason.code}
+    payload.update(reason.settings.items())
+    if reason.days is not None:
+        payload["days"] = reason.days
+    return payload
+
+
+def room_advice_payload(
+    advice: Advice | None,
+    features: ControlFeatures | None,
+    answer: RoomSettingsAnswer,
+) -> dict[str, Any]:
+    """The settings suggested for each room, for the settings of the rooms given.
+
+    ``advice``: ``None`` when it cannot be worked out now. Without ``ok`` there is a
+    code only.
+    """
+    if features is not None and not features.room_settings:
+        return {"code": "unsupported"}
+    kept = answer.kept
+    if features is None or advice is None or kept is None:
+        return {"code": "unavailable"}
+    return {
+        "code": "ok",
+        "map": kept.map,
+        "map_rooms_version": kept.version,
+        "settings_version": table_version(kept.value),
+        "usual": dict(advice.usual),
+        "rooms": [
+            {
+                "id": room.id,
+                "kind": room.kind,
+                "floor": room.floor,
+                "goals": {
+                    goal: {
+                        **asdict(values),
+                        "reasons": [_reason_payload(reason) for reason in reasons],
+                    }
+                    for goal, (values, reasons) in room.goals.items()
+                },
+                "seconds": {
+                    "dry": None if room.dry is None else list(room.dry),
+                    "wet": None if room.wet is None else list(room.wet),
+                },
+            }
+            for room in advice.rooms
+        ],
     }
 
 
@@ -1534,6 +1588,38 @@ async def ws_room_settings(
 
 @websocket_api.websocket_command(
     {
+        probatio.Required("type"): COMMAND_ROOM_ADVICE,
+        probatio.Required("entity_id"): cv.entity_id,
+    }
+)
+@callback
+def ws_room_advice(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Send settings to suggest for each room of the current map.
+
+    Worked out of what is kept: nothing goes to the robot, nothing is stored and no
+    control is held up. Whoever takes them sends ``set_room_settings``. The answer is a
+    code, with the rooms only when their settings were read for the map of now
+    (``room_settings``) and no clean is open.
+    """
+    manager = _find_manager(hass, msg["entity_id"])
+    if manager is None:
+        _LOGGER.debug("room_advice of %s: no vacuum found", msg["entity_id"])
+        connection.send_result(msg["id"], {"code": "unavailable"})
+        return
+    features = _features_now(manager, "Room advice")
+    advice = None
+    if features is not None and features.room_settings:
+        advice = manager.room_advice(features)
+    answer = manager.room_settings_answer()
+    connection.send_result(msg["id"], room_advice_payload(advice, features, answer))
+
+
+@websocket_api.websocket_command(
+    {
         probatio.Required("type"): COMMAND_MAP_ROOMS,
         probatio.Required("entity_id"): cv.entity_id,
     }
@@ -1666,6 +1752,7 @@ def async_register_commands(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_read_cleaning)
     websocket_api.async_register_command(hass, ws_clean_order)
     websocket_api.async_register_command(hass, ws_room_settings)
+    websocket_api.async_register_command(hass, ws_room_advice)
     websocket_api.async_register_command(hass, ws_map_rooms)
     websocket_api.async_register_command(hass, ws_refresh)
     websocket_api.async_register_command(hass, ws_device_settings)

@@ -28,6 +28,7 @@ from custom_components.roborock_dashboard.statistics import (
     ranked_errors,
     ranked_obstacles,
     statistics_view,
+    visit_days,
     visits,
 )
 
@@ -757,3 +758,34 @@ def test_a_room_is_credited_only_from_its_first_sign_since_a_restart() -> None:
         else:
             start = min([*sure, *signs], default=None)
         assert room.since == (None if start is None else since(4 - start))
+
+
+def test_the_days_of_each_room_of_the_current_map() -> None:
+    grid = {16: 1000, 17: 1000, 18: 1000}
+    before = grid | {17: 400}
+    rows = [
+        on(9, before, 16, 17),
+        on(6, grid, 17),
+        on(3, grid, 16, 17),
+        on(3, None, 17),
+        on(2, None, 16, map_flag=1),
+        # The robot's clock may be ahead.
+        on(-1, grid, 17),
+        # Of cleans that may have been of any room: two of a day, one of an unknown map
+        # and one of another.
+        clean(ago(5)),
+        clean(ago(5)),
+        clean(ago(4), map_flag=None),
+        clean(ago(1), map_flag=1),
+        patrol(ago(2)),
+    ]
+
+    found = visit_days(cleans_of(rows), 0, grid, WARSAW, TODAY)
+
+    # Room 17 was split or merged after the first clean, which was of another room.
+    assert found.rooms == {
+        16: (since(9), since(3)),
+        17: (since(6), since(3), TODAY),
+        18: (),
+    }
+    assert found.untold == (since(5), since(4))
