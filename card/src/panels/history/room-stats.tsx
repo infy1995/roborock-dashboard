@@ -13,19 +13,16 @@ type Room = StatisticsMap['rooms'][number];
 
 function roomRow(room: Room, name: string, map: StatisticsMap, today: string, { t, language }: Words): FigureRow {
   const { last_day, since } = room;
-  if (last_day === null) {
-    const never = since !== null && map.untold_last === null;
-    return {
-      key: room.room,
-      label: name,
-      value: never ? t('statistics.never', { date: dayText(since, today, language) }) : t('statistics.no_data'),
-    };
+  if (last_day === null && since !== null && map.untold_last === null) {
+    const value = t('statistics.never', { date: dayText(since, today, language) });
+    return { key: room.room, label: name, value };
   }
   const notes = room.times > 0 ? [timesText(room.times, room.seconds, t)] : [];
   if (room.restarted && since !== null) {
     notes.push(t('statistics.counted_since', { date: dayText(since, today, language) }));
   }
-  return { key: room.room, label: name, value: dayAgo(last_day, today, t), notes };
+  const value = last_day === null ? t('statistics.no_data') : dayAgo(last_day, today, t);
+  return { key: room.room, label: name, value, notes };
 }
 
 /** The rooms of a map, the one cleaned longest ago first, those without a clean last by name; then its zones. */

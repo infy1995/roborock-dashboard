@@ -102,6 +102,8 @@ describe('the rooms', () => {
   it('never say that a room was not cleaned where nobody knows', async () => {
     const untold = { untold_last: '2026-11-13T08:00:00+00:00', untold_last_day: '2026-11-13' };
     expect(rows(await show([mapOf([room('Wardrobe', NEVER)], untold)]))).toEqual([['Wardrobe', 'no data']]);
+    const counted = room('Wardrobe', { ...NEVER, restarted: true, since: '2026-11-26' });
+    expect(rows(await show([mapOf([counted], untold)]))).toEqual([['Wardrobe', 'no data', 'counted since 26 November']]);
     // The day of a split that only the current map shows is not known.
     const split = room('Wardrobe', { ...NEVER, restarted: true, since: null });
     expect(rows(await show([mapOf([split])]))).toEqual([['Wardrobe', 'no data']]);

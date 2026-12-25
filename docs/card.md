@@ -983,7 +983,8 @@ and, if there were any, the patrols. A patrol counts for no other figure.
 how often in the last 30 days. From three cleans on it adds the time that the vacuum usually takes there.
 
 - A room counts as cleaned when the vacuum finished it in 30 seconds or more, not when it was
-  skipped or only entered.
+  skipped or only entered. When the vacuum told the end of no room in a finished clean, a room
+  that it began counts too, without a time.
 - With more than one map, the rooms stand under the name of their map, the current one first.
 - "Not once since" stands at a room that no clean of the data has cleaned. When a clean did not
   say which rooms it cleaned, that room says "no data" instead, and a line under the
