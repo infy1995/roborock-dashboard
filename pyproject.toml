@@ -6,6 +6,10 @@ asyncio_default_fixture_loop_scope = "function"
 addopts = "-p no:respx"
 testpaths = ["tests"]
 pythonpath = ["scripts"]
+# pytest-timeout: a test that hangs fails by its name instead of using up the
+# time limit of the whole CI job. Tests on the simulated vacuum get 30 seconds
+# unless they name a limit (tests/integration/conftest.py).
+timeout = 120
 
 [tool.ruff]
 line-length = 88
@@ -111,6 +115,7 @@ modules = [
   "scripts/check_changelog.py",
   "scripts/check_coverage.py",
   "scripts/check_e2e.py",
+  "scripts/check_release_zip.py",
   "scripts/check_versions.py",
 ]
 

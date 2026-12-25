@@ -2816,6 +2816,7 @@ type-checks and lints them.
 | `scripts/install_requirements.py` | Installs `requirements_test.txt` in the CI and release workflows, with Home Assistant's constraints fetched through GitHub's API. |
 | `scripts/version_changed.py` | Tells the release workflow whether the version was bumped. |
 | `scripts/changelog_section.py` | Extracts the changelog section of a release. |
+| `scripts/check_release_zip.py` | Checks the zip of a release (every file, the version, the card and its licences), in the release workflow and for every pull request. |
 | `scripts/release_notes.py` | Composes the release body. |
 | `scripts/make_icon.py` | Generates the placeholder brand images. |
 
