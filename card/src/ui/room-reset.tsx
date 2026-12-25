@@ -1,0 +1,153 @@
+// The deletion of the settings of all rooms (the boards' now-room-reset-*): the page that
+// the last row of Room settings opens, with a warning that names the rooms, a switch that
+// wakes the red button, and Cancel, which has the focus. What is sent, and what is said of
+// it, is `resetRooms` of data/controls.ts; here nothing goes to the vacuum but by that button.
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
+import type { Controls } from '../data/controls';
+import type { RoomSettingsView } from '../data/room-settings';
+import type { Translate } from '../i18n';
+import { ActionButton } from './controls';
+import { Icon } from './icon';
+import type { RoomPage } from './room-page';
+import { byName, type RoomsShown } from './room-settings';
+import { SettingRow } from './setting-list';
+
+/** The open page. */
+export interface RoomReset extends Pick<RoomsShown, 'rooms' | 'names' | 'language'> {
+  /** The user turned the switch on, for the settings that are shown. */
+  agreed: boolean;
+  agree(on: boolean): void;
+  /** The deletion is on its way. */
+  sending: boolean;
+  /** The vacuum takes no change of its rooms now. */
+  blocked: boolean;
+  /** Another control is on its way. */
+  busy: boolean;
+  confirm(): void;
+  close(): void;
+}
+
+type ResetControls = Pick<
+  Controls,
+  'resetRooms' | 'resettingRooms' | 'settingsBlocked' | 'choiceDisabled' | 'pendingSettings' | 'roomValues'
+>;
+
+/**
+ * The page (null while it is closed), and what opens it: only where Room settings are
+ * (`allowed`) and a room has settings of its own; while the deletion is on its way it
+ * stays, as its first step takes Room settings away. It closes as that is over, however
+ * it ended. The switch is on only for the settings it was turned on for: others, and
+ * another opening, find it off.
+ */
+export function useRoomReset(
+  table: Pick<RoomSettingsView, 'version' | 'rooms'>,
+  allowed: boolean,
+  controls: ResetControls,
+  names: Pick<RoomsShown, 'names' | 'language'>,
+): { page: RoomReset | null; offered: boolean; open(): void } {
+  const [state, setState] = useState<{ agreed: string | null } | null>(null);
+  const { version, rooms } = table;
+  const sending = controls.resettingRooms;
+  const offered = allowed && version !== null && rooms.some(({ own }) => own);
+  const shown = offered || sending ? state : null;
+  const wasSending = useRef(sending);
+  useLayoutEffect(() => {
+    const over = wasSending.current && !sending;
+    wasSending.current = sending;
+    // It does not come back by itself either.
+    if (state && (over || !shown)) {
+      console.debug('roborock-dashboard-card: room reset: closed; %s', over ? 'it is over' : 'no settings of the rooms here');
+      setState(null);
+    }
+  });
+  return {
+    offered,
+    open: () => setState({ agreed: null }),
+    page: shown && {
+      ...names,
+      rooms,
+      agreed: shown.agreed !== null && shown.agreed === version,
+      agree: (on) => setState({ agreed: on ? version : null }),
+      sending,
+      blocked: controls.settingsBlocked('rooms') || controls.settingsBlocked('cleaning'),
+      busy: controls.choiceDisabled || controls.pendingSettings.size > 0 || controls.roomValues.size > 0,
+      confirm: () => controls.resetRooms(version!),
+      close: () => setState(null),
+    },
+  };
+}
+
+function ResetBody({ reset, t }: { reset: RoomReset; t: Translate }) {
+  const own = byName(reset.rooms.filter((room) => room.own), reset, t).map(({ name }) => name);
+  return (
+    <div class="room-reset">
+      <div class="room-reset-warning">
+        <Icon name="warning" size={20} />
+        <div>
+          <strong id="room-reset-question">{t('reset.question')}</strong>
+          <p id="room-reset-warning">
+            {t(own.length === 1 ? 'reset.warning_one' : 'reset.warning', { n: own.length, names: own.join(', ') })}
+          </p>
+        </div>
+      </div>
+      <SettingRow
+        label={t('reset.agree')}
+        checked={reset.agreed}
+        off={reset.sending}
+        describedBy="room-reset-warning"
+        onTap={() => !reset.sending && reset.agree(!reset.agreed)}
+      />
+    </div>
+  );
+}
+
+function ResetActions({ reset, t }: { reset: RoomReset; t: Translate }) {
+  const { agreed, sending, blocked, busy } = reset;
+  const waits = !agreed || sending || blocked || busy;
+  const cancel = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    cancel.current!.focus();
+  }, []);
+  return (
+    <>
+      {blocked && !sending && <p class="control-note room-reset-why">{t('settings.rooms_wait')}</p>}
+      <div class="room-reset-actions" role="group" aria-labelledby="room-reset-question">
+        <ActionButton
+          class="control control-main control-danger"
+          icon="delete"
+          label={t('reset.confirm')}
+          disabled={waits}
+          pending={sending}
+          onPress={() => {
+            if (!waits) {
+              reset.confirm();
+            }
+          }}
+        />
+        <ActionButton
+          class="control control-secondary"
+          label={t('order.cancel')}
+          disabled={sending}
+          pending={false}
+          buttonRef={cancel}
+          onPress={() => {
+            if (!sending) {
+              reset.close();
+            }
+          }}
+        />
+      </div>
+    </>
+  );
+}
+
+export const resetPage = (reset: RoomReset, t: Translate): RoomPage => ({
+  id: 'reset',
+  icon: 'rooms',
+  title: t('settings.rooms'),
+  waits: reset.sending,
+  close: reset.close,
+  from: '.room-reset-start',
+  body: <ResetBody reset={reset} t={t} />,
+  actions: <ResetActions reset={reset} t={t} />,
+});

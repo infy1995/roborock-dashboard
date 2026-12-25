@@ -18,6 +18,8 @@ const NEXT = 'ffffffffffffffff';
 const CUSTOM: CleaningPayload = {
   mode: 'custom', modes: ['vac_and_mop', 'custom'], settings: [], passes_stored: true, editable: true, rooms_take_passes: true,
 };
+/** The same on a robot that has Vacuum. */
+const MODES: CleaningPayload = { ...CUSTOM, modes: ['vacuum', 'vac_and_mop', 'custom'] };
 const FREE: LiveState = { state: 'charging', active: false };
 const gridAt = (version = OK.map_rooms_version!): RoomGrid => ({
   payload: { map: 0, version, width: 1, height: 1, cells: 'a', labels: [], frame: { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 } },
@@ -574,6 +576,209 @@ describe('useControls: a waiting change of the rooms and changes made elsewhere'
     await again();
     await tap(3, 'fan', '104');
     expect(sent()[1]).toEqual(write(OK.version!, { ...KITCHEN, fan: 104 }));
+  });
+});
+
+describe('useControls: the settings of all rooms deleted', () => {
+  const HALF = 'The mode has changed, but the room settings are still there. To delete them, turn on Customize and try again.';
+  const UNSURE = "The vacuum didn't confirm that the room settings were deleted. Turn on Customize to see whether they are still there.";
+  const VACUUM_MODE: CleaningPayload = { ...CUSTOM, mode: 'vacuum', modes: MODES.modes };
+  const NONE: RoomSettingsAnswer = { ...OK, version: 'none', rooms: OK.rooms!.map((room) => ({ ...room, own: false })) };
+  const DELETE = {
+    type: CONTROL, entity_id: VACUUM, action: 'reset_room_settings',
+    map: 0, map_rooms_version: OK.map_rooms_version, settings_version: OK.version,
+  };
+  const actions = () => sent().map((one) => one.action);
+  const begin = async (props: Props = {}) => {
+    await start({ cleaning: MODES, ...props });
+    await act(() => latest.resetRooms(OK.version!));
+  };
+  /** The mode went through, and shows. */
+  const second = async () => {
+    await begin();
+    await answer(0, { code: 'ok' });
+    await again({ cleaning: VACUUM_MODE });
+    expect(sent()).toHaveLength(2);
+  };
+  const lost = async (index: number) => {
+    writes()[index].reject({ code: 3, message: 'Connection lost' });
+    await flush();
+  };
+
+  it('changes the mode first, and deletes them only once that went through, by the version that was seen', async () => {
+    await begin();
+    expect(sent()).toEqual([{ type: CONTROL, entity_id: VACUUM, action: 'set_setting', setting: 'mode', option: 'vacuum' }]);
+    expect([latest.resettingRooms, latest.busy, latest.choiceDisabled]).toEqual([true, true, true]);
+    await answer(0, { code: 'ok' });
+    expect(sent()[1]).toEqual(DELETE);
+    // Room settings go with the mode; the second step does not.
+    await again({ cleaning: VACUUM_MODE });
+    expect(latest.resettingRooms).toBe(true);
+    await answer(1, { code: 'ok', room_settings: NONE });
+    expect([latest.resettingRooms, latest.busy, latest.notices, rooms.version]).toEqual([false, false, [], 'none']);
+    expect([sent().length, reads().length]).toEqual([2, 1]);
+  });
+
+  it.each<[string, ControlAnswer, string]>([
+    ['refused', { code: 'refused', reason: 'robot_busy' }, 'Couldn\'t change "Mode".'],
+    ['partial', { code: 'partial', applied: [], unconfirmed: ['fan'] }, "The vacuum didn't confirm the new mode; it may have changed it."],
+    ['timed out', { code: 'timeout' }, "The vacuum didn't confirm the new mode; it may have changed it."],
+    ['busy', { code: 'busy' }, 'The vacuum is busy, try again.'],
+  ])('sends no deletion after a change of the mode that was %s, and says what every such change says', async (_, data, text) => {
+    await begin();
+    await answer(0, data);
+    expect([actions(), latest.notices, latest.resettingRooms]).toEqual([['set_setting'], [text], false]);
+  });
+
+  it.each<[string, ControlAnswer]>([
+    ['refused', { code: 'refused', reason: 'settings_changed', room_settings: after('b', KITCHEN) }],
+    ['refused, as another map', { code: 'refused', reason: 'map_changed' }],
+    ['busy', { code: 'busy' }],
+    ['unavailable', { code: 'unavailable' }],
+    ['timed out with the settings still there', { code: 'timeout', room_settings: OK }],
+    ['failed with the settings still there', { code: 'failed', room_settings: OK }],
+  ])('says that they are still there after a deletion that was %s, also as the state changes', async (_, data) => {
+    await second();
+    await answer(1, data);
+    await again({ cleaning: VACUUM_MODE, state: 'idle', live: { ...FREE, state: 'idle' } });
+    expect([sent().length, reads().length, latest.notices, latest.resettingRooms]).toEqual([2, 1, [HALF], false]);
+    expect(mapChanged.mock.calls).toEqual(data.reason === 'map_changed' ? [[OK.map_rooms_version]] : []);
+  });
+
+  it.each<[string, RoomSettingsAnswer, string[]]>([
+    ['are still there', OK, [HALF]],
+    ['are gone', NONE, []],
+    ['could not be read', { ...OK, code: 'failed' } as RoomSettingsAnswer, [UNSURE]],
+  ])('reads them once after a deletion without an answer, and tells that they %s', async (_, data, said) => {
+    await second();
+    await answer(1, { code: 'timeout' });
+    expect([reads().length, latest.notices, latest.resettingRooms]).toEqual([2, [], true]);
+    await read(data);
+    expect([sent().length, reads().length, latest.notices, latest.resettingRooms]).toEqual([2, 2, said, false]);
+  });
+
+  it.each<[string, number, string[], RoomSettingsAnswer]>([
+    ['the change of the mode, which went through', 0, [HALF], OK],
+    ['the deletion, which did not go through', 1, [HALF], OK],
+    ['the deletion, which did', 1, [], NONE],
+    ['the deletion, with no read after it', 1, [UNSURE], { ...OK, code: 'failed' } as RoomSettingsAnswer],
+  ])('says on the next connection what is left after one was lost during %s, and sends nothing more', async (_, step, said, data) => {
+    await (step === 0 ? begin() : second());
+    await lost(step);
+    expect(latest.notices).not.toContain(HALF);
+    await again({ epoch: 1, cleaning: VACUUM_MODE });
+    await read(data);
+    expect([sent().length, latest.notices, latest.resettingRooms]).toEqual([step + 1, said, false]);
+    // Told once.
+    await again({ epoch: 2, cleaning: VACUUM_MODE });
+    await read(data);
+    expect([sent().length, latest.notices]).toEqual([step + 1, []]);
+  });
+
+  it('says nothing on the next connection where the mode is still Customize', async () => {
+    await begin();
+    await lost(0);
+    await again({ epoch: 1, cleaning: MODES });
+    await read();
+    expect([actions(), latest.notices]).toEqual([['set_setting'], []]);
+  });
+
+  it('says nothing of the mode where neither its change nor the mode is known', async () => {
+    await begin();
+    await lost(0);
+    await again({ epoch: 1, cleaning: null });
+    await read();
+    expect([actions(), latest.notices]).toEqual([['set_setting'], []]);
+  });
+
+  it('never deletes on another connection than the one it was confirmed on', async () => {
+    await begin();
+    await again({ epoch: 1, cleaning: VACUUM_MODE });
+    await read();
+    await answer(0, { code: 'ok' });
+    await read();
+    expect([actions(), latest.notices]).toEqual([['set_setting'], [HALF]]);
+  });
+
+  it.each<[string, Props, string[]]>([
+    ['another vacuum', { entityId: 'vacuum.other', cleaning: VACUUM_MODE }, []],
+    ['other rooms of the map', { grid: gridAt('other'), cleaning: VACUUM_MODE }, [HALF]],
+    ['no map', { grid: null, cleaning: VACUUM_MODE }, [HALF]],
+  ])('never deletes once the card shows %s', async (_, props, said) => {
+    await begin();
+    await again(props);
+    await answer(0, { code: 'ok' });
+    await flush();
+    expect([actions(), latest.notices]).toEqual([['set_setting'], said]);
+  });
+
+  it.each([0, 1])('tells nothing on another vacuum of what a lost connection cut off (step %s)', async (step) => {
+    await (step === 0 ? begin() : second());
+    await lost(step);
+    await again({ epoch: 1, entityId: 'vacuum.other', cleaning: VACUUM_MODE });
+    await read();
+    expect([sent().length, latest.notices]).toEqual([step + 1, []]);
+  });
+
+  it('leaves the answer to a deletion alone on another vacuum', async () => {
+    await second();
+    await again({ entityId: 'vacuum.other', cleaning: VACUUM_MODE });
+    await read(after('d'));
+    await answer(1, { code: 'refused', reason: 'settings_changed', room_settings: NONE });
+    expect([rooms.version, latest.notices]).toEqual(['d', []]);
+  });
+
+  it('never deletes, and reads nothing, once the card is gone', async () => {
+    await begin();
+    await act(() => render(null, root));
+    await answer(0, { code: 'ok' });
+    expect([actions(), reads().length]).toEqual([['set_setting'], 1]);
+  });
+
+  it('reads nothing more once the card is gone after a deletion without an answer', async () => {
+    await second();
+    await answer(1, { code: 'timeout' });
+    await act(() => render(null, root));
+    await read();
+    expect([sent().length, reads().length]).toEqual([2, 2]);
+  });
+
+  it('holds the other settings until both are over', async () => {
+    await begin();
+    await act(() => latest.chooseDevice('dock', 'wash_towel_mode', '0'));
+    await tap(3, 'fan', '104');
+    await answer(0, { code: 'ok' });
+    await again({ cleaning: VACUUM_MODE });
+    expect(actions()).toEqual(['set_setting', 'reset_room_settings']);
+    await answer(1, { code: 'ok', room_settings: NONE });
+    expect(actions()).toEqual(['set_setting', 'reset_room_settings', 'set_device_setting']);
+  });
+
+  it.each<[string, Props, string]>([
+    ['other settings than were seen', {}, 'older'],
+    ['another mode', { cleaning: VACUUM_MODE }, OK.version!],
+    ['a robot without Vacuum', { cleaning: CUSTOM }, OK.version!],
+    ['a clean', { state: 'cleaning', live: { ...FREE, active: true } }, OK.version!],
+    ['an error', { state: 'error' }, OK.version!],
+  ])('sends nothing for %s', async (_, props, version) => {
+    await start({ cleaning: MODES, ...props });
+    await act(() => latest.resetRooms(version));
+    expect(sent()).toEqual([]);
+  });
+
+  it('sends nothing before they were read, beside another control, or a second time', async () => {
+    await show({ cleaning: MODES });
+    await act(() => latest.resetRooms(OK.version!));
+    await read();
+    await tap(3, 'fan', '104');
+    await act(() => latest.resetRooms(OK.version!));
+    expect(actions()).toEqual(['set_room_settings']);
+    await answer(0, { code: 'ok', room_settings: OK });
+    await act(() => {
+      latest.resetRooms(OK.version!);
+      latest.resetRooms(OK.version!);
+    });
+    expect(actions()).toEqual(['set_room_settings', 'set_setting']);
   });
 });
 

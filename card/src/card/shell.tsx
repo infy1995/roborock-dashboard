@@ -30,6 +30,7 @@ import { useForm, useTall } from '../ui/form';
 import { Icon } from '../ui/icon';
 import type { ShapeMemory } from '../ui/map-picture';
 import { choiceTarget, roomsLabel, useRoomChoice, useStartingRooms, type RoomChoice } from '../ui/room-choice';
+import { useRoomReset } from '../ui/room-reset';
 import { Section } from '../ui/section';
 import { WarningList } from '../ui/warnings';
 import type { ZoomMemory } from '../ui/zoom-store';
@@ -496,6 +497,13 @@ export function Shell(props: {
     },
     facts.parts,
   );
+  // The deletion of the settings of all rooms: a robot without Vacuum could not leave Customize for it.
+  const reset = useRoomReset(
+    roomSettings,
+    roomsShown && cleaning.editable && cleaning.modes.includes('vacuum'),
+    buttons,
+    { names: choice.names, language: hass.language },
+  );
   busy.current = buttons.busy;
   tell.current = buttons.tell;
   useEffect(() => {
@@ -581,6 +589,7 @@ export function Shell(props: {
                   language: hass.language,
                   starts: customStart,
                   suggest: { asking: advice.state === 'asking', failed: advice.state === 'failed', open: advice.open },
+                  reset: reset.offered ? { open: reset.open } : undefined,
                 }
               : null,
             suggestion:
@@ -607,6 +616,7 @@ export function Shell(props: {
                     },
                   }
                 : null,
+            reset: reset.page,
             zoneSettings:
               customStart && zonesChosen && hasRooms
                 ? { status: roomSettings.status, modes: roomSettings.modes, read: roomSettings.read, values: zoneSettings, choose: chooseZones }

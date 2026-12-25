@@ -391,6 +391,12 @@ export type ControlCall =
       /** The rooms in their order; none clears the order. */
       segments: number[];
     }
+  | ({
+      /** Deletes the settings of all rooms. */
+      action: 'reset_room_settings';
+      /** The version of the settings that the user saw. */
+      settings_version: string;
+    } & MapOf)
   | {
       /** The settings of some rooms; every other room keeps its own. */
       action: 'set_room_settings';
@@ -722,6 +728,13 @@ export interface Controls {
   /** Whether that save waits for its answer, usually about a second. */
   savingOrder: boolean;
   /**
+   * Deletes the settings of all rooms, which the user has confirmed for this version of
+   * them: `set_setting` to Vacuum, and only on its ok, right then, `reset_room_settings`.
+   */
+  resetRooms(version: string): void;
+  /** Whether either of the two is on its way. */
+  resettingRooms: boolean;
+  /**
    * A notice of the card's own, which goes like the controls' notices; with
    * `stays` it outlasts a change of the vacuum's state, until a clean runs again.
    */
@@ -735,7 +748,7 @@ export interface SettingsInput {
   /** The settings of the vacuum and its dock, by group; none without them. */
   device?: DeviceSettingsPayload | null;
   /** The settings of the rooms; none without them. */
-  rooms?: Pick<RoomSettingsView, 'modes' | 'now' | 'take' | 'forget'>;
+  rooms?: Pick<RoomSettingsView, 'modes' | 'now' | 'take' | 'forget' | 'ask'>;
   /** The jobs the dock can be told to do; none without them. */
   dockActions?: readonly DockAction[];
   /** The job the dock does, where it is known. */
@@ -1033,16 +1046,16 @@ interface Moment {
 
 interface Call extends Moment {
   id: number;
-  /** The button or station action tapped, `part` for a reset of a counter, `order` for a save of the order. */
-  kind: PressKind | 'part' | 'order' | 'skip' | 'add_area' | DockTask;
+  /** The button or station action tapped, `part` for a reset of a counter, `order` for a save of the order, `reset_rooms` for a deletion of the settings of all rooms. */
+  kind: PressKind | 'part' | 'order' | 'reset_rooms' | 'skip' | 'add_area' | DockTask;
   /** For a job of the dock: whether the vacuum said since that it washes. */
   washed?: boolean;
   /** For a clean, a skip, an added area, the way back and a job of the dock: the vacuum it is of. */
   vacuum?: string;
   /** For a skip and an added area: the place when it was answered. */
   place?: number | null;
-  /** For a save of the order: the vacuum it is of. */
-  order?: string;
+  /** For a save of the order and a deletion of the settings of all rooms: the vacuum it is of. */
+  saves?: string;
   /** For a call of the station: whether its switch was on when the call was made. */
   was?: boolean;
   /** For a routine: the entity of its button. */
@@ -1052,6 +1065,11 @@ interface Call extends Moment {
   share?: number | null;
   sending?: boolean;
 }
+
+/** How far a deletion of the settings of the rooms came: the mode asked without an answer, the mode changed, or the deletion sent. */
+type ResetStep = 'mode_unsure' | 'mode_changed' | 'sent';
+
+const MODE_ROW = rowKey({ group: 'cleaning', key: 'mode' });
 
 /** Whether the moment still holds: the same core state and connection, and the same finer state unless it was not yet known. */
 function holds(moment: Moment, now: Moment): boolean {
@@ -1264,9 +1282,9 @@ export function useControls(
         call.vacuum === entityId &&
         call.epoch === now.epoch &&
         (call.sending === true || (holds(call, now) && call.place === place))
-      : call.order !== undefined
+      : call.saves !== undefined
       ? // Until the answer, whatever the robot's state does meanwhile.
-        call.order === entityId && call.epoch === now.epoch
+        call.saves === entityId && call.epoch === now.epoch
       : call.part !== undefined
       ? // Until the answer whatever its share does, then until it is a new one; a row gone for a moment has none.
         call.epoch === now.epoch && (call.sending === true || (shareOf(call.part) ?? call.share) === call.share)
@@ -1325,12 +1343,15 @@ export function useControls(
       mapSettingFailures(filled);
     }
   }, [moment, dock, task, values, shares, place, entityId]);
+  // A deletion of the settings of the rooms that a lost connection cut off: how far it had come.
+  const cutOff = useRef<ResetStep | null>(null);
   const queueOf = useRef({ epoch, entityId });
   useEffect(() => {
     if (queueOf.current.epoch === epoch && queueOf.current.entityId === entityId) {
       return;
     }
-    if (queueOf.current.entityId !== entityId) {
+    const moved = queueOf.current.entityId !== entityId;
+    if (moved) {
       setSettingFailures(new Map());
     }
     queueOf.current = { epoch, entityId };
@@ -1339,6 +1360,11 @@ export function useControls(
     // for any more; `sendNext` drops what did not.
     setQueue(queue.current.filter((change) => change.stage === 'waiting'));
     sendNext();
+    const step = cutOff.current;
+    cutOff.current = null;
+    if (step && !moved) {
+      void tellReset(step);
+    }
   }, [epoch, entityId]);
 
   // What no longer holds is not shown either in the render before the effect takes it away.
@@ -1349,7 +1375,7 @@ export function useControls(
   const holding = calls.filter(callHolds);
   const changes = queue.current.filter(changeHolds);
   const kinds = new Set(
-    holding.flatMap((call) => (call.kind === 'part' || call.kind === 'order' ? [] : [call.kind])),
+    holding.flatMap((call) => (call.kind === 'part' || call.kind === 'order' || call.kind === 'reset_rooms' ? [] : [call.kind])),
   );
   const base = controlState(state, live);
   const busy = holding.length > 0 || holdsOthers(changes);
@@ -1460,6 +1486,9 @@ export function useControls(
       return blocks;
     });
   };
+
+  /** Whether the settings of all rooms are being deleted, also before a render showed it. */
+  const resettingNow = () => stillHolding().some(([, kind]) => kind === 'reset_rooms');
 
   /** Whether anything holds a tap back: a call, or a change of a setting. */
   const othersHold = () =>
@@ -1854,7 +1883,8 @@ export function useControls(
    * was tapped, and is judged again as it goes. `roomsTold` as for `tellDropped`.
    */
   const sendNext = (roomsTold = false) => {
-    if (!mounted.current || waitsRead.current) {
+    // Nor between the two steps of a deletion of the settings of the rooms, or beside them.
+    if (!mounted.current || waitsRead.current || resettingNow()) {
       return;
     }
     const at = latest.current;
@@ -2111,7 +2141,7 @@ export function useControls(
     // Also a new mode that the vacuum took and that is not shown yet.
     const modeChanges = queue.current.some((one) => one.group === 'cleaning' && one.key === 'mode' && now.changeHolds(one));
     // Also one of this very moment, which no render has shown.
-    const starts = stillHolding().some(([, kind]) => kind === 'clean');
+    const starts = stillHolding().some(([, kind]) => kind === 'clean' || kind === 'reset_rooms');
     if (!table || shown?.mode !== 'custom' || now.settingsBlocked('rooms') || modeChanges || starts) {
       return false;
     }
@@ -2273,7 +2303,7 @@ export function useControls(
     if (!call || now.choiceDisabled || othersHold()) {
       return;
     }
-    const mine: Call = { ...now.now, id: ++counter.current, kind: 'order', order: now.entityId };
+    const mine: Call = { ...now.now, id: ++counter.current, kind: 'order', saves: now.entityId };
     started.current.set(mine.id, 'order');
     clearFailures();
     setCalls((old) => [...old, mine]);
@@ -2301,17 +2331,143 @@ export function useControls(
     });
   };
 
+  const tell = (text: string, stays = false) => {
+    const { now: at, entityId: vacuum } = latest.current;
+    if (stays) {
+      setActionFailure({ ...at, text, keeps: vacuum });
+    } else {
+      setFailure({ ...at, text });
+    }
+  };
+
+  /**
+   * Says what a deletion of the settings of the rooms left where its answer does not tell
+   * it: reads them once, and sends nothing else. Nothing is said where they are gone, or
+   * where the vacuum is in Customize, which shows them.
+   */
+  const tellReset = async (step: ResetStep) => {
+    const vacuum = latest.current.entityId;
+    await latest.current.settings.rooms!.ask();
+    const at = latest.current;
+    if (!mounted.current || at.entityId !== vacuum) {
+      return;
+    }
+    const table = at.settings.rooms!.now();
+    const mode = at.settings.cleaning?.mode ?? null;
+    // Without an answer to the change of the mode only the mode shown tells whether it went through.
+    const gone = table !== null && !table.rooms.some(({ own }) => own);
+    const said = gone || mode === 'custom' || (mode === null && step === 'mode_unsure')
+      ? null
+      : table || step !== 'sent'
+        ? 'reset.half'
+        : 'reset.unsure';
+    console.debug('roborock-dashboard-card: control reset_room_settings: after it: %s', gone ? 'none left' : (said ?? 'nothing to say'));
+    if (said) {
+      tell(at.t(said), true);
+    }
+  };
+
+  const resetRooms = (version: string) => {
+    const now = latest.current;
+    const { cleaning: shown, rooms, last } = now.settings;
+    const table = rooms?.now() ?? null;
+    if (
+      !table ||
+      table.version !== version ||
+      shown?.mode !== 'custom' ||
+      !choosable(shown, 'mode', 'vacuum') ||
+      now.settingsBlocked('cleaning') ||
+      now.settingsBlocked('rooms') ||
+      othersHold()
+    ) {
+      return;
+    }
+    const { map, map_rooms_version } = table;
+    const mark = markOf(table);
+    const mine: Call = { ...now.now, id: ++counter.current, kind: 'reset_rooms', saves: now.entityId };
+    const isHere = () => mounted.current && latest.current.entityId === now.entityId;
+    const isConnected = () => latest.current.now.epoch === mine.epoch;
+    /** Over: what waited meanwhile goes on. */
+    const end = () => {
+      started.current.delete(mine.id);
+      if (mounted.current) {
+        drop(mine.id);
+        sendNext();
+      }
+    };
+    /** The connection went, or is back already: what is left is read once it is there. */
+    const cut = (step: ResetStep) => {
+      if (isConnected()) {
+        cutOff.current = step;
+      } else {
+        void tellReset(step);
+      }
+    };
+    const half = () => tell(latest.current.t('reset.half'), true);
+    started.current.set(mine.id, 'reset_rooms');
+    clearFailures();
+    setCalls((old) => [...old, mine]);
+
+    const deleteThem = async () => {
+      const call = { action: 'reset_room_settings', map, map_rooms_version, settings_version: version } as const;
+      console.debug('roborock-dashboard-card: control reset_room_settings: sending');
+      const answer = await sendControl(now.hass, now.entityId, call);
+      const why = answer.code === 'rejected' ? answer.error : answer.code === 'refused' ? answer.reason : '';
+      console.debug('roborock-dashboard-card: control reset_room_settings: answered %s', `${answer.code} ${why ?? ''}`.trim());
+      if (!isHere()) {
+        return;
+      }
+      const unsure = answer.code === 'timeout' || answer.code === 'failed';
+      takeRooms(answer, call, unsure);
+      if (answer.code === 'refused' && answer.reason === 'map_changed') {
+        latest.current.settings.mapChanged?.(map_rooms_version);
+      }
+      if (answer.code === 'rejected' && answer.error === 'connection_lost') {
+        cut('sent');
+      } else if (unsure && !answer.room_settings) {
+        await tellReset('sent');
+      } else if (answer.code !== 'ok') {
+        half();
+      }
+    };
+
+    const leaveCustomize = async () => {
+      console.debug('roborock-dashboard-card: control reset_room_settings: the mode first');
+      const answer = await sendControl(now.hass, now.entityId, settingCall('mode', 'vacuum', rememberLast(last?.() ?? {}, shown)));
+      const at = latest.current;
+      const notice = settingNotice(answer, 'mode', at.t, at.hass.language);
+      console.debug('roborock-dashboard-card: control mode: answered %s', notice ? notice[1] : 'ok');
+      if (notice === null) {
+        const table = at.settings.rooms!.now();
+        if (isHere() && isConnected() && table && markOf(table) === mark) {
+          await deleteThem();
+          return;
+        }
+        console.debug('roborock-dashboard-card: control reset_room_settings: not sent; another page, connection, vacuum or map');
+        if (isHere()) {
+          if (isConnected()) {
+            half();
+          } else {
+            cut('mode_changed');
+          }
+        }
+      } else if (isHere()) {
+        // As every change of the mode that did not go through: nothing was deleted.
+        tellSetting(MODE_ROW, notice[0]);
+        if (answer.code === 'rejected' && answer.error === 'connection_lost') {
+          cut('mode_unsure');
+        }
+      }
+    };
+    void leaveCustomize().then(end);
+  };
+
   return {
     saveOrder,
     savingOrder: holding.some((call) => call.kind === 'order'),
-    tell: (text, stays = false) => {
-      const { now: at, entityId: vacuum } = latest.current;
-      if (stays) {
-        setActionFailure({ ...at, text, keeps: vacuum });
-      } else {
-        setFailure({ ...at, text });
-      }
-    },
+    resetRooms,
+    resettingRooms: holding.some((call) => call.kind === 'reset_rooms'),
+    tell,
     buttons,
     cleanActions,
     act: () => {

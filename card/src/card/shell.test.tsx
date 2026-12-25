@@ -3423,7 +3423,7 @@ describe('the settings of the rooms in the shell', () => {
     { id: 'history', titleKey: 'panel.history', icon: 'history', component: () => <div /> },
   ];
 
-  async function showRooms(options: { mode?: string; controls?: boolean; features?: object; grid?: null | object; order?: number[]; modes?: object[] } = {}) {
+  async function showRooms(options: { mode?: string; controls?: boolean; features?: object; grid?: null | object; order?: number[]; modes?: object[]; cleaningModes?: string[] } = {}) {
     const fake = fakeConnection();
     const sent: { type: string; action?: string }[] = [];
     let held: Promise<void> | null = null;
@@ -3475,7 +3475,7 @@ describe('the settings of the rooms in the shell', () => {
         fake.latest('live').send({
           ...liveActive, active: false, clean_open, state: 'charging', task_rooms: null,
           map_rooms_version: version,
-          cleaning: { ...liveActive.cleaning, mode, settings: [] },
+          cleaning: { ...liveActive.cleaning, mode, settings: [], ...(options.cleaningModes && { modes: options.cleaningModes }) },
           control_features: { order: false, skip: false, add_area: false, room_settings: true, custom_start: true, ...options.features },
         }),
       );
@@ -3651,6 +3651,31 @@ describe('the settings of the rooms in the shell', () => {
       await readAgain();
       expect(data.controls!.notices).toEqual(said);
     });
+  });
+
+  it('deletes the settings of all rooms in two steps from a page that stays until both are over', async () => {
+    const { sent, send } = await showRooms();
+    await rowsShown();
+    const actions = () => sent.filter((one) => one.action !== undefined).map(({ action }) => action);
+    expect(data.controls!.reset).toBeNull();
+    await act(() => data.controls!.roomSettings!.reset!.open());
+    await act(() => data.controls!.reset!.agree(true));
+    expect(data.controls!.reset).toMatchObject({ agreed: true, sending: false, blocked: false, busy: false });
+    expect(actions()).toEqual([]);
+    await act(() => {
+      data.controls!.reset!.confirm();
+    });
+    await send('vacuum');
+    await settle();
+    expect(actions()).toEqual(['set_setting', 'reset_room_settings']);
+    expect([data.controls!.reset, data.controls!.roomSettings]).toEqual([null, null]);
+  });
+
+  it('does not offer that where the vacuum has no Vacuum to switch to', async () => {
+    await showRooms({ cleaningModes: ['vac_and_mop', 'custom'] });
+    await rowsShown();
+    expect(data.controls!.roomSettings!.rooms.some(({ own }) => own)).toBe(true);
+    expect(data.controls!.roomSettings!.reset).toBeUndefined();
   });
 
   it('closes a suggestion as a clean begins, in another mode and as Zones is chosen', async () => {

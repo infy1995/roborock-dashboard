@@ -8,8 +8,8 @@
 // buttons (empty, wash, dry and their Stop) and the actions of a clean that runs
 // (skip, emptying, washing, back to cleaning) are drawn by the same button, as the
 // same pills, in the Dock section and in "This clean". While the cleaning order is edited, its section
-// (ui/order-section.tsx) stands in the place of Clean, as does the suggestion for the rooms
-// (ui/room-advice.tsx) but on a phone, where the sheet holds it. The jobs of the dock (its tray, the
+// (ui/order-section.tsx) stands in the place of Clean, as does what Room settings open (ui/room-page.tsx:
+// the suggestion for the rooms, the deletion of their settings) but on a phone, where the sheet holds it. The jobs of the dock (its tray, the
 // vacuum's tank), each with what it does, are the same pills in Maintenance of Settings.
 import type { ComponentChildren, Ref } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
@@ -26,7 +26,9 @@ import { InfoLine } from './no-map-line';
 import { usePress, useSwapGuard } from './press';
 import { Section } from './section';
 import { roomSettingsRow, startNote, zoneSettingsRow, type RoomsShown, type ZonesShown } from './room-settings';
-import { SuggestionSection, type Suggestion } from './room-advice';
+import { suggestionPage, type Suggestion } from './room-advice';
+import { RoomPageSection } from './room-page';
+import { resetPage, type RoomReset } from './room-reset';
 import { SettingRows, SettingsLine } from './settings';
 import { RoomTabs, type RoomChoice } from './room-choice';
 import { SettingsSheet } from './settings-sheet';
@@ -463,6 +465,7 @@ export function ControlsSection({
   order,
   editor,
   suggestion = null,
+  reset = null,
 }: {
   controls: Controls;
   clean: string;
@@ -482,6 +485,8 @@ export function ControlsSection({
   editor?: (main: Ref<HTMLElement>, settings: Ref<HTMLElement>) => ComponentChildren;
   /** The open suggestion for the rooms: in the place of the section, on a phone of what the sheet holds. */
   suggestion?: Suggestion | null;
+  /** The open deletion of the settings of the rooms, in the same place. */
+  reset?: RoomReset | null;
 }) {
   const { main, dock } = controls.buttons;
   // Whether the rows (wide and medium) can be seen; the open sheet counts as on screen too.
@@ -499,9 +504,10 @@ export function ControlsSection({
   // A card that left the phone forms closes the sheet: the open state alone would keep it.
   const sheetOpen = open && sheet && phone;
   // What stands in the place of the section.
-  const editing = editor ? 'order' : suggestion && !phone ? 'suggestion' : null;
-  // Clean stands where Save and Cancel of these two did, on a phone also in the sheet.
-  useSwapGuard(editor ? 'order' : suggestion ? 'suggestion' : 'clean', () => section.current ?? settingsSection.current);
+  const page = suggestion ? suggestionPage(suggestion, t) : reset ? resetPage(reset, t) : null;
+  const editing = editor ? 'order' : page && !phone ? page.id : null;
+  // Clean stands where the buttons of these did, on a phone also in the sheet, and theirs where the row was that opened them.
+  useSwapGuard(editor ? 'order' : (page?.id ?? 'clean'), () => section.current ?? settingsSection.current);
   // Noted in a layout effect, in the commit that closes the dialog: its close event
   // can come before a passive effect, and `onClose` must find the note.
   useLayoutEffect(() => {
@@ -523,17 +529,21 @@ export function ControlsSection({
   const report = useRef(onShown);
   report.current = onShown;
   useEffect(() => {
-    // An open suggestion goes by the settings of the rooms, as the rows do.
-    report.current?.(rowsOn || sheetOpen || editing === 'suggestion');
+    // An open page of the rooms goes by their settings, as the rows do.
+    report.current?.(rowsOn || sheetOpen || (editing !== null && editing !== 'order'));
   }, [rowsOn, sheetOpen, editing]);
   const wasEditing = useRef(editing);
   // Read while the editor is still on the page: the root it stands in, if the focus
   // leaves with it. The section may draw nothing afterwards.
   const leaving = useRef<ShadowRoot | null>(null);
-  // The rows come back with the row open that the suggestion was opened from.
+  // The rows come back with the row open that the page was opened from.
   const back = useRef<'rooms' | null>(null);
+  const openedFrom = useRef('.section-action');
+  if (page) {
+    openedFrom.current = page.from;
+  }
   if (wasEditing.current && !editing) {
-    back.current = wasEditing.current === 'suggestion' ? 'rooms' : null;
+    back.current = wasEditing.current === 'order' ? null : 'rooms';
     const held = [section.current, settingsSection.current].find((one) => holdsFocus(one));
     leaving.current = held ? (held.getRootNode() as ShadowRoot) : null;
   }
@@ -551,7 +561,7 @@ export function ControlsSection({
         focusIfLost(visible);
       }
     } else if (leaving.current) {
-      const action = visible?.querySelector<HTMLElement>(left === 'suggestion' ? '.suggest-start' : '.section-action');
+      const action = visible?.querySelector<HTMLElement>(left === 'order' ? '.section-action' : openedFrom.current);
       if (action) {
         action.focus();
       } else {
@@ -605,7 +615,7 @@ export function ControlsSection({
           cleaning={cleaning}
           controls={controls}
           own={own}
-          suggestion={suggestion}
+          page={page}
           note={startLine}
           advice={advice}
           onAskMode={onAskMode}
@@ -650,8 +660,8 @@ export function ControlsSection({
   if (editor) {
     return <>{editor(section, settingsSection)}</>;
   }
-  if (suggestion && !phone) {
-    return <SuggestionSection suggestion={suggestion} sectionRef={section} t={t} />;
+  if (page && !phone) {
+    return <RoomPageSection page={page} sectionRef={section} />;
   }
   // On a phone the section of the Settings line carries the title, where there is one:
   // the hidden one of the buttons would be read as a second section of the same name.

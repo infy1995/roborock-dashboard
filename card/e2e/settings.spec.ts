@@ -226,7 +226,7 @@ test('the rooms scroll in the sheet between its head and Clean, which stay in vi
     await expect(rooms).toBeVisible({ timeout: 1000 });
   }).toPass({ timeout: 15_000 });
   await rooms.click();
-  const last = sheet.locator('.room-rows .setting-row').last();
+  const last = sheet.locator('.room-rows .setting-row:not(.room-reset-start)').last();
   const clean = sheet.locator('.sheet-clean');
   const head = sheet.getByRole('button', { name: 'Close', exact: true });
   const inView = async () => {
@@ -303,4 +303,32 @@ test('settings for all rooms are chosen automatically in the sheet and saved at 
   await expect(start).toBeFocused();
   await expect(sheet.locator('.room-rows .setting-option-note').first()).toContainText('×2');
   await expect(page.locator('#log')).toContainText(/answered roborock_dashboard\/control set_room_settings( \d+)+/);
+});
+
+test('deleting the settings of all rooms asks in the sheet: Cancel has the focus, the switch wakes the red button in view', { tag: '@phone' }, async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  const card = await openDemo(page, { state: 'room-settings', view: 'panel' });
+  await card.locator('.settings-line').click();
+  const sheet = card.locator('dialog.settings-sheet');
+  const row = sheet.getByRole('button', { name: 'Delete the room settings…', exact: true });
+  // The sheet takes no tap right after it opened.
+  await expect(async () => {
+    await sheet.getByRole('button', { name: /^Room settings/ }).click();
+    await expect(row).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  await row.click();
+  await expect(sheet.getByRole('button', { name: 'Cancel', exact: true })).toBeFocused();
+  await expect(sheet.getByText('Delete the settings of all rooms?')).toBeInViewport({ ratio: 1 });
+  const red = sheet.getByRole('button', { name: 'Delete the settings', exact: true });
+  await expect(red).toBeInViewport({ ratio: 1 });
+  await expect(red).toHaveAttribute('aria-disabled', 'true');
+  await sheet.getByRole('switch', { name: 'I understand that this cannot be undone' }).click();
+  await expect(red).not.toHaveAttribute('aria-disabled');
+  await shot(card, testInfo, 'room-reset-phone');
+  await red.click();
+  // Both steps went: the page is gone with Room settings, and the focus stays in the sheet.
+  await expect(row).toHaveCount(0);
+  await expect(sheet.getByRole('heading', { name: 'How to clean' })).toBeVisible();
+  await expect(sheet.getByRole('button', { name: 'Close', exact: true })).toBeFocused();
+  await expect(page.locator('#log')).toContainText('answered roborock_dashboard/control reset_room_settings');
 });
