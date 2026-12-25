@@ -11,7 +11,11 @@ from typing import Any, Final, Protocol
 
 from roborock.data.v1.v1_code_mappings import RoborockDockState, RoborockDockTypeCode
 from roborock.device_features import PRODUCT_FEATURE_MAP
-from roborock.devices.rpc.v1_channel import BlobRpcChannel, RpcChannel, RpcStrategy
+from roborock.devices.rpc.v1_channel import (
+    BlobRpcChannel,
+    RpcChannel,
+    RpcStrategy,
+)
 from roborock.devices.traits.v1.obstacle_photos import parse_photo_data
 from roborock.exceptions import (
     RoborockConnectionException,
@@ -19,9 +23,17 @@ from roborock.exceptions import (
     RoborockTimeout,
     RoborockUnsupportedFeature,
 )
-from roborock.protocols.v1_protocol import BlobResponse
-from roborock.roborock_message import RoborockMessage
+from roborock.protocols.v1_protocol import (
+    BlobResponse,
+    RequestMessage,
+    ResponseMessage,
+    SecurityData,
+    V1RpcChannel,
+    decode_rpc_response,
+)
+from roborock.roborock_message import RoborockMessage, RoborockMessageProtocol
 from roborock.roborock_typing import RoborockCommand
+from roborock.util import RoborockLoggerAdapter
 
 from .activity import read_attr
 from .const import CAMERA_HOLD_SECONDS, SEND_ONCE_SECONDS
@@ -37,6 +49,7 @@ from .parsing import (
     ObstaclePhotoRef,
     PastMap,
     PastMapUnavailable,
+    PatrolPoint,
     TimelinePage,
     create_blob_response_decoder,
     cut_layers,
@@ -47,6 +60,8 @@ from .parsing import (
     parse_timeline_page,
     past_map_from_content,
     read_map_rooms,
+    read_patrol_points,
+    split_patrol_photos,
     without_clean_marks,
 )
 from .parsing.camera_status import parse_camera_status
@@ -112,6 +127,9 @@ DND_LIST_BIT = 140
 LIVE_COMMAND = "get_rt_clean_detail"
 MAX_PAGES = 20
 NO_MAP = 63  # The map flag of "no map".
+# Not among the library's commands. The small photos: the large ones were not tried.
+PATROL_PHOTO_COMMAND = "get_patrol_photo"
+SMALL_PHOTO_TYPE = 1
 RECORD_COMMAND = "get_clean_record"
 TIMELINE_COMMAND = "get_clean_detail"
 # The writes that the vacuum usually does not answer over the local connection, but does
@@ -408,6 +426,11 @@ class CleanDataSource(Protocol):
         ...
 
     @property
+    def supports_patrol_photos(self) -> bool:
+        """Whether the photos of a patrol can be asked: the robot goes on patrols."""
+        ...
+
+    @property
     def supports_past_maps(self) -> bool:
         """Whether the map of a past clean can be read (the map channel is set up)."""
         ...
@@ -631,6 +654,18 @@ class CleanDataSource(Protocol):
         answer that is not bytes or a picture that cannot be read; other errors
         of the requests, failures of the library or the connection, pass
         through.
+        """
+        ...
+
+    async def patrol_photos(self, point: PatrolPoint) -> tuple[bytes, ...]:
+        """Fetch the small photos that a patrol took at one place, at least one.
+
+        Two requests as for ``photo``: a key, then ``get_patrol_photo``, over the cloud
+        only and sent once. ``PhotosUnsupported`` is raised as there. ``PhotoMissing``:
+        the robot answered, with no photo, with an error or only with its ``ok``;
+        ``PhotoRefused``: it gave no key; ``PhotoTimeout``: it did not answer. The text
+        of any error, also of a failure of ours, is fixed or a type: never the place,
+        the task or what the robot sent.
         """
         ...
 
@@ -934,8 +969,17 @@ def _decoder() -> Any:
     return decode
 
 
-def _joining_channel(trait: Any) -> BlobRpcChannel:
-    """The trait's blob channel with our decoder, which joins a large answer."""
+def _blob_channels(
+    trait: Any,
+    adapt: Callable[[RpcStrategy], RpcStrategy],
+    logger: RoborockLoggerAdapter | None = None,
+) -> tuple[V1RpcChannel, RpcChannel, SecurityData]:
+    """The parts of the trait's blob channel, the one for the answer rebuilt.
+
+    The channel that gives the key, the one that sends the request, with ``adapt`` put
+    on each of its strategies and, if given, another logger, and what the request signs
+    itself with.
+    """
     try:
         blob = trait.rpc_channel  # ValueError when the trait is not set up
         raw = blob._raw_blob_rpc_channel
@@ -949,12 +993,118 @@ def _joining_channel(trait: Any) -> BlobRpcChannel:
         # Asked here only to look at them: it sends nothing.
         if not all(isinstance(s, RpcStrategy) for s in strategies()):
             raise TypeError("another kind of strategy")
-        joined = RpcChannel(
-            lambda: [replace(s, decoder=_decoder()) for s in strategies()], raw._logger
+        rebuilt = RpcChannel(
+            lambda: [adapt(s) for s in strategies()], logger or raw._logger
         )
-        return BlobRpcChannel(blob._rpc_channel, joined, blob._security_data)
+        return blob._rpc_channel, rebuilt, blob._security_data
     except (AttributeError, TypeError, ValueError) as err:
         raise PhotosUnsupported("the library has another photo channel") from err
+
+
+def _joining_channel(trait: Any) -> BlobRpcChannel:
+    """The trait's blob channel with our decoder, which joins a large answer."""
+    return BlobRpcChannel(
+        *_blob_channels(trait, lambda s: replace(s, decoder=_decoder()))
+    )
+
+
+def _silent_logger() -> RoborockLoggerAdapter:
+    """A logger for one request that writes nothing.
+
+    The library logs the parameters of a request and the text of an error answer: for
+    the photos of a patrol the key, when the patrol was and where in the home.
+    """
+    # Known to nobody, so that no setting of the log turns it on.
+    logger = logging.Logger("silent")  # noqa: LOG001
+    logger.disabled = True
+    return RoborockLoggerAdapter(name="", logger=logger)
+
+
+class _KeyReply(logging.Filter):
+    """Drops the log line of the library that holds the key a robot gave."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        args = record.args if isinstance(record.args, tuple) else ()
+        return not any(
+            isinstance(arg, RoborockMessage) and b"pub_key" in (arg.payload or b"")
+            for arg in args
+        )
+
+
+@contextmanager
+def _key_not_logged() -> Iterator[None]:
+    """Keep the key of a request out of the log while the robot is asked for it.
+
+    The library's device logs every message that comes, payload included, at debug
+    level. Only the line with a key is left out, and only meanwhile.
+    """
+    logger = logging.getLogger("roborock.devices.device")
+    line = _KeyReply()
+    logger.addFilter(line)
+    try:
+        yield
+    finally:
+        logger.removeFilter(line)
+
+
+class _PatrolReply:
+    """What comes back for one request for the photos of a patrol.
+
+    The robot answers with an ordinary reply and, over the blob channel, the photos.
+    The library waits for the second one only, so a refusal would look like silence:
+    here an error in the first one ends the request too, and an ``ok`` is noted.
+    """
+
+    def __init__(self) -> None:
+        self.answered = False
+        self._ended = False
+        self._request_id: int | None = None
+        # The body is not packed.
+        self._join = create_blob_response_decoder(bytes)
+
+    def adapt(self, strategy: RpcStrategy) -> RpcStrategy:
+        """Return the strategy with this request's encoder and decoder.
+
+        Without the library's count of timeouts, which may restart the connection of
+        the whole account: a robot that does not know the command is silent each time.
+        """
+
+        def encode(request: RequestMessage) -> RoborockMessage:
+            self._request_id = request.request_id
+            return strategy.encoder(request)
+
+        # Any: as for ``_decoder``.
+        decode: Any = self._decode
+        return replace(strategy, encoder=encode, decoder=decode, health_manager=None)
+
+    def _decode(
+        self, message: RoborockMessage
+    ) -> BlobResponse | ResponseMessage | None:
+        if self._ended:
+            return None
+        found: BlobResponse | ResponseMessage | None
+        if message.protocol == RoborockMessageProtocol.RPC_RESPONSE:
+            found = decode_rpc_response(message)
+        else:
+            found = self._join(message)
+        if found is None or found.request_id != self._request_id:
+            return None
+        self.answered = True
+        if isinstance(found, ResponseMessage) and found.api_error is None:
+            # The photos come apart from it, before or after.
+            return None
+        self._ended = True
+        return found
+
+
+def _patrol_photo_error(err: RoborockException) -> Exception:
+    """The error of a request for a patrol's photos, without the text of ``err``."""
+    kind = type(err).__name__
+    if "timed out" in str(err):
+        return PhotoTimeout("a patrol photo request timed out")
+    if robot_answered(err):
+        return PhotoRefused(f"an error answer: {kind}")
+    return RoborockException(f"a patrol photo request failed: {kind}")
 
 
 def _cut(raw: bytes) -> tuple[bytes | None, str | None]:
@@ -1297,6 +1447,15 @@ class RawCommandSource:
         return getattr(self._api, "obstacle_photos", None) is not None
 
     @property
+    def supports_patrol_photos(self) -> bool:
+        # The library sets up its photo channel only for the trait of the obstacles.
+        features = read_attr(self._api, "device_features")
+        return (
+            read_attr(features, "is_video_patrol_supported") is True
+            and self.supports_photos
+        )
+
+    @property
     def supports_past_maps(self) -> bool:
         try:
             return self._api.map_content.rpc_channel is not None
@@ -1308,6 +1467,7 @@ class RawCommandSource:
         raw = await self._record_map_bytes(begin)
         # Before the picture: a failure of either leaves the other as it is.
         layers, layers_error = (None, None) if patrol else _cut(raw)
+        points = read_patrol_points(raw) if patrol else ()
         try:
             if patrol:
                 raw = without_clean_marks(raw)
@@ -1323,7 +1483,9 @@ class RawCommandSource:
             _LOGGER.debug("Past map answer unreadable: %s", type(err).__name__)
             raise PastMapUnavailable("unparseable") from err
         found = past_map_from_content(content, other_dock=self._has_other_dock())
-        return replace(found, layers=layers, layers_error=layers_error)
+        return replace(
+            found, layers=layers, layers_error=layers_error, patrol_points=points
+        )
 
     async def record_layers(self, begin: int) -> bytes | None:
         raw = await self._record_map_bytes(begin)
@@ -1458,6 +1620,44 @@ class RawCommandSource:
         except RoborockException as err:
             # The robot answered, with no picture that can be read.
             raise PhotoRefused("an unreadable answer") from err
+
+    async def patrol_photos(self, point: PatrolPoint) -> tuple[bytes, ...]:
+        if not self.supports_patrol_photos:
+            raise PhotosUnsupported("robot has no photos of patrols")
+        reply = _PatrolReply()
+        key_channel, channel, security_data = _blob_channels(
+            self._api.obstacle_photos, reply.adapt, _silent_logger()
+        )
+        try:
+            with _key_not_logged():
+                key = await key_channel.send_command(RoborockCommand.GET_RANDOM_PKEY)
+        except RoborockException as err:
+            raise _patrol_photo_error(err) from None
+        if not isinstance(key, dict) or not isinstance(key.get("pub_key"), dict):
+            raise PhotoRefused("no key in the answer")
+        security = security_data.to_dict()["security"]
+        # Not in a ``data_filter``, as the library sends the request for an obstacle.
+        params = {
+            "security": {"pub_key": key["pub_key"], "cipher_suite": 0},
+            "endpoint": security["endpoint"],
+            "nonce": security["nonce"],
+            "task_id": point.task_id,
+            "x": point.x,
+            "y": point.y,
+            "type": SMALL_PHOTO_TYPE,
+        }
+        try:
+            body = await channel.send_command(PATROL_PHOTO_COMMAND, params=params)
+        except RoborockException as err:
+            if reply.answered:
+                _LOGGER.debug("Patrol photos not in the answer: %s", type(err).__name__)
+                raise PhotoMissing("no photo in the answer") from None
+            raise _patrol_photo_error(err) from None
+        photos = split_patrol_photos(body)
+        if not photos:
+            _LOGGER.debug("Patrol photos not in the answer: no whole picture")
+            raise PhotoMissing("no photo in the answer")
+        return photos
 
     async def photos_enabled(self) -> bool:
         trait = self._photo_trait()

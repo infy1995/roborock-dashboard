@@ -146,6 +146,10 @@ async def test_every_request_of_the_card_is_accepted(
         ("photo_update", {"uid": "0000000000000000000g"}),
         ("photo_delete", {"uid": "00000000000000000001" * 2}),
         ("obstacle_photo", {"uid": None}),
+        ("patrol_photos", {"record": "now"}),
+        ("patrol_photos", {"record": -1}),
+        ("patrol_photos", {"point": -1}),
+        ("patrol_photos", {"point": None}),
         ("control_set_setting", {"action": "app_stop"}),
         ("control_set_setting", {"setting": "speed"}),
         ("control_set_setting", {"option": ""}),
@@ -314,7 +318,9 @@ def test_a_time_of_a_setting_is_one_of_the_day_or_a_period(time: str) -> None:
 
 def test_the_codes_of_a_photo_refusal_are_the_listed_ones() -> None:
     """The card decides what each of them means to the user."""
-    assert sorted(get_args(PhotoError.__value__)) == sorted(ERRORS["obstacle_photo"])
+    codes = sorted(get_args(PhotoError.__value__))
+    assert codes == sorted(ERRORS["obstacle_photo"])
+    assert codes == sorted(ERRORS["patrol_photos"])
 
 
 def test_the_answers_of_a_control_are_the_listed_ones() -> None:

@@ -1,0 +1,12 @@
+{
+  "result": {
+    "urls": [
+      "/api/roborock_dashboard/photo/0123456789abcdef/00000000000000000001?authSig=example",
+      "/api/roborock_dashboard/photo/0123456789abcdef/00000000000000000002?authSig=example"
+    ]
+  },
+  "error": {
+    "code": "no_photo",
+    "message": "No photos of this patrol now: the robot gave none"
+  }
+}

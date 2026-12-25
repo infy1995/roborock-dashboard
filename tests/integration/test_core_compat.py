@@ -1258,3 +1258,20 @@ def test_library_sends_empty_parameters_as_an_empty_list() -> None:
         assert message.payload is not None
         sent = json.loads(json.loads(message.payload)["dps"]["101"])
         assert sent["params"] == []
+
+
+def test_library_still_lets_a_reply_end_a_blob_request() -> None:
+    # ``patrol_photos`` passes the robot's ordinary reply on to the request that waits
+    # for a picture, wraps the strategy's encoder to know the request, and leaves out
+    # the count of timeouts that may restart the account's connection.
+    names = {field.name for field in fields(v1_channel.RpcStrategy)}
+    assert {"encoder", "decoder", "health_manager"} <= names
+    send = inspect.getsource(v1_channel.RpcChannel._send_rpc)
+    assert "message = strategy.encoder(request)" in send
+    assert "future.set_exception(decoded.api_error)" in send
+    # All that it logs goes to the logger the channel was given.
+    channel = inspect.getsource(v1_channel.RpcChannel)
+    assert "_LOGGER" not in channel
+    assert RoborockMessageProtocol.RPC_RESPONSE == 102
+    assert "get_patrol_photo" not in set(RoborockCommand)
+    assert "is_video_patrol_supported" in DeviceFeatures.__annotations__

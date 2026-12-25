@@ -1,6 +1,6 @@
 """Pure parsing of clean timelines, clean records, the obstacles of the maps,
-the map of a past clean, the map file, blob responses and the settings of the
-dock, shaped like a future python-roborock module.
+the map of a past clean, the photos of a patrol, the map file, blob responses and the
+settings of the dock, shaped like a future python-roborock module.
 
 Must not import anything from Home Assistant. The map file parser is read for
 the rooms of the current map (``map_rooms``) and the rooms of its task
@@ -139,6 +139,13 @@ from .obstacles import (
     photo_uid,
 )
 from .past_map import PastMap, PastMapUnavailable, past_map_from_content
+from .patrol_photos import (
+    MAX_PATROL_POINTS,
+    MAX_POINT_PHOTOS,
+    PatrolPoint,
+    read_patrol_points,
+    split_patrol_photos,
+)
 from .record import (
     CleanRecordDetail,
     CleanRecordParseError,
@@ -163,6 +170,8 @@ __all__ = [
     "MAX_BLOCKS",
     "MAX_GRID_CELLS",
     "MAX_MAP_BYTES",
+    "MAX_PATROL_POINTS",
+    "MAX_POINT_PHOTOS",
     "MM_PER_CELL",
     "OBSTACLE_KEYS",
     "READ_FIELDS",
@@ -215,6 +224,7 @@ __all__ = [
     "ObstaclePhotoRef",
     "PastMap",
     "PastMapUnavailable",
+    "PatrolPoint",
     "PlankDirection",
     "Problem",
     "ReadName",
@@ -269,6 +279,7 @@ __all__ = [
     "read_floors",
     "read_layers",
     "read_map_rooms",
+    "read_patrol_points",
     "read_selected_rooms",
     "robot_settings",
     "room_cells",
@@ -277,6 +288,7 @@ __all__ = [
     "setting_groups",
     "skipped_rooms",
     "split_map_file",
+    "split_patrol_photos",
     "to_cells",
     "vacuum_only_code",
     "volume_steps",

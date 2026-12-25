@@ -38,6 +38,23 @@ from .util import short_id
 
 _LOGGER = logging.getLogger(__name__)
 
+# Why a tap on an obstacle of the map gets no picture.
+type PhotoError = Literal["not_found", "busy", "no_photo", "unavailable"]
+
+
+@dataclass(frozen=True)
+class PhotoAnswer:
+    """What a tap on an obstacle gets: a picture, or why there is none.
+
+    Without an error the picture is served by the photo view under the
+    obstacle's uid, from the saved photos or from memory.
+    """
+
+    error: PhotoError | None = None
+    # Why, for the log and the websocket's error message; never an id.
+    reason: str | None = field(default=None, compare=False)
+
+
 type PhotoJobKind = Literal["enabled", "photo"]
 # ``"enabled"`` asks whether the robot takes photos and has no photo.
 type PhotoJob = tuple[PhotoJobKind, ObstaclePhotoRef | None]

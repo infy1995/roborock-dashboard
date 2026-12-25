@@ -20,6 +20,7 @@ from tests.map_helpers import (
     block,
     grid_block,
     map_file,
+    patrol_points_block,
     photo_obstacle,
     photo_obstacles_block,
     with_digest,
@@ -97,7 +98,8 @@ class MapState:
     """What the map shows at a moment: the path, the robot and the obstacles.
 
     `obstacles` None shows those of the house (`House.obstacles`). `task_rooms`
-    are those of the room clean that runs.
+    are those of the room clean that runs. `patrol` is the id of the task of a patrol
+    and `patrol_points` where it took how many photos; `video` says of which kind.
     """
 
     path: list[Point] = field(default_factory=list)
@@ -105,6 +107,9 @@ class MapState:
     angle: int = 90
     obstacles: tuple[Obstacle, ...] | None = None
     task_rooms: tuple[int, ...] = ()
+    patrol: int = 0
+    patrol_points: tuple[tuple[Point, int], ...] = ()
+    video: bool = True
 
 
 @dataclass(frozen=True)
@@ -223,6 +228,9 @@ class House:
         obstacles = self.obstacles if state.obstacles is None else state.obstacles
         rooms = state.task_rooms
         task = [block(_TASK_ROOMS, bytes(rooms), count=len(rooms))] if rooms else []
+        points = [(*place, photos) for place, photos in state.patrol_points]
+        if points:
+            task.append(patrol_points_block(state.patrol, *points, video=state.video))
         data = map_file(
             block(_CHARGER, struct.pack("<iii", *dock.position, dock.angle)),
             grid_block(

@@ -51,10 +51,14 @@ def _decompress(compressed: bytes) -> bytes:
     return data
 
 
-def create_blob_response_decoder() -> Callable[[RoborockMessage], BlobResponse | None]:
+def create_blob_response_decoder(
+    unpack: Callable[[bytes], bytes] = _decompress,
+) -> Callable[[RoborockMessage], BlobResponse | None]:
     """Create a decoder that joins the frames of a V1 blob response.
 
-    The decoder keeps the frames it has seen: use one per request.
+    The decoder keeps the frames it has seen: use one per request. ``unpack`` returns
+    what the joined body holds: most answers are gzip, and one that is not gives
+    ``bytes``, which leaves it as it came.
     """
     # (random, timestamp) -> seq -> payload, in the order of the first frames.
     pending: dict[tuple[int, int], dict[int, bytes]] = {}
@@ -86,7 +90,7 @@ def create_blob_response_decoder() -> Callable[[RoborockMessage], BlobResponse |
         if sum(map(len, payloads)) < needed:
             return None
         del pending[key]
-        data = _decompress(b"".join(payloads)[header_size:needed])
+        data = unpack(b"".join(payloads)[header_size:needed])
         done.add(key)
         return BlobResponse(request_id=request_id, data=data)
 

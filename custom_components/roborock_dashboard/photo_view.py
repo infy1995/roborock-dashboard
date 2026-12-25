@@ -70,7 +70,7 @@ class PhotoView(HomeAssistantView):
         if (manager := async_find_manager(hass, vacuum)) is None:
             return _not_found("unknown vacuum")
         if (path := manager.photos.store.path(uid)) is None:
-            if (held := manager.photos.held(uid)) is None:
+            if (held := manager.held_photo(uid)) is None:
                 return _not_found("no such file")
             kind = "png" if picture_extension(held) == "png" else "jpeg"
             return _picture(held, f"image/{kind}")

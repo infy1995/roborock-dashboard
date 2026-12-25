@@ -111,6 +111,11 @@ PHOTO_TURN_SECONDS = 120
 # this long and at most this many per vacuum.
 PHOTO_HELD_SECONDS = 60
 PHOTO_HELD_MAX = 4
+# The photos of a patrol that a user asked for are held in memory only too: those of
+# one patrol per vacuum, each place this long, and at most this many pictures and bytes.
+PATROL_PHOTO_HELD_SECONDS = 600
+PATROL_PHOTO_HELD_MAX = 100
+PATROL_PHOTO_HELD_BYTES = 8_000_000
 
 # A control (a user's request that writes to the vacuum) waits at most this long
 # for a read of ours in flight, and is answered ``busy`` after that; the next
