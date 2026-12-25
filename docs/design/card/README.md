@@ -26,7 +26,7 @@ comes from the theme: the boards draw `#a8a8a8`, which is illustrative, and
 Home Assistant's dark theme has `#9b9b9b`.
 
 The map, in "Now" and in "History", is drawn straight on the card, with no
-panel of its own behind it and no frame radius; its zoom pill sits inside it. A box of the zones that scrolls fades out over its
+panel of its own behind it and no frame radius; its zoom pill sits inside it, and in "Now" the button of its layers in the upper right corner. A box of the zones that scrolls fades out over its
 last 24 px, to what lies behind it, while more lies below it; a board draws
 that (a mask on the scrolling region) exactly where its own region holds more
 than it shows, as it stands: the list of `now-cleaning-wide` and `now-cleaning-rooms-wide` (with the
@@ -97,7 +97,9 @@ what the dock does instead of Home Assistant's "Docked" or "Returning to dock":
 with core's state Docked or Returning and a dock state of the live data that
 the card knows, "Washing the mop", "Emptying the bin", "Docking", "Going to
 wash the mop", "Attaching the mop" or "Detaching the mop", in the primary tone
-as cleaning is. A job of the dock's own, which the vacuum calls a wash, has its own words, "Cleaning the
+as cleaning is. On the way to the dock it names the reason, when the vacuum tells it: "Going to put the
+mop on", "Going to take the mop off", "Going to change the mop" or "Going to charge", else "Going to the
+dock"; and on patrol or driven by hand "Patrol" or "Manual control" (`now-patrol-states-wide`, release 0.21.0). A job of the dock's own, which the vacuum calls a wash, has its own words, "Cleaning the
 tray" or "Draining the vacuum's tank" (`settings-states-wide`), and the Stop of the Dock
 section reads only "Stop" then. Docked with core's mop drying switch on, it reads "Docked ·
 drying", in the quiet tone with the green dot (every `now-docked-*` board,
@@ -315,6 +317,7 @@ All of it is built.
   without them in Customize, a closed room with a change on its way (the ring in its row), the Zone settings
   while the robot's modes are not known (a dash, or "Not read"), a start refused because the mode changed, and on a phone
   the rooms not read, not free or with a change on its way.
+- Choose automatically over the open list and Delete the room settings under it come with release 0.21.0 (The 0.21.0 boards, below).
 - The icons: a door (Room settings) and a square with handles (Zone settings).
 
 ## The 0.18.0 boards
@@ -390,6 +393,72 @@ while the card keeps their place, so that nothing of the form moves with the cho
 - No board draws the form of a clean that runs once and whose date has passed: "This time has passed." stands in the place of the days,
   and the line of the date reads "After saving: Tuesday, 8 December" in place of "Next: …".
 - The icon: a calendar with a clock (Schedule, When and Next clean).
+
+## The 0.21.0 boards
+
+The suggestion for the rooms, deleting their settings, the layers of the map, when
+each room was cleaned, and what the card says while the vacuum patrols, is driven by
+hand or goes to its dock. The card does not show them yet.
+
+- `now-room-suggestion-phone`, `now-room-suggestion-wide`,
+  `now-room-suggestion-states-wide`: "Choose automatically" stands over the open list
+  of Room settings, tinted, as Clean is the main button. The suggestion takes the place
+  of the list: on a phone in the sheet, with the way back and Save and Cancel at its
+  bottom, on wide and medium cards in the place of the Clean section, as the editor of
+  the order does. Nothing is sent before Save.
+- **The goals**: Quicker, Usual and More thorough change only the passes, each with its
+  time inside ("about 65 min", the cleaning only); without enough data there are no
+  times, and the line under them says only that nothing goes to the vacuum until Save. A goal
+  equal to Usual is dimmed, with a line that says why. In a section of 280 px
+  "More thorough" breaks into two lines.
+- **A room of the suggestion**: its name, one reason under it, and at the right the
+  suction (four bars), the water (three bars; nothing for a room that stays dry) and the
+  passes, in columns, so that the rooms can be compared. What differs from now is in the
+  primary ink and the rest is gray; what the bars do not show (the mode, the route) is
+  told in words under the reason: "Mode: Vac & Mop (now Mop)". The bars have their values as
+  accessible names. An opened room has all its reasons, "Now: …" with "Leave as it is",
+  and the choices of now-room-settings.
+- States: a room changed by hand ("Changed by you") or left ("No change"), basic
+  settings without a history, nothing to save, the settings changed meanwhile (the notice
+  stands first in List, on a phone at the top of the sheet) and saving.
+- `now-room-reset-phone`, `now-room-reset-wide`: "Delete the room settings…" is the last
+  row of the list, in the red of Delete, only when a room has settings. It opens a page of its own: the
+  warning, the switch "I understand that this cannot be undone", the button, which waits
+  until the switch is on and is red then, and Cancel, which has the focus. The mode is Vacuum
+  afterwards. Where only the mode changed, a warning says so and what to do.
+- `now-map-layers-phone`, `now-map-layers-wide`: one button of 44 px in the upper right
+  corner of the map, 8 px from its edges as the zoom pill, opens a menu of three switches:
+  Room names, Obstacles and When cleaned. With something hidden the button says it
+  ("Hidden: obstacles") and is tinted, also with the menu closed. In Rooms and Order the
+  names are there whatever the switch says, as they are the buttons, and the button does
+  not name them. The hint of Rooms wraps beside a long button; where it would need more
+  than two lines it stands under the button (a phone of 320 px).
+- `now-when-cleaned-phone`, `now-when-cleaned-wide`: the layer When cleaned colours the
+  rooms in one hue from dark (0–1 days) to light (7 days or more), hatched without data,
+  with the words under the name ("today", "3 days"), which are there also with the
+  names hidden. On the two light steps the words are near-black without a shadow, on
+  the others white as every name of the map. The room that no other board names is "Study" here.
+  The legend and "Select those not cleaned for 7 days (2)" stand right under the map, on a wide map in one line.
+  The layer changes nothing else: Clean stays as it was, the pins stay. Select chooses Rooms and these rooms, each with a check;
+  the other rooms are not dimmed, as their colours say something. The button is not there
+  at 0. A room not cleaned once since the data began has the step of that time, and counts
+  as not cleaned for 7 days when the data are that old; "no data" never counts.
+- `now-patrol-phone`, `now-patrol-states-wide`: on patrol and while driven by hand no
+  button but Find the robot (no Clean, Pause or To the dock, no What to clean, Order,
+  Routines or buttons of the dock); a sentence with the info icon stands in their place and the
+  settings wait, dimmed. On patrol only the picture of the last map stays, with
+  the zoom pill and a line under it: no room names, pins, choice of rooms or button of the layers, as
+  the vacuum does not tell which map it is on. Driven by hand it keeps its names and layers. The state pill on the way to the dock names the reason. In
+  Mop, more than 72 hours after the last clean, a plain 12 px line stands over Clean, never a warning.
+- Recorded patrols (`history-patrols-wide`, `history-patrols-phone`): see Patrols below.
+- The icons: layers (Map layers) and a wand (Choose automatically and the suggestion).
+- The button of the layers is drawn on every full board of Now with a map, but not on patrol. The small maps of the boards of states
+  (`now-rooms-states-wide`, `now-order-*`, `now-add-area-wide`) draw neither it nor the zoom
+  pill, and the full screens where zones or an area are drawn have no layers button on purpose; the maps
+  of Schedule and History have none. `now-controls-states-wide` keeps its words of the way to the dock, which stay right.
+- No board draws the layers during a clean, the sheet How to clean with the line before
+  mopping (it stands over Clean there too), a refusal to save other than changed settings, the
+  suggestion while it is being fetched, nor a Save that the vacuum did not confirm (the notice of Room settings).
 
 ## The controls
 
@@ -621,7 +690,7 @@ redraws a board only for a state it adds.
   in History's List under the switch, above the list of cleans, and stays in
   view while the list scrolls under it, at every width (every `history-*`
   board of the cleans, the list screen of `history-phone`). It counts cleans,
-  so Patrols has none, and Statistics does not repeat it: figures of the robot
+  so Patrols has Recorded patrols instead (below), and Statistics does not repeat it: figures of the robot
   and our own side by side would ask to be added up.
 - **The switch of History** (every `history-*` board; release 0.20.0): Cleans,
   Patrols, Statistics, the block of "What to clean", at the top of the first
@@ -635,6 +704,8 @@ redraws a board only for a state it adds.
 - **Patrols** (`history-patrols-wide`, `history-patrols-phone`): the rows of
   the cleans, with the kind of the patrol in place of the area and the time,
   and "7 min, App" under it. The result is the same icon and word as of a clean.
+  Over the list "Recorded patrols, since 26 November" (release 0.21.0) gives their number
+  and total time from what the card recorded; it is not called In total, as the vacuum counts them for itself.
   An opened patrol says "The card doesn't show maps or photos of patrols yet. You
   can find them in the Roborock app." where the map would be, with the info
   icon, as "No map". Its facts are rows only
@@ -728,6 +799,17 @@ guard.
 | [now-routines-find-wide](now-routines-find-wide.html) | Now, routines and finding the robot | 1440 wide | none for the guard (a made board of states); compared by hand with `idle` (two routines) and `control-fails` (the notices) | now |
 | [now-warnings-states-wide](now-warnings-states-wide.html) | Now, the warnings with advice | 1440 wide | none for the guard (a made board of states); compared by hand with `warnings` | now |
 | [now-notes-states-wide](now-notes-states-wide.html) | Now, what the vacuum says | 1440 wide | none for the guard (a made board of states) | now |
+| [now-room-suggestion-wide](now-room-suggestion-wide.html) | Now, a suggestion for the rooms | 1440×900 | none for the guard (no demo state yet) | redesign |
+| [now-room-suggestion-phone](now-room-suggestion-phone.html) | Now, a suggestion for the rooms on a phone | 1800 wide (four screens of 390×844) | none for the guard (a made board of states) | redesign |
+| [now-room-suggestion-states-wide](now-room-suggestion-states-wide.html) | Now, the states of the suggestion for the rooms | 1440 wide | none for the guard (a made board of states) | redesign |
+| [now-room-reset-wide](now-room-reset-wide.html) | Now, deleting the room settings | 1440 wide | none for the guard (a made board of states) | redesign |
+| [now-room-reset-phone](now-room-reset-phone.html) | Now, deleting the room settings on a phone | 1800 wide (four screens of 390×844) | none for the guard (a made board of states) | redesign |
+| [now-map-layers-wide](now-map-layers-wide.html) | Now, the layers of the map | 1440×900 | none for the guard (no demo state yet) | redesign |
+| [now-map-layers-phone](now-map-layers-phone.html) | Now, the layers of the map on a phone | 1800 wide (four screens of 390×844) | none for the guard (a made board of states) | redesign |
+| [now-when-cleaned-wide](now-when-cleaned-wide.html) | Now, when each room was cleaned | 1440×900 | none for the guard (no demo state yet) | redesign |
+| [now-when-cleaned-phone](now-when-cleaned-phone.html) | Now, when each room was cleaned, on a phone | 1330 wide (three screens of 390×844) | none for the guard (a made board of states) | redesign |
+| [now-patrol-states-wide](now-patrol-states-wide.html) | Now, on patrol, driven by hand and on the way to the dock | 1440 wide | none for the guard (a made board of states) | redesign |
+| [now-patrol-phone](now-patrol-phone.html) | Now, a patrol, driving by hand and mopping only, on a phone | 1330 wide (three screens of 390×844) | none for the guard (a made board of states) | redesign |
 | [schedule-wide](schedule-wide.html) | Schedule | 1440×900 | `schedules`, panel view, Schedule, the second row | redesign |
 | [schedule-medium](schedule-medium.html) | Schedule, medium layout | 900×1000 | `schedules`, panel view, Schedule, the second row | redesign |
 | [schedule-phone](schedule-phone.html) | Schedule on a phone | 860 wide (two screens of 390) | `schedules`, card view, Schedule: the list, then the second row opened | redesign |
