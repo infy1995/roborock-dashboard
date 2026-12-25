@@ -1431,8 +1431,8 @@ turned on when it is off (`upd_timer`, `ok` once it is read back on), and `ok` w
 is on. One whose `state` is `disable` is stored again when it is edited; for a new one it is `ok` with nothing sent.
 A clean does not hold a save back.
 
-With `date` in place of `days` the schedule runs once. It has to be the nearest date on which the vacuum's
-clock shows that time, today or tomorrow, and at least 2 minutes away; otherwise it is refused with `time_passed`,
+With `date` in place of `days` the schedule runs once. It has to be the first date on which the vacuum's
+clock shows that time at least 2 minutes from now, so today or tomorrow (shortly before midnight also the day after); otherwise it is refused with `time_passed`,
 and no other date is stored instead. So the vacuum's time zone is read too (`get_timezone`); without an
 answer the control is `unavailable`. One that is on as asked already is `ok` whatever its date.
 
@@ -1474,7 +1474,7 @@ wrong schedule is turned off at the end.
 | --- | --- |
 | `robot_busy`, `admins_only` | As for `switch_schedule`; `admins_only` only without `can_change`. |
 | `not_offered` | The vacuum has no list of schedules, did not tell that it keeps them itself, or takes none with settings (feature 114); rooms on a vacuum whose schedules name no map, a room that is not on the map, a day or a room twice, a setting that the mode does not offer, more than one pass on a vacuum that does not keep the passes as a setting (unless the schedule has them already), `smart_mode` for rooms, or `custom` anywhere but in a schedule of the whole home that has it; an `id` of a new one that is not 13 digits; a `date` that does not exist, or any while Home Assistant does not know the vacuum's time zone; or the schedule cannot be changed so far (`edit`). |
-| `time_passed` | The `date` is not the nearest on which the vacuum's clock shows that `time`, or it is less than 2 minutes away. |
+| `time_passed` | The `date` is not the first on which the vacuum's clock shows that `time` at least 2 minutes from now. |
 | `map_changed` | The rooms are not of the current map, or were chosen on an older version of it. |
 | `settings_changed` | The schedule is gone or another than the `version`; or a new one has an `id` that is taken by another schedule than this very one. |
 | `too_many` | The vacuum has 10 schedules, known patrols not counted. |

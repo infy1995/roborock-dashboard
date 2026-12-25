@@ -264,13 +264,13 @@ NOON = datetime(2026, 12, 24, 12, 0)
             False,
             id="in_119_s",
         ),
-        # Not put off to the day after for that.
+        # The next one far enough away counts.
         pytest.param(
             time(12, 2),
             date(2026, 12, 25),
             NOON + timedelta(seconds=1),
-            False,
-            id="in_119_s_but_tomorrow",
+            True,
+            id="in_119_s_so_tomorrow",
         ),
         pytest.param(
             time(0, 1),
@@ -285,6 +285,13 @@ NOON = datetime(2026, 12, 24, 12, 0)
             datetime(2026, 12, 24, 23, 59),
             False,
             id="over_midnight_too_late",
+        ),
+        pytest.param(
+            time(0, 0),
+            date(2026, 12, 26),
+            datetime(2026, 12, 24, 23, 59),
+            True,
+            id="over_midnight_so_the_day_after",
         ),
         pytest.param(
             time(7),

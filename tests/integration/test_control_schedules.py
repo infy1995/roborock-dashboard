@@ -2513,6 +2513,8 @@ NEW_ONCE, EDITED_ONCE = [SUMMARY, ZONE, SAVE, DETAIL], [DETAIL, ZONE, SAVE, DETA
         (ONCE, TOMORROW),
         ({"date": ON_TODAY, "time": "20:32"}, "32 20 7 12 *"),
         ({"date": ON_TOMORROW, "time": "20:30"}, "30 20 8 12 *"),
+        # Today it is less than two minutes away.
+        ({"date": ON_TOMORROW, "time": "20:31"}, "31 20 8 12 *"),
     ],
 )
 async def test_a_once(

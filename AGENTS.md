@@ -275,8 +275,9 @@ state of a board says so (FRONTEND rule 10).
   only for the whole home, and custom only where the entry has it already, as 2 passes on a
   robot that does not keep the passes as a setting.
 - A save has either `days` or `date`, never both. A date is stored only when it is the
-  nearest on which that time comes in the robot's zone, so today or tomorrow, and at least
-  2 minutes away (`time_passed`); another one is never put in its place. The zone is read for
+  first on which that time comes at least 2 minutes from now in the robot's zone
+  (`time_passed`): today or tomorrow, in the last 2 minutes of a day also the day after for a
+  time right after midnight. Another one is never put in its place. The zone is read for
   it in that control, last: without its answer nothing is sent (`unavailable`), nor for a zone
   nobody knows (`not_offered`). Turning on a stored one that runs once goes by the same. Only
   one that is as asked and on already is `ok` without that check, as nothing is sent. A zone
