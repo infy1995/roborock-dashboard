@@ -102,7 +102,13 @@ from .map_file import (
     MapFileParseError,
     split_map_file,
 )
-from .map_layers import LAYER_BLOCKS, LAYERS_VERSION, cut_layers, has_dirt, read_layers
+from .map_layers import (
+    LAYER_BLOCKS,
+    LAYERS_VERSION,
+    cut_layers,
+    has_mopped,
+    read_layers,
+)
 from .map_rooms import (
     ROOM_LETTERS,
     MapFrame,
@@ -224,7 +230,7 @@ __all__ = [
     "frame_of",
     "get_device_settings",
     "groups_reading",
-    "has_dirt",
+    "has_mopped",
     "is_patrol",
     "is_rotated_map",
     "map_obstacles",

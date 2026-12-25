@@ -683,7 +683,7 @@ state of a board says so (FRONTEND rule 10).
   already kept stay, are served and are pruned with their records. A map that
   its record no longer has is not served. Beside its picture the integration
   keeps, from the same answer and only with a kept picture, the map file's
-  blocks of the path, the grid, the dirt flags, the dock, the asked zones and
+  blocks of the path, the grid, the mopped flags, the dock, the asked zones and
   rooms and the dirt rectangles (no obstacle block), gzip, one file per clean
   under `layers/<hash>`, pruned and deleted with the picture. For a picture
   kept without them (before 0.13.0, or a cut that failed) the robot is asked

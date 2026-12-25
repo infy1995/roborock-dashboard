@@ -502,7 +502,7 @@ Maps of past cleans:
   reload) and when the integration is removed. Turning the option off stops the
   reading and keeps what is kept, which is still shown.
 - Beside each map the integration keeps, from the same answer, the layers of
-  that clean: the robot's route, the floor grid, where it found dirt, the dock
+  that clean: the robot's route, the floor grid, where it mopped and found dirt, the dock
   and the rooms and zones it was asked to clean (no obstacles), which gives the
   [statistics](card.md#statistics) the size of each room. They lie in `layers/<hash>/<id>.v1.map.gz` of the same
   folder, one file per clean, so they are in the backups too, and go with the

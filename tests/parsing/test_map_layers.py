@@ -9,7 +9,7 @@ from custom_components.roborock_dashboard.parsing import (
     LAYERS_VERSION,
     MapFileParseError,
     cut_layers,
-    has_dirt,
+    has_mopped,
     read_layers,
     split_map_file,
 )
@@ -63,27 +63,28 @@ def test_no_obstacle_or_photo_block_is_ever_kept(obstacles: bool) -> None:
 
 
 def test_without_the_dirt_block_the_others_stay_and_there_is_no_dirt() -> None:
-    result = read_layers(cut_layers(layered_map_file(dirt=None)))
+    result = read_layers(cut_layers(layered_map_file(flags=None)))
 
     assert result is not None
     assert [b.type for b in result.blocks] == [1, 2, 3, 6, 11, 18, 42]
-    assert not has_dirt(result)
+    assert not has_mopped(result)
 
 
 @pytest.mark.parametrize(
-    ("flags", "dirty"),
+    ("flags", "mopped"),
     [
         (bytes([0, 1, 8, 16, 1 | 8, 0, 0, 0, 0, 0, 0, 0]), False),
         (bytes([0] * 11 + [4]), True),
-        (bytes([2] + [0] * 11), True),
+        # What the bit 2 says is not known: never seen set.
+        (bytes([2] + [0] * 11), False),
         (bytes([1 | 2 | 4] * 12), True),
     ],
 )
-def test_dirt_is_bit_two_or_four_of_the_carpet_flags(flags: bytes, dirty: bool) -> None:
-    result = read_layers(cut_layers(layered_map_file(dirt=flags)))
+def test_mopped_is_bit_four_of_the_carpet_flags(flags: bytes, mopped: bool) -> None:
+    result = read_layers(cut_layers(layered_map_file(flags=flags)))
 
     assert result is not None
-    assert has_dirt(result) is dirty
+    assert has_mopped(result) is mopped
 
 
 def test_a_file_without_any_layer_block_cuts_to_nothing() -> None:
