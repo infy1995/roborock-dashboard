@@ -176,32 +176,110 @@ def test_rooms_count_their_starts_ends_and_skips_in_the_order_they_appear() -> N
     )
 
 
-def test_an_end_without_a_start_counts_as_finished_and_adds_no_time() -> None:
+def test_an_end_without_a_start_is_no_run_of_the_room() -> None:
     steps = [room(100, T.segment_clean_end, 16)]
 
-    assert build_row(5, record(), steps, None, None).rooms == (
-        RoomRun(16, None, 0, 1, 0),
-    )
+    assert build_row(5, record(), steps, None, None).rooms == ()
 
 
 def test_each_count_of_a_room_is_its_own() -> None:
     steps = [
-        # A pass finished, a pass cut off, a start while one is open, a skip.
+        # A pass finished, one skipped, a skip on its own.
         room(100, T.segment_clean_start, 16),
         room(160, T.segment_clean_end, 16),
         room(170, T.segment_clean_start, 16),
-        room(200, T.segment_clean_start, 16),
-        room(230, T.segment_clean_end, 16),
-        room(240, T.segment_skipped, 16),
+        # The same start again is no other pass.
+        room(172, T.segment_clean_start, 16),
+        room(200, T.segment_skipped, 16),
         room(250, T.segment_skipped, 16),
         # A start, then a skip.
         room(260, T.segment_clean_start, 18),
         room(270, T.segment_skipped, 18),
+        # An added area is no room.
+        room(280, T.segment_clean_start, 36),
     ]
 
     assert build_row(5, record(), steps, None, None).rooms == (
-        RoomRun(16, 90, 3, 2, 2),
+        RoomRun(16, 90, 2, 1, 2),
         RoomRun(18, None, 1, 0, 1),
+    )
+
+
+def test_the_time_of_a_room_is_only_that_of_cleaning() -> None:
+    steps = [
+        event(90, T.state_change, f112=18),
+        room(100, T.segment_clean_start, 16),
+        # To the dock and back, in the middle of the room.
+        event(200, T.state_change, f112=26),
+        event(700, T.state_change, f112=18),
+        # The next room is named before the wash.
+        room(750, T.segment_enter, 17),
+        event(752, T.state_change, f112=26),
+        event(1100, T.state_change, f112=18),
+        room(1120, T.segment_clean_start, 17),
+        event(1200, T.task_end, f121=10),
+    ]
+
+    # A whole home that tells the end of no room.
+    assert build_row(5, record(complete=1), steps, None, None).rooms == (
+        RoomRun(16, 150, 1, 1, 0),
+        RoomRun(17, 80, 1, 1, 0),
+    )
+    # The user ended it: the room it was in is not finished.
+    assert build_row(5, record(complete=0), steps, None, None).rooms == (
+        RoomRun(16, 150, 1, 1, 0),
+        RoomRun(17, None, 1, 0, 0),
+    )
+
+
+def test_an_interrupted_first_half_counts_to_the_time_of_a_finished_room() -> None:
+    steps = [
+        room(100, T.segment_clean_start, 16),
+        event(160, T.task_end),
+        event(400, T.clean_resume, f131=2),
+        room(410, T.segment_clean_start, 16),
+        room(450, T.segment_clean_end, 16),
+        event(600, T.task_end),
+    ]
+
+    assert build_row(5, record(complete=1), steps, None, None).rooms == (
+        RoomRun(16, 100, 2, 1, 0),
+    )
+
+
+def test_the_end_of_the_record_bounds_a_timeline_without_a_task_end() -> None:
+    steps = [
+        room(1100, T.segment_clean_start, 16),
+        room(1994, T.segment_clean_end, 16),
+    ]
+
+    # The record ends at 2000.
+    assert build_row(5, record(complete=0), steps, None, None).rooms == (
+        RoomRun(16, None, 1, 0, 0),
+    )
+
+
+@pytest.mark.parametrize(
+    ("duration", "seconds"),
+    [(None, 300), (301, 300), (300, 300), (297, 297), (230, 230), (229, 300)],
+)
+def test_a_room_takes_no_longer_than_its_clean(
+    duration: int | None, seconds: int
+) -> None:
+    # A little over is the robot's own count; far over is wrong, which the
+    # statistics leave out.
+    steps = [room(100, T.segment_clean_start, 16), room(400, T.segment_clean_end, 16)]
+
+    assert build_row(5, record(duration=duration), steps, None, None).rooms == (
+        RoomRun(16, seconds, 1, 1, 0),
+    )
+
+
+def test_a_row_whose_timeline_is_gone_keeps_the_figures_of_its_rooms() -> None:
+    kept = CleanRow(id=5, rooms=(RoomRun(16, 6000, 1, 1, 0),))
+
+    assert merge_rows(kept, build_row(5, record(), None, None, None)).rooms == (
+        RoomRun(16, 6000, 1, 1, 0),
     )
 
 

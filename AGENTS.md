@@ -706,7 +706,9 @@ state of a board says so (FRONTEND rule 10).
   per room of its layer file; no names, photo ids, positions or device id. Rows
   are built from what the history holds, never asked of the robot, kept for good
   whatever the option and the history's length, at most 10 000, and deleted only
-  with the integration.
+  with the integration. The time of a room and whether it was finished come from one
+  rule, `room_passes` in `parsing/room_passes.py`: only the states of cleaning are time,
+  and a room that the clean may have been ended in is not finished.
 - The statistics of the card (`roborock_dashboard/subscribe_statistics`) are worked out
   of these rows only, on a client's subscription and at a change of the rows: no
   request to the robot, no timer, nothing written, for every signed-in user, on the days

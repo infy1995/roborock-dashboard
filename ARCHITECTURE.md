@@ -58,6 +58,7 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 | `parsing/models.py` | Timeline models: `CleanTimelineEvent`, `CleanTimeline` and `TimelinePage`. |
 | `parsing/converter.py` | Turns a raw timeline response into a `TimelinePage`, and an event back into its raw form. |
 | `parsing/record.py` | `CleanRecordDetail` and its parser: record responses of the robot, multi-phase merging, and the dict form kept in the store. `is_patrol`, the one rule that tells a patrol from a clean by its raw type. |
+| `parsing/room_passes.py` | The passes of the rooms of a clean out of its timeline (`room_passes`, a `RoomPass` each): the time in the states of cleaning, whether the room was surely finished, and the settings and the kind of the room that the robot told at the start. `CLEANING_STATES`, the states of a robot that cleans, and `ROOM_IDS`, the numbers a room can have. The one rule for the time and the end of a room (see [Clean rows storage](#clean-rows-storage)). |
 | `parsing/obstacles.py` | The obstacles of the maps: those with a photo (`ObstaclePhotoRef`, `obstacle_photo_refs`), those of one map placed on its picture (`MapObstacles`, `map_obstacles`), our id of a photo (`photo_uid`) and the translation keys of the obstacle types (`OBSTACLE_KEYS`, `obstacle_type`). |
 | `parsing/past_map.py` | The map of a past clean: `PastMap` (its PNG and the obstacles placed on it, none for a rotated map, and the layers that `source.py` cut from the same answer), `past_map_from_content` which builds it from the library's parsed `MapContent`, and `PastMapUnavailable` with the reasons `empty` and `unparseable`. |
 | `parsing/map_file.py` | The container of the robot's map file: `split_map_file` reads its header and cuts it into `MapBlock`s with every length bounded, and keeps the blocks before any damage (`MapFile.truncated`). Only `parsing/map_rooms.py` and `parsing/map_layers.py` use it. |
@@ -2168,12 +2169,28 @@ one per vacuum, loaded by the setup as `_LAYER_STORES` and given to the manager)
   layer file that is not there, never 0; `merge_rows` takes the new row over the
   old one field by field, so a row filled in later never loses a value, also
   when the record is read again with fewer fields.
-- The rooms of a row come from the timeline's room events, in the order they
-  first appear, as raw counts and no single label (`RoomRun`): how many passes
-  started (event 42), finished (43) and were skipped (63), and the summed time of
-  the finished passes that had a start (`None` when none). An end without a
-  start counts as finished and adds no time. What a count means for a statistic
-  is decided by `statistics.py` (below).
+- The rooms of a row come from the timeline, in the order they are first started or
+  skipped, as counts and no single label (`RoomRun`): how many passes started and
+  finished (`room_passes`, below), how often the room was skipped (event 63), and the
+  time of all its passes, `None` when none finished. A time up to 70 s longer than
+  the record's duration is cut to it. What a count means for a statistic is decided
+  by `statistics.py` (below).
+- A pass of a room (`parsing/room_passes.py`; ids 1 to 31, as an added area or a zone
+  is no room) begins with event 42; the same event again for the room the robot is in
+  changes nothing. It ends with the room's end (43) or skip (63), with any other place
+  (41 or 42), with the end of the task (12) or with the timeline: a clean of the whole
+  home tells no 43. Its time counts only while the robot's state (field 112 of event
+  11, until the next one) is one of `CLEANING_STATES` or `going_to_target`, and before
+  the first such event: a trip to the dock, a wash, a charge and a pause are no time of
+  the room. It is finished when the room's 43 or another real room ended it, without a
+  skip or an added area (61) in it; in a completed clean also the room in which the
+  clean ended. In a clean that is not known as completed, a pass that ends in the last
+  10 s is never finished, as the robot tells a 43 also when the user ends the clean. The
+  end is the last task end that the clean did not go on after, else the record's, else
+  the last event.
+- A row made before 0.21.0 is worked out anew while the history holds its record. One
+  whose record is gone keeps the figures of the older rule: only the events 42 and 43, and
+  the whole time between them. Nothing marks such a row.
 - The manager's `_request_rows_sync` runs at the history's change listeners (a
   kept map reaches them through the store) and its final listeners (a record
   turning final, also by a second read that changed nothing or one dropped
@@ -2239,10 +2256,10 @@ figures are plain dates and are written as they stand (`card/src/format/statisti
 `statistics.py` credits a room with a clean only when the row says so (`visits`),
 and says "not known" (`None`) rather than "long ago":
 
-- The room ended, was not skipped, and took at least 30 s or an unknown time (also
-  when it ended more often than it started, as a pass is missing then); or no
-  room of the completed clean has an end and this one was started. A clean of zones
-  is never credited to a room.
+- The room was finished, not skipped, and took at least 30 s or an unknown time. For
+  the rows made before 0.21.0 the time is also unknown when the room ended more often
+  than it started, as a pass is missing then, and a start is enough in a completed
+  clean of which no room has an end. A clean of zones is never credited to a room.
 - A clean with some area that names no room, or whose map is not known, is
   `untold`: any room may have been in it (without a known map, a room of any map).
 - A room that was split or merged starts anew (`restarted`). It is seen by its cells

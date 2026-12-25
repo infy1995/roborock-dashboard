@@ -137,8 +137,10 @@ from .record import (
     is_patrol,
     parse_record_response,
 )
+from .room_passes import CLEANING_STATES, ROOM_IDS, RoomPass, room_passes
 
 __all__ = [
+    "CLEANING_STATES",
     "CLEAN_DIRECTION_SETTING",
     "DEVICE_SETTINGS",
     "DND_ACTIONS",
@@ -151,6 +153,7 @@ __all__ = [
     "OBSTACLE_KEYS",
     "READ_FIELDS",
     "REMOVE_MOP_SETTING",
+    "ROOM_IDS",
     "ROOM_LETTERS",
     "SIDE_BRUSH_SETTING",
     "WIRES_SETTING",
@@ -203,6 +206,7 @@ __all__ = [
     "ReadName",
     "RobotStatus",
     "RoomLabel",
+    "RoomPass",
     "SkippedObstacles",
     "TimelinePage",
     "blocked",
@@ -254,6 +258,7 @@ __all__ = [
     "robot_settings",
     "room_cells",
     "room_of",
+    "room_passes",
     "setting_groups",
     "split_map_file",
     "to_cells",

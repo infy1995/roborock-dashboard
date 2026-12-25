@@ -518,11 +518,12 @@ Maps of past cleans:
 - Besides, one small row of figures is kept per finished clean, for the
   [statistics](card.md#statistics) of the card: the numbers of its record (times, areas,
   passes, how it started and ended, errors), how many times the mop was washed
-  and the bin emptied, how long each room took (from the robot's start of the
-  room to its end of the room: whatever happens in between counts, such as a
-  pause, or a mop wash if the robot does not end the room first), how many
+  and the bin emptied, how long each room took (only the time in which the robot
+  cleaned, without pauses and trips to the dock; for cleans that had already left
+  the history before version 0.21.0, all the time between the start and the end of the
+  room) and whether it was finished, how many
   obstacles of each kind
-  the map showed and how many cells each room has. A room number above 32 in a
+  the map showed and how many cells each room has. A room number above 31 in a
   row is no room (an added area is 36). A row holds no room names,
   photos, positions or the vacuum's id, and is built from what Home Assistant
   already has, so the robot is never asked for it. Unlike maps, rows are kept

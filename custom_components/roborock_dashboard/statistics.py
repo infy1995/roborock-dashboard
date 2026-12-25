@@ -19,6 +19,7 @@ from typing import Literal
 from .clean_rows import UNKNOWN_ERROR, UNKNOWN_OBSTACLE, CleanRow
 from .parsing.obstacles import OBSTACLE_KEYS
 from .parsing.record import is_patrol
+from .parsing.room_passes import ROOM_IDS
 from .source import NO_MAP
 
 RECENT_DAYS = 30
@@ -49,8 +50,6 @@ _FIRST_OF_KIND = {
 
 _COMPLETE = 1
 _ZONE_CLEAN = 2
-# The numbers a room can have on a map; the robot's timeline names others too.
-_ROOM_IDS = range(1, 32)
 _MM2_PER_M2 = 1_000_000
 # A begin outside of these is no date: before, the robot's clock was reset; after,
 # it is junk that a date in some zone could not hold.
@@ -356,14 +355,17 @@ def _is_of_rooms(row: CleanRow) -> bool:
 def visits(row: CleanRow) -> dict[int, Visit]:
     """Return the rooms that were cleaned in a clean, by room number.
 
-    The room has to end, not skipped and not at once. In a completed clean whose
-    timeline tells no end of any room, a start is enough. A time longer than the
-    whole clean is a wrong one and left out, and so is one that misses a pass whose
-    start is not known.
+    The room has to be finished, not skipped and not at once. A time longer than the
+    whole clean is a wrong one and left out.
+
+    Rows made before 0.21.0 count only the ends that the robot told itself. For them,
+    a start is enough in a completed clean without any end of a room, and a time that
+    misses a pass whose start is not known is left out.
     """
     if row.begin is None or not _has_map(row) or not _is_of_rooms(row):
         return {}
-    runs = [run for run in row.rooms or () if run.room in _ROOM_IDS]
+    runs = [run for run in row.rooms or () if run.room in ROOM_IDS]
+    # Meant for rows made before 0.21.0.
     is_start_enough = row.complete == _COMPLETE and not any(
         run.finished for run in runs
     )
@@ -398,7 +400,7 @@ def is_untold(row: CleanRow) -> bool:
     if not _has_map(row):
         return True
     return _is_of_rooms(row) and not any(
-        run.room in _ROOM_IDS for run in row.rooms or ()
+        run.room in ROOM_IDS for run in row.rooms or ()
     )
 
 
@@ -514,7 +516,7 @@ def map_stats(
         _Clean(counted_day(begin, zone, today), row.map_rooms or None, visits(row))
         for begin, row in _dated(rows)
     ]
-    rooms = sorted({*known.rooms, *(known.cells or ())} & {*_ROOM_IDS})
+    rooms = sorted({*known.rooms, *(known.cells or ())} & {*ROOM_IDS})
     return MapStats(
         map=known.map,
         name=known.name,
