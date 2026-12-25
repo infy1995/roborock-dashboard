@@ -51,6 +51,7 @@ from .manager import (
     VacuumManager,
     async_get_managers,
 )
+from .notes import StatusNotes
 from .options import CAMERA_GROUP, ROBOT_GROUP, may_change, save_photos
 from .parsing import (
     DEVICE_SETTINGS,
@@ -595,6 +596,17 @@ def locked_groups(
     )
 
 
+def notes_payload(notes: StatusNotes) -> dict[str, Any]:
+    """Return what Now says besides the state and the warnings, as plain JSON."""
+    return {
+        "pause_minutes": notes.pause_minutes,
+        "quiet_hours": None if notes.quiet_hours is None else list(notes.quiet_hours),
+        "map": notes.map,
+        "off_peak": notes.off_peak,
+        "off_peak_from": notes.off_peak_from,
+    }
+
+
 def live_payload(
     live: LiveClean, photos_tab: bool, *, locked: Collection[str]
 ) -> dict[str, Any]:
@@ -632,6 +644,7 @@ def live_payload(
             live.device_settings, live.dock_actions, locked=locked
         ),
         "schedules": schedules_payload(live.schedules, locked=locked),
+        "notes": notes_payload(live.notes),
     }
 
 

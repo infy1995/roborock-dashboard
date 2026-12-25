@@ -31,7 +31,7 @@ import { CleanSteps, stepsKey } from './current-clean';
 import { LastClean } from './last-clean';
 import { NextClean, nextShown } from './next-clean';
 import { earlierCleans, PreviousCleans } from './recent';
-import { Parts, partsToShow, Station, stationShown, ThisClean, Warnings } from './tiles';
+import { mapNote, offPeakText, Parts, partsToShow, Station, stationShown, ThisClean, Warnings } from './tiles';
 
 /**
  * Tells the stylesheet, from the sizes of the boxes, what it cannot know itself,
@@ -425,9 +425,13 @@ function NowZones(
 
   const routines =
     data.controls && data.controls.routines !== 'hidden' && data.controls.routineList.length > 0;
+  // What the vacuum says that is no fault: plain text, never among the warnings.
+  const aboutMap = mapNote(live.notes);
+  const charging = offPeakText(live.notes, t);
   const shows = [
     routines && 'routines',
-    cleaning ? 'this clean' : stationShown(data.facts.drying, data.controls, data.facts.fluidEmpty) && 'station',
+    aboutMap && 'map note',
+    cleaning ? 'this clean' : stationShown(data.facts.drying, data.controls, data.facts.fluidEmpty, charging) && 'station',
     partsToShow(data.facts.parts).length > 0 && 'parts',
     !cleaning && nextShown(live.schedules) && 'next clean',
     earlier.length > 0 && 'before that',
@@ -457,6 +461,7 @@ function NowZones(
             t={t}
             memory={data.photoChanges}
           />
+          {aboutMap && <p class="control-note map-note part-map-note">{t(aboutMap)}</p>}
           {data.controls && (
             <ControlsSection
               controls={data.controls}
@@ -466,6 +471,7 @@ function NowZones(
               zoneSettings={data.controls.zoneSettings}
               onShown={data.controls.settingsShown}
               onAskMode={data.controls.askMode}
+              quietHours={live.notes?.quiet_hours}
               form={props.form}
               rooms={data.controls.rooms}
               order={orderAction}
@@ -487,7 +493,13 @@ function NowZones(
               language={language}
             />
           ) : (
-            <Station drying={data.facts.drying} fluidEmpty={data.facts.fluidEmpty} controls={data.controls} t={t} />
+            <Station
+              drying={data.facts.drying}
+              fluidEmpty={data.facts.fluidEmpty}
+              charging={charging}
+              controls={data.controls}
+              t={t}
+            />
           )}
           {before('a')}
           <Parts parts={data.facts.parts} controls={data.controls} t={t} language={language} tray={live.dock_tray === true} />

@@ -29,6 +29,7 @@ import type {
   DeviceSettingsGroup,
   DockTask,
   HistoryPayload,
+  LiveNotes,
   LivePayload,
   MapRoomsPayload,
   PastMapPayload,
@@ -123,6 +124,11 @@ export const SCENARIOS = {
   'long-room': 'Cleaning a room with a long name',
   'dock-work': 'The dock works during the clean (washing the mop)',
   unfinished: 'Unfinished clean: charging on the dock',
+  'notes-paused': 'Paused: it may end the clean, and the dock was moved',
+  'notes-paused-soon': 'Paused: it may end the clean soon',
+  'notes-quiet': 'Unfinished clean: do not disturb may hold it back',
+  'notes-off-peak': 'Waiting for off-peak hours to charge',
+  'notes-off-peak-no-hour': 'Waiting for off-peak hours that are not known, and the map changed',
   'error-open': 'Error in the middle of a clean (main brush jammed)',
   error: 'Error with no clean open (main brush jammed)',
   'error-unknown': 'Error the library does not know',
@@ -749,6 +755,9 @@ const NO_WARNINGS: Record<string, string> = {
 const MADE_VACUUM: Partial<Record<Scenario, string>> = {
   'dock-work': 'docked',
   unfinished: 'docked',
+  'notes-paused': 'paused',
+  'notes-paused-soon': 'paused',
+  'notes-quiet': 'docked',
   'settings-clean': 'docked',
   'error-open': 'error',
   error: 'error',
@@ -805,11 +814,19 @@ const MADE_ROWS: Partial<Record<Scenario, (row: DeviceSettingRow, group: string)
         ? { status: 'reading', value: null, options: [] }
         : {},
 };
+/** A vacuum that says none of the notes of Now; the recordings have do not disturb on. */
+const NO_NOTES: LiveNotes = { pause_minutes: null, quiet_hours: null, map: null, off_peak: false, off_peak_from: null };
+const UNFINISHED: Partial<LivePayload> = { state: 'charging', active: true, battery: 62, clean_open: true, room_id: null };
 const MADE_LIVE: Partial<Record<Scenario, Partial<LivePayload>>> = {
   // The clean was begun and is not over; the vacuum charges on its dock.
   'settings-clean': { state: 'charging', active: true, clean_open: true, room_id: null },
   // Charging in the middle of a clean (below full): Resume continues it. An open clean is active, as the integration says it.
-  unfinished: { state: 'charging', active: true, battery: 62, clean_open: true, room_id: null },
+  unfinished: { ...UNFINISHED, notes: NO_NOTES },
+  'notes-paused': { state: 'paused', notes: { ...NO_NOTES, pause_minutes: 25, map: 'dock_moved' } },
+  'notes-paused-soon': { state: 'paused', notes: { ...NO_NOTES, pause_minutes: 0 } },
+  'notes-quiet': { ...UNFINISHED, notes: { ...NO_NOTES, quiet_hours: ['22:00', '07:00'] } },
+  'notes-off-peak': { state: 'charging', battery: 80, notes: { ...NO_NOTES, off_peak: true, off_peak_from: '22:00' } },
+  'notes-off-peak-no-hour': { state: 'charging', battery: 80, notes: { ...NO_NOTES, off_peak: true, map: 'map_changed' } },
   'error-open': { state: 'error', active: true, clean_open: true, room_id: null },
   error: { state: 'error', active: false, clean_open: false, room_id: null },
   // Core's error sensor says unknown (see madeSensors); the integration says whose it is.
@@ -1384,7 +1401,7 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
           }
           if (MADE_LIVE[scenario]) {
             // Until an action went through; then a clean that runs, as the integration says it.
-            const running = { active: true, clean_open: true, unknown_errors: [], state: controlled! };
+            const running = { active: true, clean_open: true, unknown_errors: [], state: controlled!, notes: NO_NOTES };
             payload = { ...(payload as LivePayload), ...(acted ? running : MADE_LIVE[scenario]) };
           }
           if (scenario === 'long-room') {

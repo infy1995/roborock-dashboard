@@ -10,6 +10,7 @@ from roborock import RoborockDockErrorCode, RoborockErrorCode
 from roborock.data.v1.v1_code_mappings import RoborockDockTypeCode
 
 from .activity import is_clean_open, read_attr
+from .notes import StatusNotes
 from .parsing import (
     CleanTimeline,
     CleanTimelineEvent,
@@ -195,6 +196,8 @@ class LiveClean:
     device_settings: tuple[DeviceRow, ...] = ()
     # The jobs of the dock this robot can be told to do.
     dock_actions: tuple[DockAction, ...] = ()
+    # What Now says that is no fault.
+    notes: StatusNotes = field(default_factory=StatusNotes)
     # The schedules of the vacuum; ``None`` when it has no list of them to read.
     schedules: ScheduleView | None = None
 

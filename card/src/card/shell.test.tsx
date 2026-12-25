@@ -1994,6 +1994,11 @@ describe('the cleaning settings of the shell', () => {
     expect(texts(root, '.controls .control-note')).toEqual([
       'Resume continues this clean. The vacuum may also go on by itself once charged.',
     ]);
+    // With the hours of do not disturb, of which the integration tells, both.
+    const quiet = { ...more, notes: { ...(liveActive.notes as LivePayload['notes'])!, quiet_hours: ['22:00', '07:00'] as [string, string] } };
+    expect(texts((await showSettings(undefined, 'docked', PANELS, liveActive, undefined, quiet)).root, '.controls .control-note')).toEqual([
+      'Resume continues this clean. The vacuum may also go on by itself once charged, but during Do not disturb (22:00–07:00) it may not.',
+    ]);
   });
 
   it("gives the advice of core's errors, and the missing cleaning solution of its dock sensor", async () => {

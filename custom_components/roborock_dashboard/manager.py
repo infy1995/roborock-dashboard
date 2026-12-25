@@ -33,6 +33,7 @@ from .activity import (
     CleanActivity,
     DockMapRefresh,
     begin_matches,
+    is_clean_open,
     read_attr,
     tells_task,
 )
@@ -79,6 +80,7 @@ from .live import (
     status_fields,
 )
 from .map_bound import Kept, MapBound, MapChangedError
+from .notes import StatusNotes, status_notes, status_number
 from .options import (
     keep_past_maps,
     photo_days,
@@ -96,6 +98,7 @@ from .parsing import (
     DeviceGroup,
     DeviceSetting,
     DeviceValues,
+    DndSetting,
     MapObstacles,
     MapRooms,
     MapRoomsError,
@@ -596,6 +599,8 @@ class VacuumManager:
         self._rooms_passes_logged: bool | None = None
         self._unknown_errors_logged: tuple[str, ...] = ()
         self._dock_tray_logged: bool | None = None
+        # What the notes of Now were last logged with, or the error that hid them.
+        self._notes_logged: tuple[object, ...] | str = (None, None, ())
         # What the dock does (``_follow_dock_task``): whether the robot was last
         # seen washing (``None`` before the first look), how often it was seen to
         # stop (so that a refresh knows whether it did meanwhile) and the
@@ -735,6 +740,9 @@ class VacuumManager:
         # forgets them): the last answer of each read, the reads that failed or
         # found no turn, and when each last ended (``time.monotonic()``).
         self._device_answers: dict[ReadName, DeviceAnswer] = {}
+        # Do not disturb as a control changed it, or as read since, until core's next
+        # new data: its hours are newer than core's, also when a read-back failed.
+        self._dnd_held: DndSetting | None = None
         self._device_unread: set[ReadName] = set()
         # The last read of the robot's region was asked by the settings of the rooms,
         # and no client asked for the carpets since: its failure is none of theirs.
@@ -1046,6 +1054,54 @@ class VacuumManager:
                 "Dock of %s has a cleaning tray: %s", short_id(self.duid), tray
             )
         return tray
+
+    def _notes(self) -> StatusNotes:
+        """What Now says that is no fault, from what core holds; no request.
+
+        What was told before stays when it cannot be read. Logged on change, with the
+        robot's own numbers: how it counts them is known from few robots. The seconds of
+        a pause count down, so only that there are some is a change. While core does not
+        reach the vacuum its status is an old one: nothing is promised from it.
+        """
+        status = self.coordinator.properties_api.status
+        short = short_id(self.duid)
+        held = self._dnd_held
+        dnd = self._device_answers.get("dnd", held)
+        resume = (
+            dict(dnd.actions).get("resume") if isinstance(dnd, DndSetting) else None
+        )
+        reached = self.core_available
+        try:
+            notes = status_notes(
+                status,
+                clean_open=reached and is_clean_open(status),
+                quiet=self.source.quiet_hours() if held is None else held.hours,
+                resume_suppressed=None if resume is None else resume == 1,
+                has_dnd_list=self.source.device_facts().has_dnd_list,
+                reports_map=self.source.reports_unsaved_map,
+                has_map=self.source.current_map_flag() is not None,
+                waits_off_peak=reached and self.source.waits_off_peak(),
+                off_peak_time=self.source.core_device_values().off_peak_time,
+            )
+        except Exception as err:  # as in a core update: log, never raise
+            error = type(err).__name__
+            if self._notes_logged != error:
+                self._notes_logged = error
+                _LOGGER.debug("Notes of %s not known: %s", short, error)
+            return self.live.notes
+        seconds = status_number(status, "kct")
+        reason = status_number(status, "unsave_map_reason")
+        logged = (bool(seconds), reason, notes.names())
+        if logged != self._notes_logged:
+            self._notes_logged = logged
+            _LOGGER.debug(
+                "Notes of %s: %s (kct %s, map reason %s)",
+                short,
+                ", ".join(notes.names()) or "none",
+                seconds,
+                reason,
+            )
+        return notes
 
     def _control_features(self) -> ActionFeatures:
         """Which actions of the card this robot has, from the library's features.
@@ -1892,6 +1948,8 @@ class VacuumManager:
                 if (answer := getattr(sent, READ_FIELDS[name])) is not None:
                     self._device_answers[name] = answer
                     self._device_unread.discard(name)
+                    if isinstance(answer, DndSetting):
+                        self._dnd_held = answer
         else:
             change = self._sent_device_values(
                 setting, commands, before, DEVICE_HOLD_SECONDS
@@ -2018,9 +2076,10 @@ class VacuumManager:
         """Tell the clients of a change of the vacuum's settings, if any."""
         if self._stopped:
             return
-        rows = self._device_rows()
-        if rows != self.live.device_settings:
-            self.live = replace(self.live, device_settings=rows)
+        # What do not disturb holds back comes with the same answers.
+        rows, notes = self._device_rows(), self._notes()
+        if rows != self.live.device_settings or notes != self.live.notes:
+            self.live = replace(self.live, device_settings=rows, notes=notes)
             self._notify(())
 
     def device_read_counts(self) -> dict[str, int]:
@@ -2361,6 +2420,8 @@ class VacuumManager:
         else:
             if name in READ_FIELDS:  # else a fact, which the source keeps
                 self._device_answers[name] = answer
+            if self._dnd_held is not None and isinstance(answer, DndSetting):
+                self._dnd_held = answer
             self._device_unread.discard(name)
             self._log_device(groups, f"{name} read")
             return answer
@@ -3347,6 +3408,7 @@ class VacuumManager:
             device_settings=self._device_rows(),
             dock_actions=self._dock_actions(),
             schedules=self._schedule_view(),
+            notes=self._notes(),
         )
         # Sends nothing: what core's status says about the photos is known before
         # the first update, so no question goes and the tab is right after a reload.
@@ -3575,9 +3637,12 @@ class VacuumManager:
 
         The values of our own answer give way to it, for a control and on the
         card (where a plain water level of a slider model does not count); the
-        sequence and the time of the last read stay.
+        sequence and the time of the last read stay. New data also ends the time in
+        which our own hours of do not disturb count.
         """
         if self.coordinator.last_update_success:
+            if self._core_data_new:
+                self._dnd_held = None
             self._status_values = None
             self._take_shown_codes(
                 cleaning_values(self.coordinator.properties_api.status),
@@ -3617,6 +3682,7 @@ class VacuumManager:
                 "dock_tray": self._dock_tray(),
                 "control_features": self._control_features(),
                 "dock_actions": self._dock_actions(),
+                "notes": self._notes(),
             }
             now = time.monotonic()
             activity = self._activity

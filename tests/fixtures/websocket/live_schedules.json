@@ -100,5 +100,6 @@
         "values": null, "edit": "none", "blocked": null
       }
     ]
-  }
+  },
+  "notes": { "pause_minutes": null, "quiet_hours": null, "map": null, "off_peak": false, "off_peak_from": null }
 }

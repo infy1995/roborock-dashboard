@@ -2522,13 +2522,13 @@ button.part > .icon:last-of-type {
   margin-top: 0;
 }
 /* On a phone the blocks are one column in the order the boards give each state:
-   cleaning, the warnings, the map, This clean, the timeline, Before that and the
-   parts; docked, the warnings, the map, the next and the last clean, the station,
+   cleaning, the warnings (and under them what the vacuum says of its map), the map,
+   This clean, the timeline, Before that and the parts; docked, the warnings, the map, the next and the last clean, the station,
    the parts and Before that. History: the totals above the list; the way back and the
    heading of the clean (one class stronger than Details' own order, so that it
    wins wherever it stands), the map, the facts, the timeline. Tab still follows
    the zones. */
-:is(.narrow, .split) .zones .part-warnings {
+:is(.narrow, .split) .zones :is(.part-warnings, .part-map-note) {
   order: 0;
 }
 :is(.narrow, .split) .zones-history .zone-details > .clean-head {
@@ -2579,6 +2579,10 @@ button.part > .icon:last-of-type {
   margin: 12px 0 0;
   color: var(--secondary-text-color);
   font-size: 12px;
+}
+/* A block of its own in List: the gap between the blocks is the zones' own. */
+.control-note.map-note {
+  margin: 0;
 }
 .control-main {
   height: 48px;

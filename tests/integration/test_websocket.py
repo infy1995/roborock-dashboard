@@ -12,6 +12,7 @@ from homeassistant.helpers import entity_registry as er
 
 from custom_components.roborock_dashboard.live import ActionFeatures, LiveClean
 from custom_components.roborock_dashboard.manager import VacuumManager
+from custom_components.roborock_dashboard.notes import StatusNotes
 from custom_components.roborock_dashboard.parsing import (
     CleanTimeline,
     CleanTimelineEvent,
@@ -74,6 +75,7 @@ KEYS = {
     "cleaning",
     "device_settings",
     "schedules",
+    "notes",
 }
 
 
@@ -295,6 +297,13 @@ async def test_payload_of_an_empty_clean() -> None:
         "cleaning": None,
         "device_settings": None,
         "schedules": None,
+        "notes": {
+            "pause_minutes": None,
+            "quiet_hours": None,
+            "map": None,
+            "off_peak": False,
+            "off_peak_from": None,
+        },
     }
 
 
@@ -308,6 +317,26 @@ async def test_payload_of_an_open_clean_and_unknown_errors() -> None:
     assert payload["clean_open"] is True
     assert payload["returning"] is True
     assert payload["unknown_errors"] == ["vacuum", "dock"]
+
+
+def test_payload_has_the_notes_as_in_the_example_of_the_card() -> None:
+    example = json.loads(
+        (
+            Path(__file__).parents[1] / "fixtures/websocket/live_robot_settings.json"
+        ).read_text()
+    )
+    notes = StatusNotes(
+        quiet_hours=("22:00", "07:00"),
+        map="dock_moved",
+        off_peak=True,
+        off_peak_from="22:00",
+    )
+    payload = live_payload(LiveClean(notes=notes), photos_tab=False, locked=())
+    assert as_json(payload["notes"]) == as_json(example["notes"])
+    paused = live_payload(
+        LiveClean(notes=StatusNotes(pause_minutes=0)), photos_tab=False, locked=()
+    )
+    assert paused["notes"]["pause_minutes"] == 0
 
 
 async def test_payload_says_why_the_robot_goes_to_the_dock() -> None:

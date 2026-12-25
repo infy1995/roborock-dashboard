@@ -103,6 +103,20 @@ export interface LivePayload {
    * null for a robot without a list of its schedules. Missing in an older integration, which counts as null.
    */
   schedules?: SchedulesPayload | null;
+  /** What the vacuum says that is no fault. Missing in an older integration, which says nothing. */
+  notes?: LiveNotes;
+}
+
+/** Plain lines of Now, worked out by the integration; a fact that is not known gives none. */
+export interface LiveNotes {
+  /** In about how many minutes the vacuum may end the paused clean; 0: under a minute. Null: not said. */
+  pause_minutes: number | null;
+  /** The hours of do not disturb (`["22:00", "07:00"]`), in which it may not go on with a clean by itself. */
+  quiet_hours: [from: string, to: string] | null;
+  map: 'dock_moved' | 'map_changed' | null;
+  /** Whether it waits for off-peak hours to charge to full, and since when these run (`22:00`), if known. */
+  off_peak: boolean;
+  off_peak_from: string | null;
 }
 
 export type ScheduleStatus = 'unasked' | 'reading' | 'ready' | 'unread' | 'app';
