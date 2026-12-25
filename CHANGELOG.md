@@ -9,18 +9,24 @@ changes bump the minor version.
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-25
+
 ### Added
 
-- **Statistics.** History shows how much your vacuum cleaned in each of the last eight weeks
-  or months. Tap a bar for its area, time, interrupted cleans, mop washes, bin emptyings and
-  avoided obstacles. It also shows which room was cleaned longest ago, and how often and how long
-  each was cleaned in the last 30 days, the most frequent obstacles and errors, and about when
-  to replace the parts. The figures begin with the oldest clean that Home Assistant has kept.
-- **More of what the vacuum knows, on Now.** While a clean is paused, Now says when the
-  vacuum may end it by itself. It also says when Do not disturb may keep the vacuum from
-  going on after charging, when the vacuum waits for off-peak hours to charge to full, and
-  when it reports that the dock was moved or that the map has changed a lot. Each shows only
-  if your vacuum reports it.
+- **Statistics.** History has a new part, Statistics. Bars show how much your vacuum cleaned in
+  each of the last eight weeks or months: tap one for its area, time, interrupted cleans, mop
+  washes, bin emptyings and avoided obstacles.
+- **Your rooms, obstacles and parts at a glance.** Statistics also shows which room has waited
+  longest for a clean and how often each was cleaned in the last 30 days, the most frequent
+  obstacles and errors, and about when to replace the filter and the brushes.
+- **Why the vacuum waits, on Now.** While a clean is paused, Now says when the vacuum may end
+  it by itself. It also says when Do not disturb may keep the vacuum from going on after
+  charging, when it waits for off-peak hours to charge to full, and when it reports that the
+  dock was moved or the map has changed a lot. Each shows only if your vacuum reports it.
+
+The statistics begin with the oldest clean that Home Assistant has kept and ask the vacuum for
+nothing. The figures of the rooms and the new lines on Now were tried on a simulated vacuum
+only, not on a real one yet.
 
 ### Changed
 
