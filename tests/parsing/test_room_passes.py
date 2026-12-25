@@ -126,21 +126,34 @@ def test_only_the_states_of_cleaning_count(code: int, seconds: int) -> None:
     assert run(*timeline) == [(3, seconds, True)]
 
 
-@pytest.mark.parametrize("kind", [61, 63])
-@pytest.mark.parametrize("closes", [end(110, 3), enter(110, 4), over(110)])
-def test_a_pass_with_a_skip_or_an_added_area_is_not_finished(
-    kind: int, closes: CleanTimelineEvent
+@pytest.mark.parametrize("complete", [True, False])
+@pytest.mark.parametrize("closes", [end(110, 3), enter(110, 4)])
+def test_an_added_area_in_a_pass_leaves_it_unsure_unless_the_clean_was_completed(
+    closes: CleanTimelineEvent, complete: bool
 ) -> None:
-    # A skip of another place: one of this room ends the pass at once.
-    timeline = [start(10, 3), step(50, kind, f2=36), closes]
+    timeline = [start(10, 3), step(50, 61), closes, over(300)]
 
-    assert run(*timeline) == [(3, 100, False)]
+    assert run(*timeline, complete=complete) == [(3, 100, complete)]
 
 
-def test_a_skip_of_the_room_ends_its_pass() -> None:
-    timeline = [start(10, 3), step(50, 63, f2=3), end(50, 3), over(300)]
+@pytest.mark.parametrize("complete", [True, False])
+@pytest.mark.parametrize("place", [4, 36])
+def test_a_skip_of_another_place_does_not_touch_the_pass(
+    place: int, complete: bool
+) -> None:
+    timeline = [start(10, 3), step(50, 63, f2=place), end(110, 3), over(300)]
 
-    assert run(*timeline) == [(3, 40, False)]
+    assert run(*timeline, complete=complete) == [(3, 100, True)]
+
+
+@pytest.mark.parametrize("complete", [True, False])
+@pytest.mark.parametrize("skip", [step(50, 63, f2=3), step(50, 63)])
+def test_a_skip_of_the_room_or_of_no_named_place_ends_its_pass(
+    skip: CleanTimelineEvent, complete: bool
+) -> None:
+    timeline = [start(10, 3), skip, end(50, 3), over(300)]
+
+    assert run(*timeline, complete=complete) == [(3, 40, False)]
 
 
 def test_an_added_area_before_the_pass_does_not_touch_it() -> None:
@@ -209,27 +222,29 @@ def test_a_task_end_that_the_clean_went_on_after_is_not_its_end() -> None:
         end(596, 4),
     ]
 
-    # The first pass is not the last one, so nothing says that it was finished.
+    # Nothing says that the first pass was finished, but that all of the clean was.
     assert run(*timeline, complete=False, ends=600) == [
         (3, 100, False),
         (3, 50, True),
         (4, 26, False),
     ]
-    assert run(*timeline, ends=600) == [(3, 100, False), (3, 50, True), (4, 26, True)]
+    assert run(*timeline, ends=600) == [(3, 100, True), (3, 50, True), (4, 26, True)]
 
 
-def test_only_the_place_that_the_clean_ended_in_is_the_last() -> None:
-    # Left for an added area, in which the clean then ended.
+@pytest.mark.parametrize("complete", [True, False])
+def test_a_room_left_for_an_added_area_is_finished_only_in_a_completed_clean(
+    complete: bool,
+) -> None:
     timeline = [start(10, 3), start(110, 36), over(300)]
 
-    assert run(*timeline) == [(3, 100, False)]
+    assert run(*timeline, complete=complete) == [(3, 100, complete)]
 
 
 @pytest.mark.parametrize("zone", [0, 32, 36])
 def test_a_place_that_is_no_room_ends_a_pass_and_has_none(zone: int) -> None:
     timeline = [start(10, 3), end(60, zone), start(110, zone), end(200, zone)]
 
-    assert run(*timeline) == [(3, 100, False)]
+    assert run(*timeline, complete=False) == [(3, 100, False)]
 
 
 @pytest.mark.parametrize("room", [1, 31])
@@ -238,7 +253,9 @@ def test_the_numbers_of_rooms(room: int) -> None:
 
 
 def test_a_start_that_names_no_place_ends_a_pass_and_has_none() -> None:
-    assert run(start(10, 3), step(110, 42), end(200, 3)) == [(3, 100, False)]
+    timeline = [start(10, 3), step(110, 42), end(200, 3)]
+
+    assert run(*timeline, complete=False) == [(3, 100, False)]
 
 
 def test_an_end_without_a_start_is_no_pass() -> None:

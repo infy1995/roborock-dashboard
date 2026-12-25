@@ -50,7 +50,7 @@
           "retention_cleans": "Number of past cleans kept in the clean history of each vacuum. From 10 to 1000.",
           "save_obstacle_photos": "Keeps the photos your vacuum takes of obstacles and pets on this Home Assistant, also in its backups. They are camera pictures of your home.",
           "photo_retention_days": "Days until a photo is deleted (1 to 90).",
-          "keep_past_maps": "Keeps the map of each finished clean, with the robot's route, the obstacles and the dirt. The maps are saved in Home Assistant and in its backups. Off: nothing is read or stored; maps already kept stay and go with their cleans.",
+          "keep_past_maps": "Keeps the map of each finished clean, with the robot's route, the obstacles and where it mopped. The maps are saved in Home Assistant and in its backups. Off: nothing is read or stored; maps already kept stay and go with their cleans.",
           "change_device_settings": "Covers the Settings tab: dock, carpets, floors and vacuum, and the schedule: saving a clean, turning it on or off and deleting it. Anyone can clean. The entities and actions of the Roborock integration and the Roborock app are not affected.",
           "change_camera_settings": "Covers the group Camera in Settings: recognition, fill light and taking photos. Also covers deleting saved photos (anyone can view them) and turning on a patrol in the schedule. The Roborock app is not affected, and anyone who may control the vacuum in Home Assistant can still send it any command with the action vacuum.send_command."
         }

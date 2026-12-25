@@ -54,9 +54,11 @@ class RoomPass:
     """One pass of a room: from its start to where the robot left it.
 
     ``seconds`` counts the states of cleaning only. ``finished`` is said only when
-    something shows it: the room's own end, the next room, or the end of a completed
-    clean. The rest is what the robot told at the start: the settings by their raw
-    codes, and the ``kind`` of the room.
+    something shows it: the room's own end, the next room, or that the whole clean was
+    completed. A skip that ends the pass makes it unfinished; one that comes after its
+    end is not in it (``RoomRun.skipped`` counts every skip). The rest is what the
+    robot told at the start: the settings by their raw codes, and the ``kind`` of the
+    room.
     """
 
     room: int
@@ -71,7 +73,7 @@ class RoomPass:
 
 @dataclass(slots=True)
 class _Open:
-    """A pass that goes on; ``cut``: something was skipped or added in it."""
+    """A pass that goes on; ``cut``: an area was added in it."""
 
     values: dict[int, int]
     seconds: int = 0
@@ -85,7 +87,7 @@ class _Open:
         return RoomPass(
             room=self.room,
             seconds=self.seconds,
-            finished=finished and not self.cut,
+            finished=finished,
             fan=self.values.get(_F.fan_power),
             water=self.values.get(_F.water_level),
             route=self.values.get(_F.route_preference),
@@ -111,14 +113,13 @@ class _Walk:
     """What is known on the way through the events of a timeline."""
 
     def __init__(self, begin: int, sure_before: int | None) -> None:
+        # ``sure_before``: a pass that ends from then on is not finished. ``None`` for
+        # a completed clean, of which every pass is but a skipped one.
         self.passes: list[RoomPass] = []
         self.opened: _Open | None = None
-        # The room that the clean ended in, while nothing came after that end.
-        self.last: _Open | None = None
         self._clock = begin
         # Until the robot tells its state, the time counts.
         self._counts = True
-        # A pass that ends from then on is not finished; ``None``: no such time.
         self._sure_before = sure_before
 
     def advance(self, event: CleanTimelineEvent) -> None:
@@ -132,30 +133,27 @@ class _Walk:
             if state is not None:
                 self._counts = state in _COUNTED_STATES
 
-    def close(self, finished: bool) -> None:
-        """End the pass that goes on, if any."""
+    def close(self, *, shown: bool = False, skipped: bool = False) -> None:
+        """End the pass that goes on, if any; ``shown``: its end shows it finished."""
         if self.opened is None:
             return
-        is_sure = self._sure_before is None or self._clock < self._sure_before
-        self.passes.append(self.opened.close(finished and is_sure))
+        if self._sure_before is None:
+            finished = not skipped
+        else:
+            is_sure = self._clock < self._sure_before and not self.opened.cut
+            finished = shown and is_sure
+        self.passes.append(self.opened.close(finished))
         self.opened = None
 
     def move(self, event: CleanTimelineEvent) -> None:
         """The robot goes to a place or starts it; the same room changes nothing."""
-        self.last = None
         place = event.segment_id
         if self.opened is not None and place == self.opened.room:
             return
         is_room = place is not None and place in ROOM_IDS
-        self.close(finished=is_room)
+        self.close(shown=is_room)
         if is_room and event.event_type is _T.segment_clean_start:
             self.opened = _Open(event.values)
-
-    def end(self) -> None:
-        """The task or the timeline ends."""
-        if self.opened is not None:
-            self.last = self.opened
-            self.close(finished=False)
 
 
 def room_passes(
@@ -179,18 +177,16 @@ def room_passes(
         if kind in (_T.segment_enter, _T.segment_clean_start):
             walk.move(event)
         elif kind is _T.task_end:
-            walk.end()
+            walk.close()
         elif opened is None:
             continue
         elif kind is _T.supplement_clean_start:
             opened.cut = True
         elif kind is _T.segment_skipped:
-            opened.cut = True
-            if event.segment_id == opened.room:
-                walk.close(finished=False)
+            # A skip that names no place is of the room that the robot is in.
+            if event.segment_id in (None, opened.room):
+                walk.close(skipped=True)
         elif kind is _T.segment_clean_end and event.segment_id == opened.room:
-            walk.close(finished=True)
-    walk.end()
-    if complete and walk.last is not None:
-        walk.passes[-1] = walk.last.close(finished=True)
+            walk.close(shown=True)
+    walk.close()
     return tuple(walk.passes)

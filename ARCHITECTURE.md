@@ -2182,12 +2182,12 @@ one per vacuum, loaded by the setup as `_LAYER_STORES` and given to the manager)
   home tells no 43. Its time counts only while the robot's state (field 112 of event
   11, until the next one) is one of `CLEANING_STATES` or `going_to_target`, and before
   the first such event: a trip to the dock, a wash, a charge and a pause are no time of
-  the room. It is finished when the room's 43 or another real room ended it, without a
-  skip or an added area (61) in it; in a completed clean also the room in which the
-  clean ended. In a clean that is not known as completed, a pass that ends in the last
-  10 s is never finished, as the robot tells a 43 also when the user ends the clean. The
-  end is the last task end that the clean did not go on after, else the record's, else
-  the last event.
+  the room. A skip of another place does not touch it, one that names no place is of
+  this room. In a completed clean every pass is finished but a skipped one. In any other,
+  it is finished when the room's 43 or another real room ended it, without an added area
+  (61) in it, and never when it ended in the last 10 s, as the robot
+  tells a 43 also when the user ends the clean. The end is the last task end that the
+  clean did not go on after, else the record's, else the last event.
 - A row made before 0.21.0 is worked out anew while the history holds its record. One
   whose record is gone keeps the figures of the older rule: only the events 42 and 43, and
   the whole time between them. Nothing marks such a row.

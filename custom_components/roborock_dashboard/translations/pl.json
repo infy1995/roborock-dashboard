@@ -50,7 +50,7 @@
           "retention_cleans": "Liczba minionych sprzątań przechowywanych w historii każdego odkurzacza. Od 10 do 1000.",
           "save_obstacle_photos": "Przechowuje na tym Home Assistancie (także w kopiach zapasowych) zdjęcia przeszkód i zwierząt robione przez odkurzacz. To zdjęcia z kamery w Twoim domu.",
           "photo_retention_days": "Po tylu dniach zdjęcie jest usuwane (od 1 do 90).",
-          "keep_past_maps": "Zachowuje mapę każdego zakończonego sprzątania, z trasą robota, przeszkodami i zabrudzeniami. Mapy są zapisywane w Home Assistancie i w jego kopiach zapasowych. Wyłączone: nic nie jest odczytywane ani zapisywane; zachowane mapy zostają i znikają razem ze swoimi sprzątaniami.",
+          "keep_past_maps": "Zachowuje mapę każdego zakończonego sprzątania, z trasą robota, przeszkodami i miejscami mopowania. Mapy są zapisywane w Home Assistancie i w jego kopiach zapasowych. Wyłączone: nic nie jest odczytywane ani zapisywane; zachowane mapy zostają i znikają razem ze swoimi sprzątaniami.",
           "change_device_settings": "Dotyczy zakładki Ustawienia (stacji, dywanów, podłóg i robota) oraz harmonogramu: zapisywania, włączania, wyłączania i usuwania sprzątań. Sprzątać może każdy. Encje i akcje integracji Roborock oraz aplikacja Roborock działają bez zmian.",
           "change_camera_settings": "Dotyczy grupy Kamera w Ustawieniach: rozpoznawania, doświetlania i robienia zdjęć. Obejmuje też usuwanie zapisanych zdjęć (przeglądać je może każdy) i włączanie patrolu w harmonogramie. Aplikacja Roborock działa bez zmian, a kto może sterować robotem w Home Assistancie, nadal wyśle mu dowolne polecenie akcją vacuum.send_command."
         }

@@ -242,8 +242,12 @@ def test_an_interrupted_first_half_counts_to_the_time_of_a_finished_room() -> No
         event(600, T.task_end),
     ]
 
-    assert build_row(5, record(complete=1), steps, None, None).rooms == (
+    assert build_row(5, record(complete=0), steps, None, None).rooms == (
         RoomRun(16, 100, 2, 1, 0),
+    )
+    # Of a completed clean every pass counts as finished.
+    assert build_row(5, record(complete=1), steps, None, None).rooms == (
+        RoomRun(16, 100, 2, 2, 0),
     )
 
 
