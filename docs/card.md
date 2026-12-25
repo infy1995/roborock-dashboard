@@ -385,6 +385,18 @@ change, compare the rooms in the Roborock app.
   to the cloud either, the card tries your local network, where the vacuum usually does not answer.
 - If the settings changed meanwhile, in the Roborock app or on another dashboard, the card
   sends nothing, shows the new ones and says so.
+- **Choose automatically**, over the list, suggests settings for all rooms at once. It takes the
+  place of the list and changes nothing on the vacuum until you tap **Save**.
+  - **Quicker**, **Usual** and **More thorough** differ only in the passes. Each shows about how long
+    the cleaning takes, without the time at the dock, once there were enough cleans to tell.
+  - Each room shows its suction, water and passes as small levels, and why: its kind ("Max:
+    kitchen"), its floor, how often it is cleaned, or what is usual in your home. What would
+    change is in colour. A room that the vacuum only vacuums is never suggested water.
+  - Tap a room to see all reasons and what it has now, to change it, or to **Leave as it is**.
+  - After a few cleans the suggestion goes by how the vacuum cleans in your home; until then it is a basic one.
+  - Some vacuums keep settings for at most 16 rooms. The card says how many rooms to leave as they are.
+  - A clean that begins, another mode or a changed map closes the suggestion without saving. If the
+    settings were changed elsewhere meanwhile, the card says so and you save again.
 - "Not read" means that the vacuum did not tell its settings: tap the row to ask again. Without
   the rooms of the map (see [Choosing rooms](#choosing-rooms)) there is no row.
 

@@ -218,7 +218,6 @@ export function SuggestionActions({ suggestion, t }: { suggestion: Suggestion; t
         />
         <ActionButton
           class="control control-secondary"
-          icon="close"
           label={t('order.cancel')}
           disabled={saving}
           pending={false}

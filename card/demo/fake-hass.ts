@@ -451,18 +451,20 @@ const roomTable = (ids: readonly number[]): RoomRow[] =>
     return { id, own, mode, ...roomDefaults(mode) };
   });
 
-/** What each room is suggested, in turn: a kind of room with a floor, one like the rest of the home, one cleaned often. */
-const ADVISED: readonly (Pick<AdvisedRoom, 'kind' | 'floor'> & { set: Partial<RoomValues>; reasons: AdviceReason[] })[] = [
-  { kind: 'bedroom', floor: 'wood', set: { fan: 103, water: 201 }, reasons: [{ code: 'kind', fan: 103, water: 201 }, { code: 'floor', water: 202 }] },
-  { kind: null, floor: null, set: {}, reasons: [{ code: 'usual' }] },
-  { kind: 'kitchen', floor: 'tile', set: { fan: 104 }, reasons: [{ code: 'kind', fan: 104 }] },
-  { kind: null, floor: 'wood', set: { passes: 2 }, reasons: [{ code: 'often', passes: 2, days: 3 }, { code: 'usual' }] },
-];
+/** What the rooms of the recorded map are suggested, by name; the others what is usual. */
+const ADVISED: Readonly<Record<string, Partial<Pick<AdvisedRoom, 'kind' | 'floor'>> & { set: Partial<RoomValues>; reasons: AdviceReason[] }>> = {
+  Bathroom: { kind: 'bathroom', floor: 'tile', set: { water: 245 }, reasons: [{ code: 'kind', water: 245 }] },
+  Bedroom: { kind: 'bedroom', floor: 'wood', set: { fan: 102, water: 225 }, reasons: [{ code: 'kind', fan: 102, water: 225 }] },
+  Hallway: { kind: 'hall', set: { fan: 104 }, reasons: [{ code: 'kind', fan: 104 }] },
+  Kitchen: { kind: 'kitchen', floor: 'wood', set: { fan: 104, water: 235 }, reasons: [{ code: 'kind', fan: 104 }, { code: 'floor', water: 235 }] },
+  Office: { set: { passes: 2 }, reasons: [{ code: 'often', passes: 2, days: 3 }, { code: 'usual' }] },
+};
 /** The suggestion for a room as the integration builds it: a room that is only vacuumed stays dry; `known`: from past cleans. */
-const advised = ({ id, mode }: RoomRow, index: number, known: boolean): AdvisedRoom => {
-  const { kind, floor, set, reasons } = known ? ADVISED[index % ADVISED.length] : { kind: null, floor: null, set: {}, reasons: [{ code: 'basic' }] };
+const advised = ({ id, mode }: RoomRow, index: number, name: string | undefined, known: boolean): AdvisedRoom => {
+  const { kind = null, floor = null, set, reasons } =
+    (known ? ADVISED[name ?? ''] : undefined) ?? { set: {}, reasons: [{ code: known ? 'usual' : 'basic' }] };
   const dry = mode === 'vacuum';
-  const values: RoomValues = { mode: 'vac_and_mop', fan: 102, water: 202, route: 300, passes: 1, ...set, ...(dry && { mode: 'vacuum', water: 200 }) };
+  const values: RoomValues = { mode: 'vac_and_mop', fan: known ? 103 : 102, water: known ? 237 : 235, route: 300, passes: 1, ...set, ...(dry && { mode: 'vacuum', water: 200 }) };
   const why = [...(dry ? [{ code: 'dry' }] : []), ...reasons.filter(({ water }) => !dry || water === undefined)];
   const goal = (passes: number) => ({ ...values, passes, reasons: why });
   const time = 240 + 90 * index;
@@ -1665,8 +1667,8 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
             const known = scenario !== 'room-advice-basic';
             return {
               code: 'ok', map, map_rooms_version, settings_version: version,
-              usual: known ? { fan: 102, water: 202, route: 300, passes: 1 } : {},
-              rooms: rooms.map((room, index) => advised(room, index, known)),
+              usual: known ? { fan: 103, water: 237, route: 300, passes: 1 } : {},
+              rooms: rooms.map((room, index) => advised(room, index, recordedLive().rooms[room.id], known)),
             } as T;
           }
           if (recorded && type === CLEAN_ORDER) {

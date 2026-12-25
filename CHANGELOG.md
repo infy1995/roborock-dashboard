@@ -11,6 +11,10 @@ changes bump the minor version.
 
 ### Added
 
+- **Settings chosen for each room.** In Customize, "Choose automatically" over Room settings suggests
+  the suction, water and passes of every room, from its kind, its floor and how the vacuum
+  usually cleans there. You see why, choose Quicker, Usual or More thorough, change what you like, and nothing goes to
+  the vacuum until you save. Tried on a simulated vacuum only.
 - **How many patrols there were.** Patrols in History shows the number and the total time of the
   patrols that Home Assistant has recorded, and since when.
 - **The map of a patrol.** A patrol opened in History shows its map with the route the vacuum drove, also

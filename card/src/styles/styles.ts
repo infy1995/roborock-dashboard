@@ -3237,8 +3237,9 @@ button.setting-row {
 .clean-tabs.with-notes {
   border-radius: 14px;
 }
-.with-notes .clean-tab {
+:is(.wide, .medium, .narrow, .split) .with-notes .clean-tab {
   min-height: 48px;
+  padding: 4px 0;
   border-radius: 10px;
   line-height: 18px;
 }
@@ -3327,14 +3328,20 @@ button.setting-row {
   padding: 8px 12px;
   border-radius: 12px;
   background: var(--rr-tile);
-  font-size: 13px;
+  color: var(--secondary-text-color);
+  font-size: 12px;
 }
 .suggest-now > p {
   margin: 0;
 }
 .suggest-now > .section-action {
-  margin: 0;
+  margin: 0 0 -8px;
   padding: 0;
+}
+/* The way back beside the title: a plain chevron, as Close is the round one. */
+.sheet-back {
+  margin-inline: -10px -8px;
+  background: none;
 }
 .suggest-rooms .setting-choice {
   padding-top: 12px;
@@ -3819,7 +3826,7 @@ dialog.settings-sheet[data-more]:has(.sheet-foot) {
   grid-template-columns: minmax(0, 1fr);
   gap: 8px;
 }
-:is(.narrow, .split) .control-row.order-row {
+:is(.narrow, .split) .control-row:is(.order-row, .suggest-row) {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 :is(.narrow, .split) .control-row.has-dock {

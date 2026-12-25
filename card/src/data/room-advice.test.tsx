@@ -161,6 +161,16 @@ describe('opening a suggestion', () => {
     expect([ws.calls.length, advice.state]).toEqual([before, 'closed']);
   });
 
+  it('leaves an answer that comes once the draft may not open any more', async () => {
+    await start();
+    act(() => advice.open());
+    await answer(reads().at(-1)!, TABLE);
+    await again({ allowed: false });
+    await answer(asked(ROOM_ADVICE)[0], ADVICE);
+    expect(advice.state).toBe('closed');
+    expect(lines().at(-1)).toContain('dropped');
+  });
+
   it('says that the past cleans told nothing only where neither a time nor a usual setting is known', async () => {
     await start();
     await open();

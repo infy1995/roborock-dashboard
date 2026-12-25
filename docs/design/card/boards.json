@@ -316,8 +316,8 @@
       "title": "Now, a suggestion for the rooms",
       "width": 1440,
       "height": 900,
-      "stage": "redesign",
-      "later": "All of it (release 0.21.0).",
+      "stage": "now",
+      "later": "Nothing: all is built. Compared by hand with the demo state `room-settings`, panel: Room settings, Choose automatically.",
       "demo": null
     },
     {
@@ -326,8 +326,8 @@
       "width": 1800,
       "height": null,
       "screens": "Four phone screens of 390×844 px: the button over the list, the suggestion, More thorough, and a room opened.",
-      "stage": "redesign",
-      "later": "All of it (release 0.21.0).",
+      "stage": "now",
+      "later": "Nothing: all is built. Compared by hand with the demo state `room-settings`, card: the Settings line, Room settings, Choose automatically.",
       "demo": null
     },
     {
@@ -335,8 +335,8 @@
       "title": "Now, the states of the suggestion for the rooms",
       "width": 1440,
       "height": null,
-      "stage": "redesign",
-      "later": "All of it (release 0.21.0).",
+      "stage": "now",
+      "later": "Nothing: all is built. Compared by hand with the demo states `room-settings` and `room-advice-basic`; the changed settings and saving on made states.",
       "demo": null
     },
     {

@@ -1,6 +1,6 @@
 // The Settings tab: which sections share a column at each form, and where the list of groups stands.
 import type { Locator } from '@playwright/test';
-import { expect, openDemo, openTab, test } from './card';
+import { expect, openDemo, openTab, shot, test } from './card';
 
 /** The titles of the sections, by the left edge they begin at, from the left; and the widths of the columns. */
 const columns = (card: Locator) =>
@@ -262,4 +262,44 @@ test('the rooms scroll in the sheet between its head and Clean, which stay in vi
   // The end of the last room stands above Clean.
   const end = (await sheet.locator('.room-rows').boundingBox())!;
   expect(end.y + end.height).toBeLessThanOrEqual((await clean.boundingBox())!.y);
+});
+
+test('settings for all rooms are chosen automatically in the sheet and saved at once', { tag: '@phone' }, async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  const card = await openDemo(page, { state: 'room-settings', view: 'panel' });
+  await card.locator('.settings-line').click();
+  const sheet = card.locator('dialog.settings-sheet');
+  const start = sheet.getByRole('button', { name: 'Choose automatically', exact: true });
+  // The sheet takes no tap right after it opened.
+  await expect(async () => {
+    await sheet.getByRole('button', { name: /^Room settings/ }).click();
+    await expect(start).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  await start.click();
+  await expect(sheet.getByRole('heading', { name: 'Suggestion for the rooms' })).toBeFocused();
+  const rows = sheet.locator('.suggest-room');
+  await rows.first().click();
+  await sheet.getByRole('radio', { name: /^More thorough/ }).click();
+  await expect(sheet.getByRole('img', { name: /^Passes: ×2/ })).toHaveCount(await rows.count());
+  // Nothing to tap or to read of a room stands past an edge (the sheet cuts it off, so its
+  // scroll width does not tell), and Save and Cancel are in view.
+  const past = await sheet.evaluate((box) => {
+    const edge = box.getBoundingClientRect();
+    return [...box.querySelectorAll('button:not(.sheet-back), .suggest-room .icon, .suggest-levels > *')]
+      .filter((one) => {
+        const { left, right } = one.getBoundingClientRect();
+        return left < edge.left + 16 || right > edge.right - 16;
+      })
+      .map((one) => one.outerHTML.slice(0, 80));
+  });
+  expect(past).toEqual([]);
+  const save = sheet.getByRole('button', { name: 'Save', exact: true });
+  await expect(save).toBeInViewport({ ratio: 1 });
+  await expect(sheet.getByRole('button', { name: 'Cancel', exact: true })).toBeInViewport({ ratio: 1 });
+  await shot(card, testInfo, 'room-suggestion-phone');
+  await save.click();
+  // The list is back with what was saved, and the focus on the button it began with.
+  await expect(start).toBeFocused();
+  await expect(sheet.locator('.room-rows .setting-option-note').first()).toContainText('×2');
+  await expect(page.locator('#log')).toContainText(/answered roborock_dashboard\/control set_room_settings( \d+)+/);
 });
