@@ -44,6 +44,7 @@ import {
   type ControlSetting,
   type DeviceSettingInParts,
   type RefusalReason,
+  type ScheduleDifference,
 } from './controls';
 import { DEVICE_SECTIONS, DEVICE_SETTINGS, deviceNotice, requestDeviceSettings, type DeviceReadCode, type DeviceSection } from './device-settings';
 import { refusalText } from '../ui/media-viewer';
@@ -64,9 +65,11 @@ import type {
   PhotosPayload,
   RecordPayload,
   RecordSummary,
+  RoomModeSettings,
   RoomSettingsAnswer,
   ScheduleBlock,
   ScheduleEntry,
+  ScheduleReadAnswer,
   ScheduleReadCode,
   SchedulesPayload,
   TimelineEvent,
@@ -100,17 +103,37 @@ type RoomSettingsJson = Omit<RoomSettingsAnswer, 'code' | 'modes'> & {
   code: string;
   modes?: { mode: string; settings: { key: string; options: number[]; default: number | null }[] }[];
 };
-type RoomModeSetting = NonNullable<RoomSettingsAnswer['modes']>[number]['settings'][number];
+type RoomModeSetting = RoomModeSettings['settings'][number];
+const modesOf = (modes: NonNullable<RoomSettingsJson['modes']>): RoomModeSettings[] =>
+  modes.map(({ mode, settings }) => ({
+    mode,
+    settings: settings.map((one) => ({ ...one, key: one.key as RoomModeSetting['key'] })),
+  }));
 const roomSettings = ({ modes, ...rest }: RoomSettingsJson): RoomSettingsAnswer => ({
   ...rest,
   code: rest.code as RoomSettingsAnswer['code'],
-  ...(modes && {
-    modes: modes.map(({ mode, settings }) => ({
-      mode,
-      settings: settings.map((one) => ({ ...one, key: one.key as RoomModeSetting['key'] })),
-    })),
-  }),
+  ...(modes && { modes: modesOf(modes) }),
 });
+
+/** An entry of a schedule, its words checked to be ones the card knows; the rest is typed without a cast. */
+type ScheduleJson = Omit<ScheduleEntry, 'state' | 'kind' | 'edit' | 'blocked'> &
+  Record<'kind' | 'edit', string> & Record<'state' | 'blocked', string | null>;
+const scheduleEntry = (entry: ScheduleJson): ScheduleEntry => {
+  const states: Record<NonNullable<ScheduleEntry['state']>, true> = { on: true, off: true, disable: true };
+  const kinds: Record<ScheduleEntry['kind'], true> = { clean: true, patrol: true, other: true };
+  const edits: Record<ScheduleEntry['edit'], true> = { all: true, time: true, none: true };
+  expect([...Object.keys(states), null]).toContain(entry.state);
+  expect(Object.keys(kinds)).toContain(entry.kind);
+  expect(Object.keys(edits)).toContain(entry.edit);
+  expect([...commands.answers.schedules.blocks, null]).toContain(entry.blocked);
+  return {
+    ...entry,
+    state: entry.state as ScheduleEntry['state'],
+    kind: entry.kind as ScheduleEntry['kind'],
+    edit: entry.edit as ScheduleEntry['edit'],
+    blocked: entry.blocked as ScheduleBlock | null,
+  };
+};
 
 describe('the payload examples', () => {
   // Assigned without a cast, so that `npm run typecheck` fails when an example
@@ -363,6 +386,30 @@ describe('the control command', () => {
       requests.control_switch_schedule,
     ],
     [{ action: 'delete_schedule', schedule: '1766570000001' }, requests.control_delete_schedule],
+    [
+      {
+        action: 'save_schedule',
+        schedule: '1766570000001',
+        version: '74493407751456b8',
+        time: '17:43',
+        days: [1, 2, 3, 4, 5],
+        place: { kind: 'whole_home' },
+        values: { mode: 'vac_and_mop', fan: 102, water: 202, route: 300, passes: 1 },
+      },
+      requests.control_save_schedule,
+    ],
+    [
+      {
+        action: 'save_schedule',
+        schedule: '1766570000009',
+        version: null,
+        time: '07:05',
+        days: [0, 6],
+        place: { kind: 'rooms', map: 0, map_rooms_version: '208732d03d5584ab', segments: [3, 2] },
+        values: { mode: 'vacuum', fan: 102, water: 200, route: null, passes: 1 },
+      },
+      requests.control_save_schedule_rooms,
+    ],
   ];
 
   it('sends each action as the integration expects', async () => {
@@ -403,7 +450,9 @@ describe('the control command', () => {
       timeout: true,
       partial: true,
       failed: true,
+      saved_differently: true,
     };
+    const differs: Record<ScheduleDifference, true> = { time_or_place: true, settings: true };
     const reasons: Record<RefusalReason, true> = {
       map_changed: true,
       not_offered: true,
@@ -430,6 +479,7 @@ describe('the control command', () => {
       time_passed: true,
     };
     expect(Object.keys(codes)).toEqual(answers.codes);
+    expect(Object.keys(differs)).toEqual(answers.differs);
     expect(Object.keys(reasons)).toEqual(answers.reasons);
     const refused: ControlAnswer = {
       code: 'refused',
@@ -732,9 +782,6 @@ describe('the control command', () => {
   });
 
   it('the schedules come as the integration builds them', () => {
-    const states: Record<NonNullable<ScheduleEntry['state']>, true> = { on: true, off: true, disable: true };
-    const kinds: Record<ScheduleEntry['kind'], true> = { clean: true, patrol: true, other: true };
-    const edits: Record<ScheduleEntry['edit'], true> = { all: true, time: true, none: true };
     const blocks: Record<ScheduleBlock, true> = {
       disable: true,
       rooms_gone: true,
@@ -743,20 +790,7 @@ describe('the control command', () => {
       admins_only: true,
     };
     expect(Object.keys(blocks)).toEqual(commands.answers.schedules.blocks);
-    // These are plain strings in JSON: checked here, the rest is typed without a cast.
-    const entries: ScheduleEntry[] = liveSchedules.schedules.entries.map((entry) => {
-      expect([...Object.keys(states), null]).toContain(entry.state);
-      expect(Object.keys(kinds)).toContain(entry.kind);
-      expect(Object.keys(edits)).toContain(entry.edit);
-      expect([...Object.keys(blocks), null]).toContain(entry.blocked);
-      return {
-        ...entry,
-        state: entry.state as ScheduleEntry['state'],
-        kind: entry.kind as ScheduleEntry['kind'],
-        edit: entry.edit as ScheduleEntry['edit'],
-        blocked: entry.blocked as ScheduleBlock | null,
-      };
-    });
+    const entries: ScheduleEntry[] = liveSchedules.schedules.entries.map(scheduleEntry);
     const schedules: SchedulesPayload = { ...liveSchedules.schedules, status: 'ready', entries };
     expect(liveSchedules.schedules.status).toBe('ready');
     expect(schedules.next).toEqual({ id: entries[0].id, date: '2026-12-07', time: '17:43', days_ahead: 0 });
@@ -800,6 +834,47 @@ describe('the control command', () => {
     expect(Object.keys(read.examples)).toEqual(read.codes);
     expect(errors.schedules).toEqual([]);
     expect([requests.schedules.panel, requests.schedules_now.panel]).toEqual(['schedule', 'now']);
+    // What one may be set to comes with it, in the form of the modes of a room.
+    const { modes } = read.examples.ok;
+    const ok: Required<ScheduleReadAnswer> = { ...read.examples.ok, code: 'ok', modes: modesOf(modes) };
+    expect([ok.can_save, ok.takes_rooms]).toEqual([true, true]);
+    expect(ok.modes.map(({ mode }) => mode)).toEqual(['smart_mode', 'vac_then_mop', 'vac_and_mop', 'mop', 'vacuum']);
+    // SmartPlan sets all by itself.
+    expect(ok.modes[0].settings.map(({ options }) => options)).toEqual([[], [], [], []]);
+    // A vacuum that keeps no passes: the form keeps those an entry has, but in vac then mop.
+    const passes = (answer: Pick<Required<ScheduleReadAnswer>, 'modes'>) =>
+      answer.modes.map(({ mode, settings }) => [mode, settings[3]]);
+    const onePass: Required<ScheduleReadAnswer> = { ...read.one_pass, code: 'ok', modes: modesOf(read.one_pass.modes) };
+    expect(passes(onePass)).toEqual(
+      ['vac_and_mop', 'mop', 'vacuum'].map((mode) => [mode, { key: 'passes', options: [], default: 1 }]),
+    );
+    expect(passes(ok)[2]).toEqual(['vac_and_mop', { key: 'passes', options: [1, 2], default: 1 }]);
+    const plain: Required<ScheduleReadAnswer> = { ...read.examples.busy, code: 'busy' };
+    expect([plain.can_save, plain.takes_rooms, plain.modes]).toEqual([false, false, []]);
+  });
+
+  it('a save of a schedule is answered with its entry, as the integration builds it', () => {
+    const { save_schedule: saves } = answers;
+    const elsewhere: ControlAnswer = {
+      code: 'saved_differently',
+      differs: 'time_or_place',
+      schedule: scheduleEntry(saves.saved_elsewhere.schedule),
+    };
+    expect(elsewhere).toEqual(saves.saved_elsewhere);
+    const settings: ControlAnswer = {
+      code: 'saved_differently',
+      differs: 'settings',
+      schedule: scheduleEntry(saves.other_settings.schedule),
+    };
+    expect(settings).toEqual(saves.other_settings);
+    // One saved for another time or place is off, one with other settings stays on.
+    expect([elsewhere.schedule?.state, settings.schedule?.state]).toEqual(['off', 'on']);
+    const saved = [saves.saved, saves.saved_but_off].map(({ schedule }) => scheduleEntry(schedule).state);
+    expect(saved).toEqual(['on', 'off']);
+    // Null: the vacuum does not have it. Missing: nothing was read of it.
+    const gone: ControlAnswer = { code: 'refused', reason: 'settings_changed', schedule: null };
+    expect(gone).toEqual(saves.gone);
+    expect(saves.not_read).toEqual({ code: 'timeout' });
   });
 
   it('a refusal for who the user is comes as the integration builds it, and has its words', async () => {

@@ -178,8 +178,22 @@ export interface ScheduleEntry {
   blocked: ScheduleBlock | null;
 }
 
-/** The answer of `schedules`, given before the reads. */
+/** The code of the answer of `schedules`. */
 export type ScheduleReadCode = 'ok' | 'busy' | 'not_offered' | 'unavailable';
+
+/**
+ * The answer of `schedules`, given before the reads. The rest comes with `ok` and `busy`; missing
+ * in an older integration, which saves none.
+ */
+export interface ScheduleReadAnswer {
+  code: ScheduleReadCode;
+  /** Whether the vacuum lets a schedule be made or changed here, whoever asks (`can_change` tells that). */
+  can_save?: boolean;
+  /** Whether one may be of chosen rooms, not only of the whole home. */
+  takes_rooms?: boolean;
+  /** What a schedule may be set to; `smart_mode` only of the whole home. */
+  modes?: RoomModeSettings[];
+}
 
 /**
  * Where the value of a row stands: `ready`; `reading` (asked, none yet); `unread`
@@ -346,7 +360,7 @@ export interface RoomRow extends RoomValues {
   own: boolean;
 }
 
-/** What a room may be set to in one mode, always all four settings. */
+/** What a room or a schedule may be set to in one mode, always all four settings. */
 export interface RoomModeSettings {
   mode: string;
   /** Without `options` the mode offers no choice, and `default` is what is sent. */

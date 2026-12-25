@@ -60,6 +60,7 @@ from tests.live_helpers import (
     FakeStatus,
     make_properties_api,
     set_update_success,
+    until,
 )
 from tests.parsing.test_device_settings import (
     ALL_KEYS,
@@ -131,14 +132,6 @@ async def dock(setup: Setup, monkeypatch: pytest.MonkeyPatch) -> Setup:
 async def steps() -> None:
     for _ in range(10):
         await asyncio.sleep(0)
-
-
-async def until(what: Callable[[], object]) -> None:
-    for _ in range(5000):
-        if what():
-            return
-        await asyncio.sleep(0.001)
-    raise AssertionError("waited in vain")
 
 
 def when(setup: Setup, shown: Callable[[], bool], act: Callable[[], object]) -> None:

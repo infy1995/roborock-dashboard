@@ -6,7 +6,7 @@ import type { MessageKey, Translate } from '../i18n';
 import { failed } from './client';
 import { sendControl, type ControlAnswer, type ControlCall, type ControlRejected } from './controls';
 import type { Hass } from './hass';
-import type { ScheduleEntry, ScheduleReadCode, SchedulesPayload, ScheduleStatus } from './types';
+import type { ScheduleEntry, ScheduleReadAnswer, SchedulesPayload, ScheduleStatus } from './types';
 
 export const SCHEDULES = 'roborock_dashboard/schedules';
 
@@ -18,8 +18,8 @@ function requestSchedules(
   hass: Hass,
   entityId: string,
   panel: SchedulePanel,
-): Promise<{ code: ScheduleReadCode } | ControlRejected> {
-  return hass.callWS<{ code: ScheduleReadCode }>({ type: SCHEDULES, entity_id: entityId, panel }).then(
+): Promise<ScheduleReadAnswer | ControlRejected> {
+  return hass.callWS<ScheduleReadAnswer>({ type: SCHEDULES, entity_id: entityId, panel }).then(
     (answer) => answer,
     (error: unknown) => ({ code: 'rejected' as const, error: failed(SCHEDULES, error) }),
   );

@@ -36,6 +36,7 @@ from custom_components.roborock_dashboard.websocket import device_settings_paylo
 from tests.parsing.test_schedules import HOME
 from tests.sim.commands import WRITES
 from tests.sim.core import Simulated
+from tests.sim.house import HALLWAY, KITCHEN
 from tests.sim.vacuum import SimulatedVacuum
 from tests.sim.websocket import Subscription, within
 
@@ -68,6 +69,22 @@ SWITCH_SCHEDULE = {
     "version": "",
 }
 DELETE_SCHEDULE = {"action": "delete_schedule", "schedule": "1766570000001"}
+# A new one of the whole home, on Mondays.
+SAVE_SCHEDULE = {
+    "action": "save_schedule",
+    "schedule": "1766570000009",
+    "version": None,
+    "time": "18:05",
+    "days": [1],
+    "place": {"kind": "whole_home"},
+    "values": {
+        "mode": "vac_and_mop",
+        "fan": 102,
+        "water": 202,
+        "route": 300,
+        "passes": 1,
+    },
+}
 only_admins = pytest.mark.parametrize("simulated_options", [ADMINS])
 
 
@@ -439,9 +456,8 @@ class TestSchedules:
         """Have the schedules read as a user, and give what that user is shown."""
 
         async def read(client: Any) -> dict[str, Any]:
-            assert await request_as(client, "schedules", panel="schedule") == {
-                "code": "ok"
-            }
+            answer = await request_as(client, "schedules", panel="schedule")
+            assert (answer["code"], answer["can_save"]) == ("ok", True)
             await hass.async_block_till_done(wait_background_tasks=True)
             payload = await request_as(client, "live")
             assert payload["schedules"]["status"] == "ready"
@@ -547,9 +563,118 @@ class TestSchedules:
             await switch(user_client, CLEAN, on=True),
             await switch(user_client, PATROL_ON, on=False),
             await request_as(user_client, "control", **DELETE_SCHEDULE),
+            await request_as(user_client, "control", **SAVE_SCHEDULE),
         ):
             assert answer == REFUSED
         assert simulated.vacuum.sent == []
+
+    @pytest.mark.parametrize(
+        "simulated_options",
+        [
+            {CONF_CHANGE_DEVICE_SETTINGS: device, CONF_CHANGE_CAMERA_SETTINGS: camera}
+            for device in ("all", "admins")
+            for camera in ("all", "admins")
+        ],
+    )
+    async def test_a_save_is_answered_as_the_connection_is_shown_it(  # noqa: PLR0913, PLR0917 - fixtures
+        self,
+        hass: HomeAssistant,
+        simulated: Simulated,
+        simulated_options: dict[str, str],
+        hass_ws_client: Any,
+        user_client: Any,
+        request_as: Request,
+        read: Request,
+    ) -> None:
+        await read(user_client)
+        simulated.vacuum.sent.clear()
+        rights = simulated_options.values()
+        may_save = simulated_options[CONF_CHANGE_DEVICE_SETTINGS] == "all"
+        admin = await hass_ws_client(hass)
+
+        for client, new, saves, patrol in (
+            (user_client, "1766570000008", may_save, set(rights) == {"all"}),
+            (admin, "1766570000009", True, True),
+        ):
+            answer = await request_as(
+                client, "control", **SAVE_SCHEDULE | {"schedule": new}
+            )
+            if not saves:
+                assert answer == REFUSED
+                assert simulated.vacuum.sent == []
+                continue
+            shown = (await request_as(client, "live"))["schedules"]["entries"]
+            assert answer == {"code": "ok", "schedule": shown[-1]}
+            assert (shown[-1]["id"], shown[-1]["state"]) == (new, "on")
+            # An id that a patrol has: the answer shows it, and who may turn it on.
+            answer = await request_as(
+                client, "control", **SAVE_SCHEDULE | {"schedule": PATROL}
+            )
+            assert answer == {
+                "code": "refused",
+                "reason": "settings_changed",
+                "schedule": shown[1],
+            }
+            assert shown[1]["blocked"] == (None if patrol else "admins_only")
+
+    async def test_a_save_of_rooms_goes_with_their_map(
+        self,
+        simulated: Simulated,
+        user_client: Any,
+        request_as: Request,
+        read: Request,
+    ) -> None:
+        await read(user_client)
+        grid = await request_as(user_client, "map_rooms")
+        place = {
+            "kind": "rooms",
+            "map": grid["map"],
+            "map_rooms_version": grid["version"],
+            "segments": [HALLWAY, KITCHEN],
+        }
+
+        answer = await request_as(
+            user_client, "control", **SAVE_SCHEDULE | {"place": place}
+        )
+
+        assert answer["code"] == "ok"
+        entry = answer["schedule"]
+        assert [room["id"] for room in entry["rooms"]] == [HALLWAY, KITCHEN]
+        assert (entry["map"], entry["time"]) == (grid["map"], "18:05")
+        [params] = [p for name, p in simulated.vacuum.sent if name == "set_timer"]
+        assert params[0][1][1][1]["segments"] == f"{HALLWAY},{KITCHEN}"
+
+    async def test_a_save_is_answered_also_while_the_list_is_not_read(
+        self,
+        hass: HomeAssistant,
+        simulated: Simulated,
+        user_client: Any,
+        request_as: Request,
+        switch: Request,
+    ) -> None:
+        simulated.vacuum.custom_handlers["get_timer_summary"] = lambda _params: "ok"
+        await request_as(user_client, "schedules", panel="schedule")
+        await hass.async_block_till_done(wait_background_tasks=True)
+        timers = simulated.vacuum.timers
+        assert timers is not None
+        timers[CLEAN][2] = [
+            "43 17 * * 1",
+            ["start_clean", HOME | {"water_box_mode": 202}],
+        ]
+        timer = parse_timer_detail(CLEAN, [timers[CLEAN]])
+        assert isinstance(timer, CleanTimer)
+
+        answer = await request_as(
+            user_client,
+            "control",
+            **SAVE_SCHEDULE | {"schedule": CLEAN, "version": schedule_version(timer)},
+        )
+
+        assert answer["code"] == "ok"
+        entry = answer["schedule"]
+        assert (entry["id"], entry["time"], entry["state"]) == (CLEAN, "18:05", "on")
+        schedules = (await request_as(user_client, "live"))["schedules"]
+        assert (schedules["status"], schedules["entries"]) == ("unread", [])
 
     async def test_without_the_camera_a_patrol_is_not_turned_on(
         self,

@@ -70,6 +70,7 @@ from .live import (
     DockAction,
     HandledEvents,
     LiveClean,
+    ScheduleEntry,
     ScheduleView,
     cleaning_values,
     current_room,
@@ -131,6 +132,7 @@ from .parsing.dock_task import (
     has_wash_step,
 )
 from .parsing.room_settings import RoomTable, segment_of
+from .parsing.schedules import UnsureSave, settles
 from .parsing.timers import CleanTimer, UnreadTimer
 from .past_map_store import PastMapStore, StoredMap
 from .photo_store import PhotoStore, vacuum_hash
@@ -2423,21 +2425,7 @@ class VacuumManager:
             # nothing would tell it to ask again.
             if available and (doubt := book.observe(book.wall(utc), time.monotonic())):
                 self._log_schedules(f"asked anew at the next request: {doubt}")
-            rooms = self._order_rooms()
-            view = book.view(
-                ScheduleFacts(
-                    utc=utc,
-                    home_zone=dt_util.get_default_time_zone(),
-                    features=features.clean_modes,
-                    current_map=self.source.current_map_flag(),
-                    rooms=None
-                    if rooms is None
-                    else frozenset(label.id for label in rooms.labels),
-                    names_of=self.source.rooms_of_map,
-                    map_name=self.source.map_name,
-                    hides_next=self.task_running or not available,
-                )
-            )
+            view = book.view(self._schedule_facts(features, utc))
         except Exception as err:  # as in a core update: log, never raise
             error = type(err).__name__
             if self._schedule_view_error != error:
@@ -2448,6 +2436,37 @@ class VacuumManager:
             return self.live.schedules
         self._schedule_view_error = None
         return view
+
+    def _schedule_facts(
+        self, features: ControlFeatures, utc: datetime
+    ) -> ScheduleFacts:
+        """What the book needs to show a schedule; no request."""
+        rooms = self._order_rooms()
+        return ScheduleFacts(
+            utc=utc,
+            home_zone=dt_util.get_default_time_zone(),
+            features=features.clean_modes,
+            current_map=self.source.current_map_flag(),
+            rooms=None
+            if rooms is None
+            else frozenset(label.id for label in rooms.labels),
+            names_of=self.source.rooms_of_map,
+            map_name=self.source.map_name,
+            hides_next=self.task_running or not self.core_available,
+        )
+
+    def schedule_entry(self, timer: CleanTimer | UnreadTimer) -> ScheduleEntry | None:
+        """One schedule that a control read, as the card shows it.
+
+        Also while the list is not known. ``None`` when it cannot be worked out: what
+        became of the control is told all the same.
+        """
+        try:
+            facts = self._schedule_facts(self.source.features(), dt_util.utcnow())
+            return self._schedule_book.entry(timer, facts)
+        except Exception as err:
+            self._log_schedules(f"one not known: {type(err).__name__}")
+            return None
 
     def _refresh_schedules(self) -> None:
         """Tell the clients of a change of the schedules, if any."""
@@ -2522,7 +2541,9 @@ class VacuumManager:
         How a robot answers for an id it does not have is not known: after an error of
         its own the list tells whether it has it, and else the error is raised. As the
         other reads of a control, each request is given up after ``SEND_ONCE_SECONDS``.
-        The caller notes what was found (``note_timer``, then ``note_timer_ids``).
+        The caller notes what was found (``note_timer``, then ``note_timer_ids``). A
+        list that has the id is noted here, as only the error goes back; but not in a
+        read-back (``end``), whose later read or silence tells more.
         """
         try:
             return await self.source.async_timer(timer_id, once=True), None
@@ -2535,7 +2556,8 @@ class VacuumManager:
             ids = await self.async_timer_ids()
             if timer_id not in ids:
                 return None, ids
-            self.note_timer_ids(ids)  # nobody else gets them
+            if end is None:
+                self.note_timer_ids(ids)
             raise
 
     async def async_timer_ids(self) -> tuple[str, ...]:
@@ -2563,12 +2585,39 @@ class VacuumManager:
             self._schedule_book.gone(timer_id)
         else:
             self._schedule_book.note(timer)
+        self._settle_save(timer)
         self._refresh_schedules()
 
     def note_timer_ids(self, ids: tuple[str, ...]) -> None:
         """Take the ids as a control read them; others than known are a doubt."""
         if not self._schedule_book.holds(ids):
             self._doubt_schedules("another list than known")
+
+    @property
+    def schedule_patrols(self) -> frozenset[str]:
+        """The ids of the patrols among the schedules, as last read."""
+        return self._schedule_book.patrols()
+
+    @property
+    def unsure_saves(self) -> Mapping[str, UnsureSave]:
+        """The saves of a schedule that no read confirmed yet, by its id."""
+        return self._run.unsure_saves
+
+    def note_save(self, timer_id: str, save: UnsureSave) -> None:
+        """A save goes now: until a read settles it the robot may hold anything."""
+        self._run.unsure_saves[timer_id] = save
+
+    def forget_save(self, timer_id: str) -> None:
+        """What became of a save of this one does not matter any more."""
+        self._run.unsure_saves.pop(timer_id, None)
+
+    def _settle_save(self, timer: CleanTimer | UnreadTimer | None) -> None:
+        """Forget a save whose end this read shows; an id that is gone shows none."""
+        if timer is None:
+            return
+        save = self._run.unsure_saves.get(timer.id)
+        if save is not None and settles(save, timer):
+            self.forget_save(timer.id)
 
     def doubt_schedules(self) -> None:
         """A change of a schedule without a known end: a client is to ask anew."""
@@ -2607,7 +2656,9 @@ class VacuumManager:
         async def read_timer(timer_id: str) -> None:
             if book.is_gone(timer_id):
                 return  # a control deleted it, or found that it is gone
-            book.add(timer_id, await source.async_timer(timer_id))
+            timer = await source.async_timer(timer_id)
+            book.add(timer_id, timer)
+            self._settle_save(timer)
 
         for timer_id in await self._ask_schedules(read_ids):
             await self._ask_schedules_twice(partial(read_timer, timer_id), "one detail")

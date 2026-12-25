@@ -62,6 +62,7 @@ import type {
   DockTask,
   RoomSettingsAnswer,
   RoomValues,
+  ScheduleEntry,
 } from './types';
 
 export type { StationAction } from './facts';
@@ -391,6 +392,20 @@ export type ControlCall =
       schedule: string;
     }
   | {
+      /** Makes a schedule that cleans on days of the week, or replaces all of one; it is on then. */
+      action: 'save_schedule';
+      /** The `id` of its entry; of a new one the time in milliseconds, 13 digits. */
+      schedule: string;
+      /** The `version` of the entry that was shown: only that one is replaced. Null for a new one. */
+      version: string | null;
+      /** `17:30`, by the vacuum's clock. */
+      time: string;
+      /** 0 is Sunday; each once. */
+      days: number[];
+      place: SchedulePlace;
+      values: RoomValues;
+    }
+  | {
       /** A clean of rooms in the mode Customize, each with its own settings. */
       action: 'custom_rooms';
       map: number;
@@ -409,6 +424,17 @@ export type ControlCall =
       map_rooms_version: string;
       zones: [number, number, number, number][];
       settings: RoomValues;
+    };
+
+/** What a schedule cleans: all of it, or rooms of the current map. */
+export type SchedulePlace =
+  | { kind: 'whole_home' }
+  | {
+      kind: 'rooms';
+      map: number;
+      /** The `version` of the `map_rooms` grid the rooms were chosen on. */
+      map_rooms_version: string;
+      segments: number[];
     };
 
 /** The cleaning order of the rooms to store. */
@@ -457,7 +483,14 @@ export type ControlCode =
   | 'unavailable'
   | 'timeout'
   | 'partial'
-  | 'failed';
+  | 'failed'
+  | 'saved_differently';
+
+/**
+ * How the vacuum stored a schedule otherwise than asked: at another time or place, when the
+ * integration tries to turn it off, or only with other cleaning settings, when it does not.
+ */
+export type ScheduleDifference = 'time_or_place' | 'settings';
 
 /** Why the allowlist's row refused a control; only with `refused`. */
 export type RefusalReason =
@@ -490,6 +523,15 @@ export interface ControlAnswer {
   reason?: RefusalReason;
   /** With any code of a control that goes by the settings of each room: those known after it, as `room_settings` answers them. */
   room_settings?: RoomSettingsAnswer;
+  /** Only with `saved_differently`. */
+  differs?: ScheduleDifference;
+  /**
+   * With any code of `save_schedule`: its entry as last read, null when that read found none.
+   * Missing when nothing was read of it. With `timeout` and `failed` that read
+   * may be from before the write, so null does not say that nothing was stored: do not save it
+   * again under a new id for that.
+   */
+  schedule?: ScheduleEntry | null;
   /** With `partial`: the settings whose command went through. */
   applied?: ControlSetting[];
   /** With `partial`: the settings whose command was not confirmed (it failed or timed out, and may still have been carried out) or was not sent. */

@@ -52,7 +52,7 @@ from custom_components.roborock_dashboard.source import ControlTimeout, RobotTim
 from custom_components.roborock_dashboard.websocket import live_payload
 from tests.integration.test_control_order import FEATURES, ROOMS, show_map
 from tests.json_helpers import as_json
-from tests.live_helpers import ACTIVE, IDLE, set_update_success
+from tests.live_helpers import ACTIVE, IDLE, set_update_success, until
 from tests.parsing.test_device_settings import CARPETS, DRYER, SAROS_10R
 from tests.parsing.test_schedules import CUSTOM, HOME, timer
 from tests.parsing.test_schedules import ROOMS as ROOM_PARAMS
@@ -155,6 +155,17 @@ class World:
         """Have the answers of these kinds wait until ``let_go``."""
         self.robot.held = set(kinds)
         self.robot.gate = asyncio.Event()
+
+    async def ask_until(self, kind: str) -> None:
+        """Ask, and wait until the series has sent a request of this kind.
+
+        After the zone that takes a thread, which loads its data.
+        """
+        before = len(self.robot.requests)
+        assert self.ask() == "ok"
+        await until(
+            lambda: any(r.startswith(kind) for r in self.robot.requests[before:])
+        )
 
     def let_go(self) -> None:
         assert self.robot.gate is not None
@@ -476,8 +487,7 @@ async def test_what_was_read_stays_while_it_is_read_again(world: World) -> None:
     world.goes_on(10)
     await world.hold("detail")
 
-    world.ask()
-    await steps()
+    await world.ask_until("detail")
 
     assert world.view == replace(before, status="reading")
     world.let_go()
@@ -730,8 +740,7 @@ async def test_a_clean_that_passes_during_the_series_asks_once(
     await world.read()
     world.setup.clock.now += 10
     await world.hold("detail")
-    world.ask()
-    await steps()
+    await world.ask_until("detail")
 
     await world.update(1)
     assert status(world) == "reading"
@@ -772,8 +781,7 @@ async def test_a_list_read_while_the_view_fails_is_not_counted_in_the_log(
 
 async def test_a_control_between_two_details_goes_first(world: World) -> None:
     await world.hold("detail")
-    world.ask()
-    await steps()
+    await world.ask_until("detail")
     assert world.robot.requests == READS[:3]
     assert world.manager.job_in_flight == "schedule read"
 
@@ -792,8 +800,7 @@ async def test_a_due_live_read_goes_first(
     world: World, caplog: pytest.LogCaptureFixture
 ) -> None:
     await world.hold("detail")
-    world.ask()
-    await steps()
+    await world.ask_until("detail")
     # Core shows a clean: its first live read is due and waits for the slot.
     await world.update(1, **ACTIVE)
     assert world.robot.requests == READS[:3]
@@ -830,8 +837,7 @@ async def test_core_lost_without_a_word_ends_the_series(
 ) -> None:
     """A refresh that failed beside a push of the vacuum calls no listener."""
     await world.hold("detail")
-    world.ask()
-    await steps()
+    await world.ask_until("detail")
     world.setup.core.last_update_success = False
     world.let_go()
     await world.setup.settle()
@@ -873,8 +879,7 @@ async def test_photos_and_history_wait_for_the_whole_series(
     world: World, caplog: pytest.LogCaptureFixture
 ) -> None:
     await world.hold("zone")
-    world.ask()
-    await steps()
+    await world.ask_until("zone")
     world.robot.refs = [ObstaclePhotoRef(IDS[0], 49)]
     world.robot.ids = [OLDER]
     assert await world.update(30) == []
@@ -908,8 +913,7 @@ async def test_the_settings_and_the_schedules_take_turns(world: World) -> None:
 
 async def test_another_read_of_the_card_waits_for_its_turn(world: World) -> None:
     await world.hold("detail")
-    world.ask()
-    await steps()
+    await world.ask_until("detail")
 
     order = asyncio.ensure_future(world.manager.async_read_clean_order())
     await steps()
@@ -923,8 +927,7 @@ async def test_another_read_of_the_card_waits_for_its_turn(world: World) -> None
 
 async def test_a_stop_in_the_middle(world: World) -> None:
     await world.hold("detail")
-    world.ask()
-    await steps()
+    await world.ask_until("detail")
     task = world.manager._schedule_task
     assert task is not None
 
@@ -941,8 +944,7 @@ async def test_a_series_that_something_else_cancels_is_not_read(
     world: World, caplog: pytest.LogCaptureFixture
 ) -> None:
     await world.hold("detail")
-    world.ask()
-    await steps()
+    await world.ask_until("detail")
     task = world.manager._schedule_task
     assert task is not None
 
@@ -960,8 +962,7 @@ async def test_core_lost_in_the_middle(
     await world.read()
     world.goes_on(10)
     await world.hold("detail")
-    world.ask()
-    await steps()
+    await world.ask_until("detail")
 
     set_update_success(world.setup.core, False)
 
@@ -985,8 +986,7 @@ async def test_core_lost_while_a_failing_request_is_in_flight(
 ) -> None:
     await world.hold("detail")
     world.robot.errors["detail"] = [RobotTimeout("no answer")]
-    world.ask()
-    await steps()
+    await world.ask_until("detail")
     set_update_success(world.setup.core, False)
     world.let_go()
     await world.setup.settle()
@@ -1095,8 +1095,7 @@ async def between_two_details(
 ) -> str:
     """Send a control while a series waits for its first detail; how it ended."""
     await world.hold("detail")
-    assert world.ask() == "ok"
-    await steps()
+    await world.ask_until("detail")
     assert world.robot.requests[-1] == f"detail {FIRST}"
     data = {"schedule": timer_id, "version": ""} | data
     answer = asyncio.ensure_future(async_control(world.manager, action, data))
@@ -1216,8 +1215,7 @@ async def test_a_new_one_noted_during_a_series(world: World, held: str) -> None:
     """Before the ids are read they tell it; after them it joins the list."""
     new = "1766570000009"
     await world.hold(held)
-    world.ask()
-    await steps()
+    await world.ask_until(held)
     if held == "zone":
         # Gone again by the time the ids are read, and one that came back.
         world.manager.note_timer(SECOND, None)
@@ -1249,8 +1247,7 @@ async def test_other_ids_are_a_doubt(
 
     # In a series: at its end.
     await world.hold("detail")
-    world.ask()
-    await steps()
+    await world.ask_until("detail")
     world.manager.note_timer_ids((FIRST,))
     assert status(world) == "reading"
     world.let_go()
@@ -1538,14 +1535,6 @@ def asked(simulated: Simulated) -> list[str]:
         for name, params in simulated.vacuum.sent
         if name in (*COMMANDS, "get_timer_detail")
     ]
-
-
-async def until(what: Callable[[], object]) -> None:
-    for _ in range(5000):
-        if what():
-            return
-        await asyncio.sleep(0)
-    raise AssertionError("waited in vain")
 
 
 class TestSimulated:

@@ -148,6 +148,18 @@ UNKNOWN_METHOD = {"code": -32601, "message": "Method not found."}
 # The robot's refusal of a parameter, as the Saros answers a timeline request
 # that lacks a key. Not seen for a record it does not keep; made up for it.
 PARAM_ERROR = {"code": -10005, "message": "param error"}
+# What the app sends of a clean in `set_timer`, on a robot with maps and routes;
+# `seq_type` only on one with vac then mop. Anything else is an error here.
+TIMER_PARAMS = {
+    "segments",
+    "repeat",
+    "fan_power",
+    "water_box_mode",
+    "clean_mop",
+    "seq_type",
+    "map_index",
+    "mop_mode",
+}
 
 
 class RobotError(Exception):
@@ -213,6 +225,14 @@ class SimulatedVacuum(V1VacuumSimulator):
     timer_missing: Literal["empty", "error"] = "empty"
     # After how many reads of a schedule or the list a change of one shows.
     timer_late = 0
+    # Not known of a robot either: whether a save turns on an entry that is off, and
+    # what it makes of the plain form of `set_timer`.
+    timer_edit_turns_on = True
+    timer_stores: Literal[
+        "as_sent", "whole_home", "other_time", "other_water", "disabled", "nothing"
+    ] = "as_sent"
+    # Seen on a robot: it adds the order of the cleaning and leaves `clean_mop` out.
+    timer_fills_in = True
     # The changes that do not show yet, each with the reads left until it does.
     _late_timers: tuple[tuple[int, Callable[[], object]], ...] = ()
     # The request ids that `timer_silent` left without an answer.
@@ -608,6 +628,7 @@ class SimulatedVacuum(V1VacuumSimulator):
             "get_timezone": lambda params: [self.robot_zone],
             "get_timer_summary": lambda params: list(self._read_timers()),
             "get_timer_detail": self._timer_detail,
+            "set_timer": self._save_timer,
             "upd_timer": self._switch_timer,
             "del_timer": self._delete_timer,
             # The timelines of the cleans it keeps (an empty one for any other
@@ -860,6 +881,44 @@ class SimulatedVacuum(V1VacuumSimulator):
         else:
             change()
         return ["ok"]
+
+    def _save_timer(self, params: Any) -> list[str]:
+        """Store one schedule in place of the one with its id, or as a new one."""
+        timers = self._kept_timers()
+        match params:
+            case [[str(timer_id), [str(cron), ["start_clean", dict(sent)]]]] if (
+                TIMER_PARAMS - {"seq_type"} <= sent.keys() <= TIMER_PARAMS
+            ):
+                pass
+            case _:
+                raise RobotError(PARAM_ERROR)
+        if self.timer_stores == "nothing":
+            return ["ok"]
+        stored = dict(sent)
+        if self.timer_fills_in:
+            del stored["clean_mop"]
+            stored["clean_order_mode"] = 0
+        status = "on"
+        match self.timer_stores:
+            case "whole_home":
+                stored |= {"segments": "0", "map_index": -1}
+            case "other_time":
+                cron = " ".join(["1", "1", *cron.split()[2:]])
+            case "other_water":
+                stored["water_box_mode"] = 200
+            case "disabled":
+                status = "disable"
+
+        def store() -> None:
+            old = timers.get(timer_id)
+            keeps = old is not None and not self.timer_edit_turns_on
+            timers[timer_id] = [
+                timer_id,
+                old[1] if old is not None and keeps else status,
+                [cron, ["start_clean", stored]],
+            ]
+
+        return self._change_timer(store)
 
     def _switch_timer(self, params: Any) -> list[str]:
         timers = self._kept_timers()
