@@ -3,21 +3,28 @@
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta
-from itertools import count
+from itertools import count, product
 from typing import Any
 from zoneinfo import ZoneInfo
 
 import pytest
 
-from custom_components.roborock_dashboard.clean_rows import CleanRow
+from custom_components.roborock_dashboard.clean_rows import CleanRow, RoomRun
 from custom_components.roborock_dashboard.statistics import (
+    KnownMap,
+    MapStats,
     Ranked,
+    RoomStats,
+    Visit,
     cleans_of,
     day_of,
+    is_untold,
+    map_stats,
     pace,
     periods,
     ranked_errors,
     ranked_obstacles,
+    visit,
 )
 
 WARSAW = ZoneInfo("Europe/Warsaw")
@@ -273,3 +280,329 @@ def test_no_rows(zone: ZoneInfo) -> None:
     assert periods([], zone, TODAY, "week") == periods([], zone, TODAY, "month") == ()
     assert ranked_obstacles([], zone, TODAY) is None
     assert ranked_errors([], zone, TODAY) is None
+
+
+def ran(
+    room: int,
+    seconds: int | None = 60,
+    *,
+    started: int = 1,
+    ends: int = 1,
+    skips: int = 0,
+) -> RoomRun:
+    return RoomRun(room, seconds, started, ends, skips)
+
+
+def rooms(*runs: RoomRun, **more: Any) -> CleanRow:
+    return clean(ago(0), rooms=runs, **more)
+
+
+@pytest.mark.parametrize(
+    ("row", "expected"),
+    [
+        # The room ended.
+        (rooms(ran(17, 60)), Visit(ago(0), 60)),
+        (rooms(ran(17, None)), Visit(ago(0), None)),
+        (rooms(ran(17, 30)), Visit(ago(0), 30)),
+        (rooms(ran(17, 29)), None),
+        (rooms(ran(17, 0)), None),
+        (rooms(ran(17, 22, skips=1)), None),
+        (rooms(ran(17, 60, skips=1)), None),
+        # Also in a clean that was interrupted.
+        (rooms(ran(17, 60), complete=0), Visit(ago(0), 60)),
+        # Two passes of the room are one visit with their sum.
+        (rooms(ran(17, 300, started=2, ends=2)), Visit(ago(0), 300)),
+        # A time that is longer than the clean.
+        (rooms(ran(17, 6624), duration=690), Visit(ago(0), None)),
+        (rooms(ran(17, 690), duration=690), Visit(ago(0), 690)),
+        (rooms(ran(17, 690), duration=None), Visit(ago(0), 690)),
+        # No room of the clean has an end: a start is enough once it completed.
+        (rooms(ran(17, None, ends=0), ran(16, None, ends=0)), Visit(ago(0), None)),
+        (rooms(ran(17, None, ends=0), ran(36, 60)), Visit(ago(0), None)),
+        (rooms(ran(17, None, ends=0), ran(16, 60)), None),
+        (rooms(ran(17, None, ends=0), complete=0), None),
+        (rooms(ran(17, None, ends=0, skips=1)), None),
+        (rooms(ran(17, None, started=0, ends=0)), None),
+        # Not this room, no timeline, no clean of rooms, no known map.
+        (rooms(ran(16)), None),
+        (rooms(), None),
+        (clean(ago(0)), None),
+        (rooms(ran(17), clean_type=2), None),
+        (rooms(ran(17), clean_type=5), None),
+        (rooms(ran(17), map_flag=None), None),
+        (rooms(ran(17), map_flag=63), None),
+        (clean(None, rooms=(ran(17),)), None),
+    ],
+)
+def test_the_visit_of_a_room(row: CleanRow, expected: Visit | None) -> None:
+    assert visit(row, 17) == expected
+
+
+@pytest.mark.parametrize(("room", "is_room"), [(0, 0), (1, 1), (31, 1), (32, 0)])
+def test_the_numbers_of_rooms(room: int, is_room: int) -> None:
+    row = rooms(ran(room))
+    assert (visit(row, room) is not None) == is_room
+    assert is_untold(row) == (not is_room)
+
+
+@pytest.mark.parametrize(
+    ("row", "expected"),
+    [
+        (rooms(), True),
+        (clean(ago(0)), True),
+        (clean(ago(0), complete=0), True),
+        (clean(ago(0), cleaned_area=None), True),
+        (clean(ago(0), cleaned_area=0, duration=0, complete=0), False),
+        (rooms(ran(17, None, ends=0), complete=0), False),
+        (rooms(ran(17), map_flag=None), True),
+        (rooms(ran(17), map_flag=63), True),
+        (clean(ago(0), map_flag=None, cleaned_area=0), False),
+        (clean(ago(0), clean_type=2), False),
+        (clean(ago(0), clean_type=2, map_flag=None), False),
+        (clean(ago(0), clean_type=6), False),
+    ],
+)
+def test_a_clean_that_does_not_tell_its_rooms(row: CleanRow, expected: bool) -> None:
+    assert is_untold(row) is expected
+
+
+def stats(
+    *rows: CleanRow,
+    names: tuple[int, ...] = (17,),
+    grid: dict[int, int] | None = None,
+    number: int = 0,
+    today: date = TODAY,
+) -> MapStats:
+    known = KnownMap(
+        map=number,
+        name="Home",
+        current=grid is not None,
+        rooms={room: f"Room {room}" for room in names},
+        cells=grid,
+    )
+    return map_stats(cleans_of(rows), known, WARSAW, today)
+
+
+def of_room(found: MapStats, room: int = 17) -> RoomStats:
+    return next(item for item in found.rooms if item.room == room)
+
+
+def on(days: int, cells: dict[int, int] | None, *visited: int, **more: Any) -> CleanRow:
+    """A clean some days ago with the cells of its rooms and the rooms it visited."""
+    runs = tuple(ran(room) for room in visited)
+    return clean(ago(days), map_rooms=cells, rooms=runs, **more)
+
+
+def since(days: int) -> date:
+    return TODAY - timedelta(days=days)
+
+
+def test_the_figures_of_a_room() -> None:
+    rows = [
+        clean(ago(40), rooms=(ran(17, 5000),), duration=6000),
+        clean(ago(29), rooms=(ran(17, 100),)),
+        clean(ago(3), rooms=(ran(17, 200), ran(16, 200))),
+        clean(ago(2), rooms=(ran(17, 6624),), duration=690),
+        clean(ago(1), rooms=(ran(17, 301),)),
+        clean(ago(0), rooms=(ran(16, 100),)),
+    ]
+    found = stats(*rows, names=(17, 16))
+    assert (found.map, found.name, found.current) == (0, "Home", False)
+    assert [room.room for room in found.rooms] == [16, 17]
+    assert of_room(found) == RoomStats(
+        room=17,
+        name="Room 17",
+        since=since(40),
+        restarted=False,
+        last=ago(1),
+        times=4,
+        seconds=200,
+        cells=None,
+    )
+    # Two visits are too few for a time.
+    assert (of_room(found, 16).times, of_room(found, 16).seconds) == (2, None)
+
+
+def test_the_rooms_of_a_map() -> None:
+    # Those with a name and those of the grid; only numbers of rooms.
+    found = stats(on(0, None, 17), names=(17, 32), grid={17: 500, 18: 400, 36: 9})
+    assert [(room.room, room.name, room.cells) for room in found.rooms] == [
+        (17, "Room 17", 500),
+        (18, None, 400),
+    ]
+
+
+def test_a_room_that_no_row_names_counts_from_the_oldest_clean() -> None:
+    rows = [on(9, None, 16), on(5, {16: 500}, 16)]
+    room = of_room(stats(*rows))
+    assert (room.since, room.restarted, room.last) == (since(9), False, None)
+    # The grid does not have it either.
+    assert of_room(stats(*rows, grid={16: 500})).since == since(9)
+    assert of_room(stats()).since is None
+
+
+def test_a_room_of_another_map_with_the_same_number() -> None:
+    rows = [on(5, {17: 500}, 17), on(1, {17: 5000}, 17, map_flag=1)]
+    ground, upstairs = stats(*rows), stats(*rows, number=1)
+    assert (of_room(ground).last, of_room(ground).times) == (ago(5), 1)
+    assert (of_room(upstairs).last, of_room(upstairs).since) == (ago(1), since(1))
+    assert not of_room(ground).restarted
+
+
+def test_cleans_without_rooms_and_cleans_of_zones() -> None:
+    rows = [
+        clean(ago(50)),
+        clean(ago(4), complete=0),
+        clean(ago(3), map_flag=None),
+        clean(ago(2), map_flag=1),
+        clean(ago(31), clean_type=2),
+        clean(ago(6), clean_type=2, rooms=(ran(17),)),
+        clean(ago(5), clean_type=2, map_flag=None),
+        on(1, None, 17),
+    ]
+    home, upstairs, attic = (stats(*rows, number=number) for number in range(3))
+    assert (home.untold, home.untold_last) == (2, ago(3))
+    assert (home.zone_times, home.zone_last) == (1, ago(6))
+    assert (upstairs.untold, upstairs.untold_last) == (2, ago(2))
+    # The one without a known map may have been here too.
+    assert (attic.untold, attic.untold_last) == (1, ago(3))
+    assert (attic.zone_times, attic.zone_last) == (0, None)
+    assert (stats().untold, stats().untold_last) == (0, None)
+
+
+@pytest.mark.parametrize(
+    ("sizes", "restarted"),
+    [
+        ((1000, 800), False),
+        ((1000, 799), True),
+        ((800, 1000), False),
+        ((799, 1000), True),
+        # A drift is no split, however far it goes.
+        (tuple(round(1000 * 0.96**step) for step in range(11)), False),
+        # Too small to compare, until one of the two is not.
+        ((30, 60), False),
+        ((49, 99), False),
+        ((60, 100), True),
+        ((5000, 60), True),
+    ],
+)
+def test_a_split_or_a_merge_changes_the_size(
+    sizes: tuple[int, ...], restarted: bool
+) -> None:
+    rows = [on(len(sizes) - i, {17: size}, 17) for i, size in enumerate(sizes)]
+    room = of_room(stats(*rows))
+    assert (room.restarted, room.times) == (restarted, 1 if restarted else len(sizes))
+    assert room.since == since(1 if restarted else len(sizes))
+    assert room.cells == sizes[-1]
+    # The grid of the current map is one more step.
+    *before, last = sizes
+    rows = [on(len(before) - i, {17: size}, 17) for i, size in enumerate(before)]
+    room = of_room(stats(*rows, grid={17: last}))
+    assert (room.restarted, room.cells) == (restarted, last)
+    assert (room.last, room.since) == (
+        (None, None) if restarted else (ago(1), since(len(before)))
+    )
+
+
+def test_a_split_into_an_old_and_a_new_number() -> None:
+    rows = [
+        on(9, {16: 400, 17: 1000}, 16, 17),
+        on(5, {16: 400, 17: 600, 18: 400}, 16),
+        on(3, {16: 400, 17: 600, 18: 400}, 18),
+    ]
+    found = stats(*rows, names=(16, 17, 18))
+    assert (of_room(found, 16).since, of_room(found, 16).restarted) == (since(9), False)
+    old, new = of_room(found, 17), of_room(found, 18)
+    assert (old.since, old.restarted, old.last) == (since(5), True, None)
+    assert (new.since, new.restarted, new.last) == (since(5), True, ago(3))
+
+
+def test_a_clean_without_cells_right_before_a_split_is_not_credited() -> None:
+    rows = [on(9, {17: 1000}), on(7, None, 17), on(5, {17: 600})]
+    # The visit was before or after the split, so not even "not once since".
+    room = of_room(stats(*rows))
+    assert (room.last, room.since, room.restarted) == (None, None, True)
+    # The next visit ends the doubt, also one without cells.
+    room = of_room(stats(*rows, on(0, None, 17)))
+    assert (room.last, room.since, room.times) == (ago(0), since(5), 1)
+    # Another split begins after the visit in doubt.
+    room = of_room(stats(*rows, on(3, {17: 300})))
+    assert (room.last, room.since) == (None, since(3))
+    # Without a visit in between there is no doubt.
+    room = of_room(stats(rows[0], on(7, None, 16), rows[2]))
+    assert (room.last, room.since) == (None, since(5))
+
+
+def test_a_split_that_only_the_grid_shows_has_no_day() -> None:
+    rows = [on(9, {17: 1000}, 17), on(0, None, 17)]
+    for today in (TODAY, TODAY + timedelta(days=1)):
+        room = of_room(stats(*rows, grid={17: 600}, today=today))
+        assert (room.last, room.since, room.restarted) == (None, None, True)
+        rows.append(clean(at(TODAY + timedelta(days=1)), rooms=(ran(17),)))
+
+
+def test_a_room_that_only_the_grid_has() -> None:
+    before = on(9, {17: 1000}, 17)
+    room = of_room(stats(before, grid={17: 1000, 18: 400}), 18)
+    assert (room.last, room.since, room.restarted) == (None, None, True)
+    # Never "not once since today": it may have been a part of the room of before.
+    room = of_room(stats(before, on(0, None, 17), grid={17: 600, 18: 400}), 18)
+    assert (room.last, room.since) == (None, None)
+    # A clean that names it came after it was made.
+    room = of_room(stats(before, on(0, None, 18), grid={17: 600, 18: 400}), 18)
+    assert (room.last, room.since) == (ago(0), since(0))
+
+
+def test_a_number_that_comes_back_is_another_room() -> None:
+    both, one = {16: 500, 17: 500}, {16: 500}
+    rows = [on(9, both, 17), on(6, None, 17), on(5, one), on(2, both)]
+    room = of_room(stats(*rows))
+    assert (room.last, room.since, room.restarted) == (None, since(2), True)
+    # Gone from the current map: nothing is known of a room with its name.
+    room = of_room(stats(*rows[:3]))
+    assert (room.last, room.since, room.cells) == (None, None, None)
+    room = of_room(stats(rows[0], grid=one))
+    assert (room.last, room.since, room.cells) == (None, None, None)
+
+
+def test_no_room_is_credited_with_what_was_before_its_last_restart() -> None:
+    """Every order of four cleans with and without cells, and of the grid."""
+    sizes = [None, {17: 1000}, {17: 500}, {16: 400}]
+    steps = list(product(sizes, (True, False)))
+    seen = 0
+    for *found, last in product(steps, steps, steps, steps, steps):
+        if last[1]:  # The grid is no clean.
+            continue
+        rows = [
+            on(4 - i, cells, *((17,) if visited else ()))
+            for i, (cells, visited) in enumerate(found)
+        ]
+        room = of_room(stats(*rows, grid=last[0]))
+        known = [(i, c.get(17)) for i, (c, _) in enumerate(found) if c is not None]
+        if last[0] is not None:
+            known.append((len(found), last[0].get(17)))
+        if not any(size for _, size in known):
+            assert not room.restarted
+            continue
+        # The first step that surely shows the room of now, and the last that surely
+        # does not.
+        same = len(known)
+        while same and known[same - 1][1] == known[-1][1]:
+            same -= 1
+        assert room.restarted == (same > 0)
+        if not same:
+            continue
+        seen += 1
+        after, first = known[same - 1][0], known[same][0]
+        visits = [i for i, (_, visited) in enumerate(found) if visited and i > after]
+        if known[-1][1] is None:
+            begin = known[-1][0] + 1  # It is gone: only a later clean can name it.
+        else:
+            begin = after + 1 if known[same - 1][1] is None else first
+        sure = [i for i in visits if i >= begin]
+        assert room.last == (ago(4 - sure[-1]) if sure else None)
+        assert room.times == len(sure)
+        in_doubt = visits and known[-1][1] is not None
+        if not sure and (in_doubt or first == len(found)):
+            assert room.since is None
+    assert seen

@@ -35,7 +35,7 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 | `photo_store.py` | `PhotoStore`, the saved obstacle photos of one vacuum: their files, the index of them and of the deleted ones, pruning, and the deletion of all of a vacuum's photos. |
 | `past_map_store.py` | `PastMapStore`, the kept maps of past cleans of one vacuum: the PNG of each and an index with its obstacles, retention by the records the history holds, and the deletion of all of a vacuum's maps. |
 | `clean_rows.py` | One row of figures per finished clean (`CleanRow`): `build_row` works it out of a record, its timeline, its kept map and its layer file, `merge_rows` fills a known row in without losing a value, `to_json` and `from_json` store it, and `CleanRowStore` keeps the rows of one vacuum for good in a Home Assistant store (see [Clean rows storage](#clean-rows-storage)). |
-| `statistics.py` | What the rows come to, as pure functions: the weeks and months (`periods`), the most frequent obstacles and errors of the last 30 days (`ranked_obstacles`, `ranked_errors`) and the cleaning per day (`pace`). A day is one of the zone the caller names; what is not known is `None`, never 0. No request, no Home Assistant import |
+| `statistics.py` | What the rows come to, as pure functions: the weeks and months (`periods`), the most frequent obstacles and errors of the last 30 days (`ranked_obstacles`, `ranked_errors`), the cleaning per day (`pace`) and per map how often and when each room was cleaned (`map_stats`, see [Statistics of the rooms](#statistics-of-the-rooms)). A day is one of the zone the caller names; what is not known is `None`, never 0. No request, no Home Assistant import |
 | `layer_store.py` | `LayerStore`, the layers kept of the past cleans of one vacuum (the route, the grid and the dirt, see `parsing/map_layers.py`): one gzip file per clean, no index, never overwritten, files that an interrupted write left deleted at the load, pruning by the records the history holds, and the deletion of all of a vacuum's layers. |
 | `past_map_view.py` | `PastMapView`, the HTTP view that serves the picture of one kept map of a past clean to a signed-in user, for a record the history still holds, and `past_map_url`, its path. |
 | `links.py` | `SignedLinks`, the signed links one websocket connection gets to pictures that Home Assistant serves (photos and maps), kept until half their life is over, and `connection_links`, which keeps them with the connection. |
@@ -2133,8 +2133,8 @@ one per vacuum, loaded by the setup as `_LAYER_STORES` and given to the manager)
 
 ## Clean rows storage
 
-`clean_rows.py` keeps one row of figures per finished clean, for statistics in a
-later version; the manager fills it.
+`clean_rows.py` keeps one row of figures per finished clean, for the statistics
+(`statistics.py`); the manager fills it.
 
 - The file is a Home Assistant `Store` (`roborock_dashboard.cleans.<vacuum
   hash>`, version `CLEAN_ROWS_STORAGE_VERSION`, atomic writes): `{"rows": [...]}`,
@@ -2173,7 +2173,7 @@ later version; the manager fills it.
   started (event 42), finished (43) and were skipped (63), and the summed time of
   the finished passes that had a start (`None` when none). An end without a
   start counts as finished and adds no time. What a count means for a statistic
-  is decided by the version that reads it.
+  is decided by `statistics.py` (below).
 - The manager's `_request_rows_sync` runs at the history's change listeners (a
   kept map reaches them through the store) and its final listeners (a record
   turning final, also by a second read that changed nothing or one dropped
@@ -2202,6 +2202,25 @@ later version; the manager fills it.
   which the next sync rebuilds from the history.
 - `async_delete_clean_rows` removes the file of one vacuum; `async_remove_entry`
   does it for every noted vacuum.
+
+## Statistics of the rooms
+
+`statistics.py` credits a room with a clean only when the row says so (`visit`),
+and says "not known" (`None`) rather than "long ago":
+
+- The room ended, was not skipped, and took at least 30 s or an unknown time; or no
+  room of the completed clean has an end and this one was started. A clean of zones
+  is never credited to a room.
+- A clean with some area that names no room, or whose map is not known, is
+  `untold`: any room may have been in it (without a known map, a room of any map).
+- A room that was split or merged starts anew (`restarted`). It is seen by its cells
+  per room, compared in time: more than a fifth of difference from the last known
+  size, from 100 cells, or a room number that was not on the map before. A row
+  without cells says nothing about the size, so its visits right before a split are
+  not credited, and `since` stays `None` until the next visit (`unsure`). The grid of
+  the current map is the last step; it does not tell the day of the split either.
+- Not seen: a split into rooms of about the same size as before, and, without kept
+  maps, any split but the one that the current grid shows.
 
 ## Showing the photos
 
