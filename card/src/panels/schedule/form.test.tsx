@@ -163,6 +163,7 @@ beforeEach(() => {
   vi.spyOn(console, 'debug').mockImplementation(() => {});
 });
 afterEach(() => {
+  vi.unstubAllEnvs();
   vi.useRealTimers();
   vi.restoreAllMocks();
   document.body.replaceChildren();
@@ -388,7 +389,6 @@ describe('the form of a clean of the list', () => {
     ['another map', recorded(4)],
     ['something the card does not know', recorded(3)],
     ['a patrol', recorded(7)],
-    ['one that runs once', recorded(6)],
     ['a time that cannot be read', recorded(10)],
   ])('is not there for %s', async (_name, entry) => {
     const { root } = await show({ entries: [entry] });
@@ -529,6 +529,109 @@ describe('the form of a clean of the list', () => {
     expect(texts(root, '.schedule-nearest')).toEqual(['Next: Monday, 14 December']);
     await press(day(root, 'Monday'));
     expect(texts(root, '.schedule-nearest')).toEqual(['']);
+  });
+
+  describe('that runs once', () => {
+    const often = (root: ParentNode, name: string) =>
+      [...root.querySelectorAll<HTMLElement>('.schedule-when [role="radio"]')].find((one) => one.textContent === name)!;
+    const chosen = (root: ParentNode) => texts(root, '.schedule-when [role="radio"][aria-checked="true"]');
+    const days = (root: ParentNode) => root.querySelector<HTMLElement>('.schedule-days')!;
+    const nearest = (root: ParentNode) => texts(root, '.schedule-nearest')[0];
+
+    it('is a new clean of today or tomorrow, on the date that is shown and sent', async () => {
+      const { root, send } = await show();
+      await press(add(root));
+      expect([chosen(root), root.querySelector('.schedule-when [role="radiogroup"]')!.getAttribute('aria-label')]).toEqual([['Chosen days'], 'When']);
+      await press(day(root, 'Friday'));
+      await press(often(root, 'Once'));
+      expect([chosen(root), line(root), nearest(root)]).toEqual([['Once'], 'Choose a time.', '']);
+      // Unseen, in their place, so that nothing moves.
+      expect([days(root).classList.contains('held'), days(root).getAttribute('aria-hidden')]).toEqual([true, 'true']);
+      // 20:30 on Monday for the vacuum.
+      await setTime(root, '20:31');
+      expect([nearest(root), line(root)]).toEqual(['Next: Monday, 7 December', '']);
+      await setTime(root, '20:30');
+      expect(nearest(root)).toBe('Next: Tuesday, 8 December');
+      await press(save(root));
+      expect(send.mock.calls[0][0]).toMatchObject({ time: '20:30', date: '2026-12-08' });
+      expect(send.mock.calls[0][0]).not.toHaveProperty('days');
+      // It waits with its Save.
+      await press(often(root, 'Chosen days'));
+      expect([chosen(root), often(root, 'Once').getAttribute('aria-disabled')]).toEqual([['Once'], 'true']);
+    });
+
+    it('goes to chosen days and back as any other change, and loses no day', async () => {
+      const { root, send, memory } = await show({ open: ROOMS.id });
+      await press(often(root, 'Chosen days'));
+      expect(root.querySelector('.schedule-unsaved')).toBeNull();
+      await press(often(root, 'Once'));
+      expect(root.querySelector('.schedule-unsaved')).not.toBeNull();
+      expect(memory.open).toBe(ROOMS.id);
+      await press(often(root, 'Chosen days'));
+      expect([pressed(root), days(root).classList.contains('held'), root.querySelector('.schedule-unsaved')]).toEqual([['Monday'], false, null]);
+      act(() => void often(root, 'Chosen days').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })));
+      expect([chosen(root), document.activeElement?.textContent]).toEqual([['Once'], 'Once']);
+      await press(save(root));
+      expect(send.mock.calls[0][0]).toMatchObject({ schedule: ROOMS.id, version: ROOMS.version, date: '2026-12-08' });
+    });
+
+    it.each([
+      ['its date has passed', '12-04'],
+      ['it is of tomorrow', '12-08'],
+    ])('opens one of the app, and saves it on the nearest date: %s', async (_name, date) => {
+      const { root, send } = await show({ entries: [{ ...recorded(6), date }] });
+      expect([chosen(root), field(root)!.value, nearest(root)]).toEqual([['Once'], '15:00', 'Next: Tuesday, 8 December']);
+      expect(save(root).textContent).toBe('Save and turn on');
+      await press(save(root));
+      expect(send.mock.calls[0][0]).toMatchObject({ schedule: recorded(6).id, time: '15:00', date: '2026-12-08' });
+    });
+
+    it('moves its date with the day of the vacuum, and sends the one that is shown', async () => {
+      // 23:59 on Monday for the vacuum, and Monday afternoon for the browser through all of this.
+      vi.stubEnv('TZ', 'America/New_York');
+      const { root, send, again, answer } = await show();
+      vi.setSystemTime(new Date('2026-12-07T22:59:00Z'));
+      await press(add(root));
+      await press(often(root, 'Once'));
+      await setTime(root, '00:01');
+      expect(nearest(root)).toBe('Next: Tuesday, 8 December');
+      vi.setSystemTime(new Date('2026-12-07T23:01:00Z'));
+      await again();
+      expect(nearest(root)).toBe('Next: Wednesday, 9 December');
+      await setTime(root, '00:02');
+      expect(nearest(root)).toBe('Next: Tuesday, 8 December');
+      // The minute passes, and nothing is drawn before the tap.
+      vi.setSystemTime(new Date('2026-12-07T23:02:10Z'));
+      await press(save(root));
+      expect(send.mock.calls[0][0]).toMatchObject({ time: '00:02', date: '2026-12-08' });
+      // The form stays, with the date of now.
+      await answer({ code: 'refused', reason: 'time_passed' });
+      expect([chosen(root), field(root)!.value, nearest(root)]).toEqual([['Once'], '00:02', 'Next: Wednesday, 9 December']);
+      await press(save(root));
+      expect(send.mock.calls[1][0]).toMatchObject({ time: '00:02', date: '2026-12-09' });
+    });
+
+    it('is not offered while the clock of the vacuum is not known, but for one that has it', async () => {
+      const { root, send, again } = await show({ entries: [ROOMS, recorded(6)], schedules: { zone: null } });
+      await press(add(root));
+      expect(root.querySelector('.schedule-when [role="radiogroup"]')).toBeNull();
+      expect(day(root, 'Monday')).not.toBeNull();
+      await press(cancel(root));
+      await press(opener(root, recorded(6).id));
+      expect([chosen(root), line(root)]).toEqual([['Once'], "The vacuum's time zone is not known, so this clean cannot be turned on here."]);
+      await press(save(root));
+      expect(send).not.toHaveBeenCalled();
+      await press(often(root, 'Chosen days'));
+      await again({ schedules: { zone: 'Europe/Warsaw' } });
+      expect(line(root)).toBe('Choose a time and at least one day.');
+    });
+
+    it('says in Polish what Save waits for', async () => {
+      const { root } = await show({ language: 'pl', entries: [{ ...recorded(6), time: '15:00' }] });
+      expect(texts(root, '.schedule-when [role="radio"]')).toEqual(['W wybrane dni', 'Jednorazowo']);
+      await setTime(root, '');
+      expect(line(root)).toBe('Wybierz godzinę.');
+    });
   });
 
   it('shows after another tab too that its Save is out, and takes nothing meanwhile', async () => {

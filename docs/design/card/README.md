@@ -348,8 +348,8 @@ every `settings-*` board has all five.
 ## The 0.19.0 boards
 
 The tab Schedule, second after Now, and the section Next clean on Now. The card shows
-all of it but Once: a clean that runs once is only shown, and When has no choice between
-chosen days and Once.
+all of it. In one thing it differs on purpose: for Once the boards of the states close the gap of the days,
+while the card keeps their place, so that nothing of the form moves with the choice.
 
 - `schedule-wide`, `schedule-medium`, `schedule-phone`: the list, the map and the form, where Now has
   its columns. A switch acts at once; the rest of a row opens the clean, whose changes wait for Save. In the medium

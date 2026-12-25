@@ -391,14 +391,17 @@ export function useScheduleControls(
     }
   }, [said, over, version]);
 
-  // A Save without an answer may be shown later: then its draft is done.
+  // A Save without an answer may be shown later: then its draft is done. One that runs once on the date that was sent.
   const drafted = kept.draft && entryOf(schedules, kept.draft.draft.id);
   const wasSaved = !!drafted && kept.said?.id === drafted.id && isUnsure(kept.said.answer);
   // The answer may come before the list: an entry that the Save was sent for is the one of before.
   const saving = kept.said?.call;
   const isBefore = !!drafted && saving?.action === 'save_schedule' && saving.schedule === drafted.id && saving.version === drafted.version;
   const isUsers = kept.draft !== null && (wasSaved || isOwn(kept.draft));
-  if (kept.draft && drafted && kept.out?.schedule !== drafted.id && isUsers && !isBefore && isStored(kept.draft, drafted, grid)) {
+  const dateNow = () =>
+    (saving?.action === 'save_schedule' && saving.schedule === drafted?.id && saving.date) ||
+    nearestDate(kept.draft!.draft, wallTime(schedules?.zone ?? null, new Date()));
+  if (kept.draft && drafted && kept.out?.schedule !== drafted.id && isUsers && !isBefore && isStored(kept.draft, drafted, grid, dateNow())) {
     console.debug('roborock-dashboard-card: schedule: the vacuum has what the form holds; the form is done');
     kept.draft = null;
     kept.open = drafted.id;
@@ -445,7 +448,7 @@ export function useScheduleControls(
       const { card } = mine;
       const done = card?.latest.current;
       const held = isSave && mine.draft?.draft.id === call.schedule ? mine.draft : null;
-      const answer = held ? asStored(held, got, (done ?? now).grid) : got;
+      const answer = held ? asStored(held, got, (done ?? now).grid, isSave ? call.date : undefined) : got;
       answered?.(answer);
       mine.out = null;
       const shown = done && entryOf(done.schedules, call.schedule);
@@ -514,7 +517,7 @@ export function wallTime(zone: string | null, now: Date): WallTime | null {
   }
   const parts = Object.fromEntries(format.formatToParts(now).map(({ type, value }) => [type, value]));
   const date = `${parts.year}-${parts.month}-${parts.day}`;
-  return { date, time: `${parts.hour}:${parts.minute}`, weekday: new Date(`${date}T00:00:00Z`).getUTCDay() };
+  return { date, time: `${parts.hour}:${parts.minute}`, weekday: weekdayOf(date) };
 }
 
 /** A clean as the form of the schedule sets it. Nothing here writes to the vacuum. */
@@ -525,7 +528,9 @@ export interface ScheduleDraft {
   version: string | null;
   /** `17:30`; empty until chosen. */
   time: string;
-  /** 0 is Sunday. */
+  /** Whether it runs once, on the nearest date with that time (`nearestDate`), not on days of the week. */
+  once: boolean;
+  /** 0 is Sunday; also while `once`, so that going there and back loses none. */
   days: readonly number[];
   whole: boolean;
   /** In the order they were chosen; also while `whole`, so that going there and back loses none. */
@@ -533,7 +538,7 @@ export interface ScheduleDraft {
   /** The map and the version of its rooms that they were chosen on (`gridMark`); null for none. */
   grid: string | null;
   values: RoomValues;
-  /** `time`: only the time and the days may be changed. */
+  /** `time`: only when it runs may be changed. */
   only: 'time' | null;
 }
 
@@ -545,11 +550,12 @@ export interface HeldDraft {
 
 /**
  * Why a draft cannot be saved: its entry cannot be edited any more, as after a change to another
- * map (the entry says why); no time or no day; no room; as many schedules as the vacuum
- * holds; another clean at that time, with the days of both; or rooms of another map or version
- * of it than the current one, also while that is not known.
+ * map (the entry says why); one that runs once while the clock of the vacuum is not known; no
+ * time or no day; no room; as many schedules as the vacuum holds; another clean at that time,
+ * with the days of both; or rooms of another map or version of it than the current one, also
+ * while that is not known.
  */
-export type DraftProblem = 'not_editable' | 'when' | 'rooms' | 'full' | { overlaps: readonly number[] } | 'grid' | null;
+export type DraftProblem = 'not_editable' | 'zone' | 'when' | 'rooms' | 'full' | { overlaps: readonly number[] } | 'grid' | null;
 
 export type SaveCall = Extract<ControlCall, { action: 'save_schedule' }>;
 
@@ -575,7 +581,7 @@ export function newDraft(modes: readonly RoomModeSettings[], now: number): Sched
   if (!values) {
     throw new Error('the modes of a schedule are not known');
   }
-  return { id: String(now), version: null, time: '', days: [], whole: true, rooms: [], grid: null, values, only: null };
+  return { id: String(now), version: null, time: '', once: false, days: [], whole: true, rooms: [], grid: null, values, only: null };
 }
 
 /** The rooms of a clean on the current map; none for one the vacuum no longer accepts, whose rooms are of an older map. */
@@ -598,7 +604,7 @@ function roomsIn(entry: ScheduleEntry, grid: RoomGrid | null): Pick<ScheduleDraf
  * current map: none before that map is known, see `withEntryRooms`.
  */
 export function draftOf(entry: ScheduleEntry, grid: RoomGrid | null): ScheduleDraft {
-  const { id, version, time, days, rooms, values, edit } = entry;
+  const { id, version, time, date, days, rooms, values, edit } = entry;
   if (edit === 'none' || time === null || rooms === null || values === null) {
     throw new Error('this schedule cannot be edited');
   }
@@ -606,6 +612,7 @@ export function draftOf(entry: ScheduleEntry, grid: RoomGrid | null): ScheduleDr
     id,
     version,
     time,
+    once: date !== null,
     days: days ?? [],
     whole: rooms.length === 0,
     ...roomsIn(entry, grid),
@@ -706,7 +713,8 @@ export function withPlace(
 /** Whether a draft holds another clean than the state it came from. */
 export const changed = (draft: ScheduleDraft, from: ScheduleDraft): boolean =>
   draft.time !== from.time ||
-  !sameNumbers(draft.days, from.days) ||
+  draft.once !== from.once ||
+  (!draft.once && !sameNumbers(draft.days, from.days)) ||
   draft.whole !== from.whole ||
   (!draft.whole && !sameNumbers(draft.rooms, from.rooms)) ||
   !sameRoom(draft.values, from.values);
@@ -714,11 +722,14 @@ export const changed = (draft: ScheduleDraft, from: ScheduleDraft): boolean =>
 /**
  * Whether an entry is what a draft was to make of it, as the form shows it: another version than
  * the draft was made of, with the same time, days, place and settings. One that was only to be
- * turned on has to be on.
+ * turned on has to be on, and one that runs once has to be of the date `asked` for.
  */
-function isStored({ draft, from }: HeldDraft, entry: ScheduleEntry, grid: RoomGrid | null): boolean {
+function isStored({ draft, from }: HeldDraft, entry: ScheduleEntry, grid: RoomGrid | null, asked: string | null | undefined): boolean {
   const { version, edit, time, date, rooms, values, state } = entry;
-  if (version === draft.version || edit === 'none' || time === null || date !== null || rooms === null || values === null) {
+  if (version === draft.version || edit === 'none' || time === null || rooms === null || values === null) {
+    return false;
+  }
+  if (date !== null && date !== asked?.slice(5)) {
     return false;
   }
   const now = draftOf(entry, grid);
@@ -728,8 +739,13 @@ function isStored({ draft, from }: HeldDraft, entry: ScheduleEntry, grid: RoomGr
 }
 
 /** The answer to a Save, or `ok` where its read shows that the vacuum has it, though it was not confirmed or refused as another version. */
-function asStored(held: HeldDraft, answer: ControlAnswer | ControlRejected, grid: RoomGrid | null): ControlAnswer | ControlRejected {
-  if (answer.code === 'rejected' || !answer.schedule || !isStored(held, answer.schedule, grid)) {
+function asStored(
+  held: HeldDraft,
+  answer: ControlAnswer | ControlRejected,
+  grid: RoomGrid | null,
+  asked: string | undefined,
+): ControlAnswer | ControlRejected {
+  if (answer.code === 'rejected' || !answer.schedule || !isStored(held, answer.schedule, grid, asked)) {
     return answer;
   }
   const { code, reason, schedule } = answer;
@@ -737,28 +753,39 @@ function asStored(held: HeldDraft, answer: ControlAnswer | ControlRejected, grid
   return isOpen ? { code: 'ok', schedule } : answer;
 }
 
+/** The days of the week on which another clean runs; that of a clean that runs once, while it is still to come. */
+function daysOf({ days, date, time }: ScheduleEntry, now: WallTime | null): readonly number[] {
+  const ahead = date === null || now === null ? null : daysAhead(date, now);
+  return days ?? (ahead === null || (ahead === 0 && time! <= now!.time) ? [] : [(now!.weekday + ahead) % 7]);
+}
+
 /**
  * The first thing that keeps a draft from being saved. The entry of the draft itself is no other
- * clean, also where a new one was stored without an answer.
+ * clean, also where a new one was stored without an answer. `now`: the clock of the vacuum.
  */
 export function problemOf(
   draft: ScheduleDraft,
   entries: readonly ScheduleEntry[],
   grid: RoomGrid | null,
+  now: WallTime | null = null,
 ): DraftProblem {
   const own = entries.find(({ id, version }) => id === draft.id && version === draft.version);
   if (own?.edit === 'none') {
     return 'not_editable';
   }
-  if (draft.time === '' || draft.days.length === 0) {
+  if (draft.once && now === null) {
+    return 'zone';
+  }
+  if (draft.time === '' || (!draft.once && draft.days.length === 0)) {
     return 'when';
   }
   if (!draft.whole && draft.rooms.length === 0) {
     return 'rooms';
   }
   const others = entries.filter(({ id, kind }) => id !== draft.id && kind !== 'patrol');
-  const taken = new Set(others.filter(({ time }) => time === draft.time).flatMap(({ days }) => days ?? []));
-  const overlaps = rising(draft.days).filter((day) => taken.has(day));
+  const taken = new Set(others.filter(({ time }) => time === draft.time).flatMap((entry) => daysOf(entry, now)));
+  const wanted = draft.once ? [weekdayOf(nearestDate(draft, now)!)] : draft.days;
+  const overlaps = rising(wanted).filter((day) => taken.has(day));
   if (overlaps.length > 0) {
     return { overlaps };
   }
@@ -771,23 +798,27 @@ export function problemOf(
 /**
  * The control that saves a draft. It throws for one with a problem of its own, so that rooms
  * without one never become the whole home; the other schedules are for `problemOf` to check.
+ * `now`: the clock of the vacuum as the form was drawn with it, so that the date is the one shown.
  */
-export function saveCall(draft: ScheduleDraft, grid: RoomGrid | null): SaveCall {
+export function saveCall(draft: ScheduleDraft, grid: RoomGrid | null, now: WallTime | null = null): SaveCall {
   const smartRooms = !draft.whole && draft.values.mode === SMART;
-  if (smartRooms || problemOf(draft, [], grid) !== null) {
+  if (smartRooms || problemOf(draft, [], grid, now) !== null) {
     throw new Error('this schedule cannot be saved yet');
   }
-  const { id, version, time, days, whole, rooms, values } = draft;
+  const { id, version, time, once, days, whole, rooms, values } = draft;
   return {
     action: 'save_schedule',
     schedule: id,
     version,
     time,
-    days: rising(days),
+    ...(once ? { date: nearestDate(draft, now)! } : { days: rising(days) }),
     place: whole ? { kind: 'whole_home' } : { kind: 'rooms', ...placeOf(grid!), segments: [...rooms] },
     values,
   };
 }
+
+/** When a draft runs. */
+const whenOf = ({ time, once, days }: ScheduleDraft): Pick<ScheduleDraft, 'time' | 'once' | 'days'> => ({ time, once, days });
 
 /**
  * A draft over what the vacuum has of its clean now: with all that was set, but for what that
@@ -801,7 +832,7 @@ function overEntry({ draft, from }: HeldDraft, entry: ScheduleEntry, modes: read
   const now = draftOf(entry, grid);
   // The place and the settings of a clean in Customize are not the user's, nor for another one.
   return draft.only === 'time' || now.only === 'time'
-    ? { draft: { ...now, time: draft.time, days: draft.days }, from: now }
+    ? { draft: { ...now, ...whenOf(draft) }, from: now }
     : { draft: { ...draft, version, values: withPassesOf(draft.values, now, modes) }, from: now };
 }
 
@@ -846,20 +877,37 @@ export function afterSave(
   return {
     draft:
       draft.only === 'time'
-        ? { ...from, time: draft.time, days: draft.days }
+        ? { ...from, ...whenOf(draft) }
         : { ...draft, id: from.id, version: null, values: withPassesOf(draft.values, from, modes) },
     from,
   };
 }
 
+/** The day of the week of a date (`2026-12-25`); 0 is Sunday. */
+const weekdayOf = (date: string): number => new Date(`${date}T00:00:00Z`).getUTCDay();
+
+/** The date so many days after that of a clock. */
+const dateAfter = ({ date }: WallTime, days: number): string =>
+  new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+
+/**
+ * How far away the date of a schedule that runs once is (`12-25`): 0 is today, 1 tomorrow; null
+ * for any other, which has passed: it has no year, and one still to come is never further away.
+ */
+export const daysAhead = (date: string, now: WallTime): 0 | 1 | null =>
+  ([0, 1] as const).find((days) => dateAfter(now, days).slice(5) === date) ?? null;
+
 /**
  * The date on which a draft runs next (`2026-12-25`), by the vacuum's clock: a time that is now
- * has passed. Null without a time, a day or that clock.
+ * has passed. One that runs once does today or tomorrow. Null without a time, a day or that clock.
  */
-export function nearestDate({ time, days }: Pick<ScheduleDraft, 'time' | 'days'>, now: WallTime | null): string | null {
-  if (now === null || time === '' || days.length === 0) {
+export function nearestDate({ time, once, days }: Pick<ScheduleDraft, 'time' | 'once' | 'days'>, now: WallTime | null): string | null {
+  if (now === null || time === '' || (!once && days.length === 0)) {
     return null;
   }
-  const ahead = Math.min(...days.map((day) => (day - now.weekday + 7) % 7 || (time > now.time ? 0 : 7)));
-  return new Date(Date.parse(`${now.date}T00:00:00Z`) + ahead * 86_400_000).toISOString().slice(0, 10);
+  const isToday = time > now.time;
+  const ahead = once
+    ? (isToday ? 0 : 1)
+    : Math.min(...days.map((day) => (day - now.weekday + 7) % 7 || (isToday ? 0 : 7)));
+  return dateAfter(now, ahead);
 }

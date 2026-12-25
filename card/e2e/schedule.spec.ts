@@ -13,6 +13,13 @@ async function openSchedule(page: Page, params: Parameters<typeof openDemo>[1] =
   return card;
 }
 
+/** Waits for the map under the form, whose picture is asked for only once it is in the window, and goes back to the top. */
+async function mapBelow(page: Page, card: Locator) {
+  await card.locator('.map-view').scrollIntoViewIfNeeded();
+  await loadedMap(card);
+  await page.evaluate(() => scrollTo(0, 0));
+}
+
 /** The row of the clean of two rooms that are on the current map; not the first one. */
 const rooms = (card: Locator) => card.locator('.entries li').nth(1);
 
@@ -26,7 +33,7 @@ test('on a phone a row opens its clean, the map below, and Back gives the focus 
   await expect(back).toBeFocused();
   // The form, once the vacuum's modes are known.
   await expect(card.locator('.schedule-save')).toBeVisible();
-  await loadedMap(card);
+  await mapBelow(page, card);
   const tops = [];
   for (const part of [back, card.locator('.schedule-head'), card.locator('.schedule-when'), card.locator('.schedule-what'), card.locator('.map-view')]) {
     tops.push((await part.boundingBox())!.y);
@@ -43,7 +50,7 @@ test('on a phone Save stays at the bottom of the window and leaves the last thin
   await rooms(card).getByRole('button').click();
   const save = card.locator('.schedule-save');
   await expect(save).toBeVisible();
-  await loadedMap(card);
+  await mapBelow(page, card);
   // A second quick tap must not miss: neither the first change nor what Save waits for moves anything of the form.
   const day = card.locator('.schedule-days button');
   const places = async () =>
@@ -52,6 +59,13 @@ test('on a phone Save stays at the bottom of the window and leaves the last thin
   await day.first().tap();
   await expect(save).toContainText('Save or cancel the changes first.');
   expect(await places()).toEqual(before);
+  // Nor does the choice of how often it runs, there and back.
+  for (const [name, date] of [['Once', 'Next: Tuesday, 8 December'], ['Chosen days', 'Next: ']]) {
+    await card.getByRole('radio', { name, exact: true }).tap();
+    await expect(card.locator('.schedule-nearest')).toContainText(date);
+    await expect(day.first()).toBeVisible({ visible: name !== 'Once' });
+    expect(await places()).toEqual(before);
+  }
   for (const at of [0, 5, 6]) {
     await day.nth(at).tap();
   }

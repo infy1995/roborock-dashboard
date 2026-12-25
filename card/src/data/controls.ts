@@ -391,8 +391,8 @@ export type ControlCall =
       action: 'delete_schedule';
       schedule: string;
     }
-  | {
-      /** Makes a schedule that cleans on days of the week, or replaces all of one; it is on then. */
+  | ({
+      /** Makes a schedule that cleans on days of the week or once, or replaces all of one; it is on then. */
       action: 'save_schedule';
       /** The `id` of its entry; of a new one the time in milliseconds, 13 digits. */
       schedule: string;
@@ -400,11 +400,20 @@ export type ControlCall =
       version: string | null;
       /** `17:30`, by the vacuum's clock. */
       time: string;
-      /** 0 is Sunday; each once. */
-      days: number[];
       place: SchedulePlace;
       values: RoomValues;
-    }
+    } & (
+      | {
+          /** 0 is Sunday; each once. */
+          days: number[];
+          date?: undefined;
+        }
+      | {
+          /** Of one that runs once: the date shown (`2026-12-25`), the vacuum's; the integration checks that it is still the next one. */
+          date: string;
+          days?: undefined;
+        }
+    ))
   | {
       /** A clean of rooms in the mode Customize, each with its own settings. */
       action: 'custom_rooms';

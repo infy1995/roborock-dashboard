@@ -298,7 +298,7 @@
       "width": 1440,
       "height": 900,
       "stage": "redesign",
-      "later": "Once comes later in 0.19.0. The rest is built.",
+      "later": "Nothing: all is built.",
       "demo": [
         {
           "state": "schedules",
@@ -315,7 +315,7 @@
       "width": 900,
       "height": 1000,
       "stage": "redesign",
-      "later": "Once comes later in 0.19.0. The rest is built.",
+      "later": "Nothing: all is built.",
       "demo": [
         {
           "state": "schedules",
@@ -333,7 +333,7 @@
       "height": null,
       "screens": "Two phone screens of 390 px: the list, and a clean opened from it.",
       "stage": "redesign",
-      "later": "Once comes later in 0.19.0. The rest is built.",
+      "later": "Nothing: all is built.",
       "demo": [
         { "state": "schedules", "view": "card", "tab": "Schedule" },
         {
@@ -351,7 +351,7 @@
       "width": 1440,
       "height": null,
       "stage": "redesign",
-      "later": "The states of the list and of an opened clean are built, with the switches, their notices, Delete and Add, and so is Next clean. A clean that runs once is only shown until Once comes later in 0.19.0.",
+      "later": "The states of the list and of an opened clean are built, with the switches, their notices, Delete and Add, and so is Next clean.",
       "demo": null
     },
     {
@@ -360,7 +360,7 @@
       "width": 1440,
       "height": null,
       "stage": "redesign",
-      "later": "Once comes later in 0.19.0. The rest of the form is built.",
+      "later": "Nothing: all is built. The card keeps the place of the days for Once.",
       "demo": null
     },
     {
@@ -705,7 +705,7 @@
       "width": 1440,
       "height": null,
       "stage": "now",
-      "later": "Once in the section A schedule comes later in 0.19.0. The rest is built.",
+      "later": "Nothing: all is built.",
       "demo": null
     },
     {
@@ -714,7 +714,7 @@
       "width": 1440,
       "height": null,
       "stage": "now",
-      "later": "Once in the section A schedule comes later in 0.19.0. The rest is built.",
+      "later": "Nothing: all is built.",
       "demo": null
     }
   ]

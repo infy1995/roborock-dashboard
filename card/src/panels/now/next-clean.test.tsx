@@ -80,7 +80,7 @@ describe('Next clean', () => {
 
   it('takes an empty form in Schedule away, and none with changes', async () => {
     const draft: ScheduleDraft = {
-      id: '1', version: null, time: '', days: [], whole: true, rooms: [], grid: null, only: null,
+      id: '1', version: null, time: '', once: false, days: [], whole: true, rooms: [], grid: null, only: null,
       values: { mode: 'vacuum', fan: 102, water: 200, route: null, passes: 1 },
     };
     const { node, data } = setup({ next: today });
@@ -97,7 +97,7 @@ describe('Next clean', () => {
   it('leaves a form whose Save is out, also without a change', async () => {
     const { node, data } = setup({ next: today });
     const root = await mount(node);
-    const draft = { id: WHOLE.id, version: 'v1', time: '09:00', days: [1], whole: true, rooms: [], grid: null, only: null, values: WHOLE.values } as ScheduleDraft;
+    const draft = { id: WHOLE.id, version: 'v1', time: '09:00', once: false, days: [1], whole: true, rooms: [], grid: null, only: null, values: WHOLE.values } as ScheduleDraft;
     const kept = { draft, from: draft };
     data.schedule.draft = kept;
     data.schedule.out = { action: 'save_schedule', schedule: WHOLE.id } as ScheduleCall;
@@ -120,7 +120,7 @@ describe('Next clean', () => {
     act(() => button(root, 'Schedule')!.click());
     say(WHOLE.id);
     const draft = {
-      id: WHOLE.id, version: 'v1', time: '09:00', days: [1], whole: true, rooms: [], grid: null, only: null,
+      id: WHOLE.id, version: 'v1', time: '09:00', once: false, days: [1], whole: true, rooms: [], grid: null, only: null,
       values: { mode: 'vacuum', fan: 102, water: 200, route: null, passes: 1 },
     } as ScheduleDraft;
     data.schedule.draft = { draft: { ...draft, time: '07:00' }, from: draft };

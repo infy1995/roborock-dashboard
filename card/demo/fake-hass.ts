@@ -943,7 +943,7 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
   /** The schedules that a tap turned on or off, or deleted (null), over those of the recording. */
   const switched = new Map<string, Pick<ScheduleEntry, 'state' | 'version'> | ScheduleEntry | null>();
   let scheduleWrites = 0;
-  /** Those schedules of a live payload, with the next clean worked out anew; one that runs once is the next only where the recording says so. */
+  /** Those schedules of a live payload, with the next clean worked out anew; one of the recording that runs once is the next where that says so. */
   const withSchedules = ({ schedules, rooms: names }: LivePayload): Partial<LivePayload> => {
     if (switched.size === 0 || !schedules) {
       return {};
@@ -955,7 +955,8 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
       .map((entry) => ({ ...entry, rooms: entry.rooms && entry.rooms.map((room) => ({ ...room, name: room.name ?? names[room.id] ?? null })) }));
     const now = wallTime(schedules.zone, new Date());
     const starts = entries.flatMap(({ id, state, kind, time, days, date: once }) => {
-      const date = once === null ? nearestDate({ time: time ?? '', days: days ?? [] }, now) : id === schedules.next?.id ? schedules.next.date : null;
+      const nearest = nearestDate({ time: time ?? '', once: once !== null, days: days ?? [] }, now);
+      const date = once === null || nearest?.slice(5) === once ? nearest : id === schedules.next?.id ? schedules.next.date : null;
       const days_ahead = date === null || now === null ? null : (Date.parse(date) - Date.parse(now.date)) / 86_400_000;
       return state === 'on' && kind === 'clean' && days_ahead !== null ? [{ id, date: date!, time: time!, days_ahead }] : [];
     });
@@ -1056,12 +1057,12 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
       report(`answered ${CONTROL} ${message.action}`);
       scheduleWrites += 1;
       const version = String(scheduleWrites).padStart(16, '0');
-      const { schedule: id, time, days, place: chosen, values } = message as unknown as SaveCall;
+      const { schedule: id, time, days = null, date = null, place: chosen, values } = message as unknown as SaveCall;
       // One stored elsewhere is turned off, as the integration does it.
       const elsewhere = scenario === 'schedules-elsewhere' && chosen.kind === 'rooms';
       const place: typeof chosen = elsewhere ? { kind: 'whole_home' } : chosen;
       const saved: ScheduleEntry = {
-        id, version, time, days, values, state: elsewhere ? 'off' : 'on', kind: 'clean', date: null, map_name: null, edit: 'all', blocked: null,
+        id, version, time, days, values, state: elsewhere ? 'off' : 'on', kind: 'clean', date: date && date.slice(5), map_name: null, edit: 'all', blocked: null,
         map: place.kind === 'rooms' ? place.map : null,
         rooms: place.kind === 'rooms' ? place.segments.map((room) => ({ id: room, name: null, on_map: true })) : [],
       };

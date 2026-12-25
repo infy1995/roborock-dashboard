@@ -873,6 +873,7 @@
   "schedule.save": "Zapisz",
   "schedule.save_on": "Zapisz i włącz",
   "schedule.need_when": "Wybierz godzinę i co najmniej jeden dzień.",
+  "schedule.need_time": "Wybierz godzinę.",
   "schedule.need_room": "Wybierz co najmniej jeden pokój.",
   "schedule.overlaps": "O tej godzinie jest już inne sprzątanie: {days}.",
   "schedule.full": "Harmonogram jest pełny, mieści 10 sprzątań.",

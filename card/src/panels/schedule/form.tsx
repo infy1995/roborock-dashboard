@@ -20,6 +20,7 @@ import type { Translate } from '../../i18n';
 import { FactList } from '../../ui/blocks';
 import { ActionButton } from '../../ui/controls';
 import { Icon } from '../../ui/icon';
+import { RadioTabs } from '../../ui/radio-tabs';
 import { RoomTabs, type RoomChoice } from '../../ui/room-choice';
 import { Section } from '../../ui/section';
 import { SettingRows, type RowControls } from '../../ui/settings';
@@ -29,14 +30,16 @@ import { WarningList } from '../../ui/warnings';
 export type DraftChange = (what: string, next: (held: HeldDraft) => ScheduleDraft) => void;
 
 /** What Save waits for; null for nothing to say here: What says itself that the rooms are not known yet. */
-function problemText(problem: DraftProblem, grid: RoomGrid | null, closed: string | null, t: Translate): string | null {
+function problemText(problem: DraftProblem, once: boolean, grid: RoomGrid | null, closed: string | null, t: Translate): string | null {
   switch (problem) {
     case null:
       return null;
     case 'not_editable':
       return closed;
+    case 'zone':
+      return t('schedule.zone_unknown');
     case 'when':
-      return t('schedule.need_when');
+      return t(once ? 'schedule.need_time' : 'schedule.need_when');
     case 'rooms':
       return grid ? t('schedule.need_room') : null;
     case 'grid':
@@ -104,7 +107,7 @@ export function ScheduleForm({
   const nearest = nearestDate(draft, clock);
   const warning = entry && (refusedText(entry, t) ?? goneText(entry, t));
   // On a phone the way back says here why it waits, where nothing moves for it.
-  const line = saving ? null : (problemText(problem, grid, closed, t) ?? (phone && unsaved ? t('schedule.save_first') : null));
+  const line = saving ? null : (problemText(problem, draft.once, grid, closed, t) ?? (phone && unsaved ? t('schedule.save_first') : null));
   const off = entry !== null && !isNew && entry.state !== 'on';
   // The rows of Clean, whose choices change the draft and wait for nothing.
   const rows: RowControls = {
@@ -167,7 +170,28 @@ export function ScheduleForm({
             <Icon name="timeOfDay" size={18} />
           </span>
         </label>
-        <div class="schedule-days" role="group" aria-label={t('schedule.chosen_days')} aria-disabled={locked || undefined}>
+        {/* Without the clock of the vacuum no date is known, so nothing can run once. */}
+        {(clock !== null || draft.once) && (
+          <RadioTabs
+            label={t('schedule.when')}
+            tabs={[
+              { value: 'days', label: t('schedule.chosen_days'), waits: locked },
+              { value: 'once', label: t('schedule.once'), waits: locked },
+            ]}
+            chosen={draft.once ? 'once' : 'days'}
+            onChoose={(value) =>
+              onChange('how often', ({ draft: now }) => (now.once === (value === 'once') ? now : { ...now, once: value === 'once' }))
+            }
+          />
+        )}
+        {/* Once has no days: unseen in their place, so that nothing moves with the choice. */}
+        <div
+          class={`schedule-days${draft.once ? ' held' : ''}`}
+          role="group"
+          aria-label={t('schedule.chosen_days')}
+          aria-hidden={draft.once || undefined}
+          aria-disabled={locked || undefined}
+        >
           {DAYS_FROM_MONDAY.map((day) => (
             <button
               key={day}

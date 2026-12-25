@@ -1,7 +1,7 @@
 // The words of the schedules. Every time, day and date is the vacuum's and stands as it is told:
 // none goes through the time zone of the browser.
 import { asCleaning } from '../data/room-settings';
-import { wallTime } from '../data/schedules';
+import { daysAhead, wallTime } from '../data/schedules';
 import { settingsSummary } from '../data/settings';
 import type { NextClean, ScheduleEntry, SchedulesPayload } from '../data/types';
 import { localeFor, type MessageKey, type Translate } from '../i18n';
@@ -84,19 +84,15 @@ export const whenText = (entry: ScheduleEntry, t: Translate, language: string): 
 
 /**
  * Whether the time of a schedule that runs once has passed, as the integration says of one that is
- * off, or its date is neither today nor tomorrow on the vacuum's clock: it has no year, and one
- * still to come is never further away. False for a clock that is not known.
+ * off, or its date is neither today nor tomorrow on the vacuum's clock (`daysAhead`). False for a
+ * clock that is not known.
  */
 export function datePassed({ date, blocked }: ScheduleEntry, zone: string | null, now: Date): boolean {
   if (blocked === 'time_passed') {
     return true;
   }
-  const today = date === null ? null : wallTime(zone, now)?.date;
-  if (!today) {
-    return false;
-  }
-  const tomorrow = new Date(Date.parse(`${today}T00:00:00Z`) + 86_400_000).toISOString();
-  return date !== today.slice(5) && date !== tomorrow.slice(5, 10);
+  const clock = wallTime(zone, now);
+  return date !== null && clock !== null && daysAhead(date, clock) === null;
 }
 
 /** When the next clean starts, on its own: `Today 21:00`, `Saturday 12 Dec, 09:00`. */
