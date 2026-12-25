@@ -43,6 +43,7 @@ from custom_components.roborock_dashboard.parsing.timers import (
 )
 from custom_components.roborock_dashboard.util import short_id
 from custom_components.roborock_dashboard.websocket import schedules_payload
+from tests.live_helpers import until
 from tests.parsing import test_schedules as examples
 from tests.sim.commands import WRITES
 from tests.sim.core import Simulated
@@ -353,10 +354,16 @@ async def test_one_that_runs_once_is_turned_on(robot: Robot, cron: str) -> None:
     await robot.has(of(THIRD, cron=cron))
     assert robot.blocked(THIRD) is None
 
-    result, got = await robot.outcome(robot.switch(THIRD, on=True))
+    robot.vacuum.sent.clear()
+    answer = robot.switch(THIRD, on=True)
+    # The data of the zone is loaded in a thread, in real time.
+    await until(robot.writes)
+    result, _ = await robot.outcome(answer)
 
     assert result == OK
-    assert got == [detail(THIRD), ZONE, f"{SWITCH} {THIRD} on", detail(THIRD)]
+    names = [name for name, _ in robot.vacuum.sent if name in OF_SCHEDULES]
+    assert names == [DETAIL, ZONE, *SWITCHED]
+    assert robot.writes() == [(SWITCH, [THIRD, "on"])]
     robot.agrees()
 
 

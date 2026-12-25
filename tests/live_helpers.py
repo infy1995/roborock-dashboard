@@ -1,5 +1,7 @@
 """Fake core coordinator, status trait and properties API for the live tests."""
 
+import asyncio
+import time
 from collections.abc import Awaitable, Callable
 from types import SimpleNamespace
 from typing import Any
@@ -16,6 +18,18 @@ from custom_components.roborock_dashboard.parsing import (
     CleanTimelineField,
 )
 from tests.timeline_helpers import BASE
+
+
+async def until(what: Callable[[], object]) -> None:
+    """Wait for something that takes a thread or a timer, not only turns of the loop.
+
+    In real time, by a thread of its own: a frozen clock stops the timers of the loop.
+    """
+    for _ in range(5000):
+        if what():
+            return
+        await asyncio.to_thread(time.sleep, 0.001)
+    raise AssertionError("waited in vain")
 
 
 class FakeStatus:
