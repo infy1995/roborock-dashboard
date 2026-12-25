@@ -923,9 +923,9 @@ schedule." has "Try again" beside it; the card never shows a schedule it could n
 ## History
 
 When the vacuum has made a patrol, a switch at the top chooses what is listed: "Cleans" or
-"[Patrols](#patrols)". Without a patrol there is no switch. The card remembers the choice
-while the page is open; a clean opened from "Now" shows the cleans. Choosing the other list
-closes what was open.
+"[Patrols](#patrols)". Without a patrol there is no switch. The card keeps the choice
+while you change its tabs, not when you leave the dashboard view; a clean opened from
+"Now" shows the cleans. Choosing the other list closes what was open.
 
 Above the list, "In total" shows the number of cleans, the area and the time
 that the core Roborock integration counts over the life of the vacuum, each only

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import logging
 from http import HTTPStatus
+from typing import TYPE_CHECKING
 
 from aiohttp import web
 from homeassistant.helpers.http import (
@@ -19,6 +20,9 @@ from homeassistant.helpers.http import (
 
 from .const import DOMAIN
 from .photo_view import async_find_manager
+
+if TYPE_CHECKING:
+    from .manager import VacuumManager
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -60,27 +64,34 @@ class PastMapView(HomeAssistantView):
         ):
             return _not_found("bad record id")
         record = int(record_id)
-        # Pruning runs only when the manager starts: a map outlives its record
-        # until then, and is not served.
-        if manager.history.get(record) is None:
-            return _not_found("record gone")
-        # A past version may have kept one: the card shows none of a patrol.
-        if manager.history.is_patrol(record):
-            return _not_found("a patrol")
+        if reason := _refusal(manager, record):
+            return _not_found(reason)
         if (path := manager.past_maps.path(record)) is None:
             return _not_found("no such map")
         try:
             content = await hass.async_add_executor_job(path.read_bytes)
         except OSError as err:
             return _not_found(type(err).__name__)
-        # The read awaited: a new record may have pushed this one out meanwhile.
-        if manager.history.get(record) is None:
-            return _not_found("record gone")
+        # The read awaited: a new record may have pushed this one out meanwhile, or
+        # a new read of it told that it is a patrol.
+        if reason := _refusal(manager, record):
+            return _not_found(reason)
         return web.Response(
             body=content,
             content_type="image/png",
             headers={"Cache-Control": "private"},
         )
+
+
+def _refusal(manager: VacuumManager, record: int) -> str | None:
+    """Why no map of this record is served, or None."""
+    # Pruning runs only when the manager starts: a map outlives its record until then.
+    if manager.history.get(record) is None:
+        return "record gone"
+    # A past version may have kept one: the card shows none of a patrol.
+    if manager.history.is_patrol(record):
+        return "a patrol"
+    return None
 
 
 def _not_found(reason: str) -> web.Response:

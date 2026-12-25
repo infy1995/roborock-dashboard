@@ -178,7 +178,7 @@ function Cleans({
     }
   }, [records]);
   const askForOlder = () => {
-    oldest.current = sorted.at(-1)!.record_id;
+    oldest.current = sorted.at(-1)?.record_id ?? null;
     if (moreError === undefined) {
       data.loadMore();
     } else {

@@ -2289,6 +2289,14 @@ describe('the patrols', () => {
     expect(ids(root)).toEqual([21, 22, 23]);
   });
 
+  it('tries again from an empty list of cleans', async () => {
+    const retryMore = vi.fn();
+    const history = { ...page([], { patrols: { ...patrols, total: 25 } }), moreError: 'unavailable' };
+    const { root } = await show({ history, retryMore });
+    await settle(() => button(root, 'Try again')!.click());
+    expect(retryMore).toHaveBeenCalledTimes(1);
+  });
+
   it('shows the newest record of the view beside the list', async () => {
     const useRecord = vi.fn<DashboardData['useRecord']>(() => ready(full));
     const root = await mount(element({ history: both, useRecord }, {}, 'en', 'wide'));
