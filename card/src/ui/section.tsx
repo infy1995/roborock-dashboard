@@ -24,6 +24,8 @@ type SectionProps = {
   /** A link-like button at the right of the title, such as the way to a tab. */
   action?: {
     label: string;
+    /** Before the label, where it has one. */
+    icon?: IconName;
     onClick: () => void;
     /** Its name for assistive technology where `label` alone would be ambiguous; it contains `label`, so that the visible text is in the name. */
     name?: string;
@@ -78,7 +80,7 @@ export function Section({
                 }
               }}
             >
-              {action.pending && <Spinner size={16} />}
+              {action.pending ? <Spinner size={16} /> : action.icon && <Icon name={action.icon} size={18} />}
               {action.label}
             </button>
           )}

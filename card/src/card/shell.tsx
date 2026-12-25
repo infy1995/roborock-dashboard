@@ -495,7 +495,8 @@ export function Shell(props: {
   const map = mapName(hass, entityId, ready?.map_entity);
 
   // Here, so that a call and what it has to say outlive a change of the tab.
-  const scheduleControls = useScheduleControls(hass, entityId, epoch, ready?.schedules ?? null, t);
+  const scheduleMemory = keptOf<ScheduleMemory>(memory.schedules, entityId, () => ({ open: null, draft: null, offer: null }));
+  const scheduleControls = useScheduleControls(hass, entityId, epoch, ready?.schedules ?? null, scheduleMemory, choice.grid, t);
 
   const data: DashboardData = {
     live,
@@ -512,8 +513,11 @@ export function Shell(props: {
     usePastMap: (recordId, past, ask) => usePastMap(hass, entityId, recordId, past, ask),
     useDeviceSettings: (group) => useDeviceSettings(hass, entityId, group, true, epoch),
     settingsGroups: memory.settingsGroups,
-    useSchedules: (panel) => useSchedules(hass, entityId, panel, ready?.schedules?.status ?? null, stated, epoch),
-    schedule: keptOf(memory.schedules, entityId, () => ({ open: null })),
+    useSchedules: (panel) =>
+      useSchedules(hass, entityId, panel, ready?.schedules?.status ?? null, stated, epoch, (offer) => {
+        scheduleMemory.offer = offer;
+      }),
+    schedule: scheduleMemory,
     scheduleControls: props.controls === false ? null : scheduleControls,
     mapRooms: { grid: choice.grid, names: choice.names },
     usePhotos: (photoRetries) => usePhotos(hass, entityId, photoRetries),

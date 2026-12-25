@@ -8,7 +8,7 @@ import type { VacuumFacts } from '../data/facts';
 import type { Loadable, PastMapView } from '../data/hooks';
 import type { RoomGrid } from '../data/map-rooms';
 import type { PhotoChanges } from '../data/photo-changes';
-import type { ScheduleControls, SchedulePanel, ScheduleReads } from '../data/schedules';
+import type { ScheduleControls, ScheduleKeep, ScheduleOffer, SchedulePanel, ScheduleReads } from '../data/schedules';
 import type {
   CleaningPayload,
   DeviceSettingsGroup,
@@ -17,6 +17,7 @@ import type {
   PastMapPayload,
   PhotosPayload,
   RecordPayload,
+  ScheduleEntry,
 } from '../data/types';
 import type { Routine } from '../data/routines';
 import type { MessageKey, Translate } from '../i18n';
@@ -64,9 +65,14 @@ export type PanelControls = Controls & {
 export type PanelId = 'now' | 'schedule' | 'history' | 'photos' | 'settings';
 
 /** What the card keeps of the tab Schedule of a vacuum, in memory only. */
-export interface ScheduleMemory {
-  /** The clean the user opened, by its id; null for none. */
-  open: string | null;
+export interface ScheduleMemory extends ScheduleKeep {
+  /** What the form may offer, as told last; null until then. */
+  offer: ScheduleOffer | null;
+  /**
+   * The clean just saved, until the list has it: it stays open though the answer came first.
+   * `entries`: the list as first drawn after the answer; the next one decides.
+   */
+  saved?: { id: string; entries?: readonly ScheduleEntry[] } | null;
 }
 
 export interface DashboardData {

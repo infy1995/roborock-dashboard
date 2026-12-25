@@ -1,9 +1,9 @@
 // The cleans the vacuum starts by itself, by their time of day, in one section, and
 // what stands in it while there is no list.
-import type { ComponentChildren } from 'preact';
+import type { ComponentChildren, Ref } from 'preact';
 import { blockText, schedulesStand, type ScheduleControls, type ScheduleReads } from '../../data/schedules';
 import type { ScheduleEntry, SchedulesPayload } from '../../data/types';
-import { cleanText, datePassed, goneText, refusedText, repeatText, whenText } from '../../format/schedules';
+import { cleanText, datePassed, entryText, goneText, refusedText, repeatText } from '../../format/schedules';
 import type { Translate } from '../../i18n';
 import { Icon } from '../../ui/icon';
 import { Notice } from '../../ui/notice';
@@ -18,6 +18,12 @@ interface ListProps {
   now: Date;
   /** The clean shown beside the list, whose row is marked. */
   selected: string | null;
+  /** Changes are not saved yet: every switch and all other cleans wait for that, which a line says. */
+  unsaved: boolean;
+  /** The Save of the form is out: they wait too, without the line. */
+  saving: boolean;
+  /** Add in the head; null where there is none. */
+  add: { disabled: boolean; ref: Ref<HTMLButtonElement>; onAdd(): void } | null;
   /** What its switches send; null without the controls. Whoever may not change the schedule has them dimmed. */
   controls: ScheduleControls | null;
   t: Translate;
@@ -26,10 +32,16 @@ interface ListProps {
 }
 
 export function List(props: ListProps) {
-  const { schedules, entries, reads, t } = props;
+  const { schedules, entries, reads, unsaved, add, t } = props;
   const stands = schedulesStand(schedules, reads);
   return (
-    <Section class="schedule-list" title={t('panel.schedule')} icon="schedule">
+    <Section
+      class="schedule-list"
+      title={t('panel.schedule')}
+      icon="schedule"
+      action={add ? { label: t('schedule.add'), icon: 'add', disabled: add.disabled, ref: add.ref, onClick: add.onAdd } : undefined}
+    >
+      {unsaved && <p class="control-note schedule-unsaved">{t('schedule.save_first')}</p>}
       {stands === 'app' ? (
         <Notice>{t('schedule.kept_in_app')}</Notice>
       ) : stands === 'reading' ? (
@@ -59,7 +71,7 @@ export function List(props: ListProps) {
   );
 }
 
-function Row({ entry, schedules, now, selected, controls, t, language, onOpen }: ListProps & { entry: ScheduleEntry }) {
+function Row({ entry, schedules, now, selected, unsaved, saving, controls, t, language, onOpen }: ListProps & { entry: ScheduleEntry }) {
   const { id, state, time, version } = entry;
   const refused = refusedText(entry, t);
   // Why the vacuum does not accept it, or what is missing of what it cleans.
@@ -102,13 +114,14 @@ function Row({ entry, schedules, now, selected, controls, t, language, onOpen }:
               checked: state === 'on',
               pending,
               // One change at a time; and what cannot be turned on can still be turned off.
-              disabled: !pending && (locked || sending !== null || (state === 'off' && entry.blocked !== null)),
-              name: [...new Set([whenText(entry, t, language), clean])].join(', '),
+              disabled: !pending && (locked || unsaved || sending !== null || (state === 'off' && entry.blocked !== null)),
+              name: entryText(entry, t, language),
               onToggle: () => void controls.send({ action: 'switch_schedule', schedule: id, on: state === 'off', version }),
             }
           : null
       }
       aside={aside}
+      waits={(unsaved || saving) && id !== selected}
       onOpen={() => onOpen(id)}
     />
   );

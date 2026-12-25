@@ -22,11 +22,14 @@ function warningText(warning: Warning, t: Translate): string {
 export const warningName = (warning: Warning) =>
   'key' in warning ? warning.key : `${'unknown' in warning ? 'unknown ' : ''}${warning.error} error`;
 
-/** The notices of a tab, over all its columns; nothing without one. `quiet`: not announced, for one that changes by itself. */
-export function TabNotices({ notices, quiet, t }: { notices: readonly string[]; quiet?: boolean; t: Translate }) {
+/**
+ * The notices of a tab, over all its columns; nothing without one. `quiet`: not announced, for one
+ * that changes by itself. `more`: a second line of the last one.
+ */
+export function TabNotices({ notices, more, quiet, t }: { notices: readonly string[]; more?: string; quiet?: boolean; t: Translate }) {
   return notices.length === 0 ? null : (
     <Section class="tab-notices" warning role="group" aria-label={t('tiles.warnings')}>
-      <WarningList warnings={[]} notices={notices} repeated={quiet} t={t} />
+      <WarningList warnings={[]} notices={notices} more={more} repeated={quiet} t={t} />
     </Section>
   );
 }
@@ -35,12 +38,15 @@ export function TabNotices({ notices, quiet, t }: { notices: readonly string[]; 
 export function WarningList({
   warnings,
   notices = [],
+  more,
   repeated = false,
   t,
 }: {
   warnings: readonly Warning[];
   /** What a control that was refused or failed may have done (data/controls.ts). */
   notices?: readonly string[];
+  /** A second and smaller line of the last notice. */
+  more?: string;
   /** The notices are only shown, not announced, as where that is done elsewhere already. */
   repeated?: boolean;
   t: Translate;
@@ -60,10 +66,13 @@ export function WarningList({
           </li>
         );
       })}
-      {notices.map((text) => (
+      {notices.map((text, index) => (
         <li key={text} role={repeated ? undefined : 'status'}>
           <Icon name="warning" size={20} />
-          <span>{text}</span>
+          <span>
+            {text}
+            {more && index === notices.length - 1 && <span class="warning-advice">{more}</span>}
+          </span>
         </li>
       ))}
     </ul>

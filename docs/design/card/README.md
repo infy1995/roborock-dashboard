@@ -348,8 +348,8 @@ every `settings-*` board has all five.
 ## The 0.19.0 boards
 
 The tab Schedule, second after Now, and the section Next clean on Now. The card shows
-the tab with the switches and Delete, and Next clean. Add and the form are not there yet: an
-opened clean is only shown, with Delete under it.
+all of it but Once: a clean that runs once is only shown, and When has no choice between
+chosen days and Once.
 
 - `schedule-wide`, `schedule-medium`, `schedule-phone`: the list, the map and the form, where Now has
   its columns. A switch acts at once; the rest of a row opens the clean, whose changes wait for Save. In the medium
@@ -378,6 +378,10 @@ opened clean is only shown, with Delete under it.
 - The light theme: the opened row and the chosen days are the tint and the ink of the primary color, the border of the time
   field and the track of a switch that is off are the control gray, warnings and the question of Delete take their
   inks. `system` and `system-light` have a sample of each.
+- The lines of the form that come and go (the nearest date, what Save waits for) keep their place when empty, which the
+  boards do not draw; on a phone the second one also says why the way back waits.
+- On a phone the notice of a Save that the vacuum has otherwise has a second, smaller line with what the vacuum has now, as the
+  advice of a warning on Now. No board draws it.
 - No board draws a wide card with the whole home chosen (the map without a choice and without its hint), a medium or phone form
   that is only shown, the states on a phone, the values of a row of What open (as in Clean on Now), a vacuum whose time zone is not known (no Next clean and no
   Once), nor one that has the tab but takes no changes of its cleans (feature 114 missing).
@@ -674,8 +678,8 @@ guard.
 | [schedule-wide](schedule-wide.html) | Schedule | 1440×900 | `schedules`, panel view, Schedule, the second row | redesign |
 | [schedule-medium](schedule-medium.html) | Schedule, medium layout | 900×1000 | `schedules`, panel view, Schedule, the second row | redesign |
 | [schedule-phone](schedule-phone.html) | Schedule on a phone | 860 wide (two screens of 390) | `schedules`, card view, Schedule: the list, then the second row opened | redesign |
-| [schedule-states-wide](schedule-states-wide.html) | Schedule, the states | 1440 wide | none for the guard (a made board of states) | redesign |
-| [schedule-form-states-wide](schedule-form-states-wide.html) | Schedule, the states of the form | 1440 wide | none for the guard (a made board of states) | redesign |
+| [schedule-states-wide](schedule-states-wide.html) | Schedule, the states | 1440 wide | none for the guard (a made board of states); compared by hand with `schedules` and, for the notices of a Save, `schedules-silent` and `schedules-elsewhere` (rooms chosen) | redesign |
+| [schedule-form-states-wide](schedule-form-states-wide.html) | Schedule, the states of the form | 1440 wide | none for the guard (a made board of states); compared by hand with `schedules` | redesign |
 | [history-wide](history-wide.html) | History | 1440×900 | `past-map`, panel, History tab | now |
 | [history-wide-cramped](history-wide-cramped.html) | History, three columns in a low window | 1440×644 | `past-map`, panel, History tab (a window 700 px high) | now |
 | [history-wide-no-map](history-wide-no-map.html) | History, a clean without a map | 1440×900 | `no-map`, panel, History tab | now |

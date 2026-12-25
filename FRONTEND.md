@@ -32,7 +32,7 @@ does today.
   the cleans, Stage the map with the rooms of the shown one, and Details When and What,
   which stand side by side on a `medium` card where each has 260px. From `medium` the next clean is shown by itself, else
   the first; on a phone a clean opens in place of the list, its map last and only with rooms of the
-  current map. Without a clean to show the section stands alone, across the panel. The line about
+  current map, in the form inside What and only for Rooms. Without a clean to show the section stands alone, across the panel. The line about
   the clock of the vacuum stands once, above the zones. In Photos List holds the section "Show" with
   the filters (on a phone above the photos), Stage the photos by day in tiles
   (the refusals that no viewer shows above them), and Details, in three columns
@@ -903,7 +903,7 @@ are the rules of the controls, which the pull requests that add them keep; where
   time of the vacuum; under it what it cleans and in which mode. Cleans that are on and whose time
   cannot be read are never left unsaid: a line counts them ("Not counting 2 set up in the Roborock app."), and
   without another one the headline is "Set up in the Roborock app". "Schedule" beside the title opens that
-  clean in the tab, or the list where the next one is not known. The section is not there without either, thus also during a clean,
+  clean in the tab, or the list where the next one is not known; a form there with changes, or whose Save is out, stays. The section is not there without either, thus also during a clean,
   and while the schedules are not known: "Now" says nothing about it, the tab does. A focus in
   it goes to "This clean" when a clean starts, else to "Details" of the last clean; "Schedule" gives it to the
   row it opens, on a phone to the way back, and to the list where it opens no clean there.
@@ -919,7 +919,7 @@ are the rules of the controls, which the pull requests that add them keep; where
   clean; an unknown reason has no words. An opened clean says that it can be turned off, on or deleted here
   only where that holds. While the rooms of the current map are not known, a clean of
   rooms does not say why it cannot be changed. Without the right to
-  change the schedule one line over the list says so, all switches are dimmed and there is no Delete. With
+  change the schedule one line over the list says so, all switches are dimmed and there is no Delete, no form, and Add is dimmed. With
   `controls: false` On and Off stand as text, without that line. What a change has to say stands at the top of the tab, one at a time, until the next change, the
   next version of that clean or a new connection. **Delete** stands at the end of an opened clean and asks first
   (`Question`), with the focus on Cancel; Esc and Cancel give it back to Delete. Once the clean is deleted the focus
@@ -927,6 +927,32 @@ are the rules of the controls, which the pull requests that add them keep; where
   tap, and never touch what Clean will clean. Rows stay while they are read again; what
   was not read is never shown as "no cleans". A clean deleted elsewhere closes, and the focus goes
   to the row shown last, else to the first one.
+- **The form of a schedule** (`panels/schedule/form.tsx`; the boards' `schedule-*`). A clean that can be
+  changed here opens as the form, and Add opens an empty one, once the integration told the modes; the rest stays text. The
+  form changes a draft (`data/schedules.ts`) that the shell keeps by vacuum, so it outlives another tab, another
+  vacuum, another width and a reconnect; only Save sends, once. Without a change of the user's the draft
+  follows the list and the map; with one it stays whatever comes, also when its clean is gone, and out of sight while the user may not change schedules, whichever clean is looked at then. While it has changes the other
+  rows, Add, the way back and every switch, also that of its own clean, wait with one line
+  ("Save or cancel the changes first.", under the title of the list, on a phone under Save), as a switch would give the clean another version and Save would be refused.
+  Save waits only for what a line under it names (or, while the rooms of the map are not known, the line of
+  What), never for a change of the user's; the place of that line, as that of the nearest date, is always kept, so that
+  nothing of the form moves under a second quick tap. On a phone it names what Save waits for first, else why the way back
+  waits. While a change of another clean is out Save waits too, dimmed and without a line: the ring of that clean's switch
+  in the list says it (on a phone one step back). Save reads "Save and turn on" for a clean that is not on. While it is
+  out the whole form waits, for up to a minute and a half, as it was sent: a push changes nothing of it. A saved clean is open
+  then, without a notice unless it is off, is not accepted or has other settings than those chosen. Any other answer keeps the
+  form with one notice at the top of the tab, and nothing is sent again by itself (`afterSave`): after a clean that
+  changed or was stored at another time or place the next Save replaces what the vacuum has now, after one that is gone it makes a new
+  clean, and after a change of the map the rooms are to be chosen again; one that was not confirmed stays the same clean. Of one
+  stored elsewhere the notice says to delete it unless it is known to be off. A form without a change of the user's takes over a clean that
+  somebody else changed, so that "Save and turn on" undoes nothing. Once the list has the clean as the form shows it, the form is done as after a
+  saved one, also when its Save was not confirmed. What a Save has to say stays with its draft, else with its clean, through a reconnect and
+  another vacuum, until the next Save, Cancel or a change of that clean here. Without a changed draft it goes also with another version of the clean and
+  as the user opens another one, taps Add or goes back to the list. On a phone, where no row stands beside the form, that notice has a second line with what
+  the vacuum has now ("On the vacuum now: …"), where it differs from what was set; it comes with the notice, so nothing moves later. Cancel drops the changes: a new clean gives back what was open before it and the focus
+  to Add; on a phone the list comes back. On the map the rooms of the draft have checks, no
+  numbers, and never touch what Clean cleans; the hint to tap them is not there while no tap is taken. On a phone Save and Cancel stick to the bottom of the
+  window as the last thing of the tab, so that nothing stays under them.
 - **The jobs of the dock** (Maintenance on the boards' `settings-*`; `DockJobs` of
   `ui/controls.tsx`): "Clean the tray" and "Drain the vacuum's tank", each a pill without
   an icon under a sentence of what it does. A tap sends the control once. The pill waits
@@ -1271,8 +1297,8 @@ are the rules of the controls, which the pull requests that add them keep; where
   tap hits a pin). The width and look specs walk the tabs by their buttons,
   so a new panel is checked by them without editing them.
   `card/e2e/settings.spec.ts` holds the columns of Settings at each form, its groups and
-  a switch, `card/e2e/schedule.spec.ts` the columns of Schedule, its way back and
-  the two targets of a row on a phone, and the focus of the question of Delete.
+  a switch, `card/e2e/schedule.spec.ts` the columns of Schedule, its way back,
+  Save at the bottom of a phone, rooms by touch, the form by keyboard and the two targets of a row on a phone, and the focus of the question of Delete.
 - `scripts/wsl_mockup_guard.sh` (rule 10) puts each board beside the demo; it
   does not fail on a difference, so whoever runs it looks at the pictures. Which demo
   state, panel and width belong to each board is in the table of the boards'

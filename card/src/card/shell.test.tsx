@@ -9,7 +9,8 @@ import liveFloorSettings from '../../../tests/fixtures/websocket/live_floor_sett
 import liveIdle from '../../../tests/fixtures/websocket/live_idle.json';
 import liveSchedules from '../../../tests/fixtures/websocket/live_schedules.json';
 import type { Hass } from '../data/hass';
-import type { LivePayload, MapRoomsPayload, PastMapPayload } from '../data/types';
+import { newDraft } from '../data/schedules';
+import type { LivePayload, MapRoomsPayload, PastMapPayload, RoomModeSettings } from '../data/types';
 import { areaMm } from '../data/zones';
 import { createTranslator } from '../i18n';
 import {
@@ -953,6 +954,151 @@ describe('shell and the photos', () => {
     render(null, root);
     await card('vacuum.other');
     expect(seen.at(-1)).toBe(other);
+  });
+});
+
+describe('the draft of a schedule', () => {
+  it('leaves the rooms and the zones of Clean as they were', async () => {
+    vi.spyOn(console, 'debug').mockImplementation(() => {});
+    const labels = [{ id: 16, x: 0.25, y: 0.25 }, { id: 17, x: 0.5, y: 0.75 }];
+    const { ok } = commands.answers.schedules.examples;
+    const fake = fakeConnection();
+    const hass = fakeHass({
+      connection: fake.connection,
+      callWS: <T,>(message: object) => {
+        const { type } = message as { type: string };
+        const answers: Record<string, unknown> = { 'roborock_dashboard/map_rooms': { ...HOUSE, labels }, 'roborock_dashboard/schedules': ok };
+        return Promise.resolve((answers[type] ?? { read: 'busy', cleaning: null }) as T);
+      },
+    });
+    let clean: RoomChoice;
+    const Probe: PanelDef['component'] = ({ data }) => {
+      clean = data.controls!.rooms;
+      return null;
+    };
+    const root = await mount(
+      <Shell
+        hass={hass} entityId={VACUUM} name="Robot" state="docked" stateText="Docked" t={createTranslator('en')}
+        panels={[{ id: 'now', titleKey: 'panel.now', icon: 'now', component: Probe }, PANELS.find(({ id }) => id === 'schedule')!]}
+      />,
+    );
+    const live = { ...liveSchedules, map_entity: MAP, map_rooms_version: HOUSE.version, rooms: { 16: 'Kitchen', 17: 'Living room' } };
+    await settle(() => fake.latest('live').send(live));
+    await vi.waitFor(() => expect(clean.grid).not.toBeNull());
+    await act(() => clean.setZones([ROOM_ZONE]));
+    await act(() => clean.choose('rooms'));
+    await act(() => clean.toggle(16));
+    const chosen = () => ({ area: clean.area, chosen: clean.chosen, zones: clean.zones });
+    const before = chosen();
+    expect(before).toEqual({ area: 'rooms', chosen: [16], zones: [ROOM_ZONE] });
+
+    const press = (name: string) => settle(() => button(root, name)!.click());
+    const tapRoom = (id: number) => settle(() => root.querySelector<HTMLElement>(`.map-room[data-room="${id}"]`)!.click());
+    const inForm = () => root.querySelector('.schedule-what .clean-tab[aria-checked="true"]')!.textContent;
+    const open = async () => {
+      await settle(() => root.querySelector<HTMLElement>('[data-entry="1766570000001"] button')!.click());
+      await settle(() => {
+        const img = root.querySelector<HTMLImageElement>('img.map')!;
+        Object.defineProperty(img, 'naturalWidth', { value: 400 });
+        Object.defineProperty(img, 'naturalHeight', { value: 300 });
+        img.dispatchEvent(new Event('load'));
+      });
+    };
+    await press('Schedule');
+    await open();
+    expect(inForm()).toBe('Rooms (2)');
+    await tapRoom(16);
+    expect(inForm()).toBe('Rooms (1)');
+    await press('Cancel');
+    await open();
+    await tapRoom(16);
+    await press('Whole home');
+    await press('Now');
+    expect(chosen()).toEqual(before);
+  });
+
+  /** The card with a clean of rooms open in the form, whose Save gets this answer. */
+  const opened = async (control: object) => {
+    vi.spyOn(console, 'debug').mockImplementation(() => {});
+    const labels = [{ id: 16, x: 0.25, y: 0.25 }, { id: 17, x: 0.5, y: 0.75 }];
+    const { ok } = commands.answers.schedules.examples;
+    const fake = fakeConnection();
+    const hass = fakeHass({
+      connection: fake.connection,
+      callWS: <T,>(message: object) => {
+        const { type } = message as { type: string };
+        const answers: Record<string, unknown> = {
+          'roborock_dashboard/map_rooms': { ...HOUSE, labels }, 'roborock_dashboard/schedules': ok, 'roborock_dashboard/control': control,
+        };
+        return Promise.resolve((answers[type] ?? { read: 'busy', cleaning: null }) as T);
+      },
+    });
+    const root = await mount(
+      <Shell hass={hass} entityId={VACUUM} name="Robot" state="docked" stateText="Docked" t={createTranslator('en')} panels={PANELS} />,
+    );
+    const { schedules } = liveSchedules;
+    const id = '1766570000001';
+    const push = (more: object) =>
+      settle(() => fake.latest('live').send({
+        ...liveSchedules, map_entity: MAP, map_rooms_version: HOUSE.version, rooms: { 16: 'Kitchen', 17: 'Living room' },
+        schedules: { ...schedules, entries: schedules.entries.map((one) => (one.id === id ? { ...one, ...more } : one)) },
+      }));
+    await push({});
+    await settle(() => button(root, 'Schedule')!.click());
+    await settle(() => root.querySelector<HTMLElement>(`[data-entry="${id}"] button`)!.click());
+    const save = () => settle(() => root.querySelector<HTMLElement>('.schedule-save .control-main')!.click());
+    return { root, push, save, entry: schedules.entries.find((one) => one.id === id)! };
+  };
+
+  it('takes what its Save had to say with it as the user goes back to the list', async () => {
+    const { root, save } = await opened({ code: 'busy' });
+    await save();
+    expect(texts(root, '.tab-notices li').join()).toContain('The vacuum is busy now.');
+    await settle(() => root.querySelector<HTMLElement>('.back')!.click());
+    expect(root.querySelector('.schedule-list')).not.toBeNull();
+    expect(texts(root, '.tab-notices li').join()).not.toContain('The vacuum is busy now.');
+  });
+
+  it('is done once the vacuum has its rooms so, though its Save was not confirmed', async () => {
+    const { root, push, save, entry } = await opened({ code: 'timeout' });
+    const tuesday = () => root.querySelector<HTMLElement>('.schedule-days [aria-label="Tuesday"]')!;
+    const was = tuesday().getAttribute('aria-pressed');
+    await settle(() => tuesday().click());
+    await save();
+    expect(texts(root, '.tab-notices li').join()).toContain("didn't confirm");
+    expect(root.textContent).toContain('Save or cancel the changes first.');
+    const { days } = entry;
+    await push({ version: 'ffff', state: 'on', days: was === 'true' ? days!.filter((day) => day !== 2) : [...days!, 2] });
+    expect(texts(root, '.tab-notices li').join()).not.toContain("didn't confirm");
+    expect(root.textContent).not.toContain('Save or cancel the changes first.');
+    expect(tuesday().getAttribute('aria-pressed')).not.toBe(was);
+  });
+
+  it('is kept by vacuum for as long as the card lives, and never shown for another', async () => {
+    const memory = newCardMemory();
+    let schedule: DashboardData['schedule'];
+    const Probe: PanelDef['component'] = ({ data }) => {
+      schedule = data.schedule;
+      return null;
+    };
+    const card = (entityId: string, root?: HTMLElement) =>
+      mount(
+        <Shell
+          hass={fakeHass()} entityId={entityId} name="Robot" state="docked" stateText="Docked" memory={memory}
+          panels={[{ id: 'now', titleKey: 'panel.now', icon: 'now', component: Probe }]} t={createTranslator('en')}
+        />,
+        root,
+      );
+    const root = await card(VACUUM);
+    expect(schedule!.draft).toBeNull();
+    const draft = newDraft(commands.answers.schedules.examples.ok.modes as RoomModeSettings[], 1766570000009);
+    const held = { draft, from: draft };
+    schedule!.draft = held;
+    await card('vacuum.other', root);
+    expect(schedule!.draft).toBeNull();
+    render(null, root);
+    await card(VACUUM);
+    expect(schedule!.draft).toBe(held);
   });
 });
 

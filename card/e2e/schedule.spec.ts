@@ -1,5 +1,7 @@
 // The tab Schedule: the focus and the order of an opened clean on a phone, the two targets of a
-// row, the question of Delete, and the columns of a wide card in the panel view. What the rows say is in its unit tests.
+// row, Save at the bottom of a phone and a form that does not move, rooms by touch and the form by
+// keyboard, the question of Delete, and the columns of a wide card in the panel view. What the rows
+// say is in its unit tests.
 import type { Locator, Page } from '@playwright/test';
 import { expect, loadedMap, openDemo, RECORDED_AT, setNarrow, settled, sticking, test } from './card';
 
@@ -22,6 +24,8 @@ test('on a phone a row opens its clean, the map below, and Back gives the focus 
   await rooms(card).click({ position: { x: box.width - 10, y: box.height - 6 } });
   const back = card.getByRole('button', { name: 'Back to Schedule', exact: true });
   await expect(back).toBeFocused();
+  // The form, once the vacuum's modes are known.
+  await expect(card.locator('.schedule-save')).toBeVisible();
   await loadedMap(card);
   const tops = [];
   for (const part of [back, card.locator('.schedule-head'), card.locator('.schedule-when'), card.locator('.schedule-what'), card.locator('.map-view')]) {
@@ -31,6 +35,106 @@ test('on a phone a row opens its clean, the map below, and Back gives the focus 
   expect(await sticking(card)).toEqual([]);
   await back.click();
   await expect(rooms(card).getByRole('button')).toBeFocused();
+});
+
+test('on a phone Save stays at the bottom of the window and leaves the last thing of the form clear', { tag: '@phone' }, async ({ page }) => {
+  const card = await openSchedule(page);
+  await setNarrow(page, card);
+  await rooms(card).getByRole('button').click();
+  const save = card.locator('.schedule-save');
+  await expect(save).toBeVisible();
+  await loadedMap(card);
+  // A second quick tap must not miss: neither the first change nor what Save waits for moves anything of the form.
+  const day = card.locator('.schedule-days button');
+  const places = async () =>
+    Promise.all([day.first(), card.locator('.map-view'), save].map(async (part) => (await part.boundingBox())!));
+  const before = await places();
+  await day.first().tap();
+  await expect(save).toContainText('Save or cancel the changes first.');
+  expect(await places()).toEqual(before);
+  for (const at of [0, 5, 6]) {
+    await day.nth(at).tap();
+  }
+  await expect(save).toContainText('Choose a time and at least one day.');
+  expect(await places()).toEqual(before);
+  const height = page.viewportSize()!.height;
+  await page.evaluate(() => scrollTo(0, 0));
+  const top = (await save.boundingBox())!;
+  expect(Math.abs(top.y + top.height - height)).toBeLessThanOrEqual(1);
+  await page.evaluate(() => scrollTo(0, document.scrollingElement!.scrollHeight));
+  const [foot, last] = [(await save.boundingBox())!, (await card.getByRole('button', { name: 'Delete', exact: true }).boundingBox())!];
+  expect(last.y + last.height).toBeLessThanOrEqual(foot.y);
+});
+
+test('on a low phone taps on the map of the form choose rooms, and Save stays in the window all the way down', { tag: '@phone' }, async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 650 });
+  const card = await openSchedule(page);
+  await setNarrow(page, card);
+  await card.getByRole('button', { name: 'Add', exact: true }).tap();
+  const save = card.locator('.schedule-save');
+  await expect(save).toBeVisible();
+  await card.locator('.schedule-what .clean-tab', { hasText: 'Rooms' }).tap();
+  await loadedMap(card);
+  const kitchen = card.locator('.schedule-what .map-room').first();
+  await kitchen.scrollIntoViewIfNeeded();
+  await kitchen.tap();
+  await expect(kitchen).toHaveAttribute('aria-pressed', 'true');
+  const whole = async () => {
+    const box = (await save.boundingBox())!;
+    expect(box.y).toBeGreaterThanOrEqual(0);
+    expect(box.y + box.height).toBeLessThanOrEqual(650 + 1);
+    return box;
+  };
+  const end = await page.evaluate(() => document.scrollingElement!.scrollHeight - innerHeight);
+  expect(end).toBeGreaterThan(0);
+  for (const part of [0, 0.5, 1]) {
+    await page.evaluate((top) => scrollTo(0, top), end * part);
+    await whole();
+  }
+  const last = (await card.locator('.schedule-what .setting-row').last().boundingBox())!;
+  expect(last.y + last.height).toBeLessThanOrEqual((await whole()).y);
+});
+
+test('the keyboard goes through a new clean from Add to Save, and a Save stored elsewhere keeps the form', { tag: '@desktop' }, async ({ page }) => {
+  const card = await openSchedule(page, { state: 'schedules-elsewhere', view: 'panel' });
+  await loadedMap(card);
+  const add = card.getByRole('button', { name: 'Add', exact: true });
+  await expect(add).not.toHaveAttribute('aria-disabled', 'true');
+  await add.focus();
+  await page.keyboard.press('Enter');
+  const time = card.locator('.schedule-time input');
+  await expect(time).toBeFocused();
+  // The letter is for a browser that shows 12 hours.
+  await page.keyboard.type('0610a');
+  await expect(time).toHaveValue('06:10');
+  /** Tab, or Shift and Tab, until the part has the focus. */
+  const reach = async (part: Locator, key = 'Tab') => {
+    for (let presses = 0; presses < 40; presses += 1) {
+      if (await part.evaluate((element) => (element.getRootNode() as ShadowRoot).activeElement === element)) {
+        return;
+      }
+      await page.keyboard.press(key);
+    }
+    await expect(part).toBeFocused();
+  };
+  await reach(card.getByRole('button', { name: 'Tuesday', exact: true }));
+  await page.keyboard.press('Space');
+  const rooms = card.locator('.schedule-what .clean-tab', { hasText: 'Rooms' });
+  await reach(card.locator('.schedule-what .clean-tab', { hasText: 'Whole home' }));
+  await page.keyboard.press('ArrowRight');
+  await expect(rooms).toHaveAttribute('aria-checked', 'true');
+  // The map stands before the form.
+  const room = card.locator('.zone-stage .map-room').last();
+  await reach(room, 'Shift+Tab');
+  await page.keyboard.press('Enter');
+  await expect(room).toHaveAttribute('aria-pressed', 'true');
+  const save = card.locator('.schedule-save .control-main');
+  await reach(save);
+  await page.keyboard.press('Enter');
+  await expect(card.getByText('so the card turned this clean off')).toBeVisible();
+  await expect(save).toBeFocused();
+  await expect(save).toHaveText('Save and turn on');
+  await expect(room).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('on a phone the switch and the rest of a row are two targets', { tag: '@phone' }, async ({ page }) => {
@@ -61,8 +165,9 @@ test('on a phone the switch and the rest of a row are two targets', { tag: '@pho
 test('Delete asks with the focus on Cancel, and gives it to the next row', { tag: '@desktop' }, async ({ page }) => {
   const card = await openSchedule(page, { view: 'panel' });
   await rooms(card).getByRole('button').click();
+  await expect(card.locator('.schedule-save')).toBeVisible();
   const remove = card.getByRole('button', { name: 'Delete', exact: true });
-  const cancel = card.getByRole('button', { name: 'Cancel', exact: true });
+  const cancel = card.locator('.schedule-delete').getByRole('button', { name: 'Cancel', exact: true });
   await remove.focus();
   await page.keyboard.press('Enter');
   await expect(cancel).toBeFocused();

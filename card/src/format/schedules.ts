@@ -18,6 +18,9 @@ const DAY_KEYS: readonly MessageKey[] = [
   'schedule.saturday',
 ];
 
+/** The days of the week as the form has them (0 is Sunday). */
+export const DAYS_FROM_MONDAY: readonly number[] = [1, 2, 3, 4, 5, 6, 0];
+
 /** The days of the week from Monday (0 is Sunday); three or more in a row as their first and last. */
 export function daysText(days: readonly number[], t: Translate): string {
   if (days.length === 7) {
@@ -45,6 +48,21 @@ const datePart = (date: string, options: Intl.DateTimeFormatOptions, language: s
   );
 
 const DAY_AND_MONTH = { day: 'numeric', month: 'short' } as const;
+
+/** The name of a day of the week on its button, in two letters. */
+export const dayText = (day: number, t: Translate): string => t(DAY_KEYS[day]).slice(0, 2);
+
+/** Its whole name, on its own: `Monday`. */
+export const dayName = (day: number, language: string): string =>
+  // 1 September 2024 was a Sunday.
+  capitalize(datePart(`2024-09-0${1 + day}`, { weekday: 'long' }, language));
+
+/** The nearest date of a draft (`2026-12-25`): `Next: Friday, 25 December`. */
+export const nearestText = (date: string, t: Translate, language: string): string =>
+  t('schedule.nearest', {
+    weekday: datePart(date, { weekday: 'long' }, language),
+    date: datePart(date, { day: 'numeric', month: 'long' }, language),
+  });
 
 /** The date of a schedule that runs once: `24 Dec`; null for one that runs on days of the week. */
 export const onceText = ({ date }: ScheduleEntry, language: string): string | null =>
@@ -128,6 +146,10 @@ export const modeText = ({ values }: ScheduleEntry, t: Translate): string | null
 export const cleanText = (entry: ScheduleEntry, t: Translate): string =>
   [placeText(entry, t), modeText(entry, t)].filter(Boolean).join(', ');
 
+/** A schedule in one line: `17:30 Mon–Fri, Whole home, Vac & Mop`; what is said of the same thing twice is said once. */
+export const entryText = (entry: ScheduleEntry, t: Translate, language: string): string =>
+  [...new Set([whenText(entry, t, language), cleanText(entry, t)])].join(', ');
+
 /** Why the vacuum does not accept a schedule and what to do about it; null for one it accepts. */
 export function refusedText({ state, edit, rooms }: ScheduleEntry, t: Translate): string | null {
   if (state !== 'disable') {
@@ -149,6 +171,39 @@ export function goesBothWays(entry: ScheduleEntry, { zone, can_turn_on_other }: 
     !rooms?.some(({ on_map }) => on_map === false) &&
     (date === null || (zone !== null && !datePassed(entry, zone, now)))
   );
+}
+
+/**
+ * Why a schedule cannot be changed here, and what can be done with it instead; null for one that
+ * can, and while it is not known. That it can be turned off or on and deleted is said only
+ * where that holds.
+ */
+export function closedText(
+  { kind, state, map, rooms, edit }: ScheduleEntry,
+  { other, unsure, changes, bothWays }: {
+    /** Its rooms are of another map; or whether they are is not known yet. */
+    other: boolean;
+    unsure: boolean;
+    /** Whether the user has the switch and Delete. */
+    changes: boolean;
+    /** Whether it can be turned off and on again (`goesBothWays`). */
+    bothWays: boolean;
+  },
+  t: Translate,
+): string | null {
+  if (edit !== 'none' || state === 'disable') {
+    return null;
+  }
+  if (kind === 'patrol') {
+    return t(changes && state === 'on' ? 'schedule.open_patrol' : 'schedule.open_patrol_only');
+  }
+  if (other) {
+    return t(changes && bothWays ? 'schedule.open_other_map' : 'schedule.open_other_map_only');
+  }
+  if (unsure && map !== null && rooms?.length) {
+    return null;
+  }
+  return t(changes && bothWays ? 'schedule.open_unknown' : 'schedule.open_unknown_app');
 }
 
 /** How many rooms of a schedule are no longer on the map; null for none. */

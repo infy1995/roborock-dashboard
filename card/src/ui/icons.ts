@@ -18,6 +18,7 @@ import {
   mdiChevronLeft,
   mdiChevronRight,
   mdiCircleSmall,
+  mdiClockOutline,
   mdiClose,
   mdiCloseThick,
   mdiDeleteOutline,
@@ -44,6 +45,7 @@ import {
   mdiPlayCircleOutline,
   mdiPlaylistPlay,
   mdiPlus,
+  mdiPlusThick,
   mdiRefresh,
   mdiReplay,
   mdiRoutes,
@@ -81,6 +83,7 @@ export const ICONS = {
   // Tabs, and the sections they open.
   now: mdiRobotVacuum,
   schedule: mdiCalendarClock,
+  timeOfDay: mdiClockOutline,
   history: mdiHistory,
   photos: mdiImageMultipleOutline,
   settings: mdiTune,
@@ -176,6 +179,8 @@ export const ICONS = {
   // (ui/room-choice.tsx), what is kept (Save of the order), and the value a setting
   // has in its list (ui/setting-list.tsx).
   chosen: mdiCheck,
+  // A new thing of a list; the thin plus is that of the zoom.
+  add: mdiPlusThick,
   // The cleaning order of the rooms (ui/order-section.tsx), and starting it over.
   order: mdiFormatListNumbered,
   restart: mdiReplay,

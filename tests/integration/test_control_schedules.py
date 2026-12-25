@@ -30,7 +30,7 @@ from custom_components.roborock_dashboard.control import (
     ControlResult,
     async_control,
 )
-from custom_components.roborock_dashboard.live import ScheduleView
+from custom_components.roborock_dashboard.live import LiveClean, ScheduleView
 from custom_components.roborock_dashboard.manager import (
     VacuumManager,
     async_get_managers,
@@ -1096,6 +1096,38 @@ async def test_rooms_stored_as_the_whole_home_are_turned_off(
     assert robot.view.status == "ready"
     assert robot.manager.unsure_saves == {}
     robot.agrees()
+
+
+@pytest.mark.parametrize("stores", ["as_sent", "whole_home", "other_water"])
+@pytest.mark.parametrize("edits", [False, True])
+async def test_the_list_tells_a_save_before_its_answer(
+    robot: Robot, edits: bool, stores: Any
+) -> None:
+    """The card opens a saved clean at the answer, and closes one the list lacks."""
+    robot.vacuum.timer_stores = stores
+    timer_id = FIRST if edits else NEW
+    pushed: list[dict[str, tuple[str, str | None]]] = []
+
+    def hear(live: LiveClean, _events: object) -> None:
+        assert live.schedules is not None
+        entries = live.schedules.entries
+        pushed.append({entry.id: (entry.version, entry.state) for entry in entries})
+
+    robot.manager.add_live_listener(hear)
+
+    async def save() -> tuple[Any, Any]:
+        data = robot.request(timer_id, rooms=[KITCHEN], days=[2])
+        result = await async_control(robot.manager, "save_schedule", data)
+        return result, pushed[-1].get(timer_id) if pushed else None
+
+    (result, shown), _ = await robot.outcome(asyncio.ensure_future(save()))
+
+    expected = "ok" if stores == "as_sent" else "saved_differently"
+    assert result.code == expected
+    entry = robot.manager.schedule_entry(result.found)
+    assert entry is not None
+    assert shown == (entry.version, entry.state)
+    assert entry.state == ("off" if stores == "whole_home" else "on")
 
 
 async def test_it_is_turned_off_also_after_the_end(

@@ -115,6 +115,7 @@ export function EntryRow({
   dim,
   toggle,
   aside,
+  waits = false,
   onOpen,
   rowRef,
 }: {
@@ -128,6 +129,8 @@ export function EntryRow({
   toggle: { checked: boolean; pending: boolean; disabled: boolean; name: string; onToggle(): void } | null;
   /** What stands in the place of the switch where there is none. */
   aside?: ComponentChildren;
+  /** It cannot be opened now: dimmed, and a tap on it does nothing. */
+  waits?: boolean;
   onOpen(): void;
   rowRef?: Ref<HTMLElement>;
 }) {
@@ -135,8 +138,8 @@ export function EntryRow({
   const usable = toggle !== null && !toggle.disabled && !toggle.pending;
   const press = usePress(() => (usable ? toggle.checked : null));
   return (
-    <div class={['entry-row', selected && 'selected', dim && 'dim'].filter(Boolean).join(' ')}>
-      <SettingRow label={label} note={note} current={selected} rowRef={rowRef} onTap={onOpen} />
+    <div class={['entry-row', selected && 'selected', dim && 'dim', waits && 'waits'].filter(Boolean).join(' ')}>
+      <SettingRow label={label} note={note} current={selected} off={waits} dim={false} rowRef={rowRef} onTap={() => !waits && onOpen()} />
       {toggle ? (
         <button
           type="button"

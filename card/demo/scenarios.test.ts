@@ -13,6 +13,7 @@ import type {
   PhotosPayload,
   RecordPayload,
   RoomSettingsAnswer,
+  ScheduleReadAnswer,
 } from '../src/data/types';
 import { createFakeHass, SCENARIOS, type Scenario } from './fake-hass';
 import { ID_FIELDS, laterDay, loadScenario, RECORDED_SCENARIOS, TIME_FIELDS } from './scenarios';
@@ -394,11 +395,44 @@ describe('the demo that starts rooms and zones with settings of their own', () =
 describe('the demo of the schedules', () => {
   it.each(['schedules', 'idle', 'cleaning'] as const)('answers the ask in "%s"', async (scenario) => {
     const hass = createFakeHass(scenario, () => {}).hass('en');
-    expect(await hass.callWS(ask('roborock_dashboard/schedules', { panel: 'schedule' }))).toEqual({ code: 'ok' });
+    const { modes, ...rest } = await hass.callWS<ScheduleReadAnswer>(ask('roborock_dashboard/schedules', { panel: 'schedule' }));
+    expect(rest).toEqual({ code: 'ok', can_save: true, takes_rooms: true });
+    expect(modes!.map(({ mode }) => mode)).toEqual(['smart_mode', 'vac_then_mop', 'vac_and_mop', 'mop', 'vacuum']);
   });
 });
 
 describe('the demo of a change of a schedule', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('works out the next clean anew, by the clock of the vacuum', async () => {
+    // A Monday evening for the vacuum.
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-07T19:30:00Z') });
+    // The demo moves its recording to the time it is loaded at.
+    vi.resetModules();
+    const demo = await import('./fake-hass');
+    const { connection, callWS } = demo.createFakeHass('schedules', () => {}).hass('en');
+    const pushed: LivePayload[] = [];
+    await connection.subscribeMessage<LivePayload>((live) => pushed.push(live), ask(SUBSCRIBE_LIVE));
+    await vi.waitFor(() => expect(pushed).toHaveLength(1));
+    const { next, entries } = pushed[0].schedules!;
+    expect(next).toMatchObject({ date: '2026-12-08', time: '17:30' });
+    const { id, version, values } = entries.find((one) => one.id === next!.id)!;
+    const save = async (time: string, days: number[]) => {
+      await callWS(ask('roborock_dashboard/control', {
+        action: 'save_schedule', schedule: id, version, time, days, values, place: { kind: 'whole_home' },
+      }));
+      return pushed.at(-1)!.schedules!.next;
+    };
+    expect(await save('06:10', [2])).toEqual({ id, date: '2026-12-08', time: '06:10', days_ahead: 1 });
+    expect(await save('23:50', [1])).toEqual({ id, date: '2026-12-07', time: '23:50', days_ahead: 0 });
+    // Another clean is sooner than one of the next Monday.
+    const later = await save('00:01', [1]);
+    expect(later!.id).not.toBe(id);
+    expect(later!.date < '2026-12-14').toBe(true);
+  });
+
   it('pushes it before the answer, and takes the next clean with it', async () => {
     const { connection, callWS } = createFakeHass('schedules', () => {}).hass('en');
     const pushed: LivePayload[] = [];
@@ -409,10 +443,46 @@ describe('the demo of a change of a schedule', () => {
       callWS(ask('roborock_dashboard/control', { action, schedule: next!.id, ...more }));
     expect(await change('switch_schedule', { on: false, version: '' })).toEqual({ code: 'ok' });
     const off = pushed.at(-1)!.schedules!;
-    expect([off.next, off.entries.find(({ id }) => id === next!.id)!.state]).toEqual([null, 'off']);
+    expect(off.entries.find(({ id }) => id === next!.id)!.state).toBe('off');
+    expect(off.next!.id).not.toBe(next!.id);
     expect(off.entries).toHaveLength(entries.length);
+    const save = { action: 'save_schedule', time: '06:10', days: [2], values: entries.find(({ id }) => id === next!.id)!.values };
+    const added = { ...save, schedule: '1766570000099', version: null, place: { kind: 'rooms', map: 0, map_rooms_version: '', segments: [17] } };
+    const answer = await callWS<ControlAnswer>(ask('roborock_dashboard/control', added));
+    expect([answer.code, answer.schedule]).toMatchObject(['ok', { id: '1766570000099', state: 'on' }]);
+    const saved = pushed.at(-1)!.schedules!;
+    expect(saved.entries).toHaveLength(entries.length + 1);
+    expect(saved.entries.at(-1)).toMatchObject({ time: '06:10', days: [2], state: 'on', edit: 'all', rooms: [{ id: 17, name: 'Living room', on_map: true }] });
+    expect(await callWS(ask('roborock_dashboard/control', { action: 'delete_schedule', schedule: '1766570000099' }))).toEqual({ code: 'ok' });
     expect(await change('delete_schedule')).toEqual({ code: 'ok' });
     expect(pushed.at(-1)!.schedules!.entries.map(({ id }) => id)).toEqual(entries.map(({ id }) => id).filter((id) => id !== next!.id));
+  });
+});
+
+describe('the demo of a Save that does not go as asked', () => {
+  const saveRooms = async (scenario: Scenario) => {
+    const { connection, callWS } = createFakeHass(scenario, () => {}).hass('en');
+    const pushed: LivePayload[] = [];
+    await connection.subscribeMessage<LivePayload>((live) => pushed.push(live), ask(SUBSCRIBE_LIVE));
+    await vi.waitFor(() => expect(pushed).toHaveLength(1));
+    const [first] = pushed[0].schedules!.entries;
+    const answer = await callWS<ControlAnswer>(ask('roborock_dashboard/control', {
+      action: 'save_schedule', schedule: first.id, version: first.version, time: '06:10', days: [2], values: first.values,
+      place: { kind: 'rooms', map: 0, map_rooms_version: '', segments: [17] },
+    }));
+    return { answer, first, now: pushed.at(-1)!.schedules!.entries.find(({ id }) => id === first.id)! };
+  };
+
+  it('is not confirmed, and the schedule stays as it was', async () => {
+    const { answer, first, now } = await saveRooms('schedules-silent');
+    expect(answer).toEqual({ code: 'timeout' });
+    expect(now).toEqual(first);
+  });
+
+  it('is stored as the whole home and turned off, which the list and the answer say', async () => {
+    const { answer, now } = await saveRooms('schedules-elsewhere');
+    expect(answer).toMatchObject({ code: 'saved_differently', differs: 'time_or_place', schedule: { version: now.version, state: 'off' } });
+    expect(now).toMatchObject({ state: 'off', rooms: [], time: '06:10' });
   });
 });
 

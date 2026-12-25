@@ -9,13 +9,19 @@ import { Icon } from './icon';
  * "‹ History" (`text`, the name of the tab) and is named "Back to History"
  * (`label`): a button named "History" alone would be the tab's.
  */
-export function Back({ text, label, onBack }: { text: string; label: string; onBack(): void }) {
+export function Back({ text, label, waits = false, onBack }: {
+  text: string;
+  label: string;
+  /** Dimmed, and a tap does nothing, as while what is open has changes; never `disabled`, so that a focus on it stays. */
+  waits?: boolean;
+  onBack(): void;
+}) {
   const button = useRef<HTMLButtonElement>(null);
   useLayoutEffect(() => {
     focusIfLost(button.current!);
   }, []);
   return (
-    <button ref={button} type="button" class="back" aria-label={label} onClick={onBack}>
+    <button ref={button} type="button" class="back" aria-label={label} aria-disabled={waits || undefined} onClick={() => !waits && onBack()}>
       <Icon name="previous" size={22} />
       {text}
     </button>
