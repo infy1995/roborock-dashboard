@@ -2230,7 +2230,8 @@ subscription that lasts while the figures are on screen (`wanted` of `useLoadabl
 it nothing is sent, also not after a reconnect, and what was answered stays). It
 subscribes anew at the first render of another day in Home Assistant's zone
 (`config.time_zone`, else the browser's), with no timer of its own, a minute after midnight
-at the earliest, as Home Assistant's clock may be behind the browser's. The days of the
+at the earliest, as Home Assistant's clock may be behind the browser's. While the answer is
+still of the day before, it subscribes anew at a later render, every 5 minutes at most. The days of the
 figures are plain dates and are written as they stand (`card/src/format/statistics.ts`).
 
 ## Statistics of the rooms

@@ -49,6 +49,8 @@ does today.
   history holds one, Statistics with an integration that has them; with one part there is no
   switch. "In total" stands above Cleans only. Statistics (the class `zones-statistics`) has columns of
   one width, three on a wide card and two on a medium one, and "Cleans over time" in the first.
+  The chosen week or month stays while another part or a failure stands in its place, until
+  History is left; a focus whose bar or section goes moves to the chosen bar, else to the notice.
   Choosing another part closes the opened record,
   a record opened from "Now" shows Cleans, and each part has its own newest record beside
   the list and starts at its top (its place is not kept). Stage holds the map of the shown clean, or a line at its top (no map, or

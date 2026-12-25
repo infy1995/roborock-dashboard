@@ -1,6 +1,7 @@
 // The statistics of History: what the integration counted of the cleans it kept. A figure
 // it does not know is a dash, never 0, and one that some cleans do not tell is a minimum.
-import { useEffect, useState } from 'preact/hooks';
+import type { RefObject } from 'preact';
+import { useEffect, useLayoutEffect } from 'preact/hooks';
 import type { Loadable } from '../../data/hooks';
 import type { StatisticsPayload, StatisticsPeriod } from '../../data/types';
 import {
@@ -17,6 +18,7 @@ import { DASH, formatArea, formatDuration, formatWhole } from '../../format/valu
 import type { Translate } from '../../i18n';
 import { Bars } from '../../ui/bars';
 import { FactList, Stat, StatGrid } from '../../ui/blocks';
+import { focusIfLost, holdsFocus } from '../../ui/focus';
 import { ErrorNotice, Notice } from '../../ui/notice';
 import { RadioTabs } from '../../ui/radio-tabs';
 import { sayOnChange } from '../../ui/said';
@@ -27,8 +29,20 @@ interface Words {
   language: string;
 }
 
+/** The period the user chose; the panel keeps it, as the section may go and come back. */
+export interface Picked {
+  unit: PeriodUnit;
+  /** Its first day, so that it stays as newer periods come; null for the one that goes on. */
+  start: string | null;
+}
+
+interface Choice {
+  picked: Picked;
+  onPick(picked: Picked): void;
+}
+
 /** The figures of a period that some of its cleans may not tell. */
-type Figure = 'area' | 'duration' | 'mop_washes' | 'emptyings' | 'avoided';
+type Figure = 'interrupted' | 'area' | 'duration' | 'mop_washes' | 'emptyings' | 'avoided';
 
 /** A figure of a period in words. */
 function figure(period: StatisticsPeriod, name: Figure, { t, language }: Words): string {
@@ -53,7 +67,7 @@ function rowsOf(period: StatisticsPeriod, words: Words): [string, string | null]
   }
   return [
     [t('totals.time'), figure(period, 'duration', words)],
-    [t('statistics.interrupted'), formatWhole(period.interrupted, language)],
+    [t('statistics.interrupted'), figure(period, 'interrupted', words)],
     [t('details.mop_washes'), figure(period, 'mop_washes', words)],
     [t('statistics.emptyings'), figure(period, 'emptyings', words)],
     [t('statistics.avoided'), figure(period, 'avoided', words)],
@@ -62,18 +76,16 @@ function rowsOf(period: StatisticsPeriod, words: Words): [string, string | null]
 }
 
 /** The weeks or months as bars of the cleaned area, and the figures of the chosen one. */
-function CleansOverTime({ figures, ...words }: { figures: StatisticsPayload } & Words) {
+function CleansOverTime({ figures, picked, onPick, ...words }: { figures: StatisticsPayload } & Choice & Words) {
   const { t, language } = words;
   const { today, since } = figures;
-  const [unit, setUnit] = useState<PeriodUnit>('week');
-  // By its first day, so that it stays as newer periods come; null for the one that goes on.
-  const [chosen, setChosen] = useState<string | null>(null);
+  const { unit } = picked;
   const periods = unit === 'week' ? figures.weeks : figures.months;
   const newest = periods[periods.length - 1];
   if (since === null || newest === undefined) {
     return <Notice>{t('statistics.empty')}</Notice>;
   }
-  const period = periods.find(({ start }) => start === chosen) ?? newest;
+  const period = periods.find(({ start }) => start === picked.start) ?? newest;
   const range = periodRange(period, today, t, language);
   const rows = rowsOf(period, words);
   return (
@@ -87,8 +99,7 @@ function CleansOverTime({ figures, ...words }: { figures: StatisticsPayload } & 
         chosen={unit}
         onChoose={(next) => {
           if (next !== unit) {
-            setUnit(next);
-            setChosen(null);
+            onPick({ unit: next, start: null });
           }
         }}
       />
@@ -106,7 +117,7 @@ function CleansOverTime({ figures, ...words }: { figures: StatisticsPayload } & 
           open: isCurrent(one, today),
         }))}
         selected={period.start}
-        onSelect={(start) => setChosen(start === newest.start ? null : start)}
+        onSelect={(start) => onPick({ unit, start: start === newest.start ? null : start })}
       />
       <div>
         <div class="period-title">{periodTitle(unit, period, today, t, language)}</div>
@@ -139,12 +150,17 @@ function stateOf(figures: Loadable<StatisticsPayload>): string | null {
 export function Statistics({
   figures,
   memory,
+  zones,
+  picked,
+  onPick,
   ...words
 }: {
   figures: Loadable<StatisticsPayload>;
   /** What the card keeps of the vacuum, with which what was logged is kept. */
   memory: object;
-} & Words) {
+  /** The zones of the panel, in which a focus may be lost. */
+  zones: RefObject<HTMLElement | null>;
+} & Choice & Words) {
   const { t } = words;
   const state = stateOf(figures);
   useEffect(() => {
@@ -152,6 +168,23 @@ export function Statistics({
       sayOnChange(memory, 'roborock-dashboard-card: statistics: %s', state);
     }
   }, [state, memory]);
+  // What had the focus may go with this render (a section or a notice in place of the
+  // other, a bar older than the eight): read while it is still on the page.
+  const hadFocus = holdsFocus(zones.current);
+  useLayoutEffect(() => {
+    const list = hadFocus && zones.current?.querySelector('.zone-list');
+    if (!list) {
+      return;
+    }
+    const bar = list.querySelector<HTMLElement>('.bar[aria-checked="true"]');
+    const next = bar ?? list.querySelector<HTMLElement>('.notice');
+    if (next) {
+      if (!bar) {
+        next.tabIndex = -1;
+      }
+      focusIfLost(next);
+    }
+  });
   if (figures.status === 'loading') {
     return <Notice>{t('notice.loading')}</Notice>;
   }
@@ -163,7 +196,7 @@ export function Statistics({
   }
   return (
     <Section class="over-time" icon="overTime" title={t('statistics.over_time')}>
-      <CleansOverTime figures={figures.data} {...words} />
+      <CleansOverTime figures={figures.data} picked={picked} onPick={onPick} {...words} />
     </Section>
   );
 }

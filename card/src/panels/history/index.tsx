@@ -6,7 +6,7 @@
 // stand above the list, which scrolls under them. A switch above it all chooses what
 // is shown: the cleans, the patrols where there are any, above which stand no totals,
 // or the statistics, in columns of their own.
-import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { PanelProps } from '../../card/panels';
 import { Back } from '../../ui/back';
 import { focusIfLost, holdsFocus } from '../../ui/focus';
@@ -16,7 +16,7 @@ import { sayOnChange } from '../../ui/said';
 import { useVisible } from '../../ui/visible';
 import { Details } from './details';
 import { List, newestFirst } from './list';
-import { Statistics } from './statistics';
+import { Statistics, type Picked } from './statistics';
 import { Totals } from './totals';
 import { HistoryViews, listOf, viewsOf } from './view';
 
@@ -104,6 +104,7 @@ export function HistoryPanel(props: PanelProps) {
   const zones = useRef<HTMLDivElement>(null);
   const onScreen = useVisible(zones);
   const figures = data.useStatistics(view === 'statistics' && onScreen);
+  const [picked, setPicked] = useState<Picked>({ unit: 'week', start: null });
   const closing =
     shown === null && zones.current?.querySelector('.zone-stage:focus-within, .zone-details:focus-within')
       ? preselected.current
@@ -184,7 +185,15 @@ export function HistoryPanel(props: PanelProps) {
           <>
             {choice}
             <div key={view} class="statistics-scroll" {...{ [SCROLL_NAME]: t('history.statistics') }}>
-              <Statistics figures={figures} memory={data.photoChanges} t={t} language={props.language} />
+              <Statistics
+                figures={figures}
+                memory={data.photoChanges}
+                zones={zones}
+                picked={picked}
+                onPick={setPicked}
+                t={t}
+                language={props.language}
+              />
             </div>
           </>
         }

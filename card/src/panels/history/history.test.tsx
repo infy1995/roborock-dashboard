@@ -3,7 +3,7 @@ import liveIdle from '../../../../tests/fixtures/websocket/live_idle.json';
 import record from '../../../../tests/fixtures/websocket/record.json';
 import statistics from '../../../../tests/fixtures/websocket/statistics.json';
 import { act } from 'preact/test-utils';
-import { PANELS, type DashboardData, type Nav } from '../../card/panels';
+import { PANELS, type DashboardData, type HistoryView, type Nav } from '../../card/panels';
 import { newCardMemory, Shell } from '../../card/shell';
 import { type Loadable, type PastMapView, usePastMap, useRecord } from '../../data/hooks';
 import type { VacuumFacts } from '../../data/facts';
@@ -2379,6 +2379,18 @@ describe('the patrols', () => {
       await mount(element({ history: both, useRecord, useStatistics }, {}, 'en', form), root);
       expect(useStatistics).toHaveBeenLastCalledWith(false);
       expect(rows(root)).toHaveLength(fixture.records.length);
+    });
+
+    it('keep the chosen month while the cleans are shown', async () => {
+      const at = (view: HistoryView) =>
+        element({ history: both, useStatistics: () => figures }, { view }, 'en', 'narrow');
+      const root = await mount(at('statistics'));
+      await settle(() => tab(root, 'Month').click());
+      await settle(() => root.querySelector<HTMLElement>('.bar')!.click());
+      await mount(at('cleans'), root);
+      expect(root.querySelector('.bar')).toBeNull();
+      await mount(at('statistics'), root);
+      expect(texts(root, '.period-title')).toEqual(['November']);
     });
   });
 

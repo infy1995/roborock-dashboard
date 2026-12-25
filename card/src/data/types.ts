@@ -514,7 +514,7 @@ export interface StatisticsPeriod {
   start: string;
   end: string;
   cleans: number;
-  interrupted: number;
+  interrupted: number | null;
   /** The cleaned area in m². */
   area: number | null;
   /** Seconds of cleaning. */
@@ -523,7 +523,7 @@ export interface StatisticsPeriod {
   emptyings: number | null;
   avoided: number | null;
   patrols: number;
-  /** Which of the five figures above `patrols` some clean does not tell: the number is a minimum then. */
+  /** Which of the six figures from `interrupted` to `avoided` some clean does not tell: the number is a minimum then. */
   partial: string[];
 }
 

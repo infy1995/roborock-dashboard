@@ -12,17 +12,16 @@ import type { StatisticsPayload } from './types';
  */
 const CLOCK_SLACK_MS = 60_000;
 
-/** The day in Home Assistant's zone; in the browser's where that is not known or not a zone. */
-function dayAt(zone: string | undefined): string {
-  const now = new Date(Date.now() - CLOCK_SLACK_MS);
-  return wallTime(zone ?? null, now)?.date ?? now.toDateString();
-}
+/** The least time between two requests while the answer is of the day before. */
+const BEHIND_MS = 5 * 60_000;
 
 /**
  * The figures of the cleans, subscribed while `wanted` (they are on screen); what
  * came before stays without it. The integration sends them when a clean changes them
  * and not when the day turns, so they are subscribed anew at the first render of
- * another day in Home Assistant's zone, the old ones staying until the answer.
+ * another day in Home Assistant's zone, the old ones staying until the answer. An
+ * answer still of the day before (the clock here is ahead) is asked for again at a
+ * later render, not sooner than `BEHIND_MS` after the last request.
  */
 export function useStatistics(
   hass: Hass,
@@ -30,19 +29,40 @@ export function useStatistics(
   wanted: boolean,
 ): Loadable<StatisticsPayload> {
   const { connection } = hass;
-  const day = dayAt(hass.config.time_zone);
-  const days = useRef({ day, turned: 0 });
+  const now = new Date(Date.now() - CLOCK_SLACK_MS);
+  const home = wallTime(hass.config.time_zone ?? null, now)?.date;
+  // The browser's day where the zone is not known or not a zone.
+  const day = home ?? now.toDateString();
+  const days = useRef({ day, turned: 0, cause: '' });
+  // When it was asked last, and the day of what is shown.
+  const asked = useRef(0);
+  const told = useRef<string | null>(null);
+  const turn = (cause: string) => {
+    days.current = { day, turned: days.current.turned + 1, cause };
+  };
   if (days.current.day !== day) {
-    days.current = { day, turned: days.current.turned + 1 };
+    turn('the day changed');
+  } else if (
+    home !== undefined &&
+    told.current !== null &&
+    told.current < home &&
+    Date.now() - asked.current >= BEHIND_MS
+  ) {
+    turn('the answer was of the day before');
   }
-  return useLoadable(hass, entityId, {
+  const figures = useLoadable<StatisticsPayload>(hass, entityId, {
     command: SUBSCRIBE_STATISTICS,
     subject: entityId,
     detail: 0,
     retries: days.current.turned,
-    retryCause: 'the day changed',
+    retryCause: days.current.cause,
     standing: true,
     wanted,
-    start: (handlers) => subscribeStatistics(connection, entityId, handlers),
+    start: (handlers) => {
+      asked.current = Date.now();
+      return subscribeStatistics(connection, entityId, handlers);
+    },
   });
+  told.current = figures.status === 'ready' ? figures.data.today : null;
+  return figures;
 }

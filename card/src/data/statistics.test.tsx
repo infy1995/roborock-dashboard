@@ -65,6 +65,42 @@ describe('useStatistics', () => {
     expect(fake.subscriptions).toHaveLength(2);
   });
 
+  it('asks again for an answer of the day before, every 5 minutes at most and only while it is', async () => {
+    const fake = fakeConnection();
+    const hook = probe(fake, 'Pacific/Auckland');
+    const at = async (time: string, wanted = true) => {
+      vi.setSystemTime(new Date(`2026-12-24T${time}Z`));
+      await hook.show(wanted);
+    };
+    const answer = (today: string) => settle(() => fake.latest('statistics').send(figures(today)));
+    await at('10:50:00');
+    await answer('2026-12-24');
+    // The clock here is ahead: Home Assistant's day has not turned yet.
+    await at('11:02:00');
+    expect(fake.subscriptions).toHaveLength(2);
+    await answer('2026-12-24');
+    await at('11:06:59');
+    expect(fake.subscriptions).toHaveLength(2);
+    await at('11:07:00');
+    await hook.show();
+    expect(fake.subscriptions).toHaveLength(3);
+    expect(debug).toHaveBeenLastCalledWith(
+      ASKED_AGAIN,
+      'roborock_dashboard/subscribe_statistics',
+      'the answer was of the day before',
+    );
+    await answer('2026-12-24');
+    // Not while it is not on screen; then the return is the request.
+    await at('11:20:00', false);
+    expect(fake.subscriptions).toHaveLength(3);
+    await at('11:20:00');
+    await hook.show();
+    expect(fake.subscriptions).toHaveLength(4);
+    await answer('2026-12-25');
+    await at('11:40:00');
+    expect(fake.subscriptions).toHaveLength(4);
+  });
+
   it('ends the subscription while it is not wanted, and takes it up once without Loading', async () => {
     const fake = fakeConnection();
     const hook = probe(fake);
@@ -78,6 +114,8 @@ describe('useStatistics', () => {
     await settle(() => fake.reconnect());
     expect(fake.subscriptions).toHaveLength(1);
     expect(hook.last()).toEqual({ status: 'ready', data: figures('2026-12-24') });
+    // Nor does the log say that it was asked for.
+    expect(debug).not.toHaveBeenCalledWith(ASKED_AGAIN, expect.anything(), expect.anything());
 
     await hook.show();
     await settle();

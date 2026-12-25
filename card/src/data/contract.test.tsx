@@ -191,7 +191,9 @@ describe('the payload examples', () => {
     // A figure that some clean does not tell is named by its own field.
     const partial = [...figures.weeks, ...figures.months].flatMap((period) => period.partial);
     expect(partial.length).toBeGreaterThan(0);
-    for (const name of partial) expect(['area', 'duration', 'mop_washes', 'emptyings', 'avoided']).toContain(name);
+    for (const name of partial) {
+      expect(['interrupted', 'area', 'duration', 'mop_washes', 'emptyings', 'avoided']).toContain(name);
+    }
   });
 });
 

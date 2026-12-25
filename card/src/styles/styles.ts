@@ -2874,6 +2874,10 @@ button.part > .icon:last-of-type {
   overflow-wrap: anywhere;
   cursor: pointer;
 }
+/* Three long words side by side on the smallest phone. */
+:is(.narrow, .split) .clean-tab {
+  padding: 0 2px;
+}
 .clean-tab[aria-checked='true'] {
   background: color-mix(in srgb, var(--rr-tile) 85%, var(--primary-text-color));
   color: var(--primary-text-color);

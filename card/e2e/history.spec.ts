@@ -88,6 +88,23 @@ for (const width of [320, 1440]) {
   });
 }
 
+test('the three parts of History are whole words in Polish on the smallest phone', async ({ page }) => {
+  const card = await openDemo(page, { state: 'statistics', lang: 'pl' });
+  // A window of 320 px, less the margins of a dashboard.
+  await setWidth(page, 288);
+  await openTab(card, 'Historia');
+  const parts = card.locator('.zone-list > .clean-tabs .clean-tab');
+  await expect(parts).toHaveText(['Sprzątania', 'Patrole', 'Statystyki']);
+  const lines = await parts.evaluateAll((all) =>
+    all.map((part) => {
+      const text = document.createRange();
+      text.selectNodeContents(part);
+      return text.getClientRects().length;
+    }),
+  );
+  expect(lines).toEqual([1, 1, 1]);
+});
+
 test('the history and a clean in the dark theme', async ({ page }, testInfo) => {
   await page.clock.setFixedTime(NOON);
   const card = await openDemo(page, { lang: 'pl', theme: 'dark' });

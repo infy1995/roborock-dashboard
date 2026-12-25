@@ -8,6 +8,7 @@ import liveDockSettings from '../../../tests/fixtures/websocket/live_dock_settin
 import liveFloorSettings from '../../../tests/fixtures/websocket/live_floor_settings.json';
 import liveIdle from '../../../tests/fixtures/websocket/live_idle.json';
 import liveSchedules from '../../../tests/fixtures/websocket/live_schedules.json';
+import statisticsExample from '../../../tests/fixtures/websocket/statistics.json';
 import type { Hass } from '../data/hass';
 import { newDraft } from '../data/schedules';
 import type { LivePayload, MapRoomsPayload, PastMapPayload, RoomModeSettings } from '../data/types';
@@ -710,6 +711,35 @@ describe('shell and the photos', () => {
     state.mockReturnValue('visible');
     await turned();
     expect(asked()).toBe(before + 1);
+    state.mockRestore();
+  });
+
+  it('subscribes to the statistics only while they are on screen, and once more on the return', async () => {
+    const { root, fake } = await show(PANELS);
+    const asked = () => fake.subscriptions.filter((s) => s.message.type === 'roborock_dashboard/subscribe_statistics');
+    await settle(() => fake.latest('live').send(liveIdle));
+    await settle(() => button(root, 'History')!.click());
+    await settle(() =>
+      fake.latest('history').send({ ...historyExample, patrols: { records: [], total: 0 } }),
+    );
+    expect(root.querySelector('[data-area="cleans"]')).not.toBeNull();
+    expect(asked()).toHaveLength(0);
+    await settle(() => root.querySelector<HTMLElement>('[data-area="statistics"]')!.click());
+    expect(asked()).toHaveLength(1);
+    await settle(() => {
+      asked()[0].accept();
+      asked()[0].send(statisticsExample);
+    });
+    const state = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    const turned = () => settle(() => document.dispatchEvent(new Event('visibilitychange')));
+    await turned();
+    expect(asked()[0].unsubscribe).toHaveBeenCalledTimes(1);
+    expect(asked()).toHaveLength(1);
+    state.mockReturnValue('visible');
+    await turned();
+    expect(asked()).toHaveLength(2);
+    // What was there stays until the answer.
+    expect(root.querySelectorAll('.bar')).toHaveLength(statisticsExample.weeks.length);
     state.mockRestore();
   });
 
