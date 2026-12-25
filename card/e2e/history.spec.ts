@@ -58,7 +58,7 @@ test('the patrols have a list of their own, and the way back gives the focus to 
   await expect(rows).toHaveCount(4);
   await rows.nth(1).focus();
   await page.keyboard.press('Enter');
-  await expect(card.getByText('Maps of patrols are only in the Roborock app.')).toBeVisible();
+  await expect(card.getByText("The card doesn't show maps or photos of patrols yet. You can find them in the Roborock app.")).toBeVisible();
   const back = card.getByRole('button', { name: 'Back to History', exact: true });
   await expect(back).toBeFocused();
   await page.keyboard.press('Enter');

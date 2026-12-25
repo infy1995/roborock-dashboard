@@ -478,7 +478,7 @@ What the card does today, in every panel:
   clean is kept." The card asks for the map only once for each clean it is
   opened, never for the newest clean it shows by itself and never after a push of
   the history. For a patrol it asks for none and shows no map of today either: the line
-  says "Maps of patrols are only in the Roborock app." A pin in History asks the robot for nothing: it opens the photo
+  says "The card doesn't show maps or photos of patrols yet. You can find them in the Roborock app." A pin in History asks the robot for nothing: it opens the photo
   the integration saved for it, or says "No photo". While the record itself
   loads or failed, its notice stands at the top of Stage, as the line without a
   map does, and Details is empty; the zones stay when the record comes.

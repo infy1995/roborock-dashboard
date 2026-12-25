@@ -959,8 +959,8 @@ shows the time it began, the kind of patrol, how long it took and how it was sta
 the same icon as a clean for how it ended.
 
 An opened patrol shows its time, how it was started, its type, why it ended and its error,
-and its timeline if the robot recorded one. It has no map: "Maps of patrols are only in the
-Roborock app.", and the integration never asks the robot for one. Cleans and patrols count
+and its timeline if the robot recorded one. The card shows no
+maps or photos of patrols yet: you can find them in the Roborock app. Cleans and patrols count
 together towards the length of the history set in the [options](entities.md#options), and
 "Show older" adds to both lists.
 

@@ -168,7 +168,7 @@
   "details.map_floor": "Today's map of this floor",
   "details.map_saving_off": "Keeping the maps of past cleans is switched off.",
   "details.map_none": "No map of this clean is kept.",
-  "details.map_patrol": "Maps of patrols are only in the Roborock app.",
+  "details.map_patrol": "The card doesn't show maps or photos of patrols yet. You can find them in the Roborock app.",
   "format.today": "Today",
   "format.yesterday": "Yesterday",
   "format.room": "Room {id}",

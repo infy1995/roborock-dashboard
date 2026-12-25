@@ -2306,7 +2306,7 @@ describe('the patrols', () => {
       { history: both, useRecord: () => ready({ ...opened, map_entity: 'image.map' }), usePastMap, mapPicture },
       { view: 'patrols', recordId: 21 },
     );
-    expect(texts(root, '.zone-stage')).toEqual(['Maps of patrols are only in the Roborock app.']);
+    expect(texts(root, '.zone-stage')).toEqual(["The card doesn't show maps or photos of patrols yet. You can find them in the Roborock app."]);
     expect(usePastMap).not.toHaveBeenCalled();
     expect(mapPicture).not.toHaveBeenCalled();
     expect(root.querySelector('.stat')).toBeNull();

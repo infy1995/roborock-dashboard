@@ -168,7 +168,7 @@
   "details.map_floor": "Aktualna mapa tego piętra",
   "details.map_saving_off": "Zapisywanie map poprzednich sprzątań jest wyłączone.",
   "details.map_none": "Nie ma zapisanej mapy tego sprzątania.",
-  "details.map_patrol": "Mapy patroli są tylko w aplikacji Roborock.",
+  "details.map_patrol": "Karta nie pokazuje jeszcze map ani zdjęć z patroli. Znajdziesz je w aplikacji Roborock.",
   "format.today": "Dzisiaj",
   "format.yesterday": "Wczoraj",
   "format.room": "Pokój {id}",
