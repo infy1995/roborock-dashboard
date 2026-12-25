@@ -3,6 +3,7 @@
 // integration sent on the simulated vacuum, moved to the demo's time.
 import type { Hass, HassEntity } from '../src/data/hass';
 import { wallTime } from '../src/data/schedules';
+import type { HistoryPayload } from '../src/data/types';
 
 interface Recorded {
   request: Record<string, unknown>;
@@ -44,6 +45,8 @@ const SOURCES = {
   'long-clean': { folder: 'long-clean', frames: [0] },
   'past-map': { folder: 'past-map', frames: [0] },
   'new-clean': { folder: 'past-map', frames: [0, 1] },
+  patrols: { folder: 'patrols', frames: [0] },
+  statistics: { folder: 'statistics', frames: [0] },
   'no-map': { folder: 'no-map', frames: [0, 1] },
   photos: { folder: 'photos', frames: [0] },
   // The same photos for a user who may not delete them (fake-hass.ts says it).
@@ -89,6 +92,12 @@ const SOURCES = {
   'dock-work': { folder: 'cleaning', frames: [0] },
   // The same clean with the robot's state made by fake-hass.ts: unfinished on the dock, in an error, offline.
   unfinished: { folder: 'cleaning', frames: [0] },
+  // What the vacuum says on Now that is no fault (fake-hass.ts): with the clean paused, unfinished, and over.
+  'notes-paused': { folder: 'cleaning', frames: [0] },
+  'notes-paused-soon': { folder: 'cleaning', frames: [0] },
+  'notes-quiet': { folder: 'cleaning', frames: [0] },
+  'notes-off-peak': { folder: 'cleaning', frames: [2] },
+  'notes-off-peak-no-hour': { folder: 'cleaning', frames: [2] },
   'error-open': { folder: 'cleaning', frames: [0] },
   error: { folder: 'cleaning', frames: [0] },
   'error-unknown': { folder: 'cleaning', frames: [0] },
@@ -107,7 +116,12 @@ export const folderOf = (name: RecordedScenario): string => SOURCES[name].folder
  * state of an image entity is one too (the time of its picture). The time of day
  * of a setting (`07:05`) is no moment, and stays.
  */
-export const TIME_FIELDS = ['begin', 'end', 'time', 'seen'] as const;
+export const TIME_FIELDS = ['begin', 'end', 'time', 'seen', 'last', 'untold_last'] as const;
+/**
+ * The days of the statistics (`2026-12-25`), which stay as recorded: they count from the
+ * `today` that comes with them, and a week moved by some days would not start on a Monday.
+ */
+export const DAY_FIELDS = ['today', 'since', 'start', 'end', 'last_day', 'untold_last_day'] as const;
 /**
  * The fields that hold an id, which may be the time a clean began, as seconds:
  * never shifted, or nothing would be found by them.
@@ -122,6 +136,8 @@ const TIME_OF_DAY = /^\d\d:\d\d(-\d\d:\d\d)?$/;
  * year. It is moved by whole days, as far as the date of its zone moved.
  */
 const DATE = /^(\d{4}-)?\d\d-\d\d$/;
+/** The same with its year, as the statistics have it. */
+export const FULL_DATE = /^\d{4}-\d\d-\d\d$/;
 
 /** A day of the calendar, `days` later; one without a year counts in that of `year`. */
 export function laterDay(date: string, days: number, year: string): string {
@@ -216,7 +232,7 @@ export function loadScenario(name: RecordedScenario, now: Date): RecordedScenari
       if (typeof value === 'number') {
         return value + by;
       }
-      return typeof value === 'string' && !TIME_OF_DAY.test(value) ? later(value) : value;
+      return typeof value === 'string' && !TIME_OF_DAY.test(value) && !FULL_DATE.test(value) ? later(value) : value;
     }
     return typeof value === 'string' && FILE.test(value) ? picture(value) : value;
   }
@@ -269,11 +285,17 @@ export function loadScenario(name: RecordedScenario, now: Date): RecordedScenari
             request,
             'event',
           ).event,
-        ) as { records?: unknown[] };
+        ) as Partial<HistoryPayload>;
         const { limit } = request as { limit?: number };
         // The history is recorded with the largest limit.
         return payload.records && limit !== undefined
-          ? { ...payload, records: payload.records.slice(0, limit) }
+          ? {
+              ...payload,
+              records: payload.records.slice(0, limit),
+              ...(payload.patrols && {
+                patrols: { ...payload.patrols, records: payload.patrols.records.slice(0, limit) },
+              }),
+            }
           : payload;
       },
     };

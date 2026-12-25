@@ -248,6 +248,15 @@
       "demo": null
     },
     {
+      "file": "now-notes-states-wide.html",
+      "title": "Now, what the vacuum says",
+      "width": 1440,
+      "height": null,
+      "stage": "now",
+      "later": "Nothing: all is built. The line of a paused clean, the line with the hours of do not disturb, the two lines about the map, and the row Charging of the Dock section.",
+      "demo": null
+    },
+    {
       "file": "now-clean-actions-wide.html",
       "title": "Now, actions during a clean",
       "width": 1440,
@@ -369,7 +378,6 @@
       "width": 1440,
       "height": 900,
       "stage": "now",
-      "later": "Nothing: all is built.",
       "demo": [{ "state": "past-map", "view": "panel", "tab": "History", "wait": ".past-map img.map" }]
     },
     {
@@ -378,7 +386,6 @@
       "width": 1440,
       "height": 644,
       "stage": "now",
-      "later": "Nothing: all is built.",
       "demo": [{ "state": "past-map", "view": "panel", "tab": "History", "wait": ".past-map img.map" }]
     },
     {
@@ -387,7 +394,6 @@
       "width": 1440,
       "height": 900,
       "stage": "now",
-      "later": "Nothing: all is built.",
       "demo": [{ "state": "no-map", "view": "panel", "tab": "History", "wait": ".clean-facts" }]
     },
     {
@@ -396,7 +402,6 @@
       "width": 1440,
       "height": 900,
       "stage": "now",
-      "later": "Nothing: all is built.",
       "demo": [
         {
           "state": "idle",
@@ -413,7 +418,6 @@
       "width": 900,
       "height": 1000,
       "stage": "now",
-      "later": "Nothing: all is built.",
       "demo": [{ "state": "past-map", "view": "panel", "tab": "History", "wait": ".past-map img.map" }]
     },
     {
@@ -423,10 +427,65 @@
       "height": null,
       "screens": "Two phone screens of 390 px: the list, and a clean opened from it.",
       "stage": "now",
-      "later": "Nothing: all is built.",
       "demo": [
         { "state": "past-map", "view": "card", "tab": "History" },
         { "state": "past-map", "view": "card", "tab": "History", "click": ".record >> nth=3", "wait": ".past-map img.map" }
+      ]
+    },
+    {
+      "file": "history-statistics-wide.html",
+      "title": "History, the statistics",
+      "width": 1440,
+      "height": 900,
+      "stage": "now",
+      "later": "Nothing: all is built.",
+      "demo": [{ "state": "statistics", "view": "panel", "tab": "History", "click": "[data-area=\"statistics\"]", "wait": ".bars" }]
+    },
+    {
+      "file": "history-statistics-medium.html",
+      "title": "History, the statistics, medium layout",
+      "width": 900,
+      "height": 1000,
+      "stage": "now",
+      "later": "Nothing: all is built.",
+      "demo": [{ "state": "statistics", "view": "panel", "tab": "History", "click": "[data-area=\"statistics\"]", "wait": ".bars" }]
+    },
+    {
+      "file": "history-statistics-phone.html",
+      "title": "History, the statistics on a phone",
+      "width": 390,
+      "height": null,
+      "stage": "now",
+      "later": "Nothing: all is built.",
+      "demo": [{ "state": "statistics", "view": "card", "tab": "History", "click": "[data-area=\"statistics\"]", "wait": ".bars" }]
+    },
+    {
+      "file": "history-statistics-states-wide.html",
+      "title": "History, the states of the statistics",
+      "width": 1440,
+      "height": null,
+      "stage": "now",
+      "later": "Nothing: all is built.",
+      "demo": null
+    },
+    {
+      "file": "history-patrols-wide.html",
+      "title": "History, the patrols",
+      "width": 1440,
+      "height": 900,
+      "stage": "now",
+      "demo": [{ "state": "patrols", "view": "panel", "tab": "History", "click": "[data-area=\"patrols\"]", "wait": ".clean-facts" }]
+    },
+    {
+      "file": "history-patrols-phone.html",
+      "title": "History, the patrols on a phone",
+      "width": 860,
+      "height": null,
+      "screens": "Two phone screens of 390 px: the list of patrols, and a patrol opened from it.",
+      "stage": "now",
+      "demo": [
+        { "state": "patrols", "view": "card", "tab": "History", "click": "[data-area=\"patrols\"]" },
+        { "state": "patrols", "view": "card", "tab": "History", "click": ["[data-area=\"patrols\"]", ".record >> nth=0"], "wait": ".clean-facts" }
       ]
     },
     {

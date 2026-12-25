@@ -73,6 +73,7 @@ function element(
           return answer;
         },
         usePhotos: () => ({ status: 'loading' }),
+        useStatistics: () => ({ status: 'loading' }),
         useDeviceSettings: () => ({ retry: () => {}, opening: false, retrying: new Set() }),
         settingsGroups: new Map(),
         ...noSchedules(),
@@ -91,7 +92,7 @@ function element(
         facts: noFacts(),
         ...data,
       }}
-      nav={{ panel: 'now', recordId: null, available: () => true, open, ...nav }}
+      nav={{ panel: 'now', recordId: null, view: 'cleans', available: () => true, open, ...nav }}
       t={createTranslator(language)}
       form={form}
       language={language}
@@ -390,7 +391,7 @@ describe('the cleans before the last one', () => {
     // No chevron, unlike a row of History: the clean opens in another tab.
     expect(section.querySelector('.record-chevron')).toBeNull();
     await settle(() => rows[1].click());
-    expect(open).toHaveBeenCalledWith('history', five[2].record_id);
+    expect(open).toHaveBeenCalledWith('history', five[2].record_id, 'cleans');
   });
 
   it('names the start of a clean from its code when the library has no name for it', async () => {
@@ -418,7 +419,7 @@ describe('the cleans before the last one', () => {
     // Not the name of the tab, which it would be taken for.
     expect(action.getAttribute('aria-label')).toBe('All cleans in History');
     await settle(() => action.click());
-    expect(open).toHaveBeenCalledWith('history', null);
+    expect(open).toHaveBeenCalledWith('history', null, 'cleans');
   });
 
   it('lists fewer when there are fewer, and none without an earlier clean', async () => {

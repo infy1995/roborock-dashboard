@@ -17,6 +17,7 @@ import obstaclePhoto from '../../../tests/fixtures/websocket/obstacle_photo.json
 import pastMaps from '../../../tests/fixtures/websocket/past_map.json';
 import photos from '../../../tests/fixtures/websocket/photos.json';
 import record from '../../../tests/fixtures/websocket/record.json';
+import statistics from '../../../tests/fixtures/websocket/statistics.json';
 import { createTranslator } from '../i18n';
 import { fakeConnection, fakeHass, mount, settle, VACUUM } from '../testing/fake-hass';
 import { hasSettings } from '../panels/settings';
@@ -30,6 +31,7 @@ import {
   subscribeHistory,
   subscribeLive,
   subscribePhotos,
+  subscribeStatistics,
   updatePhoto,
 } from './client';
 import {
@@ -59,6 +61,7 @@ import type {
   DeviceRowStatus,
   DeviceSettingRow,
   DockAction,
+  LiveNotes,
   LivePayload,
   MapRoomsPayload,
   PastMapPayload,
@@ -72,6 +75,7 @@ import type {
   ScheduleReadAnswer,
   ScheduleReadCode,
   SchedulesPayload,
+  StatisticsPayload,
   TimelineEvent,
 } from './types';
 
@@ -166,7 +170,11 @@ describe('the payload examples', () => {
       ...payload,
       events: steps(payload.events),
     }));
-    const list: HistoryPayload = { ...history, records: history.records.map(known) };
+    const patrols = { ...history.patrols, records: history.patrols.records.map(known) };
+    const list: Required<HistoryPayload> = { ...history, records: history.records.map(known), patrols };
+    // The integration keeps them apart: the card shows each list as it is.
+    expect(list.records.map((summary) => summary.patrol)).toEqual([false, false, false]);
+    expect(list.patrols.records.map((summary) => summary.patrol)).toEqual([true]);
     const one: Required<RecordPayload> = {
       ...known(record),
       events: steps(record.events),
@@ -179,6 +187,13 @@ describe('the payload examples', () => {
       record.record_id,
       photos.photos.length,
     ]);
+    const figures: Required<StatisticsPayload> = statistics;
+    // A figure that some clean does not tell is named by its own field.
+    const partial = [...figures.weeks, ...figures.months].flatMap((period) => period.partial);
+    expect(partial.length).toBeGreaterThan(0);
+    for (const name of partial) {
+      expect(['interrupted', 'area', 'duration', 'mop_washes', 'emptyings', 'avoided']).toContain(name);
+    }
   });
 });
 
@@ -191,10 +206,12 @@ describe('the requests', () => {
     subscribeLive(fake.connection, VACUUM, handlers);
     subscribeHistory(fake.connection, VACUUM, requests.subscribe_history.limit, handlers);
     subscribePhotos(fake.connection, VACUUM, handlers);
+    subscribeStatistics(fake.connection, VACUUM, handlers);
     expect(fake.subscriptions.map((subscription) => subscription.message)).toEqual([
       requests.subscribe_live,
       requests.subscribe_history,
       requests.subscribe_photos,
+      requests.subscribe_statistics,
     ]);
   });
 
@@ -791,6 +808,19 @@ describe('the control command', () => {
     // On a vacuum with nothing else there is a Settings tab too.
     const live = { ...liveIdle, device_settings: liveRobotSettings.device_settings } as unknown as LivePayload;
     expect(hasSettings(live, false)).toBe(true);
+  });
+
+  it('the notes of Now come as the integration builds them', () => {
+    const said = (liveRobotSettings as unknown as LivePayload).notes;
+    expect(said).toEqual({
+      pause_minutes: null,
+      quiet_hours: ['22:00', '07:00'],
+      map: 'dock_moved',
+      off_peak: true,
+      off_peak_from: '22:00',
+    } satisfies LiveNotes);
+    const none: LiveNotes = { pause_minutes: null, quiet_hours: null, map: null, off_peak: false, off_peak_from: null };
+    expect([liveActive.notes, liveIdle.notes]).toEqual([none, none]);
   });
 
   it('the schedules come as the integration builds them', () => {

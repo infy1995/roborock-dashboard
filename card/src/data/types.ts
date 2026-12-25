@@ -103,6 +103,20 @@ export interface LivePayload {
    * null for a robot without a list of its schedules. Missing in an older integration, which counts as null.
    */
   schedules?: SchedulesPayload | null;
+  /** What the vacuum says that is no fault. Missing in an older integration, which says nothing. */
+  notes?: LiveNotes;
+}
+
+/** Plain lines of Now, worked out by the integration; a fact that is not known gives none. */
+export interface LiveNotes {
+  /** In about how many minutes the vacuum may end the paused clean; 0: under a minute. Null: not said. */
+  pause_minutes: number | null;
+  /** The hours of do not disturb (`["22:00", "07:00"]`), in which it may not go on with a clean by itself. */
+  quiet_hours: [from: string, to: string] | null;
+  map: 'dock_moved' | 'map_changed' | null;
+  /** Whether it waits for off-peak hours to charge to full, and since when these run (`22:00`), if known. */
+  off_peak: boolean;
+  off_peak_from: string | null;
 }
 
 export type ScheduleStatus = 'unasked' | 'reading' | 'ready' | 'unread' | 'app';
@@ -478,6 +492,8 @@ export interface RecordSummary {
   raw_finish_reason?: number | null;
   error: number | null;
   result: 'completed' | 'interrupted';
+  /** A patrol, not a clean; missing in an older integration, which tells none. */
+  patrol?: boolean;
 }
 
 export interface HistoryPayload {
@@ -485,6 +501,77 @@ export interface HistoryPayload {
   total: number;
   /** False while the first fill of the history is unfinished. */
   complete: boolean;
+  /** The patrols, apart from the cleans; missing in an older integration, which counts as none. */
+  patrols?: { records: RecordSummary[]; total: number };
+}
+
+/**
+ * A week or a month of the statistics; null is a figure that is not known, never 0.
+ * Its days are plain dates (`2026-12-25`) of Home Assistant's time zone.
+ */
+export interface StatisticsPeriod {
+  /** Its first and its last day. */
+  start: string;
+  end: string;
+  cleans: number;
+  interrupted: number | null;
+  /** The cleaned area in m². */
+  area: number | null;
+  /** Seconds of cleaning. */
+  duration: number | null;
+  mop_washes: number | null;
+  emptyings: number | null;
+  avoided: number | null;
+  patrols: number;
+  /** Which of the six figures from `interrupted` to `avoided` some clean does not tell: the number is a minimum then. */
+  partial: string[];
+}
+
+/** How often each room of a map was cleaned, and when last. */
+export interface StatisticsMap {
+  map: number;
+  name: string;
+  current: boolean;
+  /** The cleans that do not tell which rooms they cleaned. */
+  untold: number;
+  untold_last: string | null;
+  untold_last_day: string | null;
+  zones: { times: number; last: string | null; last_day: string | null };
+  rooms: {
+    room: number;
+    name: string | null;
+    /** The first day that counts for it; null when that day is not known. */
+    since: string | null;
+    /** The count began anew, as when the room was split. */
+    restarted: boolean;
+    last: string | null;
+    last_day: string | null;
+    times: number;
+    /** The median time of a clean in the room. */
+    seconds: number | null;
+    cells: number | null;
+  }[];
+}
+
+/** The figures of the cleans (`subscribe_statistics`). */
+export interface StatisticsPayload {
+  /** Whether the kept figures could be read; without it there are none. */
+  readable: boolean;
+  /** The day the figures are of. */
+  today: string;
+  /** The day of the oldest clean; null without any. */
+  since: string | null;
+  /** How many days the figures of the last days cover. */
+  recent_days: number;
+  /** At most eight, oldest first, none left out, up to the one that holds `today`. */
+  weeks: StatisticsPeriod[];
+  months: StatisticsPeriod[];
+  maps: StatisticsMap[];
+  /** In how many of `cleans` each was met; null where too few cleans told them. */
+  obstacles: { cleans: number; unnamed: number; kinds: { kind: number; type: string; cleans: number }[] } | null;
+  errors: { cleans: number; unnamed: number; codes: { code: number; cleans: number }[] } | null;
+  /** Seconds of cleaning per day; null while it cannot be told. */
+  pace: number | null;
 }
 
 export interface RecordPayload extends RecordSummary {

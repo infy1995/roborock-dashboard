@@ -311,6 +311,14 @@ class DndSetting:
     period: str | None
     actions: tuple[tuple[str, int], ...] = ()
 
+    @property
+    def hours(self) -> tuple[str, str] | None:
+        """The start and the end while it is on; ``None`` while it is off."""
+        if self.enabled != 1 or self.period is None:
+            return None
+        start, _dash, end = self.period.partition("-")
+        return start, end
+
 
 # The answer of a read of our own.
 type DeviceAnswer = int | str | DryerSetting | DndSetting

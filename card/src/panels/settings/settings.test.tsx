@@ -69,18 +69,23 @@ interface Props {
   language?: string;
   form?: Form;
   drying?: boolean;
-  /** Hears the group each render asks for. */
+  /** Hears the group each render asks for, once it can be seen. */
   asked?: (group: DeviceSettingsGroup) => void;
+  /** Hears whether the tab can be seen, at each render. */
+  seen?: (visible: boolean) => void;
   kept?: Map<string, DeviceSettingsGroup>;
 }
-const element = ({ live = { status: 'ready', data: liveOf(ROWS) }, controls = controlsOf(), asks = reads(), language = 'en', form = 'wide', drying = false, asked, kept = new Map() }: Props) => (
+const element = ({ live = { status: 'ready', data: liveOf(ROWS) }, controls = controlsOf(), asks = reads(), language = 'en', form = 'wide', drying = false, asked, seen, kept = new Map() }: Props) => (
   <SettingsPanel
     data={
       {
         live,
         controls,
-        useDeviceSettings: (group: DeviceSettingsGroup) => {
-          asked?.(group);
+        useDeviceSettings: (group: DeviceSettingsGroup, visible: boolean) => {
+          if (visible) {
+            asked?.(group);
+          }
+          seen?.(visible);
           return asks;
         },
         settingsGroups: kept,
@@ -89,7 +94,7 @@ const element = ({ live = { status: 'ready', data: liveOf(ROWS) }, controls = co
         facts: { ...noFacts(), station: [{ action: 'dry', entityId: 'switch.dry', on: drying }] },
       } as unknown as DashboardData
     }
-    nav={{ panel: 'settings', recordId: null, available: () => true, open: () => {} }}
+    nav={{ panel: 'settings', recordId: null, view: 'cleans', available: () => true, open: () => {} }}
     t={createTranslator(language)}
     language={language}
     form={form}
@@ -465,6 +470,27 @@ describe('the groups of settings', () => {
     expect(root.querySelector('.notice')).not.toBeNull();
     await act(() => render(element({ live: floor, asked }), root));
     expect(new Set(asked.mock.calls.flat())).toEqual(new Set(['floor']));
+  });
+
+  it('can be seen while the page is, also when it began without anything to show', async () => {
+    const seen = vi.fn();
+    const state = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    const turned = () =>
+      act(() => {
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+    const root = await show({ live: { status: 'loading' }, seen });
+    expect(seen).not.toHaveBeenCalled();
+    await act(() => render(element({ live: { status: 'ready', data: liveOf(null) }, seen }), root));
+    expect(root.querySelector('.notice')!.textContent).toBe(createTranslator('en')('notice.unavailable'));
+    expect(seen).not.toHaveBeenCalledWith(true);
+    await act(() => render(element({ seen }), root));
+    state.mockReturnValue('visible');
+    await turned();
+    expect(seen).toHaveBeenLastCalledWith(true);
+    state.mockReturnValue('hidden');
+    await turned();
+    expect(seen).toHaveBeenLastCalledWith(false);
   });
 
   it('begins a group at its top, and leaves the scroll alone otherwise', async () => {

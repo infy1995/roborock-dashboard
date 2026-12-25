@@ -9,6 +9,7 @@ read it as a card does, through the websocket API.
 from __future__ import annotations
 
 import logging
+from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -179,6 +180,15 @@ async def test_history_of_a_home(
     assert [r["begin"] for r in records] == sorted(
         (r["begin"] for r in records), reverse=True
     )
+    # The figures of those cleans are worked out of what is kept: the robot hears
+    # nothing of it.
+    requests = list(simulated.vacuum.sent)
+    figures = await Subscription.open(
+        await hass_ws_client(hass), "subscribe_statistics", simulated.vacuum_entity_id
+    )
+    counted = await figures.until(lambda p: p["weeks"], "the figures")
+    assert sum(week["cleans"] for week in counted["weeks"]) == ROBOT_KEEPS
+    assert simulated.vacuum.sent == requests
     # The kinds of cleans of a home.
     assert {r["clean_type"] for r in records} == {
         "select_zone",
@@ -304,6 +314,40 @@ async def ask_map(client: Any, simulated: Simulated, record_id: int) -> dict[str
     assert answer["success"], answer
     result: dict[str, Any] = answer["result"]
     return result
+
+
+async def test_the_map_of_a_patrol_is_never_asked(
+    hass: HomeAssistant,
+    simulated: Simulated,
+    freezer: FrozenDateTimeFactory,
+    hass_ws_client: Any,
+) -> None:
+    vacuum = simulated.vacuum
+    # The newest three of the home's cleans, two of them patrols.
+    first, clean, last = list(vacuum.clean_summary.records or [])[:3]
+    vacuum.clean_summary = replace(vacuum.clean_summary, records=[first, clean, last])
+    patrols = {first: 5, last: 10}
+    for record_id, clean_type in patrols.items():
+        vacuum.records[record_id]["clean_type"] = clean_type
+    client = await hass_ws_client(hass)
+    script = Script(hass, simulated, freezer)
+    await simulated.coordinator.async_refresh()
+    # A record and a timeline each, one map, and some to spare.
+    for _ in range(12):
+        await script.wait(30)
+
+    def params(command: str, name: str) -> list[int]:
+        return [p[name] for method, p in vacuum.sent if method == command]
+
+    assert params("get_clean_record_map", "start_time") == [clean]
+    assert set(params("get_clean_detail", "begin")) == {first, clean, last}
+    for record_id in patrols:
+        record = await ask_record(client, simulated, record_id, fetch=True)
+        assert (record["patrol"], record["timeline_status"]) == (True, "ready")
+        assert record["past_map"] == {"status": "unavailable"}
+        assert await ask_map(client, simulated, record_id) == {"status": "unavailable"}
+        await script.settle()
+    assert params("get_clean_record_map", "start_time") == [clean]
 
 
 async def test_past_maps_of_the_home(

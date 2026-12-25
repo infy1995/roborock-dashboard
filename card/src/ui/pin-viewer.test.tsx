@@ -141,6 +141,7 @@ function element(live: Loadable<LivePayload>, preview = false) {
             retryMore: () => {},
             useRecord: () => ({ status: 'loading' }),
             usePhotos: useSaved,
+            useStatistics: () => ({ status: 'loading' }),
             useDeviceSettings: () => ({ retry: () => {}, opening: false, retrying: new Set() }),
             settingsGroups: new Map(),
             ...noSchedules(),
@@ -158,7 +159,7 @@ function element(live: Loadable<LivePayload>, preview = false) {
             photoChanges: changes,
             facts: noFacts(),
           }}
-          nav={{ panel: 'now', recordId: null, available: () => true, open: () => {} }}
+          nav={{ panel: 'now', recordId: null, view: 'cleans', available: () => true, open: () => {} }}
           t={t}
           form="narrow"
           language="en"

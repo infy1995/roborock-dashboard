@@ -214,10 +214,13 @@ state of a board says so (FRONTEND rule 10).
   the status light and off-peak charging, which we never read. Ours, by the same rules:
   `get_voice_service_switch`, `get_ap_mic_led_status`, `get_led_status`,
   `get_offline_map_status` and `get_dnd_timer`. Core polls the last one too, but drops
-  what is suppressed, so all of do not disturb comes from our own answer, never from
-  core's. A robot that keeps several periods of do not disturb (bit 140 of the feature
-  text of the account, which core's device holds) has none of its rows: other commands
-  set them.
+  what is suppressed, so all of its rows come from our own answer, never from core's.
+  The one exception is the note on Now that do not disturb may hold back a clean: it
+  asks for nothing, so it takes core's hours, and whether a clean is held back from our
+  own answer when one was read. After a change of ours our answer gives the hours too,
+  until core has new data. A robot that keeps several periods of do not disturb (bit
+  140 of the feature text of the account, which core's device holds) has none of its
+  rows: other commands set them.
 - The schedules stored on the vacuum are read on a client's request only
   (`roborock_dashboard/schedules`), on a robot with feature 122, never from a timer:
   `get_timezone`, `get_timer_summary`, then one `get_timer_detail` per schedule, and once
@@ -690,6 +693,13 @@ state of a board says so (FRONTEND rule 10).
   that MQTT works since the record's previous timeout leaves a file, so it is
   not asked again; `unknown_method` or no map channel leaves none and stops the
   back-reads for the run.
+- The robot lists its patrols among its cleans, and a patrol is no clean. One rule
+  tells them apart, `is_patrol` in `parsing/record.py` (the raw types 5, 6 and 10).
+  The history gives patrols as a list of their own, "Clean finished" fires nothing
+  for them, and their map is never asked, in the background, for its layers or on a
+  user's open, nor is one shown that an older version kept. Their records and
+  timelines are read as those of cleans, under the one length of the history, and
+  they get a row of figures with their type.
 - The integration keeps one row of figures per finished clean
   (`roborock_dashboard.cleans.<hash>`): the record's raw codes and numbers,
   counts from its timeline, the obstacles of its kept map by kind and the cells
@@ -697,10 +707,17 @@ state of a board says so (FRONTEND rule 10).
   are built from what the history holds, never asked of the robot, kept for good
   whatever the option and the history's length, at most 10 000, and deleted only
   with the integration.
+- The statistics of the card (`roborock_dashboard/subscribe_statistics`) are worked out
+  of these rows only, on a client's subscription and at a change of the rows: no
+  request to the robot, no timer, nothing written, for every signed-in user, on the days
+  of Home Assistant's time zone. Patrols count apart and give nothing to a figure of the
+  cleans. What is not known is told as not known: never as 0, as no error or as "long
+  ago". The log and the diagnostics hold only how many rows, weeks and months there are.
 - In the background the map is the last job of a core update, after live reads,
   core's refresh when the dock is done, the map refresh after a clean, the
   photos and the history, and only when nothing else is due, with no clean
-  or dock work on, one request per update: for any record the history holds
+  or dock work on, one request per update: for any record the history holds that is
+  no patrol
   (not only news of this run) that is read for good, is listed by the robot,
   has no map kept and is not given up, newest first, also after a restart. It takes the run's one
   photo or map claim shared with the photos (`queue=False`) and never abandons

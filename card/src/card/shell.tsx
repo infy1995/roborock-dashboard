@@ -18,6 +18,7 @@ import { useMapRooms } from '../data/map-rooms';
 import { PhotoChanges } from '../data/photo-changes';
 import { findRoutines } from '../data/routines';
 import { useScheduleControls, useSchedules } from '../data/schedules';
+import { useStatistics } from '../data/statistics';
 import { cleanTarget, stateLabel } from '../format/labels';
 import { formatPercent } from '../format/values';
 import type { Translate } from '../i18n';
@@ -31,7 +32,7 @@ import { choiceTarget, roomsLabel, useRoomChoice, useStartingRooms, type RoomCho
 import { Section } from '../ui/section';
 import { WarningList } from '../ui/warnings';
 import type { ZoomMemory } from '../ui/zoom-store';
-import type { DashboardData, Nav, PanelDef, PanelId, ScheduleMemory } from './panels';
+import type { DashboardData, HistoryView, Nav, PanelDef, PanelId, ScheduleMemory } from './panels';
 
 /** Cleans asked for at first, and with every step back in time. */
 const HISTORY_PAGE = 20;
@@ -245,9 +246,10 @@ export function Shell(props: {
   }, [hass.connection]);
   const [limit, setLimit] = useState(HISTORY_PAGE);
   const [retries, setRetries] = useState(0);
-  const [position, setPosition] = useState<{ panel: PanelId; recordId: number | null }>({
+  const [position, setPosition] = useState<{ panel: PanelId; recordId: number | null; view: HistoryView }>({
     panel: panels[0].id,
     recordId: null,
+    view: 'cleans',
   });
   const live = useLive(hass, entityId);
   const history = useHistory(hass, entityId, limit, retries);
@@ -511,7 +513,7 @@ export function Shell(props: {
       return useRecord(hass, entityId, recordId, pushed, ask);
     },
     usePastMap: (recordId, past, ask) => usePastMap(hass, entityId, recordId, past, ask),
-    useDeviceSettings: (group) => useDeviceSettings(hass, entityId, group, true, epoch),
+    useDeviceSettings: (group, visible) => useDeviceSettings(hass, entityId, group, visible, epoch),
     settingsGroups: memory.settingsGroups,
     useSchedules: (panel) =>
       useSchedules(hass, entityId, panel, ready?.schedules?.status ?? null, stated, epoch, (offer) => {
@@ -521,6 +523,7 @@ export function Shell(props: {
     scheduleControls: props.controls === false ? null : scheduleControls,
     mapRooms: { grid: choice.grid, names: choice.names },
     usePhotos: (photoRetries) => usePhotos(hass, entityId, photoRetries),
+    useStatistics: (wanted) => useStatistics(hass, entityId, wanted),
     starPhoto: (uid, starred) => updatePhoto(hass, entityId, uid, starred),
     deletePhoto: (uid) => deletePhoto(hass, entityId, uid),
     obstaclePhoto: (uid) => requestObstaclePhoto(hass, entityId, uid),
@@ -592,7 +595,7 @@ export function Shell(props: {
   const nav: Nav = {
     ...position,
     available,
-    open: (panel, recordId) => {
+    open: (panel, recordId, view) => {
       if (available(panel)) {
         // The notice of Find the robot stays on its tab only.
         if (panel !== position.panel) {
@@ -601,6 +604,7 @@ export function Shell(props: {
         setPosition((old) => ({
           panel,
           recordId: recordId === undefined ? old.recordId : recordId,
+          view: view ?? old.view,
         }));
       }
     },

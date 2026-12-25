@@ -11,8 +11,9 @@ them, on a clock of the past.
 A week of the home, by days before `FROZEN_AT`: room cleans (some started by a
 routine in the morning), a full clean, a zone clean in front of the sofa, a
 clean that an error stopped in the bedroom, and, yesterday, a full clean whose
-map holds the house's obstacles with their photos. Every value is made up, and
-the same on every run.
+map holds the house's obstacles with their photos. Where asked for, the robot
+lists patrols among them (`PATROLS`). Every value is made up, and the same on
+every run.
 """
 
 from __future__ import annotations
@@ -22,6 +23,7 @@ from datetime import datetime, timedelta
 from types import SimpleNamespace
 from typing import Any
 
+from custom_components.roborock_dashboard.clean_rows import CleanRow, RoomRun
 from tests.sim.core import FROZEN_AT
 from tests.sim.house import (
     BATHROOM,
@@ -40,6 +42,7 @@ from tests.sim.script import (
     BY_ROUTINE,
     CHARGING,
     COULD_NOT_CONTINUE,
+    FINISHED,
     FROM_APP,
     ROOMS,
     WHOLE_HOME,
@@ -125,6 +128,52 @@ WEEK: dict[int, tuple[Plan, ...]] = {
 # and yesterday's full clean saw the house's obstacles.
 STUCK_DAY = 4
 OBSTACLES_DAY = 1
+
+
+@dataclass(frozen=True)
+class Patrol:
+    """A patrol: when, for how long, its raw type and why it ended."""
+
+    ago: int
+    hour: int
+    minute: int
+    seconds: int
+    clean_type: int
+    finish_reason: int
+    complete: bool = True
+
+
+# The types of a patrol and why it ended, as python-roborock names them
+# (RoborockCleanType and RoborockFinishReason); it has no name for the type 10.
+VIDEO_PATROL, PET_PATROL, OBJECT_PATROL = 5, 6, 10
+PATROL_DONE, STOPPED_BY_HAND = 114, 43
+
+# Days before FROZEN_AT, as the board of the patrols has them.
+PATROLS = (
+    Patrol(11, 9, 15, 6 * 60, OBJECT_PATROL, PATROL_DONE),
+    Patrol(8, 11, 2, 7 * 60, VIDEO_PATROL, PATROL_DONE),
+    Patrol(8, 18, 30, 4 * 60, PET_PATROL, STOPPED_BY_HAND, complete=False),
+    Patrol(0, 12, 5, 7 * 60, VIDEO_PATROL, PATROL_DONE),
+)
+# Cleans that only Home Assistant still knows, as the robot lists none of them any more:
+# the cleaned area of each week in m², the last one ending where the week of the robot's
+# list begins.
+OLDER_WEEKS = (110, 140, 126, 171, 148, 64, 183, 152)
+# When they began, from Monday on, and what they cleaned.
+_OLDER_CLEANS = (
+    (0, 11, (KITCHEN, HALLWAY)),
+    (2, 11, (LIVING_ROOM,)),
+    (4, 19, (KITCHEN,)),
+    (5, 12, (BEDROOM, BATHROOM, OFFICE)),
+)
+# The last of these weeks in which the office was cleaned.
+_OFFICE_UNTIL = 5
+# The rooms that a home with `older_rows` does not clean any more, or never did.
+LEFT_OUT = frozenset({OFFICE, DINING_ROOM})
+# Cords and a shoe, a pet and cords, fabric.
+_OLDER_OBSTACLES = ({48: 2, 2: 1}, {49: 1, 48: 1}, {10: 1}, {})
+# The main brush is jammed (code 5), in the last of these weeks.
+_JAMMED, BRUSH_JAMMED = (7, 1), 5
 # Rooms cleaned before the mop is washed again, in a clean of more rooms
 # (made up).
 ROOMS_PER_WASH = 2
@@ -215,8 +264,10 @@ def _whole_home(plan: Plan) -> Plan:
     )
 
 
-def past_cleans(days: int, *, rooms: bool = True) -> list[PastClean]:
-    """Return the cleans of the last `days` days, oldest first.
+def past_cleans(
+    days: int, *, rooms: bool = True, without: frozenset[int] = frozenset()
+) -> list[PastClean]:
+    """Return the cleans of the last `days` days, oldest first, `without` some rooms.
 
     Without `rooms`, those of a robot with no map: the same times, each clean a
     whole home with no room entered and no obstacle seen.
@@ -230,13 +281,109 @@ def past_cleans(days: int, *, rooms: bool = True) -> list[PastClean]:
             begin = int(day.replace(hour=plan.hour, minute=plan.minute).timestamp())
             clean = PastClean(begin, obstacles=rooms and ago == OBSTACLES_DAY)
             run = plan if rooms else _whole_home(plan)
+            run = replace(run, rooms=tuple(r for r in run.rooms if r not in without))
             clean.run(run, stuck=rooms and ago == STUCK_DAY)
             cleans.append(clean)
     return cleans
 
 
+def older_rows() -> tuple[CleanRow, ...]:
+    """Return the rows of figures that Home Assistant kept of `OLDER_WEEKS`.
+
+    One clean says neither which rooms it cleaned nor how many obstacles it avoided, one
+    was stopped by an error and one went on after another.
+    """
+    midnight = datetime.fromisoformat(FROZEN_AT).replace(hour=0, minute=0)
+    this_monday = midnight - timedelta(days=midnight.weekday())
+    first = this_monday - timedelta(weeks=len(OLDER_WEEKS) + 1)
+    rows: list[CleanRow] = []
+    for week, area in enumerate(OLDER_WEEKS):
+        for index, (weekday, hour, rooms) in enumerate(_OLDER_CLEANS):
+            day = first + timedelta(weeks=week, days=weekday)
+            begin = int(day.replace(hour=hour).timestamp())
+            share = area * 1_000_000 // len(_OLDER_CLEANS)
+            seconds = 60 * share // 1_000_000
+            stuck = (week, index) == (5, 1)
+            jammed = (week, index) == _JAMMED
+            cleaned = [r for r in rooms if r != OFFICE or week <= _OFFICE_UNTIL]
+            runs = tuple(
+                RoomRun(room, seconds // len(cleaned), 1, 1, 0) for room in cleaned
+            )
+            rows.append(
+                CleanRow(
+                    id=begin + 2,
+                    begin=begin,
+                    end=begin + seconds,
+                    duration=seconds,
+                    area=share,
+                    cleaned_area=share,
+                    passes=1,
+                    complete=int(not stuck),
+                    finish_reason=COULD_NOT_CONTINUE if stuck else FINISHED,
+                    start_type=FROM_APP,
+                    clean_type=ROOMS,
+                    map_flag=0,
+                    error=ROBOT_TRAPPED if stuck else 0,
+                    mop_washes=len(cleaned),
+                    emptyings=1,
+                    rooms=None if (week, index) == (6, 0) else runs,
+                    errors=(ROBOT_TRAPPED,)
+                    if stuck
+                    else (BRUSH_JAMMED,)
+                    if jammed
+                    else (),
+                    obstacles=_OLDER_OBSTACLES[index],
+                    avoid_count=None
+                    if (week, index) == (6, 0)
+                    else sum(_OLDER_OBSTACLES[index].values()),
+                )
+            )
+    return tuple(rows)
+
+
+def add_patrols(vacuum: SimulatedVacuum) -> None:
+    """Put `PATROLS` among the cleans the robot lists.
+
+    A patrol is a record without an area. The one seen on a robot had a
+    timeline without a step, so these have none either.
+    """
+    midnight = datetime.fromisoformat(FROZEN_AT).replace(hour=0, minute=0)
+    for patrol in PATROLS:
+        day = midnight - timedelta(days=patrol.ago)
+        begin = int(day.replace(hour=patrol.hour, minute=patrol.minute).timestamp())
+        vacuum.records[begin] = {
+            "begin": begin,
+            "end": begin + patrol.seconds,
+            "duration": patrol.seconds,
+            "area": 0,
+            "error": 0,
+            "complete": int(patrol.complete),
+            "start_type": FROM_APP,
+            "clean_type": patrol.clean_type,
+            "finish_reason": patrol.finish_reason,
+            "dust_collection_status": 0,
+            "avoid_count": 0,
+            "wash_count": 0,
+            "map_flag": 0,
+            "cleaned_area": 0,
+            "manual_replenish": 0,
+            "dirty_replenish": 0,
+            "clean_times": 1,
+            "task_id": 0,
+            "sub_source": 0,
+        }
+        vacuum.timelines[begin] = []
+    vacuum.clean_summary = replace(
+        vacuum.clean_summary, records=sorted(vacuum.records, reverse=True)[:ROBOT_KEEPS]
+    )
+
+
 def build_history(
-    vacuum: SimulatedVacuum, days: int, *, rooms: bool = True
+    vacuum: SimulatedVacuum,
+    days: int,
+    *,
+    rooms: bool = True,
+    without: frozenset[int] = frozenset(),
 ) -> list[int]:
     """Give `vacuum` the past of a home over `days` days, before it is set up.
 
@@ -245,7 +392,7 @@ def build_history(
     the last clean's timeline as its live one and its map as the current map.
     """
     assert not vacuum.records, "build_history() on a vacuum with records"
-    cleans = past_cleans(days, rooms=rooms)
+    cleans = past_cleans(days, rooms=rooms, without=without)
     kept = cleans[-ROBOT_KEEPS:]
     for clean in kept:
         vacuum.records[clean.record_id] = clean.record

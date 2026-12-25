@@ -25,9 +25,9 @@ the live clean timeline as entities, plus a card with **Now**, **Schedule**,
   timeline of every step (mop washes included), the dock and the parts.
 - **Advice and upkeep.** What to do about many errors and the water tanks, which
   parts are due soon, and a reset of a part's counter.
-- **Every past clean.** Area, time, how it started and its steps, with the map
-  of that clean and the obstacles the robot found, and the totals over the
-  vacuum's life.
+- **Every past clean.** Its area, time, steps, map and obstacles, the totals and
+  statistics: how much was cleaned per week, when each room was last cleaned, frequent
+  obstacles and errors, and when to replace the parts.
 - **Obstacle photos.** If your robot takes them and you turn saving on, they are
   kept in Home Assistant by kind and day, with favorites and delete.
 - **Control from the card.** On supported robots: start, pause and send the

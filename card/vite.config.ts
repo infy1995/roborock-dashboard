@@ -72,6 +72,15 @@ export default defineConfig(({ command }) => ({
         'src/ui/media-viewer.tsx': CRITICAL,
         // The state around the pins and their view, shared by Now and History.
         'src/ui/use-obstacle-view.tsx': CRITICAL,
+        // The figures of the cleans: what is a number, a minimum, or not known.
+        'src/panels/history/statistics.tsx': CRITICAL,
+        // The rooms: what is not known is never a room that was not cleaned.
+        'src/panels/history/room-stats.tsx': CRITICAL,
+        // An error or an obstacle that has no name is not none, and a date is never exact.
+        'src/panels/history/recent-stats.tsx': CRITICAL,
+        'src/panels/history/part-dates.tsx': CRITICAL,
+        // The bars of one figure over time, a choice by tap and by key.
+        'src/ui/bars.tsx': CRITICAL,
         // The map of a past clean in History, and the ways it can be missing.
         'src/panels/history/past-map.tsx': CRITICAL,
         // Starring and deleting saved photos.

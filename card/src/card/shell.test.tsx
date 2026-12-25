@@ -8,6 +8,7 @@ import liveDockSettings from '../../../tests/fixtures/websocket/live_dock_settin
 import liveFloorSettings from '../../../tests/fixtures/websocket/live_floor_settings.json';
 import liveIdle from '../../../tests/fixtures/websocket/live_idle.json';
 import liveSchedules from '../../../tests/fixtures/websocket/live_schedules.json';
+import statisticsExample from '../../../tests/fixtures/websocket/statistics.json';
 import type { Hass } from '../data/hass';
 import { newDraft } from '../data/schedules';
 import type { LivePayload, MapRoomsPayload, PastMapPayload, RoomModeSettings } from '../data/types';
@@ -710,6 +711,35 @@ describe('shell and the photos', () => {
     state.mockReturnValue('visible');
     await turned();
     expect(asked()).toBe(before + 1);
+    state.mockRestore();
+  });
+
+  it('subscribes to the statistics only while they are on screen, and once more on the return', async () => {
+    const { root, fake } = await show(PANELS);
+    const asked = () => fake.subscriptions.filter((s) => s.message.type === 'roborock_dashboard/subscribe_statistics');
+    await settle(() => fake.latest('live').send(liveIdle));
+    await settle(() => button(root, 'History')!.click());
+    await settle(() =>
+      fake.latest('history').send({ ...historyExample, patrols: { records: [], total: 0 } }),
+    );
+    expect(root.querySelector('[data-area="cleans"]')).not.toBeNull();
+    expect(asked()).toHaveLength(0);
+    await settle(() => root.querySelector<HTMLElement>('[data-area="statistics"]')!.click());
+    expect(asked()).toHaveLength(1);
+    await settle(() => {
+      asked()[0].accept();
+      asked()[0].send(statisticsExample);
+    });
+    const state = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    const turned = () => settle(() => document.dispatchEvent(new Event('visibilitychange')));
+    await turned();
+    expect(asked()[0].unsubscribe).toHaveBeenCalledTimes(1);
+    expect(asked()).toHaveLength(1);
+    state.mockReturnValue('visible');
+    await turned();
+    expect(asked()).toHaveLength(2);
+    // What was there stays until the answer.
+    expect(root.querySelectorAll('.bar')).toHaveLength(statisticsExample.weeks.length);
     state.mockRestore();
   });
 
@@ -1994,6 +2024,11 @@ describe('the cleaning settings of the shell', () => {
     expect(texts(root, '.controls .control-note')).toEqual([
       'Resume continues this clean. The vacuum may also go on by itself once charged.',
     ]);
+    // With the hours of do not disturb, of which the integration tells, both.
+    const quiet = { ...more, notes: { ...(liveActive.notes as LivePayload['notes'])!, quiet_hours: ['22:00', '07:00'] as [string, string] } };
+    expect(texts((await showSettings(undefined, 'docked', PANELS, liveActive, undefined, quiet)).root, '.controls .control-note')).toEqual([
+      'Resume continues this clean. The vacuum may also go on by itself once charged, but during Do not disturb (22:00–07:00) it may not.',
+    ]);
   });
 
   it("gives the advice of core's errors, and the missing cleaning solution of its dock sensor", async () => {
@@ -3190,6 +3225,26 @@ describe('shell and the settings of the vacuum', () => {
     await settle(() => fake.latest('live').send(DOCK));
     await settle(() => button(root, 'Settings')!.click());
     expect(asked(calls)).toHaveLength(3);
+  });
+
+  it('has nothing read while the page is hidden, and the values once more on each return', async () => {
+    const { root, fake, calls } = await show(PANELS);
+    await settle(() => fake.latest('live').send(DOCK));
+    const state = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    const turn = async (to: DocumentVisibilityState) => {
+      state.mockReturnValue(to);
+      await settle(() => document.dispatchEvent(new Event('visibilitychange')));
+    };
+    await settle(() => button(root, 'Settings')!.click());
+    expect(asked(calls)).toEqual([]);
+    await turn('visible');
+    expect(asked(calls)).toEqual([ASK]);
+    await turn('hidden');
+    await settle(fake.reconnect);
+    expect(asked(calls)).toHaveLength(1);
+    await turn('visible');
+    expect(asked(calls)).toHaveLength(2);
+    state.mockRestore();
   });
 
   it('has only the open group read: on a tap, not on a push, again on a new connection', async () => {

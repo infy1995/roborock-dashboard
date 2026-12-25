@@ -16,6 +16,7 @@ from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.roborock_dashboard.clean_rows import RoomRun
 from custom_components.roborock_dashboard.const import CONF_KEEP_PAST_MAPS, DOMAIN
+from custom_components.roborock_dashboard.history_file import history_store_key
 from custom_components.roborock_dashboard.parsing import (
     CleanTimeline,
     CleanTimelineEventType,
@@ -338,6 +339,31 @@ def gated(setup: Setup, monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
     monkeypatch.setattr(manager.layers, "async_read", read)
     monkeypatch.setattr(manager, "_async_sync_rows", counted)
     return state
+
+
+async def test_the_avoided_obstacles_reach_a_row_while_its_record_is_held(
+    setup: Setup, hass_storage: dict[str, Any]
+) -> None:
+    await setup.manager.async_stop()
+    # As a version before 0.20.0 left it: rows of 19 values, one of a clean that
+    # is in the history no more.
+    data = hass_storage[KEY]["data"]
+    old = [json.loads(row)[:-1] for row in data["rows"]]
+    gone = [IDS[0] - 100, *old[0][1:]]
+    data["rows"] = [json.dumps(row) for row in (gone, *old)]
+    for item in hass_storage[history_store_key(DUID)]["data"]["records"]:
+        record = item["record"]
+        record["avoid_count"] = {IDS[0]: 0, NEWEST: 4}.get(record["begin"])
+
+    await setup.start()
+
+    counts = {i: rows(setup).get(i).avoid_count for i in (gone[0], *IDS)}
+    assert counts == {
+        gone[0]: None,
+        **dict.fromkeys(IDS),
+        IDS[0]: 0,
+        NEWEST: 4,
+    }
 
 
 async def test_requests_while_a_sync_runs_make_one_more_sync(
@@ -697,3 +723,99 @@ async def test_a_listed_record_the_history_does_not_give_has_no_row(
     assert rows(setup).count == 4
     # Not a failure: nothing is said of it.
     assert "skipped" not in caplog.text
+
+
+@pytest.fixture
+def told(setup: Setup) -> list[int]:
+    """What a listener of the rows was told: how many of them have cells then."""
+    calls: list[int] = []
+    kept = rows(setup)
+    kept.add_listener(
+        lambda: calls.append(sum(row.map_rooms is not None for row in kept.rows()))
+    )
+    return calls
+
+
+async def test_a_sync_tells_the_listeners_once_and_only_of_a_change(
+    setup: Setup, told: list[int]
+) -> None:
+    await sync(setup)
+    assert told == []
+    for record_id in IDS:
+        assert await setup.manager.layers.async_write(record_id, LAYERS)
+    first_backfill(setup)
+
+    await sync(setup)
+
+    # Not once per layer file, and after the last of them.
+    assert told == [5]
+    assert await maps(setup).async_add(NEWEST, PNG, obstacles(), WALL)
+    await setup.settle()
+    assert told == [5, 5]
+
+
+async def test_a_layer_file_that_comes_later_reaches_the_listeners(
+    setup: Setup, told: list[int]
+) -> None:
+    assert await setup.manager.layers.async_write(NEWEST, LAYERS)
+    await sync(setup)
+    assert told == [1]
+
+
+async def test_a_record_that_turns_final_quietly_reaches_the_listeners(
+    setup: Setup, told: list[int]
+) -> None:
+    history = setup.manager.history
+    forget_row(setup, NEWEST)
+    await setup.settle()
+    assert told == []
+    record = history.get(NEWEST)
+    assert record is not None
+
+    history._replace(NEWEST, replace(record))
+    await setup.settle()
+
+    assert told == [0]
+
+
+async def test_a_sync_that_stops_half_way_tells_what_it_changed(
+    setup: Setup, told: list[int], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    kept = rows(setup)
+    assert await setup.manager.layers.async_write(NEWEST, LAYERS)
+    first_backfill(setup)
+    upsert, calls = kept.upsert, []
+
+    def second_fails(found: Any) -> Any:
+        calls.append(found)
+        if len(calls) > 1:
+            raise RuntimeError
+        return upsert(found)
+
+    monkeypatch.setattr(kept, "upsert", second_fails)
+    await sync(setup)
+
+    assert (len(calls), told, kept.count) == (2, [0], 5)
+
+
+async def test_a_listener_that_fails_is_logged_and_the_others_are_told(
+    setup: Setup, caplog: pytest.LogCaptureFixture
+) -> None:
+    kept, calls = rows(setup), []
+
+    def broken() -> None:
+        raise RuntimeError("SECRET-TOKEN-1f9d")
+
+    remove = kept.add_listener(broken)
+    kept.add_listener(lambda: calls.append(1))
+    kept.notify()
+    assert calls == [1]
+    line = f"Clean rows {VACUUM[:6]}: a listener failed: RuntimeError"
+    assert caplog.messages.count(line) == 1
+    assert "SECRET-TOKEN-1f9d" not in caplog.text
+
+    remove()
+    remove()  # More than once does nothing.
+    kept.notify()
+    assert calls == [1, 1]
+    assert caplog.messages.count(line) == 1

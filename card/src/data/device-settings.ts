@@ -294,11 +294,11 @@ export function deviceNotice(
   }
 }
 
-/** The card's own requests for the values, while Settings is open. */
+/** The card's own requests for the values, while Settings is on screen. */
 export interface DeviceReads {
   /** A user's tap on a row that was not read: asks for that row, once until it is answered. */
   retry(row: string): void;
-  /** Whether the request made as the group opened is not answered yet. */
+  /** Whether the request made as the group came on screen is not answered yet. */
   opening: boolean;
   /** The rows whose retry is not answered yet. */
   retrying: ReadonlySet<string>;
@@ -320,8 +320,10 @@ export function deviceRowStands(row: DeviceSettingRow, reads: DeviceReads): 'val
 
 /**
  * Has the integration read the values of the open group that core does not have,
- * once as the group opens, as the connection is ready again or replaced with it
- * open, and for another vacuum. Another group ends the retries of the one before.
+ * once as the group comes on screen (`open`: the tab is there and can be seen), on every
+ * return to it, as the connection is ready again or replaced with it open, and for another
+ * vacuum. The integration reads a group at most once every 10 s, however often it is
+ * asked. Another group, or leaving the screen, ends the retries of the one before.
  * No timer, and nothing on a push. The values come with the live payload.
  */
 export function useDeviceSettings(
@@ -359,7 +361,8 @@ export function useDeviceSettings(
     };
   }, [wanted, open, connection]);
   return {
-    opening: open && answered !== wanted,
+    // Also before it is seen: it asks then, so until then nothing is said to have failed.
+    opening: answered !== wanted,
     retrying: retries.current,
     retry: (row) => {
       const out = retries.current;

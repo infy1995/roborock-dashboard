@@ -18,6 +18,7 @@ import type {
   PhotosPayload,
   RecordPayload,
   ScheduleEntry,
+  StatisticsPayload,
 } from '../data/types';
 import type { Routine } from '../data/routines';
 import type { MessageKey, Translate } from '../i18n';
@@ -106,10 +107,11 @@ export interface DashboardData {
   entityId: string;
   /**
    * A hook: call it as one. Has the integration read the settings of the open
-   * group that core does not have, once for each group it is given and again on a
-   * new connection, and asks for one row on a tap; the values come with `live`.
+   * group that core does not have, once for each group it is given while the panel is
+   * `visible`, again as it comes back on screen and on a new connection, and asks
+   * for one row on a tap; the values come with `live`.
    */
-  useDeviceSettings(group: DeviceSettingsGroup): DeviceReads;
+  useDeviceSettings(group: DeviceSettingsGroup, visible: boolean): DeviceReads;
   /** The group of Settings chosen last, by vacuum, kept for the life of the card. */
   settingsGroups: Map<string, DeviceSettingsGroup>;
   /**
@@ -128,6 +130,11 @@ export interface DashboardData {
    * higher `retries` subscribes anew.
    */
   usePhotos(retries?: number): Loadable<PhotosPayload>;
+  /**
+   * A hook: call it as one. The figures of the cleans, subscribed while `wanted`; what
+   * came before stays without it. It asks the robot for nothing.
+   */
+  useStatistics(wanted: boolean): Loadable<StatisticsPayload>;
   /** Stars or unstars a photo; resolves to null, or to the code of a refusal. */
   starPhoto(uid: string, starred: boolean): Promise<string | null>;
   /** Deletes a photo for good; resolves to null, or to the code of a refusal. */
@@ -158,16 +165,22 @@ export interface DashboardData {
   photoChanges: PhotoChanges;
 }
 
+/** What the panel History shows, chosen by its switch (panels/history/view.tsx). */
+export type HistoryView = 'cleans' | 'patrols' | 'statistics';
+
 export interface Nav {
   panel: PanelId;
   recordId: number | null;
+  /** The view of History chosen last; it may not be offered any more. */
+  view: HistoryView;
   /** Whether the card has the panel. */
   available(panel: PanelId): boolean;
   /**
    * Shows a panel; nothing happens without the panel. A record id opens that
-   * record, null closes the opened one, and without the argument it stays.
+   * record, null closes the opened one, and without the argument it stays. So does
+   * the view of History, without `view`.
    */
-  open(panel: PanelId, recordId?: number | null): void;
+  open(panel: PanelId, recordId?: number | null, view?: HistoryView): void;
 }
 
 export interface PanelProps {

@@ -433,6 +433,7 @@ export function ControlsSection({
   onAskMode,
   form = 'narrow',
   rooms = null,
+  quietHours = null,
   order,
   editor,
 }: {
@@ -447,6 +448,8 @@ export function ControlsSection({
   /** The card's form: the sheet and its line are for the phone forms only. */
   form?: Form;
   rooms?: RoomChoice | null;
+  /** The hours of do not disturb, in which the vacuum may not go on with an unfinished clean by itself. */
+  quietHours?: readonly [from: string, to: string] | null;
   order?: { disabled: boolean; pending?: boolean; open(): void };
   editor?: (main: Ref<HTMLElement>, settings: Ref<HTMLElement>) => ComponentChildren;
 }) {
@@ -602,7 +605,11 @@ export function ControlsSection({
     return <>{editor(section, settingsSection)}</>;
   }
   const note = controls.note && (
-    <p class="control-note">{t(`controls.note_${controls.note}` satisfies MessageKey)}</p>
+    <p class="control-note">
+      {controls.note === 'unfinished_charging' && quietHours
+        ? t('controls.note_unfinished_quiet', { from: quietHours[0], to: quietHours[1] })
+        : t(`controls.note_${controls.note}` satisfies MessageKey)}
+    </p>
   );
   if (!main && !dock) {
     return note ? (

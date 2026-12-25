@@ -659,6 +659,28 @@ def test_library_knows_which_jobs_of_its_own_the_dock_does() -> None:
     assert RoborockCommand.APP_AMETHYST_SELF_CHECK.value == "app_amethyst_self_check"
 
 
+def test_library_has_what_the_notes_of_now_are_read_from() -> None:
+    # The feature by its bit, and three numbers of the status, for which the library
+    # has no names.
+    by_name = {field.name: field for field in fields(DeviceFeatures)}
+    assert by_name["is_unsave_map_reason_supported"].metadata == {"upper_32_bits": 14}
+    for flags, expected in ((1 << (32 + 14), True), (0, False)):
+        features = DeviceFeatures.from_feature_flags(
+            new_feature_info=flags,
+            new_feature_info_str="0" * 24,
+            feature_info=[],
+            product_nickname=None,
+        )
+        source = RawCommandSource(SimpleNamespace(device_features=features))
+        assert source.reports_unsaved_map is expected
+    status = StatusV2.from_dict(
+        {"kct": 600, "unsave_map_reason": 1, "unsave_map_flag": 0}
+    )
+    assert [status.kct, status.unsave_map_reason, status.unsave_map_flag] == [600, 1, 0]
+    # The hours of do not disturb come with every poll of core's.
+    assert "self.properties_api.dnd," in inspect.getsource(coordinator_module)
+
+
 def test_library_has_the_features_of_the_cleaning_settings() -> None:
     # ``features()`` reads each field of ``CleanModeFeatures`` by the library's
     # name: all but feature 118 (read from the feature list, above) are public

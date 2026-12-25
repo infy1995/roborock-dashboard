@@ -43,10 +43,24 @@ does today.
   filters stay and Stage says why. In History
   List holds the totals of all cleans and below them the list of cleans, which
   scrolls under them (on a phone, with a clean open, the way back instead of
-  both), Stage the map of the shown clean, or a line at its top (no map, or
+  both). The switch Cleans, Patrols, Statistics (`HistoryViews`, a
+  `RadioTabs`) stands first in List, above the totals, in the same place and as wide at every width, and stays
+  while what is under it scrolls (on a phone it scrolls with the page). Patrols is there where the
+  history holds one, Statistics with an integration that has them; with one part there is no
+  switch. "In total" stands above Cleans only. Statistics (the class `zones-statistics`) has columns of
+  one width, three on a wide card and two on a medium one: "Cleans over time" in the first,
+  "Rooms" and "Most frequent obstacles" in the second, "Errors" and "When to replace parts" in the
+  third. On a medium card the sections of the third stand in the first, under "Cleans over time", and
+  scroll with it. A section without its figures is left out, and what is not known is never shown as
+  none.
+  The chosen week or month stays while another part or a failure stands in its place, until
+  History is left; a focus whose bar or section goes moves to the chosen bar, else to the notice.
+  Choosing another part closes the opened record,
+  a record opened from "Now" shows Cleans, and each part has its own newest record beside
+  the list and starts at its top (its place is not kept). Stage holds the map of the shown clean, or a line at its top (no map, or
   the notice of a record that loads or failed), and Details its heading, its
   facts and its timeline, in this order; while no clean is shown and none is listed (the history loads,
-  failed or is empty), the totals and the notice of the list stand alone
+  failed or is empty) and there is no switch, the totals and the notice of the list stand alone
   across the panel, without zones, and a clean opened meanwhile keeps its
   zones. In Settings
   (the last tab, only while the vacuum has a setting or, with controls, a job of the dock to show; the open tab stays,
@@ -200,7 +214,8 @@ does today.
   tiles (Area, Time "15 min, until 09:00", Mop washes, Dust emptying, a dash
   where not reported) and then the rows (Started from, Type, Finish reason,
   Passes, Error), the tiles in one row and the rows in two columns under the map
-  of three columns, 2×2 and one column elsewhere.
+  of three columns, 2×2 and one column elsewhere. A patrol cleans nothing: rows
+  only (Time, Started from, Type, Finish reason, Error).
 - A part with 20% or less left, and more than none, is due soon (`soon` of
   `data/facts.ts`): its icon, percent and bar turn amber, the percent stands
   alone at the right, and an amber 12px line of its own says "Replace soon" (the
@@ -220,7 +235,8 @@ does today.
   and a radius of 8px (in every list of cleans its first line, the area in the
   time, is 500), the shown one a tint of the primary colour (16%) with its
   time in the strong primary ink. On a phone a row ends in a chevron in the
-  secondary colour, as it opens the clean in place of the list.
+  secondary colour, as it opens the clean in place of the list. The row of a patrol
+  is the same, with its kind in the first line and "7 min, App" in the second.
 - The header is the vacuum's name (16px), its state in a pill (`Chip`, 26px high,
   13px: the primary tint while it cleans or returns, the warning tint for an
   error, otherwise neutral with a dot, green while docked; the row wraps, so a
@@ -362,14 +378,16 @@ Checking) and does not renumber this rule as 6. -->
    The outline star (`star`) is the action "Add to favorites"; the filled star
    (`favorite`) marks a starred photo, the pill "Remove from favorites" and the
    Favorites filter.
-   The settings of each room are a door (`rooms`), those of the drawn zones a square with
+   The settings of each room are a door (`rooms`), when each was cleaned a sofa (`roomStats`),
+   the errors of many cleans a circle (`errors`), not the triangle of a warning, and when the parts are
+   due a wrench with a clock (`partDates`), those of the drawn zones a square with
    handles (`zoneSettings`), which is not the drawing of a zone.
    Where a board draws another glyph for a meaning, the board changes (the main
    brush is a brush, as the broom is an obstacle kind; the Timeline title is a
    timeline, as the clock is the time).
 12. **Reuse the components.** Every part of the card is built from the shared
     blocks: `ui/blocks.tsx` (tiles, rows, parts, cleans, the days of a list
-    `DayGroups`, `IconButton`),
+    `DayGroups`, `IconButton`, `FigureList`: things by their name with a figure at the right and small lines under it),
     `Section`, `PanelLayout`, `Icon`, `Timeline`, `MapPicture`, the one photo
     viewer `MediaViewer` with the one `Picture` of the card
     (`ui/media-viewer.tsx`: no other `<img>` of a photo in `ui/` or the panels; the
@@ -379,7 +397,7 @@ Checking) and does not renumber this rule as 6. -->
     the zones of a tab), the way back of what opens in place of a list on a phone `Back` (`ui/back.tsx`), the row of a
     thing that opens and has a switch of its own `EntryRow` (`ui/setting-list.tsx`), the question before
     what cannot be undone `Question` (`ui/question.tsx`: a part's counter, Delete of a schedule), the choice of one of a
-    few things side by side as radio buttons `RadioTabs` (`ui/radio-tabs.tsx`: What to clean, how often a clean of the schedule runs), the one choice of a
+    few things side by side as radio buttons `RadioTabs` (`ui/radio-tabs.tsx`: What to clean, how often a clean of the schedule runs, what History shows, weeks or months; its arrow keys are `onRadioKey`), one figure over time as bars of which one is chosen `Bars` (`ui/bars.tsx`: the statistics), the one choice of a
     setting `SettingChoice` (`ui/settings.tsx`: chips or the water slider, for
     the rows and the phone's sheet `SettingsSheet`) with `RowChoices` around it (the choices
     of a row under their names: in the sheet, a room and the zones), the row a mode adds
@@ -409,9 +427,16 @@ Checking) and does not renumber this rule as 6. -->
    same item (`format/advice.ts`, `advice.*`). Only warnings have it, not
    notices, History or a timeline; without advice a warning is its name alone.
    What is not a fault is not a warning: the missing floor cleaning solution,
-   which a home may never use, is a plain row of the Dock section.
+   which a home may never use, is a plain row of the Dock section. So is what the
+   vacuum says of itself (`notes` of the live payload): when it may end a paused
+   clean is a line of This clean under its figures, what it reports of its map a
+   line of its own under the warnings (on a phone above the map), the wait for
+   off-peak hours a row of the Dock. They are plain secondary text without an icon,
+   a colour or a role, take no space when there is nothing to say, and say "may"
+   and "reports": the card does not know it better than the vacuum.
 - **The Dock section** shows whenever the vacuum is not cleaning and it has
-  something to say: the time left of drying the mop, the row "Floor cleaning
+  something to say, in this order: the row "Charging" while the vacuum waits for
+  off-peak hours, the time left of drying the mop, the row "Floor cleaning
   solution: empty or removed" while core's sensor says so (no colour, no icon,
   no advice; no row without the sensor or its value), and the station's buttons.
 
@@ -470,7 +495,8 @@ What the card does today, in every panel:
   says why: "Keeping the maps of past cleans is switched off." or "No map of this
   clean is kept." The card asks for the map only once for each clean it is
   opened, never for the newest clean it shows by itself and never after a push of
-  the history. A pin in History asks the robot for nothing: it opens the photo
+  the history. For a patrol it asks for none and shows no map of today either: the line
+  says "The card doesn't show maps or photos of patrols yet. You can find them in the Roborock app." A pin in History asks the robot for nothing: it opens the photo
   the integration saved for it, or says "No photo". While the record itself
   loads or failed, its notice stands at the top of Stage, as the line without a
   map does, and Details is empty; the zones stay when the record comes.
@@ -558,7 +584,7 @@ What the card does today, in every panel:
   History: on a phone the list is not there while a clean is open; Stage and
   Details are drawn anew when another clean is shown (never when its record
   goes from loading to ready); and the zones go while no clean is shown and none
-  is listed, when the list shows only its notice anyway. In Photos the photo
+  is listed and there is no switch, when the list shows only its notice anyway. In Photos the photo
   beside the grid hides below three columns (an open question goes with it, a
   focus in it goes to its tile) and comes back wider without the focus; a
   question of it also goes when a tap, a filter or the overlay of "Open full
@@ -877,8 +903,8 @@ are the rules of the controls, which the pull requests that add them keep; where
   time known. A period has two fields, From and To, and one "Set" that sends both ends: it is off while an end is
   missing, both are equal or the period is shorter than the setting takes. A line says that the ends are equal, that the
   period is too short or that it ends the next day, and nothing while an end is missing.
-  In its row it reads "22:00–07:00", and Off while it is off. Opening the tab or another group, and a new connection while it is open, has the
-  integration read what core does not have of the shown group (`useDeviceSettings`: no timer): a row
+  In its row it reads "22:00–07:00", and Off while it is off. Opening the tab or another group, a return to the page and a new connection while it is open, has the
+  integration read what core does not have of the shown group (`useDeviceSettings`: no timer, so a return within the 10 s after the last read shows the values held): a row
   being read is a dimmed dash and no button; one not read says "Not read", and
   a tap asks for that row again and opens nothing. A change goes through the queue of
   the cleaning settings and waits as they do, but Pause and End keep it, and an error or

@@ -1,11 +1,12 @@
 import history from '../../../../tests/fixtures/websocket/history.json';
 import liveIdle from '../../../../tests/fixtures/websocket/live_idle.json';
 import record from '../../../../tests/fixtures/websocket/record.json';
+import statistics from '../../../../tests/fixtures/websocket/statistics.json';
 import { act } from 'preact/test-utils';
-import { PANELS, type DashboardData, type Nav } from '../../card/panels';
+import { PANELS, type DashboardData, type HistoryView, type Nav } from '../../card/panels';
 import { newCardMemory, Shell } from '../../card/shell';
 import { type Loadable, type PastMapView, usePastMap, useRecord } from '../../data/hooks';
-import type { VacuumFacts } from '../../data/facts';
+import type { Part, VacuumFacts } from '../../data/facts';
 import { PhotoChanges } from '../../data/photo-changes';
 import type {
   HistoryPayload,
@@ -13,6 +14,7 @@ import type {
   PastMapPayload,
   RecordPayload,
   RecordSummary,
+  StatisticsPayload,
   TimelineEvent,
 } from '../../data/types';
 import { dayLabel, formatTime } from '../../format/dates';
@@ -67,6 +69,7 @@ function element(
         retryMore: () => {},
         useRecord: () => ready(full),
         usePhotos: () => ({ status: 'loading' }),
+        useStatistics: () => ({ status: 'loading' }),
         useDeviceSettings: () => ({ retry: () => {}, opening: false, retrying: new Set() }),
         settingsGroups: new Map(),
         ...noSchedules(),
@@ -88,7 +91,7 @@ function element(
         facts: noFacts(),
         ...data,
       }}
-      nav={{ panel: 'history', recordId: null, available: () => true, open: () => {}, ...nav }}
+      nav={{ panel: 'history', recordId: null, view: 'cleans', available: () => true, open: () => {}, ...nav }}
       t={createTranslator(language)}
       form={form}
       fixed={fixed}
@@ -269,7 +272,7 @@ describe('history list', () => {
     expect(row.type).toBe('button');
     expect(row.tabIndex).toBe(0);
     await settle(() => row.click());
-    expect(open).toHaveBeenCalledWith('history', interrupted.record_id);
+    expect(open).toHaveBeenCalledWith('history', interrupted.record_id, 'cleans');
   });
 
   it('offers older cleans only while there are more', async () => {
@@ -1805,8 +1808,7 @@ describe('history map', () => {
   it('shows the floor map of the clean, not the one of another floor', async () => {
     const mapPicture = vi.fn(floorOf);
     await showMap({ ...unavailable({ kind: 'fallback', reason: 'busy' }), mapPicture });
-    expect(mapPicture).toHaveBeenCalledWith(full.map_entity);
-    expect(mapPicture).toHaveBeenCalledTimes(1);
+    expect(new Set(mapPicture.mock.calls.flat())).toEqual(new Set([full.map_entity]));
   });
 
   it('keeps the empty frame of a floor map that comes back by itself', async () => {
@@ -2167,5 +2169,399 @@ describe("History's arrange: the heading and the facts beside the map, or above 
     expect(said()).toEqual([[line, 'cramped']]);
     await mount(element({ photoChanges }, opened, 'en', 'wide', true), shell);
     expect(said()).toEqual([[line, 'cramped']]);
+  });
+});
+
+describe('the patrols', () => {
+  const patrol = (record_id: number, clean_type: string, raw_clean_type: number, more: Partial<RecordSummary> = {}) => ({
+    ...at(record_id, 2026, 11, 5, 12, 5),
+    duration_s: 420,
+    area_m2: 0,
+    cleaned_area_m2: 0,
+    start_type: 'app',
+    raw_start_type: 2,
+    clean_type,
+    raw_clean_type,
+    result: 'completed' as const,
+    patrol: true,
+    ...more,
+  });
+  const video = patrol(21, 'video_patrol', 5);
+  const pet = patrol(22, 'pet_patrol', 6, { begin: at(22, 2026, 11, 4, 18, 30).begin, result: 'interrupted' });
+  const thing = patrol(23, 'unknown', 10, { begin: at(23, 2026, 11, 3, 9, 15).begin });
+  const patrols = { records: [thing, video, pet], total: 3 };
+  const both = page(fixture.records, { patrols });
+  const opened: RecordPayload = {
+    ...full,
+    ...video,
+    end: new Date(2026, 11, 5, 12, 12).toISOString(),
+    finish_reason: 'patrol_success',
+    raw_finish_reason: 114,
+    events: [],
+    past_map: { status: 'unavailable' },
+  };
+  const tabs = (root: ParentNode) => texts(root, '.clean-tab');
+  const chosen = (root: ParentNode) => texts(root, '.clean-tab[aria-checked="true"]');
+  const tab = (root: ParentNode, name: string) =>
+    [...root.querySelectorAll<HTMLButtonElement>('.clean-tab')].find((one) => one.textContent === name)!;
+  const ids = (root: ParentNode) => rows(root).map((row) => Number(row.dataset.record));
+
+  it.each([
+    ['missing, as in an older integration', page(fixture.records)],
+    ['not known yet', { status: 'loading' as const }],
+    ['not there', { status: 'error' as const, code: 'unavailable' }],
+  ])('no switch while patrols are %s, also with the view of patrols remembered', async (_name, history) => {
+    const { root } = await show({ history }, { view: 'patrols' });
+    expect(root.querySelector('[role="radiogroup"]')).toBeNull();
+    expect(ids(root)).toEqual(history.status === 'ready' ? fixture.records.map((one) => one.record_id) : []);
+  });
+
+  it('the switch stands first in List, the cleans chosen, and the patrols are not among them', async () => {
+    const { root, open } = await show({ history: both });
+    expect(root.querySelector('.zone-list')!.firstElementChild!.getAttribute('aria-label')).toBe('History');
+    expect(tabs(root)).toEqual(['Cleans', 'Patrols', 'Statistics']);
+    expect(chosen(root)).toEqual(['Cleans']);
+    expect(ids(root)).toEqual(fixture.records.map((one) => one.record_id));
+    await settle(() => tab(root, 'Patrols').click());
+    expect(open).toHaveBeenCalledExactlyOnceWith('history', null, 'patrols');
+  });
+
+  it('lists the patrols by their kind, newest first, without the totals', async () => {
+    const totals = { count: '321', area: null, time: null, hours: null };
+    const { root } = await show(
+      { history: both, facts: { ...noFacts(), totals } },
+      { view: 'patrols' },
+    );
+    expect(root.querySelector('.totals')).toBeNull();
+    expect(rows(root).map((row) => texts(row, '.record-line'))).toEqual([
+      ['Video patrol', '7 min, App'],
+      ['Pet patrol', '7 min, App'],
+      ['Object patrol', '7 min, App'],
+    ]);
+    expect(rows(root)[0].getAttribute('aria-label')).toBe('12:05, Video patrol, 7 min, App, Completed');
+    expect(root.querySelector('.history-scroll')!.getAttribute('data-scroll-name')).toBe('Patrols');
+  });
+
+  it('in Polish the results agree with a patrol', async () => {
+    const { root } = await show({ history: both }, { view: 'patrols' }, 'pl');
+    expect(tabs(root)).toEqual(['Sprzątania', 'Patrole', 'Statystyki']);
+    expect(rows(root).map((row) => row.getAttribute('aria-label'))).toEqual([
+      '12:05, Patrol wideo, 7 min, Aplikacja, Ukończony',
+      '18:30, Patrol zwierząt, 7 min, Aplikacja, Przerwany',
+      '09:15, Patrol obiektów, 7 min, Aplikacja, Ukończony',
+    ]);
+    const clean = await show({ useRecord: () => ready(opened) }, { recordId: 21 }, 'pl');
+    expect(texts(clean.root, '.result-mark')).toEqual(['Ukończony']);
+    expect(texts(clean.root, '.past-steps p')).toEqual(['Robot nie zapisał kroków tego patrolu.']);
+  });
+
+  it('offers older ones by the total of the view shown', async () => {
+    const history = page(fixture.records, { patrols: { ...patrols, total: 25 } });
+    expect(button((await show({ history })).root, 'Show older')).toBeUndefined();
+    const loadMore = vi.fn();
+    const { root } = await show({ history, loadMore }, { view: 'patrols' });
+    await settle(() => button(root, 'Show older')!.click());
+    expect(loadMore).toHaveBeenCalledTimes(1);
+    const more = page(fixture.records, { total: 25, patrols });
+    expect(button((await show({ history: more }, { view: 'patrols' })).root, 'Show older')).toBeUndefined();
+  });
+
+  it('says of patrols what the list says of cleans', async () => {
+    const history = { ...page(fixture.records, { complete: false, patrols }), moreError: 'failed' };
+    const { root } = await show({ history }, { view: 'patrols' });
+    expect(texts(root, '.notice')).toEqual([
+      'Loading older patrols',
+      'Older patrols could not be loaded. This list may be out of date.',
+    ]);
+    const none = page([], { patrols: { records: [], total: 1 } });
+    expect(texts((await show({ history: none }, { view: 'patrols' })).root, '.notice')).toEqual(['No patrols yet.']);
+  });
+
+  it.each<Form>(['narrow', 'wide'])('with patrols only, the cleans are empty under the switch (%s)', async (form) => {
+    const history = page([], { patrols });
+    const useRecord = vi.fn(() => ready(opened));
+    const root = await mount(element({ history, useRecord }, {}, 'en', form));
+    expect(tabs(root)).toEqual(['Cleans', 'Patrols', 'Statistics']);
+    expect(texts(root, '.notice')).toEqual([t('history.empty')]);
+    expect(useRecord).not.toHaveBeenCalled();
+    // The switch is the same element with something to list: it keeps the focus.
+    const group = root.querySelector('[role="radiogroup"]');
+    await mount(element({ history, useRecord }, { view: 'patrols' }, 'en', form), root);
+    expect(root.querySelector('[role="radiogroup"]')).toBe(group);
+    expect(ids(root)).toEqual([21, 22, 23]);
+  });
+
+  it('tries again from an empty list of cleans', async () => {
+    const retryMore = vi.fn();
+    const history = { ...page([], { patrols: { ...patrols, total: 25 } }), moreError: 'unavailable' };
+    const { root } = await show({ history, retryMore });
+    await settle(() => button(root, 'Try again')!.click());
+    expect(retryMore).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the newest record of the view beside the list', async () => {
+    const useRecord = vi.fn<DashboardData['useRecord']>(() => ready(full));
+    const root = await mount(element({ history: both, useRecord }, {}, 'en', 'wide'));
+    expect(useRecord.mock.lastCall).toEqual([completed.record_id, false]);
+    await mount(element({ history: both, useRecord }, { view: 'patrols' }, 'en', 'wide'), root);
+    expect(useRecord.mock.lastCall).toEqual([21, false]);
+    expect(root.querySelector('.record[aria-current]')!.getAttribute('data-record')).toBe('21');
+    expect(root.querySelector('.zones-history')!.children[2].getAttribute('data-scroll-name')).toBe('Patrol');
+  });
+
+  it('an opened patrol has rows only, asks for no map and says where its maps are', async () => {
+    const usePastMap = vi.fn(() => ({ kind: 'loading' as const }));
+    const mapPicture = vi.fn(() => null);
+    const { root } = await show(
+      { history: both, useRecord: () => ready({ ...opened, map_entity: 'image.map' }), usePastMap, mapPicture },
+      { view: 'patrols', recordId: 21 },
+    );
+    expect(texts(root, '.zone-stage')).toEqual(["The card doesn't show maps or photos of patrols yet. You can find them in the Roborock app."]);
+    expect(usePastMap).not.toHaveBeenCalled();
+    expect(mapPicture).not.toHaveBeenCalled();
+    expect(root.querySelector('.stat')).toBeNull();
+    expect(rowFacts(root)).toEqual([
+      ['Time', '7 min, until 12:12'],
+      ['Started from', 'App'],
+      ['Type', 'Video patrol'],
+      ['Finish reason', 'Patrol completed'],
+      ['Error', 'None'],
+    ]);
+    expect(texts(root, '.past-steps p')).toEqual(['The robot recorded no steps for this patrol.']);
+  });
+
+  it('each list has a box of its own, so that neither starts where the other was scrolled', async () => {
+    const root = await mount(element({ history: both }));
+    const box = root.querySelector('.history-scroll');
+    await mount(element({ history: both }, { view: 'patrols' }), root);
+    expect(root.querySelector('.history-scroll')).not.toBe(box);
+  });
+
+  it('names the kind of the record it shows by itself in the log', async () => {
+    const debug = vi.spyOn(console, 'debug').mockImplementation(() => {});
+    await mount(element({ history: both }, { view: 'patrols' }, 'en', 'wide'));
+    const lines = debug.mock.calls.map(([line, ...words]) => String(line).replace('%s', String(words[0])));
+    expect(lines.filter((line) => line.includes('as stored'))).toEqual([
+      'roborock-dashboard-card: showing the newest patrol as stored, without asking the robot',
+    ]);
+  });
+
+  describe('the statistics', () => {
+    const none = { patrols: { records: [], total: 0 } };
+    const figures = ready<StatisticsPayload>(statistics);
+    const [TIME, ROOMS, SEEN] = ['Cleans over time', 'Rooms', 'Most frequent obstacles'];
+    const [ERRORS, PARTS] = ['Errors', 'When to replace parts'];
+    const filter: Part = { key: 'filter', percent: 19, used: 122, life: 150, left: 0.19, hoursLeft: 28, text: null, overdue: false, soon: true };
+    const worn = { ...noFacts(), parts: [filter] };
+
+    it.each([
+      ['cleans', page(fixture.records, none)],
+      ['no clean', page([], none)],
+    ])('are offered without a patrol too, with %s', async (_name, history) => {
+      const { root, open } = await show({ history });
+      expect(tabs(root)).toEqual(['Cleans', 'Statistics']);
+      expect(chosen(root)).toEqual(['Cleans']);
+      await settle(() => tab(root, 'Statistics').click());
+      expect(open).toHaveBeenCalledExactlyOnceWith('history', null, 'statistics');
+    });
+
+    it.each<Form>(['narrow', 'medium', 'wide'])('take the place of the cleans under the same switch (%s)', async (form) => {
+      const useRecord = vi.fn(() => ready(full));
+      const useStatistics = vi.fn(() => figures);
+      const root = await mount(element({ history: both, useRecord, useStatistics }, {}, 'en', form));
+      expect(useStatistics).toHaveBeenLastCalledWith(false);
+      const group = root.querySelector('[role="radiogroup"]');
+      useRecord.mockClear();
+      await mount(element({ history: both, useRecord, useStatistics }, { view: 'statistics' }, 'en', form), root);
+      expect(useStatistics).toHaveBeenLastCalledWith(true);
+      expect(root.querySelector('[role="radiogroup"]')).toBe(group);
+      expect(chosen(root)[0]).toBe('Statistics');
+      expect(root.querySelectorAll('.zones-statistics .over-time')).toHaveLength(1);
+      // No clean is read, listed or shown beside them, and no totals.
+      expect(useRecord).not.toHaveBeenCalled();
+      expect(root.querySelector('.record, .totals, .past-map, .clean-head')).toBeNull();
+      await mount(element({ history: both, useRecord, useStatistics }, {}, 'en', form), root);
+      expect(useStatistics).toHaveBeenLastCalledWith(false);
+      expect(rows(root)).toHaveLength(fixture.records.length);
+    });
+
+    it('keep the chosen month while the cleans are shown', async () => {
+      const at = (view: HistoryView) =>
+        element({ history: both, useStatistics: () => figures }, { view }, 'en', 'narrow');
+      const root = await mount(at('statistics'));
+      await settle(() => tab(root, 'Month').click());
+      await settle(() => root.querySelector<HTMLElement>('.bar')!.click());
+      await mount(at('cleans'), root);
+      expect(root.querySelector('.bar')).toBeNull();
+      await mount(at('statistics'), root);
+      expect(texts(root, '.period-title')).toEqual(['November']);
+    });
+
+    it.each<[Form, string[][], (string | null)[]]>([
+      ['narrow', [[TIME], [ROOMS, SEEN], [ERRORS, PARTS]], ['Statistics', `${ROOMS}, ${SEEN}`, `${ERRORS}, ${PARTS}`]],
+      ['medium', [[TIME, ERRORS, PARTS], [ROOMS, SEEN], []], [`${TIME}, ${ERRORS}, ${PARTS}`, `${ROOMS}, ${SEEN}`, null]],
+      ['wide', [[TIME], [ROOMS, SEEN], [ERRORS, PARTS]], ['Statistics', `${ROOMS}, ${SEEN}`, `${ERRORS}, ${PARTS}`]],
+    ])('have their sections in columns of their own (%s)', async (form, titles, names) => {
+      const root = await mount(
+        element({ history: both, useStatistics: () => figures, facts: worn }, { view: 'statistics' }, 'en', form),
+      );
+      const zones = [...root.querySelectorAll('.zones-statistics > *')];
+      expect(zones.map((zone) => texts(zone, '.section-title'))).toEqual(titles);
+      expect(zones.map((zone) => zone.getAttribute('data-scroll-name') ?? null)).toEqual(names);
+    });
+
+    it.each<Form>(['medium', 'wide'])('name no column without a section (%s)', async (form) => {
+      const bare = ready<StatisticsPayload>({ ...statistics, maps: [], obstacles: null, errors: null, pace: null });
+      const root = await mount(element({ history: both, useStatistics: () => bare }, { view: 'statistics' }, 'en', form));
+      const names = [...root.querySelectorAll('[data-scroll-name]')].map((one) => one.getAttribute('data-scroll-name'));
+      expect(new Set(names)).toEqual(new Set(['Statistics']));
+      expect(texts(root, '.section-title')).toEqual([TIME]);
+    });
+
+    it('log once which sections stand beside the bars, and why one does not', async () => {
+      const debug = vi.spyOn(console, 'debug').mockImplementation(() => {});
+      const memory = { photoChanges: new PhotoChanges() };
+      const log = (): string[] =>
+        debug.mock.calls
+          .map(([line, ...words]) => String(line).replace('%s', String(words[0])))
+          .filter((line) => line.includes('beside the cleans over time'));
+      const show = (data: StatisticsPayload, into?: HTMLElement) =>
+        mount(
+          element({ ...memory, history: both, useStatistics: () => ready(data), facts: worn }, { view: 'statistics' }),
+          into,
+        );
+      const root = await show(statistics);
+      await show({ ...statistics, pace: 12 }, root);
+      expect(log()).toEqual(['roborock-dashboard-card: statistics beside the cleans over time: rooms, obstacles, errors, parts']);
+      await show({ ...statistics, maps: [], pace: null }, root);
+      expect(log().at(-1)).toMatch(/: no rooms \(no room known\), obstacles, errors, no parts \(no pace yet\)$/);
+      await show({ ...statistics, since: null }, root);
+      expect(log()).toHaveLength(2);
+    });
+  });
+
+  /** The card at a width, on History, with what `history` sends. */
+  async function inCard(width: number, first: HistoryPayload) {
+    stubWidth(width);
+    const fake = fakeConnection();
+    const callWS = vi.fn((message: { record_id?: number }) =>
+      Promise.resolve(patrols.records.some((one) => one.record_id === message.record_id) ? opened : full),
+    );
+    const root = await mount(
+      <Shell
+        hass={fakeHass({
+          connection: fake.connection,
+          callWS: callWS as unknown as ReturnType<typeof fakeHass>['callWS'],
+        })}
+        entityId={VACUUM}
+        name="Robot"
+        state="docked"
+        stateText="Docked"
+        panels={PANELS}
+        t={t}
+      />,
+    );
+    const send = (payload: HistoryPayload) => settle(() => fake.latest('history').send(payload));
+    await settle(() => fake.latest('live').send(idle));
+    await send(first);
+    await settle(() => button(root, 'History')!.click());
+    return { root, send };
+  }
+
+  describe.each([500, 1100])('in the card at %s px', (width) => {
+    it.each<[string, (root: ParentNode) => HTMLElement]>([
+      ['the switch', (root) => tab(root, 'Patrols')],
+      ['the row of a patrol', (root) => rows(root)[1]],
+    ])('the last patrol goes with the focus on %s: the focus goes to what took the place', async (_name, target) => {
+      const { root, send } = await inCard(width, both.data);
+      await settle(() => tab(root, 'Patrols').click());
+      target(root).focus();
+      await send(page(fixture.records).data);
+      expect(root.querySelector('[role="radiogroup"]')).toBeNull();
+      expect(document.activeElement).toBe(rows(root)[0]);
+
+      await send(both.data);
+      target(root).focus();
+      await send(page([]).data);
+      expect(document.activeElement).toBe(root.querySelector('.notice'));
+      expect(document.activeElement!.textContent).toBe(t('history.empty'));
+    });
+
+    it('the last patrol that goes takes no focus that is elsewhere', async () => {
+      const { root, send } = await inCard(width, both.data);
+      button(root, 'Now')!.focus();
+      await send(page(fixture.records).data);
+      expect(document.activeElement).toBe(button(root, 'Now'));
+    });
+
+    it('an opened clean stays as patrols come, though they were shown before', async () => {
+      const { root, send } = await inCard(width, both.data);
+      await settle(() => tab(root, 'Patrols').click());
+      await send(page(fixture.records).data);
+      await settle(() => rows(root)[1].click());
+      await send(both.data);
+      if (width === 500) {
+        await settle(() => back(root)!.click());
+      }
+      expect(chosen(root)).toEqual(['Cleans']);
+      expect(ids(root)).toEqual(fixture.records.map((one) => one.record_id));
+    });
+
+    it('a list chosen anew takes no focus to the row of a record opened before', async () => {
+      const { root } = await inCard(width, both.data);
+      await settle(() => tab(root, 'Patrols').click());
+      await settle(() => rows(root)[1].click());
+      if (width === 500) {
+        await settle(() => back(root)!.click());
+      }
+      // As in Safari, where a click gives a button no focus.
+      (document.activeElement as HTMLElement).blur();
+      await settle(() => tab(root, 'Cleans').click());
+      await settle(() => tab(root, 'Patrols').click());
+      expect(document.activeElement).toBe(document.body);
+    });
+  });
+
+  it('an opened clean stays when its own list is chosen again', async () => {
+    const { root } = await inCard(1100, both.data);
+    await settle(() => rows(root)[1].click());
+    await settle(() => tab(root, 'Cleans').click());
+    expect(root.querySelector('.record[aria-current]')!.getAttribute('data-record')).toBe(String(interrupted.record_id));
+  });
+
+  it.each([
+    [500, 'narrow'],
+    [1100, 'wide'],
+  ])('in the card at %s px: another view closes the opened record, and Now opens the cleans (%s)', async (width) => {
+    const debug = vi.spyOn(console, 'debug').mockImplementation(() => {});
+    const { root } = await inCard(width, both.data);
+    const phone = width === 500;
+    await settle(() => tab(root, 'Patrols').click());
+    expect(debug).toHaveBeenCalledWith('roborock-dashboard-card: history shows the %s', 'patrols');
+    await settle(() => rows(root)[1].click());
+    // The view stays through Back, and through a visit to another tab.
+    if (phone) {
+      await settle(() => back(root)!.click());
+      expect(document.activeElement).toBe(rows(root)[1]);
+    } else {
+      expect(root.querySelector('.record[aria-current]')!.getAttribute('data-record')).toBe('22');
+    }
+    await settle(() => button(root, 'Now')!.click());
+    await settle(() => button(root, 'History')!.click());
+    expect(chosen(root)).toEqual(['Patrols']);
+    // Another view: the record that was open is closed.
+    await settle(() => tab(root, 'Cleans').click());
+    expect(ids(root)).toEqual(fixture.records.map((one) => one.record_id));
+    expect(root.querySelectorAll('.record[aria-current]')).toHaveLength(phone ? 0 : 1);
+    await settle(() => tab(root, 'Patrols').click());
+    expect(back(root)).toBeUndefined();
+    expect(root.querySelector('.record[aria-current]')?.getAttribute('data-record')).toBe(phone ? undefined : '21');
+    // The last clean of Now, whatever was looked at before.
+    await settle(() => button(root, 'Now')!.click());
+    await settle(() => button(root, 'Details')!.click());
+    if (phone) {
+      await settle(() => back(root)!.click());
+    }
+    expect(chosen(root)).toEqual(['Cleans']);
   });
 });

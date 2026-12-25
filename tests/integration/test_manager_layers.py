@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import gzip
 import logging
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -157,6 +158,15 @@ async def test_a_map_that_is_due_goes_before_the_back_read(setup: Setup) -> None
 
     assert await setup.poll() == [f"map {N2}"]
     assert layer_files(setup) == {N2: LAYERS}  # from the same answer
+    assert await setup.poll() == [f"layers {N1}"]
+    assert await setup.poll() == [f"layers {OLD}"]
+    assert await setup.poll() == []
+
+
+async def test_the_kept_map_of_a_patrol_gets_no_back_read(setup: Setup) -> None:
+    records = setup.manager.history._cache.records
+    records[N2] = replace(records[N2], raw_clean_type=6)
+
     assert await setup.poll() == [f"layers {N1}"]
     assert await setup.poll() == [f"layers {OLD}"]
     assert await setup.poll() == []

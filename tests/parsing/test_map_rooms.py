@@ -10,6 +10,7 @@ from vacuum_map_parser_base.map_data import Point
 from custom_components.roborock_dashboard.parsing import (
     MapFrame,
     MapRoomsError,
+    cells_by_room,
     frame_of,
     map_rooms,
     read_map_rooms,
@@ -362,6 +363,7 @@ def test_room_cells_counts_as_the_rooms_do(removed: bool) -> None:
     found = room_cells(split_map_file(data))
 
     assert found == counted(read_map_rooms(data, 0).cells)
+    assert found == cells_by_room(read_map_rooms(data, 0))
     assert found == ({1: 5, 2: 4} if removed else {1: 6, 2: 4, 3: 2})
 
 

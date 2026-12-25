@@ -1,0 +1,239 @@
+{
+  "readable": true,
+  "today": "2026-12-25",
+  "since": "2026-11-11",
+  "recent_days": 30,
+  "weeks": [
+    {
+      "start": "2026-11-09",
+      "end": "2026-11-15",
+      "cleans": 1,
+      "interrupted": 0,
+      "area": 24.5,
+      "duration": 1800,
+      "mop_washes": 2,
+      "emptyings": 1,
+      "avoided": 4,
+      "patrols": 0,
+      "partial": []
+    },
+    {
+      "start": "2026-11-16",
+      "end": "2026-11-22",
+      "cleans": 0,
+      "interrupted": 0,
+      "area": 0.0,
+      "duration": 0,
+      "mop_washes": 0,
+      "emptyings": 0,
+      "avoided": 0,
+      "patrols": 0,
+      "partial": []
+    },
+    {
+      "start": "2026-11-23",
+      "end": "2026-11-29",
+      "cleans": 1,
+      "interrupted": 0,
+      "area": 24.5,
+      "duration": 1800,
+      "mop_washes": 2,
+      "emptyings": 1,
+      "avoided": 4,
+      "patrols": 0,
+      "partial": []
+    },
+    {
+      "start": "2026-11-30",
+      "end": "2026-12-06",
+      "cleans": 1,
+      "interrupted": null,
+      "area": 24.5,
+      "duration": 1800,
+      "mop_washes": 2,
+      "emptyings": 1,
+      "avoided": 4,
+      "patrols": 0,
+      "partial": []
+    },
+    {
+      "start": "2026-12-07",
+      "end": "2026-12-13",
+      "cleans": 1,
+      "interrupted": 0,
+      "area": 24.5,
+      "duration": 1800,
+      "mop_washes": 2,
+      "emptyings": 1,
+      "avoided": 4,
+      "patrols": 0,
+      "partial": []
+    },
+    {
+      "start": "2026-12-14",
+      "end": "2026-12-20",
+      "cleans": 2,
+      "interrupted": 1,
+      "area": 49.0,
+      "duration": 3600,
+      "mop_washes": 4,
+      "emptyings": 2,
+      "avoided": 4,
+      "patrols": 0,
+      "partial": [
+        "avoided"
+      ]
+    },
+    {
+      "start": "2026-12-21",
+      "end": "2026-12-27",
+      "cleans": 2,
+      "interrupted": 0,
+      "area": 49.0,
+      "duration": 3600,
+      "mop_washes": 4,
+      "emptyings": 2,
+      "avoided": 8,
+      "patrols": 1,
+      "partial": []
+    }
+  ],
+  "months": [
+    {
+      "start": "2026-11-01",
+      "end": "2026-11-30",
+      "cleans": 2,
+      "interrupted": 0,
+      "area": 49.0,
+      "duration": 3600,
+      "mop_washes": 4,
+      "emptyings": 2,
+      "avoided": 8,
+      "patrols": 0,
+      "partial": []
+    },
+    {
+      "start": "2026-12-01",
+      "end": "2026-12-31",
+      "cleans": 6,
+      "interrupted": 1,
+      "area": 147.0,
+      "duration": 10800,
+      "mop_washes": 12,
+      "emptyings": 6,
+      "avoided": 20,
+      "patrols": 1,
+      "partial": [
+        "interrupted",
+        "avoided"
+      ]
+    }
+  ],
+  "maps": [
+    {
+      "map": 0,
+      "name": "Ground floor",
+      "current": true,
+      "untold": 1,
+      "untold_last": "2026-12-20T08:00:00+00:00",
+      "untold_last_day": "2026-12-20",
+      "zones": {
+        "times": 1,
+        "last": "2026-12-16T08:00:00+00:00",
+        "last_day": "2026-12-16"
+      },
+      "rooms": [
+        {
+          "room": 16,
+          "name": "Kitchen",
+          "since": "2026-11-11",
+          "restarted": false,
+          "last": "2026-12-25T07:00:00+00:00",
+          "times": 3,
+          "seconds": 840,
+          "cells": 500,
+          "last_day": "2026-12-25"
+        },
+        {
+          "room": 17,
+          "name": "Living room",
+          "since": "2026-12-05",
+          "restarted": true,
+          "last": "2026-12-22T08:00:00+00:00",
+          "times": 1,
+          "seconds": null,
+          "cells": 600,
+          "last_day": "2026-12-22"
+        },
+        {
+          "room": 18,
+          "name": null,
+          "since": "2026-12-05",
+          "restarted": true,
+          "last": null,
+          "times": 0,
+          "seconds": null,
+          "cells": 400,
+          "last_day": null
+        }
+      ]
+    },
+    {
+      "map": 1,
+      "name": "Map 1",
+      "current": false,
+      "untold": 0,
+      "untold_last": null,
+      "untold_last_day": null,
+      "zones": {
+        "times": 0,
+        "last": null,
+        "last_day": null
+      },
+      "rooms": [
+        {
+          "room": 16,
+          "name": "Bedroom",
+          "since": "2026-12-13",
+          "restarted": false,
+          "last": "2026-12-13T08:00:00+00:00",
+          "times": 1,
+          "seconds": null,
+          "cells": null,
+          "last_day": "2026-12-13"
+        }
+      ]
+    }
+  ],
+  "obstacles": {
+    "cleans": 6,
+    "unnamed": 1,
+    "kinds": [
+      {
+        "kind": 2,
+        "type": "shoe",
+        "cleans": 2
+      },
+      {
+        "kind": 5,
+        "type": "power_strip",
+        "cleans": 1
+      }
+    ]
+  },
+  "errors": {
+    "cleans": 6,
+    "unnamed": 1,
+    "codes": [
+      {
+        "code": 8,
+        "cleans": 2
+      },
+      {
+        "code": 5,
+        "cleans": 1
+      }
+    ]
+  },
+  "pace": 320
+}

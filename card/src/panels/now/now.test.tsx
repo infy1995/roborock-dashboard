@@ -68,7 +68,7 @@ const FULL_FACTS: VacuumFacts = {
   station: [],
   drying: '40 min',
   warnings: [{ key: 'dirty_water_full' }],
-  parts: [{ key: 'filter', percent: 93, used: 12, life: 150, left: 0.92, text: null, overdue: false, soon: false }],
+  parts: [{ key: 'filter', percent: 93, used: 12, life: 150, left: 0.92, hoursLeft: null, text: null, overdue: false, soon: false }],
   totals: { count: '321', area: '4567 m²', time: '89 h', hours: 89 },
   currentRoom: null,
 };
@@ -92,6 +92,7 @@ function element(
         retryMore: () => {},
         useRecord: () => ({ status: 'loading' }),
         usePhotos: () => ({ status: 'loading' }),
+        useStatistics: () => ({ status: 'loading' }),
         useDeviceSettings: () => ({ retry: () => {}, opening: false, retrying: new Set() }),
         settingsGroups: new Map(),
         ...noSchedules(),
@@ -110,7 +111,7 @@ function element(
         facts: noFacts(),
         ...data,
       }}
-      nav={{ panel: 'now', recordId: null, available: () => true, open, ...nav }}
+      nav={{ panel: 'now', recordId: null, view: 'cleans', available: () => true, open, ...nav }}
       t={createTranslator(language)}
       form="narrow"
       language={language}
@@ -264,7 +265,7 @@ describe('now panel between cleans', () => {
     const details = clean.querySelector<HTMLButtonElement>('.section-head > button')!;
     expect(details.textContent).toBe('Details');
     await settle(() => details.click());
-    expect(open).toHaveBeenCalledWith('history', records[0].record_id);
+    expect(open).toHaveBeenCalledWith('history', records[0].record_id, 'cleans');
   });
 
   it('puts a clean without a begin behind the others', async () => {
@@ -275,7 +276,7 @@ describe('now panel between cleans', () => {
     ]) {
       const { root, open } = await show({ ...between, history: list(items) });
       await settle(() => button(root, 'Details')!.click());
-      expect(open).toHaveBeenCalledWith('history', records[1].record_id);
+      expect(open).toHaveBeenCalledWith('history', records[1].record_id, 'cleans');
     }
   });
 
@@ -502,6 +503,54 @@ describe('the zones of Now', () => {
       'roborock-dashboard-card: Now shows: %s this clean, parts, before that',
       'roborock-dashboard-card: Now shows: %s no map',
     ]);
+  });
+});
+
+describe('what the vacuum says of its map', () => {
+  const said = (map: 'dock_moved' | 'map_changed' | null) => ({ ...active.notes!, map });
+  const MOVED = 'The vacuum reports that the dock is not where the map shows it. Check the map in the Roborock app.';
+
+  it.each<Layout['form']>(['narrow', 'wide'])('stands under the warnings, above the sections, and is none (%s)', async (form) => {
+    for (const live of [active, idle]) {
+      const { root } = await show({ facts: FULL_FACTS, live: ready({ ...live, notes: said('dock_moved') }) }, {}, 'en', { form });
+      const line = root.querySelector<HTMLElement>('.map-note')!;
+      expect(line.textContent).toBe(MOVED);
+      expect(line.previousElementSibling!.classList.contains('now-warnings')).toBe(true);
+      expect(line.nextElementSibling!.classList.contains('section')).toBe(true);
+      expect(texts(root, '.now-warnings li').join()).not.toContain('map');
+      // Text alone: nothing announces it, and no icon or colour marks it.
+      expect(line.children).toHaveLength(0);
+      expect([line.hasAttribute('role'), line.hasAttribute('aria-live')]).toEqual([false, false]);
+      expect(line.className).toBe('control-note map-note part-map-note');
+    }
+    expect(lines().filter((line) => line.includes('Now shows')).at(-1)).toContain('map note');
+  });
+
+  it('says it in Polish, and the other reason', async () => {
+    const text = async (map: 'dock_moved' | 'map_changed', language: string) =>
+      (await show({ live: ready({ ...idle, notes: said(map) }) }, {}, language)).root.querySelector('.map-note')!.textContent;
+    expect(await text('map_changed', 'en')).toBe('The vacuum reports that the map has changed a lot. Check it in the Roborock app.');
+    expect(await text('dock_moved', 'pl')).toBe('Robot zgłasza, że stacja stoi w innym miejscu niż na mapie. Sprawdź mapę w aplikacji Roborock.');
+    expect(await text('map_changed', 'pl')).toBe('Robot zgłasza, że mapa bardzo się zmieniła. Sprawdź ją w aplikacji Roborock.');
+  });
+
+  it.each([
+    ['none', said(null)],
+    ['an older integration', undefined],
+    ['one this card does not know', said('other' as 'dock_moved')],
+  ])('takes no place without one: %s', async (_, notes) => {
+    const { root } = await show({ live: ready({ ...idle, notes }) });
+    expect(root.querySelector('.map-note')).toBeNull();
+    expect(root.querySelector('.zone-list')!.textContent).not.toContain('Roborock app');
+  });
+});
+
+describe('what else the vacuum says that is no fault', () => {
+  it('puts the wait for off-peak hours in the Dock, which it alone shows', async () => {
+    const notes = { ...active.notes!, off_peak: true, off_peak_from: '22:00' };
+    const { root } = await show({ live: ready({ ...idle, notes }), facts: noFacts() });
+    expect(texts(root, '.station dl > div')).toEqual(['Chargingto full from 22:00']);
+    expect(lines().filter((line) => line.includes('Now shows')).at(-1)).toContain('station');
   });
 });
 

@@ -112,12 +112,12 @@ describe('vacuum facts', () => {
         { error: 'dock', code: 'duct_blockage', text: 'Clean the dust duct of the dock' },
       ],
       parts: [
-        { key: 'filter', percent: 50, used: 75, life: 150, left: 0.5, text: null, overdue: false, soon: false },
-        { key: 'main_brush', percent: 50, used: 150, life: 300, left: 0.5, text: null, overdue: false, soon: false },
-        { key: 'side_brush', percent: 25, used: 150, life: 200, left: 0.25, text: null, overdue: false, soon: false },
-        { key: 'sensor', percent: 100, used: 0, life: 30, left: 1, text: null, overdue: false, soon: false },
-        { key: 'dock_brush', percent: 20, used: null, life: 300, left: 0.2, text: null, overdue: false, soon: true },
-        { key: 'strainer', percent: 100, used: null, life: 150, left: 1, text: null, overdue: false, soon: false },
+        { key: 'filter', percent: 50, used: 75, life: 150, left: 0.5, hoursLeft: 75, text: null, overdue: false, soon: false },
+        { key: 'main_brush', percent: 50, used: 150, life: 300, left: 0.5, hoursLeft: 150, text: null, overdue: false, soon: false },
+        { key: 'side_brush', percent: 25, used: 150, life: 200, left: 0.25, hoursLeft: 50, text: null, overdue: false, soon: false },
+        { key: 'sensor', percent: 100, used: 0, life: 30, left: 1, hoursLeft: 30, text: null, overdue: false, soon: false },
+        { key: 'dock_brush', percent: 20, used: null, life: 300, left: 0.2, hoursLeft: null, text: null, overdue: false, soon: true },
+        { key: 'strainer', percent: 100, used: null, life: 150, left: 1, hoursLeft: null, text: null, overdue: false, soon: false },
       ],
       totals: { count: '<321>', area: '4567 m²', time: '89 h', hours: 89 },
       currentRoom: null,
@@ -320,9 +320,9 @@ describe('vacuum facts', () => {
     ]).parts;
     const over = Number(state);
     expect(parts).toEqual([
-      { key: 'filter', percent: 0, used: Math.round(150 - over), life: 150, left: 0, text: null, overdue: true, soon: false },
-      { key: 'sensor', percent: 0, used: Math.round(30 - over * 168), life: 30, left: 0, text: null, overdue: true, soon: false },
-      { key: 'strainer', percent: 0, used: null, life: 150, left: 0, text: null, overdue: true, soon: false },
+      { key: 'filter', percent: 0, used: Math.round(150 - over), life: 150, left: 0, hoursLeft: over, text: null, overdue: true, soon: false },
+      { key: 'sensor', percent: 0, used: Math.round(30 - over * 168), life: 30, left: 0, hoursLeft: over * 168, text: null, overdue: true, soon: false },
+      { key: 'strainer', percent: 0, used: null, life: 150, left: 0, hoursLeft: null, text: null, overdue: true, soon: false },
     ]);
   });
 
@@ -365,7 +365,7 @@ describe('vacuum facts', () => {
     ['d', '3.125'],
   ])('measures the time left in %s', (unit, state) => {
     expect(facts([['filter_time_left', state, unit]]).parts).toEqual([
-      { key: 'filter', percent: 50, used: 75, life: 150, left: 0.5, text: null, overdue: false, soon: false },
+      { key: 'filter', percent: 50, used: 75, life: 150, left: 0.5, hoursLeft: 75, text: null, overdue: false, soon: false },
     ]);
   });
 
@@ -381,14 +381,14 @@ describe('vacuum facts', () => {
 
   it('keeps the words of Home Assistant, without a share or hours, for another unit', () => {
     expect(facts([['filter_time_left', '2', 'y']]).parts).toEqual([
-      { key: 'filter', percent: null, used: null, life: 150, left: null, text: '2 y', overdue: false, soon: false },
+      { key: 'filter', percent: null, used: null, life: 150, left: null, hoursLeft: null, text: '2 y', overdue: false, soon: false },
     ]);
     expect(facts([['filter_time_left', '2']]).parts).toEqual([
-      { key: 'filter', percent: null, used: null, life: 150, left: null, text: '<2>', overdue: false, soon: false },
+      { key: 'filter', percent: null, used: null, life: 150, left: null, hoursLeft: null, text: '<2>', overdue: false, soon: false },
     ]);
     // The number of a dock part says nothing then.
     expect(facts([['strainer_time_left', '2', 'y', 'dock']]).parts).toEqual([
-      { key: 'strainer', percent: null, used: null, life: 150, left: null, text: null, overdue: false, soon: false },
+      { key: 'strainer', percent: null, used: null, life: 150, left: null, hoursLeft: null, text: null, overdue: false, soon: false },
     ]);
   });
 

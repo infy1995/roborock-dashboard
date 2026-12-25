@@ -91,6 +91,7 @@ def test_the_figures_of_the_record_are_copied_as_raw_codes() -> None:
             complete=1,
             map_flag=3,
             error=0,
+            avoid_count=4,
             raw_finish_reason=52,
             raw_start_type=2,
             raw_clean_type=1,
@@ -114,6 +115,7 @@ def test_the_figures_of_the_record_are_copied_as_raw_codes() -> None:
         clean_type=1,
         map_flag=3,
         error=0,
+        avoid_count=4,
     )
 
 
@@ -124,6 +126,7 @@ def test_without_a_timeline_its_counts_are_none_not_zero() -> None:
     assert row.rooms is None
     assert row.errors is None
     assert row.mop_washes is None
+    assert row.avoid_count is None
     assert row.obstacles is None
     assert row.map_rooms is None
 
@@ -307,14 +310,16 @@ def test_a_row_is_an_array_of_its_fields_in_a_fixed_order() -> None:
         "errors",
         "obstacles",
         "map_rooms",
+        "avoid_count",
     )
-    assert to_json(CleanRow(id=9, begin=1000, errors=(3,))) == [
+    assert to_json(CleanRow(id=9, begin=1000, errors=(3,), avoid_count=7)) == [
         9,
         1000,
         *[None] * 14,
         [3],
         None,
         None,
+        7,
     ]
 
 
@@ -353,6 +358,7 @@ def changed(row: CleanRow, **change: Any) -> list[Any]:
         {"obstacles": [[13, 1], [13, 2]]},
         {"obstacles": [[13, True]]},
         {"map_rooms": "x"},
+        {"avoid_count": "7"},
     ],
 )
 def test_json_of_a_wrong_shape_raises(change: dict[str, Any]) -> None:
@@ -422,6 +428,24 @@ async def test_without_a_file_the_store_is_empty_and_readable(
     assert KEY not in hass_storage
 
 
+async def test_the_listeners_are_told_once_when_the_file_is_read(
+    hass: HomeAssistant, hass_storage: dict[str, Any]
+) -> None:
+    store = CleanRowStore(hass, VACUUM)
+    told: list[bool] = []
+    store.add_listener(lambda: told.append(store.readable))
+
+    await store.async_load()
+    assert told == [True]
+
+    # Nothing to tell of a file that cannot be read.
+    hass_storage[KEY] = {"version": 1, "key": KEY, "data": {"rows": 5}}
+    unreadable = CleanRowStore(hass, VACUUM)
+    unreadable.add_listener(lambda: told.append(unreadable.readable))
+    await unreadable.async_load()
+    assert (told, unreadable.readable) == ([True], False)
+
+
 async def test_rows_are_written_on_flush_and_read_back(
     hass: HomeAssistant, hass_storage: dict[str, Any]
 ) -> None:
@@ -432,10 +456,49 @@ async def test_rows_are_written_on_flush_and_read_back(
 
     assert hass_storage[KEY]["version"] == 1
     # One string of compact JSON per row, by id.
-    assert hass_storage[KEY]["data"]["rows"][0] == "[2" + ",null" * 18 + "]"
+    assert hass_storage[KEY]["data"]["rows"][0] == "[2" + ",null" * 19 + "]"
     assert json.loads(hass_storage[KEY]["data"]["rows"][1]) == to_json(FULL)
     again = await loaded(hass)
     assert (again.count, again.get(5)) == (2, FULL)
+
+
+# Two rows as 0.19.0 stored them, 19 values each: ``FULL`` and one with an id and a
+# begin only. Written out, so that a field added later does not change them.
+OLD_FULL = (
+    "[5,1000,null,900,null,null,null,null,null,null,null,null,null,null,null,"
+    "[[16,60,1,1,0]],[21],[[13,2]],[[1,5]]]"
+)
+OLD_BARE = (
+    "[9,9000,null,null,null,null,null,null,null,null,null,null,null,null,null,"
+    "null,null,null,null]"
+)
+NEW = CleanRow(id=9, begin=9000, avoid_count=3)
+
+
+@pytest.mark.parametrize(
+    "stored",
+    [
+        [OLD_FULL, OLD_BARE],
+        [stored_row(FULL), stored_row(NEW)],
+        [OLD_FULL, stored_row(NEW)],
+    ],
+    ids=["19 values", "20 values", "mixed"],
+)
+async def test_rows_of_an_older_version_are_read_and_written_in_full(
+    hass: HomeAssistant, hass_storage: dict[str, Any], stored: list[str]
+) -> None:
+    seed(hass_storage, {"rows": stored})
+
+    store = await loaded(hass)
+
+    assert (store.readable, store.count, store.get(5)) == (True, 2, FULL)
+    assert store.upsert([NEW, CleanRow(id=10)])[0] == 1
+    assert store.get(9) == NEW
+    await store.async_flush()
+    assert hass_storage[KEY]["version"] == 1
+    rows = [json.loads(row) for row in hass_storage[KEY]["data"]["rows"]]
+    assert [len(row) for row in rows] == [20, 20, 20]
+    assert [row[-1] for row in rows] == [None, 3, None]
 
 
 async def test_a_flush_without_a_change_writes_nothing(
@@ -475,6 +538,8 @@ async def test_a_known_row_is_filled_in_and_loses_nothing(
         ({"rows": [{"id": 1}]}, 1),
         ({"rows": [to_json(FULL)]}, 1),
         ({"rows": ["[1]"]}, 1),
+        ({"rows": [stored_row(FULL), json.dumps(to_json(CleanRow(id=2))[:18])]}, 1),
+        ({"rows": [stored_row(FULL), json.dumps([*to_json(CleanRow(id=2)), 1])]}, 1),
         ({"rows": ["[5,"]}, 1),
         ({"rows": [stored_row(FULL), stored_row(FULL)]}, 1),
         ({"rows": [], "extra": 1}, 1),

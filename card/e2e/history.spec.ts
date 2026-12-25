@@ -2,7 +2,7 @@
 // computes it, and the focus of "Try again"; history-wide.spec.ts has the
 // columns. What they say in each state is pinned by the unit tests of History.
 import type { Page } from '@playwright/test';
-import { expect, expectColour, expectWarningInk, openDemo, openTab, setNarrow, shot, test } from './card';
+import { expect, expectColour, expectWarningInk, openDemo, openTab, setNarrow, setWidth, shot, sticking, test } from './card';
 
 // The demo dates its cleans from now: with the date fixed, so are the days.
 const NOON = new Date('2026-06-15T12:00:00Z');
@@ -49,6 +49,60 @@ test('"Try again" keeps the focus of "Show older" and gives it to the first clea
   await page.keyboard.press('Enter');
   await expect(card.locator('.record')).toHaveCount(24);
   await expect(card.locator('.record').nth(20)).toBeFocused();
+});
+
+test('the patrols have a list of their own, and the way back gives the focus to the row', async ({ page }) => {
+  const card = await openHistory(page, { state: 'patrols' });
+  await card.getByRole('radio', { name: 'Patrols', exact: true }).click();
+  const rows = card.locator('.record');
+  await expect(rows).toHaveCount(4);
+  await rows.nth(1).focus();
+  await page.keyboard.press('Enter');
+  await expect(card.getByText("The card doesn't show maps or photos of patrols yet. You can find them in the Roborock app.")).toBeVisible();
+  const back = card.getByRole('button', { name: 'Back to History', exact: true });
+  await expect(back).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(rows.nth(1)).toBeFocused();
+  await expect(card.getByRole('radio', { name: 'Patrols', exact: true })).toBeChecked();
+});
+
+for (const width of [320, 1440]) {
+  test(`a tap on a low bar of the statistics shows its week, and nothing overflows (${width} px)`, async ({ page }) => {
+    await page.clock.setFixedTime(NOON);
+    const card = await openDemo(page, { state: 'statistics' });
+    await setWidth(page, width);
+    await openTab(card, 'History');
+    await card.getByRole('radio', { name: 'Statistics', exact: true }).click();
+    const bars = card.locator('.bar');
+    await expect(bars).toHaveCount(8);
+    // At the top of its place, where the bar itself is not: the whole height takes the tap.
+    const place = (await card.locator('.bars').boundingBox())!;
+    const low = (await bars.nth(3).boundingBox())!;
+    await page.mouse.click(low.x + 4, place.y + 4);
+    await expect(bars.nth(3)).toBeChecked();
+    await expect(card.locator('.period-title')).toHaveText('9–15 November');
+    await expect(card.locator('.over-time .stat-value')).toHaveText(['4', '64 m²']);
+    const last = (await bars.last().boundingBox())!;
+    expect(last.x + last.width).toBeLessThanOrEqual(place.x + place.width + 0.5);
+    expect(await sticking(card)).toEqual([]);
+  });
+}
+
+test('the three parts of History are whole words in Polish on the smallest phone', async ({ page }) => {
+  const card = await openDemo(page, { state: 'statistics', lang: 'pl' });
+  // A window of 320 px, less the margins of a dashboard.
+  await setWidth(page, 288);
+  await openTab(card, 'Historia');
+  const parts = card.locator('.zone-list > .clean-tabs .clean-tab');
+  await expect(parts).toHaveText(['Sprzątania', 'Patrole', 'Statystyki']);
+  const lines = await parts.evaluateAll((all) =>
+    all.map((part) => {
+      const text = document.createRange();
+      text.selectNodeContents(part);
+      return text.getClientRects().length;
+    }),
+  );
+  expect(lines).toEqual([1, 1, 1]);
 });
 
 test('the history and a clean in the dark theme', async ({ page }, testInfo) => {

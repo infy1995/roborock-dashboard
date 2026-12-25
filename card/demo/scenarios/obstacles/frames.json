@@ -111,6 +111,7 @@
       "area_m2": 12.4,
       "cleaned_area_m2": 12.4,
       "result": "completed",
+      "patrol": false,
       "dust_count_supported": true,
       "timeline_status": "ready",
       "events": [
@@ -182,6 +183,7 @@
       "area_m2": 51.1,
       "cleaned_area_m2": 55.0,
       "result": "completed",
+      "patrol": false,
       "dust_count_supported": true,
       "timeline_status": "ready",
       "events": [
@@ -374,6 +376,7 @@
       "area_m2": 1.8,
       "cleaned_area_m2": 1.8,
       "result": "completed",
+      "patrol": false,
       "dust_count_supported": true,
       "timeline_status": "ready",
       "events": [
@@ -440,6 +443,7 @@
       "area_m2": 6.5,
       "cleaned_area_m2": 6.5,
       "result": "completed",
+      "patrol": false,
       "dust_count_supported": true,
       "timeline_status": "ready",
       "events": [
@@ -508,6 +512,7 @@
       "area_m2": 9.7,
       "cleaned_area_m2": 19.4,
       "result": "completed",
+      "patrol": false,
       "dust_count_supported": true,
       "timeline_status": "ready",
       "events": [
@@ -579,6 +584,7 @@
       "area_m2": 15.7,
       "cleaned_area_m2": 15.7,
       "result": "interrupted",
+      "patrol": false,
       "dust_count_supported": true,
       "timeline_status": "ready",
       "events": [
@@ -641,6 +647,7 @@
       "area_m2": 12.4,
       "cleaned_area_m2": 12.4,
       "result": "completed",
+      "patrol": false,
       "dust_count_supported": true,
       "timeline_status": "ready",
       "events": [
@@ -712,6 +719,7 @@
       "area_m2": 6.5,
       "cleaned_area_m2": 6.5,
       "result": "completed",
+      "patrol": false,
       "dust_count_supported": true,
       "timeline_status": "ready",
       "events": [
@@ -780,6 +788,7 @@
       "area_m2": 17.1,
       "cleaned_area_m2": 17.1,
       "result": "completed",
+      "patrol": false,
       "dust_count_supported": true,
       "timeline_status": "ready",
       "events": [
@@ -927,7 +936,8 @@
        },
        "camera": {"rows": [{"key": "obstacle_recognition", "status": "ready", "value": "1", "options": [], "time": null, "blocked": null}], "actions": []}
       },
-      "schedules": {"status": "app", "next": null, "uncounted": 0, "zone": null, "zone_differs": false, "can_change": true, "can_turn_on_other": true, "entries": []}
+      "schedules": {"status": "app", "next": null, "uncounted": 0, "zone": null, "zone_differs": false, "can_change": true, "can_turn_on_other": true, "entries": []},
+      "notes": {"pause_minutes": null, "quiet_hours": ["22:00", "07:00"], "map": null, "off_peak": false, "off_peak_from": null}
      }
     },
     {
@@ -949,7 +959,8 @@
         "raw_start_type": 101,
         "raw_clean_type": 3,
         "raw_finish_reason": 56,
-        "result": "completed"
+        "result": "completed",
+        "patrol": false
        },
        {
         "record_id": 1796551202,
@@ -966,7 +977,8 @@
         "raw_start_type": 1,
         "raw_clean_type": 1,
         "raw_finish_reason": 56,
-        "result": "completed"
+        "result": "completed",
+        "patrol": false
        },
        {
         "record_id": 1796494502,
@@ -983,7 +995,8 @@
         "raw_start_type": 2,
         "raw_clean_type": 2,
         "raw_finish_reason": 56,
-        "result": "completed"
+        "result": "completed",
+        "patrol": false
        },
        {
         "record_id": 1796406602,
@@ -1000,7 +1013,8 @@
         "raw_start_type": 2,
         "raw_clean_type": 3,
         "raw_finish_reason": 56,
-        "result": "completed"
+        "result": "completed",
+        "patrol": false
        },
        {
         "record_id": 1796377202,
@@ -1017,7 +1031,8 @@
         "raw_start_type": 2,
         "raw_clean_type": 3,
         "raw_finish_reason": 56,
-        "result": "completed"
+        "result": "completed",
+        "patrol": false
        },
        {
         "record_id": 1796303102,
@@ -1034,7 +1049,8 @@
         "raw_start_type": 2,
         "raw_clean_type": 3,
         "raw_finish_reason": 32,
-        "result": "interrupted"
+        "result": "interrupted",
+        "patrol": false
        },
        {
         "record_id": 1796200202,
@@ -1051,7 +1067,8 @@
         "raw_start_type": 101,
         "raw_clean_type": 3,
         "raw_finish_reason": 56,
-        "result": "completed"
+        "result": "completed",
+        "patrol": false
        },
        {
         "record_id": 1796151602,
@@ -1068,7 +1085,8 @@
         "raw_start_type": 2,
         "raw_clean_type": 3,
         "raw_finish_reason": 56,
-        "result": "completed"
+        "result": "completed",
+        "patrol": false
        },
        {
         "record_id": 1796124002,
@@ -1085,11 +1103,13 @@
         "raw_start_type": 2,
         "raw_clean_type": 3,
         "raw_finish_reason": 56,
-        "result": "completed"
+        "result": "completed",
+        "patrol": false
        }
       ],
       "total": 9,
-      "complete": true
+      "complete": true,
+      "patrols": {"records": [], "total": 0}
      }
     },
     {
@@ -1124,6 +1144,161 @@
        },
        {"uid": "5c9ac482cbf5eb55c1c2", "type": "wire", "code": 0, "seen": 1796657430, "accuracy": 80, "starred": false, "url": "photo-5c9ac482cbf5eb55c1c2.jpg"}
       ]
+     }
+    },
+    {
+     "request": {"type": "roborock_dashboard/subscribe_statistics", "entity_id": "vacuum.demo_robot"},
+     "event": {
+      "readable": true,
+      "today": "2026-12-07",
+      "since": "2026-12-01",
+      "recent_days": 30,
+      "weeks": [
+       {
+        "start": "2026-11-30",
+        "end": "2026-12-06",
+        "cleans": 8,
+        "interrupted": 1,
+        "area": 134.4,
+        "duration": 3361,
+        "mop_washes": 18,
+        "emptyings": 7,
+        "avoided": 7,
+        "patrols": 0,
+        "partial": []
+       },
+       {
+        "start": "2026-12-07",
+        "end": "2026-12-13",
+        "cleans": 1,
+        "interrupted": 0,
+        "area": 12.4,
+        "duration": 310,
+        "mop_washes": 2,
+        "emptyings": 1,
+        "avoided": 0,
+        "patrols": 0,
+        "partial": []
+       }
+      ],
+      "months": [
+       {
+        "start": "2026-12-01",
+        "end": "2026-12-31",
+        "cleans": 9,
+        "interrupted": 1,
+        "area": 146.8,
+        "duration": 3671,
+        "mop_washes": 20,
+        "emptyings": 8,
+        "avoided": 7,
+        "patrols": 0,
+        "partial": []
+       }
+      ],
+      "maps": [
+       {
+        "map": 0,
+        "name": "Downstairs",
+        "current": true,
+        "untold": 0,
+        "untold_last": null,
+        "untold_last_day": null,
+        "zones": {"times": 1, "last": "2026-12-05T18:15:02+00:00", "last_day": "2026-12-05"},
+        "rooms": [
+         {
+          "room": 16,
+          "name": "Kitchen",
+          "since": "2026-12-01",
+          "restarted": false,
+          "last": "2026-12-07T08:30:02+00:00",
+          "times": 5,
+          "seconds": 162,
+          "cells": 2592,
+          "last_day": "2026-12-07"
+         },
+         {
+          "room": 17,
+          "name": "Living room",
+          "since": "2026-12-01",
+          "restarted": false,
+          "last": "2026-12-06T10:00:02+00:00",
+          "times": 3,
+          "seconds": 245,
+          "cells": 3928,
+          "last_day": "2026-12-06"
+         },
+         {
+          "room": 18,
+          "name": "Hallway",
+          "since": "2026-12-01",
+          "restarted": false,
+          "last": "2026-12-06T10:00:02+00:00",
+          "times": 2,
+          "seconds": null,
+          "cells": 2346,
+          "last_day": "2026-12-06"
+         },
+         {
+          "room": 19,
+          "name": "Bedroom",
+          "since": "2026-12-01",
+          "restarted": false,
+          "last": "2026-12-06T10:00:02+00:00",
+          "times": 1,
+          "seconds": null,
+          "cells": 4761,
+          "last_day": "2026-12-06"
+         },
+         {
+          "room": 20,
+          "name": "Bathroom",
+          "since": "2026-12-01",
+          "restarted": false,
+          "last": "2026-12-06T10:00:02+00:00",
+          "times": 2,
+          "seconds": null,
+          "cells": 1566,
+          "last_day": "2026-12-06"
+         },
+         {
+          "room": 21,
+          "name": "Dining room",
+          "since": "2026-12-01",
+          "restarted": false,
+          "last": "2026-12-07T08:30:02+00:00",
+          "times": 3,
+          "seconds": 148,
+          "cells": 2376,
+          "last_day": "2026-12-07"
+         },
+         {
+          "room": 22,
+          "name": "Office",
+          "since": "2026-12-01",
+          "restarted": false,
+          "last": "2026-12-06T10:00:02+00:00",
+          "times": 2,
+          "seconds": null,
+          "cells": 2916,
+          "last_day": "2026-12-06"
+         }
+        ]
+       }
+      ],
+      "obstacles": {
+       "cleans": 9,
+       "unnamed": 0,
+       "kinds": [
+        {"kind": 0, "type": "wire", "cleans": 1},
+        {"kind": 1, "type": "pet_waste", "cleans": 1},
+        {"kind": 2, "type": "shoe", "cleans": 1},
+        {"kind": 5, "type": "power_strip", "cleans": 1},
+        {"kind": 10, "type": "fabric", "cleans": 1}
+       ]
+      },
+      "errors": {"cleans": 9, "unnamed": 0, "codes": [{"code": 8, "cleans": 1}]},
+      "pace": null
      }
     }
    ]
@@ -1190,6 +1365,7 @@
       "area_m2": 9.8,
       "cleaned_area_m2": 9.8,
       "result": "completed",
+      "patrol": false,
       "dust_count_supported": true,
       "timeline_status": "ready",
       "events": [
@@ -1392,7 +1568,8 @@
        },
        "camera": {"rows": [{"key": "obstacle_recognition", "status": "ready", "value": "1", "options": [], "time": null, "blocked": null}], "actions": []}
       },
-      "schedules": {"status": "app", "next": null, "uncounted": 0, "zone": null, "zone_differs": false, "can_change": true, "can_turn_on_other": true, "entries": []}
+      "schedules": {"status": "app", "next": null, "uncounted": 0, "zone": null, "zone_differs": false, "can_change": true, "can_turn_on_other": true, "entries": []},
+      "notes": {"pause_minutes": null, "quiet_hours": ["22:00", "07:00"], "map": null, "off_peak": false, "off_peak_from": null}
      }
     },
     {
@@ -1414,7 +1591,8 @@
         "raw_start_type": 2,
         "raw_clean_type": 3,
         "raw_finish_reason": 56,
-        "result": "completed"
+        "result": "completed",
+        "patrol": false
        },
        {
         "record_id": 1796632202,
@@ -1431,7 +1609,8 @@
         "raw_start_type": 101,
         "raw_clean_type": 3,
         "raw_finish_reason": 56,
-        "result": "completed"
+        "result": "completed",
+        "patrol": false
        },
        {
         "record_id": 1796551202,
@@ -1448,7 +1627,8 @@
         "raw_start_type": 1,
         "raw_clean_type": 1,
         "raw_finish_reason": 56,
-        "result": "completed"
+        "result": "completed",
+        "patrol": false
        },
        {
         "record_id": 1796494502,
@@ -1465,7 +1645,8 @@
         "raw_start_type": 2,
         "raw_clean_type": 2,
         "raw_finish_reason": 56,
-        "result": "completed"
+        "result": "completed",
+        "patrol": false
        },
        {
         "record_id": 1796406602,
@@ -1482,7 +1663,8 @@
         "raw_start_type": 2,
         "raw_clean_type": 3,
         "raw_finish_reason": 56,
-        "result": "completed"
+        "result": "completed",
+        "patrol": false
        },
        {
         "record_id": 1796377202,
@@ -1499,7 +1681,8 @@
         "raw_start_type": 2,
         "raw_clean_type": 3,
         "raw_finish_reason": 56,
-        "result": "completed"
+        "result": "completed",
+        "patrol": false
        },
        {
         "record_id": 1796303102,
@@ -1516,7 +1699,8 @@
         "raw_start_type": 2,
         "raw_clean_type": 3,
         "raw_finish_reason": 32,
-        "result": "interrupted"
+        "result": "interrupted",
+        "patrol": false
        },
        {
         "record_id": 1796200202,
@@ -1533,7 +1717,8 @@
         "raw_start_type": 101,
         "raw_clean_type": 3,
         "raw_finish_reason": 56,
-        "result": "completed"
+        "result": "completed",
+        "patrol": false
        },
        {
         "record_id": 1796151602,
@@ -1550,7 +1735,8 @@
         "raw_start_type": 2,
         "raw_clean_type": 3,
         "raw_finish_reason": 56,
-        "result": "completed"
+        "result": "completed",
+        "patrol": false
        },
        {
         "record_id": 1796124002,
@@ -1567,11 +1753,168 @@
         "raw_start_type": 2,
         "raw_clean_type": 3,
         "raw_finish_reason": 56,
-        "result": "completed"
+        "result": "completed",
+        "patrol": false
        }
       ],
       "total": 10,
-      "complete": true
+      "complete": true,
+      "patrols": {"records": [], "total": 0}
+     }
+    },
+    {
+     "request": {"type": "roborock_dashboard/subscribe_statistics", "entity_id": "vacuum.demo_robot"},
+     "event": {
+      "readable": true,
+      "today": "2026-12-07",
+      "since": "2026-12-01",
+      "recent_days": 30,
+      "weeks": [
+       {
+        "start": "2026-11-30",
+        "end": "2026-12-06",
+        "cleans": 8,
+        "interrupted": 1,
+        "area": 134.4,
+        "duration": 3361,
+        "mop_washes": 18,
+        "emptyings": 7,
+        "avoided": 7,
+        "patrols": 0,
+        "partial": []
+       },
+       {
+        "start": "2026-12-07",
+        "end": "2026-12-13",
+        "cleans": 2,
+        "interrupted": 0,
+        "area": 22.2,
+        "duration": 555,
+        "mop_washes": 3,
+        "emptyings": 2,
+        "avoided": 0,
+        "patrols": 0,
+        "partial": []
+       }
+      ],
+      "months": [
+       {
+        "start": "2026-12-01",
+        "end": "2026-12-31",
+        "cleans": 10,
+        "interrupted": 1,
+        "area": 156.6,
+        "duration": 3916,
+        "mop_washes": 21,
+        "emptyings": 9,
+        "avoided": 7,
+        "patrols": 0,
+        "partial": []
+       }
+      ],
+      "maps": [
+       {
+        "map": 0,
+        "name": "Downstairs",
+        "current": true,
+        "untold": 0,
+        "untold_last": null,
+        "untold_last_day": null,
+        "zones": {"times": 1, "last": "2026-12-05T18:15:02+00:00", "last_day": "2026-12-05"},
+        "rooms": [
+         {
+          "room": 16,
+          "name": "Kitchen",
+          "since": "2026-12-01",
+          "restarted": false,
+          "last": "2026-12-07T08:30:02+00:00",
+          "times": 5,
+          "seconds": 162,
+          "cells": 2592,
+          "last_day": "2026-12-07"
+         },
+         {
+          "room": 17,
+          "name": "Living room",
+          "since": "2026-12-01",
+          "restarted": false,
+          "last": "2026-12-07T19:05:02+00:00",
+          "times": 4,
+          "seconds": 245,
+          "cells": 3928,
+          "last_day": "2026-12-07"
+         },
+         {
+          "room": 18,
+          "name": "Hallway",
+          "since": "2026-12-01",
+          "restarted": false,
+          "last": "2026-12-06T10:00:02+00:00",
+          "times": 2,
+          "seconds": null,
+          "cells": 2346,
+          "last_day": "2026-12-06"
+         },
+         {
+          "room": 19,
+          "name": "Bedroom",
+          "since": "2026-12-01",
+          "restarted": false,
+          "last": "2026-12-06T10:00:02+00:00",
+          "times": 1,
+          "seconds": null,
+          "cells": 4761,
+          "last_day": "2026-12-06"
+         },
+         {
+          "room": 20,
+          "name": "Bathroom",
+          "since": "2026-12-01",
+          "restarted": false,
+          "last": "2026-12-06T10:00:02+00:00",
+          "times": 2,
+          "seconds": null,
+          "cells": 1566,
+          "last_day": "2026-12-06"
+         },
+         {
+          "room": 21,
+          "name": "Dining room",
+          "since": "2026-12-01",
+          "restarted": false,
+          "last": "2026-12-07T08:30:02+00:00",
+          "times": 3,
+          "seconds": 148,
+          "cells": 2376,
+          "last_day": "2026-12-07"
+         },
+         {
+          "room": 22,
+          "name": "Office",
+          "since": "2026-12-01",
+          "restarted": false,
+          "last": "2026-12-06T10:00:02+00:00",
+          "times": 2,
+          "seconds": null,
+          "cells": 2916,
+          "last_day": "2026-12-06"
+         }
+        ]
+       }
+      ],
+      "obstacles": {
+       "cleans": 10,
+       "unnamed": 0,
+       "kinds": [
+        {"kind": 0, "type": "wire", "cleans": 2},
+        {"kind": 1, "type": "pet_waste", "cleans": 2},
+        {"kind": 2, "type": "shoe", "cleans": 2},
+        {"kind": 5, "type": "power_strip", "cleans": 2},
+        {"kind": 10, "type": "fabric", "cleans": 2}
+       ]
+      },
+      "errors": {"cleans": 10, "unnamed": 0, "codes": [{"code": 8, "cleans": 1}]},
+      "pace": null
      }
     }
    ]
@@ -1689,7 +2032,8 @@
        },
        "camera": {"rows": [{"key": "obstacle_recognition", "status": "ready", "value": "1", "options": [], "time": null, "blocked": null}], "actions": []}
       },
-      "schedules": {"status": "app", "next": null, "uncounted": 0, "zone": null, "zone_differs": false, "can_change": true, "can_turn_on_other": true, "entries": []}
+      "schedules": {"status": "app", "next": null, "uncounted": 0, "zone": null, "zone_differs": false, "can_change": true, "can_turn_on_other": true, "entries": []},
+      "notes": {"pause_minutes": null, "quiet_hours": ["22:00", "07:00"], "map": null, "off_peak": false, "off_peak_from": null}
      }
     }
    ]

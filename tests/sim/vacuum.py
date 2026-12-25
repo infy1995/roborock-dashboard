@@ -24,6 +24,7 @@ from typing import Any, Literal, NamedTuple
 from roborock import RoborockInCleaning
 from roborock.data import HomeDataDevice, HomeDataProduct, RoborockCategory
 from roborock.data.v1.v1_code_mappings import (
+    RoborockChargeStatus,
     RoborockDockTypeCode,
     RoborockStateCode,
 )
@@ -214,6 +215,8 @@ class SimulatedVacuum(V1VacuumSimulator):
     off_peak = 0
     # Hour, minute, hour, minute; kept while it is off.
     off_peak_hours = (0, 0, 0, 0)
+    # Whether it charges only in them now; the stock simulator never waits so.
+    waits_off_peak = False
     # What do not disturb suppresses; its hours and whether it is on: `dnd_timer`.
     dnd_actions = (("resume", 1), ("vol", 1), ("led", 0), ("dust", 1), ("dry", 0))
     # The zone `get_timezone` answers.
@@ -1056,6 +1059,12 @@ class SimulatedVacuum(V1VacuumSimulator):
         its other connection.
         """
         return list(dict.fromkeys(self._unknown))
+
+    @property
+    def charge_status(self) -> RoborockChargeStatus:
+        if self.waits_off_peak:
+            return RoborockChargeStatus.charge_waiting
+        return super().charge_status
 
     def push(self) -> None:
         """Push the robot's status unasked, as it does when its state changes."""

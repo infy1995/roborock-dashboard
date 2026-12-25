@@ -83,6 +83,7 @@ function element(
   const nav: Nav = {
     panel: 'photos',
     recordId: null,
+    view: 'cleans',
     available: () => true,
     open: () => {},
   };
@@ -96,6 +97,7 @@ function element(
         retryMore: () => {},
         useRecord: () => ({ status: 'loading' }),
         usePhotos: () => photos,
+        useStatistics: () => ({ status: 'loading' }),
         useDeviceSettings: () => ({ retry: () => {}, opening: false, retrying: new Set() }),
         settingsGroups: new Map(),
         ...noSchedules(),

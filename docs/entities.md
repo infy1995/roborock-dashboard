@@ -102,6 +102,9 @@ When it fires:
   [history](websocket.md#roborock_dashboardhistory) holds the final record, so
   an event typed `interrupted` can belong to a clean the history shows as
   `completed`.
+- A patrol is not a clean and fires nothing: the robot lists its patrols (video,
+  pet and object) among its cleans, and they are kept in the
+  [history](#clean-history) as a list of their own.
 - The cleans the robot already listed when the history was first created fire
   nothing, and neither does a record that was in the history before. A vacuum
   that had never cleaned when the history was created starts with none, so its
@@ -350,6 +353,12 @@ that [supports it](#robot-support) each with the timeline of its steps. The
 the [websocket API](websocket.md#roborock_dashboardhistory) lists them, and the
 [dashboard card](card.md#history) shows them.
 
+The robot lists its patrols (video, pet and object) among its cleans. Their
+records and timelines are read and kept the same way, but a patrol is not a
+clean: the history gives them as a list of their own, they fire no
+"Clean finished", and the robot is never asked for the map of one. The length of
+the history set in the [options](#options) is for cleans and patrols together.
+
 How the history is filled:
 
 - The robot's list of past cleans comes from the core Roborock integration. Each
@@ -494,8 +503,8 @@ Maps of past cleans:
   reading and keeps what is kept, which is still shown.
 - Beside each map the integration keeps, from the same answer, the layers of
   that clean: the robot's route, the floor grid, where it found dirt, the dock
-  and the rooms and zones it was asked to clean (no obstacles), for statistics in
-  a later version. They lie in `layers/<hash>/<id>.v1.map.gz` of the same
+  and the rooms and zones it was asked to clean (no obstacles), which gives the
+  [statistics](card.md#statistics) the size of each room. They lie in `layers/<hash>/<id>.v1.map.gz` of the same
   folder, one file per clean, so they are in the backups too, and go with the
   map. The map of a clean kept before 0.13.0 has none: for each such clean that
   the robot still lists, the robot is asked once more, in the background, as the
@@ -506,8 +515,8 @@ Maps of past cleans:
   changed. If you go back to an older version and then remove the
   integration, that version does not know the folder: delete
   `roborock_dashboard/layers` by hand.
-- Besides, one small row of figures is kept per finished clean, also for
-  statistics in a later version: the numbers of its record (times, areas,
+- Besides, one small row of figures is kept per finished clean, for the
+  [statistics](card.md#statistics) of the card: the numbers of its record (times, areas,
   passes, how it started and ended, errors), how many times the mop was washed
   and the bin emptied, how long each room took (from the robot's start of the
   room to its end of the room: whatever happens in between counts, such as a

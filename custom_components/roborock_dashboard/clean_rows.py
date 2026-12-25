@@ -11,7 +11,7 @@ length and the option to keep maps do not prune them.
 from __future__ import annotations
 
 import logging
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, fields, replace
 from typing import Any
 
@@ -69,10 +69,10 @@ class CleanRow:
     Stored as a JSON array of its fields in this order (``ROW_FIELDS``): id,
     begin, end, duration, area, cleaned_area, passes, complete, finish_reason,
     start_type, clean_type, map_flag, error, mop_washes, emptyings, rooms,
-    errors, obstacles, map_rooms. ``rooms`` is an array of ``[room, seconds,
-    started, finished, skipped]``, ``obstacles`` and ``map_rooms`` are arrays of
-    ``[key, count]``. The store keeps each array as one string of compact JSON
-    (``CleanRowStore``).
+    errors, obstacles, map_rooms, avoid_count. ``rooms`` is an array of ``[room,
+    seconds, started, finished, skipped]``, ``obstacles`` and ``map_rooms`` are
+    arrays of ``[key, count]``. The store keeps each array as one string of compact
+    JSON (``CleanRowStore``).
     """
 
     id: int
@@ -95,6 +95,8 @@ class CleanRow:
     # Obstacle kind -> how many, and room id -> cells.
     obstacles: dict[int, int] | None = None
     map_rooms: dict[int, int] | None = None
+    # Last, as rows stored before 0.20.0 end without it (``from_json``).
+    avoid_count: int | None = None
 
 
 def _count(timeline: Sequence[CleanTimelineEvent], kind: CleanTimelineEventType) -> int:
@@ -204,6 +206,7 @@ def build_row(
         ),
         obstacles=_obstacles(stored),
         map_rooms=None if layers is None else room_cells(layers),
+        avoid_count=record.avoid_count,
     )
 
 
@@ -232,6 +235,10 @@ def _pairs(value: dict[int, int] | None) -> list[list[int]] | None:
 
 
 ROW_FIELDS = tuple(field.name for field in fields(CleanRow))
+# How many fields a row of 0.19.0 has: a number of its own, as a field added later
+# leaves those rows as they are.
+_ROW_LENGTH_0_19 = 19
+_ROW_LENGTHS = (len(ROW_FIELDS), _ROW_LENGTH_0_19)
 _LISTS = frozenset({"rooms", "errors", "obstacles", "map_rooms"})
 
 
@@ -295,10 +302,13 @@ def _to_rooms(value: Any) -> tuple[RoomRun, ...] | None:
 
 
 def from_json(data: object) -> CleanRow:
-    """Return the row of a stored array; raise ``ValueError`` for another shape."""
-    if not isinstance(data, list) or len(data) != len(ROW_FIELDS):
+    """Return the row of a stored array; raise ``ValueError`` for another shape.
+
+    A row stored before 0.20.0 has no ``avoid_count``, the last field: not known.
+    """
+    if not isinstance(data, list) or len(data) not in _ROW_LENGTHS:
         raise ValueError("not a row")
-    named = dict(zip(ROW_FIELDS, data, strict=True))
+    named = dict(zip(ROW_FIELDS, data, strict=False))
     if not _is_int(named["id"]) or named["id"] <= 0:
         raise ValueError("not a record id")
     plain = {name: value for name, value in named.items() if name not in _LISTS}
@@ -386,6 +396,33 @@ class CleanRowStore:
         self._readable = False
         # Whether a change is not written yet.
         self._unwritten = False
+        self._listeners: list[Callable[[], None]] = []
+
+    def add_listener(self, listener: Callable[[], None]) -> Callable[[], None]:
+        """Call ``listener`` at each ``notify``; returns how to remove it again."""
+        self._listeners.append(listener)
+
+        def remove() -> None:
+            if listener in self._listeners:
+                self._listeners.remove(listener)
+
+        return remove
+
+    def notify(self) -> None:
+        """Tell the listeners that the rows changed or were read.
+
+        Whoever changes them calls it once for all of its changes, not ``upsert``. A
+        listener that fails is logged and the others are told.
+        """
+        for listener in tuple(self._listeners):
+            try:
+                listener()
+            except Exception as err:
+                _LOGGER.debug(
+                    "Clean rows %s: a listener failed: %s",
+                    self._name,
+                    type(err).__name__,
+                )
 
     @property
     def readable(self) -> bool:
@@ -397,12 +434,19 @@ class CleanRowStore:
         """How many rows are kept."""
         return len(self._rows)
 
+    def rows(self) -> list[CleanRow]:
+        """Return all the rows, in no order."""
+        return list(self._rows.values())
+
     def get(self, record_id: int) -> CleanRow | None:
         """Return the row of a record, if there is one."""
         return self._rows.get(record_id)
 
     async def async_load(self) -> None:
-        """Read the file; no file, or one Home Assistant moved aside, is no rows."""
+        """Read the file; no file, or one Home Assistant moved aside, is no rows.
+
+        Tells the listeners: a client may have come while a new vacuum still read it.
+        """
         self._rows, self._readable, self._unwritten = {}, False, False
         try:
             data = await self._store.async_load()
@@ -415,6 +459,7 @@ class CleanRowStore:
             )
             return
         self._rows, self._readable = rows, True
+        self.notify()
 
     def upsert(self, rows: Iterable[CleanRow]) -> tuple[int, int]:
         """Add the rows and fill in the known ones; return how many of each.

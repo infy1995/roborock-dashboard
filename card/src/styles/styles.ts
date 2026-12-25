@@ -1872,7 +1872,7 @@ button.part > .icon:last-of-type {
   min-height: 0;
   overflow-anchor: none;
 }
-:is(.medium, .wide) .zones-history > .zone-list > .totals {
+:is(.medium, .wide) .zones-history > .zone-list > :is(.clean-tabs, .totals) {
   flex: none;
 }
 /* The heading of a past clean: 24px, how it ended beside it (CleanHeadline).
@@ -1890,6 +1890,10 @@ button.part > .icon:last-of-type {
 .clean-facts dl {
   max-width: none;
   margin-top: 12px;
+}
+/* A patrol has rows only. */
+.clean-facts dl:first-child {
+  margin-top: 0;
 }
 :is(.medium, .wide) .zones-history dl > div {
   grid-template-columns: minmax(0, min(40%, 16rem)) minmax(0, 1fr);
@@ -1946,7 +1950,7 @@ button.part > .icon:last-of-type {
 }
 /* Inside the row, as the list cuts off what stands out of it; so too the tiles
    of Photos' grid where it scrolls on its own in a card (three columns). */
-:is(.medium, .wide) .zones-history > .zone-list button:focus-visible,
+:is(.medium, .wide) :is(.zones-history, .zones-statistics) > .zone-list button:focus-visible,
 .wide.full .zones-photos > .zone-stage button:focus-visible {
   outline-offset: -2px;
 }
@@ -2224,6 +2228,193 @@ button.part > .icon:last-of-type {
 }
 .medium .zones.zones-settings > .zone-details, .wide .grouped > .zones.zones-settings > .zone-details {
   display: none;
+}
+/* The statistics of History: columns of one width as in Settings, three on a wide card and
+   two on a medium one. The switch above the first keeps the width and the place it has over
+   the list, which is as wide as clamp(280px, 30%, 340px) of all the zones: here the same
+   share of its column. */
+.wide .zones.zones-statistics {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-areas: "list stage details";
+  grid-template-rows: auto;
+}
+.medium .zones.zones-statistics {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-areas: "list stage";
+  grid-template-rows: auto;
+}
+/* The sections of the third column stand in the first one then, to scroll with it. */
+.medium .zones.zones-statistics > .zone-details {
+  display: none;
+}
+.zones-statistics > .zone-list > .clean-tabs {
+  box-sizing: border-box;
+  flex: none;
+  max-width: 100%;
+}
+.medium .zones-statistics > .zone-list > .clean-tabs {
+  width: clamp(280px, 60% + 4.8px, 340px);
+}
+.wide .zones-statistics > .zone-list > .clean-tabs {
+  width: clamp(280px, 90% + 12px, 340px);
+}
+.wide.full .zones-statistics > .zone-list > .clean-tabs {
+  width: 340px;
+}
+.statistics-scroll {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.statistics-scroll > * {
+  flex: none;
+}
+/* The cleans of the weeks or months: the choice between them, the bars, then the chosen
+   one with its days, two tiles and the rows, 12px apart. */
+.over-time, .statistics-part, .map-rooms {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+:is(.over-time, .statistics-part) > .section-head {
+  margin-bottom: 0;
+}
+.over-time .stat-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.over-time .stat {
+  padding: 8px;
+}
+.over-time dl {
+  max-width: none;
+  margin-top: 0;
+}
+.over-time dt {
+  font-size: inherit;
+}
+.over-time dl > div {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.over-time dl > div:first-child {
+  padding-top: 0;
+}
+.over-time dl > div:last-child {
+  padding-bottom: 0;
+}
+.period-title {
+  font-weight: 500;
+}
+.period-days {
+  color: var(--secondary-text-color);
+  font-size: 12px;
+}
+/* The rows of a name with a figure at the right (ui/blocks.tsx FigureList), and their
+   small lines, which have the whole width under the name. A long value wraps before it
+   would leave the name no room. */
+.figures > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) fit-content(65%);
+  column-gap: 12px;
+  align-items: center;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--divider-color);
+}
+.figures > .with-icon {
+  grid-template-columns: 18px minmax(0, 1fr) fit-content(65%);
+  column-gap: 8px;
+}
+.figures > .with-icon > .icon {
+  color: var(--secondary-text-color);
+}
+.figures > .with-icon > .figure-note {
+  grid-column: 2 / -1;
+}
+.figures > li:first-child {
+  padding-top: 0;
+}
+.figures > li:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+.figure-label {
+  overflow-wrap: anywhere;
+}
+.figure-value {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.figure-note {
+  grid-column: 1 / -1;
+}
+.figure-note, .figures-line {
+  color: var(--secondary-text-color);
+  font-size: 12px;
+}
+/* The rooms of each map under its name, as the days of a list. */
+.map-rooms > .day-label {
+  padding: 0;
+}
+.map-rooms + .map-rooms {
+  padding-top: 10px;
+  border-top: 1px solid var(--divider-color);
+}
+/* The bars (ui/bars.tsx): eight places, the newest at the right edge, those before the
+   first bar empty. A bar is a button as high as the tallest one with the label under it. */
+.bars {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  column-gap: 4px;
+}
+.bar {
+  display: grid;
+  grid-template: 88px 16px / minmax(0, 1fr);
+  row-gap: 4px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--secondary-text-color);
+  font: inherit;
+  font-size: 12px;
+  line-height: 16px;
+  cursor: pointer;
+}
+.bar[aria-checked='true'] {
+  color: var(--primary-text-color);
+  font-weight: 500;
+}
+.bar-track {
+  display: flex;
+  align-items: flex-end;
+  border-bottom: 1px solid var(--divider-color);
+}
+/* What stands for a bar that is not chosen is 65% of the primary colour; the stripes of
+   the period that goes on are a darker mix of the same. */
+.bar-fill {
+  --bar: color-mix(in srgb, var(--primary-color) 65%, var(--rr-section));
+  --stripe: color-mix(in srgb, var(--primary-color) 43%, var(--rr-section));
+  width: 100%;
+  height: max(2px, var(--share) * 100%);
+  border-radius: 4px 4px 0 0;
+  background: var(--bar);
+}
+.bar[aria-checked='true'] .bar-fill {
+  --bar: var(--primary-color);
+  --stripe: color-mix(in srgb, var(--primary-color) 72%, var(--rr-section));
+}
+.bar-fill.open {
+  background: repeating-linear-gradient(135deg, var(--bar) 0 4px, var(--stripe) 4px 8px);
+}
+.bar-fill.none {
+  height: 2px;
+  border-radius: 0;
+  background: var(--secondary-text-color);
+}
+.bar-label {
+  display: flex;
+  justify-content: center;
+  min-width: 0;
+  white-space: nowrap;
 }
 /* The list of groups (ui/group-list.tsx), one element: pills above the sections, on a
    wide card rows of 44px in a section of 240px at their left. */
@@ -2518,13 +2709,13 @@ button.part > .icon:last-of-type {
   margin-top: 0;
 }
 /* On a phone the blocks are one column in the order the boards give each state:
-   cleaning, the warnings, the map, This clean, the timeline, Before that and the
-   parts; docked, the warnings, the map, the next and the last clean, the station,
+   cleaning, the warnings (and under them what the vacuum says of its map), the map,
+   This clean, the timeline, Before that and the parts; docked, the warnings, the map, the next and the last clean, the station,
    the parts and Before that. History: the totals above the list; the way back and the
    heading of the clean (one class stronger than Details' own order, so that it
    wins wherever it stands), the map, the facts, the timeline. Tab still follows
    the zones. */
-:is(.narrow, .split) .zones .part-warnings {
+:is(.narrow, .split) .zones :is(.part-warnings, .part-map-note) {
   order: 0;
 }
 :is(.narrow, .split) .zones-history .zone-details > .clean-head {
@@ -2575,6 +2766,10 @@ button.part > .icon:last-of-type {
   margin: 12px 0 0;
   color: var(--secondary-text-color);
   font-size: 12px;
+}
+/* A block of its own in List: the gap between the blocks is the zones' own. */
+.control-note.map-note {
+  margin: 0;
 }
 .control-main {
   height: 48px;
@@ -2732,6 +2927,10 @@ button.part > .icon:last-of-type {
   font: inherit;
   overflow-wrap: anywhere;
   cursor: pointer;
+}
+/* Three long words side by side on the smallest phone. */
+:is(.narrow, .split) .clean-tab {
+  padding: 0 2px;
 }
 .clean-tab[aria-checked='true'] {
   background: color-mix(in srgb, var(--rr-tile) 85%, var(--primary-text-color));
@@ -3733,10 +3932,18 @@ dialog.settings-sheet[data-more]:has(.sheet-foot) {
   .shell.fixed .zones-history .history-scroll {
     flex: 1;
   }
+  /* The statistics scroll under the switch, each column on its own. */
+  .shell.fixed .zones-statistics .statistics-scroll {
+    flex: 1;
+    overflow: auto;
+  }
+  .shell.fixed:is(.medium, .wide:not(.full)) .zones-statistics {
+    grid-template-rows: minmax(0, 1fr);
+  }
   /* The grid of Photos scrolls on its own from its top: there is no map in
      Stage to keep in view. On the medium zones it has the whole column. The
-     same for the columns of Settings. */
-  .shell.fixed :is(.zones-photos > .zone-stage, .zones-settings > :is(.zone-stage, .zone-details)) {
+     same for the columns of Settings and of the statistics. */
+  .shell.fixed :is(.zones-photos > .zone-stage, :is(.zones-settings, .zones-statistics) > :is(.zone-stage, .zone-details)) {
     justify-content: flex-start;
     overflow: auto;
   }

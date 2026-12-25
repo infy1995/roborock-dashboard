@@ -11,9 +11,10 @@ import { awayFromPlace, type CleanActionKind } from '../../data/clean-actions';
 import { mount, noFacts, texts } from '../../testing/fake-hass';
 import { ICONS } from '../../ui/icons';
 import { controlState, stationState, type Controls, type StationAction } from '../../data/controls';
-import { cleanHeadline, Parts, Station, ThisClean, Warnings } from './tiles';
+import { cleanHeadline, offPeakText, Parts, Station, ThisClean, Warnings } from './tiles';
 
 const active = liveActive as unknown as LivePayload;
+const NO_NOTES = active.notes!;
 
 /** Everything core can tell. */
 const ALL: VacuumFacts = {
@@ -25,13 +26,13 @@ const ALL: VacuumFacts = {
   fluidEmpty: null,
   warnings: [{ key: 'dirty_water_full' }, { error: 'vacuum', code: 'wheels_jammed', text: 'Wheels jammed' }],
   parts: [
-    { key: 'filter', percent: 93, used: 1234, life: 150, left: 0.922, text: null, overdue: false, soon: false },
-    { key: 'side_brush', percent: 0, used: 210, life: 200, left: 0, text: null, overdue: true, soon: false },
-    { key: 'dock_brush', percent: 71, used: null, life: 300, left: 0.704, text: null, overdue: false, soon: false },
+    { key: 'filter', percent: 93, used: 1234, life: 150, left: 0.922, hoursLeft: null, text: null, overdue: false, soon: false },
+    { key: 'side_brush', percent: 0, used: 210, life: 200, left: 0, hoursLeft: null, text: null, overdue: true, soon: false },
+    { key: 'dock_brush', percent: 71, used: null, life: 300, left: 0.704, hoursLeft: null, text: null, overdue: false, soon: false },
     // A dock part in a unit without a bar: nothing to say of it.
-    { key: 'strainer', percent: null, used: null, life: 150, left: null, text: null, overdue: false, soon: false },
+    { key: 'strainer', percent: null, used: null, life: 150, left: null, hoursLeft: null, text: null, overdue: false, soon: false },
     // A part in a unit without a bar keeps the words of Home Assistant.
-    { key: 'sensor', percent: null, used: null, life: 30, left: null, text: '3 weeks', overdue: false, soon: false },
+    { key: 'sensor', percent: null, used: null, life: 30, left: null, hoursLeft: null, text: '3 weeks', overdue: false, soon: false },
   ],
   totals: { count: '321', area: '4567 m²', time: '89 h', hours: 89 },
   currentRoom: null,
@@ -101,7 +102,7 @@ describe('the parts', () => {
     const root = await parts({
       ...noFacts(),
       parts: (['filter', 'main_brush', 'side_brush', 'sensor', 'dock_brush', 'strainer'] as const).map(
-        (key) => ({ key, percent: 25, used: null, life: 100, left: 0.25, text: null, overdue: false, soon: false }),
+        (key) => ({ key, percent: 25, used: null, life: 100, left: 0.25, hoursLeft: null, text: null, overdue: false, soon: false }),
       ),
     });
     expect(texts(root, '.part-name')).toEqual([
@@ -160,7 +161,7 @@ const actions = (root: ParentNode) =>
 describe('the question before a part counter starts again', () => {
   const ask = 'Part replaced? The counter starts again, and this cannot be undone.';
   const made = (key: PartKey, percent = 50): Part => ({
-    key, percent, used: 10, life: 100, left: percent / 100, text: null, overdue: false, soon: percent <= 20,
+    key, percent, used: 10, life: 100, left: percent / 100, hoursLeft: null, text: null, overdue: false, soon: percent <= 20,
   });
   const PARTS = [made('filter'), made('main_brush', 18), made('sensor'), made('strainer')];
   let root: HTMLElement;
@@ -465,6 +466,29 @@ describe('the station', () => {
     expect(rows(root)).toEqual([['Suszenie mopa', 'zostało 1.5 h']]);
   });
 
+  it.each([
+    ['en', { off_peak: true, off_peak_from: '22:00' }, ['Charging', 'to full from 22:00']],
+    ['en', { off_peak: true, off_peak_from: null }, ['Charging', 'to full off-peak']],
+    ['pl', { off_peak: true, off_peak_from: '22:00' }, ['Ładowanie', 'do pełna od 22:00']],
+    ['pl', { off_peak: true, off_peak_from: null }, ['Ładowanie', 'do pełna poza szczytem']],
+  ])('says first, in %s, that it waits for off-peak hours (%j)', async (language, said, row) => {
+    const t = createTranslator(language);
+    const charging = offPeakText({ ...NO_NOTES, ...said }, t);
+    let root = await mount(<Station fluidEmpty drying="1.5 h" charging={charging} controls={null} t={t} />);
+    expect(rows(root)).toHaveLength(3);
+    expect(rows(root)[0]).toEqual(row);
+    // The row alone is enough for the section, and no warning.
+    root = await mount(<Station fluidEmpty={null} drying={null} charging={charging} controls={null} t={t} />);
+    expect(rows(root)).toEqual([row]);
+    expect(root.querySelector('.section-warning, [role]')).toBeNull();
+  });
+
+  it('says nothing of charging that does not wait, nor for an older integration', () => {
+    const t = createTranslator('en');
+    expect(offPeakText({ ...NO_NOTES, off_peak_from: '22:00' }, t)).toBeNull();
+    expect(offPeakText(undefined, t)).toBeNull();
+  });
+
   it('is left out while the mop does not dry', async () => {
     expect((await mount(<Station fluidEmpty={null} drying={null} controls={null} t={createTranslator('en')} />)).innerHTML).toBe('');
   });
@@ -519,6 +543,24 @@ describe('This clean', () => {
       ['Powierzchnia', '14 m²'],
       ['Czas', '18 min'],
     ]);
+  });
+
+  it.each([
+    ['en', 25, 'The vacuum may end the paused clean in about 25 min.'],
+    ['en', 1, 'The vacuum may end the paused clean in about 1 min.'],
+    ['en', 0, 'The vacuum may end the paused clean soon.'],
+    ['pl', 25, 'Za ok. 25 min robot może zakończyć wstrzymane sprzątanie.'],
+    ['pl', 0, 'Robot może wkrótce zakończyć wstrzymane sprzątanie.'],
+  ])('says in %s that the vacuum may end the paused clean (%i min)', async (language, minutes, line) => {
+    const root = await show(ALL, { ...active, notes: { ...NO_NOTES, pause_minutes: minutes } }, language);
+    expect(texts(root, '.this-clean .control-note')).toEqual([line]);
+    // Under the figures, before the actions.
+    expect(root.querySelector('.stat-grid + .control-note')).not.toBeNull();
+  });
+
+  it('says nothing of an end that is not told, nor for an older integration', async () => {
+    expect((await show(ALL, { ...active, notes: NO_NOTES })).querySelector('.control-note')).toBeNull();
+    expect((await show(ALL, { ...active, notes: undefined })).querySelector('.control-note')).toBeNull();
   });
 
   it('a robot that reports little gets no made-up numbers', async () => {

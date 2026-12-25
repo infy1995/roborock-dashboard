@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from enum import Enum
 
-from .parsing import CleanRecordDetail
+from .parsing import CleanRecordDetail, is_patrol
 
 # The two outcomes of a finished clean.
 COMPLETED = "completed"
@@ -28,6 +28,11 @@ class HistoryEntry:
         """Sort key: when the clean began; the id only settles equal begins."""
         # A cached record always has a begin.
         return (self.record.begin or 0, self.record_id)
+
+    @property
+    def is_patrol(self) -> bool:
+        """Whether the record is of a patrol, not of a clean."""
+        return is_patrol(self.record.raw_clean_type)
 
     @property
     def result(self) -> str:

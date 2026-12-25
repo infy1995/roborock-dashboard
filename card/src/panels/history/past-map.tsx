@@ -52,6 +52,18 @@ function nothingBecause(reason: PastMapFallback, t: Translate): string {
   return t(reason === 'saving_off' ? 'details.map_saving_off' : 'details.map_none');
 }
 
+/**
+ * In place of the map of a patrol, which is never asked for: where its maps are.
+ * Not today's map either, as a patrol cleans nothing on it.
+ */
+export function PatrolMap({ t }: { t: Translate }) {
+  return (
+    <div class="past-map no-frame">
+      <NoMapLine>{t('details.map_patrol')}</NoMapLine>
+    </div>
+  );
+}
+
 export function PastMap({
   record,
   data,

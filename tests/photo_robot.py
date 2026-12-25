@@ -117,6 +117,11 @@ class Robot:
         # our own reads.
         self.facts: DeviceFacts = NO_DOCK
         self.core_values = DeviceValues()
+        # What core tells for the notes of Now: the hours of do not disturb, whether
+        # it waits for off-peak hours, and whether it says why its map is not saved.
+        self.quiet: tuple[str, str] | None = None
+        self.off_peak_wait = False
+        self.reports_unsaved_map = False
         self.device_answers: dict[ReadName, DeviceAnswer] = {}
         # The camera word a change read, while it is held.
         self.camera_held: int | None = None
@@ -147,6 +152,9 @@ class Robot:
 
     def current_map_flag(self) -> int | None:
         return self.map_flag
+
+    def known_map_flags(self) -> tuple[int, ...]:
+        return tuple(sorted(self.map_names))
 
     def map_name(self, map_flag: int) -> str | None:
         return self.map_names.get(map_flag)
@@ -233,6 +241,12 @@ class Robot:
 
     def core_device_values(self) -> DeviceValues:
         return self.core_values
+
+    def quiet_hours(self) -> tuple[str, str] | None:
+        return self.quiet
+
+    def waits_off_peak(self) -> bool:
+        return self.off_peak_wait
 
     async def async_read_device(self, name: ReadName) -> DeviceAnswer:
         await asyncio.sleep(0)

@@ -52,10 +52,17 @@ place):
 
 ![Schedule on a phone](images/card-schedule-phone-light.png)
 
-History: the totals and past cleans, the map of the selected clean with its
-obstacles, and its facts:
+History: the totals and past cleans, the map of the selected clean with its path,
+its facts and its timeline:
 
 ![History, wide layout](images/card-history-wide.png)
+
+Statistics, a part of History: the cleans over time, the rooms, the obstacles, the errors
+and the parts (on a phone one under the other):
+
+![Statistics, wide layout](images/card-statistics-wide-light.png)
+
+![Statistics on a phone, the first section](images/card-statistics-phone-light.png)
 
 Photos: saved obstacle photos by day, the filters, and the selected photo with
 Add to favorites and Delete:
@@ -163,7 +170,7 @@ names what it does.
 | State | Buttons |
 | --- | --- |
 | Docked | Clean: whole home (with several maps, the map: "Clean: whole home, Ground floor"); To the dock, off |
-| Docked, a clean unfinished | Resume (it continues that clean; no choice of what to clean); To the dock, off; a note says what Resume does |
+| Docked, a clean unfinished | Resume (it continues that clean; no choice of what to clean); To the dock, off; a note says what Resume does and, while the vacuum charges, that it may also go on by itself, though perhaps not during [Do not disturb](#settings) |
 | Idle away from the dock | Clean (Resume while a clean is unfinished); To the dock (End and go to the dock while a clean is unfinished) |
 | Cleaning | Pause; End and go to the dock, which ends the clean |
 | Paused | Resume; End and go to the dock (only Resume when no clean is open, or while the robot's own state has not arrived; it is off until that arrives) |
@@ -536,6 +543,10 @@ main brush. The water tank warnings have one too. An error without advice reads
 as its name alone, and History and the timeline show none: the error is past
 there.
 
+Under the warnings, in plain text and with no icon, stands what the vacuum reports of its
+map: that the dock is not where the map shows it, or that the map has changed a lot. Neither
+is a fault. The card cannot change the map: check it in the Roborock app.
+
 ### While the vacuum cleans
 
 - "This clean, since 11:41" is a section of its own: the room being cleaned, or
@@ -554,6 +565,9 @@ there.
   or reports an error), the card shows what it showed before. On a trip to the
   dock and while the dock works, the large line says that instead of the room
   ("Going to wash the mop", "Going to empty the bin").
+- While the clean is paused and the vacuum tells it, a line under the figures says in about how
+  many minutes the vacuum may end the clean by itself, or that it may do so soon. It is not
+  there while Home Assistant does not reach the vacuum.
 - Under them stand the [buttons of the clean](#controls): skipping the place,
   [adding an area](#adding-an-area), emptying the bin, washing the mop and going back to cleaning. A tap sends one
   command for what the card showed. After Skip the buttons come back with the new
@@ -670,7 +684,7 @@ actions (see [Controls](#controls)), and the counter of a part can be reset.
 | Section | While the vacuum cleans | Between cleans |
 | --- | --- | --- |
 | This clean | The room, how far the clean is, its area and duration, and the buttons of the clean (see [Controls](#controls)) | – |
-| Dock | – | Time left of drying the mop, while it dries; the floor cleaning solution, while it is empty or removed; the buttons of the dock's actions (see [Controls](#controls)) |
+| Dock | – | Charging, while the vacuum waits for [off-peak hours](#settings) to charge to full, and from when, if known; time left of drying the mop, while it dries; the floor cleaning solution, while it is empty or removed; the buttons of the dock's actions (see [Controls](#controls)) |
 | Parts | Time left of each part | The same |
 
 - **Floor cleaning solution.** While the core Roborock integration's sensor of
@@ -922,6 +936,11 @@ schedule." has "Try again" beside it; the card never shows a schedule it could n
 
 ## History
 
+A switch at the top chooses what is shown: "Cleans", "[Patrols](#patrols)" when the vacuum
+has made one, or "[Statistics](#statistics)". The card keeps the choice
+while you change its tabs, not when you leave the dashboard view; a clean opened from
+"Now" shows the cleans. Choosing another part closes what was open.
+
 Above the list, "In total" shows the number of cleans, the area and the time
 that the core Roborock integration counts over the life of the vacuum, each only
 if Home Assistant has it (with none of them there is no such section). The time
@@ -945,6 +964,59 @@ the history is first being filled, "Loading older cleans" stands above it. If
 older cleans cannot be loaded, the list stays, says that it may be out of date
 and offers "Try again". How many cleans are kept is set in the
 [options](entities.md#options).
+
+### Patrols
+
+A patrol (video, pet or object) is not a clean: it has a list of its own, is never the
+"Last clean" on "Now", and "In total" is not shown above it. A row
+shows the time it began, the kind of patrol, how long it took and how it was started, and
+the same icon as a clean for how it ended.
+
+An opened patrol shows its time, how it was started, its type, why it ended and its error,
+and its timeline if the robot recorded one. The card shows no
+maps or photos of patrols yet: you can find them in the Roborock app. Cleans and patrols count
+together towards the length of the history set in the [options](entities.md#options), and
+"Show older" adds to both lists.
+
+### Statistics
+
+"Cleans over time" shows the cleaned area of the last eight weeks or months as bars, the
+newest at the right. A week starts on Monday, and the striped bar is the week or month that
+still goes on. Tap a bar, or move with the arrow keys, for its figures: the number of cleans, the
+area, the time, the interrupted cleans, the mop washes, the bin emptyings, the avoided obstacles
+and, if there were any, the patrols. A patrol counts for no other figure.
+
+"Rooms" shows when each room was cleaned last, the one that has waited longest first, and
+how often in the last 30 days. From three cleans on it adds the time that the vacuum usually takes there.
+
+- A room counts as cleaned when the vacuum finished it in 30 seconds or more, not when it was
+  skipped or only entered. When the vacuum told the end of no room in a finished clean, a room
+  that it began counts too, without a time.
+- With more than one map, the rooms stand under the name of their map, the current one first.
+- "Not once since" stands at a room that no clean of the data has cleaned. When a clean did not
+  say which rooms it cleaned, that room says "no data" instead, and a line under the
+  rooms says that some dates may be too old. The line is not there when every room was cleaned
+  after that clean.
+- A room that you split or merged is counted anew. "Counted since" says from which day. The card
+  sees this by the size of the room on the [maps of past cleans](entities.md#options). With "Keep
+  maps of past cleans" turned off, it may miss such a change, or the room may stay at "no data"
+  although it is cleaned. Turn the option on, and the room counts again from its next clean.
+- "Zones" is the last row. A clean of zones counts for no room.
+
+"Most frequent obstacles" and "Errors" show in how many cleans of the last 30 days the vacuum
+met each of them, five at most. Several of one kind in a clean count once. Both need three
+cleans that tell it. Without an error the card says in how many cleans there was none.
+
+"When to replace parts" says about when the filter and the brushes are due and the sensors want
+cleaning, the soonest first. It is an estimate, from the hours that each part has left and from how
+much the vacuum cleaned per day in the last eight weeks. It needs four weeks of data, at least five
+cleans in those eight weeks and one within the last 28 days. The parts of the dock are not in it, as they count uses and not hours.
+
+The figures come from the cleans that Home Assistant has [kept](entities.md#clean-history), not
+from the counters of the vacuum, so they differ from "In total". "Data since" says when they
+begin, and before that there is no bar. "At least" stands before a figure that the vacuum did
+not give for some of the cleans, and a dash where it gave none. The days are those of
+Home Assistant's time zone. The statistics ask the vacuum for nothing.
 
 ### Beside each other
 
@@ -976,7 +1048,8 @@ the robot for it: if its timeline has not been read yet, select its row to ask
 for it, which may show "Loading…" while the integration asks the robot. When the
 card is narrowed to one column, that clean is closed again, while a clean you selected
 stays open. While the history is loading, empty or cannot be loaded, "In total"
-(when there is one) and the notice of the list stand alone across the card;
+(when there is one) and the notice of the list stand alone across the card (with the switch
+above them they stay in the column of the list);
 from 700 px a clean you opened meanwhile stays beside them, below that the clean
 replaces "In total", the list and the notice until "‹ History".
 
@@ -1340,7 +1413,7 @@ When the vacuum does not confirm a change, a notice at the top of the tab
 says so and the row shows what the vacuum reports.
 
 Home Assistant's own integration has all of Camera and nine of the other values: when to wash and the water
-amount, the two of emptying the bin, Fewer collisions, Volume, Child lock, Status light and Off-peak charging. The others are read from the vacuum when you open the tab or another group, one after another; a row
+amount, the two of emptying the bin, Fewer collisions, Volume, Child lock, Status light and Off-peak charging. The others are read from the vacuum when you open the tab or another group or come back to the page, one after another; a row
 shows a dash until its value comes. "Not read" means it did not: tap the row to ask
 again. With `controls: false` the tab shows the values only.
 
@@ -1348,7 +1421,8 @@ Good to know:
 
 - A change made in the Roborock app while the tab is open shows for the values
   that Home Assistant has within 30 to 60 seconds, and for the others only when you
-  open the tab or its group again. An option of Camera that you changed here and then set
+  open the tab or its group again or come back to the page, and not sooner than 10 seconds
+  after the last read: come back once more if you were quicker. An option of Camera that you changed here and then set
   back in the app can take up to about 2 minutes.
 - A dimmed row of Camera goes by what Home Assistant read last, so after the clean, or after
   live video no longer waits, it can take up to about a minute until you can change it.

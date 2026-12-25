@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable, Collection, Iterable, Sequence
 from dataclasses import asdict
+from datetime import date
 from typing import Any, Final, get_args
 
 import probatio
@@ -14,6 +15,7 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
+from homeassistant.util import dt as dt_util
 
 from .const import (
     MAX_ORDER_ROOMS,
@@ -51,6 +53,7 @@ from .manager import (
     VacuumManager,
     async_get_managers,
 )
+from .notes import StatusNotes
 from .options import CAMERA_GROUP, ROBOT_GROUP, may_change, save_photos
 from .parsing import (
     DEVICE_SETTINGS,
@@ -79,6 +82,14 @@ from .past_map_view import past_map_url
 from .photo_view import photo_url
 from .schedules import SchedulePanel
 from .source import NO_MAP, ControlFeatures
+from .statistics import (
+    RECENT_DAYS,
+    MapStats,
+    Period,
+    RoomStats,
+    StatisticsView,
+    counted_day,
+)
 from .util import short_id
 
 _LOGGER = logging.getLogger(__name__)
@@ -87,6 +98,7 @@ COMMAND_LIVE = "roborock_dashboard/live"
 COMMAND_SUBSCRIBE_LIVE = "roborock_dashboard/subscribe_live"
 COMMAND_HISTORY = "roborock_dashboard/history"
 COMMAND_SUBSCRIBE_HISTORY = "roborock_dashboard/subscribe_history"
+COMMAND_SUBSCRIBE_STATISTICS = "roborock_dashboard/subscribe_statistics"
 COMMAND_RECORD = "roborock_dashboard/record"
 COMMAND_RECORD_MAP = "roborock_dashboard/record_map"
 COMMAND_CONTROL = "roborock_dashboard/control"
@@ -107,20 +119,110 @@ ADMINS_ONLY: Final = "admins_only"
 
 
 def summary_payload(entry: HistoryEntry) -> dict[str, object]:
-    """Return a clean in short: its summary and how it ended.
+    """Return a record in short: its summary, how it ended and if it is a patrol.
 
-    The "Clean finished" entity gives the latter as its event type.
+    The "Clean finished" entity gives how a clean ended as its event type.
     """
-    return entry.summary() | {"result": entry.result}
+    return entry.summary() | {"result": entry.result, "patrol": entry.is_patrol}
 
 
-def history_payload(history: CleanHistory, limit: int) -> dict[str, Any]:
-    """Return the newest cached cleans in short, by when they began."""
-    entries = sorted(history.entries(), key=lambda e: e.begin_order, reverse=True)
+def _records_payload(entries: Sequence[HistoryEntry], limit: int) -> dict[str, Any]:
+    """Return the first records of a list in short, and how many it has."""
     return {
         "records": [summary_payload(entry) for entry in entries[:limit]],
         "total": len(entries),
+    }
+
+
+def history_payload(history: CleanHistory, limit: int) -> dict[str, Any]:
+    """Return the newest cached cleans in short, by when they began.
+
+    The patrols are a list of their own, under the same limit.
+    """
+    entries = sorted(history.entries(), key=lambda e: e.begin_order, reverse=True)
+    cleans = [entry for entry in entries if not entry.is_patrol]
+    patrols = [entry for entry in entries if entry.is_patrol]
+    return _records_payload(cleans, limit) | {
         "complete": history.complete,
+        "patrols": _records_payload(patrols, limit),
+    }
+
+
+def _day(day: date | None) -> str | None:
+    return None if day is None else day.isoformat()
+
+
+def _last(begin: int | None, view: StatisticsView) -> tuple[str | None, str | None]:
+    """Return when a clean began and the day it counts to, never after today."""
+    if begin is None:
+        return None, None
+    moment = dt_util.utc_from_timestamp(begin).isoformat()
+    return moment, _day(counted_day(begin, view.zone, view.today))
+
+
+def _period_payload(period: Period) -> dict[str, Any]:
+    return asdict(period) | {
+        "start": _day(period.start),
+        "end": _day(period.end),
+        "partial": list(period.partial),
+    }
+
+
+def _room_stats_payload(room: RoomStats, view: StatisticsView) -> dict[str, Any]:
+    last, last_day = _last(room.last, view)
+    return asdict(room) | {
+        "since": _day(room.since),
+        "last": last,
+        "last_day": last_day,
+    }
+
+
+def _map_stats_payload(of_map: MapStats, view: StatisticsView) -> dict[str, Any]:
+    untold_last, untold_last_day = _last(of_map.untold_last, view)
+    zone_last, zone_last_day = _last(of_map.zone_last, view)
+    return {
+        "map": of_map.map,
+        "name": of_map.name,
+        "current": of_map.current,
+        "untold": of_map.untold,
+        "untold_last": untold_last,
+        "untold_last_day": untold_last_day,
+        "zones": {
+            "times": of_map.zone_times,
+            "last": zone_last,
+            "last_day": zone_last_day,
+        },
+        "rooms": [_room_stats_payload(room, view) for room in of_map.rooms],
+    }
+
+
+def statistics_payload(view: StatisticsView) -> dict[str, Any]:
+    """Return the figures of the cleans as plain JSON; ``None`` is not known."""
+    obstacles, errors = view.obstacles, view.errors
+    return {
+        "readable": view.readable,
+        "today": _day(view.today),
+        "since": _day(view.since),
+        "recent_days": RECENT_DAYS,
+        "weeks": [_period_payload(week) for week in view.weeks],
+        "months": [_period_payload(month) for month in view.months],
+        "maps": [_map_stats_payload(of_map, view) for of_map in view.maps],
+        "obstacles": obstacles
+        and {
+            "cleans": obstacles.cleans,
+            "unnamed": obstacles.unnamed,
+            "kinds": [
+                {"kind": kind, "type": obstacle_type(kind), "cleans": n}
+                for kind, n in obstacles.top
+            ],
+        },
+        "errors": errors
+        and {
+            "cleans": errors.cleans,
+            "unnamed": errors.unnamed,
+            "codes": [{"code": code, "cleans": n} for code, n in errors.top],
+        },
+        "pace": view.pace,
     }
 
 
@@ -583,6 +685,17 @@ def locked_groups(
     )
 
 
+def notes_payload(notes: StatusNotes) -> dict[str, Any]:
+    """Return what Now says besides the state and the warnings, as plain JSON."""
+    return {
+        "pause_minutes": notes.pause_minutes,
+        "quiet_hours": None if notes.quiet_hours is None else list(notes.quiet_hours),
+        "map": notes.map,
+        "off_peak": notes.off_peak,
+        "off_peak_from": notes.off_peak_from,
+    }
+
+
 def live_payload(
     live: LiveClean, photos_tab: bool, *, locked: Collection[str]
 ) -> dict[str, Any]:
@@ -620,6 +733,7 @@ def live_payload(
             live.device_settings, live.dock_actions, locked=locked
         ),
         "schedules": schedules_payload(live.schedules, locked=locked),
+        "notes": notes_payload(live.notes),
     }
 
 
@@ -684,18 +798,38 @@ async def ws_live(
 
 
 @callback
-def subscribe_manager(
+def subscribe_manager(  # noqa: PLR0913 - what every subscription hands over, and one option
     hass: HomeAssistant,
     connection: websocket_api.ActiveConnection,
     msg: dict[str, Any],
     attach: Callable[[VacuumManager, Callable[[], None]], Callable[[], None]],
     payload: Callable[[VacuumManager], dict[str, Any]],
+    *,
+    refuse_on_failure: bool = False,
 ) -> None:
-    """Subscribe a websocket client to a manager and follow it across reloads."""
+    """Subscribe a websocket client to a manager and follow it across reloads.
+
+    A first payload that fails keeps the subscription, so the next push heals it, and
+    Home Assistant logs the error. With ``refuse_on_failure`` it refuses the
+    subscription instead (``unavailable``), for one whose next push may be far away.
+    """
     manager = require_manager(hass, connection, msg)
     if manager is None:
         return
     msg_id = msg["id"]
+    first: dict[str, Any] | None = None
+    if refuse_on_failure:
+        try:
+            first = payload(manager)
+        except Exception as err:
+            _LOGGER.debug(
+                "%s of %s refused: %s",
+                msg["type"],
+                short_id(manager.duid),
+                type(err).__name__,
+            )
+            connection.send_error(msg_id, ERR_UNAVAILABLE, "Not available now")
+            return
     # The listener moves to the manager that replaces this one after a reload
     # (options change, core entry reload): the same config entry announces it.
     # Limitation: a manager that stops and is not replaced does not tell its
@@ -730,7 +864,10 @@ def subscribe_manager(
 
     connection.subscriptions[msg_id] = unsubscribe
     connection.send_result(msg_id)
-    push()
+    if first is None:
+        push()
+    else:
+        connection.send_message(websocket_api.event_message(msg_id, first))
 
 
 @websocket_api.websocket_command(
@@ -799,6 +936,33 @@ async def ws_subscribe_history(
         msg,
         lambda manager, push: manager.history.add_change_listener(push),
         lambda manager: history_payload(manager.history, limit),
+    )
+
+
+@websocket_api.websocket_command(
+    {
+        probatio.Required("type"): COMMAND_SUBSCRIBE_STATISTICS,
+        probatio.Required("entity_id"): cv.entity_id,
+    }
+)
+@websocket_api.async_response
+async def ws_subscribe_statistics(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Send the figures of the cleans now and at each change of the rows.
+
+    Worked out of what is kept; no request goes to the robot. The turn of a day pushes
+    nothing: the client subscribes again.
+    """
+    subscribe_manager(
+        hass,
+        connection,
+        msg,
+        lambda manager, push: manager.clean_rows.add_listener(push),
+        lambda manager: statistics_payload(manager.statistics()),
+        refuse_on_failure=True,
     )
 
 
@@ -1493,6 +1657,7 @@ def async_register_commands(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_subscribe_live)
     websocket_api.async_register_command(hass, ws_history)
     websocket_api.async_register_command(hass, ws_subscribe_history)
+    websocket_api.async_register_command(hass, ws_subscribe_statistics)
     websocket_api.async_register_command(hass, ws_record)
     websocket_api.async_register_command(hass, ws_record_map)
     websocket_api.async_register_command(hass, ws_control)

@@ -22,7 +22,7 @@ function setup(schedules: Partial<SchedulesPayload> | null, language = 'en', ava
     ...noSchedules(),
     live: { status: 'ready', data: { ...liveSchedules, schedules: schedules && { ...ALL, ...schedules } } as unknown as LivePayload },
   } as unknown as DashboardData;
-  const nav: Nav = { panel: 'now', recordId: null, available: () => available, open };
+  const nav: Nav = { panel: 'now', recordId: null, view: 'cleans', available: () => available, open };
   return { open, data, node: <NextClean data={data} nav={nav} t={createTranslator(language)} language={language} /> };
 }
 /** The lines of the section, from the largest; null without the section. */
