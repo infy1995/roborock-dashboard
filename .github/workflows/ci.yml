@@ -42,9 +42,11 @@ jobs:
         run: mypy
       - name: Tests with coverage
         # xunit1 puts the test file on each case, for the summary's file count.
+        # One process for each of the runner's 4 cores.
         run: >-
-          python -m pytest --cov --cov-report=term-missing --cov-report=json
-          --junitxml=junit-python.xml -o junit_family=xunit1
+          python -m pytest -n 4 --dist worksteal
+          --cov --cov-report=term-missing --cov-report=json
+          --junitxml=junit-python.xml -o junit_family=xunit1 --durations=25
       - name: Python test summary
         if: ${{ !cancelled() }}
         run: python scripts/test_summary.py "Python summary" junit-python.xml >> "$GITHUB_STEP_SUMMARY"
@@ -70,6 +72,14 @@ jobs:
           cache-dependency-path: card/package-lock.json
       - run: npm ci
       - run: npm run verify
+      # The same two steps as in release.yml, so that a broken release file shows
+      # here and not first in the release.
+      - name: Zip the integration
+        working-directory: custom_components/roborock_dashboard
+        run: zip -r "$RUNNER_TEMP/roborock_dashboard.zip" . -x "__pycache__/*" "*/__pycache__/*"
+      - name: Check the zip
+        working-directory: .
+        run: python3 scripts/check_release_zip.py "$RUNNER_TEMP/roborock_dashboard.zip"
 
   e2e:
     runs-on: ubuntu-latest

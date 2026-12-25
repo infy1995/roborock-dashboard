@@ -1,3 +1,4 @@
+from pathlib import Path
 from typing import Any
 from unittest.mock import AsyncMock, Mock
 
@@ -17,9 +18,30 @@ from custom_components.roborock_dashboard import card
 from custom_components.roborock_dashboard.const import DOMAIN
 
 
+@pytest.fixture
+def hass_config_dir(tmp_path: Path) -> str:
+    """Give each test a configuration folder of its own.
+
+    The photos, maps and layers are real files under it. The test plugin's own
+    folder is one for all tests, which also run at the same time (`pytest -n`).
+    """
+    return str(tmp_path)
+
+
 @pytest.fixture(autouse=True)
 def auto_enable_custom_integrations(enable_custom_integrations: None) -> None:
     """Allow Home Assistant to load the integration under test."""
+
+
+@pytest.fixture(autouse=True)
+def no_slow_callback_warnings(hass: HomeAssistant) -> None:
+    """Keep asyncio's warnings of slow steps out of the log.
+
+    The loop of the tests is in debug mode, where a step of more than 0.1 s is
+    logged with the name of the test. On a busy machine that breaks a test that
+    checks that a word of its own name is not logged.
+    """
+    hass.loop.slow_callback_duration = float("inf")
 
 
 DEPENDENCIES = ("roborock", "frontend", "lovelace")

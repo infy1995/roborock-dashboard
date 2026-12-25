@@ -7,6 +7,9 @@
 # so a second one waits (scripts/wsl_snapshots.sh uses the same copy and lock).
 # A run without arguments is the whole suite and also checks the coverage
 # minimums (scripts/check_coverage.py); a run of a part of it does not.
+# The whole suite runs in several processes (pytest-xdist), three for every four
+# cores; set WORKERS to change that (0: one process, for a debugger). A part runs
+# in one, unless its arguments say otherwise (-n 8).
 # Set REFRESH=1 to rebuild the venv with the pinned dev dependencies from
 # requirements_test.txt, e.g. after changing the pins. The venv is recreated so
 # that packages the pins no longer name (such as an old test plugin) are gone.
@@ -59,6 +62,7 @@ if [ "$#" -gt 0 ]; then
   exec "$VENV/bin/python" -m pytest -p no:cacheprovider \
     --cov --cov-report=term-missing "$@"
 fi
-"$VENV/bin/python" -m pytest -p no:cacheprovider \
+WORKERS="${WORKERS:-$(($(nproc) * 3 / 4))}"
+"$VENV/bin/python" -m pytest -p no:cacheprovider -n "$WORKERS" --dist worksteal \
   --cov --cov-report=term-missing --cov-report=json
 exec "$VENV/bin/python" scripts/check_coverage.py coverage.json

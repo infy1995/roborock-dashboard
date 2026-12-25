@@ -1,0 +1,76 @@
+name: Home Assistant beta
+
+# Runs the Python tests of develop on the newest Home Assistant, betas included,
+# to learn of a break before the release reaches users. It ends in seconds while
+# there is nothing newer than the pin of requirements_test.txt. Not a required
+# check: a failure is told by GitHub's e-mail about the failed run.
+# GitHub runs the schedule and offers "Run workflow" from main only.
+on:
+  schedule:
+    # Betas start on a Wednesday, a week before the release: Thursday tests the
+    # first one, Tuesday the ones of the last days.
+    - cron: "17 5 * * 2,4"
+  workflow_dispatch:
+    inputs:
+      release:
+        description: A Home Assistant release such as 2027.1.0b0 (empty for the newest)
+        default: ""
+  # A change of the workflow itself is tried on the last beta, also an old one.
+  pull_request:
+    branches: [develop]
+    paths:
+      - .github/workflows/ha-beta.yml
+      - scripts/ha_beta_requirements.py
+      - scripts/install_requirements.py
+
+# A new push to a pull request cancels its older run; every other run has a
+# group of its own.
+concurrency:
+  group: ha-beta-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  ha-beta:
+    name: ha-beta
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # A pull request tests itself, everything else develop.
+          ref: ${{ github.event_name != 'pull_request' && 'develop' || '' }}
+          persist-credentials: false
+      # No pip cache: packages of a beta must not get into the one that the
+      # release restores.
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+      - name: Find the release to test
+        id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE: ${{ inputs.release }}
+          LAST_BETA: ${{ github.event_name == 'pull_request' && '--last-beta' || '' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python scripts/ha_beta_requirements.py requirements_beta.txt \
+            ${LAST_BETA:---release "$RELEASE"} | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Install Home Assistant and the test dependencies
+        if: steps.find.outputs.release != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python scripts/install_requirements.py requirements_beta.txt
+      # Without tests/repo: it checks the pins and the files of the repository,
+      # and the pins differ here on purpose.
+      - name: Tests
+        if: steps.find.outputs.release != ''
+        run: >-
+          python -m pytest -n 4 --dist worksteal --ignore=tests/repo
+          --junitxml=junit-python.xml -o junit_family=xunit1
+      - name: Test summary
+        if: ${{ !cancelled() && steps.find.outputs.release != '' }}
+        run: python scripts/test_summary.py "Home Assistant beta" junit-python.xml >> "$GITHUB_STEP_SUMMARY"
