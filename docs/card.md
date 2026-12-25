@@ -1340,7 +1340,7 @@ When the vacuum does not confirm a change, a notice at the top of the tab
 says so and the row shows what the vacuum reports.
 
 Home Assistant's own integration has all of Camera and nine of the other values: when to wash and the water
-amount, the two of emptying the bin, Fewer collisions, Volume, Child lock, Status light and Off-peak charging. The others are read from the vacuum when you open the tab or another group, one after another; a row
+amount, the two of emptying the bin, Fewer collisions, Volume, Child lock, Status light and Off-peak charging. The others are read from the vacuum when you open the tab or another group or come back to the page, one after another; a row
 shows a dash until its value comes. "Not read" means it did not: tap the row to ask
 again. With `controls: false` the tab shows the values only.
 
@@ -1348,7 +1348,7 @@ Good to know:
 
 - A change made in the Roborock app while the tab is open shows for the values
   that Home Assistant has within 30 to 60 seconds, and for the others only when you
-  open the tab or its group again. An option of Camera that you changed here and then set
+  open the tab or its group again or come back to the page. An option of Camera that you changed here and then set
   back in the app can take up to about 2 minutes.
 - A dimmed row of Camera goes by what Home Assistant read last, so after the clean, or after
   live video no longer waits, it can take up to about a minute until you can change it.

@@ -380,11 +380,11 @@ describe('useDeviceSettings', () => {
     expect(console.debug).toHaveBeenCalledWith('roborock-dashboard-card: settings of %s: asked, %s', 'dock', 'ok');
   });
 
-  it('asks nothing while closed, and once more when it opens again', async () => {
+  it('asks nothing while it cannot be seen, says nothing failed, and asks once on each return', async () => {
     await show({ open: false });
     await again({ open: false, epoch: 1 });
     expect(sent()).toEqual([]);
-    expect(asking).not.toContain(true);
+    expect(asking).not.toContain(false);
     await again({ epoch: 1 });
     await answer(0, { code: 'ok' });
     await again({ open: false, epoch: 1 });
