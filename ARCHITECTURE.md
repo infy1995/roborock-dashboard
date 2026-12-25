@@ -2806,7 +2806,8 @@ coverage, but `npm run verify` type-checks and lints it and runs
 ([CONTRIBUTING.md](CONTRIBUTING.md#browser-tests)): the specs, what they share
 (`card/e2e/card.ts`) and the widths of Home Assistant's view layouts
 (`card/e2e/widths.ts`). `card/playwright.config.ts` starts the demo for them and
-sets the desktop and phone projects; the spec of the bundle loads the built file
+sets the desktop and phone projects, `card/playwright.webkit.config.ts` the phone
+on WebKit; the spec of the bundle loads the built file
 on a page of its own. They add nothing to the coverage, but `npm run verify`
 type-checks and lints them.
 

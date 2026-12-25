@@ -235,15 +235,21 @@ test('the rooms scroll in the sheet between its head and Clean, which stay in vi
   await sheet.locator('.room-rows .setting-row').first().click();
   await inView();
   // Nothing the keyboard moves to, down and back up, is left under Clean or the head.
-  const covered = await sheet.evaluate((box) => {
+  const covered = await sheet.evaluate(async (box) => {
     const parts = [...box.querySelectorAll<HTMLElement>('.room-rows button')];
     const edge = (part: string) => box.querySelector(part)!.getBoundingClientRect();
-    return [...parts, ...[...parts].reverse()].flatMap((part) => {
+    const left: string[] = [];
+    for (const part of [...parts, ...[...parts].reverse()]) {
       part.focus();
+      // WebKit scrolls to the focus in the next frame.
+      await new Promise((done) => requestAnimationFrame(() => setTimeout(done)));
       const { top, bottom } = part.getBoundingClientRect();
       const [head, foot] = [edge('.sheet-top').bottom, edge('.sheet-foot').top];
-      return top < head || bottom > foot ? [`${part.textContent}: ${top} to ${bottom}, not in ${head} to ${foot}`] : [];
-    });
+      if (top < head || bottom > foot) {
+        left.push(`${part.textContent}: ${top} to ${bottom}, not in ${head} to ${foot}`);
+      }
+    }
+    return left;
   });
   expect(covered).toEqual([]);
   await last.click();

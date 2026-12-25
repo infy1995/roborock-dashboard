@@ -115,3 +115,29 @@ jobs:
             card/e2e-screenshots
             card/playwright-report
           retention-days: 14
+
+  # The browser tests of the phone on WebKit, the engine of Safari and of every
+  # browser on an iPhone, also of the Home Assistant app there. In the Playwright
+  # container, by the script used in WSL: with the fonts of the runner image the
+  # texts are wider on WebKit.
+  webkit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      RESULTS: .cache/wsl-builds/roborock-dashboard-e2e/card
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: bash scripts/wsl_e2e.sh --config playwright.webkit.config.ts
+      - name: WebKit test summary
+        if: ${{ !cancelled() }}
+        run: python3 scripts/test_summary.py "WebKit summary" "$HOME/$RESULTS/junit-e2e.xml" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: card-webkit-tests
+          path: |
+            ~/${{ env.RESULTS }}/e2e-screenshots
+            ~/${{ env.RESULTS }}/playwright-report
+          retention-days: 14

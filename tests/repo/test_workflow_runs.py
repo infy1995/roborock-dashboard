@@ -12,7 +12,7 @@ WORKFLOWS = Path(__file__).parents[2] / ".github" / "workflows"
 # GitHub's default is 6 hours.
 TIMEOUTS = {
     "changelog.yml": {"changelog": 5},
-    "ci.yml": {"python": 20, "card": 20, "e2e": 20},
+    "ci.yml": {"python": 20, "card": 20, "e2e": 20, "webkit": 20},
     "codeql.yml": {"analyze": 30},
     "e2e-updated.yml": {"e2e-updated": 5},
     "ha-beta.yml": {"ha-beta": 20},

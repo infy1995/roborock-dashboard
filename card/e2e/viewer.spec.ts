@@ -3,7 +3,7 @@
 // the dialog that scrolls as one, the focus across the full-screen edge). The
 // demo's photos are drawings.
 import type { Locator, Page } from '@playwright/test';
-import { drawn, expect, openDemo, RECORDED_AT, test } from './card';
+import { drawn, expect, openDemo, RECORDED_AT, test, touchSession } from './card';
 
 async function openPhotos(page: Page, params: Parameters<typeof openDemo>[1] = {}) {
   await page.clock.setFixedTime(RECORDED_AT);
@@ -53,7 +53,7 @@ test('a swipe steps on a phone, a vertical drag does not', { tag: '@phone' }, as
   const card = await openPhotos(page);
   const dialog = await open(card, 0);
   await expect(dialog.locator('.viewer-position')).toHaveText('1 of 24');
-  const session = await page.context().newCDPSession(page);
+  const session = await touchSession(page);
   const drag = async (from: [number, number], by: [number, number]) => {
     const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', points: [number, number][]) =>
       session.send('Input.dispatchTouchEvent', {
