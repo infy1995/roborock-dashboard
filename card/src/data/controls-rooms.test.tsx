@@ -712,6 +712,18 @@ describe('useControls: the settings of all rooms deleted', () => {
     expect([actions(), latest.notices]).toEqual([['set_setting'], said]);
   });
 
+  it.each<[string, Props, string[]]>([
+    ['other rooms of the map', { grid: gridAt(NEXT) }, [HALF]],
+    ['another vacuum', { entityId: 'vacuum.other' }, []],
+  ])('never deletes the settings of %s, also once they were read', async (_, props, said) => {
+    await begin();
+    await again(props);
+    await read({ ...OK, map_rooms_version: props.grid ? NEXT : OK.map_rooms_version });
+    expect(rooms.version).toBe(OK.version);
+    await answer(0, { code: 'ok' });
+    expect([actions(), latest.notices]).toEqual([['set_setting'], said]);
+  });
+
   it.each([0, 1])('tells nothing on another vacuum of what a lost connection cut off (step %s)', async (step) => {
     await (step === 0 ? begin() : second());
     await lost(step);
