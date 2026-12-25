@@ -2,7 +2,7 @@
 // computes it, and the focus of "Try again"; history-wide.spec.ts has the
 // columns. What they say in each state is pinned by the unit tests of History.
 import type { Page } from '@playwright/test';
-import { expect, expectColour, expectWarningInk, openDemo, setNarrow, shot, test } from './card';
+import { expect, expectColour, expectWarningInk, openDemo, openTab, setNarrow, shot, test } from './card';
 
 // The demo dates its cleans from now: with the date fixed, so are the days.
 const NOON = new Date('2026-06-15T12:00:00Z');
@@ -14,7 +14,7 @@ async function openHistory(page: Page, params: Parameters<typeof openDemo>[1] = 
   await page.clock.setFixedTime(NOON);
   const card = await openDemo(page, params);
   await setNarrow(page, card);
-  await card.getByRole('button', { name: 'History', exact: true }).click();
+  await openTab(card, 'History');
   return card;
 }
 

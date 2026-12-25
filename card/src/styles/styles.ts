@@ -778,6 +778,20 @@ dt {
   /* Not isolated from the picture: the saturation blend of .map-rooms-dim
      reaches it. The stacking context is .map-zoom's. */
 }
+/* What on that layer has the box of the picture (the dimmed rooms and the ring of
+   ui/room-choice.tsx) is cut a little beyond the whole map, where a ring at its
+   edge still fits. Without it the margins of the picture widen the page, and
+   Safari lets a finger move it sideways. Not isolated either, for the blend. */
+.map-cut {
+  position: absolute;
+  inset: -8px;
+  overflow: hidden;
+  overflow: clip;
+}
+.map-cut > div {
+  position: absolute;
+  inset: 8px;
+}
 /* The layer of the buttons: the full box the view holds the map in, which the
    whole map is drawn ${INSET} of (the formula of .map-zoom's without that
    factor, the two must stay in step), at least as large as the buttons with their
