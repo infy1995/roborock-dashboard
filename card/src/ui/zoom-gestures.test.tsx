@@ -327,6 +327,40 @@ function heardAbove() {
   return heard;
 }
 
+describe('map zoom and the menu of the layers', () => {
+  beforeEach(() => starts.clear());
+
+  it('leaves a press, a finger, a double click and the wheel on the menu to it', async () => {
+    memory.places.set('image.map', TWICE);
+    const root = await mount(
+      <MapPicture
+        picture={{ url: '/a?_=1', name: 'Downstairs' }}
+        failed={failed}
+        shape={shape}
+        entity="image.map"
+        zoom={memory}
+        fixed
+        layers={<div class="map-layers"><button /><div class="map-layers-menu" /></div>}
+        t={t}
+      />,
+    );
+    await fire(image(root), new Event('load'));
+    const button = root.querySelector('.map-layers button')!;
+    await pointer(button, 'pointerdown', { x: 10, y: 10 });
+    await pointer(view(root), 'pointermove', { x: 110, y: 10 });
+    expect(capture).not.toHaveBeenCalled();
+    await doubleClick(button);
+    // One finger: prevented, the tap would not click.
+    expect((await touch(button, 'touchstart', [[1, 10, 10]])).defaultPrevented).toBe(false);
+    await touch(button, 'touchmove', [[1, 110, 10]]);
+    // The menu scrolls by its own wheel; over the button the wheel zooms as over the map.
+    expect(await wheel(root.querySelector('.map-layers-menu')!, { deltaY: -100 })).toBe(false);
+    expect(zoom()).toEqual(TWICE);
+    expect(await wheel(button, { deltaY: -100 })).toBe(true);
+    expect(zoom().scale).toBeGreaterThan(2);
+  });
+});
+
 describe('map zoom and the zones being edited', () => {
   beforeEach(() => starts.clear());
 

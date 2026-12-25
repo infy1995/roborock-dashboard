@@ -999,6 +999,7 @@ describe('map picture taps', () => {
       )}
       onTap={onTap}
       hint={hint}
+      layers={<div class="map-layers"><button type="button" /></div>}
       t={t}
     />
   );
@@ -1030,7 +1031,7 @@ describe('map picture taps', () => {
   it('leaves a tap on a pin, a room name or a button of the map to them', async () => {
     const root = await mount(element((x, y) => taps.push([x, y])));
     await loaded(root);
-    for (const selector of ['.map-pin', '.map-room', '.map-controls button']) {
+    for (const selector of ['.map-pin', '.map-room', '.map-controls button', '.map-layers button']) {
       await tap(root.querySelector(selector)!, 200, 125);
     }
     expect(taps).toEqual([]);

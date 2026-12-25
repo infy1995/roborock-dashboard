@@ -100,6 +100,77 @@ describe('the menu of the map layers', () => {
     expect(onPin).toHaveBeenCalledTimes(1);
   });
 
+  describe('the press that closes it', () => {
+    const heard: string[] = [];
+    const TYPES = ['pointerdown', 'pointermove', 'pointerup', 'touchstart', 'touchmove', 'touchend', 'click', 'dblclick'];
+    const send = (target: Element, type: string, detail = 0, isPrimary = true) =>
+      act(() => {
+        const event = new MouseEvent(type, { bubbles: true, detail });
+        Object.defineProperty(event, 'isPrimary', { value: isPrimary });
+        target.dispatchEvent(event);
+      });
+    /** The menu open on a map that tells what it hears. */
+    const opened = async () => {
+      const root = await mount(element());
+      await press(button(root));
+      heard.length = 0;
+      for (const type of TYPES) {
+        root.querySelector('.map-view')!.addEventListener(type, () => void heard.push(type));
+      }
+      return { root, pin: root.querySelector('.pin')! };
+    };
+
+    it('does nothing else as a drag, with one finger or two; the next one does', async () => {
+      const { root, pin } = await opened();
+      await send(pin, 'pointerdown');
+      expect(menu(root)).toBeNull();
+      await send(pin, 'touchstart');
+      await send(pin, 'pointermove');
+      await send(pin, 'pointerdown', 0, false);
+      for (const type of ['touchstart', 'touchmove', 'pointerup', 'touchend']) {
+        await send(pin, type);
+      }
+      expect(heard).toEqual([]);
+      for (const type of ['pointerdown', 'pointermove', 'pointerup']) {
+        await send(pin, type);
+      }
+      expect(heard).toEqual(['pointerdown', 'pointermove', 'pointerup']);
+    });
+
+    it('does nothing else as a double click; the next click does', async () => {
+      const { root, pin } = await opened();
+      await send(pin, 'pointerdown');
+      await send(pin, 'click', 1);
+      await send(pin, 'pointerdown');
+      await send(pin, 'click', 2);
+      await send(pin, 'dblclick', 2);
+      expect(menu(root)).toBeNull();
+      expect(heard.filter((type) => type.includes('cl'))).toEqual([]);
+      await send(pin, 'pointerdown');
+      await send(pin, 'click', 1);
+      await send(pin, 'click', 2);
+      await send(pin, 'dblclick', 2);
+      expect(heard.filter((type) => type.includes('cl'))).toEqual(['click', 'click', 'dblclick']);
+    });
+
+    it('leaves a key on something of the map after a drag closed it', async () => {
+      const { pin } = await opened();
+      await send(pin, 'pointerdown');
+      await send(pin, 'pointerup');
+      await send(pin, 'click', 0);
+      expect(heard).toEqual(['click']);
+    });
+
+    it('is not one on the buttons of the map, which work as ever', async () => {
+      const { root } = await opened();
+      const zoom = root.querySelector('.map-controls button')!;
+      await send(zoom, 'pointerdown');
+      await send(zoom, 'click', 1);
+      expect(menu(root)).not.toBeNull();
+      expect(heard).toEqual(['pointerdown', 'click']);
+    });
+  });
+
   it('gives its focus on when it goes with the map', async () => {
     const root = await mount(element());
     button(root).focus();

@@ -944,7 +944,8 @@ dt {
    grey. The focus rings a button as it rings a pin. */
 /* The box of the picture (.map), stretched: the grid spans the picture. */
 .map-rooms-dim,
-.map-rooms-shade {
+.map-rooms-shade,
+.map-rooms-age {
   object-fit: fill;
   image-rendering: pixelated;
   pointer-events: none;
@@ -1018,43 +1019,44 @@ dt {
   text-overflow: ellipsis;
 }
 /* With When cleaned the words stand under the name, on the colour of the room: dark on the
-   two light ones. */
+   two light ones. The heights are those of ui/room-choice.tsx (agedBoxes): 20 px of the name,
+   16 px for each line of the words, which are one or two, and the padding. */
 .map-room.aged {
-  display: inline-grid;
-  grid-template-columns: auto minmax(0, auto);
-  align-content: center;
+  box-sizing: border-box;
+  flex-direction: column;
   justify-content: center;
   border-radius: 8px;
-  row-gap: 0;
+  gap: 0;
   line-height: 16px;
+}
+.map-room-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  min-height: 20px;
 }
 .map-room.on-light {
   color: #0b0b0b;
   text-shadow: none;
 }
-/* Across the check too, except the name of a chosen room, which stands beside it. */
-.map-room.aged > :is(.map-room-name:first-child, .map-room-words) {
-  grid-column: 1 / -1;
-  justify-self: center;
-  max-width: 100%;
-}
 .map-room.aged .map-room-name {
   font-weight: 400;
 }
 .map-room-words {
+  max-width: 100%;
   overflow: hidden;
   font-weight: 700;
   text-align: center;
   text-overflow: ellipsis;
 }
+/* Cut after the second line. */
 .map-room-words.long {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   text-wrap: balance;
   white-space: normal;
-}
-.map-rooms-age {
-  object-fit: fill;
-  image-rendering: pixelated;
-  pointer-events: none;
 }
 /* On a phone, where the map is narrow, the names are smaller, as the phone's
    board draws them. */

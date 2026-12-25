@@ -438,12 +438,14 @@ to the dock (`now-patrol-*`), the recorded patrols, the map of a patrol and the 
   Room names, Obstacles and When cleaned. With something hidden the button says it
   ("Hidden: obstacles") and is tinted, also with the menu closed. In Rooms and Order the
   names are there whatever the switch says, as they are the buttons, and the button does
-  not name them. The hint of Rooms wraps beside a long button; where it would need more
-  than two lines it stands under the button (a phone of 320 px).
+  not name them. The hint of Rooms wraps beside the button, down to 150 px; where a long
+  button leaves it less (most phones, and a narrow map of a wide card) it stands under the button.
+  It goes with the first room chosen, so that it covers no room for long.
 - `now-when-cleaned-phone`, `now-when-cleaned-wide`: the layer When cleaned colours the
   rooms in one hue from dark (0–1 days) to light (7 days or more), hatched without data,
   with the words under the name ("today", "3 days"), which are there also with the
-  names hidden. On the two light steps the words are near-black without a shadow, on
+  names hidden. They take two lines at most, and are cut where those are not enough. The steps are
+  even in lightness, and the words have 4.5:1 or more on each, as on the hatching. On the two light steps the words are near-black without a shadow, on
   the others white as every name of the map. The room that no other board names is "Study" here.
   The legend and "Select those not cleaned for 7 days (2)" stand right under the map, on a wide map in one line.
   The layer changes nothing else: Clean stays as it was, the pins stay. Select chooses Rooms and these rooms, each with a check;
@@ -616,7 +618,7 @@ redraws a board only for a state it adds.
   are on `now-rooms-states-wide`: with Whole home chosen the map is core's,
   with its room names, read only, and without rooms to focus or tap; Rooms with
   none chosen dims no room, says "Tap rooms to choose them" and has Clean
-  disabled as "Choose rooms"; with some chosen the other rooms dim, a chosen
+  disabled as "Choose rooms"; with some chosen the hint is gone, the other rooms dim, a chosen
   room has a check, and Clean names up to two rooms ("Clean: Bedroom, Living
   room") and counts three or more ("Clean: 3 rooms"); a room reached with
   Tab has the ring of a focused pin around its name. A change of the map
@@ -629,7 +631,7 @@ redraws a board only for a state it adds.
   (12 px, where the board's names, drawn in the map's own units, come out
   about as small), each cut with an ellipsis where it would reach the next
   name on its line (the board has room for whole names), the pins stand over
-  the names and take their taps, the hint reads "Tap rooms to choose them"
+  the names and take their taps, the hint is there until a room is chosen,
   and a chosen room has the board's order number only with an order stored,
   and What to clean offers Zones only where the map has a frame. Two names on
   almost one spot are cut,

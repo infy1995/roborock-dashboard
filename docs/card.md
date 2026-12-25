@@ -434,7 +434,7 @@ home** and **Rooms**. With Whole home the map is the core integration's, with th
 In Rooms:
 
 - the names of the rooms, on the map already, become buttons, and the line "Tap rooms to choose
-  them" over its corner. A tap inside a room, or on its name, chooses it; a
+  them" stands over its corner until one is chosen. A tap inside a room, or on its name, chooses it; a
   second tap takes it back. A tap on an obstacle's pin still opens its photo.
   With the keyboard, Tab reaches each room's name and Enter or Space chooses it.
 - A chosen room has a check before its name, or its number in the
@@ -870,14 +870,18 @@ The button in the upper right corner of the map opens a menu with a switch for e
 
 - **Room names** and **Obstacles** are on until you hide them. While something is hidden, the button
   says so ("Hidden: obstacles"). In Rooms and while you edit the cleaning order the names stay on the
-  map whatever the switch says, as they are the buttons there. What you hide is kept in the browser,
-  for each vacuum, so each device has its own.
+  map whatever the switch says, as they are the buttons there. Hidden names are also gone from the map that a phone
+  opens full screen to draw zones or an area. What you hide is kept in the browser, for each vacuum, so
+  each device has its own.
 - **When cleaned** is off each time the page is loaded. It colours each room by the days since it
   was last cleaned: 0–1, 2–3, 4–6, and 7 or more, from dark to light, with the words under its name
   ("today", "3 days", "not once since 30 Nov"). The days are the calendar days of Home Assistant's
-  time zone, the same as in [Statistics](#statistics). A hatched room has **no data**: Home Assistant has
-  no clean of it with a known day, a later clean did not tell which rooms it cleaned, or the room was split
-  or merged on the map. No data never means "long ago".
+  time zone, the same as in [Statistics](#statistics). "Not once since" is a room that no clean
+  recorded since that day has cleaned; it is coloured by the days since then. A hatched room has **no
+  data**: Home Assistant does not know since when it has the cleans of that room, a later clean did not
+  tell which rooms it cleaned, or the room was split or merged on the map. After such a later clean
+  Statistics still tells the last day that is known, while the map says no data. No data never means
+  "long ago".
 
 While When cleaned is on, the button under the map **Select those not cleaned for 7 days** chooses
 Rooms and exactly those rooms; nothing is sent until you tap Clean. It is there only when there are such

@@ -1,4 +1,5 @@
 import { act } from 'preact/test-utils';
+import { PhotoChanges } from '../data/photo-changes';
 import type { MapObstacles } from '../data/types';
 import { createTranslator } from '../i18n';
 import { mount, settle } from '../testing/fake-hass';
@@ -54,5 +55,32 @@ describe('the state around the pins of a map', () => {
     await settle();
     expect(second.focused.current?.pin).toBe(pin('second'));
     expect(first.focused.current).toBeNull();
+  });
+
+  it('closes the open view when the user hides the obstacles, and does not open it again with them', async () => {
+    vi.spyOn(console, 'debug').mockImplementation(() => {});
+    function One({ off }: { off: boolean }) {
+      const data = {
+        live: { status: 'loading' }, photoChanges: new PhotoChanges(), obstaclePhoto: () => new Promise(() => {}), usePhotos: () => ({ status: 'loading' }),
+      } as unknown as PinData;
+      const { view, overlay } = useObstacleView({ obstacles, off, data, preview: false, t, language: 'en' });
+      return (
+        <>
+          {overlay(place)}
+          {view}
+        </>
+      );
+    }
+    const root = await mount(<One off={false} />);
+    await settle(() => root.querySelector<HTMLElement>('.map-pin')!.click());
+    const dialog = root.querySelector('dialog')!;
+    expect(dialog.open).toBe(true);
+    await mount(<One off />, root);
+    await settle(() => new Promise((done) => setTimeout(done)));
+    expect(root.querySelector('.map-pin')).toBeNull();
+    expect(dialog.open).toBe(false);
+    await mount(<One off={false} />, root);
+    await settle();
+    expect(dialog.open).toBe(false);
   });
 });

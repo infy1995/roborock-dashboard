@@ -1265,6 +1265,33 @@ describe('shell and the map', () => {
     vi.restoreAllMocks();
   });
 
+  it('keeps the layers of the map for each vacuum apart', async () => {
+    vi.spyOn(console, 'debug').mockImplementation(() => {});
+    const memory = newCardMemory();
+    const layers: PanelDef = {
+      id: 'now', titleKey: 'panel.now', icon: 'now',
+      component: ({ data: { mapView } }) => (
+        <p>
+          <button onClick={() => { mapView.setObstacles(false); mapView.setCleaned(true); }}>turn</button>
+          <i>{`${mapView.obstacles} ${mapView.cleaned}`}</i>
+        </p>
+      ),
+    };
+    const hass = fakeHass({ connection: fakeConnection().connection });
+    const of = (entityId: string) => (
+      <Shell hass={hass} entityId={entityId} name="Robot" state="docked" stateText="Docked" panels={[layers]} t={createTranslator('en')} memory={memory} />
+    );
+    const root = await mount(of(VACUUM));
+    await settle(() => button(root, 'turn')!.click());
+    expect(texts(root, 'i')).toEqual(['false true']);
+    await mount(of('vacuum.other'), root);
+    expect(texts(root, 'i')).toEqual(['true false']);
+    await mount(of(VACUUM), root);
+    expect(texts(root, 'i')).toEqual(['false true']);
+    localStorage.clear();
+    vi.restoreAllMocks();
+  });
+
   it('keeps the frame of the map, with its proportions, while it may not be asked for', async () => {
     const { root, hass, element } = await card();
     const img = root.querySelector('img.map')!;

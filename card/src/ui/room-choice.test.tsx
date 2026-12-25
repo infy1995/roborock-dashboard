@@ -19,6 +19,9 @@ import {
   RoomTabs,
   RoomTint,
   AGE_COLOURS,
+  AGE_COVER,
+  AGED_TEXT_NARROW,
+  agedBoxes,
   NO_AGE_COLOURS,
   tapRoom,
   TaskRoomLayer,
@@ -737,14 +740,72 @@ describe('when the rooms were cleaned, on the map', () => {
     // Dark words on the light colours only.
     expect([1, 2, 3].map((id) => label(root, id).matches('.on-light'))).toEqual([false, true, false]);
     // As high as its lines: a long line of words takes two.
-    expect([1, 2, 3].map((id) => label(root, id).style.getPropertyValue('--name-height'))).toEqual(['44px', '60px', '44px']);
+    expect([1, 2, 3].map((id) => label(root, id).style.getPropertyValue('--name-height'))).toEqual(['40px', '56px', '40px']);
+    // A chosen room's check and name are one line, cut together.
+    expect(label(root, 1).querySelector('.map-room-head')!.children).toHaveLength(2);
+    expect(label(root, 2).querySelector('.map-room-words')!.matches('.long')).toBe(true);
+    expect(label(root, 1).querySelector('.map-room-words')!.matches('.long')).toBe(false);
+  });
+
+  it('has words that can be read on every colour, also over a white place of the picture', () => {
+    const lightness = (colour: readonly number[]) => {
+      const [red, green, blue] = colour.map((part) => (part <= 10 ? part / 3294.6 : ((part / 255 + 0.055) / 1.055) ** 2.4));
+      return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+    };
+    const contrast = (one: number, other: number) => (Math.max(one, other) + 0.05) / (Math.min(one, other) + 0.05);
+    const over = (colour: readonly number[], under: number) =>
+      lightness(colour.map((part) => (part * AGE_COVER + under * (255 - AGE_COVER)) / 255));
+    const [white, black] = [1, lightness([11, 11, 11])];
+    for (const colour of [AGE_COLOURS[0], AGE_COLOURS[1], ...NO_AGE_COLOURS]) {
+      expect(contrast(over(colour, 255), white)).toBeGreaterThanOrEqual(4.5);
+    }
+    for (const colour of [AGE_COLOURS[2], AGE_COLOURS[3]]) {
+      expect(contrast(over(colour, 0), black)).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it('gives the words a second line where one would cut them, never a third, and the box that height', () => {
+    const at = (id: number, x: number, y: number, words: string, name: string | null = 'Bedroom') => ({ id, x, y, name, words });
+    const long = 'not once since 30 Nov';
+    // 21 letters of 7 px and 12 px of padding: more than 40 % of 300 px, less than that of 400 px.
+    expect(agedBoxes([at(1, 0.5, 0.5, long)], 300, 300).get(1)).toEqual({ lines: 2, tall: 56, width: 120 });
+    expect(agedBoxes([at(1, 0.5, 0.5, long)], 400, 300).get(1)).toEqual({ lines: 1, tall: 40, width: 160 });
+    // Smaller letters without padding on a phone.
+    expect(agedBoxes([at(1, 0.5, 0.5, long)], 350, 300).get(1)!.lines).toBe(2);
+    expect(agedBoxes([at(1, 0.5, 0.5, long)], 350, 300, AGED_TEXT_NARROW).get(1)!.lines).toBe(1);
+    // A single word has nowhere to break, and the names may be hidden.
+    expect(agedBoxes([at(1, 0.5, 0.5, 'yesterday')], 100, 300).get(1)!.lines).toBe(1);
+    expect(agedBoxes([at(1, 0.5, 0.5, 'no data', null)], 100, 300).get(1)).toEqual({ lines: 2, tall: 36, width: 40 });
+  });
+
+  it('gives no second line that would take from a name the room it needs', () => {
+    const long = 'not once since 30 Nov';
+    const both = (dy: number) =>
+      agedBoxes([{ id: 1, x: 0.5, y: 0.5, name: 'Bedroom', words: long }, { id: 2, x: 0.45, y: 0.5 + dy / 300, name: 'Hallway', words: 'today' }], 300, 300);
+    // 56 px and 40 px high, they need 48 px between their middles.
+    expect(both(48).get(1)).toMatchObject({ lines: 2, width: 120 });
+    expect(both(47).get(1)).toMatchObject({ lines: 1, width: 120 });
+    expect(both(47).get(2)!.width).toBe(120);
+  });
+
+  it('keeps clear of a pin with the real height and width of the words', async () => {
+    // Room 1 stands at (125, 175) of 400 x 300. A tip 18 px above its middle is over a box of
+    // 40 px, not over a name of 28 px; one 50 px to the side only over the longer words.
+    const dy = (root: ParentNode) => label(root, 1).style.getPropertyValue('--spot-dy');
+    const above = [{ x: 0.3125, y: (175 - 18) / 300 }];
+    expect(dy(await layer({ pins: above }))).not.toBe('');
+    expect(dy(await layer({ pins: above, ages: null }))).toBe('');
+    const beside = [{ x: (125 + 50) / 400, y: 175 / 300 }];
+    const yesterday = new Map(AGES).set(1, { days: 1, never: false });
+    expect(dy(await layer({ pins: beside }))).toBe('');
+    expect(dy(await layer({ pins: beside, ages: yesterday }))).not.toBe('');
   });
 
   it('stands without the names where those are hidden', async () => {
     const root = await layer({ mode: 'read', bare: true, lit: [1] });
     expect(texts(root, '.map-room')).toEqual(['3 days', 'not once since 30 Nov', 'no data']);
     expect(root.querySelector('.map-room-name, .dim')).toBeNull();
-    expect(label(root, 1).style.getPropertyValue('--name-height')).toBe('16px');
+    expect(label(root, 1).style.getPropertyValue('--name-height')).toBe('20px');
   });
 });
 

@@ -1202,6 +1202,9 @@ describe('the controls in Now', () => {
       expect(rooms.toggle).toHaveBeenCalledWith(1);
       await tapAt(root, 2, 2);
       expect(rooms.toggle).toHaveBeenCalledTimes(1);
+      // The hint goes with the first room chosen.
+      const some = await withMap(withControls('docked', null, inRooms({ chosen: [1] })));
+      expect(some.querySelector('.map-hint')).toBeNull();
     });
 
     describe('the layers of the map', () => {
@@ -1305,6 +1308,113 @@ describe('the controls in Now', () => {
           expect(root.querySelector('.when-legend')).not.toBeNull();
           expect(root.querySelector('.when-select')).toBeNull();
         }
+      });
+
+      const TWO = { ...active, task_rooms: [1, 3], rooms: { '1': 'Bedroom' } };
+
+      it.each([
+        ['the order is edited', { order: orderOf({ draft: [1] }) }, idle],
+        ['an area is drawn', { area: areaOf({ drawing: true, ready: true }) }, idle],
+        ['rooms of a clean stand on the map', { starting: [1] }, idle],
+        ['the robot has rooms of a clean open', {}, { ...idle, task_rooms: [1] }],
+      ])('offer no selection while %s, though Clean is offered', async (_, controls, live) => {
+        const base = withControls('docked', null, inRooms({ area: 'whole' }));
+        const data = { mapView: mapViewOf({ cleaned: true }), useStatistics: () => ready(figures()) };
+        const root = await withMap({ ...base, ...data }, 'wide');
+        expect(root.querySelector('.when-select')).not.toBeNull();
+        const other = await withMap({ controls: { ...base.controls!, ...controls }, ...data }, 'wide', live);
+        expect(other.querySelector('.when-legend')).not.toBeNull();
+        expect(other.querySelector('.when-select')).toBeNull();
+      });
+
+      it('have no subscription while the card cannot be seen, without the map or on patrol', async () => {
+        const useStatistics = vi.fn(() => ready(figures()));
+        const given = { ...withControls('docked', null, inRooms({ area: 'whole' })), mapView: mapViewOf({ cleaned: true }), useStatistics };
+        const root = await withMap(given);
+        expect(useStatistics).toHaveBeenLastCalledWith(true);
+        Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+        await act(() => void document.dispatchEvent(new Event('visibilitychange')));
+        expect(useStatistics).toHaveBeenLastCalledWith(false);
+        Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
+        await act(() => void document.dispatchEvent(new Event('visibilitychange')));
+        expect(useStatistics).toHaveBeenLastCalledWith(true);
+        root.remove();
+        const none = await show({ ...given, live: ready(idle), mapPicture: () => null }, {}, 'en', { form: 'wide' });
+        expect(useStatistics).toHaveBeenLastCalledWith(false);
+        expect(none.root.querySelector('.when-cleaned')).toBeNull();
+        await withMap({ ...given, mapView: mapViewOf({ cleaned: true, obstacles: false }) }, 'wide', { ...idle, state: 'patrol' });
+        expect(useStatistics).toHaveBeenLastCalledWith(false);
+        // The pins are none there anyway: not by the user.
+        expect(lines().some((line) => line.includes('the user hid them'))).toBe(false);
+      });
+
+      it('leave the names where a hidden pin would have moved them', async () => {
+        const at = { ...obstacles, items: [{ ...obstacles.items[0], x: 0.3125, y: 0.6 }] };
+        const moved = async (view: Partial<MapView>) => {
+          const root = await withMap({ ...withControls('docked', null, inRooms()), mapView: mapViewOf(view) }, 'wide', { ...idle, obstacles: at });
+          return root.querySelector<HTMLElement>('.map-room[data-room="1"]')!.style.getPropertyValue('--spot-dy') !== '';
+        };
+        // Every element is 400 x 300: only a map with a size moves a name.
+        vi.stubGlobal('ResizeObserver', class {
+          observe() {}
+          disconnect() {}
+        });
+        vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(400);
+        vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(300);
+        const seen = [await moved({}), await moved({ obstacles: false })];
+        vi.unstubAllGlobals();
+        expect(seen).toEqual([true, false]);
+      });
+
+      it('leave only the words where the names are hidden', async () => {
+        const root = await withLayers({ cleaned: true, names: false }, undefined, { useStatistics: () => ready(figures()) });
+        expect(texts(root, '.map-room')).toEqual(['8 days', 'today', 'no data']);
+      });
+
+      it('show it in the editor of the order too, under the names whatever the switch says', async () => {
+        const base = withControls('docked', null, inRooms({ area: 'whole' }));
+        const root = await withMap({
+          controls: { ...base.controls!, order: orderOf({ draft: [2] }) },
+          mapView: mapViewOf({ cleaned: true, names: false }), useStatistics: () => ready(figures()),
+        });
+        expect([...root.querySelectorAll('button.map-room')].map((name) => name.getAttribute('aria-label'))).toEqual([
+          'Bedroom, 8 days', 'Room 2, 1, today', 'Room 3, no data',
+        ]);
+        expect(button(root)!.getAttribute('aria-label')).toBe('Map layers');
+      });
+
+      it('show it during a clean of rooms, which then only rings its room, until the rooms are lost', async () => {
+        const useStatistics = vi.fn(() => ready(figures()));
+        const data = (rooms: RoomChoice) => ({
+          ...withControls('cleaning', null, rooms), facts: { ...noFacts(), currentRoom: 'Bedroom' },
+          mapView: mapViewOf({ cleaned: true }), useStatistics,
+        });
+        const root = await withMap(data(inRooms({ area: 'whole' })), 'wide', TWO);
+        expect(root.querySelector('.map-rooms-age')).not.toBeNull();
+        expect(root.querySelector('.map-room-ring')).not.toBeNull();
+        expect(root.querySelector('.map-rooms-shade, .map-room.dim')).toBeNull();
+        const lost = { ...data(inRooms({ area: 'whole', grid: null })), mapPicture: () => picture, live: ready(TWO) };
+        await act(() => render(element(lost, {}, 'en', { form: 'wide' }), root));
+        expect(root.querySelector('.map-rooms-age, .when-cleaned')).toBeNull();
+        expect(useStatistics).toHaveBeenLastCalledWith(false);
+      });
+
+      it('hide the names in the full screen of a phone too', async () => {
+        const inDialog = async (names: boolean) => {
+          const rooms = inRooms({ area: 'zones', grid: houseGrid, frame: HOUSE_FRAME });
+          const root = await withMap({ ...withControls('docked', null, rooms), mapView: mapViewOf({ names }) }, 'narrow');
+          await act(() => root.querySelector<HTMLElement>('.map-tool-edit')!.click());
+          const dialog = root.querySelector<HTMLDialogElement>('dialog.zones-dialog')!;
+          await act(() => {
+            const img = dialog.querySelector<HTMLImageElement>('img.map')!;
+            Object.defineProperty(img, 'naturalWidth', { value: 400, configurable: true });
+            Object.defineProperty(img, 'naturalHeight', { value: 300, configurable: true });
+            img.dispatchEvent(new Event('load'));
+          });
+          return dialog.querySelectorAll('.map-room').length;
+        };
+        expect(await inDialog(true)).toBeGreaterThan(0);
+        expect(await inDialog(false)).toBe(0);
       });
 
       it('give the focus of the button that selects on when it goes', async () => {

@@ -1,8 +1,8 @@
 // What to clean (Whole home, Rooms or Zones) and the rooms chosen on the map of
 // "Now"; the zones drawn there are ui/zone-editor.tsx's.
-// The names of the rooms are always on the map (`RoomLayer`): read only in Whole
-// home and while a clean runs, buttons in Rooms and in the editor of the
-// cleaning order.
+// The names of the rooms are on the map (`RoomLayer`): read only in Whole home and while
+// a clean runs, where the user may hide them (ui/map-layers.tsx), buttons in Rooms and in
+// the editor of the cleaning order, where they always stand.
 // The rooms of the map come from `map_rooms` (data/map-rooms.ts); a room is
 // chosen by a tap inside it (a tap that hits no pin, ui/map-picture.tsx) or by
 // its name on the map, which is a button (Tab, Enter or Space). The order of the
@@ -443,10 +443,72 @@ const LETTER = 7;
 const PADDING = 12;
 /** What the check of a chosen room adds before its text: 20 px and the 4 px gap. */
 const CHECK = 24;
-/** The height of a line of words under a name (When cleaned), and the letters of one: more wrap onto a second. */
+/** The width a name needs, in pixels. */
+const textWidth = (text: string, check = false) => text.length * LETTER + PADDING + (check ? CHECK : 0);
+/**
+ * With When cleaned, in pixels: the height of the name (or its check), of a line of the words
+ * under it, and the padding above and below both; the stylesheet draws the same (.map-room.aged).
+ */
+const AGED_NAME = 20;
 const WORDS_LINE = 16;
-const WORDS_LETTERS = 14;
-const WORDS_AIR = 6;
+const AGED_PADDING = 4;
+/**
+ * What a letter of the name and of those words, which are bold, takes in width, and the padding
+ * at both sides: smaller on a phone (.narrow, .split).
+ */
+export const AGED_TEXT = { name: LETTER, words: 7, padding: PADDING };
+export const AGED_TEXT_NARROW = { name: 6, words: 6.5, padding: 0 };
+
+/** A room with words under its name. */
+interface AgedLabel {
+  id: number;
+  x: number;
+  y: number;
+  /** Its name; null while the names are hidden. */
+  name: string | null;
+  words: string;
+  /** Whether a check or a number stands before the name. */
+  check?: boolean;
+}
+
+/**
+ * How many lines the words of each room take, how high its box is then and how wide it may be
+ * (`nameWidths`). One line, and two (never more) where one would be cut, unless the higher box
+ * would then share a line with another name and leave one of the two less room than it needs.
+ */
+export function agedBoxes(
+  labels: readonly AgedLabel[],
+  width: number,
+  height: number,
+  text = AGED_TEXT,
+): Map<number, { lines: 1 | 2; tall: number; width: number }> {
+  const long = new Set<number>();
+  const byId = new Map(labels.map((one) => [one.id, one]));
+  const tall = (id: number) =>
+    (byId.get(id)!.name === null ? 0 : AGED_NAME) + (long.has(id) ? 2 : 1) * WORDS_LINE + AGED_PADDING;
+  const place = () => nameWidths(labels, width, height, (one, other) => (tall(one) + tall(other)) / 2);
+  const wordsWidth = ({ words }: AgedLabel) => words.length * text.words + text.padding;
+  const nameWidth = ({ name, check }: AgedLabel) =>
+    name === null ? 0 : name.length * text.name + text.padding + (check ? CHECK : 0);
+  let widths = place();
+  for (const one of labels) {
+    if (!one.words.includes(' ') || widths.get(one.id)! >= wordsWidth(one)) {
+      continue;
+    }
+    long.add(one.id);
+    const next = place();
+    const cuts = labels.some((other) => {
+      const needs = Math.max(nameWidth(other), wordsWidth(other));
+      return Math.min(next.get(other.id)!, needs) < Math.min(widths.get(other.id)!, needs);
+    });
+    if (cuts) {
+      long.delete(one.id);
+    } else {
+      widths = next;
+    }
+  }
+  return new Map(labels.map(({ id }) => [id, { lines: long.has(id) ? 2 : 1, tall: tall(id), width: widths.get(id)! }]));
+}
 
 /** The pixels of the grid (one for each cell) on canvases of these classes, stretched over the picture. */
 function Cells({
@@ -523,20 +585,26 @@ const AGE_CLASSES = ['map-rooms-age'];
 
 type Colour = readonly [number, number, number];
 
-/** The colours of the layer When cleaned by `ageStep`: one hue, from dark (just cleaned) to light. */
+/**
+ * The colours of the layer When cleaned by `ageStep`: one hue, from dark (just cleaned) to light,
+ * in even steps of lightness. The words on each keep 4.5:1, also over a white place of the picture.
+ */
 export const AGE_COLOURS: readonly Colour[] = [
-  [20, 80, 122],
-  [47, 134, 189],
-  [127, 189, 227],
+  [10, 46, 76],
+  [24, 100, 150],
+  [104, 168, 210],
   [212, 235, 248],
 ];
 /** The two of the hatching where it is not known. */
 export const NO_AGE_COLOURS: readonly [Colour, Colour] = [
-  [69, 69, 69],
-  [119, 119, 119],
+  [48, 48, 48],
+  [90, 90, 90],
 ];
-/** How much of the picture they cover (of 255): the robot and its path stay visible through them. */
-const AGE_COVER = 215;
+/** How much of the picture they cover (of 255): the robot and its path still show through, faintly. */
+export const AGE_COVER = 215;
+const covering = (colour: Colour): Pixel => [...colour, AGE_COVER];
+const AGE_PIXELS = AGE_COLOURS.map(covering);
+const NO_AGE_PIXELS = NO_AGE_COLOURS.map(covering);
 /** The hatching: how many cells a pair of its stripes takes along a row, and the light one of them. */
 const STRIPES = 8;
 const LIGHT_STRIPE = 3;
@@ -547,8 +615,11 @@ export function RoomTint({ grid, ages }: { grid: RoomGrid; ages: ReadonlyMap<num
   const { width } = grid.payload;
   const colourOf = (room: number, index: number): Pixel => {
     const step = steps.get(room) ?? null;
+    if (step !== null) {
+      return AGE_PIXELS[step];
+    }
     const light = ((index % width) + Math.floor(index / width)) % STRIPES < LIGHT_STRIPE;
-    return [...(step === null ? NO_AGE_COLOURS[light ? 1 : 0] : AGE_COLOURS[step]), AGE_COVER];
+    return NO_AGE_PIXELS[light ? 1 : 0];
   };
   return (
     <MapCut>
@@ -657,7 +728,7 @@ export function clearOfPins(
   }
   const boxOf = (one: (typeof labels)[number], dy: number): Box => {
     // As rendered: the text and padding, and the check of a chosen room.
-    const own = Math.max(one.name.length, one.letters ?? 0) * LETTER + PADDING + (one.check ? CHECK : 0);
+    const own = Math.max(textWidth(one.name, one.check), textWidth(' '.repeat(one.letters ?? 0)));
     const half = Math.min(widths?.get(one.id) ?? Infinity, own) / 2;
     const middle = one.y * height + dy;
     const high = one.tall ?? nameHeight;
@@ -771,34 +842,39 @@ export function RoomLayer({
   const width = place.shown ? place.shown.width * place.scale : 0;
   const height = place.shown ? place.shown.height * place.scale : 0;
   // Smaller names on a phone, where the map is narrow (the one source of the height).
-  const nameHeight = place.frame.closest('.narrow, .split') ? NAME_HEIGHT_NARROW : NAME_HEIGHT;
+  const narrow = place.frame.closest('.narrow, .split') !== null;
+  const nameHeight = narrow ? NAME_HEIGHT_NARROW : NAME_HEIGHT;
+  const aged =
+    ages &&
+    grid.payload.labels.map(({ id, x, y }) => ({
+      id,
+      x,
+      y,
+      name: bare ? null : roomName(id, choice.names, t)!,
+      check: chosen.includes(id),
+      words: ageText(ages.get(id) ?? null, today, t, language),
+    }));
+  // Not measured yet: as if there were room for all.
+  const boxes = aged && agedBoxes(aged, width || Infinity, height || Infinity, narrow ? AGED_TEXT_NARROW : AGED_TEXT);
   const words = new Map(
-    ages
-      ? grid.payload.labels.map(({ id }) => {
-          const age = ages.get(id) ?? null;
-          const text = ageText(age, today, t, language);
-          // A long line wraps onto two.
-          const lines = text.length > WORDS_LETTERS ? 2 : 1;
-          const tall = (bare ? 0 : nameHeight) + lines * WORDS_LINE;
-          return [id, { text, long: lines > 1, tall, letters: Math.ceil(text.length / lines), light: age !== null && LIGHT_STEPS.has(ageStep(age.days)) }];
-        })
-      : [],
+    (aged ?? []).map(({ id, words: text }) => {
+      const age = ages!.get(id) ?? null;
+      const { lines, tall } = boxes!.get(id)!;
+      return [id, { text, long: lines > 1, tall, light: age !== null && LIGHT_STEPS.has(ageStep(age.days)) }];
+    }),
   );
-  const widths = place.shown
-    ? nameWidths(
-        grid.payload.labels,
-        width,
-        height,
-        // With words by their own heights, less the air around the text.
-        ages ? (one, other) => (words.get(one)!.tall + words.get(other)!.tall) / 2 - WORDS_AIR : undefined,
-      )
-    : null;
+  const widths = !place.shown
+    ? null
+    : boxes
+      ? new Map([...boxes].map(([id, box]) => [id, box.width]))
+      : nameWidths(grid.payload.labels, width, height);
   const moves = place.shown
     ? clearOfPins(
         grid.payload.labels.map((one) => ({
           ...one,
           name: bare ? '' : roomName(one.id, choice.names, t)!,
-          letters: words.get(one.id)?.letters,
+          // A box with two lines is as wide as it may be.
+          letters: words.get(one.id)?.text.length,
           tall: words.get(one.id)?.tall,
           check: chosen.includes(one.id),
         })),
@@ -825,7 +901,7 @@ export function RoomLayer({
         const on = chosen.includes(id);
         const name = roomName(id, choice.names, t)!;
         const word = words.get(id);
-        const aged = word ? (word.light ? ' aged on-light' : ' aged') : '';
+        const look = word ? (word.light ? ' aged on-light' : ' aged') : '';
         const style = {
           ...spotStyle(x, y),
           ...(widths ? { '--name-width': `${widths.get(id)}px` } : {}),
@@ -835,7 +911,7 @@ export function RoomLayer({
         };
         if (mode === 'read') {
           return (
-            <span key={id} class={`map-spot map-room read${aged}${lit && !ages && !lit.includes(id) ? ' dim' : ''}`} data-room={id} style={style}>
+            <span key={id} class={`map-spot map-room read${look}${lit && !ages && !lit.includes(id) ? ' dim' : ''}`} data-room={id} style={style}>
               <RoomText name={bare ? null : name} words={word} />
             </span>
           );
@@ -846,7 +922,7 @@ export function RoomLayer({
             id={id}
             name={name}
             words={word}
-            aged={aged}
+            aged={look}
             number={on ? numbers?.get(id) : undefined}
             look={on ? 'chosen' : some ? 'dim' : null}
             disabled={disabled}
@@ -871,11 +947,17 @@ interface Words {
   long: boolean;
 }
 
-/** The name of a room and, with the layer When cleaned, its words under it. */
-function RoomText({ name, words }: { name: string | null; words: Words | undefined }) {
+/** The name of a room, after the check of a chosen one, and, with the layer When cleaned, its words under both. */
+function RoomText({ name, words, check }: { name: string | null; words: Words | undefined; check?: ComponentChildren }) {
+  const head = (
+    <>
+      {check}
+      {name !== null && <span class="map-room-name">{name}</span>}
+    </>
+  );
   return (
     <>
-      {name !== null && <span class="map-room-name">{name}</span>}
+      {words && name !== null ? <span class="map-room-head">{head}</span> : head}
       {words && <span class={words.long ? 'map-room-words long' : 'map-room-words'}>{words.text}</span>}
     </>
   );
@@ -932,12 +1014,11 @@ function RoomName({
         }
       }}
     >
-      {look === 'chosen' && (
-        <span class="map-room-check">
-          {number ?? <Icon name="chosen" size={14} />}
-        </span>
-      )}
-      <RoomText name={name} words={words} />
+      <RoomText
+        name={name}
+        words={words}
+        check={look === 'chosen' && <span class="map-room-check">{number ?? <Icon name="chosen" size={14} />}</span>}
+      />
     </button>
   );
 }

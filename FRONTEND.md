@@ -185,8 +185,8 @@ does today.
   the same box, 8px from its edges, 44px high, in the same look as the zoom's pill, and takes the tint of a
   pressed chip while something is hidden or When cleaned is on. The hint of the map stands
   beside it, or under it where it would have less than 150px. Its menu is a list of switches (`SettingRow`):
-  a new layer is one more entry of its `items`. It closes by its button, by Escape and by a tap on the
-  map, which then does nothing else. A layer that the browser remembers is one more field of
+  a new layer is one more entry of its `items`. It closes by its button, by Escape and by a press on the
+  map, which then does nothing else, whether it is a tap, a drag or a double click. A layer that the browser remembers is one more field of
   `USUAL` in `data/map-view.ts`. Only Now has it, not on patrol, nor the full screens where zones or an area are drawn.
 - Nothing can be moved while the map is larger than the view in neither
   direction (it needs a scale above the smaller room), so before then there is
@@ -1185,7 +1185,10 @@ are the rules of the controls, which the pull requests that add them keep; where
   (`RoomTint` of `ui/room-choice.tsx`, `WhenCleaned` of `panels/now/when-cleaned.tsx`,
   `format/room-age.ts`) colours the rooms in one hue, dark (0–1 days) to light (7 or more), hatched where it
   is not known, with the words under the names, near-black without a shadow on the two light steps, also with
-  the names hidden. While it is on no room is dimmed, as the colours say something: a chosen room has its check, the
+  the names hidden. The words have 4.5:1 on every colour, over any place of the picture. They take a second
+  line where one would cut them and no name loses by it, never a third, and end in an ellipsis where that is
+  not enough; no word is broken. The boxes of two rooms never meet, as each takes the taps of its room
+  (`agedBoxes`). While it is on no room is dimmed, as the colours say something: a chosen room has its check, the
   room of a clean its ring. While the figures load, or cannot be read, a line under the map says
   so and the map stays as it was, never "no data". The words are of days only: never clean, dirty, fresh or overdue.
   Turning it on changes no choice; the button that selects goes to Rooms with exactly the rooms of
@@ -1213,7 +1216,7 @@ are the rules of the controls, which the pull requests that add them keep; where
   the vacuum keeps the order stored in it (see The cleaning order); only a start in
   Customize with settings of each room sends the numbered rooms first, by their number, and
   the rest in the order of the taps (`customRoomsCall`). The
-  hint says "Tap rooms to choose them". With none chosen no room is dimmed and
+  hint says "Tap rooms to choose them" until one is chosen. With none chosen no room is dimmed and
   Clean is disabled as "Choose rooms"; with some chosen the other rooms dim (shown
   desaturated and lightly darkened, never covered by a dark layer, so that the
   robot, its trail and the pins stay visible: `.map-rooms-dim` blends with

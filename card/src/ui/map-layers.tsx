@@ -6,6 +6,11 @@ import { holdsFocus, useSectionFocusFallback } from './focus';
 import { Icon } from './icon';
 import { SettingRow } from './setting-list';
 
+/** What a press on the map, a tap, a drag or a double click is made of. */
+const GESTURE = [
+  'pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'touchstart', 'touchmove', 'touchend', 'touchcancel', 'click', 'dblclick',
+] as const;
+
 /** A layer of the map: a row of the menu. */
 export interface MapLayer {
   key: string;
@@ -17,8 +22,9 @@ export interface MapLayer {
 }
 
 /**
- * The menu closes by its button, by Escape and by a tap on the map, which does nothing else:
- * it chooses no room and opens no obstacle.
+ * The menu closes by its button, by Escape and by a press on the map. That press does nothing
+ * else, whatever it becomes: a tap chooses no room and opens no obstacle, a drag moves neither
+ * the map nor a zone, and a double click leaves the zoom.
  */
 export function MapLayers({
   items,
@@ -33,6 +39,8 @@ export function MapLayers({
   const [open, setOpen] = useState(false);
   const self = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
+  const isOpen = useRef(open);
+  isOpen.current = open;
   const close = () => {
     // Before the menu goes with the focus in it.
     if (holdsFocus(self.current)) {
@@ -42,20 +50,46 @@ export function MapLayers({
   };
   useEffect(() => {
     const view = self.current!.closest('.map-view');
-    if (!open || !view) {
-      return undefined;
-    }
-    // On its way down, before anything drawn on the map hears it.
-    const onClick = (event: Event) => {
-      if ((event.target as Element).closest('.map-layers, .map-controls, .map-tools')) {
+    /** Whether the press that goes on, or went last, closed the menu. */
+    let closing = false;
+    /** Whether the last click did: a second one right after it is a double click. */
+    let closed = false;
+    const hear = (event: Event) => {
+      const outside = !(event.target as Element).closest('.map-layers, .map-controls, .map-tools');
+      const wasOpen = isOpen.current && outside;
+      let taken = closing;
+      if (event.type === 'pointerdown') {
+        // Another finger belongs to the press of the first.
+        if ((event as PointerEvent).isPrimary !== false || !closing) {
+          closing = wasOpen;
+        }
+        taken = closing;
+      } else if (event.type === 'click' || event.type === 'dblclick') {
+        const { detail } = event as MouseEvent;
+        // 0: a key or a script, which presses nothing.
+        taken = outside && (wasOpen || (detail === 1 && closing) || (closed && (detail > 1 || event.type === 'dblclick')));
+        closed = taken;
+      }
+      if (!taken) {
         return;
       }
       event.stopPropagation();
-      close();
+      if (wasOpen) {
+        isOpen.current = false;
+        close();
+      }
     };
-    view.addEventListener('click', onClick, true);
-    return () => view.removeEventListener('click', onClick, true);
-  }, [open]);
+    // On their way down, before anything drawn on the map hears them. Always there, as the
+    // press goes on after the menu closed.
+    for (const type of GESTURE) {
+      view?.addEventListener(type, hear, { capture: true, passive: true });
+    }
+    return () => {
+      for (const type of GESTURE) {
+        view?.removeEventListener(type, hear, true);
+      }
+    };
+  }, []);
   useSectionFocusFallback(self, 'the button of the map layers');
   const name = t('map.layers');
   const said = hidden.length > 0 ? t('map.hidden', { what: hidden.join(', ').toLowerCase() }) : null;

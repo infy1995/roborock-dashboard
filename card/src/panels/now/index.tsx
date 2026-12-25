@@ -607,7 +607,10 @@ function NowZones(
                 : ordered?.grid
                 ? t('order.hint')
                 : choosing?.rooms.grid
-                ? t('rooms.hint')
+                ? // Said until it was done, as on a phone it can lie over a room.
+                  choosing.rooms.chosen.length === 0
+                  ? t('rooms.hint')
+                  : undefined
                 : zoning && !phone
                   ? t(zoning.zones.length >= MAX_ZONES ? 'zones.hint_full' : 'zones.hint')
                   : undefined
