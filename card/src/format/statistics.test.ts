@@ -1,5 +1,5 @@
 import { createTranslator } from '../i18n';
-import { atLeast, isCurrent, periodDates, periodLabel, periodRange, periodTitle } from './statistics';
+import { atLeast, dayAgo, isCurrent, periodDates, periodLabel, periodRange, periodTitle } from './statistics';
 
 const en = createTranslator('en');
 const pl = createTranslator('pl');
@@ -61,6 +61,18 @@ describe('the label under a bar', () => {
     expect(['en', 'pl'].map((one) => periodLabel('week', first, one))).toEqual(['7 Dec', '7.12']);
     expect(['en', 'pl'].map((one) => periodLabel('month', september, one))).toEqual(['Sep', 'wrz']);
   });
+});
+
+it.each([
+  ['2026-12-25', 'today'],
+  ['2026-12-24', 'yesterday'],
+  ['2026-12-23', '2 days ago'],
+  // Over the change of the clocks, which plain dates do not have.
+  ['2026-10-24', '62 days ago'],
+  // A day after today is one of a wrong clock.
+  ['2026-12-26', 'today'],
+])('says how long ago %s was', (day, text) => {
+  expect(dayAgo(day, TODAY, en)).toBe(text);
 });
 
 it('a figure that is a minimum says so', () => {

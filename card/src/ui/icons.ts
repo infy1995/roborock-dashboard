@@ -58,6 +58,7 @@ import {
   mdiShimmer,
   mdiSigma,
   mdiSkipNext,
+  mdiSofaOutline,
   mdiStar,
   mdiStarOutline,
   mdiSteering,
@@ -119,6 +120,8 @@ export const ICONS = {
   totals: mdiSigma,
   // The cleans of each week or month (panels/history/statistics.tsx).
   overTime: mdiChartBar,
+  // When each room was cleaned, not its settings (`rooms`).
+  roomStats: mdiSofaOutline,
   // The parts of the robot and of its dock.
   parts: mdiWrenchOutline,
   filter: mdiAirFilter,

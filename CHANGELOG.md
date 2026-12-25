@@ -13,7 +13,9 @@ changes bump the minor version.
 
 - **Statistics.** History shows how much your vacuum cleaned in each of the last eight weeks
   or months. Tap a bar for its area, time, interrupted cleans, mop washes, bin emptyings and
-  avoided obstacles. The figures begin with the oldest clean that Home Assistant has kept.
+  avoided obstacles. It also shows which room was cleaned longest ago, and how often and how long
+  each was cleaned in the last 30 days. The figures begin with the oldest clean that Home
+  Assistant has kept.
 - **More of what the vacuum knows, on Now.** While a clean is paused, Now says when the
   vacuum may end it by itself. It also says when Do not disturb may keep the vacuum from
   going on after charging, when the vacuum waits for off-peak hours to charge to full, and

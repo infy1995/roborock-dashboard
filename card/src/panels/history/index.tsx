@@ -16,7 +16,8 @@ import { sayOnChange } from '../../ui/said';
 import { useVisible } from '../../ui/visible';
 import { Details } from './details';
 import { List, newestFirst } from './list';
-import { Statistics, type Picked } from './statistics';
+import { partsState, Statistics, statisticsParts, type Picked } from './statistics';
+import type { StatisticsPart } from './statistics-part';
 import { Totals } from './totals';
 import { HistoryViews, listOf, viewsOf } from './view';
 
@@ -64,6 +65,15 @@ export function arrange(zones: HTMLElement): string | undefined {
   return cramped ? 'cramped' : 'not cramped';
 }
 
+/** The sections of a column of the statistics and, for its region, their names; no name without any. */
+function columnOf(parts: StatisticsPart[]) {
+  const shown = parts.filter((part) => part.missing === undefined);
+  return {
+    name: shown.map(({ title }) => title).join(', ') || undefined,
+    sections: shown.map(({ element }) => element),
+  };
+}
+
 export function HistoryPanel(props: PanelProps) {
   const { form, nav, t, data } = props;
   const { history } = data;
@@ -105,6 +115,13 @@ export function HistoryPanel(props: PanelProps) {
   const onScreen = useVisible(zones);
   const figures = data.useStatistics(view === 'statistics' && onScreen);
   const [picked, setPicked] = useState<Picked>({ unit: 'week', start: null });
+  const parts = statisticsParts(figures, { t, language: props.language });
+  const partsShown = view === 'statistics' ? partsState(parts) : null;
+  useEffect(() => {
+    if (partsShown !== null) {
+      sayOnChange(data.photoChanges, 'roborock-dashboard-card: statistics beside the cleans over time: %s', partsShown);
+    }
+  }, [partsShown, data.photoChanges]);
   const closing =
     shown === null && zones.current?.querySelector('.zone-stage:focus-within, .zone-details:focus-within')
       ? preselected.current
@@ -171,6 +188,10 @@ export function HistoryPanel(props: PanelProps) {
     <Totals key="totals" totals={data.facts.totals} t={t} language={props.language} />
   );
   if (view === 'statistics') {
+    const [stage, details] = [columnOf(parts.stage), columnOf(parts.details)];
+    // Two columns: the third one's sections scroll with the first.
+    const two = form === 'medium';
+    const first = two && details.name ? `${t('statistics.over_time')}, ${details.name}` : t('history.statistics');
     return (
       <PanelLayout
         // The columns of the statistics; the element is that of the other views.
@@ -180,11 +201,15 @@ export function HistoryPanel(props: PanelProps) {
         equal
         memory={data.photoChanges}
         zonesRef={zones}
-        scroll={{ list: { inner: true, name: t('history.statistics') } }}
+        scroll={{
+          list: { inner: true, name: first },
+          stage: stage.name,
+          details: two ? undefined : details.name,
+        }}
         list={
           <>
             {choice}
-            <div key={view} class="statistics-scroll" {...{ [SCROLL_NAME]: t('history.statistics') }}>
+            <div key={view} class="statistics-scroll" {...{ [SCROLL_NAME]: first }}>
               <Statistics
                 figures={figures}
                 memory={data.photoChanges}
@@ -193,12 +218,14 @@ export function HistoryPanel(props: PanelProps) {
                 onPick={setPicked}
                 t={t}
                 language={props.language}
-              />
+              >
+                {two && details.sections}
+              </Statistics>
             </div>
           </>
         }
-        stage={null}
-        details={null}
+        stage={stage.sections}
+        details={two ? null : details.sections}
       />
     );
   }

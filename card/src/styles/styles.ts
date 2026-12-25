@@ -2240,8 +2240,12 @@ button.part > .icon:last-of-type {
 }
 .medium .zones.zones-statistics {
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  grid-template-areas: "list stage" "details stage";
+  grid-template-areas: "list stage";
   grid-template-rows: auto;
+}
+/* The sections of the third column stand in the first one then, to scroll with it. */
+.medium .zones.zones-statistics > .zone-details {
+  display: none;
 }
 .zones-statistics > .zone-list > .clean-tabs {
   box-sizing: border-box;
@@ -2267,12 +2271,12 @@ button.part > .icon:last-of-type {
 }
 /* The cleans of the weeks or months: the choice between them, the bars, then the chosen
    one with its days, two tiles and the rows, 12px apart. */
-.over-time {
+.over-time, .statistics-part, .map-rooms {
   display: flex;
   flex-direction: column;
   gap: 12px;
 }
-.over-time > .section-head {
+:is(.over-time, .statistics-part) > .section-head {
   margin-bottom: 0;
 }
 .over-time .stat-grid {
@@ -2303,6 +2307,46 @@ button.part > .icon:last-of-type {
 .period-days {
   color: var(--secondary-text-color);
   font-size: 12px;
+}
+/* The rows of a name with a figure at the right (ui/blocks.tsx FigureList), and their
+   small lines, which have the whole width under the name. A long value wraps before it
+   would leave the name no room. */
+.figures > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) fit-content(65%);
+  column-gap: 12px;
+  align-items: center;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--divider-color);
+}
+.figures > li:first-child {
+  padding-top: 0;
+}
+.figures > li:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+.figure-label {
+  overflow-wrap: anywhere;
+}
+.figure-value {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.figure-note {
+  grid-column: 1 / -1;
+}
+.figure-note, .figures-line {
+  color: var(--secondary-text-color);
+  font-size: 12px;
+}
+/* The rooms of each map under its name, as the days of a list. */
+.map-rooms > .day-label {
+  padding: 0;
+}
+.map-rooms + .map-rooms {
+  padding-top: 10px;
+  border-top: 1px solid var(--divider-color);
 }
 /* The bars (ui/bars.tsx): eight places, the newest at the right edge, those before the
    first bar empty. A bar is a button as high as the tallest one with the label under it. */
@@ -3888,8 +3932,8 @@ dialog.settings-sheet[data-more]:has(.sheet-foot) {
   }
   /* The grid of Photos scrolls on its own from its top: there is no map in
      Stage to keep in view. On the medium zones it has the whole column. The
-     same for the columns of Settings. */
-  .shell.fixed :is(.zones-photos > .zone-stage, .zones-settings > :is(.zone-stage, .zone-details)) {
+     same for the columns of Settings and of the statistics. */
+  .shell.fixed :is(.zones-photos > .zone-stage, :is(.zones-settings, .zones-statistics) > :is(.zone-stage, .zone-details)) {
     justify-content: flex-start;
     overflow: auto;
   }

@@ -74,6 +74,8 @@ export default defineConfig(({ command }) => ({
         'src/ui/use-obstacle-view.tsx': CRITICAL,
         // The figures of the cleans: what is a number, a minimum, or not known.
         'src/panels/history/statistics.tsx': CRITICAL,
+        // The rooms: what is not known is never a room that was not cleaned.
+        'src/panels/history/room-stats.tsx': CRITICAL,
         // The bars of one figure over time, a choice by tap and by key.
         'src/ui/bars.tsx': CRITICAL,
         // The map of a past clean in History, and the ways it can be missing.

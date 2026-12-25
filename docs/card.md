@@ -979,6 +979,20 @@ still goes on. Tap a bar, or move with the arrow keys, for its figures: the numb
 area, the time, the interrupted cleans, the mop washes, the bin emptyings, the avoided obstacles
 and, if there were any, the patrols. A patrol counts for no other figure.
 
+"Rooms" shows when each room was cleaned last, the one that has waited longest first, and
+how often in the last 30 days. From three cleans on it adds the time that the vacuum usually takes there.
+
+- A room counts as cleaned when the vacuum finished it in 30 seconds or more, not when it was
+  skipped or only entered.
+- With more than one map, the rooms stand under the name of their map, the current one first.
+- "Not once since" stands at a room that no clean of the data has cleaned. When a clean did not
+  say which rooms it cleaned, that room says "no data" instead, and a line under the
+  rooms says that some dates may be too old.
+- A room that you split or merged is counted anew. "Counted since" says from which day. The card
+  sees this by the size of the room on the [maps of past cleans](entities.md#options). With "Keep
+  maps of past cleans" turned off, it does not see a change that gives no new room.
+- "Zones" is the last row. A clean of zones counts for no room.
+
 The figures come from the cleans that Home Assistant has [kept](entities.md#clean-history), not
 from the counters of the vacuum, so they differ from "In total". "Data since" says when they
 begin, and before that there is no bar. "At least" stands before a figure that the vacuum did

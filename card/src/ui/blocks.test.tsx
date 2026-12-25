@@ -7,6 +7,7 @@ import {
   CleanHeadline,
   DayGroups,
   FactList,
+  FigureList,
   IconButton,
   PartRow,
   RecordRow,
@@ -71,6 +72,24 @@ describe('the tiles', () => {
     expect(stats.map((stat) => stat.textContent)).toEqual(['Area42 m²', 'Time52 min']);
     expect(stats.map((stat) => path(stat))).toEqual([ICONS.area, ICONS.time]);
     expect(stats[0].querySelector('svg')!.getAttribute('aria-hidden')).toBe('true');
+  });
+});
+
+describe('FigureList', () => {
+  it('shows a figure, small lines and an icon only where a row has them', async () => {
+    const root = await mount(
+      <FigureList
+        rows={[
+          { key: 1, label: 'Office', value: 'today', notes: ['once', 'counted since 26 November'] },
+          { key: 2, label: 'Filter', icon: <i class="glyph" /> },
+        ]}
+      />,
+    );
+    const [office, filter] = [...root.querySelectorAll('.figures > li')];
+    expect([...office.children].map((one) => one.textContent)).toEqual(['Office', 'today', 'once', 'counted since 26 November']);
+    expect(office.classList.contains('with-icon')).toBe(false);
+    expect([...filter.children].map((one) => one.className)).toEqual(['glyph', 'figure-label']);
+    expect(filter.classList.contains('with-icon')).toBe(true);
   });
 });
 

@@ -4,7 +4,7 @@
 import type { StatisticsPeriod } from '../data/types';
 import { localeFor, type Translate } from '../i18n';
 import { DATE_LOCALES } from './dates';
-import { capitalize } from './values';
+import { capitalize, formatDuration } from './values';
 
 export type PeriodUnit = 'week' | 'month';
 type Days = Pick<StatisticsPeriod, 'start' | 'end'>;
@@ -83,4 +83,25 @@ const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'S
 /** A figure that some cleans did not tell is a minimum, and says so. */
 export function atLeast(value: string, partial: boolean, t: Translate): string {
   return partial ? t('statistics.at_least', { value }) : value;
+}
+
+const DAY_MS = 86_400_000;
+
+/** When something was last done, by its day: today, yesterday or so many days ago. */
+export function dayAgo(day: string, today: string, t: Translate): string {
+  const days = (Date.parse(`${today}T00:00:00Z`) - Date.parse(`${day}T00:00:00Z`)) / DAY_MS;
+  if (days <= 0) {
+    return t('statistics.today');
+  }
+  return days === 1 ? t('statistics.yesterday') : t('statistics.days_ago', { days });
+}
+
+/** How often, and how long it usually takes where that is known. */
+export function timesText(times: number, seconds: number | null, t: Translate): string {
+  if (times === 1) {
+    return t('statistics.once');
+  }
+  return seconds === null
+    ? t('statistics.times', { times })
+    : t('statistics.times_usually', { times, duration: formatDuration(seconds, t) });
 }

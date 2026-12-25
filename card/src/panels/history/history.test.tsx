@@ -2392,6 +2392,36 @@ describe('the patrols', () => {
       await mount(at('statistics'), root);
       expect(texts(root, '.period-title')).toEqual(['November']);
     });
+
+    it.each<[Form, string[][], (string | null)[]]>([
+      ['narrow', [['Cleans over time'], ['Rooms'], []], ['Statistics', 'Rooms', null]],
+      ['medium', [['Cleans over time'], ['Rooms'], []], ['Statistics', 'Rooms', null]],
+      ['wide', [['Cleans over time'], ['Rooms'], []], ['Statistics', 'Rooms', null]],
+    ])('have their sections in columns of their own (%s)', async (form, titles, names) => {
+      const useStatistics = () => figures;
+      const root = await mount(element({ history: both, useStatistics }, { view: 'statistics' }, 'en', form));
+      const zones = [...root.querySelectorAll('.zones-statistics > *')];
+      expect(zones.map((zone) => texts(zone, '.section-title'))).toEqual(titles);
+      expect(zones.map((zone) => zone.getAttribute('data-scroll-name'))).toEqual(names);
+    });
+
+    it('log once which sections stand beside the bars, and why one does not', async () => {
+      const debug = vi.spyOn(console, 'debug').mockImplementation(() => {});
+      const memory = { photoChanges: new PhotoChanges() };
+      const log = (): string[] =>
+        debug.mock.calls
+          .map(([line, ...words]) => String(line).replace('%s', String(words[0])))
+          .filter((line) => line.includes('beside the cleans over time'));
+      const show = (data: StatisticsPayload, into?: HTMLElement) =>
+        mount(element({ ...memory, history: both, useStatistics: () => ready(data) }, { view: 'statistics' }), into);
+      const root = await show(statistics);
+      await show({ ...statistics, pace: 12 }, root);
+      expect(log()).toEqual(['roborock-dashboard-card: statistics beside the cleans over time: rooms']);
+      await show({ ...statistics, maps: [] }, root);
+      expect(log().at(-1)).toMatch(/: no rooms \(no room known\)$/);
+      await show({ ...statistics, since: null }, root);
+      expect(log()).toHaveLength(2);
+    });
   });
 
   /** The card at a width, on History, with what `history` sends. */

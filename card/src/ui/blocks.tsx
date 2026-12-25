@@ -137,6 +137,40 @@ export function FactList({ rows }: { rows: [label: string, value: string | null]
   );
 }
 
+export interface FigureRow {
+  key: string | number;
+  label: string;
+  /** At the right of the label, where the row has one figure or word to say. */
+  value?: string;
+  /** Small quiet lines under the label. */
+  notes?: string[];
+  /** Before the label; decoration. */
+  icon?: ComponentChildren;
+}
+
+/**
+ * Rows of a thing by its name with a figure at the right and small lines of its own
+ * under it: the rooms, the obstacles, the errors and the parts of the statistics.
+ */
+export function FigureList({ rows }: { rows: FigureRow[] }) {
+  return (
+    <ul class="figures">
+      {rows.map(({ key, label, value, notes = [], icon }) => (
+        <li key={key} class={icon === undefined ? undefined : 'with-icon'}>
+          {icon}
+          <span class="figure-label">{label}</span>
+          {value !== undefined && <span class="figure-value">{value}</span>}
+          {notes.map((note) => (
+            <span key={note} class="figure-note">
+              {note}
+            </span>
+          ))}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 const PART_NAMES: Record<PartKey, MessageKey> = {
   filter: 'part.filter',
   main_brush: 'part.main_brush',
