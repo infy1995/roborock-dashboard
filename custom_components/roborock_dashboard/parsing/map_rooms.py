@@ -5,7 +5,8 @@ as text, one place for the name of each room, and the frame that turns a place
 on the picture (fractions of its width and height, from its top left corner)
 into the robot's millimetres and back. The frame is the inverse of what
 ``obstacles.py`` does with the library's ``dimensions.to_img``, so a pin, a
-room and a zone all sit in the same picture.
+room and a zone all sit in the same picture. The no-go zones, the no-mop zones and
+the walls of the map are placed by that frame too (``read_map_limits``).
 
 Nothing here logs or echoes the bytes of a map.
 """
@@ -21,9 +22,12 @@ from .map_blocks import (
     BlockType,
     MapBlockError,
     MapGrid,
+    MapPoint,
     decode_carpet_flags,
     decode_grid,
+    decode_quads,
     decode_selected_rooms,
+    decode_walls,
     floor_material,
     room_of,
 )
@@ -35,6 +39,8 @@ from .room_passes import ROOM_IDS
 ROOM_LETTERS = "abcdefghijklmnopqrstuvwxyzABCDEF"
 # Places and fractions are given to four decimals.
 _PLACES = 4
+# The most no-go zones, no-mop zones and walls taken, all together.
+MAX_LIMITS = 100
 _RUN = re.compile(rb"(.)\1*", re.DOTALL)
 # What a cell value turns into: the letter of its room, or "no room".
 _LETTER_OF_VALUE = bytes(ord(ROOM_LETTERS[room_of(value) or 0]) for value in range(256))
@@ -102,6 +108,23 @@ class MapRooms:
     cells: str
     labels: tuple[RoomLabel, ...]
     frame: MapFrame
+
+
+# A line or an outline on the picture: its corners as fractions, in the robot's order.
+type MapShape = tuple[tuple[float, float], ...]
+
+
+@dataclass(frozen=True)
+class MapLimits:
+    """Where the robot may not go or not mop: the no-go and no-mop zones, the walls.
+
+    A zone has four corners, which may be turned, and a wall two. A place outside the
+    picture stays as it is, below 0 or above 1.
+    """
+
+    no_go: tuple[MapShape, ...]
+    no_mop: tuple[MapShape, ...]
+    walls: tuple[MapShape, ...]
 
 
 def frame_of(grid: MapGrid) -> MapFrame:
@@ -439,6 +462,61 @@ def read_selected_rooms(data: bytes) -> frozenset[int]:
     except (MapFileParseError, MapBlockError) as err:
         raise MapRoomsError("unreadable") from err
     return frozenset(rooms)
+
+
+def _limits_points(
+    map_file: MapFile, block_type: BlockType
+) -> tuple[tuple[MapPoint, ...], ...]:
+    """Return the corners, in mm, of each zone or wall of a block."""
+    block = map_file.find(block_type)
+    if block is None:
+        raise MapRoomsError(f"no block {block_type.value}")
+    try:
+        if block_type is BlockType.VIRTUAL_WALLS:
+            return tuple(
+                (MapPoint(wall.x0, wall.y0), MapPoint(wall.x1, wall.y1))
+                for wall in decode_walls(block)
+            )
+        return tuple(quad.points for quad in decode_quads(block))
+    except MapBlockError as err:
+        raise MapRoomsError(f"block {block_type.value} unreadable") from err
+
+
+def read_map_limits(data: bytes, frame: MapFrame) -> MapLimits:
+    """Return the no-go zones, the no-mop zones and the walls of a map file's bytes.
+
+    ``frame`` is that of the picture of the same bytes. An empty block means none;
+    all three must be there, as a missing one says nothing. Raises ``MapRoomsError``
+    (``unreadable``: not a map file, ``truncated``, ``no block 9``, ``block 9
+    unreadable``, or ``over 100`` in all): then none of them is known.
+    """
+    try:
+        map_file = split_map_file(data)
+    except MapFileParseError as err:
+        raise MapRoomsError("unreadable") from err
+    if map_file.truncated:
+        raise MapRoomsError("truncated")
+    no_go, no_mop, walls = (
+        _limits_points(map_file, block_type)
+        for block_type in (
+            BlockType.NO_GO_ZONES,
+            BlockType.NO_MOP_ZONES,
+            BlockType.VIRTUAL_WALLS,
+        )
+    )
+    if len(no_go) + len(no_mop) + len(walls) > MAX_LIMITS:
+        raise MapRoomsError(f"over {MAX_LIMITS}")
+
+    def placed(shapes: tuple[tuple[MapPoint, ...], ...]) -> tuple[MapShape, ...]:
+        return tuple(
+            tuple(
+                (round(x, _PLACES), round(y, _PLACES))
+                for x, y in (frame.to_fraction(point.x, point.y) for point in shape)
+            )
+            for shape in shapes
+        )
+
+    return MapLimits(placed(no_go), placed(no_mop), placed(walls))
 
 
 def read_floors(data: bytes) -> dict[int, int]:

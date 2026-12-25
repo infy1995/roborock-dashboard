@@ -60,6 +60,7 @@ from .parsing import (
     DEVICE_SETTINGS,
     MM_PER_CELL,
     CleanTimelineEvent,
+    MapLimits,
     MapObstacles,
     MapRooms,
     obstacle_type,
@@ -346,6 +347,20 @@ def obstacles_payload(found: MapObstacles | None) -> dict[str, Any] | None:
             }
             for item in found.obstacles
         ],
+    }
+
+
+def limits_payload(found: MapLimits | None) -> dict[str, Any] | None:
+    """Return the no-go zones, the no-mop zones and the walls as plain JSON."""
+    if found is None:
+        return None
+    return {
+        kind: [[list(corner) for corner in shape] for shape in shapes]
+        for kind, shapes in (
+            ("no_go", found.no_go),
+            ("no_mop", found.no_mop),
+            ("walls", found.walls),
+        )
     }
 
 
@@ -778,6 +793,7 @@ def live_payload(
         "obstacles": obstacles_payload(live.obstacles),
         "map_rooms_version": live.map_rooms_version,
         "task_rooms": None if live.task_rooms is None else list(live.task_rooms),
+        "map_limits": limits_payload(live.map_limits),
         "clean_open": live.clean_open,
         "returning": live.returning,
         "unknown_errors": list(live.unknown_errors),

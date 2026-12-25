@@ -10,8 +10,13 @@ from homeassistant.core import HomeAssistant
 from pytest_homeassistant.common import MockConfigEntry
 from roborock import RoborockInCleaning, RoborockStateCode
 
+from custom_components.roborock_dashboard import manager as manager_module
 from custom_components.roborock_dashboard.manager import VacuumManager
-from custom_components.roborock_dashboard.parsing import MapRoomsError, read_map_rooms
+from custom_components.roborock_dashboard.parsing import (
+    MapLimits,
+    MapRoomsError,
+    read_map_rooms,
+)
 from custom_components.roborock_dashboard.source import MapRotated, RawCommandSource
 from custom_components.roborock_dashboard.websocket import (
     live_payload,
@@ -482,3 +487,138 @@ async def test_the_live_push_holds_the_rooms_of_a_room_clean(
     manager._on_update()
     assert manager.live.task_rooms is None
     assert live_payload(manager.live, False, locked=())["task_rooms"] is None
+
+
+ZONE = (300, 200, 400, 200, 400, 300, 300, 300)
+WALL = (300, 400, 500, 400)
+
+
+def drawn(*, zones: int = 1, rest: bytes = block(10) + block(12)) -> bytes:
+    """The map of ``the_file`` with no-go zones and, if not told, no other limits."""
+    zone = b"".join(le(value, 2) for value in ZONE)
+    return map_file(
+        grid_block(WIDTH, HEIGHT, CELLS, origin=(TOP, LEFT)),
+        block(9, zone * zones, count=zones),
+        rest,
+    )
+
+
+async def test_the_live_push_holds_the_zones_and_walls_of_the_map(
+    hass: HomeAssistant, make_roborock_entry, hass_ws_client
+) -> None:
+    walls = block(10, b"".join(le(value, 2) for value in WALL))
+    api = api_of(drawn(rest=walls + block(12)))
+    api.status = FakeStatus(**IDLE)
+    core = make_roborock_entry([coordinator("a", properties_api=api)])
+    vacuum = _register_core_vacuum(hass, core, "a", "Vac a")
+    entry = await setup_ours(hass)
+    manager = manager_of(entry, "a")
+
+    client = await hass_ws_client(hass)
+    await client.send_json_auto_id(
+        {"type": "roborock_dashboard/live", "entity_id": vacuum}
+    )
+    live = (await client.receive_json())["result"]
+
+    # The picture is 8 by 6 cells from cell 5, 3; its rows count from the top.
+    assert live["map_limits"] == {
+        "no_go": [[[0.125, 0.6667], [0.375, 0.6667], [0.375, 0.3333], [0.125, 0.3333]]],
+        "no_mop": [],
+        "walls": [[[0.125, 0.0], [0.625, 0.0]]],
+    }
+    version = live["map_rooms_version"]
+    assert version == read_map_rooms(the_file(), 1).version
+
+    # A zone added in the app: a new list, the same rooms.
+    hold(api, drawn(zones=2))
+    manager._on_update()
+    assert manager.live.map_limits is not None
+    assert (len(manager.live.map_limits.no_go), manager.live.map_limits.walls) == (
+        2,
+        (),
+    )
+    assert manager.live.map_rooms_version == version
+
+    # One block that cannot be read: nothing is told, and the rooms stay.
+    hold(api, drawn(rest=block(10) + block(12, bytes(5))))
+    manager._on_update()
+    assert manager.live.map_limits is None
+    assert live_payload(manager.live, False, locked=())["map_limits"] is None
+    assert manager.live.map_rooms_version == version
+    api.command.send.assert_not_called()
+
+
+async def test_the_zones_and_walls_are_read_once_for_the_same_bytes(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    api = api_of(drawn())
+    manager = manager_with(hass, api)
+    calls = []
+    read = manager_module.read_map_limits
+
+    def counted(*args: Any) -> MapLimits:
+        calls.append(1)
+        return read(*args)
+
+    monkeypatch.setattr(manager_module, "read_map_limits", counted)
+    manager._read_map_rooms()
+    manager._read_map_rooms()
+    assert calls == [1]
+    hold(api, drawn())
+    manager._read_map_rooms()
+    assert calls == [1, 1]
+
+
+async def test_why_the_zones_and_walls_are_not_known_is_logged_on_change(
+    hass: HomeAssistant,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    api = api_of(drawn())
+    manager = manager_with(hass, api)
+
+    def now(raw: object, **held: Any) -> MapLimits | None:
+        hold(api, raw, **held)
+        manager._read_map_rooms()
+        manager._read_map_rooms()
+        return manager._map_limits
+
+    assert now(drawn()) is not None
+    # Another path of the robot, the same zones: said once.
+    assert now(drawn()) is not None
+    assert now(drawn(zones=0)) == MapLimits((), (), ())
+    assert now(the_file()) is None
+    assert now(drawn(rest=block(10) + block(12, bytes(5)))) is None
+    assert now(None) is None
+    assert now(drawn(), rotated=True) is None
+    assert now(SECRET) is None
+    # On patrol the robot tells no map; the bytes of the last one stay in core.
+    api.maps.current_map = None
+    assert now(drawn()) is None
+    api.maps.current_map = 1
+    assert now(drawn()) is not None
+
+    def broken() -> None:
+        raise ValueError(SECRET.decode())
+
+    monkeypatch.setattr(manager.source, "current_map_flag", broken)
+    assert now(drawn()) is None
+
+    notes = [m.split(": ", 1)[1] for m in caplog.messages if "Map limits of" in m]
+    assert notes == [
+        "1 no-go zones, 0 no-mop zones, 0 walls",
+        "0 no-go zones, 0 no-mop zones, 0 walls",
+        "not known (no block 9)",
+        "not known (block 12 unreadable)",
+        "not known (no map bytes)",
+        "not known (rotated map)",
+        "not known (unreadable)",
+        "not known (no map bytes)",
+        "1 no-go zones, 0 no-mop zones, 0 walls",
+        "not known (unavailable: ValueError)",
+    ]
+    assert SECRET.decode() not in caplog.text
+    # Counts only: no place of a zone, in mm or as a fraction.
+    said = " ".join(notes)
+    assert not any(place in said for place in ("300", "0.125", "0.3333"))

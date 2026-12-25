@@ -3,8 +3,9 @@ the map of a past clean, the map file, blob responses and the settings of the
 dock, shaped like a future python-roborock module.
 
 Must not import anything from Home Assistant. The map file parser is read for
-the rooms of the current map (``map_rooms``) and the rooms of its task
-(``read_selected_rooms``), and cut into the layers kept of a past clean
+the rooms of the current map (``map_rooms``), the rooms of its task
+(``read_selected_rooms``) and its no-go zones, no-mop zones and walls
+(``read_map_limits``), and cut into the layers kept of a past clean
 (``cut_layers``).
 """
 
@@ -113,6 +114,7 @@ from .map_layers import (
 from .map_rooms import (
     ROOM_LETTERS,
     MapFrame,
+    MapLimits,
     MapRooms,
     MapRoomsError,
     RoomLabel,
@@ -121,6 +123,7 @@ from .map_rooms import (
     frame_of,
     map_rooms,
     read_floors,
+    read_map_limits,
     read_map_rooms,
     read_selected_rooms,
     room_cells,
@@ -201,6 +204,7 @@ __all__ = [
     "MapFileParseError",
     "MapFrame",
     "MapGrid",
+    "MapLimits",
     "MapObstacle",
     "MapObstacleRecord",
     "MapObstacles",
@@ -268,6 +272,7 @@ __all__ = [
     "photo_uid",
     "read_floors",
     "read_layers",
+    "read_map_limits",
     "read_map_rooms",
     "read_selected_rooms",
     "robot_settings",

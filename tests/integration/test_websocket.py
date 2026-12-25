@@ -18,6 +18,7 @@ from custom_components.roborock_dashboard.parsing import (
     CleanTimelineEvent,
     CleanTimelineEventType,
     CleanTimelineField,
+    MapLimits,
     MapObstacle,
     MapObstacles,
 )
@@ -65,6 +66,7 @@ KEYS = {
     "obstacles",
     "map_rooms_version",
     "task_rooms",
+    "map_limits",
     "clean_open",
     "returning",
     "unknown_errors",
@@ -282,6 +284,7 @@ async def test_payload_of_an_empty_clean() -> None:
         "obstacles": None,
         "map_rooms_version": None,
         "task_rooms": None,
+        "map_limits": None,
         "clean_open": False,
         "returning": False,
         "unknown_errors": [],
@@ -668,6 +671,12 @@ async def test_live_websocket_fixtures_match_manager_payload(
     manager.live.map_rooms_version = "0123456789abcdef"
     # A room clean of the kitchen and the living room.
     manager.live.task_rooms = (16, 17)
+    # A zone that is turned, a no-mop zone and a wall that leaves the picture.
+    manager.live.map_limits = MapLimits(
+        no_go=(((0.125, 0.25), (0.3125, 0.225), (0.325, 0.35), (0.1375, 0.375)),),
+        no_mop=(((0.6, 0.5), (0.75, 0.5), (0.75, 0.625), (0.6, 0.625)),),
+        walls=(((0.5, 0.75), (1.0125, 0.75)),),
+    )
     # The settings of the vacuum have examples of their own.
     manager.live.device_settings = ()
     manager.live.obstacles = MapObstacles(
