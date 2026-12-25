@@ -169,7 +169,7 @@ def test_a_period_sums_its_cleans() -> None:
         # Rounded after the sum: 0.04 m² each would round to nothing.
         clean(ago(0), cleaned_area=40_000, duration=60, mop_washes=2, emptyings=0),
         clean(ago(0), cleaned_area=40_000, duration=61, avoid_count=4, complete=0),
-        clean(ago(0), cleaned_area=40_000, duration=62, complete=None),
+        clean(ago(0), cleaned_area=40_000, duration=62, complete=2),
     ]
     (week,) = periods(rows, WARSAW, TODAY, "week")
     assert (week.cleans, week.interrupted, week.area) == (3, 2, 0.1)
@@ -180,6 +180,8 @@ def test_a_period_sums_its_cleans() -> None:
 @pytest.mark.parametrize(
     ("field", "figure", "known"),
     [
+        # The known one completed: at least none was interrupted.
+        ("complete", "interrupted", 0),
         ("cleaned_area", "area", 10.0),
         ("duration", "duration", 600),
         ("mop_washes", "mop_washes", 1),

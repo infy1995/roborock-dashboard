@@ -71,7 +71,8 @@ PATROL = row(
 ROWS = [
     row(at(11, 11), {KITCHEN: 840, LIVING: 900}, map_rooms=BEFORE),
     row(at(11, 25), {KITCHEN: 800, LIVING: 900}, map_rooms=BEFORE),
-    row(at(12, 5), {KITCHEN: 780}, map_rooms=AFTER, errors=(8,)),
+    # It does not tell whether it completed.
+    row(at(12, 5), {KITCHEN: 780}, map_rooms=AFTER, errors=(8,), complete=None),
     row(at(12, 13), {KITCHEN: 1000}, map_flag=1, obstacles={2: 1}),
     row(at(12, 16), clean_type=2, obstacles={5: 1, 2: 2}),
     # Interrupted, and it tells neither its rooms nor what it avoided.

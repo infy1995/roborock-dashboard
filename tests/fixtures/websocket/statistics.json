@@ -47,7 +47,7 @@
       "start": "2026-11-30",
       "end": "2026-12-06",
       "cleans": 1,
-      "interrupted": 0,
+      "interrupted": null,
       "area": 24.5,
       "duration": 1800,
       "mop_washes": 2,
@@ -124,6 +124,7 @@
       "avoided": 20,
       "patrols": 1,
       "partial": [
+        "interrupted",
         "avoided"
       ]
     }

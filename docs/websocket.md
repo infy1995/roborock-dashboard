@@ -478,12 +478,13 @@ A period:
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `start`, `end` | string | Its first and last day. |
-| `cleans`, `interrupted` | int | How many cleans began in it, and how many of them did not complete. |
+| `cleans` | int | How many cleans began in it. |
+| `interrupted` | int or null | How many of them did not complete. One whose end the vacuum did not tell is not among them. |
 | `area` | float or null | The cleaned area in m². |
 | `duration` | int or null | Seconds of cleaning. |
 | `mop_washes`, `emptyings`, `avoided` | int or null | Mop washes, emptyings of the bin and avoided obstacles. |
 | `patrols` | int | Patrols, counted from the day `since` on. |
-| `partial` | list | Which of the five figures before `patrols` some clean does not tell: the number is then a minimum. |
+| `partial` | list | Which of the six figures from `interrupted` to `avoided` some clean does not tell: the number is then a minimum. |
 
 A map:
 

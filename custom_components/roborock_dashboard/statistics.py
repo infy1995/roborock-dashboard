@@ -58,7 +58,7 @@ class Period:
     start: date
     end: date
     cleans: int
-    interrupted: int
+    interrupted: int | None
     area: float | None  # m²
     duration: int | None  # seconds
     mop_washes: int | None
@@ -140,6 +140,10 @@ def _end_of(start: date, unit: Literal["week", "month"]) -> date:
 
 def _period(start: date, end: date, cleans: Sequence[CleanRow], patrols: int) -> Period:
     columns = {
+        "interrupted": [
+            None if row.complete is None else int(row.complete != _COMPLETE)
+            for row in cleans
+        ],
         "area": [row.cleaned_area for row in cleans],
         "duration": [row.duration for row in cleans],
         "mop_washes": [row.mop_washes for row in cleans],
@@ -158,7 +162,7 @@ def _period(start: date, end: date, cleans: Sequence[CleanRow], patrols: int) ->
         start=start,
         end=end,
         cleans=len(cleans),
-        interrupted=sum(row.complete != _COMPLETE for row in cleans),
+        interrupted=sums["interrupted"],
         area=None if area is None else round(area / _MM2_PER_M2, 1),
         duration=sums["duration"],
         mop_washes=sums["mop_washes"],
