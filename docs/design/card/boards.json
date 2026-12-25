@@ -590,7 +590,7 @@
       "stage": "now",
       "later": "Nothing: all is built.",
       "demo": [
-        { "state": "patrols", "view": "card", "tab": "History", "click": "[data-area=\"patrols\"]" },
+        { "state": "patrols", "view": "card", "tab": "History", "click": "[data-area=\"patrols\"]", "wait": ".totals" },
         { "state": "patrols", "view": "card", "tab": "History", "click": ["[data-area=\"patrols\"]", ".record >> nth=0"], "wait": ".clean-facts" }
       ]
     },

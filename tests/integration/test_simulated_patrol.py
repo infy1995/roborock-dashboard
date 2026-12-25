@@ -15,6 +15,7 @@ from freezegun.api import FrozenDateTimeFactory
 from homeassistant.core import HomeAssistant
 from roborock import RoborockStateCode
 
+from custom_components.roborock_dashboard.const import PATROL_MAP_SECONDS
 from custom_components.roborock_dashboard.control import ControlResult, async_control
 from custom_components.roborock_dashboard.manager import VacuumManager
 from tests.sim.core import Simulated
@@ -95,12 +96,12 @@ async def test_the_last_map_stays_on_patrol_and_nothing_else_of_it(
         before.map_rooms_version,
     )
     assert live.obstacles is not None
-    # A push tells the new state before the poll that tells the map again.
-    assert told(caplog) == [KEPT, NO_MAP, FOUND]
+    # A push tells the new state before the poll that tells the map again: it stays.
+    assert told(caplog) == [KEPT, FOUND]
     assert not simulated.vacuum.unknown_commands()
 
 
-async def test_the_same_flag_in_another_state_is_no_map_as_before(
+async def test_the_same_flag_after_a_patrol_is_no_map_only_after_a_while(
     hass: HomeAssistant,
     simulated: Simulated,
     freezer: FrozenDateTimeFactory,
@@ -111,8 +112,16 @@ async def test_the_same_flag_in_another_state_is_no_map_as_before(
     await script.patrol()
     script.status.state = RoborockStateCode.returning_home
     await script.wait(30)
+    live = script.manager().live
+    assert live.state == "returning_home"
+    assert live.map_entity is not None
+    # The picture only: nothing else has a map.
+    assert (live.map_rooms_version, live.obstacles, live.rooms) == (None, None, {})
+    assert told(caplog) == [KEPT]
+    await script.wait(PATROL_MAP_SECONDS)
+    await script.wait(30)
     assert script.manager().live.map_entity is None
-    assert told(caplog)[-1] == NO_MAP
+    assert told(caplog) == [KEPT, NO_MAP]
 
 
 async def test_a_drive_by_hand_keeps_the_map_and_refuses_a_change(

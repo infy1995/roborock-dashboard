@@ -2273,6 +2273,8 @@ describe('the patrols', () => {
       ['loads', { history: both }],
       ['was refused', { history: both, useStatistics: () => ({ status: 'error', code: 'unavailable' }) }],
       ['has none', recorded({ patrols: null })],
+      // An integration 0.20.0, which tells the rest of the statistics.
+      ['does not name them', recorded({ patrols: undefined })],
     ])('is left out while the read %s', async (_name, data) => {
       const { root } = await show(data, { view: 'patrols' });
       expect(root.querySelector('.totals')).toBeNull();

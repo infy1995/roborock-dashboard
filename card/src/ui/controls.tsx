@@ -537,6 +537,10 @@ export function ControlsSection({
   // Not in an error, whose start is core's.
   const start = main?.kind === 'clean' && !controls.blocked && roomSettings && startNote(roomSettings, rooms, controls.roomValues, t);
   const startLine = start && <p class="control-note">{start}</p>;
+  // Over the buttons, and in the sheet over the settings: the mode is chosen there.
+  const advice = vacuumFirst !== null && (
+    <p class="control-note control-advice">{t('controls.vacuum_first', { n: vacuumFirst })}</p>
+  );
   const rows = cleaning && (
     <SettingRows cleaning={cleaning} controls={controls} own={own} t={t} onShown={setRowsOn} onAskMode={onAskMode} />
   );
@@ -567,6 +571,7 @@ export function ControlsSection({
           controls={controls}
           own={own}
           note={startLine}
+          advice={advice}
           onAskMode={onAskMode}
           clean={
             // In an error the start is the section's alone, beside its note.
@@ -644,7 +649,7 @@ export function ControlsSection({
       <Section class="controls part-controls" {...head} action={phone ? undefined : action} sectionRef={section}>
         {tabs}
         {rows}
-        {vacuumFirst !== null && <p class="control-note control-advice">{t('controls.vacuum_first', { n: vacuumFirst })}</p>}
+        {advice}
         <div class={`control-row${main && dock ? ` has-${dock.kind === 'dock' ? 'dock' : 'end'}` : ''}`}>
           {main && (
             <ControlButtonView

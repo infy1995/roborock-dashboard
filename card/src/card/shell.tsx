@@ -354,7 +354,7 @@ export function Shell(props: {
   const start = controlState(props.state, liveState).main;
   const vacuumFirst =
     start?.kind === 'clean' && !start.disabled && props.state !== 'error' && cleaning?.mode === 'mop' && history.status === 'ready'
-      ? daysSinceClean(history.data.records, Date.now())
+      ? daysSinceClean(history.data.records, Date.now(), finished)
       : null;
   // Whether Clean is offered and no clean's rooms stand on the map: Rooms and the order need both.
   const clean =

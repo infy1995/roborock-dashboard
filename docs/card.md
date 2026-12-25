@@ -191,7 +191,8 @@ names what it does.
 | On patrol, or driven by hand from the app or with a remote | no buttons; a sentence says so, and that you can stop it in the Roborock app. The cleaning settings are shown but cannot be changed, and [Find the robot](#find-the-robot) stays |
 
 When the mode is Mop and the last clean ended more than 72 hours ago, a line over Clean says how many
-days ago that was and that it is worth vacuuming first. Clean works as always. Patrols do not count as cleans.
+days ago that was and that it is worth vacuuming first; on a phone the sheet **How to clean** says it too,
+above the settings. Clean works as always. Patrols do not count as cleans.
 
 During a clean, [This clean](#while-the-vacuum-cleans) holds its own buttons:
 

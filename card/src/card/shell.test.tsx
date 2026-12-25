@@ -2124,6 +2124,15 @@ describe('the cleaning settings of the shell', () => {
       expect(await advice('idle', 'mop', 4.2, { state: 'idle' })).toHaveLength(1);
     });
 
+    it('goes by the end in the live timeline while the record of that clean is not read yet', async () => {
+      const ended = (days: number) => ({
+        events: [{ type: 'task_end', time: Math.round((Date.now() - days * DAY) / 1000), raw_type: 0, values: {} }],
+      });
+      expect(await advice('docked', 'mop', 4.2, ended(0.1))).toEqual([]);
+      // That of the clean the history has changes nothing.
+      expect(await advice('docked', 'mop', 4.2, ended(4.2))).toHaveLength(1);
+    });
+
     it.each([
       ['another mode', 'docked', 'vac_and_mop', 4.2, {}],
       ['a clean of yesterday', 'docked', 'mop', 1, {}],
@@ -2160,10 +2169,14 @@ describe('the cleaning settings of the shell', () => {
       return <p>{data.controls ? String(data.controls.cleaning?.mode ?? 'no settings') : 'no controls'}</p>;
     }
     const probe: PanelDef[] = [{ id: 'now', titleKey: 'panel.now', icon: 'now', component: Probe }];
-    const shown = async (state: string) => texts((await showSettings(undefined, state, probe)).root, '.panel p');
+    const shown = async (state: string, more: Partial<LivePayload> = {}) =>
+      texts((await showSettings(undefined, state, probe, liveActive, undefined, more)).root, '.panel p');
     expect(await shown('docked')).toEqual(['vac_then_mop']);
     expect(await shown('unavailable')).toEqual(['no settings']);
     expect(await shown('unknown')).toEqual(['no settings']);
+    // A patrol is told by the live data alone, which may be older than the loss of the vacuum.
+    expect(await shown('unknown', { state: 'patrol' })).toEqual(['vac_then_mop']);
+    expect(await shown('unavailable', { state: 'patrol' })).toEqual(['no settings']);
   });
 
   it('a tap on the dimmed Mode row reads once', async () => {

@@ -2771,6 +2771,10 @@ button.part > .icon:last-of-type {
 .control-note.control-advice {
   margin: 0 0 12px;
 }
+/* In the sheet of a phone the gap between its blocks is the sheet's own. */
+.sheet > .control-advice {
+  margin: 0;
+}
 /* A block of its own in List, or under the map in Stage: the gap between the blocks is the zones' own. */
 .control-note.map-note {
   margin: 0;

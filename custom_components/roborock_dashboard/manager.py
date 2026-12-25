@@ -56,6 +56,7 @@ from .const import (
     LIVE_STATE_SPACING_SECONDS,
     MAP_READ_FRESH_SECONDS,
     PAST_MAP_TIMEOUTS_TO_THE_BACK,
+    PATROL_MAP_SECONDS,
     ROBOROCK_DOMAIN,
     SCHEDULE_TURN_SECONDS,
     SEQUENCE_FRESH_SECONDS,
@@ -824,8 +825,11 @@ class VacuumManager:
         # read, or the entity and what was said of it.
         self._map_entity_logged: tuple[str | None, str | None] | str | None = None
         # The flag of the current map as core told it last, in memory only: the
-        # picture of that map stays while the robot patrols and tells no flag.
+        # picture of that map stays while the robot patrols and tells no flag, and
+        # for a while after it: when it was last seen on patrol
+        # (``time.monotonic()``), until it tells a flag again.
         self._last_map_flag: int | None = None
+        self._patrol_seen: float | None = None
         # What was last logged about the obstacles of the map.
         self._obstacles_logged: str | None = None
         # The rooms of the current map, read again only for other bytes of the map
@@ -3114,7 +3118,8 @@ class VacuumManager:
         """Read the entity of the current map, logging on change or error.
 
         A failure gives None: a map is never guessed, and it must not stop the
-        status update. On patrol the robot does not tell which map it is on: then it
+        status update. On patrol the robot does not tell which map it is on: then,
+        and after it until the robot tells a map, at most ``PATROL_MAP_SECONDS``, it
         is the entity of the last one it told, for its picture only. Everything else
         (the rooms, the obstacles, the controls) goes on seeing no current map.
         """
@@ -3122,9 +3127,15 @@ class VacuumManager:
         found = "found"
         try:
             flag = self.source.current_map_flag()
+            now = time.monotonic()
+            if is_on_patrol(self.coordinator.properties_api.status):
+                self._patrol_seen = now
+            elif flag is not None:
+                self._patrol_seen = None
+            seen = self._patrol_seen
             if flag is not None:
                 self._last_map_flag = flag
-            elif is_on_patrol(self.coordinator.properties_api.status):
+            elif seen is not None and now - seen < PATROL_MAP_SECONDS:
                 flag = self._last_map_flag
                 found = "found, the map from before the patrol"
             entity_id, reason = self._map_entity(flag)

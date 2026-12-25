@@ -159,6 +159,10 @@ CAMERA_READ_BACK_SECONDS = 2
 # After a change of when the mop is washed without an answer, its interval counts as
 # the robot's this long, while core shows none that is new.
 WASH_INTERVAL_UNSURE_SECONDS = 60
+# After a patrol the picture of the map from before it stays until the robot tells
+# its map again, which comes with core's next poll (30 to 60 s), at most this long.
+# Judged at core's updates, no timer.
+PATROL_MAP_SECONDS = 120
 # After an action of the dock (cleaning the tray, draining the robot's tank) was sent,
 # no second one and no clean of ours is started until the robot shows it, at most this
 # long. Judged at core's updates and at requests, no timer.

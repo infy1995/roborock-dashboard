@@ -1297,6 +1297,12 @@ describe('useControls: the settings', () => {
     await again({ state: 'error', live: { state: 'error', active: false } });
     expect(latest!.settingsBlocked('cleaning')).toBe(true);
     await choose('fan', '102');
+    // Nor on patrol or driven by hand, for which core has no word or that of a clean.
+    for (const [state, name] of [['unknown', 'patrol'], ['cleaning', 'manual_mode'], ['cleaning', 'remote_control_active']]) {
+      await again({ state, live: { state: name, active: false } });
+      expect([name, latest!.settingsBlocked('cleaning')]).toEqual([name, true]);
+      await choose('fan', '102');
+    }
     await again({ state: 'docked', live: { state: 'washing_the_mop', active: false } });
     expect(latest!.settingsBlocked('cleaning')).toBe(false);
     expect(sent()).toEqual([]);

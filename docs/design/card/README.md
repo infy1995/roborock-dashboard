@@ -457,7 +457,7 @@ hand or goes to its dock. Of these the card shows the last three (`now-patrol-*`
   pill, and the full screens where zones or an area are drawn have no layers button on purpose; the maps
   of Schedule and History have none. `now-controls-states-wide` keeps its words of the way to the dock, which stay right.
 - No board draws the layers during a clean, the sheet How to clean with the line before
-  mopping (it stands over Clean there too), a refusal to save other than changed settings, the
+  mopping (it stands there too, over the settings), a refusal to save other than changed settings, the
   suggestion while it is being fetched, nor a Save that the vacuum did not confirm (the notice of Room settings).
 
 ## The controls

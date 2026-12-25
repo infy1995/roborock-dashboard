@@ -5,6 +5,7 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from freezegun.api import FrozenDateTimeFactory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import slugify
@@ -12,7 +13,11 @@ from pytest_homeassistant.common import MockConfigEntry
 from roborock import RoborockStateCode
 
 from custom_components.roborock_dashboard import manager as manager_module
-from custom_components.roborock_dashboard.const import DOMAIN, ROBOROCK_DOMAIN
+from custom_components.roborock_dashboard.const import (
+    DOMAIN,
+    PATROL_MAP_SECONDS,
+    ROBOROCK_DOMAIN,
+)
 from custom_components.roborock_dashboard.manager import VacuumManager
 from custom_components.roborock_dashboard.parsing import CleanRecordDetail
 from custom_components.roborock_dashboard.source import (
@@ -310,7 +315,9 @@ async def test_the_live_field_is_none_without_a_map(hass: HomeAssistant) -> None
 
 
 async def test_on_patrol_the_last_map_told_stays(
-    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+    hass: HomeAssistant,
+    monkeypatch: pytest.MonkeyPatch,
+    freezer: FrozenDateTimeFactory,
 ) -> None:
     manager, core, api = make_manager(hass, current=1)
     down, up = register(hass, "Down"), register(hass, "Up")
@@ -331,11 +338,41 @@ async def test_on_patrol_the_last_map_told_stays(
     api.maps.current_map = 63
     core.poll()
     assert manager.live.map_entity == up
+
+    # Back from it, until the robot tells a map, but only for a while after the patrol.
+    freezer.tick(3600)
+    core.poll()
+    freezer.tick(PATROL_MAP_SECONDS - 1)
     core.poll(**IDLE)
+    assert manager.live.map_entity == up
+    freezer.tick(1)
+    core.poll()
     assert manager.live.map_entity is None
     api.maps.current_map = 1
     core.poll()
     assert manager.live.map_entity == down
+    await manager.async_stop()
+
+
+async def test_a_map_told_after_a_patrol_ends_what_was_kept(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    manager, core, api = make_manager(hass, current=1)
+    down = register(hass, "Down")
+    core_images(monkeypatch, {down: image(1)})
+    await manager.async_start()
+    # Without a patrol no flag is no map, at once.
+    api.maps.current_map = 63
+    core.poll()
+    assert manager.live.map_entity is None
+    core.poll(state=RoborockStateCode.patrol)
+    core.poll(**IDLE)
+    assert manager.live.map_entity == down
+    api.maps.current_map = 1
+    core.poll()
+    api.maps.current_map = 63
+    core.poll()
+    assert manager.live.map_entity is None
     await manager.async_stop()
 
 

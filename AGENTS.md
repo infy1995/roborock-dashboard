@@ -633,8 +633,9 @@ state of a board says so (FRONTEND rule 10).
   core's status says a room clean runs.
 - On patrol the robot tells a map without its number, so there is no current map: no
   rooms, no obstacles, no names, and every control that needs the map refuses. Only the
-  picture of the last map it told stays (`map_entity` of the live push), kept in memory:
-  nothing may be placed on it. A patrol, a drive by hand and one by remote are no clean,
+  picture of the last map it told stays (`map_entity` of the live push), kept in memory, also
+  after the patrol until the robot tells its map, at most 120 s (judged at core's updates, no
+  timer): nothing may be placed on it. A patrol, a drive by hand and one by remote are no clean,
   begin no start of ours, and hold back every change of the cleaning's settings.
 - While a clean runs the history may read older, finished cleans; the clean in
   progress is read only after it ended.

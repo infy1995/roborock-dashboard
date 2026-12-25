@@ -2434,11 +2434,11 @@ cannot confirm is `None` with a logged reason, never another map's entity. The
 `unique_id` scheme is core's: the lookup is the one place to change when core
 moves to the map flag. A read that fails also gives `None`, never the previous
 entity (the map may have changed), and does not stop the status update. On patrol (`is_on_patrol`) the robot
-reports the map flag 63, so `current_map_flag` is `None`: only then
-`_read_map_entity` looks for the entity of the last flag told (`_last_map_flag`, in
+reports the map flag 63, so `current_map_flag` is `None`: only then, and after it until a flag is told, at most
+`PATROL_MAP_SECONDS` (120 s, judged at core's updates, no timer), `_read_map_entity` looks for the entity of the last flag told (`_last_map_flag`, in
 memory), while the grid, the obstacles, the names and every control go on seeing no
-map. The state comes with a push and the flag with core's next poll, so right after a
-patrol there may be no map for a moment. The result is `LiveClean.map_entity` (current map, read
+map. The state comes with a push and the flag only with core's next poll (30 to 60 s), so without that
+while the picture would go right after a patrol. The result is `LiveClean.map_entity` (current map, read
 with the room names on every core update) and `map_entity` of a record
 (`record_map_entity`, the map the clean was made on), both sent to the card.
 

@@ -783,7 +783,7 @@ are the rules of the controls, which the pull requests that add them keep; where
   stop it, over the rows of the settings, which wait, dimmed; on a phone the Settings line does. On patrol the
   picture of the last map stays, without names, pins or a choice, as the vacuum tells no map, with `MapNote`
   under it, in Now and Schedule alike. In the mode Mop, when the newest clean (never a patrol) ended more than 72 hours ago and
-  Clean could start now (`daysSinceClean`, not in an error), a plain line stands over Clean; it is advice, never
+  Clean could start now (`daysSinceClean`, not in an error), a plain line stands over Clean, and the same over the settings of the phone's sheet; it is advice, never
   a warning, and holds nothing back. Updating, building a map and an error dim What to clean and the
   settings. To the dock is disabled while the robot is docked; while it returns
   there is Pause only; while it goes to wash the running form stays, with Pause

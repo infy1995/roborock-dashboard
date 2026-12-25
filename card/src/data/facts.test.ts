@@ -745,6 +745,25 @@ describe('the days since the last clean', () => {
     expect(daysSinceClean([ended(200), ended(2)], now)).toBeNull();
   });
 
+  it('count from an end the live timeline has and the list does not', () => {
+    const seconds = (hours: number) => (now - hours * HOUR) / 1000;
+    expect(daysSinceClean([ended(200)], now, seconds(1))).toBeNull();
+    expect(daysSinceClean([ended(200)], now, seconds(100))).toBe(4);
+    // An older one, or that of the newest clean, says nothing new.
+    expect(daysSinceClean([ended(100)], now, seconds(200))).toBe(4);
+    expect(daysSinceClean([ended(100)], now, null)).toBe(4);
+  });
+
+  it('go by the newest clean also beside a record without a beginning', () => {
+    const blank = { begin: null, end: null };
+    for (const list of [[blank, ended(200), ended(2)], [ended(200), blank, ended(2)], [ended(200), ended(2), blank]]) {
+      expect(daysSinceClean(list, now)).toBeNull();
+    }
+    for (const list of [[blank, ended(100)], [ended(100), blank], [ended(200), blank, ended(100)]]) {
+      expect(daysSinceClean(list, now)).toBe(4);
+    }
+  });
+
   it('are not known without a clean, or without the end of the newest one', () => {
     expect(daysSinceClean([], now)).toBeNull();
     expect(daysSinceClean([ended(200), { ...ended(100), end: null }], now)).toBeNull();

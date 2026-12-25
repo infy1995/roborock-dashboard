@@ -53,7 +53,7 @@ function recordedState(figures: Loadable<StatisticsPayload>): string | null {
   if (figures.status === 'error') {
     return `not there (${figures.code})`;
   }
-  return !figures.data.readable ? 'not readable' : figures.data.patrols === null ? 'none' : 'shown';
+  return !figures.data.readable ? 'not readable' : figures.data.patrols == null ? 'none' : 'shown';
 }
 
 /** The number and the time of the patrols there are figures of; left out without any. */
@@ -75,7 +75,7 @@ export function RecordedPatrols({
       sayOnChange(memory, 'roborock-dashboard-card: recorded patrols: %s', state);
     }
   }, [state, memory]);
-  if (figures.status !== 'ready' || figures.data.patrols === null) {
+  if (figures.status !== 'ready' || figures.data.patrols == null) {
     return null;
   }
   const { patrols, today } = figures.data;

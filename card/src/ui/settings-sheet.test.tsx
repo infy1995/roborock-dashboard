@@ -61,7 +61,7 @@ let root: HTMLElement;
 const section = (
   cleaning: CleaningPayload,
   controls: Controls,
-  more: { onShown?: (shown: boolean) => void; onAskMode?: () => void; form?: Form; editor?: () => ComponentChildren } = {},
+  more: { onShown?: (shown: boolean) => void; onAskMode?: () => void; form?: Form; editor?: () => ComponentChildren; vacuumFirst?: number | null } = {},
 ) => <ControlsSection controls={controls} clean="Clean: whole home" cleaning={cleaning} t={t} {...more} />;
 const show = async (cleaning = saros(), controls = controlsOf(), more = {}) => {
   root = await mount(section(cleaning, controls, more));
@@ -125,6 +125,17 @@ describe('the settings sheet', () => {
     expect(sheet().querySelector('.setting-slider input')).not.toBeNull();
     // The focus starts on Close.
     expect((document.activeElement as HTMLElement).getAttribute('aria-label')).toBe('Close');
+  });
+
+  it('says over the settings that vacuuming is worth it first, as the section does over Clean', async () => {
+    const mop = saros({ mode: 'mop' });
+    await show(mop, controlsOf(), { vacuumFirst: 4 });
+    await openSheet();
+    const line = sheet().querySelector('.control-advice')!;
+    expect(line.outerHTML).toBe(root.querySelector('.part-controls > .control-advice')!.outerHTML);
+    expect([line.previousElementSibling!.className, line.nextElementSibling!.className]).toEqual(['sheet-top', 'sheet-setting']);
+    await again(mop, controlsOf(), { vacuumFirst: null });
+    expect(sheet().querySelector('.control-advice')).toBeNull();
   });
 
   it('the sheet shows the groups the mode offers and the line under Mode', async () => {
