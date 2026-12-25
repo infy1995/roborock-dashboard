@@ -987,20 +987,22 @@ how often in the last 30 days. From three cleans on it adds the time that the va
 - With more than one map, the rooms stand under the name of their map, the current one first.
 - "Not once since" stands at a room that no clean of the data has cleaned. When a clean did not
   say which rooms it cleaned, that room says "no data" instead, and a line under the
-  rooms says that some dates may be too old.
+  rooms says that some dates may be too old. The line is not there when every room was cleaned
+  after that clean.
 - A room that you split or merged is counted anew. "Counted since" says from which day. The card
   sees this by the size of the room on the [maps of past cleans](entities.md#options). With "Keep
-  maps of past cleans" turned off, it does not see a change that gives no new room.
+  maps of past cleans" turned off, it may miss such a change, or the room may stay at "no data"
+  although it is cleaned. Turn the option on, and the room counts again from its next clean.
 - "Zones" is the last row. A clean of zones counts for no room.
 
 "Most frequent obstacles" and "Errors" show in how many cleans of the last 30 days the vacuum
 met each of them, five at most. Several of one kind in a clean count once. Both need three
-cleans that tell it.
+cleans that tell it. Without an error the card says in how many cleans there was none.
 
 "When to replace parts" says about when the filter and the brushes are due and the sensors want
 cleaning, the soonest first. It is an estimate, from the hours that each part has left and from how
-much the vacuum cleaned per day in the last eight weeks. It needs four weeks of data and at least five
-cleans. The parts of the dock are not in it, as they count uses and not hours.
+much the vacuum cleaned per day in the last eight weeks. It needs four weeks of data, at least five
+cleans in those eight weeks and one within the last 28 days. The parts of the dock are not in it, as they count uses and not hours.
 
 The figures come from the cleans that Home Assistant has [kept](entities.md#clean-history), not
 from the counters of the vacuum, so they differ from "In total". "Data since" says when they

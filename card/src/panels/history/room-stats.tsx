@@ -56,15 +56,20 @@ function rowsOf(map: StatisticsMap, today: string, words: Words): FigureRow[] {
       ];
 }
 
-/** That some cleans named no room; null where that says nothing about what is shown. */
+/**
+ * That some cleans named no room; null where that says nothing about what is shown, as
+ * each room was cleaned after the last of them.
+ */
 function untoldLine({ untold, untold_last, rooms }: StatisticsMap, t: Translate): string | null {
-  if (untold > 0) {
-    return untold === 1 ? t('statistics.untold_one') : t('statistics.untold', { count: untold });
-  }
-  // One before the last days, after which a room shown here was not seen again.
   const doubted =
-    untold_last !== null && rooms.some(({ last }) => last !== null && Date.parse(last) < Date.parse(untold_last));
-  return doubted ? t('statistics.untold_earlier') : null;
+    untold_last !== null && rooms.some(({ last }) => last === null || Date.parse(last) < Date.parse(untold_last));
+  if (!doubted) {
+    return null;
+  }
+  if (untold === 0) {
+    return t('statistics.untold_earlier');
+  }
+  return untold === 1 ? t('statistics.untold_one') : t('statistics.untold', { count: untold });
 }
 
 function RoomsOfMap({ map, named, today, ...words }: { map: StatisticsMap; named: boolean; today: string } & Words) {

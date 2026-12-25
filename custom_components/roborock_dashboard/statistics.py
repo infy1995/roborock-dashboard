@@ -37,10 +37,13 @@ MEDIAN_MIN_VISITS = 3
 SAME_ROOM_SHARE = 0.8
 COMPARED_FROM_CELLS = 100
 
+_PLAIN_OBSTACLE = "obstacle"
 # The lowest code of each kind of obstacle that has more than one, as a cat and a dog
-# are both a pet.
+# are both a pet. The app has no name for a plain obstacle, so that is no kind.
 _FIRST_OF_KIND = {
-    code: min(other for other, name in OBSTACLE_KEYS.items() if name == key)
+    code: UNKNOWN_OBSTACLE
+    if key == _PLAIN_OBSTACLE
+    else min(other for other, name in OBSTACLE_KEYS.items() if name == key)
     for code, key in OBSTACLE_KEYS.items()
 }
 
@@ -244,14 +247,24 @@ def ranked_obstacles(
     )
 
 
+def _errors_of(row: CleanRow) -> set[int] | None:
+    """Return the errors that a clean's timeline and its record tell.
+
+    ``None`` when neither says anything: a record without an error does not tell
+    those that the clean went on after. An error step without a code is an unknown one.
+    """
+    own = {row.error} if row.error else set()
+    if row.errors is None:
+        return own or None
+    return own | {code or UNKNOWN_ERROR for code in row.errors}
+
+
 def ranked_errors(
     cleans: Iterable[CleanRow], zone: tzinfo, today: date
 ) -> Ranked | None:
     """Return the most frequent errors of the recent cleans, as the obstacles."""
-    recent = _recent(cleans, zone, today)
-    return _ranked(
-        [row.errors for row in recent if row.errors is not None], UNKNOWN_ERROR
-    )
+    found = [_errors_of(row) for row in _recent(cleans, zone, today)]
+    return _ranked([codes for codes in found if codes is not None], UNKNOWN_ERROR)
 
 
 def pace(cleans: Sequence[CleanRow], zone: tzinfo, today: date) -> int | None:

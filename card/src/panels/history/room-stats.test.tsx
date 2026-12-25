@@ -80,8 +80,9 @@ describe('the rooms', () => {
   });
 
   it('count from the day in Home Assistant\'s zone, not from the time', async () => {
-    const late = { last: '2026-12-23T23:30:00+00:00', last_day: '2026-12-24' };
-    expect(rows(await show([mapOf([room('Kitchen', late)])]))).toEqual([['Kitchen', 'yesterday', 'once']]);
+    // Two days apart, which no zone of a browser makes of this time.
+    const apart = { last: '2026-12-23T08:00:00+00:00', last_day: '2026-12-25' };
+    expect(rows(await show([mapOf([room('Kitchen', apart)])]))).toEqual([['Kitchen', 'today', 'once']]);
   });
 
   it('show only the day of a room that was not cleaned in the last days', async () => {
@@ -137,16 +138,28 @@ describe('the cleans that named no room', () => {
     [2, '2 cleans did not say which rooms, so some dates may be too old.', 'Przy 2 sprzątaniach robot'],
     [22, '22 cleans did not say which rooms, so some dates may be too old.', 'Przy 22 sprzątaniach robot'],
   ])('are counted in one line (%s)', async (count, english, polish) => {
-    const maps = [mapOf([room('Kitchen')], untold(count))];
+    const maps = [mapOf([room('Kitchen', on('2026-12-19'))], untold(count))];
     expect(lines(await show(maps))).toEqual([english]);
     expect(lines(await show(maps, 'pl'))[0]).toContain(polish);
   });
 
-  it('are named without a number where they are older, only when a room was last cleaned before', async () => {
+  it.each([
+    [2, '2026-12-20'],
+    [0, '2026-11-13'],
+  ])('are not named when each room was cleaned after them (%s in the last days)', async (count, day) => {
+    expect(lines(await show([mapOf([room('Kitchen'), room('Office')], untold(count, day))]))).toEqual([]);
+  });
+
+  it('are named beside a room without a clean, which may have been in them', async () => {
+    const rooms = [room('Kitchen'), room('Attic', NEVER)];
+    expect(lines(await show([mapOf(rooms, untold(1))]))).toHaveLength(1);
+    expect(lines(await show([mapOf(rooms, untold(0, '2026-11-13'))]))).toHaveLength(1);
+  });
+
+  it('are named without a number where they are older', async () => {
     const line = 'Some earlier cleans did not say which rooms, so some dates may be too old.';
     const office = room('Office', { ...on('2026-10-20'), times: 0 });
     expect(lines(await show([mapOf([office], untold(0, '2026-11-13'))]))).toEqual([line]);
-    expect(lines(await show([mapOf([room('Kitchen'), room('Attic', NEVER)], untold(0, '2026-11-13'))]))).toEqual([]);
   });
 });
 

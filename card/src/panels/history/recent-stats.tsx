@@ -83,6 +83,8 @@ export function errorsPart({ errors, recent_days }: StatisticsPayload, { t, lang
     rows,
     rows.length > 0
       ? t('statistics.errors_base', { count: formatWhole(cleans, language) })
-      : t('statistics.no_errors'),
+      : cleans === 1
+        ? t('statistics.no_errors_one')
+        : t('statistics.no_errors', { count: formatWhole(cleans, language) }),
   );
 }

@@ -84,10 +84,19 @@ describe('the errors', () => {
   it('are none only when no clean had one that nobody knows', async () => {
     const none = await show(errors({}));
     expect(none.querySelector('.figures')).toBeNull();
-    expect(line(none)).toEqual(['No errors.']);
+    expect(line(none)).toEqual(['No errors in 25 cleans.']);
     const unknown = await show(errors({ unnamed: 2 }));
     expect(rows(unknown)).toEqual([['Unknown error', '2']]);
     expect(line(unknown)).toEqual(['In how many of 25 cleans they came up.']);
+  });
+
+  it.each([
+    [1, 'No errors in 1 clean.', 'Brak błędów w 1 sprzątaniu.'],
+    [3, 'No errors in 3 cleans.', 'Brak błędów w 3 sprzątaniach.'],
+    [22, 'No errors in 22 cleans.', 'Brak błędów w 22 sprzątaniach.'],
+  ])('say of how many cleans there were none (%s)', async (cleans, english, polish) => {
+    expect(line(await show(errors({ cleans })))).toEqual([english]);
+    expect(line(await show(errors({ cleans }, 'pl')))).toEqual([polish]);
   });
 
   it('are left out where too few cleans tell them', () => {
