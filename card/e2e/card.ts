@@ -167,6 +167,18 @@ export async function setNarrow(page: Page, card: Locator): Promise<void> {
 }
 
 /**
+ * Opens a tab. Clicked until it is open: a click in the moment the first data of
+ * the page moves the tabs is pressed on one element and released on another.
+ */
+export async function openTab(card: Locator, name: string): Promise<void> {
+  const tab = card.getByRole('navigation').getByRole('button', { name, exact: true });
+  await expect(async () => {
+    await tab.click({ timeout: 1000 });
+    await expect(tab).toHaveAttribute('aria-current', 'page', { timeout: 500 });
+  }).toPass({ timeout: 10_000 });
+}
+
+/**
  * The zones of the open tab as the boards place them: `side`, List at the
  * left (280 to 340 px), Stage right of it and Details under Stage; `full`,
  * three columns of 340 px, the rest and 340 px, 20 px apart. In History's three
