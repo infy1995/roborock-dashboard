@@ -211,7 +211,15 @@ function Schedules(props: PanelProps & { live: LivePayload; schedules: Schedules
   }, [said, data.photoChanges]);
 
   const again = () => redraw((count) => count + 1);
+  /** What a Save had to say goes with its clean, as another one, a new one or the list is shown. */
+  const leaveFor = (shownNext: string | null) => {
+    const about = kept.said?.id;
+    if (about !== undefined && about !== shownNext) {
+      data.scheduleControls?.forget(about);
+    }
+  };
   const open = (opened: string | null) => {
+    leaveFor(opened);
     console.debug('roborock-dashboard-card: schedule: a clean %s', opened === null ? 'closed' : 'opened');
     kept.open = opened;
     kept.draft = null;
@@ -237,6 +245,7 @@ function Schedules(props: PanelProps & { live: LivePayload; schedules: Schedules
     if (held?.draft.version !== null) {
       console.debug('roborock-dashboard-card: schedule: a new clean');
       kept.draft = heldOf(newDraft(forms.modes, Date.now()));
+      leaveFor(kept.draft.draft.id);
     }
     next.current = 'time';
     again();

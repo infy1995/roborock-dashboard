@@ -1017,7 +1017,8 @@ describe('the draft of a schedule', () => {
     expect(chosen()).toEqual(before);
   });
 
-  it('is done once the vacuum has its rooms so, though its Save was not confirmed', async () => {
+  /** The card with a clean of rooms open in the form, whose Save gets this answer. */
+  const opened = async (control: object) => {
     vi.spyOn(console, 'debug').mockImplementation(() => {});
     const labels = [{ id: 16, x: 0.25, y: 0.25 }, { id: 17, x: 0.5, y: 0.75 }];
     const { ok } = commands.answers.schedules.examples;
@@ -1027,7 +1028,7 @@ describe('the draft of a schedule', () => {
       callWS: <T,>(message: object) => {
         const { type } = message as { type: string };
         const answers: Record<string, unknown> = {
-          'roborock_dashboard/map_rooms': { ...HOUSE, labels }, 'roborock_dashboard/schedules': ok, 'roborock_dashboard/control': { code: 'timeout' },
+          'roborock_dashboard/map_rooms': { ...HOUSE, labels }, 'roborock_dashboard/schedules': ok, 'roborock_dashboard/control': control,
         };
         return Promise.resolve((answers[type] ?? { read: 'busy', cleaning: null }) as T);
       },
@@ -1045,13 +1046,28 @@ describe('the draft of a schedule', () => {
     await push({});
     await settle(() => button(root, 'Schedule')!.click());
     await settle(() => root.querySelector<HTMLElement>(`[data-entry="${id}"] button`)!.click());
+    const save = () => settle(() => root.querySelector<HTMLElement>('.schedule-save .control-main')!.click());
+    return { root, push, save, entry: schedules.entries.find((one) => one.id === id)! };
+  };
+
+  it('takes what its Save had to say with it as the user goes back to the list', async () => {
+    const { root, save } = await opened({ code: 'busy' });
+    await save();
+    expect(texts(root, '.tab-notices li').join()).toContain('The vacuum is busy now.');
+    await settle(() => root.querySelector<HTMLElement>('.back')!.click());
+    expect(root.querySelector('.schedule-list')).not.toBeNull();
+    expect(texts(root, '.tab-notices li').join()).not.toContain('The vacuum is busy now.');
+  });
+
+  it('is done once the vacuum has its rooms so, though its Save was not confirmed', async () => {
+    const { root, push, save, entry } = await opened({ code: 'timeout' });
     const tuesday = () => root.querySelector<HTMLElement>('.schedule-days [aria-label="Tuesday"]')!;
     const was = tuesday().getAttribute('aria-pressed');
     await settle(() => tuesday().click());
-    await settle(() => root.querySelector<HTMLElement>('.schedule-save .control-main')!.click());
+    await save();
     expect(texts(root, '.tab-notices li').join()).toContain("didn't confirm");
     expect(root.textContent).toContain('Save or cancel the changes first.');
-    const { days } = schedules.entries.find((one) => one.id === id)!;
+    const { days } = entry;
     await push({ version: 'ffff', state: 'on', days: was === 'true' ? days!.filter((day) => day !== 2) : [...days!, 2] });
     expect(texts(root, '.tab-notices li').join()).not.toContain("didn't confirm");
     expect(root.textContent).not.toContain('Save or cancel the changes first.');

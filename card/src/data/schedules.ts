@@ -287,8 +287,8 @@ export interface ScheduleKeep {
   draft: HeldDraft | null;
   /** The call that waits for its answer. */
   out?: ScheduleCall | null;
-  /** What the last Save left to say. */
-  said?: Said | null;
+  /** What the last Save left to say. `list`: the entries as it was answered; the next list read in full decides whether its clean is there. */
+  said?: (Said & { list?: readonly ScheduleEntry[] }) | null;
 }
 
 /** Whether the read of an answer is of a clean that the vacuum had, or stored, otherwise. */
@@ -296,6 +296,14 @@ const isOtherwise = (answer: ControlAnswer | ControlRejected): boolean =>
   answer.code !== 'rejected' &&
   ((answer.code === 'refused' && answer.reason === 'settings_changed' && answer.schedule !== null) ||
     (answer.code === 'saved_differently' && answer.differs === 'time_or_place' && !!answer.schedule));
+
+/** Whether the vacuum may have stored a Save all the same. */
+const isUnsure = (answer: ControlAnswer | ControlRejected): boolean =>
+  answer.code === 'rejected' || answer.code === 'timeout' || answer.code === 'failed' ||
+  (answer.code === 'saved_differently' && answer.differs === 'time_or_place' && !answer.schedule);
+
+/** Whether a draft holds something of the user's: a new clean, or changes. */
+const isOwn = ({ draft, from }: HeldDraft): boolean => draft.version === null || changed(draft, from);
 
 /** Whether what is said of an entry goes on with its next version: the change it told of may be shown after it. */
 function toldOf({ call, answer, version }: Said, next: string): boolean {
@@ -345,7 +353,8 @@ export function useScheduleControls(
 
   // A Save without an answer may be shown later: then its draft is done.
   const drafted = kept.draft && entryOf(schedules, kept.draft.draft.id);
-  if (kept.draft && drafted && kept.out?.schedule !== drafted.id && isStored(kept.draft, drafted, grid)) {
+  const wasSaved = !!drafted && kept.said?.id === drafted.id && isUnsure(kept.said.answer);
+  if (kept.draft && drafted && kept.out?.schedule !== drafted.id && (wasSaved || isOwn(kept.draft)) && isStored(kept.draft, drafted, grid)) {
     console.debug('roborock-dashboard-card: schedule: the vacuum has what the form holds; the form is done');
     kept.draft = null;
     kept.open = drafted.id;
@@ -355,13 +364,12 @@ export function useScheduleControls(
   }
   const savedEntry = kept.said ? entryOf(schedules, kept.said.id) : undefined;
   if (kept.said) {
-    const { draft, from } = kept.draft?.draft.id === kept.said.id ? kept.draft : { draft: null, from: null };
-    const stays = draft !== null && (draft.version === null || changed(draft, from));
+    const stays = kept.draft?.draft.id === kept.said.id && isOwn(kept.draft);
     const next = savedEntry?.version ?? null;
     if (next !== null && next !== kept.said.version) {
       kept.said = stays || toldOf(kept.said, next) ? { ...kept.said, version: next } : null;
-    } else if (!stays && !savedEntry && schedules?.status === 'ready' && kept.said.version !== null) {
-      // One that the list never held may still come.
+    } else if (!stays && !savedEntry && schedules?.status === 'ready' && (kept.said.version !== null || schedules.entries !== kept.said.list)) {
+      // A new one may come with the next list.
       kept.said = null;
     }
   }
@@ -398,7 +406,7 @@ export function useScheduleControls(
       const shown = here ? entryOf(done.schedules, call.schedule) : undefined;
       const left = { id: call.schedule, call, answer, kind: shown?.kind ?? kind, version: shown?.version ?? null };
       if (isSave) {
-        mine.said = { ...left, id: (held && mine.draft?.draft.id) ?? left.id };
+        mine.said = { ...left, id: (held && mine.draft?.draft.id) ?? left.id, list: here ? done.schedules?.entries : undefined };
       } else if (here) {
         setSaid({ ...left, entityId: done.entityId, epoch: done.epoch });
       }
@@ -668,7 +676,7 @@ function isStored({ draft, from }: HeldDraft, entry: ScheduleEntry, grid: RoomGr
   const now = draftOf(entry, grid);
   // A room that the map does not have is not in the form, so it cannot be compared.
   const isWhole = now.whole || (now.rooms.length === rooms.length && draft.grid === now.grid);
-  return isWhole && !changed(draft, now) && (state === 'on' || draft.version === null || changed(draft, from));
+  return isWhole && !changed(draft, now) && (state === 'on' || isOwn({ draft, from }));
 }
 
 /** The answer to a Save, or `ok` where its read shows that the vacuum has it, though it was not confirmed or refused as another version. */

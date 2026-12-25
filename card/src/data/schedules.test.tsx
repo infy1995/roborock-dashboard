@@ -1,5 +1,5 @@
 import { render } from 'preact';
-import { useRef } from 'preact/hooks';
+import { useMemo, useRef } from 'preact/hooks';
 import { act } from 'preact/test-utils';
 import commands from '../../../tests/fixtures/websocket/commands.json';
 import { createTranslator } from '../i18n';
@@ -420,8 +420,11 @@ describe('useScheduleControls', () => {
   let grid: RoomGrid | null = null;
   const keepOf = (entityId = VACUUM) => (keeps[entityId] ??= { open: null, draft: null });
   const entry = (version = 'v1', id = 'a'): Partial<ScheduleEntry> => ({ id, version, state: 'off', kind: 'clean', blocked: null });
-  function Probe({ entries = [entry()], status = 'ready', epoch = 0, entityId = VACUUM }: Props) {
-    controls = useScheduleControls(hass, entityId, epoch, payload(status, entries), keepOf(entityId), grid, en);
+  function Probe(props: Props) {
+    const { epoch = 0, entityId = VACUUM } = props;
+    // The same list until the next push, also when an answer redraws.
+    const list = useMemo(() => payload(props.status ?? 'ready', props.entries ?? [entry()]), [props]);
+    controls = useScheduleControls(hass, entityId, epoch, list, keepOf(entityId), grid, en);
     return null;
   }
   const again = (props: Props = {}) => act(() => render(<Probe {...props} />, target));
@@ -567,6 +570,8 @@ describe('useScheduleControls', () => {
 
     it('keeps what it has to say for a new clean that the list does not hold, until it is forgotten', async () => {
       const answered = vi.fn();
+      const draft = { ...newDraft(commands.answers.schedules.examples.ok.modes as RoomModeSettings[], 5), time: '07:05', days: [1] };
+      keepOf().draft = { draft, from: draft };
       await settle(() => void controls.send(SAVE, answered));
       expect(controls.sending).toEqual({ id: '5', action: 'save_schedule' });
       await answer(0, { code: 'timeout' });
@@ -656,6 +661,23 @@ describe('useScheduleControls', () => {
         await again({ entries: [off] });
         expect(controls.notice).toMatchObject({ id: 'a', text: OFF_NOW });
         await again({ entries: next });
+        expect(controls.notice).toBeNull();
+      }
+    });
+
+    it('keeps it for a new clean that the list has not yet, until the next one lacks it', async () => {
+      const off = stored({ id: '5', version: 'v2', time: '06:10', state: 'off' });
+      for (const lists of [[[stored()]], [[stored(), off], [stored()]]]) {
+        keeps = {};
+        await again({ entries: [stored()] });
+        await save(added);
+        await answer(ws.calls.length - 1, { code: 'ok', schedule: off });
+        for (const entries of lists) {
+          expect(controls.notice).toMatchObject({ id: '5', text: OFF_NOW });
+          await again({ status: 'reading', entries: [stored()] });
+          expect(controls.notice).toMatchObject({ id: '5', text: OFF_NOW });
+          await again({ entries });
+        }
         expect(controls.notice).toBeNull();
       }
     });
@@ -762,6 +784,33 @@ describe('useScheduleControls', () => {
         await again({ entries: [inRooms(1)] });
         expect(keepOf().draft).toBeNull();
         grid = null;
+      });
+
+      it('also one that was only to be turned on, but no form that was only shown', async () => {
+        const [off, on] = [stored({ state: 'off' }), stored({ version: 'v2' })];
+        const lines = () => vi.mocked(console.debug).mock.calls.join('\n');
+        const shown = { draft: draftOf(off, null), from: draftOf(off, null) };
+        await again({ entries: [off] });
+        keepOf().draft = shown;
+        await again({ entries: [on] });
+        expect([keepOf().draft, keepOf().open]).toEqual([shown, null]);
+        // Refused for another reason: nothing of it was stored.
+        await again({ entries: [off] });
+        await save(shown);
+        await answer(0, { code: 'busy' });
+        await again({ entries: [on] });
+        expect([keepOf().draft, keepOf().open, controls.notice]).toEqual([shown, null, null]);
+        expect(lines()).not.toContain('the form is done');
+        for (const unsure of [{ code: 'timeout' }, { code: 'failed' }, { code: 'saved_differently', differs: 'time_or_place', schedule: null }]) {
+          keeps = {};
+          await again({ entries: [off] });
+          await save(shown);
+          await answer(ws.calls.length - 1, unsure);
+          expect(controls.notice).not.toBeNull();
+          await again({ entries: [on] });
+          expect([keepOf().draft, keepOf().open, controls.notice]).toEqual([null, 'a', null]);
+        }
+        expect(lines()).toContain('the form is done');
       });
 
       it('and says nothing where nothing was saved', async () => {

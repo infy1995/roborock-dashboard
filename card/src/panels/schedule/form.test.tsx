@@ -499,6 +499,18 @@ describe('the form of a clean of the list', () => {
     expect(forget.mock.calls).toEqual([[ROOMS.id]]);
   });
 
+  it.each<[string, Form, (root: ParentNode) => Element | null | undefined, string[][]]>([
+    ['another clean opened', 'wide', (root) => opener(root, WHOLE.id), [[ROOMS.id]]],
+    ['its own row', 'wide', (root) => opener(root, ROOMS.id), []],
+    ['Add', 'wide', add, [[ROOMS.id]]],
+    ['Back', 'narrow', (root) => root.querySelector('.back'), [[ROOMS.id]]],
+  ])('leaves with it what a Save of it had to say: %s', async (_name, form, target, forgotten) => {
+    const { root, memory, forget } = await show({ open: ROOMS.id, form });
+    memory.said = { id: ROOMS.id, call: {} as ScheduleCall, answer: { code: 'busy' }, kind: 'clean', version: ROOMS.version };
+    await press(target(root));
+    expect(forget.mock.calls).toEqual(forgotten);
+  });
+
   it.each(['wide', 'narrow'] as const)('asks for no tap on the map while none is taken (%s)', async (form) => {
     const { root, answer } = await show({ open: ROOMS.id, form });
     await loadMap(root);

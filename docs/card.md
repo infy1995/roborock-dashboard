@@ -870,7 +870,8 @@ them cannot be set for the same time on the same day.
 
 After "Save" the integration reads the clean back from the vacuum, which usually takes a few seconds and at most about a
 minute and a half. The form waits meanwhile, with a ring in the button. If all is well the clean is then
-open; else a line at the top of the tab says what happened. It stays until you save again, cancel or change that clean, also
+open; else a line at the top of the tab says what happened. It stays until you save again, cancel, change that
+clean, open another one, tap "Add" or, on a phone, go back to the list, also
 through a lost connection and while the card shows another vacuum. On a phone, where the list is not beside the form, a second line
 says what the vacuum has now, when that is not what you set:
 
