@@ -22,7 +22,7 @@ from .history_file import HistoryFile, history_store_key
 from .history_jobs import HistoryJob, next_job
 from .history_progress import HistoryProgress
 from .history_timelines import HistoryTimelines
-from .parsing import CleanRecordDetail, CleanTimelineEvent
+from .parsing import CleanRecordDetail, CleanTimelineEvent, is_patrol
 from .record_retries import RecordRetries
 from .source import CleanDataSource
 from .util import short_id
@@ -159,24 +159,33 @@ class CleanHistory:
         """Whether a cached record is read for good: not waiting for its second read."""
         return record_id in self._cache.records and record_id not in self._cache.reread
 
+    def is_patrol(self, record_id: int) -> bool:
+        """Whether a cached record is of a patrol, not of a clean."""
+        record = self.get(record_id)
+        return record is not None and is_patrol(record.raw_clean_type)
+
     def map_candidates(self) -> list[int]:
         """Return the final records the history holds, newest first.
 
         These get their map in the background, also after a restart: news of
         this run or not, silent or not, once the record is read for good. The
-        robot's list and the retention bound them.
+        robot's list and the retention bound them. A patrol gets none.
         """
         return [
-            i for i in sorted(self._cache.records, reverse=True) if self.is_final(i)
+            i
+            for i in sorted(self._cache.records, reverse=True)
+            if self.is_final(i) and not self.is_patrol(i)
         ]
 
     def map_skipped(self) -> dict[int, str]:
         """Return why held records are not candidates for a background map."""
-        return {
-            record_id: "not read for good yet"
-            for record_id in self._cache.records
-            if not self.is_final(record_id)
-        }
+        reasons: dict[int, str] = {}
+        for record_id in self._cache.records:
+            if self.is_patrol(record_id):
+                reasons[record_id] = "a patrol"
+            elif not self.is_final(record_id):
+                reasons[record_id] = "not read for good yet"
+        return reasons
 
     def listed_ids(self) -> list[int]:
         """Return the robot's list of past cleans; empty if it cannot be read."""

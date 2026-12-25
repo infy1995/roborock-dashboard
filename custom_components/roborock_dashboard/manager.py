@@ -5759,11 +5759,17 @@ class VacuumManager:
             return PastMapAnswer("unavailable", "stopping")
         if self.history.get(record_id) is None:
             return PastMapAnswer("unavailable", "not in the history")
-        if (stored := self.past_maps.get(record_id)) is not None:
+        if (stored := self._map_to_show(record_id)) is not None:
             return stored
         if (reason := self._map_unavailable(record_id)) is not None:
             return PastMapAnswer("unavailable", reason)
         return PastMapAnswer("pending")
+
+    def _map_to_show(self, record_id: int) -> StoredMap | None:
+        """The kept map of a clean; of a patrol none, though a past version kept one."""
+        if self.history.is_patrol(record_id):
+            return None
+        return self.past_maps.get(record_id)
 
     async def async_past_map(  # noqa: PLR0911 - one return per reason
         self, record_id: int, fetch: bool = True
@@ -5826,7 +5832,7 @@ class VacuumManager:
             return self._map_refused("unavailable", "stopping")
         if self.history.get(record_id) is None:
             return self._map_refused("unavailable", "not in the history")
-        if self.past_maps.get(record_id) is not None:
+        if self._map_to_show(record_id) is not None:
             return PastMapAnswer("ready")
         if (refusal := self._map_unavailable(record_id)) is not None:
             return self._map_refused("unavailable", refusal)
@@ -5845,6 +5851,8 @@ class VacuumManager:
 
     def _map_unavailable(self, record_id: int) -> str | None:  # noqa: PLR0911 - one return per reason
         """Why no map of this record will be fetched in this run, if anything."""
+        if self.history.is_patrol(record_id):
+            return "a patrol"
         if not self._maps_on():
             return REASON_SAVING_OFF
         if not self.source.supports_past_maps:

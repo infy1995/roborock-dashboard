@@ -47,6 +47,7 @@ SUMMARY_KEYS = {
 }
 DETAIL_KEYS = SUMMARY_KEYS | {
     "result",
+    "patrol",
     "complete",
     "dust_collection_status",
     "dust_count_supported",
@@ -104,6 +105,8 @@ class Robot:
         self.durations: dict[int, int] = {}
         # The complete flag of a record, if not 1.
         self.flags: dict[int, int | None] = {}
+        # The clean type of a record, if not 1; None: not reported.
+        self.types: dict[int, int | None] = {}
         # The mop washes a record reports, if it reports them.
         self.washes: dict[int, int] = {}
         # The map flag a record reports, if it reports one.
@@ -156,7 +159,7 @@ class Robot:
                 "cleaned_area": 20_000_000,
                 "clean_times": 2,
                 "start_type": 2,
-                "clean_type": 1,
+                "clean_type": self.types.get(params[0], 1),
                 "finish_reason": 56,
                 "complete": self.flags.get(params[0], 1),
                 "error": 0,
@@ -249,7 +252,12 @@ def ids(count: int) -> list[int]:
 async def test_history_is_empty_and_incomplete_before_a_list_is_seen(
     vacuum: Vacuum,
 ) -> None:
-    assert await vacuum.history() == {"records": [], "total": 0, "complete": False}
+    assert await vacuum.history() == {
+        "records": [],
+        "total": 0,
+        "complete": False,
+        "patrols": {"records": [], "total": 0},
+    }
     assert vacuum.robot.records == []
 
 
@@ -287,11 +295,61 @@ async def test_history_lists_summaries_newest_first_with_limit(
         "raw_clean_type": 1,
         "raw_finish_reason": 56,
         "result": "completed",
+        "patrol": False,
     }
     limited = await vacuum.history(limit=2)
     assert [r["record_id"] for r in limited["records"]] == [first, third]
     assert limited["total"] == 3
     assert vacuum.robot.records == requests  # reading sends nothing
+
+
+async def test_patrols_are_a_list_of_their_own(vacuum: Vacuum) -> None:
+    records_only(vacuum)
+    cleans, patrols = ids(28)[:3], ids(28)[3:]
+    # Quick mapping and a type that was not told are no patrols.
+    vacuum.robot.types = dict(zip(cleans, (1, 4, None), strict=True))
+    vacuum.robot.types |= {
+        record_id: (5, 6, 10)[number % 3] for number, record_id in enumerate(patrols)
+    }
+    # The order is that of the begins, not of the ids.
+    vacuum.robot.begins = {patrols[0]: patrols[-1] + 500}
+    vacuum.list(*cleans, *patrols)
+    for _ in range(28):
+        await vacuum.poll()
+
+    result = await vacuum.history(limit=20)
+
+    # All of the 20 newest records are patrols: the cleans are still told.
+    assert [r["record_id"] for r in result["records"]] == cleans[::-1]
+    assert (result["total"], result["complete"]) == (3, True)
+    assert result["patrols"]["total"] == 25
+    assert [r["record_id"] for r in result["patrols"]["records"]] == [
+        patrols[0],
+        *patrols[:5:-1],
+    ]
+    assert {r["patrol"] for r in result["records"]} == {False}
+    assert {r["patrol"] for r in result["patrols"]["records"]} == {True}
+    assert {r["raw_clean_type"] for r in result["patrols"]["records"]} == {5, 6, 10}
+    opened = await vacuum.send("record", record_id=patrols[0], fetch=False)
+    assert opened["result"]["patrol"] is True
+
+
+async def test_retention_is_shared(vacuum: Vacuum) -> None:
+    records_only(vacuum)
+    vacuum.manager.history.retention = 10
+    listed = ids(12)
+    # Of the 10 newest 6 are patrols; one more is older.
+    patrols = [listed[number] for number in (0, 2, 4, 5, 8, 10, 11)]
+    vacuum.robot.types = dict.fromkeys(patrols, 5)
+    vacuum.list(*listed)
+    for _ in range(12):
+        await vacuum.poll()
+
+    result = await vacuum.history()
+
+    assert (result["total"], result["patrols"]["total"]) == (4, 6)
+    kept = [*result["records"], *result["patrols"]["records"]]
+    assert sorted(r["record_id"] for r in kept) == listed[2:]
 
 
 async def test_history_default_limit_is_50(vacuum: Vacuum) -> None:
@@ -316,7 +374,10 @@ async def test_history_matches_the_clean_finished_attributes(
     state = hass.states.get(entity_id(hass, "event", DUID, "clean_finished"))
     summary = (await vacuum.history())["records"][0]
     expected = {key: state.attributes[key] for key in SUMMARY_KEYS}
-    assert summary == expected | {"result": state.attributes["event_type"]}
+    assert summary == expected | {
+        "result": state.attributes["event_type"],
+        "patrol": False,
+    }
 
 
 @pytest.mark.parametrize(
@@ -1275,6 +1336,19 @@ async def test_history_and_record_fixtures_match_manager_payloads(
             "map_flag": 0,
             "area_ids": [16, 17],
         },
+        1700050000: {
+            "begin": 1700050000,
+            "end": 1700050300,
+            "duration": 300,
+            "area": 0,
+            "cleaned_area": 0,
+            "clean_times": 1,
+            "start_type": 2,
+            "clean_type": 6,
+            "finish_reason": 116,
+            "error": 0,
+            "complete": 1,
+        },
         1700007200: {
             "begin": 1700007200,
             "end": 1700007600,
@@ -1310,7 +1384,7 @@ async def test_history_and_record_fixtures_match_manager_payloads(
     api = make_properties_api(FakeStatus(**IDLE))
     api.command.send.side_effect = send
     api.device_features.is_collect_dust_count_show_supported = True
-    api.clean_summary.records = [1700090000, 1700007200, 1700000000]
+    api.clean_summary.records = [1700090000, 1700050000, 1700007200, 1700000000]
     api.home = home({0: {16: "Kitchen", 17: "Living room"}}, names={0: "Downstairs"})
     core = make_roborock_entry([coordinator("a", properties_api=api)])
     vacuum_id = _register_core_vacuum(hass, core, "a", "Saros 10R")
@@ -1335,7 +1409,7 @@ async def test_history_and_record_fixtures_match_manager_payloads(
     )
     entry = await setup_ours(hass)
     core_coord = manager_of(entry, "a").coordinator
-    for _ in range(6):
+    for _ in range(8):
         core_coord.poll(**IDLE)
         await asyncio.sleep(0)
         await hass.async_block_till_done()

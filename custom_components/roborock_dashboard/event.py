@@ -87,6 +87,8 @@ class CleanFinishedEventEntity(DashboardEntity, EventEntity):
     flight when it went) is held and fired when the vacuum is back, so that no
     event is lost in an unavailable state. Held records are kept in memory only:
     a restart or a reload of the integration during the outage loses them.
+
+    A patrol is no clean: its record fires nothing.
     """
 
     _attr_event_types = [COMPLETED, INTERRUPTED]  # noqa: RUF012 - HA declares it per instance, so no ClassVar
@@ -102,7 +104,12 @@ class CleanFinishedEventEntity(DashboardEntity, EventEntity):
     @callback
     def _handle_records(self, new: tuple[HistoryEntry, ...], silent: bool) -> None:
         for entry in sorted(new, key=lambda item: item.begin_order):
-            if silent:
+            if entry.is_patrol:
+                _LOGGER.debug(
+                    "Clean finished of %s: a record is a patrol; no event",
+                    short_id(self._manager.duid),
+                )
+            elif silent:
                 _LOGGER.debug(
                     "Clean finished of %s: record %s is not news (silent); no event",
                     short_id(self._manager.duid),

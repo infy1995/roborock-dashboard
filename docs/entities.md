@@ -102,6 +102,9 @@ When it fires:
   [history](websocket.md#roborock_dashboardhistory) holds the final record, so
   an event typed `interrupted` can belong to a clean the history shows as
   `completed`.
+- A patrol is not a clean and fires nothing: the robot lists its patrols (video,
+  pet and object) among its cleans, and they are kept in the
+  [history](#clean-history) as a list of their own.
 - The cleans the robot already listed when the history was first created fire
   nothing, and neither does a record that was in the history before. A vacuum
   that had never cleaned when the history was created starts with none, so its
@@ -349,6 +352,12 @@ that [supports it](#robot-support) each with the timeline of its steps. The
 [Clean finished](#clean-finished-event-entity) entity announces the new ones and
 the [websocket API](websocket.md#roborock_dashboardhistory) lists them, and the
 [dashboard card](card.md#history) shows them.
+
+The robot lists its patrols (video, pet and object) among its cleans. Their
+records and timelines are read and kept the same way, but a patrol is not a
+clean: the history gives them as a list of their own, they fire no
+"Clean finished", and the robot is never asked for the map of one. The length of
+the history set in the [options](#options) is for cleans and patrols together.
 
 How the history is filled:
 

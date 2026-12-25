@@ -107,20 +107,32 @@ ADMINS_ONLY: Final = "admins_only"
 
 
 def summary_payload(entry: HistoryEntry) -> dict[str, object]:
-    """Return a clean in short: its summary and how it ended.
+    """Return a record in short: its summary, how it ended and if it is a patrol.
 
-    The "Clean finished" entity gives the latter as its event type.
+    The "Clean finished" entity gives how a clean ended as its event type.
     """
-    return entry.summary() | {"result": entry.result}
+    return entry.summary() | {"result": entry.result, "patrol": entry.is_patrol}
 
 
-def history_payload(history: CleanHistory, limit: int) -> dict[str, Any]:
-    """Return the newest cached cleans in short, by when they began."""
-    entries = sorted(history.entries(), key=lambda e: e.begin_order, reverse=True)
+def _records_payload(entries: Sequence[HistoryEntry], limit: int) -> dict[str, Any]:
+    """Return the first records of a list in short, and how many it has."""
     return {
         "records": [summary_payload(entry) for entry in entries[:limit]],
         "total": len(entries),
+    }
+
+
+def history_payload(history: CleanHistory, limit: int) -> dict[str, Any]:
+    """Return the newest cached cleans in short, by when they began.
+
+    The patrols are a list of their own, under the same limit.
+    """
+    entries = sorted(history.entries(), key=lambda e: e.begin_order, reverse=True)
+    cleans = [entry for entry in entries if not entry.is_patrol]
+    patrols = [entry for entry in entries if entry.is_patrol]
+    return _records_payload(cleans, limit) | {
         "complete": history.complete,
+        "patrols": _records_payload(patrols, limit),
     }
 
 

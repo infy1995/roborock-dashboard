@@ -29,7 +29,7 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 | `history_jobs.py` | The order of the requests: which record or timeline comes next. |
 | `history_cache.py` | `HistoryCache`, the records, their timelines, silent ids and second reads held in memory: which ids belong in it, the request order of missing records and pruning. |
 | `history_timelines.py` | `HistoryTimelines`: which cached records still lack their timeline, and the failed reads of those. |
-| `history_entry.py` | `HistoryEntry`: the summary and the result (completed or interrupted) of a cached record, which the "Clean finished" event and the websocket share. |
+| `history_entry.py` | `HistoryEntry`: the summary and the result (completed or interrupted) of a cached record, which the "Clean finished" event and the websocket share, and whether it is of a patrol. |
 | `history_file.py` | The persistence of a history: the store key, loading with validation, saving and removal of the `Store`. |
 | `photo_store.py` | `PhotoStore`, the saved obstacle photos of one vacuum: their files, the index of them and of the deleted ones, pruning, and the deletion of all of a vacuum's photos. |
 | `past_map_store.py` | `PastMapStore`, the kept maps of past cleans of one vacuum: the PNG of each and an index with its obstacles, retention by the records the history holds, and the deletion of all of a vacuum's maps. |
@@ -43,7 +43,7 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 | `record_retries.py` | The failed requests, of records and of timelines apart: the retry delay and limit, the long wait of a given-up id (`resting`), and records that wait for the end of the dock work. |
 | `history_progress.py` | The log lines about how far a history is, written on change. |
 | `entity.py` | `DashboardEntity`, the base of the entities, linked to the vacuum device core registered, available exactly when the vacuum is (writing its state on a change), and `LiveDashboardEntity` for those following the live clean; adds the entities of each manager once that device exists. |
-| `event.py` | The event entities: "Clean timeline", one event per new timeline step, and "Clean finished", one per clean newly added to the history. |
+| `event.py` | The event entities: "Clean timeline", one event per new timeline step, and "Clean finished", one per clean newly added to the history, none for a patrol. |
 | `sensor.py` | The "Last clean event" and "Live timeline events" sensors. |
 | `websocket.py` | The commands that serve the live clean and the clean history to the card, among them `record_map` and the `past_map` of a record, `control` with one schema per action, `map_rooms`, the room grid and frame of the current map, `clean_order`, the cleaning order of its rooms, `room_settings`, their settings and what they may be set to, `device_settings`, which starts the reads of the settings of the vacuum or the dock, `schedules`, which starts those of the schedules the vacuum keeps and says what one may be set to, and `refresh`, which has core read the vacuum once more ([docs/websocket.md](docs/websocket.md)). |
 | `card.py` | Serves the built card bundle and registers it as a dashboard resource, or as an extra JavaScript URL with YAML-mode resources. |
@@ -55,7 +55,7 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 | `parsing/enums.py` | Timeline event types, payload field numbers and change sources; unlisted codes become `unknown`. |
 | `parsing/models.py` | Timeline models: `CleanTimelineEvent`, `CleanTimeline` and `TimelinePage`. |
 | `parsing/converter.py` | Turns a raw timeline response into a `TimelinePage`, and an event back into its raw form. |
-| `parsing/record.py` | `CleanRecordDetail` and its parser: record responses of the robot, multi-phase merging, and the dict form kept in the store. |
+| `parsing/record.py` | `CleanRecordDetail` and its parser: record responses of the robot, multi-phase merging, and the dict form kept in the store. `is_patrol`, the one rule that tells a patrol from a clean by its raw type. |
 | `parsing/obstacles.py` | The obstacles of the maps: those with a photo (`ObstaclePhotoRef`, `obstacle_photo_refs`), those of one map placed on its picture (`MapObstacles`, `map_obstacles`), our id of a photo (`photo_uid`) and the translation keys of the obstacle types (`OBSTACLE_KEYS`, `obstacle_type`). |
 | `parsing/past_map.py` | The map of a past clean: `PastMap` (its PNG and the obstacles placed on it, none for a rotated map, and the layers that `source.py` cut from the same answer), `past_map_from_content` which builds it from the library's parsed `MapContent`, and `PastMapUnavailable` with the reasons `empty` and `unparseable`. |
 | `parsing/map_file.py` | The container of the robot's map file: `split_map_file` reads its header and cuts it into `MapBlock`s with every length bounded, and keeps the blocks before any damage (`MapFile.truncated`). Only `parsing/map_rooms.py` and `parsing/map_layers.py` use it. |
@@ -1474,8 +1474,17 @@ cleaning time of 0), so that the
 first clean is news; an empty list alone may mean that core has not read it or
 could not, and takes nothing.
 
-The "Clean finished" entity is such a listener: it fires nothing for silent
-records and otherwise one event per record, in `begin` order within a
+The robot lists its patrols among its cleans, and the type is known only once the
+record was read. `is_patrol` (`parsing/record.py`: the raw types 5, 6 and 10, the
+last without a name in the library) tells them apart. The history reads and keeps
+their records and timelines like any other, under one retention; the split is made
+where records leave it: `history_payload` gives cleans and patrols as two lists
+under the same `limit`, each with its total, the "Clean finished" entity leaves
+patrols out, and their maps are never asked ([Maps of past
+cleans](#maps-of-past-cleans)).
+
+The "Clean finished" entity is such a listener: it fires nothing for patrols and
+silent records and otherwise one event per record, in `begin` order within a
 notification. Notifications themselves come in fetch order, one record each: the
 history requests the ids to be announced first, oldest first, and then the
 silent ones, newest first, skipping an id that waits for its retry. The history
@@ -1790,11 +1799,11 @@ In the background (`_schedule_past_maps`) it is the last job of a core update,
 after the live read, the photos and the history. It starts only when:
 
 - the record is one the history holds and final (`CleanHistory.map_candidates`:
-  not waiting for its second read; news of this run or not, silent or not, so
-  also after a restart), listed by the robot, with no map kept and not given up;
+  not a patrol, not waiting for its second read; news of this run or not, silent
+  or not, so also after a restart), listed by the robot, with no map kept and not given up;
   the newest first. The robot's list and the retention bound them. A held record
   that is not asked is logged as one summary line per reason (`_log_map_skips`:
-  not read for good yet, not listed by the robot; a list that cannot be read
+  a patrol, not read for good yet, not listed by the robot; a list that cannot be read
   calls none unlisted) with the count and the newest and oldest id, written
   again only when the count or the ids change. It does not depend on a
   record's timeline;
@@ -1856,7 +1865,7 @@ it); the picture is kept and nothing is given up.
 The back-read reads the layers of a map kept without them (before 0.13.0, or a
 cut that failed), once. In `_schedule_past_maps`, when `_next_past_map` gives
 none, `_next_layer_read` gives the newest record that the history holds, is
-final, the robot lists, has a kept map and no layer file, while the layer folder
+final and no patrol, the robot lists, has a kept map and no layer file, while the layer folder
 is readable and the layers are not stopped; how many are left is logged on
 change. `_start_layer_read` takes the same slot as a past map (the run's claim
 without queueing, `_map_task`, `_map_record`, `_map_started`, `_map_done`), so
@@ -1899,8 +1908,9 @@ order (`_past_map_answer`):
 
 1. stopping, or a record the history does not hold: `unavailable` (the payload,
    `past_map_state`, answers the same way, without a request);
-2. a kept map: `ready`, whatever the option says;
-3. `_map_unavailable`: the option off (`saving off`), no past maps in the robot or
+2. a kept map: `ready`, whatever the option says, but never that of a patrol, which
+   a version before 0.20.0 may have kept (`_map_to_show`);
+3. `_map_unavailable`: a patrol, the option off (`saving off`), no past maps in the robot or
    library, given up, the vacuum's maps stopped, an
    unreadable history or map index, or an id the robot does not list (it would
    time out; also when its list cannot be read): `unavailable`;

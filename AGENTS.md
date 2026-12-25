@@ -690,6 +690,13 @@ state of a board says so (FRONTEND rule 10).
   that MQTT works since the record's previous timeout leaves a file, so it is
   not asked again; `unknown_method` or no map channel leaves none and stops the
   back-reads for the run.
+- The robot lists its patrols among its cleans, and a patrol is no clean. One rule
+  tells them apart, `is_patrol` in `parsing/record.py` (the raw types 5, 6 and 10).
+  The history gives patrols as a list of their own, "Clean finished" fires nothing
+  for them, and their map is never asked, in the background, for its layers or on a
+  user's open, nor is one shown that an older version kept. Their records and
+  timelines are read as those of cleans, under the one length of the history, and
+  they get a row of figures with their type.
 - The integration keeps one row of figures per finished clean
   (`roborock_dashboard.cleans.<hash>`): the record's raw codes and numbers,
   counts from its timeline, the obstacles of its kept map by kind and the cells
@@ -700,7 +707,8 @@ state of a board says so (FRONTEND rule 10).
 - In the background the map is the last job of a core update, after live reads,
   core's refresh when the dock is done, the map refresh after a clean, the
   photos and the history, and only when nothing else is due, with no clean
-  or dock work on, one request per update: for any record the history holds
+  or dock work on, one request per update: for any record the history holds that is
+  no patrol
   (not only news of this run) that is read for good, is listed by the robot,
   has no map kept and is not given up, newest first, also after a restart. It takes the run's one
   photo or map claim shared with the photos (`queue=False`) and never abandons

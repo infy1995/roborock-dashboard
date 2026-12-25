@@ -369,21 +369,24 @@ Each item of `entries`:
 ```
 
 Returns the finished cleans stored in the
-[clean history](entities.md#clean-history). It sends nothing to the robot.
+[clean history](entities.md#clean-history), and the patrols as a list of their
+own. It sends nothing to the robot.
 `limit` is optional: 1 to 1000, 50 if left out.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `records` | list | At most `limit` summaries, the clean that began last first. |
-| `total` | integer | Number of stored cleans, also those beyond `limit`. |
+| `records` | list | At most `limit` summaries of cleans, the clean that began last first. |
+| `total` | integer | Number of stored cleans, also those beyond `limit`. Without the patrols. |
 | `complete` | boolean | False while the first fill is unfinished: the robot's list of past cleans has not been seen yet (an empty list counts as seen only when core's clean summary was read and says the robot has never cleaned), or a clean of that fill is still to be read. Records given up on after repeated failures do not count. A new clean that is not read yet does not make it false. |
+| `patrols` | object | The stored patrols, which the robot lists among its cleans (`raw_clean_type` 5, 6 or 10): their own `records`, at most `limit` summaries, the newest first, and their `total`. |
 
 Each summary has `record_id` and the other
 [attributes of the "Clean finished" event](entities.md#clean-finished-event-entity);
 one the robot did not report is null. It also has `result`: `completed` or
 `interrupted`, the event type of that entity (`interrupted` also when the record
 does not say). Do not confuse it with the `complete` of the whole response, which
-is about the first fill. These are the values of the first read of the record,
+is about the first fill. `patrol` tells whether the record is of a patrol; the
+entity fires nothing for one. These are the values of the first read of the record,
 which the event keeps; a
 [second read](entities.md#clean-finished-event-entity) can change them here.
 
@@ -403,7 +406,8 @@ which the event keeps; a
   "raw_start_type": 2,
   "raw_clean_type": 1,
   "raw_finish_reason": 52,
-  "result": "completed"
+  "result": "completed",
+  "patrol": false
 }
 ```
 
@@ -585,12 +589,14 @@ clean, so with `status` `ready`, `pending` or `unavailable`:
 
 A map that is kept is answered at once. With `"fetch": false` nothing is sent to
 the robot and the answer is the current status of the map: the checks of what
-follows come first (option off, no past maps, maps stopped, given up: all
-`unavailable`), and `pending` is only for a map that is missing but could be
+follows come first (a patrol, option off, no past maps, maps stopped, given up:
+all `unavailable`), and `pending` is only for a map that is missing but could be
 fetched. Otherwise the robot is
 asked for the map of this one clean (the read-only `get_clean_record_map`, for
 the begin of the clean), the answer waits for it and the map is kept, when:
 
+- the record is not of a patrol, whose map is never asked nor shown (the status
+  is `unavailable`, without a `reason`);
 - the option "Keep maps of past cleans" is on, the robot and the library can
   read past maps, the history is readable, the robot lists the clean, and
   reading its map was not given up or stopped in this run (otherwise the status

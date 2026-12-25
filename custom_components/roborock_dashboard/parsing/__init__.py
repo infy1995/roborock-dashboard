@@ -130,7 +130,12 @@ from .obstacles import (
     photo_uid,
 )
 from .past_map import PastMap, PastMapUnavailable, past_map_from_content
-from .record import CleanRecordDetail, CleanRecordParseError, parse_record_response
+from .record import (
+    CleanRecordDetail,
+    CleanRecordParseError,
+    is_patrol,
+    parse_record_response,
+)
 
 __all__ = [
     "CLEAN_DIRECTION_SETTING",
@@ -214,6 +219,7 @@ __all__ = [
     "get_device_settings",
     "groups_reading",
     "has_dirt",
+    "is_patrol",
     "is_rotated_map",
     "map_obstacles",
     "map_rooms",

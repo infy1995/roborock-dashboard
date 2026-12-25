@@ -55,6 +55,7 @@ automation:
   the end of the task, otherwise a few minutes after it. Cleans caught up on
   after a downtime arrive one by one, oldest first; see
   [Clean finished](entities.md#clean-finished-event-entity).
+- A patrol is not a clean: it does not trigger this automation.
 
 ## Dashboard card for the last finished clean
 
