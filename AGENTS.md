@@ -659,7 +659,8 @@ state of a board says so (FRONTEND rule 10).
   demand. A history request that a control abandoned keeps the vacuum's one request
   until it has ended. A picture that is not saved is held in
   memory only, for a short time, never written to disk or a store, and served by
-  the photo view over a signed link; picture bytes never go over the websocket.
+  the photo view over a signed link; picture bytes never go over the websocket. (The
+  photos of a patrol are the other ones a tap may ask for, below.)
 - The room grid and frame of the current map (`roborock_dashboard/map_rooms`)
   are worked out from the raw bytes of the parsed content of the current map
   that core already holds (`home_map_content[flag]`, the content the map picture
@@ -757,6 +758,19 @@ state of a board says so (FRONTEND rule 10).
   most that record (after a sign since its previous timeout, or at the third; after the third the next
   sign that MQTT works has it asked once more, and its silence is then final for the run) and never
   stops the maps of the vacuum, and it is no sign for or against them.
+- The photos of a recorded patrol are asked only on a user's tap ("Show photos" under the
+  map of the patrol, `roborock_dashboard/patrol_photos`), for one place per command, with
+  `get_random_pkey` and `get_patrol_photo` (small size only, `type` 1), under the gates of a
+  tap on an obstacle: never in the background, on an update or on an open, and never again
+  without another tap. One tap has the card ask for the places one after another, until the
+  first refusal, or until the patrol is closed. Silence counts towards the pause as any photo request
+  does; neither an answer nor silence gives anything up of the photos of obstacles or the maps.
+- They are kept in memory only, those of one patrol, for 10 minutes, and are never saved,
+  starred, deleted or listed among the saved photos. Beside the kept map of a patrol lie its
+  places with photos: the robot's number of the task, the place and how many photos, never
+  the robot's names of the files. A map read before the integration kept them has none. A
+  client is told only how many each place has. No key, nonce, number of the task, place, name or link goes into a
+  log line, the diagnostics or an error, also not through the library's loggers.
 - The integration keeps one row of figures per finished clean
   (`roborock_dashboard.cleans.<hash>`): the record's raw codes and numbers,
   counts from its timeline, the obstacles of its kept map by kind and the cells

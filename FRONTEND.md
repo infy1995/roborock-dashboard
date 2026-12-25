@@ -514,7 +514,18 @@ What the card does today, in every panel:
   the history. The map of a patrol is asked for and shown the same way, the picture alone, with
   "The recorded route of a patrol may be incomplete." in 12px under the map's frame. Without one there is never
   a map of today, as the patrol cleaned nothing on it, only the line: "No map of this patrol is kept." or that
-  keeping is switched off. A pin in History asks the robot for nothing: it opens the photo
+  keeping is switched off.
+- **The photos of a patrol** (`panels/history/patrol-photos.tsx`), under that line where its map has any and
+  not in the card editor: the pill "Show photos (2)", 44px, the only thing that asks the vacuum for them. While
+  they come it says "Getting the photos from the vacuum…" with the ring. One place is asked after another, and what came
+  shows at once as a row of the thumbnails of the viewer's strip (88px at most, four across on a phone, wrapped), with
+  "The photos are not saved in Home Assistant." in 12px under it once no more come. A refusal stops, says itself under the
+  button with the words of a pin's photo, and leaves the button for the photos that are left; so does a picture whose link
+  no longer works. When none came and the vacuum has them no more, the info line "The vacuum no longer has the
+  photos of this patrol." stands in place of the button. A tap on one opens the photo viewer without the row of the pills, the kind's glyph and the accuracy:
+  the kind of the patrol and when it began. In a fixed view the map gives up the height of one row and
+  the button under it from the start, so that it does not move at the tap. They have no pins and are not in Photos.
+- **The pins of a past clean.** A pin in History asks the robot for nothing: it opens the photo
   the integration saved for it, or says "No photo". While the record itself
   loads or failed, its notice stands at the top of Stage, as the line without a
   map does, and Details is empty; the zones stay when the record comes.

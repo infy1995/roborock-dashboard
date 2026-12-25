@@ -1053,8 +1053,15 @@ and its timeline if the robot recorded one. Above them stands the map of the pat
 that of a [clean](#map-of-the-clean): only the picture, with the route the vacuum drove.
 Under it the card says "The recorded route of a patrol may be incomplete.": the vacuum
 does not always record all of it. Without a kept map the card says "No map of this patrol is
-kept." and shows no map of today, as a patrol cleans nothing on it. The card shows no
-photos of patrols yet: you can find them in the Roborock app. Cleans and patrols count
+kept." and shows no map of today, as a patrol cleans nothing on it.
+
+If the vacuum took photos on the patrol, "Show photos" stands under its map, with their number. Tap it to get
+them from the vacuum; the card never asks for them by itself. Tap a photo to see it large. The
+photos are not saved in Home Assistant: they are not in the tab Photos and have no star, and after 10 minutes
+the card gets them from the vacuum again. The vacuum keeps them only for a while. When it no
+longer has them, the card says so. A map that was kept before version 0.21.0 does not tell of the photos.
+
+Cleans and patrols count
 together towards the length of the history set in the [options](entities.md#options), and
 "Show older" adds to both lists.
 

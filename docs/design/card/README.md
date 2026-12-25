@@ -738,14 +738,14 @@ redraws a board only for a state it adds.
   map (`history-patrols-wide-no-map`, the fifth screen of the phone) "No map of this patrol is kept."
   stands there with the info icon, never the map of today. No board draws the map being fetched,
   saving switched off or a broken picture, which are as of a clean.
-  Where the map has photos (release 0.21.0, not built yet), "Show photos (2)" stands under that line, the only thing that asks the vacuum
+  Where the map has photos, "Show photos (2)" stands under that line, the only thing that asks the vacuum
   for them. After the tap a row of thumbnails takes its place (`history-patrols-wide-photos`, the third
   screen of the phone): those of the viewer's strip, 88 px wide at most, 4:3, 8 px between them, four
   across on a phone and then a new line, with "The photos are not saved in Home Assistant." in 12 px under
   them. A tap opens the viewer of the card, without star and delete. When the vacuum has them no more, the info icon
   and "The vacuum no longer has the photos of this patrol." stand in place of the button (the fourth screen).
   On wide the map gives up the height for the photos from the start, so that it stays where it is at the tap. No board draws the wait, "Getting the photos from the vacuum…"
-  with the ring in place of the button, nor the viewer. Its facts are rows only
+  with the ring in place of the button, nor a refusal, which is the line of a pin's photo under the button, nor the viewer. Its facts are rows only
   (Time, Started from, Type, Finish reason, Error), as a patrol cleans nothing.
 - **Statistics** (`history-statistics-wide`, `-medium`, `-phone`): in three
   equal columns Cleans over time; Rooms and Most frequent obstacles; Errors and
@@ -867,9 +867,9 @@ guard.
 | [history-statistics-phone](history-statistics-phone.html) | History, the statistics on a phone | 390 wide | `statistics`, card, History tab, Statistics chosen | now |
 | [history-statistics-states-wide](history-statistics-states-wide.html) | History, the states of the statistics | 1440 wide | none for the guard (a made board of states); compared by hand with `statistics` (another week, months, a figure known in part), `patrols` (the first week) and `empty-history` (nothing yet) | now |
 | [history-patrols-wide](history-patrols-wide.html) | History, the patrols | 1440×900 | `patrols`, panel, History tab, Patrols chosen | now |
-| [history-patrols-wide-photos](history-patrols-wide-photos.html) | History, the photos of a patrol | 1440×900 | none for the guard (no demo state yet) | redesign |
+| [history-patrols-wide-photos](history-patrols-wide-photos.html) | History, the photos of a patrol | 1440×900 | `patrols`, panel, History tab, Patrols chosen, Show photos tapped | now |
 | [history-patrols-wide-no-map](history-patrols-wide-no-map.html) | History, a patrol without a map | 1440×900 | none for the guard (no demo state); compared by hand | now |
-| [history-patrols-phone](history-patrols-phone.html) | History, the patrols on a phone | 1330 wide (five screens of 390 in two rows) | `patrols`, card, History tab, Patrols chosen: the list, then the first row opened; the other three by hand | now |
+| [history-patrols-phone](history-patrols-phone.html) | History, the patrols on a phone | 1330 wide (five screens of 390 in two rows) | `patrols`, card, History tab, Patrols chosen: the list, then the first row opened, its photos, and the second row whose photos are gone; the last by hand | now |
 | [photos-wide](photos-wide.html) | Photos, grid | 1440×900 | `photos`, panel, Photos tab | now |
 | [photos-medium](photos-medium.html) | Photos, medium layout | 900×1000 | `photos`, panel, Photos tab | now |
 | [photos-phone](photos-phone.html) | Photos on a phone | 860 wide (two screens of 390) | `photos`, card, Photos tab: the grid, then the second photo opened | now |

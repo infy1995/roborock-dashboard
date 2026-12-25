@@ -604,7 +604,7 @@
       "width": 1440,
       "height": 900,
       "stage": "now",
-      "later": "The button of the photos of an opened patrol (release 0.21.0).",
+      "later": "Nothing: all is built.",
       "demo": [{ "state": "patrols", "view": "panel", "tab": "History", "click": "[data-area=\"patrols\"]", "wait": ".clean-facts" }]
     },
     {
@@ -612,9 +612,9 @@
       "title": "History, the photos of a patrol",
       "width": 1440,
       "height": 900,
-      "stage": "redesign",
-      "later": "All of it (release 0.21.0).",
-      "demo": null
+      "stage": "now",
+      "later": "Nothing: all is built.",
+      "demo": [{ "state": "patrols", "view": "panel", "tab": "History", "click": ["[data-area=\"patrols\"]", ".patrol-photos-ask"], "wait": ".patrol-photos img" }]
     },
     {
       "file": "history-patrols-wide-no-map.html",
@@ -631,10 +631,12 @@
       "height": null,
       "screens": "Five phone screens of 390 px in two rows: the list of patrols, a patrol opened from it whose map has photos, the photos after the tap, the line when the vacuum no longer has them, and a patrol whose map is not kept.",
       "stage": "now",
-      "later": "The photos of an opened patrol (release 0.21.0).",
+      "later": "Nothing: all is built.",
       "demo": [
         { "state": "patrols", "view": "card", "tab": "History", "click": "[data-area=\"patrols\"]", "wait": ".totals" },
-        { "state": "patrols", "view": "card", "tab": "History", "click": ["[data-area=\"patrols\"]", ".record >> nth=0"], "wait": ".clean-facts" }
+        { "state": "patrols", "view": "card", "tab": "History", "click": ["[data-area=\"patrols\"]", ".record >> nth=0"], "wait": ".clean-facts" },
+        { "state": "patrols", "view": "card", "tab": "History", "click": ["[data-area=\"patrols\"]", ".record >> nth=0", ".patrol-photos-ask"], "wait": ".patrol-photos img" },
+        { "state": "patrols", "view": "card", "tab": "History", "click": ["[data-area=\"patrols\"]", ".record >> nth=1", ".patrol-photos-ask"], "wait": ".patrol-photos .info-line" }
       ]
     },
     {
