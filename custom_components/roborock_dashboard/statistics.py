@@ -10,7 +10,7 @@ Pure functions of the rows (``CleanRow``), no Home Assistant; nothing here logs.
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Iterable, Sequence
+from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta, tzinfo
 from statistics import median
@@ -41,7 +41,9 @@ _ZONE_CLEAN = 2
 # The numbers a room can have on a map; the robot's timeline names others too.
 _ROOM_IDS = range(1, 32)
 _MM2_PER_M2 = 1_000_000
-# A begin from here on is junk that a date in some zone could not hold.
+# A begin outside of these is no date: before, the robot's clock was reset; after,
+# it is junk that a date in some zone could not hold.
+_BEGIN_FIRST = int(datetime(2015, 1, 1, tzinfo=UTC).timestamp())
 _BEGIN_LIMIT = int(datetime(9999, 1, 1, tzinfo=UTC).timestamp())
 
 
@@ -70,11 +72,13 @@ class Period:
 class Ranked:
     """The most frequent codes: ``top`` holds (code, in how many cleans).
 
-    ``cleans`` is the number of cleans that knew their codes.
+    ``cleans`` is the number of cleans that knew their codes, ``unnamed`` how many of
+    them had one that nobody knows: an empty ``top`` alone is not "none".
     """
 
     cleans: int
     top: tuple[tuple[int, int], ...]
+    unnamed: int
 
 
 def _dated(rows: Iterable[CleanRow]) -> list[tuple[int, CleanRow]]:
@@ -82,7 +86,7 @@ def _dated(rows: Iterable[CleanRow]) -> list[tuple[int, CleanRow]]:
     dated = [
         (row.begin, row)
         for row in rows
-        if row.begin is not None and 0 < row.begin < _BEGIN_LIMIT
+        if row.begin is not None and _BEGIN_FIRST <= row.begin < _BEGIN_LIMIT
     ]
     return sorted(dated, key=lambda item: (item[0], item[1].id))
 
@@ -105,13 +109,19 @@ def counted_day(begin: int, zone: tzinfo, today: date) -> date:
     return min(day_of(begin, zone), today)
 
 
+def _is_recent(day: date, today: date, days: int = RECENT_DAYS) -> bool:
+    """Whether a day is one of the last days, today included."""
+    return (today - day).days < days
+
+
 def _recent(
     cleans: Iterable[CleanRow], zone: tzinfo, today: date, days: int = RECENT_DAYS
 ) -> list[CleanRow]:
     """Return the cleans of the last days, today included."""
-    first = today - timedelta(days=days - 1)
     return [
-        row for begin, row in _dated(cleans) if counted_day(begin, zone, today) >= first
+        row
+        for begin, row in _dated(cleans)
+        if _is_recent(counted_day(begin, zone, today), today, days)
     ]
 
 
@@ -192,13 +202,14 @@ def periods(
     )
 
 
-def _ranked(codes: Sequence[Iterable[int]], unknown: int) -> Ranked | None:
+def _ranked(codes: Sequence[Collection[int]], unknown: int) -> Ranked | None:
     """Rank the codes by the number of cleans, each code once per clean."""
     if len(codes) < MIN_BASE:
         return None
     counts = Counter(code for found in codes for code in set(found) if code != unknown)
     top = sorted(counts.items(), key=lambda item: (-item[1], item[0]))[:TOP]
-    return Ranked(cleans=len(codes), top=tuple(top))
+    unnamed = sum(unknown in found for found in codes)
+    return Ranked(cleans=len(codes), top=tuple(top), unnamed=unnamed)
 
 
 def ranked_obstacles(
@@ -206,7 +217,8 @@ def ranked_obstacles(
 ) -> Ranked | None:
     """Return the most frequent kinds of obstacle of the recent cleans.
 
-    An obstacle without a kind is not listed, but its clean counts to the base.
+    An obstacle without a kind is not listed, but its clean counts to the base and
+    as ``unnamed``.
     ``None`` when fewer than ``MIN_BASE`` cleans knew their obstacles.
     """
     recent = _recent(cleans, zone, today)
@@ -231,7 +243,8 @@ def pace(cleans: Sequence[CleanRow], zone: tzinfo, today: date) -> int | None:
 
     Over the days since the oldest clean when there are fewer. ``None`` when that is
     too short a time or too few cleans, when the last one is long ago, when more than
-    half of them lack their duration, or when the others took no time: never 0.
+    half of them lack their duration, or when the others took no time: never 0. With
+    some durations missing it is a minimum, as the days count in full.
     """
     span = _recent(cleans, zone, today, PACE_DAYS)
     if len(span) < PACE_MIN_CLEANS or not _recent(span, zone, today, PACE_MIN_DAYS):
@@ -258,8 +271,9 @@ class RoomStats:
 
     ``times`` and ``seconds`` (the median of a visit) are of the last
     ``RECENT_DAYS``, ``last`` is of all rows that count: those since the room was
-    last split or merged (``restarted``). ``since`` is the day they begin, ``None``
-    when it is not known: then a room without ``last`` may have been cleaned.
+    last split or merged (``restarted``), from the first sign of it on. ``since`` is
+    the day they begin, ``None`` when it is not known: then a room without ``last``
+    may have been cleaned.
     """
 
     room: int
@@ -336,12 +350,17 @@ def visit(row: CleanRow, room: int) -> Visit | None:
 
 
 def is_untold(row: CleanRow) -> bool:
-    """Whether a clean covered some floor without telling which rooms of which map."""
-    if not _is_of_rooms(row):
+    """Whether a clean covered some floor without telling which rooms of which map.
+
+    One of zones tells its place by its map alone.
+    """
+    if is_patrol(row.clean_type):
         return False
     if row.cleaned_area is not None and row.cleaned_area <= 0:
         return False
-    return not _has_map(row) or not any(
+    if not _has_map(row):
+        return True
+    return _is_of_rooms(row) and not any(
         run.room in _ROOM_IDS for run in row.rooms or ()
     )
 
@@ -368,19 +387,17 @@ class _Kept:
 def _kept(rows: Sequence[CleanRow], room: int, grid: dict[int, int] | None) -> _Kept:
     """Return the rows that count for a room of a map, given the map's rows.
 
+    They begin at the first sign of the room: its cells or a visit. Before that
+    nothing says that there was such a room.
     The size of a room is compared in time, from the oldest row. The grid of the
     current map is the last step. It does not tell the day of a split: no row is left
     then, and so no day to count from.
     """
-    if not any(room in (cells or ()) for cells in (grid, *(r.map_rooms for r in rows))):
-        # Never on a map that we saw: nothing says that it changed.
-        return _Kept(list(rows))
     kept = _Kept([])
     silent: list[CleanRow] = []
     for row in rows:
         if row.map_rooms is None:
-            if kept.restarted and not kept.rows and visit(row, room) is None:
-                # The room was gone, and nothing tells yet that it is back.
+            if not kept.rows and visit(row, room) is None:
                 continue
             kept.rows.append(row)
             silent.append(row)
@@ -413,8 +430,11 @@ def _room_stats(
 ) -> RoomStats:
     kept = _kept(rows, room, known.cells)
     visits = [found for row in kept.rows if (found := visit(row, room)) is not None]
-    first = today - timedelta(days=RECENT_DAYS - 1)
-    recent = [item for item in visits if counted_day(item.begin, zone, today) >= first]
+    recent = [
+        item
+        for item in visits
+        if _is_recent(counted_day(item.begin, zone, today), today)
+    ]
     times = [item.seconds for item in recent if item.seconds is not None]
     since = None
     if kept.rows and (visits or not kept.unsure):

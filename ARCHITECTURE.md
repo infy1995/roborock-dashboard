@@ -2220,8 +2220,11 @@ and says "not known" (`None`) rather than "long ago":
   without cells says nothing about the size, so its visits right before a split are
   not credited, and `since` stays `None` until the next visit (`unsure`). The grid of
   the current map is the last step; it does not tell the day of the split either.
-- Not seen: a split into rooms of about the same size as before, and, without kept
-  maps, any split but the one that the current grid shows.
+- A room counts from the first sign of it, its cells in a row or a visit, also when no
+  size of it is known yet. Without one `since` is `None`, never the oldest clean.
+- Not seen: a split into rooms of about the same size as before, and any split of a
+  room whose size before it is in no row, as when no map was kept. Its visits then go
+  on counting, and a room that is new in the current grid has no day.
 
 ## Showing the photos
 
