@@ -20,26 +20,11 @@ from .const import (
     START_WATCH_SECONDS,
     STATE_CLEAN_PAUSE_MAX_SECONDS,
 )
-from .parsing import CleanTimeline, CleanTimelineEventType, RobotStatus
-
-# States of a robot that cleans. At the start of a clean the robot pushes its
-# state well before core's next poll sets ``in_cleaning``.
-CLEANING_STATES = frozenset(
-    {
-        RoborockStateCode.cleaning,
-        RoborockStateCode.spot_cleaning,
-        RoborockStateCode.zoned_cleaning,
-        RoborockStateCode.segment_cleaning,
-        RoborockStateCode.robot_status_mopping,
-        RoborockStateCode.clean_mop_cleaning,
-        RoborockStateCode.clean_mop_mopping,
-        RoborockStateCode.segment_mopping,
-        RoborockStateCode.segment_clean_mop_cleaning,
-        RoborockStateCode.segment_clean_mop_mopping,
-        RoborockStateCode.zoned_mopping,
-        RoborockStateCode.zoned_clean_mop_cleaning,
-        RoborockStateCode.zoned_clean_mop_mopping,
-    }
+from .parsing import (
+    CLEANING_STATES,
+    CleanTimeline,
+    CleanTimelineEventType,
+    RobotStatus,
 )
 
 # States that may interrupt a clean seen from the state for a short while.
@@ -138,7 +123,11 @@ def is_clean_open(status: Any) -> bool:
 
 
 def is_cleaning(status: Any) -> bool:
-    """Whether the robot's state is one of cleaning (not paused, nor on its way)."""
+    """Whether the robot's state is one of cleaning (not paused, nor on its way).
+
+    At the start of a clean the robot pushes its state well before core's next poll
+    sets ``in_cleaning``.
+    """
     return _state_in(status, CLEANING_STATES)
 
 

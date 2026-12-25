@@ -102,7 +102,13 @@ from .map_file import (
     MapFileParseError,
     split_map_file,
 )
-from .map_layers import LAYER_BLOCKS, LAYERS_VERSION, cut_layers, has_dirt, read_layers
+from .map_layers import (
+    LAYER_BLOCKS,
+    LAYERS_VERSION,
+    cut_layers,
+    has_mopped,
+    read_layers,
+)
 from .map_rooms import (
     ROOM_LETTERS,
     MapFrame,
@@ -137,8 +143,16 @@ from .record import (
     is_patrol,
     parse_record_response,
 )
+from .room_passes import (
+    CLEANING_STATES,
+    ROOM_IDS,
+    RoomPass,
+    room_passes,
+    skipped_rooms,
+)
 
 __all__ = [
+    "CLEANING_STATES",
     "CLEAN_DIRECTION_SETTING",
     "DEVICE_SETTINGS",
     "DND_ACTIONS",
@@ -151,6 +165,7 @@ __all__ = [
     "OBSTACLE_KEYS",
     "READ_FIELDS",
     "REMOVE_MOP_SETTING",
+    "ROOM_IDS",
     "ROOM_LETTERS",
     "SIDE_BRUSH_SETTING",
     "WIRES_SETTING",
@@ -203,6 +218,7 @@ __all__ = [
     "ReadName",
     "RobotStatus",
     "RoomLabel",
+    "RoomPass",
     "SkippedObstacles",
     "TimelinePage",
     "blocked",
@@ -220,7 +236,7 @@ __all__ = [
     "frame_of",
     "get_device_settings",
     "groups_reading",
-    "has_dirt",
+    "has_mopped",
     "is_patrol",
     "is_rotated_map",
     "map_obstacles",
@@ -254,7 +270,9 @@ __all__ = [
     "robot_settings",
     "room_cells",
     "room_of",
+    "room_passes",
     "setting_groups",
+    "skipped_rooms",
     "split_map_file",
     "to_cells",
     "vacuum_only_code",

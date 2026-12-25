@@ -26,8 +26,8 @@ from tests.map_helpers import block, layered_map_file, map_file
 
 VACUUM = vacuum_hash("fake-duid-0001")
 FIRST, SECOND, THIRD = 1_700_000_000, 1_700_100_000, 1_700_200_000
-DIRTY = bytes([0] * 11 + [4])
-LAYERS = cut_layers(layered_map_file(dirt=DIRTY))
+MOPPED = bytes([0] * 11 + [4])
+LAYERS = cut_layers(layered_map_file(flags=MOPPED))
 PREFIX = f"Layers {VACUUM[:6]}: "
 
 
@@ -337,9 +337,9 @@ async def test_a_delete_that_fails_is_logged_by_its_type(
 @pytest.mark.parametrize(
     ("layers", "words"),
     [
-        (LAYERS, "grid and path and dirt"),
+        (LAYERS, "grid and path and mopped"),
         (cut_layers(layered_map_file()), "grid and path"),
-        (cut_layers(map_file(block(1, b"dock"))), "none of grid, path and dirt"),
+        (cut_layers(map_file(block(1, b"dock"))), "none of grid, path and mopped"),
         (b"", "no data"),
     ],
 )

@@ -522,7 +522,7 @@ class VacuumManager:
         self._unsubscribe_maps: Callable[[], None] | None = self.past_maps.add_listener(
             self.history.async_notify_change
         )
-        # The layers (route, grid, dirt) kept beside each kept picture, and the
+        # The layers (route, grid, mopped) kept beside each kept picture, and the
         # short hash their log lines name the vacuum by, as the store does.
         self._layers_loaded = layer_store is not None
         self.layers = layer_store or LayerStore(hass, vacuum_hash(self.duid))

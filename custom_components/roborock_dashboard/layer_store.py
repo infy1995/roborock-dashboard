@@ -7,7 +7,7 @@ gzip says that the robot's answer was read and held none of the layers. Files
 of another version are left alone. Which clean is read from the robot, and
 when, is not decided here, and nothing here ever asks the robot.
 
-The route, the dirt and the grid are part of the owner's home: nothing of them
+The route, the mopped places and the grid are part of the owner's home: nothing of them
 is ever logged, only sizes, counts and which layers a file holds.
 """
 
@@ -27,7 +27,7 @@ from homeassistant.core import HomeAssistant
 from .const import DOMAIN, LAYERS_MAX_BYTES
 from .parsing.map_blocks import BlockType
 from .parsing.map_file import MAX_MAP_BYTES, MapFile
-from .parsing.map_layers import LAYERS_VERSION, has_dirt, read_layers
+from .parsing.map_layers import LAYERS_VERSION, has_mopped, read_layers
 from .photo_store import _remove_folder, _unlink, _write, is_vacuum_hash
 
 _LOGGER = logging.getLogger(__name__)
@@ -74,7 +74,7 @@ def _unpack(content: bytes) -> bytes | None:
 
 
 def _describe(layers: bytes) -> str:
-    """Return which of the grid, the path and the dirt a layer file holds, as words."""
+    """Return which of grid, path and mopped places a layer file holds, as words."""
     found = read_layers(layers)
     if found is None:
         return "no data"
@@ -83,11 +83,11 @@ def _describe(layers: bytes) -> str:
         for word, there in (
             ("grid", found.find(BlockType.GRID) is not None),
             ("path", found.find(BlockType.PATH) is not None),
-            ("dirt", has_dirt(found)),
+            ("mopped", has_mopped(found)),
         )
         if there
     ]
-    return " and ".join(words) if words else "none of grid, path and dirt"
+    return " and ".join(words) if words else "none of grid, path and mopped"
 
 
 def _pack(layers: bytes) -> tuple[bytes, str]:
