@@ -13,7 +13,7 @@ import { formatTime } from '../../format/dates';
 import { cleanTarget } from '../../format/labels';
 import { DASH, formatArea, formatDuration } from '../../format/values';
 import type { MessageKey, Translate } from '../../i18n';
-import { FactList, isCleaned, isWorn, PART_HINTS, PartRow, Stat, StatGrid } from '../../ui/blocks';
+import { FactList, isCleaned, PART_HINTS, PartRow, Stat, StatGrid } from '../../ui/blocks';
 import { CleanPills, StationButtons, type AddArea } from '../../ui/controls';
 import { focusIfLost, holdsFocus } from '../../ui/focus';
 import { Question } from '../../ui/question';
@@ -221,12 +221,13 @@ export function Parts({
   // An open row that a push took away closes; a focus lost with a row goes to the first one,
   // and one lost with the question alone (the controls went) to its row.
   const focusWasIn = holdsFocus(list.current);
+  const focusWasInOpen = open !== null && holdsFocus(rows.current.get(open)?.parentElement ?? null);
   useLayoutEffect(() => {
     // Not while its reset is sent: the question is back with a row that was gone for a moment.
     if (open !== null && !sending && !shown.some((part) => part.key === open)) {
       setOpen(null);
     }
-    const kept = shown.some((part) => part.key === open) ? rows.current.get(open!) : undefined;
+    const kept = focusWasInOpen && shown.some((part) => part.key === open) ? rows.current.get(open!) : undefined;
     const next = kept ?? list.current?.querySelector<HTMLElement>('button');
     if (focusWasIn && next && focusIfLost(next)) {
       console.debug(
@@ -275,7 +276,7 @@ export function Parts({
                   <p>{t(PART_HINTS[part.key])}</p>
                   {controls && (
                     <>
-                      {isWorn(part.key) && <p class="part-keep">{t('part.keep_counter')}</p>}
+                      {!isCleaned(part.key) && <p class="part-keep">{t('part.keep_counter')}</p>}
                       <Question
                         name={t('part.reset')}
                         text={t(isCleaned(part.key) ? 'part.ask_cleaned' : 'part.ask_replaced')}

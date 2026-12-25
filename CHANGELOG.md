@@ -25,8 +25,8 @@ changes bump the minor version.
   the ones you want on the page of the vacuum. If only administrators may change the settings of
   the vacuum, that holds for these entities too, but automations and other calls without a user
   can always change them.
-- **How to clean each part.** Tap a part in Now to read how to clean it. For the filter and the
-  brushes the card also says not to reset the counter after cleaning only, as it shows how worn the
+- **How to clean each part.** Tap a part in Now to read how to clean it. For the filter and all
+  the brushes the card also says not to reset the counter after cleaning only, as it shows how worn the
   part is. With `controls: false` a part opens too, without the reset.
 
 ### Fixed

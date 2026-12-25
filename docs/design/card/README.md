@@ -173,7 +173,7 @@ to compare with (a made board, compared by hand):
   refusal) closes the question and puts the notice in the warnings and on a tile
   in the warnings' tint under the row, in the question's place, also in the narrow
   card. The tile starts with how to clean the part, in the text colour
-  (`now-parts-phone` too); under a line come, on the filter and the two brushes of the vacuum only, the
+  (`now-parts-phone` too); under a line come, on the filter and the brushes only, also the dock's, the
   12 px sentence not to reset the counter after cleaning, and the question. With `controls: false`
   the rows are buttons too and the tile has the hint alone; a second tap or Esc closes it.
 - `now-routines-find-wide`: the Routines section (a pill with a play glyph per

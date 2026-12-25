@@ -199,11 +199,8 @@ export const PART_ICONS: Record<PartKey, IconName> = {
   strainer: 'strainer',
 };
 
-/** What a due part asks for: the sensors and the strainer (or tray) are cleaned, the others replaced. */
+/** What a due part asks for: the sensors and the strainer (or tray) are cleaned, the others replaced, whose counter tells their wear. */
 export const isCleaned = (part: PartKey) => part === 'sensor' || part === 'strainer';
-
-/** The parts whose counter tells their wear: cleaning them is no reason to reset it. */
-export const isWorn = (part: PartKey) => part === 'filter' || part === 'main_brush' || part === 'side_brush';
 
 /**
  * A part as the maintenance screen of the Roborock app shows it: its icon, its

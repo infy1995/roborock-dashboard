@@ -333,8 +333,19 @@ describe('the question before a part counter starts again', () => {
     await again(stationControls(), PARTS.slice(0, 2));
     expect(questions()).toEqual([]);
     expect(document.activeElement).toBe(row('Filter'));
+    expect(lines()).toEqual(['roborock-dashboard-card: parts: the focused row went; focus to the first one']);
     await again(stationControls());
     expect(questions()).toEqual([]);
+  });
+
+  it('is no place for the focus of another row that went: that goes to the first row', async () => {
+    root = await mount(view(stationControls()));
+    await tap(row('Main brush'));
+    row('Sensors').focus();
+    await again(stationControls(), PARTS.slice(0, 2));
+    expect(open()).toEqual(['Main brush']);
+    expect(document.activeElement).toBe(row('Filter'));
+    expect(lines()).toEqual(['roborock-dashboard-card: parts: the focused row went; focus to the first one']);
   });
 
   it('says under its own row that the reset failed, and leaves the name and the focus of the row alone', async () => {
@@ -392,7 +403,7 @@ describe('the question before a part counter starts again', () => {
     ['Main brush', 'main_brush', 'Take the brush out, remove hair and clean its ends.', true],
     ['Side brush', 'side_brush', 'Take the brush off and remove the hair.', true],
     ['Sensors', 'sensor', 'Wipe the sensors with a dry cloth.', false],
-    ['Dock brush', 'dock_brush', 'Remove hair and dirt from the brush.', false],
+    ['Dock brush', 'dock_brush', 'Remove hair and dirt from the brush.', true],
     ['Dock strainer', 'strainer', 'Remove dirt and hair. If this part comes out, rinse it and seat it firmly again.', false],
   ] as const)('comes after how to clean the %s, and on what wears after why not to reset it then', async (name, key, hint, wears) => {
     root = await mount(view(stationControls(), [made(key)]));
@@ -435,7 +446,7 @@ describe('the question before a part counter starts again', () => {
     await again(null);
     expect([open(), questions()]).toEqual([['Sensors'], []]);
     expect(document.activeElement).toBe(row('Sensors'));
-    expect(lines()).toContain('roborock-dashboard-card: parts: the focused question went; focus to its row');
+    expect(lines()).toEqual(['roborock-dashboard-card: parts: the focused question went; focus to its row']);
   });
 
   it('tells how to clean each part in Polish', async () => {
@@ -452,7 +463,7 @@ describe('the question before a part counter starts again', () => {
       ['Wyjmij szczotkę, usuń włosy i oczyść jej końce.', worn],
       ['Zdejmij szczotkę i usuń z niej włosy.', worn],
       ['Przetrzyj czujniki suchą szmatką.'],
-      ['Usuń ze szczotki włosy i brud.'],
+      ['Usuń ze szczotki włosy i brud.', worn],
       ['Usuń brud i włosy. Jeśli ta część się wyjmuje, opłucz ją i dobrze osadź z powrotem.'],
     ]);
   });

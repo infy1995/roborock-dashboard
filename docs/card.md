@@ -725,7 +725,7 @@ actions (see [Controls](#controls)), and a part opens how to clean it and the re
   its own, the sensors and the strainer or tray "Clean soon".
 - **How to clean a part.** Tap its row (on the dock or during a clean) and a tile under it says
   how, one part at a time; a second tap or Esc closes it. These are short general hints: the
-  manual of your vacuum comes first. The filter and the brushes of the vacuum wear out, so for
+  manual of your vacuum comes first. The filter and the brushes, also the dock's, wear out, so for
   them the card adds "Don't reset the counter after cleaning only: it shows how worn the part
   is."
 - **Resetting a counter.** Under the hint the card asks "Part replaced? The counter starts

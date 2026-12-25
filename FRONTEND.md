@@ -719,8 +719,8 @@ are the rules of the controls, which the pull requests that add them keep; where
   every row of Parts is a button with a chevron, also while a clean runs and with
   `controls: false`; a tap opens a tile under it, one row at a time. It starts with how to
   clean the part (`PART_HINTS` of `ui/blocks.tsx`: general words of our own, never a step that
-  only some models allow without saying so). With controls a line follows, then on the filter and the
-  two brushes of the vacuum (`isWorn`), in 12px, not to reset the counter after cleaning only, and the
+  only some models allow without saying so). With controls a line follows, then on the parts that
+  wear (not `isCleaned`: the filter and all the brushes, also the dock's), in 12px, not to reset the counter after cleaning only, and the
   question, whose `role="group"` holds neither. Cancel, Esc and a second
   tap close the tile, the focus back on the row. "Reset the counter" sends
   `reset_part` once: the ring stands in its pill, the question stays and Cancel
