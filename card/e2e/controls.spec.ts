@@ -236,15 +236,17 @@ test('a phone resumes an unfinished clean and starts out of an error, under its 
     const button = card.locator('.control-row').getByRole('button', { name });
     await expect(button).toBeVisible();
     await expect(button).toBeEnabled();
-    const { x, y, width, height } = (await button.boundingBox())!;
-    const hit = await button.evaluate(
-      (node, [px, py]) => node.contains((node.getRootNode() as ShadowRoot).elementFromPoint(px, py)),
-      [x + width / 2, y + height / 2],
-    );
-    expect(hit, 'a tap in the middle of the button hits it').toBe(true);
-    const text = card.locator('.control-note');
-    await expect(text).toHaveText(note);
-    expect((await text.boundingBox())!.y).toBeGreaterThanOrEqual(y + height);
+    await expect(card.locator('.control-note')).toHaveText(note);
+    // Measured in one go: what loads meanwhile above them moves both.
+    const seen = await button.evaluate((node) => {
+      const root = node.getRootNode() as ShadowRoot;
+      const { x, y, width, height, bottom } = node.getBoundingClientRect();
+      return {
+        hit: node.contains(root.elementFromPoint(x + width / 2, y + height / 2)),
+        below: root.querySelector('.control-note')!.getBoundingClientRect().top >= bottom,
+      };
+    });
+    expect(seen, 'a tap in the middle of the button hits it, the note is below it').toEqual({ hit: true, below: true });
     await button.click();
     await expect(card.locator('.control-row').getByRole('button', { name: 'Pause' })).toBeVisible();
   }
