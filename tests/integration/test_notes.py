@@ -12,10 +12,11 @@ import pytest
 from roborock import RoborockStateCode
 
 from custom_components.roborock_dashboard import manager as manager_module
+from custom_components.roborock_dashboard.control import ControlResult, async_control
 from custom_components.roborock_dashboard.notes import StatusNotes
 from custom_components.roborock_dashboard.parsing.device_settings import DeviceValues
 from custom_components.roborock_dashboard.source import RawCommandSource
-from tests.live_helpers import ACTIVE, IDLE
+from tests.live_helpers import ACTIVE, IDLE, set_update_success
 from tests.parsing.test_device_settings import DND, QUIET
 from tests.photo_robot import SHORT, Setup
 from tests.sim.core import Simulated
@@ -28,6 +29,14 @@ PAUSED = ACTIVE | {"state": RoborockStateCode.paused}
 # Bit 14 of the upper half of the feature number: the robot says why its map is
 # not saved.
 TELLS_MAP = 1 << (32 + 14)
+# What the robot answers for its own settings, but for do not disturb.
+ANSWERS = {
+    "voice_assistant": 1,
+    "assistant_light": 0,
+    "button_light": 1,
+    "offline_map": 0,
+}
+GOES_ON = replace(QUIET, actions=(("resume", 0),))
 
 
 @pytest.fixture(autouse=True)
@@ -80,13 +89,7 @@ async def test_a_robot_that_goes_on_in_its_quiet_hours_says_so_once_read(
     monkeypatch.setattr(manager_module, "DEVICE_GIVE_WAY_SECONDS", 0.05)
     setup.robot.facts = DND
     setup.robot.quiet = NIGHT
-    setup.robot.device_answers = {
-        "voice_assistant": 1,
-        "assistant_light": 0,
-        "button_light": 1,
-        "offline_map": 0,
-        "dnd": replace(QUIET, actions=(("resume", 0),)),
-    }
+    setup.robot.device_answers = ANSWERS | {"dnd": GOES_ON}
     await setup.poll()
     # Nobody asked for the settings yet, so nothing is known against it.
     assert setup.manager.live.notes == StatusNotes(quiet_hours=NIGHT)
@@ -101,6 +104,104 @@ async def test_a_robot_that_goes_on_in_its_quiet_hours_says_so_once_read(
         "quiet hours (kct None, map reason None)",
         "none (kct None, map reason None)",
     ]
+
+
+async def test_a_vacuum_that_is_not_reached_is_promised_nothing(setup: Setup) -> None:
+    robot = setup.robot
+    robot.facts = DND
+    robot.quiet, robot.off_peak_wait, robot.reports_unsaved_map = NIGHT, True, True
+    robot.core_values = DeviceValues(off_peak=1, off_peak_time="22:00-07:00")
+    moved = {"kct": 1500, "unsave_map_reason": 1, "unsave_map_flag": 0}
+    await setup.poll(PAUSED | moved)
+    told = setup.manager.live.notes
+    assert told == StatusNotes(25, NIGHT, "dock_moved", True, "22:00")
+    pushed: list[StatusNotes] = []
+    setup.manager.add_live_listener(lambda live, _events: pushed.append(live.notes))
+
+    # Core keeps its last status; what comes next is not known any more.
+    set_update_success(setup.core, ok=False)
+    await setup.settle()
+    assert pushed[-1] == StatusNotes(quiet_hours=NIGHT, map="dock_moved")
+
+    set_update_success(setup.core, ok=True)
+    await setup.settle()
+    assert pushed[-1] == told
+
+
+async def test_a_pause_without_an_open_clean_ends_nothing(setup: Setup) -> None:
+    await setup.poll(PAUSED | {"kct": 1500, "in_cleaning": 0})
+    assert setup.manager.live.notes == StatusNotes()
+
+
+async def test_a_robot_with_several_quiet_periods_tells_no_hours(setup: Setup) -> None:
+    setup.robot.quiet = NIGHT
+    setup.robot.facts = replace(DND, has_dnd_list=True)
+    await setup.poll()
+    assert setup.manager.live.notes == StatusNotes()
+
+
+async def test_the_notes_are_there_from_the_start(setup: Setup) -> None:
+    await setup.poll(PAUSED | {"kct": 1500})
+    await setup.reload()
+    assert setup.manager.live.notes == StatusNotes(pause_minutes=25)
+
+
+async def test_an_answer_that_changes_no_row_changes_the_note(setup: Setup) -> None:
+    """A robot whose rows do not show what do not disturb holds back."""
+    setup.robot.facts = replace(DND, is_support_custom_dnd=False)
+    setup.robot.quiet = NIGHT
+    setup.robot.device_answers = ANSWERS | {"dnd": QUIET}
+    await setup.poll()
+    assert setup.manager.async_read_device_settings("robot") == "ok"
+    await setup.settle()
+    rows = setup.manager.live.device_settings
+    assert setup.manager.live.notes == StatusNotes(quiet_hours=NIGHT)
+
+    setup.robot.device_answers["dnd"] = GOES_ON
+    setup.clock.now += 11
+    assert setup.manager.async_read_device_settings("robot") == "ok"
+    await setup.settle()
+    assert setup.manager.live.device_settings == rows
+    assert setup.manager.live.notes == StatusNotes()
+
+
+@pytest.mark.parametrize(
+    ("option", "time", "hours"),
+    [("1", "21:00-06:00", ("21:00", "06:00")), ("0", None, None)],
+)
+async def test_hours_changed_here_count_until_core_has_new_data(
+    setup: Setup,
+    monkeypatch: pytest.MonkeyPatch,
+    option: str,
+    time: str | None,
+    hours: tuple[str, str] | None,
+) -> None:
+    monkeypatch.setattr(manager_module, "CONTROL_SPACING_SECONDS", 0)
+    changed = replace(QUIET, enabled=int(option), period=time or QUIET.period)
+    setup.robot.facts, setup.robot.quiet = DND, NIGHT
+    setup.robot.device_answers = ANSWERS | {"dnd": QUIET}
+    setup.core.data = object()
+    await setup.poll()
+    assert setup.manager.async_read_device_settings("robot") == "ok"
+    await setup.settle()
+    setup.robot.device_answers["dnd"] = changed
+    data = {"group": "robot", "setting": "dnd", "option": option}
+    if time is not None:
+        data["time"] = time
+
+    result = await async_control(setup.manager, "set_device_setting", data)
+    await setup.settle()
+
+    assert result == ControlResult("ok")
+    assert setup.manager.live.notes.quiet_hours == hours
+    # An update that brought nothing: core still has the hours from before.
+    await setup.poll()
+    assert setup.manager.live.notes.quiet_hours == hours
+    # Core read them itself: from here on its hours count, whatever they are.
+    setup.robot.quiet = ("20:00", "05:00")
+    setup.core.data = object()
+    await setup.poll()
+    assert setup.manager.live.notes.quiet_hours == ("20:00", "05:00")
 
 
 async def test_facts_that_cannot_be_read_keep_what_was_told(

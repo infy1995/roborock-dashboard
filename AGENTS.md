@@ -214,10 +214,13 @@ state of a board says so (FRONTEND rule 10).
   the status light and off-peak charging, which we never read. Ours, by the same rules:
   `get_voice_service_switch`, `get_ap_mic_led_status`, `get_led_status`,
   `get_offline_map_status` and `get_dnd_timer`. Core polls the last one too, but drops
-  what is suppressed, so all of do not disturb comes from our own answer, never from
-  core's. A robot that keeps several periods of do not disturb (bit 140 of the feature
-  text of the account, which core's device holds) has none of its rows: other commands
-  set them.
+  what is suppressed, so all of its rows come from our own answer, never from core's.
+  The one exception is the note on Now that do not disturb may hold back a clean: it
+  asks for nothing, so it takes core's hours, and whether a clean is held back from our
+  own answer when one was read. After a change of ours our answer gives the hours too,
+  until core has new data. A robot that keeps several periods of do not disturb (bit
+  140 of the feature text of the account, which core's device holds) has none of its
+  rows: other commands set them.
 - The schedules stored on the vacuum are read on a client's request only
   (`roborock_dashboard/schedules`), on a robot with feature 122, never from a timer:
   `get_timezone`, `get_timer_summary`, then one `get_timer_detail` per schedule, and once

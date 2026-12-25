@@ -559,7 +559,8 @@ is a fault. The card cannot change the map: check it in the Roborock app.
   dock and while the dock works, the large line says that instead of the room
   ("Going to wash the mop", "Going to empty the bin").
 - While the clean is paused and the vacuum tells it, a line under the figures says in about how
-  many minutes the vacuum may end the clean by itself, or that it may do so soon.
+  many minutes the vacuum may end the clean by itself, or that it may do so soon. It is not
+  there while Home Assistant does not reach the vacuum.
 - Under them stand the [buttons of the clean](#controls): skipping the place,
   [adding an area](#adding-an-area), emptying the bin, washing the mop and going back to cleaning. A tap sends one
   command for what the card showed. After Skip the buttons come back with the new

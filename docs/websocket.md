@@ -154,7 +154,8 @@ Each item of `events`:
 ### Notes
 
 `notes` is worked out from what the core Roborock integration holds, without a request. A fact
-that is not known, or that the vacuum does not report, says nothing.
+that is not known, or that the vacuum does not report, says nothing. While core does not
+reach the vacuum `pause_minutes` is null and `off_peak` false; the other two stay as last known.
 
 | Field | Type | Meaning |
 | --- | --- | --- |

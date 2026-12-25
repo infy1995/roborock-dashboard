@@ -1288,7 +1288,13 @@ each core update and when a read of the settings ends, as the answer of do not
 disturb says whether it holds back a clean. Nothing is sent for them: until a
 client had that setting read, its hours count as holding back. Off-peak charging
 is told only while core's timer is on, as the robot may report a wait of an
-earlier one. A failure keeps the notes shown before.
+earlier one. While core does not reach the vacuum neither the end of a pause nor the
+wait for off-peak hours is told, as both promise what comes next from an old status;
+the map and the hours stay. After a change of do not disturb by a control our own
+answer gives the hours until core has new data (`_dnd_changed`). Core also hands out new
+data for a push of the robot, which does not carry the hours, so after one core's old
+hours can show until its next poll; so they do after a change that got no answer. A
+failure keeps the notes shown before.
 
 The rooms of the current map are read the same way, at the start and on each
 core update, from the raw bytes of the parsed content of the current map

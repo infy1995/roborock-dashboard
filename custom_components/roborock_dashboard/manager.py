@@ -740,6 +740,9 @@ class VacuumManager:
         # forgets them): the last answer of each read, the reads that failed or
         # found no turn, and when each last ended (``time.monotonic()``).
         self._device_answers: dict[ReadName, DeviceAnswer] = {}
+        # Whether a control changed do not disturb after core's last new data: until
+        # the next the hours of our own answer are the newer ones.
+        self._dnd_changed = False
         self._device_unread: set[ReadName] = set()
         # The last read of the robot's region was asked by the settings of the rooms,
         # and no client asked for the carpets since: its failure is none of theirs.
@@ -1057,7 +1060,8 @@ class VacuumManager:
 
         What was told before stays when it cannot be read. Logged on change, with the
         robot's own numbers: how it counts them is known from few robots. The seconds of
-        a pause count down, so only that there are some is a change.
+        a pause count down, so only that there are some is a change. While core does not
+        reach the vacuum its status is an old one: nothing is promised from it.
         """
         status = self.coordinator.properties_api.status
         short = short_id(self.duid)
@@ -1065,16 +1069,20 @@ class VacuumManager:
         resume = (
             dict(dnd.actions).get("resume") if isinstance(dnd, DndSetting) else None
         )
+        reached = self.core_available
         try:
+            quiet = self.source.quiet_hours()
+            if self._dnd_changed and isinstance(dnd, DndSetting):
+                quiet = dnd.hours
             notes = status_notes(
                 status,
-                clean_open=is_clean_open(status),
-                quiet=self.source.quiet_hours(),
+                clean_open=reached and is_clean_open(status),
+                quiet=quiet,
                 resume_suppressed=None if resume is None else resume == 1,
                 has_dnd_list=self.source.device_facts().has_dnd_list,
                 reports_map=self.source.reports_unsaved_map,
                 has_map=self.source.current_map_flag() is not None,
-                waits_off_peak=self.source.waits_off_peak(),
+                waits_off_peak=reached and self.source.waits_off_peak(),
                 off_peak_time=self.source.core_device_values().off_peak_time,
             )
         except Exception as err:  # as in a core update: log, never raise
@@ -1942,6 +1950,7 @@ class VacuumManager:
                 if (answer := getattr(sent, READ_FIELDS[name])) is not None:
                     self._device_answers[name] = answer
                     self._device_unread.discard(name)
+                    self._dnd_changed = self._dnd_changed or name == "dnd"
         else:
             change = self._sent_device_values(
                 setting, commands, before, DEVICE_HOLD_SECONDS
@@ -3627,9 +3636,12 @@ class VacuumManager:
 
         The values of our own answer give way to it, for a control and on the
         card (where a plain water level of a slider model does not count); the
-        sequence and the time of the last read stay.
+        sequence and the time of the last read stay. New data also ends the time in
+        which our own hours of do not disturb count.
         """
         if self.coordinator.last_update_success:
+            if self._core_data_new:
+                self._dnd_changed = False
             self._status_values = None
             self._take_shown_codes(
                 cleaning_values(self.coordinator.properties_api.status),
