@@ -20,6 +20,11 @@ changes bump the minor version.
   it, and to charge.
 - **A word before mopping.** With the mode Mop, more than 72 hours after the last clean, a line over
   Clean says that it is worth vacuuming first.
+- **Settings of the dock for your automations.** Three new entities: when to empty the bin,
+  when to wash the mop and how much water to use for it. They are disabled by default; enable
+  the ones you want on the page of the vacuum. If only administrators may change the settings of
+  the vacuum, that holds for these entities too, but automations and other calls without a user
+  can always change them.
 
 ### Fixed
 

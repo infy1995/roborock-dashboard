@@ -23,7 +23,7 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 | `notes.py` | `StatusNotes`, what Now says that is no fault (when a paused clean may end, the hours of do not disturb, what the robot reports of its map, the wait for off-peak hours), and `status_notes`, which works it out from core's status trait and what `source.py` tells of core's timers; pure, a fact that is not known gives none. |
 | `schedules.py` | `ScheduleBook`, the schedules of one vacuum as last read, in memory only: whether a client's request may have them read (`may_ask`), what a series of reads brought (`begin`, `expect`, `add`, then `read`, `in_app` or `failed`), what a control read of one meanwhile (`note`, `gone`), when they are in doubt (`observe`, `doubt`), the ids of the patrols (`patrols`), and what the card shows of them with the next clean (`view`) or of one (`entry`). No request, no Home Assistant import |
 | `map_bound.py` | `MapBound`, a value of the robot kept in memory for one map and the version of its rooms (the cleaning order, the settings of each room): what answers a client without a request within `MAP_READ_FRESH_SECONDS`, the one read that keeps or drops an answer, and what a control stored. No Home Assistant import |
-| `options.py` | The options of the options flow as the integration reads them: the numbers with their defaults and limits, the switch "Save obstacle photos", on only when it is true, the switch "Keep maps of past cleans", on unless it is false, and who may change the settings of the vacuum (`change_device_settings`), everybody unless it is set to administrators, and those of the camera with deleting photos (`change_camera_settings`), administrators unless it is set to all; `may_change` takes the one of the group. |
+| `options.py` | The options of the options flow as the integration reads them: the numbers with their defaults and limits, the switch "Save obstacle photos", on only when it is true, the switch "Keep maps of past cleans", on unless it is false, and who may change the settings of the vacuum (`change_device_settings`), everybody unless it is set to administrators, and those of the camera with deleting photos (`change_camera_settings`), administrators unless it is set to all; `may_change` takes the one of the group, and `async_user_may_change` asks it for the user of a call of an action: a call without a user (an automation, HomeKit) may, and a user that is not found may not. |
 | `source.py` | `CleanDataSource`, the protocol for where clean data comes from, and `RawCommandSource`, which implements it with core's properties and command channel; also the one door for a control's commands (`async_send`) and the features the controls depend on (`features`), and for the settings of each room the read of their table (`room_settings`), and for the settings of the vacuum and the dock what the two can do (`device_facts`), the values core has (`core_device_values`) and our own reads of the others (`async_read_device`) and of the robot's status before a change (`async_robot_status`), and the reads of the schedules the robot keeps (`async_robot_init`, where it keeps them, `async_timezone`, `async_timer_ids`, `async_timer`), with `RobotRun`, what is read once per run of Home Assistant (the robot's region, and whether it was asked, and from the same answer whether the robot itself keeps its schedules, `schedules_on_robot`). |
 | `control.py` | The control command of the second path of the writes: the allowlist `RULES`, that is `COMMANDS` (the rows by action: `set_setting`, the cleaning settings and the passes, `rooms`, a clean of the chosen rooms, `zones`, a clean of drawn zones, `reset_part`, a part's counter, `order`, the cleaning order of the rooms, `set_room_settings`, the settings of some rooms, `custom_rooms` and `custom_zones`, a clean of rooms or zones with settings of their own, `whole_home`, a clean of the whole home, `clean_tray` and `drain_tank`, the jobs of the dock, `switch_schedule`, `delete_schedule` and `save_schedule`, a schedule that the vacuum keeps, and during a clean `skip`, `add_area` and `back_to_clean`) and `DEVICE_RULES` (a row for each setting of the vacuum and the dock, for the action `set_device_setting`), its rows (`CommandRule`, found by `rule_of`), what a row checks against (`ControlContext`), the answers (`ControlResult`) and `async_control`, which builds and sends in the manager's control slot. |
 | `history.py` | `CleanHistory`, the history of finished cleans of one vacuum: sending one request at a time (a record or its timeline), by the fill or on demand, second reads of early records and notifying listeners. |
@@ -47,6 +47,7 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 | `entity.py` | `DashboardEntity`, the base of the entities, linked to the vacuum device core registered, available exactly when the vacuum is (writing its state on a change), and `LiveDashboardEntity` for those following the live clean; adds the entities of each manager once that device exists. |
 | `event.py` | The event entities: "Clean timeline", one event per new timeline step, and "Clean finished", one per clean newly added to the history, none for a patrol. |
 | `sensor.py` | The "Last clean event" and "Live timeline events" sensors. |
+| `select.py` | `DockSettingSelect`, one per setting of the dock that core polls without an entity of its own (`dust_collection_switch`, `smart_wash`, `wash_towel_mode`), disabled by default: value and options from the rows of `LiveClean.device_settings`, a change through `async_control`, and every other end than `ok` as a translated error. |
 | `websocket.py` | The commands that serve the live clean and the clean history to the card, among them `subscribe_statistics`, the figures of the cleans, `record_map` and the `past_map` of a record, `control` with one schema per action, `map_rooms`, the room grid and frame of the current map, `clean_order`, the cleaning order of its rooms, `room_settings`, their settings and what they may be set to, `device_settings`, which starts the reads of the settings of the vacuum or the dock, `schedules`, which starts those of the schedules the vacuum keeps and says what one may be set to, and `refresh`, which has core read the vacuum once more ([docs/websocket.md](docs/websocket.md)). |
 | `card.py` | Serves the built card bundle and registers it as a dashboard resource, or as an extra JavaScript URL with YAML-mode resources. |
 | `config_flow.py` | The confirm-only config flow and the options flow. |
@@ -121,9 +122,11 @@ rules are in
 [AGENTS.md](AGENTS.md#scope-and-safety), the card's side in
 [FRONTEND.md](FRONTEND.md#controls).
 
-There are two paths, both started by a user only: the first by a tap in the
+There are two paths, both started by a request only: the first by a tap in the
 card, the second by a request of any signed-in websocket client, which the card
-is.
+is, and for three settings of the dock also by a call of an action on their
+[select entities](#settings-of-the-vacuum-and-the-dock), by a person, an automation or
+another caller of Home Assistant.
 
 ```text
 start, pause, resume, to the dock, the station's actions, Find the robot, a routine:
@@ -753,7 +756,8 @@ connection may not change, by `may_change` of `options.py`: with the option "Who
 settings of the vacuum" set to administrators only all but that of the camera, and unless "Who
 can change the settings of the camera" is set to all users the group `camera`
 (`CAMERA_GROUP`), which it names also without a row of it, as the same option decides who
-may delete a saved photo. It is asked in three places:
+may delete a saved photo. The selects (below) ask
+`async_user_may_change`; the websocket asks in three places:
 
 - `ws_control`, for `set_device_setting` and for the changes of a schedule
   (`SCHEDULE_ACTIONS`, which go by the group `robot`, `ROBOT_GROUP`), before `async_control`:
@@ -777,6 +781,18 @@ may delete a saved photo. It is asked in three places:
   instead of taking a star that alone keeps the photo from the next pruning. Both go by
   one rule, `_due`, and it is judged in the turn of the change, so that no other change
   comes between.
+
+**The selects.** `select.py` adds one for each of its three settings that has a row when the
+vacuum's manager is added. A live listener adds each of the others once, when its row first
+comes, since core has no values when its first reads failed; it asks for nothing. Each select
+follows the live listener and writes its state on a change only.
+Its options are translation keys (`every_20_min`), mapped from the codes of the row. A row that
+is gone, or a value without a name there, is no option (`unknown`); a value the robot offers no
+choice for is its own only option, and choosing it is refused. `async_select_option` takes the
+user of its context before it waits for anything, as the next call of the entity replaces the
+context, asks `async_user_may_change`, then runs `async_control` with `set_device_setting`. A
+refusal is a `ServiceValidationError`, all else but `ok` a `HomeAssistantError`, each with a key
+of `exceptions` in `strings.json`.
 
 **The reads.** `async_read_device_settings` answers a client at once and puts the
 reads into a queue (`_device_queue`), which one background task works off

@@ -134,3 +134,43 @@ How it works:
 Steps arrive a little after they happened, so do not use them for anything that
 has to react instantly. The `time` attribute holds the robot's own time of the
 step.
+
+## Empty the bin only after a clean at night
+
+With the [settings of the dock](entities.md#settings-of-the-dock-select-entities) as
+entities, an automation can change them. Enable "When to empty the bin" first; it is
+disabled by default.
+
+```yaml
+automation:
+  - alias: Quiet bin at night
+    triggers:
+      - trigger: time
+        at: "21:00:00"
+        id: night
+      - trigger: time
+        at: "08:00:00"
+        id: day
+    conditions:
+      - condition: not
+        conditions:
+          - condition: state
+            entity_id: select.my_vacuum_when_to_empty_the_bin
+            state: unavailable
+    actions:
+      - action: select.select_option
+        target:
+          entity_id: select.my_vacuum_when_to_empty_the_bin
+        data:
+          option: "{{ 'after_clean' if trigger.id == 'night' else 'during_clean' }}"
+```
+
+- `during_clean` is there only if your vacuum offers it.
+- The condition ends the run while the entity is unavailable, as when the vacuum is offline.
+  Without it Home Assistant would leave the entity out with only a warning in the log, and the
+  automation would go on as if the change had been made.
+- If the vacuum is busy with other requests or does not confirm the change, the action ends with
+  an error, which is in the trace of the automation. Nothing is tried again.
+- To change more than one of these settings, use one action after another. At most two changes
+  go at once, one being sent and one waiting; in a scene or in `parallel` a third ends with the
+  error.

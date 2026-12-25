@@ -77,6 +77,8 @@ modules = [
   "custom_components/roborock_dashboard/record_retries.py",
   # The option to save photos, which gates reading them in the background.
   "custom_components/roborock_dashboard/options.py",
+  # The entities that change a setting of the dock, and who may.
+  "custom_components/roborock_dashboard/select.py",
   # The only place that talks to python-roborock.
   "custom_components/roborock_dashboard/source.py",
   # What comes from the robot is checked and converted here.

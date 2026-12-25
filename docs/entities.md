@@ -1,8 +1,8 @@
 # Entities
 
 For every vacuum of the core Roborock integration (Roborock V1 protocol), four
-entities are added to the vacuum's device page. Area, time and battery of the
-current or last clean stay with the entities of the core integration; these show
+entities are added to the vacuum's device page, and up to three more for settings of its dock. Area, time and battery of the
+current or last clean stay with the entities of the core integration; the four show
 what the robot reports step by step, and each clean that finished with its
 record. The integration keeps those records in a
 [clean history](#clean-history). It changes nothing on your vacuum by itself: the
@@ -28,7 +28,9 @@ carpets and nine of how it drives and cleans on floors (those of the carpets and
 the floors not while a clean runs; tried on the simulated vacuum only), and have the dock clean its tray or drain
 the vacuum's tank, on a robot and a dock that can. It can also save a [schedule](card.md#schedule) that the vacuum
 keeps, turn it on or off, or delete it (tried on the simulated vacuum only), which cannot be undone; only the card asks before
-a delete. Apart from these robot controls, the integration
+a delete. Three of the dock's settings can also be changed through their
+[select entities](#settings-of-the-dock-select-entities), disabled by default, by a person or
+an automation. Apart from these robot controls, the integration
 changes only what Home Assistant saved: any signed-in user can
 add [obstacle photos](photos.md) to favorites and remove them,
 [administrators can delete them](photos.md#who-can-see-and-delete-them), and
@@ -52,6 +54,9 @@ clean timeline come with the first read after the return.
 | `event.<vacuum>_clean_timeline` | Clean timeline | Fires one event for every new step of the clean timeline. |
 | `sensor.<vacuum>_last_clean_event` | Last clean event | The type of the latest step. |
 | `sensor.<vacuum>_live_timeline_events` | Live timeline events | Diagnostic: how many steps the timeline holds. Disabled by default. |
+| `select.<vacuum>_when_to_empty_the_bin` | When to empty the bin | [Setting of the dock](#settings-of-the-dock-select-entities). Disabled by default. |
+| `select.<vacuum>_when_to_wash_the_mop` | When to wash the mop | Setting of the dock. Disabled by default. |
+| `select.<vacuum>_water_for_washing_the_mop` | Water for washing the mop | Setting of the dock. Disabled by default. |
 
 The entity ids are shown for an English system; with another server language,
 such as Polish, they can differ.
@@ -165,6 +170,42 @@ are not shown ("+1 entity not shown"), select "Live timeline events" and switch
 on "Enabled" (or find it in Settings > Devices & services > Entities, with the
 filter showing disabled entities). It shows 0 while the timeline is empty, and is unknown on a robot without a live timeline. Its
 attribute `supports_live` is the same as above.
+
+## Settings of the dock (select entities)
+
+Three settings of the dock from the card's [Settings tab](card.md#settings), for your
+automations. Each is added only if your vacuum and dock have it: when the integration starts, or
+as soon as the Roborock integration knows its value, if the vacuum was offline then. It is
+disabled by default: enable it as described above. The Roborock integration of Home
+Assistant has no entities for them.
+
+| Entity | Options (as an automation writes them) |
+| --- | --- |
+| When to empty the bin | `never`, `after_clean`, `during_clean` (during a clean too) |
+| When to wash the mop | `after_room`, `every_10_min`, `every_15_min`, `every_20_min`, `every_25_min` |
+| Water for washing the mop | `automatic`, `low`, `medium`, `high` |
+
+- An entity offers only what the card offers for your vacuum. It is unknown while the value is
+  not known or is one that the integration has no name for. If your dock gives no choice, its
+  value is the only option and cannot be set.
+- A change is sent when somebody or an automation chooses an option, never on a restart, a
+  reload or an update. It goes the way of a change in the card, also while the vacuum cleans.
+- While the entity is unavailable, Home Assistant leaves it out of the action: nothing is sent
+  and there is no error, only a warning in the log, and an automation goes on. Check the entity in
+  a condition, as in the example.
+- When a change of an available entity does not go through, the action ends with an error that
+  says why, and an automation stops there: the vacuum is busy with other requests, is updating or
+  reports that it is offline, or did not confirm the change. In the last case it may still have
+  made it; the entity follows what the Roborock integration reads next.
+- At most two changes at once: one that is being sent and one that waits for it, those from the
+  card included. A third ends with the error. So change several settings one after another, in
+  a sequence: a scene, or `parallel`, with all three can leave one out.
+- With the [option](#options) "Who can change the settings of the vacuum" set to
+  administrators only, other users are refused here too, also in a script or a scene that they
+  start. A call without a user is not refused: that of an automation, whoever set it off, also by
+  running it by hand, and that of HomeKit.
+
+See [an example](automations.md#empty-the-bin-only-after-a-clean-at-night).
 
 ## Event types
 
@@ -558,7 +599,7 @@ Dashboard). Changing an option reloads the integration.
 | Save obstacle photos | on or off | off | Keeps the photos your vacuum takes of obstacles and pets on this Home Assistant, also in its backups. They are camera pictures of your home. Only the photos of the map in use are saved, one at a time, after the timeline and before the clean history and maps; turning it off keeps what was saved until it expires. A photo you [select on the map](photos.md#a-photo-from-the-map) is asked for and shown also with this off, but not saved. See [Obstacle photos](photos.md). |
 | Keep photos for | 1 to 90 days | 7 | Days until a saved photo is deleted. At most 500 photos outside [favorites](photos.md#favorites-and-delete) per vacuum are kept; favorites do not expire. Removing the integration deletes all of them. |
 | Keep maps of past cleans | on or off | on | Keeps the map of each finished clean with the robot's route and the obstacles, and the data of the dirt and of where it mopped. Both are saved in Home Assistant and in its backups. Off: nothing is read or stored; maps already kept stay and go with their cleans. See [Maps of past cleans](#clean-history). |
-| Who can change the settings of the vacuum | All users, or Administrators only | All users | Covers the [Settings tab](card.md#settings) of the card: dock, carpets, floors and vacuum, and the schedule: adding or changing a clean, turning it on or off and deleting it. Turning on a patrol, which drives through your home with the camera, also needs the right to change the settings of the camera. With "Administrators only" the integration refuses a change by anybody else, also one that does not come from the card, and the card shows them the values, dimmed. Anyone can still clean, change the cleaning settings and those of the rooms, reset a part's counter and start the jobs of the dock. It does not cover the entities and actions of Home Assistant's own Roborock integration, which any user can use, nor the Roborock app. |
+| Who can change the settings of the vacuum | All users, or Administrators only | All users | Covers the [Settings tab](card.md#settings) of the card: dock, carpets, floors and vacuum, and the schedule: adding or changing a clean, turning it on or off and deleting it. Turning on a patrol, which drives through your home with the camera, also needs the right to change the settings of the camera. With "Administrators only" the integration refuses a change by anybody else, also one that does not come from the card, and the card shows them the values, dimmed. The [entities of the dock's settings](#settings-of-the-dock-select-entities) follow it too, but automations and other calls without a user, such as those of HomeKit, can always change them. Anyone can still clean, change the cleaning settings and those of the rooms, reset a part's counter and start the jobs of the dock. It does not cover the entities and actions of Home Assistant's own Roborock integration, which any user can use, nor the Roborock app. |
 | Who can change the settings of the camera | All users, or Administrators only | Administrators only | Covers the group Camera in the Settings tab: recognition, fill light and taking photos. Also covers [deleting saved photos](photos.md#who-can-see-and-delete-them), and removing a favorite that would be deleted at once; anyone can view them, add favorites and select an obstacle on the map. Turning on a patrol in the [schedule](card.md#schedule) needs this right too, besides that to change the settings of the vacuum; turning one off or deleting it does not. The integration refuses anybody else, also when the request does not come from the card. It does not cover the Roborock app. |
 
 Neither of the two options for who can change settings limits what a user can do in Home Assistant itself. Whoever may control

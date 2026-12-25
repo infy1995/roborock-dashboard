@@ -51,7 +51,7 @@
           "save_obstacle_photos": "Keeps the photos your vacuum takes of obstacles and pets on this Home Assistant, also in its backups. They are camera pictures of your home.",
           "photo_retention_days": "Days until a photo is deleted (1 to 90).",
           "keep_past_maps": "Keeps the map of each finished clean with the robot's route and the obstacles, and the data of the dirt and of where it mopped. Both are saved in Home Assistant and in its backups. Off: nothing is read or stored; maps already kept stay and go with their cleans.",
-          "change_device_settings": "Covers the Settings tab: dock, carpets, floors and vacuum, and the schedule: saving a clean, turning it on or off and deleting it. Anyone can clean. The entities and actions of the Roborock integration and the Roborock app are not affected.",
+          "change_device_settings": "Covers the Settings tab: dock, carpets, floors and vacuum, and the schedule: saving a clean, turning it on or off and deleting it. The entities of the dock's settings that this integration adds follow it too, but automations and other calls without a user can always change them. Anyone can clean. The entities and actions of the Roborock integration and the Roborock app are not affected.",
           "change_camera_settings": "Covers the group Camera in Settings: recognition, fill light and taking photos. Also covers deleting saved photos (anyone can view them) and turning on a patrol in the schedule. The Roborock app is not affected, and anyone who may control the vacuum in Home Assistant can still send it any command with the action vacuum.send_command."
         }
       }
@@ -68,6 +68,27 @@
   "exceptions": {
     "core_roborock_not_loaded": {
       "message": "The core Roborock integration is not loaded yet. Roborock Dashboard keeps trying; set up or enable the core Roborock integration if you have not yet."
+    },
+    "setting_admins_only": {
+      "message": "Only a Home Assistant administrator can change these settings."
+    },
+    "setting_not_offered": {
+      "message": "The vacuum does not offer this option now, so nothing was sent."
+    },
+    "setting_robot_busy": {
+      "message": "The vacuum takes no settings now: it is updating, offline or its state is not known. Nothing was sent."
+    },
+    "setting_busy": {
+      "message": "The vacuum is still busy with another request, so nothing was sent. Try again in a moment."
+    },
+    "setting_unavailable": {
+      "message": "The vacuum is not available, so nothing was sent."
+    },
+    "setting_timeout": {
+      "message": "The vacuum didn't confirm the change; it may have made it."
+    },
+    "setting_failed": {
+      "message": "The vacuum refused the change."
     }
   },
   "issues": {
@@ -125,6 +146,35 @@
               "unknown": "Unknown"
             }
           }
+        }
+      }
+    },
+    "select": {
+      "dust_collection_switch": {
+        "name": "When to empty the bin",
+        "state": {
+          "never": "Never",
+          "after_clean": "After a clean",
+          "during_clean": "During a clean too"
+        }
+      },
+      "smart_wash": {
+        "name": "When to wash the mop",
+        "state": {
+          "after_room": "After each room",
+          "every_10_min": "Every 10 min",
+          "every_15_min": "Every 15 min",
+          "every_20_min": "Every 20 min",
+          "every_25_min": "Every 25 min"
+        }
+      },
+      "wash_towel_mode": {
+        "name": "Water for washing the mop",
+        "state": {
+          "automatic": "Automatic",
+          "low": "Low",
+          "medium": "Medium",
+          "high": "High"
         }
       }
     },
