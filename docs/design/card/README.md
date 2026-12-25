@@ -40,7 +40,9 @@ of `history-wide`, `history-wide-cramped`, `history-wide-no-map`,
 `history-wide-no-timeline` and `history-medium`; the clean ("Clean") of
 `history-medium` (the heading, the facts and the timeline scroll as a whole,
 under a map that does not scroll) and of `history-wide-cramped` (the third
-column). Where all fits (the timeline of `now-cleaning-wide`,
+column). The first column of `history-statistics-medium` (the sections under the
+switch) fades too; in `history-statistics-wide` all three columns fit.
+Where all fits (the timeline of `now-cleaning-wide`,
 `now-cleaning-rooms-wide`, `now-no-map-medium`, and of `history-wide` and
 `history-wide-no-map`, whose steps fit their region) the region is drawn without
 it. In the three columns of History only the steps of the timeline scroll, its
@@ -616,9 +618,55 @@ redraws a board only for a state it adds.
   ("Vacuum: Main brush jammed"; in Polish without "Robot: "), a state by Home Assistant.
 
 - In total (cleans, area and time of all cleans): no longer on Now; it stands
-  at the top of History's List, above the list of cleans, and stays in view
-  while the list scrolls under it, at every width (every `history-*` board,
-  the list screen of `history-phone`).
+  in History's List under the switch, above the list of cleans, and stays in
+  view while the list scrolls under it, at every width (every `history-*`
+  board of the cleans, the list screen of `history-phone`). It counts cleans,
+  so Patrols has none, and Statistics does not repeat it: figures of the robot
+  and our own side by side would ask to be added up.
+- **The switch of History** (every `history-*` board; release 0.20.0): Cleans,
+  Patrols, Statistics, the block of "What to clean", at the top of the first
+  column and always in the same place: 340 px wide in three columns, 280 px in
+  the medium layout, the whole width on a phone. Patrols is there only when
+  the history holds a patrol, Statistics only on a robot with a history;
+  with one part left there is no switch. It stays while what is under it
+  scrolls, but on a phone, where it scrolls with the page, and it is not on an
+  opened clean or patrol there. A clean opened from Now shows Cleans.
+- **Patrols** (`history-patrols-wide`, `history-patrols-phone`): the rows of
+  the cleans, with the kind of the patrol in place of the area and the time,
+  and "7 min, App" under it. The result is the same icon and word as of a clean.
+  An opened patrol says "Maps of patrols are only in the Roborock app." where
+  the map would be, with the info icon, as "No map". Its facts are rows only
+  (Time, Started from, Type, Finish reason, Error), as a patrol cleans nothing.
+- **Statistics** (`history-statistics-wide`, `-medium`, `-phone`): in three
+  equal columns Cleans over time; Rooms and Most frequent obstacles; Errors and
+  When to replace parts. The medium layout has two, the third under the first;
+  a phone has one, in this order. There are two spans of time: the period
+  chosen on the bars, and the last 30 days, which the heads of Rooms, Most
+  frequent obstacles and Errors name.
+- **The bars** are the one new block: eight places without scrolling, the
+  height is the area, the highest one 88 px. Each is a button, with its label
+  108 px high and at 320 px 28.5 px wide, 4 px apart. The chosen one is the
+  primary colour (`#03a9f4`), the others 65% of it over the section
+  (`#0f7bac`, 3.2:1); the period that goes on is hatched, chosen or not. Months are
+  named by their short names, weeks by their first day under every second bar
+  counted from the last ("7 Dec"). A bar has its period and its area as its
+  accessible name. The bars stand above the heading, the tiles and the rows of
+  the chosen period, so that they never move under the finger.
+- **States of the statistics** (`history-statistics-states-wide`): another week,
+  months, a week without a clean (0 and a thin line, no rows), the first week of
+  the data ("Data since", and nothing before it), the very first week, figures
+  known in part ("at least 9", also in a tile, and a dash where nothing is
+  known, never 0), nothing yet, no patrols, no errors, the four terms of a part,
+  and of the rooms: never cleaned, without data, after a split, the zones, the
+  line about cleans that named no rooms, and more than one map.
+- **What the vacuum says on Now** (`now-notes-states-wide`): plain 12 px lines in
+  the secondary colour and one row, never a warning, as none of it is a fault.
+  When the vacuum may end a paused clean stands in "This clean" under its
+  figures; the hours of do not disturb stand in the line under Resume; that the
+  dock or the map differs stands above the sections, after the warnings (on a
+  phone above the map); that charging waits for off-peak hours is the first row
+  of the Dock. The boards `now-paused-phone` and `now-unfinished-phone` show
+  the same places without them.
 
 [boards.json](boards.json) names them per board (`later`).
 
@@ -677,6 +725,7 @@ guard.
 | [now-parts-states-wide](now-parts-states-wide.html) | Now, the Parts section: resetting a counter | 1440 wide | none for the guard (a made board of states); compared by hand with `parts-soon` (its rows opened, a reset sent) and `parts-fails` (the notice) | now |
 | [now-routines-find-wide](now-routines-find-wide.html) | Now, routines and finding the robot | 1440 wide | none for the guard (a made board of states); compared by hand with `idle` (two routines) and `control-fails` (the notices) | now |
 | [now-warnings-states-wide](now-warnings-states-wide.html) | Now, the warnings with advice | 1440 wide | none for the guard (a made board of states); compared by hand with `warnings` | now |
+| [now-notes-states-wide](now-notes-states-wide.html) | Now, what the vacuum says | 1440 wide | none for the guard (a made board of states) | redesign |
 | [schedule-wide](schedule-wide.html) | Schedule | 1440×900 | `schedules`, panel view, Schedule, the second row | redesign |
 | [schedule-medium](schedule-medium.html) | Schedule, medium layout | 900×1000 | `schedules`, panel view, Schedule, the second row | redesign |
 | [schedule-phone](schedule-phone.html) | Schedule on a phone | 860 wide (two screens of 390) | `schedules`, card view, Schedule: the list, then the second row opened | redesign |
@@ -688,6 +737,12 @@ guard.
 | [history-wide-no-timeline](history-wide-no-timeline.html) | History, a robot without past timelines | 1440×900 | `idle` (a made state: the recordings have no such clean), panel, History tab: the sixth row opened, a clean whose timeline the robot does not support | now |
 | [history-medium](history-medium.html) | History, medium layout | 900×1000 | `past-map`, panel, History tab | now |
 | [history-phone](history-phone.html) | History on a phone | 860 wide (two screens of 390) | `past-map`, card, History tab: the list, then the fourth row opened | now |
+| [history-statistics-wide](history-statistics-wide.html) | History, the statistics | 1440×900 | none yet: no demo state has statistics | redesign |
+| [history-statistics-medium](history-statistics-medium.html) | History, the statistics, medium layout | 900×1000 | none yet: no demo state has statistics | redesign |
+| [history-statistics-phone](history-statistics-phone.html) | History, the statistics on a phone | 390 wide | none yet: no demo state has statistics | redesign |
+| [history-statistics-states-wide](history-statistics-states-wide.html) | History, the states of the statistics | 1440 wide | none for the guard (a made board of states) | redesign |
+| [history-patrols-wide](history-patrols-wide.html) | History, the patrols | 1440×900 | none yet: no demo state has patrols | redesign |
+| [history-patrols-phone](history-patrols-phone.html) | History, the patrols on a phone | 860 wide (two screens of 390) | none yet: no demo state has patrols | redesign |
 | [photos-wide](photos-wide.html) | Photos, grid | 1440×900 | `photos`, panel, Photos tab | now |
 | [photos-medium](photos-medium.html) | Photos, medium layout | 900×1000 | `photos`, panel, Photos tab | now |
 | [photos-phone](photos-phone.html) | Photos on a phone | 860 wide (two screens of 390) | `photos`, card, Photos tab: the grid, then the second photo opened | now |
