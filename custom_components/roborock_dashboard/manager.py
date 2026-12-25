@@ -5751,9 +5751,10 @@ class VacuumManager:
         """Say where the map of a past clean stands now; nothing is asked.
 
         The kept map, if the history still holds the record (a map is served only
-        with its record) and its file is there. Otherwise ``pending`` while the
-        integration may still fetch it, or ``unavailable`` with the reason (only
-        ``saving off`` is for the card). For a payload, which never sends a request.
+        with its record) and its file is there, but never that of a patrol.
+        Otherwise ``pending`` while the integration may still fetch it, or
+        ``unavailable`` with the reason (only ``saving off`` is for the card). For a
+        payload, which never sends a request.
         """
         if self._stopped:
             return PastMapAnswer("unavailable", "stopping")
@@ -5776,7 +5777,8 @@ class VacuumManager:
     ) -> PastMapAnswer:
         """Say where the map of a past clean stands; with ``fetch`` ask for it.
 
-        A kept map answers at once, whatever the option. Otherwise the robot is
+        A kept map answers at once, whatever the option, but never that of a
+        patrol. Otherwise the robot is
         asked only for a record the history holds and the robot lists, with the
         option on, when nothing else of this vacuum is in flight (a past map
         request for the same record is waited for, any other request is not

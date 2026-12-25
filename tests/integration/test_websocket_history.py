@@ -303,6 +303,27 @@ async def test_history_lists_summaries_newest_first_with_limit(
     assert vacuum.robot.records == requests  # reading sends nothing
 
 
+async def test_history_is_incomplete_while_a_patrol_is_not_read(
+    vacuum: Vacuum,
+) -> None:
+    records_only(vacuum)
+    patrol, *cleans = ids(3)
+    vacuum.robot.types = {patrol: 5}
+    vacuum.list(patrol, *cleans)
+    # The newest are read first: the patrol is the last of them.
+    for _ in cleans:
+        await vacuum.poll()
+
+    partial = await vacuum.history()
+    assert (partial["total"], partial["patrols"]["total"]) == (2, 0)
+    assert partial["complete"] is False
+    await vacuum.poll()
+
+    result = await vacuum.history()
+    assert (result["total"], result["patrols"]["total"]) == (2, 1)
+    assert result["complete"] is True
+
+
 async def test_patrols_are_a_list_of_their_own(vacuum: Vacuum) -> None:
     records_only(vacuum)
     cleans, patrols = ids(28)[:3], ids(28)[3:]

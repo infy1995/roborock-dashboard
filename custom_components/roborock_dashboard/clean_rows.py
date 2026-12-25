@@ -235,8 +235,10 @@ def _pairs(value: dict[int, int] | None) -> list[list[int]] | None:
 
 
 ROW_FIELDS = tuple(field.name for field in fields(CleanRow))
-# With and without the last field, as a version before 0.20.0 stored a row.
-_ROW_LENGTHS = (len(ROW_FIELDS), len(ROW_FIELDS) - 1)
+# How many fields a row of 0.19.0 has: a number of its own, as a field added later
+# leaves those rows as they are.
+_ROW_LENGTH_0_19 = 19
+_ROW_LENGTHS = (len(ROW_FIELDS), _ROW_LENGTH_0_19)
 _LISTS = frozenset({"rooms", "errors", "obstacles", "map_rooms"})
 
 

@@ -160,6 +160,22 @@ async def test_view_404_for_a_record_without_a_map(
     assert "Past map not served: no such map" in _ours(caplog)
 
 
+async def test_view_404_for_a_patrol(
+    hass: HomeAssistant, make_roborock_entry, hass_client, caplog
+) -> None:
+    """A version before the patrols had a list of their own kept their maps."""
+    manager = await _manager(hass, make_roborock_entry)
+    patrol = CleanRecordDetail(begin=RECORD, raw_clean_type=5)
+    manager.history._cache.records[RECORD] = patrol
+    assert manager.past_maps.path(RECORD) is not None
+
+    response = await (await hass_client()).get(past_map_url(VACUUM, RECORD))
+
+    assert response.status == HTTPStatus.NOT_FOUND
+    assert PNG not in await response.read()
+    assert "Past map not served: a patrol" in _ours(caplog)
+
+
 async def test_map_not_served_when_the_record_is_gone(
     hass: HomeAssistant, make_roborock_entry, hass_client, caplog
 ) -> None:

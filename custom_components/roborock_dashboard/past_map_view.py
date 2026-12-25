@@ -1,7 +1,7 @@
 """The kept maps of past cleans over HTTP, for signed-in users only.
 
 A map is the floor plan of a home: nothing but a file the index of a vacuum
-lists, for a record the history still holds, is ever served, and no part of a
+lists, for a clean the history still holds, is ever served, and no part of a
 request goes into a path.
 """
 
@@ -64,6 +64,9 @@ class PastMapView(HomeAssistantView):
         # until then, and is not served.
         if manager.history.get(record) is None:
             return _not_found("record gone")
+        # A past version may have kept one: the card shows none of a patrol.
+        if manager.history.is_patrol(record):
+            return _not_found("a patrol")
         if (path := manager.past_maps.path(record)) is None:
             return _not_found("no such map")
         try:

@@ -444,20 +444,25 @@ async def test_rows_are_written_on_flush_and_read_back(
     assert (again.count, again.get(5)) == (2, FULL)
 
 
-def without_avoid_count(row: CleanRow) -> str:
-    """The row as a version before 0.20.0 stored it: 19 values."""
-    return json.dumps(to_json(row)[:-1], separators=(",", ":"))
-
-
+# Two rows as 0.19.0 stored them, 19 values each: ``FULL`` and one with an id and a
+# begin only. Written out, so that a field added later does not change them.
+OLD_FULL = (
+    "[5,1000,null,900,null,null,null,null,null,null,null,null,null,null,null,"
+    "[[16,60,1,1,0]],[21],[[13,2]],[[1,5]]]"
+)
+OLD_BARE = (
+    "[9,9000,null,null,null,null,null,null,null,null,null,null,null,null,null,"
+    "null,null,null,null]"
+)
 NEW = CleanRow(id=9, begin=9000, avoid_count=3)
 
 
 @pytest.mark.parametrize(
     "stored",
     [
-        [without_avoid_count(FULL), without_avoid_count(CleanRow(id=9, begin=9000))],
+        [OLD_FULL, OLD_BARE],
         [stored_row(FULL), stored_row(NEW)],
-        [without_avoid_count(FULL), stored_row(NEW)],
+        [OLD_FULL, stored_row(NEW)],
     ],
     ids=["19 values", "20 values", "mixed"],
 )
