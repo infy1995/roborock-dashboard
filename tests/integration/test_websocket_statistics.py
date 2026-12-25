@@ -246,6 +246,19 @@ async def test_a_change_of_the_rows_is_sent_until_the_client_leaves(
     assert manager.clean_rows._listeners == []
 
 
+async def test_a_client_that_came_before_the_rows_were_read_is_told(
+    hass: HomeAssistant, hass_ws_client: Any, manager: VacuumManager
+) -> None:
+    # As for a vacuum that was just added and still reads its files.
+    manager.clean_rows._readable = False
+    client = await hass_ws_client(hass)
+    assert not (await first_payload(client))["readable"]
+
+    await manager.clean_rows.async_load()
+
+    assert (await client.receive_json())["event"]["readable"]
+
+
 async def test_a_reload_moves_the_subscription(
     hass: HomeAssistant, hass_ws_client: Any, manager: VacuumManager
 ) -> None:

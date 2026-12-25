@@ -474,6 +474,23 @@ def test_a_room_without_any_sign_has_no_day(grid: dict[int, int] | None) -> None
             )
 
 
+@pytest.mark.parametrize("grid", [None, {17: 500}])
+def test_a_layer_without_any_room_says_nothing_about_them(
+    grid: dict[int, int] | None,
+) -> None:
+    empty, unknown = (
+        stats(on(9, {17: 500}, 17), on(5, layer, 17), on(1, {17: 500}, 17), grid=grid)
+        for layer in ({}, None)
+    )
+    assert empty == unknown
+    assert (of_room(empty).since, of_room(empty).restarted) == (since(9), False)
+
+
+def test_a_grid_without_any_room_says_nothing_about_them() -> None:
+    room = of_room(stats(on(9, {17: 500}, 17), grid={}))
+    assert (room.since, room.cells, room.restarted) == (since(9), 500, False)
+
+
 def test_a_room_without_a_known_size_counts_from_its_first_visit() -> None:
     rows = [on(9, None, 16), on(5, None, 17), on(2, None, 16)]
     for grid in (None, {17: 600, 18: 400}):

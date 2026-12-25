@@ -442,7 +442,7 @@ def _kept(cleans: Sequence[_Clean], room: int, grid: dict[int, int] | None) -> _
 def _room_stats(
     cleans: Sequence[_Clean], room: int, known: KnownMap, today: date
 ) -> RoomStats:
-    kept = _kept(cleans, room, known.cells)
+    kept = _kept(cleans, room, known.cells or None)
     visited = [clean for clean in kept.cleans if room in clean.visits]
     recent = [clean.visits[room] for clean in visited if _is_recent(clean.day, today)]
     times = [item.seconds for item in recent if item.seconds is not None]
@@ -478,7 +478,8 @@ def map_stats(
         if is_untold(row) and (row.map_flag == known.map or not _has_map(row))
     ]
     of_map = [
-        _Clean(counted_day(begin, zone, today), row.map_rooms, visits(row))
+        # A layer without any room says nothing about them, as none does.
+        _Clean(counted_day(begin, zone, today), row.map_rooms or None, visits(row))
         for begin, row in _dated(rows)
     ]
     rooms = sorted({*known.rooms, *(known.cells or ())} & {*_ROOM_IDS})

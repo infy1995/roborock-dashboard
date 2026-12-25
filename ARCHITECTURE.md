@@ -2201,7 +2201,9 @@ one per vacuum, loaded by the setup as `_LAYER_STORES` and given to the manager)
   as it is (logged once). A file Home Assistant moved aside reads as no rows,
   which the next sync rebuilds from the history.
 - A sync that changed rows tells the listeners of the store once, at its end
-  (`notify`), also when it stopped on an error half way. `upsert` itself tells nobody:
+  (`notify`), also when it stopped on an error half way, and so does a file that was
+  read (`async_load`), for a client that came while a new vacuum still read it.
+  `upsert` itself tells nobody:
   a first sync reads a layer file per clean, and each would be a push.
 - `async_delete_clean_rows` removes the file of one vacuum; `async_remove_entry`
   does it for every noted vacuum.
@@ -2212,17 +2214,20 @@ one per vacuum, loaded by the setup as `_LAYER_STORES` and given to the manager)
 knows and of the grid of the current map as last read (`cells_by_room`), on the days of
 Home Assistant's time zone. `roborock_dashboard/subscribe_statistics` sends them to a
 client as it subscribes and at each `notify` of the rows. Nothing keeps them and nothing
-asks the robot, and a new day or a new grid alone pushes nothing: they show at the next
-subscription. 10 000 rows take about 0.15 s of the event loop, so each row is looked at
+asks the robot. A new day, a new grid, a new name of a room or a map and another current
+map push nothing alone: they show at the next push or subscription. 10 000 rows take
+about 0.15 s of the event loop for each client at each push, so each row is looked at
 once per map and not once per room (`_Clean`).
 
-`subscribe_manager` works the first payload out before it accepts the subscription, so a
-failure refuses it (`unavailable`). A later failure is caught and logged by the store's
+For this command alone `subscribe_manager` works the first payload out before it accepts
+the subscription, so a failure refuses it (`refuse_on_failure`, `unavailable`): the rows
+may not change for days. The other subscriptions stay, and their next push heals them. A
+later failure is caught and logged by the store's
 `notify`, and the client keeps what it has.
 
 ## Statistics of the rooms
 
-`statistics.py` credits a room with a clean only when the row says so (`visit`),
+`statistics.py` credits a room with a clean only when the row says so (`visits`),
 and says "not known" (`None`) rather than "long ago":
 
 - The room ended, was not skipped, and took at least 30 s or an unknown time; or no
@@ -2237,6 +2242,7 @@ and says "not known" (`None`) rather than "long ago":
   without cells says nothing about the size, so its visits right before a split are
   not credited, and `since` stays `None` until the next visit (`unsure`). The grid of
   the current map is the last step; it does not tell the day of the split either.
+  Cells or a grid without any room count as none.
 - A room counts from the first sign of it, its cells in a row or a visit, also when no
   size of it is known yet. Without one `since` is `None`, never the oldest clean.
 - Not seen: a split into rooms of about the same size as before, and any split of a

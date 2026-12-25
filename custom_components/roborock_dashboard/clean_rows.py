@@ -409,7 +409,7 @@ class CleanRowStore:
         return remove
 
     def notify(self) -> None:
-        """Tell the listeners that the rows changed.
+        """Tell the listeners that the rows changed or were read.
 
         Whoever changes them calls it once for all of its changes, not ``upsert``. A
         listener that fails is logged and the others are told.
@@ -443,7 +443,10 @@ class CleanRowStore:
         return self._rows.get(record_id)
 
     async def async_load(self) -> None:
-        """Read the file; no file, or one Home Assistant moved aside, is no rows."""
+        """Read the file; no file, or one Home Assistant moved aside, is no rows.
+
+        Tells the listeners: a client may have come while a new vacuum still read it.
+        """
         self._rows, self._readable, self._unwritten = {}, False, False
         try:
             data = await self._store.async_load()
@@ -456,6 +459,7 @@ class CleanRowStore:
             )
             return
         self._rows, self._readable = rows, True
+        self.notify()
 
     def upsert(self, rows: Iterable[CleanRow]) -> tuple[int, int]:
         """Add the rows and fill in the known ones; return how many of each.

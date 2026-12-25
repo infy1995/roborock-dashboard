@@ -795,33 +795,38 @@ async def ws_live(
 
 
 @callback
-def subscribe_manager(
+def subscribe_manager(  # noqa: PLR0913 - what every subscription hands over, and one option
     hass: HomeAssistant,
     connection: websocket_api.ActiveConnection,
     msg: dict[str, Any],
     attach: Callable[[VacuumManager, Callable[[], None]], Callable[[], None]],
     payload: Callable[[VacuumManager], dict[str, Any]],
+    *,
+    refuse_on_failure: bool = False,
 ) -> None:
     """Subscribe a websocket client to a manager and follow it across reloads.
 
-    A first payload that fails refuses the subscription (``unavailable``). A later one
-    fails in the listener that asked for it, which logs it; the client keeps its last.
+    A first payload that fails keeps the subscription, so the next push heals it, and
+    Home Assistant logs the error. With ``refuse_on_failure`` it refuses the
+    subscription instead (``unavailable``), for one whose next push may be far away.
     """
     manager = require_manager(hass, connection, msg)
     if manager is None:
         return
     msg_id = msg["id"]
-    try:
-        first = payload(manager)
-    except Exception as err:
-        _LOGGER.debug(
-            "%s of %s refused: %s",
-            msg["type"],
-            short_id(manager.duid),
-            type(err).__name__,
-        )
-        connection.send_error(msg_id, ERR_UNAVAILABLE, "Not available now")
-        return
+    first: dict[str, Any] | None = None
+    if refuse_on_failure:
+        try:
+            first = payload(manager)
+        except Exception as err:
+            _LOGGER.debug(
+                "%s of %s refused: %s",
+                msg["type"],
+                short_id(manager.duid),
+                type(err).__name__,
+            )
+            connection.send_error(msg_id, ERR_UNAVAILABLE, "Not available now")
+            return
     # The listener moves to the manager that replaces this one after a reload
     # (options change, core entry reload): the same config entry announces it.
     # Limitation: a manager that stops and is not replaced does not tell its
@@ -856,7 +861,10 @@ def subscribe_manager(
 
     connection.subscriptions[msg_id] = unsubscribe
     connection.send_result(msg_id)
-    connection.send_message(websocket_api.event_message(msg_id, first))
+    if first is None:
+        push()
+    else:
+        connection.send_message(websocket_api.event_message(msg_id, first))
 
 
 @websocket_api.websocket_command(
@@ -951,6 +959,7 @@ async def ws_subscribe_statistics(
         msg,
         lambda manager, push: manager.clean_rows.add_listener(push),
         lambda manager: statistics_payload(manager.statistics()),
+        refuse_on_failure=True,
     )
 
 
