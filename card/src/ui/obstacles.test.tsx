@@ -124,6 +124,7 @@ function element(live: Loadable<LivePayload>, preview = false) {
             starPhoto: () => Promise.resolve(null),
             deletePhoto: () => Promise.resolve(null),
             obstaclePhoto: photo,
+            patrolPhotos: () => Promise.resolve({ code: 'not_found' }),
             mapPicture: () => mapPictureOf,
             failedPictures: memory.failed,
             mapShape: memory.shape,

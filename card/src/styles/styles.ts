@@ -2951,6 +2951,48 @@ dialog > .viewer {
 .control-note.past-map-note {
   margin-top: 8px;
 }
+/* The photos of a patrol under that line: the button that asks for them, or the
+   thumbnails of the viewer's strip, at every width as large as there, in as many
+   rows as they need. */
+.patrol-photos {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  margin-top: 12px;
+}
+.patrol-photos:focus {
+  outline: none;
+}
+.patrol-photos > .viewer-strip {
+  flex-wrap: wrap;
+  align-self: stretch;
+}
+.patrol-photos > .viewer-strip > .viewer-strip-item {
+  flex: none;
+  width: min(88px, calc((100% - 24px) / 4));
+}
+.patrol-photos > :is(.past-map-note, .viewer-strip) + :is(.control, .info-line) {
+  margin-top: 8px;
+}
+.patrol-photos > .info-line {
+  min-height: 44px;
+}
+.patrol-photos-ask {
+  min-height: 44px;
+  padding: 4px 14px;
+  color: var(--primary-text-color);
+}
+.patrol-photos-ask[aria-disabled] {
+  color: var(--secondary-text-color);
+  cursor: default;
+}
+.patrol-photos-said {
+  margin: 8px 0 0;
+  color: var(--secondary-text-color);
+}
+.patrol-photos-said:empty {
+  margin: 0;
+}
 /* A block of its own in List, or under the map in Stage: the gap between the blocks is the zones' own. */
 .control-note.map-note {
   margin: 0;
@@ -4227,6 +4269,12 @@ dialog.settings-sheet[data-more]:has(.sheet-foot) {
   }
   .shell.fixed .zone-stage > .map-frame, .shell.fixed .zone-stage > .past-map > .map-frame {
     flex: 1;
+  }
+  /* The map gives up the height of a row of photos and the button under it, which
+     waits for more of them, from the start, so that it stays where it is at the
+     tap that shows them. */
+  .shell.fixed .zone-stage > .past-map > .patrol-photos {
+    min-height: 118px;
   }
   .shell.fixed .zone-stage:has(> :is(.no-map, .notice, .past-map.no-frame)) {
     justify-content: flex-start;

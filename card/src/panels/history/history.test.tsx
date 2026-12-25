@@ -77,6 +77,7 @@ function element(
         starPhoto: () => Promise.resolve(null),
         deletePhoto: () => Promise.resolve(null),
         obstaclePhoto: () => Promise.resolve({ code: 'not_found' }),
+        patrolPhotos: () => Promise.resolve({ code: 'not_found' }),
         mapPicture: () => null,
         failedPictures: new Set(),
         mapShape: {},
@@ -2395,6 +2396,20 @@ describe('the patrols', () => {
     const image = root.querySelector<HTMLImageElement>('.past-map img.map')!;
     expect([image.getAttribute('src'), image.alt]).toEqual([(opened.past_map as { url: string }).url, name]);
     expect(texts(root, '.past-map-note')).toEqual([line]);
+  });
+
+  it.each([
+    ['with photos', [2, 1], true, false, ['Show photos (3)']],
+    ['without photos', undefined, true, false, []],
+    // A tap may ask the vacuum: not in the editor of the card.
+    ['in the editor of the card', [2, 1], true, true, []],
+    // Only a patrol has any.
+    ['of a clean', [2, 1], false, false, []],
+  ])('the map of a patrol offers its photos: %s', async (_case, photos, patrol, preview, offered) => {
+    const map = { ...(opened.past_map as object), photos } as never;
+    const data = { history: both, useRecord: () => ready({ ...opened, patrol }), usePastMap: () => ({ kind: 'ready' as const, map }) };
+    const root = await mount(element(data, { view: 'patrols', recordId: 21 }, 'en', 'narrow', false, preview));
+    expect(texts(root, '.patrol-photos-ask')).toEqual(offered);
   });
 
   it('while its map is asked for the frame says so, without the line of its route', async () => {

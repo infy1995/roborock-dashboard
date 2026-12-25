@@ -1,7 +1,7 @@
 // The card of one vacuum: its name and battery, the tabs and the open panel.
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { useAddedArea } from '../data/added-area';
-import { deletePhoto, requestObstaclePhoto, updatePhoto } from '../data/client';
+import { deletePhoto, requestObstaclePhoto, requestPatrolPhotos, updatePhoto } from '../data/client';
 import { CLEAN_OVER_MS, awayFromPlace, cleanActions, taskEnd } from '../data/clean-actions';
 import type { DeviceSettingsGroup, LivePayload, RoomValues } from '../data/types';
 import { areaMm } from '../data/zones';
@@ -560,6 +560,7 @@ export function Shell(props: {
     starPhoto: (uid, starred) => updatePhoto(hass, entityId, uid, starred),
     deletePhoto: (uid) => deletePhoto(hass, entityId, uid),
     obstaclePhoto: (uid) => requestObstaclePhoto(hass, entityId, uid),
+    patrolPhotos: (recordId, place) => requestPatrolPhotos(hass, entityId, recordId, place),
     mapPicture: (id) => {
       // Logged here, once for each change of the reason.
       const stale = props.held ? hass.states : memory.stale;

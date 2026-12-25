@@ -20,7 +20,8 @@ interface Snapshot {
     states: Record<string, { state: string; attributes: HassEntity['attributes'] }>;
     pictures: Record<string, string>;
     events?: (Recorded & { event: unknown })[];
-    replies?: (Recorded & { result: unknown })[];
+    /** `refused`: the code a command was refused with, in place of its answer. */
+    replies?: (Recorded & { result?: unknown; refused?: string })[];
   }[];
 }
 
@@ -160,7 +161,7 @@ export interface RecordedFrame {
   states: Hass['states'];
   /** The picture of an image entity. */
   pictureUrl(entityId: string): string;
-  /** The answer of a command; throws for one the recording lacks. */
+  /** The answer of a command; throws its code (`{ code }`) for a refused one, an error for one the recording lacks. */
   reply(request: object): unknown;
   /** The first message of a subscription; throws for one the recording lacks. */
   event(request: object): unknown;
@@ -277,14 +278,17 @@ export function loadScenario(name: RecordedScenario, now: Date): RecordedScenari
         ]),
       ),
       pictureUrl,
-      reply: (request) =>
-        moved(
-          find(
-            upTo.flatMap((one) => one.replies ?? []),
-            request,
-            'reply',
-          ).result,
-        ),
+      reply(request) {
+        const { result, refused } = find(
+          upTo.flatMap((one) => one.replies ?? []),
+          request,
+          'reply',
+        );
+        if (refused !== undefined) {
+          throw { code: refused };
+        }
+        return moved(result);
+      },
       event(request) {
         const payload = moved(
           find(

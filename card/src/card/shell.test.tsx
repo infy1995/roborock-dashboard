@@ -883,6 +883,14 @@ describe('shell and the photos', () => {
     expect(JSON.stringify(debug.mock.calls)).not.toContain(UID);
   });
 
+  it('asks for the photos of a patrol at one place, and gives their links or the code', async () => {
+    const card = await data(() => Promise.resolve({ urls: ['/photo?authSig=a'], extra: 1 }));
+    expect(await card.data.patrolPhotos(1700090000, 1)).toStrictEqual({ urls: ['/photo?authSig=a'] });
+    expect(card.calls).toStrictEqual([
+      { type: 'roborock_dashboard/patrol_photos', entity_id: VACUUM, record: 1700090000, point: 1 },
+    ]);
+  });
+
   it('returns and logs the code of a refused change, without the photo', async () => {
     const card = await data(() => Promise.reject({ code: 'unavailable', message: UID }));
     expect(await card.data.starPhoto(UID, true)).toBe('unavailable');

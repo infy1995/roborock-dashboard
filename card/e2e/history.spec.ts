@@ -69,6 +69,36 @@ test('the patrols have a list of their own, and the way back gives the focus to 
   await expect(card.getByRole('radio', { name: 'Patrols', exact: true })).toBeChecked();
 });
 
+test('the photos of a patrol come at a tap, under a map that stays where it is', async ({ page }) => {
+  await page.clock.setFixedTime(NOON);
+  const card = await openDemo(page, { state: 'patrols', view: 'panel' });
+  await openTab(card, 'History');
+  await card.getByRole('radio', { name: 'Patrols', exact: true }).click();
+  await card.locator('.record').first().click();
+  const map = card.getByRole('img', { name: 'Map: this patrol', exact: true });
+  await expect(map).toBeVisible();
+  const show = card.getByRole('button', { name: 'Show photos (2)', exact: true });
+  await expect(show).toBeVisible();
+  const before = await map.boundingBox();
+
+  await show.focus();
+  await page.keyboard.press('Enter');
+  const photos = card.getByRole('group', { name: 'Photos', exact: true }).getByRole('button');
+  await expect(photos).toHaveCount(2);
+  await expect(photos.first()).toBeFocused();
+  expect(await map.boundingBox()).toEqual(before);
+  const [first, second] = [await photos.first().boundingBox(), await photos.last().boundingBox()];
+  expect(second!.y).toBe(first!.y);
+  expect(second!.x).toBeGreaterThan(first!.x + first!.width);
+
+  await page.keyboard.press('Enter');
+  const viewer = card.locator('.patrol-photos dialog');
+  await expect(viewer).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(viewer).toBeHidden();
+  await expect(photos.first()).toBeFocused();
+});
+
 for (const width of [320, 1440]) {
   test(`a tap on a low bar of the statistics shows its week, and nothing overflows (${width} px)`, async ({ page }) => {
     await page.clock.setFixedTime(NOON);

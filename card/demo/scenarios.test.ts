@@ -3,7 +3,7 @@
 import { options } from 'preact';
 import '../src/main';
 import { CARD_TYPE, type RoborockDashboardCard } from '../src/card/element';
-import { PHOTO_DELETE, PHOTO_UPDATE, SUBSCRIBE_HISTORY, SUBSCRIBE_LIVE, SUBSCRIBE_PHOTOS, RECORD } from '../src/data/client';
+import { PATROL_PHOTOS, PHOTO_DELETE, PHOTO_UPDATE, SUBSCRIBE_HISTORY, SUBSCRIBE_LIVE, SUBSCRIBE_PHOTOS, RECORD } from '../src/data/client';
 import type { ControlAnswer } from '../src/data/controls';
 import { stubWidth } from '../src/testing/fake-hass';
 import type {
@@ -124,6 +124,23 @@ describe('the loader of the recorded scenarios', () => {
       .event(ask(SUBSCRIBE_HISTORY, { limit: 2 })) as HistoryPayload;
     expect(patrols!.records.map((record) => record.clean_type)).toEqual(['video_patrol', 'pet_patrol']);
     expect(patrols!.total).toBe(4);
+  });
+
+  it('gives the photos of a patrol, and the refusal of those that are gone', () => {
+    const frame = loadScenario('patrols', new Date(INSTANT)).frame(0);
+    const { patrols } = frame.event(ask(SUBSCRIBE_HISTORY, { limit: 20 })) as HistoryPayload;
+    const [video, pet] = patrols!.records.map(({ record_id }) => record_id);
+    const photos = (record: number, point: number) => frame.reply(ask(PATROL_PHOTOS, { record, point })) as { urls: string[] };
+    expect((frame.reply(ask(RECORD, { record_id: video })) as RecordPayload).past_map).toMatchObject({ photos: [1, 1] });
+    expect(photos(video, 1).urls).toHaveLength(1);
+    expect(photos(video, 1).urls).not.toEqual(photos(video, 0).urls);
+    let refusal: unknown;
+    try {
+      photos(pet, 0);
+    } catch (error) {
+      refusal = error;
+    }
+    expect(refusal).toEqual({ code: 'no_photo' });
   });
 
   it('shifts the times, so that the newest clean is today', () => {
