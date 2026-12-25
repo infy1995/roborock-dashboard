@@ -767,6 +767,8 @@ def test_a_reset_built_without_the_read_of_this_request_makes_nothing() -> None:
         (REFUSAL, (), "ok", "read back empty"),
         (None, TABLE, "timeout", "read back with settings"),
         (SILENCE, TABLE, "timeout", "read back with settings"),
+        # It could not go over MQTT, so nothing was sent.
+        (ValueError("made up"), TABLE, "timeout", "read back with settings"),
         (REFUSAL, TABLE, "failed", "read back with settings"),
         # Not all of them: that is not what was asked either.
         (None, TABLE[:1], "timeout", "read back with settings"),
