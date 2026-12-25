@@ -944,7 +944,11 @@ are the rules of the controls, which the pull requests that add them keep; where
   form with one notice at the top of the tab, and nothing is sent again by itself (`afterSave`): after a clean that
   changed or was stored at another time or place the next Save replaces what the vacuum has now, after one that is gone it makes a new
   clean, and after a change of the map the rooms are to be chosen again; one that was not confirmed stays the same clean. Of one
-  stored elsewhere the notice says to delete it unless it is known to be off. Cancel drops the changes: a new clean gives back what was open before it and the focus
+  stored elsewhere the notice says to delete it unless it is known to be off. A form without a change of the user's takes over a clean that
+  somebody else changed, so that "Save and turn on" undoes nothing. Once the list has the clean as the form shows it, the form is done as after a
+  saved one, also when its Save was not confirmed. What a Save has to say stays with its draft, else with its clean, through a reconnect and
+  another vacuum, until the next Save, Cancel or a change of that clean here (without a draft also until the clean is another one). On a phone, where no row stands beside the form, that notice has a second line with what
+  the vacuum has now ("On the vacuum now: …"), where it differs from what was set; it comes with the notice, so nothing moves later. Cancel drops the changes: a new clean gives back what was open before it and the focus
   to Add; on a phone the list comes back. On the map the rooms of the draft have checks, no
   numbers, and never touch what Clean cleans; the hint to tap them is not there while no tap is taken. On a phone Save and Cancel stick to the bottom of the
   window as the last thing of the tab, so that nothing stays under them.

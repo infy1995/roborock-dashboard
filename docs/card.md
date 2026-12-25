@@ -870,17 +870,20 @@ them cannot be set for the same time on the same day.
 
 After "Save" the integration reads the clean back from the vacuum, which usually takes a few seconds and at most about a
 minute and a half. The form waits meanwhile, with a ring in the button. If all is well the clean is then
-open; else a line at the top of the tab says what happened:
+open; else a line at the top of the tab says what happened. It stays until you save again, cancel or change that clean, also
+through a lost connection and while the card shows another vacuum. On a phone, where the list is not beside the form, a second line
+says what the vacuum has now, when that is not what you set:
 
 | The card says | What to do |
 | --- | --- |
-| "The schedule changed meanwhile, so nothing was saved." | Somebody changed or deleted this clean. What you set is still in the form: compare it with the list, and save again. |
+| "The schedule changed meanwhile, so nothing was saved." | Somebody changed this clean. What you changed is still in the form: compare it with what the vacuum has now, and save again. If you had changed nothing, the form shows the clean as it is now. |
+| "This clean is no longer in the schedule." | Somebody deleted it. What you set is still in the form, and saving adds it as a new clean. |
 | "The map changed. Choose the rooms again." | The rooms of the map were changed. The time, the days and the mode are still there. |
 | "The vacuum saved a different time or place than you chose, so the card turned this clean off." | It will not start. Check it and save again, or delete it. |
 | "The vacuum saved a different time or place than you chose and didn't confirm turning it off." | It may start at a time or in a place that you did not choose, so delete it. |
-| "Saved, but the vacuum changed some of the cleaning settings." | The clean is saved. Look at its mode, suction, water, route and passes. |
+| "Saved, but the vacuum changed some of the cleaning settings." | The clean is saved. Look at its mode, suction, water, route and passes. When the line also says that the clean is off, it will not start until you turn it on. |
 | "Saved, but this clean is off." or "Saved, but the vacuum still does not accept this clean." | It will not start as it is. Turn it on, or choose its rooms again. |
-| "The vacuum didn't confirm the change." | It may be saved or not. The form stays as it is; a second "Save" is of the same clean and makes no second one. |
+| "The vacuum didn't confirm the change." | It may be saved or not. The form stays as it is; a second "Save" is of the same clean and makes no second one. Once the vacuum shows the clean as you set it, the form and this line go by themselves. |
 
 When the card could not confirm a save, look at the clean in the schedule before you rely on it.
 

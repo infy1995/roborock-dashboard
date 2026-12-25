@@ -1017,6 +1017,47 @@ describe('the draft of a schedule', () => {
     expect(chosen()).toEqual(before);
   });
 
+  it('is done once the vacuum has its rooms so, though its Save was not confirmed', async () => {
+    vi.spyOn(console, 'debug').mockImplementation(() => {});
+    const labels = [{ id: 16, x: 0.25, y: 0.25 }, { id: 17, x: 0.5, y: 0.75 }];
+    const { ok } = commands.answers.schedules.examples;
+    const fake = fakeConnection();
+    const hass = fakeHass({
+      connection: fake.connection,
+      callWS: <T,>(message: object) => {
+        const { type } = message as { type: string };
+        const answers: Record<string, unknown> = {
+          'roborock_dashboard/map_rooms': { ...HOUSE, labels }, 'roborock_dashboard/schedules': ok, 'roborock_dashboard/control': { code: 'timeout' },
+        };
+        return Promise.resolve((answers[type] ?? { read: 'busy', cleaning: null }) as T);
+      },
+    });
+    const root = await mount(
+      <Shell hass={hass} entityId={VACUUM} name="Robot" state="docked" stateText="Docked" t={createTranslator('en')} panels={PANELS} />,
+    );
+    const { schedules } = liveSchedules;
+    const id = '1766570000001';
+    const push = (more: object) =>
+      settle(() => fake.latest('live').send({
+        ...liveSchedules, map_entity: MAP, map_rooms_version: HOUSE.version, rooms: { 16: 'Kitchen', 17: 'Living room' },
+        schedules: { ...schedules, entries: schedules.entries.map((one) => (one.id === id ? { ...one, ...more } : one)) },
+      }));
+    await push({});
+    await settle(() => button(root, 'Schedule')!.click());
+    await settle(() => root.querySelector<HTMLElement>(`[data-entry="${id}"] button`)!.click());
+    const tuesday = () => root.querySelector<HTMLElement>('.schedule-days [aria-label="Tuesday"]')!;
+    const was = tuesday().getAttribute('aria-pressed');
+    await settle(() => tuesday().click());
+    await settle(() => root.querySelector<HTMLElement>('.schedule-save .control-main')!.click());
+    expect(texts(root, '.tab-notices li').join()).toContain("didn't confirm");
+    expect(root.textContent).toContain('Save or cancel the changes first.');
+    const { days } = schedules.entries.find((one) => one.id === id)!;
+    await push({ version: 'ffff', state: 'on', days: was === 'true' ? days!.filter((day) => day !== 2) : [...days!, 2] });
+    expect(texts(root, '.tab-notices li').join()).not.toContain("didn't confirm");
+    expect(root.textContent).not.toContain('Save or cancel the changes first.');
+    expect(tuesday().getAttribute('aria-pressed')).not.toBe(was);
+  });
+
   it('is kept by vacuum for as long as the card lives, and never shown for another', async () => {
     const memory = newCardMemory();
     let schedule: DashboardData['schedule'];

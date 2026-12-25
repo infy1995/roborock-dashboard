@@ -146,6 +146,10 @@ export const modeText = ({ values }: ScheduleEntry, t: Translate): string | null
 export const cleanText = (entry: ScheduleEntry, t: Translate): string =>
   [placeText(entry, t), modeText(entry, t)].filter(Boolean).join(', ');
 
+/** A schedule in one line: `17:30 Mon–Fri, Whole home, Vac & Mop`; what is said of the same thing twice is said once. */
+export const entryText = (entry: ScheduleEntry, t: Translate, language: string): string =>
+  [...new Set([whenText(entry, t, language), cleanText(entry, t)])].join(', ');
+
 /** Why the vacuum does not accept a schedule and what to do about it; null for one it accepts. */
 export function refusedText({ state, edit, rooms }: ScheduleEntry, t: Translate): string | null {
   if (state !== 'disable') {

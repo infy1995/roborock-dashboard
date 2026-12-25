@@ -1010,6 +1010,8 @@ for `roborock_dashboard/schedules`, answered at once), as one series in the cont
   to its Save leaves of it: nothing, the same clean, a change of the entry in the answer, or a new clean where that entry is
   gone. The integration tells the list before it answers (`note_timer`, then the answer), so a saved clean can be opened at
   the answer; the card also takes them the other way round (`ScheduleMemory.saved`).
+  The call that is out and what the last Save left to say are kept there too (`ScheduleKeep`), so a change on another vacuum ends neither.
+  `useScheduleControls` ends a draft that the list or the answer shows as stored (`isStored`), on any tab.
 
 ### Attaching
 

@@ -3,7 +3,7 @@
 import type { ComponentChildren, Ref } from 'preact';
 import { blockText, schedulesStand, type ScheduleControls, type ScheduleReads } from '../../data/schedules';
 import type { ScheduleEntry, SchedulesPayload } from '../../data/types';
-import { cleanText, datePassed, goneText, refusedText, repeatText, whenText } from '../../format/schedules';
+import { cleanText, datePassed, entryText, goneText, refusedText, repeatText } from '../../format/schedules';
 import type { Translate } from '../../i18n';
 import { Icon } from '../../ui/icon';
 import { Notice } from '../../ui/notice';
@@ -115,7 +115,7 @@ function Row({ entry, schedules, now, selected, unsaved, saving, controls, t, la
               pending,
               // One change at a time; and what cannot be turned on can still be turned off.
               disabled: !pending && (locked || unsaved || sending !== null || (state === 'off' && entry.blocked !== null)),
-              name: [...new Set([whenText(entry, t, language), clean])].join(', '),
+              name: entryText(entry, t, language),
               onToggle: () => void controls.send({ action: 'switch_schedule', schedule: id, on: state === 'off', version }),
             }
           : null

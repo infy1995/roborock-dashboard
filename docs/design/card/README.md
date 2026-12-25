@@ -380,6 +380,8 @@ chosen days and Once.
   inks. `system` and `system-light` have a sample of each.
 - The lines of the form that come and go (the nearest date, what Save waits for) keep their place when empty, which the
   boards do not draw; on a phone the second one also says why the way back waits.
+- On a phone the notice of a Save that the vacuum has otherwise has a second, smaller line with what the vacuum has now, as the
+  advice of a warning on Now. No board draws it.
 - The plus of Add is thicker in the card than on the boards: the thin one is the zoom of the map (FRONTEND rule 11).
 - No board draws a wide card with the whole home chosen (the map without a choice and without its hint), a medium or phone form
   that is only shown, the states on a phone, the values of a row of What open (as in Clean on Now), a vacuum whose time zone is not known (no Next clean and no

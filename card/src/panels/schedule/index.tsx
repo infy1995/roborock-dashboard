@@ -29,7 +29,7 @@ import {
   type ScheduleOffer,
 } from '../../data/schedules';
 import type { LivePayload, ScheduleEntry, SchedulesPayload } from '../../data/types';
-import { closedText, datePassed, daysText, goesBothWays, goneText, inOrder, modeText, onceText, placeText, refusedText, repeatText, zoneLine } from '../../format/schedules';
+import { closedText, datePassed, daysText, entryText, goesBothWays, goneText, inOrder, modeText, onceText, placeText, refusedText, repeatText, zoneLine } from '../../format/schedules';
 import type { Translate } from '../../i18n';
 import { Back } from '../../ui/back';
 import { FactList } from '../../ui/blocks';
@@ -244,10 +244,9 @@ function Schedules(props: PanelProps & { live: LivePayload; schedules: Schedules
   const cancel = () => {
     const isNew = held?.draft.version === null;
     console.debug('roborock-dashboard-card: schedule: the form cancelled%s', unsaved ? ', its changes dropped' : '');
-    // What was said of another clean stays; one that is not in the list was the one of this form.
-    const about = controls!.notice?.id;
-    if (about !== undefined && (about === held?.draft.id || !has(about))) {
-      controls!.forget();
+    // What was said of another clean stays.
+    if (held) {
+      controls!.forget(held.draft.id);
     }
     kept.draft = null;
     if (isNew) {
@@ -327,10 +326,14 @@ function Schedules(props: PanelProps & { live: LivePayload; schedules: Schedules
   // Whether rooms are chosen on the map.
   const picks = held !== null && held.draft.only === null && !held.draft.whole && grid !== null;
   const scene = { ...props, entry: shown, choice, picks, locked, phone };
+  const notice = controls?.notice ?? null;
+  // On a phone the list with its row is not there beside the form. It comes and goes with the notice.
+  const onRobot = phone && held && shown && notice?.differs && notice.id === shown.id
+    ? t('schedule.on_vacuum', { clean: entryText(shown, t, language) }) : undefined;
   const deletes = shown && controls && <Delete key={shown.id} entry={shown} controls={controls} onDelete={() => void remove(shown.id)} t={t} />;
   return (
     <>
-      <TabNotices notices={controls?.notice ? [controls.notice.text] : []} t={t} />
+      <TabNotices notices={notice ? [notice.text] : []} more={onRobot} t={t} />
       {/* Its time goes on by itself, which is not to be announced each time. */}
       <TabNotices notices={zone === null ? [] : [zone]} quiet t={t} />
       {barred && <p class="control-note schedule-locked">{t('schedule.admins_only')}</p>}

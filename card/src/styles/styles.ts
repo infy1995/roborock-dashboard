@@ -853,6 +853,10 @@ dt {
    placed in its box as the picture is; as large at any zoom (it undoes the zoom
    of its layer around --spot-y of its height, the middle by default); it takes
    its own taps. */
+/* What shows a tap at once needs no flash of the browser, which is a square around a round one. */
+.map-spot, .schedule-days button {
+  -webkit-tap-highlight-color: transparent;
+}
 .map-spot {
   position: absolute;
   left: calc(var(--img-left, 0%) + var(--img-width, 100%) * var(--x));
@@ -862,7 +866,6 @@ dt {
   transform: translate(-50%, calc(-1 * var(--spot-y, 50%))) scale(var(--unzoom, 1));
   transform-origin: 50% var(--spot-y, 50%);
   pointer-events: auto;
-  -webkit-tap-highlight-color: transparent;
 }
 .map-pin {
   /* Its tip is the spot. */

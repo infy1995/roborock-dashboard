@@ -8,7 +8,7 @@ import type { VacuumFacts } from '../data/facts';
 import type { Loadable, PastMapView } from '../data/hooks';
 import type { RoomGrid } from '../data/map-rooms';
 import type { PhotoChanges } from '../data/photo-changes';
-import type { HeldDraft, ScheduleControls, ScheduleOffer, SchedulePanel, ScheduleReads } from '../data/schedules';
+import type { ScheduleControls, ScheduleKeep, ScheduleOffer, SchedulePanel, ScheduleReads } from '../data/schedules';
 import type {
   CleaningPayload,
   DeviceSettingsGroup,
@@ -65,11 +65,7 @@ export type PanelControls = Controls & {
 export type PanelId = 'now' | 'schedule' | 'history' | 'photos' | 'settings';
 
 /** What the card keeps of the tab Schedule of a vacuum, in memory only. */
-export interface ScheduleMemory {
-  /** The clean the user opened, by its id; null for none. */
-  open: string | null;
-  /** The clean being set in the form, also while another tab is open; null without one. */
-  draft: HeldDraft | null;
+export interface ScheduleMemory extends ScheduleKeep {
   /** What the form may offer, as told last; null until then. */
   offer: ScheduleOffer | null;
   /**

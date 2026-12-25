@@ -156,15 +156,20 @@ export type ScheduleCall = Extract<ControlCall, { action: 'switch_schedule' | 'd
 export interface ScheduleControls {
   /** The entry whose call is out, or null. */
   sending: { id: string; action: ScheduleCall['action'] } | null;
-  /** What the last call has to say, by entry; until the next call, a new connection or the entry's next version. */
-  notice: { id: string; text: string } | null;
+  /**
+   * What the last call has to say, and of which clean: until the next call, a new connection or the
+   * entry's next version. What a Save left to say comes back after that of another clean, and stays
+   * with its draft until the next Save, a change of that clean here, or `forget`; without a draft
+   * until its entry is another one. `differs`: it is of what the vacuum has in place of the draft.
+   */
+  notice: { id: string; text: string; differs?: boolean } | null;
   /**
    * Sends one change on a user's tap; `busy`, and nothing sent, while another one is out.
    * `answered` hears its answer before anything is drawn with it, also after another tab.
    */
   send(call: ScheduleCall, answered?: (answer: ControlAnswer | ControlRejected) => void): Promise<ControlAnswer | ControlRejected>;
-  /** Takes the notice away, as with the draft that it was of. */
-  forget(): void;
+  /** Takes away what was said of a clean, as with the draft that it was of. */
+  forget(id: string): void;
 }
 
 /** Whether this turns something on: only that may be refused for what the entry is. */
@@ -181,19 +186,20 @@ function saveNotice(answer: ControlAnswer | ControlRejected, t: Translate): stri
   }
   const { code, reason, differs, schedule } = answer;
   const state = schedule?.state ?? null;
+  const isOff = state === 'off' || state === 'disable';
   switch (code) {
     case 'ok':
       return state === 'off' ? t('schedule.saved_off') : state === 'disable' ? t('schedule.saved_refused') : null;
     case 'saved_differently':
       if (differs === 'settings') {
-        return t('schedule.saved_settings');
+        return t(isOff ? 'schedule.saved_settings_off' : 'schedule.saved_settings');
       }
-      // One that cannot be read may be on.
-      return differs && t(state === 'off' || state === 'disable' ? 'schedule.saved_elsewhere' : 'schedule.saved_elsewhere_on');
+      // An entry whose content cannot be read may be on; without one nobody knows what the vacuum has.
+      return differs && t(!schedule ? 'schedule.unconfirmed' : isOff ? 'schedule.saved_elsewhere' : 'schedule.saved_elsewhere_on');
     case 'refused':
       switch (reason) {
         case 'settings_changed':
-          return t('schedule.save_changed');
+          return t(schedule === null ? 'schedule.save_gone' : 'schedule.save_changed');
         case 'time_passed':
           return t('schedule.save_passed');
         case 'too_many':
@@ -265,88 +271,159 @@ export function blockText({ state, kind, blocked }: ScheduleEntry, t: Translate)
 
 /** What a call left to say. `version`: that of its entry, whose next one takes it away. */
 interface Said {
-  entityId: string;
-  epoch: number;
+  /** The clean it is of: the entry of the call, or the new clean that the draft became as that was gone. */
+  id: string;
   call: ScheduleCall;
   answer: ControlAnswer | ControlRejected;
   kind: ScheduleEntry['kind'] | undefined;
   version: string | null;
 }
 
+/** What the changes of a vacuum's schedules leave, through another tab, another vacuum and a reconnect. */
+export interface ScheduleKeep {
+  /** The clean the user opened, by its id; null for none. */
+  open: string | null;
+  /** The clean being set in the form, also while another tab is open; null without one. */
+  draft: HeldDraft | null;
+  /** The call that waits for its answer. */
+  out?: ScheduleCall | null;
+  /** What the last Save left to say. */
+  said?: Said | null;
+}
+
+/** Whether the read of an answer is of a clean that the vacuum had, or stored, otherwise. */
+const isOtherwise = (answer: ControlAnswer | ControlRejected): boolean =>
+  answer.code !== 'rejected' &&
+  ((answer.code === 'refused' && answer.reason === 'settings_changed' && answer.schedule !== null) ||
+    (answer.code === 'saved_differently' && answer.differs === 'time_or_place' && !!answer.schedule));
+
+/** Whether what is said of an entry goes on with its next version: the change it told of may be shown after it. */
+function toldOf({ call, answer, version }: Said, next: string): boolean {
+  if (version === null) {
+    return true;
+  }
+  return (
+    answer.code !== 'rejected' &&
+    (answer.schedule?.version === next ||
+      (answer.code === 'refused' && answer.reason === 'settings_changed' && call.action !== 'delete_schedule' && call.version === version))
+  );
+}
+
 /**
- * Turns schedules on and off and deletes them, on a user's tap only. The entries themselves
- * move with the live payload; a change that was not confirmed is not sent again.
+ * Turns schedules on and off, deletes and saves them, on a user's tap only. The entries themselves
+ * move with the live payload; a change that was not confirmed is not sent again. What a Save left
+ * to say stays with its draft, else with its entry (`kept`, of this vacuum); the rest goes with the connection.
  */
 export function useScheduleControls(
   hass: Hass,
   entityId: string,
   epoch: number,
   schedules: SchedulesPayload | null,
+  kept: ScheduleKeep,
+  grid: RoomGrid | null,
   t: Translate,
 ): ScheduleControls {
   const entryOf = (from: SchedulesPayload | null, id: string) => from?.entries.find((entry) => entry.id === id);
-  const latest = useRef({ hass, entityId, epoch, schedules });
-  latest.current = { hass, entityId, epoch, schedules };
-  // Beside the state, so that a second tap before the next drawing sends nothing.
-  const out = useRef<{ entityId: string; call: ScheduleCall } | null>(null);
-  const [sent, setSent] = useState(out.current);
-  const [said, setSaid] = useState<Said | null>(null);
+  const latest = useRef({ hass, entityId, epoch, schedules, kept, grid });
+  latest.current = { hass, entityId, epoch, schedules, kept, grid };
+  const [, setDrawn] = useState(0);
+  const redraw = () => setDrawn((count) => count + 1);
+  const [said, setSaid] = useState<(Said & { entityId: string; epoch: number }) | null>(null);
 
-  const entry = said ? entryOf(schedules, said.call.schedule) : undefined;
-  // Only a list read in full says that it is gone. One that was to be saved need not be there.
-  const gone = !entry && schedules?.status === 'ready' && said?.call.action !== 'save_schedule';
+  const entry = said ? entryOf(schedules, said.id) : undefined;
+  // Only a list read in full says that it is gone.
+  const gone = !entry && schedules?.status === 'ready';
   const over = said !== null && (said.entityId !== entityId || said.epoch !== epoch || gone);
   const version = entry?.version ?? null;
   useLayoutEffect(() => {
     if (over) {
       setSaid(null);
     } else if (said && version !== null && version !== said.version) {
-      // The change that the answer told of may come after it.
-      const read = said.answer.code === 'rejected' ? null : said.answer.schedule;
-      const told = said.version === null || read?.version === version || (said.answer.code === 'refused' && said.answer.reason === 'settings_changed'
-        && said.call.action !== 'delete_schedule' && said.call.version === said.version);
-      setSaid(told ? { ...said, version } : null);
+      setSaid(toldOf(said, version) ? { ...said, version } : null);
     }
   }, [said, over, version]);
 
+  // A Save without an answer may be shown later: then its draft is done.
+  const drafted = kept.draft && entryOf(schedules, kept.draft.draft.id);
+  if (kept.draft && drafted && kept.out?.schedule !== drafted.id && isStored(kept.draft, drafted, grid)) {
+    console.debug('roborock-dashboard-card: schedule: the vacuum has what the form holds; the form is done');
+    kept.draft = null;
+    kept.open = drafted.id;
+    kept.said = kept.said?.id === drafted.id
+      ? { ...kept.said, answer: { code: 'ok', schedule: drafted }, version: drafted.version }
+      : kept.said;
+  }
+  const savedEntry = kept.said ? entryOf(schedules, kept.said.id) : undefined;
+  if (kept.said) {
+    const { draft, from } = kept.draft?.draft.id === kept.said.id ? kept.draft : { draft: null, from: null };
+    const stays = draft !== null && (draft.version === null || changed(draft, from));
+    const next = savedEntry?.version ?? null;
+    if (next !== null && next !== kept.said.version) {
+      kept.said = stays || toldOf(kept.said, next) ? { ...kept.said, version: next } : null;
+    } else if (!stays && !savedEntry && schedules?.status === 'ready' && kept.said.version !== null) {
+      // One that the list never held may still come.
+      kept.said = null;
+    }
+  }
+
   const send: ScheduleControls['send'] = (call, answered) => {
     const now = latest.current;
-    if (out.current?.entityId === now.entityId) {
+    const { kept: mine } = now;
+    if (mine.out) {
       console.debug('roborock-dashboard-card: control %s: not sent: another change is out', call.action);
       return Promise.resolve({ code: 'busy' });
     }
-    const mine = { entityId: now.entityId, call };
     const kind = entryOf(now.schedules, call.schedule)?.kind;
-    out.current = mine;
-    setSent(mine);
+    const isSave = call.action === 'save_schedule';
+    mine.out = call;
+    if (isSave || mine.said?.id === call.schedule) {
+      mine.said = null;
+    }
     setSaid(null);
+    redraw();
     console.debug(
       'roborock-dashboard-card: control %s: sending%s',
       call.action,
       call.action !== 'switch_schedule' ? '' : call.on ? ' (on)' : ' (off)',
     );
-    return sendControl(now.hass, now.entityId, call).then((answer) => {
-      const why = answer.code === 'rejected' ? answer.error : (answer.reason ?? answer.differs);
-      console.debug('roborock-dashboard-card: control %s: answered %s', call.action, why ? `${answer.code} ${why}` : answer.code);
+    return sendControl(now.hass, now.entityId, call).then((got) => {
+      const why = got.code === 'rejected' ? got.error : (got.reason ?? got.differs);
+      console.debug('roborock-dashboard-card: control %s: answered %s', call.action, why ? `${got.code} ${why}` : got.code);
+      const done = latest.current;
+      const here = done.kept === mine;
+      const held = isSave && mine.draft?.draft.id === call.schedule ? mine.draft : null;
+      const answer = held ? asStored(held, got, here ? done.grid : now.grid) : got;
       answered?.(answer);
-      // Not where the card went on to another vacuum, and sent something there.
-      if (out.current === mine) {
-        const done = latest.current;
-        const shown = entryOf(done.schedules, call.schedule);
-        out.current = null;
-        setSent(null);
-        setSaid({ entityId: mine.entityId, epoch: done.epoch, call, answer, kind: shown?.kind ?? kind, version: shown?.version ?? null });
+      mine.out = null;
+      const shown = here ? entryOf(done.schedules, call.schedule) : undefined;
+      const left = { id: call.schedule, call, answer, kind: shown?.kind ?? kind, version: shown?.version ?? null };
+      if (isSave) {
+        mine.said = { ...left, id: (held && mine.draft?.draft.id) ?? left.id };
+      } else if (here) {
+        setSaid({ ...left, entityId: done.entityId, epoch: done.epoch });
       }
+      redraw();
       return answer;
     });
   };
 
-  const text = said && !over ? scheduleNotice(said.call, said.answer, t, entry ?? { kind: said.kind }) : null;
+  const noticeOf = (one: Said | null | undefined, its: ScheduleEntry | undefined): ScheduleControls['notice'] => {
+    const text = one ? scheduleNotice(one.call, one.answer, t, its ?? { kind: one.kind }) : null;
+    return text === null ? null : { id: one!.id, text, ...(one === kept.said && isOtherwise(one!.answer) && { differs: true }) };
+  };
   return {
-    sending: sent?.entityId === entityId ? { id: sent.call.schedule, action: sent.call.action } : null,
-    notice: text === null ? null : { id: said!.call.schedule, text },
+    sending: kept.out ? { id: kept.out.schedule, action: kept.out.action } : null,
+    notice: (over ? null : noticeOf(said, entry)) ?? noticeOf(kept.said, savedEntry),
     send,
-    forget: () => setSaid(null),
+    forget: (id) => {
+      if (said?.id === id) {
+        setSaid(null);
+      }
+      if (kept.said?.id === id) {
+        kept.said = null;
+        redraw();
+      }
+    },
   };
 }
 
@@ -579,6 +656,32 @@ export const changed = (draft: ScheduleDraft, from: ScheduleDraft): boolean =>
   !sameRoom(draft.values, from.values);
 
 /**
+ * Whether an entry is what a draft was to make of it, as the form shows it: another version than
+ * the draft was made of, with the same time, days, place and settings. One that was only to be
+ * turned on has to be on.
+ */
+function isStored({ draft, from }: HeldDraft, entry: ScheduleEntry, grid: RoomGrid | null): boolean {
+  const { version, edit, time, date, rooms, values, state } = entry;
+  if (version === draft.version || edit === 'none' || time === null || date !== null || rooms === null || values === null) {
+    return false;
+  }
+  const now = draftOf(entry, grid);
+  // A room that the map does not have is not in the form, so it cannot be compared.
+  const isWhole = now.whole || (now.rooms.length === rooms.length && draft.grid === now.grid);
+  return isWhole && !changed(draft, now) && (state === 'on' || draft.version === null || changed(draft, from));
+}
+
+/** The answer to a Save, or `ok` where its read shows that the vacuum has it, though it was not confirmed or refused as another version. */
+function asStored(held: HeldDraft, answer: ControlAnswer | ControlRejected, grid: RoomGrid | null): ControlAnswer | ControlRejected {
+  if (answer.code === 'rejected' || !answer.schedule || !isStored(held, answer.schedule, grid)) {
+    return answer;
+  }
+  const { code, reason, schedule } = answer;
+  const isOpen = code === 'timeout' || code === 'failed' || (code === 'refused' && reason === 'settings_changed');
+  return isOpen ? { code: 'ok', schedule } : answer;
+}
+
+/**
  * The first thing that keeps a draft from being saved. The entry of the draft itself is no other
  * clean, also where a new one was stored without an answer.
  */
@@ -671,6 +774,11 @@ export function afterSave(
     return { ...held, draft: { ...draft, rooms: [] } };
   }
   const isAnother = code === 'refused' && reason === 'settings_changed';
+  if (schedule && isAnother && draft.version !== null && !changed(draft, held.from) && schedule.edit !== 'none') {
+    // The user had changed nothing: another Save must not undo what somebody else did.
+    const from = draftOf(schedule, grid);
+    return { draft: from, from };
+  }
   if (schedule && (isAnother || (code === 'saved_differently' && differs === 'time_or_place'))) {
     return overEntry(held, schedule, modes, grid);
   }

@@ -98,8 +98,8 @@ async function show(first: Given = {}) {
   return {
     root, memory, send, forget,
     /** What the last change has to say, and of which clean. */
-    say: (id: string | null) => act(() => {
-      notice = id === null ? null : { id, text: 'Not confirmed' };
+    say: (id: string | null, more: { differs?: boolean } = {}) => act(() => {
+      notice = id === null ? null : { id, text: 'Not confirmed', ...more };
       draw();
     }),
     again: (next: Given = {}) => act(() => {
@@ -492,16 +492,11 @@ describe('the form of a clean of the list', () => {
     expect(document.activeElement).toBe(opener(root, ROOMS.id));
   });
 
-  it('takes with Cancel only what was said of its own clean', async () => {
-    const { root, say, forget } = await show({ open: ROOMS.id });
-    await say(WHOLE.id);
+  it('takes with Cancel what was said of its own clean', async () => {
+    const { root, forget } = await show({ open: ROOMS.id });
+    await setTime(root, '06:10');
     await press(cancel(root));
-    await say(null);
-    await press(cancel(root));
-    expect(forget).not.toHaveBeenCalled();
-    await say(ROOMS.id);
-    await press(cancel(root));
-    expect(forget).toHaveBeenCalledTimes(1);
+    expect(forget.mock.calls).toEqual([[ROOMS.id]]);
   });
 
   it.each(['wide', 'narrow'] as const)('asks for no tap on the map while none is taken (%s)', async (form) => {
@@ -567,7 +562,7 @@ describe('the form of a clean of the list', () => {
     });
 
     it('is a new clean once its own is gone, with the focus still on Save, and Cancel takes what was said', async () => {
-      const { root, send, answer, say, forget, memory } = await show({ open: ROOMS.id });
+      const { root, send, answer, forget, memory } = await show({ open: ROOMS.id });
       await setTime(root, '06:10');
       await press(save(root));
       await answer({ ...CHANGED, schedule: null }, [WHOLE]);
@@ -576,9 +571,36 @@ describe('the form of a clean of the list', () => {
       await press(save(root));
       expect(send.mock.calls[1][0]).toEqual({ ...send.mock.calls[0][0], schedule: String(NOW.getTime()), version: null });
       await answer({ code: 'timeout' });
-      await say(ROOMS.id);
       await press(cancel(root));
-      expect(forget).toHaveBeenCalledTimes(1);
+      expect(forget.mock.calls).toEqual([[String(NOW.getTime())]]);
+    });
+
+    it.each([
+      ['narrow', 'en', ['Not confirmedOn the vacuum now: 10:15 Tue, Whole home, Vac & Mop']],
+      ['narrow', 'pl', ['Not confirmedNa robocie jest teraz: 10:15 Wt, Cały dom, Odkurzanie i mopowanie']],
+      // The row beside the form says it there.
+      ['wide', 'en', ['Not confirmed']],
+      ['medium', 'en', ['Not confirmed']],
+    ] as const)('says on a phone what it has now, where the notice is of that (%s, %s)', async (form, language, said) => {
+      const { root, say } = await show({ open: WHOLE.id, form, language });
+      const lines = () => texts(root, '.tab-notices li');
+      await setTime(root, '06:10');
+      await say(WHOLE.id, { differs: true });
+      expect(lines()).toEqual(said);
+      // Of another clean, or of none that differs, it says nothing.
+      await say(ROOMS.id, { differs: true });
+      expect(lines()).toEqual(['Not confirmed']);
+      await say(WHOLE.id);
+      expect(lines()).toEqual(['Not confirmed']);
+    });
+
+    it('is what somebody else made of it where the user had changed nothing', async () => {
+      const { root, send, answer } = await show({ open: ROOMS.id, entries: [{ ...ROOMS, state: 'off' }, WHOLE] });
+      await press(save(root));
+      const now = { ...ROOMS, version: 'ffff', state: 'off' as const, time: '09:09', days: [4] };
+      await answer({ ...CHANGED, schedule: now }, [now, WHOLE]);
+      expect([field(root)!.value, pressed(root)]).toEqual(['09:09', ['Thursday']]);
+      expect(send).toHaveBeenCalledTimes(1);
     });
 
     // Without a change of the user's the form follows the list, but not while its Save is out.
@@ -634,6 +656,18 @@ describe('the form of a clean of the list', () => {
     await answer({ code: 'ok' });
     await again({ entries: [ROOMS, WHOLE] });
     expect(memory.open).toBeNull();
+  });
+
+  it('has Save dimmed while a change of another clean is out', async () => {
+    const { root, send, answer } = await show({ open: ROOMS.id });
+    expect(save(root).getAttribute('aria-disabled')).toBeNull();
+    await press(flip(root, WHOLE.id));
+    expect(send).toHaveBeenCalledTimes(1);
+    expect([save(root).getAttribute('aria-disabled'), save(root).getAttribute('aria-busy')]).toEqual(['true', null]);
+    await press(save(root));
+    expect(send).toHaveBeenCalledTimes(1);
+    await answer({ code: 'ok' });
+    expect(save(root).getAttribute('aria-disabled')).toBeNull();
   });
 
   it('logs what is done with it, and nothing of the clean', async () => {
