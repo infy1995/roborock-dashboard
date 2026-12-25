@@ -2230,7 +2230,8 @@ later failure is caught and logged by the store's
 `statistics.py` credits a room with a clean only when the row says so (`visits`),
 and says "not known" (`None`) rather than "long ago":
 
-- The room ended, was not skipped, and took at least 30 s or an unknown time; or no
+- The room ended, was not skipped, and took at least 30 s or an unknown time (also
+  when it ended more often than it started, as a pass is missing then); or no
   room of the completed clean has an end and this one was started. A clean of zones
   is never credited to a room.
 - A clean with some area that names no room, or whose map is not known, is

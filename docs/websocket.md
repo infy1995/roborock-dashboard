@@ -467,7 +467,7 @@ week starts on Monday. A patrol is no clean: only `patrols` counts it.
 | `today` | string | The day the figures are of. |
 | `since` | string or null | The day of the oldest clean. `null` without any clean: then the lists are empty and the other figures `null`. |
 | `recent_days` | int | How many days, today included, the figures of the last days cover (30). |
-| `weeks`, `months` | list | The newest periods, 8 at most, oldest first and none left out, from the one that holds `since` to the current one. |
+| `weeks`, `months` | list | The newest periods up to the current one, oldest first and none left out: 8, or fewer when the one that holds `since` is newer. |
 | `maps` | list | The maps Home Assistant knows, the current one first. |
 | `obstacles` | object or null | `{cleans, unnamed, kinds}`: the most frequent kinds of obstacle of the last days, 5 at most, each `{kind, cleans}` with the number of cleans that met it. `cleans` is how many cleans told their obstacles, `unnamed` how many of them met one of an unknown kind. `null` when fewer than 3 told them. |
 | `errors` | object or null | `{cleans, unnamed, codes}`: the same for the errors, each `{code, cleans}`. An empty `codes` means that there was no error only when `unnamed` is 0 too. |

@@ -331,6 +331,9 @@ def rooms(*runs: RoomRun, **more: Any) -> CleanRow:
         (rooms(ran(17, 60), complete=0), Visit(ago(0), 60)),
         # Two passes of the room are one visit with their sum.
         (rooms(ran(17, 300, started=2, ends=2)), Visit(ago(0), 300)),
+        # An end without its start: the time is only of the other pass.
+        (rooms(ran(17, 20, started=1, ends=2)), Visit(ago(0), None)),
+        (rooms(ran(17, 300, started=1, ends=2)), Visit(ago(0), None)),
         # A time that is longer than the clean.
         (rooms(ran(17, 6624), duration=690), Visit(ago(0), None)),
         (rooms(ran(17, 690), duration=690), Visit(ago(0), 690)),

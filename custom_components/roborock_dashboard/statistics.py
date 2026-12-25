@@ -333,7 +333,8 @@ def visits(row: CleanRow) -> dict[int, Visit]:
 
     The room has to end, not skipped and not at once. In a completed clean whose
     timeline tells no end of any room, a start is enough. A time longer than the
-    whole clean is a wrong one and left out.
+    whole clean is a wrong one and left out, and so is one that misses a pass whose
+    start is not known.
     """
     if row.begin is None or not _has_map(row) or not _is_of_rooms(row):
         return {}
@@ -350,6 +351,8 @@ def visits(row: CleanRow) -> dict[int, Visit]:
             if is_start_enough and run.started:
                 found[run.room] = Visit(row.begin, None)
             continue
+        if run.finished > run.started:
+            seconds = None
         if seconds is not None and seconds < VISIT_MIN_SECONDS:
             continue
         if seconds is not None and row.duration is not None and seconds > row.duration:
