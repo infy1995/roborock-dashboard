@@ -378,6 +378,8 @@ chosen days and Once.
 - The light theme: the opened row and the chosen days are the tint and the ink of the primary color, the border of the time
   field and the track of a switch that is off are the control gray, warnings and the question of Delete take their
   inks. `system` and `system-light` have a sample of each.
+- The lines of the form that come and go (the nearest date, what Save waits for) keep their place when empty, which the
+  boards do not draw; on a phone the second one also says why the way back waits.
 - The plus of Add is thicker in the card than on the boards: the thin one is the zoom of the map (FRONTEND rule 11).
 - No board draws a wide card with the whole home chosen (the map without a choice and without its hint), a medium or phone form
   that is only shown, the states on a phone, the values of a row of What open (as in Clean on Now), a vacuum whose time zone is not known (no Next clean and no

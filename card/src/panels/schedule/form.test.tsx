@@ -51,6 +51,7 @@ async function show(first: Given = {}) {
   let given = first;
   let sending: ScheduleControls['sending'] = null;
   let settle: ((answer: ControlAnswer) => void) | null = null;
+  let notice: ScheduleControls['notice'] = null;
   const forget = vi.fn();
   const send = vi.fn((call: ScheduleCall, answered?: (answer: ControlAnswer) => void) => {
     sending = { id: call.schedule, action: call.action };
@@ -81,7 +82,7 @@ async function show(first: Given = {}) {
             controls: null,
             ...kept,
             schedule: memory,
-            scheduleControls: controls ? { sending, notice: null, send, forget } : null,
+            scheduleControls: controls ? { sending, notice, send, forget } : null,
             useSchedules: () => ({ asking: false, retry: vi.fn() }),
           } as unknown as DashboardData
         }
@@ -96,6 +97,11 @@ async function show(first: Given = {}) {
   const draw = () => render(element(), root);
   return {
     root, memory, send, forget,
+    /** What the last change has to say, and of which clean. */
+    say: (id: string | null) => act(() => {
+      notice = id === null ? null : { id, text: 'Not confirmed' };
+      draw();
+    }),
     again: (next: Given = {}) => act(() => {
       given = { ...given, ...next };
       draw();
@@ -169,7 +175,7 @@ describe('the form of a new clean', () => {
     expect(heading(root)).toBe('New clean');
     expect(document.activeElement).toBe(field(root));
     expect([field(root)!.value, pressed(root), line(root), named(root, 'Delete')]).toEqual(['', [], 'Choose a time and at least one day.', undefined]);
-    expect(texts(root, '.schedule-when .control-note')).toEqual([]);
+    expect(texts(root, '.schedule-when .control-note')).toEqual(['']);
     expect(save(root).getAttribute('aria-disabled')).toBe('true');
     await press(save(root));
     expect(send).not.toHaveBeenCalled();
@@ -391,7 +397,7 @@ describe('the form of a clean of the list', () => {
   });
 
   it('holds back the other rows, Add and every switch while it has changes, until Cancel', async () => {
-    const { root, send, forget, memory } = await show({ open: ROOMS.id });
+    const { root, send, memory } = await show({ open: ROOMS.id });
     expect(root.querySelector('.schedule-unsaved')).toBeNull();
     await press(day(root, 'Tuesday'));
     expect(root.querySelector('.schedule-list .schedule-unsaved')!.textContent).toBe('Save or cancel the changes first.');
@@ -403,7 +409,6 @@ describe('the form of a clean of the list', () => {
     );
     expect([send.mock.calls.length, memory.open, pressed(root)]).toEqual([0, ROOMS.id, ['Monday', 'Tuesday']]);
     await press(cancel(root));
-    expect(forget).toHaveBeenCalledTimes(1);
     expect([pressed(root), root.querySelector('.schedule-unsaved')]).toEqual([['Monday'], null]);
     expect(document.activeElement).toBe(cancel(root));
     await press(flip(root, ROOMS.id));
@@ -457,7 +462,7 @@ describe('the form of a clean of the list', () => {
   });
 
   it('is on a phone in the place of the list, with the map in What only for rooms', async () => {
-    const { root, memory } = await show({ form: 'narrow' });
+    const { root, memory, answer } = await show({ form: 'narrow' });
     expect(root.querySelector('.schedule-save')).toBeNull();
     await press(opener(root, ROOMS.id));
     expect(heading(root)).toBe('17:43, Mon');
@@ -473,10 +478,50 @@ describe('the form of a clean of the list', () => {
     expect(back.getAttribute('aria-disabled')).toBe('true');
     await press(back);
     expect(memory.open).toBe(ROOMS.id);
-    expect(texts(root, '.schedule-unsaved')).toEqual(['Save or cancel the changes first.']);
+    // The line stands in the foot, whose place is kept, and gives way to what Save waits for.
+    expect([line(root), root.querySelector('.schedule-unsaved')]).toEqual(['Save or cancel the changes first.', null]);
+    await setTime(root, '');
+    expect(line(root)).toBe('Choose a time and at least one day.');
+    await setTime(root, '17:43');
+    expect(line(root)).toBe('Save or cancel the changes first.');
+    await press(save(root));
+    expect(line(root)).toBe('');
+    await answer({ code: 'timeout' });
     await press(cancel(root));
     expect(memory.open).toBeNull();
     expect(document.activeElement).toBe(opener(root, ROOMS.id));
+  });
+
+  it('takes with Cancel only what was said of its own clean', async () => {
+    const { root, say, forget } = await show({ open: ROOMS.id });
+    await say(WHOLE.id);
+    await press(cancel(root));
+    await say(null);
+    await press(cancel(root));
+    expect(forget).not.toHaveBeenCalled();
+    await say(ROOMS.id);
+    await press(cancel(root));
+    expect(forget).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['wide', 'narrow'] as const)('asks for no tap on the map while none is taken (%s)', async (form) => {
+    const { root, answer } = await show({ open: ROOMS.id, form });
+    await loadMap(root);
+    const hint = () => [...root.querySelectorAll('.map-hint, .schedule-hint:not(.held)')].map((one) => one.textContent);
+    expect(hint()).toEqual(['Tap rooms to choose them']);
+    await press(save(root));
+    expect(hint()).toEqual([]);
+    // On a phone the line over the map keeps its place.
+    expect(root.querySelectorAll('.schedule-hint.held[aria-hidden="true"]')).toHaveLength(form === 'narrow' ? 1 : 0);
+    await answer({ code: 'timeout' });
+    expect(hint()).toEqual(['Tap rooms to choose them']);
+  });
+
+  it('keeps the place of the nearest date while there is none', async () => {
+    const { root } = await show({ open: ROOMS.id });
+    expect(texts(root, '.schedule-nearest')).toEqual(['Next: Monday, 14 December']);
+    await press(day(root, 'Monday'));
+    expect(texts(root, '.schedule-nearest')).toEqual(['']);
   });
 
   it('logs what is done with it, and nothing of the clean', async () => {

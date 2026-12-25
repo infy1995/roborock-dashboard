@@ -958,6 +958,65 @@ describe('shell and the photos', () => {
 });
 
 describe('the draft of a schedule', () => {
+  it('leaves the rooms and the zones of Clean as they were', async () => {
+    vi.spyOn(console, 'debug').mockImplementation(() => {});
+    const labels = [{ id: 16, x: 0.25, y: 0.25 }, { id: 17, x: 0.5, y: 0.75 }];
+    const { ok } = commands.answers.schedules.examples;
+    const fake = fakeConnection();
+    const hass = fakeHass({
+      connection: fake.connection,
+      callWS: <T,>(message: object) => {
+        const { type } = message as { type: string };
+        const answers: Record<string, unknown> = { 'roborock_dashboard/map_rooms': { ...HOUSE, labels }, 'roborock_dashboard/schedules': ok };
+        return Promise.resolve((answers[type] ?? { read: 'busy', cleaning: null }) as T);
+      },
+    });
+    let clean: RoomChoice;
+    const Probe: PanelDef['component'] = ({ data }) => {
+      clean = data.controls!.rooms;
+      return null;
+    };
+    const root = await mount(
+      <Shell
+        hass={hass} entityId={VACUUM} name="Robot" state="docked" stateText="Docked" t={createTranslator('en')}
+        panels={[{ id: 'now', titleKey: 'panel.now', icon: 'now', component: Probe }, PANELS.find(({ id }) => id === 'schedule')!]}
+      />,
+    );
+    const live = { ...liveSchedules, map_entity: MAP, map_rooms_version: HOUSE.version, rooms: { 16: 'Kitchen', 17: 'Living room' } };
+    await settle(() => fake.latest('live').send(live));
+    await vi.waitFor(() => expect(clean.grid).not.toBeNull());
+    await act(() => clean.setZones([ROOM_ZONE]));
+    await act(() => clean.choose('rooms'));
+    await act(() => clean.toggle(16));
+    const chosen = () => ({ area: clean.area, chosen: clean.chosen, zones: clean.zones });
+    const before = chosen();
+    expect(before).toEqual({ area: 'rooms', chosen: [16], zones: [ROOM_ZONE] });
+
+    const press = (name: string) => settle(() => button(root, name)!.click());
+    const tapRoom = (id: number) => settle(() => root.querySelector<HTMLElement>(`.map-room[data-room="${id}"]`)!.click());
+    const inForm = () => root.querySelector('.schedule-what .clean-tab[aria-checked="true"]')!.textContent;
+    const open = async () => {
+      await settle(() => root.querySelector<HTMLElement>('[data-entry="1766570000001"] button')!.click());
+      await settle(() => {
+        const img = root.querySelector<HTMLImageElement>('img.map')!;
+        Object.defineProperty(img, 'naturalWidth', { value: 400 });
+        Object.defineProperty(img, 'naturalHeight', { value: 300 });
+        img.dispatchEvent(new Event('load'));
+      });
+    };
+    await press('Schedule');
+    await open();
+    expect(inForm()).toBe('Rooms (2)');
+    await tapRoom(16);
+    expect(inForm()).toBe('Rooms (1)');
+    await press('Cancel');
+    await open();
+    await tapRoom(16);
+    await press('Whole home');
+    await press('Now');
+    expect(chosen()).toEqual(before);
+  });
+
   it('is kept by vacuum for as long as the card lives, and never shown for another', async () => {
     const memory = newCardMemory();
     let schedule: DashboardData['schedule'];

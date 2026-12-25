@@ -15,7 +15,7 @@ import {
 } from '../../data/schedules';
 import { toggled } from '../../data/order';
 import type { ScheduleEntry } from '../../data/types';
-import { DAYS_FROM_MONDAY, dayName, daysText, dayText, goneText, modeText, nearestText, placeText, refusedText, repeatText } from '../../format/schedules';
+import { DAYS_FROM_MONDAY, dayName, daysText, dayText, goneText, modeText, nearestText, refusedText, repeatText } from '../../format/schedules';
 import type { Translate } from '../../i18n';
 import { FactList } from '../../ui/blocks';
 import { ActionButton } from '../../ui/controls';
@@ -60,6 +60,7 @@ export function ScheduleForm({
   saving,
   locked,
   waits,
+  unsaved,
   map,
   remove,
   onChange,
@@ -85,6 +86,8 @@ export function ScheduleForm({
   locked: boolean;
   /** Another change is out, which Save waits for. */
   waits: boolean;
+  /** It has changes, for which the way back of a phone waits. */
+  unsaved: boolean;
   /** The map to choose the rooms on, where it stands in What (on a phone). */
   map: ComponentChildren;
   /** Delete, where there is something to delete. */
@@ -100,7 +103,8 @@ export function ScheduleForm({
   const isNew = draft.version === null;
   const nearest = nearestDate(draft, clock);
   const warning = entry && (refusedText(entry, t) ?? goneText(entry, t));
-  const line = saving ? null : problemText(problem, grid, closed, t);
+  // On a phone the way back says here why it waits, where nothing moves for it.
+  const line = saving ? null : (problemText(problem, grid, closed, t) ?? (phone && unsaved ? t('schedule.save_first') : null));
   const off = entry !== null && !isNew && entry.state !== 'on';
   // The rows of Clean, whose choices change the draft and wait for nothing.
   const rows: RowControls = {
@@ -177,14 +181,15 @@ export function ScheduleForm({
             </button>
           ))}
         </div>
-        {nearest !== null && <p class="control-note">{nearestText(nearest, t, language)}</p>}
+        <p class="control-note schedule-nearest">{nearest !== null && nearestText(nearest, t, language)}</p>
       </Section>
       <Section class="schedule-what" title={t('schedule.what')} icon="start">
         {draft.only === 'time' ? (
           <>
             <FactList
               rows={[
-                [t(draft.whole ? 'rooms.what' : 'rooms.rooms'), entry && placeText(entry, t)],
+                // Such a clean is always of the whole home: rooms have no mode that only names itself.
+                [t('rooms.what'), t('rooms.whole')],
                 [t('settings.mode'), entry && modeText(entry, t)],
               ]}
             />

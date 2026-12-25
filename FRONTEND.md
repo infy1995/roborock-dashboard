@@ -932,13 +932,16 @@ are the rules of the controls, which the pull requests that add them keep; where
   form changes a draft (`data/schedules.ts`) that the shell keeps by vacuum, so it outlives another tab, another
   vacuum, another width and a reconnect; only Save sends, once. Without a change of the user's the draft
   follows the list and the map; with one it stays whatever comes, also when its clean is gone. While it has changes the other
-  rows, Add, the way back and every switch, also that of its own clean, wait under one line
-  ("Save or cancel the changes first."), as a switch would give the clean another version and Save would be refused.
+  rows, Add, the way back and every switch, also that of its own clean, wait with one line
+  ("Save or cancel the changes first.", under the title of the list, on a phone under Save), as a switch would give the clean another version and Save would be refused.
   Save waits only for what a line under it names (or, while the rooms of the map are not known, the line of
-  What), never for a change; it reads "Save and turn on" for a clean that is not on. While it is
+  What), never for a change of the user's; the place of that line, as that of the nearest date, is always kept, so that
+  nothing of the form moves under a second quick tap. On a phone it names what Save waits for first, else why the way back
+  waits. While a change of another clean is out Save waits too, dimmed and without a line: the ring of that clean's switch
+  in the list says it (on a phone one step back). Save reads "Save and turn on" for a clean that is not on. While it is
   out the whole form waits. Cancel drops the changes: a new clean gives back what was open before it and the focus
   to Add; on a phone the list comes back. On the map the rooms of the draft have checks, no
-  numbers, and never touch what Clean cleans. On a phone Save and Cancel stick to the bottom of the
+  numbers, and never touch what Clean cleans; the hint to tap them is not there while no tap is taken. On a phone Save and Cancel stick to the bottom of the
   window as the last thing of the tab, so that nothing stays under them.
 - **The jobs of the dock** (Maintenance on the boards' `settings-*`; `DockJobs` of
   `ui/controls.tsx`): "Clean the tray" and "Drain the vacuum's tank", each a pill without

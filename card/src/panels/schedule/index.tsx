@@ -233,7 +233,10 @@ function Schedules(props: PanelProps & { live: LivePayload; schedules: Schedules
   const cancel = () => {
     const isNew = held?.draft.version === null;
     console.debug('roborock-dashboard-card: schedule: the form cancelled%s', unsaved ? ', its changes dropped' : '');
-    controls!.forget();
+    // What was said of another clean stays.
+    if (controls!.notice?.id === held?.draft.id) {
+      controls!.forget();
+    }
     kept.draft = null;
     if (isNew) {
       next.current = 'add';
@@ -289,7 +292,9 @@ function Schedules(props: PanelProps & { live: LivePayload; schedules: Schedules
     bothWays: goesBothWays(shown, schedules, now),
   };
   const choice = held && choiceOf(held, grid, data.mapRooms.names, forms!, change);
-  const scene = { ...props, entry: shown, choice, locked, phone };
+  // Whether rooms are chosen on the map.
+  const picks = held !== null && held.draft.only === null && !held.draft.whole && grid !== null;
+  const scene = { ...props, entry: shown, choice, picks, locked, phone };
   const deletes = shown && controls && <Delete key={shown.id} entry={shown} controls={controls} onDelete={() => void remove(shown.id)} t={t} />;
   return (
     <>
@@ -307,10 +312,7 @@ function Schedules(props: PanelProps & { live: LivePayload; schedules: Schedules
         scroll={{ list: t('panel.schedule'), details: t('region.clean') }}
         list={
           phone && (shown || held) ? (
-            <>
-              <Back text={t('panel.schedule')} label={t('schedule.back')} waits={waiting || saving} onBack={() => open(null)} />
-              {waiting && <p class="control-note schedule-unsaved">{t('schedule.save_first')}</p>}
-            </>
+            <Back text={t('panel.schedule')} label={t('schedule.back')} waits={waiting || saving} onBack={() => open(null)} />
           ) : (
             <List
               schedules={schedules}
@@ -345,7 +347,8 @@ function Schedules(props: PanelProps & { live: LivePayload; schedules: Schedules
               saving={saving && locked}
               locked={locked}
               waits={sending !== null && !(saving && locked)}
-              map={phone && !held.draft.whole && grid && <Stage {...scene} />}
+              unsaved={unsaved}
+              map={phone && picks && <Stage {...scene} />}
               remove={deletes}
               onChange={change}
               onSave={save}
@@ -375,11 +378,13 @@ function Schedules(props: PanelProps & { live: LivePayload; schedules: Schedules
  * The map of the current rooms, with those of the clean as Clean shows the chosen ones: only to
  * look at, or, in the form, to choose them on (`choice`), with checks, as their order does not count.
  */
-function Stage({ data, live, entry, choice: own, locked, phone, fixed, t }: PanelProps & {
+function Stage({ data, live, entry, choice: own, picks, locked, phone, fixed, t }: PanelProps & {
   live: LivePayload;
   /** The clean of the list; null for a new one. */
   entry: ScheduleEntry | null;
   choice: RoomChoice | null;
+  /** The map is there to choose the rooms of the form on. */
+  picks: boolean;
   /** The choice takes no tap now. */
   locked: boolean;
   phone: boolean;
@@ -390,7 +395,6 @@ function Stage({ data, live, entry, choice: own, locked, phone, fixed, t }: Pane
   const { grid, names } = data.mapRooms;
   const picture = data.mapPicture(live.map_entity);
   const noMap = picture === null || (picture !== 'held' && data.failedPictures.has(picture.url));
-  const picks = own?.area === 'rooms' && grid !== null;
   const chosen = own ? (picks ? own.chosen : []) : roomsOnMap(entry!, grid);
   const other = !own && ofOtherMap(entry!, grid) && entry!.state !== 'disable';
   const said = noMap ? 'no map' : chosen.length > 0 ? `${chosen.length} room(s) of the clean` : other ? 'another map' : 'no rooms of the clean';
@@ -405,7 +409,12 @@ function Stage({ data, live, entry, choice: own, locked, phone, fixed, t }: Pane
   };
   return (
     <>
-      {picks && phone && !noMap && <p class="control-note schedule-hint">{t('rooms.hint')}</p>}
+      {picks && phone && !noMap && (
+        // Unseen while no tap is taken, in its place, so that the map does not move.
+        <p class={`control-note schedule-hint${locked ? ' held' : ''}`} aria-hidden={locked || undefined}>
+          {t('rooms.hint')}
+        </p>
+      )}
       {noMap && <NoMapLine>{t('now.no_map')}</NoMapLine>}
       <MapPicture
         picture={picture}
@@ -418,7 +427,7 @@ function Stage({ data, live, entry, choice: own, locked, phone, fixed, t }: Pane
           grid && <RoomLayer choice={choice} place={place} disabled={!picks || locked} mode={picks || chosen.length > 0 ? 'choose' : 'read'} t={t} />
         }
         onTap={picks ? (x, y) => void (!locked && tapRoom(choice, x, y)) : undefined}
-        hint={other ? t('schedule.other_map_rooms') : picks && !phone ? t('rooms.hint') : undefined}
+        hint={other ? t('schedule.other_map_rooms') : picks && !phone && !locked ? t('rooms.hint') : undefined}
         onFailed={redraw}
         onLoaded={redraw}
         t={t}

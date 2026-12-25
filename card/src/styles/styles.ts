@@ -2419,11 +2419,12 @@ button.part > .icon:last-of-type {
 .schedule-save > .schedule-save-row .control {
   height: 48px;
 }
+/* A line that comes or goes moves nothing: its place is kept. */
+.schedule-save > .control-note, .control-note.schedule-nearest {
+  min-height: 1.4em;
+}
 .schedule-save > .control-note {
   margin-top: 8px;
-}
-.schedule-save > .control-note:empty {
-  display: none;
 }
 .control-note.schedule-unsaved {
   margin: 0 0 8px;
@@ -2453,6 +2454,9 @@ button.part > .icon:last-of-type {
 .control-note.schedule-hint {
   margin: 0 0 8px;
 }
+.schedule-hint.held {
+  visibility: hidden;
+}
 :is(.narrow, .split) .schedule-actions {
   display: contents;
 }
@@ -2462,9 +2466,13 @@ button.part > .icon:last-of-type {
   /* One more, so that no line of what scrolls shows under it at a fraction of a pixel. */
   bottom: -1px;
   margin: 0 -16px -16px;
-  padding: 12px 16px max(16px, env(safe-area-inset-bottom));
+  padding: 12px 16px max(4px, env(safe-area-inset-bottom) - 12px);
   border-top: 1px solid var(--divider-color);
   background: var(--card-background-color);
+}
+/* With the 12px that the foot has less below it, room for a second line on a small phone. */
+:is(.narrow, .split) .schedule-save > .control-note {
+  min-height: calc(1.4em + 12px);
 }
 :is(.schedule-when, .schedule-what) dl {
   max-width: none;

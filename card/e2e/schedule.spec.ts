@@ -1,5 +1,5 @@
 // The tab Schedule: the focus and the order of an opened clean on a phone, the two targets of a
-// row, Save at the bottom of a phone, the question of Delete, and the columns of a wide card in the panel view. What the rows say is in its unit tests.
+// row, Save at the bottom of a phone and a form that does not move, the question of Delete, and the columns of a wide card in the panel view. What the rows say is in its unit tests.
 import type { Locator, Page } from '@playwright/test';
 import { expect, loadedMap, openDemo, RECORDED_AT, setNarrow, settled, sticking, test } from './card';
 
@@ -42,6 +42,19 @@ test('on a phone Save stays at the bottom of the window and leaves the last thin
   const save = card.locator('.schedule-save');
   await expect(save).toBeVisible();
   await loadedMap(card);
+  // A second quick tap must not miss: neither the first change nor what Save waits for moves anything of the form.
+  const day = card.locator('.schedule-days button');
+  const places = async () =>
+    Promise.all([day.first(), card.locator('.map-view'), save].map(async (part) => (await part.boundingBox())!));
+  const before = await places();
+  await day.first().tap();
+  await expect(save).toContainText('Save or cancel the changes first.');
+  expect(await places()).toEqual(before);
+  for (const at of [0, 5, 6]) {
+    await day.nth(at).tap();
+  }
+  await expect(save).toContainText('Choose a time and at least one day.');
+  expect(await places()).toEqual(before);
   const height = page.viewportSize()!.height;
   await page.evaluate(() => scrollTo(0, 0));
   const top = (await save.boundingBox())!;
@@ -49,9 +62,6 @@ test('on a phone Save stays at the bottom of the window and leaves the last thin
   await page.evaluate(() => scrollTo(0, document.scrollingElement!.scrollHeight));
   const [foot, last] = [(await save.boundingBox())!, (await card.getByRole('button', { name: 'Delete', exact: true }).boundingBox())!];
   expect(last.y + last.height).toBeLessThanOrEqual(foot.y);
-  // A tap on a room of the map is one of the form, and Clean keeps its own.
-  await card.getByRole('button', { name: /Kitchen/ }).tap();
-  await expect(card.locator('.schedule-what .clean-tab', { hasText: 'Rooms (3)' })).toBeVisible();
 });
 
 test('on a phone the switch and the rest of a row are two targets', { tag: '@phone' }, async ({ page }) => {
