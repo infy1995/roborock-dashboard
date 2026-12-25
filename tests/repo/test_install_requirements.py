@@ -180,6 +180,12 @@ def test_refuses_a_missing_or_repeated_constraint_line(
     assert not (home / "pip-calls").exists()
 
 
+def test_fetches_another_file_of_a_release(home: Path) -> None:
+    install_requirements.fetch("2026.1.0", "homeassistant/x/manifest.json")
+    call = (home / "gh-calls").read_text()
+    assert "/contents/homeassistant/x/manifest.json?ref=2026.1.0 " in call
+
+
 def test_reads_the_line_of_the_real_requirements() -> None:
     text = (ROOT / "requirements_test.txt").read_text(encoding="utf-8")
     release, _ = install_requirements.localize(text, Path("/x/constraints.txt"))
