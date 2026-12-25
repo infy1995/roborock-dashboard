@@ -55,10 +55,12 @@ async function show(first: Given = {}) {
   const forget = vi.fn();
   const send = vi.fn((call: ScheduleCall, answered?: (answer: ControlAnswer) => void) => {
     sending = { id: call.schedule, action: call.action };
+    memory.out = call;
     void draw();
     return new Promise<ControlAnswer>((resolve) => {
       settle = (answer) => {
         sending = null;
+        memory.out = null;
         answered?.(answer);
         resolve(answer);
       };
@@ -548,8 +550,10 @@ describe('the form of a clean of the list', () => {
       // Unseen, in their place, so that nothing moves.
       expect([days(root).classList.contains('held'), days(root).getAttribute('aria-hidden')]).toEqual([true, 'true']);
       // 20:30 on Monday for the vacuum.
-      await setTime(root, '20:31');
+      await setTime(root, '20:32');
       expect([nearest(root), line(root)]).toEqual(['Next: Monday, 7 December', '']);
+      await setTime(root, '20:31');
+      expect(nearest(root)).toBe('Next: Tuesday, 8 December');
       await setTime(root, '20:30');
       expect(nearest(root)).toBe('Next: Tuesday, 8 December');
       await press(save(root));
@@ -598,17 +602,41 @@ describe('the form of a clean of the list', () => {
       vi.setSystemTime(new Date('2026-12-07T23:01:00Z'));
       await again();
       expect(nearest(root)).toBe('Next: Wednesday, 9 December');
-      await setTime(root, '00:02');
+      await setTime(root, '00:03');
       expect(nearest(root)).toBe('Next: Tuesday, 8 December');
-      // The minute passes, and nothing is drawn before the tap.
-      vi.setSystemTime(new Date('2026-12-07T23:02:10Z'));
+      // The time goes on, and nothing is drawn before the tap.
+      vi.setSystemTime(new Date('2026-12-07T23:01:10Z'));
       await press(save(root));
-      expect(send.mock.calls[0][0]).toMatchObject({ time: '00:02', date: '2026-12-08' });
+      expect(send.mock.calls[0][0]).toMatchObject({ time: '00:03', date: '2026-12-08' });
+      // As it was sent, until the answer.
+      expect(nearest(root)).toBe('Next: Tuesday, 8 December');
       // The form stays, with the date of now.
       await answer({ code: 'refused', reason: 'time_passed' });
-      expect([chosen(root), field(root)!.value, nearest(root)]).toEqual([['Once'], '00:02', 'Next: Wednesday, 9 December']);
+      expect([chosen(root), field(root)!.value, nearest(root)]).toEqual([['Once'], '00:03', 'Next: Wednesday, 9 December']);
       await press(save(root));
-      expect(send.mock.calls[1][0]).toMatchObject({ time: '00:02', date: '2026-12-09' });
+      expect(send.mock.calls[1][0]).toMatchObject({ time: '00:03', date: '2026-12-09' });
+    });
+
+    it('moves its date by itself as the minute of the vacuum passes, but not while its Save is out', async () => {
+      const { root, send, leave } = await show();
+      vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'], now: new Date('2026-12-07T19:29:30Z') });
+      const pass = (seconds: number) => act(() => void vi.advanceTimersByTime(seconds * 1000));
+      await press(add(root));
+      await setTime(root, '20:32');
+      expect(vi.getTimerCount()).toBe(0);
+      await press(often(root, 'Once'));
+      expect(nearest(root)).toBe('Next: Monday, 7 December');
+      await pass(29);
+      expect(nearest(root)).toBe('Next: Monday, 7 December');
+      await pass(2);
+      expect(nearest(root)).toBe('Next: Tuesday, 8 December');
+      await setTime(root, '20:33');
+      await press(save(root));
+      expect(send.mock.calls[0][0]).toMatchObject({ date: '2026-12-07' });
+      await pass(120);
+      expect(nearest(root)).toBe('Next: Monday, 7 December');
+      await leave();
+      expect(vi.getTimerCount()).toBe(0);
     });
 
     it('is not offered while the clock of the vacuum is not known, but for one that has it', async () => {

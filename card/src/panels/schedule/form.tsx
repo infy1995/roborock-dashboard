@@ -59,6 +59,7 @@ export function ScheduleForm({
   problem,
   closed,
   clock,
+  dateSent,
   phone,
   saving,
   locked,
@@ -82,6 +83,8 @@ export function ScheduleForm({
   closed: string | null;
   /** The clock of the vacuum; null while it is not known. */
   clock: WallTime | null;
+  /** The date that a Save which is out has sent, of one that runs once. */
+  dateSent: string | undefined;
   phone: boolean;
   /** Its Save is out: everything waits with it. */
   saving: boolean;
@@ -104,7 +107,7 @@ export function ScheduleForm({
   const { draft } = held;
   const { grid } = choice;
   const isNew = draft.version === null;
-  const nearest = nearestDate(draft, clock);
+  const nearest = dateSent ?? nearestDate(draft, clock);
   const warning = entry && (refusedText(entry, t) ?? goneText(entry, t));
   // On a phone the way back says here why it waits, where nothing moves for it.
   const line = saving ? null : (problemText(problem, draft.once, grid, closed, t) ?? (phone && unsaved ? t('schedule.save_first') : null));

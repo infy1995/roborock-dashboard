@@ -956,7 +956,8 @@ are the rules of the controls, which the pull requests that add them keep; where
   window as the last thing of the tab, so that nothing stays under them.
 - **How often a clean of the schedule runs** (When of the form; `RadioTabs`). "Chosen days" and "Once" are a change like
   any other, and going there and back loses no day. Once has no date to choose: the line of the nearest date says it, today or
-  tomorrow, worked out by the vacuum's clock at every drawing, never by the browser's; that very date goes with Save, and the
+  tomorrow, the first that is at least 2 minutes away, worked out by the vacuum's clock at every drawing, never by the browser's. The form draws itself anew as each minute begins, so the
+  date moves by itself, but not while its Save is out. That very date goes with Save, and the
   integration says whether it still comes next. When it does not, the form stays, with the new date and a notice. The days stand unseen in their
   place meanwhile, so that nothing moves with the choice. Without the clock of the vacuum the choice is not there, but for a
   clean that runs once already, whose Save then waits with the reason. One of the app opens in the form also when its date

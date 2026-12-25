@@ -1007,7 +1007,8 @@ for `roborock_dashboard/schedules`, answered at once), as one series in the cont
   entry (`newDraft`, `draftOf`), what a choice makes of it, what keeps it from being saved (`problemOf`)
   and its `save_schedule` (`saveCall`, which throws while something of its own does, so that rooms without
   one never become the whole home). One that runs once keeps no date: `nearestDate` works it out by the vacuum's
-  clock (`wallTime`) at every render, and `saveCall` gets the clock of the render, so that the date sent is the one
+  clock (`wallTime`) at every render, with the margin of the integration (`ONCE_MARGIN_SECONDS` is `SCHEDULE_MARGIN_SECONDS`),
+  a timer of the panel draws the form anew as each minute begins (it asks nothing), and `saveCall` gets the clock of the render, so that the date sent is the one
   shown; whether it still is the next one is for the integration to say. Its rooms count only on the map and the version of the rooms
   they were chosen on. `CardMemory.schedules` keeps it by vacuum with the state it came from. `afterSave` tells what the answer
   to its Save leaves of it: nothing, the same clean, a change of the entry in the answer, or a new clean where that entry is

@@ -241,11 +241,12 @@ describe('the wall time in a zone', () => {
     // The browser is on another clock than the vacuum.
     expect(new Date('2026-12-12T22:50:00Z').getHours()).toBe(browser === 'Pacific/Auckland' ? 11 : 14);
     const at = (iso: string) => wallTime('Europe/Warsaw', new Date(iso));
-    expect(at('2026-12-12T22:50:00Z')).toEqual({ date: '2026-12-12', time: '23:50', weekday: 6 });
-    expect(at('2026-12-12T23:10:00Z')).toEqual({ date: '2026-12-13', time: '00:10', weekday: 0 });
+    expect(at('2026-12-12T22:50:00Z')).toEqual({ date: '2026-12-12', time: '23:50', weekday: 6, second: 0 });
+    expect(at('2026-12-12T23:10:00Z')).toEqual({ date: '2026-12-13', time: '00:10', weekday: 0, second: 0 });
+    expect(at('2026-12-12T22:50:07.250Z')!.second).toBe(7.25);
     const far = (iso: string) => wallTime('Asia/Tokyo', new Date(iso));
-    expect(far('2026-12-31T14:50:00Z')).toEqual({ date: '2026-12-31', time: '23:50', weekday: 4 });
-    expect(far('2026-12-31T15:10:00Z')).toEqual({ date: '2027-01-01', time: '00:10', weekday: 5 });
+    expect(far('2026-12-31T14:50:00Z')).toEqual({ date: '2026-12-31', time: '23:50', weekday: 4, second: 0 });
+    expect(far('2026-12-31T15:10:00Z')).toEqual({ date: '2027-01-01', time: '00:10', weekday: 5, second: 0 });
   });
 
   it('is not known without a zone, or for one the browser does not know', () => {
@@ -827,7 +828,7 @@ describe('useScheduleControls', () => {
         ['the date that was sent, also once that has passed', '12-08', true],
         ['another date', '12-09', false],
       ])('or not, where it runs once: %s', async (_name, date, done) => {
-        const now = { date: '2026-12-07', time: '20:30', weekday: 1 };
+        const now = { date: '2026-12-07', time: '20:30', weekday: 1, second: 0 };
         const held: HeldDraft = { from, draft: { ...from, time: '06:10', once: true } };
         const entry = stored({ ...asked, days: null, date });
         for (const later of [{}, { schedule: entry }]) {
@@ -1124,7 +1125,7 @@ describe('the draft of a clean', () => {
   });
 
   /** A Thursday, the evening of the last day of the year. */
-  const EVENING = { date: '2026-12-31', time: '20:30', weekday: 4 };
+  const EVENING = { date: '2026-12-31', time: '20:30', weekday: 4, second: 0 };
 
   it('waits, where it runs once, for a time and the clock of the vacuum, never for a day', () => {
     const once = { ...ready, once: true, days: [] };
@@ -1246,7 +1247,7 @@ describe('the draft of a clean', () => {
     expect({ ...answered, ...saveCall(draft, GRID) }).toEqual(rooms);
     const once = requests.control_save_schedule_once;
     // It keeps the days that were chosen before, and does not send them.
-    const now = { date: '2026-12-07', time: '20:30', weekday: 1 };
+    const now = { date: '2026-12-07', time: '20:30', weekday: 1, second: 0 };
     expect({ ...answered, ...saveCall({ ...ready, id: once.schedule, time: once.time, once: true }, GRID, now) }).toEqual(once);
   });
 
@@ -1390,23 +1391,30 @@ describe('the nearest date of a draft', () => {
   });
 
   it('is today for a time still to come, also at the end of a year', () => {
-    const now = { date: '2026-12-31', time: '17:29', weekday: 4 };
+    const now = { date: '2026-12-31', time: '17:29', weekday: 4, second: 0 };
     expect(nearestDate(on([4], '17:30'), now)).toBe('2026-12-31');
     expect(nearestDate(on([5], '00:00'), now)).toBe('2027-01-01');
   });
 
   it('is today or tomorrow for one that runs once, whatever days were chosen before', () => {
     const once = (time: string, days: number[] = []) => ({ time, once: true, days });
-    const now = { date: '2026-12-31', time: '17:29', weekday: 4 };
-    expect(nearestDate(once('17:30', [1]), now)).toBe('2026-12-31');
-    for (const time of ['17:29', '00:00']) {
+    const now = { date: '2026-12-31', time: '17:29', weekday: 4, second: 0 };
+    expect(nearestDate(once('17:31', [1]), now)).toBe('2026-12-31');
+    // Another clean is set in time also a minute ahead: only once needs the two minutes.
+    expect(nearestDate(on([4], '17:30'), now)).toBe('2026-12-31');
+    for (const time of ['17:29', '00:00', '17:30']) {
       expect(nearestDate(once(time), now)).toBe('2027-01-01');
     }
+    // 120 s are enough, less is not; right before midnight that is the day after tomorrow.
+    expect(nearestDate(once('17:31'), { ...now, second: 0.5 })).toBe('2027-01-01');
+    expect(nearestDate(once('17:32'), { ...now, second: 59 })).toBe('2026-12-31');
+    const late = { ...now, time: '23:58' };
+    expect([nearestDate(once('00:00'), late), nearestDate(once('00:00'), { ...late, second: 1 })]).toEqual(['2027-01-01', '2027-01-02']);
     expect([nearestDate(once(''), now), nearestDate(once('17:30'), null)]).toEqual([null, null]);
   });
 
   it('is not known without a time, a day or the clock of the vacuum', () => {
-    const now = { date: '2026-12-31', time: '17:29', weekday: 4 };
+    const now = { date: '2026-12-31', time: '17:29', weekday: 4, second: 0 };
     expect(nearestDate(on([], '17:30'), now)).toBeNull();
     expect(nearestDate(on([4], ''), now)).toBeNull();
     expect(nearestDate(on([4], '17:30'), null)).toBeNull();

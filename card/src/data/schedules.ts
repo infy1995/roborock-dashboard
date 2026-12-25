@@ -494,6 +494,8 @@ export interface WallTime {
   time: string;
   /** 0 is Sunday. */
   weekday: number;
+  /** Of that minute, with its fraction. */
+  second: number;
 }
 
 /** The wall time in a zone; null for a zone the browser does not know. */
@@ -517,7 +519,7 @@ export function wallTime(zone: string | null, now: Date): WallTime | null {
   }
   const parts = Object.fromEntries(format.formatToParts(now).map(({ type, value }) => [type, value]));
   const date = `${parts.year}-${parts.month}-${parts.day}`;
-  return { date, time: `${parts.hour}:${parts.minute}`, weekday: weekdayOf(date) };
+  return { date, time: `${parts.hour}:${parts.minute}`, weekday: weekdayOf(date), second: (now.getTime() % 60_000) / 1000 };
 }
 
 /** A clean as the form of the schedule sets it. Nothing here writes to the vacuum. */
@@ -897,17 +899,27 @@ const dateAfter = ({ date }: WallTime, days: number): string =>
 export const daysAhead = (date: string, now: WallTime): 0 | 1 | null =>
   ([0, 1] as const).find((days) => dateAfter(now, days).slice(5) === date) ?? null;
 
+/** How long before its time a schedule that runs once can still be saved: `SCHEDULE_MARGIN_SECONDS` of the integration. */
+const ONCE_MARGIN_SECONDS = 120;
+
+/** The first day, counted from today, on which that time is far enough away for one that runs once: right before midnight it may be 2. */
+function onceAhead(time: string, now: WallTime): number {
+  const minutes = (clock: string) => Number(clock.slice(0, 2)) * 60 + Number(clock.slice(3));
+  const wait = (minutes(time) - minutes(now.time)) * 60 - now.second;
+  return Math.max(0, Math.ceil((ONCE_MARGIN_SECONDS - wait) / 86_400));
+}
+
 /**
  * The date on which a draft runs next (`2026-12-25`), by the vacuum's clock: a time that is now
- * has passed. One that runs once does today or tomorrow. Null without a time, a day or that clock.
+ * has passed. One that runs once does on the first date that is far enough away to save it, as the
+ * integration says too. Null without a time, a day or that clock.
  */
 export function nearestDate({ time, once, days }: Pick<ScheduleDraft, 'time' | 'once' | 'days'>, now: WallTime | null): string | null {
   if (now === null || time === '' || (!once && days.length === 0)) {
     return null;
   }
-  const isToday = time > now.time;
   const ahead = once
-    ? (isToday ? 0 : 1)
-    : Math.min(...days.map((day) => (day - now.weekday + 7) % 7 || (isToday ? 0 : 7)));
+    ? onceAhead(time, now)
+    : Math.min(...days.map((day) => (day - now.weekday + 7) % 7 || (time > now.time ? 0 : 7)));
   return dateAfter(now, ahead);
 }

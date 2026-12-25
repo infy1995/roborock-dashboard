@@ -3,13 +3,12 @@
 // keyboard, the question of Delete, and the columns of a wide card in the panel view. What the rows
 // say is in its unit tests.
 import type { Locator, Page } from '@playwright/test';
-import { expect, loadedMap, openDemo, RECORDED_AT, setNarrow, settled, sticking, test } from './card';
+import { expect, loadedMap, openDemo, openTab, RECORDED_AT, setNarrow, settled, sticking, test } from './card';
 
 async function openSchedule(page: Page, params: Parameters<typeof openDemo>[1] = {}) {
   await page.clock.setFixedTime(RECORDED_AT);
   const card = await openDemo(page, { state: 'schedules', ...params });
-  // The tab: "Next clean" on Now has a button of the same name.
-  await card.getByRole('navigation').getByRole('button', { name: 'Schedule', exact: true }).click();
+  await openTab(card, 'Schedule');
   return card;
 }
 
