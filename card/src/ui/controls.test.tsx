@@ -142,6 +142,40 @@ describe('controls section', () => {
     expect((await show(controlsOf('unknown'))).querySelector('.controls')).toBeNull();
   });
 
+  it.each([
+    ['patrol', 'unknown', 'The vacuum is on patrol, not cleaning. You can stop it in the Roborock app.', 'Robot patroluje, nie sprząta. Zatrzymasz go w aplikacji Roborock.'],
+    ['manual_mode', 'cleaning', 'The vacuum is driven by hand. You can stop it in the Roborock app.', 'Robot jest sterowany ręcznie. Zatrzymasz go w aplikacji Roborock.'],
+    ['remote_control_active', 'cleaning', 'The vacuum is driven by hand. You can stop it in the Roborock app.', 'Robot jest sterowany ręcznie. Zatrzymasz go w aplikacji Roborock.'],
+  ])('in %s has a sentence in place of the buttons, and the settings wait', async (name, state, english, polish) => {
+    const { cleaning } = liveActive as unknown as LivePayload;
+    const controls = controlsOf(state, { state: name, active: false }, { settingsBlocked: () => true });
+    for (const form of ['wide', 'narrow'] as const) {
+      const root = await mount(<ControlsSection controls={controls} clean="Clean" cleaning={cleaning} form={form} t={t} />);
+      expect(root.querySelector('.control, .control-row, .clean-tabs, dialog')).toBeNull();
+      const line = root.querySelector('.part-controls > .info-line')!;
+      expect(line.textContent).toBe(english);
+      expect(line.querySelector('svg')).not.toBeNull();
+      // Over the rows, which stand after it; on a phone the Settings line, in a section of its own.
+      expect(line.nextElementSibling!.classList.contains('setting-rows')).toBe(true);
+      expect(root.querySelector('.settings-line')!.getAttribute('aria-disabled')).toBe('true');
+      expect([...root.querySelectorAll('.section-title')].map((title) => title.textContent)).toContain('Clean');
+    }
+    const alone = await mount(<ControlsSection controls={controls} clean="Clean" t={createTranslator('pl')} />);
+    expect(alone.querySelector('.info-line')!.textContent).toBe(polish);
+  });
+
+  it.each([
+    ['en', 'The last clean was 4 days ago. It is worth vacuuming before mopping.'],
+    ['pl', 'Ostatnie sprzątanie było 4 dni temu. Przed mopowaniem warto odkurzyć.'],
+  ])('says over Clean that vacuuming is worth it first, and Clean stays (%s)', async (language, words) => {
+    const root = await mount(<ControlsSection controls={controlsOf('docked')} clean="Clean" vacuumFirst={4} t={createTranslator(language)} />);
+    const line = root.querySelector('.control-row')!.previousElementSibling!;
+    expect(line.className).toBe('control-note control-advice');
+    expect(line.textContent).toBe(words);
+    expect(root.querySelector('.control-clean')!.getAttribute('aria-disabled')).toBeNull();
+    expect((await show(controlsOf('docked'))).querySelector('.control-advice')).toBeNull();
+  });
+
   it('has its notes in Polish', async () => {
     const polish = createTranslator('pl');
     const root = await mount(<ControlsSection controls={controlsOf('error')} clean="Clean" t={polish} />);

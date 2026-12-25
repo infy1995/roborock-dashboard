@@ -3,7 +3,7 @@
 // from `hass.states`; nothing is asked of Home Assistant or the robot.
 import { hasMessage, type Translate } from '../i18n';
 import type { Hass, HassConnection, HassEntity } from './hass';
-import type { LivePayload } from './types';
+import type { LivePayload, RecordSummary } from './types';
 
 export type PartKey = 'filter' | 'main_brush' | 'side_brush' | 'sensor' | 'dock_brush' | 'strainer';
 /**
@@ -85,6 +85,29 @@ export function recharging(charging: boolean | null, live: Pick<LivePayload, 'st
     return false;
   }
   return charging === true || live?.state === 'charging';
+}
+
+type State = Pick<LivePayload, 'state'> | null;
+
+/** Whether the vacuum patrols: it drives around, cleans nothing, and does not tell its map. */
+export const isPatrol = (live: State): boolean => live?.state === 'patrol';
+
+/** Whether somebody drives the vacuum, from the app or with a remote: no clean either. */
+export const isDrivenByHand = (live: State): boolean =>
+  live?.state === 'manual_mode' || live?.state === 'remote_control_active';
+
+const HOUR_MS = 3_600_000;
+/** How long after a clean the floor is worth vacuuming before it is mopped, as in the Roborock app. */
+const VACUUM_FIRST_HOURS = 72;
+
+/**
+ * The whole days since the newest of the cleans (never a patrol) ended, only once that is
+ * more than `VACUUM_FIRST_HOURS` ago; null before, and where its end is not known.
+ */
+export function daysSinceClean(records: readonly Pick<RecordSummary, 'begin' | 'end'>[], now: number): number | null {
+  const [newest] = [...records].sort((a, b) => Date.parse(b.begin ?? '') - Date.parse(a.begin ?? ''));
+  const hours = newest?.end ? (now - Date.parse(newest.end)) / HOUR_MS : 0;
+  return hours > VACUUM_FIRST_HOURS ? Math.floor(hours / 24) : null;
 }
 
 const KEYS = [

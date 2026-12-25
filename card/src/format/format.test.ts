@@ -200,12 +200,40 @@ describe('why the robot goes to the dock', () => {
     expect(reason([back(0)], 1)).toBe('wash');
   });
 
-  it('is none for no reason or one the card does not know', () => {
+  it('tells a way without a reason from a vacuum that does not tell it', () => {
     expect(reason([])).toBeNull();
     expect(reason([], null)).toBeNull();
-    expect(reason([], 0)).toBeNull();
-    expect(reason([back(9)])).toBeNull();
-    expect(reason([back(9)], 9)).toBeNull();
+    expect(reason([back()])).toBeNull();
+    for (const none of [0, -1, 9]) {
+      expect(reason([], none)).toBe('none');
+      expect(reason([back(none)])).toBe('none');
+      expect(reason([back(none)], none)).toBe('none');
+    }
+  });
+
+  it.each([
+    [1, 'wash', 'Going to wash the mop', 'Jedzie na mycie mopa'],
+    [2, 'attach', 'Going to put the mop on', 'Jedzie założyć mop'],
+    [3, 'detach', 'Going to take the mop off', 'Jedzie zdjąć mop'],
+    [4, 'empty', 'Going to empty the bin', 'Jedzie opróżnić pojemnik'],
+    [5, 'charge', 'Going to charge', 'Jedzie się naładować'],
+    [6, 'change', 'Going to change the mop', 'Jedzie wymienić mop'],
+    [0, 'none', 'Going to the dock', 'Jedzie do stacji'],
+    [-1, 'none', 'Going to the dock', 'Jedzie do stacji'],
+    [9, 'none', 'Going to the dock', 'Jedzie do stacji'],
+  ])('words code %s, of the step and of the state alike', (code, why, english, polish) => {
+    const flags = { drying: false, open: true, charging: false };
+    for (const from of [{ events: [back(code)] }, { events: [], back_type: code }]) {
+      expect(dockReason(from)).toBe(why);
+      const live = { state: 'going_to_wash_the_mop', ...from };
+      expect(stateLabel('returning', 'Returning', live, flags, en)).toEqual({ text: english, work: true });
+      expect(stateLabel('returning', 'Wraca', live, flags, pl)).toEqual({ text: polish, work: true });
+      // The other states of the dock read as before, whatever the reason.
+      const words = (state: string) => stateLabel('docked', 'Docked', { ...live, state }, flags, en).text;
+      expect(words('washing_the_mop')).toBe('Washing the mop');
+      expect(words('docking')).toBe('Docking');
+      expect(words('back_to_dock_washing_duster')).toBe(code === 4 ? 'Going to empty the bin' : 'Going to wash the mop');
+    }
   });
 
   it.each([
@@ -228,6 +256,19 @@ describe('why the robot goes to the dock', () => {
 });
 
 describe('the state label', () => {
+  it.each([
+    ['patrol', 'unknown', 'Patrol', 'Patrol'],
+    ['manual_mode', 'cleaning', 'Manual control', 'Sterowanie ręczne'],
+    ['remote_control_active', 'cleaning', 'Manual control', 'Sterowanie ręczne'],
+  ])('says %s before the word of core', (state, vacuum, english, polish) => {
+    const flags = { drying: true, open: true, charging: true };
+    const live = { state, events: [], back_type: 1 };
+    expect(stateLabel(vacuum, 'Unknown', live, flags, en)).toEqual({ text: english, work: true });
+    expect(stateLabel(vacuum, 'Nieznany', live, flags, pl)).toEqual({ text: polish, work: true });
+    // Live data held of a vacuum that cannot be reached says nothing.
+    expect(stateLabel('unavailable', 'Unavailable', live, flags, en)).toEqual({ text: 'Unavailable', work: false });
+  });
+
   const label = (vacuum: string, text: string, code: string | null, drying = false, open = false, charging = false) =>
     stateLabel(vacuum, text, { state: code, events: [] }, { drying, open, charging }, en);
 

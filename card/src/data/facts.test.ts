@@ -1,6 +1,6 @@
 import { fakeHass, noFacts, VACUUM } from '../testing/fake-hass';
 import { createTranslator } from '../i18n';
-import { recharging, vacuumFacts as factsOf } from './facts';
+import { daysSinceClean, isDrivenByHand, isPatrol, recharging, vacuumFacts as factsOf } from './facts';
 import type { Hass, HassEntity } from './hass';
 
 /** The facts as the shell asks for them: whose error is unknown, and the language of the card. */
@@ -705,5 +705,49 @@ describe('the floor cleaning solution', () => {
     const said = debug.mock.calls.filter(([message]) => String(message).includes('cleaning solution'));
     expect(said).toEqual([['roborock-dashboard-card: the floor cleaning solution is empty or removed']]);
     debug.mockRestore();
+  });
+});
+
+describe('what the robot does that is no clean', () => {
+  it.each([
+    ['patrol', true, false],
+    ['manual_mode', false, true],
+    ['remote_control_active', false, true],
+    ['cleaning', false, false],
+    [null, false, false],
+  ])('%s: a patrol %s, driven by hand %s', (state, patrol, byHand) => {
+    expect([isPatrol({ state }), isDrivenByHand({ state })]).toEqual([patrol, byHand]);
+  });
+
+  it('is nothing without live data', () => {
+    expect([isPatrol(null), isDrivenByHand(null)]).toEqual([false, false]);
+  });
+});
+
+describe('the days since the last clean', () => {
+  const HOUR = 3_600_000;
+  const now = Date.parse('2026-12-25T12:00:00Z');
+  const ended = (hours: number, begin = hours + 1) => ({
+    begin: new Date(now - begin * HOUR).toISOString(),
+    end: new Date(now - hours * HOUR).toISOString(),
+  });
+
+  it('are told in whole days, only past 72 hours', () => {
+    expect(daysSinceClean([ended(71.9)], now)).toBeNull();
+    expect(daysSinceClean([ended(72)], now)).toBeNull();
+    expect(daysSinceClean([ended(72.1)], now)).toBe(3);
+    expect(daysSinceClean([ended(95.9)], now)).toBe(3);
+    expect(daysSinceClean([ended(96)], now)).toBe(4);
+  });
+
+  it('are those of the newest clean, however the list is sorted', () => {
+    expect(daysSinceClean([ended(200), ended(100), ended(300)], now)).toBe(4);
+    expect(daysSinceClean([ended(200), ended(2)], now)).toBeNull();
+  });
+
+  it('are not known without a clean, or without the end of the newest one', () => {
+    expect(daysSinceClean([], now)).toBeNull();
+    expect(daysSinceClean([ended(200), { ...ended(100), end: null }], now)).toBeNull();
+    expect(daysSinceClean([{ begin: null, end: null }], now)).toBeNull();
   });
 });

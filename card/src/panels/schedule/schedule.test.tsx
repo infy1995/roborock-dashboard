@@ -199,6 +199,21 @@ describe('Schedule', () => {
     expect(root.querySelector('.schedule-list > .control-note')!.textContent).toContain('below 20%');
   });
 
+  it('says on patrol that the map is the one from before it, also without the rooms of a map', async () => {
+    const live = (state: string) =>
+      ({ status: 'ready', data: { ...liveSchedules, state, schedules: { ...ALL, entries: some(1) } } as unknown as LivePayload }) as const;
+    const none = { grid: null, names: {} };
+    const { root, again } = await show({ data: { live: live('patrol'), mapPicture: () => picture, mapRooms: none } });
+    const line = root.querySelector('.zone-stage > .map-note')!;
+    expect(line.textContent).toBe('The map from before the patrol. It does not show where the vacuum is.');
+    expect(line.previousElementSibling!.classList.contains('map-frame')).toBe(true);
+    expect(root.querySelector('.map-room')).toBeNull();
+    await again({ data: { live: live('patrol'), mapRooms: none } });
+    expect(root.querySelector('.map-note')).toBeNull();
+    await again({ data: { live: live('charging'), mapPicture: () => picture } });
+    expect(root.querySelector('.map-note')).toBeNull();
+  });
+
   it('asks for them as the tab is open', async () => {
     const { useSchedules } = await show();
     expect(useSchedules).toHaveBeenLastCalledWith('schedule');

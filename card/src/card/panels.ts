@@ -43,6 +43,8 @@ import type { ZoomMemory } from '../ui/zoom-store';
  */
 export type PanelControls = Controls & {
   cleanLabel: string;
+  /** The days since the last clean, where the vacuum could start to mop and vacuuming first is worth a word; else null. */
+  vacuumFirst?: number | null;
   cleaning: CleaningPayload | null;
   /** The settings of each room, where the card shows them (in Customize); else null. */
   roomSettings: RoomsShown | null;

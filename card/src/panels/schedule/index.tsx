@@ -37,7 +37,7 @@ import { FactList } from '../../ui/blocks';
 import { ActionButton } from '../../ui/controls';
 import { focusFirstIfLost, focusIfLost, holdsFocus } from '../../ui/focus';
 import { MapPicture } from '../../ui/map-picture';
-import { NoMapLine } from '../../ui/no-map-line';
+import { MapNote, NoMapLine } from '../../ui/no-map-line';
 import { ErrorNotice, Notice } from '../../ui/notice';
 import { fitMap, PanelLayout } from '../../ui/panel-layout';
 import { Question } from '../../ui/question';
@@ -491,6 +491,7 @@ function Stage({ data, live, entry, choice: own, picks, locked, phone, fixed, t 
         onLoaded={redraw}
         t={t}
       />
+      {!noMap && <MapNote live={live} t={t} />}
     </>
   );
 }

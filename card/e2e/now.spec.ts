@@ -3,7 +3,7 @@
 // failed gives back, and the keyboard on the tabs. What each block says, in each
 // state, is in the unit tests.
 import type { Locator } from '@playwright/test';
-import { expect, expectWarningInk, openDemo, RECORDED_AT, shot, test } from './card';
+import { expect, expectWarningInk, loadedMap, openDemo, RECORDED_AT, shot, test } from './card';
 
 /** Stage says that there is no map, and Details takes the rest of its column. */
 async function expectNoMap(card: Locator) {
@@ -68,6 +68,24 @@ test('Stage says No map', async ({ page }, testInfo) => {
   expect(timeline.y - (notice.y + notice.height)).toBeCloseTo(16, 0);
   expect(timeline.y + timeline.height).toBeCloseTo(zones.y + zones.height, 0);
   await shot(card, testInfo, 'no-map');
+});
+
+// Core says nothing of a vacuum on patrol, nor of its map: the last one stays, and nothing starts a clean.
+test('on patrol the last map stays with its line under it, and no button of a clean is there', async ({ page }, testInfo) => {
+  const card = await openDemo(page, { state: 'patrol' });
+  await loadedMap(card);
+  await expect(card.locator('.state-pill')).toHaveText('Patrol');
+  const note = card.locator('.zone-stage > .map-note');
+  await expect(note).toBeVisible();
+  const map = (await card.locator('.zone-stage > .map-frame').boundingBox())!;
+  const line = (await note.boundingBox())!;
+  const sentence = (await card.locator('.part-controls > .info-line').boundingBox())!;
+  expect(line.y).toBeGreaterThanOrEqual(map.y + map.height);
+  // On a phone the sentence follows the map; elsewhere it stands beside it.
+  expect(sentence.y >= line.y + line.height || sentence.x + sentence.width <= map.x).toBe(true);
+  await expect(card.locator('.control, .clean-tabs, .map-room, .map-pin')).toHaveCount(0);
+  await expect(card.locator('.find-robot')).toBeVisible();
+  await shot(card, testInfo, 'patrol');
 });
 
 // That a failed picture is not asked for again, also after another tab, and that

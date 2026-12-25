@@ -67,7 +67,7 @@ export interface LivePayload {
   unknown_errors?: ('vacuum' | 'dock')[];
   /** Whether the dock has a cleaning tray (it replaces the strainer). Missing in an older integration: false. */
   dock_tray?: boolean;
-  /** Why the robot goes to its dock: 1 wash, 4 empty, 5 charge; any other value, such as 0 or -1, gives no reason the card names. Missing in an older integration: null. */
+  /** Why the robot goes to its dock: 1 wash the mop, 2 put it on, 3 take it off, 4 empty the bin, 5 charge, 6 change the mop; any other value, such as 0 or -1, gives no reason. Missing in an older integration: null. */
   back_type?: number | null;
   /**
    * What the dock does while `state` says it washes the mop: it cleans its tray or

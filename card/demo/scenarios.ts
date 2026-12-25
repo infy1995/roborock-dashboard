@@ -46,6 +46,9 @@ const SOURCES = {
   'past-map': { folder: 'past-map', frames: [0] },
   'new-clean': { folder: 'past-map', frames: [0, 1] },
   patrols: { folder: 'patrols', frames: [0] },
+  // A vacuum on patrol, which does not tell its map, and the same one driven from the app.
+  patrol: { folder: 'patrol', frames: [0] },
+  'by-hand': { folder: 'patrol', frames: [1] },
   statistics: { folder: 'statistics', frames: [0] },
   'no-map': { folder: 'no-map', frames: [0, 1] },
   photos: { folder: 'photos', frames: [0] },

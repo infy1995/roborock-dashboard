@@ -99,7 +99,7 @@ the card knows, "Washing the mop", "Emptying the bin", "Docking", "Going to
 wash the mop", "Attaching the mop" or "Detaching the mop", in the primary tone
 as cleaning is. On the way to the dock it names the reason, when the vacuum tells it: "Going to put the
 mop on", "Going to take the mop off", "Going to change the mop" or "Going to charge", else "Going to the
-dock"; and on patrol or driven by hand "Patrol" or "Manual control" (`now-patrol-states-wide`, release 0.21.0). A job of the dock's own, which the vacuum calls a wash, has its own words, "Cleaning the
+dock"; and on patrol or driven by hand "Patrol" or "Manual control" (`now-patrol-states-wide`). A job of the dock's own, which the vacuum calls a wash, has its own words, "Cleaning the
 tray" or "Draining the vacuum's tank" (`settings-states-wide`), and the Stop of the Dock
 section reads only "Stop" then. Docked with core's mop drying switch on, it reads "Docked ·
 drying", in the quiet tone with the green dot (every `now-docked-*` board,
@@ -398,7 +398,7 @@ while the card keeps their place, so that nothing of the form moves with the cho
 
 The suggestion for the rooms, deleting their settings, the layers of the map, when
 each room was cleaned, and what the card says while the vacuum patrols, is driven by
-hand or goes to its dock. The card does not show them yet.
+hand or goes to its dock. Of these the card shows the last three (`now-patrol-*`) and the recorded patrols; the others not yet.
 
 - `now-room-suggestion-phone`, `now-room-suggestion-wide`,
   `now-room-suggestion-states-wide`: "Choose automatically" stands over the open list
@@ -808,8 +808,8 @@ guard.
 | [now-map-layers-phone](now-map-layers-phone.html) | Now, the layers of the map on a phone | 1800 wide (four screens of 390×844) | none for the guard (a made board of states) | redesign |
 | [now-when-cleaned-wide](now-when-cleaned-wide.html) | Now, when each room was cleaned | 1440×900 | none for the guard (no demo state yet) | redesign |
 | [now-when-cleaned-phone](now-when-cleaned-phone.html) | Now, when each room was cleaned, on a phone | 1330 wide (three screens of 390×844) | none for the guard (a made board of states) | redesign |
-| [now-patrol-states-wide](now-patrol-states-wide.html) | Now, on patrol, driven by hand and on the way to the dock | 1440 wide | none for the guard (a made board of states) | redesign |
-| [now-patrol-phone](now-patrol-phone.html) | Now, a patrol, driving by hand and mopping only, on a phone | 1330 wide (three screens of 390×844) | none for the guard (a made board of states) | redesign |
+| [now-patrol-states-wide](now-patrol-states-wide.html) | Now, on patrol, driven by hand and on the way to the dock | 1440 wide | `patrol`, card view, 1400 px wide | redesign |
+| [now-patrol-phone](now-patrol-phone.html) | Now, a patrol, driving by hand and mopping only, on a phone | 1330 wide (three screens of 390×844) | `patrol`, `by-hand` and `settings-mop`, card view | redesign |
 | [schedule-wide](schedule-wide.html) | Schedule | 1440×900 | `schedules`, panel view, Schedule, the second row | redesign |
 | [schedule-medium](schedule-medium.html) | Schedule, medium layout | 900×1000 | `schedules`, panel view, Schedule, the second row | redesign |
 | [schedule-phone](schedule-phone.html) | Schedule on a phone | 860 wide (two screens of 390) | `schedules`, card view, Schedule: the list, then the second row opened | redesign |

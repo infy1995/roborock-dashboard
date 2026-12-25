@@ -545,6 +545,28 @@ describe('what the vacuum says of its map', () => {
   });
 });
 
+describe('on patrol', () => {
+  const BEFORE = 'The map from before the patrol. It does not show where the vacuum is.';
+  const patrol: LivePayload = { ...idle, state: 'patrol', map_entity: 'image.map', map_rooms_version: null, obstacles: null, rooms: {} };
+
+  it('says under the picture of the last map what it is', async () => {
+    const { root } = await show({ live: ready(patrol), mapPicture: () => picture });
+    const line = root.querySelector('.zone-stage > .map-note')!;
+    expect(line.textContent).toBe(BEFORE);
+    expect(line.previousElementSibling!.classList.contains('map-frame')).toBe(true);
+    expect(root.querySelector('.map-pin, .map-room, .map-hint')).toBeNull();
+    expect(lines().filter((said) => said.includes('Now shows')).at(-1)).toContain('patrol');
+  });
+
+  it('says nothing of a map that is not there, nor in another state', async () => {
+    expect((await show({ live: ready(patrol) })).root.querySelector('.zone-stage')!.textContent).toBe('No map');
+    for (const state of ['manual_mode', 'charging']) {
+      const { root } = await show({ live: ready({ ...patrol, state }), mapPicture: () => picture });
+      expect(root.querySelector('.zone-stage .map-note')).toBeNull();
+    }
+  });
+});
+
 describe('what else the vacuum says that is no fault', () => {
   it('puts the wait for off-peak hours in the Dock, which it alone shows', async () => {
     const notes = { ...active.notes!, off_peak: true, off_peak_from: '22:00' };

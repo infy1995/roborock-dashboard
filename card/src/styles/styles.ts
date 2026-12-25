@@ -2767,7 +2767,11 @@ button.part > .icon:last-of-type {
   color: var(--secondary-text-color);
   font-size: 12px;
 }
-/* A block of its own in List: the gap between the blocks is the zones' own. */
+/* Over the buttons, of which it says something. */
+.control-note.control-advice {
+  margin: 0 0 12px;
+}
+/* A block of its own in List, or under the map in Stage: the gap between the blocks is the zones' own. */
 .control-note.map-note {
   margin: 0;
 }
@@ -3734,16 +3738,23 @@ dialog.settings-sheet[data-more]:has(.sheet-foot) {
 .last-steps {
   margin-top: 12px;
 }
-/* Stage without a map: a plain line in its place. */
-.no-map {
+/* A plain line in the place of something: of the map in Stage, or of the buttons
+   while the vacuum patrols or is driven by hand. */
+.info-line {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 4px 0;
+  margin: 0;
   color: var(--secondary-text-color);
 }
-.no-map > .icon {
+.info-line > .icon {
   flex: none;
+}
+.info-line.no-map {
+  padding: 4px 0;
+}
+.part-controls > .info-line {
+  min-height: 44px;
 }
 /* The panel view (card/shell.tsx sets \`fixed\`): the card is as high as the window
    below the header of Home Assistant, and what does not fit scrolls inside it,

@@ -21,6 +21,7 @@ import type { MessageKey, Translate } from '../i18n';
 import { CURRENT_GROUP } from './group-list';
 import { Icon, Spinner } from './icon';
 import type { IconName } from './icons';
+import { InfoLine } from './no-map-line';
 import { usePress } from './press';
 import { Section } from './section';
 import { roomSettingsRow, startNote, zoneSettingsRow, type RoomsShown, type ZonesShown } from './room-settings';
@@ -408,7 +409,8 @@ export function CleanPills({ live, controls, addArea, t }: { live: LivePayload; 
 }
 
 /**
- * The setting rows, the buttons and the note under them; nothing without a state,
+ * The setting rows, the buttons and the note under them; on patrol and driven by hand a
+ * sentence in place of the buttons, over the rows, which wait; nothing without a state,
  * and only the note for a vacuum core cannot reach, whatever settings are still
  * held. In an error the rows stay, dimmed.
  * `clean` is the text of Clean, which names what it cleans and the map where
@@ -416,6 +418,7 @@ export function CleanPills({ live, controls, addArea, t }: { live: LivePayload; 
  * whether their rows can be seen, `onAskMode` a tap on the mode not read yet.
  * `roomSettings` are the settings of each room, where the mode uses them: a row after the others,
  * and a note under Clean of the rooms without; `zoneSettings` those of the drawn zones, in its place.
+ * `vacuumFirst` are the days since the last clean, where mopping alone is worth a word over the buttons.
  * `rooms` is what Clean cleans: What to clean stands above the rows while the
  * vacuum can start a clean (on a phone in the section of the Settings line).
  * `order` is the action Order in the head of that section; `editor` draws the
@@ -434,6 +437,7 @@ export function ControlsSection({
   form = 'narrow',
   rooms = null,
   quietHours = null,
+  vacuumFirst = null,
   order,
   editor,
 }: {
@@ -450,6 +454,7 @@ export function ControlsSection({
   rooms?: RoomChoice | null;
   /** The hours of do not disturb, in which the vacuum may not go on with an unfinished clean by itself. */
   quietHours?: readonly [from: string, to: string] | null;
+  vacuumFirst?: number | null;
   order?: { disabled: boolean; pending?: boolean; open(): void };
   editor?: (main: Ref<HTMLElement>, settings: Ref<HTMLElement>) => ComponentChildren;
 }) {
@@ -604,6 +609,20 @@ export function ControlsSection({
   if (editor) {
     return <>{editor(section, settingsSection)}</>;
   }
+  // On a phone the section of the Settings line carries the title, where there is one:
+  // the hidden one of the buttons would be read as a second section of the same name.
+  const head = phone && settings ? {} : ({ icon: 'start', title: t('controls.title') } as const);
+  if (controls.note === 'patrol' || controls.note === 'by_hand') {
+    return (
+      <>
+        <Section class="controls part-controls" {...head} sectionRef={section}>
+          <InfoLine>{t(`controls.note_${controls.note}`)}</InfoLine>
+          {rows}
+        </Section>
+        {settings}
+      </>
+    );
+  }
   const note = controls.note && (
     <p class="control-note">
       {controls.note === 'unfinished_charging' && quietHours
@@ -620,14 +639,12 @@ export function ControlsSection({
   }
   const text = (button: ControlButton): string =>
     button.kind === 'clean' ? clean : t(`controls.${button.kind}` satisfies MessageKey);
-  // On a phone the section of the Settings line carries the title, where there is one:
-  // the hidden one of the buttons would be read as a second section of the same name.
-  const head = phone && settings ? {} : ({ icon: 'start', title: t('controls.title') } as const);
   return (
     <>
       <Section class="controls part-controls" {...head} action={phone ? undefined : action} sectionRef={section}>
         {tabs}
         {rows}
+        {vacuumFirst !== null && <p class="control-note control-advice">{t('controls.vacuum_first', { n: vacuumFirst })}</p>}
         <div class={`control-row${main && dock ? ` has-${dock.kind === 'dock' ? 'dock' : 'end'}` : ''}`}>
           {main && (
             <ControlButtonView

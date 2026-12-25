@@ -105,8 +105,11 @@ as a percent with an icon that fills with it.
 The pill is in your theme's primary colour while the vacuum cleans or returns,
 in its warning colour for an error and quiet otherwise, with a green dot while it
 is docked; a long state takes a line of its own and is not cut. While the dock works during a
-clean the pill says what it does ("Washing the mop", "Emptying the bin", "Docking", "Going to wash the mop",
-"Attaching the mop", "Detaching the mop", "Going to empty the bin") in the primary colour, and "This clean" says the same instead of "Docked";
+clean the pill says what it does ("Washing the mop", "Emptying the bin", "Docking",
+"Attaching the mop", "Detaching the mop") in the primary colour, and "This clean" says the same instead of "Docked";
+on the way to the dock it says why the vacuum goes there, when the vacuum tells it ("Going to wash the mop", "Going to put the mop on",
+"Going to take the mop off", "Going to change the mop", "Going to empty the bin", "Going to charge"), else "Going to the dock";
+on patrol it reads "Patrol", and while somebody drives the vacuum by hand "Manual control";
 a docked vacuum whose mop dries reads "Docked · drying". A docked vacuum in the middle of a clean (it went
 to charge before the clean was done) reads "Charging · clean unfinished", or "Docked · clean unfinished" when it
 is full or does not say that it charges. While the vacuum
@@ -152,6 +155,10 @@ but under the timeline), the map in the middle, and the timeline, or the
 | 700 to 1299 px (for example a panel view on a laptop) | The list on the left (30% of the width, 280 to 340 px), on its right the map, and below the map (in this side column) the timeline or the last clean. "Before that" is in the list: above the parts while the vacuum cleans, below the parts between cleans. |
 | from 1300 px (for example a panel view on a monitor, or on a laptop with the side bar of Home Assistant closed) | Three columns: the list (340 px) on the left, the map in the middle, the timeline or the last clean (340 px) on the right, with "Before that" under it. "Now" is then at most 100rem wide (1600 px at the default text size), in the middle of the card. |
 
+While the vacuum is on patrol it does not tell which map it is on. The last map stays then, without
+room names and obstacles, and a line under it says that it is from before the patrol and does not
+show where the vacuum is. "Schedule" shows the same.
+
 Without a map, the line "No map" stands where the map was and the timeline or
 the last clean takes the rest of that column.
 
@@ -181,6 +188,10 @@ names what it does.
 | Building a map | Pause |
 | Error | Resume where a clean is unfinished, else Clean: whole home (it starts the whole home, whatever you chose before), with the note "Fix the problem first, then tap Resume." (or "…tap Clean."); the error stands in the warnings. On its way to the dock: To the dock, no Clean or Resume |
 | Offline (also when the robot itself reports it, which Home Assistant shows as an error) | no buttons; the note "The vacuum is offline." |
+| On patrol, or driven by hand from the app or with a remote | no buttons; a sentence says so, and that you can stop it in the Roborock app. The cleaning settings are shown but cannot be changed, and [Find the robot](#find-the-robot) stays |
+
+When the mode is Mop and the last clean ended more than 72 hours ago, a line over Clean says how many
+days ago that was and that it is worth vacuuming first. Clean works as always. Patrols do not count as cleans.
 
 During a clean, [This clean](#while-the-vacuum-cleans) holds its own buttons:
 

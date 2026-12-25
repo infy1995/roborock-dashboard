@@ -392,8 +392,8 @@
       "width": 1440,
       "height": null,
       "stage": "redesign",
-      "later": "All of it (release 0.21.0).",
-      "demo": null
+      "later": "The button Map layers of the map (release 0.21.0).",
+      "demo": [{ "state": "patrol", "view": "card", "width": 1400, "window": 1440, "wait": ".map-note" }]
     },
     {
       "file": "now-patrol-phone.html",
@@ -402,8 +402,8 @@
       "height": null,
       "screens": "Three phone screens of 390×844 px: on patrol, driven by hand, and the line before mopping.",
       "stage": "redesign",
-      "later": "All of it (release 0.21.0).",
-      "demo": null
+      "later": "The button Map layers of the map (release 0.21.0).",
+      "demo": [{ "state": "patrol", "view": "card", "wait": ".map-note" }, { "state": "by-hand", "view": "card", "wait": ".map-room" }, { "state": "settings-mop", "view": "card", "wait": ".control-advice" }]
     },
     {
       "file": "schedule-wide.html",

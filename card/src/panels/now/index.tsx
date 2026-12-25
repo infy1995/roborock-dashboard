@@ -6,13 +6,14 @@
 import type { ComponentChildren, Ref } from 'preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { PanelProps } from '../../card/panels';
+import { isDrivenByHand, isPatrol } from '../../data/facts';
 import type { RecordSummary } from '../../data/types';
 import { focusIfLost, holdsFocus } from '../../ui/focus';
 import { AreaDialog, AreaPills, useAreaView, usePictureOfGrid } from '../../ui/added-area';
 import { ControlsSection } from '../../ui/controls';
 import { Routines } from '../../ui/routines';
 import { MapPicture, type ShapeMemory } from '../../ui/map-picture';
-import { NoMapLine } from '../../ui/no-map-line';
+import { MapNote, NoMapLine } from '../../ui/no-map-line';
 import { ErrorNotice, Notice } from '../../ui/notice';
 import { DETAILS_FLOOR as FLOOR, fitMap, PanelLayout, px, sceneLine } from '../../ui/panel-layout';
 import { ringRoom, type RoomGrid } from '../../data/map-rooms';
@@ -429,6 +430,9 @@ function NowZones(
   const aboutMap = mapNote(live.notes);
   const charging = offPeakText(live.notes, t);
   const shows = [
+    isPatrol(live) && 'patrol',
+    isDrivenByHand(live) && 'driven by hand',
+    (data.controls?.vacuumFirst ?? null) !== null && 'vacuum first',
     routines && 'routines',
     aboutMap && 'map note',
     cleaning ? 'this clean' : stationShown(data.facts.drying, data.controls, data.facts.fluidEmpty, charging) && 'station',
@@ -472,6 +476,7 @@ function NowZones(
               onShown={data.controls.settingsShown}
               onAskMode={data.controls.askMode}
               quietHours={live.notes?.quiet_hours}
+              vacuumFirst={data.controls.vacuumFirst}
               form={props.form}
               rooms={data.controls.rooms}
               order={orderAction}
@@ -543,6 +548,7 @@ function NowZones(
             onLoaded={redraw}
             t={t}
           />
+          {!noMap && <MapNote live={live} t={t} />}
           {phone && area && (
             <AreaDialog
               view={area}

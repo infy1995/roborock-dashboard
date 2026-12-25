@@ -31,6 +31,7 @@ import {
 } from './controls';
 import type { Part, PartKey, StationSwitch } from './facts';
 import type { Hass } from './hass';
+import { routinesState } from './routines';
 import type { CleaningPayload, DeviceBlock, DeviceSettingRow, DeviceSettingsGroup } from './types';
 import liveDockSettings from '../../../tests/fixtures/websocket/live_dock_settings.json';
 
@@ -140,6 +141,28 @@ describe('controlState', () => {
       dock: 'return_to_base',
       end: 'return_to_base',
     });
+  });
+});
+
+describe('on patrol or driven by hand', () => {
+  it.each([
+    ['patrol', 'unknown', 'patrol'],
+    ['manual_mode', 'cleaning', 'by_hand'],
+    ['remote_control_active', 'cleaning', 'by_hand'],
+    // The robot's state comes with a push, core's own may be older.
+    ['patrol', 'docked', 'patrol'],
+  ])('%s (core: %s) has no button and says so', (state, vacuum, note) => {
+    for (const open of [false, true]) {
+      const live = { state, active: open, open };
+      expect(controlState(vacuum, live)).toEqual({ main: null, dock: null });
+      expect(controlNote(vacuum, live)).toBe(note);
+      expect(stationState(vacuum, live, [{ action: 'empty', entityId: 'switch.a', on: false }])).toEqual([]);
+      expect(routinesState(vacuum, live)).toBe('hidden');
+    }
+  });
+
+  it('a vacuum that cannot be reached is offline all the same', () => {
+    expect(controlNote('unavailable', { state: 'patrol', active: false })).toBe('offline');
   });
 });
 
