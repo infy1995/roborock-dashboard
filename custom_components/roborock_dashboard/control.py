@@ -1141,9 +1141,7 @@ def _room_changes(data: Mapping[str, object]) -> dict[int, RoomValues]:
     return {cast(int, room["id"]): _values_of_request(room) for room in rooms}
 
 
-def _check_room_table(
-    context: ControlContext, data: Mapping[str, object]
-) -> MapRooms:
+def _check_room_table(context: ControlContext, data: Mapping[str, object]) -> MapRooms:
     """What refuses any write of the settings of rooms; the rooms of the map.
 
     ``not_offered`` for a robot without such settings, ``robot_busy`` unless it waits
@@ -2718,10 +2716,10 @@ async def _async_run_table(
 ) -> ControlResult:
     """Write the settings of some rooms, with those of all others.
 
-    The read after it decides: with the change there it is ``ok`` whatever the robot answered,
-    as it may confirm a write late or not at all, and ``timeout`` when the robot said
-    ``ok`` without it. Without a read of the map of the request the answer to the
-    write counts.
+    The read after it decides: with the change there it is ``ok`` whatever the
+    robot answered, as it may confirm a write late or not at all, and ``timeout`` when
+    the robot said ``ok`` without it. Without a read of the map of the request the
+    answer to the write counts.
     """
     [(_, params)] = commands  # the one command of ``_build_room_settings``
     short = short_id(manager.duid)
