@@ -11,6 +11,7 @@ import {
   mdiBrushVariant,
   mdiCalendarClock,
   mdiCameraOutline,
+  mdiChartBar,
   mdiCheck,
   mdiCheckCircleOutline,
   mdiCheckerboard,
@@ -116,6 +117,8 @@ export const ICONS = {
   // A step of the timeline that has no icon of its own.
   step: mdiCircleSmall,
   totals: mdiSigma,
+  // The cleans of each week or month (panels/history/statistics.tsx).
+  overTime: mdiChartBar,
   // The parts of the robot and of its dock.
   parts: mdiWrenchOutline,
   filter: mdiAirFilter,

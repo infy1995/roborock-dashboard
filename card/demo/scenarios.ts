@@ -46,6 +46,7 @@ const SOURCES = {
   'past-map': { folder: 'past-map', frames: [0] },
   'new-clean': { folder: 'past-map', frames: [0, 1] },
   patrols: { folder: 'patrols', frames: [0] },
+  statistics: { folder: 'statistics', frames: [0] },
   'no-map': { folder: 'no-map', frames: [0, 1] },
   photos: { folder: 'photos', frames: [0] },
   // The same photos for a user who may not delete them (fake-hass.ts says it).

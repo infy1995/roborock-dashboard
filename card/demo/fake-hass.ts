@@ -78,6 +78,7 @@ export const SCENARIOS = {
   'past-map-pending': 'Map of a past clean, read when opened',
   'past-map-unavailable': 'No map of a past clean: today\x27s map of the floor',
   patrols: 'Patrols beside the cleans',
+  statistics: 'Statistics of ten weeks',
   photos: 'Obstacle photos',
   'photos-admins': 'Photos that only administrators may delete',
   'photos-off': 'Photos: saving off, one left',

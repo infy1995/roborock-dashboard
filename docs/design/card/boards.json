@@ -378,7 +378,6 @@
       "width": 1440,
       "height": 900,
       "stage": "now",
-      "later": "The switch Cleans, Patrols, Statistics.",
       "demo": [{ "state": "past-map", "view": "panel", "tab": "History", "wait": ".past-map img.map" }]
     },
     {
@@ -387,7 +386,6 @@
       "width": 1440,
       "height": 644,
       "stage": "now",
-      "later": "The switch Cleans, Patrols, Statistics.",
       "demo": [{ "state": "past-map", "view": "panel", "tab": "History", "wait": ".past-map img.map" }]
     },
     {
@@ -396,7 +394,6 @@
       "width": 1440,
       "height": 900,
       "stage": "now",
-      "later": "The switch Cleans, Patrols, Statistics.",
       "demo": [{ "state": "no-map", "view": "panel", "tab": "History", "wait": ".clean-facts" }]
     },
     {
@@ -405,7 +402,6 @@
       "width": 1440,
       "height": 900,
       "stage": "now",
-      "later": "The switch Cleans, Patrols, Statistics.",
       "demo": [
         {
           "state": "idle",
@@ -422,7 +418,6 @@
       "width": 900,
       "height": 1000,
       "stage": "now",
-      "later": "The switch Cleans, Patrols, Statistics.",
       "demo": [{ "state": "past-map", "view": "panel", "tab": "History", "wait": ".past-map img.map" }]
     },
     {
@@ -432,7 +427,6 @@
       "height": null,
       "screens": "Two phone screens of 390 px: the list, and a clean opened from it.",
       "stage": "now",
-      "later": "The switch Cleans, Patrols, Statistics.",
       "demo": [
         { "state": "past-map", "view": "card", "tab": "History" },
         { "state": "past-map", "view": "card", "tab": "History", "click": ".record >> nth=3", "wait": ".past-map img.map" }
@@ -443,35 +437,35 @@
       "title": "History, the statistics",
       "width": 1440,
       "height": 900,
-      "stage": "redesign",
-      "later": "All of it: the switch and the statistics.",
-      "demo": null
+      "stage": "now",
+      "later": "Rooms, Most frequent obstacles, Errors and When to replace parts.",
+      "demo": [{ "state": "statistics", "view": "panel", "tab": "History", "click": "[data-area=\"statistics\"]", "wait": ".bars" }]
     },
     {
       "file": "history-statistics-medium.html",
       "title": "History, the statistics, medium layout",
       "width": 900,
       "height": 1000,
-      "stage": "redesign",
-      "later": "All of it: the switch and the statistics.",
-      "demo": null
+      "stage": "now",
+      "later": "Rooms, Most frequent obstacles, Errors and When to replace parts.",
+      "demo": [{ "state": "statistics", "view": "panel", "tab": "History", "click": "[data-area=\"statistics\"]", "wait": ".bars" }]
     },
     {
       "file": "history-statistics-phone.html",
       "title": "History, the statistics on a phone",
       "width": 390,
       "height": null,
-      "stage": "redesign",
-      "later": "All of it: the switch and the statistics.",
-      "demo": null
+      "stage": "now",
+      "later": "Rooms, Most frequent obstacles, Errors and When to replace parts.",
+      "demo": [{ "state": "statistics", "view": "card", "tab": "History", "click": "[data-area=\"statistics\"]", "wait": ".bars" }]
     },
     {
       "file": "history-statistics-states-wide.html",
       "title": "History, the states of the statistics",
       "width": 1440,
       "height": null,
-      "stage": "redesign",
-      "later": "All of it: the statistics.",
+      "stage": "now",
+      "later": "Rooms, Most frequent obstacles, Errors and When to replace parts.",
       "demo": null
     },
     {
@@ -479,9 +473,8 @@
       "title": "History, the patrols",
       "width": 1440,
       "height": 900,
-      "stage": "redesign",
-      "later": "All of it: the switch and the list of patrols.",
-      "demo": null
+      "stage": "now",
+      "demo": [{ "state": "patrols", "view": "panel", "tab": "History", "click": "[data-area=\"patrols\"]", "wait": ".clean-facts" }]
     },
     {
       "file": "history-patrols-phone.html",
@@ -489,9 +482,11 @@
       "width": 860,
       "height": null,
       "screens": "Two phone screens of 390 px: the list of patrols, and a patrol opened from it.",
-      "stage": "redesign",
-      "later": "All of it: the switch and the list of patrols.",
-      "demo": null
+      "stage": "now",
+      "demo": [
+        { "state": "patrols", "view": "card", "tab": "History", "click": "[data-area=\"patrols\"]" },
+        { "state": "patrols", "view": "card", "tab": "History", "click": ["[data-area=\"patrols\"]", ".record >> nth=0"], "wait": ".clean-facts" }
+      ]
     },
     {
       "file": "photos-wide.html",

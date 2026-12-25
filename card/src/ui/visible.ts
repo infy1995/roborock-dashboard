@@ -13,6 +13,21 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 export function useVisible(ref: RefObject<Element | null>): boolean {
   const [visible, setVisible] = useState(false);
   const inView = useRef(typeof IntersectionObserver === 'undefined');
+  const observer = useRef<IntersectionObserver | null>(null);
+  const watched = useRef<Element | null>(null);
+
+  // The element may be another one after a render, or none.
+  const watch = () => {
+    if (observer.current === null || ref.current === watched.current) {
+      return;
+    }
+    observer.current.disconnect();
+    inView.current = false;
+    watched.current = ref.current;
+    if (ref.current) {
+      observer.current.observe(ref.current);
+    }
+  };
 
   const check = () =>
     // The ref may be cleared before the cleanup that stops the reports.
@@ -22,20 +37,22 @@ export function useVisible(ref: RefObject<Element | null>): boolean {
 
   // Every render: a card attached again is not announced to the observer of a
   // page that never saw it leave, but it gets a new state to render.
-  useEffect(check);
+  useEffect(() => {
+    watch();
+    check();
+  });
 
   useEffect(() => {
-    let observer: IntersectionObserver | undefined;
     if (typeof IntersectionObserver !== 'undefined') {
-      observer = new IntersectionObserver((entries) => {
+      observer.current = new IntersectionObserver((entries) => {
         inView.current = entries[entries.length - 1].isIntersecting;
         check();
       });
-      observer.observe(ref.current!);
+      watch();
     }
     document.addEventListener('visibilitychange', check);
     return () => {
-      observer?.disconnect();
+      observer.current?.disconnect();
       document.removeEventListener('visibilitychange', check);
     };
   }, []);

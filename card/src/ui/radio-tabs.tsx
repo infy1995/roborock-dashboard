@@ -1,7 +1,34 @@
 // A few choices side by side, of which one is chosen, as a group of radio buttons:
-// What to clean (ui/room-choice.tsx), how often a clean of the schedule runs and
-// what History lists (panels/history/view.tsx).
-import { useRef } from 'preact/hooks';
+// What to clean (ui/room-choice.tsx), how often a clean of the schedule runs, what
+// History shows (panels/history/view.tsx) and the weeks or months of its statistics.
+import type { TargetedKeyboardEvent } from 'preact';
+
+/**
+ * The arrow keys of a group of radio buttons: chooses the next one offered that way and
+ * moves the focus to it. Not round: none past the ends. `radios` are its buttons in
+ * their order.
+ */
+export function onRadioKey<T>(
+  event: TargetedKeyboardEvent<HTMLElement>,
+  radios: readonly { value: T; waits?: boolean }[],
+  chosen: T,
+  onChoose: (value: T) => void,
+): void {
+  const by = ['ArrowLeft', 'ArrowUp'].includes(event.key) ? -1 : ['ArrowRight', 'ArrowDown'].includes(event.key) ? 1 : 0;
+  if (by === 0) {
+    return;
+  }
+  event.preventDefault();
+  let at = radios.findIndex(({ value }) => value === chosen) + by;
+  // Past those that wait.
+  while (radios[at]?.waits) {
+    at += by;
+  }
+  if (radios[at]) {
+    onChoose(radios[at].value);
+    event.currentTarget.querySelectorAll<HTMLElement>('[role="radio"]')[at].focus();
+  }
+}
 
 export interface RadioTab<T extends string> {
   value: T;
@@ -17,25 +44,13 @@ export function RadioTabs<T extends string>({ label, tabs, chosen, onChoose }: {
   chosen: T;
   onChoose(value: T): void;
 }) {
-  const group = useRef<HTMLDivElement>(null);
-  const onKeyDown = (event: KeyboardEvent) => {
-    const by = ['ArrowLeft', 'ArrowUp'].includes(event.key) ? -1 : ['ArrowRight', 'ArrowDown'].includes(event.key) ? 1 : 0;
-    if (by === 0) {
-      return;
-    }
-    event.preventDefault();
-    // The next one offered that way, past those that wait, not round: none past the ends.
-    let at = tabs.findIndex(({ value }) => value === chosen) + by;
-    while (tabs[at]?.waits) {
-      at += by;
-    }
-    if (tabs[at]) {
-      onChoose(tabs[at].value);
-      group.current?.querySelector<HTMLElement>(`[data-area="${tabs[at].value}"]`)?.focus();
-    }
-  };
   return (
-    <div role="radiogroup" class="clean-tabs" aria-label={label} ref={group} onKeyDown={onKeyDown}>
+    <div
+      role="radiogroup"
+      class="clean-tabs"
+      aria-label={label}
+      onKeyDown={(event) => onRadioKey(event, tabs, chosen, onChoose)}
+    >
       {tabs.map(({ value, label: name, waits }) => (
         <button
           key={value}

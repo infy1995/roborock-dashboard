@@ -166,7 +166,7 @@ export interface DashboardData {
 }
 
 /** What the panel History shows, chosen by its switch (panels/history/view.tsx). */
-export type HistoryView = 'cleans' | 'patrols';
+export type HistoryView = 'cleans' | 'patrols' | 'statistics';
 
 export interface Nav {
   panel: PanelId;

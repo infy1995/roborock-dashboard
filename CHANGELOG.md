@@ -11,6 +11,9 @@ changes bump the minor version.
 
 ### Added
 
+- **Statistics.** History shows how much your vacuum cleaned in each of the last eight weeks
+  or months. Tap a bar for its area, time, interrupted cleans, mop washes, bin emptyings and
+  avoided obstacles. The figures begin with the oldest clean that Home Assistant has kept.
 - **More of what the vacuum knows, on Now.** While a clean is paused, Now says when the
   vacuum may end it by itself. It also says when Do not disturb may keep the vacuum from
   going on after charging, when the vacuum waits for off-peak hours to charge to full, and
@@ -19,9 +22,9 @@ changes bump the minor version.
 
 ### Changed
 
-- **Patrols have a list of their own.** When your vacuum has made a patrol, History has a
-  switch: Cleans and Patrols. A patrol is no longer the last clean on Now and no longer
-  among the cleans.
+- **Patrols have a list of their own.** When your vacuum has made a patrol, the switch at the
+  top of History has Patrols beside Cleans. A patrol is no longer the last clean on Now and
+  no longer among the cleans.
 - **Patrols no longer trigger "Clean finished".** If an automation of yours relied on that
   event for a patrol, check it.
 

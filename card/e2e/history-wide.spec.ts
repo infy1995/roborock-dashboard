@@ -237,11 +237,10 @@ test.describe('in columns', { tag: '@desktop' }, () => {
     }
   });
 
-  // A notice and an error in place of the list, and a notice in the list of an
-  // empty history; one still being filled shows its notice there too (unit tests).
+  // A notice and an error in place of the list. An empty history stands under the
+  // switch in the column of the list, as one still being filled does (unit tests).
   for (const [state, role, text] of [
     ['history-loading', 'status', 'Loading…'],
-    ['empty-history', 'status', 'No cleans yet. They appear here after the vacuum finishes one.'],
     ['history-unavailable', 'alert', 'The data is not available right now. Try again later.'],
   ] as const) {
     test(`state ${state} uses the full width`, async ({ page }) => {
