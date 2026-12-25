@@ -56,6 +56,8 @@ test('the patrols have a list of their own, and the way back gives the focus to 
   await card.getByRole('radio', { name: 'Patrols', exact: true }).click();
   const rows = card.locator('.record');
   await expect(rows).toHaveCount(4);
+  await expect(card.locator('.totals .section-title')).toHaveText('Recorded patrols');
+  await expect(card.locator('.totals .stat-value')).toHaveText(['4', '24 min']);
   await rows.nth(1).focus();
   await page.keyboard.press('Enter');
   await expect(card.getByText("The card doesn't show maps or photos of patrols yet. You can find them in the Roborock app.")).toBeVisible();

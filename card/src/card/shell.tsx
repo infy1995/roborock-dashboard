@@ -10,7 +10,7 @@ import { useDeviceSettings } from '../data/device-settings';
 import { useCleanOrder } from '../data/order';
 import { useRoomSettings, zoneChoice, zoneValues } from '../data/room-settings';
 import { rememberLast, useCleaningRead } from '../data/settings';
-import { recharging, vacuumFacts } from '../data/facts';
+import { daysSinceClean, isPatrol, recharging, vacuumFacts } from '../data/facts';
 import { isTemporary, mapPicture, mapSkipReason, type Hass } from '../data/hass';
 import { useHistory, useLive, usePastMap, usePhotos, useRecord } from '../data/hooks';
 import { useLocate, type Locate } from '../data/locate';
@@ -277,7 +277,9 @@ export function Shell(props: {
   // The cleaning settings: none with the controls off, and none, nor a read,
   // while the vacuum has no state or core cannot reach it.
   const controlsOn = props.controls !== false;
-  const stated = !NO_STATE.has(props.state);
+  // On patrol core has no word for what the vacuum does: its settings are shown, but not asked for.
+  const patrol = props.state !== 'unavailable' && isPatrol(ready);
+  const stated = patrol || !NO_STATE.has(props.state);
   const [settingsOnScreen, setSettingsOnScreen] = useState(false);
   const busy = useRef(false);
   const read = useCleaningRead(
@@ -286,7 +288,7 @@ export function Shell(props: {
     ready,
     hass.states[entityId],
     settingsOnScreen,
-    controlsOn && stated && props.state !== 'error',
+    controlsOn && stated && !patrol && props.state !== 'error',
     () => busy.current,
   );
   const cleaning = stated ? read.cleaning : null;
@@ -348,6 +350,12 @@ export function Shell(props: {
     unread: ready === null,
     place: ready?.room_id ?? null,
   };
+  // Mopping alone, days after the last clean, where the vacuum could start it now: worth a word over Clean.
+  const start = controlState(props.state, liveState).main;
+  const vacuumFirst =
+    start?.kind === 'clean' && !start.disabled && props.state !== 'error' && cleaning?.mode === 'mop' && history.status === 'ready'
+      ? daysSinceClean(history.data.records, Date.now(), finished)
+      : null;
   // Whether Clean is offered and no clean's rooms stand on the map: Rooms and the order need both.
   const clean =
     controlsOn &&
@@ -550,6 +558,7 @@ export function Shell(props: {
         : {
             ...buttons,
             cleanLabel: roomsLabel(offered, t) ?? (map === null ? t('controls.clean') : t('controls.clean_map', { map })),
+            vacuumFirst,
             rooms: offered,
             starting: starting.rooms,
             cleaning,

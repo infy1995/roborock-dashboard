@@ -9,6 +9,18 @@ changes bump the minor version.
 
 ## [Unreleased]
 
+### Added
+
+- **How many patrols there were.** Patrols in History shows the number and the total time of the
+  patrols that Home Assistant has recorded, and since when.
+- **The card knows when the vacuum patrols or is driven by hand.** It says so, and that you can stop it
+  in the Roborock app, in place of buttons that would not fit. During a patrol the last map stays,
+  with a line that it does not show where the vacuum is.
+- **Why the vacuum goes to its dock.** The card names more reasons: to put the mop on, take it off or change
+  it, and to charge.
+- **A word before mopping.** With the mode Mop, more than 72 hours after the last clean, a line over
+  Clean says that it is worth vacuuming first.
+
 ### Fixed
 
 - Saving the settings of the rooms or the order of the rooms usually takes about a second

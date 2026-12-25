@@ -2242,6 +2242,76 @@ describe('the patrols', () => {
     expect(root.querySelector('.history-scroll')!.getAttribute('data-scroll-name')).toBe('Patrols');
   });
 
+  describe('what they come to', () => {
+    const recorded = (more: Partial<StatisticsPayload>): Partial<DashboardData> => ({
+      history: both,
+      useStatistics: () => ready({ ...(statistics as StatisticsPayload), ...more }),
+    });
+    const said = (root: ParentNode) => [
+      ...texts(root, '.totals .section-title, .totals .section-note'),
+      ...texts(root, '.totals .stat-label, .totals .stat-value'),
+    ];
+    const some = { count: 4, duration: 1440, since: '2026-11-26', partial: false };
+
+    it.each([
+      ['en', some, ['Recorded patrols', 'since 26 November', 'Number', '4', 'Total time', '24 min']],
+      ['pl', some, ['Zapisane patrole', 'od 26 listopada', 'Liczba', '4', 'Łączny czas', '24 min']],
+      ['en', { ...some, partial: true }, ['Recorded patrols', 'since 26 November', 'Number', '4', 'Total time', 'at least 24 min']],
+      ['pl', { ...some, partial: true }, ['Zapisane patrole', 'od 26 listopada', 'Liczba', '4', 'Łączny czas', 'co najmniej 24 min']],
+      ['en', { ...some, duration: null, partial: true }, ['Recorded patrols', 'since 26 November', 'Number', '4', 'Total time', '–']],
+      ['en', { ...some, since: '2025-11-26' }, ['Recorded patrols', 'since 26 November 2025', 'Number', '4', 'Total time', '24 min']],
+    ])('stands above the list (%s, %o)', async (language, found, words) => {
+      const { root } = await show(recorded({ patrols: found }), { view: 'patrols' }, language);
+      expect(said(root)).toEqual(words);
+      const section = root.querySelector('.totals')!;
+      expect(section.closest('.history-scroll')).toBeNull();
+      const row = root.querySelector('.record')!;
+      expect(section.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    it.each<[string, Partial<DashboardData>]>([
+      ['loads', { history: both }],
+      ['was refused', { history: both, useStatistics: () => ({ status: 'error', code: 'unavailable' }) }],
+      ['has none', recorded({ patrols: null })],
+      // An integration 0.20.0, which tells the rest of the statistics.
+      ['does not name them', recorded({ patrols: undefined })],
+    ])('is left out while the read %s', async (_name, data) => {
+      const { root } = await show(data, { view: 'patrols' });
+      expect(root.querySelector('.totals')).toBeNull();
+      expect(rows(root)).toHaveLength(3);
+    });
+
+    it('is asked for only while the patrols are shown', async () => {
+      const useStatistics = vi.fn(() => ready(statistics as StatisticsPayload));
+      const root = await mount(element({ history: both, useStatistics }));
+      expect(useStatistics).toHaveBeenLastCalledWith(false);
+      expect(root.querySelector('.totals')).toBeNull();
+      await mount(element({ history: both, useStatistics }, { view: 'patrols' }), root);
+      expect(useStatistics).toHaveBeenLastCalledWith(true);
+    });
+
+    it('says in the log, on a change, why it is not there', async () => {
+      const debug = vi.spyOn(console, 'debug').mockImplementation(() => {});
+      const memory = { photoChanges: new PhotoChanges() };
+      const root = await mount(element({ ...memory, history: both }, { view: 'patrols' }));
+      const read = async (data: Partial<DashboardData>) =>
+        mount(element({ ...memory, ...data }, { view: 'patrols' }), root);
+      await read(recorded({ patrols: some }));
+      await read(recorded({ patrols: { ...some, count: 5 } }));
+      await read(recorded({ patrols: null }));
+      await read(recorded({ patrols: null, readable: false }));
+      await read({ history: both, useStatistics: () => ({ status: 'error', code: 'unavailable' }) });
+      const lines = debug.mock.calls.map(([line, ...words]) => String(line).replace('%s', String(words[0])));
+      const told = lines.filter((line) => line.includes('recorded patrols'));
+      expect(told.map((line) => line.split('recorded patrols: ')[1])).toEqual([
+        'shown',
+        'none',
+        'not readable',
+        'not there (unavailable)',
+      ]);
+    });
+  });
+
   it('in Polish the results agree with a patrol', async () => {
     const { root } = await show({ history: both }, { view: 'patrols' }, 'pl');
     expect(tabs(root)).toEqual(['Sprzątania', 'Patrole', 'Statystyki']);

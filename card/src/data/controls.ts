@@ -21,7 +21,7 @@ import type { MessageKey, Translate } from '../i18n';
 import { awayFromPlace, type CleanAction, type CleanActionKind } from './clean-actions';
 import { failed } from './client';
 import { deviceNotice, deviceNotSent, deviceValue, takesTime, type DeviceValue } from './device-settings';
-import type { Part, PartKey, StationAction, StationSwitch } from './facts';
+import { isDrivenByHand, isPatrol, type Part, type PartKey, type StationAction, type StationSwitch } from './facts';
 import { nameOnDevice, type Hass } from './hass';
 import {
   markOf,
@@ -130,7 +130,9 @@ export type ControlNote =
   | 'error_clean'
   | 'error_resume'
   | 'error_dock'
-  | 'offline';
+  | 'offline'
+  | 'patrol'
+  | 'by_hand';
 
 /** The states in which the robot works at its dock: Clean and To the dock wait. */
 const DOCK_WORK = new Set([
@@ -156,6 +158,9 @@ const back = (): ControlButton => ({ kind: 'back', disabled: false });
 const isOffline = (vacuum: string, live: Pick<LiveState, 'state'>): boolean =>
   vacuum === 'unavailable' || (vacuum === 'error' && live.state === 'device_offline');
 
+/** Whether the vacuum drives without cleaning, for somebody who stops it in the app: no button is for that. */
+const drives = (live: Pick<LiveState, 'state'>): boolean => isPatrol(live) || isDrivenByHand(live);
+
 /**
  * Whether the vacuum is paused with a clean open. Core reports a paused return
  * to the dock as paused as well: with the clean still open (a low battery, a tap
@@ -176,7 +181,7 @@ export const roomShown = (vacuum: string, live: Pick<LiveState, 'active'>): bool
  * The buttons core's state of the vacuum (and the robot's finer state, and
  * whether a clean is open) gives, by the gates of the Roborock app: no Clean or
  * Resume while the robot updates, or works at its dock; Pause and the way to
- * the dock where the state has them; none without a state. Where a clean is open
+ * the dock where the state has them; none without a state, on patrol or while driven by hand. Where a clean is open
  * Resume stands for Clean, as core's start continues that clean; but not paused
  * on the way to the dock, where core's start would end it: Back to cleaning
  * then, or a Resume that waits once the clean is known to be over. Resume also
@@ -189,7 +194,7 @@ export const roomShown = (vacuum: string, live: Pick<LiveState, 'active'>): bool
 export function controlState(vacuum: string, live: LiveState): ControlButtons {
   const name = live.state;
   // None for a vacuum that cannot be reached, whatever stale live state is still held.
-  if (isOffline(vacuum, live)) {
+  if (isOffline(vacuum, live) || drives(live)) {
     return { main: null, dock: null };
   }
   const over = live.open === true && live.ended === true;
@@ -234,11 +239,15 @@ export function controlState(vacuum: string, live: LiveState): ControlButtons {
 /**
  * The note under the buttons, by the state alone (a pending call does not take it
  * away): what Resume does on the dock with a clean open, while the dock does not
- * work; what to do in an error; that the vacuum is offline. Null for no note.
+ * work; what to do in an error; that the vacuum is offline; and, in place of the
+ * buttons, that it patrols or is driven by hand. Null for no note.
  */
 export function controlNote(vacuum: string, live: LiveState): ControlNote | null {
   if (isOffline(vacuum, live)) {
     return 'offline';
+  }
+  if (drives(live)) {
+    return isPatrol(live) ? 'patrol' : 'by_hand';
   }
   const { main, dock: toDock } = controlState(vacuum, live);
   switch (vacuum) {
@@ -269,7 +278,7 @@ export interface StationButton {
  * wash or dry. Pending calls are applied by `useControls`.
  */
 export function stationState(vacuum: string, live: LiveState, switches: readonly StationSwitch[]): StationButton[] {
-  if (vacuum !== 'docked' || live.active) {
+  if (vacuum !== 'docked' || live.active || drives(live)) {
     return [];
   }
   // As Clean is: the robot refuses while it updates or builds a map.
@@ -936,8 +945,8 @@ function roomsFree(vacuum: string, live: LiveState): boolean {
 /** How long after an action of the dock ended a press of its button starts nothing. */
 const AFTER_STOP_MS = 1000;
 
-/** The finer states in which the robot refuses the settings, as the app does: they wait, dimmed. */
-const SETTINGS_GATE = new Set(['updating', 'mapping']);
+/** The finer states in which the robot refuses the settings, as the app does, or no clean is to be set: they wait, dimmed. */
+const SETTINGS_GATE = new Set(['updating', 'mapping', 'patrol', 'manual_mode', 'remote_control_active']);
 
 /** The finer states of a wash of the mop, which are those of the dock's own jobs too. */
 const WASHING = new Set(['washing_the_mop', 'washing_the_mop_2']);

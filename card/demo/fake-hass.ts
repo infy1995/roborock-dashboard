@@ -78,6 +78,8 @@ export const SCENARIOS = {
   'past-map-pending': 'Map of a past clean, read when opened',
   'past-map-unavailable': 'No map of a past clean: today\x27s map of the floor',
   patrols: 'Patrols beside the cleans',
+  patrol: 'On patrol',
+  'by-hand': 'Driven by hand',
   statistics: 'Statistics of ten weeks',
   photos: 'Obstacle photos',
   'photos-admins': 'Photos that only administrators may delete',
@@ -98,6 +100,7 @@ export const SCENARIOS = {
   'long-clean': 'Resting, the last clean with many steps',
   settings: 'Cleaning settings',
   'settings-unknown': 'Cleaning settings: the mode not read yet',
+  'settings-mop': 'Mop only, days after the last clean',
   'settings-readonly': 'Cleaning settings that cannot be changed',
   'settings-fails': 'Cleaning settings: the vacuum does not take them',
   'settings-cleaning': 'Cleaning settings during a clean',
@@ -413,6 +416,8 @@ function madeSettings(scenario: Scenario, mode: string | null, held: Held): Clea
   };
 }
 const SELF_SETTING_MODES = ['smart_mode', 'custom'];
+/** The mode of the made vacuums that are not in Vac & Mop; null is one not read yet. */
+const STARTS_IN: Partial<Record<Scenario, string | null>> = { 'settings-unknown': null, 'settings-mop': 'mop' };
 
 /** The settings a room gets in a mode when nothing is kept. */
 const roomDefaults = (mode: string): Held => modeValues(mode, { fan: 0, water: 0, route: 0, passes: 1 }, {});
@@ -486,7 +491,12 @@ function historyPayload(scenario: Scenario, limit: number): HistoryPayload {
   if (scenario === 'sparse') {
     return { records: [blank], total: 1, complete: true, patrols: { records: [], total: 0 } };
   }
-  const records = scenario === 'first-fill' ? examples : allRecords;
+  const records =
+    scenario === 'first-fill'
+      ? examples
+      : scenario === 'settings-mop'
+        ? allRecords.filter(({ begin }) => now - Date.parse(begin!) > 4 * DAY)
+        : allRecords;
   return {
     records: records.slice(0, limit),
     total: records.length,
@@ -1042,7 +1052,7 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
     fromRecording(() => frame().event({ type: SUBSCRIBE_LIVE, entity_id: VACUUM })) as LivePayload;
   /** The settings the scenario starts with: the made vacuum's, else those of its live payload. */
   function ownSettings(): CleaningPayload | null {
-    const made = madeSettings(scenario, scenario === 'settings-unknown' ? null : 'vac_and_mop', SAROS_START);
+    const made = madeSettings(scenario, STARTS_IN[scenario] === undefined ? 'vac_and_mop' : STARTS_IN[scenario], SAROS_START);
     return made ?? (recorded ? recordedLive() : livePayload(scenario, updated)).cleaning ?? null;
   }
   /** The cleaning settings shown now, with what the choices changed. */

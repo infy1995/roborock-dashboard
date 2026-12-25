@@ -40,6 +40,7 @@ export function SettingsSheet({
   controls,
   clean,
   note,
+  advice,
   own = null,
   onAskMode,
   t,
@@ -55,6 +56,8 @@ export function SettingsSheet({
   clean: SheetClean | null;
   /** What stands under Clean, as in the section. */
   note?: ComponentChildren;
+  /** What stands over the settings: that vacuuming is worth it before mopping, as over Clean in the section. */
+  advice?: ComponentChildren;
   /** The row after them, as `SettingRows` has it. */
   own?: OwnRow | null;
   /** A tap on the mode not read yet, which asks the vacuum once more. */
@@ -130,6 +133,7 @@ export function SettingsSheet({
               </Section>
             )}
           </div>
+          {advice}
           {view.rows.map((row) => (
             <div key={row.id} class="sheet-setting" onClick={row.id === 'mode' ? askMode : undefined}>
               <RowChoices

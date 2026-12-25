@@ -27,6 +27,12 @@ export interface LivePayload {
    */
   map_entity?: string | null;
   /**
+   * Whether `map_entity` is only the last map told before a patrol, whose picture does
+   * not show where the vacuum is: on patrol and for a while after it. Missing in an
+   * older integration, which keeps no such map and counts as false.
+   */
+  map_before_patrol?: boolean;
+  /**
    * Whether there are saved photos, or there can be: the vacuum supports them,
    * saving is on and the Roborock app does not have them off. Missing in an
    * older integration, which counts as false.
@@ -67,7 +73,7 @@ export interface LivePayload {
   unknown_errors?: ('vacuum' | 'dock')[];
   /** Whether the dock has a cleaning tray (it replaces the strainer). Missing in an older integration: false. */
   dock_tray?: boolean;
-  /** Why the robot goes to its dock: 1 wash, 4 empty, 5 charge; any other value, such as 0 or -1, gives no reason the card names. Missing in an older integration: null. */
+  /** Why the robot goes to its dock: 1 wash the mop, 2 put it on, 3 take it off, 4 empty the bin, 5 charge, 6 change the mop; any other value, such as 0 or -1, gives no reason. Missing in an older integration: null. */
   back_type?: number | null;
   /**
    * What the dock does while `state` says it washes the mop: it cleans its tray or
@@ -553,6 +559,17 @@ export interface StatisticsMap {
   }[];
 }
 
+/** All the patrols that the integration has figures of. */
+export interface StatisticsPatrols {
+  count: number;
+  /** Seconds; null while no patrol told its time. */
+  duration: number | null;
+  /** The day of the oldest one. */
+  since: string;
+  /** Some patrol does not tell its time: `duration` is a minimum. */
+  partial: boolean;
+}
+
 /** The figures of the cleans (`subscribe_statistics`). */
 export interface StatisticsPayload {
   /** Whether the kept figures could be read; without it there are none. */
@@ -570,6 +587,8 @@ export interface StatisticsPayload {
   /** In how many of `cleans` each was met; null where too few cleans told them. */
   obstacles: { cleans: number; unnamed: number; kinds: { kind: number; type: string; cleans: number }[] } | null;
   errors: { cleans: number; unnamed: number; codes: { code: number; cleans: number }[] } | null;
+  /** Null without a patrol. Missing in an older integration: null. */
+  patrols?: StatisticsPatrols | null;
   /** Seconds of cleaning per day; null while it cannot be told. */
   pace: number | null;
 }

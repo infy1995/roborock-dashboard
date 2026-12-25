@@ -1855,6 +1855,7 @@
       "room_id": 18,
       "rooms": {"16": "Kitchen", "17": "Living room", "18": "Hallway", "19": "Bedroom", "20": "Bathroom", "21": "Dining room", "22": "Office"},
       "map_entity": "image.demo_robot_downstairs",
+      "map_before_patrol": false,
       "obstacles": {"width": 736, "height": 496, "items": []},
       "map_rooms_version": "893c526960b047fa",
       "task_rooms": null,
@@ -2538,6 +2539,7 @@
        ]
       },
       "errors": {"cleans": 22, "unnamed": 0, "codes": [{"code": 8, "cleans": 1}]},
+      "patrols": null,
       "pace": null
      }
     }
@@ -2590,6 +2592,7 @@
       "room_id": 18,
       "rooms": {"16": "Kitchen", "17": "Living room", "18": "Hallway", "19": "Bedroom", "20": "Bathroom", "21": "Dining room", "22": "Office"},
       "map_entity": "image.demo_robot_downstairs",
+      "map_before_patrol": false,
       "obstacles": {"width": 736, "height": 496, "items": []},
       "map_rooms_version": "893c526960b047fa",
       "task_rooms": null,
@@ -2812,6 +2815,7 @@
       "room_id": null,
       "rooms": {"16": "Kitchen", "17": "Living room", "18": "Hallway", "19": "Bedroom", "20": "Bathroom", "21": "Dining room", "22": "Office"},
       "map_entity": "image.demo_robot_downstairs",
+      "map_before_patrol": false,
       "obstacles": {"width": 736, "height": 496, "items": []},
       "map_rooms_version": "893c526960b047fa",
       "task_rooms": null,
@@ -3522,6 +3526,7 @@
        ]
       },
       "errors": {"cleans": 23, "unnamed": 0, "codes": [{"code": 8, "cleans": 1}, {"code": 39, "cleans": 1}]},
+      "patrols": null,
       "pace": null
      }
     }

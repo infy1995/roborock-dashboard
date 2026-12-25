@@ -2,7 +2,7 @@
 
 A day is one of the time zone the caller names (Home Assistant's), a clean
 belongs to the day it began, and a week starts on Monday. ``None`` is "not
-known", never 0. Patrols clean nothing: only the periods count them.
+known", never 0. Patrols clean nothing: only the periods and ``patrols_of`` count them.
 
 Pure functions of the rows (``CleanRow``), no Home Assistant; nothing here logs.
 """
@@ -89,6 +89,20 @@ class Ranked:
     cleans: int
     top: tuple[tuple[int, int], ...]
     unnamed: int
+
+
+@dataclass(frozen=True)
+class Patrols:
+    """All the patrols we have a row of; ``since`` is the day of the oldest.
+
+    ``partial``: some patrol lacks its time, so ``duration`` (seconds) is a
+    minimum, ``None`` when all of them do.
+    """
+
+    count: int
+    duration: int | None
+    since: date
+    partial: bool
 
 
 def _dated(rows: Iterable[CleanRow]) -> list[tuple[int, CleanRow]]:
@@ -213,6 +227,20 @@ def periods(
     return tuple(
         _period(start, _end_of(start, unit), cleans.get(start, []), patrols[start])
         for start in reversed(starts)
+    )
+
+
+def patrols_of(rows: Iterable[CleanRow], zone: tzinfo, today: date) -> Patrols | None:
+    """Return what all the patrols come to; ``None`` without one with a begin."""
+    found = [(begin, row) for begin, row in _dated(rows) if is_patrol(row.clean_type)]
+    if not found:
+        return None
+    known = [row.duration for _, row in found if row.duration is not None]
+    return Patrols(
+        count=len(found),
+        duration=sum(known) if known else None,
+        since=counted_day(found[0][0], zone, today),
+        partial=len(known) < len(found),
     )
 
 
@@ -534,8 +562,8 @@ class StatisticsView:
     """All the figures of a vacuum, as a client sees them on the day ``today``.
 
     ``since`` is the day of the oldest clean. Without a clean it is ``None`` and
-    nothing else is told. ``readable``: whether the rows could be read at all.
-    ``zone`` is the time zone of every day here.
+    nothing else but the patrols is told. ``readable``: whether the rows could be
+    read at all. ``zone`` is the time zone of every day here.
     """
 
     zone: tzinfo
@@ -548,6 +576,7 @@ class StatisticsView:
     obstacles: Ranked | None = None
     errors: Ranked | None = None
     pace: int | None = None
+    patrols: Patrols | None = None
 
 
 def statistics_view(
@@ -560,8 +589,9 @@ def statistics_view(
 ) -> StatisticsView:
     """Return all the figures of the rows; ``maps`` in the order to show them."""
     cleans = cleans_of(rows)
+    patrols = patrols_of(rows, zone, today)
     if not cleans:
-        return StatisticsView(zone, today, readable)
+        return StatisticsView(zone, today, readable, patrols=patrols)
     return StatisticsView(
         zone,
         today,
@@ -573,4 +603,5 @@ def statistics_view(
         obstacles=ranked_obstacles(cleans, zone, today),
         errors=ranked_errors(cleans, zone, today),
         pace=pace(cleans, zone, today),
+        patrols=patrols,
     )

@@ -47,7 +47,8 @@ does today.
   `RadioTabs`) stands first in List, above the totals, in the same place and as wide at every width, and stays
   while what is under it scrolls (on a phone it scrolls with the page). Patrols is there where the
   history holds one, Statistics with an integration that has them; with one part there is no
-  switch. "In total" stands above Cleans only. Statistics (the class `zones-statistics`) has columns of
+  switch. "In total" stands above Cleans only; above Patrols stands "Recorded patrols, since 26 November"
+  in the same tiles (number and total time of what the integration kept, which is not the vacuum's own count). Statistics (the class `zones-statistics`) has columns of
   one width, three on a wide card and two on a medium one: "Cleans over time" in the first,
   "Rooms" and "Most frequent obstacles" in the second, "Errors" and "When to replace parts" in the
   third. On a medium card the sections of the third stand in the first, under "Cleans over time", and
@@ -254,8 +255,11 @@ does today.
   returning and a dock state of the live data that it knows (washing the mop, emptying the bin, docking, going
   to wash the mop, attaching or detaching the mop; with the live `dock_task`, "Cleaning the tray" or "Draining the
   vacuum's tank" in place of washing the mop, which is all the robot says then) it says what the dock does, in the primary tint with the
-  plain dot (on the way to the dock, "Going to empty the bin" where the reason is to empty it, `dockReason`:
-  the state says "going to wash the mop" for that too); docked with core's mop drying switch on (the switch alone, not the time left) it says "Docked ·
+  plain dot (on the way to the dock why it goes there, `dockReason`: to wash, put on, take off or change the
+  mop, to empty the bin or to charge, "Going to the dock" where it gives no reason, and the wash where the vacuum does not tell
+  reasons, as the state says "going to wash the mop" for all of them). On patrol and driven by hand (`isPatrol`,
+  `isDrivenByHand` of `data/facts.ts`) it says "Patrol" and "Manual control" before any word of Home Assistant, in the same
+  tint, unless the vacuum is unavailable; docked with core's mop drying switch on (the switch alone, not the time left) it says "Docked ·
   drying", neutral with the green dot; a docked vacuum with a clean open (the live `clean_open`) says "Charging
   · clean unfinished" while it charges below full (core's sensor of charging on, or the live state `charging`)
   and "Docked · clean unfinished" otherwise (dock work wins over it, it wins over drying); otherwise Home
@@ -570,7 +574,9 @@ What the card does today, in every panel:
   button that goes while it has it (alone, or with the section, as a routine
   started a clean) gives it to the Clean section, else the map, and never to
   another routine, also where one stays: a repeated or second Enter would start
-  it and send the robot out; Find the robot that leaves the header while it has it
+  it and send the robot out; so does a main button or the button of the dock
+  that goes while it has it (a patrol, a drive by hand, offline, the way to the dock), never to the button
+  that stays; Find the robot that leaves the header while it has it
   gives it to the open tab.
 - **Nothing jumps:** "Show earlier" opens below its button; the steps of a
   running clean stay at their end until the user scrolls away, also the timeline
@@ -774,7 +780,13 @@ are the rules of the controls, which the pull requests that add them keep; where
   buttons (`controls.note_*`, from `controlNote`, whatever is pending) says what
   Resume continues, to fix the problem first in an error, or that the vacuum is
   offline (also core's error with the robot's own state `device_offline`), which has
-  no buttons and no rows. Updating, building a map and an error dim What to clean and the
+  no buttons and no rows. On patrol and driven by hand there is no button either (no routines and none of the
+  dock; Find the robot stays): a sentence with the info icon (`InfoLine`, a full text in place of the buttons) says so and where to
+  stop it, over the rows of the settings, which wait, dimmed; on a phone the Settings line does. On patrol the
+  picture of the last map stays, without names, pins or a choice, as the vacuum tells no map, with `MapNote`
+  under it, in Now and Schedule alike; both stay after the patrol for as long as the integration keeps that picture (`map_before_patrol`). In the mode Mop, when the newest clean (never a patrol) ended more than 72 hours ago and
+  Clean could start now (`daysSinceClean`, not in an error), a plain line stands over Clean, and the same over the settings of the phone's sheet; it is advice, never
+  a warning, and holds nothing back. Updating, building a map and an error dim What to clean and the
   settings. To the dock is disabled while the robot is docked; while it returns
   there is Pause only; while it goes to wash the running form stays, with Pause
   and no Resume. Without any map only the whole home can be cleaned. A station
@@ -794,8 +806,7 @@ are the rules of the controls, which the pull requests that add them keep; where
   "Mop drying off" row: the time left shows only while the dry switch is on, the
   moment its button reads "Stop drying".
   Dock work, a clean and a pause change nothing of the settings; the other
-  states in which the integration refuses a setting (remote control, manual
-  driving, going to a spot, being called, locked, unknown) are not gated by the
+  states in which the integration refuses a setting (going to a spot, being called, locked, unknown) are not gated by the
   card and give the `refused` notice.
   The gates are for the user's sake: the integration checks its own command
   again, and core and the robot check core's services.

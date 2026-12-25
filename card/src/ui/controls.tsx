@@ -21,6 +21,7 @@ import type { MessageKey, Translate } from '../i18n';
 import { CURRENT_GROUP } from './group-list';
 import { Icon, Spinner } from './icon';
 import type { IconName } from './icons';
+import { InfoLine } from './no-map-line';
 import { usePress } from './press';
 import { Section } from './section';
 import { roomSettingsRow, startNote, zoneSettingsRow, type RoomsShown, type ZonesShown } from './room-settings';
@@ -100,6 +101,13 @@ function ControlButtonView({
   controls: Controls;
   t: Translate;
 }) {
+  // It goes when the vacuum goes on patrol, is driven by hand or goes offline: a focus it had
+  // goes to the section, which says so, never to another button, which a second Enter would press.
+  const self = useRef<HTMLButtonElement>(null);
+  useFocusFallback(self, sectionFallbacks, (next) => [
+    'roborock-dashboard-card: controls: the focused button went; the focus goes to %s',
+    next ? (next.matches('.map-view') ? 'the map' : 'the Clean section') : 'nothing',
+  ]);
   // Back to cleaning stands in Resume's place; as a pill of This clean it is no button of this kind.
   const main = button.kind === 'clean' || button.kind === 'resume' || button.kind === 'pause' || button.kind === 'back';
   return (
@@ -110,6 +118,7 @@ function ControlButtonView({
       disabled={button.disabled}
       pending={pending}
       name={button.kind === 'dock' ? t('controls.dock') : undefined}
+      buttonRef={self}
       onPress={() => controls.press(button.kind)}
     />
   );
@@ -408,7 +417,8 @@ export function CleanPills({ live, controls, addArea, t }: { live: LivePayload; 
 }
 
 /**
- * The setting rows, the buttons and the note under them; nothing without a state,
+ * The setting rows, the buttons and the note under them; on patrol and driven by hand a
+ * sentence in place of the buttons, over the rows, which wait; nothing without a state,
  * and only the note for a vacuum core cannot reach, whatever settings are still
  * held. In an error the rows stay, dimmed.
  * `clean` is the text of Clean, which names what it cleans and the map where
@@ -416,6 +426,7 @@ export function CleanPills({ live, controls, addArea, t }: { live: LivePayload; 
  * whether their rows can be seen, `onAskMode` a tap on the mode not read yet.
  * `roomSettings` are the settings of each room, where the mode uses them: a row after the others,
  * and a note under Clean of the rooms without; `zoneSettings` those of the drawn zones, in its place.
+ * `vacuumFirst` are the days since the last clean, where mopping alone is worth a word over the buttons.
  * `rooms` is what Clean cleans: What to clean stands above the rows while the
  * vacuum can start a clean (on a phone in the section of the Settings line).
  * `order` is the action Order in the head of that section; `editor` draws the
@@ -434,6 +445,7 @@ export function ControlsSection({
   form = 'narrow',
   rooms = null,
   quietHours = null,
+  vacuumFirst = null,
   order,
   editor,
 }: {
@@ -450,6 +462,7 @@ export function ControlsSection({
   rooms?: RoomChoice | null;
   /** The hours of do not disturb, in which the vacuum may not go on with an unfinished clean by itself. */
   quietHours?: readonly [from: string, to: string] | null;
+  vacuumFirst?: number | null;
   order?: { disabled: boolean; pending?: boolean; open(): void };
   editor?: (main: Ref<HTMLElement>, settings: Ref<HTMLElement>) => ComponentChildren;
 }) {
@@ -532,6 +545,10 @@ export function ControlsSection({
   // Not in an error, whose start is core's.
   const start = main?.kind === 'clean' && !controls.blocked && roomSettings && startNote(roomSettings, rooms, controls.roomValues, t);
   const startLine = start && <p class="control-note">{start}</p>;
+  // Over the buttons, and in the sheet over the settings: the mode is chosen there.
+  const advice = vacuumFirst !== null && (
+    <p class="control-note control-advice">{t('controls.vacuum_first', { n: vacuumFirst })}</p>
+  );
   const rows = cleaning && (
     <SettingRows cleaning={cleaning} controls={controls} own={own} t={t} onShown={setRowsOn} onAskMode={onAskMode} />
   );
@@ -562,6 +579,7 @@ export function ControlsSection({
           controls={controls}
           own={own}
           note={startLine}
+          advice={advice}
           onAskMode={onAskMode}
           clean={
             // In an error the start is the section's alone, beside its note.
@@ -604,6 +622,20 @@ export function ControlsSection({
   if (editor) {
     return <>{editor(section, settingsSection)}</>;
   }
+  // On a phone the section of the Settings line carries the title, where there is one:
+  // the hidden one of the buttons would be read as a second section of the same name.
+  const head = phone && settings ? {} : ({ icon: 'start', title: t('controls.title') } as const);
+  if (controls.note === 'patrol' || controls.note === 'by_hand') {
+    return (
+      <>
+        <Section class="controls part-controls" {...head} sectionRef={section}>
+          <InfoLine>{t(`controls.note_${controls.note}`)}</InfoLine>
+          {rows}
+        </Section>
+        {settings}
+      </>
+    );
+  }
   const note = controls.note && (
     <p class="control-note">
       {controls.note === 'unfinished_charging' && quietHours
@@ -620,14 +652,12 @@ export function ControlsSection({
   }
   const text = (button: ControlButton): string =>
     button.kind === 'clean' ? clean : t(`controls.${button.kind}` satisfies MessageKey);
-  // On a phone the section of the Settings line carries the title, where there is one:
-  // the hidden one of the buttons would be read as a second section of the same name.
-  const head = phone && settings ? {} : ({ icon: 'start', title: t('controls.title') } as const);
   return (
     <>
       <Section class="controls part-controls" {...head} action={phone ? undefined : action} sectionRef={section}>
         {tabs}
         {rows}
+        {advice}
         <div class={`control-row${main && dock ? ` has-${dock.kind === 'dock' ? 'dock' : 'end'}` : ''}`}>
           {main && (
             <ControlButtonView

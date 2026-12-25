@@ -11,6 +11,7 @@ from custom_components.roborock_dashboard.activity import (
     answers_task,
     begin_matches,
     begin_skew,
+    is_on_patrol,
     tells_task,
 )
 from custom_components.roborock_dashboard.const import (
@@ -147,6 +148,15 @@ def test_each_field_of_core_s_status_tells_a_task_alone(
 )
 def test_what_the_robot_s_own_status_tells(answer: RobotStatus, task: bool) -> None:
     assert answers_task(answer) is task
+
+
+def test_only_the_state_of_a_patrol_is_one() -> None:
+    assert is_on_patrol(FakeStatus(state=RoborockStateCode.patrol))
+    for state in RoborockStateCode:
+        if state is not RoborockStateCode.patrol:
+            assert not is_on_patrol(FakeStatus(state=state))
+    assert not is_on_patrol(FakeStatus(state=None))
+    assert not is_on_patrol(None)
 
 
 async def test_task_running(setup: Setup) -> None:

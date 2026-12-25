@@ -50,6 +50,8 @@ describe('cleanActions', () => {
     ['the dock doing it while it cleans', 'cleaning', { cleaning: mode('vacuum') }, SWITCHES('wash'), ['skip', 'add_area', 'empty', 'wash (stop)']],
     ['mapping', 'cleaning', { state: 'mapping' }, SWITCHES(), []],
     ['remote control', 'cleaning', { state: 'remote_control_active' }, SWITCHES(), []],
+    ['manual control', 'cleaning', { state: 'manual_mode' }, SWITCHES(), []],
+    ['a patrol', 'cleaning', { state: 'patrol' }, SWITCHES(), []],
     ['an error', 'error', { state: 'error' }, SWITCHES(), []],
     ['unavailable', 'unavailable', {}, SWITCHES(), []],
     ['offline', 'error', { state: 'device_offline' }, SWITCHES(), []],

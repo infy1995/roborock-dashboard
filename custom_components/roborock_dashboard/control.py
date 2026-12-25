@@ -505,9 +505,9 @@ class AlreadySet(Exception):
 
 
 # The states in which the app offers no change of a setting: the robot updates,
-# builds a map, is in error, offline, shutting down, locked, driven by hand or
-# by remote, going to a spot, in a voice call, stopping the air drying or in
-# its egg state; and while it is being located (``is_locating``, below). An
+# builds a map, is in error, offline, shutting down, locked, on patrol, driven by
+# hand or by remote, going to a spot, in a voice call, stopping the air drying or
+# in its egg state; and while it is being located (``is_locating``, below). An
 # unknown state is refused too: a code the library does not know (tidying up,
 # for one) is ``unknown``.
 _BUSY_STATES: Final = frozenset(
@@ -518,6 +518,7 @@ _BUSY_STATES: Final = frozenset(
         "updating",
         "remote_control_active",
         "manual_mode",
+        "patrol",
         "going_to_target",
         "in_call",
         "mapping",

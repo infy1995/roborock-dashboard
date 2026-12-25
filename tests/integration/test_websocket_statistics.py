@@ -159,6 +159,9 @@ async def test_nothing_of_a_patrol_goes_into_the_figures_of_cleans(
 
     assert (found["weeks"][-1]["patrols"], found["months"][-1]["patrols"]) == (1, 1)
     found["weeks"][-1]["patrols"] = found["months"][-1]["patrols"] = 0
+    # Beside them, all patrols stand on their own.
+    assert (found["patrols"]["count"], without["patrols"]) == (1, None)
+    found["patrols"] = None
     assert as_json(found) == as_json(without)
 
 
@@ -178,10 +181,17 @@ async def test_no_clean_and_rows_that_cannot_be_read_are_told_apart(
         "obstacles": None,
         "errors": None,
         "pace": None,
+        "patrols": {
+            "count": 1,
+            "duration": 1800,
+            "since": "2026-12-24",
+            "partial": False,
+        },
     }
     assert await first_payload(client) == nothing
     manager.clean_rows._rows, manager.clean_rows._readable = {}, False
-    assert await first_payload(client) == nothing | {"readable": False}
+    unreadable = nothing | {"readable": False, "patrols": None}
+    assert await first_payload(client) == unreadable
 
 
 async def test_without_a_current_map_no_map_is_the_current_one(

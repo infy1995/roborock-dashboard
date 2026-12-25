@@ -142,6 +142,67 @@ describe('controls section', () => {
     expect((await show(controlsOf('unknown'))).querySelector('.controls')).toBeNull();
   });
 
+  it.each([
+    ['patrol', 'unknown', 'The vacuum is on patrol, not cleaning. You can stop it in the Roborock app.', 'Robot patroluje, nie sprząta. Zatrzymasz go w aplikacji Roborock.'],
+    ['manual_mode', 'cleaning', 'The vacuum is driven by hand. You can stop it in the Roborock app.', 'Robot jest sterowany ręcznie. Zatrzymasz go w aplikacji Roborock.'],
+    ['remote_control_active', 'cleaning', 'The vacuum is driven by hand. You can stop it in the Roborock app.', 'Robot jest sterowany ręcznie. Zatrzymasz go w aplikacji Roborock.'],
+  ])('in %s has a sentence in place of the buttons, and the settings wait', async (name, state, english, polish) => {
+    const { cleaning } = liveActive as unknown as LivePayload;
+    const controls = controlsOf(state, { state: name, active: false }, { settingsBlocked: () => true });
+    for (const form of ['wide', 'narrow'] as const) {
+      const root = await mount(<ControlsSection controls={controls} clean="Clean" cleaning={cleaning} form={form} t={t} />);
+      expect(root.querySelector('.control, .control-row, .clean-tabs, dialog')).toBeNull();
+      const line = root.querySelector('.part-controls > .info-line')!;
+      expect(line.textContent).toBe(english);
+      expect(line.querySelector('svg')).not.toBeNull();
+      // Over the rows, which stand after it; on a phone the Settings line, in a section of its own.
+      expect(line.nextElementSibling!.classList.contains('setting-rows')).toBe(true);
+      expect(root.querySelector('.settings-line')!.getAttribute('aria-disabled')).toBe('true');
+      expect([...root.querySelectorAll('.section-title')].map((title) => title.textContent)).toContain('Clean');
+    }
+    const alone = await mount(<ControlsSection controls={controls} clean="Clean" t={createTranslator('pl')} />);
+    expect(alone.querySelector('.info-line')!.textContent).toBe(polish);
+  });
+
+  it.each(['patrol', 'manual_mode'])('gives the focus of a button that goes in %s to the section, which says so, and never takes another one', async (name) => {
+    const { cleaning } = liveActive as unknown as LivePayload;
+    const [main, patrol] = [controlsOf('idle'), controlsOf('unknown', { state: name, active: false })];
+    const view = (controls: Controls) => <ControlsSection controls={controls} clean="Clean" cleaning={cleaning} t={t} />;
+    for (const button of ['.control-main', '.control-dock']) {
+      // One card on the page at a time, as in its own shadow root.
+      document.body.replaceChildren();
+      const root = await mount(view(main));
+      root.querySelector<HTMLButtonElement>(button)!.focus();
+      await act(() => render(view(patrol), root));
+      await act(async () => {});
+      expect(root.querySelector('.control')).toBeNull();
+      expect(document.activeElement).toBe(root.querySelector('.part-controls'));
+      expect(document.activeElement!.querySelector('.info-line')).not.toBeNull();
+    }
+    const outside = document.body.appendChild(document.createElement('button'));
+    for (const focused of [outside, null]) {
+      const root = await mount(view(main));
+      (document.activeElement as HTMLElement).blur();
+      focused?.focus();
+      await act(() => render(view(patrol), root));
+      await act(async () => {});
+      expect(document.activeElement).toBe(focused ?? document.body);
+    }
+    outside.remove();
+  });
+
+  it.each([
+    ['en', 'The last clean was 4 days ago. It is worth vacuuming before mopping.'],
+    ['pl', 'Ostatnie sprzątanie było 4 dni temu. Przed mopowaniem warto odkurzyć.'],
+  ])('says over Clean that vacuuming is worth it first, and Clean stays (%s)', async (language, words) => {
+    const root = await mount(<ControlsSection controls={controlsOf('docked')} clean="Clean" vacuumFirst={4} t={createTranslator(language)} />);
+    const line = root.querySelector('.control-row')!.previousElementSibling!;
+    expect(line.className).toBe('control-note control-advice');
+    expect(line.textContent).toBe(words);
+    expect(root.querySelector('.control-clean')!.getAttribute('aria-disabled')).toBeNull();
+    expect((await show(controlsOf('docked'))).querySelector('.control-advice')).toBeNull();
+  });
+
   it('has its notes in Polish', async () => {
     const polish = createTranslator('pl');
     const root = await mount(<ControlsSection controls={controlsOf('error')} clean="Clean" t={polish} />);

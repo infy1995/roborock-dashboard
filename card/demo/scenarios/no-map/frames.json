@@ -738,6 +738,7 @@
       "room_id": null,
       "rooms": {},
       "map_entity": null,
+      "map_before_patrol": false,
       "obstacles": null,
       "map_rooms_version": null,
       "task_rooms": null,
@@ -1072,6 +1073,7 @@
       "maps": [],
       "obstacles": null,
       "errors": {"cleans": 10, "unnamed": 0, "codes": []},
+      "patrols": null,
       "pace": null
      }
     }
@@ -1203,6 +1205,7 @@
       "room_id": null,
       "rooms": {},
       "map_entity": null,
+      "map_before_patrol": false,
       "obstacles": null,
       "map_rooms_version": null,
       "task_rooms": null,
@@ -1562,6 +1565,7 @@
       "maps": [],
       "obstacles": null,
       "errors": {"cleans": 11, "unnamed": 0, "codes": []},
+      "patrols": null,
       "pace": null
      }
     }

@@ -31,6 +31,7 @@ import {
 } from './controls';
 import type { Part, PartKey, StationSwitch } from './facts';
 import type { Hass } from './hass';
+import { routinesState } from './routines';
 import type { CleaningPayload, DeviceBlock, DeviceSettingRow, DeviceSettingsGroup } from './types';
 import liveDockSettings from '../../../tests/fixtures/websocket/live_dock_settings.json';
 
@@ -140,6 +141,28 @@ describe('controlState', () => {
       dock: 'return_to_base',
       end: 'return_to_base',
     });
+  });
+});
+
+describe('on patrol or driven by hand', () => {
+  it.each([
+    ['patrol', 'unknown', 'patrol'],
+    ['manual_mode', 'cleaning', 'by_hand'],
+    ['remote_control_active', 'cleaning', 'by_hand'],
+    // The robot's state comes with a push, core's own may be older.
+    ['patrol', 'docked', 'patrol'],
+  ])('%s (core: %s) has no button and says so', (state, vacuum, note) => {
+    for (const open of [false, true]) {
+      const live = { state, active: open, open };
+      expect(controlState(vacuum, live)).toEqual({ main: null, dock: null });
+      expect(controlNote(vacuum, live)).toBe(note);
+      expect(stationState(vacuum, live, [{ action: 'empty', entityId: 'switch.a', on: false }])).toEqual([]);
+      expect(routinesState(vacuum, live)).toBe('hidden');
+    }
+  });
+
+  it('a vacuum that cannot be reached is offline all the same', () => {
+    expect(controlNote('unavailable', { state: 'patrol', active: false })).toBe('offline');
   });
 });
 
@@ -1274,6 +1297,12 @@ describe('useControls: the settings', () => {
     await again({ state: 'error', live: { state: 'error', active: false } });
     expect(latest!.settingsBlocked('cleaning')).toBe(true);
     await choose('fan', '102');
+    // Nor on patrol or driven by hand, for which core has no word or that of a clean.
+    for (const [state, name] of [['unknown', 'patrol'], ['cleaning', 'manual_mode'], ['cleaning', 'remote_control_active']]) {
+      await again({ state, live: { state: name, active: false } });
+      expect([name, latest!.settingsBlocked('cleaning')]).toEqual([name, true]);
+      await choose('fan', '102');
+    }
     await again({ state: 'docked', live: { state: 'washing_the_mop', active: false } });
     expect(latest!.settingsBlocked('cleaning')).toBe(false);
     expect(sent()).toEqual([]);

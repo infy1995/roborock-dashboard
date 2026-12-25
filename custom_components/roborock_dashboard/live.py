@@ -162,6 +162,9 @@ class LiveClean:
     rooms: dict[int, str] = field(default_factory=dict)
     # The entity id of core's image entity of the current map, if known.
     map_entity: str | None = None
+    # Whether it is only the last map told before a patrol, kept for its picture on
+    # patrol and for a while after it.
+    map_before_patrol: bool = False
     # The obstacles on that map, if they can be placed on its picture.
     obstacles: MapObstacles | None = None
     # The version of the rooms of that map (``MapRooms.version``), ``None``

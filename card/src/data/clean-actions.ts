@@ -25,7 +25,7 @@ const DOCK_DOING: Record<string, 'empty' | 'wash' | null> = {
   back_to_dock_washing_duster: null,
 };
 /** Finer states of no clean that core may still call cleaning. */
-const NOT_A_CLEAN = new Set(['updating', 'mapping', 'remote_control_active', 'manual_mode', 'going_to_target']);
+const NOT_A_CLEAN = new Set(['updating', 'mapping', 'remote_control_active', 'manual_mode', 'patrol', 'going_to_target']);
 /** The vacuum states with no action. */
 const NONE = new Set(['error', 'unavailable', 'unknown', '']);
 
