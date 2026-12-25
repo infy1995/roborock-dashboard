@@ -435,7 +435,8 @@ to the dock (`now-patrol-*`), the recorded patrols, the map of a patrol and the 
   afterwards. Where only the mode changed, a warning says so and what to do.
 - `now-map-layers-phone`, `now-map-layers-wide`: one button of 44 px in the upper right
   corner of the map, 8 px from its edges as the zoom pill, opens a menu of three switches:
-  Room names, Obstacles and When cleaned. With something hidden the button says it
+  Room names, Obstacles and When cleaned. The card has a fourth, No-go zones and walls, only on a map
+  that has any, which these boards do not draw. With something hidden the button says it
   ("Hidden: obstacles") and is tinted, also with the menu closed. In Rooms and Order the
   names are there whatever the switch says, as they are the buttons, and the button does
   not name them. The hint of Rooms wraps beside the button, down to 150 px; where a long
@@ -842,8 +843,8 @@ guard.
 | [now-room-suggestion-states-wide](now-room-suggestion-states-wide.html) | Now, the states of the suggestion for the rooms | 1440 wide | none for the guard (a made board of states); compared by hand with `room-settings` and `room-advice-basic`; the changed settings and saving on made states | now |
 | [now-room-reset-wide](now-room-reset-wide.html) | Now, deleting the room settings | 1440 wide | none for the guard (a made board of states); compared by hand with `room-settings`, panel: Room settings, Delete the room settings; only the mode changed on a made answer | now |
 | [now-room-reset-phone](now-room-reset-phone.html) | Now, deleting the room settings on a phone | 1800 wide (four screens of 390×844) | none for the guard (a made board of states); compared by hand with `room-settings`, card: the Settings line, Room settings, Delete the room settings; only the mode changed on a made answer | now |
-| [now-map-layers-wide](now-map-layers-wide.html) | Now, the layers of the map | 1440×900 | `when-cleaned`, panel view, with the menu open | now |
-| [now-map-layers-phone](now-map-layers-phone.html) | Now, the layers of the map on a phone | 1800 wide (four screens of 390×844) | `when-cleaned`, card view, with the menu open | now |
+| [now-map-layers-wide](now-map-layers-wide.html) | Now, the layers of the map | 1440×900 | `when-cleaned`, panel view, with the menu open; on a map with zones or walls the card has a fourth row, No-go zones and walls, which the board does not draw | now |
+| [now-map-layers-phone](now-map-layers-phone.html) | Now, the layers of the map on a phone | 1800 wide (four screens of 390×844) | `when-cleaned`, card view, with the menu open; on a map with zones or walls the card has a fourth row, No-go zones and walls, which the board does not draw | now |
 | [now-map-limits-wide](now-map-limits-wide.html) | Now, the no-go zones and the walls | 1440×900 | none for the guard (no demo state yet) | redesign |
 | [now-map-limits-cleaned-wide](now-map-limits-cleaned-wide.html) | Now, the zones and the walls with When cleaned | 1440×900 | none for the guard (no demo state yet) | redesign |
 | [now-map-limits-phone](now-map-limits-phone.html) | Now, the no-go zones and the walls on a phone | 1330 wide (three screens of 390×844) | none for the guard (a made board of states) | redesign |
