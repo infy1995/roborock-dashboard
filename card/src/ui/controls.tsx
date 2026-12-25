@@ -23,7 +23,7 @@ import { CURRENT_GROUP } from './group-list';
 import { Icon, Spinner } from './icon';
 import type { IconName } from './icons';
 import { InfoLine } from './no-map-line';
-import { usePress } from './press';
+import { usePress, useSwapGuard } from './press';
 import { Section } from './section';
 import { roomSettingsRow, startNote, zoneSettingsRow, type RoomsShown, type ZonesShown } from './room-settings';
 import { SuggestionSection, type Suggestion } from './room-advice';
@@ -488,6 +488,8 @@ export function ControlsSection({
   const sheetOpen = open && sheet && phone;
   // What stands in the place of the section.
   const editing = editor ? 'order' : suggestion && !phone ? 'suggestion' : null;
+  // Clean stands where Save and Cancel of these two did, on a phone also in the sheet.
+  useSwapGuard(editor ? 'order' : suggestion ? 'suggestion' : 'clean', () => section.current ?? settingsSection.current);
   // Noted in a layout effect, in the commit that closes the dialog: its close event
   // can come before a passive effect, and `onClose` must find the note.
   useLayoutEffect(() => {

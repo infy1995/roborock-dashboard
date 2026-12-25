@@ -811,7 +811,11 @@ are the rules of the controls, which the pull requests that add them keep; where
   finger, the second click of a double click on a Stop, a held Enter and,
   for 1 s after a button was a Stop, any press of it do nothing (`useStopGuard`, with the
   time from `justStopped` of `useControls`, so also where the button moved; judged at the
-  press, nothing is drawn for it). They are
+  press, nothing is drawn for it).
+  The same holds for what takes the place of something else: where Clean, the editor of the
+  order and the suggestion for the rooms stand in for each other, also in the sheet, a tap or key
+  on a button counts only when it began on what is there now, 0.5 s or more after that came
+  (`useSwapGuard` of `ui/press.ts`), so that a double tap on Cancel starts no clean. The buttons are
   disabled (as Clean is) while the robot updates or builds a map. There is no
   "Mop drying off" row: the time left shows only while the dry switch is on, the
   moment its button reads "Stop drying".

@@ -93,6 +93,8 @@ describe('the settings sheet', () => {
     vi.spyOn(console, 'debug').mockImplementation(() => {});
   });
   afterEach(() => {
+    // It listens on the page, which the tests share.
+    act(() => render(null, root));
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
     document.body.replaceChildren();
@@ -108,6 +110,25 @@ describe('the settings sheet', () => {
     expect(onShown).toHaveBeenLastCalledWith(false);
     await again(saros(), controlsOf(), { form: 'narrow', onShown });
     expect([sheet().open, sheet().querySelector('.sheet')]).toEqual([false, null]);
+  });
+
+  it('a double tap on Cancel of the order does not press Clean, which takes its place', async () => {
+    const controls = controlsOf();
+    const cancel = vi.fn();
+    const tap = (element: Element) =>
+      act(() => {
+        element.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+        element.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+      });
+    await show(saros(), controls, { form: 'narrow', editor: () => <section class="section"><button onClick={cancel}>Cancel</button></section> });
+    await tap(root.querySelector('button')!);
+    expect(cancel).toHaveBeenCalledOnce();
+    await again(saros(), controls, { form: 'narrow' });
+    await tap(root.querySelector('.control-clean')!);
+    expect(controls.press).not.toHaveBeenCalled();
+    // As the screen reader presses it.
+    await act(() => root.querySelector<HTMLElement>('.control-clean')!.click());
+    expect(controls.press).toHaveBeenCalledOnce();
   });
 
   it('the line opens the sheet, the sheet shows each group of the mode', async () => {

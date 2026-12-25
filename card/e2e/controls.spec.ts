@@ -341,6 +341,52 @@ for (const [form, width, shown] of [
   });
 }
 
+// Clean stands right where Cancel was, so the second tap of a double tap hits it: only a
+// browser says what lies under the finger. The guard is `useSwapGuard` of src/ui/press.ts.
+for (const [place, state] of [
+  ['the editor of the order', 'past-map'],
+  ['the suggestion for the rooms', 'room-settings'],
+] as const) {
+  test(`a double tap on Cancel of ${place} does not start a clean`, { tag: '@phone' }, async ({ page }) => {
+    const lines = await keepLog(page);
+    const ignored: string[] = [];
+    page.on('console', (message) => {
+      if (message.text().includes('a tap ignored')) {
+        ignored.push(message.text());
+      }
+    });
+    await page.setViewportSize({ width: 390, height: 844 });
+    const card = await openDemo(page, { state, view: 'panel' });
+    await loadedMap(card);
+    const start = card.getByRole('button', { name: 'Choose automatically', exact: true });
+    if (state === 'past-map') {
+      await card.getByRole('button', { name: 'Order', exact: true }).tap();
+    } else {
+      await card.locator('.settings-line').tap();
+      // The sheet takes no tap right after it opened.
+      await expect(async () => {
+        await card.getByRole('button', { name: /^Room settings/ }).tap();
+        await expect(start).toBeVisible({ timeout: 1000 });
+      }).toPass();
+      await start.tap();
+    }
+    const cancel = card.getByRole('button', { name: 'Cancel', exact: true });
+    await expect(cancel).toBeInViewport({ ratio: 1 });
+    // What just came takes no tap at once.
+    await page.waitForTimeout(600);
+    const box = (await cancel.boundingBox())!;
+    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+    await page.touchscreen.tap(x, y);
+    await expect(cancel).toBeHidden();
+    await page.touchscreen.tap(x, y);
+    // The second tap came, whatever it did.
+    const starts = async () => (await lines()).filter((line) => /whole_home|vacuum\.start/.test(line));
+    await expect.poll(async () => ignored.length + (await starts()).length).toBeGreaterThan(0);
+    await flushed(page);
+    expect(await starts()).toEqual([]);
+  });
+}
+
 // The dimming and the ring have the box of the picture, which is larger than the
 // whole map where the picture has margins. WebKit then let a finger move the page.
 test('the rooms of a clean, chosen or running, do not widen the page where the picture has wide margins', { tag: '@phone' }, async ({ page }) => {
