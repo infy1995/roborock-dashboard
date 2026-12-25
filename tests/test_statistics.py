@@ -789,6 +789,7 @@ def test_the_past_of_each_room_of_the_current_map() -> None:
         17: (since(6), since(3), TODAY),
         18: (),
     }
+    assert found.ever == found.days | {17: (since(9), since(6), since(3), TODAY)}
     assert found.untold == (since(5), since(4))
 
 

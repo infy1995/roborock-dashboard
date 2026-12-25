@@ -24,9 +24,9 @@
           "kind": "bedroom",
           "floor": "wood",
           "goals": {
-            "quick": {"mode": "vac_and_mop", "fan": 103, "water": 202, "route": 300, "passes": 1, "reasons": [{"code": "kind", "fan": 103, "water": 202}]},
-            "usual": {"mode": "vac_and_mop", "fan": 103, "water": 202, "route": 300, "passes": 2, "reasons": [{"code": "kind", "fan": 103, "water": 202}, {"code": "often", "passes": 2, "days": 7}]},
-            "thorough": {"mode": "vac_and_mop", "fan": 103, "water": 202, "route": 300, "passes": 2, "reasons": [{"code": "kind", "fan": 103, "water": 202}]}
+            "quick": {"mode": "vac_and_mop", "fan": 103, "water": 201, "route": 300, "passes": 1, "reasons": [{"code": "kind", "fan": 103, "water": 201}]},
+            "usual": {"mode": "vac_and_mop", "fan": 103, "water": 201, "route": 300, "passes": 2, "reasons": [{"code": "kind", "fan": 103, "water": 201}, {"code": "often", "passes": 2, "days": 7}]},
+            "thorough": {"mode": "vac_and_mop", "fan": 103, "water": 201, "route": 300, "passes": 2, "reasons": [{"code": "kind", "fan": 103, "water": 201}]}
           },
           "seconds": {"dry": null, "wet": [250, 400]}
         },

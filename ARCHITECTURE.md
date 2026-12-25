@@ -648,37 +648,49 @@ while a clean is open there is no suggestion (`unavailable`).
 
 What a clean tells of each room (`PastClean`) is worked out once, at the first request
 that needs it, and kept in memory by the record's id until the history drops the record: a
-final record does not change. The rest is worked out anew at each request.
+final record does not change. The rest is worked out anew at each request. So with 1000
+cleans of 12 rooms the first request takes about 200 ms in the event loop, a later one
+about 30 ms, or about 150 ms with 10 000 rows, the most that are kept.
 
-A clean from before a room was split or merged says nothing of it: not its kind, mode,
-time or usual. The split is seen by the rule of the
-[statistics of the rooms](#statistics-of-the-rooms) (`_kept`), for both alike.
+A clean from before a room was split or merged says nothing of its kind, time or usual. The
+split is seen by the rule of the [statistics of the rooms](#statistics-of-the-rooms)
+(`_kept`), for both alike.
 
-- **The usual** of the home: for the suction, the water, the route and the passes, each on
-  its own, the value of at least 60% of the finished passes, seen in at least 3 cleans.
-  The timeline tells the codes without their hundreds. Max+ counts as Max, and a level of
-  the water slider as the nearest of its three steps.
+- **The usual**, for the suction, the water, the route and the passes, each on its own: the
+  value of at least 60% of the finished passes, seen in at least 3 cleans. Rooms of a kind
+  do not vote, a dry one not on water and route. The timeline tells the codes without their
+  hundreds. Max+ counts as Max, and a level of the water slider as the nearest of its three
+  steps.
+- **Where the past does not tell** a suction, water or route, it is what the settings of the
+  voting rooms agree on, else the basic one.
+- **The water** of tiles and of other floors is told apart, each by its own rooms; one that
+  tells nothing gets that of the other. High water goes on tiles only (**floor**): it is
+  medium elsewhere, before a kind moves it and after. `usual.water` of the answer is by all votes.
+- **The passes** are those of the room's own settings, else the usual, else one. Two count
+  as a vote only from before the day on which the room was first cleaned rarely, by all
+  the rows kept: later ones may be a suggestion that was saved. Those are for no number,
+  but still against one.
 - **The kind** of a room, told by its start in the timeline, moves the suction and the water
-  by one step. **Dry** stays dry: a room whose own settings have no water, in any mode, or that was
-  cleaned at least 3 times and never mopped. **The floor** has the last word: high water
-  only on tiles. **Often**: a room cleaned every 5 days or more rarely gets two passes. That
-  needs 3 days of cleans over 14 days within the last 60, and no clean between them that
-  did not tell its rooms.
+  by one step.
+- **Dry** stays dry: a room whose own settings have no water, in any mode, or that was
+  cleaned at least 3 times and never mopped, also counting the cleans before a split.
+- **Often**: a room cleaned every 5 days or more rarely gets two passes. That needs 3 days
+  of cleans over 14 days within the last 60, and no clean between them that did not tell
+  its rooms.
 - The goals quick, usual and thorough differ in the passes alone.
-- **It does not learn from itself.** What the rule decides for a room is no vote for the
-  usual:
-  - Rooms of a kind do not vote at all, a dry one not on water and route.
-  - Water counts as at most what the floor allows. A room without tiles at medium says
-    "medium at least", so it is not counted against much water, only against little.
-  - A clean of a room that was cleaned rarely as of that clean, not as of today, says
-    nothing of the passes, nor do the ones after it while the room keeps its two passes. A
-    clean that did not tell its rooms makes no difference to that.
-
-  So a suggestion for the goal usual that was saved and cleaned with moves neither the
-  usual nor the settings of a room, but that a room may begin or cease to be cleaned
-  rarely. (A setting that the past did not tell is told once the basic one was used.) This
-  does not hold for the goals quick and thorough: saved and cleaned with, their passes
-  are the user's own habit and can become the usual.
+- **What holds.** After a suggestion for the goal usual was saved for all rooms, the rule
+  suggests the same settings again, however often the home, or a part of it, is cleaned
+  with them and whatever cleans leave the history; only a room that begins to be cleaned
+  rarely gets two passes. A room that is dry is never given water.
+- **Limits.**
+  - A room keeps two passes that it got for being cleaned rarely, also once it is
+    cleaned daily.
+  - The kind of a room, and that it was ever mopped, are known only from the cleans held.
+    One that none of them tells of counts as ordinary, and one whose cleans with water all
+    left the history as never mopped.
+  - When only some of the user's own cleans have left the history, those that are left can
+    agree on another value than all of them did. The new value is then the user's.
+  - Saved for quick or thorough, the passes are those of the room from then on.
 - **The time** of a room is the median of at least 2 cleans, by water and by passes, two
   passes being 1.6 times one when only one of them is known. A room without one gets the
   pace of the others by its cells, once rooms with two thirds of the cells have a time.

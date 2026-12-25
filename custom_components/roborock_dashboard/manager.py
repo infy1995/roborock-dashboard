@@ -3329,6 +3329,7 @@ class VacuumManager:
                 cleans=self._past_cleans(grid.map),
                 since=past.since,
                 visit_days=past.days,
+                ever_days=past.ever,
                 untold_days=past.untold,
                 zone=zone,
                 today=today,

@@ -1119,6 +1119,7 @@ def advice_example() -> dict[str, Any]:
             cleans=past,
             since={},
             visit_days={2: [today - timedelta(days=day) for day in (1, 7, 15)]},
+            ever_days={},
             untold_days=[],
             zone=UTC,
             today=today,

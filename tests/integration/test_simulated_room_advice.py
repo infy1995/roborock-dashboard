@@ -140,6 +140,7 @@ async def test_the_suggestion_comes_without_a_request(  # noqa: PLR0913, PLR0917
     assert what.keeps_passes
     assert len(what.visit_days[KITCHEN]) > 5
     assert what.untold_days == ()
+    assert what.ever_days == what.visit_days
     # How much there is, and which rules decided; no room by its number or name.
     [line] = [line for line in caplog.messages if line.startswith(LINE)]
     counts, _, reasons = line.removeprefix(LINE).partition(", reasons ")
@@ -194,6 +195,25 @@ async def test_only_cleans_of_rooms_of_this_map_count(
     # What was read of them is kept, as a final record does not change.
     manager._advice_cleans.clear()
     assert begins() == ordinary - {e.record.begin for e in (other, early, silent)}
+
+
+async def test_a_clean_of_a_clock_that_was_reset_is_left_out(
+    script: Script, given: list[AdviceInput], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    history = script.manager().history
+    entry = next(
+        entry
+        for entry in history.entries()
+        if not entry.is_patrol and entry.record.raw_clean_type != ZONE_CLEAN
+    )
+    reset = replace(entry, record=replace(entry.record, begin=100))
+    monkeypatch.setattr(history, "entries", lambda: [reset])
+
+    advise(script.manager())
+    monkeypatch.setattr(history, "entries", lambda: [entry])
+    advise(script.manager())
+
+    assert [len(what.cleans) for what in given] == [0, 1]
 
 
 async def test_a_past_clean_is_read_once_and_kept_with_its_record(

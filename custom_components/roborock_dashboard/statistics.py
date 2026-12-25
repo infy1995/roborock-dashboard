@@ -552,12 +552,19 @@ class RoomPast:
     ``since``: the begin of the first clean that was of the room as it is now; one
     before it was of another room, split or merged since. It is 0 where nothing tells
     of a split. ``days``: the days on which the room was cleaned since then, each once,
-    oldest first. ``untold``: the days of the cleans that may have been of any room.
+    oldest first; ``ever``: the same also from before a split. ``untold``: the days of
+    the cleans that may have been of any room.
     """
 
     since: dict[int, int]
     days: dict[int, tuple[date, ...]]
+    ever: dict[int, tuple[date, ...]]
     untold: tuple[date, ...]
+
+
+def _days_of(room: int, cleans: Iterable[_Clean]) -> tuple[date, ...]:
+    """Return the days on which a room was cleaned, each once."""
+    return tuple(dict.fromkeys(clean.day for clean in cleans if room in clean.visits))
 
 
 def room_past(
@@ -583,10 +590,13 @@ def room_past(
         else:
             # Only the grid shows this split, so it came after every clean.
             since[room] = of_map[-1].begin + 1 if kept.restarted else 0
-        days[room] = tuple(
-            dict.fromkeys(clean.day for clean in kept.cleans if room in clean.visits)
-        )
-    return RoomPast(since, days, tuple(dict.fromkeys(clean.day for clean in untold)))
+        days[room] = _days_of(room, kept.cleans)
+    return RoomPast(
+        since,
+        days,
+        {room: _days_of(room, of_map) for room in cells},
+        tuple(dict.fromkeys(clean.day for clean in untold)),
+    )
 
 
 def map_stats(

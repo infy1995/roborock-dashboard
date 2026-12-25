@@ -1748,19 +1748,19 @@ send it with [`set_room_settings`](#set_room_settings). It is not pushed.
  "usual": {"fan": 104, "water": 203, "route": 300, "passes": 1},
  "rooms": [{"id": 2, "kind": "bedroom", "floor": "wood",
    "goals": {
-     "quick": {"mode": "vac_and_mop", "fan": 103, "water": 202, "route": 300, "passes": 1,
-               "reasons": [{"code": "kind", "fan": 103, "water": 202}]},
-     "usual": {"mode": "vac_and_mop", "fan": 103, "water": 202, "route": 300, "passes": 2,
-               "reasons": [{"code": "kind", "fan": 103, "water": 202}, {"code": "often", "passes": 2, "days": 7}]},
-     "thorough": {"mode": "vac_and_mop", "fan": 103, "water": 202, "route": 300, "passes": 2,
-                  "reasons": [{"code": "kind", "fan": 103, "water": 202}]}},
+     "quick": {"mode": "vac_and_mop", "fan": 103, "water": 201, "route": 300, "passes": 1,
+               "reasons": [{"code": "kind", "fan": 103, "water": 201}]},
+     "usual": {"mode": "vac_and_mop", "fan": 103, "water": 201, "route": 300, "passes": 2,
+               "reasons": [{"code": "kind", "fan": 103, "water": 201}, {"code": "often", "passes": 2, "days": 7}]},
+     "thorough": {"mode": "vac_and_mop", "fan": 103, "water": 201, "route": 300, "passes": 2,
+                  "reasons": [{"code": "kind", "fan": 103, "water": 201}]}},
    "seconds": {"dry": null, "wet": [250, 400]}}]}
 ```
 
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `map`, `map_rooms_version`, `settings_version` | integer, string, string | The map, the version of its rooms and the version of the settings of the rooms (`version` of [`room_settings`](#roborock_dashboardroom_settings)) that the suggestion belongs to. |
-| `usual` | object | What the home is usually cleaned with, as the past cleans tell it: `fan`, `water`, `route` and `passes`, each only when they agree on one. The values are the robot's codes. |
+| `usual` | object | What the home is usually cleaned with, as the past cleans tell it: `fan`, `water`, `route` and `passes`, each only when they agree on one. Tiles and other floors have their `water` apart in the suggestion; here is one value, by all the cleans. The values are the robot's codes. |
 | `rooms` | list | Every room of the map, by id. |
 | `rooms[].kind` | string or null | The type set for the room in the app when it moves a setting: `bedroom`, `hall`, `dining`, `kitchen` or `bathroom`; else null. |
 | `rooms[].floor` | string or null | `wood` or `tile`, or null when the map does not tell. |
@@ -1774,8 +1774,8 @@ send it with [`set_room_settings`](#set_room_settings). It is not pushed.
 | `kind` | The kind of the room moved the `fan`, the `water` or both. |
 | `floor` | The `water` is lower than it would be: a floor that is not known to be tiles gets no high level. |
 | `often` | The room is cleaned rarely, every `days` days on average, so it gets two `passes`. Only with the goal `usual`. |
-| `usual` | Nothing moved a setting: the room gets what the home is usually cleaned with. |
-| `basic` | The past cleans tell too little: the defaults of the mode. |
+| `usual` | Nothing moved a setting: the room gets what the home is usually cleaned with, with the goal `usual` also as many passes. |
+| `basic` | The past cleans tell too little, at least of the passes: the room gets what the settings of the rooms agree on, or the defaults of the mode, and keeps the passes of its own settings. |
 
 | `code` | When |
 | --- | --- |
