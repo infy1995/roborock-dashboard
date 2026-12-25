@@ -9,7 +9,8 @@ import liveFloorSettings from '../../../tests/fixtures/websocket/live_floor_sett
 import liveIdle from '../../../tests/fixtures/websocket/live_idle.json';
 import liveSchedules from '../../../tests/fixtures/websocket/live_schedules.json';
 import type { Hass } from '../data/hass';
-import type { LivePayload, MapRoomsPayload, PastMapPayload } from '../data/types';
+import { newDraft } from '../data/schedules';
+import type { LivePayload, MapRoomsPayload, PastMapPayload, RoomModeSettings } from '../data/types';
 import { areaMm } from '../data/zones';
 import { createTranslator } from '../i18n';
 import {
@@ -953,6 +954,35 @@ describe('shell and the photos', () => {
     render(null, root);
     await card('vacuum.other');
     expect(seen.at(-1)).toBe(other);
+  });
+});
+
+describe('the draft of a schedule', () => {
+  it('is kept by vacuum for as long as the card lives, and never shown for another', async () => {
+    const memory = newCardMemory();
+    let schedule: DashboardData['schedule'];
+    const Probe: PanelDef['component'] = ({ data }) => {
+      schedule = data.schedule;
+      return null;
+    };
+    const card = (entityId: string, root?: HTMLElement) =>
+      mount(
+        <Shell
+          hass={fakeHass()} entityId={entityId} name="Robot" state="docked" stateText="Docked" memory={memory}
+          panels={[{ id: 'now', titleKey: 'panel.now', icon: 'now', component: Probe }]} t={createTranslator('en')}
+        />,
+        root,
+      );
+    const root = await card(VACUUM);
+    expect(schedule!.draft).toBeNull();
+    const draft = newDraft(commands.answers.schedules.examples.ok.modes as RoomModeSettings[], 1766570000009);
+    const held = { draft, from: draft };
+    schedule!.draft = held;
+    await card('vacuum.other', root);
+    expect(schedule!.draft).toBeNull();
+    render(null, root);
+    await card(VACUUM);
+    expect(schedule!.draft).toBe(held);
   });
 });
 

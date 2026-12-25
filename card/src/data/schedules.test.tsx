@@ -5,12 +5,15 @@ import commands from '../../../tests/fixtures/websocket/commands.json';
 import { createTranslator } from '../i18n';
 import { fakeHass, mount, pendingWS, settle, VACUUM } from '../testing/fake-hass';
 import { useVisible } from '../ui/visible';
-import type { ControlAnswer, ControlRejected } from './controls';
+import type { ControlAnswer, ControlRejected, SettingKey } from './controls';
+import { gridOf } from './map-rooms';
+import { toggled } from './order';
 import {
-  blockText, scheduleNotice, SCHEDULES, schedulesStand, useScheduleControls, useSchedules, wallTime,
-  type ScheduleCall, type ScheduleControls, type SchedulePanel, type ScheduleReads,
+  blockText, changed, draftOf, draftRooms, modesFor, nearestDate, newDraft, problemOf, saveCall, scheduleNotice, SCHEDULES,
+  schedulesStand, useScheduleControls, useSchedules, wallTime, withEntryRooms, withPlace, withRoom, withSetting,
+  type ScheduleCall, type ScheduleControls, type ScheduleDraft, type SchedulePanel, type ScheduleReads,
 } from './schedules';
-import type { ScheduleBlock, ScheduleEntry, SchedulesPayload, ScheduleStatus } from './types';
+import type { RoomModeSettings, RoomValues, ScheduleBlock, ScheduleEntry, SchedulesPayload, ScheduleStatus } from './types';
 
 const payload = (status: ScheduleStatus, entries: Partial<ScheduleEntry>[] = []): SchedulesPayload => ({
   status, next: null, uncounted: 0, zone: null, zone_differs: false, can_change: true, can_turn_on_other: true,
@@ -484,5 +487,235 @@ describe('useScheduleControls', () => {
       'control delete_schedule: sending',
       'control delete_schedule: answered ok',
     ]);
+  });
+});
+
+describe('the draft of a clean', () => {
+  const { requests, answers } = commands;
+  const MODES = answers.schedules.examples.ok.modes as RoomModeSettings[];
+  /** Of a vacuum that keeps no passes: they cannot be chosen. */
+  const ONE_PASS = [
+    ...answers.schedules.one_pass.modes,
+    ...MODES.slice(0, 2).map(({ mode, settings }) => ({
+      mode,
+      settings: settings.map((row) => (row.key === 'passes' ? { ...row, options: [] } : row)),
+    })),
+  ] as RoomModeSettings[];
+  const NOW = 1766570000099;
+  const MAP = answers.map_rooms.example;
+  const GRID = gridOf(MAP)!;
+  const REDRAWN = gridOf({ ...MAP, version: 'ffffffffffffffff' })!;
+  const UPSTAIRS = gridOf({ ...MAP, map: 1 })!;
+  const VALUES: RoomValues = { mode: 'vac_and_mop', fan: 103, water: 203, route: 300, passes: 1 };
+  const SMART: RoomValues = { mode: 'smart_mode', fan: 110, water: 209, route: 306, passes: 1 };
+  const room = (id: number, on_map: boolean | null = true) => ({ id, name: `Room ${id}`, on_map });
+  const entryOf = (more: Partial<ScheduleEntry> = {}): ScheduleEntry => ({
+    id: '1766570000001', version: '74493407751456b8', state: 'on', kind: 'clean', time: '17:30', days: [1, 3], date: null,
+    map: null, map_name: null, rooms: [], values: VALUES, edit: 'all', blocked: null, ...more,
+  });
+  const inRooms = (more: Partial<ScheduleEntry> = {}) => entryOf({ map: 0, rooms: [room(3), room(1)], ...more });
+  const fresh = newDraft(MODES, NOW);
+  /** A new one that can be saved. */
+  const ready: ScheduleDraft = { ...fresh, time: '07:05', days: [6, 0] };
+  const roomsOnly: ScheduleDraft = { ...ready, whole: false };
+
+  it('is new: no time, no day, the whole home by the defaults', () => {
+    expect(fresh).toEqual({
+      id: '1766570000099', version: null, time: '', days: [], whole: true, rooms: [], grid: null,
+      values: { mode: 'vac_and_mop', fan: 102, water: 202, route: 300, passes: 1 }, only: null,
+    });
+    expect(newDraft(MODES.slice(4), NOW).values.mode).toBe('vacuum');
+    expect(() => newDraft([], NOW)).toThrow();
+  });
+
+  it('is of an entry, with the rooms that are still on the map', () => {
+    expect(draftOf(entryOf(), GRID)).toEqual({
+      id: '1766570000001', version: '74493407751456b8', time: '17:30', days: [1, 3], whole: true, rooms: [], grid: null,
+      values: VALUES, only: null,
+    });
+    expect(draftOf(entryOf({ edit: 'time' }), GRID).only).toBe('time');
+    // One that runs once has no days of the week.
+    expect(draftOf(entryOf({ days: null, date: '12-24' }), GRID).days).toEqual([]);
+    const some = draftOf(inRooms({ rooms: [room(3), room(2, false), room(1), room(30)] }), GRID);
+    expect([some.whole, some.rooms, draftRooms(some, GRID)]).toEqual([false, [3, 1], [3, 1]]);
+    expect(problemOf(some, [], GRID)).toBeNull();
+  });
+
+  it.each([
+    ['all its rooms are gone', inRooms({ rooms: [room(1, false)] }), GRID],
+    ['the vacuum no longer accepts it', inRooms({ state: 'disable' }), GRID],
+    ['it is of another map', inRooms(), UPSTAIRS],
+    ['the map is not known', inRooms(), null],
+  ])('stays one of rooms, without any, where %s', (_, entry, grid) => {
+    const draft = draftOf(entry, grid);
+    expect([draft.whole, draft.rooms, draft.grid]).toEqual([false, [], null]);
+    expect(problemOf(draft, [], grid)).toBe('rooms');
+    expect(() => saveCall(draft, grid)).toThrow();
+  });
+
+  it.each([{ edit: 'none' as const }, { time: null }, { rooms: null }, { values: null }])('is none of an entry with %o', (more) => {
+    expect(() => draftOf(entryOf(more), GRID)).toThrow('cannot be edited');
+  });
+
+  it('takes the rooms of its entry once the map is known, and only then', () => {
+    const entry = inRooms();
+    const early = { ...draftOf(entry, null), time: '18:00' };
+    expect(withEntryRooms(early, entry, null)).toBe(early);
+    expect(withEntryRooms(early, entry, UPSTAIRS)).toBe(early);
+    expect(withEntryRooms(early, { ...entry, version: 'another' }, GRID)).toBe(early);
+    expect(withEntryRooms(fresh, entry, GRID)).toBe(fresh);
+    const laid = withEntryRooms(early, entry, GRID);
+    expect(laid).toEqual({ ...draftOf(entry, GRID), time: '18:00' });
+    // Not again, once the user took them all away.
+    const none = withRoom(withRoom(laid, 1, GRID), 3, GRID);
+    expect(none.rooms).toEqual([]);
+    expect(withEntryRooms(none, entry, GRID)).toBe(none);
+  });
+
+  it('has only rooms of the map and of the version they were chosen on', () => {
+    const draft = withRoom(withRoom(roomsOnly, 2, GRID), 1, GRID);
+    expect(draftRooms(draft, GRID)).toEqual([2, 1]);
+    for (const grid of [REDRAWN, UPSTAIRS, null]) {
+      expect(draftRooms(draft, grid)).toEqual([]);
+      expect(problemOf(draft, [], grid)).toBe('grid');
+      expect(() => saveCall(draft, grid)).toThrow();
+    }
+    expect(draftRooms(withRoom(draft, 3, REDRAWN), REDRAWN)).toEqual([3]);
+    // The whole home needs no map.
+    expect(problemOf({ ...draft, whole: true }, [], null)).toBeNull();
+  });
+
+  it('keeps the passes of its entry where none can be chosen, but in the modes that go once', () => {
+    const from = draftOf(entryOf({ values: { ...VALUES, passes: 2 } }), GRID);
+    const choose = (draft: ScheduleDraft, key: SettingKey, option: string) => withSetting(draft, from, key, option, ONE_PASS);
+    expect(choose(from, 'fan', '104').values).toEqual({ ...VALUES, fan: 104, passes: 2 });
+    expect(choose(from, 'mode', 'vacuum').values).toMatchObject({ mode: 'vacuum', water: 200, passes: 2 });
+    for (const mode of ['vac_then_mop', 'smart_mode']) {
+      const once = choose(from, 'mode', mode);
+      expect(once.values).toMatchObject({ mode, passes: 1 });
+      expect(choose(once, 'mode', 'vac_and_mop').values.passes).toBe(2);
+    }
+    const smart = choose(from, 'mode', 'smart_mode');
+    expect(withPlace(smart, from, false, ONE_PASS).values).toMatchObject({ mode: 'vac_and_mop', passes: 2 });
+    const plain = newDraft(ONE_PASS, NOW);
+    expect(withSetting(plain, plain, 'mode', 'mop', ONE_PASS).values.passes).toBe(1);
+  });
+
+  it('takes the chosen passes where they can be chosen, not those of its entry', () => {
+    const from = draftOf(entryOf({ values: { ...VALUES, passes: 2 } }), GRID);
+    const once = withSetting(from, from, 'passes', '1', MODES);
+    expect(withSetting(once, from, 'mode', 'vacuum', MODES).values.passes).toBe(1);
+  });
+
+  it('leaves SmartPlan with the whole home, and nothing else', () => {
+    const smart = withSetting(fresh, fresh, 'mode', 'smart_mode', MODES);
+    expect(smart.values).toEqual(SMART);
+    const rooms = withPlace(smart, fresh, false, MODES);
+    expect([rooms.whole, rooms.values]).toEqual([false, fresh.values]);
+    expect(withSetting(rooms, fresh, 'mode', 'smart_mode', MODES).values).toEqual(fresh.values);
+    expect([modesFor(true, MODES), modesFor(false, MODES)]).toEqual([MODES, MODES.slice(1)]);
+    const chosen = withRoom({ ...rooms, values: VALUES }, 2, GRID);
+    const back = withPlace(withPlace(chosen, fresh, true, MODES), fresh, false, MODES);
+    expect(back).toEqual(chosen);
+  });
+
+  it('is changed by what it would save, not by the order of it', () => {
+    const from = draftOf(inRooms(), GRID);
+    expect(changed(from, from)).toBe(false);
+    expect(changed({ ...from, days: [3, 1], rooms: [1, 3] }, from)).toBe(false);
+    for (const more of [{ time: '17:31' }, { days: [1] }, { whole: true }, { rooms: [1] }, { values: { ...VALUES, fan: 104 } }]) {
+      expect(changed({ ...from, ...more }, from)).toBe(true);
+    }
+    // Rooms chosen and left again are nothing that the whole home saves.
+    expect(changed(withRoom(ready, 1, GRID), ready)).toBe(false);
+  });
+
+  const ten = Array.from({ length: 10 }, (_, index) => entryOf({ id: `${index}`, time: '10:00', days: [index % 7] }));
+
+  it('waits for a time and a day, then for a room', () => {
+    for (const draft of [{ ...ready, time: '' }, { ...ready, days: [] }, { ...roomsOnly, time: '' }]) {
+      expect(problemOf(draft, [], GRID)).toBe('when');
+      expect(() => saveCall(draft, GRID)).toThrow();
+    }
+    expect(problemOf({ ...roomsOnly, time: '10:00' }, ten, GRID)).toBe('rooms');
+    // Never the whole home instead.
+    expect(() => saveCall(roomsOnly, GRID)).toThrow();
+    expect(problemOf(ready, [], GRID)).toBeNull();
+  });
+
+  it('names the days on which another clean is set for its time, on or off', () => {
+    const draft = { ...ready, days: [6, 3, 1, 0] };
+    const at = (more: Partial<ScheduleEntry>) => entryOf({ id: 'other', time: '07:05', ...more });
+    const problem = (...entries: ScheduleEntry[]) => problemOf(draft, entries, GRID);
+    expect(problem(at({ days: [1, 2] }), at({ id: 'third', state: 'off', days: [2, 6] }))).toEqual({ overlaps: [1, 6] });
+    expect(problem(at({ days: [2] }), at({ time: '07:06' }), at({ time: null, days: null }), at({ days: null, date: '12-24' }))).toBeNull();
+    // Its own entry is no other one.
+    expect(problem(at({ id: draft.id }))).toBeNull();
+    // Before a full schedule, and before rooms of an older map.
+    expect(problemOf({ ...draft, time: '10:00' }, ten, GRID)).toEqual({ overlaps: [0, 1, 3, 6] });
+    expect(problemOf(withRoom({ ...draft, whole: false }, 1, REDRAWN), [at({ days: [1] })], GRID)).toEqual({ overlaps: [1] });
+  });
+
+  it('has no place beside ten others, patrols not counted', () => {
+    expect(problemOf(ready, ten, GRID)).toBe('full');
+    expect(problemOf(withRoom(roomsOnly, 1, REDRAWN), ten, GRID)).toBe('full');
+    expect(problemOf(ready, ten.slice(1), GRID)).toBeNull();
+    expect(problemOf(ready, [...ten.slice(1), entryOf({ id: 'patrol', kind: 'patrol' })], GRID)).toBeNull();
+    // Stored already, though its answer was lost; and an edit adds none.
+    expect(problemOf({ ...ready, id: '3' }, ten, GRID)).toBeNull();
+    const full = [...ten, entryOf({ id: 'eleventh' })];
+    expect(problemOf({ ...draftOf(full[3], GRID), time: '11:00' }, full, GRID)).toBeNull();
+  });
+
+  it('saves as the integration expects', () => {
+    const answered = { type: 'roborock_dashboard/control', entity_id: 'vacuum.robot' };
+    const edit = { ...draftOf(entryOf(), GRID), time: '17:43', days: [5, 1, 2, 4, 3], values: fresh.values };
+    expect({ ...answered, ...saveCall(edit, null) }).toEqual(requests.control_save_schedule);
+    const rooms = requests.control_save_schedule_rooms;
+    const draft: ScheduleDraft = { ...withRoom(withRoom(roomsOnly, 3, GRID), 2, GRID), id: rooms.schedule, values: rooms.values };
+    expect({ ...answered, ...saveCall(draft, GRID) }).toEqual(rooms);
+  });
+
+  it('is the same clean through every change, and again after a save without an answer', () => {
+    let draft = withPlace(fresh, fresh, false, MODES);
+    draft = withRoom(withSetting(draft, fresh, 'mode', 'mop', MODES), 1, GRID);
+    draft = { ...draft, time: '07:05', days: toggled(draft.days, 1) };
+    expect(saveCall(draft, GRID)).toMatchObject({ schedule: '1766570000099', version: null });
+    // It may be in the list by then.
+    expect(problemOf(draft, [inRooms({ id: draft.id, time: '07:05', days: [1] })], GRID)).toBeNull();
+  });
+});
+
+describe('the nearest date of a draft', () => {
+  const MODES = commands.answers.schedules.examples.ok.modes as RoomModeSettings[];
+  const on = (days: number[], time: string) => ({ ...newDraft(MODES, 1), days, time });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("is by the vacuum's day, with the browser on the next one", () => {
+    vi.stubEnv('TZ', 'Asia/Tokyo');
+    const now = new Date('2026-12-12T22:59:30Z');
+    expect(now.getDate()).toBe(13);
+    // 23:59 on a Saturday.
+    const there = wallTime('Europe/Warsaw', now);
+    expect(nearestDate(on([0, 6], '08:00'), there)).toBe('2026-12-13');
+    expect(nearestDate(on([6], '08:00'), there)).toBe('2026-12-19');
+    // The minute that has begun is over.
+    expect(nearestDate(on([6], '23:59'), there)).toBe('2026-12-19');
+    expect(nearestDate(on([5, 4], '23:59'), there)).toBe('2026-12-17');
+  });
+
+  it('is today for a time still to come, also at the end of a year', () => {
+    const now = { date: '2026-12-31', time: '17:29', weekday: 4 };
+    expect(nearestDate(on([4], '17:30'), now)).toBe('2026-12-31');
+    expect(nearestDate(on([5], '00:00'), now)).toBe('2027-01-01');
+  });
+
+  it('is not known without a time, a day or the clock of the vacuum', () => {
+    const now = { date: '2026-12-31', time: '17:29', weekday: 4 };
+    expect(nearestDate(on([], '17:30'), now)).toBeNull();
+    expect(nearestDate(on([4], ''), now)).toBeNull();
+    expect(nearestDate(on([4], '17:30'), null)).toBeNull();
   });
 });

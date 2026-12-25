@@ -34,7 +34,7 @@ interface Given {
 /** The tab with one memory of the vacuum, as the shell keeps it; `again` draws it with something else. */
 async function show(given: Given = {}) {
   const kept: Partial<DashboardData> = {
-    schedule: { open: null }, photoChanges: new PhotoChanges(), failedPictures: new Set(), mapShape: {}, mapZoom: { places: new Map() },
+    schedule: { open: null, draft: null }, photoChanges: new PhotoChanges(), failedPictures: new Set(), mapShape: {}, mapZoom: { places: new Map() },
   };
   const useSchedules = vi.fn();
   const element = ({ schedules, reads, form = 'wide', data, language = 'en' }: Given) => (

@@ -513,7 +513,7 @@ export function Shell(props: {
     useDeviceSettings: (group) => useDeviceSettings(hass, entityId, group, true, epoch),
     settingsGroups: memory.settingsGroups,
     useSchedules: (panel) => useSchedules(hass, entityId, panel, ready?.schedules?.status ?? null, stated, epoch),
-    schedule: keptOf(memory.schedules, entityId, () => ({ open: null })),
+    schedule: keptOf(memory.schedules, entityId, () => ({ open: null, draft: null })),
     scheduleControls: props.controls === false ? null : scheduleControls,
     mapRooms: { grid: choice.grid, names: choice.names },
     usePhotos: (photoRetries) => usePhotos(hass, entityId, photoRetries),

@@ -7,7 +7,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { PanelProps } from '../../card/panels';
 import type { RoomGrid } from '../../data/map-rooms';
-import { blockText, schedulesStand, type ScheduleControls } from '../../data/schedules';
+import { blockText, roomsOnMap, schedulesStand, type ScheduleControls } from '../../data/schedules';
 import type { LivePayload, ScheduleEntry, SchedulesPayload } from '../../data/types';
 import { datePassed, daysText, goesBothWays, goneText, inOrder, modeText, onceText, placeText, refusedText, repeatText, zoneLine } from '../../format/schedules';
 import type { MessageKey, Translate } from '../../i18n';
@@ -30,15 +30,6 @@ import { List } from './list';
 /** Whether a clean is of rooms of another map: told only with the rooms of the current one at hand. */
 const ofOtherMap = ({ map, rooms }: ScheduleEntry, grid: RoomGrid | null): boolean =>
   !!rooms?.length && map !== null && grid !== null && grid.payload.map !== map;
-
-/** The rooms of a clean on the current map; none for one the vacuum no longer accepts, whose rooms are of an older map. */
-function roomsOnMap({ state, map, rooms }: ScheduleEntry, grid: RoomGrid | null): number[] {
-  if (!rooms || state === 'disable' || !grid || grid.payload.map !== map) {
-    return [];
-  }
-  const there = new Set(grid.payload.labels.map(({ id }) => id));
-  return rooms.filter(({ id, on_map }) => on_map !== false && there.has(id)).map(({ id }) => id);
-}
 
 export function ScheduleTab(props: PanelProps) {
   const { live } = props.data;

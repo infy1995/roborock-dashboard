@@ -1002,6 +1002,11 @@ for `roborock_dashboard/schedules`, answered at once), as one series in the cont
   `schedulesStand` tells a list, a first read and one that brought nothing apart. The words are in
   `card/src/format/schedules.ts`: days and dates as the vacuum tells them, never through the
   zone of the browser.
+- **The draft of a clean** (`ScheduleDraft`, the same file as `useSchedules`) is pure: a new one or that of an
+  entry (`newDraft`, `draftOf`), what a choice makes of it, what keeps it from being saved (`problemOf`)
+  and its `save_schedule` (`saveCall`, which throws while something of its own does, so that rooms without
+  one never become the whole home). Its rooms count only on the map and the version of the rooms
+  they were chosen on. `CardMemory.schedules` keeps it by vacuum with the state it came from.
 
 ### Attaching
 
