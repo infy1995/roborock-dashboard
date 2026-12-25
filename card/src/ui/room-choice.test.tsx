@@ -703,6 +703,13 @@ describe('when the rooms were cleaned, on the map', () => {
   };
   const label = (root: ParentNode, id: number) => root.querySelector<HTMLElement>(`.map-room[data-room="${id}"]`)!;
 
+  it('draws what it is given between the dimmed rooms and the names', async () => {
+    const root = await layer({ ages: null, under: <i class="under" /> }, [1]);
+    expect([...root.children].map((one) => one.className.split(' ')[0]).slice(0, 3)).toEqual(['map-cut', 'under', 'map-spot']);
+    const none = await layer({ choice: { ...choice, grid: null }, under: <i class="under" /> });
+    expect(none.innerHTML).toBe('<i class="under"></i>');
+  });
+
   it('gives each room the colour of its step and hatches one not known, over the picture without its colours', async () => {
     const put = vi.fn();
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({

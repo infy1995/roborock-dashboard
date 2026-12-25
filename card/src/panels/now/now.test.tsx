@@ -1262,6 +1262,53 @@ describe('the controls in Now', () => {
         expect(rooms.querySelector('.map-layers [role="switch"]')!.getAttribute('aria-checked')).toBe('false');
       });
 
+      it('have the no-go zones and walls where the map has any, drawn once they are turned on', async () => {
+        const limits = active.map_limits!;
+        const waits = withControls('docked', null, inRooms({ chosen: [1] }));
+        const withLimits = (view: Partial<MapView>, live: Partial<LivePayload> = {}, data: Partial<DashboardData> = waits) =>
+          withMap({ ...data, mapView: mapViewOf(view) }, 'wide', { ...idle, map_limits: limits, ...live });
+        const drawn = '.map-limits, .map-legend';
+        const rows = (root: ParentNode) => texts(root, '.map-layers [role="switch"]');
+        const off = await withLimits({});
+        await open(off);
+        expect(rows(off)).toEqual(['Room names', 'Obstacles', 'When cleaned', 'No-go zones and walls']);
+        expect(off.querySelector(drawn)).toBeNull();
+        // Off is how it is meant to be: never said as hidden.
+        expect([button(off)!.getAttribute('aria-label'), button(off)!.matches('.changed')]).toEqual(['Map layers', false]);
+        expect(lines()).toContain('roborock-dashboard-card: no-go zones and walls of the map: %s 1 no-go, 1 no-mop, 1 walls');
+
+        const root = await withLimits({ limits: true });
+        expect(button(root)!.matches('.changed')).toBe(true);
+        // Over the dimmed rooms and under every name, which are buttons here.
+        const over = [...root.querySelector('.map-over')!.children];
+        const at = over.findIndex((one) => one.querySelector('.map-limits'));
+        expect(over.findIndex((one) => one.querySelector('.map-rooms-dim'))).toBeLessThan(at);
+        expect(over.findIndex((one) => one.matches('.map-room'))).toBeGreaterThan(at);
+        expect(texts(root, '.limits-kinds > span')).toEqual(['No-go zones: 1', 'No-mop zones: 1', 'Virtual walls: 1']);
+
+        // Also without the rooms, and with no name on the map.
+        for (const data of [{}, withControls('docked', null, inRooms({ grid: null }))]) {
+          const bare = await withLimits({ limits: true, names: false }, {}, data);
+          expect(bare.querySelectorAll(drawn)).toHaveLength(2);
+        }
+        // None, not known, an older integration, a patrol: no row and nothing drawn, though the choice is kept.
+        for (const live of [
+          { map_limits: { no_go: [], no_mop: [], walls: [] } },
+          { map_limits: null },
+          { map_limits: undefined },
+          { state: 'patrol' },
+        ]) {
+          document.body.replaceChildren();
+          const none = await withLimits({ limits: true }, live);
+          expect(none.querySelector(drawn)).toBeNull();
+          if (button(none)) {
+            await open(none);
+          }
+          expect(rows(none)).not.toContain('No-go zones and walls');
+          expect(button(none)?.matches('.changed') ?? false).toBe(false);
+        }
+      });
+
       it('hide the pins, and say so', async () => {
         const shown = await withMap(withControls('docked'), 'wide', { ...idle, obstacles });
         expect(shown.querySelector('.map-pin')).not.toBeNull();
@@ -1550,7 +1597,8 @@ describe('the controls in Now', () => {
 
       it('shows the zones read-only on a phone, and Edit zones opens them full screen; Done keeps them', async () => {
         const rooms = inZones();
-        const root = await withMap(withControls('docked', null, rooms), 'narrow');
+        const data = { ...withControls('docked', null, rooms), mapView: mapViewOf({ limits: true }) };
+        const root = await withMap(data, 'narrow', { ...idle, map_limits: active.map_limits });
         expect(root.querySelector('.zone-layer')!.classList.contains('editing')).toBe(false);
         expect(root.querySelector('.map-hint')).toBeNull();
         expect(root.querySelector('.map-tool-add')).toBeNull();
@@ -1565,6 +1613,9 @@ describe('the controls in Now', () => {
           img.dispatchEvent(new Event('load'));
         });
         expect(dialog.querySelector('.zone-layer.editing')).not.toBeNull();
+        // The no-go zones stay, under the names and the zones, without their switch.
+        expect(dialog.querySelector('.map-over')!.firstElementChild!.querySelector('.map-limits')).not.toBeNull();
+        expect(dialog.querySelector('.map-layers')).toBeNull();
         expect(texts(dialog, '.map-hint')).toEqual(['Drag a finger to draw a zone']);
         await act(() => dialog.querySelector<HTMLElement>('.map-tool-add')!.click());
         await act(() => dialog.querySelector<HTMLElement>('.zones-done')!.click());

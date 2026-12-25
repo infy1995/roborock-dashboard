@@ -60,6 +60,8 @@ export default defineConfig(({ command }) => ({
         'src/ui/room-choice.tsx': CRITICAL,
         // The menu of the map's layers: a tap that closes it chooses nothing.
         'src/ui/map-layers.tsx': CRITICAL,
+        // The no-go zones and the walls: not known is never none, and a tap goes to the room.
+        'src/ui/map-limits.tsx': CRITICAL,
         // When each room was cleaned, and the button that chooses rooms by it.
         'src/panels/now/when-cleaned.tsx': CRITICAL,
         // The zones Clean sends to the robot: drawn, resized, removed, checked as the integration does.

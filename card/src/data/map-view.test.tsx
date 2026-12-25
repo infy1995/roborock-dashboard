@@ -14,7 +14,7 @@ function Probe({ entity, memory }: { entity: string; memory: MapViewMemory }) {
   return null;
 }
 const show = (memory = newMapViewMemory(), entity = VACUUM) => mount(<Probe entity={entity} memory={memory} />);
-const on = () => ({ names: view.names, obstacles: view.obstacles, cleaned: view.cleaned });
+const on = () => ({ names: view.names, obstacles: view.obstacles, cleaned: view.cleaned, limits: view.limits });
 
 beforeEach(() => {
   localStorage.clear();
@@ -26,15 +26,15 @@ afterEach(() => vi.restoreAllMocks());
 describe('the layers of the map', () => {
   it('are the names and the obstacles until the user says otherwise', async () => {
     await show();
-    expect(on()).toEqual({ names: true, obstacles: true, cleaned: false });
+    expect(on()).toEqual({ names: true, obstacles: true, cleaned: false, limits: false });
     expect(localStorage).toHaveLength(0);
   });
 
   it('stay hidden after a reload, by vacuum', async () => {
     await show();
     await act(() => view.setObstacles(false));
-    expect(on()).toEqual({ names: true, obstacles: false, cleaned: false });
-    expect(JSON.parse(localStorage.getItem(KEY)!)).toEqual({ names: true, obstacles: false });
+    expect(on()).toEqual({ names: true, obstacles: false, cleaned: false, limits: false });
+    expect(JSON.parse(localStorage.getItem(KEY)!)).toEqual({ names: true, obstacles: false, limits: false });
     expect(lines()).toEqual(['roborock-dashboard-card: map layers: %s %s obstacles off']);
     await show();
     expect(view.obstacles).toBe(false);
@@ -79,6 +79,18 @@ describe('the layers of the map', () => {
     expect(on()).toEqual({ names: false, obstacles: false, cleaned: false });
   });
 
+  it('keep the no-go zones and walls on once the user turned them on', async () => {
+    await show();
+    await act(() => view.setLimits(true));
+    expect(lines()).toEqual(['roborock-dashboard-card: map layers: %s %s limits on']);
+    await show();
+    expect(on()).toEqual({ names: true, obstacles: true, cleaned: false, limits: true });
+    // What an earlier version of the card stored says nothing of them.
+    localStorage.setItem(KEY, '{"names":false,"obstacles":true}');
+    await show();
+    expect(on()).toEqual({ names: false, obstacles: true, cleaned: false, limits: false });
+  });
+
   it('do not keep When cleaned: off after a reload, on for another tab of the card', async () => {
     const memory = newMapViewMemory();
     await show(memory);
@@ -102,7 +114,7 @@ describe('the layers of the map', () => {
   ])('take a damaged value as the usual one: %s', async (_, stored, names, obstacles) => {
     localStorage.setItem(KEY, stored);
     await show();
-    expect(on()).toEqual({ names, obstacles, cleaned: false });
+    expect(on()).toEqual({ names, obstacles, cleaned: false, limits: false });
   });
 
   it('stay in memory where the browser has no storage, which is logged once', async () => {

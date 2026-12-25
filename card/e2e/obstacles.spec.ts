@@ -661,3 +661,27 @@ test('the words of When cleaned leave each room its own taps on a narrow map', {
   await expect(hallway).toHaveAttribute('aria-pressed', 'true');
   await expect(card.locator('button.map-room[aria-pressed="true"]')).toHaveCount(1);
 });
+
+test('a tap on a no-go zone drawn on the map chooses the room under it', { tag: '@desktop' }, async ({ page }) => {
+  const card = await openObstacles(page);
+  await page.getByRole('button', { name: 'Next update' }).click();
+  await card.getByRole('radio', { name: 'Rooms' }).click();
+  const layers = card.getByRole('button', { name: 'Map layers' });
+  await layers.click();
+  await card.getByRole('switch', { name: 'No-go zones and walls' }).click();
+  await layers.click();
+  // It stands where the simulated house has it, in the bedroom, over its colours.
+  const zone = await box(card.locator('.limit.no_go > .limit-line').first());
+  const from = await spot(card, { x: 592, y: 12 });
+  const to = await spot(card, { x: 672, y: 88 });
+  const middle = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 };
+  expect(Math.abs(zone.x + zone.width / 2 - middle.x)).toBeLessThan(1);
+  expect(Math.abs(zone.y + zone.height / 2 - middle.y)).toBeLessThan(1);
+  // Its box counts the line too.
+  expect(Math.abs(zone.width - (to.x - from.x))).toBeLessThan(10);
+  const bedroom = card.locator('.map-room').filter({ hasText: 'Bedroom' });
+  // On its sign, where the pointer meets the map, not the drawing.
+  expect(await card.evaluate((element, at) => element.shadowRoot!.elementFromPoint(at.x, at.y)!.closest('.map-limits'), middle)).toBeNull();
+  await page.mouse.click(middle.x, middle.y);
+  await expect(bedroom).toHaveAttribute('aria-pressed', 'true');
+});

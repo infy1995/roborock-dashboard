@@ -345,12 +345,12 @@ HOUSE = House(
     moving=WIRE,
     # Seen again in the living room, near the top of the picture.
     moved_to=_corner(60, 112),
-    # Clear of the rooms' names: two no-go zones (the second too small for its sign
+    # Two no-go zones (the second too small for its sign
     # on a phone), a no-mop zone that is turned and a wall across the dining room.
     no_go=(
-        (_corner(130, 108), _corner(150, 108), _corner(150, 120), _corner(130, 120)),
+        (_corner(148, 101), _corner(168, 101), _corner(168, 120), _corner(148, 120)),
         (_corner(4, 4), _corner(10, 4), _corner(10, 10), _corner(4, 10)),
     ),
-    no_mop=((_corner(134, 8), _corner(156, 5), _corner(158, 18), _corner(136, 21)),),
+    no_mop=((_corner(60, 75), _corner(80, 73), _corner(82, 93), _corner(62, 95)),),
     walls=((_corner(53, 14), _corner(95, 18)),),
 )
