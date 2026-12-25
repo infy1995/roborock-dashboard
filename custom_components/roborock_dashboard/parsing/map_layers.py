@@ -62,6 +62,29 @@ def cut_layers(data: bytes) -> bytes:
     )
 
 
+def without_mop_path(data: bytes) -> bytes:
+    """Return a map file without its mop path flags (block 18).
+
+    The flags say which parts of the route were mopped. The robot sends them in the
+    map of a patrol too, which mops nothing, and a map drawn with the mop path would
+    show it as mopping. Everything else stays byte for byte, also the digest that ends
+    a robot's file, which the library does not check. Raises ``MapFileParseError`` as
+    ``cut_layers`` does.
+    """
+    source = split_map_file(data)
+    if source.truncated:
+        raise MapFileParseError("truncated")
+    header = data[: int.from_bytes(data[2:4], "little")]
+    body = b"".join(
+        block.header + block.payload
+        for block in source.blocks
+        if block.type != BlockType.MOP_PATH_FLAGS
+    )
+    removed = len(data) - len(header) - len(body)
+    length = int.from_bytes(header[4:8], "little") - removed
+    return header[:4] + max(length, 0).to_bytes(4, "little") + header[8:] + body
+
+
 def read_layers(data: bytes) -> MapFile | None:
     """Return the blocks of a (decompressed) layer file.
 

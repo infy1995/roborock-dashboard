@@ -24,6 +24,7 @@ from roborock.exceptions import (
     RoborockTimeout,
     RoborockUnsupportedFeature,
 )
+from roborock.map.map_parser import DEFAULT_DRAWABLES, MapParserConfig
 from roborock.protocols.v1_protocol import (
     RequestMessage,
     SecurityData,
@@ -32,6 +33,7 @@ from roborock.protocols.v1_protocol import (
 from roborock.roborock_message import RoborockMessage, RoborockMessageProtocol
 from roborock.roborock_typing import RoborockCommand
 from roborock.util import RoborockLoggerAdapter
+from vacuum_map_parser_base.config.drawable import Drawable
 from vacuum_map_parser_base.map_data import MapData, Obstacle, ObstacleDetails
 
 from custom_components.roborock_dashboard import source as source_module
@@ -85,6 +87,7 @@ from tests.contract import (
 from tests.map_helpers import block, layered_map_file, map_file
 from tests.parsing.test_blob import PART, blob, cut, frame
 from tests.parsing.test_obstacles import at, picture
+from tests.sim.house import HOUSE, KITCHEN, MapState
 from tests.timeline_helpers import BASE, page, stored
 
 FIXTURE = Path(__file__).parents[1] / "fixtures" / "live_timeline_page.json"
@@ -1458,6 +1461,48 @@ async def test_a_cut_off_answer_has_no_layers(
     assert found.layers_error == "truncated"
     assert layers is None
     assert caplog.messages.count("Past map layers not cut: truncated") == 2
+
+
+async def test_the_map_of_a_patrol_is_drawn_without_the_mop_path() -> None:
+    """With core's option on, where the flags of an earlier clean would show."""
+    path = HOUSE.sweep(KITCHEN)
+    raw = HOUSE.map_bytes(MapState(path=path, obstacles=()))
+    flagged = raw + block(18, b"\x01" * len(path), count=len(path))
+    drawables = [name for name, on in DEFAULT_DRAWABLES.items() if on]
+    config = MapParserConfig(drawables=[*drawables, Drawable.MOP_PATH])
+
+    async def drawn(answer: bytes, *, patrol: bool) -> PastMap:
+        api, robot = make_map_api(answer=answer)
+        api.map_content.converter = MapContentTrait(config).converter
+        found = await RawCommandSource(api).record_map(1700000000, patrol=patrol)
+        robot.send.assert_awaited_once_with(
+            RoborockCommand.GET_CLEAN_RECORD_MAP, params={"start_time": 1700000000}
+        )
+        return found
+
+    plain = await drawn(raw, patrol=False)
+    assert (await drawn(flagged, patrol=False)).png != plain.png
+    patrol = await drawn(flagged, patrol=True)
+    assert patrol.png == plain.png
+    # Its layers are not even cut.
+    assert (patrol.layers, patrol.layers_error) == (None, None)
+    assert plain.layers
+
+
+@pytest.mark.parametrize(
+    "answer", [b"no map file", layered_map_file() + b"\x03\x00\x08\x00"]
+)
+async def test_the_map_of_a_patrol_that_cannot_be_cut_is_unparseable(
+    answer: bytes, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.DEBUG, logger="custom_components.roborock_dashboard")
+    api, robot = make_map_api(answer=answer, parsed=_past_content())
+    with pytest.raises(PastMapUnavailable) as raised:
+        await RawCommandSource(api).record_map(1700000000, patrol=True)
+    assert raised.value.reason == "unparseable"
+    robot.send.assert_awaited_once()
+    robot.parse.assert_not_awaited()
+    assert "Past map answer unreadable: MapFileParseError" in caplog.messages
 
 
 async def test_record_layers_sends_the_same_request_and_never_reads_the_picture() -> (

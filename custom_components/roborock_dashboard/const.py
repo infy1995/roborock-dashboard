@@ -101,6 +101,8 @@ PAST_MAP_TIMEOUTS_TO_THE_BACK = 2
 # The back-read of the layers of a kept map ends without data after this many
 # timeouts of the same record.
 LAYER_READ_TIMEOUTS = 3
+# The map of a patrol is given up after this many timeouts of the same record.
+PATROL_MAP_TIMEOUTS = 3
 # Only one photo job runs at a time, for all vacuums. Of those refused for that,
 # the one that has waited longest goes first; one not refused again within this
 # long waits no more.

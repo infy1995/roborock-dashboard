@@ -47,6 +47,7 @@ from .parsing import (
     parse_timeline_page,
     past_map_from_content,
     read_map_rooms,
+    without_mop_path,
 )
 from .parsing.camera_status import parse_camera_status
 from .parsing.clean_modes import (
@@ -445,8 +446,8 @@ class CleanDataSource(Protocol):
         """
         ...
 
-    async def record_map(self, begin: int) -> PastMap:
-        """Fetch the map of one past clean, its picture and obstacles.
+    async def record_map(self, begin: int, *, patrol: bool = False) -> PastMap:
+        """Fetch the map of one past clean or patrol, its picture and obstacles.
 
         One read-only request, ``get_clean_record_map`` with the record's own
         ``begin`` as ``start_time``, over the map channel; core's own map is not
@@ -462,7 +463,8 @@ class CleanDataSource(Protocol):
         a rotated map. ``layers`` is the layer file cut from the same answer
         before the picture is read (``cut_layers``), ``None`` with the error's
         type in ``layers_error`` when the cut failed, which never fails the
-        picture.
+        picture. With ``patrol`` the picture is drawn without the mop path, no
+        layers are cut, and a file that is cut off is ``unparseable`` too.
         """
         ...
 
@@ -1300,14 +1302,21 @@ class RawCommandSource:
             # No map trait, or one that is not set up (the library's ValueError).
             return False
 
-    async def record_map(self, begin: int) -> PastMap:
+    async def record_map(self, begin: int, *, patrol: bool = False) -> PastMap:
         raw = await self._record_map_bytes(begin)
         # Before the picture: a failure of either leaves the other as it is.
-        layers, layers_error = _cut(raw)
+        layers, layers_error = (None, None) if patrol else _cut(raw)
         try:
+            if patrol:
+                raw = without_mop_path(raw)
             # As core's trait parses its own map; this changes nothing of core's.
             content = await self._api.map_content.converter.async_parse_map_content(raw)
-        except (TypeError, ValueError, RoborockException) as err:
+        except (
+            MapFileParseError,
+            TypeError,
+            ValueError,
+            RoborockException,
+        ) as err:
             # Only the type: the message may hold what the robot sent.
             _LOGGER.debug("Past map answer unreadable: %s", type(err).__name__)
             raise PastMapUnavailable("unparseable") from err

@@ -12,6 +12,7 @@ from custom_components.roborock_dashboard.parsing import (
     has_mopped,
     read_layers,
     split_map_file,
+    without_mop_path,
 )
 from tests.map_helpers import block, layered_map_file, le, map_file
 
@@ -118,3 +119,34 @@ def test_read_layers_gives_the_cut_back() -> None:
     result = read_layers(cut)
 
     assert result == split_map_file(cut)
+
+
+def test_without_the_mop_path_the_file_is_as_if_the_robot_had_sent_none() -> None:
+    fields = {"major": 3, "minor": 4, "index": 70000, "sequence": 80000}
+    others = [block(3, le(1, 4) * 4, count=2), block(9, b"zones"), block(17, b"\x04")]
+    extra = b"SOURCE-HEADER-EXTRA"
+    source = map_file(
+        *others[:2],
+        block(18, bytes([0, 1, 1, 0]), count=4),
+        others[2],
+        block(18, b""),
+        header_extra=extra,
+        **fields,
+    )
+
+    without = map_file(*others, header_extra=extra, **fields)
+    assert without_mop_path(source) == without
+    assert without_mop_path(without) == without
+
+
+@pytest.mark.parametrize("data", [b"", b"no map file", b"rr" + bytes(40)])
+def test_no_mop_path_is_taken_out_of_an_unreadable_file(data: bytes) -> None:
+    with pytest.raises(MapFileParseError):
+        without_mop_path(data)
+
+
+@pytest.mark.parametrize("mop_path", [b"", block(18, b"\x01")])
+def test_nor_out_of_a_file_that_was_cut_off(mop_path: bytes) -> None:
+    source = map_file(block(3, le(1, 4) * 4, count=2), mop_path)
+    with pytest.raises(MapFileParseError, match="truncated"):
+        without_mop_path(source + b"\x03\x00\x08\x00")

@@ -55,8 +55,8 @@ class RequestPause:
     # A count of the signs that MQTT works for this vacuum: a photo answered (it
     # comes over MQTT only) or a new core map. Compared, never reset.
     proofs: int = 0
-    # Past maps: whether one came in this run; per record, its timeouts and the
-    # proofs at the last one; the proofs at the vacuum's last map timeout.
+    # Past maps: whether one of a clean came in this run; per record, its timeouts and
+    # the proofs at the last one; the proofs at the last timeout of the map of a clean.
     maps_received: bool = False
     map_timeouts: dict[int, tuple[int, int]] = field(default_factory=dict)
     map_timeout_proofs: int | None = None
