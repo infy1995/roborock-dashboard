@@ -12,6 +12,7 @@
 // a check where it has no place; in the editor of the order a tap gives the next
 // number or takes one (data/order.ts). While a room clean runs, its rooms
 // stand out on the map the same way, read-only (`TaskRoomLayer`).
+import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { CleanTarget, RoomStart } from '../data/controls';
 import {
@@ -467,6 +468,18 @@ function RoomDim({ grid, bright }: { grid: RoomGrid; bright: readonly number[] }
 }
 
 /**
+ * Cuts what has the box of the picture (`.map`) to the whole map, so that the
+ * margins of the picture do not widen the page (styles.ts: .map-cut).
+ */
+function MapCut({ children }: { children: ComponentChildren }) {
+  return (
+    <div class="map-cut">
+      <div>{children}</div>
+    </div>
+  );
+}
+
+/**
  * The rooms of a room clean that runs over the map, read-only: the other rooms
  * dimmed (`RoomDim`, as the room choice dims the rooms not chosen) and the room
  * the robot is in ringed in the primary colour, when it is one of them (`ring`).
@@ -476,7 +489,7 @@ export function TaskRoomLayer({ grid, rooms, ring }: { grid: RoomGrid; rooms: re
   const outline = useMemo(() => (ring === null ? '' : roomOutline(grid, ring)), [grid, ring]);
   const { width, height } = grid.payload;
   return (
-    <>
+    <MapCut>
       <RoomDim grid={grid} bright={rooms} />
       {outline && (
         <svg
@@ -490,7 +503,7 @@ export function TaskRoomLayer({ grid, rooms, ring }: { grid: RoomGrid; rooms: re
           <path class="map-room-ring-line" d={outline} />
         </svg>
       )}
-    </>
+    </MapCut>
   );
 }
 
@@ -661,7 +674,11 @@ export function RoomLayer({
     : null;
   return (
     <>
-      {mode === 'choose' && <RoomDim grid={grid} bright={chosen} />}
+      {mode === 'choose' && (
+        <MapCut>
+          <RoomDim grid={grid} bright={chosen} />
+        </MapCut>
+      )}
       {grid.payload.labels.map(({ id, x, y }) => {
         const on = chosen.includes(id);
         const name = roomName(id, choice.names, t)!;

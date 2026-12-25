@@ -83,9 +83,14 @@ async function countHassCalls(card: Locator) {
   });
 }
 
-/** What the card asked of Home Assistant since `countHassCalls`. */
-const hassCalls = (card: Locator) =>
-  card.page().evaluate(() => (window as unknown as { hassCalls: string[] }).hassCalls);
+/**
+ * What the card asked of Home Assistant since `countHassCalls`, without the
+ * schedules: Now asks for them once it is on screen, which may be after the map loaded.
+ */
+const hassCalls = async (card: Locator) => {
+  const calls = await card.page().evaluate(() => (window as unknown as { hassCalls: string[] }).hassCalls);
+  return calls.filter((call) => call !== 'callWS roborock_dashboard/schedules');
+};
 
 /** The sides of a box on the page. */
 const sides = async (found: Locator) => {

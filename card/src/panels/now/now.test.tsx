@@ -1103,7 +1103,7 @@ describe('the controls in Now', () => {
       expect(texts(root, '.map-hint')).toEqual(['Tap rooms to choose them']);
       // A tap on a pin's layer goes first: the names lie under the pins.
       const layer = root.querySelector('.map-over')!;
-      expect(layer.firstElementChild!.matches('canvas.map-rooms-dim')).toBe(true);
+      expect(layer.firstElementChild!.matches('.map-cut:has(canvas.map-rooms-dim)')).toBe(true);
       await tapAt(root, 0.3125 * 400, 0.5833 * 300);
       expect(rooms.toggle).toHaveBeenCalledWith(1);
       await tapAt(root, 2, 2);
@@ -1277,7 +1277,7 @@ describe('the controls in Now', () => {
         } as unknown as CanvasRenderingContext2D);
         const root = await during(roomClean());
         const layer = root.querySelector('.map-over')!;
-        expect(layer.firstElementChild!.matches('canvas.map-rooms-dim')).toBe(true);
+        expect(layer.firstElementChild!.matches('.map-cut:has(canvas.map-rooms-dim)')).toBe(true);
         const alpha = (putImageData.mock.lastCall![0] as { data: Uint8ClampedArray }).data.filter((_, i) => i % 4 === 3);
         // Only the cells of room 2, the one room not of the clean.
         expect([...grid.cells].map((cell, i) => (alpha[i] > 0 ? cell : 0)).filter(Boolean)).toEqual(
