@@ -18,6 +18,11 @@ changes bump the minor version.
 - **Delete the settings of all rooms.** The last row of Room settings does it, after a warning and a
   switch to confirm. The vacuum first switches to Vacuum, then the settings of all rooms are deleted. This cannot be
   undone, and needs the Roborock cloud. Tried on a simulated vacuum only.
+- **Map layers.** A new button on the map of Now hides the names of the rooms or the obstacles.
+  What you hide stays hidden in that browser.
+- **When each room was cleaned, on the map.** In the same menu, "When cleaned" colours the rooms by
+  the days since their last clean and says the days under each name. One tap selects the rooms not
+  cleaned for 7 days, ready for Clean.
 - **How many patrols there were.** Patrols in History shows the number and the total time of the
   patrols that Home Assistant has recorded, and since when.
 - **The map of a patrol.** A patrol opened in History shows its map with the route the vacuum drove, also

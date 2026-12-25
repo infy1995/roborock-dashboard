@@ -864,6 +864,30 @@ There is no map when the vacuum has no map yet, or when core's image entity of
 the map is disabled or not available (enable it under Settings > Devices &
 services > Roborock; see [Troubleshooting](troubleshooting.md)).
 
+#### Map layers
+
+The button in the upper right corner of the map opens a menu with a switch for each layer:
+
+- **Room names** and **Obstacles** are on until you hide them. While something is hidden, the button
+  says so ("Hidden: obstacles"). In Rooms and while you edit the cleaning order the names stay on the
+  map whatever the switch says, as they are the buttons there. What you hide is kept in the browser,
+  for each vacuum, so each device has its own.
+- **When cleaned** is off each time the page is loaded. It colours each room by the days since it
+  was last cleaned: 0–1, 2–3, 4–6, and 7 or more, from dark to light, with the words under its name
+  ("today", "3 days", "not once since 30 Nov"). The days are the calendar days of Home Assistant's
+  time zone, the same as in [Statistics](#statistics). A hatched room has **no data**: Home Assistant has
+  no clean of it with a known day, a later clean did not tell which rooms it cleaned, or the room was split
+  or merged on the map. No data never means "long ago".
+
+While When cleaned is on, the button under the map **Select those not cleaned for 7 days** chooses
+Rooms and exactly those rooms; nothing is sent until you tap Clean. It is there only when there are such
+rooms and you could choose rooms by hand. The layer itself changes nothing in What to clean, and asks
+the vacuum for nothing: the days come from the cleans that Home Assistant has recorded.
+
+A tap on the map closes the menu and does nothing else; so do Escape and the button. The maps of
+History and Schedule, and the map during a patrol, have no such menu. While the rooms of the map are not
+known, or with `controls: false`, the menu has only Obstacles.
+
 ### Obstacles on the map
 
 The map shows a pin where the robot saw each obstacle, its tip on the spot,
