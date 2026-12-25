@@ -19,6 +19,8 @@ from dataclasses import dataclass, replace
 
 from .map_blocks import (
     MM_PER_CELL,
+    QUAD_SIZE,
+    ZONE_SIZE,
     BlockType,
     MapBlockError,
     MapGrid,
@@ -41,6 +43,12 @@ ROOM_LETTERS = "abcdefghijklmnopqrstuvwxyzABCDEF"
 _PLACES = 4
 # The most no-go zones, no-mop zones and walls taken, all together.
 MAX_LIMITS = 100
+# Their blocks, with the bytes of one: four corners, or the two ends of a wall.
+_LIMITS_SIZES = (
+    (BlockType.NO_GO_ZONES, QUAD_SIZE),
+    (BlockType.NO_MOP_ZONES, QUAD_SIZE),
+    (BlockType.VIRTUAL_WALLS, ZONE_SIZE),
+)
 _RUN = re.compile(rb"(.)\1*", re.DOTALL)
 # What a cell value turns into: the letter of its room, or "no room".
 _LETTER_OF_VALUE = bytes(ord(ROOM_LETTERS[room_of(value) or 0]) for value in range(256))
@@ -496,6 +504,16 @@ def read_map_limits(data: bytes, frame: MapFrame) -> MapLimits:
         raise MapRoomsError("unreadable") from err
     if map_file.truncated:
         raise MapRoomsError("truncated")
+    # By their length alone, so that nothing of too many is decoded.
+    if (
+        sum(
+            len(block.payload) // size
+            for block_type, size in _LIMITS_SIZES
+            if (block := map_file.find(block_type)) is not None
+        )
+        > MAX_LIMITS
+    ):
+        raise MapRoomsError(f"over {MAX_LIMITS}")
     no_go, no_mop, walls = (
         _limits_points(map_file, block_type)
         for block_type in (
@@ -504,8 +522,6 @@ def read_map_limits(data: bytes, frame: MapFrame) -> MapLimits:
             BlockType.VIRTUAL_WALLS,
         )
     )
-    if len(no_go) + len(no_mop) + len(walls) > MAX_LIMITS:
-        raise MapRoomsError(f"over {MAX_LIMITS}")
 
     def placed(shapes: tuple[tuple[MapPoint, ...], ...]) -> tuple[MapShape, ...]:
         return tuple(

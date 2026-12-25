@@ -636,11 +636,12 @@ export function RoomTint({ grid, ages }: { grid: RoomGrid; ages: ReadonlyMap<num
 
 /**
  * Cuts what has the box of the picture (`.map`) to the whole map, so that the
- * margins of the picture do not widen the page (styles.ts: .map-cut).
+ * margins of the picture do not widen the page (styles.ts: .map-cut): a little beyond
+ * its edge, or right at it with `flush`.
  */
-export function MapCut({ children }: { children: ComponentChildren }) {
+export function MapCut({ flush = false, children }: { flush?: boolean; children: ComponentChildren }) {
   return (
-    <div class="map-cut">
+    <div class={flush ? 'map-cut flush' : 'map-cut'}>
       <div>{children}</div>
     </div>
   );

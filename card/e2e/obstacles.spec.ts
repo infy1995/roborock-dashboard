@@ -679,6 +679,8 @@ test('a tap on a no-go zone drawn on the map chooses the room under it', { tag: 
   expect(Math.abs(zone.y + zone.height / 2 - middle.y)).toBeLessThan(1);
   // Its box counts the line too.
   expect(Math.abs(zone.width - (to.x - from.x))).toBeLessThan(10);
+  // The layer ends where the picture of the map does.
+  expect(await box(card.locator('.map-cut:has(.map-limits)'))).toEqual(await box(card.locator('.map-clip')));
   const bedroom = card.locator('.map-room').filter({ hasText: 'Bedroom' });
   // On its sign, where the pointer meets the map, not the drawing.
   expect(await card.evaluate((element, at) => element.shadowRoot!.elementFromPoint(at.x, at.y)!.closest('.map-limits'), middle)).toBeNull();

@@ -1286,6 +1286,17 @@ describe('the controls in Now', () => {
         expect(over.findIndex((one) => one.matches('.map-room'))).toBeGreaterThan(at);
         expect(texts(root, '.limits-kinds > span')).toEqual(['No-go zones: 1', 'No-mop zones: 1', 'Virtual walls: 1']);
 
+        // The same under names that only read, and in the editor of the order.
+        const editor = withControls('docked', null, inRooms());
+        editor.controls!.order = orderOf({ draft: [1] });
+        for (const data of [withControls('docked', null, inRooms({ area: 'whole' })), editor]) {
+          const other = await withLimits({ limits: true }, {}, data);
+          const found = [...other.querySelector('.map-over')!.children];
+          const layer = found.findIndex((one) => one.querySelector('.map-limits'));
+          expect(layer).toBeGreaterThanOrEqual(0);
+          expect(found.findIndex((one) => one.matches('.map-room'))).toBeGreaterThan(layer);
+        }
+
         // Also without the rooms, and with no name on the map.
         for (const data of [{}, withControls('docked', null, inRooms({ grid: null }))]) {
           const bare = await withLimits({ limits: true, names: false }, {}, data);
@@ -1307,6 +1318,12 @@ describe('the controls in Now', () => {
           expect(rows(none)).not.toContain('No-go zones and walls');
           expect(button(none)?.matches('.changed') ?? false).toBe(false);
         }
+        // Nor without the picture they stand on.
+        const { root: blank } = await show(
+          { ...waits, mapView: mapViewOf({ limits: true }), mapPicture: () => null, live: ready({ ...idle, map_limits: limits }) }, {}, 'en', { form: 'wide' },
+        );
+        expect(texts(blank, '.no-map')).toEqual(['No map']);
+        expect(blank.querySelector(drawn)).toBeNull();
       });
 
       it('hide the pins, and say so', async () => {

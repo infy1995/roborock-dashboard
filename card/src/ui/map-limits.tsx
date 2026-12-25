@@ -67,7 +67,7 @@ function wallLine([from, to]: readonly Corner[], reach: number): string {
   const [across, down] = [to[0] - from[0], to[1] - from[1]];
   const long = Math.hypot(across, down) || 1;
   const [x, y] = [(-down / long) * reach, (across / long) * reach];
-  const bar = ([endX, endY]: Corner) => `M${at([endX + x, endY - y])}L${at([endX - x, endY + y])}`;
+  const bar = ([endX, endY]: Corner) => `M${at([endX - x, endY - y])}L${at([endX + x, endY + y])}`;
   return `M${at(from)}L${at(to)}${bar(from)}${bar(to)}`;
 }
 
@@ -81,7 +81,7 @@ const narrowest = (corners: readonly Corner[]) =>
   );
 
 /**
- * The zones and the walls over the picture, which cuts off what lies outside it. Lines and
+ * The zones and the walls over the picture, cut off at the edge of the map. Lines and
  * signs are as large at every size and zoom of the map; a zone narrower than 24 px has no
  * sign. The legend says to a screen reader what is there.
  */
@@ -90,7 +90,7 @@ export function LimitsLayer({ limits, place }: { limits: MapLimits; place: Overl
   /** A pixel of the screen, in pixels of the picture. */
   const px = width / ((place.shown ?? place.natural).width * place.scale);
   return (
-    <MapCut>
+    <MapCut flush>
       <svg class="map map-limits" viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" aria-hidden="true">
         {KINDS.flatMap((kind) =>
           limits[kind].map((shape, index) => {

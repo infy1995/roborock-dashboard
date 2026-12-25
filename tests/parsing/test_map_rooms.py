@@ -659,6 +659,11 @@ def test_empty_blocks_are_a_map_without_zones_and_walls() -> None:
             limits_file(shapes(9, *[TURNED] * 60), shapes(10, *[WALL] * 41), block(12)),
             "over 100",
         ),
+        # Counted by the length alone, before a fault of the block is seen.
+        (
+            limits_file(shapes(9, *[TURNED] * 101, (1,)), block(10), block(12)),
+            "over 100",
+        ),
     ],
 )
 def test_what_cannot_be_read_is_not_known(data: bytes, reason: str) -> None:

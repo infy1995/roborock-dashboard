@@ -2,6 +2,7 @@ import liveActive from '../../../tests/fixtures/websocket/live_active.json';
 import type { MapLimits } from '../data/types';
 import { createTranslator } from '../i18n';
 import { mount, texts } from '../testing/fake-hass';
+import { STYLES } from '../styles/styles';
 import { hasLimits, LimitsLayer, LimitsLegend, limitsSaid } from './map-limits';
 import type { OverlayPlace } from './map-picture';
 
@@ -65,6 +66,23 @@ describe('the no-go zones and the walls on the map', () => {
     // A narrow zone that is turned has a large box around it, and is narrow all the same.
     const turned: MapLimits = { ...NONE, no_go: [[[0, 0.05], [0.0375, 0], [0.5375, 0.6667], [0.5, 0.7167]]] };
     expect((await layer(turned)).querySelector('.limit-sign')).toBeNull();
+  });
+
+  it('draw the bars of a slanted wall across it', async () => {
+    // Down to the right at 45 degrees, so the bars go up to the right.
+    const root = await layer({ ...NONE, walls: [[[0.25, 0.25], [0.5, 0.5833]]] }, place({ natural: { width: 800, height: 600 }, scale: 2 }));
+    const [, first, second] = root.querySelector('.limit-line')!.getAttribute('d')!.split('M').slice(1).map((line) =>
+      line.split('L').map((corner) => corner.split(' ').map(Number)),
+    );
+    for (const [[fromX, fromY], [toX, toY]] of [first, second]) {
+      expect(toX - fromX).toBeCloseTo(-8.49, 1);
+      expect(toY - fromY).toBeCloseTo(8.49, 1);
+    }
+  });
+
+  it('are cut off at the edge of the map, not a little beyond it as the ring of a room', async () => {
+    expect((await layer(ALL)).querySelector('.map-cut')!.matches('.flush')).toBe(true);
+    expect(STYLES).toMatch(/\.map-cut\.flush, \.map-cut\.flush > div \{\s*inset: 0;/);
   });
 
   it('draw a wall without a length as a mark', async () => {

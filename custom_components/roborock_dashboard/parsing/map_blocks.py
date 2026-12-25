@@ -46,8 +46,8 @@ _ROOM_VALUES = frozenset(range(15, 255, 8))
 _POSE_SHORT_SIZE = 8
 _POSE_SIZE = 12
 _POINT_SIZE = 4
-_ZONE_SIZE = 8
-_QUAD_SIZE = 16
+ZONE_SIZE = 8
+QUAD_SIZE = 16
 _ROOM_SIZE = 1
 _PLAIN_OBSTACLE_SIZE = 5
 _IGNORED_PHOTO_OBSTACLE_SIZE = 6
@@ -67,7 +67,7 @@ _AUTO_ZONE_TAIL_SIZE = 8
 _FURNITURE_SIZE = 23
 _FURNITURE_FLAGS = 5
 _PLANK_SIZE = 3
-_MODE_ZONE_SIZE = _QUAD_SIZE + 4
+_MODE_ZONE_SIZE = QUAD_SIZE + 4
 _PATH_KIND_SIZE = 1
 _WHOLE_INTEGER_MAX_SIZE = 8
 
@@ -448,7 +448,7 @@ def decode_path(block: MapBlock) -> MapPath:
 
 def decode_zones(block: MapBlock) -> tuple[MapZone, ...]:
     """Decode the rectangles of a block."""
-    return _each(block, _ZONE_SIZE, _zone)
+    return _each(block, ZONE_SIZE, _zone)
 
 
 def decode_point(block: MapBlock) -> MapPoint:
@@ -460,12 +460,12 @@ def decode_point(block: MapBlock) -> MapPoint:
 
 def decode_quads(block: MapBlock) -> tuple[MapQuad, ...]:
     """Decode the four-cornered areas of a block."""
-    return _each(block, _QUAD_SIZE, _quad)
+    return _each(block, QUAD_SIZE, _quad)
 
 
 def decode_walls(block: MapBlock) -> tuple[MapWall, ...]:
     """Decode the walls of a block."""
-    return _each(block, _ZONE_SIZE, _wall)
+    return _each(block, ZONE_SIZE, _wall)
 
 
 def decode_selected_rooms(block: MapBlock) -> tuple[int, ...]:
