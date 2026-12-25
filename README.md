@@ -40,16 +40,16 @@ the live clean timeline as entities, plus a card with **Now**, **Schedule**,
 - **Changes during a clean.** On supported robots: skip a room, add an area, empty
   the bin, wash the mop, or send the vacuum back to cleaning.
 - **Entities for automations.** Events for a finished clean and for each step of
-  a live clean, and a sensor for the latest step.
+  a live clean, a sensor for the latest step and, off at first, three dock settings.
 
 ## Safe to try
 
 The integration changes something on a vacuum only when a signed-in user taps a
-control, and only what its allowlist holds. It changes nothing on a timer, a reload
-or a retry. It uses core's connection, so there is no second login and no
-credential of its own. History, photos and maps stay in your Home Assistant. To
-use the card for watching only, set `controls: false` and all controls are
-hidden.
+control or your automation changes one of its three dock settings, and only what its
+allowlist holds. By itself, on a timer, a reload or a retry, it changes nothing. It uses
+core's connection, so there is no second login and no credential of its own. History,
+photos and maps stay in your Home Assistant. To use the card for watching only, set
+`controls: false` and all controls are hidden.
 
 ## Get started
 

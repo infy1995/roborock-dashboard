@@ -9,7 +9,9 @@ Only the latest release receives fixes.
 The project holds no credentials of its own. It reads data (such as the live
 clean timeline) through the core Roborock integration, and sends only read
 requests to the devices. It changes something on a vacuum only when a signed-in
-user taps a button of the card: Clean, Pause, Resume, To the dock and End and
+user taps a button of the card, or somebody or an automation of theirs changes one of
+three settings of the dock through its select entity (disabled by default). Of the
+buttons, Clean, Pause, Resume, To the dock and End and
 go to the dock call the core integration's `vacuum.start`, `vacuum.pause` and
 `vacuum.return_to_base`, Find the robot calls its `vacuum.locate`, a routine
 calls `button.press` on the button core made of that routine (core then asks the

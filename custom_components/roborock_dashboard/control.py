@@ -1,8 +1,10 @@
 """The control command: what the integration may write to a vacuum, and how.
 
 The second path of the writes (ARCHITECTURE.md, "Writes to the vacuum"): a
-signed-in user's request (the card's ``roborock_dashboard/control``) is checked
-against the allowlist ``RULES``, each of whose rows names its action, the
+signed-in user's request (the card's ``roborock_dashboard/control``), or for three
+settings of the dock a call of an action on their entities (``select.py``), also by an
+automation, is checked against the allowlist ``RULES``, each of whose rows names its
+action, the
 robot commands it may send and the builder that checks the request and makes
 them. Anything else is answered ``not_allowed`` and sends nothing. This module
 validates and builds; the manager's control slot decides when, and
@@ -234,7 +236,8 @@ type ControlCode = Literal[
     "saved_differently",
 ]
 # Why a request was refused; only with ``refused``. ``admins_only`` is the websocket's
-# (``ws_control``), before any rule is asked, as the rules know no user; but what a
+# (``ws_control``) and the selects' (``select.py``), before any rule is asked, as the
+# rules know no user; but what a
 # schedule starts only the robot's answer tells, so its row raises it too, by a flag of
 # the request that the websocket adds.
 type RefusalReason = Literal[

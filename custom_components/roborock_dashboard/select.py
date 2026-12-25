@@ -2,7 +2,8 @@
 
 A change goes the way of the card's: ``async_control`` with ``set_device_setting``, so
 the same allowlist, checks, slot and read-back. Nothing is sent but on a call of the
-select's actions, by a person or an automation; the state is not restored.
+select's actions, by a person, an automation or another caller of Home Assistant; the
+state is not restored.
 """
 
 from __future__ import annotations
@@ -12,6 +13,7 @@ from collections.abc import Mapping
 from typing import Final
 
 from homeassistant.components.select import SelectEntity
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
@@ -73,14 +75,33 @@ async def async_setup_entry(
     entry: DashboardConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    """Add the selects of the settings that each vacuum has."""
+    """Add the selects of the settings that each vacuum has.
+
+    Also later, once: when core's first reads failed (the vacuum was offline as Home
+    Assistant started), a row comes with a later update of core.
+    """
 
     def selects(manager: VacuumManager, device: DeviceEntry) -> list[Entity]:
-        keys = [key for key in SETTINGS if _row(manager.live, key) is not None]
-        _LOGGER.debug(
-            "Selects of %s: %s", short_id(manager.duid), ", ".join(keys) or "none"
-        )
-        return [DockSettingSelect(manager, key, device) for key in keys]
+        added: set[str] = set()
+
+        def missing(live: LiveClean) -> list[Entity]:
+            keys = [k for k in SETTINGS if k not in added and _row(live, k) is not None]
+            _LOGGER.debug(
+                "Selects of %s: %s", short_id(manager.duid), ", ".join(keys) or "none"
+            )
+            added.update(keys)
+            return [DockSettingSelect(manager, key, device) for key in keys]
+
+        @callback
+        def follow(live: LiveClean, _events: tuple[CleanTimelineEvent, ...]) -> None:
+            # The manager logs what a listener raises; nothing gets to core.
+            if entry.state is not ConfigEntryState.UNLOAD_IN_PROGRESS and any(
+                key not in added and _row(live, key) is not None for key in SETTINGS
+            ):
+                async_add_entities(missing(live))
+
+        entry.async_on_unload(manager.add_live_listener(follow))
+        return missing(manager.live)
 
     async_add_manager_entities(hass, entry, async_add_entities, selects)
 

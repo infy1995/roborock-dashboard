@@ -73,8 +73,9 @@ async def async_user_may_change(
 ) -> bool:
     """Whether a call of an action may change the settings of a group.
 
-    ``user_id``: of the call's context. Without one it is no person's, as in an
-    automation, which only an administrator can write; a user that is not found may not.
+    ``user_id``: of the call's context. A call without one may: that of an automation,
+    HomeKit or a voice satellite, which an administrator set up. A user that is not
+    found may not.
     """
     if user_id is None:
         return True

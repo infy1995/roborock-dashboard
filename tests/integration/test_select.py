@@ -11,10 +11,11 @@ import asyncio
 import logging
 from dataclasses import replace
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 from homeassistant.auth.const import GROUP_ID_READ_ONLY, GROUP_ID_USER
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import (
     ATTR_ENTITY_ID,
     STATE_UNAVAILABLE,
@@ -26,7 +27,7 @@ from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util.async_ import create_eager_task
-from pytest_homeassistant.common import mock_restore_cache
+from pytest_homeassistant.common import MockConfigEntry, mock_restore_cache
 from roborock import RoborockInCleaning
 from roborock.data.v1.v1_code_mappings import (
     RoborockDockTypeCode,
@@ -111,6 +112,12 @@ def debug_logs(caplog: pytest.LogCaptureFixture) -> None:
     caplog.set_level(logging.DEBUG, "custom_components.roborock_dashboard")
 
 
+@pytest.fixture(autouse=True)
+def no_spacing(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The clock is frozen: the time between two controls would never pass."""
+    monkeypatch.setattr(manager_module, "CONTROL_SPACING_SECONDS", 0)
+
+
 def manager_of(hass: HomeAssistant) -> VacuumManager:
     [manager] = async_get_managers(hass)
     return manager
@@ -188,6 +195,109 @@ async def test_only_the_settings_the_dock_has(
     assert [key for key in KEYS if entity_id(hass, "select", duid, key)] == keys
     line = f"Selects of {short_id(duid)}: {', '.join(keys) or 'none'}"
     assert line in [r.getMessage() for r in caplog.get_records("setup")]
+
+
+def forget_values(simulated: Simulated, keys: tuple[str, ...]) -> None:
+    """Core without these values, as after a first refresh that failed."""
+    api = simulated.coordinator.properties_api
+    if BIN in keys:
+        api.status.auto_dust_collection = None
+    if WHEN in keys:
+        api.smart_wash_params.smart_wash = None
+    if HOW in keys:
+        api.wash_towel_mode.wash_mode = None
+
+
+@enabled
+@pytest.mark.parametrize("first", [(), (BIN,)], ids=["none at first", "one at first"])
+async def test_a_value_that_comes_later_brings_its_select(
+    hass: HomeAssistant,
+    simulated: Simulated,
+    first: tuple[str, ...],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    ids = {key: id_of(hass, key) for key in KEYS}
+    later = tuple(key for key in KEYS if key not in first)
+
+    def states() -> dict[str, str]:
+        return {key: hass.states.get(ids[key]).state for key in KEYS}
+
+    assert await hass.config_entries.async_unload(simulated.entry.entry_id)
+    forget_values(simulated, later)
+    caplog.clear()
+    assert await hass.config_entries.async_setup(simulated.entry.entry_id)
+    await hass.async_block_till_done()
+    manager = manager_of(hass)
+    line = f"Selects of {short_id(manager.duid)}: "
+    assert states() == {
+        key: AT_START[key] if key in first else STATE_UNAVAILABLE for key in KEYS
+    }
+    assert line + (", ".join(first) or "none") in caplog.messages
+
+    # One comes with an update, the others with the next, and none twice.
+    before = len(simulated.vacuum.sent)
+    simulated.coordinator.properties_api.smart_wash_params.smart_wash = 1
+    simulated.coordinator.async_update_listeners()
+    await hass.async_block_till_done()
+    assert line + WHEN in caplog.messages
+    assert simulated.vacuum.sent[before:] == []
+    assert states() == {
+        key: AT_START[key] if key in {*first, WHEN} else STATE_UNAVAILABLE
+        for key in KEYS
+    }
+    for _ in range(2):
+        await simulated.coordinator.async_refresh()
+        await hass.async_block_till_done()
+    assert states() == AT_START
+    assert sum(m.startswith(line) for m in caplog.messages) == 3
+
+    # The listener goes with the entry, and a reload has them all at once.
+    assert await hass.config_entries.async_reload(simulated.entry.entry_id)
+    await hass.async_block_till_done()
+    assert manager._listeners == []
+    assert states() == AT_START
+    assert line + ", ".join(KEYS) in caplog.messages
+    assert "does not generate unique IDs" not in caplog.text
+    assert "A live clean listener failed" not in caplog.text
+    assert writes(simulated) == []
+
+
+@enabled
+async def test_no_select_is_added_while_the_entry_unloads(
+    hass: HomeAssistant, simulated: Simulated
+) -> None:
+    entry = cast(MockConfigEntry, simulated.entry)
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    forget_values(simulated, KEYS)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    entry.mock_state(hass, ConfigEntryState.UNLOAD_IN_PROGRESS)
+    await simulated.coordinator.async_refresh()
+    await hass.async_block_till_done()
+    entry.mock_state(hass, ConfigEntryState.LOADED)
+    assert {state_of(hass, key).state for key in KEYS} == {STATE_UNAVAILABLE}
+
+
+async def test_a_select_takes_the_value_of_the_moment_it_is_added(
+    hass: HomeAssistant, simulated: Simulated
+) -> None:
+    manager = manager_of(hass)
+    [device] = dr.async_get(hass).async_get_devices(
+        identifiers={("roborock", manager.duid)}
+    )
+    entity = select.DockSettingSelect(manager, HOW, device)
+    assert entity.current_option == "automatic"
+    rows = tuple(
+        replace(row, value="1") if row.key == HOW else row
+        for row in manager.live.device_settings
+    )
+    manager.live = replace(manager.live, device_settings=rows)
+
+    await entity.async_added_to_hass()
+    entity._call_on_remove_callbacks()
+
+    assert entity.current_option == "medium"
 
 
 def test_every_option_of_the_table_has_a_name() -> None:
@@ -284,6 +394,7 @@ async def test_unavailable_with_the_vacuum(
         (None, (), STATE_UNKNOWN, []),
         # A value that has no name here is never shown as another one.
         ("8", (), STATE_UNKNOWN, []),
+        ("8", ("0", "1"), STATE_UNKNOWN, ["low", "medium"]),
         # The robot offers no choice for it, as a dock with one way to wash.
         ("1", (), "medium", ["medium"]),
         # An option that is gone, and one that has no name.
@@ -361,10 +472,8 @@ async def test_refused_during_an_update(
 
 @enabled
 async def test_one_change_waits_and_the_next_is_busy(
-    hass: HomeAssistant, simulated: Simulated, monkeypatch: pytest.MonkeyPatch
+    hass: HomeAssistant, simulated: Simulated
 ) -> None:
-    # The clock is frozen: the time between two controls would never pass.
-    monkeypatch.setattr(manager_module, "CONTROL_SPACING_SECONDS", 0)
     ends = asyncio.Event()
 
     async def control() -> str:
@@ -419,7 +528,10 @@ async def test_what_the_caller_is_told(  # noqa: PLR0913, PLR0917 - fixtures and
     key: str,
     kind: type[HomeAssistantError],
 ) -> None:
-    async def control(*_args: object) -> ControlResult:
+    asked = []
+
+    async def control(*args: object) -> ControlResult:
+        asked.append(args[1:])
         return result
 
     monkeypatch.setattr(select, "async_control", control)
@@ -430,6 +542,9 @@ async def test_what_the_caller_is_told(  # noqa: PLR0913, PLR0917 - fixtures and
     assert type(raised.value) is kind
     assert raised.value.translation_domain == DOMAIN
     assert raised.value.translation_key == key
+    # Never tried again.
+    setting = {"group": "dock", "setting": HOW, "option": "0"}
+    assert asked == [("set_device_setting", setting)]
     # Home Assistant found the text of the key.
     assert str(raised.value) not in {"", key}
     assert state_of(hass, HOW).state == "automatic"
@@ -482,12 +597,18 @@ async def test_another_user_is_refused_before_anything(
     before = len(simulated.vacuum.sent)
     caplog.clear()
 
-    # It would wait for the control that runs, which nothing ends.
-    with pytest.raises(ServiceValidationError) as raised:
-        await choose(hass, HOW, "high", plain_user.id)
+    # With the right to it, it would wait for the control that runs.
+    call = asyncio.ensure_future(choose(hass, HOW, "high", plain_user.id))
+    await let_run()
+    answered = call.done()
+    call.cancel()  # no change once it is done
+    ends.set()
+    await running
+    assert answered
 
+    with pytest.raises(ServiceValidationError) as raised:
+        await call
     assert was_refused(raised)
-    assert not running.done()
     assert simulated.vacuum.sent[before:] == []
     ours = [
         r.getMessage() for r in caplog.records if r.name.startswith("custom_components")
@@ -495,8 +616,6 @@ async def test_another_user_is_refused_before_anything(
     short = short_id(manager_of(hass).duid)
     assert f"Control set_device_setting of {short}: refused (admins_only)" in ours
     assert all(plain_user.id not in line and "Plain" not in line for line in ours)
-    ends.set()
-    await running
 
 
 @enabled

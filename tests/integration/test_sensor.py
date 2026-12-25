@@ -148,7 +148,7 @@ async def test_sensors_unregister_listeners_on_unload(
     make_roborock_entry([_coordinator("a")])
     entry = await setup_ours(hass)
     manager = manager_of(entry, "a")
-    assert len(manager._listeners) == 3  # event entity and two sensors
+    assert len(manager._listeners) == 4  # event, two sensors, selects to come
     assert await hass.config_entries.async_unload(entry.entry_id)
     assert manager._listeners == []
 
