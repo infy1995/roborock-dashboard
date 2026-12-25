@@ -1348,7 +1348,8 @@ Good to know:
 
 - A change made in the Roborock app while the tab is open shows for the values
   that Home Assistant has within 30 to 60 seconds, and for the others only when you
-  open the tab or its group again or come back to the page. An option of Camera that you changed here and then set
+  open the tab or its group again or come back to the page, and not sooner than 10 seconds
+  after the last read: come back once more if you were quicker. An option of Camera that you changed here and then set
   back in the app can take up to about 2 minutes.
 - A dimmed row of Camera goes by what Home Assistant read last, so after the clean, or after
   live video no longer waits, it can take up to about a minute until you can change it.

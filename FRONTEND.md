@@ -878,7 +878,7 @@ are the rules of the controls, which the pull requests that add them keep; where
   missing, both are equal or the period is shorter than the setting takes. A line says that the ends are equal, that the
   period is too short or that it ends the next day, and nothing while an end is missing.
   In its row it reads "22:00–07:00", and Off while it is off. Opening the tab or another group, a return to the page and a new connection while it is open, has the
-  integration read what core does not have of the shown group (`useDeviceSettings`: no timer): a row
+  integration read what core does not have of the shown group (`useDeviceSettings`: no timer, so a return within the 10 s after the last read shows the values held): a row
   being read is a dimmed dash and no button; one not read says "Not read", and
   a tap asks for that row again and opens nothing. A change goes through the queue of
   the cleaning settings and waits as they do, but Pause and End keep it, and an error or
