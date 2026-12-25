@@ -1442,7 +1442,7 @@ The schedule is read again as after a [`switch_schedule`](#switch_schedule), and
 | What it had before otherwise, or none | Nothing. | `timeout`, or `failed` when the vacuum refused it. |
 | No answer | Nothing. | `timeout` |
 
-After a save without a known end the integration remembers it, until a read shows what became of it
+After a save without a known end (not one that only turned a schedule on) the integration remembers it, until a read shows what became of it
 or Home Assistant restarts. If the vacuum then has the schedule on at another time or place, the next
 `save_schedule` of it only tries to turn that off and answers `saved_differently`; send it again to save. One
 that names the `version` of that very entry replaces it at once. A reload of the integration right after the command can leave such a schedule on until then.

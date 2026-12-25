@@ -1987,10 +1987,14 @@ def _check_new(context: ControlContext, save: _Save, read: _ReadSchedule) -> Non
     timer = read.timer
     if timer is not None:
         if isinstance(timer, CleanTimer) and change_of(save.sent, timer) is None:
-            # The same request again, after a lost answer. One that is off is turned on.
-            if timer.status == "off":
+            # The same request again, after a lost answer. One that is off is turned on,
+            # but not when somebody put something into it that we do not know.
+            if timer.status != "off":
+                raise AlreadySet
+            modes = context.features.clean_modes
+            plan = plan_of(timer, modes)
+            if edit_of(timer, plan, modes, current_map=context.map_flag) != "none":
                 return
-            raise AlreadySet
         raise ControlRefused("settings_changed", "the id is taken")
     others = set(read.ids or ()) - context.patrols
     if len(others) >= MAX_SCHEDULES:

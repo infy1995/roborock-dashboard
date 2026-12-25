@@ -2250,6 +2250,15 @@ async def test_an_id_that_is_taken(robot: Robot, timer: list[Any]) -> None:
     assert robot.timers[NEW] == timer
 
 
+async def test_a_new_one_with_more_in_it_is_not_turned_on(robot: Robot) -> None:
+    """As asked, but off, and with a key we do not know: not ours to start."""
+    robot.timers[NEW] = of(NEW, "off")
+    robot.timers[NEW][2][1][1]["quokka"] = 1
+    answer = robot.save(NEW)
+    assert await robot.refusal(answer) == ("settings_changed", [SUMMARY, DETAIL])
+    assert robot.timers[NEW][1] == "off"
+
+
 async def test_a_new_one_that_goes_while_it_is_read(robot: Robot) -> None:
     """Listed, but gone as it is asked for: the id is free after all."""
     robot.vacuum.timer_missing = "error"
