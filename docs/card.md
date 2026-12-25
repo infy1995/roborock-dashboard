@@ -44,6 +44,14 @@ and "Order" opens the [cleaning order](#cleaning-order)):
 
 ![Choosing rooms on the map](images/card-rooms-wide.png)
 
+Schedule: the cleans that the vacuum starts by itself, and the opened one with its
+time, days, rooms and mode (on a phone the list comes first, and the clean opens in its
+place):
+
+![Schedule, wide layout, one clean open](images/card-schedule-wide-light.png)
+
+![Schedule on a phone](images/card-schedule-phone-light.png)
+
 History: the totals and past cleans, the map of the selected clean with its
 obstacles, and its facts:
 
