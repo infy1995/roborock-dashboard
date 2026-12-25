@@ -671,6 +671,11 @@ state of a board says so (FRONTEND rule 10).
   The rooms of a room clean that runs (`task_rooms` of the live push) come from
   the same bytes in the same way (block 11, a set, not an order), only while
   core's status says a room clean runs.
+- The no-go zones, the no-mop zones and the walls (`map_limits` of the live push) come from the
+  same bytes too (blocks 9, 12 and 10): no request, no timer, nothing stored. They are only
+  shown: nothing here changes or sends one. Unknown is never told as none: a block that is
+  missing or damaged, or a file that is cut off, makes all of them null. The log
+  holds counts and the reason, never a place, and the diagnostics nothing of them.
 - On patrol the robot tells a map without its number, so there is no current map: no
   rooms, no obstacles, no names, and every control that needs the map refuses. Only the
   picture of the last map it told stays (`map_entity` of the live push, with `map_before_patrol`), kept in memory, also
@@ -773,7 +778,7 @@ state of a board says so (FRONTEND rule 10).
   cleans. What is not known is told as not known: never as 0, as no error or as "long
   ago". The log and the diagnostics hold only how many rows, weeks and months there are.
   The layer When cleaned of Now's map goes by the same figures, subscribed only while it is on. Of the map's
-  layers only the switches of what the user hid are stored, in the browser.
+  layers only the switches of the names, the obstacles and the no-go zones are stored, in the browser.
 - The settings suggested for each room (`roborock_dashboard/room_advice`) are worked out
   of what is in memory, on a client's request only, for every signed-in user: no request
   to the robot, no slot, nothing stored or sent. Only the user's own `set_room_settings`
