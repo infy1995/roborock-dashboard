@@ -347,11 +347,12 @@ export interface HeldDraft {
 }
 
 /**
- * Why a draft cannot be saved: no time or no day; no room; as many schedules as the vacuum
+ * Why a draft cannot be saved: its entry cannot be edited any more, as after a change to another
+ * map (the entry says why); no time or no day; no room; as many schedules as the vacuum
  * holds; another clean at that time, with the days of both; or rooms of another map or version
  * of it than the current one, also while that is not known.
  */
-export type DraftProblem = 'when' | 'rooms' | 'full' | { overlaps: readonly number[] } | 'grid' | null;
+export type DraftProblem = 'not_editable' | 'when' | 'rooms' | 'full' | { overlaps: readonly number[] } | 'grid' | null;
 
 export type SaveCall = Extract<ControlCall, { action: 'save_schedule' }>;
 
@@ -429,16 +430,34 @@ export function withEntryRooms(draft: ScheduleDraft, entry: ScheduleEntry, grid:
   return found.grid === null ? draft : { ...draft, ...found };
 }
 
+/**
+ * The draft of an entry with what the list and the map say now; the same one when that is
+ * nothing new. One the user did not change is made anew, so that neither another version of the
+ * entry nor a redrawn map asks for anything; a changed one stays, but for rooms not known before.
+ */
+export function heldNow(held: HeldDraft, entry: ScheduleEntry, grid: RoomGrid | null): HeldDraft {
+  const { draft, from } = held;
+  if (entry.id !== draft.id || entry.edit === 'none') {
+    return held;
+  }
+  if (changed(draft, from)) {
+    const next = { draft: withEntryRooms(draft, entry, grid), from: withEntryRooms(from, entry, grid) };
+    return next.draft === draft && next.from === from ? held : next;
+  }
+  const anew = draftOf(entry, grid);
+  const same = anew.version === from.version && anew.grid === from.grid && sameNumbers(anew.rooms, from.rooms);
+  return same ? held : { draft: anew, from: anew };
+}
+
 /** The rooms chosen on the grid of now; none of another map or version of its rooms. */
 export const draftRooms = ({ rooms, grid: on }: ScheduleDraft, grid: RoomGrid | null): readonly number[] =>
   grid !== null && gridMark(grid) === on ? rooms : [];
 
 /** The draft with a room of this grid chosen, or no longer; rooms chosen on another one are gone then. */
-export const withRoom = (draft: ScheduleDraft, id: number, grid: RoomGrid): ScheduleDraft => ({
-  ...draft,
-  rooms: toggled(draftRooms(draft, grid), id),
-  grid: gridMark(grid),
-});
+export const withRoom = (draft: ScheduleDraft, id: number, grid: RoomGrid): ScheduleDraft =>
+  draft.only === 'time'
+    ? draft
+    : { ...draft, rooms: toggled(draftRooms(draft, grid), id), grid: gridMark(grid) };
 
 /** The modes that go once over the floor, whatever the vacuum keeps. */
 const ONCE: ReadonlySet<string | null> = new Set([SMART, 'vac_then_mop']);
@@ -460,19 +479,31 @@ export function withSetting(
   option: string,
   modes: readonly RoomModeSettings[],
 ): ScheduleDraft {
+  if (draft.only === 'time' || modes.length === 0) {
+    return draft;
+  }
   const values = zoneChoice(draft.values, key, option, modesFor(draft.whole, modes));
   return { ...draft, values: withPassesOf(values, from, modes) };
 }
 
-/** The draft for the whole home or for rooms, which leave SmartPlan for the mode a new clean begins in. */
+/**
+ * The draft for the whole home or for rooms, which leave SmartPlan for the mode a new clean
+ * begins in; without such a mode it stays the whole home.
+ */
 export function withPlace(
   draft: ScheduleDraft,
   from: ScheduleDraft,
   whole: boolean,
   modes: readonly RoomModeSettings[],
 ): ScheduleDraft {
-  const values = !whole && draft.values.mode === SMART ? zoneValues(draft.values, modesFor(false, modes)) : null;
-  return { ...draft, whole, values: values ? withPassesOf(values, from, modes) : draft.values };
+  if (draft.only === 'time') {
+    return draft;
+  }
+  if (whole || draft.values.mode !== SMART) {
+    return { ...draft, whole };
+  }
+  const values = zoneValues(draft.values, modesFor(false, modes));
+  return values ? { ...draft, whole, values: withPassesOf(values, from, modes) } : draft;
 }
 
 /** Whether a draft holds another clean than the state it came from. */
@@ -492,19 +523,23 @@ export function problemOf(
   entries: readonly ScheduleEntry[],
   grid: RoomGrid | null,
 ): DraftProblem {
+  const own = entries.find(({ id, version }) => id === draft.id && version === draft.version);
+  if (own?.edit === 'none') {
+    return 'not_editable';
+  }
   if (draft.time === '' || draft.days.length === 0) {
     return 'when';
   }
   if (!draft.whole && draft.rooms.length === 0) {
     return 'rooms';
   }
-  const others = entries.filter(({ id }) => id !== draft.id);
+  const others = entries.filter(({ id, kind }) => id !== draft.id && kind !== 'patrol');
   const taken = new Set(others.filter(({ time }) => time === draft.time).flatMap(({ days }) => days ?? []));
   const overlaps = rising(draft.days).filter((day) => taken.has(day));
   if (overlaps.length > 0) {
     return { overlaps };
   }
-  if (draft.version === null && others.filter(({ kind }) => kind !== 'patrol').length >= MAX_SCHEDULES) {
+  if (draft.version === null && others.length >= MAX_SCHEDULES) {
     return 'full';
   }
   return !draft.whole && draftRooms(draft, grid).length === 0 ? 'grid' : null;
@@ -515,8 +550,8 @@ export function problemOf(
  * without one never become the whole home; the other schedules are for `problemOf` to check.
  */
 export function saveCall(draft: ScheduleDraft, grid: RoomGrid | null): SaveCall {
-  const problem = problemOf(draft, [], grid);
-  if (problem !== null) {
+  const smartRooms = !draft.whole && draft.values.mode === SMART;
+  if (smartRooms || problemOf(draft, [], grid) !== null) {
     throw new Error('this schedule cannot be saved yet');
   }
   const { id, version, time, days, whole, rooms, values } = draft;

@@ -9,7 +9,7 @@ import type { ControlAnswer, ControlRejected, SettingKey } from './controls';
 import { gridOf } from './map-rooms';
 import { toggled } from './order';
 import {
-  blockText, changed, draftOf, draftRooms, modesFor, nearestDate, newDraft, problemOf, saveCall, scheduleNotice, SCHEDULES,
+  blockText, changed, draftOf, draftRooms, heldNow, modesFor, nearestDate, newDraft, problemOf, saveCall, scheduleNotice, SCHEDULES,
   schedulesStand, useScheduleControls, useSchedules, wallTime, withEntryRooms, withPlace, withRoom, withSetting,
   type ScheduleCall, type ScheduleControls, type ScheduleDraft, type SchedulePanel, type ScheduleReads,
 } from './schedules';
@@ -654,6 +654,62 @@ describe('the draft of a clean', () => {
     // Before a full schedule, and before rooms of an older map.
     expect(problemOf({ ...draft, time: '10:00' }, ten, GRID)).toEqual({ overlaps: [0, 1, 3, 6] });
     expect(problemOf(withRoom({ ...draft, whole: false }, 1, REDRAWN), [at({ days: [1] })], GRID)).toEqual({ overlaps: [1] });
+  });
+
+  it('does not count a patrol as another clean, but one that is not accepted', () => {
+    const at = (more: Partial<ScheduleEntry>) => entryOf({ id: 'other', time: '07:05', days: [6], ...more });
+    expect(problemOf(ready, [at({ kind: 'patrol' })], GRID)).toBeNull();
+    expect(problemOf(ready, [at({ state: 'disable' })], GRID)).toEqual({ overlaps: [6] });
+  });
+
+  it('cannot be saved once its entry cannot be edited, as after a change of the map', () => {
+    const entry = inRooms();
+    const locked = inRooms({ edit: 'none', rooms: [room(3, null), room(1, null)] });
+    const draft = draftOf(entry, GRID);
+    const again = withRoom(draft, 2, UPSTAIRS);
+    for (const one of [draft, again, withPlace(again, draft, true, MODES), { ...draft, time: '' }]) {
+      expect(problemOf(one, [locked], UPSTAIRS)).toBe('not_editable');
+    }
+    expect(problemOf(again, [entry], UPSTAIRS)).toBeNull();
+    // Another version is for the save to refuse, and a new clean has no entry.
+    expect(problemOf(again, [{ ...locked, version: 'another' }], UPSTAIRS)).toBeNull();
+    expect(problemOf(ready, [locked], UPSTAIRS)).toBeNull();
+  });
+
+  it('changes only its time and days where no more may be changed', () => {
+    const custom: RoomValues = { mode: 'custom', fan: 106, water: 204, route: 302, passes: 1 };
+    const draft = draftOf(entryOf({ edit: 'time', values: custom }), GRID);
+    expect(withPlace(draft, draft, false, MODES)).toBe(draft);
+    expect(withRoom(draft, 1, GRID)).toBe(draft);
+    expect(withSetting(draft, draft, 'mode', 'mop', MODES)).toBe(draft);
+    expect(withSetting(draft, draft, 'fan', '104', MODES)).toBe(draft);
+  });
+
+  it('never has SmartPlan for rooms, also while no modes are known', () => {
+    const smart = { ...ready, values: SMART };
+    expect(withPlace(smart, smart, false, [])).toBe(smart);
+    expect(withSetting(ready, ready, 'fan', '104', [])).toBe(ready);
+    expect(saveCall(smart, GRID).place).toEqual({ kind: 'whole_home' });
+    expect(() => saveCall(withRoom({ ...smart, whole: false }, 1, GRID), GRID)).toThrow();
+  });
+
+  it('follows its entry and the map while the user changed nothing, and stays once they did', () => {
+    const entry = inRooms();
+    const from = draftOf(entry, GRID);
+    const held = { draft: from, from };
+    expect(heldNow(held, entry, GRID)).toBe(held);
+    const redrawn = heldNow(held, entry, REDRAWN);
+    expect(redrawn).toEqual({ draft: draftOf(entry, REDRAWN), from: draftOf(entry, REDRAWN) });
+    expect(problemOf(redrawn.draft, [entry], REDRAWN)).toBeNull();
+    const newer = { ...entry, version: 'another', time: '19:00' };
+    expect(heldNow(held, newer, GRID).draft).toMatchObject({ version: 'another', time: '19:00' });
+    expect(heldNow(held, { ...entry, edit: 'none' }, UPSTAIRS)).toBe(held);
+    expect(heldNow(held, { ...entry, id: 'other' }, GRID)).toBe(held);
+    const mine = { draft: { ...from, time: '18:00' }, from };
+    expect(heldNow(mine, newer, REDRAWN)).toBe(mine);
+    // Opened before the map was known: its rooms are no change of the user's.
+    const early = draftOf(entry, null);
+    expect(heldNow({ draft: { ...early, time: '18:00' }, from: early }, entry, GRID)).toEqual(mine);
   });
 
   it('has no place beside ten others, patrols not counted', () => {
