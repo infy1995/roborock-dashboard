@@ -401,7 +401,8 @@ Checking) and does not renumber this rule as 6. -->
     warnings and notices `WarningList` (`ui/warnings.tsx`, with `TabNotices` for the notices above
     the zones of a tab), the way back of what opens in place of a list on a phone `Back` (`ui/back.tsx`), the row of a
     thing that opens and has a switch of its own `EntryRow` (`ui/setting-list.tsx`), the question before
-    what cannot be undone `Question` (`ui/question.tsx`: a part's counter, Delete of a schedule), the choice of one of a
+    what cannot be undone `Question` (`ui/question.tsx`: a part's counter, Delete of a schedule), Save and Cancel in the place of Clean
+    `SaveRow` (`ui/save-row.tsx`: the order, the suggestion for the rooms), the choice of one of a
     few things side by side as radio buttons `RadioTabs` (`ui/radio-tabs.tsx`: What to clean, how often a clean of the schedule runs, what History shows, weeks or months, the goals of a suggestion with a `note` under each; its arrow keys are `onRadioKey`), a value as a level that a list compares `Level` (`ui/level.tsx`: an icon and a few bars, with the value in words as its name), one figure over time as bars of which one is chosen `Bars` (`ui/bars.tsx`: the statistics), the one choice of a
     setting `SettingChoice` (`ui/settings.tsx`: chips or the water slider, for
     the rows and the phone's sheet `SettingsSheet`) with `RowChoices` around it (the choices
@@ -899,12 +900,16 @@ are the rules of the controls, which the pull requests that add them keep; where
   - A row has the levels of the suction, the water and the passes in columns, one reason
     under the name, and in words what no level shows. What differs from now is in the primary
     ink, and its accessible name says both values. A reason names the value and why ("Max: kitchen"); a
-    reason that the card does not know is left out.
+    reason that the card does not know is left out. A goal that gives the same as Usual waits, with a line
+    that says so, but not before the past cleans told something.
   - Save waits, with a line that says why, where nothing changes, where the vacuum has no place for
     the rooms or is not free. A refusal or a missing answer keeps the draft.
   - The draft is in memory only and stays while another tab is shown. It closes with
-    another map, mode or vacuum and as a clean begins. Settings changed elsewhere do not close it: it is compared
-    with the new ones, and a notice asks to check and save again.
+    another map or version of its rooms, another mode or vacuum, with Zones chosen and as a clean begins. Settings changed elsewhere do not close it: it is compared
+    with the new ones, and a notice asks to check and save again, not where they are what a save of its own
+    left. A room that became dry elsewhere stays as it is: only the user gives it water. On a phone
+    the Settings line reads "Suggestion for the rooms" instead of the settings while a draft waits.
+    Which room is open is not kept between the sheet and the section.
   - The focus goes to its title, and as it closes back to the button that opened it.
   - Polish calls the passes "przejazdy", everywhere.
 - **The settings of the zones.** With Zones chosen, on a robot that starts zones with

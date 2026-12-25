@@ -1585,6 +1585,23 @@ describe('the cleaning order in Now', () => {
     expect(controls.order.cancel).toHaveBeenCalledTimes(1);
   });
 
+  it('stands a suggestion for the rooms in the place of Clean, and then no room can be chosen; on a phone in the sheet only', async () => {
+    const suggestion = {
+      state: 'open', goal: 'usual', rooms: [], minutes: { quick: null, usual: null, thorough: null }, sameAsUsual: [], basic: false,
+      changes: new Map(), tooMany: 0, open: vi.fn(), setGoal: vi.fn(), change: vi.fn(), keep: vi.fn(), sent: vi.fn(), close: vi.fn(),
+      names: {}, language: 'en', modes: [], status: 'ready', read: vi.fn(), known: true, saving: false, blocked: false, save: vi.fn(),
+    };
+    const rooms = { ...choice, area: 'rooms' as const };
+    const choosable = (root: ParentNode) => root.querySelectorAll('button.map-room').length;
+    const more = (one: object | null) => ({ rooms, suggestion: one }) as object;
+    expect(choosable(await withMap(controlsOf({}, more(null))))).toBeGreaterThan(0);
+    const wide = await withMap(controlsOf({}, more(suggestion)));
+    expect([choosable(wide), texts(wide, '.part-controls h3')]).toEqual([0, ['Suggestion for the rooms']]);
+    const phone = await withMap(controlsOf({}, more(suggestion)), 'narrow');
+    expect(choosable(phone)).toBeGreaterThan(0);
+    expect(phone.querySelector('.suggest')).toBeNull();
+  });
+
   it('draws no zones, nor their tool, under the editor', async () => {
     const zoned: RoomChoice = {
       ...choice, area: 'zones', grid: houseGrid, frame: HOUSE_FRAME, zones: [ROOM_ZONE],

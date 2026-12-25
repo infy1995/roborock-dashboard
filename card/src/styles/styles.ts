@@ -553,13 +553,13 @@ ol, ul {
 }
 .cleans .record[aria-current], .entry-row.selected, .photo-filter[aria-pressed='true'], .group-button[aria-current],
 .schedule-days [aria-pressed='true'], .station-action.station-stop, .part-question .part-reset, .routine.control[aria-busy='true'],
-.station-action.control[aria-busy='true'] {
+.station-action.control[aria-busy='true'], .control-tinted {
   background: color-mix(in srgb, var(--primary-color) 16%, var(--rr-tint-base, var(--rr-section)));
 }
 .cleans .record[aria-current] time, .entry-row.selected .setting-label, .photo-filter[aria-pressed='true'], .group-button[aria-current],
 .schedule-days [aria-pressed='true'], .station-action.station-stop,
 .photo-filter[aria-pressed='true'] .photo-filter-count, .part-question .part-reset,
-.routine.control[aria-busy='true'], .station-action.control[aria-busy='true'] {
+.routine.control[aria-busy='true'], .station-action.control[aria-busy='true'], .control-tinted {
   color: var(--rr-primary-ink-strong);
 }
 /* The chevron of a row that opens the clean in place of the list: only on a
@@ -3215,8 +3215,6 @@ button.setting-row {
 .control-tinted {
   height: 44px;
   border-color: transparent;
-  background: color-mix(in srgb, var(--primary-color) 16%, var(--rr-tint-base, var(--rr-section)));
-  color: var(--rr-primary-ink-strong);
 }
 .control-tinted[aria-disabled='true']:not([aria-busy='true']) {
   background: var(--rr-tile);
@@ -3255,9 +3253,6 @@ button.setting-row {
   gap: 2px 10px;
   min-height: 56px;
   padding: 8px 0;
-}
-.suggest-room.dim {
-  opacity: 0.5;
 }
 /* The name and the lines under it are cells of the row itself. */
 .suggest-room > .setting-label {

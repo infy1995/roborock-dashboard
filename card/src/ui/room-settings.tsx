@@ -8,7 +8,7 @@
 import type { RefObject } from 'preact';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { Controls, PendingSetting, SettingKey } from '../data/controls';
-import { asCleaning, unsetRooms, type RoomSettingsView } from '../data/room-settings';
+import { ROOM_KEYS, asCleaning, unsetRooms, type RoomSettingsView } from '../data/room-settings';
 import { rowKey } from '../data/setting-queue';
 import { gentleSuction, settingRows, settingsSummary, valueText } from '../data/settings';
 import type { RoomModeSettings, RoomRow, RoomValues } from '../data/types';
@@ -21,7 +21,6 @@ import type { RoomChoice } from './room-choice';
 import { RowChoices, type OwnRow } from './settings';
 import { SettingRow } from './setting-list';
 
-/** The settings of the rooms where they are shown, with what the rooms are called. */
 /** The button "Choose automatically" over the list of the rooms. */
 export interface SuggestionStart {
   /** The suggestion is on its way. */
@@ -84,14 +83,13 @@ export function startNote(
     : t('rooms.unset_vacuum', { rooms });
 }
 
-const KEYS: readonly SettingKey[] = ['mode', 'fan', 'water', 'route', 'passes'];
 const NONE: ReadonlyMap<string, PendingSetting> = new Map();
 const MODE = rowKey({ group: 'cleaning', key: 'mode' });
 
 /** The changes of a room that the vacuum has not taken yet, by the row of their setting. */
 const pendingOfRoom = (controls: Controls, id: number): ReadonlyMap<string, PendingSetting> =>
   new Map(
-    KEYS.flatMap((key) => {
+    ROOM_KEYS.flatMap((key) => {
       const pending = controls.roomPending(id, key);
       return pending ? [[rowKey({ group: 'cleaning', key }), pending] as const] : [];
     }),

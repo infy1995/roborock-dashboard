@@ -572,6 +572,7 @@ export function ControlsSection({
         cleaning={cleaning}
         t={t}
         disabled={controls.settingsBlocked('cleaning')}
+        suggesting={suggestion !== null}
         onOpen={() => {
           setShowing((count) => count + 1);
           setOpen(true);

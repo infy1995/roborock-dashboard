@@ -14,7 +14,10 @@ import { useRoomSettings, type RoomSettingsView } from './room-settings';
 import type { AdvisedRoom, CleaningPayload, RoomAdviceAnswer, RoomRow, RoomSettingsAnswer } from './types';
 
 const t = createTranslator('en');
-const TABLE = commands.answers.room_settings.examples.ok as RoomSettingsAnswer;
+const EXAMPLE = commands.answers.room_settings.examples.ok as RoomSettingsAnswer;
+/** Its room 1 with water: one that has none is never suggested any. */
+const ROOM_1: RoomRow = { id: 1, own: true, mode: 'vac_and_mop', fan: 102, water: 202, route: 300, passes: 1 };
+const TABLE: RoomSettingsAnswer = { ...EXAMPLE, rooms: [ROOM_1, ...EXAMPLE.rooms!.slice(1)] };
 const ADVICE = adviceExamples.examples.ok as RoomAdviceAnswer;
 /** Every room with the times of its passes. */
 const TIMED: RoomAdviceAnswer = {
@@ -133,6 +136,7 @@ describe('opening a suggestion', () => {
   it.each([
     ['unavailable', { code: 'unavailable' }],
     ['another map or rooms', { ...ADVICE, map_rooms_version: NEXT }],
+    ['another map or rooms', { ...ADVICE, map: 1 }],
   ])('that brings none (%s) says so, and the next tap asks again', async (why, given) => {
     await start();
     await open(given as RoomAdviceAnswer);
@@ -140,6 +144,22 @@ describe('opening a suggestion', () => {
     expect(lines().at(-1)).toContain(`none (%s) ${why}`);
     await open();
     expect(advice.state).toBe('open');
+  });
+
+  it('asks both once more when the settings changed between the two reads, and gives up after that', async () => {
+    await start();
+    const other = { ...ADVICE, settings_version: NEXT };
+    await open(other);
+    expect([advice.state, reads().length, asked(ROOM_ADVICE).length]).toEqual(['asking', 3, 1]);
+    await answer(reads()[2], TABLE);
+    await answer(asked(ROOM_ADVICE)[1], ADVICE);
+    expect(advice.state).toBe('open');
+    act(() => advice.close());
+    await open(other);
+    await answer(reads().at(-1)!, TABLE);
+    await answer(asked(ROOM_ADVICE).at(-1)!, other);
+    expect([advice.state, reads().length, asked(ROOM_ADVICE).length]).toEqual(['failed', 5, 4]);
+    expect(lines().at(-1)).toContain('none (%s) other settings of the rooms');
   });
 
   it('is dropped when the rooms, the connection or what allows it changed before its answer', async () => {
@@ -189,8 +209,8 @@ describe('the draft', () => {
   it('holds what each room gets, and what differs from now of the settings its mode has', async () => {
     await start();
     await open();
-    expect(valuesOf(1)).toEqual(['vac_and_mop', 104, 203, 300, 1]);
-    expect([...room(1).differs]).toEqual(['mode', 'fan', 'water']);
+    expect(valuesOf(1)).toEqual(['vac_and_mop', 104, 203, 300, 2]);
+    expect([...room(1).differs]).toEqual(['fan', 'water', 'passes']);
     // Vacuuming has no water to tell of.
     expect(valuesOf(3)).toEqual(['vacuum', 104, 200, 300, 1]);
     expect([...room(3).differs]).toEqual(['mode', 'fan', 'passes']);
@@ -203,8 +223,8 @@ describe('the draft', () => {
     act(() => advice.keep(1, true));
     act(() => advice.change(2, 'fan', '104'));
     act(() => advice.setGoal('thorough'));
-    expect([room(1).by, valuesOf(1)]).toEqual(['kept', ['vacuum', 105, 200, 300, 1]]);
-    expect([room(2).by, valuesOf(2)]).toEqual(['user', ['vac_and_mop', 104, 202, 300, 2]]);
+    expect([room(1).by, valuesOf(1)]).toEqual(['kept', ['vac_and_mop', 102, 202, 300, 1]]);
+    expect([room(2).by, valuesOf(2)]).toEqual(['user', ['vac_and_mop', 104, 201, 300, 2]]);
     expect([room(3).by, valuesOf(3)]).toEqual(['advice', ['vacuum', 104, 200, 300, 2]]);
     act(() => advice.setGoal('quick'));
     expect(room(2).values.passes).toBe(2);
@@ -235,20 +255,20 @@ describe('the draft', () => {
     expect([room(1).by, valuesOf(1)[1]]).toEqual(['user', 101]);
     // A choice in a room left as it is starts from what it has.
     act(() => advice.keep(1, true));
-    act(() => advice.change(1, 'fan', '102'));
-    expect([room(1).by, valuesOf(1)]).toEqual(['user', ['vacuum', 102, 200, 300, 1]]);
+    act(() => advice.change(1, 'fan', '103'));
+    expect([room(1).by, valuesOf(1)]).toEqual(['user', ['vac_and_mop', 103, 202, 300, 1]]);
   });
 
   it('tells how long each goal takes, and which goals change nothing against Usual', async () => {
     await start();
     await open(TIMED);
-    expect(advice.minutes).toEqual({ quick: 20, usual: 25, thorough: 35 });
+    expect(advice.minutes).toEqual({ quick: 20, usual: 35, thorough: 35 });
     expect(advice.sameAsUsual).toEqual([]);
     // Room 2 as it is now: one pass, whatever the goal.
     act(() => advice.keep(2, true));
-    expect(advice.minutes.usual).toBe(20);
+    expect(advice.minutes.usual).toBe(30);
     act(() => advice.close());
-    await open({ ...TIMED, rooms: TIMED.rooms!.filter(({ id }) => id !== 2) });
+    await open({ ...TIMED, rooms: TIMED.rooms!.filter(({ id }) => id === 3) });
     expect(advice.sameAsUsual).toEqual(['quick']);
     // The one it does not name stays as it is, and no time of it is known.
     expect([room(2).by, advice.changes.has(2), advice.minutes.usual]).toEqual(['kept', false, null]);
@@ -257,7 +277,7 @@ describe('the draft', () => {
   it('knows no time where a room has none', () => {
     const [room1] = TIMED.rooms! as AdvisedRoom[];
     const at = (values: object, seconds: AdvisedRoom['seconds'] = { dry: [60, 90], wet: [600, 900] }) =>
-      adviceMinutes([{ id: 1, values: { ...room1.goals.usual, ...values } }], [{ ...room1, seconds }]);
+      adviceMinutes([{ id: 1, values: { ...room1.goals.quick, ...values } }], [{ ...room1, seconds }]);
     expect(at({})).toBe(10);
     // Never 0.
     expect(at({ mode: 'vacuum', water: 200 })).toBe(5);
@@ -300,7 +320,7 @@ describe('saving a draft', () => {
         type: CONTROL, entity_id: VACUUM, action: 'set_room_settings', map: 0,
         map_rooms_version: TABLE.map_rooms_version, settings_version: TABLE.version,
         rooms: [
-          { id: 2, mode: 'vac_and_mop', fan: 103, water: 202, route: 300, passes: 2 },
+          { id: 2, mode: 'vac_and_mop', fan: 103, water: 201, route: 300, passes: 2 },
           { id: 3, mode: 'vacuum', fan: 104, water: 200, route: 300, passes: 1 },
         ],
       },
@@ -360,10 +380,66 @@ describe('saving a draft', () => {
     const elsewhere: RoomRow = { id: 1, own: true, mode: 'vac_and_mop', fan: 101, water: 203, route: 300, passes: 1 };
     act(() => table.read());
     await answer(reads().at(-1)!, after(elsewhere));
-    expect([advice.state, valuesOf(2)[1], [...room(1).differs]]).toEqual(['open', 104, ['fan']]);
+    expect([advice.state, valuesOf(2)[1], [...room(1).differs]]).toEqual(['open', 104, ['fan', 'passes']]);
     expect(controls.notices).toEqual([CHANGED]);
     save();
     expect(writes()[0].message.settings_version).toBe(NEXT);
+  });
+
+  it.each([
+    ['vacuum', 200],
+    ['mop', 200],
+  ])('leaves a room as it is that became dry elsewhere (%s), and gives it water only by the user', async (mode, water) => {
+    await start();
+    await open();
+    expect(advice.changes.get(1)!.water).toBe(203);
+    act(() => table.read());
+    await answer(reads().at(-1)!, after({ ...ROOM_1, mode, water }));
+    expect(controls.notices).toEqual([CHANGED]);
+    for (const goal of ['quick', 'usual', 'thorough'] as const) {
+      act(() => advice.setGoal(goal));
+      expect([room(1).by, room(1).values.water, advice.changes.has(1)]).toEqual(['kept', 200, false]);
+    }
+    save();
+    expect((writes()[0].message.rooms as RoomRow[]).map(({ id }) => id)).toEqual([2, 3]);
+    act(() => advice.change(1, 'mode', 'vac_and_mop'));
+    expect([room(1).by, advice.changes.get(1)!.water]).toEqual(['user', 202]);
+  });
+
+  it('tells of a room left as it is that changed elsewhere', async () => {
+    await start();
+    await open();
+    act(() => advice.keep(1, true));
+    act(() => table.read());
+    await answer(reads().at(-1)!, after({ ...ROOM_1, fan: 101 }));
+    expect([controls.notices, valuesOf(1)[1]]).toEqual([[CHANGED], 101]);
+  });
+
+  it('says nothing more where the settings read later are those of its own save, also after another goal', async () => {
+    await start();
+    await open();
+    act(() => {
+      controls.chooseRooms(advice.changes);
+      advice.sent();
+    });
+    const saved = after(...[...advice.changes].map(([id, values]) => ({ id, own: true, ...values })));
+    await settle(0, { code: 'timeout' });
+    const said = controls.notices;
+    expect(said.join()).toContain('didn\'t confirm');
+    act(() => advice.setGoal('thorough'));
+    act(() => table.read());
+    await answer(reads().at(-1)!, saved);
+    expect(controls.notices).toEqual(said);
+    expect([...advice.changes.keys()]).toEqual([3]);
+  });
+
+  it('keeps the rooms as last read while they are read again', async () => {
+    await start();
+    await open();
+    await again({ epoch: 1 });
+    expect([table.rooms.length, advice.state, advice.rooms.length, advice.changes.size]).toEqual([0, 'open', 3, 3]);
+    await answer(reads().at(-1)!, TABLE);
+    expect([table.rooms.length, controls.notices]).toEqual([3, []]);
   });
 
   it('says nothing of settings that became what the draft wants', async () => {
@@ -385,9 +461,19 @@ describe('saving a draft', () => {
     expect(advice.tooMany).toBe(0);
   });
 
+  it('that waited is not sent where the settings changed meanwhile, and says so of the suggestion', async () => {
+    await start();
+    act(() => void controls.chooseRoom(1, 'fan', '101'));
+    await open();
+    expect(save()).toBe(true);
+    await answer(writes()[0], { code: 'ok', room_settings: after({ ...ROOM_1, fan: 101 }, { ...TABLE.rooms![2], fan: 101 }) });
+    expect(writes()).toHaveLength(1);
+    expect([advice.state, controls.notices]).toEqual(['open', [CHANGED]]);
+  });
+
   it('waits behind another control for its turn, at most 60 s, and stays open then', async () => {
     await start();
-    act(() => void controls.chooseRoom(1, 'fan', '102'));
+    act(() => void controls.chooseRoom(1, 'fan', '101'));
     const [first] = writes();
     expect(first.message.rooms).toHaveLength(1);
     await open();

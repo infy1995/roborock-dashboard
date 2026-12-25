@@ -411,9 +411,10 @@ export type AdviceGoal = 'quick' | 'usual' | 'thorough';
 /** Why a room is suggested what it is, with the settings that this decided. */
 export interface AdviceReason {
   /** Another one is of a newer integration, and is not shown. */
-  code: 'kind' | 'floor' | 'often' | 'dry' | 'usual' | 'basic' | (string & {});
+  code: 'kind' | 'floor' | 'often' | 'dry' | 'own' | 'usual' | 'basic' | (string & {});
   fan?: number;
   water?: number;
+  route?: number;
   passes?: number;
   /** With `often`: how many days lie between its cleans, on average. */
   days?: number;

@@ -1,6 +1,6 @@
 // The Settings tab: which sections share a column at each form, and where the list of groups stands.
 import type { Locator } from '@playwright/test';
-import { expect, openDemo, openTab, shot, test } from './card';
+import { expect, openDemo, openTab, shot, swapped, test } from './card';
 
 /** The titles of the sections, by the left edge they begin at, from the left; and the widths of the columns. */
 const columns = (card: Locator) =>
@@ -277,6 +277,7 @@ test('settings for all rooms are chosen automatically in the sheet and saved at 
   }).toPass();
   await start.click();
   await expect(sheet.getByRole('heading', { name: 'Suggestion for the rooms' })).toBeFocused();
+  await swapped(page);
   const rows = sheet.locator('.suggest-room');
   await rows.first().click();
   await sheet.getByRole('radio', { name: /^More thorough/ }).click();

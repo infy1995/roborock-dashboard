@@ -3,7 +3,7 @@
 // and what a choice sends is in the unit tests (src/ui/settings.test.tsx), and the
 // sheet of a phone, which needs a real modal dialog.
 import type { Locator, Page } from '@playwright/test';
-import { drawn, expect, keepLog, loadedMap, openDemo, openTab, resize, test, touchSession } from './card';
+import { drawn, expect, keepLog, loadedMap, openDemo, openTab, resize, test, touchSession, swapped } from './card';
 
 /**
  * Counts the controls the card sends, by its debug line at the moment it sends one
@@ -317,6 +317,7 @@ test('taps on two rooms in Order number them 1 and 2, and Save sends that order'
     await room.click();
     await expect(room.locator('.map-room-check')).toHaveText(String(picked.length));
   }
+  await swapped(page);
   await card.getByRole('button', { name: 'Save', exact: true }).click();
   await expect
     .poll(async () => (await lines()).filter((line) => line.startsWith('answered roborock_dashboard/control order')))
@@ -336,6 +337,7 @@ for (const [form, width, shown] of [
     const order = card.getByRole('button', { name: 'Order', exact: true });
     await order.click();
     await expect(card.locator(shown)).toBeFocused();
+    await swapped(page);
     await card.getByRole('button', { name: 'Cancel', exact: true }).click();
     await expect(order).toBeFocused();
   });
@@ -372,8 +374,7 @@ for (const [place, state] of [
     }
     const cancel = card.getByRole('button', { name: 'Cancel', exact: true });
     await expect(cancel).toBeInViewport({ ratio: 1 });
-    // What just came takes no tap at once.
-    await page.waitForTimeout(600);
+    await swapped(page);
     const box = (await cancel.boundingBox())!;
     const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
     await page.touchscreen.tap(x, y);

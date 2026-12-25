@@ -207,10 +207,13 @@ export function SettingsLine({
   cleaning,
   t,
   disabled,
+  suggesting = false,
   onOpen,
 }: {
   cleaning: CleaningPayload;
   t: Translate;
+  /** A suggestion for the rooms that is not saved yet stands in the sheet. */
+  suggesting?: boolean;
   /** The settings wait: the rows would be dimmed. */
   disabled: boolean;
   onOpen(): void;
@@ -219,7 +222,7 @@ export function SettingsLine({
     <Icon key="icon" name="cleaningMode" size={24} />,
     <span key="text" class="settings-line-text">
       <span>{t('settings.line')}</span>
-      <span class="settings-line-summary">{settingsSummary(cleaning, t)}</span>
+      <span class="settings-line-summary">{suggesting ? t('suggest.title') : settingsSummary(cleaning, t)}</span>
     </span>,
   ];
   if (!cleaning.editable) {

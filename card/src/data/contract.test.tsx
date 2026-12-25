@@ -729,7 +729,7 @@ describe('the control command', () => {
         expect(Object.keys(values)).toEqual(['mode', 'fan', 'water', 'route', 'passes']);
         // Each one is a reason that the card has words for.
         for (const reason of reasons) {
-          expect(reasonText(reason, { kind: 'bedroom', floor: 'wood' }, createTranslator('en'), 'en')).not.toBeNull();
+          expect(reasonText(reason, { kind: 'bedroom', floor: 'wood', values }, createTranslator('en'), 'en')).not.toBeNull();
         }
       }
     }

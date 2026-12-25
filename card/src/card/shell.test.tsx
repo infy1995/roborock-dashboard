@@ -3409,6 +3409,9 @@ describe('the settings of the rooms in the shell', () => {
   let data: PanelProps['data'];
   /** What `room_advice` answers. */
   let advice: object = {};
+  /** What `room_settings` answers beside the example, and `control` in its place. */
+  let table: object = {};
+  let control: Promise<object> | null = null;
   const panels: PanelDef[] = [
     {
       id: 'now', titleKey: 'panel.now', icon: 'now',
@@ -3433,7 +3436,7 @@ describe('the settings of the rooms in the shell', () => {
           return held.then(() => example as T);
         }
         const { ok } = commands.answers.room_settings.examples;
-        const settings = { ...ok, modes: options.modes ?? ok.modes, map: example.map, map_rooms_version: example.version };
+        const settings = { ...ok, modes: options.modes ?? ok.modes, map: example.map, map_rooms_version: example.version, ...table };
         return Promise.resolve(
           (type === 'roborock_dashboard/map_rooms'
             ? options.grid === undefined ? example : options.grid
@@ -3444,7 +3447,7 @@ describe('the settings of the rooms in the shell', () => {
                 : type === 'roborock_dashboard/room_advice'
                   ? advice
                   : type === 'roborock_dashboard/control'
-                  ? { code: 'ok', room_settings: { ...settings, version: 'ffffffffffffffff' } }
+                  ? control ?? { code: 'ok', room_settings: { ...settings, version: 'ffffffffffffffff' } }
                   : { read: 'busy', cleaning: null }) as T,
         );
       },
@@ -3558,6 +3561,96 @@ describe('the settings of the rooms in the shell', () => {
     const writes = sent.filter((one) => one.action !== undefined) as unknown as { action: string; rooms: { id: number }[] }[];
     expect(writes.map(({ action, rooms }) => [action, rooms.map(({ id }) => id)])).toEqual([['set_room_settings', [2, 3]]]);
     expect(data.controls!.suggestion).toBeNull();
+  });
+
+  describe('an open suggestion', () => {
+    const NEXT = 'eeeeeeeeeeeeeeee';
+    afterEach(() => {
+      table = {};
+      control = null;
+    });
+    const opened = async () => {
+      const shown = await showRooms();
+      await rowsShown();
+      advice = { ...roomAdvice.examples.ok, map: example.map, map_rooms_version: example.version };
+      await settle(() => data.controls!.roomSettings!.suggest!.open());
+      await settle();
+      const writes = () => shown.sent.filter((one) => one.action !== undefined).length;
+      return { ...shown, writes };
+    };
+    const suggestion = () => data.controls!.suggestion!;
+    const readAgain = async () => {
+      await settle(() => suggestion().read());
+      await settle();
+    };
+
+    it('that did not come is told to the list', async () => {
+      await showRooms();
+      await rowsShown();
+      advice = { code: 'unavailable' };
+      expect(data.controls!.roomSettings!.suggest!.failed).toBe(false);
+      await settle(() => data.controls!.roomSettings!.suggest!.open());
+      await settle();
+      expect([data.controls!.roomSettings!.suggest!.failed, data.controls!.suggestion]).toEqual([true, null]);
+    });
+
+    it('waits while it saves, while the vacuum is not free and while the settings are not known', async () => {
+      const { inState, writes } = await opened();
+      const state = () => [suggestion().known, suggestion().saving, suggestion().blocked];
+      expect(state()).toEqual([true, false, false]);
+      await inState('returning');
+      expect(state()).toEqual([true, false, true]);
+      await inState('docked');
+      let answer!: (value: object) => void;
+      control = new Promise((resolve) => (answer = resolve));
+      await settle(() => suggestion().save());
+      expect([state(), writes()]).toEqual([[true, true, false], 1]);
+      await settle(() => answer({ code: 'timeout' }));
+      expect(state()[1]).toBe(false);
+      const { fake, send } = await opened();
+      table = { code: 'unavailable' };
+      await settle(() => fake.reconnect());
+      await send();
+      await settle();
+      expect(suggestion().known).toBe(false);
+    });
+
+    it('says that the settings changed elsewhere, and saves only by those it shows', async () => {
+      const { writes } = await opened();
+      const { rooms } = commands.answers.room_settings.examples.ok;
+      table = { version: NEXT, rooms: rooms.map((room) => (room.id === 3 ? { ...room, fan: 101 } : room)) };
+      const old = suggestion().save;
+      await readAgain();
+      expect(data.controls!.notices).toEqual(['The room settings changed meanwhile. Check the suggestion and save again.']);
+      // A tap on what was drawn before the new settings came.
+      await settle(old);
+      expect(writes()).toBe(0);
+      await settle(() => suggestion().save());
+      expect(writes()).toBe(1);
+    });
+
+    it('sends nothing for more rooms than the vacuum has a place for', async () => {
+      table = { free_rooms: 0 };
+      const { writes } = await opened();
+      expect(suggestion().tooMany).toBe(1);
+      await settle(() => suggestion().save());
+      expect(writes()).toBe(0);
+    });
+
+    it('does not take its own save, read later, for a change elsewhere', async () => {
+      await opened();
+      control = Promise.resolve({ code: 'timeout' });
+      const saved = new Map(suggestion().changes);
+      await settle(() => suggestion().save());
+      await settle();
+      const said = data.controls!.notices;
+      expect(said).toHaveLength(1);
+      await act(() => suggestion().setGoal('thorough'));
+      const { rooms } = commands.answers.room_settings.examples.ok;
+      table = { version: NEXT, rooms: rooms.map((room) => ({ ...room, ...saved.get(room.id), own: true })) };
+      await readAgain();
+      expect(data.controls!.notices).toEqual(said);
+    });
   });
 
   it('closes a suggestion as a clean begins, in another mode and as Zones is chosen', async () => {

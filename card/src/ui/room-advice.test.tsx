@@ -49,7 +49,7 @@ const ROOMS = [
 const suggestion = (more: Partial<Suggestion> = {}): Suggestion => ({
   state: 'open', goal: 'usual', rooms: ROOMS, minutes: { quick: 45, usual: 60, thorough: 85 }, sameAsUsual: [], basic: false,
   changes: new Map(ROOMS.map(({ id, values }) => [id, values])), tooMany: 0,
-  open: vi.fn(), setGoal: vi.fn(), change: vi.fn(), keep: vi.fn(), close: vi.fn(),
+  open: vi.fn(), setGoal: vi.fn(), change: vi.fn(), keep: vi.fn(), sent: vi.fn(), close: vi.fn(),
   names: NAMES, language: 'en', modes, status: 'ready', read: vi.fn(), known: true, saving: false, blocked: false, save: vi.fn(),
   ...more,
 });
@@ -140,12 +140,17 @@ describe('the suggestion', () => {
     expect(given.setGoal).toHaveBeenCalledWith('thorough');
   });
 
-  it('without past cleans has no times and says so; a goal like Usual waits and says why', async () => {
+  it('a goal like Usual waits and says why; not without past cleans, which has no times and says that', async () => {
     const minutes = { quick: null, usual: null, thorough: null };
-    const given = suggestion({ basic: true, minutes, sameAsUsual: ['quick'] });
-    await show({ suggestion: given });
+    await show({ suggestion: suggestion({ basic: true, minutes, sameAsUsual: ['quick'] }) });
     expect(texts(root, '.suggest > .control-note')).toEqual([
       'For now these are basic settings. After a few cleans the card will use how the vacuum usually cleans here.',
+      'Nothing goes to the vacuum until you save.',
+    ]);
+    expect(goals().map(waits)).toEqual([false, false, false]);
+    const given = suggestion({ minutes, sameAsUsual: ['quick'] });
+    await again({ suggestion: given });
+    expect(texts(root, '.suggest > .control-note')).toEqual([
       'No difference: you already clean this way.',
       'Nothing goes to the vacuum until you save.',
     ]);
@@ -164,6 +169,14 @@ describe('the suggestion', () => {
     // A room that stays dry has no water, but its column.
     expect(levels('Living room')).toHaveLength(2);
     expect(row('Living room').querySelector('.suggest-levels')!.children).toHaveLength(3);
+  });
+
+  it('shows a room whose only reason it does not know, without one', async () => {
+    await show({ suggestion: suggestion({ rooms: [{ ...ROOMS[1], reasons: [{ code: 'pet' }] }] }) });
+    expect([notes('Bathroom'), levels('Bathroom').length]).toEqual([['No settings until now'], 3]);
+    await tap(row('Bathroom'));
+    expect(notes('Bathroom')).toEqual(['No settings until now']);
+    expect(button('Leave as it is')).toBeDefined();
   });
 
   it('opens one room with all its reasons, what it has now, and its choices', async () => {
@@ -293,6 +306,38 @@ describe('where the suggestion stands', () => {
     await again({ form: 'narrow' });
     expect(document.activeElement).toBe(sheet().querySelector('.suggest-start'));
     expect(sheet().open).toBe(true);
+  });
+
+  it('begins at the top of the sheet, names what scrolls, and has no way back while it saves', async () => {
+    await show({ form: 'narrow' });
+    await openSheet();
+    expect(sheet().dataset.scrollName).toBe('How to clean');
+    sheet().scrollTop = 120;
+    const given = suggestion({ saving: true });
+    await again({ form: 'narrow', suggestion: given });
+    expect([sheet().scrollTop, sheet().dataset.scrollName]).toEqual([0, 'Suggestion for the rooms']);
+    const back = button('Back to the settings', sheet());
+    expect(waits(back)).toBe(true);
+    await tap(back);
+    expect(given.close).not.toHaveBeenCalled();
+  });
+
+  it('is named by the Settings line of a phone while it waits', async () => {
+    await show({ form: 'narrow', suggestion: suggestion() });
+    expect(texts(root, '.settings-line-summary')).toEqual(['Suggestion for the rooms']);
+    await again({ form: 'narrow' });
+    expect(texts(root, '.settings-line-summary')).not.toEqual(['Suggestion for the rooms']);
+  });
+
+  it('leaves no note, as the card gets wide under it, for a later close of the sheet', async () => {
+    await show({ form: 'narrow', suggestion: suggestion() });
+    await openSheet();
+    await again({ form: 'wide', suggestion: suggestion() });
+    await again({ form: 'narrow' });
+    await openSheet();
+    await tap(button('Close', sheet()));
+    await act(() => new Promise<void>((done) => setTimeout(done)));
+    expect(document.activeElement!.classList.contains('setting-row')).toBe(false);
   });
 
   it('moves from the sheet to the section as the card gets wide', async () => {

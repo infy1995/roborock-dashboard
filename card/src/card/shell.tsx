@@ -597,8 +597,12 @@ export function Shell(props: {
                     saving: buttons.roomValues.size > 0,
                     blocked: buttons.settingsBlocked('rooms'),
                     save: () => {
-                      if (advice.tooMany === 0 && roomSettings.version === roomSettings.now()?.version) {
-                        buttons.chooseRooms(advice.changes);
+                      if (
+                        advice.tooMany === 0 &&
+                        roomSettings.version === roomSettings.now()?.version &&
+                        buttons.chooseRooms(advice.changes)
+                      ) {
+                        advice.sent();
                       }
                     },
                   }

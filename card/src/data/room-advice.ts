@@ -8,7 +8,7 @@ import type { SettingKey } from './controls';
 import type { Hass } from './hass';
 import { keyOf, requestOfMap } from './map-read';
 import type { RoomGrid } from './map-rooms';
-import { roomText, withValue, type RoomSettingsView } from './room-settings';
+import { ROOM_KEYS, roomText, withValue, type RoomSettingsView } from './room-settings';
 import type { AdviceGoal, AdvisedRoom, AdviceReason, RoomAdviceAnswer, RoomModeSettings, RoomRow, RoomValues } from './types';
 
 export const ROOM_ADVICE = 'roborock_dashboard/room_advice';
@@ -52,6 +52,8 @@ export interface RoomAdvice {
   setGoal(goal: AdviceGoal): void;
   change(id: number, key: SettingKey, option: string): void;
   keep(id: number, on: boolean): void;
+  /** What `changes` holds goes to the vacuum: that the vacuum has it later is no news. */
+  sent(): void;
   /** Closes the draft: the user's Cancel, or a save that the vacuum took. */
   close(): void;
 }
@@ -84,17 +86,21 @@ interface Draft {
   advised: readonly AdvisedRoom[];
   basic: boolean;
   choices: ReadonlyMap<number, Choice>;
+  /** What the last Save sent. */
+  sent: ReadonlyMap<number, RoomValues>;
   /** The settings of the rooms as last known, also while they are read again. */
   rows: readonly RoomRow[];
 }
 
-const KEYS: readonly SettingKey[] = ['mode', 'fan', 'water', 'route', 'passes'];
 const NO_WATER = 200;
 const STEP_MINUTES = 5;
 const NO_MINUTES = { quick: null, usual: null, thorough: null } as const;
 
 const offers = ({ mode }: RoomValues, key: SettingKey, modes: readonly RoomModeSettings[]): boolean =>
   key === 'mode' || !!modes.find((one) => one.mode === mode)?.settings.some((row) => row.key === key && row.options.length > 0);
+
+/** Without water, in any mode. */
+const isDry = ({ mode, water }: RoomValues) => mode === 'vacuum' || water === NO_WATER;
 
 const sameSet = (one: RoomValues, other: RoomValues, modes: readonly RoomModeSettings[]) =>
   roomText(one, modes) === roomText(other, modes);
@@ -130,9 +136,10 @@ function draftRooms(
     const { id } = now;
     const room = advised.find((one) => one.id === id);
     const choice = choices.get(id);
-    // One that the suggestion does not name stays as it is.
-    const by = choice?.by ?? (room ? 'advice' : 'kept');
     const { reasons, ...suggested } = room?.goals[goal] ?? { reasons: [], ...now };
+    // One that the suggestion does not name stays as it is, and so does one that became dry
+    // since: only the user gives such a room water.
+    const by = choice?.by ?? (room && !(now.own && isDry(now) && !isDry(suggested)) ? 'advice' : 'kept');
     const values: RoomValues = by === 'kept' ? now : by === 'user' ? choice!.own! : suggested;
     return {
       id,
@@ -142,7 +149,7 @@ function draftRooms(
       kind: room?.kind ?? null,
       floor: room?.floor ?? null,
       by,
-      differs: new Set(KEYS.filter((key) => values[key] !== now[key] && offers(values, key, modes))),
+      differs: new Set(ROOM_KEYS.filter((key) => values[key] !== now[key] && offers(values, key, modes))),
     };
   });
 }
@@ -198,14 +205,16 @@ export function useRoomAdvice(
     if (!shown || rows === shown.rows) {
       return;
     }
-    const before = new Map(shown.rows.map((row) => [row.id, row]));
+    const before = new Map(draftRooms(shown, shown.goal, shown.rows, modes).map((room) => [room.id, room]));
     const changed = rows.filter((row) => {
       const was = before.get(row.id);
-      const mine = rooms.find((one) => one.id === row.id);
-      // What the draft wants is no news: it is most often its own save that this shows.
-      return (!was || was.own !== row.own || !sameSet(was, row, modes)) && !(row.own && mine && sameSet(mine.values, row, modes));
+      const isRow = (values: RoomValues | undefined) => !!values && sameSet(values, row, modes);
+      // What the draft wanted, or sent before the user changed it again, is no news: it is
+      // most often its own save that this shows.
+      return !(was?.now.own === row.own && isRow(was.now)) && !(row.own && (isRow(was?.values) || isRow(shown.sent.get(row.id))));
     }).length;
-    setDraft({ ...shown, rows });
+    // From the state as it is then: a tap may have changed the draft since this render.
+    setDraft((old) => old && { ...old, rows });
     if (changed > 0) {
       console.debug('roborock-dashboard-card: room suggestion: %s room(s) changed meanwhile', changed);
       latest.current.input.onChanged();
@@ -222,20 +231,40 @@ export function useRoomAdvice(
   const start = async (tap: object) => {
     const at = latest.current;
     const holds = () => asking.current === tap;
-    await at.table.ask();
-    if (!holds()) {
-      return;
+    const ask = async () => {
+      await at.table.ask();
+      if (!holds()) {
+        return null;
+      }
+      const answer = await requestOfMap<RoomAdviceAnswer>(at.hass, at.entityId, ROOM_ADVICE);
+      if (!holds()) {
+        console.debug('roborock-dashboard-card: room suggestion: an answer for another moment; dropped');
+        return null;
+      }
+      const now = latest.current.table.now();
+      const why =
+        answer.code !== 'ok'
+          ? answer.code
+          : !now || answer.map !== now.map || answer.map_rooms_version !== now.map_rooms_version
+            ? 'another map or rooms'
+            : answer.settings_version !== now.version
+              ? 'other settings of the rooms'
+              : null;
+      return { answer: answer as RoomAdviceAnswer, now: now!, why };
+    };
+    let got = await ask();
+    if (got?.why === 'other settings of the rooms') {
+      // They changed between the two reads.
+      console.debug('roborock-dashboard-card: room suggestion: %s; asked once more', got.why);
+      got = await ask();
     }
-    const answer = await requestOfMap<RoomAdviceAnswer>(at.hass, at.entityId, ROOM_ADVICE);
-    if (!holds()) {
-      console.debug('roborock-dashboard-card: room suggestion: an answer for another moment; dropped');
+    if (!got) {
       return;
     }
     asking.current = null;
-    const now = latest.current.table.now();
-    const fits = answer.code === 'ok' && now && answer.map === now.map && answer.map_rooms_version === now.map_rooms_version;
-    if (!fits) {
-      console.debug('roborock-dashboard-card: room suggestion: none (%s)', answer.code === 'ok' ? 'another map or rooms' : answer.code);
+    const { answer, now, why } = got;
+    if (why !== null) {
+      console.debug('roborock-dashboard-card: room suggestion: none (%s)', why);
       setAsked('failed');
       return;
     }
@@ -250,6 +279,7 @@ export function useRoomAdvice(
       advised,
       basic: Object.keys(answer.usual!).length === 0 && advised.every(({ seconds }) => !seconds.dry && !seconds.wet),
       choices: new Map(),
+      sent: new Map(),
       rows: now.rooms,
     });
   };
@@ -306,6 +336,7 @@ export function useRoomAdvice(
       const own = shown?.choices.get(id)?.own;
       choose(id, on ? { by: 'kept', own } : own ? { by: 'user', own } : null);
     },
+    sent: () => setDraft((old) => old && { ...old, sent: changes }),
     close: () => setDraft(null),
   };
 }

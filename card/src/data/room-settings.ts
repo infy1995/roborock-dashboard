@@ -13,6 +13,9 @@ import type { RoomModeSettings, RoomRow, RoomSettingsAnswer, RoomValues } from '
 
 export const ROOM_SETTINGS = 'roborock_dashboard/room_settings';
 
+/** The settings of a room, in the order in which they are shown. */
+export const ROOM_KEYS: readonly SettingKey[] = ['mode', 'fan', 'water', 'route', 'passes'];
+
 /** The settings of the rooms of one map, with the version that a change of them names. */
 export interface RoomTable {
   version: string;

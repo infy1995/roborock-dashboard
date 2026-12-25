@@ -12,6 +12,8 @@ const SUCTION_BARS: Readonly<Record<number, number>> = { 101: 1, 102: 2, 103: 3,
 /** Those of the named amounts of water, of 3, by their code less 200. */
 const WATER_BARS: Readonly<Record<number, number>> = { 1: 1, 5: 1, 2: 2, 3: 3, 6: 3, 8: 3 };
 
+const NO_WATER = 200;
+
 export const suctionBars = (code: number): number => SUCTION_BARS[code] ?? 0;
 
 /** The bars of an amount of water: the slider's 30 steps in thirds around its marks 5, 15 and 25. */
@@ -33,10 +35,26 @@ function decided({ fan, water }: AdviceReason, t: Translate, language: string): 
   return capitalize(new Intl.ListFormat(localeFor(language), { type: 'conjunction' }).format(parts));
 }
 
+/**
+ * That the settings are the usual ones of the home. Where the past cleans told only some of
+ * them, those are named; the passes only where they are all it told, as the goal moves them.
+ */
+function asUsual(reason: AdviceReason, water: number, t: Translate, language: string): string {
+  const all = water === NO_WATER ? (['fan'] as const) : (['fan', 'water', 'route'] as const);
+  const known = all.filter((key) => reason[key] !== undefined);
+  const told = known.length === 0 && reason.passes !== undefined ? (['passes'] as const) : known;
+  if (told.length === 0 || known.length === all.length) {
+    return t('suggest.as_usual');
+  }
+  const names = told.map((key) => t(`settings.${key}`).toLocaleLowerCase(localeFor(language)));
+  const settings = capitalize(new Intl.ListFormat(localeFor(language), { type: 'conjunction' }).format(names));
+  return t('suggest.kind', { settings, why: t('suggest.usual_these') });
+}
+
 /** Why a room gets what is suggested; null for a reason this card does not know. */
 export function reasonText(
   reason: AdviceReason,
-  { kind, floor }: Pick<DraftRoom, 'kind' | 'floor'>,
+  { kind, floor, values }: Pick<DraftRoom, 'kind' | 'floor' | 'values'>,
   t: Translate,
   language: string,
 ): string | null {
@@ -51,8 +69,10 @@ export function reasonText(
       return t('suggest.often', { passes: reason.passes!, n: reason.days! });
     case 'dry':
       return t('suggest.dry');
+    case 'own':
+      return t('suggest.own');
     case 'usual':
-      return t('suggest.as_usual');
+      return asUsual(reason, values.water, t, language);
     case 'basic':
       return t('suggest.basic');
     default:

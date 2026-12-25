@@ -252,7 +252,8 @@ shown; one that may have changed it without saying how forgets it (`takeRooms`).
 waits remembers what each of its rooms was (`built`) and is dropped as `settings_changed`
 where a room is neither that nor what the write before it left.
 `useRoomAdvice` (`card/src/data/room-advice.ts`, in the shell) is the suggestion for them: a tap reads
-the table again and then `room_advice`, and its answer opens a draft that `card/src/ui/room-advice.tsx`
+the table again and then `room_advice` (both once more when the answer is for another version of the
+settings), and its answer opens a draft that `card/src/ui/room-advice.tsx`
 shows. Save gives the rooms that change to `useControls().chooseRooms`, which is `chooseRoom` for
 several rooms with the mark `suggested`: the same queue, the same `built`, one request, notices that speak of
 the suggestion, and `suggestionSaved`, which closes the draft once the vacuum took it. `free_rooms` of the table says how many

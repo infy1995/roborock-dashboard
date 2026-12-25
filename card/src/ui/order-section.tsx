@@ -3,6 +3,7 @@
 import type { Ref } from 'preact';
 import type { Translate } from '../i18n';
 import { ActionButton } from './controls';
+import { SaveRow } from './save-row';
 import { Section } from './section';
 
 /**
@@ -61,33 +62,9 @@ export function OrderSection({
     <>
       <Section class="controls part-controls" icon="order" title={t('order.title')} sectionRef={main}>
         {note}
-        <div class="control-row order-row">
-          <ActionButton
-            class="control control-main"
-            icon="chosen"
-            label={t('order.save')}
-            disabled={disabled || saving}
-            pending={saving}
-            onPress={() => {
-              if (!disabled && !saving) {
-                onSave();
-              }
-            }}
-          />
+        <SaveRow class="order-row" waits={disabled} saving={saving} onSave={onSave} onCancel={onCancel} t={t}>
           {restart}
-          <ActionButton
-            class="control control-secondary"
-            icon="close"
-            label={t('order.cancel')}
-            disabled={saving}
-            pending={false}
-            onPress={() => {
-              if (!saving) {
-                onCancel();
-              }
-            }}
-          />
-        </div>
+        </SaveRow>
       </Section>
       <Section class="controls-settings part-settings order-settings" icon="order" title={t('order.title')} sectionRef={settings}>
         {note}

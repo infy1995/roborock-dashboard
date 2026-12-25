@@ -124,6 +124,7 @@ export function SettingsSheet({
   }, [wanted]);
   const askMode = askModeOf(view, blocked, onAskMode);
   const line = own?.line ?? view.line;
+  const name = t(suggestion ? 'suggest.title' : 'settings.sheet_title');
   return (
     <ModalDialog
       dialogRef={dialogRef}
@@ -133,7 +134,7 @@ export function SettingsSheet({
       onClose={onClose}
       class="settings-sheet"
       labelledBy="settings-sheet-title"
-      scrollName={t('settings.sheet_title')}
+      scrollName={name}
     >
       {wanted && (
         <div class="sheet" ref={body}>
@@ -150,7 +151,7 @@ export function SettingsSheet({
                 />
               )}
               <h2 id="settings-sheet-title" ref={title} tabIndex={-1}>
-                {t(suggestion ? 'suggest.title' : 'settings.sheet_title')}
+                {name}
               </h2>
               <IconButton
                 icon="close"

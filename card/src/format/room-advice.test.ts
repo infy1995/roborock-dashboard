@@ -6,8 +6,9 @@ import { changeLines, changeText, reasonText, suctionBars, waterBars, whyLines }
 const en = createTranslator('en');
 const pl = createTranslator('pl');
 const NOW: RoomRow = { id: 1, own: true, mode: 'mop', fan: 105, water: 202, route: 304, passes: 1 };
+const VALUES = { mode: 'vac_and_mop', fan: 103, water: 201, route: 300, passes: 2 };
 const room = (more: Partial<DraftRoom> = {}): DraftRoom => ({
-  id: 1, now: NOW, values: { mode: 'vac_and_mop', fan: 103, water: 201, route: 300, passes: 2 },
+  id: 1, now: NOW, values: VALUES,
   reasons: [{ code: 'kind', fan: 103, water: 201 }, { code: 'often', passes: 2, days: 3 }],
   kind: 'bedroom', floor: 'wood', by: 'advice', differs: new Set(['mode', 'fan', 'water', 'route', 'passes']), ...more,
 });
@@ -28,7 +29,13 @@ describe('why a room gets what is suggested', () => {
     ],
     [{ code: 'often', passes: 2, days: 3 }, {}, '2 passes: cleaned about every 3 days', '2 przejazdy: sprzątany co ok. 3 dni'],
     [{ code: 'dry' }, {}, 'No mopping: the vacuum only vacuums here', 'Bez mopowania: robot tu tylko odkurza'],
+    [{ code: 'own', passes: 2 }, {}, 'Passes as set for this room until now', 'Przejazdy jak dotąd w tym pokoju'],
     [{ code: 'usual' }, {}, 'As usual in this home', 'Tak jak zwykle w domu'],
+    [{ code: 'usual', fan: 103, water: 201, route: 300 }, {}, 'As usual in this home', 'Tak jak zwykle w domu'],
+    [{ code: 'usual', fan: 103, passes: 1 }, { values: { ...VALUES, water: 200 } }, 'As usual in this home', 'Tak jak zwykle w domu'],
+    // What the past cleans did not tell is not claimed.
+    [{ code: 'usual', fan: 103, water: 201 }, {}, 'Suction and water: as usual in this home', 'Moc ssania i woda: tak jak zwykle w domu'],
+    [{ code: 'usual', passes: 1 }, {}, 'Passes: as usual in this home', 'Przejazdy: tak jak zwykle w domu'],
     [{ code: 'basic' }, {}, 'Basic settings', 'Ustawienia podstawowe'],
   ])('%o', (one, more, english, polish) => {
     expect(reason(one, more)).toEqual([english, polish]);

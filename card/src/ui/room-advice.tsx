@@ -14,11 +14,11 @@ import type { RoomModeSettings } from '../data/types';
 import { changeLines, changeText, suctionBars, waterBars, whyLines } from '../format/room-advice';
 import { DASH } from '../format/values';
 import type { Translate } from '../i18n';
-import { ActionButton } from './controls';
 import { Icon } from './icon';
 import { Level } from './level';
 import { RadioTabs } from './radio-tabs';
 import { Choices, byName, useRowFocus, type RoomsShown } from './room-settings';
+import { SaveRow } from './save-row';
 import { Section } from './section';
 import { SettingRow } from './setting-list';
 
@@ -135,7 +135,9 @@ function AdviceRoom({
 
 /** The goals and the rooms, between the head and `SuggestionActions` of either place. */
 export function SuggestionBody({ suggestion, t }: { suggestion: Suggestion; t: Translate }) {
-  const { goal, minutes, sameAsUsual, saving, rooms } = suggestion;
+  const { goal, minutes, basic, saving, rooms } = suggestion;
+  // Without past cleans nothing is known of how the home is cleaned.
+  const same = basic ? [] : suggestion.sameAsUsual;
   const [openRoom, setOpenRoom] = useState<number | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const rows = useRef(new Map<number, HTMLElement | null>());
@@ -143,19 +145,19 @@ export function SuggestionBody({ suggestion, t }: { suggestion: Suggestion; t: T
   const timed = Object.values(minutes).some((one) => one !== null);
   return (
     <div class="suggest" ref={box}>
-      {suggestion.basic && <p class="control-note">{t('suggest.no_history')}</p>}
+      {basic && <p class="control-note">{t('suggest.no_history')}</p>}
       <RadioTabs
         label={t('suggest.title')}
         tabs={GOALS.map((value) => ({
           value,
           label: t(`suggest.goal_${value}`),
           note: minutes[value] === null ? undefined : t('suggest.minutes', { n: minutes[value] }),
-          waits: saving || sameAsUsual.includes(value),
+          waits: saving || same.includes(value),
         }))}
         chosen={goal}
         onChoose={suggestion.setGoal}
       />
-      {sameAsUsual.length > 0 && <p class="control-note">{t('suggest.same')}</p>}
+      {same.length > 0 && <p class="control-note">{t('suggest.same')}</p>}
       <p class="control-note">
         {timed && `${t('suggest.cleaning_only')} `}
         {t('suggest.until_saved')}
@@ -181,7 +183,7 @@ export function SuggestionBody({ suggestion, t }: { suggestion: Suggestion; t: T
 /** Save and Cancel, with the line that says why Save waits. */
 export function SuggestionActions({ suggestion, t }: { suggestion: Suggestion; t: Translate }) {
   const { changes, tooMany, known, saving, blocked, rooms, status } = suggestion;
-  const waits = !known || saving || blocked || tooMany > 0 || changes.size === 0;
+  const waits = !known || blocked || tooMany > 0 || changes.size === 0;
   const why = blocked && !saving
     ? t('settings.rooms_wait')
     : tooMany > 0
@@ -203,31 +205,7 @@ export function SuggestionActions({ suggestion, t }: { suggestion: Suggestion; t
         />
       )}
       {why !== null && <p class="control-note suggest-why">{why}</p>}
-      <div class="control-row suggest-row">
-        <ActionButton
-          class="control control-main"
-          icon="chosen"
-          label={t('order.save')}
-          disabled={waits}
-          pending={saving}
-          onPress={() => {
-            if (!waits) {
-              suggestion.save();
-            }
-          }}
-        />
-        <ActionButton
-          class="control control-secondary"
-          label={t('order.cancel')}
-          disabled={saving}
-          pending={false}
-          onPress={() => {
-            if (!saving) {
-              suggestion.close();
-            }
-          }}
-        />
-      </div>
+      <SaveRow class="suggest-row" waits={waits} saving={saving} onSave={suggestion.save} onCancel={suggestion.close} t={t} />
     </>
   );
 }
