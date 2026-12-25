@@ -394,7 +394,11 @@ export function useScheduleControls(
   // A Save without an answer may be shown later: then its draft is done.
   const drafted = kept.draft && entryOf(schedules, kept.draft.draft.id);
   const wasSaved = !!drafted && kept.said?.id === drafted.id && isUnsure(kept.said.answer);
-  if (kept.draft && drafted && kept.out?.schedule !== drafted.id && (wasSaved || isOwn(kept.draft)) && isStored(kept.draft, drafted, grid)) {
+  // The answer may come before the list: an entry that the Save was sent for is the one of before.
+  const saving = kept.said?.call;
+  const isBefore = !!drafted && saving?.action === 'save_schedule' && saving.schedule === drafted.id && saving.version === drafted.version;
+  const isUsers = kept.draft !== null && (wasSaved || isOwn(kept.draft));
+  if (kept.draft && drafted && kept.out?.schedule !== drafted.id && isUsers && !isBefore && isStored(kept.draft, drafted, grid)) {
     console.debug('roborock-dashboard-card: schedule: the vacuum has what the form holds; the form is done');
     kept.draft = null;
     kept.open = drafted.id;

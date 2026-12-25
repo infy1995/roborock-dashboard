@@ -836,6 +836,23 @@ describe('useScheduleControls', () => {
         grid = null;
       });
 
+      it.each(['the list', 'the answer'])('but not by the clean of before, stored at another time and still on: %s first', async (first) => {
+        const elsewhere = [stored({ version: 'v2', time: '09:00' })];
+        await again({ entries: [stored()] });
+        await save(untouched);
+        if (first === 'the list') {
+          await again({ entries: elsewhere });
+        }
+        await answer(0, { code: 'saved_differently', differs: 'time_or_place', schedule: elsewhere[0] });
+        const holds = () => {
+          expect(keepOf().draft?.draft).toMatchObject({ version: 'v2', time: '17:30' });
+          expect(controls.notice?.text).toMatch(/Delete this clean\.$/);
+        };
+        holds();
+        await again({ entries: elsewhere });
+        holds();
+      });
+
       it('also one that was only to be turned on, but no form that was only shown', async () => {
         const [off, on] = [stored({ state: 'off' }), stored({ version: 'v2' })];
         const lines = () => vi.mocked(console.debug).mock.calls.join('\n');
