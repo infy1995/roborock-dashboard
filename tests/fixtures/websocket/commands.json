@@ -271,6 +271,14 @@
         { "id": 2, "mode": "vacuum", "fan": 102, "water": 200, "route": null, "passes": 1 }
       ]
     },
+    "control_reset_room_settings": {
+      "type": "roborock_dashboard/control",
+      "entity_id": "vacuum.robot",
+      "action": "reset_room_settings",
+      "map": 0,
+      "map_rooms_version": "208732d03d5584ab",
+      "settings_version": "124f0f3c4b17af30"
+    },
     "control_custom_rooms": {
       "type": "roborock_dashboard/control",
       "entity_id": "vacuum.robot",

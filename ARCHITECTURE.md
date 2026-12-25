@@ -25,7 +25,7 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 | `map_bound.py` | `MapBound`, a value of the robot kept in memory for one map and the version of its rooms (the cleaning order, the settings of each room): what answers a client without a request within `MAP_READ_FRESH_SECONDS`, the one read that keeps or drops an answer, and what a control stored. No Home Assistant import |
 | `options.py` | The options of the options flow as the integration reads them: the numbers with their defaults and limits, the switch "Save obstacle photos", on only when it is true, the switch "Keep maps of past cleans", on unless it is false, and who may change the settings of the vacuum (`change_device_settings`), everybody unless it is set to administrators, and those of the camera with deleting photos (`change_camera_settings`), administrators unless it is set to all; `may_change` takes the one of the group, and `async_user_may_change` asks it for the user of a call of an action: a call without a user (an automation, HomeKit) may, and a user that is not found may not. |
 | `source.py` | `CleanDataSource`, the protocol for where clean data comes from, and `RawCommandSource`, which implements it with core's properties and command channel; also the one door for a control's commands (`async_send`) and the features the controls depend on (`features`), and for the settings of each room the read of their table (`room_settings`), and for the settings of the vacuum and the dock what the two can do (`device_facts`), the values core has (`core_device_values`) and our own reads of the others (`async_read_device`) and of the robot's status before a change (`async_robot_status`), and the reads of the schedules the robot keeps (`async_robot_init`, where it keeps them, `async_timezone`, `async_timer_ids`, `async_timer`), with `RobotRun`, what is read once per run of Home Assistant (the robot's region, and whether it was asked, and from the same answer whether the robot itself keeps its schedules, `schedules_on_robot`). |
-| `control.py` | The control command of the second path of the writes: the allowlist `RULES`, that is `COMMANDS` (the rows by action: `set_setting`, the cleaning settings and the passes, `rooms`, a clean of the chosen rooms, `zones`, a clean of drawn zones, `reset_part`, a part's counter, `order`, the cleaning order of the rooms, `set_room_settings`, the settings of some rooms, `custom_rooms` and `custom_zones`, a clean of rooms or zones with settings of their own, `whole_home`, a clean of the whole home, `clean_tray` and `drain_tank`, the jobs of the dock, `switch_schedule`, `delete_schedule` and `save_schedule`, a schedule that the vacuum keeps, and during a clean `skip`, `add_area` and `back_to_clean`) and `DEVICE_RULES` (a row for each setting of the vacuum and the dock, for the action `set_device_setting`), its rows (`CommandRule`, found by `rule_of`), what a row checks against (`ControlContext`), the answers (`ControlResult`) and `async_control`, which builds and sends in the manager's control slot. |
+| `control.py` | The control command of the second path of the writes: the allowlist `RULES`, that is `COMMANDS` (the rows by action: `set_setting`, the cleaning settings and the passes, `rooms`, a clean of the chosen rooms, `zones`, a clean of drawn zones, `reset_part`, a part's counter, `order`, the cleaning order of the rooms, `set_room_settings` and `reset_room_settings`, the settings of some rooms, or of all of them deleted, `custom_rooms` and `custom_zones`, a clean of rooms or zones with settings of their own, `whole_home`, a clean of the whole home, `clean_tray` and `drain_tank`, the jobs of the dock, `switch_schedule`, `delete_schedule` and `save_schedule`, a schedule that the vacuum keeps, and during a clean `skip`, `add_area` and `back_to_clean`) and `DEVICE_RULES` (a row for each setting of the vacuum and the dock, for the action `set_device_setting`), its rows (`CommandRule`, found by `rule_of`), what a row checks against (`ControlContext`), the answers (`ControlResult`) and `async_control`, which builds and sends in the manager's control slot. |
 | `history.py` | `CleanHistory`, the history of finished cleans of one vacuum: sending one request at a time (a record or its timeline), by the fill or on demand, second reads of early records and notifying listeners. |
 | `history_jobs.py` | The order of the requests: which record or timeline comes next. |
 | `history_cache.py` | `HistoryCache`, the records, their timelines, silent ids and second reads held in memory: which ids belong in it, the request order of missing records and pruning. |
@@ -113,7 +113,7 @@ allowlist holds the settings and the passes (`set_setting`), the settings of the
 vacuum and the dock (`set_device_setting`), a clean of
 the chosen rooms (`rooms`), a clean of drawn zones (`zones`), the reset of a
 part's counter (`reset_part`), the cleaning order of the rooms (`order`), the
-settings of each room (`set_room_settings`), a clean of rooms or zones with settings of
+settings of each room (`set_room_settings`; all deleted: `reset_room_settings`), a clean of rooms or zones with settings of
 their own (`custom_rooms`, `custom_zones`), a clean
 of the whole home (`whole_home`), two jobs of the dock (`clean_tray`, `drain_tank`),
 a schedule that the vacuum keeps, on, off, deleted or saved (`switch_schedule`, `delete_schedule`, `save_schedule`),
@@ -460,9 +460,9 @@ The actions during a clean are compared with the app plugin too:
   otherwise.
 
 `before` that fails, gives `False` or ends with core without the vacuum is
-`unavailable`. These three rows, `whole_home`, `custom_rooms`, `custom_zones` and the two jobs of the dock are `once`, and so are the two of the
+`unavailable`. These three rows, `whole_home`, `custom_rooms`, `custom_zones` and the two jobs of the dock are `once`, and so are `reset_room_settings`, the two of the
 dock's drying and the settings that a clean holds back: carried out twice the eight would do more than
-asked, a late second send of the drying could undo a newer change, one of a setting
+asked, a late second send of the reset could delete newer settings, one of the drying could undo a newer change, one of a setting
 that a clean holds back could fall into a clean, and the library sends a command again over the cloud
 after 10 s without an answer on the local connection. `source.async_send(once=True)`
 stops waiting after `SEND_ONCE_SECONDS` (9 s), which is a `ControlTimeout`. Only
@@ -801,6 +801,16 @@ request -> check: feature, robot waiting (as `order`), map and grid, rooms (no r
 - `CommandRule.table` adds the settings known after the control to its answer, whatever its code, so a
   client whose version was old has the new one. Core is not asked for a refresh, as it
   holds nothing of the table.
+
+**Deleting them** (`reset_room_settings`) is the same way with a table of none, and differs in this:
+
+- the check also refuses in Customize (`_is_custom`: by any reading of the mode, `not_offered`). The card
+  leaves that mode right before it, which core's status does not show yet, so the codes that our
+  controls set count, never core's alone;
+- an empty table read before it is `ok` without a write, whatever version the user saw;
+- it is `once` and does not wait for another control: late, it would delete what was set meanwhile;
+- `_async_run_reset_rooms` judges the read after it: `ok` only for an empty table. The robot's
+  ok without that read is a `timeout`.
 
 **A start with them** (`custom_rooms`, and `custom_zones` for drawn zones; compared with
 the app plugin, tried on the simulated vacuum only):

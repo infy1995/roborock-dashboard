@@ -32,7 +32,7 @@ state of a board says so (FRONTEND rule 10).
   itself, and only through the
   allowlist of `control.py` (settings of the cleaning, of the vacuum (carpets,
   floors, its own and its camera) and of the dock, passes, rooms and
-  zones, both also with settings of their own, a part's counter, the order and the settings of the rooms, the whole home, two jobs of the
+  zones, both also with settings of their own, a part's counter, the order and the settings of the rooms (changed, or all of them deleted), the whole home, two jobs of the
   dock: clean its tray and drain the vacuum's tank, a schedule that the vacuum keeps:
   on, off, deleted or saved, and during a
   clean: skip the place, add an area, go back to the clean):
@@ -377,6 +377,18 @@ state of a board says so (FRONTEND rule 10).
   Home Assistant's connection to it works gives no answer, so these two end in `timeout`.
   They are not sent again over the local connection, as a second send after silence could
   undo a newer change.
+- Deleting the settings of all rooms (`reset_room_settings`), approved and compared the same
+  way, also tried on the simulated vacuum only: `set_customize_clean_mode` with `[]`, only on a user's
+  tap confirmed in the card on a page of its own. It goes by the rules of a change of them (the
+  robot waits, current map and grid, the table read right before is the one the user saw),
+  and is refused while the robot is in custom mode or may be (`not_offered`), judged by core's
+  status with what our controls set, as in a start with them. A table that is empty already sends nothing (`ok`).
+  It goes out once (below) and never waits for another control. It is `ok` only when the table read back in the
+  same control is empty: else, also without that read, `timeout`, or `failed` when the robot refused it.
+  The card first leaves custom mode for vacuuming, by the change of the mode, and sends this one only
+  on its `ok`, right then, for the same vacuum, connection, map, grid and page: never later, never
+  from the queue and never again. When it did not go through, or is not known to have, the card says so.
+  The order is the reverse of the app's, so that a second step that fails leaves the table whole.
 - The two starts with settings of their own, approved and compared the same way, but
   tried on the simulated vacuum only: rooms with `app_segment_clean_subdivision` and
   zones with `app_zoned_clean_subdivision`, each one object (not in a list), only on a
@@ -518,6 +530,7 @@ state of a board says so (FRONTEND rule 10).
 - The library sends a command over the local connection and, after 10 s without an
   answer, again over the cloud. The whole home, the two starts with settings of their own, a skip, an added area, back to
   the clean and the two jobs of the dock would do more than asked when carried out twice, a late second send of
+  the deletion of the rooms' settings would delete newer ones, one of
   the dock's drying or of what do not disturb suppresses or of an option of the camera or of a schedule could undo a newer change, and one of a setting that a clean holds
   back (above) could fall into a clean, so these go out once
   (`CommandRule.once`): we stop waiting after `SEND_ONCE_SECONDS` (9 s) and answer
@@ -531,7 +544,7 @@ state of a board says so (FRONTEND rule 10).
   carries the whole value (that of the rooms the whole table), so the second changes nothing, unless the same setting was
   changed again meanwhile: then it could undo that change.
 - A skip, back to the clean and the two jobs of the dock, as the dock's drying, what do not disturb
-  suppresses, the settings of the rooms, a start of rooms with them, the options of the camera, a schedule and those that a clean holds back (above), read the robot first, in
+  suppresses, the settings of the rooms (changed or deleted), a start of rooms with them, the options of the camera, a schedule and those that a clean holds back (above), read the robot first, in
   the control slot, and send nothing without an answer to that very read: a skip reads
   the live timeline to its end
   (an answer cut short is shown, but sends nothing; the command names no

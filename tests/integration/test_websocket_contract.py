@@ -485,6 +485,7 @@ SETTINGS = {
     "settings_version": "fedcba9876543210",
     "rooms": [ROOM],
 }
+RESET = {key: value for key, value in SETTINGS.items() if key != "rooms"}
 ZONES = {
     "map": 0,
     "map_rooms_version": "0123456789abcdef",
@@ -564,6 +565,7 @@ SAVE_ONCE = {k: v for k, v in SAVE.items() if k != "days"} | {"date": "2026-12-0
             | {"settings": {k: v for k, v in ROOM.items() if k != "id"}},
         ),
         ("set_room_settings", SETTINGS),
+        ("reset_room_settings", RESET),
         (
             "set_room_settings",
             SETTINGS | {"rooms": [ROOM | {"id": room} for room in range(1, 33)]},
@@ -684,6 +686,13 @@ def test_the_schema_takes_each_action_up_to_its_limits(
         *(
             ("set_room_settings", {k: v for k, v in SETTINGS.items() if k != key})
             for key in SETTINGS
+        ),
+        # No rooms: it is of all of them, and never a change of some.
+        ("reset_room_settings", SETTINGS),
+        ("reset_room_settings", RESET | {"settings_version": None}),
+        *(
+            ("reset_room_settings", {k: v for k, v in RESET.items() if k != key})
+            for key in RESET
         ),
         ("order", ORDER | {"map": NO_MAP}),
         ("order", {key: v for key, v in ORDER.items() if key != "map_rooms_version"}),

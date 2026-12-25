@@ -1298,6 +1298,15 @@ CONTROL_FIELDS: dict[str, probatio.Schema] = {
             ),
         }
     ),
+    "reset_room_settings": probatio.Schema(
+        {
+            probatio.Required("map"): _MAP,
+            # The version of the grid the rooms were shown on.
+            probatio.Required("map_rooms_version"): _MAP_ROOMS_VERSION,
+            # The version of the settings the user saw and agreed to delete.
+            probatio.Required("settings_version"): _SETTINGS_VERSION,
+        }
+    ),
     "custom_rooms": probatio.Schema(
         {
             probatio.Required("map"): _MAP,
