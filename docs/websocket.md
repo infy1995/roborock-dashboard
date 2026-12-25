@@ -1245,7 +1245,7 @@ applies; those up to the first room not on the map before the robot is asked, to
 After the write the integration reads the settings again, and that read decides: `ok` when they are
 as asked, whatever the robot answered to the write; `timeout` when the robot
 confirmed the write but they are not. Without an answer to that read, or when the current
-map or its rooms changed meanwhile, the answer to the write counts. The control may take up to about a minute when the robot is slow to answer.
+map or its rooms changed meanwhile, the answer to the write counts. The control may take up to about a minute when the robot is slow to answer, longer when the cloud connection itself hangs.
 On a robot that keeps no passes for a room (its `passes` has no `options`) the passes are not
 written: a number the robot has for the room all the same stays, and `room_settings` shows it.
 

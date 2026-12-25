@@ -350,7 +350,8 @@ state of a board says so (FRONTEND rule 10).
   neither checked nor switched, and no `start_edit_map` is sent. The table is read back in
   the same control, and that decides: `ok` with the change there, whatever the robot
   answered to the write, `timeout` when it said ok without it; without a read-back of
-  the same map and rooms the answer to the write counts. The three may hold the slot for up to about a minute.
+  the same map and rooms the answer to the write counts. The three may hold the slot for up to about a minute,
+  longer when the MQTT connection itself hangs.
 - The order and the settings of the rooms (`set_clean_sequence` and
   `set_customize_clean_mode`) go over MQTT at once, on the library's public MQTT-only
   channel (`maps.rpc_channel`), as the vacuum usually does not answer these two over the
