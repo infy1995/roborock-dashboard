@@ -1081,7 +1081,7 @@ describe('map picture taps', () => {
     const root = await mount(element(undefined, 'Tap rooms to choose them'));
     expect(root.querySelector('.map-hint')).toBeNull();
     await loaded(root);
-    expect(root.querySelector('.map-whole > .map-hint')!.textContent).toBe('Tap rooms to choose them');
+    expect(root.querySelector('.map-whole > .map-head > .map-hint')!.textContent).toBe('Tap rooms to choose them');
     const plain = await mount(element());
     await loaded(plain);
     expect(plain.querySelector('.map-hint')).toBeNull();

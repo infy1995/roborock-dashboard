@@ -13,6 +13,7 @@ import type { Form } from '../../ui/form';
 import { NowPanel } from '.';
 import { lastHeadline } from './last-clean';
 import { earlierCleans } from './recent';
+import { mapViewOf } from '../../testing/map-view';
 
 const t = createTranslator('en');
 const idle = liveIdle as unknown as LivePayload;
@@ -84,6 +85,7 @@ function element(
         failedPictures: new Set(),
         mapShape: {},
         mapZoom: { places: new Map() },
+        mapView: mapViewOf(),
         usePastMap: () => ({ kind: 'fallback', reason: 'missing' }),
         pastMapShape: {},
         pastMapZoom: { places: new Map(), volatile: true },

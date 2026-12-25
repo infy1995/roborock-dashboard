@@ -1,0 +1,109 @@
+import { act } from 'preact/test-utils';
+import { createTranslator } from '../i18n';
+import { mount, texts } from '../testing/fake-hass';
+import { MapLayers, type MapLayer } from './map-layers';
+
+const t = createTranslator('en');
+const layer = (more: Partial<MapLayer> = {}): MapLayer => ({ key: 'names', label: 'Room names', on: true, set: vi.fn(), ...more });
+const onMap = vi.fn();
+
+const element = (items: readonly MapLayer[] = [layer()], hidden: readonly string[] = [], there = true) => (
+  <section class="part-controls">
+    <div class="map-view" tabIndex={-1} onClick={onMap}>
+      <button class="pin" type="button" />
+      <div class="map-controls">
+        <button type="button" />
+      </div>
+      {there && <MapLayers items={items} hidden={hidden} t={t} />}
+    </div>
+  </section>
+);
+const button = (root: ParentNode) => root.querySelector<HTMLButtonElement>('.map-layers-button')!;
+const menu = (root: ParentNode) => root.querySelector('[role="group"]');
+const press = (target: Element | null) => act(() => (target as HTMLElement).click());
+
+beforeEach(() => {
+  onMap.mockClear();
+  vi.spyOn(console, 'debug').mockImplementation(() => {});
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+  document.body.replaceChildren();
+});
+
+describe('the menu of the map layers', () => {
+  it('opens a switch for each layer, and a tap on one turns it', async () => {
+    const items = [layer(), layer({ key: 'cleaned', label: 'When cleaned', on: false, extra: true })];
+    const root = await mount(element(items));
+    expect([button(root).getAttribute('aria-label'), button(root).getAttribute('aria-expanded')]).toEqual(['Map layers', 'false']);
+    expect(menu(root)).toBeNull();
+    await press(button(root));
+    expect(button(root).getAttribute('aria-expanded')).toBe('true');
+    expect(menu(root)!.getAttribute('aria-label')).toBe('Map layers');
+    expect(texts(root, '[role="switch"]')).toEqual(['Room names', 'When cleaned']);
+    expect([...root.querySelectorAll('[role="switch"]')].map((one) => one.getAttribute('aria-checked'))).toEqual(['true', 'false']);
+    await press(root.querySelectorAll('[role="switch"]')[1]);
+    expect(items[1].set).toHaveBeenCalledWith(true);
+    await press(root.querySelector('[role="switch"]'));
+    expect(items[0].set).toHaveBeenCalledWith(false);
+    expect(menu(root)).not.toBeNull();
+  });
+
+  it('says what is hidden, and is tinted by that or by a layer of its own', async () => {
+    const hidden = await mount(element([layer({ on: false })], ['Room names', 'Obstacles']));
+    expect(button(hidden).getAttribute('aria-label')).toBe('Map layers. Hidden: room names, obstacles');
+    expect(button(hidden).textContent).toBe('Hidden: room names, obstacles');
+    expect(button(hidden).matches('.changed')).toBe(true);
+    const extra = await mount(element([layer({ extra: true })]));
+    expect(button(extra).matches('.changed')).toBe(true);
+    expect(button(extra).textContent).toBe('');
+    expect(button(await mount(element())).matches('.changed')).toBe(false);
+  });
+
+  it('closes by its button and by Escape, which goes no further, with the focus on the button', async () => {
+    const root = await mount(element());
+    await press(button(root));
+    await press(button(root));
+    expect(menu(root)).toBeNull();
+    const onKey = vi.fn();
+    root.addEventListener('keydown', onKey);
+    const key = (target: HTMLElement, name: string) =>
+      act(() => void target.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true })));
+    await press(button(root));
+    const row = root.querySelector<HTMLElement>('[role="switch"]')!;
+    row.focus();
+    await key(row, 'Tab');
+    expect(menu(root)).not.toBeNull();
+    onKey.mockClear();
+    await key(row, 'Escape');
+    expect(menu(root)).toBeNull();
+    expect(onKey).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(button(root));
+    await key(button(root), 'Escape');
+    expect(onKey).toHaveBeenCalledTimes(1);
+  });
+
+  it('closes by a tap on the map, which does nothing else; the buttons of the map work and leave it open', async () => {
+    const root = await mount(element());
+    const onPin = vi.fn();
+    root.querySelector('.pin')!.addEventListener('click', onPin);
+    await press(button(root));
+    onMap.mockClear();
+    await press(root.querySelector('.map-controls button'));
+    expect(menu(root)).not.toBeNull();
+    expect(onMap).toHaveBeenCalledTimes(1);
+    await press(root.querySelector('.pin'));
+    expect(menu(root)).toBeNull();
+    expect(onPin).not.toHaveBeenCalled();
+    expect(onMap).toHaveBeenCalledTimes(1);
+    await press(root.querySelector('.pin'));
+    expect(onPin).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives its focus on when it goes with the map', async () => {
+    const root = await mount(element());
+    button(root).focus();
+    await mount(element(undefined, undefined, false), root);
+    expect(document.activeElement).toBe(root.querySelector('.part-controls'));
+  });
+});

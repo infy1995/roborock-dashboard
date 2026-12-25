@@ -10,6 +10,7 @@ import { button, mount, noFacts, noSchedules, texts, VACUUM } from '../../testin
 import { houseGrid } from '../../testing/zones';
 import type { Form } from '../../ui/form';
 import { ScheduleTab } from './index';
+import { mapViewOf } from '../../testing/map-view';
 
 const ALL = liveSchedules.schedules as SchedulesPayload;
 /** The clean of the recording with this last digit of its id; 10 and 11 have no time. */
@@ -34,7 +35,7 @@ interface Given {
 /** The tab with one memory of the vacuum, as the shell keeps it; `again` draws it with something else. */
 async function show(given: Given = {}) {
   const kept: Partial<DashboardData> = {
-    schedule: { open: null, draft: null, offer: null }, photoChanges: new PhotoChanges(), failedPictures: new Set(), mapShape: {}, mapZoom: { places: new Map() },
+    schedule: { open: null, draft: null, offer: null }, photoChanges: new PhotoChanges(), failedPictures: new Set(), mapShape: {}, mapZoom: { places: new Map() }, mapView: mapViewOf(),
   };
   const useSchedules = vi.fn();
   const element = ({ schedules, reads, form = 'wide', data, language = 'en' }: Given) => (
@@ -394,7 +395,7 @@ describe('Schedule', () => {
     const names = (root: ParentNode) => [...root.querySelectorAll('.map-room')].map((name) => [name.textContent, name.tagName, name.getAttribute('aria-disabled')]);
 
     it('has the rooms of the clean chosen, only to look at, and leaves what Clean cleans', async () => {
-      const rooms = { area: 'rooms', grid: GRID, chosen: [17], zones: [], frame: null, names: NAMES, choose: vi.fn(), toggle: vi.fn(), setZones: vi.fn(), clear: vi.fn() };
+      const rooms = { area: 'rooms', grid: GRID, chosen: [17], zones: [], frame: null, names: NAMES, choose: vi.fn(), toggle: vi.fn(), select: vi.fn(), setZones: vi.fn(), clear: vi.fn() };
       const { root } = await show({
         schedules: { entries: some(5, 1) }, data: { ...withMap, controls: { rooms } as unknown as PanelControls },
       });

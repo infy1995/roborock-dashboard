@@ -13,6 +13,7 @@ import { mount, noFacts, noSchedules, texts, VACUUM } from '../../testing/fake-h
 import { HOUSE, houseGrid } from '../../testing/zones';
 import type { Form } from '../../ui/form';
 import { ScheduleTab } from './index';
+import { mapViewOf } from '../../testing/map-view';
 
 const ALL = liveSchedules.schedules as SchedulesPayload;
 const recorded = (digit: number) => ALL.entries.find(({ id }) => id.endsWith(String(digit).padStart(2, '0')))!;
@@ -47,7 +48,7 @@ interface Given {
 /** The tab with the memory and the controls that the shell keeps, so that it can go and come back. */
 async function show(first: Given = {}) {
   const memory: ScheduleMemory = { open: first.open ?? null, draft: null, offer: first.offer === undefined ? OFFER : first.offer };
-  const kept = { photoChanges: new PhotoChanges(), failedPictures: new Set(), mapShape: {}, mapZoom: { places: new Map() } };
+  const kept = { photoChanges: new PhotoChanges(), failedPictures: new Set(), mapShape: {}, mapZoom: { places: new Map() }, mapView: mapViewOf() };
   let given = first;
   let sending: ScheduleControls['sending'] = null;
   let settle: ((answer: ControlAnswer) => void) | null = null;

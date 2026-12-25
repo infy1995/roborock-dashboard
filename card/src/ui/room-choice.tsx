@@ -18,16 +18,20 @@ import type { CleanTarget, RoomStart } from '../data/controls';
 import {
   customRoomsCall,
   dimMask,
+  greyMask,
+  paintRooms,
   roomAt,
   roomOutline,
   roomsCall,
   type MapRoomsState,
+  type Pixel,
   type RoomGrid,
 } from '../data/map-rooms';
 import type { CustomStart } from '../data/room-settings';
 import type { CleaningPayload, MapFrame } from '../data/types';
 import { customZonesCall, zoneFrame, zonesCall, zonesLabel, zonesProblem, type Zone } from '../data/zones';
 import { roomName } from '../format/labels';
+import { ageStep, ageText, type AgeStep, type RoomAge } from '../format/room-age';
 import type { Translate } from '../i18n';
 import { useChoiceFocusFallback } from './focus';
 import { Icon } from './icon';
@@ -57,6 +61,8 @@ export interface RoomChoice {
   choose(area: CleanArea): void;
   /** Adds a room, or removes it if it was chosen. */
   toggle(id: number): void;
+  /** Goes to Rooms with exactly these chosen (nothing without a grid). */
+  select(ids: readonly number[]): void;
   /** Keeps these zones, drawn on the grid of now (nothing without one). */
   setZones(zones: readonly Zone[]): void;
   /**
@@ -130,6 +136,14 @@ export function useRoomChoice(
       return { ...old, chosen: next, zones: old.on === on ? old.zones : NO_ZONES, on };
     });
   };
+  const select = (ids: readonly number[]) => {
+    const on = latest.current;
+    if (on === null) {
+      return;
+    }
+    console.debug('roborock-dashboard-card: what to clean: rooms, %s chosen at once', ids.length);
+    setHeld((old) => ({ area: 'rooms', chosen: [...ids], zones: old.on === on ? old.zones : NO_ZONES, on }));
+  };
   const setZones = (next: readonly Zone[]) => {
     const on = latest.current;
     if (on === null) {
@@ -147,7 +161,7 @@ export function useRoomChoice(
       return { ...old, chosen: [], zones: NO_ZONES, on: null };
     });
   };
-  return { area: held.area, grid, chosen, zones, frame: zoneFrame(grid), names, choose, toggle, setZones, clear };
+  return { area: held.area, grid, chosen, zones, frame: zoneFrame(grid), names, choose, toggle, select, setZones, clear };
 }
 
 /**
@@ -389,7 +403,8 @@ const NAME_SHARE = 0.4;
 /**
  * How wide each room's name may be, in pixels, its padding and check included,
  * so that names on one line never overlap: a name is centred on its place, so
- * it may take the gap to the nearest name on its line (half on each side, as
+ * it may take the gap to the nearest name on its line (`line`: how near in
+ * height two of them are on one, by their ids; half on each side, as
  * much for that one), less a little air, and at most a share of the map. Two
  * names closer than a short name get as little as the gap leaves, even none:
  * cut, never over each other. `width` and `height` are the size the picture is
@@ -399,12 +414,13 @@ export function nameWidths(
   labels: readonly { id: number; x: number; y: number }[],
   width: number,
   height: number,
+  line: (one: number, other: number) => number = () => NAME_LINE,
 ): Map<number, number> {
   const widths = new Map<number, number>();
   for (const one of labels) {
     let room = width * NAME_SHARE;
     for (const other of labels) {
-      if (other !== one && Math.abs((other.y - one.y) * height) < NAME_LINE) {
+      if (other !== one && Math.abs((other.y - one.y) * height) < line(one.id, other.id)) {
         room = Math.min(room, Math.abs(other.x - one.x) * width - 4);
       }
     }
@@ -427,6 +443,59 @@ const LETTER = 7;
 const PADDING = 12;
 /** What the check of a chosen room adds before its text: 20 px and the 4 px gap. */
 const CHECK = 24;
+/** The height of a line of words under a name (When cleaned), and the letters of one: more wrap onto a second. */
+const WORDS_LINE = 16;
+const WORDS_LETTERS = 14;
+const WORDS_AIR = 6;
+
+/** The pixels of the grid (one for each cell) on canvases of these classes, stretched over the picture. */
+function Cells({
+  grid,
+  classes,
+  paint,
+  of,
+}: {
+  grid: RoomGrid;
+  classes: readonly string[];
+  paint(cells: Uint8Array, into: Uint8ClampedArray): void;
+  /** What `paint` goes by, as a text: it paints again when this changes. */
+  of: string;
+}) {
+  const canvases = useRef<(HTMLCanvasElement | null)[]>([]);
+  const { width, height } = grid.payload;
+  useLayoutEffect(() => {
+    // The mask is worked out once, on the first canvas with a context, and the
+    // same pixels go to all.
+    let pixels: ImageData | null = null;
+    for (const canvas of canvases.current) {
+      const context = canvas?.getContext('2d');
+      if (!context) {
+        continue;
+      }
+      if (!pixels) {
+        pixels = context.createImageData(width, height);
+        paint(grid.cells, pixels.data);
+      }
+      context.putImageData(pixels, 0, 0);
+    }
+  }, [grid, of]);
+  return (
+    <>
+      {classes.map((name, index) => (
+        <canvas
+          key={name}
+          ref={(canvas) => {
+            canvases.current[index] = canvas;
+          }}
+          class={`map ${name}`}
+          width={width}
+          height={height}
+          aria-hidden="true"
+        />
+      ))}
+    </>
+  );
+}
 
 /**
  * The rooms of the grid that are not `bright` dimmed while some are, over the
@@ -438,32 +507,59 @@ const CHECK = 24;
  * a running clean.
  */
 function RoomDim({ grid, bright }: { grid: RoomGrid; bright: readonly number[] }) {
-  const desaturate = useRef<HTMLCanvasElement>(null);
-  const shade = useRef<HTMLCanvasElement>(null);
-  const shown = bright.join(' ');
-  useLayoutEffect(() => {
-    const { width, height } = grid.payload;
-    // The mask is worked out once, on the first canvas with a context, and the
-    // same pixels go to both.
-    let pixels: ImageData | null = null;
-    for (const canvas of [desaturate.current, shade.current]) {
-      const context = canvas?.getContext('2d');
-      if (!context) {
-        continue;
-      }
-      if (!pixels) {
-        pixels = context.createImageData(width, height);
-        dimMask(grid.cells, new Set(bright), pixels.data);
-      }
-      context.putImageData(pixels, 0, 0);
-    }
-  }, [grid, shown]);
-  const { width, height } = grid.payload;
   return (
-    <>
-      <canvas ref={desaturate} class="map map-rooms-dim" width={width} height={height} aria-hidden="true" />
-      <canvas ref={shade} class="map map-rooms-shade" width={width} height={height} aria-hidden="true" />
-    </>
+    <Cells
+      grid={grid}
+      classes={DIM_CLASSES}
+      paint={(cells, into) => dimMask(cells, new Set(bright), into)}
+      of={bright.join(' ')}
+    />
+  );
+}
+
+const DIM_CLASSES = ['map-rooms-dim', 'map-rooms-shade'];
+const GREY_CLASSES = ['map-rooms-dim'];
+const AGE_CLASSES = ['map-rooms-age'];
+
+type Colour = readonly [number, number, number];
+
+/** The colours of the layer When cleaned by `ageStep`: one hue, from dark (just cleaned) to light. */
+export const AGE_COLOURS: readonly Colour[] = [
+  [20, 80, 122],
+  [47, 134, 189],
+  [127, 189, 227],
+  [212, 235, 248],
+];
+/** The two of the hatching where it is not known. */
+export const NO_AGE_COLOURS: readonly [Colour, Colour] = [
+  [69, 69, 69],
+  [119, 119, 119],
+];
+/** How much of the picture they cover (of 255): the robot and its path stay visible through them. */
+const AGE_COVER = 215;
+/** The hatching: how many cells a pair of its stripes takes along a row, and the light one of them. */
+const STRIPES = 8;
+const LIGHT_STRIPE = 3;
+
+/** The rooms coloured by when each was last cleaned, over the picture without its own colours. */
+export function RoomTint({ grid, ages }: { grid: RoomGrid; ages: ReadonlyMap<number, RoomAge | null> }) {
+  const steps = new Map([...ages].map(([id, age]) => [id, age && ageStep(age.days)]));
+  const { width } = grid.payload;
+  const colourOf = (room: number, index: number): Pixel => {
+    const step = steps.get(room) ?? null;
+    const light = ((index % width) + Math.floor(index / width)) % STRIPES < LIGHT_STRIPE;
+    return [...(step === null ? NO_AGE_COLOURS[light ? 1 : 0] : AGE_COLOURS[step]), AGE_COVER];
+  };
+  return (
+    <MapCut>
+      <Cells grid={grid} classes={GREY_CLASSES} paint={greyMask} of="" />
+      <Cells
+        grid={grid}
+        classes={AGE_CLASSES}
+        paint={(cells, into) => paintRooms(cells, colourOf, into)}
+        of={[...steps].join(' ')}
+      />
+    </MapCut>
   );
 }
 
@@ -483,14 +579,25 @@ function MapCut({ children }: { children: ComponentChildren }) {
  * The rooms of a room clean that runs over the map, read-only: the other rooms
  * dimmed (`RoomDim`, as the room choice dims the rooms not chosen) and the room
  * the robot is in ringed in the primary colour, when it is one of them (`ring`).
- * Its names are the read-only ones of `RoomLayer`, drawn over it.
+ * Its names are the read-only ones of `RoomLayer`, drawn over it. With `dimmed` false (the
+ * layer When cleaned gives the rooms their colours) only the ring.
  */
-export function TaskRoomLayer({ grid, rooms, ring }: { grid: RoomGrid; rooms: readonly number[]; ring: number | null }) {
+export function TaskRoomLayer({
+  grid,
+  rooms,
+  ring,
+  dimmed = true,
+}: {
+  grid: RoomGrid;
+  rooms: readonly number[];
+  ring: number | null;
+  dimmed?: boolean;
+}) {
   const outline = useMemo(() => (ring === null ? '' : roomOutline(grid, ring)), [grid, ring]);
   const { width, height } = grid.payload;
   return (
     <MapCut>
-      <RoomDim grid={grid} bright={rooms} />
+      {dimmed && <RoomDim grid={grid} bright={rooms} />}
       {outline && (
         <svg
           class="map map-room-ring"
@@ -514,7 +621,7 @@ export interface Clearing {
   height: number;
   /** The width of a pin, in pixels. */
   pin: number;
-  /** The height of a name's box, in pixels. */
+  /** The height of a name's box, in pixels, where the name has none of its own. */
   nameHeight: number;
   /**
    * Whether a place of the picture (fractions of it) is in the room, and how many
@@ -528,13 +635,13 @@ export interface Clearing {
 /**
  * How far, in pixels of the shown map, each name moves down or up to stand
  * clear of the pins (as they are drawn: the markers of `shownPins`), in steps of
- * its own height (down, up, then two steps down or up). Only a name that a pin
+ * the height of a name (down, up, then two steps down or up). Only a name that a pin
  * would cover moves, and only to a spot where its whole box is in its own room,
  * clear of every pin and of the box of every other name; else it stays. A pin
  * is a box of its width above its tip, as the obstacles draw it.
  */
 export function clearOfPins(
-  labels: readonly { id: number; x: number; y: number; name: string; check?: boolean }[],
+  labels: readonly { id: number; x: number; y: number; name: string; check?: boolean; letters?: number; tall?: number }[],
   pins: readonly { x: number; y: number }[],
   widths: ReadonlyMap<number, number> | null,
   clearing: Clearing,
@@ -550,15 +657,16 @@ export function clearOfPins(
   }
   const boxOf = (one: (typeof labels)[number], dy: number): Box => {
     // As rendered: the text and padding, and the check of a chosen room.
-    const own = one.name.length * LETTER + PADDING + (one.check ? CHECK : 0);
+    const own = Math.max(one.name.length, one.letters ?? 0) * LETTER + PADDING + (one.check ? CHECK : 0);
     const half = Math.min(widths?.get(one.id) ?? Infinity, own) / 2;
     const middle = one.y * height + dy;
+    const high = one.tall ?? nameHeight;
     return {
       id: one.id,
       x0: one.x * width - half,
       x1: one.x * width + half,
-      y0: middle - nameHeight / 2,
-      y1: middle + nameHeight / 2,
+      y0: middle - high / 2,
+      y1: middle + high / 2,
     };
   };
   const covered = (box: Box) =>
@@ -614,7 +722,9 @@ export function clearOfPins(
  * order ('order') such buttons too, none dimmed, with `choice.chosen` the rooms
  * that have a number; else ('read') plain text, white, that takes no focus
  * and no tap. A name is cut with an ellipsis where it would reach the next one,
- * and stands clear of a pin where a step up or down does it. Under the pins,
+ * and stands clear of a pin where a step up or down does it. With `ages` (the layer
+ * When cleaned) each has under it when the room was cleaned, and nothing is dimmed; with
+ * `bare` that stands without the name, in 'read' only. Under the pins,
  * which are drawn over the names and so take a tap first.
  */
 export function RoomLayer({
@@ -624,6 +734,10 @@ export function RoomLayer({
   mode = 'choose',
   lit,
   numbers,
+  ages = null,
+  today = '',
+  bare = false,
+  language = 'en',
   pins = [],
   pin = 32,
   t,
@@ -634,6 +748,12 @@ export function RoomLayer({
   mode?: 'choose' | 'order' | 'read';
   /** The places of the chosen rooms in the cleaning order (data/order.ts: `numbers`). */
   numbers?: ReadonlyMap<number, number>;
+  /** How long ago each room was cleaned, by the day `today`; null without the layer. */
+  ages?: ReadonlyMap<number, RoomAge | null> | null;
+  today?: string;
+  language?: string;
+  /** The names are hidden: only what the layers say of the rooms, if anything. */
+  bare?: boolean;
   /** In read mode, the rooms of a clean that runs: the names of the others are grey, as their dimmed rooms. */
   lit?: readonly number[];
   /** Where the pins of the obstacles are drawn (their tips, `shownPins`), which a name keeps clear of. */
@@ -647,17 +767,39 @@ export function RoomLayer({
   if (!grid) {
     return null;
   }
-  const some = mode === 'choose' && chosen.length > 0;
+  const some = mode === 'choose' && !ages && chosen.length > 0;
   const width = place.shown ? place.shown.width * place.scale : 0;
   const height = place.shown ? place.shown.height * place.scale : 0;
-  const widths = place.shown ? nameWidths(grid.payload.labels, width, height) : null;
   // Smaller names on a phone, where the map is narrow (the one source of the height).
   const nameHeight = place.frame.closest('.narrow, .split') ? NAME_HEIGHT_NARROW : NAME_HEIGHT;
+  const words = new Map(
+    ages
+      ? grid.payload.labels.map(({ id }) => {
+          const age = ages.get(id) ?? null;
+          const text = ageText(age, today, t, language);
+          // A long line wraps onto two.
+          const lines = text.length > WORDS_LETTERS ? 2 : 1;
+          const tall = (bare ? 0 : nameHeight) + lines * WORDS_LINE;
+          return [id, { text, long: lines > 1, tall, letters: Math.ceil(text.length / lines), light: age !== null && LIGHT_STEPS.has(ageStep(age.days)) }];
+        })
+      : [],
+  );
+  const widths = place.shown
+    ? nameWidths(
+        grid.payload.labels,
+        width,
+        height,
+        // With words by their own heights, less the air around the text.
+        ages ? (one, other) => (words.get(one)!.tall + words.get(other)!.tall) / 2 - WORDS_AIR : undefined,
+      )
+    : null;
   const moves = place.shown
     ? clearOfPins(
         grid.payload.labels.map((one) => ({
           ...one,
-          name: roomName(one.id, choice.names, t)!,
+          name: bare ? '' : roomName(one.id, choice.names, t)!,
+          letters: words.get(one.id)?.letters,
+          tall: words.get(one.id)?.tall,
           check: chosen.includes(one.id),
         })),
         pins,
@@ -674,7 +816,7 @@ export function RoomLayer({
     : null;
   return (
     <>
-      {mode === 'choose' && (
+      {mode === 'choose' && !ages && (
         <MapCut>
           <RoomDim grid={grid} bright={chosen} />
         </MapCut>
@@ -682,17 +824,19 @@ export function RoomLayer({
       {grid.payload.labels.map(({ id, x, y }) => {
         const on = chosen.includes(id);
         const name = roomName(id, choice.names, t)!;
+        const word = words.get(id);
+        const aged = word ? (word.light ? ' aged on-light' : ' aged') : '';
         const style = {
           ...spotStyle(x, y),
           ...(widths ? { '--name-width': `${widths.get(id)}px` } : {}),
           // In the pixels of the layer, which is zoomed with the map.
-          '--name-height': `${nameHeight}px`,
+          '--name-height': `${word?.tall ?? nameHeight}px`,
           ...(moves?.has(id) ? { '--spot-dy': `${moves.get(id)! / place.scale}px` } : {}),
         };
         if (mode === 'read') {
           return (
-            <span key={id} class={`map-spot map-room read${lit && !lit.includes(id) ? ' dim' : ''}`} data-room={id} style={style}>
-              <span class="map-room-name">{name}</span>
+            <span key={id} class={`map-spot map-room read${aged}${lit && !ages && !lit.includes(id) ? ' dim' : ''}`} data-room={id} style={style}>
+              <RoomText name={bare ? null : name} words={word} />
             </span>
           );
         }
@@ -701,6 +845,8 @@ export function RoomLayer({
             key={id}
             id={id}
             name={name}
+            words={word}
+            aged={aged}
             number={on ? numbers?.get(id) : undefined}
             look={on ? 'chosen' : some ? 'dim' : null}
             disabled={disabled}
@@ -716,6 +862,25 @@ export function RoomLayer({
   );
 }
 
+/** The steps whose colour is light: dark words stand on it. */
+const LIGHT_STEPS: ReadonlySet<AgeStep> = new Set([2, 3]);
+
+/** When a room was cleaned, in words, and whether they take two lines. */
+interface Words {
+  text: string;
+  long: boolean;
+}
+
+/** The name of a room and, with the layer When cleaned, its words under it. */
+function RoomText({ name, words }: { name: string | null; words: Words | undefined }) {
+  return (
+    <>
+      {name !== null && <span class="map-room-name">{name}</span>}
+      {words && <span class={words.long ? 'map-room-words long' : 'map-room-words'}>{words.text}</span>}
+    </>
+  );
+}
+
 /**
  * The button of a room's name: its name whole as its label, also where it is
  * cut, and a check or its number before it when chosen; a number is also said,
@@ -726,6 +891,8 @@ export function RoomLayer({
 function RoomName({
   id,
   name,
+  words,
+  aged,
   number,
   look,
   disabled,
@@ -735,6 +902,10 @@ function RoomName({
 }: {
   id: number;
   name: string;
+  /** When it was cleaned, with that layer; said after the name too. */
+  words: Words | undefined;
+  /** The classes of a name with such words. */
+  aged: string;
   number: number | undefined;
   look: 'chosen' | 'dim' | null;
   disabled: boolean;
@@ -748,11 +919,11 @@ function RoomName({
     <button
       ref={self}
       type="button"
-      class={`map-spot map-room${look ? ` ${look}` : ''}`}
+      class={`map-spot map-room${aged}${look ? ` ${look}` : ''}`}
       data-room={id}
       aria-pressed={look === 'chosen' ? 'true' : 'false'}
       aria-disabled={disabled ? 'true' : undefined}
-      aria-label={number === undefined ? name : `${name}, ${number}`}
+      aria-label={[name, number, words?.text].filter((part) => part !== undefined).join(', ')}
       tabIndex={reachable ? 0 : -1}
       style={style}
       onClick={() => {
@@ -766,7 +937,7 @@ function RoomName({
           {number ?? <Icon name="chosen" size={14} />}
         </span>
       )}
-      <span class="map-room-name">{name}</span>
+      <RoomText name={name} words={words} />
     </button>
   );
 }

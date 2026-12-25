@@ -15,6 +15,7 @@ import type { ZoomMemory } from './zoom-store';
 import { NowPanel } from '../panels/now';
 import { focusBack } from './obstacles';
 import { type PinData, PinViewer } from './pin-viewer';
+import { mapViewOf } from '../testing/map-view';
 
 const t = createTranslator('en');
 const active = liveActive as unknown as LivePayload;
@@ -152,6 +153,7 @@ function element(live: Loadable<LivePayload>, preview = false) {
             failedPictures: memory.failed,
             mapShape: memory.shape,
             mapZoom: memory.zoom,
+            mapView: mapViewOf(),
             usePastMap: () => ({ kind: 'fallback', reason: 'missing' }),
             pastMapShape: {},
             pastMapZoom: { places: new Map(), volatile: true },

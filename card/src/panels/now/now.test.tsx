@@ -6,16 +6,19 @@ import liveActive from '../../../../tests/fixtures/websocket/live_active.json';
 import liveIdle from '../../../../tests/fixtures/websocket/live_idle.json';
 import liveSchedules from '../../../../tests/fixtures/websocket/live_schedules.json';
 import record from '../../../../tests/fixtures/websocket/record.json';
+import statistics from '../../../../tests/fixtures/websocket/statistics.json';
 import type { DashboardData, Nav, PanelProps } from '../../card/panels';
 import { controlState } from '../../data/controls';
 import { gridOf, roomAt } from '../../data/map-rooms';
+import type { MapView } from '../../data/map-view';
 import type { VacuumFacts } from '../../data/facts';
 import { PhotoChanges } from '../../data/photo-changes';
-import type { HistoryPayload, LivePayload, MapRoomsPayload, RecordPayload, RecordSummary, TimelineEvent } from '../../data/types';
+import type { HistoryPayload, LivePayload, MapRoomsPayload, RecordPayload, RecordSummary, StatisticsPayload, TimelineEvent } from '../../data/types';
 import { formatTime } from '../../format/dates';
 import { groupSteps } from '../../format/steps';
 import { createTranslator } from '../../i18n';
 import { button, mount, noFacts, noSchedules, settle, texts } from '../../testing/fake-hass';
+import { mapViewOf } from '../../testing/map-view';
 import { areaOf, HOUSE, HOUSE_FRAME, houseGrid, ROOM_ZONE } from '../../testing/zones';
 import { placeZone } from '../../data/zones';
 import type { RoomChoice } from '../../ui/room-choice';
@@ -103,6 +106,7 @@ function element(
         failedPictures: new Set(),
         mapShape: {},
         mapZoom: { places: new Map() },
+        mapView: mapViewOf(),
         usePastMap: () => ({ kind: 'fallback', reason: 'missing' }),
         pastMapShape: {},
         pastMapZoom: { places: new Map(), volatile: true },
@@ -1004,6 +1008,7 @@ describe('the controls in Now', () => {
     names: {},
     choose: vi.fn(),
     toggle: vi.fn(),
+    select: vi.fn(),
     setZones: vi.fn(),
     clear: vi.fn(),
     ...more,
@@ -1137,8 +1142,8 @@ describe('the controls in Now', () => {
     const grid = gridOf(commands.answers.map_rooms.example as MapRoomsPayload)!;
     const inRooms = (more: Partial<RoomChoice> = {}) => roomChoice({ area: 'rooms', grid, names: { '1': 'Bedroom' }, ...more });
     /** Now with the map loaded, 400 x 300 drawn at (0, 0). */
-    async function withMap(data: Partial<DashboardData>, form: PanelProps['form'] = 'wide') {
-      const { root } = await show({ ...data, mapPicture: () => picture, live: ready(idle) }, {}, 'en', { form });
+    async function withMap(data: Partial<DashboardData>, form: PanelProps['form'] = 'wide', live = idle) {
+      const { root } = await show({ ...data, mapPicture: () => picture, live: ready(live) }, {}, 'en', { form });
       await act(() => {
         const img = root.querySelector<HTMLImageElement>('img.map')!;
         Object.defineProperty(img, 'naturalWidth', { value: 400, configurable: true });
@@ -1197,6 +1202,133 @@ describe('the controls in Now', () => {
       expect(rooms.toggle).toHaveBeenCalledWith(1);
       await tapAt(root, 2, 2);
       expect(rooms.toggle).toHaveBeenCalledTimes(1);
+    });
+
+    describe('the layers of the map', () => {
+      const obstacles = { ...active.obstacles!, width: 400, height: 300 };
+      const withLayers = (view: Partial<MapView>, rooms = inRooms({ area: 'whole' }), more: Partial<DashboardData> = {}) =>
+        withMap({ ...withControls('docked', null, rooms), mapView: mapViewOf(view), ...more });
+      const button = (root: ParentNode) => root.querySelector<HTMLButtonElement>('.map-layers-button');
+      const open = (root: ParentNode) => act(() => button(root)!.click());
+      /** Room 1 was cleaned 8 days ago, room 2 today, and of room 3 nothing is known. */
+      const figures = (more: Partial<StatisticsPayload> = {}): StatisticsPayload => ({
+        ...(statistics as StatisticsPayload),
+        today: '2026-12-07',
+        maps: [
+          {
+            ...(statistics as StatisticsPayload).maps[0],
+            map: grid.payload.map,
+            untold_last_day: null,
+            rooms: [['2026-11-29', 1], ['2026-12-07', 2]].map(([last_day, room]) => ({
+              ...(statistics as StatisticsPayload).maps[0].rooms[0], room: room as number, last_day: last_day as string, cells: null,
+            })),
+          },
+        ],
+        ...more,
+      });
+
+      it('are a menu with a switch for each, without the rooms where those are not known', async () => {
+        const root = await withLayers({});
+        await open(root);
+        expect(texts(root, '.map-layers [role="switch"]')).toEqual(['Room names', 'Obstacles', 'When cleaned']);
+        document.body.replaceChildren();
+        const bare = await withLayers({ names: false, cleaned: true }, inRooms({ grid: null }));
+        expect(button(bare)!.getAttribute('aria-label')).toBe('Map layers');
+        await open(bare);
+        expect(texts(bare, '.map-layers [role="switch"]')).toEqual(['Obstacles']);
+        expect(bare.querySelector('.when-cleaned, .map-note')).toBeNull();
+      });
+
+      it('hide the names where they only read, not where they are the buttons', async () => {
+        const whole = await withLayers({ names: false });
+        expect(whole.querySelector('.map-room')).toBeNull();
+        expect(button(whole)!.getAttribute('aria-label')).toBe('Map layers. Hidden: room names');
+        document.body.replaceChildren();
+        const rooms = await withLayers({ names: false }, inRooms());
+        expect(texts(rooms, '.map-room')).toEqual(['Bedroom', 'Room 2', 'Room 3']);
+        expect(button(rooms)!.getAttribute('aria-label')).toBe('Map layers');
+        await open(rooms);
+        expect(rooms.querySelector('.map-layers [role="switch"]')!.getAttribute('aria-checked')).toBe('false');
+      });
+
+      it('hide the pins, and say so', async () => {
+        const shown = await withMap(withControls('docked'), 'wide', { ...idle, obstacles });
+        expect(shown.querySelector('.map-pin')).not.toBeNull();
+        document.body.replaceChildren();
+        const root = await withMap({ ...withControls('docked'), mapView: mapViewOf({ obstacles: false }) }, 'wide', { ...idle, obstacles });
+        expect(root.querySelector('.map-pin')).toBeNull();
+        expect(button(root)!.getAttribute('aria-label')).toBe('Map layers. Hidden: obstacles');
+        expect(lines().some((line) => line.includes('the user hid them'))).toBe(true);
+      });
+
+      it('are not there on patrol, whose map nothing may be placed on', async () => {
+        const root = await withMap({ ...withControls('docked', null, inRooms()), mapView: mapViewOf({ cleaned: true }) }, 'wide', { ...idle, state: 'patrol' });
+        expect(root.querySelector('.map-layers, .when-cleaned, .zone-stage > [role="alert"]')).toBeNull();
+      });
+
+      it('subscribe the figures only while When cleaned is on', async () => {
+        const useStatistics = vi.fn(() => ready(figures()));
+        await withLayers({}, undefined, { useStatistics });
+        expect(useStatistics).toHaveBeenLastCalledWith(false);
+        await withLayers({ cleaned: true }, inRooms({ grid: null }), { useStatistics });
+        expect(useStatistics).toHaveBeenLastCalledWith(false);
+        await withLayers({ cleaned: true }, undefined, { useStatistics });
+        expect(useStatistics).toHaveBeenLastCalledWith(true);
+      });
+
+      it('show when each room was cleaned, and select those of 7 days or more on a tap only', async () => {
+        const rooms = inRooms({ area: 'whole' });
+        const root = await withLayers({ cleaned: true }, rooms, { useStatistics: () => ready(figures()) });
+        expect(texts(root, '.map-room-words')).toEqual(['8 days', 'today', 'no data']);
+        expect(root.querySelector('canvas.map-rooms-age')).not.toBeNull();
+        expect(root.querySelector('.when-legend')!.getAttribute('aria-label')).toBe('When cleaned');
+        expect(texts(root, '.when-steps > span')).toEqual(['0–1 days', '2–3', '4–6', '7+ days']);
+        expect(rooms.select).not.toHaveBeenCalled();
+        expect(texts(root, '.when-select')).toEqual(['Select those not cleaned for 7 days (1)']);
+        await act(() => root.querySelector<HTMLElement>('.when-select')!.click());
+        expect(rooms.select).toHaveBeenCalledWith([1]);
+        expect(lines()).toContain('roborock-dashboard-card: when cleaned on the map: %s 2 of 3 rooms known, 1 of 7 days or more');
+      });
+
+      it('offer no selection without such a room, during a clean, or while the rooms cannot be chosen', async () => {
+        const useStatistics = () => ready(figures());
+        const none = () => ready({ ...figures(), today: '2026-11-30' });
+        const roots = [
+          await withLayers({ cleaned: true }, undefined, { useStatistics: none }),
+          await withMap({ ...withControls('cleaning', null, inRooms({ area: 'whole' })), mapView: mapViewOf({ cleaned: true }), useStatistics }),
+        ];
+        const waits = withControls('docked', null, inRooms({ area: 'whole' }));
+        roots.push(
+          await withMap({ ...waits, controls: { ...waits.controls!, choiceDisabled: true }, mapView: mapViewOf({ cleaned: true }), useStatistics }),
+        );
+        for (const root of roots) {
+          expect(root.querySelector('.when-legend')).not.toBeNull();
+          expect(root.querySelector('.when-select')).toBeNull();
+        }
+      });
+
+      it('give the focus of the button that selects on when it goes', async () => {
+        const waits = withControls('docked', null, inRooms({ area: 'whole' }));
+        const data = { ...waits, mapView: mapViewOf({ cleaned: true }), useStatistics: () => ready(figures()) };
+        const root = await withMap(data);
+        root.querySelector<HTMLElement>('.when-select')!.focus();
+        const later = { ...data, controls: { ...waits.controls!, choiceDisabled: true }, mapPicture: () => picture, live: ready(idle) };
+        await act(() => render(element(later, {}, 'en', { form: 'wide' }), root));
+        expect(root.querySelector('.when-select')).toBeNull();
+        expect(document.activeElement).toBe(root.querySelector('.part-controls'));
+      });
+
+      it.each([
+        ['while they load', { status: 'loading' } as const, 'Loading…', null],
+        ['that failed', { status: 'error', code: 'x' } as const, 'The saved statistics could not be read.', 'alert'],
+        ['that cannot be read', ready(figures({ readable: false, maps: [] })), 'The saved statistics could not be read.', 'alert'],
+      ])('say so instead of no data for figures %s', async (_, state, line, role) => {
+        const root = await withLayers({ cleaned: true }, undefined, { useStatistics: () => state });
+        expect(root.querySelector('.map-room-words, .map-rooms-age, .when-legend')).toBeNull();
+        const said = root.querySelector('.zone-stage > .map-note')!;
+        expect([said.textContent, said.getAttribute('role')]).toEqual([line, role]);
+        expect(texts(root, '.map-room')).toEqual(['Bedroom', 'Room 2', 'Room 3']);
+      });
     });
 
     it('has no hint and no names in Rooms while the rooms of the map are not known', async () => {
@@ -1507,7 +1639,7 @@ describe('the cleaning order in Now', () => {
   const names = { '1': 'Bedroom', '2': 'Living room' };
   const choice: RoomChoice = {
     area: 'whole', grid, chosen: [], zones: [], frame: null, names,
-    choose: vi.fn(), toggle: vi.fn(), setZones: vi.fn(), clear: vi.fn(),
+    choose: vi.fn(), toggle: vi.fn(), select: vi.fn(), setZones: vi.fn(), clear: vi.fn(),
   };
   type Order = NonNullable<DashboardData['controls']>['order'];
   function controlsOf(order: Partial<Order> = {}, more: Partial<NonNullable<DashboardData['controls']>> = {}) {
@@ -1716,7 +1848,7 @@ describe('adding an area to a clean', () => {
   function given(area: Area, { form = 'wide', grid = houseGrid, live = {}, language = 'en', controls = {}, url = '' }: Given = {}) {
     const rooms = {
       area: 'whole', grid, chosen: [], zones: [], frame: grid && HOUSE_FRAME, names: {},
-      choose: vi.fn(), toggle: vi.fn(), setZones: vi.fn(), clear: vi.fn(),
+      choose: vi.fn(), toggle: vi.fn(), select: vi.fn(), setZones: vi.fn(), clear: vi.fn(),
     } as RoomChoice;
     const all: NonNullable<DashboardData['controls']> = {
       buttons: controlState('cleaning', { state: 'segment_cleaning', active: true, open: true }), station: [], pending: new Set(),

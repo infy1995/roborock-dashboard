@@ -34,6 +34,7 @@ import {
 import type { Form } from '../../ui/form';
 import { ICONS } from '../../ui/icons';
 import { arrange as arrangeHistory, HistoryPanel } from '.';
+import { mapViewOf } from '../../testing/map-view';
 
 const t = createTranslator('en');
 const idle = liveIdle as unknown as LivePayload;
@@ -80,6 +81,7 @@ function element(
         failedPictures: new Set(),
         mapShape: {},
         mapZoom: { places: new Map() },
+        mapView: mapViewOf(),
         usePastMap: (_id, past) =>
           past?.status === 'ready'
             ? { kind: 'ready', map: past }

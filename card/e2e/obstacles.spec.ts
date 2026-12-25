@@ -576,3 +576,28 @@ test.describe('the view of an obstacle on a phone', { tag: '@phone' }, () => {
     await expect(view(card).getByRole('heading')).toHaveText('Wire');
   });
 });
+
+test('the obstacles hidden in the menu of the layers let a tap through to the map, also after a reload', { tag: '@desktop' }, async ({ page }) => {
+  const layers = (card: Locator) => card.getByRole('button', { name: /^Map layers/ });
+  const card = await openObstacles(page);
+  await page.getByRole('button', { name: 'Next update' }).click();
+  await card.getByRole('radio', { name: 'Rooms' }).click();
+  const at = await spot(card, SPOTS.wire);
+  // Above the tip, where the pin is drawn.
+  const tap = () => page.mouse.click(at.x, at.y - 10);
+  const kitchen = card.locator('.map-room').filter({ hasText: 'Kitchen' });
+  await layers(card).click();
+  await card.getByRole('switch', { name: 'Obstacles' }).click();
+  await expect(card.locator('.map-pin')).toHaveCount(0);
+  // The first tap only closes the menu.
+  await tap();
+  await expect(card.getByRole('switch', { name: 'Obstacles' })).toHaveCount(0);
+  await expect(kitchen).toHaveAttribute('aria-pressed', 'false');
+  await tap();
+  await expect(kitchen).toHaveAttribute('aria-pressed', 'true');
+  await expect(view(card)).toBeHidden();
+  await page.reload();
+  await loadedMap(card);
+  await expect(layers(card)).toHaveAccessibleName('Map layers. Hidden: obstacles');
+  await expect(card.locator('.map-pin')).toHaveCount(0);
+});

@@ -553,13 +553,13 @@ ol, ul {
 }
 .cleans .record[aria-current], .entry-row.selected, .photo-filter[aria-pressed='true'], .group-button[aria-current],
 .schedule-days [aria-pressed='true'], .station-action.station-stop, .part-question .part-reset, .routine.control[aria-busy='true'],
-.station-action.control[aria-busy='true'], .control-tinted {
+.station-action.control[aria-busy='true'], .control-tinted, .map-layers-button.changed {
   background: color-mix(in srgb, var(--primary-color) 16%, var(--rr-tint-base, var(--rr-section)));
 }
 .cleans .record[aria-current] time, .entry-row.selected .setting-label, .photo-filter[aria-pressed='true'], .group-button[aria-current],
 .schedule-days [aria-pressed='true'], .station-action.station-stop,
 .photo-filter[aria-pressed='true'] .photo-filter-count, .part-question .part-reset,
-.routine.control[aria-busy='true'], .station-action.control[aria-busy='true'], .control-tinted {
+.routine.control[aria-busy='true'], .station-action.control[aria-busy='true'], .control-tinted, .map-layers-button.changed {
   color: var(--rr-primary-ink-strong);
 }
 /* The chevron of a row that opens the clean in place of the list: only on a
@@ -1017,11 +1017,53 @@ dt {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* With When cleaned the words stand under the name, on the colour of the room: dark on the
+   two light ones. */
+.map-room.aged {
+  display: inline-grid;
+  grid-template-columns: auto minmax(0, auto);
+  align-content: center;
+  justify-content: center;
+  border-radius: 8px;
+  row-gap: 0;
+  line-height: 16px;
+}
+.map-room.on-light {
+  color: #0b0b0b;
+  text-shadow: none;
+}
+/* Across the check too, except the name of a chosen room, which stands beside it. */
+.map-room.aged > :is(.map-room-name:first-child, .map-room-words) {
+  grid-column: 1 / -1;
+  justify-self: center;
+  max-width: 100%;
+}
+.map-room.aged .map-room-name {
+  font-weight: 400;
+}
+.map-room-words {
+  overflow: hidden;
+  font-weight: 700;
+  text-align: center;
+  text-overflow: ellipsis;
+}
+.map-room-words.long {
+  text-wrap: balance;
+  white-space: normal;
+}
+.map-rooms-age {
+  object-fit: fill;
+  image-rendering: pixelated;
+  pointer-events: none;
+}
 /* On a phone, where the map is narrow, the names are smaller, as the phone's
    board draws them. */
 :is(.narrow, .split) .map-room {
   padding: 2px min(4px, calc(var(--name-width, 8px) / 2));
   font-size: 12px;
+}
+:is(.narrow, .split) .map-room.aged {
+  padding-inline: 0;
 }
 .map-room.dim {
   color: #bdbdbd;
@@ -1055,20 +1097,144 @@ dt {
   outline: 3px solid var(--primary-color);
   outline-offset: 1px;
 }
+/* The top of the map: the hint at the left and the button of the layers at the right,
+   and where both do not fit, the hint under the button. */
+.map-head {
+  position: absolute;
+  inset: 8px 8px auto;
+  display: flex;
+  flex-wrap: wrap-reverse;
+  align-items: flex-end;
+  gap: 8px;
+}
+/* The button of the map's layers and its menu (ui/map-layers.tsx): the look of the pill of
+   the zoom, tinted while something is hidden or a layer of its own is on. */
+.map-layers {
+  position: relative;
+  display: flex;
+  max-width: 100%;
+  margin-left: auto;
+  pointer-events: auto;
+  cursor: default;
+}
+.map-layers-button {
+  display: flex;
+  align-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--rr-section) 92%, transparent);
+  color: var(--primary-text-color);
+  font: inherit;
+  font-size: 13px;
+  text-align: start;
+  gap: 8px;
+  cursor: pointer;
+}
+.map-layers-button > .icon {
+  flex: none;
+}
+.map-layers-menu {
+  position: absolute;
+  z-index: 1;
+  top: calc(100% + 6px);
+  right: 0;
+  box-sizing: border-box;
+  width: 232px;
+  max-width: calc(100cqw - 16px);
+  padding: 10px 14px 4px;
+  border-radius: 12px;
+  background: var(--rr-tile);
+  color: var(--primary-text-color);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
+}
+/* Open, it lies over what follows the map; a zoomed map cuts it off, so there it scrolls. */
+.map-view:has(.map-layers-menu) {
+  z-index: 3;
+}
+.map-view.zoomed .map-layers-menu {
+  overflow: auto;
+  max-height: calc(100cqh - 66px);
+}
+.map-layers-title {
+  color: var(--secondary-text-color);
+  font-size: 12px;
+}
+.map-layers-menu .setting-row {
+  min-height: 48px;
+}
+.map-layers-menu .setting-label {
+  color: var(--primary-text-color);
+}
+.map-layers-menu .setting-row + .setting-row {
+  border-top: 1px solid var(--divider-color);
+}
 /* A short line over the top left corner of the map, as the boards draw "Tap
    rooms to choose them"; it takes no tap. */
 .map-hint {
-  position: absolute;
-  left: 8px;
-  top: 8px;
+  flex: 0 1 max-content;
   box-sizing: border-box;
-  max-width: calc(100% - 16px);
+  min-width: min(150px, 100%);
   padding: 6px 12px;
   border-radius: 999px;
   background: color-mix(in srgb, var(--rr-section) 92%, transparent);
   color: var(--primary-text-color);
   font-size: 13px;
   pointer-events: none;
+}
+/* Under the map with When cleaned: what its colours mean, and the button that selects. */
+.when-cleaned {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.when-legend {
+  display: flex;
+  flex: 1 1 260px;
+  gap: 12px;
+  color: var(--secondary-text-color);
+  font-size: 12px;
+  line-height: 16px;
+  text-align: center;
+}
+.when-steps {
+  display: grid;
+  flex: 1;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 2px;
+}
+.when-legend i {
+  display: block;
+  height: 12px;
+  margin-bottom: 2px;
+  /* The light one on a light card. */
+  box-shadow: inset 0 0 0 1px var(--divider-color);
+}
+.when-legend > :last-child {
+  white-space: nowrap;
+}
+.when-legend > :last-child > i,
+.when-steps > :first-child > i {
+  border-start-start-radius: 6px;
+  border-end-start-radius: 6px;
+}
+.when-legend > :last-child > i,
+.when-steps > :last-child > i {
+  border-start-end-radius: 6px;
+  border-end-end-radius: 6px;
+}
+.when-cleaned > .when-select.control {
+  flex: 1 1 270px;
+  height: auto;
+  min-height: 44px;
+  padding: 4px 14px;
+}
+:is(.medium, .wide) .when-cleaned > .when-select.control {
+  flex: none;
 }
 /* The buttons of the map's lower left corner (MapPicture's tools): Add zone and,
    on a phone, Edit zones (ui/zone-editor.tsx). A pill of the controls on the

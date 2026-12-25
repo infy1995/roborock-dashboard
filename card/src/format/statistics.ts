@@ -22,6 +22,12 @@ export function dayText(day: string, today: string, language: string, year = yea
   return format(day, language, { day: 'numeric', month: 'long', year: year ? 'numeric' : undefined });
 }
 
+/** The same with the short name of the month, where there is little room: `30 Nov`. */
+export function dayShort(day: string, today: string, language: string): string {
+  const year = yearOf(day) !== yearOf(today) ? ` ${yearOf(day)}` : '';
+  return `${Number(day.slice(8))} ${shortMonth(day, language)}${year}`;
+}
+
 /** Whether the period still goes on. */
 export function isCurrent({ start, end }: Days, today: string): boolean {
   return start <= today && today <= end;
@@ -73,10 +79,13 @@ export function periodLabel(unit: PeriodUnit, { start }: Days, language: string)
   if (unit === 'week' && localeFor(language) === 'pl') {
     return `${day}.${month}`;
   }
-  // British English writes "Sept", longer than the others.
-  const name = localeFor(language) === 'pl' ? format(start, language, { month: 'short' }) : SHORT_MONTHS[month - 1];
+  const name = shortMonth(start, language);
   return unit === 'week' ? `${day} ${name}` : name;
 }
+
+/** The short name of the month of a day. British English writes "Sept", longer than the others. */
+const shortMonth = (day: string, language: string): string =>
+  localeFor(language) === 'pl' ? format(day, language, { month: 'short' }) : SHORT_MONTHS[Number(day.slice(5, 7)) - 1];
 
 const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -87,10 +96,15 @@ export function atLeast(value: string, partial: boolean, t: Translate): string {
 
 const DAY_MS = 86_400_000;
 
+/** How many days of the calendar ago a day was, whatever its hours; a day to come counts as today. */
+export function daysSince(day: string, today: string): number {
+  return Math.max(0, (Date.parse(`${today}T00:00:00Z`) - Date.parse(`${day}T00:00:00Z`)) / DAY_MS);
+}
+
 /** When something was last done, by its day: today, yesterday or so many days ago. */
 export function dayAgo(day: string, today: string, t: Translate): string {
-  const days = (Date.parse(`${today}T00:00:00Z`) - Date.parse(`${day}T00:00:00Z`)) / DAY_MS;
-  if (days <= 0) {
+  const days = daysSince(day, today);
+  if (days === 0) {
     return t('statistics.today');
   }
   return days === 1 ? t('statistics.yesterday') : t('statistics.days_ago', { days });

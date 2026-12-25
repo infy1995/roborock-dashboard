@@ -19,6 +19,7 @@ import { useMapRooms } from '../data/map-rooms';
 import { PhotoChanges } from '../data/photo-changes';
 import { findRoutines } from '../data/routines';
 import { useScheduleControls, useSchedules } from '../data/schedules';
+import { newMapViewMemory, useMapView, type MapViewMemory } from '../data/map-view';
 import { useStatistics } from '../data/statistics';
 import { cleanTarget, stateLabel } from '../format/labels';
 import { formatPercent } from '../format/values';
@@ -88,6 +89,8 @@ export interface CardMemory {
   mapShape: ShapeMemory;
   /** How far each map is zoomed in, and where. */
   mapZoom: ZoomMemory;
+  /** The layers of the map that are on, by vacuum. */
+  mapView: MapViewMemory;
   /** The shape of the kept map of a past clean shown last, apart from the one of Now. */
   pastMapShape: ShapeMemory;
   /** How far the kept maps of past cleans are zoomed in, in memory only. */
@@ -118,6 +121,7 @@ export const newCardMemory = (): CardMemory => ({
   failedPictures: new Set(),
   mapShape: {},
   mapZoom: { places: new Map() },
+  mapView: newMapViewMemory(),
   pastMapShape: {},
   pastMapZoom: { places: new Map(), volatile: true },
   photoChanges: new Map(),
@@ -527,6 +531,8 @@ export function Shell(props: {
   const scheduleMemory = keptOf<ScheduleMemory>(memory.schedules, entityId, () => ({ open: null, draft: null, offer: null }));
   const scheduleControls = useScheduleControls(hass, entityId, epoch, ready?.schedules ?? null, scheduleMemory, choice.grid, t);
 
+  const mapView = useMapView(entityId, memory.mapView);
+
   const data: DashboardData = {
     live,
     history,
@@ -568,6 +574,7 @@ export function Shell(props: {
     failedPictures: memory.failedPictures,
     mapShape: memory.mapShape,
     mapZoom: memory.mapZoom,
+    mapView,
     pastMapShape: memory.pastMapShape,
     pastMapZoom: memory.pastMapZoom,
     entityId,

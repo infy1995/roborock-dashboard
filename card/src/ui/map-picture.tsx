@@ -129,6 +129,8 @@ export function MapPicture({
   onTap?: (x: number, y: number) => void;
   /** A short line over the top left corner of the loaded map. */
   hint?: string;
+  /** The button of the layers in its top right corner (ui/map-layers.tsx), which does not move with a zoom. */
+  layers?: ComponentChildren;
   /**
    * Buttons in the lower left corner of the loaded map, which do not move with
    * a zoom (Add zone, Edit zones).
@@ -173,6 +175,7 @@ function Frame({
   onLoaded,
   onTap,
   hint,
+  layers,
   tools,
   t,
 }: {
@@ -188,6 +191,7 @@ function Frame({
   onLoaded?: () => void;
   onTap?: (x: number, y: number) => void;
   hint?: string;
+  layers?: ComponentChildren;
   tools?: ComponentChildren;
   t: Translate;
 }) {
@@ -259,7 +263,7 @@ function Frame({
     const image = imageRef.current;
     // What is drawn on the map takes its own taps, a pin first; nothing before
     // the picture loaded (`place` says so once its shape is the loaded one).
-    if (!onTap || !image || place() === null || (event.target as Element).closest('.map-pin, .map-room, .map-controls, .map-tools, .zone-layer.editing')) {
+    if (!onTap || !image || place() === null || (event.target as Element).closest('.map-pin, .map-room, .map-controls, .map-tools, .map-layers, .zone-layer.editing')) {
       return;
     }
     const from = pressed.current;
@@ -360,7 +364,12 @@ function Frame({
               controls={
                 // The box of the whole map, outside the layer a zoom transforms.
                 <div class="map-whole">
-                  {hint && <span class="map-hint">{hint}</span>}
+                  {(hint || layers) && (
+                    <div class="map-head">
+                      {hint && <span class="map-hint">{hint}</span>}
+                      {layers}
+                    </div>
+                  )}
                   {tools && <div class="map-tools">{tools}</div>}
                   <div class="map-controls">
                     <Control
