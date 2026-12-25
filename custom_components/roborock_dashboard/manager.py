@@ -134,6 +134,7 @@ from .parsing.dock_task import (
     dock_task,
     has_wash_step,
 )
+from .parsing.map_rooms import cells_by_room
 from .parsing.room_settings import RoomTable, segment_of
 from .parsing.schedules import UnsureSave, settles
 from .parsing.timers import CleanTimer, UnreadTimer
@@ -154,6 +155,7 @@ from .source import (
     RobotTimeout,
     robot_answered,
 )
+from .statistics import KnownMap, StatisticsView, statistics_view
 from .util import short_id
 
 _LOGGER = logging.getLogger(__name__)
@@ -3214,6 +3216,49 @@ class VacuumManager:
         self._log_map_rooms(note)
         return found
 
+    def _known_maps(self) -> list[KnownMap]:
+        """The maps core knows, the current one first and with its cells."""
+        source, grid = self.source, self._map_rooms
+        current = source.current_map_flag()
+        flags = sorted(source.known_map_flags(), key=lambda flag: flag != current)
+        return [
+            KnownMap(
+                map=flag,
+                name=source.map_name(flag) or f"Map {flag}",
+                current=flag == current,
+                rooms=source.rooms_of_map(flag),
+                cells=(
+                    cells_by_room(grid)
+                    if grid is not None and flag == current == grid.map
+                    else None
+                ),
+            )
+            for flag in flags
+        ]
+
+    def statistics(self) -> StatisticsView:
+        """Work the figures of all the kept rows out anew; sends nothing.
+
+        The days are those of Home Assistant's time zone. Raises when core's maps
+        cannot be read.
+        """
+        rows = self.clean_rows
+        view = statistics_view(
+            rows.rows(),
+            self._known_maps(),
+            dt_util.get_default_time_zone(),
+            dt_util.now().date(),
+            readable=rows.readable,
+        )
+        _LOGGER.debug(
+            "Statistics of %s: worked out of %d rows, %d weeks, %d months",
+            short_id(self.duid),
+            rows.count,
+            len(view.weeks),
+            len(view.months),
+        )
+        return view
+
     def _task_rooms(self, map_rooms: MapRooms | None) -> tuple[int, ...] | None:
         """Return the rooms of the room clean that runs, on the current map's grid.
 
@@ -3483,7 +3528,8 @@ class VacuumManager:
         skipped records are logged by the errors' types when they change. Any
         other failure ends the sync, logged by its type. The history's own
         length and the option to keep maps do not matter: rows of records that
-        left the history stay in the store.
+        left the history stay in the store. The listeners of the store are told once,
+        at the end, when any row changed.
         """
         rows = self.clean_rows
         if not rows.readable:
@@ -3522,6 +3568,7 @@ class VacuumManager:
                 )
             except Exception as err:
                 skipped[record_id] = type(err).__name__
+        added = filled = 0
         try:
             added, filled = rows.upsert(built)
             for record_id in final:
@@ -3541,8 +3588,8 @@ class VacuumManager:
             _LOGGER.debug(
                 "Clean rows %s: sync stopped: %s", self._rows_name, type(err).__name__
             )
-            return
-        self._log_rows_skipped(skipped)
+        else:
+            self._log_rows_skipped(skipped)
         if added or filled:
             _LOGGER.debug(
                 "Clean rows %s: %d added, %d filled in, %d now",
@@ -3551,6 +3598,7 @@ class VacuumManager:
                 filled,
                 rows.count,
             )
+            rows.notify()
 
     async def _async_layer_row(
         self, record_id: int, skipped: dict[int, str]

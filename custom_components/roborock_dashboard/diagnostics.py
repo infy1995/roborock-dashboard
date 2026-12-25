@@ -100,6 +100,7 @@ def _vacuum(hass: HomeAssistant, manager: VacuumManager) -> dict[str, Any]:
         "past_maps": lambda: _past_maps(manager),
         "layers": lambda: _layers(manager),
         "clean_rows": lambda: _clean_rows(manager),
+        "statistics": lambda: _statistics(manager),
         "device_settings": manager.device_read_counts,
         "schedules": lambda: _schedules(manager),
         "job_in_flight": lambda: manager.job_in_flight,
@@ -217,6 +218,14 @@ def _clean_rows(manager: VacuumManager) -> dict[str, Any]:
         "readable": store.readable,
         "count": store.count if store.readable else None,
     }
+
+
+def _statistics(manager: VacuumManager) -> dict[str, Any] | None:
+    """How many periods the figures have; ``None`` when the rows are not readable."""
+    view = manager.statistics()
+    if not view.readable:
+        return None
+    return {"weeks": len(view.weeks), "months": len(view.months)}
 
 
 def _schedules(manager: VacuumManager) -> dict[str, Any] | None:

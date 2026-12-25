@@ -87,6 +87,9 @@ class Robot:
     def current_map_flag(self) -> int | None:
         return None
 
+    def known_map_flags(self) -> tuple[int, ...]:
+        return ()
+
     def map_name(self, map_flag: int) -> str | None:
         return None
 

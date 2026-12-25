@@ -414,6 +414,15 @@ def room_cells(map_file: MapFile) -> dict[int, int] | None:
     return counts
 
 
+def cells_by_room(rooms: MapRooms) -> dict[int, int]:
+    """Return the number of cells of each room, the same count as ``room_cells``."""
+    counts: Counter[int] = Counter()
+    for letter, count in _CELL_RUN.findall(rooms.cells):
+        if room := ROOM_LETTERS.index(letter):
+            counts[room] += int(count) if count else 1
+    return dict(counts)
+
+
 def read_selected_rooms(data: bytes) -> frozenset[int]:
     """Return the rooms of the robot's task in a map file's bytes (block 11).
 

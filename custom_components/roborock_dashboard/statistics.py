@@ -324,29 +324,34 @@ def _is_of_rooms(row: CleanRow) -> bool:
     return not is_patrol(row.clean_type) and row.clean_type != _ZONE_CLEAN
 
 
-def visit(row: CleanRow, room: int) -> Visit | None:
-    """Return the visit of a room in a clean, or ``None`` when it was not cleaned.
+def visits(row: CleanRow) -> dict[int, Visit]:
+    """Return the rooms that were cleaned in a clean, by room number.
 
     The room has to end, not skipped and not at once. In a completed clean whose
     timeline tells no end of any room, a start is enough. A time longer than the
     whole clean is a wrong one and left out.
     """
     if row.begin is None or not _has_map(row) or not _is_of_rooms(row):
-        return None
-    runs = {run.room: run for run in row.rooms or () if run.room in _ROOM_IDS}
-    run = runs.get(room)
-    if run is None or run.skipped:
-        return None
-    if not run.finished:
-        ended = any(other.finished for other in runs.values())
-        is_enough = run.started and not ended and row.complete == _COMPLETE
-        return Visit(row.begin, None) if is_enough else None
-    seconds = run.seconds
-    if seconds is not None and seconds < VISIT_MIN_SECONDS:
-        return None
-    if seconds is not None and row.duration is not None and seconds > row.duration:
-        seconds = None
-    return Visit(row.begin, seconds)
+        return {}
+    runs = [run for run in row.rooms or () if run.room in _ROOM_IDS]
+    is_start_enough = row.complete == _COMPLETE and not any(
+        run.finished for run in runs
+    )
+    found: dict[int, Visit] = {}
+    for run in runs:
+        seconds = run.seconds
+        if run.skipped:
+            continue
+        if not run.finished:
+            if is_start_enough and run.started:
+                found[run.room] = Visit(row.begin, None)
+            continue
+        if seconds is not None and seconds < VISIT_MIN_SECONDS:
+            continue
+        if seconds is not None and row.duration is not None and seconds > row.duration:
+            seconds = None
+        found[run.room] = Visit(row.begin, seconds)
+    return found
 
 
 def is_untold(row: CleanRow) -> bool:
@@ -371,48 +376,57 @@ def _is_other_room(before: int, now: int) -> bool:
     return large >= COMPARED_FROM_CELLS and small / large < SAME_ROOM_SHARE
 
 
+@dataclass(frozen=True, slots=True)
+class _Clean:
+    """A clean of a map, with what all of its rooms need, worked out once."""
+
+    day: date
+    sizes: dict[int, int] | None
+    visits: dict[int, Visit]
+
+
 @dataclass
 class _Kept:
-    """The rows that count for a room: those since it was last split or merged.
+    """The cleans that count for a room: those since it was last split or merged.
 
     ``unsure``: a visit left out may have been after that split.
     """
 
-    rows: list[CleanRow]
+    cleans: list[_Clean]
     size: int | None = None
     restarted: bool = False
     unsure: bool = False
 
 
-def _kept(rows: Sequence[CleanRow], room: int, grid: dict[int, int] | None) -> _Kept:
-    """Return the rows that count for a room of a map, given the map's rows.
+def _kept(cleans: Sequence[_Clean], room: int, grid: dict[int, int] | None) -> _Kept:
+    """Return the cleans that count for a room of a map, given the map's cleans.
 
     They begin at the first sign of the room: its cells or a visit. Before that
     nothing says that there was such a room.
-    The size of a room is compared in time, from the oldest row. The grid of the
-    current map is the last step. It does not tell the day of a split: no row is left
+    The size of a room is compared in time, from the oldest clean. The grid of the
+    current map is the last step. It does not tell the day of a split: no clean is left
     then, and so no day to count from.
     """
     kept = _Kept([])
-    silent: list[CleanRow] = []
-    for row in rows:
-        if row.map_rooms is None:
-            if not kept.rows and visit(row, room) is None:
+    silent: list[_Clean] = []
+    for clean in cleans:
+        if clean.sizes is None:
+            if not kept.cleans and room not in clean.visits:
                 continue
-            kept.rows.append(row)
-            silent.append(row)
+            kept.cleans.append(clean)
+            silent.append(clean)
             continue
-        cells = row.map_rooms.get(room)
+        cells = clean.sizes.get(room)
         if cells is None:
             # What was before is another room, also when the number comes back.
             kept = _Kept([], restarted=True)
         else:
             if kept.size is not None and _is_other_room(kept.size, cells):
-                # A visit of a row without cells was before or after the split.
-                unsure = any(visit(item, room) for item in silent)
+                # A visit of a clean without cells was before or after the split.
+                unsure = any(room in item.visits for item in silent)
                 kept = _Kept([], restarted=True, unsure=unsure)
             kept.size = cells
-            kept.rows.append(row)
+            kept.cleans.append(clean)
         silent = []
     if grid is None:
         return kept
@@ -426,25 +440,21 @@ def _kept(rows: Sequence[CleanRow], room: int, grid: dict[int, int] | None) -> _
 
 
 def _room_stats(
-    rows: Sequence[CleanRow], room: int, known: KnownMap, zone: tzinfo, today: date
+    cleans: Sequence[_Clean], room: int, known: KnownMap, today: date
 ) -> RoomStats:
-    kept = _kept(rows, room, known.cells)
-    visits = [found for row in kept.rows if (found := visit(row, room)) is not None]
-    recent = [
-        item
-        for item in visits
-        if _is_recent(counted_day(item.begin, zone, today), today)
-    ]
+    kept = _kept(cleans, room, known.cells)
+    visited = [clean for clean in kept.cleans if room in clean.visits]
+    recent = [clean.visits[room] for clean in visited if _is_recent(clean.day, today)]
     times = [item.seconds for item in recent if item.seconds is not None]
     since = None
-    if kept.rows and (visits or not kept.unsure):
-        since = counted_day(_dated(kept.rows)[0][0], zone, today)
+    if kept.cleans and (visited or not kept.unsure):
+        since = kept.cleans[0].day
     return RoomStats(
         room=room,
         name=known.rooms.get(room),
         since=since,
         restarted=kept.restarted,
-        last=visits[-1].begin if visits else None,
+        last=visited[-1].visits[room].begin if visited else None,
         times=len(recent),
         seconds=round(median(times)) if len(times) >= MEDIAN_MIN_VISITS else None,
         cells=kept.size,
@@ -467,6 +477,10 @@ def map_stats(
         for row in ordered
         if is_untold(row) and (row.map_flag == known.map or not _has_map(row))
     ]
+    of_map = [
+        _Clean(counted_day(begin, zone, today), row.map_rooms, visits(row))
+        for begin, row in _dated(rows)
+    ]
     rooms = sorted({*known.rooms, *(known.cells or ())} & {*_ROOM_IDS})
     return MapStats(
         map=known.map,
@@ -476,5 +490,52 @@ def map_stats(
         untold_last=untold[-1].begin if untold else None,
         zone_times=len(_recent(zones, zone, today)),
         zone_last=zones[-1].begin if zones else None,
-        rooms=tuple(_room_stats(rows, room, known, zone, today) for room in rooms),
+        rooms=tuple(_room_stats(of_map, room, known, today) for room in rooms),
+    )
+
+
+@dataclass(frozen=True)
+class StatisticsView:
+    """All the figures of a vacuum, as a client sees them on the day ``today``.
+
+    ``since`` is the day of the oldest clean. Without a clean it is ``None`` and
+    nothing else is told. ``readable``: whether the rows could be read at all.
+    ``zone`` is the time zone of every day here.
+    """
+
+    zone: tzinfo
+    today: date
+    readable: bool
+    since: date | None = None
+    weeks: tuple[Period, ...] = ()
+    months: tuple[Period, ...] = ()
+    maps: tuple[MapStats, ...] = ()
+    obstacles: Ranked | None = None
+    errors: Ranked | None = None
+    pace: int | None = None
+
+
+def statistics_view(
+    rows: Sequence[CleanRow],
+    maps: Iterable[KnownMap],
+    zone: tzinfo,
+    today: date,
+    *,
+    readable: bool,
+) -> StatisticsView:
+    """Return all the figures of the rows; ``maps`` in the order to show them."""
+    cleans = cleans_of(rows)
+    if not cleans:
+        return StatisticsView(zone, today, readable)
+    return StatisticsView(
+        zone,
+        today,
+        readable,
+        since=counted_day(_dated(cleans)[0][0], zone, today),
+        weeks=periods(rows, zone, today, "week"),
+        months=periods(rows, zone, today, "month"),
+        maps=tuple(map_stats(cleans, known, zone, today) for known in maps),
+        obstacles=ranked_obstacles(cleans, zone, today),
+        errors=ranked_errors(cleans, zone, today),
+        pace=pace(cleans, zone, today),
     )

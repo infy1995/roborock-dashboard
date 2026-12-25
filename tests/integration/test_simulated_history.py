@@ -180,6 +180,15 @@ async def test_history_of_a_home(
     assert [r["begin"] for r in records] == sorted(
         (r["begin"] for r in records), reverse=True
     )
+    # The figures of those cleans are worked out of what is kept: the robot hears
+    # nothing of it.
+    requests = list(simulated.vacuum.sent)
+    figures = await Subscription.open(
+        await hass_ws_client(hass), "subscribe_statistics", simulated.vacuum_entity_id
+    )
+    counted = await figures.until(lambda p: p["weeks"], "the figures")
+    assert sum(week["cleans"] for week in counted["weeks"]) == ROBOT_KEEPS
+    assert simulated.vacuum.sent == requests
     # The kinds of cleans of a home.
     assert {r["clean_type"] for r in records} == {
         "select_zone",

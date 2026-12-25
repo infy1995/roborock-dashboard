@@ -24,7 +24,7 @@ from custom_components.roborock_dashboard.statistics import (
     periods,
     ranked_errors,
     ranked_obstacles,
-    visit,
+    visits,
 )
 
 WARSAW = ZoneInfo("Europe/Warsaw")
@@ -352,13 +352,13 @@ def rooms(*runs: RoomRun, **more: Any) -> CleanRow:
     ],
 )
 def test_the_visit_of_a_room(row: CleanRow, expected: Visit | None) -> None:
-    assert visit(row, 17) == expected
+    assert visits(row).get(17) == expected
 
 
 @pytest.mark.parametrize(("room", "is_room"), [(0, 0), (1, 1), (31, 1), (32, 0)])
 def test_the_numbers_of_rooms(room: int, is_room: int) -> None:
     row = rooms(ran(room))
-    assert (visit(row, room) is not None) == is_room
+    assert (room in visits(row)) == is_room
     assert is_untold(row) == (not is_room)
 
 

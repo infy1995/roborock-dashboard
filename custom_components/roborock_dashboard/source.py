@@ -557,6 +557,13 @@ class CleanDataSource(Protocol):
         """
         ...
 
+    def known_map_flags(self) -> tuple[int, ...]:
+        """Return the flags of the maps core knows, in their order.
+
+        Reads the maps already known and sends nothing. Empty without map data.
+        """
+        ...
+
     def map_name(self, map_flag: int) -> str | None:
         """Return the name core gives the map, as it names the map's entity.
 
@@ -1214,6 +1221,15 @@ class RawCommandSource:
         if type(flag) is not int or flag < 0 or flag == NO_MAP:
             return None
         return flag
+
+    def known_map_flags(self) -> tuple[int, ...]:
+        """Return the flags of the maps core knows; sends nothing."""
+        home = getattr(self._api, "home", None)
+        maps = getattr(home, "home_map_info", None) or {}
+        # ``type`` rather than ``isinstance``: a boolean is not a flag.
+        return tuple(
+            sorted(flag for flag in maps if type(flag) is int and 0 <= flag < NO_MAP)
+        )
 
     def map_name(self, map_flag: int) -> str | None:
         """Return the name core names the entity of a map by; sends nothing."""

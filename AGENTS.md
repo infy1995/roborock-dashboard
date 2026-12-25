@@ -707,6 +707,12 @@ state of a board says so (FRONTEND rule 10).
   are built from what the history holds, never asked of the robot, kept for good
   whatever the option and the history's length, at most 10 000, and deleted only
   with the integration.
+- The statistics of the card (`roborock_dashboard/subscribe_statistics`) are worked out
+  of these rows only, on a client's subscription and at a change of the rows: no
+  request to the robot, no timer, nothing written, for every signed-in user, on the days
+  of Home Assistant's time zone. Patrols count apart and give nothing to a figure of the
+  cleans. What is not known is told as not known: never as 0, as no error or as "long
+  ago". The log and the diagnostics hold only how many rows, weeks and months there are.
 - In the background the map is the last job of a core update, after live reads,
   core's refresh when the dock is done, the map refresh after a clean, the
   photos and the history, and only when nothing else is due, with no clean
