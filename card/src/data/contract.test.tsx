@@ -410,6 +410,18 @@ describe('the control command', () => {
       },
       requests.control_save_schedule_rooms,
     ],
+    [
+      {
+        action: 'save_schedule',
+        schedule: '1766570000009',
+        version: null,
+        time: '15:00',
+        date: '2026-12-08',
+        place: { kind: 'whole_home' },
+        values: { mode: 'vac_and_mop', fan: 102, water: 202, route: 300, passes: 1 },
+      },
+      requests.control_save_schedule_once,
+    ],
   ];
 
   it('sends each action as the integration expects', async () => {

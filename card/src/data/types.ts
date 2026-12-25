@@ -138,7 +138,7 @@ export interface NextClean {
   date: string;
   /** `17:30`. */
   time: string;
-  /** 0 today, 1 tomorrow, for the vacuum. */
+  /** 0 today, 1 tomorrow and so on, for the vacuum. */
   days_ahead: number;
 }
 

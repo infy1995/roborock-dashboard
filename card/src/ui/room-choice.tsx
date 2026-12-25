@@ -33,6 +33,7 @@ import { useChoiceFocusFallback } from './focus';
 import { Icon } from './icon';
 import { spotStyle, type OverlayPlace } from './map-picture';
 import { PIN_RATIO } from './obstacles';
+import { RadioTabs } from './radio-tabs';
 
 export type CleanArea = 'whole' | 'rooms' | 'zones';
 
@@ -357,60 +358,25 @@ export function tapRoom(choice: RoomChoice, x: number, y: number): boolean {
  * settings wait (`disabled`). Never `disabled`, so that a focus on them stays.
  */
 export function RoomTabs({ choice, disabled, t }: { choice: RoomChoice; disabled: boolean; t: Translate }) {
-  const group = useRef<HTMLDivElement>(null);
   const known = choice.grid !== null;
   const framed = choice.frame !== null;
   const areas: CleanArea[] = framed || choice.area === 'zones' ? ['whole', 'rooms', 'zones'] : ['whole', 'rooms'];
   const offered = (area: CleanArea) => !disabled && (area === 'whole' || (area === 'rooms' ? known : framed));
-  const pick = (area: CleanArea) => {
-    if (offered(area)) {
-      choice.choose(area);
-    }
-  };
-  const onKeyDown = (event: KeyboardEvent) => {
-    const by = ['ArrowLeft', 'ArrowUp'].includes(event.key) ? -1 : ['ArrowRight', 'ArrowDown'].includes(event.key) ? 1 : 0;
-    if (by === 0) {
-      return;
-    }
-    event.preventDefault();
-    // The next one offered that way, past those not offered, not round: none past the ends.
-    let at = areas.indexOf(choice.area) + by;
-    while (at >= 0 && at < areas.length && !offered(areas[at])) {
-      at += by;
-    }
-    const area = areas[at] ?? null;
-    if (area !== null) {
-      choice.choose(area);
-      group.current?.querySelector<HTMLElement>(`[data-area="${area}"]`)?.focus();
-    }
-  };
   const count = choice.chosen.length;
   const drawn = choice.zones.length;
-  const tab = (area: CleanArea, label: string) => {
-    const on = choice.area === area;
-    return (
-      <button
-        type="button"
-        role="radio"
-        class="clean-tab"
-        data-area={area}
-        aria-checked={on ? 'true' : 'false'}
-        aria-disabled={offered(area) ? undefined : 'true'}
-        // One stop for the group, the one chosen; the arrows move between them.
-        tabIndex={on ? 0 : -1}
-        onClick={() => pick(area)}
-      >
-        {label}
-      </button>
-    );
+  const names: Record<CleanArea, string> = {
+    whole: t('rooms.whole'),
+    rooms: count > 0 ? t('rooms.rooms_count', { count }) : t('rooms.rooms'),
+    zones: drawn > 0 ? t('zones.tab_count', { count: drawn }) : t('zones.tab'),
   };
   return (
     <div class="clean-choice">
-      <div role="radiogroup" class="clean-tabs" aria-label={t('rooms.what')} ref={group} onKeyDown={onKeyDown}>
-        {tab('whole', t('rooms.whole'))}
-        {tab('rooms', count > 0 ? t('rooms.rooms_count', { count }) : t('rooms.rooms'))}
-        {areas.includes('zones') && tab('zones', drawn > 0 ? t('zones.tab_count', { count: drawn }) : t('zones.tab'))}
-      </div>
+      <RadioTabs
+        label={t('rooms.what')}
+        tabs={areas.map((area) => ({ value: area, label: names[area], waits: !offered(area) }))}
+        chosen={choice.area}
+        onChoose={choice.choose}
+      />
       {!known && <p class="clean-choice-line">{t('rooms.unknown')}</p>}
     </div>
   );

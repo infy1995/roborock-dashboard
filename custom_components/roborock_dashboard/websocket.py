@@ -1006,6 +1006,15 @@ _SCHEDULE_PLACE = probatio.Any(
     ),
 )
 _TIME_OF_DAY = r"(?:[01][0-9]|2[0-3]):[0-5][0-9]"
+
+
+def _days_or_date(value: dict[str, Any]) -> dict[str, Any]:
+    """A schedule runs on days of the week or once: never both, nor neither."""
+    if ("days" in value) is ("date" in value):
+        raise probatio.Invalid("not one of days and date")
+    return value
+
+
 CONTROL_FIELDS: dict[str, probatio.Schema] = {
     "set_setting": probatio.Schema(
         {
@@ -1122,20 +1131,27 @@ CONTROL_FIELDS: dict[str, probatio.Schema] = {
     ),
     "delete_schedule": probatio.Schema({probatio.Required("schedule"): _SCHEDULE_ID}),
     "save_schedule": probatio.Schema(
-        {
-            # Of a new one the id it is to get.
-            probatio.Required("schedule"): _SCHEDULE_ID,
-            # As shown; ``None`` for a new one.
-            probatio.Required("version"): probatio.Any(None, _SETTINGS_VERSION),
-            probatio.Required("time"): cv.matches_regex(rf"{_TIME_OF_DAY}\Z"),
-            # 0 is Sunday.
-            probatio.Required("days"): probatio.All(
-                [probatio.All(_integer, probatio.Range(min=0, max=6))],
-                probatio.Length(min=1, max=7),
-            ),
-            probatio.Required("place"): _SCHEDULE_PLACE,
-            probatio.Required("values"): probatio.Schema(_ROOM_VALUES),
-        }
+        probatio.All(
+            {
+                # Of a new one the id it is to get.
+                probatio.Required("schedule"): _SCHEDULE_ID,
+                # As shown; ``None`` for a new one.
+                probatio.Required("version"): probatio.Any(None, _SETTINGS_VERSION),
+                probatio.Required("time"): cv.matches_regex(rf"{_TIME_OF_DAY}\Z"),
+                # 0 is Sunday.
+                probatio.Optional("days"): probatio.All(
+                    [probatio.All(_integer, probatio.Range(min=0, max=6))],
+                    probatio.Length(min=1, max=7),
+                ),
+                # Of one that runs once, as the user saw it (2026-12-25).
+                probatio.Optional("date"): probatio.All(
+                    str, probatio.Length(min=10, max=10)
+                ),
+                probatio.Required("place"): _SCHEDULE_PLACE,
+                probatio.Required("values"): probatio.Schema(_ROOM_VALUES),
+            },
+            _days_or_date,
+        )
     ),
     "skip": probatio.Schema(
         {

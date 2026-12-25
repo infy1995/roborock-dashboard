@@ -2396,6 +2396,18 @@ button.part > .icon:last-of-type {
   color: var(--secondary-text-color);
   pointer-events: none;
 }
+/* The days, and in their place what a clean that runs once says there. */
+.schedule-often {
+  display: grid;
+}
+.schedule-often > * {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+.control-note.schedule-passed {
+  align-self: end;
+  margin: 0;
+}
 .schedule-days {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
@@ -2419,6 +2431,9 @@ button.part > .icon:last-of-type {
 }
 .schedule-what .clean-tabs {
   margin-bottom: 8px;
+}
+.schedule-when .clean-tabs {
+  margin-top: 12px;
 }
 .schedule-what .setting-rows {
   margin-bottom: -4px;
@@ -2471,7 +2486,7 @@ button.part > .icon:last-of-type {
 .control-note.schedule-hint {
   margin: 0 0 8px;
 }
-.schedule-hint.held {
+:is(.schedule-hint, .schedule-days).held {
   visibility: hidden;
 }
 :is(.narrow, .split) .schedule-actions {

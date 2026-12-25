@@ -2567,10 +2567,13 @@ class VacuumManager:
     async def async_robot_now(self) -> datetime | None:
         """The wall time of the vacuum, its zone read now, for a control in the slot.
 
-        ``None`` for a zone that Home Assistant does not know.
+        ``None`` for a zone that Home Assistant does not know. Another one than the
+        clients are shown is a doubt: they name dates by it.
         """
         name = await self.source.async_timezone(once=True)
         zone = await dt_util.async_get_time_zone(name)
+        if not self._schedule_book.is_in(zone):
+            self._doubt_schedules("another zone than known")
         if zone is None:
             self._log_schedules("zone not known to Home Assistant")
             return None

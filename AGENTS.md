@@ -235,7 +235,9 @@ state of a board says so (FRONTEND rule 10).
   only.
 - The next clean is the first wall time after the robot's wall time now, within 7 days,
   of the schedules that are on, start a clean and have a time we can read. A "once"
-  counts only when its date is today or tomorrow. Wall times are compared as they stand.
+  is still to come when its date is today, with its time not passed, tomorrow or the day
+  after; any other date has passed, as the robot keeps no year. Wall times are compared as
+  they stand.
   In the hour that a clock change skips or repeats we show the time as written and
   promise nothing.
 - The three writes of a schedule (the third, a save, below), approved and compared with
@@ -251,7 +253,7 @@ state of a board says so (FRONTEND rule 10).
   On goes only for the version the user saw (`settings_changed`), and not for one the robot
   does not accept any more, with a room that is gone from the current map, or that runs
   once in a zone nobody knows (`not_offered`), nor for one that runs once and is due in
-  less than 2 minutes or not within the days it counts (`time_passed`): for that one the
+  less than 2 minutes or not still to come (`time_passed`): for that one the
   zone is read too, and without its answer nothing is sent. What starts no clean, as a
   patrol, is turned on only by who may change both the vacuum's settings and the camera's
   (above), else `admins_only`: the integration adds that right to the request, never
@@ -268,12 +270,19 @@ state of a board says so (FRONTEND rule 10).
   the list holds other ids than we know, the schedules are in doubt (`unasked`) and the
   next request of a client reads them.
 - Saving a schedule makes a new one or replaces all of one: `set_timer` with one entry
-  (`[[id, [cron, ["start_clean", {...}]]]]`), its time on days of the week, on a robot as
-  above that also has feature 114. The whole home is said in so many words, never by
+  (`[[id, [cron, ["start_clean", {...}]]]]`), its time on days of the week or on one date, on a
+  robot as above that also has feature 114. The whole home is said in so many words, never by
   leaving the rooms out; rooms go only with feature 4096, for the current map and grid
   (`map_changed`). The settings are only what their mode offers (`not_offered`), SmartPlan
   only for the whole home, and custom only where the entry has it already, as 2 passes on a
   robot that does not keep the passes as a setting.
+- A save has either `days` or `date`, never both. A date is stored only when it is the
+  first on which that time comes at least 2 minutes from now in the robot's zone
+  (`time_passed`). Another one is never put in its place. The zone is read for
+  it in that control, last: without its answer nothing is sent (`unavailable`), nor for a zone
+  nobody knows (`not_offered`). Turning on a stored one that runs once goes by the same. Only
+  one that is as asked and on already is `ok` without that check, as nothing is sent. A zone
+  other than the one the clients were told puts the schedules in doubt.
 - An edit goes only for the version the user saw (`settings_changed`) and only for an entry
   we understand in full (`edit_of`), as it writes all of it anew. A new one needs a free id
   (`settings_changed`, unless the entry there is as asked: the same request again), and at

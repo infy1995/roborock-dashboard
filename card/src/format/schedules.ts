@@ -1,7 +1,7 @@
 // The words of the schedules. Every time, day and date is the vacuum's and stands as it is told:
 // none goes through the time zone of the browser.
 import { asCleaning } from '../data/room-settings';
-import { wallTime } from '../data/schedules';
+import { daysAhead, wallTime } from '../data/schedules';
 import { settingsSummary } from '../data/settings';
 import type { NextClean, ScheduleEntry, SchedulesPayload } from '../data/types';
 import { localeFor, type MessageKey, type Translate } from '../i18n';
@@ -57,9 +57,12 @@ export const dayName = (day: number, language: string): string =>
   // 1 September 2024 was a Sunday.
   capitalize(datePart(`2024-09-0${1 + day}`, { weekday: 'long' }, language));
 
-/** The nearest date of a draft (`2026-12-25`): `Next: Friday, 25 December`. */
-export const nearestText = (date: string, t: Translate, language: string): string =>
-  t('schedule.nearest', {
+/**
+ * The nearest date of a draft (`2026-12-25`): `Next: Friday, 25 December`; `After saving: …` for a
+ * clean whose own date has passed, which does not start then as it is.
+ */
+export const nearestText = (date: string, passed: boolean, t: Translate, language: string): string =>
+  t(passed ? 'schedule.after_save' : 'schedule.nearest', {
     weekday: datePart(date, { weekday: 'long' }, language),
     date: datePart(date, { day: 'numeric', month: 'long' }, language),
   });
@@ -84,19 +87,14 @@ export const whenText = (entry: ScheduleEntry, t: Translate, language: string): 
 
 /**
  * Whether the time of a schedule that runs once has passed, as the integration says of one that is
- * off, or its date is neither today nor tomorrow on the vacuum's clock: it has no year, and one
- * still to come is never further away. False for a clock that is not known.
+ * off, or by the vacuum's clock (`daysAhead`). False for a clock that is not known.
  */
-export function datePassed({ date, blocked }: ScheduleEntry, zone: string | null, now: Date): boolean {
+export function datePassed({ date, time, blocked }: ScheduleEntry, zone: string | null, now: Date): boolean {
   if (blocked === 'time_passed') {
     return true;
   }
-  const today = date === null ? null : wallTime(zone, now)?.date;
-  if (!today) {
-    return false;
-  }
-  const tomorrow = new Date(Date.parse(`${today}T00:00:00Z`) + 86_400_000).toISOString();
-  return date !== today.slice(5) && date !== tomorrow.slice(5, 10);
+  const clock = wallTime(zone, now);
+  return date !== null && clock !== null && daysAhead({ date, time }, clock) === null;
 }
 
 /** When the next clean starts, on its own: `Today 21:00`, `Saturday 12 Dec, 09:00`. */

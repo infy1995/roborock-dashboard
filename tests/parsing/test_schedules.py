@@ -7,7 +7,8 @@ from __future__ import annotations
 
 import dataclasses
 import json
-from datetime import UTC, datetime, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta
+from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -43,6 +44,7 @@ from custom_components.roborock_dashboard.parsing.schedules import (
     made_of,
     next_run,
     offered,
+    once_on,
     parse_cron,
     plan_of,
     same_content,
@@ -225,7 +227,13 @@ def test_a_cron_we_do_not_know(cron: str) -> None:
             id="once_tomorrow",
         ),
         pytest.param(
-            Once(AT, 12, 26), datetime(2026, 12, 24, 10, 0), None, id="once_later"
+            Once(AT, 12, 26),
+            datetime(2026, 12, 24, 10, 0),
+            datetime(2026, 12, 26, 17, 30),
+            id="once_the_day_after_tomorrow",
+        ),
+        pytest.param(
+            Once(AT, 12, 27), datetime(2026, 12, 24, 10, 0), None, id="once_later"
         ),
         pytest.param(
             Once(AT, 1, 1),
@@ -237,6 +245,117 @@ def test_a_cron_we_do_not_know(cron: str) -> None:
 )
 def test_next_run(when: When, now: datetime, expected: datetime | None) -> None:
     assert next_run(when, now) == expected
+
+
+ONCE_DATES = json.loads(
+    (Path(__file__).parents[1] / "fixtures/websocket/once_dates.json").read_text()
+)
+
+
+@pytest.mark.parametrize("row", ONCE_DATES, ids=[row["now"] for row in ONCE_DATES])
+def test_the_dates_of_one_that_runs_once(row: dict[str, Any]) -> None:
+    """The same table as in the card."""
+    now, at = datetime.fromisoformat(row["now"]), time.fromisoformat(row["time"])
+    ahead = {}
+    for text in row["ahead"]:
+        month, day = map(int, text.split("-"))
+        run = next_run(Once(at, month, day), now)
+        ahead[text] = run and (run.date() - now.date()).days
+    assert ahead == row["ahead"]
+    saves = date.fromisoformat(row["saves"])
+    for days in range(-1, 4):
+        asked = now.date() + timedelta(days=days)
+        stored = once_on(at, asked, now, margin=timedelta(seconds=120))
+        assert (stored is not None) is (asked == saves)
+
+
+NOON = datetime(2026, 12, 24, 12, 0)
+
+
+@pytest.mark.parametrize(
+    ("at", "asked", "now", "goes"),
+    [
+        pytest.param(AT, date(2026, 12, 24), NOON, True, id="today"),
+        # Its next time is still today.
+        pytest.param(AT, date(2026, 12, 25), NOON, False, id="too_early"),
+        pytest.param(AT, date(2026, 12, 23), NOON, False, id="yesterday"),
+        pytest.param(AT, date(2026, 12, 26), NOON, False, id="in_two_days"),
+        pytest.param(AT, date(2027, 12, 24), NOON, False, id="in_a_year"),
+        pytest.param(time(9), date(2026, 12, 25), NOON, True, id="tomorrow"),
+        pytest.param(time(9), date(2026, 12, 24), NOON, False, id="passed"),
+        pytest.param(time(12), date(2026, 12, 24), NOON, False, id="now"),
+        pytest.param(time(12), date(2026, 12, 25), NOON, True, id="now_tomorrow"),
+        pytest.param(time(12, 2), date(2026, 12, 24), NOON, True, id="in_120_s"),
+        pytest.param(
+            time(12, 2),
+            date(2026, 12, 24),
+            NOON + timedelta(seconds=1),
+            False,
+            id="in_119_s",
+        ),
+        # The next one far enough away counts.
+        pytest.param(
+            time(12, 2),
+            date(2026, 12, 25),
+            NOON + timedelta(seconds=1),
+            True,
+            id="in_119_s_so_tomorrow",
+        ),
+        pytest.param(
+            time(0, 1),
+            date(2026, 12, 25),
+            datetime(2026, 12, 24, 23, 59),
+            True,
+            id="over_midnight",
+        ),
+        pytest.param(
+            time(0, 0),
+            date(2026, 12, 25),
+            datetime(2026, 12, 24, 23, 59),
+            False,
+            id="over_midnight_too_late",
+        ),
+        pytest.param(
+            time(0, 0),
+            date(2026, 12, 26),
+            datetime(2026, 12, 24, 23, 59),
+            True,
+            id="over_midnight_so_the_day_after",
+        ),
+        pytest.param(
+            time(7),
+            date(2027, 1, 1),
+            datetime(2026, 12, 31, 20, 0),
+            True,
+            id="over_new_year",
+        ),
+        pytest.param(
+            time(7),
+            date(2026, 1, 1),
+            datetime(2026, 12, 31, 20, 0),
+            False,
+            id="new_year_of_another_year",
+        ),
+        pytest.param(
+            time(7),
+            date(2028, 2, 29),
+            datetime(2028, 2, 28, 20, 0),
+            True,
+            id="leap_day",
+        ),
+        # An hour that the clock change in Warsaw skips is taken as written.
+        pytest.param(
+            time(2, 30),
+            date(2027, 3, 28),
+            datetime(2027, 3, 27, 20, 0),
+            True,
+            id="skipped_hour",
+        ),
+    ],
+)
+def test_once_on(at: time, asked: date, now: datetime, goes: bool) -> None:
+    expected = Once(at, asked.month, asked.day) if goes else None
+    assert once_on(at, asked, now, margin=timedelta(seconds=120)) == expected
 
 
 # The clean
@@ -577,7 +696,8 @@ def test_rooms_count_only_on_their_own_map(
         ("2 12 7 12 *", NOON + timedelta(seconds=1), "time_passed"),
         ("0 12 7 12 *", NOON, "time_passed"),
         ("59 23 8 12 *", NOON, None),
-        ("0 12 9 12 *", NOON, "time_passed"),
+        ("0 12 9 12 *", NOON, None),
+        ("0 12 10 12 *", NOON, "time_passed"),
         ("1 0 1 1 *", datetime(2026, 12, 31, 23, 59), None),
         # A week's times and one we cannot read need neither the zone nor the time.
         (CRON, None, None),

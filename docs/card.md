@@ -856,8 +856,9 @@ what [Clean](#choosing-rooms) will clean.
 
 "Add" opens an empty form, and a clean that can be changed here opens as one. In it you choose
 
-- **When:** a time and at least one day of the week. A line under the days says which date comes next.
-  A clean that runs only once can be set in the Roborock app.
+- **When:** a time, and either "Chosen days", at least one day of the week, or "Once". A line under them says which
+  date comes next. A clean that runs once has no date to choose: it is the next time the vacuum's clock shows that
+  hour, at least 2 minutes from now, so nearly always today or tomorrow. "Once" is not there while the time zone of the vacuum is not known.
 - **What:** the whole home, or rooms that you tap on the map the vacuum uses now, and the mode with its suction,
   water, route and passes, as for [a clean](#cleaning-settings). SmartPlan is there for the whole home only.
   Customize cannot be chosen: of a clean of the whole home that has it, only the time and the days can be changed here.
@@ -879,6 +880,7 @@ says what the vacuum has now, when that is not what you set:
 | --- | --- |
 | "The schedule changed meanwhile, so nothing was saved." | Somebody changed this clean. What you changed is still in the form: compare it with what the vacuum has now, and save again. If you had changed nothing, the form shows the clean as it is now. |
 | "This clean is no longer in the schedule." | Somebody deleted it. What you set is still in the form, and saving adds it as a new clean. |
+| "This time has passed. Check the date and save again." | The time was less than 2 minutes away, or already over, as the vacuum was asked. The form shows the date that comes next: save again, or choose another time. If the date stays the same and saving fails again, the clock of your phone or computer is wrong by some minutes: correct it. |
 | "The map changed. Choose the rooms again." | The rooms of the map were changed. The time, the days and the mode are still there. |
 | "The vacuum saved a different time or place than you chose, so the card turned this clean off." | It will not start. Check it and save again, or delete it. |
 | "The vacuum saved a different time or place than you chose and didn't confirm turning it off." | It may start at a time or in a place that you did not choose, so delete it. |
@@ -896,7 +898,7 @@ The vacuum skips a clean when its battery is below 20% or it is already cleaning
 ### Turning a clean on or off, and deleting it
 
 The switch of a row turns the clean on or off. It moves once the vacuum has the change; until then a ring turns in it
-and the other switches wait. Some cleans can only be turned off here: one whose time has passed, one with a room that
+and the other switches wait. Some cleans can only be turned off here: one whose time has passed (save it in its form for the next date), one with a room that
 is no longer on the map, and one that runs once while the time zone of the vacuum is not known. One that the vacuum
 does not accept has no switch. "Delete" in an opened clean asks first, as it cannot be undone. When something goes
 wrong, a line at the top of the tab says so. After "The vacuum didn't confirm the change" look at the schedule before

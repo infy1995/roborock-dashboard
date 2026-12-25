@@ -2,6 +2,7 @@ import { render } from 'preact';
 import { useMemo, useRef } from 'preact/hooks';
 import { act } from 'preact/test-utils';
 import commands from '../../../tests/fixtures/websocket/commands.json';
+import onceDates from '../../../tests/fixtures/websocket/once_dates.json';
 import { createTranslator } from '../i18n';
 import { fakeHass, mount, pendingWS, settle, VACUUM } from '../testing/fake-hass';
 import { useVisible } from '../ui/visible';
@@ -9,7 +10,7 @@ import type { ControlAnswer, ControlRejected, SettingKey } from './controls';
 import { gridOf, type RoomGrid } from './map-rooms';
 import { toggled } from './order';
 import {
-  afterSave, blockText, changed, draftOf, draftRooms, heldNow, modesFor, nearestDate, newDraft, problemOf, saveCall, scheduleNotice, SCHEDULES,
+  afterSave, blockText, changed, daysAhead, draftOf, draftRooms, heldNow, modesFor, nearestDate, newDraft, problemOf, saveCall, scheduleNotice, SCHEDULES,
   schedulesStand, useScheduleControls, useSchedules, wallTime, withEntryRooms, withPlace, withRoom, withSetting,
   type HeldDraft, type SaveCall, type ScheduleCall, type ScheduleKeep, type ScheduleControls, type ScheduleDraft, type SchedulePanel, type ScheduleReads,
 } from './schedules';
@@ -241,11 +242,12 @@ describe('the wall time in a zone', () => {
     // The browser is on another clock than the vacuum.
     expect(new Date('2026-12-12T22:50:00Z').getHours()).toBe(browser === 'Pacific/Auckland' ? 11 : 14);
     const at = (iso: string) => wallTime('Europe/Warsaw', new Date(iso));
-    expect(at('2026-12-12T22:50:00Z')).toEqual({ date: '2026-12-12', time: '23:50', weekday: 6 });
-    expect(at('2026-12-12T23:10:00Z')).toEqual({ date: '2026-12-13', time: '00:10', weekday: 0 });
+    expect(at('2026-12-12T22:50:00Z')).toEqual({ date: '2026-12-12', time: '23:50', weekday: 6, second: 0 });
+    expect(at('2026-12-12T23:10:00Z')).toEqual({ date: '2026-12-13', time: '00:10', weekday: 0, second: 0 });
+    expect(at('2026-12-12T22:50:07.250Z')!.second).toBe(7.25);
     const far = (iso: string) => wallTime('Asia/Tokyo', new Date(iso));
-    expect(far('2026-12-31T14:50:00Z')).toEqual({ date: '2026-12-31', time: '23:50', weekday: 4 });
-    expect(far('2026-12-31T15:10:00Z')).toEqual({ date: '2027-01-01', time: '00:10', weekday: 5 });
+    expect(far('2026-12-31T14:50:00Z')).toEqual({ date: '2026-12-31', time: '23:50', weekday: 4, second: 0 });
+    expect(far('2026-12-31T15:10:00Z')).toEqual({ date: '2027-01-01', time: '00:10', weekday: 5, second: 0 });
   });
 
   it('is not known without a zone, or for one the browser does not know', () => {
@@ -414,6 +416,7 @@ describe('useScheduleControls', () => {
     status?: ScheduleStatus;
     epoch?: number;
     entityId?: string;
+    zone?: string;
   }
   /** What the card keeps, by vacuum. */
   let keeps: Record<string, ScheduleKeep>;
@@ -423,7 +426,7 @@ describe('useScheduleControls', () => {
   function Probe(props: Props) {
     const { epoch = 0, entityId = VACUUM } = props;
     // The same list until the next push, also when an answer redraws.
-    const list = useMemo(() => payload(props.status ?? 'ready', props.entries ?? [entry()]), [props]);
+    const list = useMemo(() => ({ ...payload(props.status ?? 'ready', props.entries ?? [entry()]), zone: props.zone ?? null }), [props]);
     controls = useScheduleControls(hass, entityId, epoch, list, keepOf(entityId), grid, en);
     return null;
   }
@@ -822,6 +825,37 @@ describe('useScheduleControls', () => {
         expect([keepOf().draft, controls.notice?.text]).toEqual([edited, SAID]);
       });
 
+      it.each<[string, string, boolean]>([
+        ['the date that was sent, also once that has passed', '12-08', true],
+        ['another date', '12-09', false],
+      ])('or not, where it runs once: %s', async (_name, date, done) => {
+        const now = { date: '2026-12-07', time: '20:30', weekday: 1, second: 0 };
+        const held: HeldDraft = { from, draft: { ...from, time: '06:10', once: true } };
+        const entry = stored({ ...asked, days: null, date });
+        for (const later of [{}, { schedule: entry }]) {
+          keeps = {};
+          await again({ entries: [stored()] });
+          keepOf().draft = held;
+          await settle(() => void controls.send(saveCall(held.draft, null, now), (told) => {
+            keepOf().draft = afterSave(held, told, MODES, null, 77);
+          }));
+          await answer(ws.calls.length - 1, { code: 'timeout', ...later });
+          await again({ entries: [entry] });
+          expect(keepOf().draft).toBe(done ? null : held);
+        }
+      });
+
+      it('or that runs once on the nearest date, where somebody else saved it', async () => {
+        vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-07T19:30:00Z') });
+        const held: HeldDraft = { from, draft: { ...from, time: '06:10', once: true } };
+        keepOf().draft = held;
+        await again({ zone: 'Europe/Warsaw', entries: [stored({ ...asked, days: null, date: '12-07' })] });
+        expect(keepOf().draft).toBe(held);
+        await again({ zone: 'Europe/Warsaw', entries: [stored({ ...asked, days: null, date: '12-08' })] });
+        expect(keepOf().draft).toBeNull();
+        vi.useRealTimers();
+      });
+
       it('but not with a room more, which the map and so the form do not have', async () => {
         grid = gridOf(commands.answers.map_rooms.example)!;
         const room = (id: number) => ({ id, name: null, on_map: true });
@@ -966,7 +1000,7 @@ describe('the draft of a clean', () => {
 
   it('is new: no time, no day, the whole home by the defaults', () => {
     expect(fresh).toEqual({
-      id: '1766570000099', version: null, time: '', days: [], whole: true, rooms: [], grid: null,
+      id: '1766570000099', version: null, time: '', once: false, days: [], whole: true, rooms: [], grid: null,
       values: { mode: 'vac_and_mop', fan: 102, water: 202, route: 300, passes: 1 }, only: null,
     });
     expect(newDraft(MODES.slice(4), NOW).values.mode).toBe('vacuum');
@@ -975,12 +1009,12 @@ describe('the draft of a clean', () => {
 
   it('is of an entry, with the rooms that are still on the map', () => {
     expect(draftOf(entryOf(), GRID)).toEqual({
-      id: '1766570000001', version: '74493407751456b8', time: '17:30', days: [1, 3], whole: true, rooms: [], grid: null,
+      id: '1766570000001', version: '74493407751456b8', time: '17:30', once: false, days: [1, 3], whole: true, rooms: [], grid: null,
       values: VALUES, only: null,
     });
     expect(draftOf(entryOf({ edit: 'time' }), GRID).only).toBe('time');
-    // One that runs once has no days of the week.
-    expect(draftOf(entryOf({ days: null, date: '12-24' }), GRID).days).toEqual([]);
+    // One that runs once has no days of the week, and its date is not kept: Save takes the nearest one.
+    expect(draftOf(entryOf({ days: null, date: '12-24' }), GRID)).toMatchObject({ once: true, days: [], time: '17:30' });
     const some = draftOf(inRooms({ rooms: [room(3), room(2, false), room(1), room(30)] }), GRID);
     expect([some.whole, some.rooms, draftRooms(some, GRID)]).toEqual([false, [3, 1], [3, 1]]);
     expect(problemOf(some, [], GRID)).toBeNull();
@@ -1071,6 +1105,9 @@ describe('the draft of a clean', () => {
     for (const more of [{ time: '17:31' }, { days: [1] }, { whole: true }, { rooms: [1] }, { values: { ...VALUES, fan: 104 } }]) {
       expect(changed({ ...from, ...more }, from)).toBe(true);
     }
+    // Nor are the days that one that runs once does not have, and it is another clean than one with days.
+    const once = { ...from, once: true };
+    expect([changed(once, from), changed(from, once), changed({ ...once, days: [] }, once)]).toEqual([true, true, false]);
     // Rooms chosen and left again are nothing that the whole home saves.
     expect(changed(withRoom(ready, 1, GRID), ready)).toBe(false);
   });
@@ -1086,6 +1123,41 @@ describe('the draft of a clean', () => {
     // Never the whole home instead.
     expect(() => saveCall(roomsOnly, GRID)).toThrow();
     expect(problemOf(ready, [], GRID)).toBeNull();
+  });
+
+  /** A Thursday, the evening of the last day of the year. */
+  const EVENING = { date: '2026-12-31', time: '20:30', weekday: 4, second: 0 };
+
+  it('waits, where it runs once, for a time and the clock of the vacuum, never for a day', () => {
+    const once = { ...ready, once: true, days: [] };
+    expect(problemOf(once, [], GRID, EVENING)).toBeNull();
+    expect(problemOf({ ...once, time: '' }, [], GRID, EVENING)).toBe('when');
+    // Also with no time yet: choosing one would not help.
+    for (const draft of [once, { ...once, time: '' }]) {
+      expect(problemOf(draft, [], GRID, null)).toBe('zone');
+      expect(() => saveCall(draft, GRID, null)).toThrow();
+    }
+    expect(problemOf({ ...once, once: false, days: [1] }, [], GRID, null)).toBeNull();
+  });
+
+  it('counts a clean that runs once by the day of the week of its date, while that is to come', () => {
+    const at = (more: Partial<ScheduleEntry>) => entryOf({ id: 'other', time: '07:05', ...more });
+    const once = { ...ready, once: true, days: [] };
+    // Tomorrow, a Friday.
+    expect(problemOf(once, [at({ days: [5] })], GRID, EVENING)).toEqual({ overlaps: [5] });
+    expect(problemOf(once, [at({ days: [4, 6] })], GRID, EVENING)).toBeNull();
+    const other = at({ days: null, date: '01-01' });
+    expect(problemOf(once, [other], GRID, EVENING)).toEqual({ overlaps: [5] });
+    expect(problemOf({ ...ready, days: [4, 5] }, [other], GRID, EVENING)).toEqual({ overlaps: [5] });
+    expect(problemOf({ ...ready, days: [4] }, [other], GRID, EVENING)).toBeNull();
+    // Later today it counts, earlier today and of another date it does not run any more.
+    const late = { ...ready, time: '21:00', days: [0, 1, 2, 3, 4, 5, 6] };
+    expect(problemOf(late, [at({ time: '21:00', days: null, date: '12-31' })], GRID, EVENING)).toEqual({ overlaps: [4] });
+    expect(problemOf({ ...ready, days: [6] }, [at({ days: null, date: '01-02' })], GRID, EVENING)).toEqual({ overlaps: [6] });
+    for (const date of ['12-31', '12-30', '01-03']) {
+      expect(problemOf({ ...late, time: '07:05' }, [at({ days: null, date })], GRID, EVENING)).toBeNull();
+    }
+    expect(problemOf({ ...ready, days: [5] }, [other], GRID, null)).toBeNull();
   });
 
   it('names the days on which another clean is set for its time, on or off', () => {
@@ -1175,6 +1247,10 @@ describe('the draft of a clean', () => {
     const rooms = requests.control_save_schedule_rooms;
     const draft: ScheduleDraft = { ...withRoom(withRoom(roomsOnly, 3, GRID), 2, GRID), id: rooms.schedule, values: rooms.values };
     expect({ ...answered, ...saveCall(draft, GRID) }).toEqual(rooms);
+    const once = requests.control_save_schedule_once;
+    // It keeps the days that were chosen before, and does not send them.
+    const now = { date: '2026-12-07', time: '20:30', weekday: 1, second: 0 };
+    expect({ ...answered, ...saveCall({ ...ready, id: once.schedule, time: once.time, once: true }, GRID, now) }).toEqual(once);
   });
 
   it('is the same clean through every change, and again after a save without an answer', () => {
@@ -1276,6 +1352,9 @@ describe('the draft after its Save', () => {
     const held = { draft: { ...timed, version: 'eeee' }, from: { ...draftOf(custom, GRID), version: 'eeee' } };
     expect(after(held, refused(other))!.draft).toEqual({ ...draftOf(other, GRID), time: '06:10' });
     expect(after(held, refused(null))!.draft).toEqual({ ...newDraft(MODES, LATER), time: '06:10', days: [1, 3] });
+    const once = { ...held, draft: { ...held.draft, once: true, days: [] } };
+    expect(after(once, refused(other))!.draft).toEqual({ ...draftOf(other, GRID), time: '06:10', once: true, days: [] });
+    expect(after(once, refused(null))!.draft).toEqual({ ...newDraft(MODES, LATER), time: '06:10', once: true });
   });
 
   it('stays beside one that cannot be changed here, which is what keeps it from being saved', () => {
@@ -1314,13 +1393,37 @@ describe('the nearest date of a draft', () => {
   });
 
   it('is today for a time still to come, also at the end of a year', () => {
-    const now = { date: '2026-12-31', time: '17:29', weekday: 4 };
+    const now = { date: '2026-12-31', time: '17:29', weekday: 4, second: 0 };
     expect(nearestDate(on([4], '17:30'), now)).toBe('2026-12-31');
     expect(nearestDate(on([5], '00:00'), now)).toBe('2027-01-01');
   });
 
+  it('is today or tomorrow for one that runs once, whatever days were chosen before', () => {
+    const once = (time: string, days: number[] = []) => ({ time, once: true, days });
+    const now = { date: '2026-12-31', time: '17:29', weekday: 4, second: 0 };
+    expect(nearestDate(once('17:31', [1]), now)).toBe('2026-12-31');
+    // Another clean is set in time also a minute ahead: only once needs the two minutes.
+    expect(nearestDate(on([4], '17:30'), now)).toBe('2026-12-31');
+    for (const time of ['17:29', '00:00', '17:30']) {
+      expect(nearestDate(once(time), now)).toBe('2027-01-01');
+    }
+    // 120 s are enough, less is not; right before midnight that is the day after tomorrow.
+    expect(nearestDate(once('17:31'), { ...now, second: 0.5 })).toBe('2027-01-01');
+    expect(nearestDate(once('17:32'), { ...now, second: 59 })).toBe('2026-12-31');
+    const late = { ...now, time: '23:58' };
+    expect([nearestDate(once('00:00'), late), nearestDate(once('00:00'), { ...late, second: 1 })]).toEqual(['2027-01-01', '2027-01-02']);
+    expect([nearestDate(once(''), now), nearestDate(once('17:30'), null)]).toEqual([null, null]);
+  });
+
+  // The same table as in the integration.
+  it.each(onceDates)('stores one that runs once at $time on $saves, and tells how far a stored date is, at $now', ({ now, time, saves, ahead }) => {
+    const clock = wallTime('UTC', new Date(`${now}Z`))!;
+    expect(nearestDate({ time, once: true, days: [] }, clock)).toBe(saves);
+    expect(Object.fromEntries(Object.keys(ahead).map((date) => [date, daysAhead({ date, time }, clock)]))).toEqual(ahead);
+  });
+
   it('is not known without a time, a day or the clock of the vacuum', () => {
-    const now = { date: '2026-12-31', time: '17:29', weekday: 4 };
+    const now = { date: '2026-12-31', time: '17:29', weekday: 4, second: 0 };
     expect(nearestDate(on([], '17:30'), now)).toBeNull();
     expect(nearestDate(on([4], ''), now)).toBeNull();
     expect(nearestDate(on([4], '17:30'), null)).toBeNull();

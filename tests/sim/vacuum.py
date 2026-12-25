@@ -229,7 +229,13 @@ class SimulatedVacuum(V1VacuumSimulator):
     # what it makes of the plain form of `set_timer`.
     timer_edit_turns_on = True
     timer_stores: Literal[
-        "as_sent", "whole_home", "other_time", "other_water", "disabled", "nothing"
+        "as_sent",
+        "whole_home",
+        "other_time",
+        "other_date",
+        "other_water",
+        "disabled",
+        "nothing",
     ] = "as_sent"
     # Seen on a robot: it adds the order of the cleaning and leaves `clean_mop` out.
     timer_fills_in = True
@@ -904,6 +910,8 @@ class SimulatedVacuum(V1VacuumSimulator):
                 stored |= {"segments": "0", "map_index": -1}
             case "other_time":
                 cron = " ".join(["1", "1", *cron.split()[2:]])
+            case "other_date":
+                cron = " ".join([*cron.split()[:2], "1 1 *"])
             case "other_water":
                 stored["water_box_mode"] = 200
             case "disabled":

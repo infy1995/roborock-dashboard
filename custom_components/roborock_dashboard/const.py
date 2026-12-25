@@ -189,7 +189,8 @@ SCHEDULE_OFF_SECONDS = 25
 # id of a new one, a time in milliseconds.
 MAX_SCHEDULES = 10
 SCHEDULE_ID_DIGITS = 13
-# A schedule that runs once is turned on only this long before its time, or earlier.
+# A schedule that runs once is saved or turned on only this long before its time, or
+# earlier.
 SCHEDULE_MARGIN_SECONDS = 120
 
 CARD_URL = f"/{DOMAIN}/roborock-dashboard-card.js"

@@ -14,9 +14,10 @@ changes bump the minor version.
 - **Schedule.** A new tab lists the cleans that the vacuum starts by itself, with their
   time, days, rooms and mode, and Now shows the next one. Vacuums sold in the United
   States keep their schedule in the Roborock app, so they have no such tab.
-- **Set a schedule in the card:** time, days, the whole home or rooms on the map, and the
-  mode, as for a clean. You can also change, turn on or off and delete the ones you have.
-  It has not been tried on a real vacuum yet; look at the first one in the Roborock app.
+- **Set a schedule in the card:** a time on chosen days, or once, today or tomorrow, the
+  whole home or rooms on the map, and the mode, as for a clean. You can also change, turn on
+  or off and delete the ones you have. It has not been tried on a real vacuum yet; look at
+  the first one in the Roborock app.
 - **Who can change the schedule.** The option "Who can change the settings of the vacuum"
   covers it too; turning on a patrol also needs the right to change the camera's settings.
 

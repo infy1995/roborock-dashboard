@@ -62,12 +62,17 @@ describe('the date of one that runs once', () => {
   const after = new Date('2026-12-31T23:30:00Z');
 
   it.each<[string | null, string | null, Date, boolean]>([
-    ['12-31', 'Europe/Warsaw', late, false],
+    ['12-31', 'Europe/Warsaw', late, true],
     ['01-01', 'Europe/Warsaw', late, false],
     ['12-30', 'Europe/Warsaw', late, true],
-    ['01-02', 'Europe/Warsaw', late, true],
+    ['01-02', 'Europe/Warsaw', late, false],
+    ['01-03', 'Europe/Warsaw', late, true],
+    // Its time is 17:30.
+    ['12-31', 'Europe/Warsaw', new Date('2026-12-31T16:29:00Z'), false],
+    ['12-31', 'Europe/Warsaw', new Date('2026-12-31T16:30:00Z'), true],
     ['12-31', 'Europe/Warsaw', after, true],
-    ['12-31', 'UTC', after, false],
+    ['12-31', 'UTC', after, true],
+    ['01-01', 'UTC', after, false],
     // Nothing is said of a clock that is not known, nor of one with days.
     ['12-30', null, late, false],
     [null, 'Europe/Warsaw', late, false],

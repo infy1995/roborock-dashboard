@@ -83,9 +83,12 @@ function choiceOf(
 /** The draft of what is shown first: no change yet. */
 const heldOf = (draft: ScheduleDraft): HeldDraft => ({ draft, from: draft });
 
-/** Whether the form can change an entry; one that runs once has no form yet. */
-const hasForm = ({ edit, date, time, rooms, values }: ScheduleEntry, { takesRooms }: ScheduleOffer): boolean =>
-  edit !== 'none' && date === null && time !== null && rooms !== null && values !== null && (takesRooms || rooms.length === 0);
+/** How far into a minute the form is drawn anew: a timer may be a little early. */
+const TICK_AFTER_MS = 100;
+
+/** Whether the form can change an entry. */
+const hasForm = ({ edit, time, rooms, values }: ScheduleEntry, { takesRooms }: ScheduleOffer): boolean =>
+  edit !== 'none' && time !== null && rooms !== null && values !== null && (takesRooms || rooms.length === 0);
 
 export function ScheduleTab(props: PanelProps) {
   const { live } = props.data;
@@ -261,15 +264,29 @@ function Schedules(props: PanelProps & { live: LivePayload; schedules: Schedules
     }
     again();
   };
-  const problem = held && problemOf(held.draft, entries, grid);
+  const now = new Date();
+  // Save sends the date that the form shows, so it goes by the clock that this was drawn with.
+  const clock = wallTime(schedules.zone, now);
+  const problem = held && problemOf(held.draft, entries, grid, clock);
+  // While its Save is out the form shows the date that was sent.
+  const dateSent = locked && kept.out?.action === 'save_schedule' ? kept.out.date : undefined;
+  // The date of one that runs once moves with the clock: drawn anew as each minute begins, and nothing is asked.
+  const ticks = held !== null && held.draft.once && held.draft.time !== '';
+  useEffect(() => {
+    if (!ticks) {
+      return;
+    }
+    const timer = setTimeout(again, 60_000 - (Date.now() % 60_000) + TICK_AFTER_MS);
+    return () => clearTimeout(timer);
+  });
   const save = () => {
-    if (!kept.draft || sending !== null || problemOf(kept.draft.draft, entries, grid) !== null) {
+    if (!kept.draft || sending !== null || problemOf(kept.draft.draft, entries, grid, clock) !== null) {
       return;
     }
     const asked = kept.draft;
     const { id: own } = asked.draft;
     // On what the card keeps, as the answer may come while another tab is open.
-    void controls!.send(saveCall(asked.draft, grid), (answer) => {
+    void controls!.send(saveCall(asked.draft, grid, clock), (answer) => {
       if (kept.draft?.draft.id !== own) {
         return;
       }
@@ -319,7 +336,6 @@ function Schedules(props: PanelProps & { live: LivePayload; schedules: Schedules
       open(null);
     }
   };
-  const now = new Date();
   const zone = stands === 'list' ? zoneLine(schedules, now, t) : null;
   const looks = shown && {
     other: ofOtherMap(shown, grid),
@@ -383,7 +399,9 @@ function Schedules(props: PanelProps & { live: LivePayload; schedules: Schedules
               choice={choice!}
               problem={problem}
               closed={shown && looks && (refusedText(shown, t) ?? closedText(shown, looks, t))}
-              clock={wallTime(schedules.zone, now)}
+              clock={clock}
+              dateSent={dateSent}
+              passed={shown !== null && datePassed(shown, schedules.zone, now)}
               phone={phone}
               saving={saving && locked}
               locked={locked}

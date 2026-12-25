@@ -348,8 +348,8 @@ every `settings-*` board has all five.
 ## The 0.19.0 boards
 
 The tab Schedule, second after Now, and the section Next clean on Now. The card shows
-all of it but Once: a clean that runs once is only shown, and When has no choice between
-chosen days and Once.
+all of it. In one thing it differs on purpose: for Once the boards of the states close the gap of the days,
+while the card keeps their place, so that nothing of the form moves with the choice.
 
 - `schedule-wide`, `schedule-medium`, `schedule-phone`: the list, the map and the form, where Now has
   its columns. A switch acts at once; the rest of a row opens the clean, whose changes wait for Save. In the medium
@@ -385,6 +385,8 @@ chosen days and Once.
 - No board draws a wide card with the whole home chosen (the map without a choice and without its hint), a medium or phone form
   that is only shown, the states on a phone, the values of a row of What open (as in Clean on Now), a vacuum whose time zone is not known (no Next clean and no
   Once), nor one that has the tab but takes no changes of its cleans (feature 114 missing).
+- No board draws the form of a clean that runs once and whose date has passed: "This time has passed." stands in the place of the days,
+  and the line of the date reads "After saving: Tuesday, 8 December" in place of "Next: …".
 - The icon: a calendar with a clock (Schedule, When and Next clean).
 
 ## The controls

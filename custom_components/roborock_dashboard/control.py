@@ -43,7 +43,7 @@ import logging
 import math
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field, replace
-from datetime import datetime, time, timedelta
+from datetime import date, datetime, time, timedelta
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, Final, Literal, cast
 
@@ -134,6 +134,7 @@ from .parsing.schedules import (
     TurnOnBlock,
     UnsureSave,
     Weekly,
+    When,
     change_of,
     cron_of,
     edit_of,
@@ -142,6 +143,7 @@ from .parsing.schedules import (
     kind_of,
     made_of,
     offered,
+    once_on,
     parse_cron,
     plan_of,
     same_content,
@@ -1776,15 +1778,20 @@ async def _async_read_schedule(
         and isinstance(parse_cron(timer.cron), Once)
     ):
         return _ReadSchedule(timer, ids)
+    return await _async_with_now(manager, _ReadSchedule(timer, ids))
+
+
+async def _async_with_now(manager: VacuumManager, read: _ReadSchedule) -> _ReadSchedule:
+    """The same with the wall time of the vacuum, for one that runs once."""
     try:
-        return _ReadSchedule(timer, now=await manager.async_robot_now())
+        return replace(read, now=await manager.async_robot_now())
     except Exception as err:
         _LOGGER.debug(
             "Schedules of %s: zone not read: %s",
             short_id(manager.duid),
             type(err).__name__,
         )
-        return _ReadSchedule(timer, now_failed=True)
+        return replace(read, now_failed=True)
 
 
 def _check_schedule(context: ControlContext, data: Mapping[str, object]) -> str:
@@ -1884,10 +1891,14 @@ SAVE_TIMER: Final = "set_timer"
 
 @dataclass(frozen=True)
 class _Save:
-    """The schedule a request wants saved; ``rooms`` is ``None`` for the whole home."""
+    """The schedule a request wants saved; ``rooms`` is ``None`` for the whole home.
+
+    ``asked``: the date the user saw, of one that runs once.
+    """
 
     id: str
-    when: Weekly
+    when: When
+    asked: date | None
     rooms: tuple[int, ...] | None
     values: RoomValues
     params: dict[str, object]
@@ -1900,15 +1911,36 @@ class _Save:
 async def _async_read_before_save(
     manager: VacuumManager, data: Mapping[str, object]
 ) -> _ReadSchedule:
-    """Read the schedule that is edited; for a new one the list, and its id if there."""
+    """Read the schedule that is edited; for a new one the list, and its id if there.
+
+    For one that runs once the time after that, so that it is of right before the write.
+    """
     timer_id = cast(str, data["schedule"])
-    ids = None
+    timer, ids = None, None
     if data["version"] is None:
         ids = await manager.async_timer_ids()
-        if timer_id not in ids:
-            return _ReadSchedule(None, ids)
-    timer, later = await manager.async_find_timer(timer_id)
-    return _ReadSchedule(timer, ids if later is None else later)
+    if ids is None or timer_id in ids:
+        timer, later = await manager.async_find_timer(timer_id)
+        ids = ids if later is None else later
+    read = _ReadSchedule(timer, ids)
+    return read if data.get("date") is None else await _async_with_now(manager, read)
+
+
+def _when_of_request(data: Mapping[str, object]) -> tuple[When, date | None]:
+    """When a save is to run, and the date it names where it runs once.
+
+    ``ValueError`` for what is no time or date, and without one of the two or with both.
+    """
+    hour, minute = map(int, cast(str, data["time"]).split(":"))
+    at, days, text = time(hour, minute), data.get("days"), data.get("date")
+    if (days is None) is (text is None):
+        raise ValueError("not one of days and date")
+    if text is None:
+        return Weekly(at, tuple(cast(list[int], days))), None
+    asked = date.fromisoformat(cast(str, text))
+    if asked.isoformat() != text:  # another way to write one, as 2026-W52-5
+        raise ValueError("no date of a schedule")
+    return Once(at, asked.month, asked.day), asked
 
 
 def _place_of_save(
@@ -1952,13 +1984,12 @@ def _save_of_request(context: ControlContext, data: Mapping[str, object]) -> _Sa
         raise ControlRefused("not_offered", "a value the mode does not offer")
     shape = ScheduleShape(modes, maps=features.is_multi_map_segment_timer_supported)
     try:
-        hour, minute = map(int, cast(str, data["time"]).split(":"))
-        when = Weekly(time(hour, minute), tuple(cast(list[int], data["days"])))
+        when, asked = _when_of_request(data)
         cron_of(when)
         params = schedule_params(rooms, map_flag, values, shape)
     except ValueError:
         raise ControlRefused("not_offered", "not to be built") from None
-    return _Save(timer_id, when, rooms, values, params)
+    return _Save(timer_id, when, asked, rooms, values, params)
 
 
 def _is_stray_of_earlier(
@@ -2028,6 +2059,19 @@ def _check_edit(
     return plan
 
 
+def _check_date(save: _Save, read: _ReadSchedule) -> None:
+    """Refuse one that runs once unless its time comes next on the date the user saw."""
+    if save.asked is None:
+        return
+    if read.now_failed:
+        raise NotRead
+    if read.now is None:
+        raise ControlRefused("not_offered", _NOT_TURNED_ON["zone_unknown"])
+    margin = timedelta(seconds=SCHEDULE_MARGIN_SECONDS)
+    if once_on(save.when.at, save.asked, read.now, margin=margin) is None:
+        raise ControlRefused("time_passed")
+
+
 def _build_save_schedule(
     context: ControlContext, data: Mapping[str, object]
 ) -> list[RobotCommand]:
@@ -2036,7 +2080,7 @@ def _build_save_schedule(
     Or the one that turns off what the robot made of an earlier save: that goes first,
     and this request then saves nothing. An entry that is as asked already is not stored
     again, only turned on; but one the user edits that the robot does not accept any
-    more is.
+    more is. One that runs once is stored or turned on only while its time is to come.
     """
     save, read = _save_of_request(context, data), context.schedule
     if read is None:
@@ -2052,11 +2096,15 @@ def _build_save_schedule(
     modes = context.features.clean_modes
     if not offered(save.values, save.rooms, modes, before=before):
         raise ControlRefused("not_offered", "a value the mode does not offer")
+    # Of one that is as asked but for that.
+    status = None
     if isinstance(timer, CleanTimer) and change_of(save.sent, timer) is None:
-        if timer.status == "on":
-            raise AlreadySet
-        if timer.status == "off":
-            return [(SWITCH_TIMER, [save.id, "on"])]
+        status = timer.status
+    if status == "on":
+        raise AlreadySet
+    _check_date(save, read)
+    if status == "off":
+        return [(SWITCH_TIMER, [save.id, "on"])]
     return [(SAVE_TIMER, set_timer_params(save.id, save.when, save.params))]
 
 

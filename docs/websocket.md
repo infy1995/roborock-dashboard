@@ -337,7 +337,7 @@ time, day and date in it is the vacuum's wall time, in its own `zone`, never con
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `status` | string | `unasked`: to be asked for with [`schedules`](#roborock_dashboardschedules), as no client did since the start, the next clean passed, the last read is 6 hours old, or an hour passed since a read that failed. `reading`: asked. `ready`: read in full. `unread`: not read in full, so nothing of them is known, never that there are none. `app`: the vacuum does not keep them itself, they are in the Roborock app. |
-| `next` | object or null | The clean that the vacuum starts next: the `id` of its entry, its `date` and `time`, and `days_ahead`, 0 for today and 1 for tomorrow by the vacuum's clock. Only of the entries that are on, start a clean and have a time that can be read, within 7 days; one that runs once counts only today and tomorrow. Null without one, while a clean runs or is not finished, while the zone is not known, and while core lost the vacuum. In the hour that a clock change skips or repeats it is the time as written. |
+| `next` | object or null | The clean that the vacuum starts next: the `id` of its entry, its `date` and `time`, and `days_ahead`, 0 for today and 1 for tomorrow by the vacuum's clock. Only of the entries that are on, start a clean and have a time that can be read, within 7 days; one that runs once counts only today, tomorrow and the day after, as its date has no year. Null without one, while a clean runs or is not finished, while the zone is not known, and while core lost the vacuum. In the hour that a clock change skips or repeats it is the time as written. |
 | `uncounted` | integer | How many more entries may start by themselves at a time that is not known, so that `next` leaves them out: say so, also when `next` is null. 0 while `next` is not told at all (a clean, no zone, a lost vacuum). |
 | `zone` | string or null | The time zone of the vacuum; null when it was not read or Home Assistant does not know it. |
 | `zone_differs` | boolean | Whether the clock of that zone differs from Home Assistant's now or at noon of one of the next 7 days. Zones of other names with the same clock do not differ. |
@@ -360,7 +360,7 @@ Each item of `entries`:
 | `rooms` | list or null | Its rooms in the order of the schedule, by the names of their own map; empty for the whole home, null when what it cleans is not understood. `name` is null when it is not known. `on_map` tells whether the room is still on the current map; null on another map, or when its rooms are not known. |
 | `values` | object or null | The cleaning settings, as those of a room in [`room_settings`](#roborock_dashboardroom_settings); null when they are not understood. |
 | `edit` | string | How much of it can be written anew without losing anything: `all`, `time` (only the time and the days) or `none`: a patrol or something else than a clean, a time that cannot be read, something in it that is not known, rooms on another map, or SmartPlan or custom with rooms or with more than one pass. |
-| `blocked` | string or null | Why it cannot be turned on, the first that applies: `disable` (the `state` of that name), `rooms_gone` (one of its rooms is gone from the current map), `zone_unknown` (it runs once, and `zone` is null), `time_passed` (it runs once, and its time is less than 2 minutes away, passed, or on another day than today or tomorrow) or `admins_only` (its `kind` is not `clean`, and `can_turn_on_other` is false). Null when nothing is known against it, for one that is on and when `state` is null. It says nothing of turning it off or deleting it, nor of `can_change`. As known at the last payload; [`switch_schedule`](#switch_schedule) judges anew. |
+| `blocked` | string or null | Why it cannot be turned on, the first that applies: `disable` (the `state` of that name), `rooms_gone` (one of its rooms is gone from the current map), `zone_unknown` (it runs once, and `zone` is null), `time_passed` (it runs once, and its time is less than 2 minutes away, passed, or on another day than today, tomorrow and the day after) or `admins_only` (its `kind` is not `clean`, and `can_turn_on_other` is false). Null when nothing is known against it, for one that is on and when `state` is null. It says nothing of turning it off or deleting it, nor of `can_change`. As known at the last payload; [`switch_schedule`](#switch_schedule) judges anew. |
 
 ## `roborock_dashboard/history`
 
@@ -807,7 +807,7 @@ allowlist holds `set_setting`, `set_device_setting`, `rooms`, `zones`, `reset_pa
 | `clean_tray`, `drain_tank` | None. |
 | `switch_schedule` | `schedule`: the `id` of a [schedule](#schedules-of-the-vacuum), a string of 1 to 64 characters; `on`: true or false; `version`: the `version` of the schedule as shown, 16 lowercase hexadecimal digits or empty; required also to turn it off, where it is not looked at. |
 | `delete_schedule` | `schedule`: as for `switch_schedule`. |
-| `save_schedule` | `schedule`: as for `switch_schedule`, for a new one an id of 13 digits, the time in milliseconds; `version`: the `version` of the schedule as shown, 16 lowercase hexadecimal digits, or null for a new one; `time`: a time of day from `00:00` to `23:59`; `days`: 1 to 7 days of the week, 0 (Sunday) to 6; `place`: `{"kind": "whole_home"}`, or `{"kind": "rooms"}` with `map` and `map_rooms_version` as for `rooms` and `segments`, 1 to 32 room ids from 1 to 32; `values`: one object with `mode`, `fan`, `water`, `route` and `passes` as for a room of `set_room_settings`. |
+| `save_schedule` | `schedule`: as for `switch_schedule`, for a new one an id of 13 digits, the time in milliseconds; `version`: the `version` of the schedule as shown, 16 lowercase hexadecimal digits, or null for a new one; `time`: a time of day from `00:00` to `23:59`; either `days`: 1 to 7 days of the week, 0 (Sunday) to 6, or `date`: the one date (`2026-12-08`) of a schedule that runs once, never both; `place`: `{"kind": "whole_home"}`, or `{"kind": "rooms"}` with `map` and `map_rooms_version` as for `rooms` and `segments`, 1 to 32 room ids from 1 to 32; `values`: one object with `mode`, `fan`, `water`, `route` and `passes` as for a room of `set_room_settings`. |
 
 A field of another action, or one out of these bounds, is `invalid_format`.
 The schema does not judge a zone's geometry: the order of its corners, its size
@@ -1402,7 +1402,7 @@ command. The [live payload](#live-payload) shows what these reads found, also af
 | `robot_busy` | The robot's state is not known, or it updates or is offline. |
 | `not_offered` | The vacuum has no list of schedules, or did not tell that it keeps them itself; or the schedule is in a shape that the integration does not know. To turn it on also: its `state` is `disable`, one of its rooms is gone from the current map, or it runs once and the vacuum's time zone is not known. |
 | `settings_changed` | The schedule is gone. To turn it on also: it is another than the `version`. |
-| `time_passed` | To turn it on: it runs once, and its time is less than 2 minutes away, passed, or on another day than today or tomorrow. |
+| `time_passed` | To turn it on: it runs once, and its time is less than 2 minutes away, passed, or on another day than today, tomorrow and the day after. |
 | `admins_only` | The user may not change the schedules (`can_change`): judged first, as the request arrives; nothing is read, and it waits for nothing. To turn it on also: it starts something else than a clean, such as a patrol, and the user may not turn that on (`can_turn_on_other`); judged by the schedule just read. |
 
 ### `delete_schedule`
@@ -1422,7 +1422,7 @@ for [`switch_schedule`](#switch_schedule), except that the read after it is that
 {"id": 27, "type": "roborock_dashboard/control", "entity_id": "vacuum.my_vacuum", "action": "save_schedule", "schedule": "1766570000001", "version": "208732d03d5584ab", "time": "17:30", "days": [1, 2, 3, 4, 5], "place": {"kind": "whole_home"}, "values": {"mode": "vac_and_mop", "fan": 102, "water": 202, "route": 300, "passes": 1}}
 ```
 
-Makes a schedule that cleans on days of the week, or replaces all of one: `set_timer` with the one
+Makes a schedule that cleans on days of the week or once, or replaces all of one: `set_timer` with the one
 entry. It is on afterwards. What it may be set to is in the answer of
 [`schedules`](#roborock_dashboardschedules). Before it the schedule is read (`get_timer_detail`), for a
 new one the list (`get_timer_summary`); without an answer the control is `unavailable` and nothing is
@@ -1431,12 +1431,21 @@ turned on when it is off (`upd_timer`, `ok` once it is read back on), and `ok` w
 is on. One whose `state` is `disable` is stored again when it is edited; for a new one it is `ok` with nothing sent.
 A clean does not hold a save back.
 
+With `date` in place of `days` the schedule runs once. It has to be the first date on which the vacuum's
+clock shows that time at least 2 minutes from now; otherwise it is refused with `time_passed`,
+and no other date is stored instead. So the vacuum's time zone is read too (`get_timezone`); without an
+answer the control is `unavailable`. One that is on as asked already is `ok` whatever its date.
+
+```json
+{"id": 28, "type": "roborock_dashboard/control", "entity_id": "vacuum.my_vacuum", "action": "save_schedule", "schedule": "1766570000009", "version": null, "time": "15:00", "date": "2026-12-08", "place": {"kind": "whole_home"}, "values": {"mode": "vac_and_mop", "fan": 102, "water": 202, "route": 300, "passes": 1}}
+```
+
 The schedule is read again as after a [`switch_schedule`](#switch_schedule), and that read decides:
 
 | What the vacuum has then | What follows | `code` |
 | --- | --- | --- |
 | What was asked | One that is off is turned on (`upd_timer`). | `ok`, also when it stays off or its `state` is `disable`: see `schedule`. |
-| Another time, other days, another place, or a shape that the integration does not know | One that is on is turned off at once (`upd_timer`), so that it does not start where nobody expects it, also when it shows so only after it was turned on. | `saved_differently` with `differs` `time_or_place`; `schedule` tells whether it is still on. |
+| Another time, other days or another date, another place, or a shape that the integration does not know | One that is on is turned off at once (`upd_timer`), so that it does not start where nobody expects it, also when it shows so only after it was turned on. | `saved_differently` with `differs` `time_or_place`; `schedule` tells whether it is still on. |
 | Only other settings of the cleaning | Nothing, it keeps the `state` that the vacuum gave it. | `saved_differently` with `differs` `settings`. |
 | What it had before, but on, while it was not on before | The save arrived, but the vacuum kept the old content. With another time or place it is turned off at once (`upd_timer`); with only other settings nothing. | `saved_differently` with `differs` `time_or_place` or `settings`. |
 | What it had before otherwise, or none | Nothing. | `timeout`, or `failed` when the vacuum refused it. |
@@ -1464,7 +1473,8 @@ wrong schedule is turned off at the end.
 | `reason` | When |
 | --- | --- |
 | `robot_busy`, `admins_only` | As for `switch_schedule`; `admins_only` only without `can_change`. |
-| `not_offered` | The vacuum has no list of schedules, did not tell that it keeps them itself, or takes none with settings (feature 114); rooms on a vacuum whose schedules name no map, a room that is not on the map, a day or a room twice, a setting that the mode does not offer, more than one pass on a vacuum that does not keep the passes as a setting (unless the schedule has them already), `smart_mode` for rooms, or `custom` anywhere but in a schedule of the whole home that has it; an `id` of a new one that is not 13 digits; or the schedule cannot be changed so far (`edit`). |
+| `not_offered` | The vacuum has no list of schedules, did not tell that it keeps them itself, or takes none with settings (feature 114); rooms on a vacuum whose schedules name no map, a room that is not on the map, a day or a room twice, a setting that the mode does not offer, more than one pass on a vacuum that does not keep the passes as a setting (unless the schedule has them already), `smart_mode` for rooms, or `custom` anywhere but in a schedule of the whole home that has it; an `id` of a new one that is not 13 digits; a `date` that does not exist, or any while Home Assistant does not know the vacuum's time zone; or the schedule cannot be changed so far (`edit`). |
+| `time_passed` | The `date` is not the first on which the vacuum's clock shows that `time` at least 2 minutes from now. |
 | `map_changed` | The rooms are not of the current map, or were chosen on an older version of it. |
 | `settings_changed` | The schedule is gone or another than the `version`; or a new one has an `id` that is taken by another schedule than this very one. |
 | `too_many` | The vacuum has 10 schedules, known patrols not counted. |

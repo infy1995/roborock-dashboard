@@ -54,6 +54,7 @@ __all__ = [
     "made_of",
     "next_run",
     "offered",
+    "once_on",
     "parse_cron",
     "plan_of",
     "same_content",
@@ -70,6 +71,9 @@ __all__ = [
 
 # How many days after today a next run is looked for, and two zones are compared.
 _DAYS_AHEAD: Final = 7
+# One that runs once has no year: a date up to so many days ahead is still to come, any
+# other one has passed. Saved right before midnight it may be the day after tomorrow.
+_ONCE_DAYS_AHEAD: Final = 2
 _MAX_ROOM: Final = 32
 _VERSION_DIGITS: Final = 16
 
@@ -167,17 +171,30 @@ def _runs_on(when: When, day: date) -> bool:
 def next_run(when: When, now: datetime) -> datetime | None:
     """The first run after ``now``, both wall times of the vacuum without a zone.
 
-    Looked for until the same weekday of the next week. A date counts only when it is
-    today or tomorrow: it has no year, so one further off may as well be a past one.
+    Looked for until the same weekday of the next week; a date counts only within
+    ``_ONCE_DAYS_AHEAD``.
     Whether the schedule is on, and what it starts, is the caller's to check.
     """
-    ahead = _DAYS_AHEAD if isinstance(when, Weekly) else 1
+    ahead = _DAYS_AHEAD if isinstance(when, Weekly) else _ONCE_DAYS_AHEAD
     for days in range(ahead + 1):
         day = now.date() + timedelta(days=days)
         run = datetime.combine(day, when.at)
         if run > now and _runs_on(when, day):
             return run
     return None
+
+
+def once_on(at: time, asked: date, now: datetime, *, margin: timedelta) -> Once | None:
+    """The time that runs once on the date asked for; ``None``: not to be saved so.
+
+    ``now`` is the wall time of the vacuum. That date has to be the first one on which
+    its clock shows the time at least ``margin`` from now: the robot keeps no year, so
+    one whose time has passed would start a year later.
+    """
+    run = datetime.combine(now.date(), at)
+    while run - now < margin:
+        run += timedelta(days=1)
+    return Once(at, asked.month, asked.day) if run.date() == asked else None
 
 
 def kind_of(timer: CleanTimer) -> ScheduleKind:

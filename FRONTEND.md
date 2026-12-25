@@ -378,7 +378,8 @@ Checking) and does not renumber this rule as 6. -->
     warnings and notices `WarningList` (`ui/warnings.tsx`, with `TabNotices` for the notices above
     the zones of a tab), the way back of what opens in place of a list on a phone `Back` (`ui/back.tsx`), the row of a
     thing that opens and has a switch of its own `EntryRow` (`ui/setting-list.tsx`), the question before
-    what cannot be undone `Question` (`ui/question.tsx`: a part's counter, Delete of a schedule), the one choice of a
+    what cannot be undone `Question` (`ui/question.tsx`: a part's counter, Delete of a schedule), the choice of one of a
+    few things side by side as radio buttons `RadioTabs` (`ui/radio-tabs.tsx`: What to clean, how often a clean of the schedule runs), the one choice of a
     setting `SettingChoice` (`ui/settings.tsx`: chips or the water slider, for
     the rows and the phone's sheet `SettingsSheet`) with `RowChoices` around it (the choices
     of a row under their names: in the sheet, a room and the zones), the row a mode adds
@@ -953,6 +954,18 @@ are the rules of the controls, which the pull requests that add them keep; where
   to Add; on a phone the list comes back. On the map the rooms of the draft have checks, no
   numbers, and never touch what Clean cleans; the hint to tap them is not there while no tap is taken. On a phone Save and Cancel stick to the bottom of the
   window as the last thing of the tab, so that nothing stays under them.
+- **How often a clean of the schedule runs** (When of the form; `RadioTabs`). "Chosen days" and "Once" are a change like
+  any other, and going there and back loses no day. Once has no date to choose: the line of the nearest date says it, the
+  first that is at least 2 minutes away, worked out by the vacuum's clock at every drawing, never by the browser's. The form draws itself anew as each minute begins, so the
+  date moves by itself, but not while its Save is out. That very date goes with Save, and the
+  integration says whether it still comes next. When it does not, the form stays, with the new date and a notice; only where the clock of the
+  device is wrong by minutes the date is the same one, and a second Save is refused too. The days stand unseen in their
+  place meanwhile, so that nothing moves with the choice. Without the clock of the vacuum the choice is not there, but for a
+  clean that runs once already, whose Save then waits with the reason. One of the app opens in the form also when its date
+  has passed: "This time has passed." stands then in the place of the days, and the line of the date reads "After saving: …", as
+  nothing starts then before a Save, which puts the nearest date in its place. A stored date is still to come
+  today until its time, tomorrow and the day after, and any other has passed (`daysAhead`, as the integration counts): for that notice,
+  the list and another clean at the same time, which counts by the day of the week of its date while that is still to come.
 - **The jobs of the dock** (Maintenance on the boards' `settings-*`; `DockJobs` of
   `ui/controls.tsx`): "Clean the tray" and "Drain the vacuum's tank", each a pill without
   an icon under a sentence of what it does. A tap sends the control once. The pill waits
