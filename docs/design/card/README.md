@@ -728,7 +728,7 @@ guard.
 | [now-parts-states-wide](now-parts-states-wide.html) | Now, the Parts section: resetting a counter | 1440 wide | none for the guard (a made board of states); compared by hand with `parts-soon` (its rows opened, a reset sent) and `parts-fails` (the notice) | now |
 | [now-routines-find-wide](now-routines-find-wide.html) | Now, routines and finding the robot | 1440 wide | none for the guard (a made board of states); compared by hand with `idle` (two routines) and `control-fails` (the notices) | now |
 | [now-warnings-states-wide](now-warnings-states-wide.html) | Now, the warnings with advice | 1440 wide | none for the guard (a made board of states); compared by hand with `warnings` | now |
-| [now-notes-states-wide](now-notes-states-wide.html) | Now, what the vacuum says | 1440 wide | none for the guard (a made board of states) | redesign |
+| [now-notes-states-wide](now-notes-states-wide.html) | Now, what the vacuum says | 1440 wide | none for the guard (a made board of states) | now |
 | [schedule-wide](schedule-wide.html) | Schedule | 1440×900 | `schedules`, panel view, Schedule, the second row | redesign |
 | [schedule-medium](schedule-medium.html) | Schedule, medium layout | 900×1000 | `schedules`, panel view, Schedule, the second row | redesign |
 | [schedule-phone](schedule-phone.html) | Schedule on a phone | 860 wide (two screens of 390) | `schedules`, card view, Schedule: the list, then the second row opened | redesign |
