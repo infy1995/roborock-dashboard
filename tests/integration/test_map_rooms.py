@@ -116,6 +116,19 @@ def test_after_a_floor_switch_the_rooms_are_those_of_the_new_current_map() -> No
     assert found != read_map_rooms(the_file(), 2)
 
 
+def test_the_source_gives_the_floors_of_the_current_map() -> None:
+    floors = map_file(block(24, bytes([0, 3, 4])))
+    api = api_of(floors)
+    hold(api, the_file(), flag=2)
+
+    assert RawCommandSource(api).map_floors() == {1: 3, 2: 4}
+    api.maps.current_map = 2
+    assert RawCommandSource(api).map_floors() == {}
+    api.maps.current_map = None
+    assert RawCommandSource(api).map_floors() == {}
+    api.command.send.assert_not_called()
+
+
 def test_a_rotated_map_gives_null() -> None:
     with pytest.raises(MapRotated):
         RawCommandSource(api_of(the_file(), rotated=True)).map_rooms()

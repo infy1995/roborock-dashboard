@@ -24,9 +24,11 @@ from .map_blocks import (
     decode_carpet_flags,
     decode_grid,
     decode_selected_rooms,
+    floor_material,
     room_of,
 )
 from .map_file import MapBlock, MapFile, MapFileParseError, split_map_file
+from .room_passes import ROOM_IDS
 
 # The letter of a room in ``cells``: the first is "no room", then the room
 # numbers 1 to 31 (the grid holds at most 30).
@@ -437,3 +439,19 @@ def read_selected_rooms(data: bytes) -> frozenset[int]:
     except (MapFileParseError, MapBlockError) as err:
         raise MapRoomsError("unreadable") from err
     return frozenset(rooms)
+
+
+def read_floors(data: bytes) -> dict[int, int]:
+    """Return the raw code of the floor of each room in a map file's bytes (block 24).
+
+    Without the rooms that have none (code 0). Empty without the block, and for bytes
+    that are no map file: then no floor is known.
+    """
+    try:
+        block = split_map_file(data).find(BlockType.FLOOR_MATERIALS)
+    except MapFileParseError:
+        return {}
+    if block is None:
+        return {}
+    codes = {room: floor_material(block.payload, room) for room in ROOM_IDS}
+    return {room: code for room, code in codes.items() if code}
