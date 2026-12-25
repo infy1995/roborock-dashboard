@@ -402,6 +402,37 @@ describe('the demo of the schedules', () => {
 });
 
 describe('the demo of a change of a schedule', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('works out the next clean anew, by the clock of the vacuum', async () => {
+    // A Monday evening for the vacuum.
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-07T19:30:00Z') });
+    // The demo moves its recording to the time it is loaded at.
+    vi.resetModules();
+    const demo = await import('./fake-hass');
+    const { connection, callWS } = demo.createFakeHass('schedules', () => {}).hass('en');
+    const pushed: LivePayload[] = [];
+    await connection.subscribeMessage<LivePayload>((live) => pushed.push(live), ask(SUBSCRIBE_LIVE));
+    await vi.waitFor(() => expect(pushed).toHaveLength(1));
+    const { next, entries } = pushed[0].schedules!;
+    expect(next).toMatchObject({ date: '2026-12-08', time: '17:30' });
+    const { id, version, values } = entries.find((one) => one.id === next!.id)!;
+    const save = async (time: string, days: number[]) => {
+      await callWS(ask('roborock_dashboard/control', {
+        action: 'save_schedule', schedule: id, version, time, days, values, place: { kind: 'whole_home' },
+      }));
+      return pushed.at(-1)!.schedules!.next;
+    };
+    expect(await save('06:10', [2])).toEqual({ id, date: '2026-12-08', time: '06:10', days_ahead: 1 });
+    expect(await save('23:50', [1])).toEqual({ id, date: '2026-12-07', time: '23:50', days_ahead: 0 });
+    // Another clean is sooner than one of the next Monday.
+    const later = await save('00:01', [1]);
+    expect(later!.id).not.toBe(id);
+    expect(later!.date < '2026-12-14').toBe(true);
+  });
+
   it('pushes it before the answer, and takes the next clean with it', async () => {
     const { connection, callWS } = createFakeHass('schedules', () => {}).hass('en');
     const pushed: LivePayload[] = [];
@@ -412,7 +443,8 @@ describe('the demo of a change of a schedule', () => {
       callWS(ask('roborock_dashboard/control', { action, schedule: next!.id, ...more }));
     expect(await change('switch_schedule', { on: false, version: '' })).toEqual({ code: 'ok' });
     const off = pushed.at(-1)!.schedules!;
-    expect([off.next, off.entries.find(({ id }) => id === next!.id)!.state]).toEqual([null, 'off']);
+    expect(off.entries.find(({ id }) => id === next!.id)!.state).toBe('off');
+    expect(off.next!.id).not.toBe(next!.id);
     expect(off.entries).toHaveLength(entries.length);
     const save = { action: 'save_schedule', time: '06:10', days: [2], values: entries.find(({ id }) => id === next!.id)!.values };
     const added = { ...save, schedule: '1766570000099', version: null, place: { kind: 'rooms', map: 0, map_rooms_version: '', segments: [17] } };

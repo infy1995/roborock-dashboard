@@ -670,6 +670,30 @@ describe('the form of a clean of the list', () => {
     expect(memory.open).toBeNull();
   });
 
+  it.each<Form>(['wide', 'narrow'])('keeps its changes while the right to change is gone, whatever is looked at (%s)', async (form) => {
+    const { root, again, memory } = await show({ open: ROOMS.id, form });
+    await setTime(root, '06:10');
+    const { draft } = memory;
+    await again({ schedules: { can_change: false } });
+    expect(field(root)).toBeNull();
+    if (form === 'narrow') {
+      await press(root.querySelector('.back'));
+    }
+    await press(opener(root, WHOLE.id));
+    expect(texts(root, '.schedule-when dd')).toContain('10:15');
+    expect(memory.draft).toBe(draft);
+    await again({ schedules: { can_change: true } });
+    expect([field(root)!.value, pressed(root)]).toEqual(['06:10', ['Monday']]);
+  });
+
+  it('is of the clean that was saved, when the Save was not confirmed after a look at another', async () => {
+    const { root, memory, answer } = await show({ open: ROOMS.id });
+    await press(save(root));
+    memory.open = WHOLE.id;
+    await answer({ code: 'timeout' });
+    expect([memory.open, field(root)!.value]).toEqual([ROOMS.id, ROOMS.time]);
+  });
+
   it('has Save dimmed while a change of another clean is out', async () => {
     const { root, send, answer } = await show({ open: ROOMS.id });
     expect(save(root).getAttribute('aria-disabled')).toBeNull();

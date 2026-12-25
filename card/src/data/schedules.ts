@@ -2,7 +2,7 @@
 // turn a schedule on or off, delete or save it. The schedules come with the live payload (`schedules`),
 // not with an answer. Below them the draft of the form: what a choice makes of it, why it cannot
 // be saved, the request that saves it, and what the answer leaves of it.
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { MessageKey, Translate } from '../i18n';
 import { failed } from './client';
 import { sendControl, type ControlAnswer, type ControlCall, type ControlRejected, type SettingKey } from './controls';
@@ -289,6 +289,38 @@ export interface ScheduleKeep {
   out?: ScheduleCall | null;
   /** What the last Save left to say. `list`: the entries as it was answered; the next list read in full decides whether its clean is there. */
   said?: (Said & { list?: readonly ScheduleEntry[] }) | null;
+  /** The card that shows this vacuum now, which hears the answer, also of a call sent before it was put back; none while it shows another. */
+  card?: { latest: { current: Shown }; setSaid(said: SaidHere | null): void; redraw(): void };
+}
+
+/** What was said on one connection. */
+type SaidHere = Said & { entityId: string; epoch: number };
+
+/** What the card is drawn with. */
+interface Shown {
+  hass: Hass;
+  entityId: string;
+  epoch: number;
+  schedules: SchedulesPayload | null;
+  kept: ScheduleKeep;
+  grid: RoomGrid | null;
+}
+
+/**
+ * Opens a clean of the list, or the list (null). A form without changes goes, and so does what a Save
+ * of another clean had to say; one with changes, or whose Save is out, stays with it.
+ */
+export function openClean(kept: ScheduleKeep, id: string | null, controls: Pick<ScheduleControls, 'forget'> | null): void {
+  const { draft: held, out, said } = kept;
+  const isOut = out?.action === 'save_schedule' && out.schedule === held?.draft.id;
+  const stays = held !== null && (isOut || changed(held.draft, held.from));
+  if (said && said.id !== id && !(stays && said.id === held.draft.id)) {
+    controls?.forget(said.id);
+  }
+  kept.open = id;
+  if (!stays) {
+    kept.draft = null;
+  }
 }
 
 /** Whether the read of an answer is of a clean that the vacuum had, or stored, otherwise. */
@@ -307,13 +339,12 @@ const isOwn = ({ draft, from }: HeldDraft): boolean => draft.version === null ||
 
 /** Whether what is said of an entry goes on with its next version: the change it told of may be shown after it. */
 function toldOf({ call, answer, version }: Said, next: string): boolean {
-  if (version === null) {
-    return true;
+  if (answer.code !== 'rejected' && answer.schedule) {
+    return answer.schedule.version === next;
   }
   return (
-    answer.code !== 'rejected' &&
-    (answer.schedule?.version === next ||
-      (answer.code === 'refused' && answer.reason === 'settings_changed' && call.action !== 'delete_schedule' && call.version === version))
+    version === null ||
+    (answer.code === 'refused' && answer.reason === 'settings_changed' && call.action !== 'delete_schedule' && call.version === version)
   );
 }
 
@@ -332,11 +363,20 @@ export function useScheduleControls(
   t: Translate,
 ): ScheduleControls {
   const entryOf = (from: SchedulesPayload | null, id: string) => from?.entries.find((entry) => entry.id === id);
-  const latest = useRef({ hass, entityId, epoch, schedules, kept, grid });
+  const latest = useRef<Shown>({ hass, entityId, epoch, schedules, kept, grid });
   latest.current = { hass, entityId, epoch, schedules, kept, grid };
   const [, setDrawn] = useState(0);
-  const redraw = () => setDrawn((count) => count + 1);
-  const [said, setSaid] = useState<(Said & { entityId: string; epoch: number }) | null>(null);
+  const redraw = useCallback(() => setDrawn((count) => count + 1), []);
+  const [said, setSaid] = useState<SaidHere | null>(null);
+  useLayoutEffect(() => {
+    const card = { latest, setSaid, redraw };
+    kept.card = card;
+    return () => {
+      if (kept.card === card) {
+        delete kept.card;
+      }
+    };
+  }, [kept]);
 
   const entry = said ? entryOf(schedules, said.id) : undefined;
   // Only a list read in full says that it is gone.
@@ -381,7 +421,7 @@ export function useScheduleControls(
       console.debug('roborock-dashboard-card: control %s: not sent: another change is out', call.action);
       return Promise.resolve({ code: 'busy' });
     }
-    const kind = entryOf(now.schedules, call.schedule)?.kind;
+    const before = entryOf(now.schedules, call.schedule);
     const isSave = call.action === 'save_schedule';
     mine.out = call;
     if (isSave || mine.said?.id === call.schedule) {
@@ -397,20 +437,24 @@ export function useScheduleControls(
     return sendControl(now.hass, now.entityId, call).then((got) => {
       const why = got.code === 'rejected' ? got.error : (got.reason ?? got.differs);
       console.debug('roborock-dashboard-card: control %s: answered %s', call.action, why ? `${got.code} ${why}` : got.code);
-      const done = latest.current;
-      const here = done.kept === mine;
+      // The card may have been put back since, or show another vacuum.
+      const { card } = mine;
+      const done = card?.latest.current;
       const held = isSave && mine.draft?.draft.id === call.schedule ? mine.draft : null;
-      const answer = held ? asStored(held, got, here ? done.grid : now.grid) : got;
+      const answer = held ? asStored(held, got, (done ?? now).grid) : got;
       answered?.(answer);
       mine.out = null;
-      const shown = here ? entryOf(done.schedules, call.schedule) : undefined;
-      const left = { id: call.schedule, call, answer, kind: shown?.kind ?? kind, version: shown?.version ?? null };
+      const shown = done && entryOf(done.schedules, call.schedule);
+      // Of the version that the answer read, unless the list is still the one of before.
+      const read = answer.code === 'rejected' ? undefined : answer.schedule?.version;
+      const version = shown ? (shown.version === before?.version ? shown.version : (read ?? shown.version)) : null;
+      const left = { id: call.schedule, call, answer, kind: (shown ?? before)?.kind, version };
       if (isSave) {
-        mine.said = { ...left, id: (held && mine.draft?.draft.id) ?? left.id, list: here ? done.schedules?.entries : undefined };
-      } else if (here) {
-        setSaid({ ...left, entityId: done.entityId, epoch: done.epoch });
+        mine.said = { ...left, id: (held && mine.draft?.draft.id) ?? left.id, list: done?.schedules?.entries };
+      } else if (card && done) {
+        card.setSaid({ ...left, entityId: done.entityId, epoch: done.epoch });
       }
-      redraw();
+      card?.redraw();
       return answer;
     });
   };
@@ -808,7 +852,7 @@ export function afterSave(
  * The date on which a draft runs next (`2026-12-25`), by the vacuum's clock: a time that is now
  * has passed. Null without a time, a day or that clock.
  */
-export function nearestDate({ time, days }: ScheduleDraft, now: WallTime | null): string | null {
+export function nearestDate({ time, days }: Pick<ScheduleDraft, 'time' | 'days'>, now: WallTime | null): string | null {
   if (now === null || time === '' || days.length === 0) {
     return null;
   }

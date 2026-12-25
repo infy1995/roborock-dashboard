@@ -2,7 +2,7 @@ import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import liveSchedules from '../../../../tests/fixtures/websocket/live_schedules.json';
 import type { DashboardData, Nav } from '../../card/panels';
-import type { ScheduleDraft } from '../../data/schedules';
+import type { ScheduleCall, ScheduleDraft } from '../../data/schedules';
 import type { LivePayload, SchedulesPayload } from '../../data/types';
 import { createTranslator } from '../../i18n';
 import { button, mount, noSchedules, texts } from '../../testing/fake-hass';
@@ -92,6 +92,43 @@ describe('Next clean', () => {
     data.schedule.draft = { draft, from: draft };
     act(() => button(root, 'Schedule')!.click());
     expect(data.schedule.draft).toBeNull();
+  });
+
+  it('leaves a form whose Save is out, also without a change', async () => {
+    const { node, data } = setup({ next: today });
+    const root = await mount(node);
+    const draft = { id: WHOLE.id, version: 'v1', time: '09:00', days: [1], whole: true, rooms: [], grid: null, only: null, values: WHOLE.values } as ScheduleDraft;
+    const kept = { draft, from: draft };
+    data.schedule.draft = kept;
+    data.schedule.out = { action: 'save_schedule', schedule: WHOLE.id } as ScheduleCall;
+    act(() => button(root, 'Schedule')!.click());
+    expect(data.schedule.draft).toBe(kept);
+    data.schedule.out = { action: 'switch_schedule', schedule: ROOMS.id, on: false, version: 'v1' };
+    act(() => button(root, 'Schedule')!.click());
+    expect(data.schedule.draft).toBeNull();
+  });
+
+  it('forgets what a Save of another clean had to say, but not that of its own or of a form with changes', async () => {
+    const { node, data } = setup({ next: today });
+    const forget = vi.fn();
+    data.scheduleControls = { sending: null, notice: null, send: vi.fn(), forget };
+    const root = await mount(node);
+    const say = (id: string) => {
+      data.schedule.said = { id, call: {} as ScheduleCall, answer: { code: 'timeout' }, kind: 'clean', version: 'v1' };
+    };
+    say(ROOMS.id);
+    act(() => button(root, 'Schedule')!.click());
+    say(WHOLE.id);
+    const draft = {
+      id: WHOLE.id, version: 'v1', time: '09:00', days: [1], whole: true, rooms: [], grid: null, only: null,
+      values: { mode: 'vacuum', fan: 102, water: 200, route: null, passes: 1 },
+    } as ScheduleDraft;
+    data.schedule.draft = { draft: { ...draft, time: '07:00' }, from: draft };
+    act(() => button(root, 'Schedule')!.click());
+    expect(forget).not.toHaveBeenCalled();
+    data.schedule.draft = null;
+    act(() => button(root, 'Schedule')!.click());
+    expect(forget.mock.calls).toEqual([[WHOLE.id]]);
   });
 
   it('has no link without the tab', async () => {

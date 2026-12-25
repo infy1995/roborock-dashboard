@@ -16,6 +16,7 @@ import {
   draftRooms,
   heldNow,
   newDraft,
+  openClean,
   problemOf,
   roomsOnMap,
   saveCall,
@@ -122,7 +123,8 @@ function Schedules(props: PanelProps & { live: LivePayload; schedules: Schedules
   const forms = controls !== null && stands === 'list' && offer !== null && offer.saves && offer.modes.length > 0 ? offer : null;
   const drafted = kept.draft && (entries.find(({ id }) => id === kept.draft!.draft.id) ?? null);
   // While its Save is out it stays as it was sent, whatever the list says before the answer.
-  const out = kept.draft !== null && sending?.action === 'save_schedule' && sending.id === kept.draft.draft.id;
+  const sent = data.scheduleControls?.sending;
+  const out = kept.draft !== null && sent?.action === 'save_schedule' && sent.id === kept.draft.draft.id;
   if (kept.draft && drafted && !out) {
     kept.draft = heldNow(kept.draft, drafted, grid);
   } else if (kept.draft && !drafted && schedules.status === 'ready' && kept.draft.draft.id === (deleted.current?.id ?? (sending?.action === 'delete_schedule' ? sending.id : null))) {
@@ -211,18 +213,10 @@ function Schedules(props: PanelProps & { live: LivePayload; schedules: Schedules
   }, [said, data.photoChanges]);
 
   const again = () => redraw((count) => count + 1);
-  /** What a Save had to say goes with its clean, as another one, a new one or the list is shown. */
-  const leaveFor = (shownNext: string | null) => {
-    const about = kept.said?.id;
-    if (about !== undefined && about !== shownNext) {
-      data.scheduleControls?.forget(about);
-    }
-  };
   const open = (opened: string | null) => {
-    leaveFor(opened);
     console.debug('roborock-dashboard-card: schedule: a clean %s', opened === null ? 'closed' : 'opened');
-    kept.open = opened;
-    kept.draft = null;
+    // Changes stay also here: they are only out of sight while the user may not change the schedule.
+    openClean(kept, opened, data.scheduleControls);
     again();
   };
   const change: DraftChange = (what, make) => {
@@ -245,7 +239,9 @@ function Schedules(props: PanelProps & { live: LivePayload; schedules: Schedules
     if (held?.draft.version !== null) {
       console.debug('roborock-dashboard-card: schedule: a new clean');
       kept.draft = heldOf(newDraft(forms.modes, Date.now()));
-      leaveFor(kept.draft.draft.id);
+      if (kept.said) {
+        controls!.forget(kept.said.id);
+      }
     }
     next.current = 'time';
     again();
@@ -270,30 +266,31 @@ function Schedules(props: PanelProps & { live: LivePayload; schedules: Schedules
     if (!kept.draft || sending !== null || problemOf(kept.draft.draft, entries, grid) !== null) {
       return;
     }
-    const sent = kept.draft;
-    const { id: own } = sent.draft;
+    const asked = kept.draft;
+    const { id: own } = asked.draft;
     // On what the card keeps, as the answer may come while another tab is open.
-    void controls!.send(saveCall(sent.draft, grid), (answer) => {
+    void controls!.send(saveCall(asked.draft, grid), (answer) => {
       if (kept.draft?.draft.id !== own) {
         return;
       }
-      const left = afterSave(sent, answer, forms!.modes, grid, Date.now());
+      const left = afterSave(asked, answer, forms!.modes, grid, Date.now());
       kept.draft = left;
       if (left === null) {
         kept.open = own;
         kept.saved = { id: own };
         return;
       }
-      if (left === sent) {
+      const { id: now, version } = left.draft;
+      if (version !== null) {
+        // Its form is what is shown, also after a look at another clean meanwhile.
+        kept.open = now;
+      }
+      if (left === asked) {
         return;
       }
-      const { id: now, version } = left.draft;
       const became = answer.code !== 'rejected' && answer.reason === 'map_changed' ? 'without its rooms'
         : version === null ? 'a new clean, as its own is gone' : 'a change of what the vacuum has now';
       console.debug('roborock-dashboard-card: schedule: the form after its Save: %s', became);
-      if (version !== null) {
-        kept.open = now;
-      }
       if (now !== own) {
         next.current = 'save';
       }

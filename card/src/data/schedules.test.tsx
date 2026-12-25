@@ -665,6 +665,56 @@ describe('useScheduleControls', () => {
       }
     });
 
+    it('is of the version that its answer read: a later one in the list by then takes it away', async () => {
+      const off = stored({ version: 'v2', time: '06:10', state: 'off' });
+      const later = [stored({ version: 'v3', time: '09:00' })];
+      await again({ entries: [stored()] });
+      await save(edited);
+      await again({ entries: later });
+      await answer(0, { code: 'ok', schedule: off });
+      expect(controls.notice).toBeNull();
+      // The list of before the Save says nothing yet, and any but the read one after it does.
+      for (const [entries, text] of [[[off], OFF_NOW], [later, null]] as const) {
+        keeps = {};
+        await again({ entries: [stored()] });
+        await save(edited);
+        await answer(ws.calls.length - 1, { code: 'ok', schedule: off });
+        expect(controls.notice?.text).toBe(OFF_NOW);
+        await again({ entries: [...entries] });
+        expect(controls.notice?.text ?? null).toBe(text);
+      }
+    });
+
+    it('is told to the card that is there now: after it was taken off and put back', async () => {
+      const own = { entries: [stored()] };
+      await again(own);
+      await save(edited);
+      await act(() => render(null, target));
+      expect(keepOf().card).toBeUndefined();
+      await again(own);
+      expect(controls.sending).not.toBeNull();
+      await answer(0, { code: 'timeout' });
+      expect([controls.sending, controls.notice?.text]).toEqual([null, SAID]);
+      // A switch too, whose notice is not kept beside the draft.
+      await send(OFF);
+      await act(() => render(null, target));
+      await again(own);
+      await answer(1, { code: 'refused', reason: 'robot_busy' });
+      expect([controls.sending, controls.notice?.text]).toEqual([null, "The vacuum is busy now. Try again when it's free."]);
+    });
+
+    it('is told to the card also after a visit to another vacuum, and to nobody while it is away', async () => {
+      const own = { entries: [stored()] };
+      await again(own);
+      await save(edited);
+      await again({ entityId: 'vacuum.other' });
+      expect([keepOf().card, keepOf('vacuum.other').card]).toEqual([undefined, expect.anything()]);
+      await again(own);
+      expect(keepOf('vacuum.other').card).toBeUndefined();
+      await answer(0, { code: 'timeout' });
+      expect([controls.sending, controls.notice?.text]).toEqual([null, SAID]);
+    });
+
     it('keeps it for a new clean that the list has not yet, until the next one lacks it', async () => {
       const off = stored({ id: '5', version: 'v2', time: '06:10', state: 'off' });
       for (const lists of [[[stored()]], [[stored(), off], [stored()]]]) {

@@ -903,7 +903,7 @@ are the rules of the controls, which the pull requests that add them keep; where
   time of the vacuum; under it what it cleans and in which mode. Cleans that are on and whose time
   cannot be read are never left unsaid: a line counts them ("Not counting 2 set up in the Roborock app."), and
   without another one the headline is "Set up in the Roborock app". "Schedule" beside the title opens that
-  clean in the tab, or the list where the next one is not known. The section is not there without either, thus also during a clean,
+  clean in the tab, or the list where the next one is not known; a form there with changes, or whose Save is out, stays. The section is not there without either, thus also during a clean,
   and while the schedules are not known: "Now" says nothing about it, the tab does. A focus in
   it goes to "This clean" when a clean starts, else to "Details" of the last clean; "Schedule" gives it to the
   row it opens, on a phone to the way back, and to the list where it opens no clean there.
@@ -931,7 +931,7 @@ are the rules of the controls, which the pull requests that add them keep; where
   changed here opens as the form, and Add opens an empty one, once the integration told the modes; the rest stays text. The
   form changes a draft (`data/schedules.ts`) that the shell keeps by vacuum, so it outlives another tab, another
   vacuum, another width and a reconnect; only Save sends, once. Without a change of the user's the draft
-  follows the list and the map; with one it stays whatever comes, also when its clean is gone. While it has changes the other
+  follows the list and the map; with one it stays whatever comes, also when its clean is gone, and out of sight while the user may not change schedules, whichever clean is looked at then. While it has changes the other
   rows, Add, the way back and every switch, also that of its own clean, wait with one line
   ("Save or cancel the changes first.", under the title of the list, on a phone under Save), as a switch would give the clean another version and Save would be refused.
   Save waits only for what a line under it names (or, while the rooms of the map are not known, the line of

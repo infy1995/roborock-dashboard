@@ -21,7 +21,7 @@ import { CLEAN_ORDER } from '../src/data/order';
 import { ROOM_SETTINGS } from '../src/data/room-settings';
 import type { PartKey } from '../src/data/facts';
 import type { Hass, HassConnection, HassEntity } from '../src/data/hass';
-import { SCHEDULES, type SaveCall } from '../src/data/schedules';
+import { nearestDate, SCHEDULES, wallTime, type SaveCall } from '../src/data/schedules';
 import { READ_CLEANING } from '../src/data/settings';
 import type {
   CleaningPayload,
@@ -943,7 +943,7 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
   /** The schedules that a tap turned on or off, or deleted (null), over those of the recording. */
   const switched = new Map<string, Pick<ScheduleEntry, 'state' | 'version'> | ScheduleEntry | null>();
   let scheduleWrites = 0;
-  /** Those schedules of a live payload; the next clean goes with its schedule, as the demo works out no other one. */
+  /** Those schedules of a live payload, with the next clean worked out anew; one that runs once is the next only where the recording says so. */
   const withSchedules = ({ schedules, rooms: names }: LivePayload): Partial<LivePayload> => {
     if (switched.size === 0 || !schedules) {
       return {};
@@ -953,8 +953,15 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
     const entries = [...schedules.entries, ...added]
       .flatMap((entry) => (switched.get(entry.id) === null ? [] : [{ ...entry, ...switched.get(entry.id) }]))
       .map((entry) => ({ ...entry, rooms: entry.rooms && entry.rooms.map((room) => ({ ...room, name: room.name ?? names[room.id] ?? null })) }));
-    const next = entries.some(({ id, state }) => id === schedules.next?.id && state === 'on') ? schedules.next : null;
-    return { schedules: { ...schedules, next, entries } };
+    const now = wallTime(schedules.zone, new Date());
+    const starts = entries.flatMap(({ id, state, kind, time, days, date: once }) => {
+      const date = once === null ? nearestDate({ time: time ?? '', days: days ?? [] }, now) : id === schedules.next?.id ? schedules.next.date : null;
+      const days_ahead = date === null || now === null ? null : (Date.parse(date) - Date.parse(now.date)) / 86_400_000;
+      return state === 'on' && kind === 'clean' && days_ahead !== null ? [{ id, date: date!, time: time!, days_ahead }] : [];
+    });
+    const [next = null] = starts.sort((one, other) => `${one.date} ${one.time}`.localeCompare(`${other.date} ${other.time}`));
+    // None is told during a clean.
+    return { schedules: { ...schedules, next: schedules.next && next, entries } };
   };
   /** Whether the vacuum recognizes obstacles, as its camera shows; one that does not tell counts as if it does. */
   const recognizes = (live: LivePayload): boolean => {

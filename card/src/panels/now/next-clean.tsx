@@ -1,7 +1,7 @@
 // "Next clean": what the vacuum starts by itself next, above the last clean.
 import { useRef } from 'preact/hooks';
 import type { PanelProps } from '../../card/panels';
-import { changed } from '../../data/schedules';
+import { openClean } from '../../data/schedules';
 import type { SchedulesPayload } from '../../data/types';
 import { cleanText, nextText } from '../../format/schedules';
 import { held, useFocusFallback } from '../../ui/focus';
@@ -54,12 +54,7 @@ function NextCleanSection({ data, nav, t, language, schedules }: NextCleanProps 
               label: t('panel.schedule'),
               onClick: () => {
                 // Without a next clean the list, not a clean left open there before.
-                data.schedule.open = next?.id ?? null;
-                // Nor an empty form; one with changes stays.
-                const { draft } = data.schedule;
-                if (draft && !changed(draft.draft, draft.from)) {
-                  data.schedule.draft = null;
-                }
+                openClean(data.schedule, next?.id ?? null, data.scheduleControls);
                 nav.open('schedule');
               },
             }
