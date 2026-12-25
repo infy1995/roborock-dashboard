@@ -29,10 +29,8 @@ LINE = re.compile(
     r"(?P<release>[^/\s]+)/homeassistant/package_constraints\.txt(?=\s|$)",
     re.MULTILINE,
 )
-API_PATH = (
-    "repos/home-assistant/core/contents/homeassistant/package_constraints.txt"
-    "?ref={release}"
-)
+CONSTRAINTS = "homeassistant/package_constraints.txt"
+API_PATH = "repos/home-assistant/core/contents/{path}?ref={release}"
 # Seconds before the second and each later try.
 WAITS = (5, 10, 20, 40)
 
@@ -52,12 +50,13 @@ def localize(requirements: str, constraints: Path) -> tuple[str, str]:
     return releases[0], LINE.sub(lambda _: f"--constraint {constraints}", requirements)
 
 
-def fetch(release: str) -> bytes:
-    """Return the package constraints of a Home Assistant release."""
+def fetch(release: str, path: str = CONSTRAINTS) -> bytes:
+    """Return a file of a Home Assistant release, else its package constraints."""
+    name = path.rsplit("/", 1)[-1]
     command = [
         "gh",
         "api",
-        API_PATH.format(release=release),
+        API_PATH.format(path=path, release=release),
         "-H",
         "Accept: application/vnd.github.raw+json",
     ]
@@ -75,7 +74,7 @@ def fetch(release: str) -> bytes:
             continue
         except FileNotFoundError:
             raise ConstraintsError(
-                f"Cannot fetch Home Assistant {release}'s package_constraints.txt: "
+                f"Cannot fetch Home Assistant {release}'s {name}: "
                 "the GitHub CLI (gh) is not on PATH."
             ) from None
         if result.returncode == 0 and result.stdout.strip():
@@ -86,7 +85,7 @@ def fetch(release: str) -> bytes:
             else "GitHub returned an empty file"
         )
     raise ConstraintsError(
-        f"Could not fetch Home Assistant {release}'s package_constraints.txt in "
+        f"Could not fetch Home Assistant {release}'s {name} in "
         f"{len(WAITS) + 1} tries: {reason}"
     )
 

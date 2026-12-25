@@ -15,6 +15,7 @@ TIMEOUTS = {
     "ci.yml": {"python": 20, "card": 20, "e2e": 20},
     "codeql.yml": {"analyze": 30},
     "e2e-updated.yml": {"e2e-updated": 5},
+    "ha-beta.yml": {"ha-beta": 20},
     "hacs.yml": {"hacs": 10},
     "hassfest.yml": {"hassfest": 10},
     "pr-title.yml": {"pr-title": 5},
@@ -54,6 +55,7 @@ def test_every_job_has_a_timeout(workflow: str) -> None:
     [
         ("ci.yml", "ci"),
         ("codeql.yml", "codeql"),
+        ("ha-beta.yml", "ha-beta"),
         ("hacs.yml", "hacs"),
         ("hassfest.yml", "hassfest"),
     ],

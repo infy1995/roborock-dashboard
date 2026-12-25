@@ -114,6 +114,26 @@ plugin replaces `pytest-homeassistant-custom-component`, which has no release
 for Home Assistant 2026.11 or newer. Do not install both, as their fixtures
 overlap.
 
+The `ha-beta` workflow (`.github/workflows/ha-beta.yml`) runs the Python tests of
+`develop` on the newest Home Assistant on Tuesdays and Thursdays, betas included,
+and ends in seconds while there is nothing newer than the pins. It changes no pin
+and is not a required check; GitHub tells of a failure by e-mail. A failed
+"Install" step means that the packages of the beta do not fit together yet. A
+failed test is looked at before that release comes out: the fix goes into
+`develop`, and when it does not work on the pinned release too, it waits for the
+pull request that bumps it. `test_core_compat.py` also fails on purpose when a
+newer `python-roborock` brings what we work around. "Run workflow" on `main`
+takes one release by name, for example the minimum of `hacs.json`. GitHub takes
+the schedule and that button from `main` only, so a change of the workflow counts
+from the next release on; the scripts and tests it runs are those of `develop`.
+Locally:
+
+```bash
+python scripts/ha_beta_requirements.py requirements_beta.txt --last-beta   # needs gh
+python scripts/install_requirements.py requirements_beta.txt   # in an environment of its own
+pytest -n auto --ignore=tests/repo
+```
+
 The card bundle is not committed; run `npm run verify` in `card/` (or
 `scripts/wsl_card.sh`) to lint, test (with the coverage minimums) and build it before
 copying the integration into Home Assistant. Without it the integration still
@@ -135,7 +155,7 @@ in strict mode; its settings are in `pyproject.toml` and its version is pinned i
 CI (`.github/workflows`) runs ruff, mypy, the Python tests, the card checks and
 the [browser tests](#browser-tests) of the card. The hassfest and HACS
 validation workflows run only on GitHub; they cannot be run locally. A new push
-to a pull request cancels the older runs of CI, CodeQL, hassfest and HACS; their
+to a pull request cancels the older runs of CI, CodeQL, hassfest, HACS and `ha-beta`; their
 runs on `develop` and `main` are not cancelled. Every job has a `timeout-minutes`,
 and every Python test a limit of 120 seconds (`timeout` in `pyproject.toml`), on
 the simulated vacuum of 30 unless the test names its own. The log of the Python
