@@ -230,8 +230,8 @@ def pace(cleans: Sequence[CleanRow], zone: tzinfo, today: date) -> int | None:
     """Return the seconds of cleaning per day over the last ``PACE_DAYS``.
 
     Over the days since the oldest clean when there are fewer. ``None`` when that is
-    too short a time or too few cleans, when the last one is long ago, or when more
-    than half of them lack their duration.
+    too short a time or too few cleans, when the last one is long ago, when more than
+    half of them lack their duration, or when the others took no time: never 0.
     """
     span = _recent(cleans, zone, today, PACE_DAYS)
     if len(span) < PACE_MIN_CLEANS or not _recent(span, zone, today, PACE_MIN_DAYS):
@@ -241,7 +241,7 @@ def pace(cleans: Sequence[CleanRow], zone: tzinfo, today: date) -> int | None:
     durations = [row.duration for row in span if row.duration is not None]
     if days < PACE_MIN_DAYS or 2 * len(durations) < len(span):
         return None
-    return round(sum(durations) / days)
+    return round(sum(durations) / days) or None
 
 
 @dataclass(frozen=True)
@@ -379,6 +379,9 @@ def _kept(rows: Sequence[CleanRow], room: int, grid: dict[int, int] | None) -> _
     silent: list[CleanRow] = []
     for row in rows:
         if row.map_rooms is None:
+            if kept.restarted and not kept.rows and visit(row, room) is None:
+                # The room was gone, and nothing tells yet that it is back.
+                continue
             kept.rows.append(row)
             silent.append(row)
             continue
@@ -399,10 +402,7 @@ def _kept(rows: Sequence[CleanRow], room: int, grid: dict[int, int] | None) -> _
     cells = grid.get(room)
     if cells is None:
         return _Kept([], restarted=True)
-    if kept.size is None:
-        # Restarted without a size: the room was gone, and only the grid has it back.
-        kept.unsure = kept.restarted
-    elif _is_other_room(kept.size, cells):
+    if kept.size is not None and _is_other_room(kept.size, cells):
         kept = _Kept([], restarted=True)
     kept.size = cells
     return kept

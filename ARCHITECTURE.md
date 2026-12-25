@@ -2215,7 +2215,8 @@ and says "not known" (`None`) rather than "long ago":
   `untold`: any room may have been in it (without a known map, a room of any map).
 - A room that was split or merged starts anew (`restarted`). It is seen by its cells
   per room, compared in time: more than a fifth of difference from the last known
-  size, from 100 cells, or a room number that was not on the map before. A row
+  size, from 100 cells, or a room number that was not on the map before: that room
+  counts from the first row that has its cells or a visit of it. A row
   without cells says nothing about the size, so its visits right before a split are
   not credited, and `since` stays `None` until the next visit (`unsure`). The grid of
   the current map is the last step; it does not tell the day of the split either.

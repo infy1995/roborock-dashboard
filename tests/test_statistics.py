@@ -275,6 +275,13 @@ def test_the_pace_without_some_durations(lacking: int, expected: int | None) -> 
     assert pace(cleans_of(rows), WARSAW, TODAY) == expected
 
 
+def test_the_pace_is_never_zero() -> None:
+    days = (27, 3, 2, 1, 0)
+    assert pace([clean(ago(day), duration=0) for day in days], WARSAW, TODAY) is None
+    # Nor by rounding.
+    assert pace([clean(ago(day), duration=1) for day in days], WARSAW, TODAY) is None
+
+
 @ZONES
 def test_no_rows(zone: ZoneInfo) -> None:
     assert periods([], zone, TODAY, "week") == periods([], zone, TODAY, "month") == ()
@@ -553,6 +560,20 @@ def test_a_room_that_only_the_grid_has() -> None:
     assert (room.last, room.since) == (ago(0), since(0))
 
 
+def test_a_new_room_counts_from_the_first_sign_of_it() -> None:
+    before, after = on(9, {17: 1000}, 17), on(5, {17: 600, 18: 400})
+    # Its floor may have been cleaned as a part of the room of before.
+    room = of_room(stats(before, on(7, None, 17), after, names=(18,)), 18)
+    assert (room.last, room.since, room.restarted) == (None, since(5), True)
+    # A visit is a sign too, and what follows it counts.
+    rows = [before, on(8, None, 17), on(7, None, 18), on(6, None, 17), after]
+    room = of_room(stats(*rows, names=(18,)), 18)
+    assert (room.last, room.since, room.times) == (ago(7), since(7), 1)
+    # Without any sign there is no day.
+    room = of_room(stats(before, on(7, {16: 500}), on(6, None, 16)))
+    assert (room.last, room.since, room.restarted) == (None, None, True)
+
+
 def test_a_number_that_comes_back_is_another_room() -> None:
     both, one = {16: 500, 17: 500}, {16: 500}
     rows = [on(9, both, 17), on(6, None, 17), on(5, one), on(2, both)]
@@ -602,7 +623,12 @@ def test_no_room_is_credited_with_what_was_before_its_last_restart() -> None:
         sure = [i for i in visits if i >= begin]
         assert room.last == (ago(4 - sure[-1]) if sure else None)
         assert room.times == len(sure)
-        in_doubt = visits and known[-1][1] is not None
-        if not sure and (in_doubt or first == len(found)):
-            assert room.since is None
+        if known[-1][1] is None or known[same - 1][1] is None:
+            # From the first sign of it: its cells, but not in the grid, or a visit.
+            signs = [first] if known[-1][1] and first < len(found) else []
+            start = min([*sure, *signs], default=None)
+        else:
+            in_doubt = visits and not sure
+            start = None if in_doubt or first == len(found) else first
+        assert room.since == (None if start is None else since(4 - start))
     assert seen
