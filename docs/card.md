@@ -52,10 +52,17 @@ place):
 
 ![Schedule on a phone](images/card-schedule-phone-light.png)
 
-History: the totals and past cleans, the map of the selected clean with its
-obstacles, and its facts:
+History: the totals and past cleans, the map of the selected clean with its path,
+its facts and its timeline:
 
 ![History, wide layout](images/card-history-wide.png)
+
+Statistics, a part of History: the cleans over time, the rooms, the obstacles, the errors
+and the parts (on a phone one under the other):
+
+![Statistics, wide layout](images/card-statistics-wide-light.png)
+
+![Statistics on a phone, the first section](images/card-statistics-phone-light.png)
 
 Photos: saved obstacle photos by day, the filters, and the selected photo with
 Add to favorites and Delete:
