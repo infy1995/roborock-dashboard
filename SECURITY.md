@@ -25,7 +25,9 @@ call: the integration checks each request itself against an allowlist and
 sends only what that holds. That includes the settings of the vacuum, its dock, carpets,
 floors and camera. Two options decide who may change these: everybody by default, and
 for the camera only administrators; the integration checks it. The first also decides who
-may change a schedule that the vacuum keeps. Live video and the
+may change a schedule that the vacuum keeps. It does not hold back a call without a user, such as
+that of an automation or HomeKit, which can always change the three settings of the dock that have
+a select entity. Live video and the
 consents given in the Roborock app are never changed. The options do not cover Home Assistant's own
 action `vacuum.send_command`, with which whoever may control the vacuum there can send
 it any command. The allowlist also holds the cleaning settings (suction, water,

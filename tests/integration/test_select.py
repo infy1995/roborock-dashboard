@@ -471,6 +471,33 @@ async def test_refused_during_an_update(
 
 
 @enabled
+async def test_the_state_is_written_only_when_the_row_changes(
+    hass: HomeAssistant, simulated: Simulated, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    written: list[str] = []
+    write = select.DockSettingSelect.async_write_ha_state
+
+    def count(entity: select.DockSettingSelect) -> None:
+        written.append(entity.entity_id)
+        write(entity)
+
+    monkeypatch.setattr(select.DockSettingSelect, "async_write_ha_state", count)
+    manager = manager_of(hass)
+
+    manager._notify(())
+    assert written == []
+
+    rows = tuple(
+        replace(row, value="1") if row.key == HOW else row
+        for row in manager.live.device_settings
+    )
+    manager.live = replace(manager.live, device_settings=rows)
+    for _ in range(2):
+        manager._notify(())
+    assert written == [id_of(hass, HOW)]
+
+
+@enabled
 async def test_one_change_waits_and_the_next_is_busy(
     hass: HomeAssistant, simulated: Simulated
 ) -> None:

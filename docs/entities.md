@@ -28,7 +28,9 @@ carpets and nine of how it drives and cleans on floors (those of the carpets and
 the floors not while a clean runs; tried on the simulated vacuum only), and have the dock clean its tray or drain
 the vacuum's tank, on a robot and a dock that can. It can also save a [schedule](card.md#schedule) that the vacuum
 keeps, turn it on or off, or delete it (tried on the simulated vacuum only), which cannot be undone; only the card asks before
-a delete. Apart from these robot controls, the integration
+a delete. Three of the dock's settings can also be changed through their
+[select entities](#settings-of-the-dock-select-entities), disabled by default, by a person or
+an automation. Apart from these robot controls, the integration
 changes only what Home Assistant saved: any signed-in user can
 add [obstacle photos](photos.md) to favorites and remove them,
 [administrators can delete them](photos.md#who-can-see-and-delete-them), and
@@ -201,7 +203,7 @@ Assistant has no entities for them.
 - With the [option](#options) "Who can change the settings of the vacuum" set to
   administrators only, other users are refused here too, also in a script or a scene that they
   start. A call without a user is not refused: that of an automation, whoever set it off, also by
-  running it by hand, and those of HomeKit or a voice satellite.
+  running it by hand, and that of HomeKit.
 
 See [an example](automations.md#empty-the-bin-only-after-a-clean-at-night).
 
@@ -597,7 +599,7 @@ Dashboard). Changing an option reloads the integration.
 | Save obstacle photos | on or off | off | Keeps the photos your vacuum takes of obstacles and pets on this Home Assistant, also in its backups. They are camera pictures of your home. Only the photos of the map in use are saved, one at a time, after the timeline and before the clean history and maps; turning it off keeps what was saved until it expires. A photo you [select on the map](photos.md#a-photo-from-the-map) is asked for and shown also with this off, but not saved. See [Obstacle photos](photos.md). |
 | Keep photos for | 1 to 90 days | 7 | Days until a saved photo is deleted. At most 500 photos outside [favorites](photos.md#favorites-and-delete) per vacuum are kept; favorites do not expire. Removing the integration deletes all of them. |
 | Keep maps of past cleans | on or off | on | Keeps the map of each finished clean with the robot's route and the obstacles, and the data of the dirt and of where it mopped. Both are saved in Home Assistant and in its backups. Off: nothing is read or stored; maps already kept stay and go with their cleans. See [Maps of past cleans](#clean-history). |
-| Who can change the settings of the vacuum | All users, or Administrators only | All users | Covers the [Settings tab](card.md#settings) of the card: dock, carpets, floors and vacuum, and the schedule: adding or changing a clean, turning it on or off and deleting it. Turning on a patrol, which drives through your home with the camera, also needs the right to change the settings of the camera. With "Administrators only" the integration refuses a change by anybody else, also one that does not come from the card, and the card shows them the values, dimmed. The [entities of the dock's settings](#settings-of-the-dock-select-entities) follow it too, but automations and other calls without a user, such as those of HomeKit or a voice satellite, can always change them. Anyone can still clean, change the cleaning settings and those of the rooms, reset a part's counter and start the jobs of the dock. It does not cover the entities and actions of Home Assistant's own Roborock integration, which any user can use, nor the Roborock app. |
+| Who can change the settings of the vacuum | All users, or Administrators only | All users | Covers the [Settings tab](card.md#settings) of the card: dock, carpets, floors and vacuum, and the schedule: adding or changing a clean, turning it on or off and deleting it. Turning on a patrol, which drives through your home with the camera, also needs the right to change the settings of the camera. With "Administrators only" the integration refuses a change by anybody else, also one that does not come from the card, and the card shows them the values, dimmed. The [entities of the dock's settings](#settings-of-the-dock-select-entities) follow it too, but automations and other calls without a user, such as those of HomeKit, can always change them. Anyone can still clean, change the cleaning settings and those of the rooms, reset a part's counter and start the jobs of the dock. It does not cover the entities and actions of Home Assistant's own Roborock integration, which any user can use, nor the Roborock app. |
 | Who can change the settings of the camera | All users, or Administrators only | Administrators only | Covers the group Camera in the Settings tab: recognition, fill light and taking photos. Also covers [deleting saved photos](photos.md#who-can-see-and-delete-them), and removing a favorite that would be deleted at once; anyone can view them, add favorites and select an obstacle on the map. Turning on a patrol in the [schedule](card.md#schedule) needs this right too, besides that to change the settings of the vacuum; turning one off or deleting it does not. The integration refuses anybody else, also when the request does not come from the card. It does not cover the Roborock app. |
 
 Neither of the two options for who can change settings limits what a user can do in Home Assistant itself. Whoever may control

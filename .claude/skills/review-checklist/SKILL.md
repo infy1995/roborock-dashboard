@@ -133,7 +133,9 @@ safety), check that:
   owner's yes on its row and its confirmation;
 - only a user's request sends it. Try an update of core, a reconnect, a reload,
   a re-render, a retry and a second tap on the pending button: none of them
-  sends it again;
+  sends it again. The one exception are the select entities of three settings of the
+  dock (`select.py`): a call of their action sends it too, also by an automation, but
+  none of the things above does;
 - it is pinned: the command with its builder in
   `tests/integration/test_control.py` and in `WRITES` of
   `tests/sim/commands.py`, and what the card sends on either path in a test.
