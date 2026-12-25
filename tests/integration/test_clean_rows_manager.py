@@ -16,6 +16,7 @@ from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.roborock_dashboard.clean_rows import RoomRun
 from custom_components.roborock_dashboard.const import CONF_KEEP_PAST_MAPS, DOMAIN
+from custom_components.roborock_dashboard.history_file import history_store_key
 from custom_components.roborock_dashboard.parsing import (
     CleanTimeline,
     CleanTimelineEventType,
@@ -338,6 +339,31 @@ def gated(setup: Setup, monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
     monkeypatch.setattr(manager.layers, "async_read", read)
     monkeypatch.setattr(manager, "_async_sync_rows", counted)
     return state
+
+
+async def test_the_avoided_obstacles_reach_a_row_while_its_record_is_held(
+    setup: Setup, hass_storage: dict[str, Any]
+) -> None:
+    await setup.manager.async_stop()
+    # As a version before 0.20.0 left it: rows of 19 values, one of a clean that
+    # is in the history no more.
+    data = hass_storage[KEY]["data"]
+    old = [json.loads(row)[:-1] for row in data["rows"]]
+    gone = [IDS[0] - 100, *old[0][1:]]
+    data["rows"] = [json.dumps(row) for row in (gone, *old)]
+    for item in hass_storage[history_store_key(DUID)]["data"]["records"]:
+        record = item["record"]
+        record["avoid_count"] = {IDS[0]: 0, NEWEST: 4}.get(record["begin"])
+
+    await setup.start()
+
+    counts = {i: rows(setup).get(i).avoid_count for i in (gone[0], *IDS)}
+    assert counts == {
+        gone[0]: None,
+        **dict.fromkeys(IDS),
+        IDS[0]: 0,
+        NEWEST: 4,
+    }
 
 
 async def test_requests_while_a_sync_runs_make_one_more_sync(

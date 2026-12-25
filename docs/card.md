@@ -922,6 +922,11 @@ schedule." has "Try again" beside it; the card never shows a schedule it could n
 
 ## History
 
+When the vacuum has made a patrol, a switch at the top chooses what is listed: "Cleans" or
+"[Patrols](#patrols)". Without a patrol there is no switch. The card keeps the choice
+while you change its tabs, not when you leave the dashboard view; a clean opened from
+"Now" shows the cleans. Choosing the other list closes what was open.
+
 Above the list, "In total" shows the number of cleans, the area and the time
 that the core Roborock integration counts over the life of the vacuum, each only
 if Home Assistant has it (with none of them there is no such section). The time
@@ -945,6 +950,19 @@ the history is first being filled, "Loading older cleans" stands above it. If
 older cleans cannot be loaded, the list stays, says that it may be out of date
 and offers "Try again". How many cleans are kept is set in the
 [options](entities.md#options).
+
+### Patrols
+
+A patrol (video, pet or object) is not a clean: it has a list of its own, is never the
+"Last clean" on "Now", and "In total" is not shown above it. A row
+shows the time it began, the kind of patrol, how long it took and how it was started, and
+the same icon as a clean for how it ended.
+
+An opened patrol shows its time, how it was started, its type, why it ended and its error,
+and its timeline if the robot recorded one. The card shows no
+maps or photos of patrols yet: you can find them in the Roborock app. Cleans and patrols count
+together towards the length of the history set in the [options](entities.md#options), and
+"Show older" adds to both lists.
 
 ### Beside each other
 
@@ -976,7 +994,8 @@ the robot for it: if its timeline has not been read yet, select its row to ask
 for it, which may show "Loading…" while the integration asks the robot. When the
 card is narrowed to one column, that clean is closed again, while a clean you selected
 stays open. While the history is loading, empty or cannot be loaded, "In total"
-(when there is one) and the notice of the list stand alone across the card;
+(when there is one) and the notice of the list stand alone across the card (with
+patrols but no cleans they stay in the column of the list, under the switch);
 from 700 px a clean you opened meanwhile stays beside them, below that the clean
 replaces "In total", the list and the notice until "‹ History".
 

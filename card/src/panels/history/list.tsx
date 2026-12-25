@@ -1,18 +1,36 @@
-// The past cleans, newest first, in one section, grouped by the day they began on.
+// The past cleans, or the patrols, newest first, in one section, grouped by the day
+// they began on.
 import { useLayoutEffect, useRef } from 'preact/hooks';
-import type { PanelProps } from '../../card/panels';
+import type { HistoryView, PanelProps } from '../../card/panels';
 import type { HistoryPayload, RecordSummary } from '../../data/types';
 import { beganAt, dayLabel, formatTime, inDayOrder } from '../../format/dates';
 import { typeName } from '../../format/labels';
 import { formatArea, formatDuration } from '../../format/values';
-import type { Translate } from '../../i18n';
+import type { MessageKey, Translate } from '../../i18n';
 import { DayGroups, RecordRow } from '../../ui/blocks';
 import { focusIfLost } from '../../ui/focus';
 import { ErrorNotice, Notice } from '../../ui/notice';
 import { scrollsOnItsOwn } from '../../ui/region';
 import { Section } from '../../ui/section';
+import { listOf } from './view';
+
+/** What a list says of itself, by what it lists. */
+const WORDS: Record<HistoryView, Record<'empty' | 'loading' | 'failed', MessageKey>> = {
+  cleans: {
+    empty: 'history.empty',
+    loading: 'history.loading_older',
+    failed: 'history.more_failed',
+  },
+  patrols: {
+    empty: 'history.empty_patrols',
+    loading: 'history.loading_older_patrols',
+    failed: 'history.more_failed_patrols',
+  },
+};
 
 interface ListProps extends PanelProps {
+  /** What it lists. */
+  view: HistoryView;
   /** The clean whose row gets the focus back when the list returns. */
   returnTo: number | null;
   /** The clean shown beside the list, whose row is marked. */
@@ -48,17 +66,25 @@ function Row({
   onOpen(): void;
 }) {
   const time = formatTime(record.begin);
-  const clean = t('clean.area_in_duration', {
-    area: formatArea(record.cleaned_area_m2, language),
-    duration: formatDuration(record.duration_s, t),
-  });
+  const duration = formatDuration(record.duration_s, t);
+  const start = typeName('start_type', record.start_type, t, record.raw_start_type);
+  // A patrol cleans nothing: its kind stands in place of the area.
+  const [title, source] = record.patrol
+    ? [
+        typeName('clean_type', record.clean_type, t, record.raw_clean_type),
+        t('history.duration_and_start', { duration, start }),
+      ]
+    : [
+        t('clean.area_in_duration', { area: formatArea(record.cleaned_area_m2, language), duration }),
+        start,
+      ];
   return (
     <RecordRow
       record={record}
       t={t}
       when={time}
-      title={clean}
-      source={typeName('start_type', record.start_type, t, record.raw_start_type)}
+      title={title}
+      source={source}
       state={record.result}
       current={current}
       onOpen={onOpen}
@@ -73,12 +99,15 @@ function Cleans({
   nav,
   t,
   language,
+  view,
   returnTo,
   selected,
   history,
   moreError,
 }: ListProps & { history: HistoryPayload; moreError: string | undefined }) {
-  const { records, total, complete } = history;
+  const { complete } = history;
+  const { records, total } = listOf(history, view);
+  const words = WORDS[view];
   // In the order of the list on the screen, which `rows()` is indexed by.
   const sorted = inDayOrder(newestFirst(records), (record) => record.begin);
   const older = moreError !== undefined || records.length < total;
@@ -149,7 +178,7 @@ function Cleans({
     }
   }, [records]);
   const askForOlder = () => {
-    oldest.current = sorted.at(-1)!.record_id;
+    oldest.current = sorted.at(-1)?.record_id ?? null;
     if (moreError === undefined) {
       data.loadMore();
     } else {
@@ -160,8 +189,8 @@ function Cleans({
 
   return (
     <div class="history" ref={root}>
-      {!complete && <Notice>{t('history.loading_older')}</Notice>}
-      {complete && records.length === 0 && <Notice>{t('history.empty')}</Notice>}
+      {!complete && <Notice>{t(words.loading)}</Notice>}
+      {complete && records.length === 0 && <Notice>{t(words.empty)}</Notice>}
       {sorted.length > 0 && (
         // One section; each day a group named by its quiet label, not a heading.
         <Section class="cleans">
@@ -177,13 +206,13 @@ function Cleans({
                 t={t}
                 language={language}
                 current={record.record_id === selected}
-                onOpen={() => nav.open('history', record.record_id)}
+                onOpen={() => nav.open('history', record.record_id, view)}
               />
             )}
           </DayGroups>
         </Section>
       )}
-      {moreError !== undefined && <Notice alert>{t('history.more_failed')}</Notice>}
+      {moreError !== undefined && <Notice alert>{t(words.failed)}</Notice>}
       {older && (
         // One button for both, so that it keeps the focus when a request fails.
         <button type="button" class="action" onClick={askForOlder}>

@@ -59,7 +59,7 @@ async function show(given: Given = {}) {
           ...data,
         } as unknown as DashboardData
       }
-      nav={{ panel: 'schedule', recordId: null, available: () => true, open: () => {} }}
+      nav={{ panel: 'schedule', recordId: null, view: 'cleans', available: () => true, open: () => {} }}
       t={createTranslator(language)}
       language={language}
       form={form}

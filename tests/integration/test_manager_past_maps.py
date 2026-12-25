@@ -36,6 +36,7 @@ from custom_components.roborock_dashboard.history_jobs import HistoryJob
 from custom_components.roborock_dashboard.manager import PastMapAnswer, VacuumManager
 from custom_components.roborock_dashboard.options import keep_past_maps
 from custom_components.roborock_dashboard.parsing import (
+    CleanRecordDetail,
     CleanTimeline,
     CleanTimelineEventType,
     MapObstacles,
@@ -109,6 +110,12 @@ class MapRobot(Robot):
         # What a back-read of the layers answers.
         self.layers: bytes | None = LAYERS
         self.refs = []
+        # The clean type a record reports, if it reports one.
+        self.clean_types: dict[int, int] = {}
+
+    async def record(self, record_id: int) -> CleanRecordDetail:
+        found = await super().record(record_id)
+        return replace(found, raw_clean_type=self.clean_types.get(record_id))
 
     async def record_map(self, begin: int) -> PastMap:
         return await self._answer("map", f"map {begin}", self.found)
@@ -532,6 +539,46 @@ async def test_a_record_not_read_for_good_is_logged_as_skipped(
     assert skip_lines(caplog) == [SKIPPED.format(1, "not read for good yet", N1, N1)]
     setup.manager._next_past_map()
     assert len(skip_lines(caplog)) == 1
+
+
+# A patrol: its record is read as that of a clean, its map never.
+
+
+@pytest.mark.parametrize("clean_type", [5, 6, 10])
+async def test_the_map_of_a_patrol_is_not_asked_in_the_background(
+    setup: Setup, caplog: pytest.LogCaptureFixture, clean_type: int
+) -> None:
+    robot_of(setup).clean_types = {N2: clean_type}
+    await news(setup, N1, N2)
+    history = setup.manager.history
+    assert history.map_candidates() == [N1, OLD]
+    history._cache.reread.add(N2)  # also before its second read it is a patrol
+    assert history.map_skipped() == {N2: "a patrol"}
+    history._cache.reread.clear()
+    # The cleans beside it get theirs.
+    assert await setup.poll() == [f"map {N1}"]
+    assert await setup.poll() == [f"map {OLD}"]
+    assert await setup.poll() == []
+    assert skip_lines(caplog) == [SKIPPED.format(1, "a patrol", N2, N2)]
+
+
+@pytest.mark.parametrize("options", [{}, {CONF_KEEP_PAST_MAPS: False}])
+@pytest.mark.parametrize("kept", [False, True])
+async def test_the_map_of_a_patrol_is_not_asked_when_it_is_opened(
+    setup: Setup, caplog: pytest.LogCaptureFixture, kept: bool
+) -> None:
+    robot_of(setup).clean_types = {N1: 5}
+    await news(setup, N1)
+    if kept:  # by a version that did not tell patrols from cleans
+        assert await maps(setup).async_add(N1, PNG, None, 1)
+    before = list(setup.robot.requests)
+    refused = PastMapAnswer("unavailable", "a patrol")
+    for fetch in (True, False):
+        assert await asked(setup, N1, fetch) == refused
+    # The reason is not the option, also with the option off.
+    assert setup.manager.past_map_state(N1) == refused
+    assert setup.robot.requests == before
+    assert f"Past map of {SHORT}: not requested: a patrol" in caplog.messages
 
 
 async def early_in_the_tail(setup: Setup) -> None:

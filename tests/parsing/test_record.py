@@ -10,6 +10,7 @@ from roborock import RoborockCleanType, RoborockFinishReason, RoborockStartType
 from custom_components.roborock_dashboard.parsing import (
     CleanRecordDetail,
     CleanRecordParseError,
+    is_patrol,
     parse_record_response,
 )
 
@@ -32,6 +33,11 @@ EXTRA_INT_FIELDS = (
 
 def _fixture(name: str) -> list[dict[str, Any]]:
     return json.loads(FIXTURE.read_text(encoding="utf-8"))[name]
+
+
+def test_only_the_patrol_types_are_patrols() -> None:
+    codes = [None, *range(-1, 20)]
+    assert [code for code in codes if is_patrol(code)] == [5, 6, 10]
 
 
 def test_parse_saros_record() -> None:

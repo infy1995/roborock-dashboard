@@ -13,9 +13,18 @@ The core fields follow Apache-2.0 licensed work of the python-roborock project.
 from dataclasses import asdict, dataclass, fields, replace
 from datetime import UTC, datetime
 from enum import IntEnum
-from typing import Any
+from typing import Any, Final
 
 from roborock import RoborockCleanType, RoborockFinishReason, RoborockStartType
+
+# The robot lists its patrols among its cleans: video, pet and object patrol. The
+# library has no name for the last.
+PATROL_TYPES: Final = frozenset({5, 6, 10})
+
+
+def is_patrol(raw_clean_type: int | None) -> bool:
+    """Whether a record of this clean type is a patrol, which cleans nothing."""
+    return raw_clean_type in PATROL_TYPES
 
 
 class CleanRecordParseError(Exception):

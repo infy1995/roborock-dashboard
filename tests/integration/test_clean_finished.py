@@ -214,6 +214,46 @@ async def test_silent_records_fire_nothing_and_are_logged(
     ]
 
 
+@pytest.mark.parametrize("available", [True, False])
+@pytest.mark.parametrize("silent", [True, False])
+@pytest.mark.parametrize("clean_type", [5, 6, 10])
+async def test_a_patrol_fires_no_clean_finished(  # noqa: PLR0913, PLR0917 - parameters
+    hass: HomeAssistant,
+    make_roborock_entry,
+    caplog: pytest.LogCaptureFixture,
+    clean_type: int,
+    silent: bool,
+    available: bool,
+) -> None:
+    entry, coordinator, target = await _setup(hass, make_roborock_entry)
+    await _notify(hass, entry, False, _entry(BASE))
+    before = hass.states.get(target)
+    caplog.clear()
+
+    coordinator.last_update_success = available
+    await _poll(hass, coordinator)
+    assert (hass.states.get(target).state != STATE_UNAVAILABLE) is available
+    patrol = _record(BASE + 10, raw_clean_type=clean_type)
+    await _notify(hass, entry, silent, _entry(BASE + 10, patrol))
+    # Nothing was held either: the vacuum is back with the last clean.
+    coordinator.last_update_success = True
+    await _poll(hass, coordinator)
+
+    after = hass.states.get(target)
+    assert (after.state, after.attributes) == (before.state, before.attributes)
+    assert _log(caplog) == ["Clean finished of ...1234: a record is a patrol; no event"]
+
+
+async def test_a_clean_beside_a_patrol_fires(
+    hass: HomeAssistant, make_roborock_entry
+) -> None:
+    entry, _, target = await _setup(hass, make_roborock_entry)
+    changes = async_capture_events(hass, EVENT_STATE_CHANGED)
+    patrol = _entry(BASE + 1, _record(BASE + 1, raw_clean_type=5))
+    await _notify(hass, entry, False, patrol, _entry(BASE + 2))
+    assert [a["record_id"] for a in _fired(changes, target)] == [BASE + 2]
+
+
 def _robot(*ids: int):
     """A coordinator whose robot lists and answers these records."""
 

@@ -275,7 +275,11 @@ function useListedAgain(
     seen.current = { connection, subject, pushed, listed: 0 };
   } else if (seen.current.pushed !== pushed) {
     seen.current.pushed = pushed;
-    if (pushed?.records.some((record) => record.record_id === recordId)) {
+    if (
+      [pushed?.records, pushed?.patrols?.records].some((list) =>
+        list?.some((record) => record.record_id === recordId),
+      )
+    ) {
       seen.current.listed += 1;
     }
   }

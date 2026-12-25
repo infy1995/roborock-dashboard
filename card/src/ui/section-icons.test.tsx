@@ -65,7 +65,7 @@ async function panel(id: 'now' | 'history', change: Partial<DashboardData>, reco
   return mount(
     <Panel
       data={data(change)}
-      nav={{ panel: id, recordId, available: () => true, open: () => {} }}
+      nav={{ panel: id, recordId, view: 'cleans', available: () => true, open: () => {} }}
       t={t}
       form="narrow"
       language="en"

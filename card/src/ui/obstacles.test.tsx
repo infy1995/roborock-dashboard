@@ -133,7 +133,7 @@ function element(live: Loadable<LivePayload>, preview = false) {
             photoChanges: new PhotoChanges(),
             facts: noFacts(),
           }}
-          nav={{ panel: 'now', recordId: null, available: () => true, open: () => {} }}
+          nav={{ panel: 'now', recordId: null, view: 'cleans', available: () => true, open: () => {} }}
           t={t}
           form="narrow"
           language="en"

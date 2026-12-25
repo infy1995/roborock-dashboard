@@ -110,7 +110,7 @@ function element(
         facts: noFacts(),
         ...data,
       }}
-      nav={{ panel: 'now', recordId: null, available: () => true, open, ...nav }}
+      nav={{ panel: 'now', recordId: null, view: 'cleans', available: () => true, open, ...nav }}
       t={createTranslator(language)}
       form="narrow"
       language={language}
@@ -264,7 +264,7 @@ describe('now panel between cleans', () => {
     const details = clean.querySelector<HTMLButtonElement>('.section-head > button')!;
     expect(details.textContent).toBe('Details');
     await settle(() => details.click());
-    expect(open).toHaveBeenCalledWith('history', records[0].record_id);
+    expect(open).toHaveBeenCalledWith('history', records[0].record_id, 'cleans');
   });
 
   it('puts a clean without a begin behind the others', async () => {
@@ -275,7 +275,7 @@ describe('now panel between cleans', () => {
     ]) {
       const { root, open } = await show({ ...between, history: list(items) });
       await settle(() => button(root, 'Details')!.click());
-      expect(open).toHaveBeenCalledWith('history', records[1].record_id);
+      expect(open).toHaveBeenCalledWith('history', records[1].record_id, 'cleans');
     }
   });
 

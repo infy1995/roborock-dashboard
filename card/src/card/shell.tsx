@@ -31,7 +31,7 @@ import { choiceTarget, roomsLabel, useRoomChoice, useStartingRooms, type RoomCho
 import { Section } from '../ui/section';
 import { WarningList } from '../ui/warnings';
 import type { ZoomMemory } from '../ui/zoom-store';
-import type { DashboardData, Nav, PanelDef, PanelId, ScheduleMemory } from './panels';
+import type { DashboardData, HistoryView, Nav, PanelDef, PanelId, ScheduleMemory } from './panels';
 
 /** Cleans asked for at first, and with every step back in time. */
 const HISTORY_PAGE = 20;
@@ -245,9 +245,10 @@ export function Shell(props: {
   }, [hass.connection]);
   const [limit, setLimit] = useState(HISTORY_PAGE);
   const [retries, setRetries] = useState(0);
-  const [position, setPosition] = useState<{ panel: PanelId; recordId: number | null }>({
+  const [position, setPosition] = useState<{ panel: PanelId; recordId: number | null; view: HistoryView }>({
     panel: panels[0].id,
     recordId: null,
+    view: 'cleans',
   });
   const live = useLive(hass, entityId);
   const history = useHistory(hass, entityId, limit, retries);
@@ -592,7 +593,7 @@ export function Shell(props: {
   const nav: Nav = {
     ...position,
     available,
-    open: (panel, recordId) => {
+    open: (panel, recordId, view) => {
       if (available(panel)) {
         // The notice of Find the robot stays on its tab only.
         if (panel !== position.panel) {
@@ -601,6 +602,7 @@ export function Shell(props: {
         setPosition((old) => ({
           panel,
           recordId: recordId === undefined ? old.recordId : recordId,
+          view: view ?? old.view,
         }));
       }
     },

@@ -478,6 +478,8 @@ export interface RecordSummary {
   raw_finish_reason?: number | null;
   error: number | null;
   result: 'completed' | 'interrupted';
+  /** A patrol, not a clean; missing in an older integration, which tells none. */
+  patrol?: boolean;
 }
 
 export interface HistoryPayload {
@@ -485,6 +487,8 @@ export interface HistoryPayload {
   total: number;
   /** False while the first fill of the history is unfinished. */
   complete: boolean;
+  /** The patrols, apart from the cleans; missing in an older integration, which counts as none. */
+  patrols?: { records: RecordSummary[]; total: number };
 }
 
 export interface RecordPayload extends RecordSummary {

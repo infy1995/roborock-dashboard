@@ -9,6 +9,14 @@ changes bump the minor version.
 
 ## [Unreleased]
 
+### Changed
+
+- **Patrols have a list of their own.** When your vacuum has made a patrol, History has a
+  switch: Cleans and Patrols. A patrol is no longer the last clean on Now and no longer
+  among the cleans.
+- **Patrols no longer trigger "Clean finished".** If an automation of yours relied on that
+  event for a patrol, check it.
+
 ### Fixed
 
 - Settings read their values again when you come back to the page, and no longer while it is

@@ -166,7 +166,11 @@ describe('the payload examples', () => {
       ...payload,
       events: steps(payload.events),
     }));
-    const list: HistoryPayload = { ...history, records: history.records.map(known) };
+    const patrols = { ...history.patrols, records: history.patrols.records.map(known) };
+    const list: Required<HistoryPayload> = { ...history, records: history.records.map(known), patrols };
+    // The integration keeps them apart: the card shows each list as it is.
+    expect(list.records.map((summary) => summary.patrol)).toEqual([false, false, false]);
+    expect(list.patrols.records.map((summary) => summary.patrol)).toEqual([true]);
     const one: Required<RecordPayload> = {
       ...known(record),
       events: steps(record.events),

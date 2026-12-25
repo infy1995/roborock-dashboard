@@ -30,6 +30,7 @@
   "area_m2": 24.5,
   "cleaned_area_m2": 24.5,
   "result": "completed",
+  "patrol": false,
   "timeline_status": "ready",
   "events": [
     {

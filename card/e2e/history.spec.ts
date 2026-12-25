@@ -51,6 +51,21 @@ test('"Try again" keeps the focus of "Show older" and gives it to the first clea
   await expect(card.locator('.record').nth(20)).toBeFocused();
 });
 
+test('the patrols have a list of their own, and the way back gives the focus to the row', async ({ page }) => {
+  const card = await openHistory(page, { state: 'patrols' });
+  await card.getByRole('radio', { name: 'Patrols', exact: true }).click();
+  const rows = card.locator('.record');
+  await expect(rows).toHaveCount(4);
+  await rows.nth(1).focus();
+  await page.keyboard.press('Enter');
+  await expect(card.getByText("The card doesn't show maps or photos of patrols yet. You can find them in the Roborock app.")).toBeVisible();
+  const back = card.getByRole('button', { name: 'Back to History', exact: true });
+  await expect(back).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(rows.nth(1)).toBeFocused();
+  await expect(card.getByRole('radio', { name: 'Patrols', exact: true })).toBeChecked();
+});
+
 test('the history and a clean in the dark theme', async ({ page }, testInfo) => {
   await page.clock.setFixedTime(NOON);
   const card = await openDemo(page, { lang: 'pl', theme: 'dark' });

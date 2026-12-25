@@ -43,10 +43,15 @@ does today.
   filters stay and Stage says why. In History
   List holds the totals of all cleans and below them the list of cleans, which
   scrolls under them (on a phone, with a clean open, the way back instead of
-  both), Stage the map of the shown clean, or a line at its top (no map, or
+  both). Where the history holds a patrol, the switch Cleans, Patrols (`HistoryViews`, a
+  `RadioTabs`) stands first in List, above the totals, in the same place at every width, and stays
+  while the list scrolls (on a phone it scrolls with the page); with one part there is no
+  switch. "In total" does not stand above Patrols. Choosing the other part closes the opened record,
+  a record opened from "Now" shows Cleans, and each part has its own newest record beside
+  the list and starts at its top (its place is not kept). Stage holds the map of the shown clean, or a line at its top (no map, or
   the notice of a record that loads or failed), and Details its heading, its
   facts and its timeline, in this order; while no clean is shown and none is listed (the history loads,
-  failed or is empty), the totals and the notice of the list stand alone
+  failed or is empty) and there is no switch, the totals and the notice of the list stand alone
   across the panel, without zones, and a clean opened meanwhile keeps its
   zones. In Settings
   (the last tab, only while the vacuum has a setting or, with controls, a job of the dock to show; the open tab stays,
@@ -200,7 +205,8 @@ does today.
   tiles (Area, Time "15 min, until 09:00", Mop washes, Dust emptying, a dash
   where not reported) and then the rows (Started from, Type, Finish reason,
   Passes, Error), the tiles in one row and the rows in two columns under the map
-  of three columns, 2×2 and one column elsewhere.
+  of three columns, 2×2 and one column elsewhere. A patrol cleans nothing: rows
+  only (Time, Started from, Type, Finish reason, Error).
 - A part with 20% or less left, and more than none, is due soon (`soon` of
   `data/facts.ts`): its icon, percent and bar turn amber, the percent stands
   alone at the right, and an amber 12px line of its own says "Replace soon" (the
@@ -220,7 +226,8 @@ does today.
   and a radius of 8px (in every list of cleans its first line, the area in the
   time, is 500), the shown one a tint of the primary colour (16%) with its
   time in the strong primary ink. On a phone a row ends in a chevron in the
-  secondary colour, as it opens the clean in place of the list.
+  secondary colour, as it opens the clean in place of the list. The row of a patrol
+  is the same, with its kind in the first line and "7 min, App" in the second.
 - The header is the vacuum's name (16px), its state in a pill (`Chip`, 26px high,
   13px: the primary tint while it cleans or returns, the warning tint for an
   error, otherwise neutral with a dot, green while docked; the row wraps, so a
@@ -379,7 +386,7 @@ Checking) and does not renumber this rule as 6. -->
     the zones of a tab), the way back of what opens in place of a list on a phone `Back` (`ui/back.tsx`), the row of a
     thing that opens and has a switch of its own `EntryRow` (`ui/setting-list.tsx`), the question before
     what cannot be undone `Question` (`ui/question.tsx`: a part's counter, Delete of a schedule), the choice of one of a
-    few things side by side as radio buttons `RadioTabs` (`ui/radio-tabs.tsx`: What to clean, how often a clean of the schedule runs), the one choice of a
+    few things side by side as radio buttons `RadioTabs` (`ui/radio-tabs.tsx`: What to clean, how often a clean of the schedule runs, what History lists), the one choice of a
     setting `SettingChoice` (`ui/settings.tsx`: chips or the water slider, for
     the rows and the phone's sheet `SettingsSheet`) with `RowChoices` around it (the choices
     of a row under their names: in the sheet, a room and the zones), the row a mode adds
@@ -470,7 +477,8 @@ What the card does today, in every panel:
   says why: "Keeping the maps of past cleans is switched off." or "No map of this
   clean is kept." The card asks for the map only once for each clean it is
   opened, never for the newest clean it shows by itself and never after a push of
-  the history. A pin in History asks the robot for nothing: it opens the photo
+  the history. For a patrol it asks for none and shows no map of today either: the line
+  says "The card doesn't show maps or photos of patrols yet. You can find them in the Roborock app." A pin in History asks the robot for nothing: it opens the photo
   the integration saved for it, or says "No photo". While the record itself
   loads or failed, its notice stands at the top of Stage, as the line without a
   map does, and Details is empty; the zones stay when the record comes.
@@ -558,7 +566,7 @@ What the card does today, in every panel:
   History: on a phone the list is not there while a clean is open; Stage and
   Details are drawn anew when another clean is shown (never when its record
   goes from loading to ready); and the zones go while no clean is shown and none
-  is listed, when the list shows only its notice anyway. In Photos the photo
+  is listed and there is no switch, when the list shows only its notice anyway. In Photos the photo
   beside the grid hides below three columns (an open question goes with it, a
   focus in it goes to its tile) and comes back wider without the focus; a
   question of it also goes when a tap, a filter or the overlay of "Open full

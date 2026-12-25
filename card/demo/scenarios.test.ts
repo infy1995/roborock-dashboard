@@ -114,6 +114,14 @@ describe('the loader of the recorded scenarios', () => {
     expect(all.records).toHaveLength(10);
   });
 
+  it('cuts the patrols to the same limit, and keeps their total', () => {
+    const { patrols } = loadScenario('patrols', new Date(INSTANT))
+      .frame(0)
+      .event(ask(SUBSCRIBE_HISTORY, { limit: 2 })) as HistoryPayload;
+    expect(patrols!.records.map((record) => record.clean_type)).toEqual(['video_patrol', 'pet_patrol']);
+    expect(patrols!.total).toBe(4);
+  });
+
   it('shifts the times, so that the newest clean is today', () => {
     const history = loadScenario('past-map', LATER)
       .frame(0)

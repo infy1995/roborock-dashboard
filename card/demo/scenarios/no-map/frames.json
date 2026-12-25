@@ -94,6 +94,7 @@
       "area_m2": 51.1,
       "cleaned_area_m2": 51.1,
       "result": "completed",
+      "patrol": false,
       "dust_count_supported": true,
       "timeline_status": "ready",
       "events": [
@@ -159,6 +160,7 @@
       "area_m2": 51.1,
       "cleaned_area_m2": 51.1,
       "result": "completed",
+      "patrol": false,
       "dust_count_supported": true,
       "timeline_status": "ready",
       "events": [
@@ -224,6 +226,7 @@
       "area_m2": 51.1,
       "cleaned_area_m2": 51.1,
       "result": "completed",
+      "patrol": false,
       "dust_count_supported": true,
       "timeline_status": "ready",
       "events": [
@@ -289,6 +292,7 @@
       "area_m2": 51.1,
       "cleaned_area_m2": 51.1,
       "result": "completed",
+      "patrol": false,
       "dust_count_supported": true,
       "timeline_status": "ready",
       "events": [
@@ -354,6 +358,7 @@
       "area_m2": 51.1,
       "cleaned_area_m2": 51.1,
       "result": "completed",
+      "patrol": false,
       "dust_count_supported": true,
       "timeline_status": "ready",
       "events": [
@@ -419,6 +424,7 @@
       "area_m2": 51.1,
       "cleaned_area_m2": 51.1,
       "result": "completed",
+      "patrol": false,
       "dust_count_supported": true,
       "timeline_status": "ready",
       "events": [
@@ -484,6 +490,7 @@
       "area_m2": 51.1,
       "cleaned_area_m2": 51.1,
       "result": "completed",
+      "patrol": false,
       "dust_count_supported": true,
       "timeline_status": "ready",
       "events": [
@@ -549,6 +556,7 @@
       "area_m2": 51.1,
       "cleaned_area_m2": 51.1,
       "result": "completed",
+      "patrol": false,
       "dust_count_supported": true,
       "timeline_status": "ready",
       "events": [
@@ -614,6 +622,7 @@
       "area_m2": 51.1,
       "cleaned_area_m2": 51.1,
       "result": "completed",
+      "patrol": false,
       "dust_count_supported": true,
       "timeline_status": "ready",
       "events": [
@@ -679,6 +688,7 @@
       "area_m2": 51.1,
       "cleaned_area_m2": 51.1,
       "result": "completed",
+      "patrol": false,
       "dust_count_supported": true,
       "timeline_status": "ready",
       "events": [
@@ -820,7 +830,8 @@
         "raw_start_type": 101,
         "raw_clean_type": 1,
         "raw_finish_reason": 56,
-        "result": "completed"
+        "result": "completed",
+        "patrol": false
        },
        {
         "record_id": 1796551202,
@@ -837,7 +848,8 @@
         "raw_start_type": 1,
         "raw_clean_type": 1,
         "raw_finish_reason": 56,
-        "result": "completed"
+        "result": "completed",
+        "patrol": false
        },
        {
         "record_id": 1796494502,
@@ -854,7 +866,8 @@
         "raw_start_type": 2,
         "raw_clean_type": 1,
         "raw_finish_reason": 56,
-        "result": "completed"
+        "result": "completed",
+        "patrol": false
        },
        {
         "record_id": 1796406602,
@@ -871,7 +884,8 @@
         "raw_start_type": 2,
         "raw_clean_type": 1,
         "raw_finish_reason": 56,
-        "result": "completed"
+        "result": "completed",
+        "patrol": false
        },
        {
         "record_id": 1796377202,
@@ -888,7 +902,8 @@
         "raw_start_type": 2,
         "raw_clean_type": 1,
         "raw_finish_reason": 56,
-        "result": "completed"
+        "result": "completed",
+        "patrol": false
        },
        {
         "record_id": 1796303102,
@@ -905,7 +920,8 @@
         "raw_start_type": 2,
         "raw_clean_type": 1,
         "raw_finish_reason": 56,
-        "result": "completed"
+        "result": "completed",
+        "patrol": false
        },
        {
         "record_id": 1796200202,
@@ -922,7 +938,8 @@
         "raw_start_type": 101,
         "raw_clean_type": 1,
         "raw_finish_reason": 56,
-        "result": "completed"
+        "result": "completed",
+        "patrol": false
        },
        {
         "record_id": 1796151602,
@@ -939,7 +956,8 @@
         "raw_start_type": 2,
         "raw_clean_type": 1,
         "raw_finish_reason": 56,
-        "result": "completed"
+        "result": "completed",
+        "patrol": false
        },
        {
         "record_id": 1796124002,
@@ -956,7 +974,8 @@
         "raw_start_type": 2,
         "raw_clean_type": 1,
         "raw_finish_reason": 56,
-        "result": "completed"
+        "result": "completed",
+        "patrol": false
        },
        {
         "record_id": 1796027402,
@@ -973,11 +992,13 @@
         "raw_start_type": 101,
         "raw_clean_type": 1,
         "raw_finish_reason": 56,
-        "result": "completed"
+        "result": "completed",
+        "patrol": false
        }
       ],
       "total": 10,
-      "complete": true
+      "complete": true,
+      "patrols": {"records": [], "total": 0}
      }
     },
     {
@@ -1052,6 +1073,7 @@
       "area_m2": 51.1,
       "cleaned_area_m2": 51.1,
       "result": "completed",
+      "patrol": false,
       "dust_count_supported": true,
       "timeline_status": "ready",
       "events": [
@@ -1214,7 +1236,8 @@
         "raw_start_type": 2,
         "raw_clean_type": 1,
         "raw_finish_reason": 56,
-        "result": "completed"
+        "result": "completed",
+        "patrol": false
        },
        {
         "record_id": 1796632202,
@@ -1231,7 +1254,8 @@
         "raw_start_type": 101,
         "raw_clean_type": 1,
         "raw_finish_reason": 56,
-        "result": "completed"
+        "result": "completed",
+        "patrol": false
        },
        {
         "record_id": 1796551202,
@@ -1248,7 +1272,8 @@
         "raw_start_type": 1,
         "raw_clean_type": 1,
         "raw_finish_reason": 56,
-        "result": "completed"
+        "result": "completed",
+        "patrol": false
        },
        {
         "record_id": 1796494502,
@@ -1265,7 +1290,8 @@
         "raw_start_type": 2,
         "raw_clean_type": 1,
         "raw_finish_reason": 56,
-        "result": "completed"
+        "result": "completed",
+        "patrol": false
        },
        {
         "record_id": 1796406602,
@@ -1282,7 +1308,8 @@
         "raw_start_type": 2,
         "raw_clean_type": 1,
         "raw_finish_reason": 56,
-        "result": "completed"
+        "result": "completed",
+        "patrol": false
        },
        {
         "record_id": 1796377202,
@@ -1299,7 +1326,8 @@
         "raw_start_type": 2,
         "raw_clean_type": 1,
         "raw_finish_reason": 56,
-        "result": "completed"
+        "result": "completed",
+        "patrol": false
        },
        {
         "record_id": 1796303102,
@@ -1316,7 +1344,8 @@
         "raw_start_type": 2,
         "raw_clean_type": 1,
         "raw_finish_reason": 56,
-        "result": "completed"
+        "result": "completed",
+        "patrol": false
        },
        {
         "record_id": 1796200202,
@@ -1333,7 +1362,8 @@
         "raw_start_type": 101,
         "raw_clean_type": 1,
         "raw_finish_reason": 56,
-        "result": "completed"
+        "result": "completed",
+        "patrol": false
        },
        {
         "record_id": 1796151602,
@@ -1350,7 +1380,8 @@
         "raw_start_type": 2,
         "raw_clean_type": 1,
         "raw_finish_reason": 56,
-        "result": "completed"
+        "result": "completed",
+        "patrol": false
        },
        {
         "record_id": 1796124002,
@@ -1367,7 +1398,8 @@
         "raw_start_type": 2,
         "raw_clean_type": 1,
         "raw_finish_reason": 56,
-        "result": "completed"
+        "result": "completed",
+        "patrol": false
        },
        {
         "record_id": 1796027402,
@@ -1384,11 +1416,13 @@
         "raw_start_type": 101,
         "raw_clean_type": 1,
         "raw_finish_reason": 56,
-        "result": "completed"
+        "result": "completed",
+        "patrol": false
        }
       ],
       "total": 11,
-      "complete": true
+      "complete": true,
+      "patrols": {"records": [], "total": 0}
      }
     }
    ]

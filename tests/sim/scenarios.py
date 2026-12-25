@@ -35,7 +35,7 @@ from custom_components.roborock_dashboard.parsing.timers import (
     parse_timer_detail,
 )
 from tests.sim.core import FROZEN_AT
-from tests.sim.history import DAILY, DEEP, build_history
+from tests.sim.history import DAILY, DEEP, add_patrols, build_history
 from tests.sim.house import (
     BATHROOM,
     BEDROOM,
@@ -343,6 +343,22 @@ def _past_robot() -> SimulatedVacuum:
     return vacuum
 
 
+# --- patrols --------------------------------------------------------------
+
+
+def _patrol_robot() -> SimulatedVacuum:
+    vacuum = _robot(days=7, board=True)
+    vacuum.map_state.obstacles = ()
+    add_patrols(vacuum)
+    return vacuum
+
+
+async def _patrols(script: Script, freezer: FrozenDateTimeFactory) -> None:
+    """A week of cleans, and four patrols that the robot lists among them."""
+    await _fill(script)
+    await _at(script, freezer, INSTANT)
+
+
 # --- photos ----------------------------------------------------------------
 
 # The obstacles seen on each of the last days (kind, accuracy in percent),
@@ -584,6 +600,7 @@ SCENARIOS: dict[str, Scenario] = {
         (Frame(_nothing), Frame(_another_clean)),
         options=SAVING,
     ),
+    "patrols": Scenario(_patrol_robot, _patrols, (Frame(_nothing),), options=SAVING),
     "no-map": Scenario(
         _no_map_robot,
         _whole_home,

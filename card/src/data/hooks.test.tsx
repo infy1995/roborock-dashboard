@@ -820,6 +820,16 @@ describe('useRecord with the history', () => {
     expect(hook.last()).toEqual({ ...shown(3), viaPush: true });
   });
 
+  it('reads an open patrol anew with a push that lists it, only among the patrols', async () => {
+    silenceDebug();
+    const hook = await read5();
+    const { records, total } = push(5);
+    await hook.show({ ...push(4), patrols: { records, total } });
+    expect(hook.calls).toHaveLength(2);
+    await hook.show({ ...push(4), patrols: { records: push(6).records, total } });
+    expect(hook.calls).toHaveLength(2);
+  });
+
   const asked = { type: RECORD, entity_id: VACUUM, record_id: 5 };
   const fromHistory = { ...asked, fetch: false };
 

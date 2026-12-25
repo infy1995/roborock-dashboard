@@ -159,16 +159,22 @@ export interface DashboardData {
   photoChanges: PhotoChanges;
 }
 
+/** What the panel History shows, chosen by its switch (panels/history/view.tsx). */
+export type HistoryView = 'cleans' | 'patrols';
+
 export interface Nav {
   panel: PanelId;
   recordId: number | null;
+  /** The view of History chosen last; it may not be offered any more. */
+  view: HistoryView;
   /** Whether the card has the panel. */
   available(panel: PanelId): boolean;
   /**
    * Shows a panel; nothing happens without the panel. A record id opens that
-   * record, null closes the opened one, and without the argument it stays.
+   * record, null closes the opened one, and without the argument it stays. So does
+   * the view of History, without `view`.
    */
-  open(panel: PanelId, recordId?: number | null): void;
+  open(panel: PanelId, recordId?: number | null, view?: HistoryView): void;
 }
 
 export interface PanelProps {
