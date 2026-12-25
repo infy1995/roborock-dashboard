@@ -261,7 +261,7 @@ more rooms may get settings. `useRoomReset` (`card/src/ui/room-reset.tsx`, in th
 its button calls `useControls().resetRooms` with the version shown. The two steps live there, as one call that is no change of the
 queue (which waits for it, `resettingNow`): `set_setting` to Vacuum, and on its `ok` `reset_room_settings`, only if the
 vacuum, the connection, the map and its rooms are still those of the tap. `tellReset` reads the settings once where an answer did not
-tell what is left, after a lost connection on the next one (`cutOff`); `sayReset` judges by the table held then. The page closes as what shows it goes (`left`). `RoomPage` (`card/src/ui/room-page.tsx`) is what this
+tell what is left, after a lost connection on the next one (`cutOff`); `sayReset` judges by the table held then. The page closes as what shows it goes or the page of the browser is hidden (`left`), but not while a deletion is on its way. `RoomPage` (`card/src/ui/room-page.tsx`) is what this
 page and the suggestion give to the two places they stand in: the Clean section and the sheet of a phone.
 The settings of the zones are
 `CardMemory.zoneSettings`, by vacuum, never sent but with `custom_zones`. `choiceTarget`
