@@ -1405,6 +1405,7 @@
        ]
       },
       "errors": {"cleans": 10, "unnamed": 0, "codes": [{"code": 8, "cleans": 1}]},
+      "patrols": null,
       "pace": null
      }
     }
@@ -2066,6 +2067,7 @@
        ]
       },
       "errors": {"cleans": 11, "unnamed": 0, "codes": [{"code": 8, "cleans": 1}]},
+      "patrols": null,
       "pace": null
      }
     }

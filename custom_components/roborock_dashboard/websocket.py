@@ -198,7 +198,7 @@ def _map_stats_payload(of_map: MapStats, view: StatisticsView) -> dict[str, Any]
 
 def statistics_payload(view: StatisticsView) -> dict[str, Any]:
     """Return the figures of the cleans as plain JSON; ``None`` is not known."""
-    obstacles, errors = view.obstacles, view.errors
+    obstacles, errors, patrols = view.obstacles, view.errors, view.patrols
     return {
         "readable": view.readable,
         "today": _day(view.today),
@@ -222,6 +222,7 @@ def statistics_payload(view: StatisticsView) -> dict[str, Any]:
             "unnamed": errors.unnamed,
             "codes": [{"code": code, "cleans": n} for code, n in errors.top],
         },
+        "patrols": patrols and asdict(patrols) | {"since": _day(patrols.since)},
         "pace": view.pace,
     }
 

@@ -47,7 +47,8 @@ does today.
   `RadioTabs`) stands first in List, above the totals, in the same place and as wide at every width, and stays
   while what is under it scrolls (on a phone it scrolls with the page). Patrols is there where the
   history holds one, Statistics with an integration that has them; with one part there is no
-  switch. "In total" stands above Cleans only. Statistics (the class `zones-statistics`) has columns of
+  switch. "In total" stands above Cleans only; above Patrols stands "Recorded patrols, since 26 November"
+  in the same tiles (number and total time of what the integration kept, which is not the vacuum's own count). Statistics (the class `zones-statistics`) has columns of
   one width, three on a wide card and two on a medium one: "Cleans over time" in the first,
   "Rooms" and "Most frequent obstacles" in the second, "Errors" and "When to replace parts" in the
   third. On a medium card the sections of the third stand in the first, under "Cleans over time", and

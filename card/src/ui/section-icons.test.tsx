@@ -85,6 +85,11 @@ const shown: Record<string, () => Promise<HTMLElement>> = {
   cleaning: () => panel('now', { live: ready(active) }),
   list: () => panel('history', {}),
   details: () => panel('history', {}, full.record_id),
+  patrols: () => {
+    const history = { records, total: records.length, complete: true, patrols: { records, total: records.length } };
+    const useStatistics = () => ready<StatisticsPayload>(statistics);
+    return panel('history', { history: ready<HistoryPayload>(history), useStatistics }, null, 'patrols');
+  },
   statistics: () => {
     const cleans = { records, total: records.length, complete: true, patrols: { records: [], total: 0 } };
     const useStatistics = () => ready<StatisticsPayload>(statistics);
@@ -104,6 +109,7 @@ describe('the icons of the sections of Now and History', () => {
   it.each<[string, string, string, IconName]>([
     ['idle', '.previous-cleans', 'Before that', 'history'],
     ['list', '.totals', 'In total', 'totals'],
+    ['patrols', '.totals', 'Recorded patrols', 'totals'],
     ['idle', '.station', 'Dock', 'station'],
     ['idle', '.last-clean', 'Last clean', 'finish'],
     ['idle', '.parts', 'Parts', 'parts'],

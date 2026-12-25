@@ -9,6 +9,11 @@ changes bump the minor version.
 
 ## [Unreleased]
 
+### Added
+
+- **How many patrols there were.** Patrols in History shows the number and the total time of the
+  patrols that Home Assistant has recorded, and since when.
+
 ### Fixed
 
 - **Statistics: the time of a room.** It was too long when the vacuum went to its dock or paused

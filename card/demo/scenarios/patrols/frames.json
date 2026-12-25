@@ -1471,6 +1471,7 @@
        ]
       },
       "errors": {"cleans": 9, "unnamed": 0, "codes": [{"code": 8, "cleans": 1}]},
+      "patrols": {"count": 4, "duration": 1440, "since": "2026-11-26", "partial": false},
       "pace": null
      }
     }

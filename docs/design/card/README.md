@@ -704,7 +704,7 @@ redraws a board only for a state it adds.
 - **Patrols** (`history-patrols-wide`, `history-patrols-phone`): the rows of
   the cleans, with the kind of the patrol in place of the area and the time,
   and "7 min, App" under it. The result is the same icon and word as of a clean.
-  Over the list "Recorded patrols, since 26 November" (release 0.21.0) gives their number
+  Over the list "Recorded patrols, since 26 November" gives their number
   and total time from what the card recorded; it is not called In total, as the vacuum counts them for itself.
   An opened patrol says "The card doesn't show maps or photos of patrols yet. You
   can find them in the Roborock app." where the map would be, with the info

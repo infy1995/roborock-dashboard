@@ -1199,6 +1199,7 @@
        ]
       },
       "errors": {"cleans": 5, "unnamed": 0, "codes": []},
+      "patrols": null,
       "pace": null
      }
     }

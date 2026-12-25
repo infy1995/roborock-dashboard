@@ -2236,7 +2236,8 @@ client as it subscribes and at each `notify` of the rows. Nothing keeps them and
 asks the robot. A new day, a new grid, a new name of a room or a map and another current
 map push nothing alone: they show at the next push or subscription. 10 000 rows take
 about 0.15 s of the event loop for each client at each push, so each row is looked at
-once per map and not once per room (`_Clean`).
+once per map and not once per room (`_Clean`). `patrols_of` sums all the patrols, also
+without a clean, for the "Recorded patrols" of History.
 
 For this command alone `subscribe_manager` works the first payload out before it accepts
 the subscription, so a failure refuses it (`refuse_on_failure`, `unavailable`): the rows
@@ -2245,7 +2246,7 @@ later failure is caught and logged by the store's
 `notify`, and the client keeps what it has.
 
 The card reads them with `useStatistics` (`card/src/data/statistics.ts`), a standing
-subscription that lasts while the figures are on screen (`wanted` of `useLoadable`: without
+subscription that lasts while the figures, or the patrols of History, are on screen (`wanted` of `useLoadable`: without
 it nothing is sent, also not after a reconnect, and what was answered stays). It
 subscribes anew at the first render of another day in Home Assistant's zone
 (`config.time_zone`, else the browser's), with no timer of its own, a minute after midnight

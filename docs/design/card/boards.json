@@ -578,7 +578,7 @@
       "width": 1440,
       "height": 900,
       "stage": "now",
-      "later": "Recorded patrols (release 0.21.0).",
+      "later": "Nothing: all is built.",
       "demo": [{ "state": "patrols", "view": "panel", "tab": "History", "click": "[data-area=\"patrols\"]", "wait": ".clean-facts" }]
     },
     {
@@ -588,7 +588,7 @@
       "height": null,
       "screens": "Two phone screens of 390 px: the list of patrols, and a patrol opened from it.",
       "stage": "now",
-      "later": "Recorded patrols (release 0.21.0).",
+      "later": "Nothing: all is built.",
       "demo": [
         { "state": "patrols", "view": "card", "tab": "History", "click": "[data-area=\"patrols\"]" },
         { "state": "patrols", "view": "card", "tab": "History", "click": ["[data-area=\"patrols\"]", ".record >> nth=0"], "wait": ".clean-facts" }

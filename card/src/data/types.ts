@@ -553,6 +553,17 @@ export interface StatisticsMap {
   }[];
 }
 
+/** All the patrols that the integration has figures of. */
+export interface StatisticsPatrols {
+  count: number;
+  /** Seconds; null while no patrol told its time. */
+  duration: number | null;
+  /** The day of the oldest one. */
+  since: string;
+  /** Some patrol does not tell its time: `duration` is a minimum. */
+  partial: boolean;
+}
+
 /** The figures of the cleans (`subscribe_statistics`). */
 export interface StatisticsPayload {
   /** Whether the kept figures could be read; without it there are none. */
@@ -570,6 +581,8 @@ export interface StatisticsPayload {
   /** In how many of `cleans` each was met; null where too few cleans told them. */
   obstacles: { cleans: number; unnamed: number; kinds: { kind: number; type: string; cleans: number }[] } | null;
   errors: { cleans: number; unnamed: number; codes: { code: number; cleans: number }[] } | null;
+  /** Null without a patrol. */
+  patrols: StatisticsPatrols | null;
   /** Seconds of cleaning per day; null while it cannot be told. */
   pace: number | null;
 }

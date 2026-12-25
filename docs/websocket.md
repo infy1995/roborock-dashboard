@@ -459,18 +459,19 @@ with `unsubscribe_events`.
 
 `null` means "not known" and is never 0. A day is one of Home Assistant's time zone, as
 `2026-12-25`, a clean belongs to the day it began and never to one after `today`, and a
-week starts on Monday. A patrol is no clean: only `patrols` counts it.
+week starts on Monday. A patrol is no clean: only the two fields `patrols` count it.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `readable` | bool | Whether the kept rows could be read. If not, there are no figures. |
 | `today` | string | The day the figures are of. |
-| `since` | string or null | The day of the oldest clean. `null` without any clean: then the lists are empty and the other figures `null`. |
+| `since` | string or null | The day of the oldest clean. `null` without any clean: then the lists are empty and the other figures but `patrols` are `null`. |
 | `recent_days` | int | How many days, today included, the figures of the last days cover (30). |
 | `weeks`, `months` | list | The newest periods up to the current one, oldest first and none left out: 8, or fewer when the one that holds `since` is newer. |
 | `maps` | list | The maps Home Assistant knows, the current one first. |
 | `obstacles` | object or null | `{cleans, unnamed, kinds}`: the most frequent kinds of obstacle of the last days, 5 at most, each `{kind, type, cleans}`: its code, its name as in the [photos](#roborock_dashboardphotos) and the number of cleans that met it. Codes of one name count together, under the lowest; those of a plain obstacle (`obstacle`) count as `unnamed`. `cleans` is how many cleans told their obstacles, `unnamed` how many of them met one of an unknown kind. `null` when fewer than 3 told them. |
 | `errors` | object or null | `{cleans, unnamed, codes}`: the same for the errors, each `{code, cleans}`. A clean counts to `cleans` when its timeline is known or its record has an error, and its errors are those of both, each once. An error step without a code counts as `unnamed`. An empty `codes` means that there was no error only when `unnamed` is 0 too. |
+| `patrols` | object or null | `{count, duration, since, partial}`: all the kept patrols, also those before the oldest clean: how many, their seconds (`null` when none told its time), the day of the oldest, and whether some did not tell their time, so that `duration` is a minimum. `null` without one. The vacuum's own count of its patrols is another number, which is not read. |
 | `pace` | int or null | Seconds of cleaning per day over the last 56 days; a minimum when the duration of some cleans is not known. Over the days since the oldest clean when there are fewer. `null` when these are less than 28 days, with less than 5 cleans in the 56 days, when the last clean is 28 days ago or more, when more than half of these cleans have no known duration, or when it rounds to 0. |
 
 A period:

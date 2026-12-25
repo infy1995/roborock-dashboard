@@ -1669,6 +1669,7 @@
        ]
       },
       "errors": {"cleans": 11, "unnamed": 0, "codes": [{"code": 8, "cleans": 1}, {"code": 39, "cleans": 1}]},
+      "patrols": null,
       "pace": null
      }
     }

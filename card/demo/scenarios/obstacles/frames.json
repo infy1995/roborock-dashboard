@@ -1298,6 +1298,7 @@
        ]
       },
       "errors": {"cleans": 9, "unnamed": 0, "codes": [{"code": 8, "cleans": 1}]},
+      "patrols": null,
       "pace": null
      }
     }
@@ -1914,6 +1915,7 @@
        ]
       },
       "errors": {"cleans": 10, "unnamed": 0, "codes": [{"code": 8, "cleans": 1}]},
+      "patrols": null,
       "pace": null
      }
     }

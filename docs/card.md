@@ -968,7 +968,10 @@ and offers "Try again". How many cleans are kept is set in the
 ### Patrols
 
 A patrol (video, pet or object) is not a clean: it has a list of its own, is never the
-"Last clean" on "Now", and "In total" is not shown above it. A row
+"Last clean" on "Now", and "In total" is not shown above it. "Recorded patrols" stands there
+instead: how many patrols Home Assistant has recorded, since which day, and their total time ("at
+least" when a patrol did not tell its time). The Roborock app may show another number, as the
+vacuum counts for itself. A row
 shows the time it began, the kind of patrol, how long it took and how it was started, and
 the same icon as a clean for how it ended.
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from itertools import count, product
 from typing import Any
@@ -13,6 +14,7 @@ from custom_components.roborock_dashboard.clean_rows import CleanRow, RoomRun
 from custom_components.roborock_dashboard.statistics import (
     KnownMap,
     MapStats,
+    Patrols,
     Ranked,
     RoomStats,
     Visit,
@@ -21,9 +23,11 @@ from custom_components.roborock_dashboard.statistics import (
     is_untold,
     map_stats,
     pace,
+    patrols_of,
     periods,
     ranked_errors,
     ranked_obstacles,
+    statistics_view,
     visits,
 )
 
@@ -205,6 +209,38 @@ def test_patrols_count_apart_and_only_since_the_oldest_clean() -> None:
     (week,) = periods(rows, WARSAW, TODAY, "week")
     assert (week.cleans, week.patrols, week.duration) == (1, 2, 600)
     assert periods([patrol(ago(1))], WARSAW, TODAY, "week") == ()
+
+
+@pytest.mark.parametrize(
+    ("rows", "expected"),
+    [
+        ([clean(ago(1))], None),
+        ([patrol(ago(40))], Patrols(1, 600, date(2026, 11, 15), partial=False)),
+        # Every patrol, also one before the oldest clean.
+        (
+            [patrol(ago(1)), clean(ago(3)), patrol(ago(9)), patrol(ago(5))],
+            Patrols(3, 1800, date(2026, 12, 16), partial=False),
+        ),
+        (
+            [patrol(ago(2)), replace(patrol(ago(1)), duration=None)],
+            Patrols(2, 600, date(2026, 12, 23), partial=True),
+        ),
+        # No time at all is not known, never 0.
+        (
+            [replace(patrol(ago(1)), duration=None)],
+            Patrols(1, None, date(2026, 12, 24), partial=True),
+        ),
+        # The robot's clock is ahead.
+        ([patrol(ago(-3))], Patrols(1, 600, TODAY, partial=False)),
+        ([patrol(at(TODAY, "00:10"))], Patrols(1, 600, TODAY, partial=False)),
+        ([replace(patrol(ago(1)), begin=None)], None),
+    ],
+)
+def test_the_patrols_of_all_rows(rows: list[CleanRow], expected: Patrols | None) -> None:
+    assert patrols_of(rows, WARSAW, TODAY) == expected
+    # Also without a clean, which leaves every other figure empty.
+    view = statistics_view(rows, (), WARSAW, TODAY, readable=True)
+    assert view.patrols == expected
 
 
 def test_a_clean_dated_after_today_counts_to_today() -> None:

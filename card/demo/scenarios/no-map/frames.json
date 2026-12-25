@@ -1072,6 +1072,7 @@
       "maps": [],
       "obstacles": null,
       "errors": {"cleans": 10, "unnamed": 0, "codes": []},
+      "patrols": null,
       "pace": null
      }
     }
@@ -1562,6 +1563,7 @@
       "maps": [],
       "obstacles": null,
       "errors": {"cleans": 11, "unnamed": 0, "codes": []},
+      "patrols": null,
       "pace": null
      }
     }
