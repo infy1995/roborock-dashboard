@@ -5,6 +5,7 @@ from __future__ import annotations
 import copy
 import json
 import logging
+from dataclasses import replace
 from datetime import timedelta
 from pathlib import Path
 from typing import Any
@@ -397,6 +398,15 @@ def test_a_new_value_replaces_an_old_one() -> None:
     assert merged.obstacles == {13: 2}
     assert merged.map_rooms == {1: 5}
     assert merged.begin == 1000
+
+
+def test_a_record_without_complete_keeps_the_rooms_judged_with_it() -> None:
+    old = replace(FULL, complete=1)
+    rooms = (RoomRun(16, None, 1, 0, 0),)
+
+    assert merge_rows(old, CleanRow(id=5, rooms=rooms)).rooms == FULL.rooms
+    assert merge_rows(old, CleanRow(id=5, complete=0, rooms=rooms)).rooms == rooms
+    assert merge_rows(FULL, CleanRow(id=5, rooms=rooms)).rooms == rooms
 
 
 def test_json_round_trip_and_nothing_but_numbers_and_states() -> None:

@@ -242,7 +242,13 @@ def layer_row(record_id: int, layers: MapFile) -> CleanRow:
 
 
 def merge_rows(old: CleanRow, new: CleanRow) -> CleanRow:
-    """Return ``new`` over ``old`` by field; a ``None`` never replaces a value."""
+    """Return ``new`` over ``old`` by field; a ``None`` never replaces a value.
+
+    How the rooms are judged depends on ``complete``: a new record that does not tell
+    it does not replace the rooms of one that did.
+    """
+    if new.complete is None and old.complete is not None and old.rooms is not None:
+        new = replace(new, rooms=old.rooms)
     return replace(
         new,
         **{
