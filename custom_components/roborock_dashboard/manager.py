@@ -740,9 +740,9 @@ class VacuumManager:
         # forgets them): the last answer of each read, the reads that failed or
         # found no turn, and when each last ended (``time.monotonic()``).
         self._device_answers: dict[ReadName, DeviceAnswer] = {}
-        # Whether a control changed do not disturb after core's last new data: until
-        # the next the hours of our own answer are the newer ones.
-        self._dnd_changed = False
+        # Do not disturb as a control changed it, or as read since, until core's next
+        # new data: its hours are newer than core's, also when a read-back failed.
+        self._dnd_held: DndSetting | None = None
         self._device_unread: set[ReadName] = set()
         # The last read of the robot's region was asked by the settings of the rooms,
         # and no client asked for the carpets since: its failure is none of theirs.
@@ -1065,19 +1065,17 @@ class VacuumManager:
         """
         status = self.coordinator.properties_api.status
         short = short_id(self.duid)
-        dnd = self._device_answers.get("dnd")
+        held = self._dnd_held
+        dnd = self._device_answers.get("dnd", held)
         resume = (
             dict(dnd.actions).get("resume") if isinstance(dnd, DndSetting) else None
         )
         reached = self.core_available
         try:
-            quiet = self.source.quiet_hours()
-            if self._dnd_changed and isinstance(dnd, DndSetting):
-                quiet = dnd.hours
             notes = status_notes(
                 status,
                 clean_open=reached and is_clean_open(status),
-                quiet=quiet,
+                quiet=self.source.quiet_hours() if held is None else held.hours,
                 resume_suppressed=None if resume is None else resume == 1,
                 has_dnd_list=self.source.device_facts().has_dnd_list,
                 reports_map=self.source.reports_unsaved_map,
@@ -1950,7 +1948,8 @@ class VacuumManager:
                 if (answer := getattr(sent, READ_FIELDS[name])) is not None:
                     self._device_answers[name] = answer
                     self._device_unread.discard(name)
-                    self._dnd_changed = self._dnd_changed or name == "dnd"
+                    if isinstance(answer, DndSetting):
+                        self._dnd_held = answer
         else:
             change = self._sent_device_values(
                 setting, commands, before, DEVICE_HOLD_SECONDS
@@ -2421,6 +2420,8 @@ class VacuumManager:
         else:
             if name in READ_FIELDS:  # else a fact, which the source keeps
                 self._device_answers[name] = answer
+            if self._dnd_held is not None and isinstance(answer, DndSetting):
+                self._dnd_held = answer
             self._device_unread.discard(name)
             self._log_device(groups, f"{name} read")
             return answer
@@ -3641,7 +3642,7 @@ class VacuumManager:
         """
         if self.coordinator.last_update_success:
             if self._core_data_new:
-                self._dnd_changed = False
+                self._dnd_held = None
             self._status_values = None
             self._take_shown_codes(
                 cleaning_values(self.coordinator.properties_api.status),

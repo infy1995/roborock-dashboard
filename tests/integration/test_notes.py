@@ -204,6 +204,36 @@ async def test_hours_changed_here_count_until_core_has_new_data(
     assert setup.manager.live.notes.quiet_hours == ("20:00", "05:00")
 
 
+async def test_hours_changed_here_count_also_without_their_read_back(
+    setup: Setup, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(manager_module, "CONTROL_SPACING_SECONDS", 0)
+    setup.robot.facts, setup.robot.quiet = DND, NIGHT
+    setup.robot.device_answers = ANSWERS | {"dnd": QUIET}
+    setup.core.data = object()
+    await setup.poll()
+    assert setup.manager.async_read_device_settings("robot") == "ok"
+    await setup.settle()
+    send = setup.robot.async_send
+
+    async def and_lose_the_robot(*args: object, **options: object) -> object:
+        sent = await send(*args, **options)
+        setup.robot.errors["device"] = [TimeoutError()]
+        return sent
+
+    monkeypatch.setattr(setup.robot, "async_send", and_lose_the_robot)
+
+    data = {"group": "robot", "setting": "dnd", "option": "0"}
+    await async_control(setup.manager, "set_device_setting", data)
+    await setup.settle()
+
+    assert setup.manager._device_answers.get("dnd") is None
+    assert setup.manager.live.notes.quiet_hours is None
+    setup.core.data = object()
+    await setup.poll()
+    assert setup.manager.live.notes.quiet_hours == NIGHT
+
+
 async def test_facts_that_cannot_be_read_keep_what_was_told(
     setup: Setup, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:

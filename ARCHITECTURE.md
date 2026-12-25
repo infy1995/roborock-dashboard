@@ -1291,7 +1291,8 @@ is told only while core's timer is on, as the robot may report a wait of an
 earlier one. While core does not reach the vacuum neither the end of a pause nor the
 wait for off-peak hours is told, as both promise what comes next from an old status;
 the map and the hours stay. After a change of do not disturb by a control our own
-answer gives the hours until core has new data (`_dnd_changed`). Core also hands out new
+answer gives the hours until core has new data (`_dnd_held`), also when
+its read-back failed. Core also hands out new
 data for a push of the robot, which does not carry the hours, so after one core's old
 hours can show until its next poll; so they do after a change that got no answer. A
 failure keeps the notes shown before.
