@@ -153,6 +153,7 @@ async def test_the_suggestion_comes_without_a_request(  # noqa: PLR0913, PLR0917
         "floor",
         "kind",
         "often",
+        "own",
         "usual",
     }
 

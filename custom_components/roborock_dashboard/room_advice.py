@@ -47,7 +47,7 @@ from .statistics import day_of
 type Goal = Literal["quick", "usual", "thorough"]
 type RoomKind = Literal["bedroom", "hall", "dining", "kitchen", "bathroom"]
 type Floor = Literal["wood", "tile"]
-type ReasonCode = Literal["dry", "kind", "floor", "often", "usual", "basic"]
+type ReasonCode = Literal["dry", "kind", "floor", "often", "own", "usual", "basic"]
 # The seconds of a room in one pass and in two.
 type Seconds = tuple[int, int]
 
@@ -224,9 +224,9 @@ class AdviceInput:
 class Reason:
     """Why a room is suggested what it is.
 
-    ``settings``: the values that this reason decided; none for ``dry``, ``usual`` and
-    ``basic``, which speak of the whole room. ``days`` is of ``often``: the mean gap
-    between the days on which the room was cleaned.
+    ``settings``: the values that this reason decided, of ``usual`` those that are as
+    the past cleans tell; none for ``dry`` and ``basic``. ``days`` is of ``often``: the
+    mean gap between the days on which the room was cleaned.
     """
 
     code: ReasonCode
@@ -337,7 +337,10 @@ def _room_of(room: int, cleans: Sequence[PastClean], given: AdviceInput) -> _Roo
     kinds = (told.kind for _, told in reversed(past) if told.kind is not None)
     # What was never mopped stays dry also when it was split or merged since.
     ever = [told for clean in cleans if (told := clean.rooms.get(room)) is not None]
-    is_never = _is_never_mopped(ever) or _is_never_mopped([told for _, told in past])
+    days = len(set(given.ever_days.get(room, ())))
+    is_never = _is_never_mopped(ever, days) or _is_never_mopped(
+        [told for _, told in past]
+    )
     mode, never_mopped = _mode_of(given.own.get(room), is_never_mopped=is_never)
     return _Room(
         id=room,
@@ -350,10 +353,17 @@ def _room_of(room: int, cleans: Sequence[PastClean], given: AdviceInput) -> _Roo
     )
 
 
-def _is_never_mopped(past: Sequence[_RoomClean]) -> bool:
+def _is_never_mopped(past: Sequence[_RoomClean], days: int = 0) -> bool:
+    """Whether the cleans that tell the water of a room, some at least, had none.
+
+    ``days``: on how many it was cleaned, also by cleans that are not held any more. Of
+    a room that is cleaned rarely only few are.
+    """
+    dry = sum(False in told.wet for told in past)
     return (
-        not any(True in told.wet for told in past)
-        and sum(False in told.wet for told in past) >= _DRY_CLEANS
+        dry > 0
+        and max(dry, days) >= _DRY_CLEANS
+        and not any(True in told.wet for told in past)
     )
 
 
@@ -431,7 +441,8 @@ class _Home:
     """The settings from which each room begins.
 
     ``usual``: those that the past cleans told. ``water``: by whether the floor is of
-    tiles; ``told_water``: where the past cleans of such rooms told it.
+    tiles; ``told_water``: where it is what the past cleans told, of such rooms or, for
+    want of that, of the others.
     """
 
     usual: Mapping[RoomKey, int]
@@ -462,6 +473,10 @@ def _home_of(rooms: Sequence[_Room], given: AdviceInput) -> _Home:
         known = _agreed(alike, given) | told
         if "water" in known:
             known_water[is_tile] = known["water"]
+    for is_tile in (True, False):
+        other = told_water.get(not is_tile)
+        if is_tile not in known_water and other is not None:
+            told_water[is_tile] = other
     medium = _waters(given.features)[_MEDIUM]
     return _Home(
         usual=usual,
@@ -629,58 +644,69 @@ def _suggested(
             by_kind["water"] = water
         route = home.route if home.route is not None else basic.route
 
-    passes, is_raised = _suggested_passes(room, goal, home, given)
+    passes, passes_reason = _suggested_passes(room, goal, home, given)
     if by_kind:
         reasons.append(Reason("kind", by_kind))
     if is_capped:
         reasons.append(Reason("floor", {"water": water}))
-    if is_raised:
+    if passes_reason == "often":
         reasons.append(Reason("often", {"passes": passes}, room.gap))
     values = RoomValues(room.mode, fan, water, route, passes)
-    if not reasons:
-        is_usual = _is_usual(values, room, goal, home, given)
-        reasons.append(Reason("usual" if is_usual else "basic"))
+    is_moved = bool(reasons)
+    if passes_reason == "own":
+        reasons.append(Reason("own", {"passes": passes}))
+    if not is_moved:
+        # What the rest is, also beside passes of its own.
+        as_usual = _as_usual(values, room, home, given)
+        reasons.append(Reason("usual", as_usual) if as_usual else Reason("basic"))
     return values, tuple(reasons)
 
 
 def _suggested_passes(
     room: _Room, goal: Goal, home: _Home, given: AdviceInput
-) -> tuple[int, bool]:
-    """Return the passes of a room, and whether it has two as it is cleaned rarely.
+) -> tuple[int, Literal["often", "own"] | None]:
+    """Return the passes of a room, and why when they are not as usual.
 
     A room keeps those of its own settings: nothing tells whether two were a choice or
     a suggestion that was saved.
     """
     least, most = _PASSES
     if not given.keeps_passes or not _has_two(room, given):
-        return least, False
+        return least, None
     if goal != "usual":
-        return (least if goal == "quick" else most), False
+        return (least if goal == "quick" else most), None
     usual = home.usual.get("passes")
     own = given.own.get(room.id)
     passes = least if usual is None else usual
     if own is not None and own.passes in _PASSES:
         passes = own.passes
     if room.gap is not None and not usual == passes == most:
-        return most, True
-    return passes, False
+        return most, "often"
+    is_own = own is not None and own.passes == passes != usual
+    return passes, "own" if is_own else None
 
 
-def _is_usual(
-    values: RoomValues, room: _Room, goal: Goal, home: _Home, given: AdviceInput
-) -> bool:
-    """Whether a room gets what the past cleans told, of the settings it can have."""
+def _as_usual(
+    values: RoomValues, room: _Room, home: _Home, given: AdviceInput
+) -> dict[RoomKey, int]:
+    """Return the settings of a room that are as the past cleans told them.
+
+    Only those it can have: a dry room has neither the water nor the route of others.
+    """
     usual = home.usual
-    has_passes = given.keeps_passes and _has_two(room, given)
-    if goal == "usual" and has_passes and values.passes != usual.get("passes"):
-        return False
-    if values.fan == usual.get("fan") or values.passes == usual.get("passes"):
-        return True
-    # A dry room takes neither its water nor its route from the usual.
-    return not room.is_dry and (
-        values.water == home.told_water.get(room.is_tile)
-        or ("route" in usual and values.route == usual["route"])
-    )
+    told: dict[RoomKey, int | None] = {"fan": usual.get("fan")}
+    if not room.is_dry:
+        told |= {
+            "water": home.told_water.get(room.is_tile),
+            "route": usual.get("route"),
+        }
+    if given.keeps_passes and _has_two(room, given):
+        told["passes"] = usual.get("passes")
+    return {
+        key: value
+        for key, value in told.items()
+        if value is not None and getattr(values, key) == value
+    }
 
 
 # The time of a room

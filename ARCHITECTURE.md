@@ -673,11 +673,16 @@ split is seen by the rule of the [statistics of the rooms](#statistics-of-the-ro
 - **The kind** of a room, told by its start in the timeline, moves the suction and the water
   by one step.
 - **Dry** stays dry: a room whose own settings have no water, in any mode, or that was
-  cleaned at least 3 times and never mopped, also counting the cleans before a split.
+  cleaned at least 3 times and never mopped, also counting the cleans before a split. Of
+  a room that is cleaned rarely the days of the kept rows count too: one dry clean held is
+  enough then.
 - **Often**: a room cleaned every 5 days or more rarely gets two passes. That needs 3 days
   of cleans over 14 days within the last 60, and no clean between them that did not tell
   its rooms.
 - The goals quick, usual and thorough differ in the passes alone.
+- **The reasons** claim only what is so. `own` stands for passes of the room's settings that
+  are not the told usual, `usual` names the settings that the past cleans told, and `basic`
+  stands only where they told none of the room's.
 - **What holds.** After a suggestion for the goal usual was saved for all rooms, the rule
   suggests the same settings again, however often the home, or a part of it, is cleaned
   with them and whatever cleans leave the history; only a room that begins to be cleaned
@@ -685,9 +690,12 @@ split is seen by the rule of the [statistics of the rooms](#statistics-of-the-ro
 - **Limits.**
   - A room keeps two passes that it got for being cleaned rarely, also once it is
     cleaned daily.
+  - A home whose first cleans were weekly never tells two passes as its usual, as they
+    could be suggestions. Its rooms keep those of their settings.
   - The kind of a room, and that it was ever mopped, are known only from the cleans held.
     One that none of them tells of counts as ordinary, and one whose cleans with water all
     left the history as never mopped.
+  - A piece split off a dry room gets water under its new number until it has 3 dry cleans.
   - When only some of the user's own cleans have left the history, those that are left can
     agree on another value than all of them did. The new value is then the user's.
   - Saved for quick or thorough, the passes are those of the room from then on.

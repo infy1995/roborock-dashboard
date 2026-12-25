@@ -97,6 +97,14 @@ def reasons(
     return of(advice, room).goals[goal][1]
 
 
+def codes(advice: Advice, room: int = OTHER, goal: Goal = "usual") -> list[str]:
+    return [reason.code for reason in reasons(advice, room, goal)]
+
+
+def own_passes(passes: int) -> Reason:
+    return Reason("own", {"passes": passes})
+
+
 def days_ago(*days: int) -> list[date]:
     return [TODAY - timedelta(days=day) for day in days]
 
@@ -108,7 +116,7 @@ def on(day: date) -> int:
 
 # Every ten days: cleaned rarely.
 RARELY = days_ago(1, 11, 21)
-USUAL, BASIC, DRY = Reason("usual"), Reason("basic"), Reason("dry")
+BASIC, DRY = Reason("basic"), Reason("dry")
 
 
 # The usual of the home
@@ -137,7 +145,7 @@ def test_the_usual_is_what_most_passes_had() -> None:
 
     assert advice.usual == {"fan": 104, "water": 203, "route": 304, "passes": 2}
     assert values(advice) == RoomValues("vac_and_mop", 104, 203, 304, 2)
-    assert reasons(advice) == (USUAL,)
+    assert codes(advice) == ["usual"]
 
 
 def test_a_value_needs_sixty_percent_and_three_cleans() -> None:
@@ -265,7 +273,7 @@ def test_in_a_home_of_max_a_bedroom_is_a_step_down_and_a_kitchen_stays() -> None
     assert reasons(advice) == (Reason("kind", {"fan": 103, "water": 202}),)
     # Nothing was moved in the kitchen, so its kind is no reason.
     assert values(advice, 3) == RoomValues("vac_and_mop", 104, 203, 300, 2)
-    assert reasons(advice, 3) == (USUAL,)
+    assert codes(advice, 3) == ["usual"]
 
 
 def test_a_bedroom_never_gets_less_than_the_least() -> None:
@@ -274,7 +282,7 @@ def test_a_bedroom_never_gets_less_than_the_least() -> None:
     advice = room_advice(home(cleans(3, weak, run(OTHER, kind=BEDROOM))))
 
     assert values(advice) == RoomValues("vac_and_mop", 101, 201, 300, 1)
-    assert reasons(advice) == (USUAL,)
+    assert codes(advice) == ["usual"]
 
 
 # The floor
@@ -328,7 +336,9 @@ def test_tiles_and_other_floors_tell_their_water_apart(tiles: int, wood: int) ->
     assert advice.usual["water"] == 200 + wood
     assert values(advice, LIVING).water == 200 + tiles
     assert values(advice).water == 200 + wood
-    assert reasons(advice, LIVING) == reasons(advice) == (USUAL,)
+    for room, water in ((LIVING, 200 + tiles), (OTHER, 200 + wood)):
+        told = {"fan": 102, "water": water, "route": 300, "passes": 1}
+        assert reasons(advice, room) == (Reason("usual", told),)
 
 
 def test_floors_that_tell_too_little_get_the_water_of_the_others() -> None:
@@ -359,7 +369,12 @@ def test_the_water_of_a_floor_is_as_usual_there() -> None:
     advice = room_advice(home(past, floors=MIXED, keeps_passes=False))
 
     assert advice.usual == {"water": 201}
-    assert reasons(advice, LIVING) == reasons(advice) == (USUAL,)
+    assert reasons(advice, LIVING) == (Reason("usual", {"water": 203}),)
+    assert reasons(advice) == (Reason("usual", {"water": 201}),)
+    # Of the other floor, for want of its own.
+    past = cleans(3, run(LIVING, fan=None, water=1, route=None))
+    advice = room_advice(home(past, floors=MIXED, keeps_passes=False))
+    assert reasons(advice) == (Reason("usual", {"water": 201}),)
 
 
 def test_the_settings_of_the_rooms_tell_what_the_past_does_not() -> None:
@@ -394,6 +409,26 @@ def test_a_room_that_was_never_mopped_stays_dry(goal: Goal) -> None:
     found = values(advice, goal=goal)
     assert found == RoomValues("vacuum", 104, 200, 300, 2 if goal == "thorough" else 1)
     assert reasons(advice, goal=goal) == (DRY,)
+
+
+@pytest.mark.parametrize("held", [1, 2])
+def test_a_dry_room_that_is_cleaned_rarely_stays_dry(held: int) -> None:
+    # Every 15 days in a home cleaned daily, of which 30 cleans are held.
+    past = cleans(28, run(LIVING)) + cleans(held, NEVER_WET, first=28)
+    rarely = {OTHER: days_ago(0, 15, 30, 45)}
+    given = home(past, visit_days=rarely, ever_days=rarely)
+
+    advice = room_advice(given)
+    assert values(advice).mode == "vacuum"
+    assert [item.code for item in reasons(advice)] == ["dry", "often"]
+    # Not when a clean held had water, none tells it, or there were too few.
+    wet = [*past, *cleans(1, run(OTHER), first=40)]
+    untold = cleans(3, run(OTHER, water=None))
+    for cleaned_with in (wet, untold):
+        advice = room_advice(dataclasses.replace(given, cleans=cleaned_with))
+        assert values(advice).mode == "vac_and_mop"
+    few = dataclasses.replace(given, ever_days={OTHER: days_ago(0, 0, 15)})
+    assert values(room_advice(few)).mode == "vac_and_mop"
 
 
 def test_a_dry_kitchen_moves_its_suction_only() -> None:
@@ -441,7 +476,7 @@ def test_a_room_the_user_set_dry_stays_dry(own: RoomValues, goal: Goal) -> None:
     found = values(advice, goal=goal)
     assert (found.mode, found.water, found.route) == ("vacuum", 200, 300)
     # The user knows why.
-    assert reasons(advice, goal=goal) == (USUAL,)
+    assert codes(advice, goal=goal) == ["usual"]
 
 
 def test_a_dry_room_is_not_as_usual_for_its_water() -> None:
@@ -451,7 +486,8 @@ def test_a_dry_room_is_not_as_usual_for_its_water() -> None:
     advice = room_advice(home(past, own=own))
 
     assert advice.usual == {"water": 202, "route": 300}
-    assert reasons(advice) == reasons(advice, goal="quick") == (BASIC,)
+    assert reasons(advice) == (own_passes(1), BASIC)
+    assert reasons(advice, goal="quick") == (BASIC,)
 
 
 @pytest.mark.parametrize("water", [0, None])
@@ -480,7 +516,7 @@ def test_vacuum_then_mop_set_by_hand_stays_with_its_one_pass(goal: Goal) -> None
     advice = room_advice(home(past, own=own, visit_days={OTHER: RARELY}))
 
     assert values(advice, goal=goal) == RoomValues("vac_then_mop", 104, 202, 300, 1)
-    assert reasons(advice, goal=goal) == (USUAL,)
+    assert codes(advice, goal=goal) == ["usual"]
 
 
 def test_a_room_with_one_pass_only_says_nothing_of_the_passes() -> None:
@@ -551,9 +587,10 @@ def test_where_two_passes_are_usual_the_gap_is_no_reason() -> None:
     advice = room_advice(home(past, visit_days={OTHER: RARELY}))
 
     assert values(advice).passes == 2
-    assert reasons(advice) == (USUAL,)
-    # The passes are of the goal there, but the suction is as usual.
-    assert reasons(advice, goal="quick") == (USUAL,)
+    told = {"fan": 102, "water": 202, "route": 300}
+    assert reasons(advice) == (Reason("usual", {**told, "passes": 2}),)
+    # The passes are of the goal there, but the rest is as usual.
+    assert reasons(advice, goal="quick") == (Reason("usual", told),)
 
 
 def test_a_rare_room_that_has_one_pass_gets_two_where_two_are_usual() -> None:
@@ -576,7 +613,7 @@ def test_a_room_with_nothing_of_the_usual_has_basic_settings() -> None:
 
     advice = room_advice(home(past))
 
-    assert reasons(advice) == (USUAL,)
+    assert codes(advice) == ["usual"]
     assert reasons(advice, goal="quick") == (BASIC,)
 
 
@@ -659,16 +696,29 @@ def test_a_habit_of_two_passes_is_never_answered_with_one_as_usual() -> None:
     given = dataclasses.replace(given, untold_days=days_ago(20))
     advice = room_advice(given)
     assert "passes" not in advice.usual
-    assert (values(advice).passes, reasons(advice)) == (1, (BASIC,))
+    told = Reason("usual", {"fan": 102, "water": 202, "route": 300})
+    assert (values(advice).passes, reasons(advice)) == (1, (told,))
     own = {OTHER: RoomValues("vac_and_mop", 102, 202, 300, 2)}
     advice = room_advice(dataclasses.replace(given, own=own))
-    assert (values(advice).passes, reasons(advice)) == (2, (BASIC,))
+    assert (values(advice).passes, reasons(advice)) == (2, (own_passes(2), told))
     # What it has moves no other room, and the goals still say their own.
     assert values(advice, LIVING).passes == 1
-    assert (values(advice, goal="quick").passes, reasons(advice, goal="quick")) == (
-        1,
-        (USUAL,),
-    )
+    assert values(advice, goal="quick").passes == 1
+    assert reasons(advice, goal="quick") == (told,)
+
+
+def test_a_home_that_was_cleaned_weekly_first_keeps_its_two_passes_as_its_own() -> None:
+    weekly, daily = days_ago(*range(100, 200, 7)), days_ago(*range(30))
+    past = [PastClean(on(day), (run(OTHER, passes=2),)) for day in daily]
+    days = {OTHER: [*weekly, *daily]}
+    own = {OTHER: RoomValues("vac_and_mop", 102, 202, 300, 2)}
+
+    advice = room_advice(home(past, visit_days=days, ever_days=days, own=own))
+
+    assert "passes" not in advice.usual
+    assert values(advice).passes == 2
+    told = {"fan": 102, "water": 202, "route": 300}
+    assert reasons(advice) == (own_passes(2), Reason("usual", told))
 
 
 def test_a_room_keeps_the_passes_it_has() -> None:
@@ -678,8 +728,20 @@ def test_a_room_keeps_the_passes_it_has() -> None:
     advice = room_advice(home(past, own={OTHER: once}))
 
     assert advice.usual["passes"] == 2
-    assert (values(advice).passes, reasons(advice)) == (1, (BASIC,))
-    assert (values(advice, LIVING).passes, reasons(advice, LIVING)) == (2, (USUAL,))
+    told = {"fan": 102, "water": 202, "route": 300}
+    assert values(advice).passes == 1
+    assert reasons(advice) == (own_passes(1), Reason("usual", told))
+    assert values(advice, LIVING).passes == 2
+    assert reasons(advice, LIVING) == (Reason("usual", {**told, "passes": 2}),)
+    # The goals say themselves how many there are, and as many as usual need no word.
+    assert codes(advice, goal="quick") == codes(advice, goal="thorough") == ["usual"]
+    twice = {OTHER: dataclasses.replace(once, passes=2)}
+    assert codes(room_advice(home(past, own=twice))) == ["usual"]
+    # Without a past the rest is basic, and beside another reason it has no word.
+    advice = room_advice(home(own={OTHER: once}))
+    assert reasons(advice) == (own_passes(1), BASIC)
+    kitchen = [*past, *cleans(1, run(OTHER, kind=KITCHEN))]
+    assert codes(room_advice(home(kitchen, own={OTHER: once}))) == ["kind", "own"]
     # A number that is none of ours is no choice.
     odd = dataclasses.replace(once, passes=3)
     assert values(room_advice(home(past, own={OTHER: odd}))).passes == 2
@@ -694,7 +756,7 @@ def test_a_vacuum_that_keeps_no_passes_of_a_room_gets_one() -> None:
     assert {goal: values(advice, goal=goal).passes for goal in GOALS} == dict.fromkeys(
         GOALS, 1
     )
-    assert reasons(advice) == (USUAL,)
+    assert codes(advice) == ["usual"]
 
 
 def test_the_reasons_come_in_their_order() -> None:
@@ -773,8 +835,11 @@ def assert_as_saved(given: AdviceInput, first: Advice, now: Advice) -> None:
                 old = given.own[room.id]
                 if any(reason.code == "often" for reason in why):
                     old = dataclasses.replace(old, passes=2)
-                if USUAL in why and given.keeps_passes and found.mode != "vac_then_mop":
-                    assert found.passes == now.usual["passes"]
+            for reason in why:
+                for key, value in reason.settings.items():
+                    assert getattr(found, key) == value
+                    if reason.code == "usual" and key != "water":
+                        assert now.usual[key] == value
             assert found == old
 
 
@@ -802,8 +867,10 @@ def test_two_passes_for_a_rare_room_never_become_the_usual(
 
     # The rooms keep them, but a room without settings does not get them.
     now = room_advice(dataclasses.replace(given, own={LIVING: given.own[LIVING]}))
-    assert (values(now, LIVING).passes, reasons(now, LIVING)) == (2, (BASIC,))
-    assert (values(now).passes, reasons(now)) == (1, (BASIC,))
+    assert values(now, LIVING).passes == 2
+    assert reasons(now, LIVING)[0] == own_passes(2)
+    assert values(now).passes == 1
+    assert "passes" not in reasons(now)[0].settings
 
 
 def random_home(rng: random.Random) -> AdviceInput:

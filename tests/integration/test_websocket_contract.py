@@ -57,6 +57,7 @@ from custom_components.roborock_dashboard.parsing.clean_modes import (
     get_cleaning_settings,
 )
 from custom_components.roborock_dashboard.parsing.device_settings import DeviceBlock
+from custom_components.roborock_dashboard.parsing.room_settings import RoomValues
 from custom_components.roborock_dashboard.parsing.schedules import (
     Difference,
     TurnOnBlock,
@@ -1098,8 +1099,8 @@ def advice_example() -> dict[str, Any]:
         item = RoomPass(room, seconds, True, 4, 3, 0, 2, None)
         return dataclasses.replace(item, **more)
 
-    # Room 1 is an ordinary one on tiles, 2 a bedroom that is cleaned rarely, 3 was
-    # never mopped.
+    # Room 1 is an ordinary one on tiles with two passes in its settings, 2 a bedroom
+    # that is cleaned rarely, 3 was never mopped.
     past = [
         PastClean(
             number,
@@ -1123,7 +1124,7 @@ def advice_example() -> dict[str, Any]:
             untold_days=[],
             zone=UTC,
             today=today,
-            own={},
+            own={1: RoomValues("vac_and_mop", 104, 203, 300, 2)},
             features=ROOM_FEATURES.clean_modes,
             keeps_passes=True,
         )

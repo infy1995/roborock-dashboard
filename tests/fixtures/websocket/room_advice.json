@@ -13,9 +13,9 @@
           "kind": null,
           "floor": "tile",
           "goals": {
-            "quick": {"mode": "vac_and_mop", "fan": 104, "water": 203, "route": 300, "passes": 1, "reasons": [{"code": "usual"}]},
-            "usual": {"mode": "vac_and_mop", "fan": 104, "water": 203, "route": 300, "passes": 1, "reasons": [{"code": "usual"}]},
-            "thorough": {"mode": "vac_and_mop", "fan": 104, "water": 203, "route": 300, "passes": 2, "reasons": [{"code": "usual"}]}
+            "quick": {"mode": "vac_and_mop", "fan": 104, "water": 203, "route": 300, "passes": 1, "reasons": [{"code": "usual", "fan": 104, "water": 203, "route": 300, "passes": 1}]},
+            "usual": {"mode": "vac_and_mop", "fan": 104, "water": 203, "route": 300, "passes": 2, "reasons": [{"code": "own", "passes": 2}, {"code": "usual", "fan": 104, "water": 203, "route": 300}]},
+            "thorough": {"mode": "vac_and_mop", "fan": 104, "water": 203, "route": 300, "passes": 2, "reasons": [{"code": "usual", "fan": 104, "water": 203, "route": 300}]}
           },
           "seconds": {"dry": null, "wet": [901, 1442]}
         },
