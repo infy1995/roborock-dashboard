@@ -98,6 +98,10 @@ export default defineConfig(({ command }) => ({
         'src/ui/controls.tsx': CRITICAL,
         // The settings of each room: what is shown as set, and when a tap may change it.
         'src/ui/room-settings.tsx': CRITICAL,
+        // The suggestion for the rooms: its Save writes them, and nothing else of it does.
+        'src/ui/room-advice.tsx': CRITICAL,
+        // The indicator of a level, whose value only its name tells to assistive technology.
+        'src/ui/level.tsx': CRITICAL,
         // The editor of the cleaning order, the one place that saves it.
         'src/ui/order-section.tsx': CRITICAL,
         // The routines under Clean: each button starts a clean.

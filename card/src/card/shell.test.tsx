@@ -1,5 +1,6 @@
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
+import roomAdvice from '../../../tests/fixtures/websocket/room_advice.json';
 import commands from '../../../tests/fixtures/websocket/commands.json';
 import historyExample from '../../../tests/fixtures/websocket/history.json';
 import liveActive from '../../../tests/fixtures/websocket/live_active.json';
@@ -3406,6 +3407,8 @@ describe('the settings of the rooms in the shell', () => {
 
   const example = commands.answers.map_rooms.example;
   let data: PanelProps['data'];
+  /** What `room_advice` answers. */
+  let advice: object = {};
   const panels: PanelDef[] = [
     {
       id: 'now', titleKey: 'panel.now', icon: 'now',
@@ -3438,7 +3441,9 @@ describe('the settings of the rooms in the shell', () => {
               ? settings
               : type === 'roborock_dashboard/clean_order' && options.order
                 ? { code: 'ok', map: example.map, map_rooms_version: example.version, segments: options.order }
-                : type === 'roborock_dashboard/control'
+                : type === 'roborock_dashboard/room_advice'
+                  ? advice
+                  : type === 'roborock_dashboard/control'
                   ? { code: 'ok', room_settings: { ...settings, version: 'ffffffffffffffff' } }
                   : { read: 'busy', cleaning: null }) as T,
         );
@@ -3462,10 +3467,10 @@ describe('the settings of the rooms in the shell', () => {
       await send(undefined, 'ffffffffffffffff');
       return () => settle(there);
     };
-    const send = (mode = options.mode ?? 'custom', version = example.version) =>
+    const send = (mode = options.mode ?? 'custom', version = example.version, clean_open = false) =>
       settle(() =>
         fake.latest('live').send({
-          ...liveActive, active: false, clean_open: false, state: 'charging', task_rooms: null,
+          ...liveActive, active: false, clean_open, state: 'charging', task_rooms: null,
           map_rooms_version: version,
           cleaning: { ...liveActive.cleaning, mode, settings: [] },
           control_features: { order: false, skip: false, add_area: false, room_settings: true, custom_start: true, ...options.features },
@@ -3534,6 +3539,53 @@ describe('the settings of the rooms in the shell', () => {
     });
     await send('vacuum');
     expect(data.controls!.roomSettings).toBeNull();
+  });
+
+  it('opens a suggestion for the rooms, keeps its draft while another tab is shown, saves it once and closes', async () => {
+    const { sent, tab } = await showRooms();
+    await rowsShown();
+    advice = { ...roomAdvice.examples.ok, map: example.map, map_rooms_version: example.version };
+    expect(data.controls!.suggestion).toBeNull();
+    await settle(() => data.controls!.roomSettings!.suggest!.open());
+    await settle();
+    await act(() => data.controls!.suggestion!.keep(1, true));
+    await tab('History');
+    await tab('Now');
+    await rowsShown();
+    expect(data.controls!.suggestion).toMatchObject({ known: true, saving: false, blocked: false });
+    await settle(() => data.controls!.suggestion!.save());
+    await settle();
+    const writes = sent.filter((one) => one.action !== undefined) as unknown as { action: string; rooms: { id: number }[] }[];
+    expect(writes.map(({ action, rooms }) => [action, rooms.map(({ id }) => id)])).toEqual([['set_room_settings', [2, 3]]]);
+    expect(data.controls!.suggestion).toBeNull();
+  });
+
+  it('closes a suggestion as a clean begins, in another mode and as Zones is chosen', async () => {
+    const { send, inState } = await showRooms();
+    await rowsShown();
+    advice = { ...roomAdvice.examples.ok, map: example.map, map_rooms_version: example.version };
+    const open = async () => {
+      await settle(() => data.controls!.roomSettings!.suggest!.open());
+      await settle();
+      expect(data.controls!.suggestion).not.toBeNull();
+    };
+    await open();
+    await send('vacuum');
+    expect(data.controls!.suggestion).toBeNull();
+    await send('custom');
+    await settle();
+    await open();
+    await settle(() => data.controls!.rooms.choose('zones'));
+    expect(data.controls!.suggestion).toBeNull();
+    await settle(() => data.controls!.rooms.choose('whole'));
+    await settle();
+    await open();
+    // Unavailable for a moment, as Home Assistant restarts.
+    await inState('unavailable');
+    await inState('docked');
+    expect(data.controls!.suggestion).not.toBeNull();
+    await send('custom', undefined, true);
+    expect(data.controls!.suggestion).toBeNull();
   });
 
   it('keeps one set for the zones in the card, from the defaults, sends nothing for it, and forgets it with no tab', async () => {

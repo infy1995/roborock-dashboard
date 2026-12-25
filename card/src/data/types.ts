@@ -398,9 +398,47 @@ export interface RoomSettingsAnswer {
   map_rooms_version?: string;
   /** The version of the settings of all rooms, which a change names. */
   version?: string;
+  /** How many more rooms may get settings of their own; null without a limit. */
+  free_rooms?: number | null;
   /** Every room of the map, by id. */
   rooms?: RoomRow[];
   modes?: RoomModeSettings[];
+}
+
+/** What the user wants of a suggestion; the goals differ only in the passes. */
+export type AdviceGoal = 'quick' | 'usual' | 'thorough';
+
+/** Why a room is suggested what it is, with the settings that this decided. */
+export interface AdviceReason {
+  /** Another one is of a newer integration, and is not shown. */
+  code: 'kind' | 'floor' | 'often' | 'dry' | 'usual' | 'basic' | (string & {});
+  fan?: number;
+  water?: number;
+  passes?: number;
+  /** With `often`: how many days lie between its cleans, on average. */
+  days?: number;
+}
+
+/** What is suggested for one room. */
+export interface AdvisedRoom {
+  id: number;
+  kind: 'bedroom' | 'hall' | 'dining' | 'kitchen' | 'bathroom' | null;
+  floor: 'wood' | 'tile' | null;
+  goals: Record<AdviceGoal, RoomValues & { reasons: AdviceReason[] }>;
+  /** The seconds of one pass and of two, without water and with it; null while not known. */
+  seconds: { dry: number[] | null; wet: number[] | null };
+}
+
+/** The answer of `room_advice`; all but the code comes with `ok` only. */
+export interface RoomAdviceAnswer {
+  code: 'ok' | 'unsupported' | 'unavailable';
+  map?: number;
+  map_rooms_version?: string;
+  /** The version of the settings of the rooms that it goes by. */
+  settings_version?: string;
+  /** What the home is usually cleaned with, only what the past cleans agree on. */
+  usual?: Partial<Record<'fan' | 'water' | 'route' | 'passes', number>>;
+  rooms?: AdvisedRoom[];
 }
 
 /** The answer of `map_rooms`; null for a rotated map or without the map's bytes. */

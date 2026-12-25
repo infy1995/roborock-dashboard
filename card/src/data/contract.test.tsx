@@ -17,7 +17,9 @@ import obstaclePhoto from '../../../tests/fixtures/websocket/obstacle_photo.json
 import pastMaps from '../../../tests/fixtures/websocket/past_map.json';
 import photos from '../../../tests/fixtures/websocket/photos.json';
 import record from '../../../tests/fixtures/websocket/record.json';
+import roomAdvice from '../../../tests/fixtures/websocket/room_advice.json';
 import statistics from '../../../tests/fixtures/websocket/statistics.json';
+import { reasonText } from '../format/room-advice';
 import { createTranslator } from '../i18n';
 import { fakeConnection, fakeHass, mount, settle, VACUUM } from '../testing/fake-hass';
 import { hasSettings } from '../panels/settings';
@@ -51,6 +53,8 @@ import {
 import { DEVICE_SECTIONS, DEVICE_SETTINGS, deviceNotice, requestDeviceSettings, type DeviceReadCode, type DeviceSection } from './device-settings';
 import { refusalText } from '../ui/media-viewer';
 import { requestCleanOrder } from './order';
+import { requestOfMap } from './map-read';
+import { GOALS, ROOM_ADVICE } from './room-advice';
 import { requestRoomSettings } from './room-settings';
 import { READ_CLEANING, readCleaning, settingCall, type CleaningRead } from './settings';
 import { usePastMap, type PastMapView } from './hooks';
@@ -68,6 +72,7 @@ import type {
   PhotosPayload,
   RecordPayload,
   RecordSummary,
+  RoomAdviceAnswer,
   RoomModeSettings,
   RoomSettingsAnswer,
   ScheduleBlock,
@@ -710,6 +715,29 @@ describe('the control command', () => {
     expect(errors.room_settings).toEqual([]);
     const features: LivePayload['control_features'] = liveActive.control_features;
     expect([features?.room_settings, features?.custom_start]).toEqual([true, true]);
+  });
+
+  it('the settings suggested for each room are asked for and answered as the integration builds them', async () => {
+    const known: Record<RoomAdviceAnswer['code'], true> = { ok: true, unsupported: true, unavailable: true };
+    expect(Object.keys(known)).toEqual(roomAdvice.codes);
+    // Typed as the card reads it, but for the lists that JSON cannot type.
+    const ok = roomAdvice.examples.ok as RoomAdviceAnswer;
+    for (const { goals, seconds } of ok.rooms!) {
+      expect(Object.keys(goals)).toEqual(GOALS);
+      expect(Object.keys(seconds)).toEqual(['dry', 'wet']);
+      for (const { reasons, ...values } of Object.values(goals)) {
+        expect(Object.keys(values)).toEqual(['mode', 'fan', 'water', 'route', 'passes']);
+        // Each one is a reason that the card has words for.
+        for (const reason of reasons) {
+          expect(reasonText(reason, { kind: 'bedroom', floor: 'wood' }, createTranslator('en'), 'en')).not.toBeNull();
+        }
+      }
+    }
+    const callWS = vi.fn<(message: object) => Promise<unknown>>(() => Promise.resolve(roomAdvice.examples.ok));
+    expect(await requestOfMap(fakeHass({ callWS: callWS as never }), VACUUM, ROOM_ADVICE)).toEqual(ok);
+    expect(callWS.mock.calls).toEqual([[requests.room_advice]]);
+    expect(errors.room_advice).toEqual([]);
+    expect(commands.answers.room_settings.examples.ok.free_rooms).toBe(13);
   });
 
   it('the rooms of a running room clean are a sorted list or null', () => {

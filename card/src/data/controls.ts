@@ -60,6 +60,7 @@ import type {
   DeviceSettingsPayload,
   DockAction,
   DockTask,
+  RoomRow,
   RoomSettingsAnswer,
   RoomValues,
   ScheduleEntry,
@@ -686,6 +687,11 @@ export interface Controls {
    * each with all its settings. Each tap builds on the taps before it.
    */
   chooseRoom(id: number, key: SettingKey, option: string): void;
+  /**
+   * The Save of a suggestion: the settings of several rooms, as one change by the same
+   * rules. False where nothing goes. `settings.suggestionSaved` hears that the vacuum took it.
+   */
+  chooseRooms(changes: ReadonlyMap<number, RoomValues>): boolean;
   /** The settings of the rooms on the map shown whose change waits or is on its way, as they are to be. */
   roomValues: ReadonlyMap<number, RoomValues>;
   /** The change of one setting of a room that the vacuum has not taken yet, if any. */
@@ -742,6 +748,8 @@ export interface SettingsInput {
    * own come; it changes nothing of what is sent.
    */
   roomsSent?: (call: RoomStart, answer?: boolean) => void;
+  /** The vacuum took the Save of a suggestion for the rooms. */
+  suggestionSaved?: () => void;
   /** The vacuum took an added area (`add_area` answered `ok`). */
   areaTaken?: () => void;
   /** The cleaning order: the call that stores it on the map shown (null without one), and what became of it. */
@@ -1082,7 +1090,7 @@ const notSent = ({ change, reason }: Dropped, t: Translate): string =>
   change.group === 'cleaning'
     ? notSentNotice(change.key as SettingKey, t)
     : change.group === 'rooms'
-      ? roomsNotSent(t, reason === 'settings_changed')
+      ? roomsNotSent(t, reason === 'settings_changed', change.suggested)
       : deviceNotSent(change.key, t);
 
 /**
@@ -1968,7 +1976,7 @@ export function useControls(
         change.group === 'cleaning'
           ? settingNotice(answer, change.key as SettingKey, done.t, done.hass.language)
           : change.group === 'rooms'
-            ? roomSettingsNotice(answer, done.t)
+            ? roomSettingsNotice(answer, done.t, change.suggested)
             : deviceNotice(answer, change.key, done.t);
       console.debug('roborock-dashboard-card: control %s: answered %s', change.key, notice ? notice[1] : 'ok');
       // One the connection or the vacuum left behind changes nothing of the queue any more.
@@ -1983,6 +1991,9 @@ export function useControls(
           return;
         }
         settleRooms(answer, call);
+        if (notice === null && change.suggested) {
+          done.settings.suggestionSaved?.();
+        }
       }
       setQueue(answered(queue.current, change.id, notice === null && !ofRooms).filter(done.changeHolds));
       if (notice === null && !ofRooms) {
@@ -2021,7 +2032,7 @@ export function useControls(
    * caller knows it): nothing is sent then.
    */
   const enqueue = (
-    tapped: Pick<Change, 'group' | 'key' | 'option' | 'time' | 'mode' | 'map' | 'built'> & { tappedAt?: number },
+    tapped: Pick<Change, 'group' | 'key' | 'option' | 'time' | 'mode' | 'map' | 'built' | 'suggested'> & { tappedAt?: number },
     already?: boolean,
   ): boolean => {
     const now = latest.current;
@@ -2075,40 +2086,53 @@ export function useControls(
     }
   };
 
-  const chooseRoom = (id: number, key: SettingKey, option: string) => {
+  /** `next`: what each room is to be, from what it will be without this tap; null for no change. */
+  const changeRooms = (
+    ids: readonly number[],
+    next: (id: number, before: RoomValues, row: RoomRow) => RoomValues | null,
+    suggested = false,
+  ): boolean => {
     const now = latest.current;
     const { table, mark, sending, waiting, built: builtOn, tappedAt = Date.now() } = now.roomsOut();
     const { cleaning: shown, rooms } = now.settings;
-    const row = table?.rooms.find((one) => one.id === id);
     // Also a new mode that the vacuum took and that is not shown yet.
     const modeChanges = queue.current.some((one) => one.group === 'cleaning' && one.key === 'mode' && now.changeHolds(one));
     // Also one of this very moment, which no render has shown.
     const starts = stillHolding().some(([, kind]) => kind === 'clean');
-    if (!table || !row || shown?.mode !== 'custom' || now.settingsBlocked('rooms') || modeChanges || starts) {
-      return;
+    if (!table || shown?.mode !== 'custom' || now.settingsBlocked('rooms') || modeChanges || starts) {
+      return false;
     }
-    const before = waiting.get(id) ?? sending.get(id) ?? row;
-    const values = withValue(before, key, option, rooms!.modes);
-    if (sameRoom(values, before)) {
-      return;
-    }
-    const changed = new Map([...waiting, [id, values]]);
-    if (sameRoom(values, sending.get(id) ?? row)) {
-      // It will be at these settings anyway: it is not written.
-      changed.delete(id);
-    }
-    // From the first tap on the room: a later one does not hide what changed since.
-    // The write on its way may go through or not.
+    const changed = new Map(waiting);
     const built = new Map(builtOn);
-    if (!waiting.has(id)) {
-      built.set(id, [row, sending.get(id) ?? row].map((one) => roomText(one, rooms!.modes)));
+    let any = false;
+    for (const id of ids) {
+      const row = table.rooms.find((one) => one.id === id);
+      const values = row && next(id, waiting.get(id) ?? sending.get(id) ?? row, row);
+      if (!values) {
+        continue;
+      }
+      any = true;
+      if (sameRoom(values, sending.get(id) ?? row) && (row.own || sending.has(id) || !suggested)) {
+        // It will be at these settings anyway: it is not written.
+        changed.delete(id);
+      } else {
+        changed.set(id, values);
+      }
+      // From the first tap on the room: a later one does not hide what changed since.
+      // The write on its way may go through or not.
+      if (!waiting.has(id)) {
+        built.set(id, [row, sending.get(id) ?? row].map((one) => roomText(one, rooms!.modes)));
+      }
+    }
+    if (!any) {
+      return false;
     }
     // One for the rooms before a change of the map goes, not in silence.
     const old = queue.current.filter((one) => one.group === 'rooms' && one.stage === 'waiting' && one.map !== mark);
     setQueue(queue.current.filter((one) => !old.includes(one)));
     // The tap that waits longest counts: none is sent later than the queue lets one.
     const goes = enqueue(
-      { ...ROOM_ROW, option: roomsOption(changed), map: mark, built, mode: 'custom', tappedAt },
+      { ...ROOM_ROW, option: roomsOption(changed), map: mark, built, mode: 'custom', tappedAt, ...(suggested && { suggested }) },
       changed.size === 0,
     );
     // After `enqueue`, which clears the notice of the row.
@@ -2116,7 +2140,18 @@ export function useControls(
     if (goes) {
       sendNext();
     }
+    return goes;
   };
+
+  const chooseRoom = (id: number, key: SettingKey, option: string) => {
+    changeRooms([id], (_, before) => {
+      const values = withValue(before, key, option, latest.current.settings.rooms!.modes);
+      return sameRoom(values, before) ? null : values;
+    });
+  };
+
+  const chooseRooms = (changes: ReadonlyMap<number, RoomValues>) =>
+    changeRooms([...changes.keys()], (id) => changes.get(id)!, true);
 
   const choose = (key: SettingKey, option: string) => {
     const now = latest.current;
@@ -2296,6 +2331,7 @@ export function useControls(
     choose,
     chooseDevice,
     chooseRoom,
+    chooseRooms,
     roomValues,
     roomPending,
     pendingPart: resetting?.part ?? null,

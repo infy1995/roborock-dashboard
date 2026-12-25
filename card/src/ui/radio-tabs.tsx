@@ -1,5 +1,5 @@
 // A few choices side by side, of which one is chosen, as a group of radio buttons:
-// What to clean (ui/room-choice.tsx), how often a clean of the schedule runs, what
+// What to clean (ui/room-choice.tsx), the goals of a suggestion (ui/room-advice.tsx), how often a clean of the schedule runs, what
 // History shows (panels/history/view.tsx) and the weeks or months of its statistics.
 import type { TargetedKeyboardEvent } from 'preact';
 
@@ -33,6 +33,8 @@ export function onRadioKey<T>(
 export interface RadioTab<T extends string> {
   value: T;
   label: string;
+  /** A second line under the label, such as how long it takes. */
+  note?: string;
   /** Dimmed, and no tap or arrow takes it. Never `disabled`, so that a focus on it stays. */
   waits?: boolean;
 }
@@ -47,11 +49,11 @@ export function RadioTabs<T extends string>({ label, tabs, chosen, onChoose }: {
   return (
     <div
       role="radiogroup"
-      class="clean-tabs"
+      class={`clean-tabs${tabs.some(({ note }) => note !== undefined) ? ' with-notes' : ''}`}
       aria-label={label}
       onKeyDown={(event) => onRadioKey(event, tabs, chosen, onChoose)}
     >
-      {tabs.map(({ value, label: name, waits }) => (
+      {tabs.map(({ value, label: name, note, waits }) => (
         <button
           key={value}
           type="button"
@@ -65,6 +67,7 @@ export function RadioTabs<T extends string>({ label, tabs, chosen, onChoose }: {
           onClick={() => !waits && onChoose(value)}
         >
           {name}
+          {note !== undefined && <span class="clean-tab-note">{note}</span>}
         </button>
       ))}
     </div>

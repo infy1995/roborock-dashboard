@@ -3211,6 +3211,150 @@ button.setting-row {
 .room-rows .setting-choice {
   gap: 12px;
 }
+/* "Choose automatically" over them. */
+.control-tinted {
+  height: 44px;
+  border-color: transparent;
+  background: color-mix(in srgb, var(--primary-color) 16%, var(--rr-tint-base, var(--rr-section)));
+  color: var(--rr-primary-ink-strong);
+}
+.control-tinted[aria-disabled='true']:not([aria-busy='true']) {
+  background: var(--rr-tile);
+  color: var(--disabled-text-color, var(--secondary-text-color));
+}
+.suggest-start {
+  width: 100%;
+  margin: 4px 0 8px;
+}
+/* The suggestion for the rooms (ui/room-advice.tsx): the goals, a row of every room with
+   its levels in columns, why under it over the whole width, then Save and Cancel. */
+.suggest .control-note {
+  margin: 8px 0 0;
+}
+.suggest > .control-note:first-child {
+  margin: 0 0 12px;
+}
+.clean-tabs.with-notes {
+  border-radius: 14px;
+}
+.with-notes .clean-tab {
+  min-height: 48px;
+  border-radius: 10px;
+  line-height: 18px;
+}
+.clean-tab-note {
+  display: block;
+  font-size: 12px;
+}
+.suggest-rooms {
+  margin-top: 8px;
+}
+.setting-row.suggest-room {
+  grid-template-columns: minmax(0, 1fr) auto 20px;
+  gap: 2px 10px;
+  min-height: 56px;
+  padding: 8px 0;
+}
+.suggest-room.dim {
+  opacity: 0.5;
+}
+/* The name and the lines under it are cells of the row itself. */
+.suggest-room > .setting-label {
+  display: contents;
+  color: var(--primary-text-color);
+}
+.suggest-room > .setting-label > .suggest-name {
+  grid-area: 1 / 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.suggest-room > .setting-value {
+  grid-area: 1 / 2;
+}
+.suggest-room > .icon {
+  grid-area: 1 / 3;
+}
+.suggest-room .setting-option-note {
+  grid-area: 2 / 1 / auto / -1;
+}
+.suggest-room .setting-option-note > span {
+  display: block;
+}
+.suggest-room .changed {
+  color: var(--rr-primary-ink);
+}
+.suggest-levels {
+  display: grid;
+  grid-template-columns: 42px 36px 18px;
+  gap: 10px;
+  align-items: center;
+  color: var(--secondary-text-color);
+  text-align: start;
+}
+.suggest-passes.changed {
+  font-weight: 500;
+}
+/* A small indicator of how much (ui/level.tsx). */
+.level {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.level-bars {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+}
+.level-bars > span {
+  width: 4px;
+  height: 6px;
+  border-radius: 1px;
+  background: color-mix(in srgb, var(--rr-card) 70%, var(--primary-text-color));
+}
+.level-bars > span:nth-child(2) {
+  height: 9px;
+}
+.level-bars > span:nth-child(3) {
+  height: 12px;
+}
+.level-bars > span:nth-child(4) {
+  height: 15px;
+}
+.level-bars > .on {
+  background: currentColor;
+}
+.suggest-now {
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: var(--rr-tile);
+  font-size: 13px;
+}
+.suggest-now > p {
+  margin: 0;
+}
+.suggest-now > .section-action {
+  margin: 0;
+  padding: 0;
+}
+.suggest-rooms .setting-choice {
+  padding-top: 12px;
+}
+.suggest-row {
+  flex-direction: row;
+  margin-top: 12px;
+}
+.suggest-row > .control {
+  flex: 1;
+  height: auto;
+  min-height: 48px;
+}
+/* The columns of the sheet have a gap of their own. */
+.sheet-foot > .suggest-row {
+  margin-top: 0;
+}
+.sheet-foot > .suggest-why {
+  margin: 0 0 8px;
+}
 :is(.narrow, .split) .setting-rows {
   display: none;
 }

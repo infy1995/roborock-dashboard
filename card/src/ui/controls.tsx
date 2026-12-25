@@ -8,7 +8,8 @@
 // buttons (empty, wash, dry and their Stop) and the actions of a clean that runs
 // (skip, emptying, washing, back to cleaning) are drawn by the same button, as the
 // same pills, in the Dock section and in "This clean". While the cleaning order is edited, its section
-// (ui/order-section.tsx) stands in the place of Clean. The jobs of the dock (its tray, the
+// (ui/order-section.tsx) stands in the place of Clean, as does the suggestion for the rooms
+// (ui/room-advice.tsx) but on a phone, where the sheet holds it. The jobs of the dock (its tray, the
 // vacuum's tank), each with what it does, are the same pills in Maintenance of Settings.
 import type { ComponentChildren, Ref } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
@@ -25,6 +26,7 @@ import { InfoLine } from './no-map-line';
 import { usePress } from './press';
 import { Section } from './section';
 import { roomSettingsRow, startNote, zoneSettingsRow, type RoomsShown, type ZonesShown } from './room-settings';
+import { SuggestionSection, type Suggestion } from './room-advice';
 import { SettingRows, SettingsLine } from './settings';
 import { RoomTabs, type RoomChoice } from './room-choice';
 import { SettingsSheet } from './settings-sheet';
@@ -448,6 +450,7 @@ export function ControlsSection({
   vacuumFirst = null,
   order,
   editor,
+  suggestion = null,
 }: {
   controls: Controls;
   clean: string;
@@ -465,6 +468,8 @@ export function ControlsSection({
   vacuumFirst?: number | null;
   order?: { disabled: boolean; pending?: boolean; open(): void };
   editor?: (main: Ref<HTMLElement>, settings: Ref<HTMLElement>) => ComponentChildren;
+  /** The open suggestion for the rooms: in the place of the section, on a phone of what the sheet holds. */
+  suggestion?: Suggestion | null;
 }) {
   const { main, dock } = controls.buttons;
   // Whether the rows (wide and medium) can be seen; the open sheet counts as on screen too.
@@ -481,16 +486,18 @@ export function ControlsSection({
   const sheet = !!cleaning && cleaning.editable && (!!main || !!dock);
   // A card that left the phone forms closes the sheet: the open state alone would keep it.
   const sheetOpen = open && sheet && phone;
-  const editing = !!editor;
+  // What stands in the place of the section.
+  const editing = editor ? 'order' : suggestion && !phone ? 'suggestion' : null;
   // Noted in a layout effect, in the commit that closes the dialog: its close event
   // can come before a passive effect, and `onClose` must find the note.
   useLayoutEffect(() => {
     // No sheet any more (read-only, unavailable): its dialog goes without a close event
     // that `onClose` would hear, so the note must not outlive it.
-    widened.current = open && sheet && !phone ? true : sheet ? widened.current : false;
+    // Nor where something else takes the place of the rows, which takes the focus itself.
+    widened.current = editing === null && sheet && ((open && !phone) || widened.current);
   });
   useEffect(() => {
-    // Nor under the editor of the order, which takes the place of the section.
+    // Nor under what takes the place of the section.
     if (open && (!sheet || editing)) {
       setOpen(false);
     } else if (open && !phone) {
@@ -502,13 +509,17 @@ export function ControlsSection({
   const report = useRef(onShown);
   report.current = onShown;
   useEffect(() => {
-    report.current?.(rowsOn || sheetOpen);
-  }, [rowsOn, sheetOpen]);
+    // An open suggestion goes by the settings of the rooms, as the rows do.
+    report.current?.(rowsOn || sheetOpen || editing === 'suggestion');
+  }, [rowsOn, sheetOpen, editing]);
   const wasEditing = useRef(editing);
   // Read while the editor is still on the page: the root it stands in, if the focus
   // leaves with it. The section may draw nothing afterwards.
   const leaving = useRef<ShadowRoot | null>(null);
+  // The rows come back with the row open that the suggestion was opened from.
+  const back = useRef<'rooms' | null>(null);
   if (wasEditing.current && !editing) {
+    back.current = wasEditing.current === 'suggestion' ? 'rooms' : null;
     const held = [section.current, settingsSection.current].find((one) => holdsFocus(one));
     leaving.current = held ? (held.getRootNode() as ShadowRoot) : null;
   }
@@ -516,6 +527,7 @@ export function ControlsSection({
     if (wasEditing.current === editing) {
       return;
     }
+    const left = wasEditing.current;
     wasEditing.current = editing;
     // The one the form shows: on a phone the head of the other is hidden.
     const visible = phone ? settingsSection.current : section.current;
@@ -525,7 +537,7 @@ export function ControlsSection({
         focusIfLost(visible);
       }
     } else if (leaving.current) {
-      const action = visible?.querySelector<HTMLElement>('.section-action');
+      const action = visible?.querySelector<HTMLElement>(left === 'suggestion' ? '.suggest-start' : '.section-action');
       if (action) {
         action.focus();
       } else {
@@ -550,7 +562,7 @@ export function ControlsSection({
     <p class="control-note control-advice">{t('controls.vacuum_first', { n: vacuumFirst })}</p>
   );
   const rows = cleaning && (
-    <SettingRows cleaning={cleaning} controls={controls} own={own} t={t} onShown={setRowsOn} onAskMode={onAskMode} />
+    <SettingRows cleaning={cleaning} controls={controls} own={own} startOpen={back.current} t={t} onShown={setRowsOn} onAskMode={onAskMode} />
   );
   const line = cleaning && (
     <>
@@ -578,6 +590,7 @@ export function ControlsSection({
           cleaning={cleaning}
           controls={controls}
           own={own}
+          suggestion={suggestion}
           note={startLine}
           advice={advice}
           onAskMode={onAskMode}
@@ -621,6 +634,9 @@ export function ControlsSection({
   );
   if (editor) {
     return <>{editor(section, settingsSection)}</>;
+  }
+  if (suggestion && !phone) {
+    return <SuggestionSection suggestion={suggestion} sectionRef={section} t={t} />;
   }
   // On a phone the section of the Settings line carries the title, where there is one:
   // the hidden one of the buttons would be read as a second section of the same name.

@@ -263,6 +263,7 @@ export function SettingRows({
   controls,
   t,
   own = null,
+  startOpen = null,
   onShown,
   onAskMode,
 }: {
@@ -270,6 +271,8 @@ export function SettingRows({
   controls: RowControls;
   t: Translate;
   own?: OwnRow | null;
+  /** The row that is open at first, as they come back from what `own` opened in their place. */
+  startOpen?: OwnRow['id'] | null;
   onShown?: (shown: boolean) => void;
   onAskMode?: () => void;
 }) {
@@ -286,7 +289,7 @@ export function SettingRows({
     console.debug('roborock-dashboard-card: settings: mode %s', view.mode);
   }, [view.mode]);
 
-  const [open, setOpen] = useState<RowId | OwnRow['id'] | null>(null);
+  const [open, setOpen] = useState<RowId | OwnRow['id'] | null>(startOpen);
   // What the water slider was moved to: the row shows it until the robot's value comes.
   const [draft, setDraft] = useState<string | null>(null);
   const items = useRef(new Map<RowId | OwnRow['id'], HTMLElement>());

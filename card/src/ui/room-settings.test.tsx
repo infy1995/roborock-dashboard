@@ -24,7 +24,7 @@ const controlsOf = (more: Partial<Controls> = {}) =>
     buttons: controlState('docked', { state: null, active: false }),
     station: [], pending: new Set(), busy: false, blocked: false, note: null, notices: [],
     pendingSettings: new Map(), disabledSettings: new Set(), settingsBlocked: () => false,
-    choose: vi.fn(), chooseRoom: vi.fn(), roomValues: new Map(), roomPending: () => null,
+    choose: vi.fn(), chooseRoom: vi.fn(), chooseRooms: vi.fn(), roomValues: new Map(), roomPending: () => null,
     dockActions: [], cleanActions: [], routines: 'hidden',
     ...more,
   }) as unknown as Controls;

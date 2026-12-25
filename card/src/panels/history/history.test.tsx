@@ -582,7 +582,7 @@ describe('history details', () => {
       ['Uruchomione z', 'Przycisk na robocie'],
       ['Rodzaj', 'Nieznane (0)'],
       ['Powód zakończenia', 'Nieznane (1)'],
-      ['Przejścia', '1'],
+      ['Przejazdy', '1'],
       ['Błąd', 'Brak'],
     ]);
     expect(back(root)!.textContent).toBe('Historia');

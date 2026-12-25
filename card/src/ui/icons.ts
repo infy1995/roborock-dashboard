@@ -6,6 +6,7 @@ import {
   mdiAirFilter,
   mdiAlertCircleOutline,
   mdiAlertOutline,
+  mdiAutoFix,
   mdiBatteryAlertVariantOutline,
   mdiBatteryClockOutline,
   mdiBrush,
@@ -162,6 +163,8 @@ export const ICONS = {
   route: mdiRoutes,
   // The settings of each room (ui/room-settings.tsx), not the area of a clean (`area`).
   rooms: mdiDoorOpen,
+  // What the card suggests for them (ui/room-advice.tsx).
+  suggest: mdiAutoFix,
   // The one set of settings of the drawn zones (ui/room-settings.tsx), not the drawing of them.
   zoneSettings: mdiVectorSquare,
   // A setting that was not read: a tap on its row asks for it again.

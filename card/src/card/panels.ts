@@ -30,6 +30,7 @@ import { hasSettings, SettingsPanel } from '../panels/settings';
 import type { CleanOrder } from '../data/order';
 import type { Form } from '../ui/form';
 import type { Picture, ShapeMemory } from '../ui/map-picture';
+import type { Suggestion } from '../ui/room-advice';
 import type { RoomChoice } from '../ui/room-choice';
 import type { RoomsShown, ZonesShown } from '../ui/room-settings';
 import type { IconName } from '../ui/icons';
@@ -50,6 +51,8 @@ export type PanelControls = Controls & {
   roomSettings: RoomsShown | null;
   /** The settings of the drawn zones, where Clean starts them with their own (in Customize); else null. */
   zoneSettings: ZonesShown | null;
+  /** The suggestion for the rooms while it is open. */
+  suggestion: Suggestion | null;
   settingsShown(shown: boolean): void;
   /** A tap on the mode not read yet: the card asks the vacuum once more. */
   askMode(): void;
