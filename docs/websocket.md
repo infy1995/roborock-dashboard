@@ -1194,8 +1194,8 @@ with core's sensors of the part, not in this answer.
 Stores the order in which the robot cleans the rooms of the current map, as the
 Roborock app does (compared with the app plugin): the robot gets
 `set_clean_sequence` with the ids, and keeps the order for the cleans to come. An
-empty list clears it. The robot is slow to confirm: the answer takes 10 to 13
-seconds, and another control meanwhile is `busy` (a `set_setting`, `set_device_setting` or `set_room_settings` after about 5 seconds).
+empty list clears it. The robot usually does not confirm it over the local connection, so it goes
+over the cloud at once; the answer usually takes about a second. Another control meanwhile is `busy` (a `set_setting`, `set_device_setting` or `set_room_settings` after about 5 seconds).
 
 It is `refused`, and sends nothing, with one of these reasons, the first that
 applies:
@@ -1207,8 +1207,7 @@ applies:
 | `map_changed` | As for `rooms`, also for an empty list. |
 | `not_offered` | A room is not on the map, there more than once, or there are more than 16. |
 
-A robot that refuses the order itself is `failed`, also when it took the order and
-refused only the library's second send of it (a clean started meanwhile). After `timeout` or `failed` ask
+A robot that refuses the order itself is `failed`. After `timeout` or `failed` ask
 [`clean_order`](#roborock_dashboardclean_order) for what the robot holds.
 
 ### `set_room_settings`
@@ -1246,7 +1245,7 @@ applies; those up to the first room not on the map before the robot is asked, to
 After the write the integration reads the settings again, and that read decides: `ok` when they are
 as asked, whatever the robot answered to the write; `timeout` when the robot
 confirmed the write but they are not. Without an answer to that read, or when the current
-map or its rooms changed meanwhile, the answer to the write counts. The control may take up to about a minute when the robot is slow to answer.
+map or its rooms changed meanwhile, the answer to the write counts. The control may take up to about a minute when the robot is slow to answer, longer when the cloud connection itself hangs.
 On a robot that keeps no passes for a room (its `passes` has no `options`) the passes are not
 written: a number the robot has for the room all the same stays, and `room_settings` shows it.
 

@@ -11,12 +11,15 @@ changes bump the minor version.
 
 ### Fixed
 
+- Saving the settings of the rooms or the order of the rooms usually takes about a second
+  instead of more than ten. The vacuum usually does not answer these two over the local
+  connection, so they now go over the cloud at once.
 - **Statistics: the time of a room.** It was too long when the vacuum went to its dock or paused
   in the middle of the room. Now only the time of cleaning counts.
 - **Statistics: which rooms were cleaned.** A room no longer counts as cleaned when the clean was
   ended while the vacuum was in it. Rooms that it had finished by then now count.
 
-Both are corrected also for the cleans that are still in your history. Older ones keep their
+Both statistics are corrected also for the cleans that are still in your history. Older ones keep their
 figures.
 
 ## [0.20.0] - 2026-12-25

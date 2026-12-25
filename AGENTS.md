@@ -328,12 +328,8 @@ state of a board says so (FRONTEND rule 10).
   gives, without a check of the robot's state (as the app);
   `set_clean_sequence` with the room ids in their order (`[]` clears it), only
   on a robot with feature 123 that waits idle or on its dock without an open
-  clean, for rooms of the current map and grid. The robot confirms it after 10
-  to 13 s, so the library sends it a second time by itself; we send it once. The
-  same order stored twice is the same order, but `failed` may also mean that only
-  that second send was refused (a clean started meanwhile), so the next read
-  asks the robot; the whole home with `app_start` and `[{"clean_mop": 0}]`, also in
-  custom mode, only while the robot waits idle, on its dock or asleep off it,
+  clean, for rooms of the current map and grid; the whole home with `app_start` and
+  `[{"clean_mop": 0}]`, also in custom mode, only while the robot waits idle, on its dock or asleep off it,
   without an open clean (the same command would resume it) or a start watched;
   during a clean `app_skip_current_cleaning_area` with `{"source": 2}`, only on a
   robot with that feature, while it cleans and is still at the place the user saw;
@@ -354,7 +350,19 @@ state of a board says so (FRONTEND rule 10).
   neither checked nor switched, and no `start_edit_map` is sent. The table is read back in
   the same control, and that decides: `ok` with the change there, whatever the robot
   answered to the write, `timeout` when it said ok without it; without a read-back of
-  the same map and rooms the answer to the write counts. The three may hold the slot for up to about a minute.
+  the same map and rooms the answer to the write counts. The three may hold the slot for up to about a minute,
+  longer when the MQTT connection itself hangs.
+- The order and the settings of the rooms (`set_clean_sequence` and
+  `set_customize_clean_mode`) go over MQTT at once, on the library's public MQTT-only
+  channel (`maps.rpc_channel`), as the vacuum usually does not answer these two over the
+  local connection. There the library sends nothing a second time. Only when surely nothing
+  was sent (the library gives no such channel, or a failure before the publish, as no
+  connection: `_NOT_SENT_TEXTS` of `source.py`) the command goes once more, the library's
+  usual way. Silence is `timeout`, the robot's error answer `failed`, and any other failure
+  `timeout`: nothing is sent again. Known limit: a vacuum that is itself off the cloud while
+  Home Assistant's connection to it works gives no answer, so these two end in `timeout`.
+  They are not sent again over the local connection, as a second send after silence could
+  undo a newer change.
 - The two starts with settings of their own, approved and compared the same way, but
   tried on the simulated vacuum only: rooms with `app_segment_clean_subdivision` and
   zones with `app_zoned_clean_subdivision`, each one object (not in a list), only on a
@@ -501,11 +509,11 @@ state of a board says so (FRONTEND rule 10).
   (`CommandRule.once`): we stop waiting after `SEND_ONCE_SECONDS` (9 s) and answer
   `timeout` (the log says `given up before a second send`). Only silence is cut
   off: after a local connection that fails at once, an error answer or one the
-  library cannot take for a result, it still asks over the cloud. The settings of the
-  rooms, the other settings of
+  library cannot take for a result, it still asks over the cloud. The other settings of
   the dock, the five of the floors that go during a clean and those of the vacuum itself
   (the volume, the voice assistant, the lights, the child lock, off-peak charging, the
-  offline map and do not disturb with its hours) may go twice: each command
+  offline map and do not disturb with its hours) may go twice, and so may the order and
+  the settings of the rooms, but only when they could not go over MQTT (above): each command
   carries the whole value (that of the rooms the whole table), so the second changes nothing, unless the same setting was
   changed again meanwhile: then it could undo that change.
 - A skip, back to the clean and the two jobs of the dock, as the dock's drying, what do not disturb

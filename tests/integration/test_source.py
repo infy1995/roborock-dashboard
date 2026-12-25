@@ -1038,6 +1038,16 @@ OUR_FAILURES = [
     RoborockConnectionException("Not connected to device"),
     RoborockTimeout("made-up"),
     RoborockException(),
+    RoborockException("Error subscribing to topic: made-up"),
+    RoborockException("Error starting MQTT session: made-up"),
+    RoborockException("Unexpected error starting session: made-up"),
+    RoborockException("Authorization error starting MQTT session: made-up"),
+    RoborockException("Failed to encode MQTT message: made-up"),
+    RoborockException("Failed to send message: made-up"),
+    RoborockException("Failed to connect to device with any known protocol"),
+    RoborockException("Not connected to device"),
+    RoborockException("Network info failed for device made-up"),
+    RoborockException("Error connecting to local device made-up"),
 ]
 
 

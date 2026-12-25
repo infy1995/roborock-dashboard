@@ -691,7 +691,7 @@ export interface Controls {
   resetPart(part: PartKey): void;
   /** Stores the cleaning order of the rooms, once, as `order`, unless the choice waits (`choiceDisabled`). */
   saveOrder(segments: number[]): void;
-  /** Whether that save waits for its answer, which takes 10 to 20 s. */
+  /** Whether that save waits for its answer, usually about a second. */
   savingOrder: boolean;
   /**
    * A notice of the card's own, which goes like the controls' notices; with

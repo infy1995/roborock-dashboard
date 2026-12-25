@@ -50,6 +50,7 @@ async def test_a_change_of_one_room_keeps_the_others(
 
     table = copy.deepcopy(vacuum.room_table)
     before = len(vacuum.sent)
+    before_mqtt = len(vacuum.over_mqtt)
 
     read = await ask("room_settings")
     assert read["code"] == "ok"
@@ -93,4 +94,6 @@ async def test_a_change_of_one_room_keeps_the_others(
         "set_customize_clean_mode",
         "get_customize_clean_mode",
     ]
+    # The vacuum usually does not answer the write over the local connection.
+    assert vacuum.over_mqtt[before_mqtt:] == ["set_customize_clean_mode"]
     assert [name for name, _ in vacuum.sent[before:]].count("app_get_init_status") == 1

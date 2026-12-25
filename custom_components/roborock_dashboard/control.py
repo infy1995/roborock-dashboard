@@ -1087,12 +1087,10 @@ def _build_order(
     than ``MAX_ORDER_ROOMS`` rooms, a room twice or one that is no room of the
     map (``not_offered``).
 
-    The robot confirms it over the cloud only, so the library, which asks over
-    the local connection first, sends it again itself after 10 s and the answer
-    takes 10 to 13 s. The same order stored twice is the same order, but
-    ``failed`` may also mean that only the second send was refused (a clean
-    started meanwhile), so the order is then not known and the next read asks
-    the robot.
+    The robot usually does not confirm it over the local connection, so it goes over
+    the cloud at once
+    (``Source.async_send``). After any answer but ``ok`` the order is not known and
+    the next read asks the robot.
     """
     if not context.features.is_order_clean_supported:
         raise ControlRefused("not_offered", "no feature 123")

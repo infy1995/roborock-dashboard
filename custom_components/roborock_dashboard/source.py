@@ -96,6 +96,7 @@ from .parsing.timers import (
     parse_timer_summary,
     parse_timezone,
 )
+from .util import short_id
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -112,6 +113,10 @@ MAX_PAGES = 20
 NO_MAP = 63  # The map flag of "no map".
 RECORD_COMMAND = "get_clean_record"
 TIMELINE_COMMAND = "get_clean_detail"
+# The writes that the vacuum usually does not answer over the local connection, but does
+# over the cloud: asked the library's usual way, over the local one first, such a write
+# takes over 10 s and goes out twice.
+_MQTT_COMMANDS: Final = frozenset({"set_clean_sequence", "set_customize_clean_mode"})
 # The settings that core does not read, and the robot's location: the command, its
 # parameters and the parser of the answer. A text: not among the library's commands.
 DEVICE_READS: Final[
@@ -819,6 +824,10 @@ class CleanDataSource(Protocol):
         ``SEND_ONCE_SECONDS``. Only silence is cut off: after a local connection
         that fails at once, an error answer or one the library cannot take for a
         result the library still asks over the cloud.
+
+        The order of the rooms and their settings (``_MQTT_COMMANDS``) go over MQTT
+        at once and are not sent again, except by the library's usual way when they
+        surely did not go out.
         """
         ...
 
@@ -848,12 +857,45 @@ _FAILURE_TEXTS = (
     "Command timed out after ",
     "Failed to publish MQTT message: ",
     "Failed to encode MQTT message: ",
+    "Error subscribing to topic: ",
+    "Error starting MQTT session: ",
+    "Unexpected error starting session: ",
+    "Authorization error starting MQTT session: ",
     "Failed to send message: ",
     "Failed to connect to device with any known protocol",
     "Not connected to device",
     "Network info failed for device ",
     "Error connecting to local device ",
 )
+
+# The session did not start, which it does before it subscribes or publishes anything.
+_NOT_STARTED_TEXTS = (
+    "Error starting MQTT session: ",
+    "Unexpected error starting session: ",
+    "Authorization error starting MQTT session: ",
+)
+# Those of a command over MQTT that surely did not go out: no connection, or a failure
+# before the publish. Not a publish that failed on the way, which may have arrived.
+_NOT_SENT_TEXTS = (
+    *_NOT_STARTED_TEXTS,
+    "No available connection to send command",
+    "Failed to publish MQTT message: Could not publish message, "
+    "MQTT client not connected",
+    "Failed to encode MQTT message: ",
+    "Error subscribing to topic: ",
+)
+
+
+def _surely_not_sent(err: RoborockException) -> bool:
+    """Whether a command over MQTT failed before anything went out.
+
+    A text with "timed out" is told as a timeout and does not count, but for a session
+    that did not start: a firewall that drops the cloud ends so every time.
+    """
+    text = str(err)
+    if text.startswith(_NOT_STARTED_TEXTS):
+        return True
+    return text.startswith(_NOT_SENT_TEXTS) and "timed out" not in text
 
 
 @contextmanager
@@ -1787,13 +1829,53 @@ class RawCommandSource:
             ),
         )
 
+    async def _async_send_over_mqtt(
+        self, command: str, params: list[Any] | dict[str, Any]
+    ) -> object:
+        """Send one of ``_MQTT_COMMANDS`` over the library's MQTT channel, once.
+
+        The channel is that of core's map list, the library's public one that has no
+        second connection to send over. Only what surely did not go out is sent the
+        library's usual way; any other failure passes through.
+        """
+        short = short_id(str(read_attr(self._device_info, "duid") or ""))
+        why: Exception
+        try:
+            channel = self._api.maps.rpc_channel  # ValueError: not set up
+        except (AttributeError, ValueError) as err:
+            why = err
+        else:
+            _LOGGER.debug("Sending %s of %s over MQTT", command, short)
+            try:
+                response: object = await channel.send_command(command, params=params)
+            except RoborockException as err:
+                if not _surely_not_sent(err):
+                    raise
+                why = err
+            else:
+                return response
+        _LOGGER.debug(
+            "Sending %s of %s over MQTT failed before it went out (%s), "
+            "sent the usual way",
+            command,
+            short,
+            type(why).__name__,
+        )
+        usual: object = await self._api.command.send(command, params)
+        return usual
+
     async def async_send(
         self, command: str, params: list[Any] | dict[str, Any], *, once: bool = False
     ) -> object:
+        send = (
+            self._async_send_over_mqtt
+            if command in _MQTT_COMMANDS
+            else self._api.command.send
+        )
         with _timeouts_told_apart(ControlTimeout, "control"):
             try:
                 async with asyncio.timeout(SEND_ONCE_SECONDS if once else None):
-                    response: object = await self._api.command.send(command, params)
+                    response: object = await send(command, params)
             except TimeoutError as err:
                 raise ControlTimeout("a control request timed out") from err
             except RoborockException as err:

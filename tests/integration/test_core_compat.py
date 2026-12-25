@@ -1,5 +1,6 @@
 """Early warning when the core Roborock integration changes its internals."""
 
+import asyncio
 import importlib
 import inspect
 import json
@@ -9,7 +10,7 @@ from dataclasses import fields
 from datetime import timedelta
 from types import SimpleNamespace
 from typing import Any
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 from homeassistant.components.roborock import binary_sensor as binary_sensor_module
@@ -80,7 +81,7 @@ from roborock.exceptions import (
     RoborockInvalidStatus,
     RoborockUnsupportedFeature,
 )
-from roborock.mqtt import health_manager
+from roborock.mqtt import health_manager, roborock_session
 from roborock.protocols.v1_protocol import (
     RequestMessage,
     SecurityData,
@@ -380,12 +381,67 @@ def test_library_raises_the_robot_s_error_answers_as_the_source_tells_them(
     assert robot_answered(error)
     # The library's own failures are texts of their own (``_FAILURE_TEXTS``).
     library = inspect.getsource(v1_channel) + inspect.getsource(mqtt_channel)
-    library += inspect.getsource(local_channel)
+    library += inspect.getsource(local_channel) + inspect.getsource(roborock_session)
     for text in source_module._FAILURE_TEXTS:
-        assert f'Exception("{text}' in library or f'Exception(f"{text}' in library, text
+        assert f'("{text}' in library or f'(f"{text}' in library, text
     assert not robot_answered(
         RoborockException("No available connection to send command")
     )
+
+
+def test_library_offers_an_mqtt_channel_of_its_own_for_two_writes() -> None:
+    # The order and the settings of the rooms go over the channel of core's map list,
+    # the library's MQTT-only one: with one strategy it sends nothing twice.
+    assert "maps" in PropertiesApi.__annotations__
+    trait = MapsTrait(SimpleNamespace())
+    assert isinstance(type(trait).rpc_channel, property)
+    assert type(trait).mqtt_rpc_channel is True
+    choose = inspect.getsource(PropertiesApi._get_rpc_channel)
+    assert re.search(
+        r'hasattr\(trait, "mqtt_rpc_channel"\):\s*return self._mqtt_rpc_channel', choose
+    )
+    channel = inspect.getsource(v1_channel.V1Channel.mqtt_rpc_channel.fget)
+    assert "RpcChannel(lambda: [self._create_mqtt_rpc_strategy()]" in channel
+    # Not set up it has no channel, which is one of these errors.
+    with pytest.raises((AttributeError, ValueError)):
+        _ = trait.rpc_channel
+    # Subscribed before it publishes, so a failure to subscribe sent nothing.
+    send = inspect.getsource(v1_channel.RpcChannel._send_rpc)
+    assert send.index("channel.subscribe(") < send.index("channel.publish(")
+
+
+def test_library_words_what_surely_was_not_sent_as_the_source_expects() -> None:
+    library = "".join(
+        inspect.getsource(module)
+        for module in (v1_channel, mqtt_channel, roborock_session)
+    )
+    for text in source_module._NOT_SENT_TEXTS:
+        # That of a publish has the channel's words, then those of the session.
+        for part in re.split(r"(?<=MQTT message: )", text):
+            assert part in library, text
+
+
+async def test_library_composes_the_texts_of_a_failed_publish() -> None:
+    # The whole text as the library raises it, not only its parts.
+    session = SimpleNamespace(_client=None, _client_lock=asyncio.Lock())
+
+    async def publish(topic: str, message: bytes, qos: Any) -> None:
+        await roborock_session.RoborockMqttSession.publish(session, topic, message, qos)
+
+    channel = SimpleNamespace(
+        _encoder=lambda message: b"",
+        _logger=Mock(),
+        _mqtt_session=SimpleNamespace(publish=publish),
+        _publish_topic="topic",
+    )
+    with pytest.raises(RoborockException) as not_connected:
+        await mqtt_channel.MqttChannel.publish(channel, Mock())
+    channel._encoder = Mock(side_effect=ValueError("broken"))
+    with pytest.raises(RoborockException) as not_encoded:
+        await mqtt_channel.MqttChannel.publish(channel, Mock())
+
+    assert source_module._surely_not_sent(not_connected.value)
+    assert source_module._surely_not_sent(not_encoded.value)
 
 
 def test_library_restarts_a_sick_mqtt_session_as_the_pause_expects() -> None:
