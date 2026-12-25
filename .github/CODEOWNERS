@@ -28,3 +28,4 @@
 /card/vite.config.ts @infy1995
 /card/vite.demo.config.ts @infy1995
 /card/playwright.config.ts @infy1995
+/card/playwright.webkit.config.ts @infy1995

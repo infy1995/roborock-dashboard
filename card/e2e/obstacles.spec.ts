@@ -4,7 +4,7 @@
 // map; their photos are drawings.
 import type { Locator, Page } from '@playwright/test';
 import type { RoborockDashboardCard } from '../src/card/element';
-import { CORE_MAP, drawn, expect, loadedMap, openDemo, resize, test } from './card';
+import { CORE_MAP, drawn, expect, loadedMap, openDemo, resize, test, touchSession } from './card';
 
 /** Where the recording has its obstacles, in pixels of its map picture of 736 x 496. */
 const SPOTS = {
@@ -551,7 +551,7 @@ test.describe('the view of an obstacle on a phone', { tag: '@phone' }, () => {
     const card = await openObstacles(page);
     await card.getByRole('button', { name: 'Zoom in', exact: true }).tap();
     await expect.poll(() => transformOf(card)).not.toBe('');
-    const session = await page.context().newCDPSession(page);
+    const session = await touchSession(page);
     const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', points: [number, number][]) =>
       session.send('Input.dispatchTouchEvent', {
         type,
