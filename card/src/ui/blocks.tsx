@@ -180,6 +180,16 @@ export const PART_NAMES: Record<PartKey, MessageKey> = {
   strainer: 'part.strainer',
 };
 
+/** How to clean each part; of three the words that their warnings have too. */
+export const PART_HINTS: Record<PartKey, MessageKey> = {
+  filter: 'part.hint_filter',
+  main_brush: 'advice.main_brush',
+  side_brush: 'advice.side_brush',
+  sensor: 'advice.sensors',
+  dock_brush: 'part.hint_dock_brush',
+  strainer: 'part.hint_strainer',
+};
+
 export const PART_ICONS: Record<PartKey, IconName> = {
   filter: 'filter',
   main_brush: 'mainBrush',
@@ -192,14 +202,16 @@ export const PART_ICONS: Record<PartKey, IconName> = {
 /** What a due part asks for: the sensors and the strainer (or tray) are cleaned, the others replaced. */
 export const isCleaned = (part: PartKey) => part === 'sensor' || part === 'strainer';
 
+/** The parts whose counter tells their wear: cleaning them is no reason to reset it. */
+export const isWorn = (part: PartKey) => part === 'filter' || part === 'main_brush' || part === 'side_brush';
+
 /**
  * A part as the maintenance screen of the Roborock app shows it: its icon, its
  * name with the hours used of its life below, the share left (or that it is due)
  * on the right, then the bar. In a unit that is not one of a time, Home
  * Assistant's words of the time left instead. A part with little left says so
- * on a line of its own under the hours used, or under the name without them. With `onToggle` the row is a button that opens and
- * closes what stands under it (`children`), with a chevron; without, it only
- * tells.
+ * on a line of its own under the hours used, or under the name without them. The row is a button with a chevron that opens and
+ * closes what stands under it (`children`).
  */
 export function PartRow({
   part,
@@ -225,7 +237,7 @@ export function PartRow({
   /** A tap does nothing now. */
   disabled?: boolean;
   buttonRef?: Ref<HTMLButtonElement>;
-  onToggle?: () => void;
+  onToggle: () => void;
   children?: ComponentChildren;
 }) {
   const cleaned = isCleaned(part.key);
@@ -244,22 +256,7 @@ export function PartRow({
         ? t('tiles.left', { value: part.text })
         : null;
   const look = part.overdue ? 'part due' : part.soon ? 'part soon' : 'part';
-  const row = (
-    <>
-      <Icon name={PART_ICONS[part.key]} size={20} />
-      <span class="part-text">
-        <span class="part-name">{t(tray && part.key === 'strainer' ? 'part.tray' : PART_NAMES[part.key])}</span>
-        {detail !== null && <span class="part-used">{detail}</span>}
-        {part.soon && <span class="part-soon">{t(cleaned ? 'part.clean_soon' : 'part.replace_soon')}</span>}
-      </span>
-      {left !== null && <span class={part.overdue ? 'part-left replace' : 'part-left'}>{left}</span>}
-      {onToggle && (waiting ? <Spinner size={20} /> : <Icon name={expanded ? 'collapse' : 'next'} size={20} />)}
-      {part.left !== null && (
-        <span class="part-bar" aria-hidden="true" style={{ '--left': String(part.left) }} />
-      )}
-    </>
-  );
-  return onToggle ? (
+  return (
     <li>
       <button
         ref={buttonRef}
@@ -270,12 +267,20 @@ export function PartRow({
         aria-busy={waiting || undefined}
         onClick={() => !disabled && onToggle()}
       >
-        {row}
+        <Icon name={PART_ICONS[part.key]} size={20} />
+        <span class="part-text">
+          <span class="part-name">{t(tray && part.key === 'strainer' ? 'part.tray' : PART_NAMES[part.key])}</span>
+          {detail !== null && <span class="part-used">{detail}</span>}
+          {part.soon && <span class="part-soon">{t(cleaned ? 'part.clean_soon' : 'part.replace_soon')}</span>}
+        </span>
+        {left !== null && <span class={part.overdue ? 'part-left replace' : 'part-left'}>{left}</span>}
+        {waiting ? <Spinner size={20} /> : <Icon name={expanded ? 'collapse' : 'next'} size={20} />}
+        {part.left !== null && (
+          <span class="part-bar" aria-hidden="true" style={{ '--left': String(part.left) }} />
+        )}
       </button>
       {children}
     </li>
-  ) : (
-    <li class={look}>{row}</li>
   );
 }
 

@@ -226,7 +226,7 @@
       "width": 1440,
       "height": null,
       "stage": "now",
-      "later": "The hint of each part at the top of the tile, the sentence about the counter, and the rows as buttons without the controls too (release 0.21.0). The rest is built: the Parts rows as buttons with a chevron, the amber row at 20% or less with \"Replace soon\" or \"Clean soon\" on its own line, the question under a row, sending, the notice after no answer, in the warnings and under the row.",
+      "later": "Nothing: all is built. The Parts rows as buttons with a chevron, the amber row at 20% or less with \"Replace soon\" or \"Clean soon\" on its own line, the hint of each part at the top of the tile, the sentence about the counter and the question under it, sending, the notice after no answer, in the warnings and under the row, and controls: false, where the tile has the hint alone.",
       "demo": null
     },
     {
@@ -235,8 +235,8 @@
       "width": 1330,
       "height": null,
       "screens": "Three phone screens of 390×844 px, scrolled to Parts: the filter opened, a part of the dock opened, and without the controls.",
-      "stage": "redesign",
-      "later": "All of it (release 0.21.0).",
+      "stage": "now",
+      "later": "Nothing: all is built.",
       "demo": null
     },
     {

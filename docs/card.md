@@ -697,7 +697,7 @@ comes on the screen, at most every 10 minutes, so a change made in the Roborock 
 "Now" shows what the core Roborock integration's own entities tell about the
 vacuum and its dock in sections of their own: "This clean" while it cleans, the
 Dock and the parts. The values are read-only; the Dock has buttons for dock
-actions (see [Controls](#controls)), and the counter of a part can be reset.
+actions (see [Controls](#controls)), and a part opens how to clean it and the reset of its counter.
 
 | Section | While the vacuum cleans | Between cleans |
 | --- | --- | --- |
@@ -723,10 +723,15 @@ actions (see [Controls](#controls)), and the counter of a part can be reset.
   it, without a share. Parts stay while the vacuum cleans.
 - A part with 20% or less left turns amber and says "Replace soon" on a line of
   its own, the sensors and the strainer or tray "Clean soon".
-- **Resetting a counter.** After you replaced or cleaned a part, tap its row (on
-  the dock or during a clean): the card asks "Part replaced? The counter starts
+- **How to clean a part.** Tap its row (on the dock or during a clean) and a tile under it says
+  how, one part at a time; a second tap or Esc closes it. These are short general hints: the
+  manual of your vacuum comes first. The filter and the brushes of the vacuum wear out, so for
+  them the card adds "Don't reset the counter after cleaning only: it shows how worn the part
+  is."
+- **Resetting a counter.** Under the hint the card asks "Part replaced? The counter starts
   again, and this cannot be undone." with "Reset the counter" and "Cancel"
-  (Esc or a second tap on the row also closes it). It is the only control that
+  (Esc or a second tap on the row also closes it). Reset it after you replaced the part, or
+  cleaned the sensors, the strainer or the tray. It is the only control that
   asks first. The row shows a ring until the new value comes, at most about 10
   seconds after the vacuum confirmed; a part that was at 100% keeps its value,
   and a part shown without a share keeps the ring for the full 10 seconds.
@@ -738,7 +743,7 @@ actions (see [Controls](#controls)), and the counter of a part can be reset.
   you open the question of that row again,
   the question stands in its place. "This counter can't be reset from the card." means that the
   core Roborock integration gives no counter of that part. With
-  `controls: false` the rows only show the values.
+  `controls: false` a row opens the hint alone.
 - A value that Home Assistant does not have (no such entity on your vacuum, or
   one that is disabled, unavailable or unknown) is left out, and so is a section
   with nothing in it. The state and the battery are not repeated: they are in

@@ -325,8 +325,8 @@ test.describe('the fade at the bottom edge of a box that scrolls', { tag: '@desk
       const start = await fade(box);
       expect(start.more, selector).toBe(true);
       expect(start.mask, selector).toContain('linear-gradient');
-      // What lies in the faded strip still takes the click: a row (one that opens
-      // nothing), scrolled to 6 px above the bottom edge while more lies below, gets it.
+      // What lies in the faded strip still takes the click: a row, scrolled
+      // to 6 px above the bottom edge while more lies below, gets it.
       const at = await box.evaluate((element) => {
         const bottom = element.getBoundingClientRect().bottom - 6;
         const rows = [...element.querySelectorAll<HTMLElement>('.part, .step')];
@@ -345,6 +345,8 @@ test.describe('the fade at the bottom edge of a box that scrolls', { tag: '@desk
       expect((await fade(box)).more, selector).toBe(true);
       await page.mouse.click(at.x, at.y);
       expect(await page.evaluate(() => (window as unknown as { clicked: boolean }).clicked), selector).toBe(true);
+      // A part opens its tile, which would change what fits below.
+      await page.keyboard.press('Escape');
       await box.evaluate((element) => element.scrollTo(0, element.scrollHeight));
       await drawn(page);
       expect(await fade(box), selector).toEqual({ more: false, mask: 'none', end: true });

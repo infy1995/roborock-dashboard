@@ -108,7 +108,7 @@ test('a map picture that cannot be loaded gives its room back', async ({ page })
 });
 
 // Real focus: the unit tests move it by hand.
-test('Esc closes the question of a part and gives the focus back to its row', async ({ page }) => {
+test('Esc closes what a part opened and gives the focus back to its row', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const card = await openDemo(page);
   const row = card.locator('button.part').nth(1);
@@ -125,6 +125,24 @@ test('Esc closes the question of a part and gives the focus back to its row', as
   await expect(question.getByRole('button', { name: 'Cancel' })).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(question).toHaveCount(0);
+  await expect(row).toBeFocused();
+
+  // Without the controls the same row opens how to clean the part, and nothing to press.
+  await card.evaluate((element) =>
+    (element as HTMLElement & { setConfig(config: object): void }).setConfig({
+      type: 'custom:roborock-dashboard-card',
+      entity: 'vacuum.demo_robot',
+      controls: false,
+    }),
+  );
+  await expect(card.locator('.part-controls')).toHaveCount(0);
+  await row.focus();
+  await page.keyboard.press('Enter');
+  const tile = card.locator('.part-tile');
+  await expect(tile).toHaveText('Take the brush out, remove hair and clean its ends.');
+  await expect(tile.getByRole('button')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(tile).toHaveCount(0);
   await expect(row).toBeFocused();
 });
 

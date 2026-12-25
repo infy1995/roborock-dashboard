@@ -13,7 +13,7 @@ import { formatTime } from '../../format/dates';
 import { cleanTarget } from '../../format/labels';
 import { DASH, formatArea, formatDuration } from '../../format/values';
 import type { MessageKey, Translate } from '../../i18n';
-import { FactList, isCleaned, PartRow, Stat, StatGrid } from '../../ui/blocks';
+import { FactList, isCleaned, isWorn, PART_HINTS, PartRow, Stat, StatGrid } from '../../ui/blocks';
 import { CleanPills, StationButtons, type AddArea } from '../../ui/controls';
 import { focusIfLost, holdsFocus } from '../../ui/focus';
 import { Question } from '../../ui/question';
@@ -174,10 +174,10 @@ export const partsToShow = (parts: readonly Part[]) =>
   parts.filter((part) => part.overdue || part.text !== null || part.left !== null);
 
 /**
- * The parts of the vacuum and its dock, while it rests and while it cleans. With
- * controls each row opens the question whether to reset its counter, one row at
- * a time; Cancel, Esc and a second tap close it, and so does the answer of the
- * integration. The focus then stays on the row. A reset that was refused or failed
+ * The parts of the vacuum and its dock, while it rests and while it cleans. Each
+ * row opens how to clean the part, and with controls also the question whether to
+ * reset its counter, one row at a time; Cancel, Esc and a second tap close it, and
+ * so does the answer of the integration. The focus then stays on the row. A reset that was refused or failed
  * is also said under its row, where the question stood: on a phone the warnings
  * are far above it. An open question takes that place.
  */
@@ -189,7 +189,7 @@ export function Parts({
   tray = false,
 }: {
   parts: readonly Part[];
-  /** None hides the question: the rows only tell. */
+  /** None hides the question: a row then opens only how to clean the part. */
   controls: Controls | null | undefined;
   t: Translate;
   language: string;
@@ -218,16 +218,22 @@ export function Parts({
     }
     wasSending.current = sending;
   }, [sending]);
-  // An open row that a push took away closes; a focus lost with a row goes to the first one.
+  // An open row that a push took away closes; a focus lost with a row goes to the first one,
+  // and one lost with the question alone (the controls went) to its row.
   const focusWasIn = holdsFocus(list.current);
   useLayoutEffect(() => {
     // Not while its reset is sent: the question is back with a row that was gone for a moment.
     if (open !== null && !sending && !shown.some((part) => part.key === open)) {
       setOpen(null);
     }
-    const first = list.current?.querySelector<HTMLElement>('button');
-    if (focusWasIn && first && focusIfLost(first)) {
-      console.debug('roborock-dashboard-card: parts: the focused row went; focus to the first one');
+    const kept = shown.some((part) => part.key === open) ? rows.current.get(open!) : undefined;
+    const next = kept ?? list.current?.querySelector<HTMLElement>('button');
+    if (focusWasIn && next && focusIfLost(next)) {
+      console.debug(
+        kept
+          ? 'roborock-dashboard-card: parts: the focused question went; focus to its row'
+          : 'roborock-dashboard-card: parts: the focused row went; focus to the first one',
+      );
     }
   });
   if (shown.length === 0) {
@@ -262,19 +268,27 @@ export function Parts({
               buttonRef={(element) => {
                 if (element) rows.current.set(part.key, element);
               }}
-              onToggle={controls ? () => (expanded ? close() : setOpen(part.key)) : undefined}
+              onToggle={() => (expanded ? close() : setOpen(part.key))}
             >
-              {controls && expanded && (
-                <Question
-                  name={t('part.reset')}
-                  text={t(isCleaned(part.key) ? 'part.ask_cleaned' : 'part.ask_replaced')}
-                  confirm={t('part.reset')}
-                  cancel={t('part.cancel')}
-                  busy={controls.busy}
-                  sending={sending}
-                  onConfirm={() => controls.resetPart(part.key)}
-                  onCancel={close}
-                />
+              {expanded && (
+                <div class="part-tile">
+                  <p>{t(PART_HINTS[part.key])}</p>
+                  {controls && (
+                    <>
+                      {isWorn(part.key) && <p class="part-keep">{t('part.keep_counter')}</p>}
+                      <Question
+                        name={t('part.reset')}
+                        text={t(isCleaned(part.key) ? 'part.ask_cleaned' : 'part.ask_replaced')}
+                        confirm={t('part.reset')}
+                        cancel={t('part.cancel')}
+                        busy={controls.busy}
+                        sending={sending}
+                        onConfirm={() => controls.resetPart(part.key)}
+                        onCancel={close}
+                      />
+                    </>
+                  )}
+                </div>
               )}
               {failed !== null && !expanded && (
                 // The warnings announce it.

@@ -154,7 +154,7 @@ the card does not have them yet, so a comparison skips them:
   action row with Whole home, Rooms and Zones, the Settings line and the
   settings sheet How to clean (`now-settings-sheet-phone`) are built.
 - the Parts rows of the boards other than `now-parts-states-wide` and `now-parts-phone` are drawn
-  plain, without the chevron: in the card every row is a button, from release 0.21.0 also with
+  plain, without the chevron: in the card every row is a button, also with
   `controls: false`, and those two boards win.
 
 ## The 0.13.0 boards
@@ -172,7 +172,7 @@ to compare with (a made board, compared by hand):
   sending shows the ring in the first pill and dims the second; no answer (or a
   refusal) closes the question and puts the notice in the warnings and on a tile
   in the warnings' tint under the row, in the question's place, also in the narrow
-  card. From release 0.21.0 the tile starts with how to clean the part, in the text colour
+  card. The tile starts with how to clean the part, in the text colour
   (`now-parts-phone` too); under a line come, on the filter and the two brushes of the vacuum only, the
   12 px sentence not to reset the counter after cleaning, and the question. With `controls: false`
   the rows are buttons too and the tile has the hint alone; a second tap or Esc closes it.
@@ -403,7 +403,7 @@ The suggestion for the rooms, deleting their settings, the layers of the map, wh
 each room was cleaned, and what the card says while the vacuum patrols, is driven by
 hand or goes to its dock; and the hint on how to clean each part, the no-go zones and the walls on the
 map, and the map and the photos of a patrol. Of these the card shows what it says on patrol, driven by hand and on the way
-to the dock (`now-patrol-*`) and the recorded patrols; the others not yet.
+to the dock (`now-patrol-*`), the recorded patrols and the hints on the parts (`now-parts-*`); the others not yet.
 
 - `now-room-suggestion-phone`, `now-room-suggestion-wide`,
   `now-room-suggestion-states-wide`: "Choose automatically" stands over the open list
@@ -829,7 +829,7 @@ guard.
 | [now-add-area-wide](now-add-area-wide.html) | Now, adding an area | 1440 wide | none for the guard (a made board of states); compared by hand with `new-grid`, panel: Add an area (the first two states); "The clean ends while drawing" with `cleaning`, panel: Add an area, then "Next update" (there the vacuum's own warning stands above this one); no demo state has an added area being cleaned, compared by hand on a made live state | now |
 | [now-add-area-phone](now-add-area-phone.html) | Adding an area on a phone | 852 wide (four screens of 390×844) | none for the guard (a made board of states); compared by hand with `new-grid`, card: Add an area (the first two states); "The clean ends while drawing" with `cleaning`, card: Add an area, then "Next update" (there the vacuum's own warning stands above this one); no demo state has an added area being cleaned, compared by hand on a made live state. On a small map the card keeps the hint, Add an area and the zoom at the corners of the picture, as the zones' full screen does, where the board has them at the corners of the free room | now |
 | [now-parts-states-wide](now-parts-states-wide.html) | Now, the Parts section: resetting a counter | 1440 wide | none for the guard (a made board of states); compared by hand with `parts-soon` (its rows opened, a reset sent) and `parts-fails` (the notice) | now |
-| [now-parts-phone](now-parts-phone.html) | Now, the hints on the parts on a phone | 1330 wide (three screens of 390×844) | none for the guard (a made board of states) | redesign |
+| [now-parts-phone](now-parts-phone.html) | Now, the hints on the parts on a phone | 1330 wide (three screens of 390×844) | none for the guard (a made board of states); compared by hand with `parts-soon`, card view (a row opened; the third screen with `controls: false`) | now |
 | [now-routines-find-wide](now-routines-find-wide.html) | Now, routines and finding the robot | 1440 wide | none for the guard (a made board of states); compared by hand with `idle` (two routines) and `control-fails` (the notices) | now |
 | [now-warnings-states-wide](now-warnings-states-wide.html) | Now, the warnings with advice | 1440 wide | none for the guard (a made board of states); compared by hand with `warnings` | now |
 | [now-notes-states-wide](now-notes-states-wide.html) | Now, what the vacuum says | 1440 wide | none for the guard (a made board of states) | now |

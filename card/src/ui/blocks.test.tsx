@@ -130,7 +130,7 @@ describe('PartRow', () => {
   const show = (value: Partial<Part>, translate = t, tray = false) =>
     mount(
       <ul>
-        <PartRow part={part(value)} t={translate} language="en" tray={tray} />
+        <PartRow part={part(value)} t={translate} language="en" tray={tray} onToggle={() => {}} />
       </ul>,
     );
 

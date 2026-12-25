@@ -204,7 +204,8 @@ does today.
    section may have thin lines between their rows. The one exception to "no
    frame inside a frame": a tile (`StatGrid`) in a section is a tinted area
    without a border (`--rr-tile`, a little more towards the text), radius 8px;
-   the tile under a part's row that says its reset failed has the warnings' tint.
+   the tile under a part's row says how to clean it and holds the question of its
+   reset, and one that says its reset failed has the warnings' tint.
    Not sections: the header and the tabs, the heading and summary of a panel,
    the map, the photo viewer (over the card or in its place), and the heading
    of a clean in History.
@@ -714,10 +715,14 @@ are the rules of the controls, which the pull requests that add them keep; where
   is chosen. A running clean can always be paused at once. The exceptions:
   the reset of a part's counter and Delete of a schedule ask first, as they cannot be undone. The jobs of the
   dock ask nothing: the sentence over each button says what it does, and Stop ends it.
-- **A part's counter** (the board `now-parts-states-wide`): with controls every
-  row of Parts is a button with a chevron, also while a clean runs; a tap opens
-  the question on a tile under it, one row at a time. Cancel, Esc and a second
-  tap close it, the focus back on the row. "Reset the counter" sends
+- **A part's hint and its counter** (the boards `now-parts-states-wide` and `now-parts-phone`):
+  every row of Parts is a button with a chevron, also while a clean runs and with
+  `controls: false`; a tap opens a tile under it, one row at a time. It starts with how to
+  clean the part (`PART_HINTS` of `ui/blocks.tsx`: general words of our own, never a step that
+  only some models allow without saying so). With controls a line follows, then on the filter and the
+  two brushes of the vacuum (`isWorn`), in 12px, not to reset the counter after cleaning only, and the
+  question, whose `role="group"` holds neither. Cancel, Esc and a second
+  tap close the tile, the focus back on the row. "Reset the counter" sends
   `reset_part` once: the ring stands in its pill, the question stays and Cancel
   waits until the answer, which closes it. After an `ok` the row waits, with the
   ring in the place of its chevron, until the part's share changes or 10 s after the
@@ -830,7 +835,7 @@ are the rules of the controls, which the pull requests that add them keep; where
   that runs, a reconnect or another vacuum.
 - **Read-only dashboards.** Controls are shown by default; the card option
   `controls: false` hides every one of them, the setting rows and the buttons of
-  the parts included (their rows then only tell), and the card then reads
+  the parts included (their rows then open the hint alone), and the card then reads
   nothing for them. The one exception is the open Settings tab: its rows are plain
   too, but it has the integration read the values, as there is nothing to tell
   without them.

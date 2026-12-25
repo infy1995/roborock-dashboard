@@ -52,7 +52,7 @@ afterEach(() => {
 
 const title = (root: ParentNode) => root.querySelector('h3')?.textContent;
 const rows = (root: ParentNode) =>
-  [...root.querySelectorAll('li, dl > div')].map((row) => [...row.children].map((cell) => cell.textContent));
+  [...root.querySelectorAll('.part, dl > div')].map((row) => [...row.children].map((cell) => cell.textContent));
 const lines = (): string[] => debug.mock.calls.map((call: unknown[]) => call.join(' '));
 
 describe('the parts', () => {
@@ -65,17 +65,17 @@ describe('the parts', () => {
     // As the app: name and share left, the hours used, and a bar; an overdue part
     // says so and has an empty bar; the dock's parts count uses, not hours.
     expect(rows(root)).toEqual([
-      ['', 'Filterused 1,234 h of 150 h', '93%', ''],
-      ['', 'Side brushused 210 h of 200 h', 'Replace', ''],
-      ['', 'Dock brush', '71%', ''],
-      ['', 'Sensors3 weeks left'],
+      ['', 'Filterused 1,234 h of 150 h', '93%', '', ''],
+      ['', 'Side brushused 210 h of 200 h', 'Replace', '', ''],
+      ['', 'Dock brush', '71%', '', ''],
+      ['', 'Sensors3 weeks left', ''],
     ]);
     const bars = [...root.querySelectorAll<HTMLElement>('.part-bar')];
     expect(bars.map((bar) => bar.style.getPropertyValue('--left'))).toEqual(['0.922', '0', '0.704']);
     expect(bars.every((bar) => bar.getAttribute('aria-hidden') === 'true')).toBe(true);
     expect(root.querySelector('.part-left.replace')?.textContent).toBe('Replace');
     // Nothing that changes anything.
-    expect(root.querySelector('button')).toBeNull();
+    expect(root.querySelector('button:not(.part)')).toBeNull();
     expect(root.querySelector('.parts')!.classList.contains('part-parts')).toBe(true);
   });
 
@@ -94,7 +94,7 @@ describe('the parts', () => {
       ['Filtrzużycie 1234 h z 150 h', '93%'],
       ['Szczotka bocznazużycie 210 h z 200 h', 'Wymień'],
       ['Szczotka stacji', '71%'],
-      ['Czujnikizostało 3 weeks'],
+      ['Czujnikizostało 3 weeks', ''],
     ]);
   });
 
@@ -387,14 +387,74 @@ describe('the question before a part counter starts again', () => {
     expect(document.activeElement).toBe(document.body);
   });
 
-  it('is not there without the controls: plain rows, the amber words stay', async () => {
+  it.each([
+    ['Filter', 'filter', 'Tap the dust out of the filter. Rinse it only if the manual of your vacuum allows it, and put it back only when fully dry.', true],
+    ['Main brush', 'main_brush', 'Take the brush out, remove hair and clean its ends.', true],
+    ['Side brush', 'side_brush', 'Take the brush off and remove the hair.', true],
+    ['Sensors', 'sensor', 'Wipe the sensors with a dry cloth.', false],
+    ['Dock brush', 'dock_brush', 'Remove hair and dirt from the brush.', false],
+    ['Dock strainer', 'strainer', 'Remove dirt and hair. If this part comes out, rinse it and seat it firmly again.', false],
+  ] as const)('comes after how to clean the %s, and on what wears after why not to reset it then', async (name, key, hint, wears) => {
+    root = await mount(view(stationControls(), [made(key)]));
+    expect(root.textContent).not.toContain(hint);
+    await tap(row(name));
+    const tile = row(name).nextElementSibling!;
+    expect(texts(tile, ':scope > p')).toEqual([
+      hint,
+      ...(wears ? ["Don't reset the counter after cleaning only: it shows how worn the part is."] : []),
+    ]);
+    // Not of the question, which is about the counter.
+    expect(tile.lastElementChild!.getAttribute('role')).toBe('group');
+    expect(tile.lastElementChild!.textContent).not.toContain(hint);
+  });
+
+  it('is not there without the controls: a row opens its hint alone, and closes by a second tap and Esc', async () => {
     root = await mount(view(null));
-    expect(root.querySelector('button')).toBeNull();
-    expect(root.querySelectorAll('li.part')).toHaveLength(4);
-    expect(root.querySelector('li.part.soon .part-left')!.textContent).toBe('18%');
-    expect(root.querySelector('li.part.soon .part-soon')!.textContent).toBe('Replace soon');
-    // The part's own icon only, no chevron.
-    expect(root.querySelectorAll('li.part:first-child > .icon')).toHaveLength(1);
+    expect(root.querySelectorAll('button.part[aria-expanded="false"]')).toHaveLength(4);
+    expect(root.querySelector('.part.soon .part-soon')!.textContent).toBe('Replace soon');
+    const tiles = () => texts(root, 'button.part + *');
+    await tap(row('Main brush'));
+    expect([open(), tiles()]).toEqual([['Main brush'], ['Take the brush out, remove hair and clean its ends.']]);
+    await tap(row('Sensors'));
+    expect([open(), tiles()]).toEqual([['Sensors'], ['Wipe the sensors with a dry cloth.']]);
+    // Nothing here that could send anything.
+    expect(root.querySelectorAll('button:not(.part)')).toHaveLength(0);
+    expect(root.querySelector('[role="group"]')).toBeNull();
+    await tap(row('Sensors'));
+    expect(tiles()).toEqual([]);
+    await tap(row('Sensors'));
+    await act(() => void row('Sensors').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+    expect([open(), tiles()]).toEqual([[], []]);
+    expect(document.activeElement).toBe(row('Sensors'));
+  });
+
+  it('goes with the controls, the hint and the focus stay with the row', async () => {
+    root = await mount(view(stationControls()));
+    await tap(row('Sensors'));
+    pills()[1].focus();
+    await again(null);
+    expect([open(), questions()]).toEqual([['Sensors'], []]);
+    expect(document.activeElement).toBe(row('Sensors'));
+    expect(lines()).toContain('roborock-dashboard-card: parts: the focused question went; focus to its row');
+  });
+
+  it('tells how to clean each part in Polish', async () => {
+    const all = (['filter', 'main_brush', 'side_brush', 'sensor', 'dock_brush', 'strainer'] as const).map((key) => made(key));
+    root = await mount(view(stationControls(), all, 'pl'));
+    const hints = [];
+    for (const one of [...root.querySelectorAll<HTMLElement>('button.part')]) {
+      await tap(one);
+      hints.push(texts(one.nextElementSibling!, ':scope > p'));
+    }
+    const worn = 'Po samym czyszczeniu nie zeruj licznika: pokazuje zużycie części.';
+    expect(hints).toEqual([
+      ['Wytrzep kurz z filtra. Płucz go tylko wtedy, gdy pozwala na to instrukcja robota, i włóż dopiero całkiem suchy.', worn],
+      ['Wyjmij szczotkę, usuń włosy i oczyść jej końce.', worn],
+      ['Zdejmij szczotkę i usuń z niej włosy.', worn],
+      ['Przetrzyj czujniki suchą szmatką.'],
+      ['Usuń ze szczotki włosy i brud.'],
+      ['Usuń brud i włosy. Jeśli ta część się wyjmuje, opłucz ją i dobrze osadź z powrotem.'],
+    ]);
   });
 });
 
