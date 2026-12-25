@@ -425,7 +425,8 @@ The critical modules are those where a bug costs most or shows least:
   `statistics.py` (a wrong figure looks like a right one).
 - Python, critical: setup and unload (`__init__.py`), the state of the robot
   and the request gates (`manager.py`, `live.py`, `map_bound.py`, `schedules.py`,
-  `activity.py`, `record_retries.py`, `options.py`), the one door to `python-roborock`
+  `activity.py`, `record_retries.py`, `options.py`), the entities that change a setting
+  of the dock (`select.py`), the one door to `python-roborock`
   (`source.py`), the parsers of what the robot sends (`parsing/`, among them
   `parsing/map_rooms.py`, the room grid and frame the card places rooms and
   zones by), the history

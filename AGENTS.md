@@ -27,7 +27,8 @@ state of a board says so (FRONTEND rule 10).
 ## Scope and safety
 
 - The integration changes something on a vacuum only on a signed-in user's
-  request (the card's `roborock_dashboard/control`), and only through the
+  request (the card's `roborock_dashboard/control`, and for three settings of the dock an
+  action on their select entities, also by an automation, below), and only through the
   allowlist of `control.py` (settings of the cleaning, of the vacuum (carpets,
   floors, its own and its camera) and of the dock, passes, rooms and
   zones, both also with settings of their own, a part's counter, the order and the settings of the rooms, the whole home, two jobs of the
@@ -100,6 +101,16 @@ state of a board says so (FRONTEND rule 10).
   settings, those of the rooms, a part's counter, the jobs of the dock, the reads, seeing
   photos, starring them, and history. The option does not cover the entities and actions of core's Roborock integration
   nor the app: its description says so.
+- Three settings of the dock are also select entities (`select.py`): when the bin is emptied,
+  when the mop is washed and how (`dust_collection_switch`, `smart_wash`, `wash_towel_mode`),
+  disabled by default. A call of an action of Home Assistant changes them too, by a person or an
+  automation: a request like that of the card, through the same `set_device_setting` with its
+  allowlist, slot, waits, checks and read-back, never on an update, a start, a reload or
+  a restored state. The rights go by the user of that very call: with administrators only
+  anybody else is refused, as is always a user that Home Assistant does not know, before the
+  control. A call without a user goes through: an automation, which an administrator wrote. The
+  option's description says so. A further setting gets one only with the owner's yes: core has an
+  entity for some, and one that core does not poll would be unknown after every restart.
 - The option "Who can change the settings of the camera" (`change_camera_settings`) does the
   same for the group `camera`, for deleting saved photos and, together with the option above,
   for turning on what starts no clean, as a patrol (`can_turn_on_other`, below). Its default, and what a missing

@@ -134,3 +134,31 @@ How it works:
 Steps arrive a little after they happened, so do not use them for anything that
 has to react instantly. The `time` attribute holds the robot's own time of the
 step.
+
+## Empty the bin only after a clean at night
+
+With the [settings of the dock](entities.md#settings-of-the-dock-select-entities) as
+entities, an automation can change them. Enable "When to empty the bin" first; it is
+disabled by default.
+
+```yaml
+automation:
+  - alias: Quiet bin at night
+    triggers:
+      - trigger: time
+        at: "21:00:00"
+        id: night
+      - trigger: time
+        at: "08:00:00"
+        id: day
+    actions:
+      - action: select.select_option
+        target:
+          entity_id: select.my_vacuum_when_to_empty_the_bin
+        data:
+          option: "{{ 'after_clean' if trigger.id == 'night' else 'during_clean' }}"
+```
+
+- `during_clean` is there only if your vacuum offers it.
+- If the vacuum is offline or busy at that moment, the action ends with an error and
+  nothing is tried again. The error is in the trace of the automation.

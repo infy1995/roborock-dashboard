@@ -8,6 +8,17 @@
         "default": "mdi:timeline-clock-outline"
       }
     },
+    "select": {
+      "dust_collection_switch": {
+        "default": "mdi:delete-empty"
+      },
+      "smart_wash": {
+        "default": "mdi:water-sync"
+      },
+      "wash_towel_mode": {
+        "default": "mdi:water-opacity"
+      }
+    },
     "sensor": {
       "last_clean_event": {
         "default": "mdi:timeline-text-outline",

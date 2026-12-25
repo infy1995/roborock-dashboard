@@ -57,7 +57,7 @@ _LOGGER = logging.getLogger(__name__)
 
 type DashboardConfigEntry = ConfigEntry[list[VacuumManager]]
 
-PLATFORMS = [Platform.EVENT, Platform.SENSOR]
+PLATFORMS = [Platform.EVENT, Platform.SELECT, Platform.SENSOR]
 
 # The photo store of each vacuum hash; see ``_async_load_photos``.
 _PHOTO_STORES: HassKey[dict[str, PhotoStore]] = HassKey(f"{DOMAIN}_photo_stores")
