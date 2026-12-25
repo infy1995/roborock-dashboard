@@ -87,15 +87,14 @@ export const whenText = (entry: ScheduleEntry, t: Translate, language: string): 
 
 /**
  * Whether the time of a schedule that runs once has passed, as the integration says of one that is
- * off, or its date is neither today nor tomorrow on the vacuum's clock (`daysAhead`). False for a
- * clock that is not known.
+ * off, or by the vacuum's clock (`daysAhead`). False for a clock that is not known.
  */
-export function datePassed({ date, blocked }: ScheduleEntry, zone: string | null, now: Date): boolean {
+export function datePassed({ date, time, blocked }: ScheduleEntry, zone: string | null, now: Date): boolean {
   if (blocked === 'time_passed') {
     return true;
   }
   const clock = wallTime(zone, now);
-  return date !== null && clock !== null && daysAhead(date, clock) === null;
+  return date !== null && clock !== null && daysAhead({ date, time }, clock) === null;
 }
 
 /** When the next clean starts, on its own: `Today 21:00`, `Saturday 12 Dec, 09:00`. */

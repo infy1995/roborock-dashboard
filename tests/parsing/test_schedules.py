@@ -8,6 +8,7 @@ from __future__ import annotations
 import dataclasses
 import json
 from datetime import UTC, date, datetime, time, timedelta
+from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -226,7 +227,13 @@ def test_a_cron_we_do_not_know(cron: str) -> None:
             id="once_tomorrow",
         ),
         pytest.param(
-            Once(AT, 12, 26), datetime(2026, 12, 24, 10, 0), None, id="once_later"
+            Once(AT, 12, 26),
+            datetime(2026, 12, 24, 10, 0),
+            datetime(2026, 12, 26, 17, 30),
+            id="once_the_day_after_tomorrow",
+        ),
+        pytest.param(
+            Once(AT, 12, 27), datetime(2026, 12, 24, 10, 0), None, id="once_later"
         ),
         pytest.param(
             Once(AT, 1, 1),
@@ -238,6 +245,28 @@ def test_a_cron_we_do_not_know(cron: str) -> None:
 )
 def test_next_run(when: When, now: datetime, expected: datetime | None) -> None:
     assert next_run(when, now) == expected
+
+
+ONCE_DATES = json.loads(
+    (Path(__file__).parents[1] / "fixtures/websocket/once_dates.json").read_text()
+)
+
+
+@pytest.mark.parametrize("row", ONCE_DATES, ids=[row["now"] for row in ONCE_DATES])
+def test_the_dates_of_one_that_runs_once(row: dict[str, Any]) -> None:
+    """The same table as in the card."""
+    now, at = datetime.fromisoformat(row["now"]), time.fromisoformat(row["time"])
+    ahead = {}
+    for text in row["ahead"]:
+        month, day = map(int, text.split("-"))
+        run = next_run(Once(at, month, day), now)
+        ahead[text] = run and (run.date() - now.date()).days
+    assert ahead == row["ahead"]
+    saves = date.fromisoformat(row["saves"])
+    for days in range(-1, 4):
+        asked = now.date() + timedelta(days=days)
+        stored = once_on(at, asked, now, margin=timedelta(seconds=120))
+        assert (stored is not None) is (asked == saves)
 
 
 NOON = datetime(2026, 12, 24, 12, 0)
@@ -667,7 +696,8 @@ def test_rooms_count_only_on_their_own_map(
         ("2 12 7 12 *", NOON + timedelta(seconds=1), "time_passed"),
         ("0 12 7 12 *", NOON, "time_passed"),
         ("59 23 8 12 *", NOON, None),
-        ("0 12 9 12 *", NOON, "time_passed"),
+        ("0 12 9 12 *", NOON, None),
+        ("0 12 10 12 *", NOON, "time_passed"),
         ("1 0 1 1 *", datetime(2026, 12, 31, 23, 59), None),
         # A week's times and one we cannot read need neither the zone nor the time.
         (CRON, None, None),

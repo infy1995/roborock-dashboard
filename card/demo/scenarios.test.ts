@@ -429,6 +429,12 @@ describe('the demo of a change of a schedule', () => {
     expect(await save('23:50', [1])).toEqual({ id, date: '2026-12-07', time: '23:50', days_ahead: 0 });
     expect(await save('06:10', undefined, '2026-12-08')).toEqual({ id, date: '2026-12-08', time: '06:10', days_ahead: 1 });
     expect(pushed.at(-1)!.schedules!.entries.find((one) => one.id === id)).toMatchObject({ days: null, date: '12-08' });
+    // One that is stored stays the next one until its time, also when it could not be saved any more.
+    await save('20:33', undefined, '2026-12-07');
+    vi.setSystemTime(new Date('2026-12-07T19:32:00Z'));
+    const [other] = entries.filter((one) => one.id !== id && one.state === 'on' && one.kind === 'clean');
+    await callWS(ask('roborock_dashboard/control', { action: 'switch_schedule', schedule: other.id, on: false, version: other.version }));
+    expect(pushed.at(-1)!.schedules!.next).toEqual({ id, date: '2026-12-07', time: '20:33', days_ahead: 0 });
     // Another clean is sooner than one of the next Monday.
     const later = await save('00:01', [1]);
     expect(later!.id).not.toBe(id);

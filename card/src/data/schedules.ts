@@ -757,8 +757,8 @@ function asStored(
 
 /** The days of the week on which another clean runs; that of a clean that runs once, while it is still to come. */
 function daysOf({ days, date, time }: ScheduleEntry, now: WallTime | null): readonly number[] {
-  const ahead = date === null || now === null ? null : daysAhead(date, now);
-  return days ?? (ahead === null || (ahead === 0 && time! <= now!.time) ? [] : [(now!.weekday + ahead) % 7]);
+  const ahead = now && daysAhead({ date, time }, now);
+  return days ?? (ahead === null ? [] : [(now!.weekday + ahead) % 7]);
 }
 
 /**
@@ -889,17 +889,16 @@ export function afterSave(
 const weekdayOf = (date: string): number => new Date(`${date}T00:00:00Z`).getUTCDay();
 
 /** The date so many days after that of a clock. */
-const dateAfter = ({ date }: WallTime, days: number): string =>
+export const dateAfter = ({ date }: WallTime, days: number): string =>
   new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
 
 /**
- * How far away the date of a schedule that runs once is (`12-25`): 0 is today, 1 tomorrow; null
- * for any other, which counts as passed: it has no year. One still to come is further away only
- * in the last 2 minutes of a day, when one right after midnight is set for the day after
- * tomorrow (`onceAhead`): until midnight that one counts as passed too.
+ * How far away a schedule that runs once is, of whose date (`12-25`) the vacuum keeps no year: 0 is
+ * today, with its time still to come, 1 tomorrow, 2 the day after; null for any other date, which
+ * has passed, and for one without a date. The integration counts the same days (`next_run`).
  */
-export const daysAhead = (date: string, now: WallTime): 0 | 1 | null =>
-  ([0, 1] as const).find((days) => dateAfter(now, days).slice(5) === date) ?? null;
+export const daysAhead = ({ date, time }: Pick<ScheduleEntry, 'date' | 'time'>, now: WallTime): 0 | 1 | 2 | null =>
+  ([0, 1, 2] as const).find((days) => dateAfter(now, days).slice(5) === date && (days > 0 || time! > now.time)) ?? null;
 
 /** How long before its time a schedule that runs once can still be saved: `SCHEDULE_MARGIN_SECONDS` of the integration. */
 const ONCE_MARGIN_SECONDS = 120;

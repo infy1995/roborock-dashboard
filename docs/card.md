@@ -858,7 +858,7 @@ what [Clean](#choosing-rooms) will clean.
 
 - **When:** a time, and either "Chosen days", at least one day of the week, or "Once". A line under them says which
   date comes next. A clean that runs once has no date to choose: it is the next time the vacuum's clock shows that
-  hour, at least 2 minutes from now, so today or tomorrow (in the last 2 minutes of a day also the day after, for a time right after midnight). "Once" is not there while the time zone of the vacuum is not known.
+  hour, at least 2 minutes from now, so nearly always today or tomorrow. "Once" is not there while the time zone of the vacuum is not known.
 - **What:** the whole home, or rooms that you tap on the map the vacuum uses now, and the mode with its suction,
   water, route and passes, as for [a clean](#cleaning-settings). SmartPlan is there for the whole home only.
   Customize cannot be chosen: of a clean of the whole home that has it, only the time and the days can be changed here.

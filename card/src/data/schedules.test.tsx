@@ -2,6 +2,7 @@ import { render } from 'preact';
 import { useMemo, useRef } from 'preact/hooks';
 import { act } from 'preact/test-utils';
 import commands from '../../../tests/fixtures/websocket/commands.json';
+import onceDates from '../../../tests/fixtures/websocket/once_dates.json';
 import { createTranslator } from '../i18n';
 import { fakeHass, mount, pendingWS, settle, VACUUM } from '../testing/fake-hass';
 import { useVisible } from '../ui/visible';
@@ -9,7 +10,7 @@ import type { ControlAnswer, ControlRejected, SettingKey } from './controls';
 import { gridOf, type RoomGrid } from './map-rooms';
 import { toggled } from './order';
 import {
-  afterSave, blockText, changed, draftOf, draftRooms, heldNow, modesFor, nearestDate, newDraft, problemOf, saveCall, scheduleNotice, SCHEDULES,
+  afterSave, blockText, changed, daysAhead, draftOf, draftRooms, heldNow, modesFor, nearestDate, newDraft, problemOf, saveCall, scheduleNotice, SCHEDULES,
   schedulesStand, useScheduleControls, useSchedules, wallTime, withEntryRooms, withPlace, withRoom, withSetting,
   type HeldDraft, type SaveCall, type ScheduleCall, type ScheduleKeep, type ScheduleControls, type ScheduleDraft, type SchedulePanel, type ScheduleReads,
 } from './schedules';
@@ -1152,7 +1153,8 @@ describe('the draft of a clean', () => {
     // Later today it counts, earlier today and of another date it does not run any more.
     const late = { ...ready, time: '21:00', days: [0, 1, 2, 3, 4, 5, 6] };
     expect(problemOf(late, [at({ time: '21:00', days: null, date: '12-31' })], GRID, EVENING)).toEqual({ overlaps: [4] });
-    for (const date of ['12-31', '12-30', '01-02']) {
+    expect(problemOf({ ...ready, days: [6] }, [at({ days: null, date: '01-02' })], GRID, EVENING)).toEqual({ overlaps: [6] });
+    for (const date of ['12-31', '12-30', '01-03']) {
       expect(problemOf({ ...late, time: '07:05' }, [at({ days: null, date })], GRID, EVENING)).toBeNull();
     }
     expect(problemOf({ ...ready, days: [5] }, [other], GRID, null)).toBeNull();
@@ -1411,6 +1413,13 @@ describe('the nearest date of a draft', () => {
     const late = { ...now, time: '23:58' };
     expect([nearestDate(once('00:00'), late), nearestDate(once('00:00'), { ...late, second: 1 })]).toEqual(['2027-01-01', '2027-01-02']);
     expect([nearestDate(once(''), now), nearestDate(once('17:30'), null)]).toEqual([null, null]);
+  });
+
+  // The same table as in the integration.
+  it.each(onceDates)('stores one that runs once at $time on $saves, and tells how far a stored date is, at $now', ({ now, time, saves, ahead }) => {
+    const clock = wallTime('UTC', new Date(`${now}Z`))!;
+    expect(nearestDate({ time, once: true, days: [] }, clock)).toBe(saves);
+    expect(Object.fromEntries(Object.keys(ahead).map((date) => [date, daysAhead({ date, time }, clock)]))).toEqual(ahead);
   });
 
   it('is not known without a time, a day or the clock of the vacuum', () => {

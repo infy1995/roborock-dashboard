@@ -747,7 +747,7 @@ async def test_core_lost_after_the_read(robot: Robot) -> None:
             "the robot does not accept it any more",
         ),
         (of(THIRD, cron="43 17 7 12 *"), "time_passed", "time_passed", None),
-        (of(THIRD, cron="43 17 9 12 *"), "time_passed", "time_passed", None),
+        (of(THIRD, cron="43 17 10 12 *"), "time_passed", "time_passed", None),
         (of(THIRD, cron="31 20 7 12 *"), "time_passed", "time_passed", None),
         (PATROL, "admins_only", "admins_only", "it starts no clean"),
         (
@@ -2541,6 +2541,22 @@ async def test_a_once_on_christmas_day(robot: Robot) -> None:
     )
     assert result.code == "ok"
     assert robot.timers[NEW][2][0] == "30 17 25 12 *"
+
+
+async def test_a_once_saved_right_before_midnight(robot: Robot) -> None:
+    """It runs the day after tomorrow, and is a clean like any other until then."""
+    robot.freezer.move_to("2026-12-07T22:59:00+00:00")
+    for timer_id in list(robot.timers):
+        await robot.outcome(robot.delete(timer_id))
+    answer = robot.save(NEW, date="2026-12-09", time="00:00")
+    assert (await robot.outcome(answer))[0].code == "ok"
+    following = robot.view.next
+    assert following is not None
+    assert (following.id, following.days_ahead) == (NEW, 2)
+    for on in (False, True):
+        result, _ = await robot.outcome(robot.switch(NEW, on=on))
+        assert result.code == "ok"
+        assert robot.blocked(NEW) is None
 
 
 async def test_a_once_becomes_one_on_days_and_back(robot: Robot) -> None:

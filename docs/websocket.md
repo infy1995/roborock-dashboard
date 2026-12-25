@@ -337,7 +337,7 @@ time, day and date in it is the vacuum's wall time, in its own `zone`, never con
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `status` | string | `unasked`: to be asked for with [`schedules`](#roborock_dashboardschedules), as no client did since the start, the next clean passed, the last read is 6 hours old, or an hour passed since a read that failed. `reading`: asked. `ready`: read in full. `unread`: not read in full, so nothing of them is known, never that there are none. `app`: the vacuum does not keep them itself, they are in the Roborock app. |
-| `next` | object or null | The clean that the vacuum starts next: the `id` of its entry, its `date` and `time`, and `days_ahead`, 0 for today and 1 for tomorrow by the vacuum's clock. Only of the entries that are on, start a clean and have a time that can be read, within 7 days; one that runs once counts only today and tomorrow. Null without one, while a clean runs or is not finished, while the zone is not known, and while core lost the vacuum. In the hour that a clock change skips or repeats it is the time as written. |
+| `next` | object or null | The clean that the vacuum starts next: the `id` of its entry, its `date` and `time`, and `days_ahead`, 0 for today and 1 for tomorrow by the vacuum's clock. Only of the entries that are on, start a clean and have a time that can be read, within 7 days; one that runs once counts only today, tomorrow and the day after, as its date has no year. Null without one, while a clean runs or is not finished, while the zone is not known, and while core lost the vacuum. In the hour that a clock change skips or repeats it is the time as written. |
 | `uncounted` | integer | How many more entries may start by themselves at a time that is not known, so that `next` leaves them out: say so, also when `next` is null. 0 while `next` is not told at all (a clean, no zone, a lost vacuum). |
 | `zone` | string or null | The time zone of the vacuum; null when it was not read or Home Assistant does not know it. |
 | `zone_differs` | boolean | Whether the clock of that zone differs from Home Assistant's now or at noon of one of the next 7 days. Zones of other names with the same clock do not differ. |
@@ -360,7 +360,7 @@ Each item of `entries`:
 | `rooms` | list or null | Its rooms in the order of the schedule, by the names of their own map; empty for the whole home, null when what it cleans is not understood. `name` is null when it is not known. `on_map` tells whether the room is still on the current map; null on another map, or when its rooms are not known. |
 | `values` | object or null | The cleaning settings, as those of a room in [`room_settings`](#roborock_dashboardroom_settings); null when they are not understood. |
 | `edit` | string | How much of it can be written anew without losing anything: `all`, `time` (only the time and the days) or `none`: a patrol or something else than a clean, a time that cannot be read, something in it that is not known, rooms on another map, or SmartPlan or custom with rooms or with more than one pass. |
-| `blocked` | string or null | Why it cannot be turned on, the first that applies: `disable` (the `state` of that name), `rooms_gone` (one of its rooms is gone from the current map), `zone_unknown` (it runs once, and `zone` is null), `time_passed` (it runs once, and its time is less than 2 minutes away, passed, or on another day than today or tomorrow) or `admins_only` (its `kind` is not `clean`, and `can_turn_on_other` is false). Null when nothing is known against it, for one that is on and when `state` is null. It says nothing of turning it off or deleting it, nor of `can_change`. As known at the last payload; [`switch_schedule`](#switch_schedule) judges anew. |
+| `blocked` | string or null | Why it cannot be turned on, the first that applies: `disable` (the `state` of that name), `rooms_gone` (one of its rooms is gone from the current map), `zone_unknown` (it runs once, and `zone` is null), `time_passed` (it runs once, and its time is less than 2 minutes away, passed, or on another day than today, tomorrow and the day after) or `admins_only` (its `kind` is not `clean`, and `can_turn_on_other` is false). Null when nothing is known against it, for one that is on and when `state` is null. It says nothing of turning it off or deleting it, nor of `can_change`. As known at the last payload; [`switch_schedule`](#switch_schedule) judges anew. |
 
 ## `roborock_dashboard/history`
 
@@ -1402,7 +1402,7 @@ command. The [live payload](#live-payload) shows what these reads found, also af
 | `robot_busy` | The robot's state is not known, or it updates or is offline. |
 | `not_offered` | The vacuum has no list of schedules, or did not tell that it keeps them itself; or the schedule is in a shape that the integration does not know. To turn it on also: its `state` is `disable`, one of its rooms is gone from the current map, or it runs once and the vacuum's time zone is not known. |
 | `settings_changed` | The schedule is gone. To turn it on also: it is another than the `version`. |
-| `time_passed` | To turn it on: it runs once, and its time is less than 2 minutes away, passed, or on another day than today or tomorrow. |
+| `time_passed` | To turn it on: it runs once, and its time is less than 2 minutes away, passed, or on another day than today, tomorrow and the day after. |
 | `admins_only` | The user may not change the schedules (`can_change`): judged first, as the request arrives; nothing is read, and it waits for nothing. To turn it on also: it starts something else than a clean, such as a patrol, and the user may not turn that on (`can_turn_on_other`); judged by the schedule just read. |
 
 ### `delete_schedule`
@@ -1432,7 +1432,7 @@ is on. One whose `state` is `disable` is stored again when it is edited; for a n
 A clean does not hold a save back.
 
 With `date` in place of `days` the schedule runs once. It has to be the first date on which the vacuum's
-clock shows that time at least 2 minutes from now, so today or tomorrow (shortly before midnight also the day after); otherwise it is refused with `time_passed`,
+clock shows that time at least 2 minutes from now; otherwise it is refused with `time_passed`,
 and no other date is stored instead. So the vacuum's time zone is read too (`get_timezone`); without an
 answer the control is `unavailable`. One that is on as asked already is `ok` whatever its date.
 

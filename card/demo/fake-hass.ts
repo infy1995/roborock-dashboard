@@ -21,7 +21,7 @@ import { CLEAN_ORDER } from '../src/data/order';
 import { ROOM_SETTINGS } from '../src/data/room-settings';
 import type { PartKey } from '../src/data/facts';
 import type { Hass, HassConnection, HassEntity } from '../src/data/hass';
-import { nearestDate, SCHEDULES, wallTime, type SaveCall } from '../src/data/schedules';
+import { dateAfter, daysAhead, nearestDate, SCHEDULES, wallTime, type SaveCall } from '../src/data/schedules';
 import { READ_CLEANING } from '../src/data/settings';
 import type {
   CleaningPayload,
@@ -955,8 +955,10 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
       .map((entry) => ({ ...entry, rooms: entry.rooms && entry.rooms.map((room) => ({ ...room, name: room.name ?? names[room.id] ?? null })) }));
     const now = wallTime(schedules.zone, new Date());
     const starts = entries.flatMap(({ id, state, kind, time, days, date: once }) => {
-      const nearest = nearestDate({ time: time ?? '', once: once !== null, days: days ?? [] }, now);
-      const date = once === null || nearest?.slice(5) === once ? nearest : id === schedules.next?.id ? schedules.next.date : null;
+      // One that is stored already runs also when it is less than the 2 minutes of a Save away.
+      const ahead = now && daysAhead({ date: once, time }, now);
+      const stored = ahead !== null ? dateAfter(now!, ahead) : id === schedules.next?.id ? schedules.next.date : null;
+      const date = once === null ? nearestDate({ time: time ?? '', once: false, days: days ?? [] }, now) : stored;
       const days_ahead = date === null || now === null ? null : (Date.parse(date) - Date.parse(now.date)) / 86_400_000;
       return state === 'on' && kind === 'clean' && days_ahead !== null ? [{ id, date: date!, time: time!, days_ahead }] : [];
     });

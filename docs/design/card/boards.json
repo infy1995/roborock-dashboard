@@ -360,7 +360,7 @@
       "width": 1440,
       "height": null,
       "stage": "redesign",
-      "later": "Nothing: all is built. The card keeps the place of the days for Once.",
+      "later": "Nothing: all is built. The card keeps the place of the days for Once; its date is the first one at least 2 minutes ahead.",
       "demo": null
     },
     {
