@@ -922,6 +922,21 @@ are the rules of the controls, which the pull requests that add them keep; where
     Which room is open is not kept between the sheet and the section.
   - The focus goes to its title, and as it closes back to the button that opened it.
   - Polish calls the passes "przejazdy", everywhere.
+- **Deleting the settings of all rooms** (the boards' `now-room-reset-*`; `ui/room-reset.tsx`, `resetRooms` of
+  `data/controls.ts`). The last row of the open list, in the ink of an error with the icon of Delete, only
+  where a room has settings of its own; it waits as "Choose automatically" does. It opens a page in the
+  same place as the suggestion, by the same block (`ui/room-page.tsx`).
+  - What cannot be undone for several things at once asks so: a warning that names them all, a
+    switch that wakes the red button, and Cancel, which has the focus. The switch is off each time
+    the page opens, and goes off when the settings change under it.
+  - While it is on its way the button has the ring, and the switch, Cancel and the way back wait. The page stays until
+    both steps are over, though the first takes Room settings away, and then closes. The changes of
+    other settings wait for them.
+  - A change of the mode that did not go through says what every such change says. Only the mode
+    changed: a notice says that the settings are still there. Without an answer to the
+    deletion, or after a lost connection, the card reads them once and says what it found, or that it is not
+    known; with none left it says nothing. The notice stays until a clean runs or another setting is
+    tapped. After the page of the browser is loaded again there is none.
 - **The settings of the zones.** With Zones chosen, on a robot that starts zones with
   settings of their own, that row is "Zone settings" instead: one set for all the zones, in
   the shell's memory by vacuum, from the defaults, its summary always in view. A choice sends nothing and has no ring; the

@@ -344,8 +344,8 @@
       "title": "Now, deleting the room settings",
       "width": 1440,
       "height": null,
-      "stage": "redesign",
-      "later": "All of it (release 0.21.0).",
+      "stage": "now",
+      "later": "Nothing: all is built. Compared by hand with the demo state `room-settings`; only the mode changed on a made answer.",
       "demo": null
     },
     {
@@ -354,8 +354,8 @@
       "width": 1800,
       "height": null,
       "screens": "Four phone screens of 390×844 px: the last row of the list, the question, its switch turned on, and only the mode changed.",
-      "stage": "redesign",
-      "later": "All of it (release 0.21.0).",
+      "stage": "now",
+      "later": "Nothing: all is built. Compared by hand with the demo state `room-settings`; only the mode changed on a made answer.",
       "demo": null
     },
     {
