@@ -111,6 +111,8 @@ modules = [
   "custom_components/roborock_dashboard/past_map_store.py",
   "custom_components/roborock_dashboard/layer_store.py",
   "custom_components/roborock_dashboard/clean_rows.py",
+  # What it suggests the user saves on the robot: a dry room stays dry.
+  "custom_components/roborock_dashboard/room_advice.py",
   "custom_components/roborock_dashboard/media_source.py",
   # The commands the card sends.
   "custom_components/roborock_dashboard/websocket.py",
