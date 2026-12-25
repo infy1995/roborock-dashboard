@@ -90,7 +90,7 @@ function LastCleanSection({ last, data, nav, t, language, form }: PanelProps & {
       data-record={last.record_id}
       action={
         linked
-          ? { label: t('now.details'), onClick: () => nav.open('history', last.record_id), ref: details }
+          ? { label: t('now.details'), onClick: () => nav.open('history', last.record_id, 'cleans'), ref: details }
           : undefined
       }
     >

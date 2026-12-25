@@ -54,16 +54,28 @@ export function Chip({
   );
 }
 
+/** How a clean or a patrol ended, in a word, which agrees with the noun in Polish. */
+const resultWord = (result: 'completed' | 'interrupted', patrol: boolean | undefined, t: Translate) =>
+  t(patrol ? `patrol.${result}` : `clean.${result}`);
+
 /**
  * How a clean ended, beside its headline: its icon (a check in a circle or a
  * warning triangle, in the colour of what it means) and its word. The icon says
  * it too, so it is not read twice.
  */
-export function ResultMark({ result, t }: { result: 'completed' | 'interrupted'; t: Translate }) {
+export function ResultMark({
+  result,
+  patrol,
+  t,
+}: {
+  result: 'completed' | 'interrupted';
+  patrol?: boolean;
+  t: Translate;
+}) {
   return (
     <span class={`result-mark ${result}`}>
       <Icon name={result === 'completed' ? 'completed' : 'warning'} />
-      {t(`clean.${result}`)}
+      {resultWord(result, patrol, t)}
     </span>
   );
 }
@@ -75,6 +87,7 @@ export function ResultMark({ result, t }: { result: 'completed' | 'interrupted';
  */
 export function CleanHeadline({
   result,
+  patrol,
   t,
   class: extra,
   headRef,
@@ -82,6 +95,8 @@ export function CleanHeadline({
   children,
 }: {
   result: 'completed' | 'interrupted';
+  /** It is of a patrol, not of a clean. */
+  patrol?: boolean;
   t: Translate;
   /** What the headline is, for the stylesheet. */
   class?: string;
@@ -93,7 +108,7 @@ export function CleanHeadline({
   return (
     <div class={['clean-headline', extra].filter(Boolean).join(' ')} ref={headRef} tabIndex={tabIndex}>
       {children}
-      <ResultMark result={result} t={t} />
+      <ResultMark result={result} patrol={patrol} t={t} />
     </div>
   );
 }
@@ -251,9 +266,9 @@ export function RecordRow({
   record: RecordSummary;
   /** When it began: the time, with its day where the list does not give one. */
   when: string;
-  /** What it did: the area in the time. */
+  /** What it did: the area in the time, or the kind of a patrol. */
   title: string;
-  /** How it started. */
+  /** How it started, of a patrol after its time. */
   source: string;
   state: 'completed' | 'interrupted';
   current?: boolean;
@@ -267,7 +282,7 @@ export function RecordRow({
    */
   chevron?: boolean;
 }) {
-  const result = t(`clean.${state}`);
+  const result = resultWord(state, record.patrol, t);
   const classes = ['record', extra].filter(Boolean).join(' ');
   const content = (
     <>

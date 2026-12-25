@@ -1,5 +1,6 @@
 // A few choices side by side, of which one is chosen, as a group of radio buttons:
-// What to clean (ui/room-choice.tsx) and how often a clean of the schedule runs.
+// What to clean (ui/room-choice.tsx), how often a clean of the schedule runs and
+// what History lists (panels/history/view.tsx).
 import { useRef } from 'preact/hooks';
 
 export interface RadioTab<T extends string> {

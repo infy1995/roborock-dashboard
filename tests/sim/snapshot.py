@@ -294,9 +294,9 @@ class Recorder:
         await client.close()
 
     async def _records(self, frame: dict[str, Any], history: dict[str, Any]) -> None:
-        """Record every clean the card may open."""
+        """Record every clean and every patrol the card may open."""
         client = await self.ws_client()
-        for summary in history["records"]:
+        for summary in [*history["records"], *history["patrols"]["records"]]:
             record_id = summary["record_id"]
             record = await self._reply(client, frame, "record", record_id=record_id)
             if record["past_map"]["status"] == "pending":

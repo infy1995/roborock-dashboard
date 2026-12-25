@@ -1872,7 +1872,7 @@ button.part > .icon:last-of-type {
   min-height: 0;
   overflow-anchor: none;
 }
-:is(.medium, .wide) .zones-history > .zone-list > .totals {
+:is(.medium, .wide) .zones-history > .zone-list > :is(.clean-tabs, .totals) {
   flex: none;
 }
 /* The heading of a past clean: 24px, how it ended beside it (CleanHeadline).
@@ -1890,6 +1890,10 @@ button.part > .icon:last-of-type {
 .clean-facts dl {
   max-width: none;
   margin-top: 12px;
+}
+/* A patrol has rows only. */
+.clean-facts dl:first-child {
+  margin-top: 0;
 }
 :is(.medium, .wide) .zones-history dl > div {
   grid-template-columns: minmax(0, min(40%, 16rem)) minmax(0, 1fr);

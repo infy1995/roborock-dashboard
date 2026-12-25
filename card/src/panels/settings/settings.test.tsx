@@ -94,7 +94,7 @@ const element = ({ live = { status: 'ready', data: liveOf(ROWS) }, controls = co
         facts: { ...noFacts(), station: [{ action: 'dry', entityId: 'switch.dry', on: drying }] },
       } as unknown as DashboardData
     }
-    nav={{ panel: 'settings', recordId: null, available: () => true, open: () => {} }}
+    nav={{ panel: 'settings', recordId: null, view: 'cleans', available: () => true, open: () => {} }}
     t={createTranslator(language)}
     language={language}
     form={form}

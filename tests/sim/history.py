@@ -11,8 +11,9 @@ them, on a clock of the past.
 A week of the home, by days before `FROZEN_AT`: room cleans (some started by a
 routine in the morning), a full clean, a zone clean in front of the sofa, a
 clean that an error stopped in the bedroom, and, yesterday, a full clean whose
-map holds the house's obstacles with their photos. Every value is made up, and
-the same on every run.
+map holds the house's obstacles with their photos. Where asked for, the robot
+lists patrols among them (`PATROLS`). Every value is made up, and the same on
+every run.
 """
 
 from __future__ import annotations
@@ -125,6 +126,33 @@ WEEK: dict[int, tuple[Plan, ...]] = {
 # and yesterday's full clean saw the house's obstacles.
 STUCK_DAY = 4
 OBSTACLES_DAY = 1
+
+
+@dataclass(frozen=True)
+class Patrol:
+    """A patrol: when, for how long, its raw type and why it ended."""
+
+    ago: int
+    hour: int
+    minute: int
+    seconds: int
+    clean_type: int
+    finish_reason: int
+    complete: bool = True
+
+
+# The types of a patrol and why it ended, as python-roborock names them
+# (RoborockCleanType and RoborockFinishReason); it has no name for the type 10.
+VIDEO_PATROL, PET_PATROL, OBJECT_PATROL = 5, 6, 10
+PATROL_DONE, STOPPED_BY_HAND = 114, 43
+
+# Days before FROZEN_AT, as the board of the patrols has them.
+PATROLS = (
+    Patrol(11, 9, 15, 6 * 60, OBJECT_PATROL, PATROL_DONE),
+    Patrol(8, 11, 2, 7 * 60, VIDEO_PATROL, PATROL_DONE),
+    Patrol(8, 18, 30, 4 * 60, PET_PATROL, STOPPED_BY_HAND, complete=False),
+    Patrol(0, 12, 5, 7 * 60, VIDEO_PATROL, PATROL_DONE),
+)
 # Rooms cleaned before the mop is washed again, in a clean of more rooms
 # (made up).
 ROOMS_PER_WASH = 2
@@ -233,6 +261,43 @@ def past_cleans(days: int, *, rooms: bool = True) -> list[PastClean]:
             clean.run(run, stuck=rooms and ago == STUCK_DAY)
             cleans.append(clean)
     return cleans
+
+
+def add_patrols(vacuum: SimulatedVacuum) -> None:
+    """Put `PATROLS` among the cleans the robot lists.
+
+    A patrol is a record without an area. The one seen on a robot had a
+    timeline without a step, so these have none either.
+    """
+    midnight = datetime.fromisoformat(FROZEN_AT).replace(hour=0, minute=0)
+    for patrol in PATROLS:
+        day = midnight - timedelta(days=patrol.ago)
+        begin = int(day.replace(hour=patrol.hour, minute=patrol.minute).timestamp())
+        vacuum.records[begin] = {
+            "begin": begin,
+            "end": begin + patrol.seconds,
+            "duration": patrol.seconds,
+            "area": 0,
+            "error": 0,
+            "complete": int(patrol.complete),
+            "start_type": FROM_APP,
+            "clean_type": patrol.clean_type,
+            "finish_reason": patrol.finish_reason,
+            "dust_collection_status": 0,
+            "avoid_count": 0,
+            "wash_count": 0,
+            "map_flag": 0,
+            "cleaned_area": 0,
+            "manual_replenish": 0,
+            "dirty_replenish": 0,
+            "clean_times": 1,
+            "task_id": 0,
+            "sub_source": 0,
+        }
+        vacuum.timelines[begin] = []
+    vacuum.clean_summary = replace(
+        vacuum.clean_summary, records=sorted(vacuum.records, reverse=True)[:ROBOT_KEEPS]
+    )
 
 
 def build_history(

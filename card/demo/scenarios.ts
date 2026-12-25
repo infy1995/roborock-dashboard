@@ -3,6 +3,7 @@
 // integration sent on the simulated vacuum, moved to the demo's time.
 import type { Hass, HassEntity } from '../src/data/hass';
 import { wallTime } from '../src/data/schedules';
+import type { HistoryPayload } from '../src/data/types';
 
 interface Recorded {
   request: Record<string, unknown>;
@@ -44,6 +45,7 @@ const SOURCES = {
   'long-clean': { folder: 'long-clean', frames: [0] },
   'past-map': { folder: 'past-map', frames: [0] },
   'new-clean': { folder: 'past-map', frames: [0, 1] },
+  patrols: { folder: 'patrols', frames: [0] },
   'no-map': { folder: 'no-map', frames: [0, 1] },
   photos: { folder: 'photos', frames: [0] },
   // The same photos for a user who may not delete them (fake-hass.ts says it).
@@ -269,11 +271,17 @@ export function loadScenario(name: RecordedScenario, now: Date): RecordedScenari
             request,
             'event',
           ).event,
-        ) as { records?: unknown[] };
+        ) as Partial<HistoryPayload>;
         const { limit } = request as { limit?: number };
         // The history is recorded with the largest limit.
         return payload.records && limit !== undefined
-          ? { ...payload, records: payload.records.slice(0, limit) }
+          ? {
+              ...payload,
+              records: payload.records.slice(0, limit),
+              ...(payload.patrols && {
+                patrols: { ...payload.patrols, records: payload.patrols.records.slice(0, limit) },
+              }),
+            }
           : payload;
       },
     };

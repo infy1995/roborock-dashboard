@@ -83,6 +83,7 @@ function element(
   const nav: Nav = {
     panel: 'photos',
     recordId: null,
+    view: 'cleans',
     available: () => true,
     open: () => {},
   };

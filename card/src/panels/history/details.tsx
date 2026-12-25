@@ -1,4 +1,4 @@
-// One past clean: its map in Stage; when it began, how it ended, what the robot
+// One past clean, or a patrol, which has no map and no tiles: its map in Stage; when it began, how it ended, what the robot
 // recorded and its steps in Details. It draws both zones itself (`Zone`), in
 // every state of its record, so that a record that comes changes what is in
 // them, never the zones.
@@ -18,7 +18,7 @@ import { ErrorNotice, Notice } from '../../ui/notice';
 import { Zone, type ZoneScroll } from '../../ui/panel-layout';
 import { Section } from '../../ui/section';
 import { StepsSection, Timeline } from '../../ui/timeline';
-import { PastMap } from './past-map';
+import { PastMap, PatrolMap } from './past-map';
 
 interface DetailsProps extends PanelProps {
   recordId: number;
@@ -53,6 +53,8 @@ export function Details(props: DetailsProps) {
           <Notice>{t('notice.loading')}</Notice>
         ) : record.status === 'error' ? (
           <ErrorNotice code={record.code} record t={t} />
+        ) : record.data.patrol ? (
+          <PatrolMap t={t} />
         ) : (
           <PastMap
             record={record.data}
@@ -110,13 +112,15 @@ function Clean({
     ['dustEmpty', 'details.dust_emptying', dust(record.dust_collection_status)],
   ];
   const rows: [MessageKey, string][] = [
+    // A patrol cleans nothing, so its time is a row and the rest has no place.
+    ...(record.patrol ? [['details.time', time] as [MessageKey, string]] : []),
     ['details.start_type', typeName('start_type', record.start_type, t, record.raw_start_type)],
     ['details.clean_type', typeName('clean_type', record.clean_type, t, record.raw_clean_type)],
     [
       'details.finish_reason',
       typeName('finish_reason', record.finish_reason, t, record.raw_finish_reason),
     ],
-    ['details.passes', count(record.clean_times)],
+    ...(record.patrol ? [] : [['details.passes', count(record.clean_times)] as [MessageKey, string]]),
     ['details.error', formatError(record.error, t)],
   ];
   // The heading, the facts, the timeline: blocks of their own, which the
@@ -124,15 +128,17 @@ function Clean({
   // map, the timeline beside them).
   return (
     <>
-      <CleanHeadline class="clean-head" result={record.result} t={t}>
+      <CleanHeadline class="clean-head" result={record.result} patrol={record.patrol} t={t}>
         <h2>{record.begin === null ? DASH : dayAndTime(record.begin, new Date(), t, language)}</h2>
       </CleanHeadline>
       <Section class="clean-facts">
-        <StatGrid>
-          {tiles.map(([icon, label, value]) => (
-            <Stat key={label} icon={icon} label={t(label)} value={value} />
-          ))}
-        </StatGrid>
+        {!record.patrol && (
+          <StatGrid>
+            {tiles.map(([icon, label, value]) => (
+              <Stat key={label} icon={icon} label={t(label)} value={value} />
+            ))}
+          </StatGrid>
+        )}
         <FactList rows={rows.map(([label, value]) => [t(label), value])} />
       </Section>
       <PastSteps record={record} gentle={gentle} t={t} />
@@ -154,7 +160,7 @@ const NO_TIMELINE: Partial<Record<string, MessageKey>> = {
 function PastSteps({ record, gentle, t }: { record: RecordPayload; gentle: boolean; t: Translate }) {
   const { timeline_status: status = 'unsupported', events } = record;
   const groups = useMemo(() => groupSteps(events ?? []), [events]);
-  const message = NO_TIMELINE[status];
+  const message = status === 'ready' && record.patrol ? 'details.no_steps_patrol' : NO_TIMELINE[status];
   if (message === undefined) {
     return null;
   }

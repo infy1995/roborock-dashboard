@@ -3,16 +3,20 @@
 // Stage, its heading, its facts and its steps in Details. A medium or wide card
 // shows the newest clean beside the list until one is opened; on a phone an
 // opened clean takes the place of the list, with a way back in List. The totals
-// stand above the list, which scrolls under them.
-import { useLayoutEffect, useRef } from 'preact/hooks';
+// stand above the list, which scrolls under them. Where the history holds patrols,
+// a switch above it all chooses what is listed: the cleans or the patrols, which
+// have no totals.
+import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
 import type { PanelProps } from '../../card/panels';
 import { Back } from '../../ui/back';
 import { focusIfLost, holdsFocus } from '../../ui/focus';
 import { fitMap, MAP_FLOOR, PanelLayout, px, sceneLine } from '../../ui/panel-layout';
 import { SCROLL_NAME } from '../../ui/region';
+import { sayOnChange } from '../../ui/said';
 import { Details } from './details';
 import { List, newestFirst } from './list';
 import { Totals } from './totals';
+import { HistoryViews, listOf, viewsOf } from './view';
 
 /**
  * Tells the stylesheet, from the sizes of the boxes, what it cannot know itself:
@@ -62,7 +66,17 @@ export function HistoryPanel(props: PanelProps) {
   const { form, nav, t, data } = props;
   const { history } = data;
   const { recordId } = nav;
-  const listed = history.status === 'ready' && history.data.records.length > 0;
+  const views = viewsOf(history.status === 'ready' ? history.data : null);
+  // A view remembered from a time when there was something for it reads as the cleans.
+  const view = views.includes(nav.view) ? nav.view : 'cleans';
+  const switched = views.length > 1;
+  useEffect(() => {
+    if (switched) {
+      sayOnChange(data.photoChanges, 'roborock-dashboard-card: history shows the %s', view);
+    }
+  }, [switched, view, data.photoChanges]);
+  const records = history.status === 'ready' ? listOf(history.data, view).records : null;
+  const listed = records !== null && records.length > 0;
   const phone = form === 'narrow' || form === 'split';
   const columns = !phone && listed;
   // The clean opened last, so that the list can give its row the focus back.
@@ -70,20 +84,17 @@ export function HistoryPanel(props: PanelProps) {
   if (recordId !== null) {
     seen.current = recordId;
   }
-  // The newest clean when the columns first needed one: it stays, also when a
-  // newer one arrives, for as long as the list holds it.
+  // The newest record of the view when the columns first needed one: it stays, also
+  // when a newer one arrives, for as long as the list holds it.
   const preselected = useRef<number | null>(null);
-  if (
-    history.status === 'ready' &&
-    !history.data.records.some((record) => record.record_id === preselected.current)
-  ) {
+  if (records && !records.some((record) => record.record_id === preselected.current)) {
     preselected.current = null;
   }
   if (columns && recordId === null && preselected.current === null) {
     console.debug(
       'roborock-dashboard-card: showing the newest clean as stored, without asking the robot',
     );
-    preselected.current = newestFirst(history.data.records)[0].record_id;
+    preselected.current = newestFirst(records)[0].record_id;
   }
   const shown = recordId ?? (columns ? preselected.current : null);
   // A preselected clean closes in a card that becomes too narrow for it. A focus
@@ -114,15 +125,33 @@ export function HistoryPanel(props: PanelProps) {
   });
   // Only a clean that the user opened may be asked of the robot.
   const opened = recordId !== null;
-  const totals = <Totals key="totals" totals={data.facts.totals} t={t} language={props.language} />;
+  // The switch keeps its element, and so its focus, whatever is under it.
+  const choice = (
+    <HistoryViews
+      key="views"
+      views={views}
+      view={view}
+      onView={(next) => {
+        // The row of the other view is no place for the focus.
+        seen.current = null;
+        nav.open('history', null, next);
+      }}
+      t={t}
+    />
+  );
+  // The totals count cleans only.
+  const totals = view === 'cleans' && (
+    <Totals key="totals" totals={data.facts.totals} t={t} language={props.language} />
+  );
+  const listName = t(view === 'patrols' ? 'history.patrols' : 'region.list');
 
-  if (shown === null && !listed) {
-    // Nothing to list and no clean to show: the notice of the list alone,
+  if (shown === null && !listed && !switched) {
+    // Nothing to list, to show or to choose: the notice of the list alone,
     // across the panel, as Now's while its live data loads.
     return (
       <div class="history-alone">
         {totals}
-        <List key="list" {...props} returnTo={seen.current} selected={null} />
+        <List key="list" {...props} view={view} returnTo={seen.current} selected={null} />
       </div>
     );
   }
@@ -136,15 +165,17 @@ export function HistoryPanel(props: PanelProps) {
       memory={data.photoChanges}
       zonesRef={zones}
       arrange={arrange}
-      scroll={{ list: { inner: true, name: t('region.list') }, details: t('region.clean') }}
+      scroll={{ list: { inner: true, name: listName }, details: t(view === 'patrols' ? 'region.patrol' : 'region.clean') }}
       list={
         phone && recordId !== null ? (
           <Back text={t('panel.history')} label={t('details.back')} onBack={() => nav.open('history', null)} />
         ) : (
           <>
+            {choice}
             {totals}
-            <div key="cleans" class="history-scroll" {...{ [SCROLL_NAME]: t('region.list') }}>
-              <List key="list" {...props} returnTo={seen.current} selected={phone ? null : shown} />
+            {/* Keyed by the view: each list has a place of its own in its box. */}
+            <div key={view} class="history-scroll" {...{ [SCROLL_NAME]: listName }}>
+              <List key="list" {...props} view={view} returnTo={seen.current} selected={phone ? null : shown} />
             </div>
           </>
         )

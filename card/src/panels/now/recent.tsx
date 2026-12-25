@@ -138,7 +138,7 @@ export function PreviousCleans({
           ? {
               label: t('panel.history'),
               name: t('now.all_cleans'),
-              onClick: () => nav.open('history', null),
+              onClick: () => nav.open('history', null, 'cleans'),
             }
           : undefined
       }
@@ -157,7 +157,7 @@ export function PreviousCleans({
               })}
               source={typeName('start_type', record.start_type, t, record.raw_start_type)}
               state={record.result}
-              onOpen={linked ? () => nav.open('history', record.record_id) : undefined}
+              onOpen={linked ? () => nav.open('history', record.record_id, 'cleans') : undefined}
             />
           </li>
         ))}
