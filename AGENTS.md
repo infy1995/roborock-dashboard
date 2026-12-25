@@ -388,7 +388,9 @@ state of a board says so (FRONTEND rule 10).
   The card first leaves custom mode for vacuuming, by the change of the mode, and sends this one only
   on its `ok`, right then, for the same vacuum, connection, map, grid and page: never later, never
   from the queue and never again. When it did not go through, or is not known to have, the card says so,
-  after one more read of the settings where no answer told what is left.
+  after one more read of the settings where no answer told what is left (after a read-back that failed
+  it asks the robot without the 10 s). One race stays open: a change made in the app between the read
+  and the write is deleted with the rest.
   The order is the reverse of the app's, so that a second step that fails leaves the table whole.
 - The two starts with settings of their own, approved and compared the same way, but
   tried on the simulated vacuum only: rooms with `app_segment_clean_subdivision` and

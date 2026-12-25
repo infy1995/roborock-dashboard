@@ -322,7 +322,8 @@ test('deleting the settings of all rooms asks in the sheet: Cancel has the focus
   const red = sheet.getByRole('button', { name: 'Delete the settings', exact: true });
   await expect(red).toBeInViewport({ ratio: 1 });
   await expect(red).toHaveAttribute('aria-disabled', 'true');
-  await sheet.getByRole('switch', { name: 'I understand that this cannot be undone' }).click();
+  // Nor does the page right after it came.
+  await expect(() => sheet.getByRole('switch', { name: 'I understand that this cannot be undone' }).setChecked(true, { timeout: 1000 })).toPass();
   await expect(red).not.toHaveAttribute('aria-disabled');
   await shot(card, testInfo, 'room-reset-phone');
   await red.click();

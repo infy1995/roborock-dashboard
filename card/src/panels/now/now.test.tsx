@@ -1169,7 +1169,7 @@ describe('the controls in Now', () => {
       const { controls } = withControls('docked', null, inRooms({ toggle }));
       const reset = {
         rooms: [{ id: 1, own: true, mode: 'vacuum', fan: 102, water: 200, route: 300, passes: 1 }], names: {}, language: 'en',
-        agreed: false, agree: vi.fn(), sending: false, blocked: false, busy: false, confirm: vi.fn(), close: vi.fn(),
+        agreed: false, agree: vi.fn(), sending: false, blocked: false, busy: false, confirm: vi.fn(), close: vi.fn(), left: vi.fn(),
       };
       const root = await withMap({ controls: { ...controls!, reset } });
       expect(root.querySelector('.room-reset')).not.toBeNull();

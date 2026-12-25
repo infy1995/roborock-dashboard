@@ -3423,7 +3423,7 @@ describe('the settings of the rooms in the shell', () => {
     { id: 'history', titleKey: 'panel.history', icon: 'history', component: () => <div /> },
   ];
 
-  async function showRooms(options: { mode?: string; controls?: boolean; features?: object; grid?: null | object; order?: number[]; modes?: object[]; cleaningModes?: string[] } = {}) {
+  async function showRooms(options: { mode?: string; controls?: boolean; features?: object; grid?: null | object; order?: number[]; modes?: object[]; cleaningModes?: string[]; editable?: boolean } = {}) {
     const fake = fakeConnection();
     const sent: { type: string; action?: string }[] = [];
     let held: Promise<void> | null = null;
@@ -3475,7 +3475,7 @@ describe('the settings of the rooms in the shell', () => {
         fake.latest('live').send({
           ...liveActive, active: false, clean_open, state: 'charging', task_rooms: null,
           map_rooms_version: version,
-          cleaning: { ...liveActive.cleaning, mode, settings: [], ...(options.cleaningModes && { modes: options.cleaningModes }) },
+          cleaning: { ...liveActive.cleaning, mode, settings: [], ...(options.cleaningModes && { modes: options.cleaningModes }), editable: options.editable ?? true },
           control_features: { order: false, skip: false, add_area: false, room_settings: true, custom_start: true, ...options.features },
         }),
       );
@@ -3671,8 +3671,11 @@ describe('the settings of the rooms in the shell', () => {
     expect([data.controls!.reset, data.controls!.roomSettings]).toEqual([null, null]);
   });
 
-  it('does not offer that where the vacuum has no Vacuum to switch to', async () => {
-    await showRooms({ cleaningModes: ['vac_and_mop', 'custom'] });
+  it.each([
+    ['has no Vacuum to switch to', { cleaningModes: ['vac_and_mop', 'custom'] }],
+    ['takes no settings from the card', { editable: false }],
+  ])('does not offer that where the vacuum %s', async (_, options) => {
+    await showRooms(options);
     await rowsShown();
     expect(data.controls!.roomSettings!.rooms.some(({ own }) => own)).toBe(true);
     expect(data.controls!.roomSettings!.reset).toBeUndefined();

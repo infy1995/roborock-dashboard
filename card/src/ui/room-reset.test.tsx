@@ -27,12 +27,15 @@ interface Props {
   form?: Form;
   language?: string;
   suggest?: SuggestionStart;
+  /** Another tab is open. */
+  away?: boolean;
 }
+const shown = vi.fn();
 let root: HTMLElement;
 let resetRooms: ReturnType<typeof vi.fn>;
 
 /** The Clean section with Room settings, wired as the shell does it. */
-function Probe({ rooms = owned(1, 3), version = 'a', allowed = true, controls: more, form = 'wide', language = 'en', suggest }: Props) {
+function Probe({ rooms = owned(1, 3), version = 'a', allowed = true, controls: more, form = 'wide', language = 'en', suggest, away }: Props) {
   const controls = {
     buttons: controlState('docked', { state: null, active: false }),
     station: [], pending: new Set(), busy: false, blocked: false, note: null, notices: [], choiceDisabled: false,
@@ -46,8 +49,9 @@ function Probe({ rooms = owned(1, 3), version = 'a', allowed = true, controls: m
     status: 'ready' as const, rooms, modes, read: vi.fn(), map: 0, names: NAMES, language, starts: false, suggest,
     reset: reset.offered ? { open: reset.open } : undefined,
   };
-  return (
+  return away ? null : (
     <ControlsSection
+      onShown={shown}
       controls={controls} clean="Clean" cleaning={CUSTOM} roomSettings={allowed ? table : null}
       reset={reset.page} form={form} t={createTranslator(language)}
     />
@@ -76,6 +80,7 @@ const open = async (props: Props = {}) => {
 const page = () => root.querySelector('.room-reset');
 const red = () => root.querySelector<HTMLElement>('.control-danger')!;
 const flip = () => root.querySelector<HTMLElement>('[role="switch"]')!;
+const sheetClose = () => place().querySelector<HTMLElement>('.sheet-head button[aria-label="Close"]')!;
 const waits = (element: HTMLElement) => element.getAttribute('aria-disabled') === 'true';
 
 beforeEach(() => {
@@ -83,6 +88,8 @@ beforeEach(() => {
   vi.spyOn(console, 'debug').mockImplementation(() => {});
 });
 afterEach(() => {
+  // Its guard against double taps listens on the page, which the tests share.
+  act(() => render(null, root));
   vi.restoreAllMocks();
   document.body.replaceChildren();
 });
@@ -112,7 +119,8 @@ describe('the page', () => {
     expect(root.querySelector('.section-title')!.textContent).toBe('Room settings');
     expect(root.querySelector('.room-reset-warning strong')!.textContent).toBe('Delete the settings of all rooms?');
     expect(root.querySelector('.room-reset-warning p')!.textContent).toBe(
-      'The settings of 2 rooms will be gone: Kitchen, Living room. The vacuum will switch to Vacuum; you can change that later. ' +
+      'The settings of 2 rooms will be gone: Kitchen, Living room. Settings of rooms that are not on this map, if the vacuum keeps any, go too. ' +
+        'The vacuum will switch to Vacuum; you can change that later. ' +
         'Schedules and routines that use Customize will clean these rooms with the defaults.',
     );
     expect(document.activeElement).toBe(named('Cancel'));
@@ -189,6 +197,120 @@ describe('the page', () => {
     expect(page()).toBeNull();
   });
 
+  it.each<[string, Props, () => Promise<unknown>, Props]>([
+    ['the sheet is closed', { form: 'narrow' }, async () => { await tap(sheetClose()); await act(() => new Promise((done) => void setTimeout(done))); }, {}],
+    ['another tab is opened', {}, () => again({ away: true }), {}],
+    ['another tab is opened on a phone', { form: 'narrow' }, () => again({ form: 'narrow', away: true }), {}],
+    ['a phone is turned to a wide card', { form: 'narrow' }, () => again({ form: 'wide' }), { form: 'wide' }],
+    ['a wide card becomes that of a phone', {}, () => again({ form: 'narrow' }), { form: 'narrow' }],
+  ])('closes as %s, and its switch is off the next time', async (_, props, leave, more) => {
+    await open(props);
+    await tap(flip());
+    await leave();
+    await again({ ...props, ...more });
+    expect(page()).toBeNull();
+    expect(console.debug).toHaveBeenCalledWith('roborock-dashboard-card: room reset: closed; %s', 'it was left');
+    act(() => render(null, root));
+    root.remove();
+    await open({ ...props, ...more });
+    expect(flip().getAttribute('aria-checked')).toBe('false');
+  });
+
+  it('is there again after another tab while it is on its way, and closes once it is over', async () => {
+    const controls = { resettingRooms: true, choiceDisabled: true };
+    await open();
+    await tap(flip());
+    await again({ controls });
+    await again({ controls, away: true });
+    await again({ controls });
+    expect([page() !== null, flip().getAttribute('aria-checked')]).toEqual([true, 'true']);
+    await again({});
+    expect(page()).toBeNull();
+  });
+
+  it('keeps the settings of the rooms on screen for the card', async () => {
+    await open();
+    expect(shown).toHaveBeenLastCalledWith(true);
+  });
+
+  it('is described by its warning', async () => {
+    await open();
+    const group = red().closest('[role="group"]')!;
+    expect(root.querySelector(`#${group.getAttribute('aria-describedby')}`)!.textContent).toContain('Kitchen, Living room');
+  });
+
+  describe('a second press right after the first', () => {
+    let now: number;
+    beforeEach(() => {
+      now = 1000;
+      vi.spyOn(performance, 'now').mockImplementation(() => now);
+    });
+    /** A tap as a pointer makes it. */
+    const touch = (element: HTMLElement) =>
+      act(() => {
+        element.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+        element.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
+      });
+    const enter = (element: HTMLElement, repeat: boolean) =>
+      act(() => {
+        const event = new KeyboardEvent('keydown', { key: 'Enter', repeat, bubbles: true, cancelable: true });
+        if (element.dispatchEvent(event)) {
+          element.click();
+        }
+      });
+    const forms: Form[] = ['wide', 'narrow'];
+
+    it.each(forms)('presses nothing of the page that came, nor what comes back as it goes (%s)', async (form) => {
+      await list({ form });
+      now += 1000;
+      await touch(row()!);
+      await touch(named('Cancel'));
+      await touch(flip());
+      expect([page() !== null, flip().getAttribute('aria-checked')]).toEqual([true, 'false']);
+      now += 1000;
+      await touch(named('Cancel'));
+      expect(page()).toBeNull();
+      await touch(row()!);
+      expect(page()).toBeNull();
+      now += 1000;
+      await touch(row()!);
+      expect(page()).not.toBeNull();
+    });
+
+    it.each(forms)('on the red button starts no clean where the first step was refused at once (%s)', async (form) => {
+      const press = vi.fn();
+      await list({ form, controls: { press } });
+      now += 1000;
+      await touch(row()!);
+      now += 1000;
+      await touch(flip());
+      await touch(red());
+      expect(resetRooms).toHaveBeenCalledOnce();
+      await again({ form, controls: { press, resettingRooms: true, choiceDisabled: true } });
+      await again({ form, controls: { press } });
+      expect(page()).toBeNull();
+      const clean = place().querySelector<HTMLElement>('.control-clean, .control-main')!;
+      await touch(clean);
+      expect(press).not.toHaveBeenCalled();
+      now += 1000;
+      await touch(clean);
+      expect(press).toHaveBeenCalledOnce();
+    });
+
+    it('is not a held Enter on the row either, which leaves Cancel alone', async () => {
+      await list();
+      now += 1000;
+      row()!.focus();
+      await enter(row()!, false);
+      expect(document.activeElement).toBe(named('Cancel'));
+      for (let turn = 0; turn < 20; turn++) {
+        now += 50;
+        await enter(document.activeElement as HTMLElement, true);
+      }
+      expect(page()).not.toBeNull();
+    });
+  });
+
   it('closes for good where Room settings go', async () => {
     await open();
     await again({ allowed: false });
@@ -207,5 +329,14 @@ describe('the page', () => {
     await tap(named('Back to the settings'));
     expect(row()).not.toBeNull();
     expect([page(), document.activeElement, sheet.open]).toEqual([null, row(), true]);
+  });
+
+  it('on a phone has no way back while it is on its way', async () => {
+    await open({ form: 'narrow' });
+    await tap(flip());
+    await again({ form: 'narrow', controls: { resettingRooms: true, choiceDisabled: true } });
+    expect(waits(named('Back to the settings'))).toBe(true);
+    await tap(named('Back to the settings'));
+    expect(page()).not.toBeNull();
   });
 });

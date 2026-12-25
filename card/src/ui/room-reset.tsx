@@ -25,6 +25,8 @@ export interface RoomReset extends Pick<RoomsShown, 'rooms' | 'names' | 'languag
   busy: boolean;
   confirm(): void;
   close(): void;
+  /** What shows the page went (the sheet, the tab, another layout): it closes, unless the deletion is on its way. */
+  left(): void;
 }
 
 type ResetControls = Pick<
@@ -37,7 +39,7 @@ type ResetControls = Pick<
  * (`allowed`) and a room has settings of its own; while the deletion is on its way it
  * stays, as its first step takes Room settings away. It closes as that is over, however
  * it ended. The switch is on only for the settings it was turned on for: others, and
- * another opening, find it off.
+ * another opening, find it off. It also closes as what shows it goes (`left`).
  */
 export function useRoomReset(
   table: Pick<RoomSettingsView, 'version' | 'rooms'>,
@@ -51,6 +53,9 @@ export function useRoomReset(
   const offered = allowed && version !== null && rooms.some(({ own }) => own);
   const shown = offered || sending ? state : null;
   const wasSending = useRef(sending);
+  // For `left`, which the page of an earlier render calls.
+  const leaves = useRef(false);
+  leaves.current = shown !== null && !sending;
   useLayoutEffect(() => {
     const over = wasSending.current && !sending;
     wasSending.current = sending;
@@ -73,6 +78,12 @@ export function useRoomReset(
       busy: controls.choiceDisabled || controls.pendingSettings.size > 0 || controls.roomValues.size > 0,
       confirm: () => controls.resetRooms(version!),
       close: () => setState(null),
+      left: () => {
+        if (leaves.current) {
+          console.debug('roborock-dashboard-card: room reset: closed; %s', 'it was left');
+          setState(null);
+        }
+      },
     },
   };
 }
@@ -107,11 +118,12 @@ function ResetActions({ reset, t }: { reset: RoomReset; t: Translate }) {
   const cancel = useRef<HTMLButtonElement>(null);
   useLayoutEffect(() => {
     cancel.current!.focus();
+    return reset.left;
   }, []);
   return (
     <>
       {blocked && !sending && <p class="control-note room-reset-why">{t('settings.rooms_wait')}</p>}
-      <div class="room-reset-actions" role="group" aria-labelledby="room-reset-question">
+      <div class="room-reset-actions" role="group" aria-labelledby="room-reset-question" aria-describedby="room-reset-warning">
         <ActionButton
           class="control control-main control-danger"
           icon="delete"

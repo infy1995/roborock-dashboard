@@ -3132,11 +3132,13 @@ async def _async_read_back_table(
     """The settings of each room after a write; ``None`` without those of its map.
 
     The current map may have changed since the request: the same room number of
-    another floor, or of rooms divided anew, tells nothing of the write.
+    another floor, or of rooms divided anew, tells nothing of the write. After a read
+    that failed a client's next one asks the robot, without the ten seconds.
     """
     try:
         await manager.async_read_room_table()
     except Exception:  # its type is in the log of the read
+        manager.forget_room_settings()
         return None
     kept = manager.room_settings_answer().kept
     asked = data["map"], data["map_rooms_version"]

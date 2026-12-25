@@ -1343,6 +1343,13 @@ export function useControls(
       mapSettingFailures(filled);
     }
   }, [moment, dock, task, values, shares, place, entityId]);
+  // Whether the vacuum has shown that it left Customize since a deletion of the settings of the
+  // rooms began, or told its state anew: Customize shown after that was chosen again.
+  const leftCustomize = useRef(false);
+  const modeShown = settings.cleaning?.mode;
+  if (modeShown && modeShown !== 'custom') {
+    leftCustomize.current = true;
+  }
   // A deletion of the settings of the rooms that a lost connection cut off: how far it had come.
   const cutOff = useRef<ResetStep | null>(null);
   const queueOf = useRef({ epoch, entityId });
@@ -1362,6 +1369,7 @@ export function useControls(
     sendNext();
     const step = cutOff.current;
     cutOff.current = null;
+    leftCustomize.current = true;
     if (step && !moved) {
       void tellReset(step);
     }
@@ -2341,22 +2349,18 @@ export function useControls(
   };
 
   /**
-   * Says what a deletion of the settings of the rooms left where its answer does not tell
-   * it: reads them once, and sends nothing else. Nothing is said where they are gone, or
-   * where the vacuum is in Customize, which shows them.
+   * Says what a deletion of the settings of the rooms that did not go through left, by the
+   * settings known now. Nothing is said where no room has any, or where the vacuum is in
+   * Customize again, which shows them.
    */
-  const tellReset = async (step: ResetStep) => {
-    const vacuum = latest.current.entityId;
-    await latest.current.settings.rooms!.ask();
+  const sayReset = (step: ResetStep) => {
     const at = latest.current;
-    if (!mounted.current || at.entityId !== vacuum) {
-      return;
-    }
     const table = at.settings.rooms!.now();
     const mode = at.settings.cleaning?.mode ?? null;
     // Without an answer to the change of the mode only the mode shown tells whether it went through.
     const gone = table !== null && !table.rooms.some(({ own }) => own);
-    const said = gone || mode === 'custom' || (mode === null && step === 'mode_unsure')
+    const again = mode === 'custom' && (step === 'mode_unsure' || leftCustomize.current);
+    const said = gone || again || (mode === null && step === 'mode_unsure')
       ? null
       : table || step !== 'sent'
         ? 'reset.half'
@@ -2364,6 +2368,15 @@ export function useControls(
     console.debug('roborock-dashboard-card: control reset_room_settings: after it: %s', gone ? 'none left' : (said ?? 'nothing to say'));
     if (said) {
       tell(at.t(said), true);
+    }
+  };
+
+  /** As `sayReset`, where an answer did not tell what is left: reads them once first, and sends nothing else. */
+  const tellReset = async (step: ResetStep) => {
+    const vacuum = latest.current.entityId;
+    await latest.current.settings.rooms!.ask();
+    if (mounted.current && latest.current.entityId === vacuum) {
+      sayReset(step);
     }
   };
 
@@ -2403,8 +2416,8 @@ export function useControls(
         void tellReset(step);
       }
     };
-    const half = () => tell(latest.current.t('reset.half'), true);
     started.current.set(mine.id, 'reset_rooms');
+    leftCustomize.current = false;
     clearFailures();
     setCalls((old) => [...old, mine]);
 
@@ -2427,7 +2440,9 @@ export function useControls(
       } else if (unsure && !answer.room_settings) {
         await tellReset('sent');
       } else if (answer.code !== 'ok') {
-        half();
+        // Others than the user saw, which it did not bring: as little known as after a silence.
+        const unknown = unsure || (answer.code === 'refused' && answer.reason === 'settings_changed');
+        sayReset(unknown ? 'sent' : 'mode_changed');
       }
     };
 
@@ -2446,7 +2461,7 @@ export function useControls(
         console.debug('roborock-dashboard-card: control reset_room_settings: not sent; another page, connection, vacuum or map');
         if (isHere()) {
           if (isConnected()) {
-            half();
+            sayReset('mode_changed');
           } else {
             cut('mode_changed');
           }

@@ -584,6 +584,8 @@ describe('useControls: the settings of all rooms deleted', () => {
   const UNSURE = "The vacuum didn't confirm that the room settings were deleted. Turn on Customize to see whether they are still there.";
   const VACUUM_MODE: CleaningPayload = { ...CUSTOM, mode: 'vacuum', modes: MODES.modes };
   const NONE: RoomSettingsAnswer = { ...OK, version: 'none', rooms: OK.rooms!.map((room) => ({ ...room, own: false })) };
+  /** What the integration answers after a read without an answer. */
+  const FAILED = commands.answers.room_settings.examples.failed as unknown as RoomSettingsAnswer;
   const DELETE = {
     type: CONTROL, entity_id: VACUUM, action: 'reset_room_settings',
     map: 0, map_rooms_version: OK.map_rooms_version, settings_version: OK.version,
@@ -645,10 +647,53 @@ describe('useControls: the settings of all rooms deleted', () => {
     expect(mapChanged.mock.calls).toEqual(data.reason === 'map_changed' ? [[OK.map_rooms_version]] : []);
   });
 
+  it.each<[string, ControlAnswer]>([
+    ['timed out, as they are gone', { code: 'timeout', room_settings: NONE }],
+    ['refused, as a clean began, though none is left', { code: 'refused', reason: 'robot_busy', room_settings: NONE }],
+  ])('does not say that they are still there after a deletion that %s', async (_, data) => {
+    await second();
+    await answer(1, data);
+    expect([reads().length, latest.notices, latest.resettingRooms]).toEqual([1, [], false]);
+  });
+
+  it('goes by the settings known, not by those an answer did not bring', async () => {
+    await second();
+    await act(() => void rooms.take(NONE));
+    await answer(1, { code: 'refused', reason: 'robot_busy' });
+    expect(latest.notices).toEqual([]);
+  });
+
+  it.each<[string, ControlAnswer]>([
+    ['with none of another map', { code: 'timeout', room_settings: { ...NONE, map_rooms_version: NEXT } }],
+    ['as others that it did not bring', { code: 'refused', reason: 'settings_changed' }],
+  ])('says that it is not known after an answer %s', async (_, data) => {
+    await second();
+    await answer(1, data);
+    expect([sent().length, latest.notices]).toEqual([2, [UNSURE]]);
+  });
+
+  it('says nothing where Customize was chosen again, but does where it only still shows', async () => {
+    await second();
+    await again({ cleaning: MODES });
+    await answer(1, { code: 'refused', reason: 'not_offered' });
+    expect(latest.notices).toEqual([]);
+    await act(() => latest.resetRooms(OK.version!));
+    await answer(2, { code: 'ok' });
+    await answer(3, { code: 'refused', reason: 'robot_busy' });
+    expect(latest.notices).toEqual([HALF]);
+  });
+
+  it('takes no change of a room beside it', async () => {
+    await begin();
+    await tap(3, 'fan', '104');
+    await answer(0, { code: 'busy' });
+    expect([actions(), latest.roomValues.size]).toEqual([['set_setting'], 0]);
+  });
+
   it.each<[string, RoomSettingsAnswer, string[]]>([
     ['are still there', OK, [HALF]],
     ['are gone', NONE, []],
-    ['could not be read', { ...OK, code: 'failed' } as RoomSettingsAnswer, [UNSURE]],
+    ['could not be read', FAILED, [UNSURE]],
   ])('reads them once after a deletion without an answer, and tells that they %s', async (_, data, said) => {
     await second();
     await answer(1, { code: 'timeout' });
@@ -661,7 +706,7 @@ describe('useControls: the settings of all rooms deleted', () => {
     ['the change of the mode, which went through', 0, [HALF], OK],
     ['the deletion, which did not go through', 1, [HALF], OK],
     ['the deletion, which did', 1, [], NONE],
-    ['the deletion, with no read after it', 1, [UNSURE], { ...OK, code: 'failed' } as RoomSettingsAnswer],
+    ['the deletion, with no read after it', 1, [UNSURE], FAILED],
   ])('says on the next connection what is left after one was lost during %s, and sends nothing more', async (_, step, said, data) => {
     await (step === 0 ? begin() : second());
     await lost(step);

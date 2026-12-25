@@ -799,6 +799,12 @@ async def test_a_reset_that_was_not_read_back_is_never_ok(
     assert await reset(robot) == result(code)
     assert RESET_LINE.format(f"{code} (not read back)") in caplog.messages
 
+    # What it left is not known: the next read of a client asks the robot at once.
+    robot.robot.errors[READ] = []
+    told = await robot.manager.async_read_room_settings()
+    assert told.code == "ok"
+    assert robot.robot.requests.count(READ) == 3
+
 
 async def test_an_empty_table_of_another_map_does_not_make_a_reset_ok(
     robot: Setup,

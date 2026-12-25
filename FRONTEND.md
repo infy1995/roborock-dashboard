@@ -928,7 +928,8 @@ are the rules of the controls, which the pull requests that add them keep; where
   same place as the suggestion, by the same block (`ui/room-page.tsx`).
   - What cannot be undone for several things at once asks so: a warning that names them all, a
     switch that wakes the red button, and Cancel, which has the focus. The switch is off each time
-    the page opens, and goes off when the settings change under it.
+    the page opens, and goes off when the settings change under it. The page closes as the sheet closes,
+    another tab opens or the card changes between the sheet and the section.
   - While it is on its way the button has the ring, and the switch, Cancel and the way back wait. The page stays until
     both steps are over, though the first takes Room settings away, and then closes. The changes of
     other settings wait for them.
@@ -936,7 +937,9 @@ are the rules of the controls, which the pull requests that add them keep; where
     changed: a notice says that the settings are still there. Without an answer to the
     deletion, or after a lost connection, the card reads them once and says what it found, or that it is not
     known; with none left it says nothing. The notice stays until a clean runs or another setting is
-    tapped. After the page of the browser is loaded again there is none.
+    tapped. It is in memory only, so it is also lost when the page of the browser is loaded again, when
+    another vacuum is chosen in the card and when the view of the dashboard is left, also between the two
+    steps: the mode is Vacuum then, and nothing says that the settings stayed.
 - **The settings of the zones.** With Zones chosen, on a robot that starts zones with
   settings of their own, that row is "Zone settings" instead: one set for all the zones, in
   the shell's memory by vacuum, from the defaults, its summary always in view. A choice sends nothing and has no ring; the
