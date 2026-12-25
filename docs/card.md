@@ -367,8 +367,9 @@ change, compare the rooms in the Roborock app.
   puts the ones that wait together; Clean waits until they are saved.
 - The settings can be changed while the vacuum is docked or idle and has no clean open; during
   a clean, or while the dock works, you can only look at them.
-- They are saved over the Roborock cloud: while the vacuum itself is off the cloud, they
-  cannot be saved from the card.
+- They are saved over the Roborock cloud. While the vacuum itself is off the cloud and Home
+  Assistant is not, they cannot be saved from the card. When Home Assistant has no connection
+  to the cloud either, the card tries your local network, where the vacuum usually does not answer.
 - If the settings changed meanwhile, in the Roborock app or on another dashboard, the card
   sends nothing, shows the new ones and says so.
 - "Not read" means that the vacuum did not tell its settings: tap the row to ask again. Without

@@ -1,5 +1,6 @@
 """Early warning when the core Roborock integration changes its internals."""
 
+import asyncio
 import importlib
 import inspect
 import json
@@ -9,7 +10,7 @@ from dataclasses import fields
 from datetime import timedelta
 from types import SimpleNamespace
 from typing import Any
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 from homeassistant.components.roborock import binary_sensor as binary_sensor_module
@@ -418,6 +419,29 @@ def test_library_words_what_surely_was_not_sent_as_the_source_expects() -> None:
         # That of a publish has the channel's words, then those of the session.
         for part in re.split(r"(?<=MQTT message: )", text):
             assert part in library, text
+
+
+async def test_library_composes_the_texts_of_a_failed_publish() -> None:
+    # The whole text as the library raises it, not only its parts.
+    session = SimpleNamespace(_client=None, _client_lock=asyncio.Lock())
+
+    async def publish(topic: str, message: bytes, qos: Any) -> None:
+        await roborock_session.RoborockMqttSession.publish(session, topic, message, qos)
+
+    channel = SimpleNamespace(
+        _encoder=lambda message: b"",
+        _logger=Mock(),
+        _mqtt_session=SimpleNamespace(publish=publish),
+        _publish_topic="topic",
+    )
+    with pytest.raises(RoborockException) as not_connected:
+        await mqtt_channel.MqttChannel.publish(channel, Mock())
+    channel._encoder = Mock(side_effect=ValueError("broken"))
+    with pytest.raises(RoborockException) as not_encoded:
+        await mqtt_channel.MqttChannel.publish(channel, Mock())
+
+    assert source_module._surely_not_sent(not_connected.value)
+    assert source_module._surely_not_sent(not_encoded.value)
 
 
 def test_library_restarts_a_sick_mqtt_session_as_the_pause_expects() -> None:
