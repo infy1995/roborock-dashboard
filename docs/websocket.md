@@ -1703,6 +1703,7 @@ After the first read that succeeds since Home Assistant started, on a robot with
 
 ```json
 {"code": "ok", "map": 0, "map_rooms_version": "208732d03d5584ab", "version": "124f0f3c4b17af30",
+ "free_rooms": 14,
  "rooms": [{"id": 1, "own": true, "mode": "vacuum", "fan": 105, "water": 200, "route": 300, "passes": 1},
            {"id": 2, "own": false, "mode": "vac_and_mop", "fan": 102, "water": 202, "route": 300, "passes": 1}],
  "modes": [{"mode": "vacuum", "settings": [
@@ -1716,6 +1717,7 @@ After the first read that succeeds since Home Assistant started, on a robot with
 | --- | --- | --- |
 | `map`, `map_rooms_version` | integer, string | The map and the version of its rooms (as in [`map_rooms`](#roborock_dashboardmap_rooms)) the settings belong to. Only with `ok`. |
 | `version` | string | The version of the settings of all rooms, also of those that are not on this map: 16 hexadecimal digits that change with any of them. `set_room_settings` and `custom_rooms` take it as `settings_version`. Only with `ok`. |
+| `free_rooms` | integer or null | How many more rooms may get settings of their own, those of other maps counted; with more `set_room_settings` answers `too_many`. Null on a robot without that limit. Only with `ok`. |
 | `rooms` | list | Every room of the map, by id; only with `ok`. `own` is false for a room without settings of its own: its values are then the defaults of vacuuming and mopping. `mode` is null when the values are of no mode the integration knows, `route` null on a robot without routes. The values are the robot's codes. |
 | `modes` | list | The modes a room may have, each with its four `settings` (`fan`, `water`, `route`, `passes`): the `options` offered and the `default`. Without `options` there is no choice in that mode, and the `default` (null for the route of a robot without routes) is what is sent; for `passes` without `options`, `set_room_settings` writes none to the robot, `custom_zones` always sends a number for each zone, and `custom_rooms` sends the settings a room has as they were read and 1 for a room without any. It comes with every code but `unsupported`, unless the vacuum is not loaded or its features cannot be read. |
 

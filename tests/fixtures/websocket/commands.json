@@ -608,6 +608,7 @@
           "map": 0,
           "map_rooms_version": "208732d03d5584ab",
           "version": "124f0f3c4b17af30",
+          "free_rooms": 13,
           "rooms": [
             { "id": 1, "own": true, "mode": "vacuum", "fan": 105, "water": 200, "route": 300, "passes": 1 },
             { "id": 2, "own": false, "mode": "vac_and_mop", "fan": 102, "water": 202, "route": 300, "passes": 1 },

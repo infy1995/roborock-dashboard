@@ -32,6 +32,7 @@ from .control import (
     SETTING_KEYS,
     ControlResult,
     async_control,
+    free_rooms,
 )
 from .history import CleanHistory
 from .history_entry import HistoryEntry
@@ -531,6 +532,7 @@ def room_settings_payload(
         "map": kept.map,
         "map_rooms_version": kept.version,
         "version": table_version(kept.value),
+        "free_rooms": free_rooms(kept.value, features),
         "rooms": [
             {"id": room, "own": room in own, **asdict(own.get(room, without))}
             for room in sorted(label.id for label in rooms.labels)
