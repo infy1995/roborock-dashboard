@@ -634,8 +634,9 @@ redraws a board only for a state it adds.
 - **Patrols** (`history-patrols-wide`, `history-patrols-phone`): the rows of
   the cleans, with the kind of the patrol in place of the area and the time,
   and "7 min, App" under it. The result is the same icon and word as of a clean.
-  An opened patrol says "Maps of patrols are only in the Roborock app." where
-  the map would be, with the info icon, as "No map". Its facts are rows only
+  An opened patrol says "The card doesn't show maps or photos of patrols yet. You
+  can find them in the Roborock app." where the map would be, with the info
+  icon, as "No map". Its facts are rows only
   (Time, Started from, Type, Finish reason, Error), as a patrol cleans nothing.
 - **Statistics** (`history-statistics-wide`, `-medium`, `-phone`): in three
   equal columns Cleans over time; Rooms and Most frequent obstacles; Errors and
