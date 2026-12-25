@@ -747,8 +747,11 @@ state of a board says so (FRONTEND rule 10).
   of what is in memory, on a client's request only, for every signed-in user: no request
   to the robot, no slot, nothing stored or sent. Only the user's own `set_room_settings`
   saves one. A room that is kept dry is never suggested water, and high water only goes on
-  a floor known to be tiles. The rule never learns from itself: what it decides for a room
-  is no vote for the usual of the home. The dirt flags of a map are not used. The log holds
+  a floor known to be tiles. What the rule decides for a room is no vote for the usual of
+  the home: a suggestion for the goal usual that was saved and cleaned with moves neither
+  the usual nor the settings of a room. One for quick or thorough can, as its passes are
+  then the user's own habit. Cleans from before a room was split or merged say nothing of
+  it, by the rule of the statistics. The dirt flags of a map are not used. The log holds
   counts and reason codes only, no room, kind or day.
 - In the background the map is the last job of a core update, after live reads,
   core's refresh when the dock is done, the map refresh after a clean, the

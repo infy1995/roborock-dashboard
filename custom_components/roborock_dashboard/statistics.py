@@ -14,7 +14,7 @@ from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta, tzinfo
 from statistics import median
-from typing import Literal
+from typing import Literal, TypeGuard
 
 from .clean_rows import UNKNOWN_ERROR, UNKNOWN_OBSTACLE, CleanRow
 from .parsing.obstacles import OBSTACLE_KEYS
@@ -105,13 +105,14 @@ class Patrols:
     partial: bool
 
 
+def has_day(begin: int | None) -> TypeGuard[int]:
+    """Whether a begin is a time a clean can have, so not of a clock that was reset."""
+    return begin is not None and _BEGIN_FIRST <= begin < _BEGIN_LIMIT
+
+
 def _dated(rows: Iterable[CleanRow]) -> list[tuple[int, CleanRow]]:
     """Return the rows with a usable begin, oldest first."""
-    dated = [
-        (row.begin, row)
-        for row in rows
-        if row.begin is not None and _BEGIN_FIRST <= row.begin < _BEGIN_LIMIT
-    ]
+    dated = [(row.begin, row) for row in rows if has_day(row.begin)]
     return sorted(dated, key=lambda item: (item[0], item[1].id))
 
 
@@ -442,6 +443,7 @@ def _is_other_room(before: int, now: int) -> bool:
 class _Clean:
     """A clean of a map, with what all of its rooms need, worked out once."""
 
+    begin: int
     day: date
     sizes: dict[int, int] | None
     visits: dict[int, Visit]
@@ -527,7 +529,9 @@ def _of_map(rows: Iterable[CleanRow], zone: tzinfo, today: date) -> list[_Clean]
     """Return the cleans of one map with what its rooms need, oldest first."""
     return [
         # A layer without any room says nothing about them, as none does.
-        _Clean(counted_day(begin, zone, today), row.map_rooms or None, visits(row))
+        _Clean(
+            begin, counted_day(begin, zone, today), row.map_rooms or None, visits(row)
+        )
         for begin, row in _dated(rows)
     ]
 
@@ -542,44 +546,47 @@ def _untold(cleans: Iterable[CleanRow], map_flag: int) -> list[CleanRow]:
 
 
 @dataclass(frozen=True)
-class VisitDays:
-    """The days on which each room of a map was cleaned, each once, oldest first.
+class RoomPast:
+    """What the cleans tell of the rooms of the current map, by room number.
 
-    Since a room was last split or merged. ``untold``: the days of the cleans that may
-    have been of any room.
+    ``since``: the begin of the first clean that was of the room as it is now; one
+    before it was of another room, split or merged since. It is 0 where nothing tells
+    of a split. ``days``: the days on which the room was cleaned since then, each once,
+    oldest first. ``untold``: the days of the cleans that may have been of any room.
     """
 
-    rooms: dict[int, tuple[date, ...]]
+    since: dict[int, int]
+    days: dict[int, tuple[date, ...]]
     untold: tuple[date, ...]
 
 
-def visit_days(
+def room_past(
     cleans: Iterable[CleanRow],
     map_flag: int,
     cells: dict[int, int],
     zone: tzinfo,
     today: date,
-) -> VisitDays:
-    """Return the days of the rooms of the current map, whose ``cells`` are given.
+) -> RoomPast:
+    """Return the past of the rooms of the current map, whose ``cells`` are given.
 
     By the rules of ``map_stats``, of what ``cleans_of`` returns.
     """
     ordered = list(cleans)
     of_map = _of_map((row for row in ordered if row.map_flag == map_flag), zone, today)
     untold = _of_map(_untold(ordered, map_flag), zone, today)
-    return VisitDays(
-        {
-            room: tuple(
-                dict.fromkeys(
-                    clean.day
-                    for clean in _kept(of_map, room, cells).cleans
-                    if room in clean.visits
-                )
-            )
-            for room in cells
-        },
-        tuple(dict.fromkeys(clean.day for clean in untold)),
-    )
+    since: dict[int, int] = {}
+    days: dict[int, tuple[date, ...]] = {}
+    for room in cells:
+        kept = _kept(of_map, room, cells)
+        if kept.cleans:
+            since[room] = kept.cleans[0].begin if kept.restarted else 0
+        else:
+            # Only the grid shows this split, so it came after every clean.
+            since[room] = of_map[-1].begin + 1 if kept.restarted else 0
+        days[room] = tuple(
+            dict.fromkeys(clean.day for clean in kept.cleans if room in clean.visits)
+        )
+    return RoomPast(since, days, tuple(dict.fromkeys(clean.day for clean in untold)))
 
 
 def map_stats(

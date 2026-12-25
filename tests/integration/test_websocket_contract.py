@@ -15,7 +15,7 @@ import json
 import logging
 import math
 from collections.abc import Mapping
-from datetime import date, timedelta
+from datetime import UTC, date, timedelta
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any, cast, get_args
@@ -1117,8 +1117,10 @@ def advice_example() -> dict[str, Any]:
             rooms=cells_by_room(rooms),
             floors={1: 4, 2: 3},
             cleans=past,
+            since={},
             visit_days={2: [today - timedelta(days=day) for day in (1, 7, 15)]},
             untold_days=[],
+            zone=UTC,
             today=today,
             own={},
             features=ROOM_FEATURES.clean_modes,

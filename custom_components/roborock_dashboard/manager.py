@@ -164,8 +164,9 @@ from .statistics import (
     KnownMap,
     StatisticsView,
     cleans_of,
+    has_day,
+    room_past,
     statistics_view,
-    visit_days,
 )
 from .util import short_id
 
@@ -552,7 +553,10 @@ class VacuumManager:
         self._rows_unreadable_logged = False
         # The records whose row or layer file failed in the last sync that said so.
         self._rows_skipped: frozenset[int] = frozenset()
+        # What the suggested settings need of the final records, by record id.
+        self._advice_cleans: dict[int, PastClean] = {}
         self._unsubscribe_rows: list[Callable[[], None]] = [
+            self.history.add_change_listener(self._drop_advice_cleans),
             self.history.add_change_listener(self._request_rows_sync),
             self.history.add_final_listener(self._request_rows_sync),
         ]
@@ -3315,20 +3319,18 @@ class VacuumManager:
             reason = "a clean is open"
         else:
             cells = cells_by_room(grid)
-            today = dt_util.now().date()
-            days = visit_days(
-                cleans_of(self.clean_rows.rows()),
-                grid.map,
-                cells,
-                dt_util.get_default_time_zone(),
-                today,
+            zone, today = dt_util.get_default_time_zone(), dt_util.now().date()
+            past = room_past(
+                cleans_of(self.clean_rows.rows()), grid.map, cells, zone, today
             )
             given = AdviceInput(
                 rooms=cells,
                 floors=self.source.map_floors(),
                 cleans=self._past_cleans(grid.map),
-                visit_days=days.rooms,
-                untold_days=days.untold,
+                since=past.since,
+                visit_days=past.days,
+                untold_days=past.untold,
+                zone=zone,
                 today=today,
                 own={
                     segment_of(entry): values_of(entry, features.clean_modes)
@@ -3355,7 +3357,11 @@ class VacuumManager:
         return None
 
     def _past_cleans(self, map_flag: int) -> list[PastClean]:
-        """The held cleans of rooms or the whole home of a map, read for good."""
+        """The held cleans of rooms or the whole home of a map, read for good.
+
+        What the rule needs of one is worked out once and kept by its record's id: a
+        final record and its timeline do not change.
+        """
         found = []
         for entry in self.history.entries():
             record = entry.record
@@ -3363,13 +3369,26 @@ class VacuumManager:
                 entry.is_patrol
                 or record.clean_type is RoborockCleanType.draw_zone
                 or record.map_flag != map_flag
+                or not has_day(record.begin)
                 or not self.history.is_final(entry.record_id)
             ):
                 continue
-            timeline = self.history.timeline(entry.record_id)
-            if timeline is not None:
-                found.append(past_clean(record, timeline))
+            clean = self._advice_cleans.get(entry.record_id)
+            if clean is None:
+                timeline = self.history.timeline(entry.record_id)
+                if timeline is None:
+                    continue
+                clean = past_clean(record, timeline)
+                self._advice_cleans[entry.record_id] = clean
+            found.append(clean)
         return found
+
+    @callback
+    def _drop_advice_cleans(self) -> None:
+        """Forget what was kept of records that the history dropped."""
+        for record_id in list(self._advice_cleans):
+            if self.history.get(record_id) is None:
+                del self._advice_cleans[record_id]
 
     def _task_rooms(self, map_rooms: MapRooms | None) -> tuple[int, ...] | None:
         """Return the rooms of the room clean that runs, on the current map's grid.

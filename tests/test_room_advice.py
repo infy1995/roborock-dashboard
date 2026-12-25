@@ -7,9 +7,11 @@ without their hundreds (4 is Max, 0 no water, 2 medium).
 from __future__ import annotations
 
 import dataclasses
+import random
 from collections.abc import Iterable, Mapping
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -39,9 +41,13 @@ from tests.parsing.test_clean_modes import SAROS_10R
 
 LEVELS = dataclasses.replace(SAROS_10R, is_water_slide_mode_supported=False)
 TODAY = date(2026, 6, 30)
-DAY = 86_400
+WARSAW = ZoneInfo("Europe/Warsaw")
 WOOD, TILE = 3, 4
 BEDROOM, HALL, DINING, KITCHEN, BATHROOM, STUDY = 1, 8, 13, 14, 15, 9
+# How many random homes a suggestion is tried on.
+HOMES = 2000
+# After which of 12 cleans with it, from 0; it is saved again then.
+LOOKED_AT = (0, 2, 6, 11)
 # Rooms of the test home; the living room is an ordinary one.
 LIVING, OTHER = 1, 2
 
@@ -62,8 +68,10 @@ def home(past: Iterable[PastClean] = (), **changes: Any) -> AdviceInput:
         rooms={LIVING: 1000, OTHER: 1000},
         floors={LIVING: TILE, OTHER: TILE},
         cleans=list(past),
+        since={},
         visit_days={},
         untold_days=[],
+        zone=WARSAW,
         today=TODAY,
         own={},
         features=LEVELS,
@@ -89,6 +97,11 @@ def reasons(
 
 def days_ago(*days: int) -> list[date]:
     return [TODAY - timedelta(days=day) for day in days]
+
+
+def on(day: date) -> int:
+    """The begin of a clean on a day."""
+    return int(datetime.combine(day, time(12), WARSAW).timestamp())
 
 
 # Every ten days: cleaned rarely.
@@ -300,6 +313,30 @@ def test_a_room_without_tiles_speaks_for_medium_water_at_most() -> None:
     assert advice.usual["water"] == 202
 
 
+def test_a_floor_without_tiles_is_not_against_much_water() -> None:
+    # It may have had more, had its floor allowed it.
+    wet, held = run(LIVING, water=3), run(OTHER, water=2)
+    floors = {LIVING: TILE, OTHER: WOOD}
+
+    advice = room_advice(home(cleans(3, wet, *[held] * 9), floors=floors))
+
+    assert advice.usual["water"] == 203
+    # A floor that got less than it may is against it.
+    past = cleans(3, wet, held, run(OTHER, water=1))
+    assert "water" not in room_advice(home(past, floors=floors)).usual
+    # So are tiles that got less, and then the others speak for that.
+    past = cleans(3, wet, held, run(LIVING, water=2))
+    assert room_advice(home(past, floors=floors)).usual["water"] == 202
+
+
+def test_a_floor_without_tiles_is_against_little_water() -> None:
+    past = cleans(3, run(LIVING, water=1), run(OTHER, water=2))
+
+    advice = room_advice(home(past, floors={LIVING: TILE, OTHER: WOOD}))
+
+    assert "water" not in advice.usual
+
+
 # A dry room
 
 NEVER_WET = run(OTHER, fan=4, water=0)
@@ -346,7 +383,12 @@ def test_a_room_is_dry_only_after_three_dry_cleans(past: list[PastClean]) -> Non
 @pytest.mark.parametrize("goal", GOALS)
 @pytest.mark.parametrize(
     "own",
-    [RoomValues("vacuum", 104, 200, 300, 1), RoomValues(None, 105, 200, 300, 1)],
+    [
+        RoomValues("vacuum", 104, 200, 300, 1),
+        RoomValues(None, 105, 200, 300, 1),
+        RoomValues("vac_and_mop", 104, 200, 300, 1),
+        RoomValues("vac_then_mop", 104, 200, 300, 1),
+    ],
 )
 def test_a_room_the_user_set_dry_stays_dry(own: RoomValues, goal: Goal) -> None:
     # Mopped in each clean, as one in another mode than Customize does.
@@ -485,13 +527,68 @@ def test_a_room_with_nothing_of_the_usual_has_basic_settings() -> None:
     assert reasons(advice, goal="quick") == (BASIC,)
 
 
-def test_a_room_that_is_cleaned_rarely_says_nothing_of_the_passes() -> None:
-    past = cleans(3, run(OTHER, passes=2))
+def told_passes(
+    days: Iterable[int], passes: Mapping[int, int], untold: Iterable[int] = ()
+) -> int | None:
+    """The usual passes of a home whose room was cleaned some days ago.
 
-    assert room_advice(home(past)).usual["passes"] == 2
-    advice = room_advice(home(past, visit_days={OTHER: RARELY}))
-    assert "passes" not in advice.usual
-    assert values(advice, LIVING).passes == 1
+    ``passes``: those of the cleans from so many days ago on; twice before.
+    """
+    ordered = sorted(days, reverse=True)
+    past = []
+    for day in ordered:
+        [*_, now] = [2, *(n for ago, n in passes.items() if day <= ago)]
+        past.append(PastClean(on(TODAY - timedelta(day)), (run(OTHER, passes=now),)))
+    visits, others = {OTHER: days_ago(*ordered)}, days_ago(*untold)
+    given = home(past, visit_days=visits, untold_days=others)
+    return room_advice(given).usual.get("passes")
+
+
+@pytest.mark.parametrize(
+    ("days", "passes", "untold", "expected"),
+    [
+        # Every ten days: the first two cleans are too few to tell that it is rare.
+        (range(1, 60, 10), {}, [], None),
+        (range(1, 6), {}, [], 2),
+        # Rare as of then, not as of today; a clean of any room changes nothing.
+        ([*range(30, 100, 7), 0], {}, [], None),
+        ([*range(30, 100, 7), 0], {}, [33, 47, 95], None),
+        # Cleaned daily since, still with the two passes it was given then.
+        ([*range(30, 100, 7), *range(29)], {}, [], None),
+        # The user changed them, once to one and then back.
+        ([*range(30, 100, 7), *range(29)], {28: 1}, [], 1),
+        ([*range(30, 100, 7), *range(29)], {20: 1, 19: 2}, [], 2),
+    ],
+)
+def test_what_a_room_says_of_the_passes_goes_by_how_rare_it_was_then(
+    days: Iterable[int], passes: dict[int, int], untold: list[int], expected: int | None
+) -> None:
+    assert told_passes(days, passes, untold) == expected
+
+
+@pytest.mark.parametrize(
+    "first",
+    [
+        # Rare from the last of these days on.
+        (80, 73, 66),
+        # Rare only while the week of daily cleans is too old to count, and these not.
+        (*range(106, 99, -1), 86, 76, 66),
+    ],
+)
+def test_a_clean_goes_by_every_day_its_settings_may_be_of(
+    first: tuple[int, ...],
+) -> None:
+    past = [
+        PastClean(on(TODAY - timedelta(day)), (run(OTHER, passes=None),))
+        for day in first
+    ]
+    # Three cleans in a row, long after: with settings that were saved while it was.
+    for day in (5, 4, 3):
+        begin = on(TODAY - timedelta(day))
+        past.append(PastClean(begin, (run(OTHER, passes=2),)))
+    given = home(past, visit_days={OTHER: days_ago(*first, 5, 4, 3)})
+
+    assert "passes" not in room_advice(given).usual
 
 
 def test_a_vacuum_that_keeps_no_passes_of_a_room_gets_one() -> None:
@@ -537,46 +634,187 @@ def cleaned_as(advice: Advice, kinds: Mapping[int, int], begin: int) -> PastClea
     return PastClean(begin, tuple(found))
 
 
-@pytest.mark.parametrize("features", [LEVELS, SAROS_10R])
-@pytest.mark.parametrize(
-    "floors", [{}, {1: WOOD, 2: TILE, 3: WOOD, 4: TILE}, dict.fromkeys(range(1, 7), 4)]
-)
+def saved_and_cleaned(given: AdviceInput, now: Advice, day: date) -> AdviceInput:
+    """The home after its suggestion was saved and all of it cleaned with that."""
+    kinds = {
+        room: told.kind
+        for clean in given.cleans
+        for room, told in clean.rooms.items()
+        if told.kind is not None
+    }
+    return dataclasses.replace(
+        given,
+        cleans=[*given.cleans, cleaned_as(now, kinds, on(day))],
+        own={room.id: room.goals["usual"][0] for room in now.rooms},
+        visit_days={r: [*given.visit_days.get(r, ()), day] for r in given.rooms},
+        today=day,
+    )
+
+
+def without_often(advice: Advice) -> list[dict[Goal, RoomValues]]:
+    """The settings of the rooms; one that is cleaned rarely gets its passes for that.
+
+    Whether it is changes with the days of the cleans, which are no setting.
+    """
+    return [
+        {
+            goal: dataclasses.replace(found, passes=0)
+            if any(reason.code == "often" for reason in why)
+            else found
+            for goal, (found, why) in room.goals.items()
+        }
+        for room in advice.rooms
+    ]
+
+
+def assert_unmoved(first: Advice, now: Advice) -> None:
+    # A setting that was not told before is told once the basic one was used.
+    assert now.usual.items() >= first.usual.items()
+    for before, after in zip(without_often(first), without_often(now), strict=True):
+        for goal in GOALS:
+            old, new = before[goal], after[goal]
+            if 0 in (old.passes, new.passes):
+                old, new = (dataclasses.replace(v, passes=0) for v in (old, new))
+            assert new == old
+
+
 @pytest.mark.parametrize(
     "past",
     [
-        cleans(3, run(1, fan=4, water=3, passes=2), run(2, fan=4, water=3, passes=2)),
-        cleans(4, run(1, fan=1, water=1), run(2, fan=1, water=1), run(6, water=0)),
-        cleans(3, run(1, fan=8, water=3), run(6, fan=8, water=0)),
-        cleans(3, run(1, fan=3, water=2), run(2, fan=3, water=3)),
+        # Much water on the tiles alone, of a home that has both floors.
+        cleans(3, run(1, water=3), first=on(TODAY)),
+        cleans(3, run(1, water=1), run(2, water=2), first=on(TODAY)),
+        cleans(3, run(2, water=1), run(2, water=2), first=on(TODAY)),
     ],
 )
-def test_a_saved_suggestion_never_moves_itself(
-    past: list[PastClean], floors: dict[int, int], features: CleanModeFeatures
-) -> None:
-    kinds = {3: BEDROOM, 4: KITCHEN, 5: BATHROOM}
-    past = past + cleans(1, *(run(room, kind=kind) for room, kind in kinds.items()))
-    given = home(
-        past,
-        rooms=dict.fromkeys(range(1, 7), 1000),
-        floors=floors,
-        # Room 2 is an ordinary one that is cleaned rarely.
-        visit_days={2: RARELY},
-        features=features,
-    )
-    first = room_advice(given)
-    assert first.usual
+def test_the_water_stays_in_a_home_of_wood_and_tiles(past: list[PastClean]) -> None:
+    given = home(past, floors={1: TILE, 2: WOOD})
+    first = now = room_advice(given)
 
-    now = first
-    for step in range(10):
-        saved = {room.id: room.goals["usual"][0] for room in now.rooms}
-        clean = cleaned_as(now, kinds, 100 + step)
-        given = dataclasses.replace(given, cleans=[*given.cleans, clean], own=saved)
+    for step in range(1, 21):
+        given = saved_and_cleaned(given, now, TODAY + timedelta(step))
         now = room_advice(given)
-        # A setting that was not told before is told once the basic one was used.
-        assert now.usual.items() >= first.usual.items()
-        assert [{g: v for g, (v, _) in r.goals.items()} for r in now.rooms] == [
-            {g: v for g, (v, _) in r.goals.items()} for r in first.rooms
-        ]
+        assert_unmoved(first, now)
+
+
+@pytest.mark.parametrize("is_saved_again", [True, False])
+def test_two_passes_for_a_rare_room_never_become_the_usual(
+    is_saved_again: bool,
+) -> None:
+    given = home()
+    day = TODAY
+    for _ in range(4):
+        given = saved_and_cleaned(given, room_advice(home()), day)
+        day += timedelta(7)
+    now = room_advice(given)
+    assert values(now).passes == 2
+
+    # Eight weeks with the suggestion, then every day.
+    for gap in [7] * 8 + [1] * 40:
+        given = saved_and_cleaned(given, now, day)
+        if is_saved_again:
+            now = room_advice(given)
+        day += timedelta(gap)
+
+    now = room_advice(given)
+    assert now.usual.get("passes") == (1 if is_saved_again else None)
+    assert values(now).passes == 1
+
+
+def random_home(rng: random.Random) -> AdviceInput:
+    """A home with a past, whose rooms are cleaned by habits that waver."""
+    rooms = range(1, rng.randint(2, 5) + 1)
+    kinds = {r: rng.choice([None] * 5 + [BEDROOM, KITCHEN, BATHROOM]) for r in rooms}
+    habits = {
+        room: {
+            "fan": rng.choice([1, 2, 2, 3, 4, 4, 5, 8]),
+            "water": rng.choice([0, 1, 2, 2, 3, 3]),
+            "route": rng.choice([0, 0, 4, None]),
+            "passes": rng.choice([1, 1, 2]),
+        }
+        for room in rooms
+    }
+    sure = rng.choice([0.6, 0.9, 1])
+    day, every = TODAY, rng.choice([1, 1, 3, 5, 7, 10])
+    past, untold = [], []
+    visits: dict[int, list[date]] = {room: [] for room in rooms}
+    for _ in range(rng.randint(0, 10)):
+        day += timedelta(rng.randint(1, every))
+        if rng.random() < 0.1:
+            untold.append(day)
+            continue
+        items = []
+        for room in rooms:
+            if rng.random() > 0.8:
+                continue
+            told = habits[room if rng.random() < sure else rng.choice(rooms)]
+            items.append(run(room, kind=kinds[room], **told))
+            visits[room].append(day)
+        past.append(PastClean(on(day), tuple(items)))
+    own = [
+        RoomValues("vacuum", 102, 200, 300, 1),
+        RoomValues("vac_then_mop", 102, 202, 300, 1),
+        RoomValues("vac_then_mop", 102, 200, 300, 1),
+        RoomValues("vac_and_mop", 102, 202, 300, 1),
+        RoomValues(None, 105, 200, 300, 1),
+        RoomValues("mop", 105, 203, 300, 1),
+    ]
+    return home(
+        past,
+        rooms=dict.fromkeys(rooms, 1000),
+        floors={room: rng.choice([0, WOOD, TILE, TILE]) for room in rooms},
+        own={room: rng.choice(own) for room in rooms if rng.random() < 0.3},
+        visit_days=visits,
+        untold_days=untold,
+        today=day,
+        features=rng.choice([LEVELS, SAROS_10R]),
+        keeps_passes=rng.random() < 0.9,
+    )
+
+
+def test_a_saved_suggestion_never_moves_itself_nor_wets_a_dry_room() -> None:
+    rng = random.Random(20261225)
+    for number in range(HOMES):
+        given = random_home(rng)
+        dry = {room for room, own in given.own.items() if own.water == 200}
+        first = now = room_advice(given)
+        dry |= {room.id for room in now.rooms if DRY in room.goals["usual"][1]}
+        every = rng.choice([1, 2, 5, 7, 10])
+        for step in range(12):
+            day = given.today + timedelta(rng.randint(1, every))
+            given = saved_and_cleaned(given, now, day)
+            if step not in LOOKED_AT:
+                continue
+            now = room_advice(given)
+            try:
+                assert_unmoved(first, now)
+                for room in now.rooms:
+                    for found, _ in room.goals.values():
+                        assert check_values(found, given.own[room.id], given.features)
+                        assert (found.water == 200) is (room.id in dry)
+            except AssertionError as error:
+                error.add_note(f"home {number}, clean {step + 1}")
+                raise
+
+
+# A room that was split or merged
+
+
+def test_the_cleans_before_a_split_say_nothing_of_a_room() -> None:
+    old = run(OTHER, fan=4, water=0, passes=2, kind=KITCHEN)
+    past = [*cleans(5, old), *cleans(2, run(OTHER, seconds=300), first=5)]
+    rooms = {OTHER: 1000}
+
+    whole = of(room_advice(home(past, rooms=rooms)))
+    assert (whole.kind, whole.dry) == ("kitchen", (375, 600))
+    split = room_advice(home(past, rooms=rooms, since={OTHER: 5}))
+    assert (of(split).kind, of(split).dry, of(split).wet) == (None, None, (300, 480))
+    assert (split.usual, reasons(split)) == ({}, (BASIC,))
+    # Never mopped was the room before, too.
+    dry = home(cleans(5, old), rooms=rooms)
+    assert values(room_advice(dry)).mode == "vacuum"
+    dry = dataclasses.replace(dry, since={OTHER: 5})
+    assert values(room_advice(dry)).mode == "vac_and_mop"
 
 
 # What a vacuum can do
@@ -699,6 +937,13 @@ def test_a_clean_that_does_not_tell_the_time_of_a_room(bad: PastClean) -> None:
         600,
         960,
     )
+
+
+def test_a_room_that_took_just_long_enough_has_a_time() -> None:
+    # Of 29 s none is taken (above).
+    past = timed([30, 30])
+
+    assert of(room_advice(home(past, rooms={OTHER: 1000}))).wet == (30, 48)
 
 
 def test_the_parts_of_a_room_in_one_clean_are_one_time() -> None:

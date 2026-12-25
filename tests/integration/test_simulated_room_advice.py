@@ -8,8 +8,10 @@ from __future__ import annotations
 
 import logging
 from dataclasses import replace
+from datetime import UTC, date
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import pytest
 from freezegun.api import FrozenDateTimeFactory
@@ -19,6 +21,7 @@ from roborock import RoborockInCleaning, RoborockStateCode
 from custom_components.roborock_dashboard import manager as manager_module
 from custom_components.roborock_dashboard.manager import VacuumManager
 from custom_components.roborock_dashboard.room_advice import AdviceInput
+from custom_components.roborock_dashboard.statistics import cleans_of, day_of
 from tests.sim.core import Simulated
 from tests.sim.history import ROBOT_KEEPS, add_patrols, build_history
 from tests.sim.house import BATHROOM, HALLWAY, HOUSE, KITCHEN, LIVING_ROOM, OFFICE
@@ -188,7 +191,69 @@ async def test_only_cleans_of_rooms_of_this_map_count(
     monkeypatch.setattr(
         history, "timeline", lambda i: None if i == silent.record_id else timeline(i)
     )
+    # What was read of them is kept, as a final record does not change.
+    manager._advice_cleans.clear()
     assert begins() == ordinary - {e.record.begin for e in (other, early, silent)}
+
+
+async def test_a_past_clean_is_read_once_and_kept_with_its_record(
+    script: Script, given: list[AdviceInput]
+) -> None:
+    manager = script.manager()
+    advise(manager)
+    advise(manager)
+
+    first, second = (what.cleans for what in given)
+    assert first
+    assert all(one is other for one, other in zip(first, second, strict=True))
+    held = {entry.record_id for entry in manager.history.entries()}
+    assert manager._advice_cleans.keys() <= held
+
+    read = set(manager._advice_cleans)
+    manager.history.retention = 3
+    manager.history._cache.prune()
+    manager.history._notify_if_changed()
+    left = {entry.record_id for entry in manager.history.entries()}
+    assert len(left) == 3
+    assert manager._advice_cleans.keys() == left & read
+
+
+async def test_the_days_are_those_of_the_time_zone_of_home_assistant(
+    hass: HomeAssistant, script: Script, given: list[AdviceInput]
+) -> None:
+    # It is 19:30 on 7 December in UTC, so the next day has begun there.
+    await hass.config.async_set_time_zone("Pacific/Kiritimati")
+    zone = ZoneInfo("Pacific/Kiritimati")
+
+    advise(script.manager())
+
+    [what] = given
+    assert (what.zone, what.today) == (zone, date(2026, 12, 8))
+    begins = [clean.begin for clean in what.cleans if KITCHEN in clean.rooms]
+    days = {day_of(begin, zone) for begin in begins}
+    assert set(what.visit_days[KITCHEN]) == days
+    assert days != {day_of(begin, UTC) for begin in begins}
+
+
+async def test_the_cleans_before_a_split_are_left_out(
+    script: Script, given: list[AdviceInput]
+) -> None:
+    manager = script.manager()
+    advise(manager)
+    [*_, before, row] = [
+        row for row in cleans_of(manager.clean_rows.rows()) if row.map_flag == 0
+    ]
+    cells = dict(given[0].rooms)
+    # The newest clean was the first with a kitchen of this size.
+    for item, size in ((before, cells[KITCHEN] * 3), (row, cells[KITCHEN])):
+        kept = replace(item, map_rooms=cells | {KITCHEN: size})
+        manager.clean_rows._rows[item.id] = kept
+
+    advise(manager)
+
+    assert given[0].since[KITCHEN] == 0
+    assert given[1].since[KITCHEN] == row.begin
+    assert given[1].since[LIVING_ROOM] == 0
 
 
 async def test_the_steps_of_the_kinds_are_on_the_home_s_own_usual(
