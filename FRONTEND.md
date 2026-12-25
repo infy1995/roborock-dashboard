@@ -929,7 +929,8 @@ are the rules of the controls, which the pull requests that add them keep; where
   - What cannot be undone for several things at once asks so: a warning that names them all, a
     switch that wakes the red button, and Cancel, which has the focus. The switch is off each time
     the page opens, and goes off when the settings change under it. The page closes as the sheet closes,
-    another tab opens or the card changes between the sheet and the section.
+    another tab opens, the card changes between the sheet and the section or the page of the browser is
+    hidden, but not while it is on its way.
   - While it is on its way the button has the ring, and the switch, Cancel and the way back wait. The page stays until
     both steps are over, though the first takes Room settings away, and then closes. The changes of
     other settings wait for them.

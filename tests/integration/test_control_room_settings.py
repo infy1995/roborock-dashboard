@@ -560,6 +560,11 @@ async def test_without_the_read_after_it_the_robot_s_answer_counts(
     assert robot.manager.room_settings_answer() == unknown
     assert LINE.format(f"{code} (not read back)") in caplog.messages
 
+    # The next read of a client asks the robot at once.
+    robot.robot.errors[READ] = []
+    assert (await robot.manager.async_read_room_settings()).code == "ok"
+    assert robot.robot.requests.count(READ) == 3
+
 
 @pytest.mark.parametrize(
     "other",

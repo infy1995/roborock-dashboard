@@ -2359,7 +2359,7 @@ export function useControls(
     const mode = at.settings.cleaning?.mode ?? null;
     // Without an answer to the change of the mode only the mode shown tells whether it went through.
     const gone = table !== null && !table.rooms.some(({ own }) => own);
-    const again = mode === 'custom' && (step === 'mode_unsure' || leftCustomize.current);
+    const again = mode === 'custom' && leftCustomize.current;
     const said = gone || again || (mode === null && step === 'mode_unsure')
       ? null
       : table || step !== 'sent'

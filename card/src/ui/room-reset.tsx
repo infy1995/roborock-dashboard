@@ -25,7 +25,7 @@ export interface RoomReset extends Pick<RoomsShown, 'rooms' | 'names' | 'languag
   busy: boolean;
   confirm(): void;
   close(): void;
-  /** What shows the page went (the sheet, the tab, another layout): it closes, unless the deletion is on its way. */
+  /** What shows the page went (the sheet, the tab, another layout, the page of the browser): it closes, unless the deletion is on its way. */
   left(): void;
 }
 
@@ -118,7 +118,13 @@ function ResetActions({ reset, t }: { reset: RoomReset; t: Translate }) {
   const cancel = useRef<HTMLButtonElement>(null);
   useLayoutEffect(() => {
     cancel.current!.focus();
-    return reset.left;
+    // Nor does it wait, switched on, behind another tab of the browser or a locked screen.
+    const hidden = () => document.visibilityState === 'hidden' && reset.left();
+    document.addEventListener('visibilitychange', hidden);
+    return () => {
+      document.removeEventListener('visibilitychange', hidden);
+      reset.left();
+    };
   }, []);
   return (
     <>

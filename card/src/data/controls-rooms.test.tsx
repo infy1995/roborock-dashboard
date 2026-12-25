@@ -728,6 +728,16 @@ describe('useControls: the settings of all rooms deleted', () => {
     expect([actions(), latest.notices]).toEqual([['set_setting'], []]);
   });
 
+  it('says nothing on the next connection where it is Customize again after the deletion was lost', async () => {
+    await begin();
+    await answer(0, { code: 'ok' });
+    // Only the new connection tells the mode anew: until then Customize still showed.
+    await lost(1);
+    await again({ epoch: 1, cleaning: MODES });
+    await read();
+    expect([actions(), latest.notices]).toEqual([['set_setting', 'reset_room_settings'], []]);
+  });
+
   it('says nothing of the mode where neither its change nor the mode is known', async () => {
     await begin();
     await lost(0);

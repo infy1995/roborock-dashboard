@@ -216,6 +216,22 @@ describe('the page', () => {
     expect(flip().getAttribute('aria-checked')).toBe('false');
   });
 
+  it.each([
+    ['closes as', false],
+    ['stays while it is on its way as', true],
+  ])('%s the page of the browser is hidden', async (_, resettingRooms) => {
+    const state = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+    const turned = () => act(() => void document.dispatchEvent(new Event('visibilitychange')));
+    await open();
+    await tap(flip());
+    await again({ controls: { resettingRooms } });
+    await turned();
+    expect(page()).not.toBeNull();
+    state.mockReturnValue('hidden');
+    await turned();
+    expect(page() !== null).toBe(resettingRooms);
+  });
+
   it('is there again after another tab while it is on its way, and closes once it is over', async () => {
     const controls = { resettingRooms: true, choiceDisabled: true };
     await open();

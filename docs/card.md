@@ -403,7 +403,7 @@ change, compare the rooms in the Roborock app.
   - The vacuum first switches to **Vacuum**, then the settings are deleted. You can choose another mode afterwards.
     Schedules and routines that use Customize then clean these rooms with the defaults.
   - Settings of rooms that are not on this map, if the vacuum keeps any, go too.
-  - The page closes, and the switch is off again, when you close the sheet or open another tab.
+  - The page closes, and the switch is off again, when you close the sheet, open another tab or leave the page.
   - If only the mode changed, the card says that the settings are still there: turn on Customize and try again. If the
     vacuum did not confirm the deletion, it says that too. It never tries again by itself.
 - "Not read" means that the vacuum did not tell its settings: tap the row to ask again. Without
