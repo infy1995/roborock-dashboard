@@ -104,6 +104,9 @@ jobs:
         if: steps.decide.outputs.release_needed == 'true'
         working-directory: custom_components/roborock_dashboard
         run: zip -r "$GITHUB_WORKSPACE/roborock_dashboard.zip" . -x "__pycache__/*" "*/__pycache__/*"
+      - name: Check the zip
+        if: steps.decide.outputs.release_needed == 'true'
+        run: python scripts/check_release_zip.py roborock_dashboard.zip
       - name: Extract the release notes
         if: steps.decide.outputs.release_needed == 'true'
         env:

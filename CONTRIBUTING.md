@@ -23,11 +23,12 @@ What follows from `main` being the default branch:
 - GitHub reads `.github/dependabot.yml` and the pull request template from
   `main` and runs the scheduled workflows there, so a change to them takes
   effect with the next release.
-- Dependabot's version updates target `develop`. Its security updates always
-  target the default branch and ignore the settings of `dependabot.yml`, so
-  `release-source` fails on them: do not merge such a pull request into `main`;
-  change its base to `develop`, or make the same bump in a pull request of your
-  own and close it.
+- Dependabot's version updates target `develop`. Its security updates would
+  always target the default branch and ignore the settings of `dependabot.yml`,
+  so `release-source` would fail on them. They stay off in the repository's
+  settings; the Dependabot alerts are on. Make the bump an alert asks for in a
+  pull request of your own into `develop`. A package that Home Assistant pins
+  waits for its next release.
 
 ## Development flow
 
@@ -74,11 +75,8 @@ GitHub's API and the job's token, because raw.githubusercontent.com limits
 runners by address (HTTP 429).
 
 Dependabot bumps `pytest-homeassistant` (with the other Python packages; a new
-year's release, such as 2027.1.0, comes in a pull request of its own) and, in a
-separate pull request, the image tag in `dev/compose.yaml`. Sharing one pull
-request would mean moving the whole `pip` entry into a multi-ecosystem group, or
-adding a second `pip` entry for the same directory and branch, and entries of
-one ecosystem and branch may not overlap. It never bumps `python-roborock`.
+year's release, such as 2027.1.0, comes in a pull request of its own). It never
+bumps `python-roborock` or the image tag in `dev/compose.yaml`.
 `tests/repo/test_ha_pins.py` fails until `python-roborock` equals the version
 that the installed Home Assistant's roborock manifest requires, the release in
 the `--constraint` line equals the installed Home Assistant version and so does
@@ -88,9 +86,10 @@ the `--constraint` line and the image tag there by hand, set to the versions the
 tests name. Set the `--constraint` line first: after a plugin bump the old
 constraints can make `pip install` itself fail with a version conflict, before
 the test can name the fix. After such a commit Dependabot no longer rebases that
-pull request, and `@dependabot recreate` would drop the hand edits. The image
-pull request usually closes itself once the `pip` one is merged; otherwise
-close it.
+pull request, and `@dependabot recreate` would drop the hand edits.
+
+Dependabot leaves TypeScript at 6.0 until `typescript-eslint` accepts a newer one
+(the `ignore` in `.github/dependabot.yml`).
 
 The minimum Home Assistant version (`homeassistant` in `hacs.json`, repeated in
 the README) follows the version policy in [AGENTS.md](AGENTS.md#code).
@@ -128,7 +127,12 @@ CI (`.github/workflows`) runs ruff, mypy, the Python tests, the card checks and
 the [browser tests](#browser-tests) of the card. The hassfest and HACS
 validation workflows run only on GitHub; they cannot be run locally. A new push
 to a pull request cancels the older runs of CI, CodeQL, hassfest and HACS; their
-runs on `develop` and `main` are not cancelled. Every job has a `timeout-minutes`.
+runs on `develop` and `main` are not cancelled. Every job has a `timeout-minutes`,
+and every Python test a limit of 120 seconds (`timeout` in `pyproject.toml`), on
+the simulated vacuum of 30 unless the test names its own. The log of the Python
+tests names the 25 slowest. The `card` job also zips the
+integration as a release does and checks the zip
+(`scripts/check_release_zip.py`).
 
 CodeQL scans the workflows, the card and the Python code
 (`.github/workflows/codeql.yml`: pushes and pull requests of `main` and
@@ -525,9 +529,10 @@ is not compared. CI runs the check, and the release workflow runs it with
 
 Only the repository owner can publish a release: the release job runs only when
 the workflow was triggered by the owner. The rulesets of `develop` and `main`
-require a pull request and green checks from everyone but repository admins,
-who may bypass them; `develop` also forbids deletion and force-push to
-everyone. Only the owner, the one collaborator, has write access and so can
+require a pull request and green checks (on `develop` also `pr-title`) from
+everyone but repository admins, who may bypass them; on `main` they may do so
+only in a pull request, so nobody can push to it directly. `develop` also forbids
+deletion and force-push to everyone. Only the owner, the one collaborator, has write access and so can
 merge. `.github/CODEOWNERS` enforces nothing: it asks the
 owner to review a pull request by someone else that changes the version, the
 changelog, the rule files, the pins and configuration, the workflows or the
@@ -591,7 +596,8 @@ after the push (`scripts/version_changed.py`); when it is unchanged, or release
 `vX.Y.Z` already exists, the workflow ends without publishing. Otherwise the
 same job checks that the versions match, runs ruff and the Python tests (with
 the coverage minimums), builds the card bundle, zips the contents of the integration folder
-as `roborock_dashboard.zip` and extracts the changelog section as notes. A
+as `roborock_dashboard.zip`, checks that zip (`scripts/check_release_zip.py`: all
+files, the version, the card) and extracts the changelog section as notes. A
 red build ships nothing. A second job, the only one with write access, then
 creates the GitHub release `vX.Y.Z` (and the tag, on the merge commit) with the
 zip and the notes. The release body is the curated `CHANGELOG.md` section on

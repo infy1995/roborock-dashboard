@@ -55,7 +55,7 @@ map; without the option to save photos, that picture is held in memory only.
 
 ## Reporting a vulnerability
 
-Private vulnerability reporting is not enabled for this repository. Please
-open a regular issue titled "Security" with minimal detail. Do not include
-exploit specifics, tokens, account data or maps. The maintainer will follow up
-in the issue.
+Please report it privately with
+[Report a vulnerability](https://github.com/infy1995/roborock-dashboard/security/advisories/new)
+(the Security tab of the repository), not in a public issue. Only the maintainer
+sees the report and answers there. Do not include tokens, account data or maps.
