@@ -236,7 +236,9 @@ def test_patrols_count_apart_and_only_since_the_oldest_clean() -> None:
         ([replace(patrol(ago(1)), begin=None)], None),
     ],
 )
-def test_the_patrols_of_all_rows(rows: list[CleanRow], expected: Patrols | None) -> None:
+def test_the_patrols_of_all_rows(
+    rows: list[CleanRow], expected: Patrols | None
+) -> None:
     assert patrols_of(rows, WARSAW, TODAY) == expected
     # Also without a clean, which leaves every other figure empty.
     view = statistics_view(rows, (), WARSAW, TODAY, readable=True)

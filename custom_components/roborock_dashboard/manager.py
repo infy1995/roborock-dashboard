@@ -34,6 +34,7 @@ from .activity import (
     DockMapRefresh,
     begin_matches,
     is_clean_open,
+    is_on_patrol,
     read_attr,
     tells_task,
 )
@@ -820,8 +821,11 @@ class VacuumManager:
         self._handled = HandledEvents()
         self._rooms_error: str | None = None
         # What was last logged about the map entity: the error type of a failed
-        # read, or the (entity, reason) result: one of the two is ``None``.
+        # read, or the entity and what was said of it.
         self._map_entity_logged: tuple[str | None, str | None] | str | None = None
+        # The flag of the current map as core told it last, in memory only: the
+        # picture of that map stays while the robot patrols and tells no flag.
+        self._last_map_flag: int | None = None
         # What was last logged about the obstacles of the map.
         self._obstacles_logged: str | None = None
         # The rooms of the current map, read again only for other bytes of the map
@@ -3110,11 +3114,22 @@ class VacuumManager:
         """Read the entity of the current map, logging on change or error.
 
         A failure gives None: a map is never guessed, and it must not stop the
-        status update.
+        status update. On patrol the robot does not tell which map it is on: then it
+        is the entity of the last one it told, for its picture only. Everything else
+        (the rooms, the obstacles, the controls) goes on seeing no current map.
         """
         short = short_id(self.duid)
+        found = "found"
         try:
-            entity_id, reason = self._map_entity(self.source.current_map_flag())
+            flag = self.source.current_map_flag()
+            if flag is not None:
+                self._last_map_flag = flag
+            elif is_on_patrol(self.coordinator.properties_api.status):
+                flag = self._last_map_flag
+                found = "found, the map from before the patrol"
+            entity_id, reason = self._map_entity(flag)
+            if entity_id is not None:
+                reason = found
         except Exception as err:
             err_name = type(err).__name__
             if err_name != self._map_entity_logged:
@@ -3123,9 +3138,7 @@ class VacuumManager:
             return None
         if (entity_id, reason) != self._map_entity_logged:
             self._map_entity_logged = (entity_id, reason)
-            _LOGGER.debug(
-                "Map entity of %s: %s", short, "found" if entity_id else reason
-            )
+            _LOGGER.debug("Map entity of %s: %s", short, reason)
         return entity_id
 
     def _read_obstacles(self, map_entity: str | None) -> MapObstacles | None:
@@ -5265,7 +5278,7 @@ class VacuumManager:
 
         The last background job: at most one request per core update, only when
         no other request of this vacuum is in flight, nothing else is due, no
-        clean or dock work is going on and core's last update did not fail. A
+        clean, dock work or patrol is going on and core's last update did not fail. A
         job never abandons another request.
         """
         if self._stopped or not self._maps_on():
@@ -5284,6 +5297,7 @@ class VacuumManager:
             or self._activity.waits_for_dock
             or self._maps_stopped
             or self._photo_could_start()
+            or is_on_patrol(self.coordinator.properties_api.status)
             or read_attr(self.coordinator, "last_update_success") is False
         ):
             return

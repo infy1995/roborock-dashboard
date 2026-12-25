@@ -16,6 +16,7 @@ from unittest.mock import AsyncMock, Mock, PropertyMock, patch
 import pytest
 from homeassistant.core import HomeAssistant
 from pytest_homeassistant.common import MockConfigEntry
+from roborock import RoborockStateCode
 
 from custom_components.roborock_dashboard import control
 from custom_components.roborock_dashboard import past_map_store as store_module
@@ -390,6 +391,14 @@ async def test_no_job_while_a_clean_or_its_tail_lasts(setup: Setup) -> None:
     reqs += await setup.poll(IDLE)
     no_map_requests(reqs)
     assert setup.manager._activity.in_tail
+
+
+async def test_no_background_map_while_the_robot_patrols(setup: Setup) -> None:
+    await news(setup, N1)
+    for _ in range(2):
+        no_map_requests(await setup.poll({"state": RoborockStateCode.patrol}))
+    # Back on its dock the map is asked.
+    assert await setup.poll(IDLE) == [f"map {N1}"]
 
 
 async def test_history_goes_before_the_map(setup: Setup) -> None:

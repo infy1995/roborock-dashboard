@@ -115,6 +115,10 @@ WASHING = RoborockStateCode.washing_the_mop_2
 ATTACHING = RoborockStateCode.attaching_the_mop
 EMPTYING = RoborockStateCode.emptying_the_bin
 IN_ERROR = RoborockStateCode.error
+# The robot's `map_status`: the number of the map above the two lowest bits (3: a map
+# with rooms), and 63 for one whose number it does not tell, as on patrol.
+FIRST_MAP = 3
+MAP_WITHOUT_NUMBER = 63 << 2 | 3
 
 
 @dataclass(frozen=True)
@@ -580,6 +584,27 @@ class Script(CleanSteps):
         self.status.clean_time = self.duration
         self.status.clean_area = self.area
         await self._update(map_changed=True)
+
+    async def patrol(self) -> None:
+        """Leave the dock on a patrol, which the app started: no clean.
+
+        The robot then reports a map without its number, as seen on one.
+        """
+        self.status.state = RoborockStateCode.patrol
+        self.status.map_status = MAP_WITHOUT_NUMBER
+        await self._update()
+
+    async def back_from_patrol(self) -> None:
+        """Drive home; the robot tells its map again at once."""
+        self.status.state = RETURNING
+        self.status.map_status = FIRST_MAP
+        await self._update()
+
+    async def drive_by_hand(self) -> None:
+        """Somebody drives the robot from the app; it goes on telling its map."""
+        self.status.state = RoborockStateCode.manual_mode
+        self.status.map_status = FIRST_MAP
+        await self._update()
 
     async def warn(self, code: int) -> None:
         """Report an error code in the timeline, as a warning of the clean."""

@@ -631,6 +631,11 @@ state of a board says so (FRONTEND rule 10).
   The rooms of a room clean that runs (`task_rooms` of the live push) come from
   the same bytes in the same way (block 11, a set, not an order), only while
   core's status says a room clean runs.
+- On patrol the robot tells a map without its number, so there is no current map: no
+  rooms, no obstacles, no names, and every control that needs the map refuses. Only the
+  picture of the last map it told stays (`map_entity` of the live push), kept in memory:
+  nothing may be placed on it. A patrol, a drive by hand and one by remote are no clean,
+  begin no start of ours, and hold back every change of the cleaning's settings.
 - While a clean runs the history may read older, finished cleans; the clean in
   progress is read only after it ended.
 - On its own (without a tap), the integration may read obstacle photos while a
@@ -717,8 +722,8 @@ state of a board says so (FRONTEND rule 10).
   ago". The log and the diagnostics hold only how many rows, weeks and months there are.
 - In the background the map is the last job of a core update, after live reads,
   core's refresh when the dock is done, the map refresh after a clean, the
-  photos and the history, and only when nothing else is due, with no clean
-  or dock work on, one request per update: for any record the history holds that is
+  photos and the history, and only when nothing else is due, with no clean,
+  patrol or dock work on, one request per update: for any record the history holds that is
   no patrol
   (not only news of this run) that is read for good, is listed by the robot,
   has no map kept and is not given up, newest first, also after a restart. It takes the run's one

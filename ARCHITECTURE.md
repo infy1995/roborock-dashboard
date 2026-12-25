@@ -1057,8 +1057,8 @@ refusal or a failure, and before core is asked for the read-back) arms a watch i
 dock or asleep off it, so any state outside those is new). Core's read-back still
 shows the robot on its dock, so nothing begins there: the first status with
 `in_cleaning` `complete` and another known state that is neither idle, on the
-dock (`charging`, `charging_complete`), asleep off it (`charger_disconnected`) nor
-`error` begins an unconfirmed clean,
+dock (`charging`, `charging_complete`), asleep off it (`charger_disconnected`),
+`error`, on patrol nor driven by hand or by remote begins an unconfirmed clean,
 such as `attaching_the_mop` about 2 s later on a Saros, so that the preparation
 on the dock (washing the mop before it leaves) is read like any new state. The
 watch ends when core opens the clean (confirmed, as above) or a cleaning state
@@ -1828,7 +1828,7 @@ after the live read, the photos and the history. It starts only when:
   update, no reads of the [settings of the vacuum and the dock](#settings-of-the-vacuum-and-the-dock) are queued or
   of the [schedules](#schedules-of-the-vacuum) under way, no photo could start now (`_photo_could_start`, see [Obstacle
   photos](#obstacle-photos)), nothing else is due (`async_next_due`), no clean
-  or dock work is on, and core's last update did not fail;
+  or dock work is on nor a patrol, and core's last update did not fail;
 - the vacuum's maps are not stopped and its requests not paused (or the step
   ended: then it is the probe), the robot and library support past maps
   (`supports_past_maps`), and the history and the map index are readable. A
@@ -1886,7 +1886,7 @@ final and no patrol, the robot lists, has a kept map and no layer file, while th
 is readable and the layers are not stopped; how many are left is logged on
 change. `_start_layer_read` takes the same slot as a past map (the run's claim
 without queueing, `_map_task`, `_map_record`, `_map_started`, `_map_done`), so
-every gate of a past map holds for it: nothing else due, no clean or dock work,
+every gate of a past map holds for it: nothing else due, no clean, dock work or patrol,
 one request per core update, the pause; a live read waits for it and abandons
 it, an open is told `busy`, and it abandons nothing. `_fetch_layers` sends
 `record_layers` (the same `get_clean_record_map`, only cut, the picture never
@@ -2433,7 +2433,12 @@ can belong to another map (two maps of one name, names swapped); anything it
 cannot confirm is `None` with a logged reason, never another map's entity. The
 `unique_id` scheme is core's: the lookup is the one place to change when core
 moves to the map flag. A read that fails also gives `None`, never the previous
-entity (the map may have changed), and does not stop the status update. The result is `LiveClean.map_entity` (current map, read
+entity (the map may have changed), and does not stop the status update. On patrol (`is_on_patrol`) the robot
+reports the map flag 63, so `current_map_flag` is `None`: only then
+`_read_map_entity` looks for the entity of the last flag told (`_last_map_flag`, in
+memory), while the grid, the obstacles, the names and every control go on seeing no
+map. The state comes with a push and the flag with core's next poll, so right after a
+patrol there may be no map for a moment. The result is `LiveClean.map_entity` (current map, read
 with the room names on every core update) and `map_entity` of a record
 (`record_map_entity`, the map the clean was made on), both sent to the card.
 

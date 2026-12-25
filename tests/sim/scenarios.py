@@ -302,7 +302,9 @@ _LONG_ROOMS = (
 )
 
 
-async def _long_clean(script: Script, freezer: FrozenDateTimeFactory) -> None:
+async def _long_clean(
+    script: Script, freezer: FrozenDateTimeFactory, until: datetime = INSTANT
+) -> None:
     """Docked after a clean of every room, with a recharge and a warning."""
     await _fill(script)
     await _at(script, freezer, INSTANT - timedelta(minutes=165))
@@ -327,7 +329,7 @@ async def _long_clean(script: Script, freezer: FrozenDateTimeFactory) -> None:
     script.status.battery = 100
     await script.dock()
     await _fill(script)
-    await _at(script, freezer, INSTANT)
+    await _at(script, freezer, until)
 
 
 def _long_robot() -> SimulatedVacuum:
@@ -599,10 +601,24 @@ def _schedule_robot() -> SimulatedVacuum:
     return _long_robot().with_schedules(*SCHEDULES)
 
 
-async def _schedules(script: Script, freezer: FrozenDateTimeFactory) -> None:
+async def _schedules(
+    script: Script, freezer: FrozenDateTimeFactory, until: datetime = INSTANT
+) -> None:
     """The past of `long-clean`, in a home in the zone of the vacuum."""
     await script.hass.config.async_set_time_zone(script.vacuum.robot_zone)
-    await _long_clean(script, freezer)
+    await _long_clean(script, freezer, until)
+
+
+async def _on_patrol(script: Script, freezer: FrozenDateTimeFactory) -> None:
+    """The home of `schedules`, a minute after the robot left on a patrol."""
+    await _schedules(script, freezer, INSTANT - timedelta(minutes=1))
+    await script.patrol()
+    await _at(script, freezer, INSTANT)
+
+
+async def _by_hand(script: Script, freezer: FrozenDateTimeFactory) -> None:
+    """Then somebody drives it from the app."""
+    await script.drive_by_hand()
 
 
 SAVING = {CONF_SAVE_PHOTOS: True}
@@ -660,5 +676,8 @@ SCENARIOS: dict[str, Scenario] = {
     ),
     "schedules": Scenario(
         _schedule_robot, _schedules, (Frame(_nothing),), options=SAVING
+    ),
+    "patrol": Scenario(
+        _schedule_robot, _on_patrol, (Frame(_nothing), Frame(_by_hand)), options=SAVING
     ),
 }

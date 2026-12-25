@@ -562,8 +562,8 @@ class StatisticsView:
     """All the figures of a vacuum, as a client sees them on the day ``today``.
 
     ``since`` is the day of the oldest clean. Without a clean it is ``None`` and
-    nothing else but the patrols is told. ``readable``: whether the rows could be read at all.
-    ``zone`` is the time zone of every day here.
+    nothing else but the patrols is told. ``readable``: whether the rows could be
+    read at all. ``zone`` is the time zone of every day here.
     """
 
     zone: tzinfo

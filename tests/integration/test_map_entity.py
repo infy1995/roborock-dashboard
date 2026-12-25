@@ -9,6 +9,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import slugify
 from pytest_homeassistant.common import MockConfigEntry
+from roborock import RoborockStateCode
 
 from custom_components.roborock_dashboard import manager as manager_module
 from custom_components.roborock_dashboard.const import DOMAIN, ROBOROCK_DOMAIN
@@ -304,6 +305,49 @@ async def test_the_live_field_is_none_without_a_map(hass: HomeAssistant) -> None
     assert manager.live.map_entity is None
     del api.maps
     core.poll(**IDLE)
+    assert manager.live.map_entity is None
+    await manager.async_stop()
+
+
+async def test_on_patrol_the_last_map_told_stays(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    manager, core, api = make_manager(hass, current=1)
+    down, up = register(hass, "Down"), register(hass, "Up")
+    core_images(monkeypatch, {down: image(1), up: image(2)})
+    await manager.async_start()
+    core.poll(state=RoborockStateCode.patrol)
+    # The state came before the poll that has no map any more.
+    assert manager.live.map_entity == down
+    api.maps.current_map = 63
+    core.poll()
+    core.poll()
+    assert manager.live.map_entity == down
+
+    # What the robot tells counts at once, also another map, also on patrol.
+    api.maps.current_map = 2
+    core.poll()
+    assert manager.live.map_entity == up
+    api.maps.current_map = 63
+    core.poll()
+    assert manager.live.map_entity == up
+    core.poll(**IDLE)
+    assert manager.live.map_entity is None
+    api.maps.current_map = 1
+    core.poll()
+    assert manager.live.map_entity == down
+    await manager.async_stop()
+
+
+async def test_a_start_during_a_patrol_knows_no_map(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    manager, core, api = make_manager(hass, current=63)
+    down = register(hass, "Down")
+    core_images(monkeypatch, {down: image(1)})
+    api.status.state = RoborockStateCode.patrol
+    await manager.async_start()
+    core.poll()
     assert manager.live.map_entity is None
     await manager.async_stop()
 
