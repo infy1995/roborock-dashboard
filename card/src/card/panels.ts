@@ -18,6 +18,7 @@ import type {
   PhotosPayload,
   RecordPayload,
   ScheduleEntry,
+  StatisticsPayload,
 } from '../data/types';
 import type { Routine } from '../data/routines';
 import type { MessageKey, Translate } from '../i18n';
@@ -129,6 +130,11 @@ export interface DashboardData {
    * higher `retries` subscribes anew.
    */
   usePhotos(retries?: number): Loadable<PhotosPayload>;
+  /**
+   * A hook: call it as one. The figures of the cleans, subscribed while `wanted`; what
+   * came before stays without it. It asks the robot for nothing.
+   */
+  useStatistics(wanted: boolean): Loadable<StatisticsPayload>;
   /** Stars or unstars a photo; resolves to null, or to the code of a refusal. */
   starPhoto(uid: string, starred: boolean): Promise<string | null>;
   /** Deletes a photo for good; resolves to null, or to the code of a refusal. */

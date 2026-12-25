@@ -505,6 +505,75 @@ export interface HistoryPayload {
   patrols?: { records: RecordSummary[]; total: number };
 }
 
+/**
+ * A week or a month of the statistics; null is a figure that is not known, never 0.
+ * Its days are plain dates (`2026-12-25`) of Home Assistant's time zone.
+ */
+export interface StatisticsPeriod {
+  /** Its first and its last day. */
+  start: string;
+  end: string;
+  cleans: number;
+  interrupted: number;
+  /** The cleaned area in m². */
+  area: number | null;
+  /** Seconds of cleaning. */
+  duration: number | null;
+  mop_washes: number | null;
+  emptyings: number | null;
+  avoided: number | null;
+  patrols: number;
+  /** Which of the five figures above `patrols` some clean does not tell: the number is a minimum then. */
+  partial: string[];
+}
+
+/** How often each room of a map was cleaned, and when last. */
+export interface StatisticsMap {
+  map: number;
+  name: string;
+  current: boolean;
+  /** The cleans that do not tell which rooms they cleaned. */
+  untold: number;
+  untold_last: string | null;
+  untold_last_day: string | null;
+  zones: { times: number; last: string | null; last_day: string | null };
+  rooms: {
+    room: number;
+    name: string | null;
+    /** The first day that counts for it; null when that day is not known. */
+    since: string | null;
+    /** The count began anew, as when the room was split. */
+    restarted: boolean;
+    last: string | null;
+    last_day: string | null;
+    times: number;
+    /** The median time of a clean in the room. */
+    seconds: number | null;
+    cells: number | null;
+  }[];
+}
+
+/** The figures of the cleans (`subscribe_statistics`). */
+export interface StatisticsPayload {
+  /** Whether the kept figures could be read; without it there are none. */
+  readable: boolean;
+  /** The day the figures are of. */
+  today: string;
+  /** The day of the oldest clean; null without any. */
+  since: string | null;
+  /** How many days the figures of the last days cover. */
+  recent_days: number;
+  /** At most eight, oldest first, none left out, up to the one that holds `today`. */
+  weeks: StatisticsPeriod[];
+  months: StatisticsPeriod[];
+  maps: StatisticsMap[];
+  /** In how many of `cleans` each was met; null where too few cleans told them. */
+  obstacles: { cleans: number; unnamed: number; kinds: { kind: number; cleans: number }[] } | null;
+  errors: { cleans: number; unnamed: number; codes: { code: number; cleans: number }[] } | null;
+  /** Seconds of cleaning per day; null while it cannot be told. */
+  pace: number | null;
+}
+
 export interface RecordPayload extends RecordSummary {
   complete: number | null;
   raw_start_type: number | null;

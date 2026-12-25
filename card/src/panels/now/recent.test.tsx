@@ -73,6 +73,7 @@ function element(
           return answer;
         },
         usePhotos: () => ({ status: 'loading' }),
+        useStatistics: () => ({ status: 'loading' }),
         useDeviceSettings: () => ({ retry: () => {}, opening: false, retrying: new Set() }),
         settingsGroups: new Map(),
         ...noSchedules(),

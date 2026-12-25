@@ -115,7 +115,12 @@ export const folderOf = (name: RecordedScenario): string => SOURCES[name].folder
  * state of an image entity is one too (the time of its picture). The time of day
  * of a setting (`07:05`) is no moment, and stays.
  */
-export const TIME_FIELDS = ['begin', 'end', 'time', 'seen'] as const;
+export const TIME_FIELDS = ['begin', 'end', 'time', 'seen', 'last', 'untold_last'] as const;
+/**
+ * The days of the statistics (`2026-12-25`), which stay as recorded: they count from the
+ * `today` that comes with them, and a week moved by some days would not start on a Monday.
+ */
+export const DAY_FIELDS = ['today', 'since', 'start', 'end', 'last_day', 'untold_last_day'] as const;
 /**
  * The fields that hold an id, which may be the time a clean began, as seconds:
  * never shifted, or nothing would be found by them.
@@ -130,6 +135,8 @@ const TIME_OF_DAY = /^\d\d:\d\d(-\d\d:\d\d)?$/;
  * year. It is moved by whole days, as far as the date of its zone moved.
  */
 const DATE = /^(\d{4}-)?\d\d-\d\d$/;
+/** The same with its year, as the statistics have it. */
+export const FULL_DATE = /^\d{4}-\d\d-\d\d$/;
 
 /** A day of the calendar, `days` later; one without a year counts in that of `year`. */
 export function laterDay(date: string, days: number, year: string): string {
@@ -224,7 +231,7 @@ export function loadScenario(name: RecordedScenario, now: Date): RecordedScenari
       if (typeof value === 'number') {
         return value + by;
       }
-      return typeof value === 'string' && !TIME_OF_DAY.test(value) ? later(value) : value;
+      return typeof value === 'string' && !TIME_OF_DAY.test(value) && !FULL_DATE.test(value) ? later(value) : value;
     }
     return typeof value === 'string' && FILE.test(value) ? picture(value) : value;
   }

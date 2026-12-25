@@ -1005,6 +1005,75 @@
     {
      "request": {"type": "roborock_dashboard/subscribe_photos", "entity_id": "vacuum.demo_robot"},
      "event": {"supported": true, "saving": true, "capture_off": false, "readable": true, "keep_days": 7, "max_unstarred": 500, "photos": []}
+    },
+    {
+     "request": {"type": "roborock_dashboard/subscribe_statistics", "entity_id": "vacuum.demo_robot"},
+     "event": {
+      "readable": true,
+      "today": "2026-12-07",
+      "since": "2026-11-30",
+      "recent_days": 30,
+      "weeks": [
+       {
+        "start": "2026-11-30",
+        "end": "2026-12-06",
+        "cleans": 9,
+        "interrupted": 0,
+        "area": 459.8,
+        "duration": 11493,
+        "mop_washes": 18,
+        "emptyings": 9,
+        "avoided": 0,
+        "patrols": 0,
+        "partial": []
+       },
+       {
+        "start": "2026-12-07",
+        "end": "2026-12-13",
+        "cleans": 1,
+        "interrupted": 0,
+        "area": 51.1,
+        "duration": 1277,
+        "mop_washes": 2,
+        "emptyings": 1,
+        "avoided": 0,
+        "patrols": 0,
+        "partial": []
+       }
+      ],
+      "months": [
+       {
+        "start": "2026-11-01",
+        "end": "2026-11-30",
+        "cleans": 1,
+        "interrupted": 0,
+        "area": 51.1,
+        "duration": 1277,
+        "mop_washes": 2,
+        "emptyings": 1,
+        "avoided": 0,
+        "patrols": 0,
+        "partial": []
+       },
+       {
+        "start": "2026-12-01",
+        "end": "2026-12-31",
+        "cleans": 9,
+        "interrupted": 0,
+        "area": 459.8,
+        "duration": 11493,
+        "mop_washes": 18,
+        "emptyings": 9,
+        "avoided": 0,
+        "patrols": 0,
+        "partial": []
+       }
+      ],
+      "maps": [],
+      "obstacles": null,
+      "errors": {"cleans": 10, "unnamed": 0, "codes": []},
+      "pace": null
+     }
     }
    ]
   },
@@ -1425,6 +1494,75 @@
       "total": 11,
       "complete": true,
       "patrols": {"records": [], "total": 0}
+     }
+    },
+    {
+     "request": {"type": "roborock_dashboard/subscribe_statistics", "entity_id": "vacuum.demo_robot"},
+     "event": {
+      "readable": true,
+      "today": "2026-12-07",
+      "since": "2026-11-30",
+      "recent_days": 30,
+      "weeks": [
+       {
+        "start": "2026-11-30",
+        "end": "2026-12-06",
+        "cleans": 9,
+        "interrupted": 0,
+        "area": 459.8,
+        "duration": 11493,
+        "mop_washes": 18,
+        "emptyings": 9,
+        "avoided": 0,
+        "patrols": 0,
+        "partial": []
+       },
+       {
+        "start": "2026-12-07",
+        "end": "2026-12-13",
+        "cleans": 2,
+        "interrupted": 0,
+        "area": 102.2,
+        "duration": 6386,
+        "mop_washes": 5,
+        "emptyings": 2,
+        "avoided": 0,
+        "patrols": 0,
+        "partial": []
+       }
+      ],
+      "months": [
+       {
+        "start": "2026-11-01",
+        "end": "2026-11-30",
+        "cleans": 1,
+        "interrupted": 0,
+        "area": 51.1,
+        "duration": 1277,
+        "mop_washes": 2,
+        "emptyings": 1,
+        "avoided": 0,
+        "patrols": 0,
+        "partial": []
+       },
+       {
+        "start": "2026-12-01",
+        "end": "2026-12-31",
+        "cleans": 10,
+        "interrupted": 0,
+        "area": 510.9,
+        "duration": 16602,
+        "mop_washes": 21,
+        "emptyings": 10,
+        "avoided": 0,
+        "patrols": 0,
+        "partial": []
+       }
+      ],
+      "maps": [],
+      "obstacles": null,
+      "errors": {"cleans": 11, "unnamed": 0, "codes": []},
+      "pace": null
      }
     }
    ]

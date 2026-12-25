@@ -6,10 +6,12 @@ import type {
   PastMapPayload,
   PhotosPayload,
   RecordPayload,
+  StatisticsPayload,
 } from './types';
 
 export const SUBSCRIBE_LIVE = 'roborock_dashboard/subscribe_live';
 export const SUBSCRIBE_HISTORY = 'roborock_dashboard/subscribe_history';
+export const SUBSCRIBE_STATISTICS = 'roborock_dashboard/subscribe_statistics';
 export const RECORD = 'roborock_dashboard/record';
 export const SUBSCRIBE_PHOTOS = 'roborock_dashboard/subscribe_photos';
 export const PHOTO_UPDATE = 'roborock_dashboard/photo_update';
@@ -127,6 +129,14 @@ export function subscribeHistory(
   handlers: Handlers<HistoryPayload>,
 ): () => void {
   return subscribe(connection, { type: SUBSCRIBE_HISTORY, entity_id: entityId, limit }, handlers);
+}
+
+export function subscribeStatistics(
+  connection: HassConnection,
+  entityId: string,
+  handlers: Handlers<StatisticsPayload>,
+): () => void {
+  return subscribe(connection, { type: SUBSCRIBE_STATISTICS, entity_id: entityId }, handlers);
 }
 
 export function subscribePhotos(

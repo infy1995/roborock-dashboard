@@ -85,6 +85,11 @@ interface Request<T> {
    * says nothing to a confirmed one.
    */
   standing: boolean;
+  /**
+   * Whether it is asked for now; it is, if left out. Without it nothing is asked or
+   * subscribed, and what was answered before stays.
+   */
+  wanted?: boolean;
   /** Times it was asked for again. */
   retries?: number;
   /** Who does that, for the log; the user if left out. */
@@ -127,9 +132,9 @@ function rejection<T>(value: Answer<T>): string | undefined {
  * left out. A rejected request for a larger detail keeps the data of the smaller
  * one and reports the code as `moreError`.
  */
-function useLoadable<T>(hass: Hass, entityId: string, request: Request<T>): Loadable<T> {
+export function useLoadable<T>(hass: Hass, entityId: string, request: Request<T>): Loadable<T> {
   const { connection } = hass;
-  const { command, subject, detail, standing, retries = 0 } = request;
+  const { command, subject, detail, standing, wanted = true, retries = 0 } = request;
   const { retryCause = 'the user asked' } = request;
   const signals = useSignals(hass, entityId);
   const [attempt, setAttempt] = useState(0);
@@ -137,6 +142,9 @@ function useLoadable<T>(hass: Hass, entityId: string, request: Request<T>): Load
   // The signals as they were when the latest request was sent.
   const sent = useRef({ ...signals, retries });
   useEffect(() => {
+    if (!wanted) {
+      return undefined;
+    }
     if (retries > sent.current.retries) {
       console.debug('roborock-dashboard-card: asking again for %s: %s', command, retryCause);
     }
@@ -162,7 +170,7 @@ function useLoadable<T>(hass: Hass, entityId: string, request: Request<T>): Load
           return { ...asked, value: { status: 'error', code }, dataDetail: detail };
         }),
     });
-  }, [connection, subject, detail, attempt, retries]);
+  }, [connection, subject, detail, attempt, retries, wanted]);
 
   const same = held !== null && held.connection === connection && held.subject === subject;
   const answered = same && held.detail === detail;
@@ -172,19 +180,21 @@ function useLoadable<T>(hass: Hass, entityId: string, request: Request<T>): Load
   const failure =
     upToDate && held.attempt === attempt && rejection(held.value) !== undefined ? held : null;
   useEffect(() => {
-    const returned =
-      (standing && signals.reconnects > sent.current.reconnects) ||
-      (failure !== null && signals.reconnects > failure.reconnects);
+    if (!wanted) {
+      return;
+    }
+    // Counted from the latest request, which a failure answers.
+    const returned = (standing || failure !== null) && signals.reconnects > sent.current.reconnects;
     const cause = returned
       ? 'the connection returned'
-      : failure !== null && signals.arrivals > failure.arrivals
+      : failure !== null && signals.arrivals > sent.current.arrivals
         ? 'the integration came up'
         : null;
     if (cause) {
       console.debug('roborock-dashboard-card: asking again for %s: %s', command, cause);
       setAttempt((count) => count + 1);
     }
-  }, [signals.reconnects, signals.arrivals, failure]);
+  }, [signals.reconnects, signals.arrivals, failure, wanted]);
 
   if (!same) {
     return LOADING;

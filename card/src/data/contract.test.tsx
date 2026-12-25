@@ -17,6 +17,7 @@ import obstaclePhoto from '../../../tests/fixtures/websocket/obstacle_photo.json
 import pastMaps from '../../../tests/fixtures/websocket/past_map.json';
 import photos from '../../../tests/fixtures/websocket/photos.json';
 import record from '../../../tests/fixtures/websocket/record.json';
+import statistics from '../../../tests/fixtures/websocket/statistics.json';
 import { createTranslator } from '../i18n';
 import { fakeConnection, fakeHass, mount, settle, VACUUM } from '../testing/fake-hass';
 import { hasSettings } from '../panels/settings';
@@ -30,6 +31,7 @@ import {
   subscribeHistory,
   subscribeLive,
   subscribePhotos,
+  subscribeStatistics,
   updatePhoto,
 } from './client';
 import {
@@ -73,6 +75,7 @@ import type {
   ScheduleReadAnswer,
   ScheduleReadCode,
   SchedulesPayload,
+  StatisticsPayload,
   TimelineEvent,
 } from './types';
 
@@ -184,6 +187,11 @@ describe('the payload examples', () => {
       record.record_id,
       photos.photos.length,
     ]);
+    const figures: Required<StatisticsPayload> = statistics;
+    // A figure that some clean does not tell is named by its own field.
+    const partial = [...figures.weeks, ...figures.months].flatMap((period) => period.partial);
+    expect(partial.length).toBeGreaterThan(0);
+    for (const name of partial) expect(['area', 'duration', 'mop_washes', 'emptyings', 'avoided']).toContain(name);
   });
 });
 
@@ -196,10 +204,12 @@ describe('the requests', () => {
     subscribeLive(fake.connection, VACUUM, handlers);
     subscribeHistory(fake.connection, VACUUM, requests.subscribe_history.limit, handlers);
     subscribePhotos(fake.connection, VACUUM, handlers);
+    subscribeStatistics(fake.connection, VACUUM, handlers);
     expect(fake.subscriptions.map((subscription) => subscription.message)).toEqual([
       requests.subscribe_live,
       requests.subscribe_history,
       requests.subscribe_photos,
+      requests.subscribe_statistics,
     ]);
   });
 

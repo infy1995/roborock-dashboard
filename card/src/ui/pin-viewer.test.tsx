@@ -141,6 +141,7 @@ function element(live: Loadable<LivePayload>, preview = false) {
             retryMore: () => {},
             useRecord: () => ({ status: 'loading' }),
             usePhotos: useSaved,
+            useStatistics: () => ({ status: 'loading' }),
             useDeviceSettings: () => ({ retry: () => {}, opening: false, retrying: new Set() }),
             settingsGroups: new Map(),
             ...noSchedules(),
