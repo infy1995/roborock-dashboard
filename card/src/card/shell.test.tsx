@@ -3192,6 +3192,26 @@ describe('shell and the settings of the vacuum', () => {
     expect(asked(calls)).toHaveLength(3);
   });
 
+  it('has nothing read while the page is hidden, and the values once more on each return', async () => {
+    const { root, fake, calls } = await show(PANELS);
+    await settle(() => fake.latest('live').send(DOCK));
+    const state = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    const turn = async (to: DocumentVisibilityState) => {
+      state.mockReturnValue(to);
+      await settle(() => document.dispatchEvent(new Event('visibilitychange')));
+    };
+    await settle(() => button(root, 'Settings')!.click());
+    expect(asked(calls)).toEqual([]);
+    await turn('visible');
+    expect(asked(calls)).toEqual([ASK]);
+    await turn('hidden');
+    await settle(fake.reconnect);
+    expect(asked(calls)).toHaveLength(1);
+    await turn('visible');
+    expect(asked(calls)).toHaveLength(2);
+    state.mockRestore();
+  });
+
   it('has only the open group read: on a tap, not on a push, again on a new connection', async () => {
     const { root, fake, calls } = await show(PANELS);
     const live = {

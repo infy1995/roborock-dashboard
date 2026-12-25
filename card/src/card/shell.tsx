@@ -511,7 +511,7 @@ export function Shell(props: {
       return useRecord(hass, entityId, recordId, pushed, ask);
     },
     usePastMap: (recordId, past, ask) => usePastMap(hass, entityId, recordId, past, ask),
-    useDeviceSettings: (group) => useDeviceSettings(hass, entityId, group, true, epoch),
+    useDeviceSettings: (group, visible) => useDeviceSettings(hass, entityId, group, visible, epoch),
     settingsGroups: memory.settingsGroups,
     useSchedules: (panel) =>
       useSchedules(hass, entityId, panel, ready?.schedules?.status ?? null, stated, epoch, (offer) => {

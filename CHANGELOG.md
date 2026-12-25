@@ -9,6 +9,11 @@ changes bump the minor version.
 
 ## [Unreleased]
 
+### Fixed
+
+- Settings read their values again when you come back to the page, and no longer while it is
+  hidden.
+
 ## [0.19.0] - 2026-12-25
 
 ### Added

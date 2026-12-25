@@ -106,10 +106,11 @@ export interface DashboardData {
   entityId: string;
   /**
    * A hook: call it as one. Has the integration read the settings of the open
-   * group that core does not have, once for each group it is given and again on a
-   * new connection, and asks for one row on a tap; the values come with `live`.
+   * group that core does not have, once for each group it is given while the panel is
+   * `visible`, again as it comes back on screen and on a new connection, and asks
+   * for one row on a tap; the values come with `live`.
    */
-  useDeviceSettings(group: DeviceSettingsGroup): DeviceReads;
+  useDeviceSettings(group: DeviceSettingsGroup, visible: boolean): DeviceReads;
   /** The group of Settings chosen last, by vacuum, kept for the life of the card. */
   settingsGroups: Map<string, DeviceSettingsGroup>;
   /**

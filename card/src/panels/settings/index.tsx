@@ -3,7 +3,8 @@
 // the jobs it can be told to do (`DockJobs` of ui/controls.tsx; none with the controls
 // hidden). The rows, their values and what they offer come with the live payload
 // (data/device-settings.ts); opening a group has the integration read those of it that
-// core does not have. A choice is `controls.chooseDevice` (data/controls.ts).
+// core does not have, as it comes on screen and on every return to the page.
+// A choice is `controls.chooseDevice` (data/controls.ts).
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { PanelProps } from '../../card/panels';
 import {
@@ -37,6 +38,7 @@ import { ErrorNotice, Notice } from '../../ui/notice';
 import { PanelLayout } from '../../ui/panel-layout';
 import { Section } from '../../ui/section';
 import { SettingList, type ListRow } from '../../ui/setting-list';
+import { useVisible } from '../../ui/visible';
 import { TabNotices } from '../../ui/warnings';
 
 /** The sections: those of the settings, and the jobs of the dock. */
@@ -176,17 +178,32 @@ function listRow(row: DeviceSettingRow, others: readonly DeviceSettingRow[], rea
   };
 }
 
-export function SettingsPanel({ data, t, form }: PanelProps) {
+export function SettingsPanel(props: PanelProps) {
+  const { live } = props.data;
+  if (live.status === 'error') {
+    return <ErrorNotice code={live.code} t={props.t} />;
+  }
+  if (live.status !== 'ready') {
+    return <Notice>{props.t('notice.loading')}</Notice>;
+  }
+  return <Settings {...props} live={live.data} />;
+}
+
+/**
+ * The groups and their columns in one box, always there, so that it tells whether the
+ * tab is on screen: only then are the values asked for.
+ */
+function Settings({ data, t, form, live }: PanelProps & { live: LivePayload }) {
   const [open, setOpen] = useState<string | null>(null);
   const controls = data.controls ?? null;
   const notices = controls?.notices ?? [];
-  const { live } = data;
-  const groups = live.status === 'ready' ? groupsOf(live.data, controls !== null) : [];
+  const groups = groupsOf(live, controls !== null);
   const [group, choose] = useGroup(data, groups);
   const listed = groups.length > 1;
   // Also with the controls hidden: the open group shows the values, which the integration has to read.
-  const reads = data.useDeviceSettings(group);
-  const columns = live.status === 'ready' ? columnsOf(live.data, group, controls !== null, form, listed) : [];
+  const body = useRef<HTMLDivElement>(null);
+  const reads = data.useDeviceSettings(group, useVisible(body));
+  const columns = columnsOf(live, group, controls !== null, form, listed);
   const all = columns.flat().flatMap(({ rows }) => rows);
   const shown = columns.flat().map(({ section }) => section).join(', ');
   useEffect(() => {
@@ -206,12 +223,6 @@ export function SettingsPanel({ data, t, form }: PanelProps) {
   useLayoutEffect(() => {
     [...(zones.current?.children ?? [])].forEach((zone) => (zone.scrollTop = 0));
   }, [group]);
-  if (live.status === 'error') {
-    return <ErrorNotice code={live.code} t={t} />;
-  }
-  if (live.status !== 'ready' || columns.length === 0) {
-    return <Notice>{t(live.status === 'loading' ? 'notice.loading' : 'notice.unavailable')}</Notice>;
-  }
 
   const drying = data.facts.station.some((one) => one.action === 'dry' && one.on);
   const [list, stage, details] = columns.map((column) => ({
@@ -219,7 +230,7 @@ export function SettingsPanel({ data, t, form }: PanelProps) {
     sections: column.map(({ section, rows }) => (
       <Section key={section} class={`settings-${section}`} title={t(`device.section_${section}`)} icon={SECTION_ICON[section]}>
         {section === 'maintenance' ? (
-          <DockJobs line={jobsLine(live.data, drying)} controls={controls!} t={t} />
+          <DockJobs line={jobsLine(live, drying)} controls={controls!} t={t} />
         ) : (
           <SettingList
             t={t}
@@ -229,7 +240,7 @@ export function SettingsPanel({ data, t, form }: PanelProps) {
             open={open}
             blocked={controls?.settingsBlocked(group)}
             line={controls ? blockLine(rows, t) : null}
-            footer={controls && section === 'carpets' && !controls.settingsBlocked(group) ? carpetsLine(live.data, t) : null}
+            footer={controls && section === 'carpets' && !controls.settingsBlocked(group) ? carpetsLine(live, t) : null}
             plain={controls === null}
             onOpen={setOpen}
             onChoose={(key, option, time) => controls?.chooseDevice(group, key, option, time)}
@@ -242,21 +253,25 @@ export function SettingsPanel({ data, t, form }: PanelProps) {
   return (
     <>
       <TabNotices notices={notices} t={t} />
-      <div class={['settings-body', listed && 'grouped', locked && 'locked'].filter(Boolean).join(' ')}>
+      <div ref={body} class={['settings-body', listed && 'grouped', locked && 'locked'].filter(Boolean).join(' ')}>
         {listed && <GroupList groups={groups} current={group} onSelect={choose} t={t} />}
         {locked && <p class="control-note">{t('device.admins_only')}</p>}
-        <PanelLayout
-          name="settings"
-          form={form}
-          full={form === 'wide' && !listed}
-          equal
-          zonesRef={zones}
-          memory={data.photoChanges}
-          scroll={{ list: list.name, stage: stage?.name, details: details?.name }}
-          list={list.sections}
-          stage={stage?.sections}
-          details={details?.sections}
-        />
+        {list ? (
+          <PanelLayout
+            name="settings"
+            form={form}
+            full={form === 'wide' && !listed}
+            equal
+            zonesRef={zones}
+            memory={data.photoChanges}
+            scroll={{ list: list.name, stage: stage?.name, details: details?.name }}
+            list={list.sections}
+            stage={stage?.sections}
+            details={details?.sections}
+          />
+        ) : (
+          <Notice>{t('notice.unavailable')}</Notice>
+        )}
       </div>
     </>
   );
