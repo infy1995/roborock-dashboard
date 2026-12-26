@@ -691,8 +691,8 @@ export function Shell(props: {
       <header>
         <div class="name">{props.name}</div>
         <Chip class="state-pill" tone={label.work ? 'primary' : toneOf(props.state)}
-          dot={props.state === 'docked' && !label.work ? 'success' : true}>
-          {pillText}
+          dot={props.state === 'docked' && !label.work ? 'success' : true} title={pillText}>
+          <span class="pill-text">{pillText}</span>
         </Chip>
         {(findShown || live.status === 'ready') && (
           <div class="header-end">

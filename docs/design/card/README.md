@@ -88,7 +88,7 @@ These boards show the changes that the owner accepted after a review of the whol
 
 - no pins on the map in Rooms and Order;
 - "Suggest settings" right under Customize, dots before the changed values of the suggestion;
-- on a phone "This clean" above the Clean section, and the state pill always under the name;
+- on a phone "This clean" above the Clean section, and the state pill always on its own row under the name;
 - the parts say what is left, those that are due first;
 - the settings once in the timeline, then only what changes (`history-timeline-settings-wide`);
 - Finish reason and Error only where they tell something;
@@ -129,9 +129,11 @@ function gives the label to the pill and to "This clean" (rule 12 of
 demo state `settings` has the drying switch on, so the card shows "Docked ·
 drying" there: a difference of the demo's data, not of the design.
 
-On a phone and in a narrow card the pill always stands under the name, 2 px below its 22 px line,
-whatever it says, with Find the vacuum and the battery at the right, centred over both lines. So the
-header is about 50 px high in every state and nothing below it moves. On wide and medium cards the pill stays beside the name.
+On a phone and in a narrow card the pill always has the row under the name to itself, whatever it says, and Find the vacuum
+and the battery stand beside the name. So the header is 60 px high in every state and nothing below it moves: a row of 32 px, 2 px, the
+pill of 26 px. The round button of 40 px reaches 8 px into the card's padding above. A state too long for the whole width keeps one line
+and ends in an ellipsis. No board draws that: it takes a very long name of a room, or on a phone
+of 320 px the longest state in Polish ("Ładuje się · sprzątanie niedokończone"). On wide and medium cards the pill stays beside the name.
 
 ## This clean
 

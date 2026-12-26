@@ -16,8 +16,8 @@ does today.
 1. **One width.** The header, the tabs and every panel live inside one content
    width, at most 100rem, centred. A panel never sets its own page width; it
    lays itself out by the width it gets. The header holds the name, the state
-   and, at its right end, Find the vacuum and the battery. On a phone the state is always
-   under the name and these two stand beside both, so that the header is as high in every
+   and, at its right end, Find the vacuum and the battery. On a phone the state always has
+   the row under the name to itself, in one line, and these two stand beside the name, so that the header is as high in every
    state; on a wider card they take a line of their own where a long state leaves no room.
 2. **Scrolling.** A column has one scrolling area, never two scrollbars stacked.
    Where a column has room, opening more of one section does not move the
@@ -265,7 +265,7 @@ does today.
   is the same, with its kind in the first line and "7 min, App" in the second.
 - The header is the vacuum's name (16px), its state in a pill (`Chip`, 26px high,
   13px: the primary tint while it cleans or returns, the warning tint for an
-  error, otherwise neutral with a dot, green while docked; a long state wraps and is never cut; while it cleans or a
+  error, otherwise neutral with a dot, green while docked; a long state wraps on a wider card, and on a phone (`narrow`, `split`) keeps one line and ends in an ellipsis where the whole width is too narrow, with its whole text in `title` and for assistive technology; while it cleans or a
   clean is paused with the clean open (`active`), and the live data names a room,
   the state is "Cleaning · Kitchen" or "Paused · Kitchen", the room of "This clean" through the one helper
   `cleanTarget`; no room without one in the live data, never in a zone clean, nor
@@ -1255,7 +1255,8 @@ are the rules of the controls, which the pull requests that add them keep; where
   drop, a wall a thick red line with a bar at each end, all with a dark edge and in the same colours in every
   theme; never hatched, which means "no data". Lines and signs keep their size at every zoom, and a zone narrower than 24px has no
   sign. The sign stands in the middle of its zone, or, where the frame of the whole map would cut it there, in the middle
-  of the part in that frame, at every zoom. The legend stands right under the map, above that of When cleaned: the kinds
+  of the part in that frame, at every zoom; a part too small for a sign leaves it in the middle of the zone, where the
+  frame may cut it. The legend stands right under the map, above that of When cleaned: the kinds
   there are with their counts, and a line that they are from the last reading of the map and are changed in the
   Roborock app. The drawing itself is hidden from a screen reader, which reads the legend. Not known is
   never shown as none: a kind that is not known stands in the legend as "No-mop zones: no data", also when the
@@ -1291,7 +1292,7 @@ are the rules of the controls, which the pull requests that add them keep; where
   hint says "Tap rooms to choose them" until one is chosen. With none chosen no room is dimmed and
   Clean is disabled as "Choose rooms"; with some chosen the other rooms dim (shown
   desaturated and lightly darkened, never covered by a dark layer, so that the
-  robot, its trail stay visible: `.map-rooms-dim` blends with
+  robot and its trail stay visible: `.map-rooms-dim` blends with
   saturation, `.map-rooms-shade` is the light dark layer of the same mask, and
   `.map-over` is not isolated from the picture for it; `.map-zoom` is), a
   chosen room has its number in the stored cleaning order, counted among the

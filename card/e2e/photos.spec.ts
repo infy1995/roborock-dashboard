@@ -348,7 +348,7 @@ test('on full a tile shows its photo beside the grid, Open full view opens it ov
   const card = await openPhotos(page, { view: 'panel' }, true);
   await expect(card.locator('.shell')).toHaveClass('shell wide full fixed');
   // The newest photo by itself.
-  await expect(inline(card).getByRole('heading', { level: 2 })).toHaveText('Cable');
+  await expect(inline(card).getByRole('heading', { level: 2 })).toHaveText('Wire');
   const tile = tiles(card).nth(3);
   await tile.click();
   await expect(inline(card).getByRole('heading', { level: 2 })).toHaveText('Pet');

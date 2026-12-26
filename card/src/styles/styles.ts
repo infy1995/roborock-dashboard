@@ -111,31 +111,42 @@ button:focus-visible {
   outline: 2px solid var(--primary-color);
   outline-offset: 2px;
 }
-/* The name, the state in a pill, and the battery at the right edge. The row wraps,
-   so a long state takes a line of its own and is not cut. */
+/* The name, the state in a pill, and the battery at the right edge. On a wider card the
+   row wraps, so a long state takes a line of its own and is not cut. */
 header {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px 12px;
 }
-/* On a phone the pill is always under the name, so that the header is as high in every
-   state; Find the vacuum and the battery stand beside the two. */
+/* On a phone the pill always has the row under the name to itself, one line that ends in
+   an ellipsis where even the whole width is too narrow, so that the header is as high in
+   every state. Find the vacuum (40px) and the battery stand beside the name, 8px into the
+   padding of the card, which keeps that row at 32px. */
 :is(.narrow, .split) header {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template: minmax(32px, auto) 26px / minmax(0, 1fr) auto;
+  align-items: start;
   gap: 2px 10px;
 }
 :is(.narrow, .split) header > .name {
+  margin-top: 1px;
   line-height: 22px;
   overflow-wrap: anywhere;
 }
 :is(.narrow, .split) header > .state-pill {
-  grid-area: 2 / 1;
+  grid-area: 2 / 1 / auto / span 2;
   justify-self: start;
 }
+:is(.narrow, .split) .pill-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 :is(.narrow, .split) header > .header-end {
-  grid-area: 1 / 2 / 3;
+  grid-area: 1 / 2;
+  min-height: 40px;
+  margin-top: -8px;
 }
 .name {
   font-size: 16px;
@@ -196,7 +207,7 @@ header {
 .chip-dot.success {
   background: var(--success-color, #43a047);
 }
-/* In the header the pill is 26px high, or higher where its text wraps. */
+/* In the header the pill is 26px high, or on a wider card higher where its text wraps. */
 .state-pill {
   height: auto;
   min-height: 26px;
@@ -211,8 +222,8 @@ header {
   align-items: center;
   gap: 4px;
 }
-/* Find the vacuum and the battery, together at the right edge: on a line of their
-   own where the name and a long state take the first one. */
+/* Find the vacuum and the battery, together at the right edge: on a wider card on a line
+   of their own where the name and a long state take the first one. */
 .header-end {
   display: inline-flex;
   align-items: center;

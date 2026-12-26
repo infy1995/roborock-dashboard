@@ -15,7 +15,7 @@ const SPOTS = {
 const NAMES = {
   pet: 'Pet, accuracy 86%',
   waste: 'Pet waste, accuracy 72%',
-  wire: 'Cable, accuracy 80%',
+  wire: 'Wire, accuracy 80%',
   shoe: 'Footwear, accuracy 91%',
   strip: 'Power strip, accuracy 77%',
   plant: 'Plant, accuracy 64%',
@@ -446,7 +446,7 @@ test.describe('the view of an obstacle on a large screen', { tag: '@desktop' }, 
     await page.locator('#next').evaluate((next: HTMLButtonElement) => next.click());
     await expect(card.locator('.state-pill')).toHaveText('Docked · drying');
     await expect(view(card)).toBeVisible();
-    await expect(view(card).getByRole('heading')).toHaveText('Cable');
+    await expect(view(card).getByRole('heading')).toHaveText('Wire');
     expect(await dialog!.evaluate((element) => element.isConnected)).toBe(true);
     expect(await view(card).evaluate((element, was) => element === was, dialog)).toBe(true);
     // Still modal, with the focus kept in it.
@@ -589,7 +589,7 @@ test.describe('the view of an obstacle on a phone', { tag: '@phone' }, () => {
     const moved = await box(pin(card, 'wire'));
     await page.touchscreen.tap(moved.x + 16, moved.y + 16);
     await expect(view(card)).toBeVisible();
-    await expect(view(card).getByRole('heading')).toHaveText('Cable');
+    await expect(view(card).getByRole('heading')).toHaveText('Wire');
   });
 });
 
@@ -750,7 +750,7 @@ test('zones past the map are drawn to the edge of its frame and widen nothing', 
     await page.setViewportSize({ width, height: 700 });
     await expectInFrame(map);
   }
-  // The zone that ends at 1.15 of the picture stands past it, with its sign whole.
+  // The zone that ends at 1.15 of the picture stands past it.
   const zone = map.locator('.limit.no_go').nth(2);
   const [line, picture] = [await box(zone.locator('.limit-line')), await box(map.locator('img.map'))];
   expect(line.x + line.width).toBeGreaterThan(picture.x + picture.width + 10);

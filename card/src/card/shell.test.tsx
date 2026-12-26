@@ -210,8 +210,10 @@ describe('shell', () => {
   it('a long state is kept whole in the pill', async () => {
     const long = 'Returning to the dock to empty the bin and wash the mop, then charging again '.repeat(3).trim();
     const { root } = await show(both, {}, { state: 'returning', stateText: long });
-    // Never cut: the row wraps and the pill grows (the stylesheet; panel.spec).
-    expect(root.querySelector('header .state-pill')!.textContent).toBe(long);
+    // A phone cuts it on the screen only (the stylesheet; now-layout.spec): the text and the title are whole.
+    const pill = root.querySelector('header .state-pill')!;
+    expect(pill.textContent).toBe(long);
+    expect(pill.getAttribute('title')).toBe(long);
   });
 
   describe('the room in the pill', () => {

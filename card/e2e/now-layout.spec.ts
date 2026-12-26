@@ -4,7 +4,7 @@
 // Details that does not fit, and text that keeps to its box. Where the zones
 // stand is in zones.spec.ts; what each block holds is in the unit tests.
 import type { Locator, Page } from '@playwright/test';
-import { drawn, expect, highSteps, keepLog, loadedMap, openDemo, setNarrow, shot, sticking, test } from './card';
+import { drawn, expect, highSteps, keepLog, loadedMap, openDemo, setNarrow, setWidth, shot, sticking, test } from './card';
 
 // The demo dates its cleans from now: with the date fixed, so are the times.
 const NOON = new Date('2026-06-15T12:00:00Z');
@@ -467,11 +467,7 @@ test('the setting options wrap in the medium List, 40 px high and uncovered', { 
   expect(await sideways(page)).toBe(false);
 });
 
-// In the header, which on a phone is as high in every state: a long one stands under the name as a short one does.
-test('the find button takes a click beside a long state, which makes the header of a phone no higher', async ({
-  page,
-  isMobile,
-}) => {
+test('the find button takes a click with a long state in the header, which it does not touch', async ({ page }) => {
   const card = await open(page, { state: 'unfinished' });
   const find = card.getByRole('button', { name: 'Find the vacuum' });
   const pill = card.locator('header .state-pill');
@@ -492,11 +488,36 @@ test('the find button takes a click beside a long state, which makes the header 
     expect(one.x).toBeGreaterThanOrEqual(header.x);
     expect(one.x + one.width).toBeLessThanOrEqual(header.x + header.width);
     expect(one.y + one.height).toBeLessThanOrEqual(header.y + header.height);
-    expect(one.x).toBeGreaterThanOrEqual(state.x + state.width);
+    // Beside the pill, or on a phone above it.
+    expect(one.x >= state.x + state.width || one.y + one.height <= state.y).toBe(true);
   }
-  if (isMobile) {
-    const short = await open(page, { state: 'idle' });
-    await expect(short.locator('header .state-pill')).toHaveText('Docked · drying');
-    expect((await box(short.locator('header'))).height).toBe(header.height);
+});
+
+// On a phone the state has a row to itself, so nothing below the header moves when it changes. One that is
+// longer than the whole row is cut on the screen only.
+test('the header of a phone is as high in every state, in both languages @phone', async ({ page }) => {
+  const seen: string[] = [];
+  for (const lang of ['en', 'pl'] as const) {
+    for (const state of ['idle', 'unfinished', 'dock-work', 'error-open', 'long-room'] as const) {
+      const card = await open(page, { state, lang });
+      const text = card.locator('header .pill-text');
+      await expect(card.locator('header .battery')).toBeVisible();
+      if (state === 'long-room') {
+        await expect(text).toContainText('wardrobe');
+        await expect(card.locator('header .state-pill')).toHaveAttribute('title', (await text.textContent())!);
+      }
+      for (const width of [288, 328, 358, 398]) {
+        await setWidth(page, width);
+        await drawn(page);
+        const { height } = await box(card.locator('header'));
+        const cut = await text.evaluate((element) => element.scrollWidth > element.clientWidth);
+        // Beside the long room only the longest state in Polish, on the smallest phone (320px).
+        const long = state === 'long-room' || (lang === 'pl' && state === 'unfinished' && width === 288);
+        if (height !== 60 || cut !== long) {
+          seen.push(`${lang} ${state} ${width}: ${height}px, ${cut ? 'cut' : 'whole'}`);
+        }
+      }
+    }
   }
+  expect(seen).toEqual([]);
 });

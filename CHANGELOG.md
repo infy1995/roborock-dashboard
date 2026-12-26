@@ -63,11 +63,12 @@ changes bump the minor version.
   changed, also when you change something during a clean.
 - **The map is free for your taps.** While you choose rooms or their order, the obstacles are not on the map.
 - **Parts say how much is left** ("108 of 150 h left"), and those that are due come first.
-- **Now on a phone.** The header has the same height in every state, and how far the clean is stands
-  above its settings.
+- **Now on a phone.** The header has the same height in every state: a state too long for its line ends in "…", and
+  "Now" says it in full. How far the clean
+  is stands above its settings.
 - **Many texts are shorter and clearer**, in English and in Polish. A message says what you can do next, and one
-  thing has one name everywhere: Cable is the name of a wire, and Photos has one filter for all cables. The photos in the
-  Media panel of Home Assistant use the same names.
+  thing has one name everywhere. Photos has one filter for all cables. The photos in the Media panel of Home
+  Assistant use the same names.
 - A clean in History shows Finish reason and Error only when it was interrupted or had an error.
 - When the history cannot be read, "Try again" reads it again.
 - On a small phone the names of settings no longer break inside a word, and all five tabs fit, also in Polish.

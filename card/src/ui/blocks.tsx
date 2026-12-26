@@ -37,17 +37,20 @@ export function Chip({
   tone,
   dot,
   class: extra,
+  title,
   children,
 }: {
   tone: 'primary' | 'warning' | 'neutral';
   /** A dot before the text, in the colour of the tone, or in the colour of "fine". */
   dot?: boolean | 'success';
   class?: string;
+  /** The whole text, where the chip may cut it. */
+  title?: string;
   children: ComponentChildren;
 }) {
   const classes = ['chip', `chip-${tone}`, extra].filter(Boolean).join(' ');
   return (
-    <span class={classes}>
+    <span class={classes} title={title}>
       {dot && <span class={dot === 'success' ? 'chip-dot success' : 'chip-dot'} aria-hidden="true" />}
       {children}
     </span>

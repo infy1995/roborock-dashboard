@@ -1,7 +1,7 @@
 {
   "common": {
-    "obstacle_wire": "Cable",
-    "obstacle_cords": "Cables",
+    "obstacle_wire": "Wire",
+    "obstacle_cords": "Cords/wires",
     "obstacle_pet_waste": "Pet waste",
     "obstacle_shoe": "Footwear",
     "obstacle_pedestal": "Pedestal",

@@ -181,7 +181,7 @@ describe('obstacle pins', () => {
     const { root } = await shown();
     expect(pins(root).map((one) => one.getAttribute('aria-label'))).toEqual([
       'Pet, accuracy 86%',
-      'Cable',
+      'Wire',
     ]);
     const pet = pin(root, 'Pet, accuracy 86%');
     expect(pet.style.getPropertyValue('--x')).toBe('0.25');
@@ -199,7 +199,7 @@ describe('obstacle pins', () => {
     expect(pet.querySelectorAll('.pin-shape')).toHaveLength(1);
     expect(pet.querySelector('.pin-shape')!.getAttribute('d')).toMatch(/^M16 40\.75L/);
     expect(pet.querySelector('circle')).toBeNull();
-    expect(pin(root, 'Cable').querySelector('.pin-glyph path')!.getAttribute('d')).toBe(
+    expect(pin(root, 'Wire').querySelector('.pin-glyph path')!.getAttribute('d')).toBe(
       GLYPHS.wire,
     );
     // In the layer over the picture, not in the one that cuts it off.
@@ -282,7 +282,7 @@ describe('obstacle pins', () => {
     size = { width: 800, height: 600 };
     const { root } = await shown();
     await settle(() => root.querySelector<HTMLButtonElement>('[aria-label="Zoom in"]')!.click());
-    expect(pin(root, 'Cable').style.getPropertyValue('--pin')).toBe('40px');
+    expect(pin(root, 'Wire').style.getPropertyValue('--pin')).toBe('40px');
   });
 
   it('joins pins that a larger pin would cover', async () => {
@@ -351,7 +351,7 @@ describe('obstacle pins', () => {
     it('keeps it when its obstacle stays first of its pin', async () => {
       const after = { ...WIRE, key: 'after', id: null, x: WIRE.x + 0.01, y: WIRE.y };
       const { root, update } = await shown();
-      const wire = pin(root, 'Cable');
+      const wire = pin(root, 'Wire');
       wire.focus();
       await update(ready(withItems([PET, WIRE, after])));
       expect(wire.isConnected).toBe(true);
@@ -362,7 +362,7 @@ describe('obstacle pins', () => {
     it('gives it to the pin that takes in its obstacle', async () => {
       const before = { ...WIRE, key: 'before', id: null, x: WIRE.x + 0.01, y: WIRE.y };
       const { root, update } = await shown();
-      pin(root, 'Cable').focus();
+      pin(root, 'Wire').focus();
       await update(ready(withItems([before, PET, WIRE])));
       expect(document.activeElement).toBe(pin(root, '2 obstacles'));
       expect(lines()).toContain(
@@ -372,7 +372,7 @@ describe('obstacle pins', () => {
 
     it('gives it to the button that shows the whole map when the pins go', async () => {
       const { root, update } = await shown();
-      pin(root, 'Cable').focus();
+      pin(root, 'Wire').focus();
       await update(ready({ ...active, obstacles: { ...active.obstacles!, width: 1000 } }));
       expect(pins(root)).toEqual([]);
       expect(document.activeElement).toBe(root.querySelector('.map-reset'));
@@ -380,16 +380,16 @@ describe('obstacle pins', () => {
 
     it('keeps it when its pin moves below another', async () => {
       const { root, update } = await shown();
-      const wire = pin(root, 'Cable');
+      const wire = pin(root, 'Wire');
       wire.focus();
       await update(ready(withItems([PET, { ...WIRE, y: 0.95 }])));
-      expect(pin(root, 'Cable')).toBe(wire);
+      expect(pin(root, 'Wire')).toBe(wire);
       expect(document.activeElement).toBe(wire);
     });
 
     it('does not take it back for a pin the user left', async () => {
       const { root, update } = await shown();
-      const wire = pin(root, 'Cable');
+      const wire = pin(root, 'Wire');
       wire.focus();
       wire.blur();
       await settle();
@@ -400,7 +400,7 @@ describe('obstacle pins', () => {
 
     it('follows it from one pin to another', async () => {
       const { root, update } = await shown();
-      pin(root, 'Cable').focus();
+      pin(root, 'Wire').focus();
       pin(root, 'Pet, accuracy 86%').focus();
       await settle();
       await update(ready(withItems([WIRE])));
@@ -410,7 +410,7 @@ describe('obstacle pins', () => {
     it('is moved also where its pin loses it as it goes', async () => {
       // As some browsers tell it: the pin is left as it is taken out.
       const { root, update } = await shown();
-      const wire = pin(root, 'Cable');
+      const wire = pin(root, 'Wire');
       wire.focus();
       await settle(() => {
         wire.remove();
@@ -422,22 +422,22 @@ describe('obstacle pins', () => {
 
     it('keeps it on the pin of its obstacle when a clean ends, as the map stays', async () => {
       const { root, update } = await shown();
-      const wire = pin(root, 'Cable');
+      const wire = pin(root, 'Wire');
       wire.focus();
       await update(ready({ ...idle, obstacles: active.obstacles }));
-      expect(pin(root, 'Cable')).toBe(wire);
+      expect(pin(root, 'Wire')).toBe(wire);
       expect(document.activeElement).toBe(wire);
     });
 
     it('gives it back to the pin of its obstacle when its layer is drawn again', async () => {
       const { root, update } = await shown();
-      pin(root, 'Cable').focus();
+      pin(root, 'Wire').focus();
       const img = root.querySelector<HTMLImageElement>('img.map')!;
       Object.defineProperty(img, 'naturalWidth', { value: 800, configurable: true });
       await update(ready({ ...idle, obstacles: active.obstacles }));
       expect(pins(root)).toEqual([]);
       await load(root);
-      expect(document.activeElement).toBe(pin(root, 'Cable'));
+      expect(document.activeElement).toBe(pin(root, 'Wire'));
       expect(lines()).toContain(
         'roborock-dashboard-card: the obstacle marker with the focus went; focus to %s its marker',
       );
@@ -445,19 +445,19 @@ describe('obstacle pins', () => {
 
     it('gives it back to the pin of its obstacle when a clean starts', async () => {
       const { root, update } = await shown({ ...idle, obstacles: active.obstacles });
-      pin(root, 'Cable').focus();
+      pin(root, 'Wire').focus();
       await update(ready(active));
       await load(root);
-      expect(document.activeElement).toBe(pin(root, 'Cable'));
+      expect(document.activeElement).toBe(pin(root, 'Wire'));
       // And back again when it ends.
       await update(ready({ ...idle, obstacles: active.obstacles }));
       await load(root);
-      expect(document.activeElement).toBe(pin(root, 'Cable'));
+      expect(document.activeElement).toBe(pin(root, 'Wire'));
     });
 
     it('gives it to the button that shows the whole map when a clean ends without its obstacle', async () => {
       const { root, update } = await shown();
-      pin(root, 'Cable').focus();
+      pin(root, 'Wire').focus();
       await update(ready(withItems([PET], idle)));
       await load(root);
       expect(document.activeElement).toBe(root.querySelector('.map-reset'));
@@ -465,19 +465,19 @@ describe('obstacle pins', () => {
 
     it('gives it back to its pin after the picture changed its size and back', async () => {
       const { root, update } = await shown();
-      pin(root, 'Cable').focus();
+      pin(root, 'Wire').focus();
       // A picture of another size loaded before the map was drawn again.
       const img = root.querySelector<HTMLImageElement>('img.map')!;
       Object.defineProperty(img, 'naturalWidth', { value: 800, configurable: true });
       await update(ready({ ...active, battery: 50 }));
       expect(root.querySelector('.map-over')).toBeNull();
       await load(root);
-      expect(document.activeElement).toBe(pin(root, 'Cable'));
+      expect(document.activeElement).toBe(pin(root, 'Wire'));
     });
 
     it('leaves it where the user moved it while the pins were away', async () => {
       const { root, update } = await shown();
-      pin(root, 'Cable').focus();
+      pin(root, 'Wire').focus();
       await update(ready({ ...idle, obstacles: active.obstacles }));
       const tab = button(root, 'Now')!;
       tab.focus();
@@ -506,7 +506,7 @@ describe('obstacle pins', () => {
       ],
     ])('forgets it when the user %s while the pins were away', async (_name, leave) => {
       const { root, update } = await shown();
-      pin(root, 'Cable').focus();
+      pin(root, 'Wire').focus();
       const img = root.querySelector<HTMLImageElement>('img.map')!;
       Object.defineProperty(img, 'naturalWidth', { value: 800, configurable: true });
       await update(ready({ ...idle, obstacles: active.obstacles }));
@@ -535,7 +535,7 @@ describe('obstacle pins', () => {
       const root = await mount(element(ready(active)));
       await intersect(true);
       await load(root);
-      pin(root, 'Cable').focus();
+      pin(root, 'Wire').focus();
       await intersect(false);
       expect(pins(root)).toEqual([]);
       await intersect(true);
@@ -549,7 +549,7 @@ describe('obstacle pins', () => {
 
     it('forgets it when the tab is hidden, and does not take it when it is shown', async () => {
       const { root } = await shown();
-      pin(root, 'Cable').focus();
+      pin(root, 'Wire').focus();
       await setVisibility('hidden');
       expect(pins(root)).toEqual([]);
       await setVisibility('visible');
@@ -560,7 +560,7 @@ describe('obstacle pins', () => {
 
     it('forgets it while the picture is held, and does not take it when it is back', async () => {
       const { root, update } = await shown();
-      pin(root, 'Cable').focus();
+      pin(root, 'Wire').focus();
       mapPictureOf = 'held';
       await update(ready({ ...active, battery: 50 }));
       expect(pins(root)).toEqual([]);
@@ -573,7 +573,7 @@ describe('obstacle pins', () => {
 
     it('leaves it where it went before its pin went', async () => {
       const { root, update } = await shown();
-      pin(root, 'Cable').focus();
+      pin(root, 'Wire').focus();
       const zoomIn = root.querySelector<HTMLButtonElement>('[aria-label="Zoom in"]')!;
       zoomIn.focus();
       await update(ready(withItems([PET])));

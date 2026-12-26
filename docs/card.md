@@ -104,7 +104,8 @@ at the right, the [Find the vacuum](#find-the-vacuum) button and its battery lev
 as a percent with an icon that fills with it.
 The pill is in your theme's primary colour while the vacuum cleans or returns,
 in its warning colour for an error and quiet otherwise, with a green dot while it
-is docked; a long state is not cut. On a phone it always stands under the name, so that nothing below the header moves when the state changes. While the dock works during a
+is docked; on a phone it always has the line under the name to itself, so that nothing below the header moves when the state changes. A state too
+long for that line, for example with a long name of a room, ends in "…", and "Now" says it in full; on a wider card a long state is not cut. While the dock works during a
 clean the pill says what it does ("Washing the mop", "Emptying the bin", "Docking",
 "Attaching the mop", "Detaching the mop") in the primary colour, and "This clean" says the same instead of "Docked";
 on the way to the dock it says why the vacuum goes there, when the vacuum tells it ("Going to wash the mop", "Going to put the mop on",
@@ -621,7 +622,7 @@ is a fault. The card cannot change the map: check it in the Roborock app.
   the cleaning mode asked for, then its suction, water, route and passes (one pass is not said). The
   start of a room says only what differs from what was said last, for example "Suction: max", and nothing
   where all is the same; back to one pass it says "Passes: 1". The room being cleaned has all its settings. A room
-  whose settings the vacuum did not tell says "Settings not known". A start in SmartPlan reads just
+  whose settings the vacuum did not tell says "Settings not known"; of several such rooms in a row only the first one says it. A start in SmartPlan reads just
   "SmartPlan" and one with custom settings is named alone. The start of the room being cleaned reads "Kitchen, in progress".
 - All steps are shown, without a button for earlier ones. Where the list scrolls
   it follows the newest step, and its title stays in place.
