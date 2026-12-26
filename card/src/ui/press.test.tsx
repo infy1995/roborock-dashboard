@@ -2,7 +2,9 @@ import { render } from 'preact';
 import { useRef } from 'preact/hooks';
 import { act } from 'preact/test-utils';
 import { mount } from '../testing/fake-hass';
+import { ActionButton } from './controls';
 import { QUICK, usePress, useSwapGuard } from './press';
+import { SettingRow } from './setting-list';
 
 describe('usePress', () => {
   let shown: string;
@@ -63,6 +65,32 @@ describe('usePress', () => {
     key(one);
     click(one, 1);
     expect(clicks).toEqual([null, null, null]);
+  });
+});
+
+describe('a held Enter', () => {
+  it.each([
+    ['a row of settings', (onTap: () => void) => <SettingRow label="Room settings" value="" onTap={onTap} />],
+    ['a button with words', (onTap: () => void) => <ActionButton class="" label="Delete" disabled={false} pending={false} onPress={onTap} />],
+  ])('presses %s once, a new one again', async (_name, draw) => {
+    const tapped = vi.fn();
+    const root = await mount(draw(tapped));
+    const button = root.querySelector('button')!;
+    // As the browser: a click for each keydown that nothing stopped.
+    const enter = (repeat: boolean) => {
+      if (button.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', repeat, bubbles: true, cancelable: true }))) {
+        button.click();
+      }
+    };
+    enter(false);
+    enter(true);
+    enter(true);
+    expect(tapped).toHaveBeenCalledOnce();
+    enter(false);
+    expect(tapped).toHaveBeenCalledTimes(2);
+    // The other keys stay with the browser, also repeated.
+    expect(button.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', repeat: true, bubbles: true, cancelable: true }))).toBe(true);
+    document.body.replaceChildren();
   });
 });
 
@@ -196,6 +224,33 @@ describe('useSwapGuard', () => {
     tap(root.querySelector('p')!);
     tap(root.querySelector<HTMLElement>('nav button')!);
     expect(taps).toEqual(['Clean', 'text', 'tab']);
+  });
+
+  it('says nothing as an Enter is let go, which clicks nothing', async () => {
+    key('keydown', 'Enter');
+    await become('Clean');
+    key('keyup', 'Enter');
+    expect([taps, vi.mocked(console.debug).mock.calls]).toEqual([['Cancel'], []]);
+  });
+
+  it('lets Back and Close of a sheet take every tap, which always mean the same', async () => {
+    const leave = vi.fn();
+    const Sheet = ({ stands }: { stands: string }) => {
+      const part = useRef<HTMLDivElement>(null);
+      useSwapGuard(stands, () => part.current);
+      return (
+        <div class="modal-dialog" ref={part}>
+          <div class="sheet-head"><button onClick={leave}>Back</button></div>
+          <button onClick={() => taps.push('Save')}>Save</button>
+        </div>
+      );
+    };
+    await act(() => render(<Sheet stands="rows" />, root));
+    await act(() => render(<Sheet stands="suggestion" />, root));
+    const [back, save] = root.querySelectorAll('button');
+    tap(back);
+    tap(save);
+    expect([leave.mock.calls.length, taps]).toEqual([1, []]);
   });
 
   it('lets what stops the vacuum take every tap at once, by pointer and by key, but no repeat of a held key', async () => {

@@ -7,6 +7,7 @@ import { createTranslator } from '../i18n';
 import { mount, texts } from '../testing/fake-hass';
 import { ControlsSection } from './controls';
 import type { RoomChoice } from './room-choice';
+import { finger, guardTaps } from '../testing/finger';
 import { QUICK } from './press';
 import { startNote, type RoomsShown, type ZonesShown } from './room-settings';
 
@@ -97,28 +98,23 @@ describe('the settings of the rooms', () => {
   });
 
   it.each(['opens', 'closes'])('take the second tap of a double tap that %s them for no Clean, which may have come under the finger', async (does) => {
-    let now = 1_000_000;
-    vi.spyOn(performance, 'now').mockImplementation(() => now);
+    const { later, leave } = await guardTaps();
     const press = vi.fn();
     await show({ controls: controlsOf({ press }) });
     if (does === 'closes') {
       await tap('Room settings');
-      now += 2 * QUICK;
+      later(2 * QUICK);
     }
-    const finger = (on: HTMLElement) =>
-      act(() => {
-        on.dispatchEvent(new Event('pointerdown', { bubbles: true }));
-        on.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
-      });
     const clean = () => root.querySelector<HTMLElement>('.control-clean')!;
     await finger(row('Room settings'));
     expect(names().length > 0).toBe(does === 'opens');
-    now += 200;
+    later(200);
     await finger(clean());
     expect(press).not.toHaveBeenCalled();
-    now += QUICK;
+    later(QUICK);
     await finger(clean());
     expect(press).toHaveBeenCalledExactlyOnceWith('clean');
+    leave();
   });
 
   it('say it all in Polish', async () => {

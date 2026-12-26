@@ -5,6 +5,7 @@ import { PhotoChanges } from '../data/photo-changes';
 import type { Photo, PhotosPayload } from '../data/types';
 import { createTranslator } from '../i18n';
 import { mount, settle, texts } from '../testing/fake-hass';
+import { finger, guardTaps } from '../testing/finger';
 import { ICONS } from './icons';
 import { colourOf, GLYPHS } from './kinds';
 import {
@@ -15,6 +16,7 @@ import {
   Picture,
   stripWindow,
 } from './media-viewer';
+import { QUICK } from './press';
 
 const t = createTranslator('en');
 /** A colour as the browser gives it back. */
@@ -340,6 +342,21 @@ describe('star and delete in the viewer', () => {
     await settle(() => byText(root, 'Remove from favorites')!.click());
     await settle(() => byText(root.querySelector('.viewer-question')!, 'Remove from favorites')!.click());
     expect(actions.star.mock.calls).toEqual([['uid-1', false]]);
+  });
+
+  it('takes a quick second tap on the star, which asks where only the star keeps the photo', async () => {
+    const { later, leave } = await guardTaps();
+    const old = photoOf(1, { seen: NOON - 8 * 86_400 });
+    const { root, actions, update } = await show([itemOf(1, { photo: old })], 0, { payload: payloadOf([old]) });
+    // The viewer takes no tap right after it opened.
+    later(QUICK);
+    await settle(() => void finger(byText(root, 'Add to favorites')!));
+    const starred = { ...old, starred: true };
+    await update([itemOf(1, { photo: starred })], 0);
+    await finger(byText(root, 'Remove from favorites')!);
+    expect(root.querySelector('.viewer-question')).not.toBeNull();
+    expect(actions.star.mock.calls).toEqual([['uid-1', true]]);
+    leave();
   });
 
   it('unstars without asking where it does not know the list', async () => {

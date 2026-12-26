@@ -23,7 +23,7 @@ import { CURRENT_GROUP } from './group-list';
 import { Icon, Spinner } from './icon';
 import type { IconName } from './icons';
 import { InfoLine } from './no-map-line';
-import { usePress, useSwapGuard } from './press';
+import { onceHeld, usePress, useSwapGuard } from './press';
 import { Section } from './section';
 import { roomSettingsRow, startNote, zoneSettingsRow, type RoomsShown, type ZonesShown } from './room-settings';
 import { suggestionPage, type Suggestion } from './room-advice';
@@ -88,6 +88,7 @@ export function ActionButton({
       aria-label={name}
       autofocus={autofocus}
       data-halts={halts || undefined}
+      onKeyDown={onceHeld}
       onClick={onPress}
     >
       {pending ? <Spinner size={size} /> : icon && <Icon name={icon} size={size} />}

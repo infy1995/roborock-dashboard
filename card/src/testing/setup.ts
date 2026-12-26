@@ -31,5 +31,8 @@ if (!('showModal' in HTMLDialogElement.prototype)) {
   } as typeof matches;
 }
 
+// jsdom lays nothing out: nothing stands at any place.
+Document.prototype.elementFromPoint ??= () => null;
+
 // The card stores the zoom of the map, which must not reach the next test.
 beforeEach(() => localStorage.clear());

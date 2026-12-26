@@ -396,6 +396,47 @@ for (const [place, state] of [
   });
 }
 
+// The sheet hangs from the bottom of the window, so a room that opens in it pushes what stands
+// over it up, and its choices come under the finger (ui/taps.ts).
+test('a double tap on a room in the sheet changes nothing of it', { tag: '@phone' }, async ({ page }) => {
+  const lines = await keepLog(page);
+  const ignored: string[] = [];
+  page.on('console', (message) => void (message.text().includes('a tap ignored') && ignored.push(message.text())));
+  await page.setViewportSize({ width: 390, height: 1300 });
+  const card = await openDemo(page, { state: 'room-settings', view: 'panel' });
+  await loadedMap(card);
+  await card.locator('.settings-line').tap();
+  const room = card.locator('dialog .room-rows .setting-row:not(.room-reset-start)').last();
+  // The sheet takes no tap right after it opened.
+  await expect(async () => {
+    await card.locator('dialog').getByRole('button', { name: /^Room settings/ }).tap();
+    await expect(room).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  await swapped(page);
+  // Once slowly, to see which other choice comes to where the row was.
+  const row = (await room.boundingBox())!;
+  await room.tap();
+  await expect(room).toHaveAttribute('aria-expanded', 'true');
+  const at = await card.locator('dialog .room-rows .setting-option[aria-pressed="false"]').evaluateAll((all, { y, height }) => {
+    const boxes = all.map((one) => one.getBoundingClientRect());
+    const over = boxes.map((box) => ({ x: box.x + box.width / 2, from: Math.max(box.y, y), to: Math.min(box.bottom, y + height) }));
+    return over.sort((one, other) => other.to - other.from - (one.to - one.from))[0];
+  }, row);
+  expect(at.to - at.from, 'a choice comes to where the row was').toBeGreaterThan(8);
+  await swapped(page);
+  await room.tap();
+  await expect(room).toHaveAttribute('aria-expanded', 'false');
+  await swapped(page);
+  const [x, y] = [at.x, (at.from + at.to) / 2];
+  await page.touchscreen.tap(x, y);
+  await expect(room).toHaveAttribute('aria-expanded', 'true');
+  await page.touchscreen.tap(x, y);
+  const written = async () => (await lines()).filter((line) => line.includes('set_room_settings'));
+  // The second tap came, whatever it did.
+  await expect.poll(async () => ignored.length + (await written()).length).toBeGreaterThan(0);
+  expect(await written()).toEqual([]);
+});
+
 // The dimming and the ring have the box of the picture, which is larger than the
 // whole map where the picture has margins. WebKit then let a finger move the page.
 test('the rooms of a clean, chosen or running, do not widen the page where the picture has wide margins', { tag: '@phone' }, async ({ page }) => {

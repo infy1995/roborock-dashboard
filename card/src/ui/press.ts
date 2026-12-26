@@ -8,10 +8,17 @@ import { useLayoutEffect, useRef } from 'preact/hooks';
  */
 export const QUICK = 500;
 
+/** For a button: a held Enter, which would click again and again, clicks once, as a held space does. */
+export function onceHeld(event: KeyboardEvent): void {
+  if (event.repeat && event.key === 'Enter') {
+    event.preventDefault();
+  }
+}
+
 /**
  * Notes what `look` says of a button as the pointer or a key goes down on it, for the
  * click that follows. The handlers go on the button or on a block around it. A held
- * Enter, which would click again and again, clicks once, as a held space does.
+ * Enter clicks once (`onceHeld`).
  */
 export function usePress<T>(look: (button: Element) => T) {
   const down = useRef<{ key: boolean; button: Element; was: T } | null>(null);
@@ -29,8 +36,8 @@ export function usePress<T>(look: (button: Element) => T) {
         }
         if (!event.repeat) {
           note(event, true);
-        } else if (event.key === 'Enter' && buttonOf(event)) {
-          event.preventDefault();
+        } else if (buttonOf(event)) {
+          onceHeld(event);
         }
       },
       // A space let go elsewhere clicks nothing: its note is not for a later click.
@@ -59,12 +66,14 @@ export function usePress<T>(look: (button: Element) => T) {
  * (`QUICK`). So the second tap of a double tap on Cancel starts nothing, nor does a tap
  * on Save that the answer overtook, nor a key still held. `stands` names what
  * is there; `part` gives any element of it, for the page to listen on, as the new
- * content may be other elements than the old one or the same ones. The sections, the
- * dialogs and the buttons under the form of a schedule are guarded, as all of them may move; the map and the tabs stay where they are.
+ * content may be other elements than the old one or the same ones. The sections and the
+ * dialogs are guarded, as all of them may move; the map, the tabs and the head of a sheet (Back and Close,
+ * and Done of the zones in full screen, which always mean the same) stay where they are.
  * What stops, pauses or sends the vacuum home (`data-halts`, from `halts` of `ActionButton`)
  * takes every tap at once; only the repeats of a key that is held are no tap on it.
- * A click of assistive technology, which presses nothing first, counts. The buttons of a
- * question are left to it (`Question`).
+ * A click of assistive technology, which presses nothing first, counts. A double tap whose
+ * first tap moved something is judged for the whole card in ui/taps.ts; this is for an answer
+ * that comes between the press and its click, or a while after it, and for keys.
  */
 export function useSwapGuard(stands: string, part: () => Element | null | undefined): void {
   const shown = useRef(stands);
@@ -93,12 +102,8 @@ function guard(root: Node, early: (at: number) => boolean): () => void {
   let pointer: number | null = null;
   let held: number | null = null;
   const drop = (event: Event, at: number | null) => {
-    const button = (event.target as Element).closest(':is(.section, .modal-dialog, .schedule-actions, .schedule-delete) button');
+    const button = (event.target as Element).closest(':is(.section, .modal-dialog) button:not(.sheet-head *)');
     if (!button || !early(at ?? performance.now())) {
-      return;
-    }
-    // A question judges a tap on its buttons itself, and takes a key at once (ui/question.tsx).
-    if (button.closest('.part-question')) {
       return;
     }
     if (button.matches('[data-halts]') && !(event as Partial<KeyboardEvent>).repeat) {
@@ -127,10 +132,12 @@ function guard(root: Node, early: (at: number) => boolean): () => void {
         drop(event, held);
       }
     },
-    // A space clicks as it is let go.
+    // A space clicks as it is let go; an Enter clicked as it went down.
     keyup: (event) => {
-      if (isPress(event)) {
+      if ((event as KeyboardEvent).key === ' ') {
         drop(event, held);
+      }
+      if (isPress(event)) {
         held = null;
       }
     },

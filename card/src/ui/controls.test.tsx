@@ -4,6 +4,8 @@ import { controlNote, controlState, HALTS, SERVICE_OF, useControls, type ButtonK
 import { createTranslator } from '../i18n';
 import type { Hass } from '../data/hass';
 import { fakeHass, mount } from '../testing/fake-hass';
+import { finger, guardTaps } from '../testing/finger';
+import { QUICK } from './press';
 import { CleanPills, ControlsSection, DockJobs, StationButtons } from './controls';
 import type { CleaningPayload, DockTask, LivePayload } from '../data/types';
 import liveActive from '../../../tests/fixtures/websocket/live_active.json';
@@ -22,6 +24,28 @@ const show = (controls: Controls, clean = 'Clean: whole home') =>
   mount(<ControlsSection controls={controls} clean={clean} t={t} />);
 const labels = (root: ParentNode) =>
   [...root.querySelectorAll<HTMLElement>('.control')].map((node) => node.textContent);
+
+describe('a double tap', () => {
+  it('on Pause does not press Resume, which takes its place', async () => {
+    vi.spyOn(console, 'debug').mockImplementation(() => {});
+    const { later, leave } = await guardTaps();
+    const press = vi.fn();
+    const root = await show(controlsOf('cleaning', { state: 'segment_cleaning', active: true, open: true }, { press }));
+    const main = () => root.querySelector('.control-main')!;
+    await finger(main());
+    await act(() => render(<ControlsSection controls={controlsOf('paused', { state: 'paused', active: true, open: true }, { press })} clean="Clean" t={t} />, root));
+    later(200);
+    await finger(main());
+    expect(press.mock.calls).toEqual([['pause']]);
+    later(QUICK);
+    await finger(main());
+    expect(press.mock.calls).toEqual([['pause'], ['resume']]);
+    leave();
+    await act(() => render(null, root));
+    vi.restoreAllMocks();
+    document.body.replaceChildren();
+  });
+});
 
 describe('what stops, pauses or sends the vacuum home', () => {
   afterEach(() => document.body.replaceChildren());

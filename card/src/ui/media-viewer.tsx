@@ -651,6 +651,7 @@ export function MediaViewer({
                   ref={starButton}
                   type="button"
                   class={photo.starred ? 'pill favorite' : 'pill'}
+                  data-toggle={photo.uid}
                   {...blocked('unstar')}
                   onClick={() => toggleStar(photo)}
                 >

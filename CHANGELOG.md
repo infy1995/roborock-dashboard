@@ -66,11 +66,8 @@ changes bump the minor version.
   connection, so they now go over the cloud at once.
 - Two quick taps on the parts could reset a counter. Now the first half second after a question
   appears takes no tap on its first button, also when you delete a clean from the schedule.
-- **A double tap on Cancel could start a clean.** While you changed the cleaning order, Clean came
-  back right under your finger, and the second tap started it. The same could happen after Save. Now
-  such a tap does nothing.
-- **A double tap on Cancel could save a schedule.** When you had changed a clean of the schedule and answered "Cancel" to
-  the question of Delete, Save came back under your finger, and the second tap saved your changes. Now such a tap does nothing.
+- **The second tap of a double tap could press another button** that had just come under your finger, and so start a
+  clean, save a schedule or change a setting. Now such a tap does nothing. Pause, End and Stop still work at once.
 - **Statistics: the time of a room.** It was too long when the vacuum went to its dock or paused
   in the middle of the room. Now only the time of cleaning counts.
 - **Statistics: which rooms were cleaned.** A room no longer counts as cleaned when the clean was
