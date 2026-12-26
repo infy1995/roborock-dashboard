@@ -1,8 +1,9 @@
 // The photos of a patrol, under its map: the button that asks the vacuum for them,
 // the only thing here that does, then a row of thumbnails, which open the viewer of
 // the card. The integration asks for one place where the vacuum took photos at a
-// time, so a tap asks for one place after another and shows what came. Nothing is
-// asked again without a tap, and nothing is saved.
+// time, so a tap asks for one place after another and shows what came. A place the
+// vacuum has no photos of any more is left out. Nothing is asked again without a tap,
+// and nothing is saved.
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { DashboardData, PanelProps } from '../../card/panels';
 import type { RecordPayload } from '../../data/types';
@@ -14,7 +15,13 @@ import { InfoLine } from '../../ui/no-map-line';
 import { type NoPhoto, refusalState } from '../../ui/pin-viewer';
 
 /** Nothing asked, asking, or why the last tap stopped. */
-type Asked = 'idle' | 'loading' | NoPhoto;
+type Asked = 'idle' | 'loading' | Exclude<NoPhoto, 'no_photo'>;
+
+/**
+ * So many places in a row without photos end a tap: a vacuum that does not know the
+ * request answers so to each, and must not get one for every place.
+ */
+const MISSES = 2;
 
 /** The button, which gives the focus to the first photo that took its place, else to the block. */
 function ShowPhotos({ label, waiting, onPress }: { label: string; waiting: boolean; onPress(): void }) {
@@ -69,6 +76,7 @@ export function PatrolPhotos({
       return;
     }
     setAsked('loading');
+    let misses = 0;
     for (const [index, place] of left.entries()) {
       console.debug('roborock-dashboard-card: patrol photos: asking for place %s of %s', index + 1, left.length);
       const answer = await data.patrolPhotos(record.record_id, place);
@@ -78,13 +86,21 @@ export function PatrolPhotos({
       }
       if ('code' in answer) {
         const state = refusalState(answer.code);
-        console.debug('roborock-dashboard-card: patrol photos: stopped, %s (%s)', state, answer.code);
-        if (state === 'no_photo') {
-          setMissing((old) => new Set(old).add(place));
+        if (state !== 'no_photo') {
+          console.debug('roborock-dashboard-card: patrol photos: stopped, %s (%s)', state, answer.code);
+          setAsked(state);
+          return;
         }
-        setAsked(state);
-        return;
+        console.debug('roborock-dashboard-card: patrol photos: none of place %s of %s any more', index + 1, left.length);
+        setMissing((old) => new Set(old).add(place));
+        misses += 1;
+        if (misses === MISSES) {
+          console.debug('roborock-dashboard-card: patrol photos: stopped, %s places in a row had none', MISSES);
+          break;
+        }
+        continue;
       }
+      misses = 0;
       setCame((old) => new Map(old).set(place, answer.urls));
     }
     setAsked('idle');
@@ -118,24 +134,27 @@ export function PatrolPhotos({
   };
   const show = (key: string) => setOpened({ key, showing: (showings.current += 1) });
 
-  const gone = asked === 'no_photo' && items.length === 0;
+  const gone = left.length === 0 && items.length === 0;
+  const someGone = missing.size > 0 && !gone && !waiting;
   return (
     <div class="patrol-photos">
       {items.length > 0 && (
         // The line gives its place to the button while more photos come, so that the block keeps its height.
         <>
-          <div class="viewer-strip" role="group" aria-label={t('region.photos')}>
-            {items.map((item, index) => (
-              <button
-                key={item.key}
-                type="button"
-                class="viewer-strip-item"
-                aria-label={t('details.photo_of', { index: index + 1, count: items.length })}
-                onClick={() => show(item.key)}
-              >
-                <Picture url={item.url} alt="" state="shown" onFail={() => failed(item.place)} />
-              </button>
-            ))}
+          <div class="patrol-photos-rows" data-scroll-name={t('region.photos')}>
+            <div class="viewer-strip" role="group" aria-label={t('region.photos')}>
+              {items.map((item, index) => (
+                <button
+                  key={item.key}
+                  type="button"
+                  class="viewer-strip-item"
+                  aria-label={t('details.photo_of', { index: index + 1, count: items.length })}
+                  onClick={() => show(item.key)}
+                >
+                  <Picture url={item.url} alt="" state="shown" onFail={() => failed(item.place)} />
+                </button>
+              ))}
+            </div>
           </div>
           {!waiting && <p class="past-map-note control-note">{t('details.photos_not_saved')}</p>}
         </>
@@ -152,7 +171,9 @@ export function PatrolPhotos({
         )
       )}
       <p class="patrol-photos-said" role="status">
-        {asked === 'busy' || asked === 'unavailable' ? t(`viewer.${asked}`) : ''}
+        {asked === 'busy' || asked === 'unavailable'
+          ? t(`viewer.${asked}`)
+          : someGone && t('details.photos_some_gone')}
       </p>
       <MediaViewer
         items={items}

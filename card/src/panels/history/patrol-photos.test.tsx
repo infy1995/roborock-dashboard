@@ -57,7 +57,7 @@ const show = (counts: number[], language?: string) => mount(element(counts, lang
 const link = (place: number, number = 0) => `/photo/${place}-${number}?authSig=s`;
 const button = (root: ParentNode) => root.querySelector<HTMLButtonElement>('.patrol-photos-ask');
 const label = (root: ParentNode) => button(root)?.textContent;
-const thumbs = (root: ParentNode) => [...root.querySelectorAll<HTMLButtonElement>('.patrol-photos > .viewer-strip > button')];
+const thumbs = (root: ParentNode) => [...root.querySelectorAll<HTMLButtonElement>('.patrol-photos-rows > .viewer-strip > button')];
 const links = (root: ParentNode) => thumbs(root).map((one) => one.querySelector('img')!.getAttribute('src'));
 const said = (root: ParentNode) => root.querySelector('.patrol-photos-said')!.textContent;
 const info = (root: ParentNode) => root.querySelector('.info-line')?.textContent;
@@ -115,25 +115,97 @@ it.each([
   expect(asked.map(({ place }) => place)).toEqual([0, 1, 1]);
 });
 
-it('says that the vacuum has the photos no more, without the button', async () => {
+const SOME_GONE = 'The vacuum no longer has some of the photos of this patrol.';
+
+it.each([1, 2])('says that the vacuum has the photos no more, of %s places, without the button', async (places) => {
+  const root = await show(Array<number>(places).fill(1));
+  await tap(button(root)!);
+  for (let place = 0; place < places; place += 1) {
+    expect(info(root)).toBeUndefined();
+    await asked[place].answer({ code: 'no_photo' });
+  }
+  expect(info(root)).toBe('The vacuum no longer has the photos of this patrol.');
+  expect(said(root)).toBe('');
+  expect(button(root)).toBeNull();
+});
+
+it('goes on past a place without photos, in the same tap, and says that some are gone', async () => {
+  const root = await show([1, 2, 4, 1, 1]);
+  await tap(button(root)!);
+  await asked[0].answer({ code: 'no_photo' });
+  expect(said(root)).toBe('');
+  await asked[1].answer({ urls: [link(1), link(1, 1)] });
+  // Not two in a row: the photos between them count.
+  await asked[2].answer({ code: 'no_photo' });
+  await asked[3].answer({ urls: [link(3)] });
+  await asked[4].answer({ code: 'no_photo' });
+  expect(asked.map(({ place }) => place)).toEqual([0, 1, 2, 3, 4]);
+  expect(links(root)).toEqual([link(1), link(1, 1), link(3)]);
+  expect(info(root)).toBeUndefined();
+  expect(said(root)).toBe(SOME_GONE);
+  expect(button(root)).toBeNull();
+});
+
+it('stops after two places in a row without photos, and keeps the button for the rest', async () => {
+  const root = await show([1, 2, 4, 5]);
+  await tap(button(root)!);
+  await asked[0].answer({ code: 'no_photo' });
+  await asked[1].answer({ code: 'no_photo' });
+  expect(asked).toHaveLength(2);
+  expect(info(root)).toBeUndefined();
+  expect(said(root)).toBe(SOME_GONE);
+  expect(label(root)).toBe('Show photos (9)');
+  // Another tap has two of its own, and never the ones that are gone.
+  await tap(button(root)!);
+  await asked[2].answer({ code: 'no_photo' });
+  expect(asked.map(({ place }) => place)).toEqual([0, 1, 2, 3]);
+});
+
+it('says a refusal in place of that some are gone', async () => {
   const root = await show([1, 1]);
   await tap(button(root)!);
   await asked[0].answer({ code: 'no_photo' });
-  expect(info(root)).toBe('The vacuum no longer has the photos of this patrol.');
-  expect(button(root)).toBeNull();
-  expect(asked).toHaveLength(1);
+  await asked[1].answer({ code: 'busy' });
+  expect(said(root)).toBe('The vacuum is busy, try again');
+  expect(label(root)).toBe('Show photos (1)');
 });
 
-it('leaves out a place without photos where others came', async () => {
-  const root = await show([1, 2, 4]);
+it('goes on asking when a photo that came does not load meanwhile', async () => {
+  const root = await show([1, 1]);
   await tap(button(root)!);
   await asked[0].answer({ urls: [link(0)] });
-  await asked[1].answer({ code: 'no_photo' });
-  expect(info(root)).toBeUndefined();
-  expect(links(root)).toEqual([link(0)]);
-  expect(label(root)).toBe('Show photos (4)');
+  await noLoad(thumbs(root)[0].querySelector('img')!);
+  expect(label(root)).toBe('Getting the photos from the vacuum…');
   await tap(button(root)!);
-  expect(asked.map(({ place }) => place)).toEqual([0, 1, 2]);
+  expect(asked).toHaveLength(2);
+  await asked[1].answer({ urls: [link(1)] });
+  expect(label(root)).toBe('Show photos (1)');
+});
+
+it('takes a refusal away when a photo that came does not load', async () => {
+  const root = await show([1, 1]);
+  await tap(button(root)!);
+  await asked[0].answer({ urls: [link(0)] });
+  await asked[1].answer({ code: 'busy' });
+  expect(said(root)).toBe('The vacuum is busy, try again');
+  await noLoad(thumbs(root)[0].querySelector('img')!);
+  expect(said(root)).toBe('');
+  expect(label(root)).toBe('Show photos (2)');
+});
+
+it('keeps a photo that was opened as the one before it closed', async () => {
+  const root = await show([2]);
+  await tap(button(root)!);
+  await asked[0].answer({ urls: [link(0), link(0, 1)] });
+  await tap(thumbs(root)[0]);
+  const view = dialog(root);
+  await act(async () => {
+    thumbs(root)[1].click();
+    view.close();
+    await settle();
+  });
+  expect(view.open).toBe(true);
+  expect(view.querySelector('.viewer-picture img')!.getAttribute('src')).toBe(link(0, 1));
 });
 
 it('asks for no further place once the patrol is closed', async () => {
@@ -232,6 +304,15 @@ it('says it in Polish', async () => {
   expect(label(root)).toBe('Pobieram zdjęcia z robota…');
   await asked[0].answer({ urls: [link(0)] });
   await asked[1].answer({ urls: [link(1)] });
+  expect(said(root)).toBe('');
   expect(root.querySelector('.control-note')!.textContent).toBe('Zdjęcia nie są zapisywane w Home Assistancie.');
   expect(thumbs(root)[0].getAttribute('aria-label')).toBe('Zdjęcie 1 z 2');
+});
+
+it('says in Polish that some are gone', async () => {
+  const root = await show([1, 1], 'pl');
+  await tap(button(root)!);
+  await asked[0].answer({ urls: [link(0)] });
+  await asked[1].answer({ code: 'no_photo' });
+  expect(said(root)).toBe('Robot nie ma już części zdjęć z tego patrolu.');
 });

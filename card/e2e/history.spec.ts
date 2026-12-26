@@ -99,6 +99,39 @@ test('the photos of a patrol come at a tap, under a map that stays where it is',
   await expect(photos.first()).toBeFocused();
 });
 
+for (const [width, height] of [
+  [1440, 900],
+  [900, 1000],
+]) {
+  test(`many photos of a patrol scroll in one row, and the map keeps its size (${width} px)`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.clock.setFixedTime(NOON);
+    const card = await openDemo(page, { state: 'patrols', view: 'panel' });
+    await openTab(card, 'History');
+    await card.getByRole('radio', { name: 'Patrols', exact: true }).click();
+    await card.locator('.record').first().click();
+    const map = card.getByRole('img', { name: 'Map: this patrol', exact: true });
+    await expect(map).toBeVisible();
+    const before = await map.boundingBox();
+    await card.getByRole('button', { name: 'Show photos (2)', exact: true }).click();
+    const strip = card.locator('.patrol-photos .viewer-strip');
+    await expect(strip.getByRole('button')).toHaveCount(2);
+    // The recorded patrol has two: the rest are copies of one.
+    await strip.evaluate((row) => {
+      for (let more = 0; more < 28; more += 1) {
+        row.append(row.firstElementChild!.cloneNode(true));
+      }
+    });
+    expect(await map.boundingBox()).toEqual(before);
+
+    const region = card.getByRole('region', { name: 'Photos', exact: true });
+    await region.focus();
+    await expect(region).toBeFocused();
+    await page.keyboard.press('End');
+    await expect(strip.getByRole('button').last()).toBeInViewport({ ratio: 0.99 });
+  });
+}
+
 for (const width of [320, 1440]) {
   test(`a tap on a low bar of the statistics shows its week, and nothing overflows (${width} px)`, async ({ page }) => {
     await page.clock.setFixedTime(NOON);

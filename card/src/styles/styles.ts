@@ -2963,15 +2963,17 @@ dialog > .viewer {
 .patrol-photos:focus {
   outline: none;
 }
-.patrol-photos > .viewer-strip {
-  flex-wrap: wrap;
+.patrol-photos-rows {
   align-self: stretch;
 }
-.patrol-photos > .viewer-strip > .viewer-strip-item {
+.patrol-photos-rows > .viewer-strip {
+  flex-wrap: wrap;
+}
+.patrol-photos-rows > .viewer-strip > .viewer-strip-item {
   flex: none;
   width: min(88px, calc((100% - 24px) / 4));
 }
-.patrol-photos > :is(.past-map-note, .viewer-strip) + :is(.control, .info-line) {
+.patrol-photos > :is(.past-map-note, .patrol-photos-rows) + :is(.control, .info-line) {
   margin-top: 8px;
 }
 .patrol-photos > .info-line {
@@ -4275,6 +4277,15 @@ dialog.settings-sheet[data-more]:has(.sheet-foot) {
      tap that shows them. */
   .shell.fixed .zone-stage > .past-map > .patrol-photos {
     min-height: 118px;
+  }
+  /* One row of them, however many there are; the others scroll in it. The room
+     around the photos holds their focus ring, which the box would cut off. */
+  .shell.fixed .zone-stage > .past-map > .patrol-photos > .patrol-photos-rows {
+    box-sizing: border-box;
+    max-height: 74px;
+    margin: -4px;
+    padding: 4px;
+    overflow: auto;
   }
   .shell.fixed .zone-stage:has(> :is(.no-map, .notice, .past-map.no-frame)) {
     justify-content: flex-start;

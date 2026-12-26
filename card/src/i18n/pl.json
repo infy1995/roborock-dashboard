@@ -245,6 +245,7 @@
   "details.show_photos": "Pokaż zdjęcia ({n})",
   "details.photos_loading": "Pobieram zdjęcia z robota…",
   "details.photos_gone": "Robot nie ma już zdjęć z tego patrolu.",
+  "details.photos_some_gone": "Robot nie ma już części zdjęć z tego patrolu.",
   "details.photos_not_saved": "Zdjęcia nie są zapisywane w Home Assistancie.",
   "details.photo_of": "Zdjęcie {index} z {count}",
   "format.today": "Dzisiaj",

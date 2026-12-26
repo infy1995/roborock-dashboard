@@ -245,6 +245,7 @@
   "details.show_photos": "Show photos ({n})",
   "details.photos_loading": "Getting the photos from the vacuum…",
   "details.photos_gone": "The vacuum no longer has the photos of this patrol.",
+  "details.photos_some_gone": "The vacuum no longer has some of the photos of this patrol.",
   "details.photos_not_saved": "The photos are not saved in Home Assistant.",
   "details.photo_of": "Photo {index} of {count}",
   "format.today": "Today",
