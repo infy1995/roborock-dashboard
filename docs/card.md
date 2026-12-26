@@ -622,7 +622,7 @@ is a fault. The card cannot change the map: check it in the Roborock app.
   the cleaning mode asked for, then its suction, water, route and passes (one pass is not said). The
   start of a room says only what differs from what was said last, for example "Suction: max", and nothing
   where all is the same; back to one pass it says "Passes: 1". The room being cleaned has all its settings. A room
-  whose settings the vacuum did not tell says "Settings not known"; of several such rooms in a row only the first one says it. A start in SmartPlan reads just
+  whose settings the vacuum did not tell says "Settings not known"; of several such rooms in a row only the first one says it, and the one being cleaned. A start in SmartPlan reads just
   "SmartPlan" and one with custom settings is named alone. The start of the room being cleaned reads "Kitchen, in progress".
 - All steps are shown, without a button for earlier ones. Where the list scrolls
   it follows the newest step, and its title stays in place.
@@ -739,7 +739,7 @@ actions (see [Controls](#controls)), and a part opens how to clean it and the re
 - **Parts** read as in the maintenance screen of the Roborock app. The filter,
   the main brush, the side brush and the sensors show the share of their life
   left on the right (150, 300, 200 and 30 hours; rounded up, as the app does),
-  below the name the hours left of its life, for example "108 of
+  below the name the hours left of its life, rounded up too, for example "108 of
   150 h left", and a thin bar of the same. Past its life it says the hours used ("used 31 h of 30 h"). The dock's brush and strainer count uses instead of hours: their
   share left and the bar. A part past its life reads "Replace", with an empty
   bar; for the sensors and the strainer it reads "Needs cleaning". The parts that are due come first, then those due soon. On a
@@ -1174,7 +1174,7 @@ value the robot did not report. Finish reason and Error are there only when they
 | Started from, Type | How it was started and what was cleaned. |
 | Finish reason | Why it ended, only for a clean that was not completed. |
 | Passes | The number of passes the robot recorded. |
-| Error | The robot error recorded for the clean by name, only when there was one. |
+| Error | The robot error recorded for the clean by name, only when there was one or when it is not known. |
 
 Above them are the day and time the clean began and whether it was completed or
 interrupted, as an icon and its word. In one column "‹ History" returns to the

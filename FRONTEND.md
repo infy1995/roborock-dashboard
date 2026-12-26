@@ -237,7 +237,7 @@ does today.
   History's heading is 24px, on a phone 16px as that of an opened schedule; its facts are one section without a title, the
   tiles (Area, Time "15 min, until 09:00", Mop washes, Bin emptying, a dash
   where not reported) and then the rows (Started from, Type, Passes; Finish reason only
-  of a clean that was not completed, Error only where there was one), the tiles in one row and the rows in two columns under the map
+  of a clean that was not completed, Error only where there was one or it is not known), the tiles in one row and the rows in two columns under the map
   of three columns, 2×2 and one column elsewhere (below 248px of room the tiles stand one
   under another, so that no label breaks inside a word). A patrol cleans nothing: rows
   only (Time, Started from, Type, the other two by the same rule).
@@ -515,7 +515,8 @@ What the card does today, in every panel:
   - Any other read (the live data, the history, an open clean, the photos),
     also one repeated after a reconnect: a notice in the alert role in place
     of the data. `not_found` and `unavailable` have words of their own,
-    without the code; any other code is named. While Home Assistant is away it
+    without the code (for Statistics and an open clean, which nothing asks for again by itself, `unavailable`
+    says to come back in a moment, `later` of `ErrorNotice`); any other code is named. While Home Assistant is away it
     says the card asks again by itself; it does, without timers.
 - **Missing picture:** an empty frame keeps the room of a map that comes back by
   itself; a photo that cannot be loaded says so in its frame.
