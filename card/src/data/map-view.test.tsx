@@ -58,15 +58,16 @@ describe('the layers of the map', () => {
     const second = view;
     await act(() => first.setNames(false));
     await act(() => second.setObstacles(false));
-    expect(JSON.parse(localStorage.getItem(KEY)!)).toEqual({ names: false, obstacles: false });
+    expect(JSON.parse(localStorage.getItem(KEY)!)).toEqual({ names: false, obstacles: false, limits: false });
     // Shown again by the second one: the first one, which hid them, does not hide them again.
     await act(() => second.setNames(true));
     await act(() => second.setObstacles(true));
     expect(localStorage).toHaveLength(0);
+    await act(() => second.setLimits(true));
     await act(() => first.setObstacles(false));
-    expect(JSON.parse(localStorage.getItem(KEY)!)).toEqual({ names: true, obstacles: false });
+    expect(JSON.parse(localStorage.getItem(KEY)!)).toEqual({ names: true, obstacles: false, limits: true });
     await show(memory);
-    expect(on()).toEqual({ names: true, obstacles: false, cleaned: false });
+    expect(on()).toEqual({ names: true, obstacles: false, cleaned: false, limits: true });
   });
 
   it('keep what was hidden here when the storage has no room for it', async () => {
@@ -76,7 +77,7 @@ describe('the layers of the map', () => {
     await show();
     await act(() => view.setNames(false));
     await act(() => view.setObstacles(false));
-    expect(on()).toEqual({ names: false, obstacles: false, cleaned: false });
+    expect(on()).toEqual({ names: false, obstacles: false, cleaned: false, limits: false });
   });
 
   it('keep the no-go zones and walls on once the user turned them on', async () => {
