@@ -1668,6 +1668,45 @@ describe('map zoom gestures tell when one runs', () => {
     expect(moving(root)).toBe(false);
   });
 
+  it.each<[string, Zoom, number]>([
+    ['out to the whole map', { scale: 1.1, x: 0.5, y: 0.5 }, 100],
+    ['in at the largest scale', { scale: MAX_SCALE - 0.1, x: 0.5, y: 0.5 }, -100],
+  ])('keeps one for the wheel %s, while it goes on turning there', async (_, at, deltaY) => {
+    const root = await shown({ at });
+    vi.useFakeTimers();
+    await wheel(image(root), { ctrlKey: true, deltaY });
+    expect(moving(root)).toBe(true);
+    const reached = zoom();
+    await later(150);
+    await wheel(image(root), { ctrlKey: true, deltaY });
+    expect(zoom()).toEqual(reached);
+    await later(199);
+    expect(moving(root)).toBe(true);
+    await later(1);
+    expect(moving(root)).toBe(false);
+  });
+
+  it.each([
+    ['both lifted after it left', false],
+    ['one lifted before it left', true],
+  ])('hears the end of fingers whose target left the page, %s', async (_, early) => {
+    const root = await shown();
+    const mark = document.createElement('span');
+    root.querySelector('.map-zoom')!.append(mark);
+    const written = vi.spyOn(Storage.prototype, 'setItem');
+    const [first, second]: Finger[] = [[1, 60, 50], [2, 140, 50]];
+    await touch(mark, 'touchstart', [[1, 80, 50], [2, 120, 50]]);
+    await touch(mark, 'touchmove', [first, second]);
+    if (early) {
+      await touch(mark, 'touchend', [second], { rest: [first] });
+    }
+    mark.remove();
+    expect(moving(root)).toBe(true);
+    await touch(mark, 'touchend', early ? [first] : [first, second]);
+    expect(moving(root)).toBe(false);
+    expect(written).toHaveBeenCalledOnce();
+  });
+
   it('keeps the gesture of a drag although a wheel before it rested', async () => {
     const root = await shown({ at: TWICE });
     vi.useFakeTimers();

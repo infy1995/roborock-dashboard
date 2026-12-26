@@ -130,8 +130,6 @@ export function useZoomGestures(
       set(next, false);
       if (!same(current(), before)) {
         unstored = true;
-        // Not the end of an earlier turn of the wheel in the middle of it.
-        clearTimeout(wheelRest);
         tell(true);
       }
     };
@@ -330,10 +328,30 @@ export function useZoomGestures(
       rest();
     };
     release.current = cutOff;
+    /**
+     * The end of a finger is heard by the element it started on, which the view
+     * does not hear once that one left the page: heard there then. The same
+     * function for every finger, so a target holds it once.
+     */
+    const onLost = (event: TouchEvent) => {
+      const target = event.target as Node;
+      if (!Array.from(event.touches).some((touch) => touch.target === target)) {
+        target.removeEventListener('touchend', onLost as EventListener);
+        target.removeEventListener('touchcancel', onLost as EventListener);
+      }
+      // One still on the map is heard by the view.
+      if (!element.contains(target)) {
+        onLift(event);
+      }
+    };
     // For a new finger and for a move. The card takes two fingers, and one on a map
     // that is not whole in the middle; the rest is the page's.
     const onTouch = (event: TouchEvent) => {
       if (event.type === 'touchstart') {
+        for (const { target } of Array.from(event.changedTouches)) {
+          target.addEventListener('touchend', onLost as EventListener, { signal });
+          target.addEventListener('touchcancel', onLost as EventListener, { signal });
+        }
         // A pen is a pointer and a touch at once, and must move the map once.
         endDrag();
         onMarker = false;
