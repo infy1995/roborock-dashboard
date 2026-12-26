@@ -336,10 +336,9 @@ async def test_a_failure_is_told_and_touches_no_obstacle_photo(  # noqa: PLR0913
     assert LINE.format(f"{code.replace('_', ' ')}, {reason}") in caplog.messages
     assert pause(setup) == (row, None)
     assert setup.manager.photos.last_answered is not silent
-    # The key may come over the local connection: only the photos prove MQTT.
-    assert setup.manager.photos.pause.proofs - proofs == (
-        code in {"no_photo", "not_sent"}
-    )
+    # The key may come over the local connection, and an "ok" without the photos
+    # rather says that pictures get lost: neither proves that MQTT brings them.
+    assert setup.manager.photos.pause.proofs - proofs == (code == "no_photo")
     # Nothing of the obstacle photos is given up, counted or stopped.
     run = setup.hass.data[PHOTO_RUN]
     assert run.attempts == {VACUUM: {}}

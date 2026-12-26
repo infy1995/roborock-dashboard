@@ -147,9 +147,9 @@ class PatrolPhotos:
             return "unavailable", "library has another photo channel"
         if isinstance(err, (PhotoMissing, PhotoNotSent, PhotoRefused)):
             collector.last_answered = True
-            # The key may have come over the local connection: only the answer to the
-            # request for the photos says that MQTT works.
-            collector.note_answer(proof=not isinstance(err, PhotoRefused))
+            # The key may have come over the local connection, and an "ok" without the
+            # photos rather says that pictures get lost: no sign that MQTT brings them.
+            collector.note_answer(proof=isinstance(err, PhotoMissing))
             if isinstance(err, PhotoMissing):
                 return "no_photo", "the robot gave none"
             if isinstance(err, PhotoNotSent):

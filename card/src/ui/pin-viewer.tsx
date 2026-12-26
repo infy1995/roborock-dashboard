@@ -20,7 +20,7 @@ export type PinData = Pick<
 >;
 
 /** Why no photo came. */
-export type NoPhoto = 'no_photo' | 'busy' | 'unavailable';
+type NoPhoto = 'no_photo' | 'busy' | 'unavailable';
 
 type PhotoState = 'loading' | 'shown' | NoPhoto;
 

@@ -128,6 +128,10 @@ test('the button for the photos of a patrol is 44 px high on a phone too', async
   const show = card.locator('.patrol-photos-ask');
   await expect(show).toBeVisible();
   expect((await show.boundingBox())!.height).toBe(44);
+  // Dimmed while the photos are on their way, as on a wide card.
+  const ready = await show.evaluate((element) => getComputedStyle(element).color);
+  await show.evaluate((element) => element.setAttribute('aria-disabled', 'true'));
+  await expect(show).not.toHaveCSS('color', ready);
 });
 
 for (const [width, height] of [

@@ -2997,6 +2997,8 @@ dialog > .viewer {
   height: auto;
   min-height: 44px;
   padding: 4px 14px;
+}
+.patrol-photos-ask {
   color: var(--primary-text-color);
 }
 .patrol-photos-ask[aria-disabled] {

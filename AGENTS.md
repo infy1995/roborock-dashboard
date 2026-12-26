@@ -771,7 +771,8 @@ state of a board says so (FRONTEND rule 10).
   the tap goes on too and counts it as one of the two, but the place stays for another tap, and
   the card never says that the vacuum has them no more. Any other refusal ends it at once, as does closing the patrol. An answer that cannot be read,
   to either command, and an "ok" alone are answers, not silence. Silence counts towards the pause as any photo request
-  does; neither an answer nor silence gives anything up of the photos of obstacles or the maps.
+  does; neither an answer nor silence gives anything up of the photos of obstacles or the maps by itself.
+  Photos that came, and an answer that there are none, are signs that MQTT works (see the maps below); an "ok" alone is none.
 - They are kept in memory only, those of one patrol, for 10 minutes, and are never saved,
   starred, deleted or listed among the saved photos. Beside the kept map of a patrol lie its
   places with photos: the robot's number of the task, the place and how many photos, never

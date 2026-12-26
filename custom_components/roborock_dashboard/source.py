@@ -1711,7 +1711,7 @@ class RawCommandSource:
         try:
             body = await channel.send_command(PATROL_PHOTO_COMMAND, params=params)
         except RoborockException as err:
-            if reply.ended:
+            if reply.refusal is not None:
                 _LOGGER.debug("Patrol photos not in the answer: %s", reply.refusal)
                 raise PhotoMissing("no photo in the answer") from None
             if reply.answered:

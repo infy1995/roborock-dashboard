@@ -2560,6 +2560,25 @@ async def test_an_error_that_nobody_takes_has_no_text_of_the_robot(asked: str) -
     assert "secret" not in "".join(told)
 
 
+async def test_photos_that_came_before_the_sending_failed_are_not_called_gone(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.DEBUG, logger=source_module.__name__)
+    api, robot = make_patrol_api(lambda i: [])
+    transport = robot.transport
+
+    async def publish(_message: RoborockMessage) -> None:
+        for part in patrol_frames(transport.sent[-1].request_id, WHOLE_JPEG):
+            for listener in list(transport.listeners):
+                listener(part)
+        raise RoborockException("Failed to publish MQTT message: made up")
+
+    transport.publish = publish
+    with pytest.raises(PhotoNotSent):
+        await patrol_source(api).patrol_photos(PATROL_POINT)
+    assert "Patrol photos not in the answer" not in caplog.text
+
+
 async def test_a_robot_silent_about_patrol_photos_restarts_no_connection() -> None:
     api, robot = make_patrol_api(lambda i: [])
     with patch.object(v1_channel, "_TIMEOUT", 0.01), pytest.raises(PhotoTimeout):
