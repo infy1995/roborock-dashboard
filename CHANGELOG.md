@@ -34,6 +34,8 @@ changes bump the minor version.
 - Saving the settings of the rooms or the order of the rooms usually takes about a second
   instead of more than ten. The vacuum usually does not answer these two over the local
   connection, so they now go over the cloud at once.
+- Two quick taps on the parts could reset a counter. Now the first half second after a question
+  appears takes no tap on its first button, also when you delete a clean from the schedule.
 - **Statistics: the time of a room.** It was too long when the vacuum went to its dock or paused
   in the middle of the room. Now only the time of cleaning counts.
 - **Statistics: which rooms were cleaned.** A room no longer counts as cleaned when the clean was

@@ -156,25 +156,27 @@ the card does not have them yet, so a comparison skips them:
 - the Parts rows of the boards other than `now-parts-states-wide` and `now-parts-phone` are drawn
   plain, without the chevron: in the card every row is a button, also with
   `controls: false`, and those two boards win.
+- the map of an opened patrol with the line under it and the button of its photos, on `history-patrols-wide`
+  and `history-patrols-phone` (release 0.21.0), are not built.
 
 ## The 0.13.0 boards
 
 Three boards of states, each at 1440 wide in columns of 340 px, with no demo state
 to compare with (a made board, compared by hand):
 
-- `now-parts-states-wide`: the Parts section. A part whose counter can be reset
+- `now-parts-states-wide`: the Parts section. Every part
   is a button that ends in a chevron (also while a clean runs); a part at 20% or
   less, above 0, turns amber: the icon, the bar, the percent alone at the right
   and the words "Replace soon" (sensors and the tray: "Clean soon") on a line of
   their own under the hours used, or right under the name without them, at every
-  width; at 0 the value stays "Replace" or "Clean". A tap opens the question on a
-  tile under the row (one row at a time), with "Reset the counter" and "Cancel";
+  width; at 0 the value stays "Replace" or "Clean". A tap opens a tile
+  under the row (one row at a time) that starts with how to clean the part, in the text colour
+  (`now-parts-phone` too); under a line come, on the filter and the brushes only, also the dock's, the
+  12 px sentence not to reset the counter after cleaning, and the question, with "Reset the counter" and "Cancel";
   sending shows the ring in the first pill and dims the second; no answer (or a
   refusal) closes the question and puts the notice in the warnings and on a tile
   in the warnings' tint under the row, in the question's place, also in the narrow
-  card. The tile starts with how to clean the part, in the text colour
-  (`now-parts-phone` too); under a line come, on the filter and the brushes only, also the dock's, the
-  12 px sentence not to reset the counter after cleaning, and the question. With `controls: false`
+  card. With `controls: false`
   the rows are buttons too and the tile has the hint alone; a second tap or Esc closes it.
 - `now-routines-find-wide`: the Routines section (a pill with a play glyph per
   routine, the pills wrap and a long name wraps in its pill; dimmed while Clean is

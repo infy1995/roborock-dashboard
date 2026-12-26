@@ -4,10 +4,19 @@ import { ActionButton } from './controls';
 import type { IconName } from './icons';
 
 /**
+ * How long after the question appeared a tap on its first pill does nothing, in
+ * milliseconds: a second quick tap that was meant for what stood there before.
+ */
+const QUICK = 500;
+
+/**
  * A sentence with two pills. While it is on its way (`sending`) the first has the ring
  * and Cancel waits; while something else is (`busy`) the first waits.
+ * Right after it appeared a tap does not confirm (`QUICK`); a key and assistive
+ * technology do, as they press the button they are on, not what moves under a finger.
  */
 export function Question({
+  about,
   name,
   text,
   confirm,
@@ -19,6 +28,8 @@ export function Question({
   onConfirm,
   onCancel,
 }: {
+  /** Which thing it asks about: another one is another question, which appears anew. */
+  about: string;
   /** What it is about, for assistive technology. */
   name: string;
   text: string;
@@ -40,6 +51,10 @@ export function Question({
       no.current!.focus();
     }
   }, []);
+  const appeared = useRef(0);
+  useLayoutEffect(() => {
+    appeared.current = performance.now();
+  }, [about]);
   return (
     <div class="part-question" role="group" aria-label={name}>
       <p>{text}</p>
@@ -51,7 +66,14 @@ export function Question({
           size={16}
           disabled={busy && !sending}
           pending={sending}
-          onPress={onConfirm}
+          onPress={(event) => {
+            // Without a count of clicks it is a key or assistive technology.
+            if (event.detail > 0 && performance.now() - appeared.current < QUICK) {
+              console.debug('roborock-dashboard-card: question: a tap right after it appeared ignored');
+              return;
+            }
+            onConfirm();
+          }}
         />
         <ActionButton
           class="control control-secondary station-action"

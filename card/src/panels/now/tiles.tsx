@@ -278,6 +278,7 @@ export function Parts({
                     <>
                       {!isCleaned(part.key) && <p class="part-keep">{t('part.keep_counter')}</p>}
                       <Question
+                        about={part.key}
                         name={t('part.reset')}
                         text={t(isCleaned(part.key) ? 'part.ask_cleaned' : 'part.ask_replaced')}
                         confirm={t('part.reset')}

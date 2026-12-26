@@ -722,7 +722,9 @@ are the rules of the controls, which the pull requests that add them keep; where
   only some models allow without saying so). With controls a line follows, then on the parts that
   wear (not `isCleaned`: the filter and all the brushes, also the dock's), in 12px, not to reset the counter after cleaning only, and the
   question, whose `role="group"` holds neither. Cancel, Esc and a second
-  tap close the tile, the focus back on the row. "Reset the counter" sends
+  tap close the tile, the focus back on the row. As a tile that closes moves the rows under the
+  finger, `Question` takes no tap on its first pill in the 500 ms after it appeared or came to ask about
+  something else (`about`), here and in Schedule; the pill looks as always, and a key counts at once. "Reset the counter" sends
   `reset_part` once: the ring stands in its pill, the question stays and Cancel
   waits until the answer, which closes it. After an `ok` the row waits, with the
   ring in the place of its chevron, until the part's share changes or 10 s after the

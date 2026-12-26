@@ -67,7 +67,7 @@ export function ActionButton({
   buttonRef?: Ref<HTMLButtonElement>;
   /** It takes the focus as its dialog opens. */
   autofocus?: boolean;
-  onPress(): void;
+  onPress(event: MouseEvent): void;
 }) {
   // A button is never `disabled`: that would take the focus away from the one
   // that was just pressed. The tap of a disabled one does nothing.

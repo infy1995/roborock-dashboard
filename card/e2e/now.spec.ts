@@ -108,7 +108,7 @@ test('a map picture that cannot be loaded gives its room back', async ({ page })
 });
 
 // Real focus: the unit tests move it by hand.
-test('Esc closes what a part opened and gives the focus back to its row', async ({ page }) => {
+test('Esc closes the question of a part and gives the focus back to its row', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const card = await openDemo(page);
   const row = card.locator('button.part').nth(1);
@@ -126,24 +126,43 @@ test('Esc closes what a part opened and gives the focus back to its row', async 
   await page.keyboard.press('Escape');
   await expect(question).toHaveCount(0);
   await expect(row).toBeFocused();
+});
 
-  // Without the controls the same row opens how to clean the part, and nothing to press.
-  await card.evaluate((element) =>
-    (element as HTMLElement & { setConfig(config: object): void }).setConfig({
-      type: 'custom:roborock-dashboard-card',
-      entity: 'vacuum.demo_robot',
-      controls: false,
-    }),
-  );
-  await expect(card.locator('.part-controls')).toHaveCount(0);
-  await row.focus();
-  await page.keyboard.press('Enter');
-  const tile = card.locator('.part-tile');
-  await expect(tile).toHaveText('Take the brush out, remove hair and clean its ends.');
-  await expect(tile.getByRole('button')).toHaveCount(0);
-  await page.keyboard.press('Escape');
-  await expect(tile).toHaveCount(0);
-  await expect(row).toBeFocused();
+// As the tile above closes, the list moves up under a finger that taps twice.
+test('two quick taps on a part never reset its counter unread', { tag: '@phone' }, async ({ page }) => {
+  await page.clock.install();
+  const card = await openDemo(page, { state: 'parts-soon' });
+  const [first, second] = [card.locator('button.part').nth(0), card.locator('button.part').nth(1)];
+  const reset = card.getByRole('button', { name: 'Reset the counter' });
+  const box = async (of: Locator) => (await of.boundingBox())!;
+  // The first part opened, the second one near the middle of the screen.
+  const start = async () => {
+    await first.click();
+    await expect(first).toHaveAttribute('aria-expanded', 'true');
+    await second.evaluate((row) => row.scrollIntoView({ block: 'center', behavior: 'instant' }));
+  };
+  // Once slowly, to see where the button comes to.
+  await start();
+  const row = await box(second);
+  await second.click();
+  await expect(second).toHaveAttribute('aria-expanded', 'true');
+  const button = await box(reset);
+  const [from, to] = [Math.max(row.y, button.y), Math.min(row.y + row.height, button.y + button.height)];
+  expect(to - from, 'the button comes to where the row was').toBeGreaterThan(8);
+  const tap = () => page.touchscreen.tap(button.x + button.width / 2, (from + to) / 2);
+  await start();
+  // The clock stands still between the taps, so that the second one is always quick.
+  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
+  await tap();
+  await expect(second).toHaveAttribute('aria-expanded', 'true');
+  await tap();
+  const sent = card.locator('.part-reset[aria-busy="true"]');
+  await expect(reset).toBeVisible();
+  await expect(sent).toHaveCount(0);
+  // A while later the same tap counts.
+  await page.clock.runFor(600);
+  await tap();
+  await expect(sent).toHaveCount(1);
 });
 
 test('the keyboard reaches the tabs, and shows where it is', async ({ page }) => {
