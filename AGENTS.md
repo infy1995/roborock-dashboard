@@ -671,7 +671,7 @@ state of a board says so (FRONTEND rule 10).
   push carries only their version; the card asks for the grid when it first
   shows the controls (also when they turn on), on every reconnect and when the
   version changes, and again, three times in all, when a later live payload still names a version that was
-  answered with none, as after a reload; never on a timer. A rotated map or no such bytes give none.
+  answered with none or `not_found`, as after a reload; never on a timer. A rotated map or no such bytes give none.
   The rooms of a room clean that runs (`task_rooms` of the live push) come from
   the same bytes in the same way (block 11, a set, not an order), only while
   core's status says a room clean runs.

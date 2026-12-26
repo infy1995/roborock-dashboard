@@ -82,6 +82,7 @@ Vacuums are named by the last four characters of their id (`...ABCD`).
 | `Core Roborock entry loaded; deleting the repair issue` | A core Roborock entry is loaded, so the repair is removed. Not logged when Home Assistant had restored the issue as inactive after a restart. |
 | `Repair check after a core entry change failed: <error type>` | Checking the repair after a core Roborock entry was removed or changed failed; nothing else is affected. |
 | `Attached V1 coordinator ...ABCD of core entry <id>` | The integration picked up a vacuum. |
+| `Entry <id> loaded; announcing <n> manager(s)` | The setup is over: cards that were open before a reload get the state of their vacuum again. |
 | `Core entry <id> announced a <type> coordinator; not V1, ignored` | A device of core that does not use the V1 protocol; it gets no entities. |
 | `Core entry <id> is not loaded (<state>); waiting for its coordinators` | One core entry is not loaded; its vacuums appear once it is. |
 | `Coordinator ...ABCD announced while unloading; skipping` | Core announced a vacuum while this integration was being unloaded; the next setup picks it up. |

@@ -389,6 +389,63 @@ async def test_after_a_reload_the_rooms_come_with_the_push_of_the_same_version(
     assert (await rooms())["result"]["version"] == version
 
 
+async def test_a_reload_with_two_vacuums_tells_of_one_only_when_it_can_be_asked(
+    hass: HomeAssistant,
+    make_roborock_entry,
+    hass_ws_client,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The push that has the card ask again waits until every vacuum is set up.
+
+    The commands find no vacuum before that, and no later push would come.
+    """
+
+    def vacuum_a() -> Any:
+        api = api_of(the_file())
+        api.status = FakeStatus(**IDLE)
+        return coordinator("a", properties_api=api)
+
+    core = make_roborock_entry([vacuum_a(), coordinator("b")])
+    vacuum = _register_core_vacuum(hass, core, "a", "Vac a")
+    entry = await setup_ours(hass)
+    client = await hass_ws_client(hass)
+    await client.send_json_auto_id(
+        {"type": "roborock_dashboard/subscribe_live", "entity_id": vacuum}
+    )
+    msg_id = (await client.receive_json())["id"]
+    version = (await client.receive_json())["event"]["map_rooms_version"]
+
+    async def ask() -> None:
+        await client.send_json_auto_id(
+            {"type": "roborock_dashboard/map_rooms", "entity_id": vacuum}
+        )
+
+    second, go_on = asyncio.Event(), asyncio.Event()
+    load = VacuumManager._async_load_map_stores
+
+    async def held(manager: VacuumManager) -> None:
+        if manager.duid == "b":
+            second.set()
+            await go_on.wait()
+        await load(manager)
+
+    monkeypatch.setattr(VacuumManager, "_async_load_map_stores", held)
+    reload = hass.async_create_task(hass.config_entries.async_reload(entry.entry_id))
+    await second.wait()
+    # The first vacuum is ready, but nothing was pushed: the next message is this answer.
+    await ask()
+    early = await client.receive_json()
+    go_on.set()
+    assert await reload
+    assert early.get("error", {}).get("code") == "not_found"
+
+    pushed = await client.receive_json()
+    assert pushed["id"] == msg_id
+    assert pushed["event"]["map_rooms_version"] == version
+    await ask()
+    assert (await client.receive_json())["result"]["version"] == version
+
+
 async def test_a_rotated_map_answers_null_and_has_no_version(
     hass: HomeAssistant, make_roborock_entry, hass_ws_client
 ) -> None:

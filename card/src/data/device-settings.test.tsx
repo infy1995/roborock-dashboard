@@ -427,6 +427,21 @@ describe('useDeviceSettings', () => {
     expect(sent()).toHaveLength(6);
   });
 
+  it('asks as often again after the next reload with the group still open', async () => {
+    await show({ forgotten: true, live: {} });
+    for (let index = 0; index < 4; index += 1) {
+      await answer(Math.min(index, 2), { code: 'unavailable' });
+      await again({ forgotten: true, live: {} });
+    }
+    expect(sent()).toHaveLength(3);
+    await again({ forgotten: false, live: {} });
+    await again({ forgotten: true, live: {} });
+    expect(sent()).toHaveLength(4);
+    await answer(3, { code: 'unavailable' });
+    await again({ forgotten: true, live: {} });
+    expect(sent()).toHaveLength(5);
+  });
+
   it('asks once more also when the push came before the answer, and not after an ok', async () => {
     await show({ forgotten: true, live: {} });
     await again({ forgotten: true, live: {} });
