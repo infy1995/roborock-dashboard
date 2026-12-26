@@ -352,6 +352,23 @@ describe('the draft', () => {
     expect(advice.minutes).toEqual({ quick: null, usual: null, thorough: null });
   });
 
+  it('sums the dry time of a room that is vacuumed only and the wet one of the others', async () => {
+    const given = adviceExamples.examples.ok_dry_and_floor as RoomAdviceAnswer;
+    const unset = { own: false, mode: 'vac_and_mop', fan: 102, water: 202, route: 300, passes: 1 };
+    await start();
+    await open(given, {
+      ...TABLE,
+      version: given.settings_version,
+      rooms: [{ id: 1, ...unset }, { id: 2, ...unset }, { id: 3, ...unset, own: true, fan: 104, water: 203 }],
+    });
+    expect(given.rooms!.map(({ seconds: { dry, wet } }) => [dry !== null, wet !== null])).toEqual([[true, false], [false, true], [false, true]]);
+    // 188 + 250 + 125 seconds, 300 + 400 + 125 and 300 + 400 + 200.
+    expect(advice.minutes).toEqual({ quick: 10, usual: 15, thorough: 15 });
+    // Room 1 left as it is would be mopped, for which it has no time.
+    act(() => advice.keep(1, true));
+    expect(advice.minutes).toEqual({ quick: null, usual: null, thorough: null });
+  });
+
   it('knows no time where a room has none', () => {
     const [, , room3] = TIMED.rooms! as AdvisedRoom[];
     const at = (values: object, seconds: AdvisedRoom['seconds'] = { dry: [60, 90], wet: [600, 900] }) =>

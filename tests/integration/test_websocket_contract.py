@@ -69,6 +69,7 @@ from custom_components.roborock_dashboard.parsing.timers import CleanTimer
 from custom_components.roborock_dashboard.room_advice import (
     AdviceInput,
     PastClean,
+    ReasonCode,
     room_advice,
 )
 from custom_components.roborock_dashboard.source import NO_MAP, ControlFeatures
@@ -1094,53 +1095,102 @@ async def test_a_room_settings_read_answers_as_the_examples(
     assert "features not read: ZeroDivisionError" in caplog.text
 
 
-def advice_example() -> dict[str, Any]:
+def _ran(room: int, seconds: int, **more: Any) -> RoomPass:
+    item = RoomPass(room, seconds, True, 4, 3, 0, 2, None)
+    return dataclasses.replace(item, **more)
+
+
+def _advice(
+    table: tuple[dict[str, int], ...],
+    cleans: list[tuple[RoomPass, ...]],
+    floors: dict[int, int],
+    **more: Any,
+) -> dict[str, Any]:
     """The suggestion for a home of the example's rooms, as it is sent."""
     rooms = read_map_rooms(the_file(), 0)
-
-    def ran(room: int, seconds: int, **more: Any) -> RoomPass:
-        item = RoomPass(room, seconds, True, 4, 3, 0, 2, None)
-        return dataclasses.replace(item, **more)
-
-    # By the settings of `ROOM_TABLE`: room 1 is only vacuumed now, 2 a bedroom without
-    # any that is cleaned rarely, 3 an ordinary one on tiles with two passes.
-    past = [
-        PastClean(
-            number,
-            (
-                ran(1, 900 + number, passes=1),
-                ran(2, 400, kind=2),
-                ran(3, 200, passes=1),
-            ),
-        )
-        for number in range(3)
-    ]
-    today = date(2026, 6, 30)
-    advice = room_advice(
-        AdviceInput(
-            rooms=cells_by_room(rooms),
-            floors={2: 3, 3: 4},
-            cleans=past,
-            since={},
-            visit_days={2: [today - timedelta(days=day) for day in (1, 7, 15)]},
-            ever_days={},
-            untold_days=[],
-            zone=UTC,
-            today=today,
-            own={
-                segment_of(entry): values_of(entry, ROOM_FEATURES.clean_modes)
-                for entry in ROOM_TABLE
-            },
-            features=ROOM_FEATURES.clean_modes,
-            keeps_passes=True,
-        )
+    given = AdviceInput(
+        rooms=cells_by_room(rooms),
+        floors=floors,
+        cleans=[PastClean(number, passes) for number, passes in enumerate(cleans)],
+        since={},
+        visit_days={},
+        ever_days={},
+        untold_days=[],
+        zone=UTC,
+        today=date(2026, 6, 30),
+        own={
+            segment_of(entry): values_of(entry, ROOM_FEATURES.clean_modes)
+            for entry in table
+        },
+        features=ROOM_FEATURES.clean_modes,
+        keeps_passes=True,
     )
-    known = RoomSettingsAnswer("ok", Kept(rooms.map, rooms.version, ROOM_TABLE))
+    advice = room_advice(dataclasses.replace(given, **more))
+    known = RoomSettingsAnswer("ok", Kept(rooms.map, rooms.version, table))
     return room_advice_payload(advice, ROOM_FEATURES, known)
 
 
-def test_the_example_of_the_advice_is_what_the_integration_builds() -> None:
-    assert as_json(advice_example()) == as_json(ROOM_ADVICE["examples"]["ok"])
+def advice_examples() -> dict[str, dict[str, Any]]:
+    """The examples of a suggestion; together they have every reason and none."""
+    # Room 1 only vacuums, with Max+, for which Max is suggested; 2 has no settings.
+    first = (
+        {"segment": 1, "fan_power": 108, "water_box_mode": 200, "mop_mode": 300},
+        {"segment": 3, "fan_power": 104, "water_box_mode": 203, "mop_mode": 300},
+    )
+    # Only room 3 has any, for a tiled floor.
+    tiled = ({"segment": 3, "fan_power": 104, "water_box_mode": 203, "mop_mode": 300},)
+    return {
+        # By the settings of `ROOM_TABLE`: room 1 is only vacuumed now, 2 a bedroom
+        # without any that is cleaned rarely, 3 an ordinary one on tiles in two passes.
+        "ok": _advice(
+            ROOM_TABLE,
+            [
+                (
+                    _ran(1, 900 + number, passes=1),
+                    _ran(2, 400, kind=2),
+                    _ran(3, 200, passes=1),
+                )
+                for number in range(3)
+            ],
+            {2: 3, 3: 4},
+            visit_days={
+                2: [date(2026, 6, 30) - timedelta(days=day) for day in (1, 7, 15)]
+            },
+        ),
+        # After one clean, of rooms 1 and 2: the suction is that of the settings of
+        # room 1, the rest the defaults.
+        "ok_first_clean": _advice(
+            first, [(_ran(1, 300, water=0), _ran(2, 400))], {3: 4}
+        ),
+        # Room 1 was never mopped, and 2 is a kitchen, which gets more water on tiles.
+        "ok_dry_and_floor": _advice(
+            tiled,
+            [
+                (_ran(1, 300, water=0), _ran(2, 400, kind=14), _ran(3, 200))
+                for _ in range(3)
+            ],
+            {2: 3, 3: 4},
+        ),
+    }
+
+
+def test_the_examples_of_the_advice_are_what_the_integration_builds() -> None:
+    built = advice_examples()
+    assert {name: as_json(answer) for name, answer in built.items()} == {
+        name: as_json(answer)
+        for name, answer in ROOM_ADVICE["examples"].items()
+        if answer["code"] == "ok"
+    }
+    reasons = [
+        tuple(reason["code"] for reason in goal["reasons"])
+        for answer in built.values()
+        for room in answer["rooms"]
+        for goal in room["goals"].values()
+    ]
+    assert {code for codes in reasons for code in codes} == set(
+        get_args(ReasonCode.__value__)
+    )
+    assert {(), ("basic",), ("own", "basic")} <= set(reasons)
 
 
 async def test_an_advice_answers_as_the_examples(
@@ -1152,7 +1202,9 @@ async def test_an_advice_answers_as_the_examples(
     core, _, (entity,) = await _setup(hass, make_roborock_entry, "a")
     client = await hass_ws_client(hass)
     request, examples = REQUESTS["room_advice"], ROOM_ADVICE["examples"]
-    assert ROOM_ADVICE["codes"] == list(examples)
+    assert ROOM_ADVICE["codes"] == list(
+        dict.fromkeys(answer["code"] for answer in examples.values())
+    )
     assert ERRORS["room_advice"] == []
     send = core.runtime_data.v1[0].properties_api.command.send
     before = len(send.call_args_list)

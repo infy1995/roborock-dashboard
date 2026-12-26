@@ -702,7 +702,8 @@ split is seen by the rule of the [statistics of the rooms](#statistics-of-the-ro
 - **What holds.** After a suggestion for the goal usual was saved for all rooms, the rule
   suggests the same settings again, however often the home, or a part of it, is cleaned
   with them, once the cleans from before it have left the history, also when all cleans of
-  some rooms leave it later; only a room that begins to be cleaned rarely gets two passes. A
+  some rooms leave it later; only a room that begins to be cleaned rarely gets two passes. What
+  is cleaned for the first time, or again after it was forgotten, can change it (below). A
   room that is dry by its settings or by the cleans held is never given water.
 - **Limits.**
   - A room keeps two passes that it got for being cleaned rarely, also once it is
@@ -712,8 +713,12 @@ split is seen by the rule of the [statistics of the rooms](#statistics-of-the-ro
   - The kind of a room, and that it was ever mopped, are known only from the cleans held.
     One that was never cleaned counts as ordinary, and one whose cleans with water all
     left the history as never mopped.
-  - A room that is cleaned for the first time after the suggestion was saved can change it, as
-    its kind becomes known, or as the first ordinary room.
+  - A room known only from a pass that was left out (unfinished, or under 30 s) counts as never
+    cleaned once that clean has left the history.
+  - A room that is cleaned after the suggestion was saved for the first time, or for the first
+    time since it was forgotten, can change it. Its kind becomes known, so a kitchen or a hall
+    gets the step of its kind (again), and an ordinary one votes: where its settings differ
+    from those of the others, the default can win.
   - A room keeps settings of the user's own too while it is forgotten, and votes with them
     when it is cleaned again.
   - While no ordinary room is held in the history, the rooms that are still cleaned do not

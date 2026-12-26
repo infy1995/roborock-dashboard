@@ -3,6 +3,7 @@
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import commands from '../../../tests/fixtures/websocket/commands.json';
+import advised from '../../../tests/fixtures/websocket/room_advice.json';
 import { controlState, type Controls, type SettingKey } from '../data/controls';
 import type { DraftRoom } from '../data/room-advice';
 import type { CleaningPayload, RoomModeSettings, RoomRow, RoomValues } from '../data/types';
@@ -164,6 +165,29 @@ describe('the suggestion', () => {
     const bare = { ...kitchen, reasons: [], values: { ...kitchen.values, mode: kitchen.now.mode }, differs: new Set<SettingKey>(['fan']) };
     await show({ suggestion: suggestion({ rooms: [bare] }) });
     expect(row('Kitchen').querySelector('.setting-option-note')).toBeNull();
+  });
+
+  it.each([
+    // Max+ is suggested as Max: the change shows in the levels, and no reason is told.
+    ['with Max+ until now', 108, []],
+    ['as it is suggested already', 104, ['No change']],
+  ])('reads well in a room without a reason, %s', async (_, fan, said) => {
+    const { reasons, ...values } = advised.examples.ok_first_clean.rooms[0].goals.quick;
+    expect(reasons).toEqual([]);
+    const now: RoomRow = { id: 1, own: true, ...values, fan };
+    const bare: DraftRoom = {
+      id: 1, now, values, reasons, kind: null, floor: null, by: 'advice', fixed: false,
+      differs: new Set<SettingKey>(fan === values.fan ? [] : ['fan']),
+    };
+    await show({ suggestion: suggestion({ rooms: [bare] }) });
+    for (const open of [false, true]) {
+      expect(row('Kitchen').getAttribute('aria-expanded')).toBe(String(open));
+      expect(notes('Kitchen')).toEqual(said);
+      // All that a reader of the screen gets of it but the levels: no line without words, no lone colon.
+      expect(row('Kitchen').querySelector('.setting-label')!.textContent).toBe(['Kitchen', ...said].join(''));
+      expect(levels('Kitchen')).toEqual([fan === 108 ? 'Suction: Max (now MAX+)' : 'Suction: Max', 'Passes: ×1']);
+      await tap(row('Kitchen'));
+    }
   });
 
   it('lists the rooms by name with their levels in words, one reason, and what the levels do not show', async () => {

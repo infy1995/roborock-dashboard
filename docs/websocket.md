@@ -1768,7 +1768,7 @@ send it with [`set_room_settings`](#set_room_settings). It is not pushed.
 | `rooms[].floor` | string or null | `wood` or `tile`, or null when the map does not tell. |
 | `rooms[].goals` | object | The settings for the goals `quick`, `usual` and `thorough`: `mode`, `fan`, `water`, `route` (null on a robot without routes) and `passes`, as for a room of `set_room_settings`. The goals differ only in the passes. |
 | `rooms[].goals.*.reasons` | list | Why, in the order of the table below. A setting that the reason decided is in it by its name; of `usual` those that are as the past cleans tell. A setting without a reason is one that only the settings of the other rooms agree on, the default beside other reasons, or the nearest suggested to what the room has stored (Max for Max+, a step for a place of the water slider). The list is empty when nothing else is to be said. |
-| `rooms[].seconds` | object | How long the room takes, `dry` (without water) and `wet`: seconds in one pass and in two. The median of its own cleans, else worked out from the pace of the other rooms; null while the past cleans tell too little, which may be so for only one of the two and for only some rooms. |
+| `rooms[].seconds` | object | How long the room takes, `dry` (without water) and `wet`: seconds in one pass and in two. The median of its own cleans, else worked out from the pace of the other rooms; null while the past cleans tell too little, which may be so for only one of the two and for only some rooms. For the time of a suggestion take `dry` for a room with `mode` `vacuum` or `water` 200 (off) and `wet` for the others, by its `passes`. With one of these null there is no sum of the rooms, nor with a room in `vac_then_mop`, which the vacuum goes over twice. |
 
 | Reason | Meaning |
 | --- | --- |
@@ -1778,7 +1778,7 @@ send it with [`set_room_settings`](#set_room_settings). It is not pushed.
 | `often` | The room is cleaned rarely, every `days` days on average, so it gets two `passes`. Only with the goal `usual`. |
 | `own` | The settings named are exactly those that the room has stored. The `passes`, only with the goal `usual`: they are not the usual ones, or the past cleans do not tell these. The `fan`, `water` or `route`, with every goal: the past cleans do not tell what is usual, or the room keeps its own against that, as no clean held tells of the room any more, or of the rooms that could tell what is usual. Beside `dry`, `kind`, `floor` or `often` only those kept so are named, and the `passes`. |
 | `usual` | No kind, floor or gap moved a setting: those named are what the home is usually cleaned with. One that is not named is not known from the past cleans, or is of the goal or of `own`, or is only the nearest to what the room has. |
-| `basic` | At least one of `fan`, `water` and `route` is the default of the mode and not what the room has stored, and no setting is known as usual. It names none. Never beside `usual` or a reason that moved a setting, but it may stand beside `own`. |
+| `basic` | At least one of `fan`, `water` and `route` is the default of the mode and not what the room has stored, and none of the settings suggested here, but for those of `own`, is as usual. It names none. Never beside `usual` or a reason that moved a setting, but it may stand beside `own`. |
 
 | `code` | When |
 | --- | --- |
