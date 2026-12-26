@@ -758,7 +758,7 @@ state of a board says so (FRONTEND rule 10).
   one that an older version kept), no layers, not by a back-read either, and gives nothing
   to its row of figures. A timeout of it counts towards the pause as any, but gives up at
   most that record (after a sign since its previous timeout, or at the third; after the third the next
-  sign that MQTT works has it asked once more, and its silence is then final for the run) and never
+  sign that MQTT works has it asked once more (a failure on our side does not count), and its silence is then final for the run) and never
   stops the maps of the vacuum, and it is no sign for or against them.
 - The photos of a recorded patrol are asked only on a user's tap ("Show photos" under the
   map of the patrol, `roborock_dashboard/patrol_photos`), for one place per command, with

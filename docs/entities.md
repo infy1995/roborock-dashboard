@@ -529,7 +529,7 @@ Maps of past cleans:
   beside the picture, also in the backups, keeps the robot's number of the patrol, the places on the map where it took them and
   how many at each, but not the photos. A patrol whose map gets no
   answer is given up alone, after three requests without one at the latest. If no photo and no new map of the vacuum
-  came between them, it is asked once more when one comes; after that
+  came between them, it is asked once more when one comes (a failure in Home Assistant itself does not count); after that
   not until Home Assistant restarts.
 - A map the robot does not answer for is asked again later, after a pause when several requests in a row get no answer
   ([When the robot does not answer](photos.md#when-the-robot-does-not-answer)),
