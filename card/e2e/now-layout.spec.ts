@@ -329,8 +329,10 @@ test('the cleans before the last one keep the result icon on the right of a long
   // ones (Polish Sunday, English Wednesday) included.
   const seen: Record<string, string[]> = { pl: [], en: [] };
   for (const lang of ['pl', 'en'] as const) {
-    for (let day = 15; day <= 21; day++) {
-      await page.clock.setFixedTime(new Date(`2026-06-${day}T12:00:00Z`));
+    // And the widest month in English, with a weekday and as a day of last year.
+    const september = lang === 'en' ? ['2026-10-01', '2026-10-02', '2026-10-03', '2027-01-02'] : [];
+    for (const day of [15, 16, 17, 18, 19, 20, 21].map((one) => `2026-06-${one}`).concat(september)) {
+      await page.clock.setFixedTime(new Date(`${day}T12:00:00Z`));
       const card = await openDemo(page, { state: 'idle', lang });
       await loadedMap(card);
       const rows = card.locator('.previous-clean');
@@ -341,6 +343,8 @@ test('the cleans before the last one keep the result icon on the right of a long
   }
   expect(seen.pl.some((text) => text.startsWith('nd '))).toBe(true);
   expect(seen.en.some((text) => text.startsWith('Wed '))).toBe(true);
+  expect(seen.en.some((text) => text.startsWith('Wed 30 Sept'))).toBe(true);
+  expect(seen.en.some((text) => / 2026, /.test(text))).toBe(true);
   const card = await open(page, { state: 'idle', lang: 'pl' });
   const rows = card.locator('.previous-clean');
   await expect(rows).toHaveCount(3);
@@ -363,6 +367,9 @@ test('the cleans before the last one keep the result icon on the right of a long
   );
   // The icon at the right edge, after the day and time and the text, the time on one line.
   expect(place).toEqual(place.map(() => [0, true, true, true, true]));
+  // The texts line up, whatever the width of each day.
+  const lefts = await rows.locator('.record-text').evaluateAll((all) => all.map((one) => one.getBoundingClientRect().left));
+  expect(new Set(lefts.map(Math.round)).size).toBe(1);
 });
 
 test('on a phone the action buttons sit right under the map and are not covered', async ({ page }) => {
