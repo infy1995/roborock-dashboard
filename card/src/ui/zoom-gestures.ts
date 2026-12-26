@@ -144,8 +144,8 @@ export function useZoomGestures(
         tell(true);
         clearTimeout(wheelRest);
         wheelRest = setTimeout(() => {
-          // A drag or a pinch that goes on ends the gesture itself.
-          if (!drag && !held) {
+          // A drag or a pinch that moved the map ends the gesture itself.
+          if (!unstored) {
             tell(false);
           }
         }, WHEEL_STILL);
@@ -329,9 +329,10 @@ export function useZoomGestures(
     };
     release.current = cutOff;
     /**
-     * The end of a finger is heard by the element it started on, which the view
-     * does not hear once that one left the page: heard there then. The same
-     * function for every finger, so a target holds it once.
+     * Some engines send the end of a finger whose target left the page to that
+     * node, where the view does not hear it: heard there then. The same function
+     * for every finger, so a target holds it once. A browser may send it to the
+     * document instead, as for a node that left a shadow root (`onAway`).
      */
     const onLost = (event: TouchEvent) => {
       const target = event.target as Node;
@@ -456,6 +457,19 @@ export function useZoomGestures(
     }
     element.addEventListener('dblclick', onDoubleClick, { signal });
     window.addEventListener('blur', rest, { signal });
+    /** An end the view does not hear: the gesture is over once none of its fingers is left. */
+    const onAway = (event: TouchEvent) => {
+      if (!held || event.composedPath().includes(element)) {
+        return;
+      }
+      // By identifier: outside the shadow root the target of a touch is the card.
+      const left = Array.from(event.touches, (touch) => String(touch.identifier));
+      if (!held.ids.split(',').some((id) => left.includes(id))) {
+        letGo();
+      }
+    };
+    window.addEventListener('touchend', onAway, { signal });
+    window.addEventListener('touchcancel', onAway, { signal });
     return () => {
       listening.abort();
       // Also as the card leaves the page.

@@ -1732,7 +1732,8 @@ describe('map zoom gestures tell when one runs', () => {
     expect(moving(root)).toBe(false);
   });
 
-  it('ends a gesture as the map leaves the page', async () => {
+  /** The hook alone, on a view that only records what it is told. */
+  async function gestured() {
     const told = vi.fn();
     function Gestured() {
       const box = useRef<HTMLDivElement>(null);
@@ -1744,11 +1745,59 @@ describe('map zoom gestures tell when one runs', () => {
         </div>
       );
     }
-    const root = await mount(<Gestured />);
+    return { root: await mount(<Gestured />), told };
+  }
+
+  it('ends a gesture as the map leaves the page', async () => {
+    const { root, told } = await gestured();
     await pointer(view(root), 'pointerdown');
     await pointer(view(root), 'pointermove', { x: 20 });
     await act(() => render(null, root));
     expect(told.mock.calls).toEqual([[true], [false]]);
+  });
+
+  it('ends the gesture of a wheel as the map leaves the page, and tells nothing after', async () => {
+    const { root, told } = await gestured();
+    vi.useFakeTimers();
+    await wheel(view(root), { deltaY: -100 });
+    await act(() => render(null, root));
+    expect(told.mock.calls).toEqual([[true], [false]]);
+    await later(300);
+    expect(told.mock.calls).toEqual([[true], [false]]);
+  });
+
+  it('ends the gesture of a wheel although a press that never became a drag is pending', async () => {
+    const root = await shown();
+    vi.useFakeTimers();
+    // Its release, outside the view, is not heard of.
+    await pointer(image(root), 'pointerdown');
+    await wheel(image(root), { ctrlKey: true, deltaY: -100 });
+    expect(moving(root)).toBe(true);
+    await later(200);
+    expect(moving(root)).toBe(false);
+  });
+
+  it('keeps the gesture of a pinch through a wheel turned during it', async () => {
+    const root = await shown();
+    vi.useFakeTimers();
+    await touch(image(root), 'touchstart', [[1, 80, 50], [2, 120, 50]]);
+    await touch(image(root), 'touchmove', [[1, 60, 50], [2, 140, 50]]);
+    await wheel(image(root), { ctrlKey: true, deltaY: -10 });
+    await later(300);
+    expect(moving(root)).toBe(true);
+    await touch(image(root), 'touchend', [[1, 60, 50], [2, 140, 50]]);
+    expect(moving(root)).toBe(false);
+  });
+
+  it('ends a pinch whose end is heard only outside the view, once no finger of it is left', async () => {
+    const root = await shown();
+    await touch(image(root), 'touchstart', [[1, 80, 50], [2, 120, 50]]);
+    await touch(image(root), 'touchmove', [[1, 60, 50], [2, 140, 50]]);
+    // As a browser does for a node that left a shadow root.
+    await touch(document.body, 'touchend', [[2, 140, 50]], { rest: [[1, 60, 50]] });
+    expect(moving(root)).toBe(true);
+    await touch(document.body, 'touchcancel', [[1, 60, 50]]);
+    expect(moving(root)).toBe(false);
   });
 
   it('is what the browser is told to move as a layer of its own', () => {

@@ -732,6 +732,7 @@ test.describe('fingers on the map', { tag: '@phone' }, () => {
       card,
       frame,
       image: mapOf(card),
+      send,
       swipe,
       /** The middle of the view, away from the buttons. */
       middle: { x: x + width / 2, y: y + height / 2 },
@@ -821,6 +822,35 @@ test.describe('fingers on the map', { tag: '@phone' }, () => {
     expect(prevented).not.toContain(false);
     expect(await scrolled(page)).toBe(before);
     expect(await page.evaluate(() => window.visualViewport!.scale)).toBe(1);
+  });
+
+  // Only a browser shows where the end of a finger goes once its target left the
+  // shadow root of the card: to the document, not to that node. Chromium only,
+  // as the fingers are made with its protocol.
+  test('a pinch ends although what its fingers touched left the map', async ({ page }) => {
+    const { card, send, middle } = await open(page);
+    const layer = card.locator('.map-zoom');
+    await layer.evaluate((zoomed) => {
+      const cover = document.createElement('div');
+      cover.className = 'cover';
+      cover.style.cssText = 'position: absolute; inset: 0; z-index: 10';
+      zoomed.append(cover);
+    });
+    const { x, y } = middle;
+    await send('touchStart', [[x - 40, y], [x + 40, y]]);
+    await send('touchMove', [[x - 60, y], [x + 60, y]]);
+    await send('touchMove', [[x - 80, y], [x + 80, y]]);
+    await expect(layer).toHaveClass(/\bmoving\b/);
+    await card.locator('.cover').evaluate((cover) => cover.remove());
+    await send('touchEnd', []);
+    await expect(layer).not.toHaveClass(/\bmoving\b/);
+    const stored = () =>
+      page.evaluate(() =>
+        Object.entries(localStorage)
+          .filter(([key]) => key.startsWith('roborock-dashboard-card:map-zoom:'))
+          .map(([, value]) => (JSON.parse(value as string) as { scale: number }).scale),
+      );
+    await expect.poll(stored).toEqual([expect.closeTo(2, 0)]);
   });
 
   test('one finger moves a zoomed map, and not the page', async ({ page }) => {
