@@ -76,6 +76,8 @@ async def within[T](
         raise AssertionError(f"waited {seconds:g} s in vain for {describe()}") from None
     finally:
         timer.cancel()
+        # Its thread must be gone when the test ends; it never waits for the loop.
+        timer.join()
 
 
 class Subscription:
