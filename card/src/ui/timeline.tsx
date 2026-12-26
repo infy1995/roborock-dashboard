@@ -103,6 +103,7 @@ export function Timeline({ groups, rooms, t, currentRoom = null, recent, gentle 
           type="button"
           class="action earlier"
           aria-expanded={all}
+          data-toggle="earlier"
           onClick={() => setAll(!all)}
         >
           {t(all ? 'now.hide_earlier' : 'now.show_earlier')}

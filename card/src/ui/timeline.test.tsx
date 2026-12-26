@@ -3,6 +3,7 @@ import { formatTime } from '../format/dates';
 import type { StepGroup } from '../format/steps';
 import { createTranslator } from '../i18n';
 import { button, mount, settle, texts } from '../testing/fake-hass';
+import { finger, guardTaps } from '../testing/finger';
 import { ICONS } from './icons';
 import { StepsSection, Timeline } from './timeline';
 
@@ -190,6 +191,17 @@ describe('timeline', () => {
       expect(document.activeElement).toBe(toggle);
     }
     expect(root.querySelector('[tabindex]')).toBeNull();
+  });
+
+  it('takes a quick second tap on its button, which hides them again', async () => {
+    const { leave } = await guardTaps();
+    const root = await mount(<Timeline groups={groups} rooms={rooms} t={t} recent={4} />);
+    const toggle = button(root, 'Show earlier')!;
+    await finger(toggle);
+    expect(toggle.textContent).toBe('Hide earlier');
+    await finger(toggle);
+    expect(toggle.textContent).toBe('Show earlier');
+    leave();
   });
 
   it('keeps the focus and the older items when a live step arrives', async () => {

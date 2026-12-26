@@ -1,6 +1,6 @@
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
-import { finger, guardTaps } from '../testing/finger';
+import { finger, guardTaps, send } from '../testing/finger';
 import { mount } from '../testing/fake-hass';
 import { QUICK } from './press';
 import { NEAR } from './taps';
@@ -93,7 +93,8 @@ describe('a double tap', () => {
     for (const event of [
       new PointerEvent('pointercancel', { bubbles: true, isPrimary: true }),
       new PointerEvent('pointerup', { bubbles: true, isPrimary: true, clientX: 300 }),
-      new WheelEvent('wheel', { bubbles: true }),
+      new WheelEvent('wheel', { bubbles: true, deltaY: NEAR + 1 }),
+      new WheelEvent('wheel', { bubbles: true, deltaY: -2, deltaMode: 1 }),
       new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
     ]) {
       taps.length = 0;
@@ -103,6 +104,88 @@ describe('a double tap', () => {
       await finger(on('b'));
       expect(taps, event.type).toEqual(['a', 'b']);
     }
+  });
+
+  const at = (type: string, more: PointerEventInit = {}) =>
+    new PointerEvent(type, { bubbles: true, cancelable: true, isPrimary: true, clientX: 100, clientY: 100, detail: 1, pointerType: 'touch', ...more });
+
+  it.each(['pointerup', 'click'])('is timed from its %s, as the page changes then', async (end) => {
+    send(on('a'), at('pointerdown'));
+    page.later(QUICK - 100);
+    send(on('a'), at(end));
+    page.later(QUICK - 100);
+    await finger(on('b'));
+    expect([taps.includes('b'), said()]).toEqual([false, 1]);
+  });
+
+  it('is timed by when its taps came, not by when a busy page hears them', async () => {
+    await finger(on('a'));
+    const came = performance.now() + QUICK - 100;
+    page.later(2 * QUICK);
+    const late = at('pointerdown');
+    Object.defineProperty(late, 'timeStamp', { value: came });
+    on('b').dispatchEvent(late);
+    expect(late.defaultPrevented).toBe(true);
+  });
+
+  it('is not made two by a wheel that rolls out a little', async () => {
+    await finger(on('a'));
+    send(on('a'), new WheelEvent('wheel', { bubbles: true, deltaY: 1 }));
+    send(on('a'), new WheelEvent('wheel', { bubbles: true, deltaY: NEAR - 2 }));
+    await finger(on('b'));
+    expect(taps).toEqual(['a']);
+    // Each press counts its own.
+    send(on('b'), new WheelEvent('wheel', { bubbles: true, deltaY: NEAR - 1 }));
+    await finger(on('b'));
+    expect(taps).toEqual(['a']);
+  });
+
+  it('counts on a button whose mark says that it stays the same, though its name tells its state', async () => {
+    const star = vi.fn();
+    const show = (label: string, of: string) => act(() => render(<button data-toggle={of} onClick={star}>{label}</button>, root));
+    await show('Add', 'one');
+    await finger(root.querySelector('button')!);
+    await show('Remove', 'one');
+    await finger(root.querySelector('button')!);
+    expect(star).toHaveBeenCalledTimes(2);
+    // The same button, now of another photo.
+    await show('Remove', 'two');
+    await finger(root.querySelector('button')!);
+    expect(star).toHaveBeenCalledTimes(2);
+  });
+
+  it('is none of a second finger, neither as it comes nor as it goes', async () => {
+    await finger(on('a'));
+    // It neither is judged nor counts as a press, and its release elsewhere is no drag of the first.
+    expect(send(on('b'), at('pointerdown', { isPrimary: false })).defaultPrevented).toBe(false);
+    send(on('b'), at('pointerup', { isPrimary: false, clientX: 300 }));
+    expect(send(on('b'), at('pointerdown')).defaultPrevented).toBe(true);
+    // A gesture of two is let through.
+    const touch = (fingers: number) => Object.assign(new Event('touchstart', { bubbles: true, cancelable: true }), { touches: Array(fingers) });
+    const heard = vi.fn();
+    on('b').addEventListener('touchstart', heard);
+    on('b').dispatchEvent(touch(1));
+    expect(heard).not.toHaveBeenCalled();
+    on('b').dispatchEvent(touch(2));
+    expect(heard).toHaveBeenCalledOnce();
+  });
+
+  it('is dropped up to its double click, but may still begin to scroll', async () => {
+    await finger(on('a'));
+    await finger(on('b'));
+    const heard: string[] = [];
+    for (const type of ['pointerup', 'touchstart', 'touchend', 'mousedown', 'mouseup', 'click', 'dblclick']) {
+      on('b').addEventListener(type, () => heard.push(type));
+      expect([type, send(on('b'), at(type)).defaultPrevented]).toEqual([type, type !== 'touchstart']);
+    }
+    expect(heard).toEqual([]);
+  });
+
+  it('drops nothing of the press after it, also one of another button of the mouse', async () => {
+    await finger(on('a'));
+    await finger(on('b'));
+    send(on('b'), at('pointerdown', { button: 2 }));
+    expect(send(on('b'), at('mousedown', { button: 2 })).defaultPrevented).toBe(false);
   });
 
   it('counts beside a control or a miss while that stays, but not on what came there', async () => {

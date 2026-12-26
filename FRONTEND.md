@@ -852,10 +852,12 @@ are the rules of the controls, which the pull requests that add them keep; where
   on a button counts only when it began on what is there now, 0.5 s or more after that came
   (`useSwapGuard` of `ui/press.ts`), also after an answer that nobody tapped for, and for a held key.
   For a double tap there is one rule for the whole card (`useTapGuard` of `ui/taps.ts`, called by Shell), so nothing
-  that opens, closes or moves needs a guard of its own: a press within 0.5 s and 24 px of the one before it does nothing,
+  that opens, closes or moves needs a guard of its own: a press within 0.5 s of the release of the one before it, and within 24 px, does nothing,
   from its touch to its click, when another control stands there than at that press, or the same one for something else (by its
   name), unless that control stood under that very place already. The next quick taps are dropped too, until a pause of 0.5 s.
-  The same control again, a tap elsewhere, one after a scroll or a key, keys, assistive technology and the rooms and pins of the map are not touched. What stops,
+  Always counted are the same control again, a tap elsewhere, a tap after a scroll or a key press, the rooms and pins of the map, and what
+  keys and assistive technology press. A switch, and a button whose name tells the state that its own tap changes (`data-toggle`: the
+  star of a photo, Show earlier), stay the same control. What stops,
   pauses or sends the vacuum home is never held back so, wherever it stands: Pause, End, To the dock and every
   Stop of the dock take a tap at once. Such a button says so itself (`halts` of `ActionButton`; `HALTS` of
   `data/controls.ts` decides it for each kind and `halts` for each pill, neither of which can be left out). The buttons are

@@ -60,7 +60,8 @@ export function usePress<T>(look: (button: Element) => T) {
  * on Save that the answer overtook, nor a key still held. `stands` names what
  * is there; `part` gives any element of it, for the page to listen on, as the new
  * content may be other elements than the old one or the same ones. The sections and the
- * dialogs are guarded, as all of them may move; the map and the tabs stay where they are.
+ * dialogs are guarded, as all of them may move; the map, the tabs and the head of a sheet (Back and Close,
+ * which always mean the same) stay where they are.
  * What stops, pauses or sends the vacuum home (`data-halts`, from `halts` of `ActionButton`)
  * takes every tap at once; only the repeats of a key that is held are no tap on it.
  * A click of assistive technology, which presses nothing first, counts. A double tap whose
@@ -94,7 +95,7 @@ function guard(root: Node, early: (at: number) => boolean): () => void {
   let pointer: number | null = null;
   let held: number | null = null;
   const drop = (event: Event, at: number | null) => {
-    const button = (event.target as Element).closest(':is(.section, .modal-dialog) button');
+    const button = (event.target as Element).closest(':is(.section, .modal-dialog) button:not(.sheet-head *)');
     if (!button || !early(at ?? performance.now())) {
       return;
     }

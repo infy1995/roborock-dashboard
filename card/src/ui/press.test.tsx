@@ -205,6 +205,26 @@ describe('useSwapGuard', () => {
     expect([taps, vi.mocked(console.debug).mock.calls]).toEqual([['Cancel'], []]);
   });
 
+  it('lets Back and Close of a sheet take every tap, which always mean the same', async () => {
+    const leave = vi.fn();
+    const Sheet = ({ stands }: { stands: string }) => {
+      const part = useRef<HTMLDivElement>(null);
+      useSwapGuard(stands, () => part.current);
+      return (
+        <div class="modal-dialog" ref={part}>
+          <div class="sheet-head"><button onClick={leave}>Back</button></div>
+          <button onClick={() => taps.push('Save')}>Save</button>
+        </div>
+      );
+    };
+    await act(() => render(<Sheet stands="rows" />, root));
+    await act(() => render(<Sheet stands="suggestion" />, root));
+    const [back, save] = root.querySelectorAll('button');
+    tap(back);
+    tap(save);
+    expect([leave.mock.calls.length, taps]).toEqual([1, []]);
+  });
+
   it('lets what stops the vacuum take every tap at once, by pointer and by key, but no repeat of a held key', async () => {
     key('keydown', 'Enter');
     await act(() => render(<Probe stands="Pause" halts />, root));

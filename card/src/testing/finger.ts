@@ -10,15 +10,22 @@ function Guard() {
   return h('i', { ref: self });
 }
 
+/** Sends an event that came now, by the clock of the test. */
+export function send(on: Element, event: Event): Event {
+  Object.defineProperty(event, 'timeStamp', { value: performance.now() });
+  on.dispatchEvent(event);
+  return event;
+}
+
 /** What a finger sends from its touch to its click, all at one place of the screen unless told. */
 export function finger(on: Element, [clientX, clientY] = [100, 100]): Promise<void> {
   const init = { bubbles: true, cancelable: true, composed: true, clientX, clientY, detail: 1 };
   const pointer = { ...init, isPrimary: true, pointerType: 'touch' };
   return act(() => {
-    on.dispatchEvent(new PointerEvent('pointerdown', pointer));
-    on.dispatchEvent(new PointerEvent('pointerup', pointer));
-    on.dispatchEvent(new MouseEvent('mousedown', init));
-    on.dispatchEvent(new PointerEvent('click', pointer));
+    send(on, new PointerEvent('pointerdown', pointer));
+    send(on, new PointerEvent('pointerup', pointer));
+    send(on, new MouseEvent('mousedown', init));
+    send(on, new PointerEvent('click', pointer));
   });
 }
 

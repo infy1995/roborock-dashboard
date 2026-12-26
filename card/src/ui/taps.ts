@@ -17,6 +17,7 @@ interface Control {
   name: string;
 }
 interface Press extends Control {
+  /** When it was last heard of: as it went down, was let go or clicked. */
   at: number;
   x: number;
   y: number;
@@ -24,11 +25,17 @@ interface Press extends Control {
   around: (Control & { x: number; y: number })[];
 }
 
-/** The name of a switch may tell its state, which its own tap changes: it stays the same switch. */
+/**
+ * What a control is for, by its name. The name of a switch, and of a button with `data-toggle`, tells
+ * its state, which its own tap changes: it stays the same one, the latter for as long as the mark says
+ * so. `aria-pressed` would not do: the chips of two settings can be the same elements.
+ */
 const named = (element: Element | null): Control => ({
   element,
   name:
-    !element || element.matches('[role="switch"]') ? '' : (element.getAttribute('aria-label') ?? element.textContent ?? ''),
+    !element || element.matches('[role="switch"]')
+      ? ''
+      : (element.getAttribute('data-toggle') ?? element.getAttribute('aria-label') ?? element.textContent ?? ''),
 });
 const same = (one: Control, other: Control) => one.element === other.element && one.name === other.name;
 
@@ -49,11 +56,13 @@ function aroundOf(root: ShadowRoot | Document, x: number, y: number): Press['aro
  * takes every tap. So does one that stood at this very place already at the press before, while
  * what was pressed then is still there: a near miss, or two small buttons side by side.
  *
+ * The time runs from the release, as the page changes at the click, and by when the events came
+ * (`timeStamp`), not by when the page got to them: a busy page hears two quick taps far apart.
  * A dropped press begins the time anew, but what the user saw stays what stood there at the last
  * press that counted: so a third and a fourth quick tap are dropped too, until a pause.
  * What halts (`data-halts`) always counts. Keys and assistive technology press nothing first
  * and are not judged. A press that became a scroll or a drag is no tap and is forgotten,
- * as is one that a key followed.
+ * as is one that a key followed, or a wheel turned further than `NEAR` (a trackpad rolls out a little).
  */
 export function useTapGuard(part: RefObject<Element | null>): void {
   useLayoutEffect(() => guardTaps(part.current!.getRootNode() as ShadowRoot | Document), []);
@@ -62,6 +71,7 @@ export function useTapGuard(part: RefObject<Element | null>): void {
 function guardTaps(root: ShadowRoot | Document): () => void {
   let last: Press | null = null;
   let dropping = false;
+  let rolled = 0;
   const stop = (event: Event) => {
     event.stopImmediatePropagation();
     // A slider moves by itself; elsewhere a touch may still begin to scroll.
@@ -80,7 +90,8 @@ function guardTaps(root: ShadowRoot | Document): () => void {
     const target = event.target as Element;
     const { clientX: x, clientY: y } = event;
     const now = named(target.closest(CONTROL));
-    const at = performance.now();
+    const at = event.timeStamp;
+    rolled = 0;
     const quick = last !== null && at - last.at < QUICK && Math.hypot(x - last.x, y - last.y) <= NEAR;
     const judged = now.element && !now.element.matches(ON_MAP) && !now.element.closest('[data-halts]');
     const stood = () =>
@@ -97,15 +108,32 @@ function guardTaps(root: ShadowRoot | Document): () => void {
   const rest = (event: Event) => {
     const { detail, pointerType } = event as PointerEvent;
     const tapped = event.type !== 'click' || (detail !== 0 && pointerType !== '');
+    if (event.type === 'click' && tapped && last) {
+      last.at = event.timeStamp;
+    }
     // A second finger is a gesture of its own.
     if (dropping && tapped && !((event as TouchEvent).touches?.length > 1)) {
       stop(event);
     }
   };
-  const moved = (event: Event) => {
-    const { type, clientX, clientY, isPrimary } = event as PointerEvent;
-    if (type !== 'pointerup' || (last && isPrimary && Math.hypot(clientX - last.x, clientY - last.y) > NEAR)) {
-      last = null;
+  const forget = () => {
+    last = null;
+  };
+  const up = ({ clientX, clientY, isPrimary, timeStamp }: PointerEvent) => {
+    if (!last || !isPrimary) {
+      return;
+    }
+    if (Math.hypot(clientX - last.x, clientY - last.y) > NEAR) {
+      forget();
+    } else {
+      last.at = timeStamp;
+    }
+  };
+  const roll = ({ deltaX, deltaY, deltaMode }: WheelEvent) => {
+    // A mouse may count in lines, each about as high as a text.
+    rolled += Math.hypot(deltaX, deltaY) * (deltaMode === 0 ? 1 : 16);
+    if (rolled > NEAR) {
+      forget();
     }
   };
   const abort = new AbortController();
@@ -114,7 +142,9 @@ function guardTaps(root: ShadowRoot | Document): () => void {
       root.addEventListener(type, hear as (event: Event) => void, { capture: true, passive: type === 'wheel', signal: abort.signal }),
     );
   on(['pointerdown'], down);
-  on(['pointercancel', 'wheel', 'keydown', 'pointerup'], moved);
+  on(['pointercancel', 'keydown'], forget);
+  on(['pointerup'], up);
+  on(['wheel'], roll);
   on(['pointerup', 'touchstart', 'touchend', 'mousedown', 'mouseup', 'click', 'dblclick'], rest);
   return () => abort.abort();
 }
