@@ -85,6 +85,7 @@ Vacuums are named by the last four characters of their id (`...ABCD`).
 | `Entry <id> loaded; announcing <n> manager(s)` | The setup is over: cards that were open before a reload get the state of their vacuum again. |
 | `Core entry <id> announced a <type> coordinator; not V1, ignored` | A device of core that does not use the V1 protocol; it gets no entities. |
 | `Core entry <id> is not loaded (<state>); waiting for its coordinators` | One core entry is not loaded; its vacuums appear once it is. |
+| `Coordinator ...ABCD ready after a reload; not announced` | This integration was reloaded while it still loaded the files of a vacuum that core had just announced; the new setup has the vacuum. |
 | `Coordinator ...ABCD announced while unloading; skipping` | Core announced a vacuum while this integration was being unloaded; the next setup picks it up. |
 | `Core device of ...ABCD not registered yet; waiting` | The entities are added once core has created the device. |
 | `Vacuum ...ABCD reports a count of dust emptyings: <True or False>` | Logged once when the integration attaches to a vacuum: whether the dust value of its [records](websocket.md#roborock_dashboardrecord) is a number of emptyings (`True`) or only says whether the bin was emptied. |

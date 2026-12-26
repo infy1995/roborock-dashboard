@@ -9,11 +9,15 @@ from typing import Any
 import pytest
 from homeassistant.components.roborock.coordinator import RoborockCoordinators
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.dispatcher import async_dispatcher_send
+from homeassistant.helpers.dispatcher import (
+    async_dispatcher_connect,
+    async_dispatcher_send,
+)
 from pytest_homeassistant.common import MockConfigEntry
 from roborock import RoborockInCleaning, RoborockStateCode
 
 from custom_components.roborock_dashboard import manager as manager_module
+from custom_components.roborock_dashboard.const import DOMAIN
 from custom_components.roborock_dashboard.manager import VacuumManager
 from custom_components.roborock_dashboard.parsing import (
     MapLimits,
@@ -444,6 +448,41 @@ async def test_a_reload_with_two_vacuums_tells_of_one_only_when_it_can_be_asked(
     assert pushed["event"]["map_rooms_version"] == version
     await ask()
     assert (await client.receive_json())["result"]["version"] == version
+
+
+async def test_a_vacuum_that_is_ready_only_after_a_reload_takes_over_no_card(
+    hass: HomeAssistant,
+    make_roborock_entry,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """The manager of the setup before is stopped: only that of the new one is told."""
+    caplog.set_level(logging.DEBUG)
+    core = make_roborock_entry([])
+    entry = await setup_ours(hass)
+    told: list[VacuumManager] = []
+    async_dispatcher_connect(
+        hass, f"{DOMAIN}_manager_added_{entry.entry_id}", told.append
+    )
+    starting, go_on = asyncio.Event(), asyncio.Event()
+    load = VacuumManager._async_load_map_stores
+
+    async def held(manager: VacuumManager) -> None:
+        if not starting.is_set():
+            starting.set()
+            await go_on.wait()
+        await load(manager)
+
+    monkeypatch.setattr(VacuumManager, "_async_load_map_stores", held)
+    added = coordinator("a")
+    core.runtime_data.add(added)
+    async_dispatcher_send(hass, f"roborock_coordinator_added_{core.entry_id}", added)
+    await starting.wait()
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    go_on.set()
+    await hass.async_block_till_done()
+    assert told == entry.runtime_data
+    assert "ready after a reload; not announced" in caplog.text
 
 
 async def test_a_rotated_map_answers_null_and_has_no_version(
