@@ -757,15 +757,17 @@ async def silent_three_times(setup: Setup) -> None:
 
 
 async def test_a_patrol_given_up_without_a_sign_is_asked_again_after_one(
-    setup: Setup,
+    setup: Setup, caplog: pytest.LogCaptureFixture
 ) -> None:
     await silent_three_times(setup)
     await news(setup, N2)
     setup.robot.core_map = b"a new core map"
     # A clean still goes first.
     assert await setup.poll() == [f"map {N2}"]
+    assert "asked once more" not in caplog.text
     assert await asked(setup, N1, fetch=False) == PastMapAnswer("pending")
     assert await setup.poll() == [f"map {N1}"]
+    assert f"record {N1} asked once more, as MQTT works again" in caplog.text
     assert maps(setup).get(N1) is not None
 
 

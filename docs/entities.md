@@ -526,8 +526,8 @@ Maps of past cleans:
 - The map of a patrol is read the same way, after those of the cleans (but for one that got no answer twice), and
   never while the robot patrols. Only its picture with the route is kept, without
   obstacle pins and layers, which would be of earlier cleans. A patrol whose map gets no
-  answer is given up alone, after three requests at the latest. If none of them shows that the
-  cloud connection works, it is asked once more when a photo or a new map of the vacuum came; after that
+  answer is given up alone, after three requests without one at the latest. If no photo and no new map of the vacuum
+  came between them, it is asked once more when one comes; after that
   not until Home Assistant restarts.
 - A map the robot does not answer for is asked again later, after a pause when several requests in a row get no answer
   ([When the robot does not answer](photos.md#when-the-robot-does-not-answer)),

@@ -5639,6 +5639,23 @@ class VacuumManager:
             task.add_done_callback(lambda _: self._after_map())
         return task
 
+    def _log_map_request(self, record_id: int, early: bool) -> None:
+        """Log the request of a map, and why it goes now where that is not plain."""
+        short = short_id(self.duid)
+        _LOGGER.debug("Past map of %s: fetching record %s", short, record_id)
+        if record_id in self._maps_given_up:
+            _LOGGER.debug(
+                "Past map of %s: record %s asked once more, as MQTT works again",
+                short,
+                record_id,
+            )
+        if early:
+            _LOGGER.debug(
+                "Past map of %s: record %s asked before its second read",
+                short,
+                record_id,
+            )
+
     async def _fetch_past_map(self, record_id: int, begin: int, early: bool) -> None:
         """Read the map of a clean or patrol and keep it; never raises.
 
@@ -5647,14 +5664,7 @@ class VacuumManager:
         ``early`` request says nothing yet: nothing of it is counted, given up
         or asked again, and only a robot without the command stops the maps.
         """
-        short = short_id(self.duid)
-        _LOGGER.debug("Past map of %s: fetching record %s", short, record_id)
-        if early:
-            _LOGGER.debug(
-                "Past map of %s: record %s asked before its second read",
-                short,
-                record_id,
-            )
+        self._log_map_request(record_id, early)
         self._maps_early_failed.discard(record_id)
         self._maps_unkept.pop(record_id, None)
         self._maps_silent.pop(record_id, None)
