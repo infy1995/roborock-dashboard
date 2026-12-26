@@ -721,11 +721,11 @@ dt {
   /* One finger scrolls the page; a pinch is for the map, not to zoom the page. */
   touch-action: pan-x pan-y;
 }
-/* A mouse drags the map at any zoom (ui/zoom-gestures.ts). */
-.map-view:has(.map-zoom) {
+/* A mouse drags the map at any zoom, but not while zones are edited (ui/zoom-gestures.ts). */
+.map-view:has(.map-zoom):not(:has(.zone-layer.editing)) {
   cursor: grab;
 }
-.map-view:has(.map-zoom):active {
+.map-view:has(.map-zoom):not(:has(.zone-layer.editing)):active {
   cursor: grabbing;
 }
 /* Zoomed or moved from the middle (ui/zoom.ts: isWhole), one finger drags it too, and
@@ -1089,10 +1089,12 @@ dt {
   padding-inline: 0;
 }
 /* On a small map its text may be left out (ui/room-choice.tsx: wholeNames): still something
-   to press and to focus. */
+   to press and to focus, and the check or the number of a chosen room whole, also where
+   --name-width is less. */
 .map-room.textless {
   justify-content: center;
   width: 24px;
+  min-width: 24px;
   padding-inline: 0;
 }
 .map-room.dim {

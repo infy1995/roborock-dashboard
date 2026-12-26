@@ -1139,6 +1139,15 @@ describe('the names of a map drawn smaller than whole', () => {
   /** The rooms 34 px wide and high at most: no name fits. */
   const tiny = place({ scale: 0.5, shown: { width: 60, height: 60 } });
 
+  it('leave the check of a chosen room its width, also beside another name', () => {
+    const one = at(1, 0.5, null, undefined, true);
+    const boxes = (gap: number) => nameBoxes([one, at(2, 0.5 + gap / 1000, 'Kitchen')], 1000, 300, AGED_TEXT, 28);
+    // The badge of 20 px and the padding of the name.
+    expect(boxes(100).get(1)!.needs).toBe(32);
+    // 50 px to the middle of both, less 4 px of air: twice that, less what the check takes.
+    expect(boxes(50).get(2)!.width).toBe(2 * 46 - 32);
+  });
+
   it('stay the labels of their buttons, and a chosen room keeps its check', async () => {
     await show({ rooms: ready(), at: tiny });
     await click(tab('rooms'));
@@ -1147,6 +1156,9 @@ describe('the names of a map drawn smaller than whole', () => {
     expect(room(1).getAttribute('aria-label')).toBe('Bedroom');
     expect(room(1).getAttribute('aria-pressed')).toBe('true');
     expect(room(1).querySelector('.map-room-check')).not.toBeNull();
+    // As wide as the badge, also where its neighbours leave it less.
+    expect(room(1).matches('.textless')).toBe(true);
+    expect(STYLES).toMatch(/\.map-room\.textless \{[^}]*min-width: 24px;/);
     expect(room(2).getAttribute('aria-label')).toBe('Living room');
     expect(room(2).querySelector('.map-room-check')).toBeNull();
     expect(room(2).tabIndex).toBe(0);

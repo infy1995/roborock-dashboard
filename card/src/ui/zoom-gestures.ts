@@ -82,8 +82,9 @@ export function useZoomGestures(
      * The pointer that drags the map, and where it was last. One that was pressed
      * on a marker, or on the whole map in the middle, drags only once it strayed, so
      * that a click opens the marker and does not shift the map by a pixel. `click`: a press
-     * on a marker of that whole map, which is still a click of it, and so not captured, as
-     * long as the map goes back to the middle at its release (`settle`).
+     * on a marker of that whole map, which is a click of it for as far as the map would go back
+     * to the middle at its release (`settle`), so until then nothing moves: a map that moved
+     * is cut off at the view, and with it a marker that stands out of it.
      */
     let drag: { pointer: number; x: number; y: number; held: boolean; click: boolean } | null = null;
     /** When the wheel, on its way out, last turned at the whole map, where it stops first. */
@@ -221,17 +222,17 @@ export function useZoomGestures(
       }
       strayed ||= away(event.clientX, event.clientY);
       if (!drag.held) {
-        if (!strayed) {
+        const way = Math.hypot(event.clientX - start.x, event.clientY - start.y);
+        if (drag.click ? way < NEAR_MIDDLE : !strayed) {
           return;
         }
         drag.held = true;
-        if (!drag.click) {
-          element.setPointerCapture(event.pointerId);
-        }
-      }
-      if (drag.click && Math.hypot(event.clientX - start.x, event.clientY - start.y) >= NEAR_MIDDLE) {
-        drag.click = false;
         element.setPointerCapture(event.pointerId);
+        if (drag.click) {
+          // From here on, so that the map does not jump by that way.
+          drag = { ...drag, x: event.clientX, y: event.clientY };
+          return;
+        }
       }
       const map = area();
       const by = {

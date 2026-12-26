@@ -1,6 +1,7 @@
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import { createTranslator } from '../i18n';
+import { STYLES } from '../styles/styles';
 import { mount } from '../testing/fake-hass';
 import { MapPicture, type Picture, type ShapeMemory } from './map-picture';
 import { MAX_SCALE, WHOLE, type Zoom } from './zoom';
@@ -448,6 +449,9 @@ describe('map zoom and the zones being edited', () => {
   });
 
   it('moves nothing with the mouse beside the map either, whole or not', async () => {
+    // Nor does the pointer promise it.
+    expect(STYLES).toContain('.map-view:has(.map-zoom):not(:has(.zone-layer.editing)) {\n  cursor: grab;');
+    expect(STYLES).toContain('.map-view:has(.map-zoom):not(:has(.zone-layer.editing)):active {\n  cursor: grabbing;');
     const { root } = await withZones();
     for (const at of [WHOLE, TWICE]) {
       memory.places.set('image.map', at);
@@ -1496,17 +1500,23 @@ describe('map zoom where a tap chooses a room', () => {
     const { root, name } = await withRooms();
     await pointer(name, 'pointerdown', { x: 100, y: 50, pointerId: 3 });
     await pointer(name, 'pointermove', { x: 106, y: 50, pointerId: 3 });
-    // Captured, the click would go to the map instead of the name.
+    // Captured, the click would go to the map instead of the name; moved, the map would be
+    // cut off at the view, and with it a pin that stands out of it.
     expect(capture).not.toHaveBeenCalled();
+    expect(zoom()).toEqual(WHOLE);
+    expect(view(root).matches('.zoomed')).toBe(false);
     await pointer(name, 'pointerup', { x: 106, y: 50, pointerId: 3 });
     expect(zoom()).toEqual(WHOLE);
     expect(localStorage.getItem('roborock-dashboard-card:map-zoom:image.map')).toBeNull();
     // Further it is a drag, which is heard outside the map too.
     await pointer(name, 'pointerdown', { x: 100, y: 50, pointerId: 3 });
     await pointer(name, 'pointermove', { x: 106, y: 50, pointerId: 3 });
-    await pointer(name, 'pointermove', { x: 140, y: 50, pointerId: 3 });
+    await pointer(name, 'pointermove', { x: 124, y: 50, pointerId: 3 });
     expect(capture.mock.calls).toEqual([[3]]);
-    await pointer(view(root), 'pointerup', { x: 140, y: 50, pointerId: 3 });
+    // It starts from there, without a jump.
+    expect(zoom()).toEqual(WHOLE);
+    await pointer(view(root), 'pointermove', { x: 164, y: 50, pointerId: 3 });
+    await pointer(view(root), 'pointerup', { x: 164, y: 50, pointerId: 3 });
     expect(zoom().x).toBeCloseTo(0.3);
   });
 

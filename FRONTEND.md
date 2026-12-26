@@ -203,7 +203,8 @@ does today.
   reaches or passes the whole map stops there, in the middle. Fingers that made the map
   another size and bring it back to within 5% of the whole one leave it whole in the
   middle; fingers or a mouse that only moved the whole map leave it where it is, but in the middle when
-  it lies less than 24px from there, so a shaky click on a name still chooses the room. The wheel stops at the whole map
+  it lies less than 24px from there. A press of the mouse on a name or a pin of the whole map moves it only
+  from 24px on, so a shaky click still counts. The wheel stops at the whole map
   on the way out, and goes further once it rested for a quarter of a second.
 
 ## Look

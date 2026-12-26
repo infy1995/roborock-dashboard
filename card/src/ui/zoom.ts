@@ -62,7 +62,8 @@ export function clampScale(scale: number): number {
  * smaller, is left in view. So the middle of the view stays on the map, or the
  * middle of the map in the view, and at least a quarter of the smaller of the two
  * is always seen. Downwards the view counts only to the top of the buttons (`lift`), so
- * the upper half of a small map never goes under them.
+ * the upper half of a small map never goes under them; in a view so low that they take more
+ * than half of it, only to its middle, so that the top of an enlarged map can be reached.
  */
 export function clamp({ scale, x, y }: Zoom, room: Room = NO_ROOM): Zoom {
   const within = clampScale(scale);
@@ -71,7 +72,7 @@ export function clamp({ scale, x, y }: Zoom, room: Room = NO_ROOM): Zoom {
     const reach = Math.max(0.5, space / (2 * within));
     return Math.abs(centre - 0.5) < NEARLY
       ? 0.5
-      : Math.min(0.5 + reach, Math.max(0.5 - Math.max(0, reach - lift / within), centre));
+      : Math.min(0.5 + reach, Math.max(0.5 - (reach - Math.min(lift, space / 2) / within), centre));
   };
   return { scale: within, x: inside(x, room.x), y: inside(y, room.y, room.lift) };
 }

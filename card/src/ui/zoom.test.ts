@@ -122,6 +122,16 @@ describe('zoom', () => {
     expect(clamp({ scale: 1, x: 0.5, y: 0.4 }, { x: 1.25, y: 1.25, lift: 2 })).toEqual(WHOLE);
   });
 
+  it('reaches the top of an enlarged map also in a view that the buttons nearly fill', () => {
+    // A view of 60 px on a map of 48: the pill and its edge take 52 px of it.
+    const room = { x: 1.25, y: 1.25, lift: 52 / 48 };
+    for (const scale of [1.5, 4]) {
+      const { y } = clamp({ scale, x: 0.5, y: -9 }, room);
+      // The upper edge of the view, in fractions of the map.
+      expect(y - room.y / (2 * scale), String(scale)).toBeLessThanOrEqual(1e-9);
+    }
+  });
+
   it('keeps a point outside the map, in the room beside it, where it is', () => {
     const room = { x: 2, y: 1 };
     const at = { x: -0.25, y: 0.5 };
