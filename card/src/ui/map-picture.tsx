@@ -4,7 +4,7 @@ import type { ComponentChildren, RefObject } from 'preact';
 import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { Translate } from '../i18n';
 import { Icon } from './icon';
-import { mapShape, type MapShape, type Whole } from './map-shape';
+import { mapShape, type Box, type MapShape, type Whole } from './map-shape';
 import { readMapShape, writeMapShape, type Proportions, type ProportionsMemory } from './map-shape-store';
 import { roomOf, useSize, type Size } from './room';
 import { useVisible } from './visible';
@@ -55,6 +55,13 @@ const rounded = (fraction: number) => String(Math.round(fraction * 1e6) / 1e6);
  * the picture.
  */
 export const spotStyle = (x: number, y: number) => ({ '--x': rounded(x), '--y': rounded(y) });
+
+/** The surface that is shown: its size, in its own units, and the part of it that holds the map. */
+interface MapSource {
+  width: number;
+  height: number;
+  box: Box;
+}
 
 /** A box, by its edges. */
 export interface Area {
@@ -239,7 +246,8 @@ function Frame({
   const frame = useRef<HTMLDivElement>(null);
   const view = useRef<HTMLDivElement>(null);
   const reset = useRef<HTMLButtonElement>(null);
-  const imageRef = useRef<HTMLImageElement>(null);
+  /** What is drawn as the map, the element of the class `map`. */
+  const surface = useRef<Element>(null);
   const visible = useVisible(frame);
   // Draws again once the card learned something about the picture, or the zoom
   // changed.
@@ -305,22 +313,28 @@ function Frame({
   // A drag or a pinch is stored where its last move left the map, also when the
   // view has changed its size since, which alone changes nothing stored.
   const store = () => writeZoom(memory, entity, readZoom(memory, entity));
-  useZoomGestures(view, current, set, store, fixed, room, !!onTap);
+  // Whether a gesture moves the map now: only then is it a layer of its own.
+  const moving = useRef(false);
+  const onGesture = (active: boolean) => {
+    moving.current = active;
+    redraw();
+  };
+  useZoomGestures(view, current, set, store, fixed, room, !!onTap, onGesture);
   // Where the last press began, and whether it ever strayed (also one that came back).
   const pressed = useRef<{ x: number; y: number; strayed: boolean } | null>(null);
   const onClick = (event: MouseEvent) => {
-    const image = imageRef.current;
+    const map = surface.current;
     // What is drawn on the map takes its own taps, a pin first; nothing before
     // the picture loaded (`place` says so once its shape is the loaded one).
-    if (!onTap || !image || place() === null || (event.target as Element).closest('.map-pin, .map-room, .map-controls, .map-tools, .map-layers, .zone-layer.editing')) {
+    if (!onTap || !map || place() === null || (event.target as Element).closest('.map-pin, .map-room, .map-controls, .map-tools, .map-layers, .zone-layer.editing')) {
       return;
     }
     const from = pressed.current;
     if (from && (from.strayed || Math.hypot(event.clientX - from.x, event.clientY - from.y) > STILL)) {
       return;
     }
-    // The box of the picture as drawn, with the zoom.
-    const box = image.getBoundingClientRect();
+    // The box of the map as drawn, with the zoom.
+    const box = map.getBoundingClientRect();
     if (box.width > 0 && box.height > 0) {
       onTap((event.clientX - box.left) / box.width, (event.clientY - box.top) / box.height);
     }
@@ -343,23 +357,31 @@ function Frame({
     shown && moved
       ? ({ tabIndex: 0, role: 'group', 'aria-label': t('map.zoomed'), onKeyDown } as const)
       : {};
-  /** What the overlay is told; null while there is no loaded picture to draw on. */
-  const place = (): OverlayPlace | null => {
-    const loaded = imageRef.current;
+  /** The surface to draw on; null while there is no loaded picture. */
+  const source = (): MapSource | null => {
+    const image = surface.current as HTMLImageElement | null;
     const found = shape.current;
     // The shape is of the picture that loaded last, which this one is once it
     // loaded: the image keeps its last picture until the next one has loaded. The
     // picture of another floor may have the same size, known before it loaded.
     if (
-      !loaded ||
+      !image ||
       !found ||
       shape.entity !== entity ||
-      loaded.naturalWidth !== found.width ||
-      loaded.naturalHeight !== found.height
+      image.naturalWidth !== found.width ||
+      image.naturalHeight !== found.height
     ) {
       return null;
     }
-    const { box } = found;
+    return found;
+  };
+  /** What the overlay is told; null while there is nothing to draw on. */
+  const place = (): OverlayPlace | null => {
+    const drawn = source();
+    if (!drawn) {
+      return null;
+    }
+    const { width, height, box } = drawn;
     // The whole map is as large as the view leaves it, by its room.
     const whole = viewSize && {
       width: viewSize.width / room.x,
@@ -369,25 +391,25 @@ function Frame({
     const viewAt = ({ scale, x, y }: Zoom): Area => {
       const [across, down] = [room.x / (2 * scale), room.y / (2 * scale)];
       return {
-        x0: (box.x + (x - across) * box.width) / found.width,
-        y0: (box.y + (y - down) * box.height) / found.height,
-        x1: (box.x + (x + across) * box.width) / found.width,
-        y1: (box.y + (y + down) * box.height) / found.height,
+        x0: (box.x + (x - across) * box.width) / width,
+        y0: (box.y + (y - down) * box.height) / height,
+        x1: (box.x + (x + across) * box.width) / width,
+        y1: (box.y + (y + down) * box.height) / height,
       };
     };
     const seen = viewAt(zoom);
     /** A box at the right edge of the layer of the buttons, which is `1 / INSET` of the whole map. */
     const atRight = (size: Size, top: boolean) => {
-      const across = (px: number) => (box.x + box.width * (0.5 + 0.5 / INSET - px / whole!.width)) / found.width;
-      const down = (px: number) => (box.y + box.height * (0.5 + (top ? -1 : 1) * (0.5 / INSET - px / whole!.height))) / found.height;
+      const across = (px: number) => (box.x + box.width * (0.5 + 0.5 / INSET - px / whole!.width)) / width;
+      const down = (px: number) => (box.y + box.height * (0.5 + (top ? -1 : 1) * (0.5 / INSET - px / whole!.height))) / height;
       const [near, far] = [down(FROM_EDGE), down(FROM_EDGE + size.height)];
       return { x0: across(FROM_EDGE + size.width), x1: across(FROM_EDGE), y0: Math.min(near, far), y1: Math.max(near, far) };
     };
     return {
-      natural: { width: loaded.naturalWidth, height: loaded.naturalHeight },
+      natural: { width, height },
       shown: whole && {
-        width: (whole.width * found.width) / box.width,
-        height: (whole.height * found.height) / box.height,
+        width: (whole.width * width) / box.width,
+        height: (whole.height * height) / box.height,
       },
       whole,
       scale: zoom.scale,
@@ -473,12 +495,12 @@ function Frame({
               {(onLoad) => {
                 const over = overlay && place();
                 return (
-                  <div class="map-zoom" style={{ transform: transform(zoom) }}>
+                  <div class={`map-zoom${moving.current ? ' moving' : ''}`} style={{ transform: transform(zoom) }}>
                     {/* The map has round corners, but for an enlarged one, which cut off
                         the picture but not what is drawn over it. */}
                     <div class="map-clip" style={{ '--unzoom': String(1 / zoom.scale) }}>
                       <img
-                        ref={imageRef}
+                        ref={surface as RefObject<HTMLImageElement>}
                         class="map"
                         src={shown.url}
                         alt={t('map.alt', { name: shown.name })}

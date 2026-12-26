@@ -15,6 +15,7 @@ import {
   shot,
   sticking,
   test,
+  mapOf,
 } from './card';
 import { WIDTHS } from './widths';
 
@@ -282,7 +283,7 @@ test('the map shows its content, not the margins of the picture', async ({ page 
   const card = await openDemo(page, { state: 'idle' });
   await loadedMap(card);
   const view = (await card.locator('.map-zoom').boundingBox())!;
-  const image = (await card.locator('img.map').boundingBox())!;
+  const image = (await mapOf(card).boundingBox())!;
   // The picture is 520 wide, of which the whole map shows 408, from 56, 32.
   expect(Math.abs(image.width - (view.width * 520) / 408)).toBeLessThanOrEqual(1);
   expect(Math.abs(image.x - (view.x - (view.width * 56) / 408))).toBeLessThanOrEqual(1);

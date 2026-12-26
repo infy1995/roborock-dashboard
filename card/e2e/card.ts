@@ -298,6 +298,12 @@ const MAPS = [
 ];
 
 /**
+ * What is drawn as the map (the picture), in a card or in a part of it. Not every
+ * `.map`: the ring of a chosen room has that class too.
+ */
+export const mapOf = (scope: Page | Locator): Locator => scope.locator('.map-clip > .map');
+
+/**
  * Waits for a map of the demo and for the card to draw again with the area it
  * shows of the picture, so that it can be measured. Returns its frame.
  */

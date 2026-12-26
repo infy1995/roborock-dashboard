@@ -223,6 +223,7 @@ function Field({
   on = grid,
   single = false,
   language = 'en',
+  drawing = false,
 }: {
   start?: Zone[];
   editable?: boolean;
@@ -230,12 +231,14 @@ function Field({
   on?: typeof grid;
   single?: boolean;
   language?: string;
+  /** An <svg class="map"> where the picture stands. */
+  drawing?: boolean;
 }) {
   const [zones, setZones] = useState<Zone[]>(start);
   return (
     <div class="map-view">
       <div class="map-zoom">
-        <img class="map" />
+        {drawing ? <svg class="map" /> : <img class="map" />}
         <ZoneLayer
           zones={zones}
           grid={on}
@@ -261,7 +264,7 @@ async function field(props: Parameters<typeof Field>[0] = {}) {
   changes = [];
   box = new DOMRect(0, 0, 400, 300);
   const root = await mount(<Field {...props} />);
-  vi.spyOn(root.querySelector('img.map')!, 'getBoundingClientRect').mockImplementation(() => box);
+  vi.spyOn(root.querySelector('.map')!, 'getBoundingClientRect').mockImplementation(() => box);
   return root;
 }
 
@@ -628,6 +631,23 @@ describe('drawing the zones on the map', () => {
     box = new DOMRect(0, 0, 0, 0);
     await drag(layer(root), [40, 30], [140, 150]);
     expect(changes).toEqual([]);
+  });
+});
+
+describe('the zones on a drawing in place of the picture', () => {
+  it('draws a zone with a drag of the mouse, in fractions of the drawing', async () => {
+    const root = await field({ drawing: true });
+    await drag(layer(root), [40, 30], [100, 100], [140, 150]);
+    expect(changes).toEqual([[[ROOM_ZONE], 'drawn']]);
+  });
+
+  it('puts the zone of Add zone in the part of the drawing on the screen', async () => {
+    const root = await field({ drawing: true });
+    // Zoomed twice: the view shows the lower right quarter of the drawing.
+    box = new DOMRect(-400, -300, 800, 600);
+    vi.spyOn(root.querySelector('.map-view')!, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 400, 300));
+    await act(() => root.querySelector<HTMLElement>('.map-tool-add')!.click());
+    expect(shownZones(root)).toEqual([[...placeZone(grid, FRAME, [], [0.5, 0.5, 1, 1])]]);
   });
 });
 
