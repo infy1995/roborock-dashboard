@@ -2,7 +2,7 @@ import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import commands from '../../../tests/fixtures/websocket/commands.json';
 import { fakeHass, mount, pendingWS, settle, VACUUM } from '../testing/fake-hass';
-import { houseGrid } from '../testing/zones';
+import { HOUSE, houseGrid } from '../testing/zones';
 import type { Hass } from './hass';
 import {
   decodeCells,
@@ -12,6 +12,7 @@ import {
   paintRooms,
   gridOf,
   MAP_ROOMS,
+  middleAcross,
   ringRoom,
   roomAt,
   roomOutline,
@@ -152,6 +153,14 @@ describe('the rooms painted', () => {
     greyMask(new Uint8Array([0, 1, 2, 2]), into);
     expect([3, 7, 11, 15].map((alpha) => into[alpha])).toEqual([0, 210, 210, 210]);
     expect([...cellsOf(houseGrid)]).toEqual([[1, 4800], [2, 9600]]);
+  });
+});
+
+describe('the middle of the rooms', () => {
+  it('is that of their cells across the picture, or of the picture without rooms', () => {
+    expect(middleAcross(houseGrid)).toBe(0.5);
+    expect(middleAcross(gridOf({ ...HOUSE, cells: 'a120b40'.repeat(120) })!)).toBe(0.875);
+    expect(middleAcross(gridOf({ ...HOUSE, cells: 'a19200' })!)).toBe(0.5);
   });
 });
 

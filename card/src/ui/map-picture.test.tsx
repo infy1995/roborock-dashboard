@@ -341,6 +341,27 @@ describe('map picture proportions', () => {
       expect(root.querySelector('.map-controls')).toBeNull();
     });
 
+    it('draw nothing and take no tap for the next floor before its picture loaded, also one of the same size', async () => {
+      const overlay = vi.fn(() => 'over');
+      const onTap = vi.fn();
+      const root = await mount(shown('image.map', { overlay }));
+      await loaded(root, 600, 1000);
+      expect(overlay).toHaveBeenCalled();
+      overlay.mockClear();
+      await mount(shown('image.upstairs', { overlay, onTap }), root);
+      // Its size is known before the rest of it loaded, and the card is drawn anew.
+      Object.defineProperties(image(root)!, { naturalWidth: { value: 600, configurable: true }, naturalHeight: { value: 1000, configurable: true } });
+      await mount(shown('image.upstairs', { overlay, onTap }), root);
+      vi.spyOn(image(root)!, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 60, 100));
+      await act(() => image(root)!.click());
+      expect(overlay).not.toHaveBeenCalled();
+      expect(onTap).not.toHaveBeenCalled();
+      await loaded(root, 600, 1000);
+      await act(() => image(root)!.click());
+      expect(overlay).toHaveBeenCalled();
+      expect(onTap).toHaveBeenCalledOnce();
+    });
+
     it('hold the place of the placeholder', async () => {
       vi.stubGlobal('IntersectionObserver', FakeObserver);
       remember();

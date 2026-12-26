@@ -182,7 +182,7 @@ export interface CleanSight {
   active: boolean;
   /** The rooms the robot reports for the clean (`task_rooms`). */
   taskRooms: readonly number[];
-  /** How often the connection was ready again. */
+  /** How often the connection was ready again or replaced. */
   epoch: number;
 }
 

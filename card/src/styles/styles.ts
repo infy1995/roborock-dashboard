@@ -1428,7 +1428,9 @@ path.limit-mark {
   outline: calc(3px * var(--unzoom, 1)) solid var(--primary-color);
   outline-offset: calc(3px * var(--unzoom, 1));
 }
-/* The number and the size at the zone's upper left corner, as the boards draw them. */
+/* The number and the size at the zone's upper left corner, as the boards draw them;
+   in the right half of the map at its upper right corner, so that the label of a
+   narrow zone at the edge grows into the map and is not cut (.zones-cut). */
 .zone-label {
   position: absolute;
   left: 0;
@@ -1441,6 +1443,11 @@ path.limit-mark {
   transform-origin: 0 0;
   white-space: nowrap;
   pointer-events: none;
+}
+.map-zone.at-right > .zone-label {
+  right: 0;
+  left: auto;
+  transform-origin: 100% 0;
 }
 .zone-number {
   display: grid;

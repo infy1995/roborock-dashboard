@@ -76,6 +76,19 @@ export function roomsOf(grid: RoomGrid): Set<number> {
   return new Set(grid.cells.filter((room) => room !== 0));
 }
 
+/** How far across the picture the middle of its rooms is, in fractions of it: the picture may have wide margins. Half without rooms. */
+export function middleAcross(grid: RoomGrid): number {
+  const { width } = grid.payload;
+  let [left, right] = [width, 0];
+  grid.cells.forEach((room, at) => {
+    if (room !== 0) {
+      left = Math.min(left, at % width);
+      right = Math.max(right, (at % width) + 1);
+    }
+  });
+  return right > left ? (left + right) / 2 / width : 0.5;
+}
+
 /** How many cells (5 cm by 5 cm) each room of the grid has. */
 export function cellsOf(grid: RoomGrid): Map<number, number> {
   const counts = new Map<number, number>();

@@ -10,8 +10,8 @@
 // The one area added to a clean that runs is drawn with the same layer
 // (`single`), button and full screen (`MapDialog`), from ui/added-area.tsx.
 import type { ComponentChildren } from 'preact';
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import type { RoomGrid } from '../data/map-rooms';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { middleAcross, type RoomGrid } from '../data/map-rooms';
 import type { MapFrame } from '../data/types';
 import {
   between,
@@ -149,6 +149,7 @@ export function ZoneLayer({
     setDraftState(next);
   };
   const shown = draft ?? zones;
+  const middle = useMemo(() => middleAcross(grid), [grid]);
   const dragging = draft !== null;
   useLayoutEffect(() => {
     if (dragging) {
@@ -413,6 +414,7 @@ export function ZoneLayer({
               area={single ? 'area' : 'zones'}
               focusBack={focusBack}
               invalid={problem !== null}
+              right={(x1 + x2) / 2 > middle}
               style={style}
               attributes={
                 editable
@@ -465,6 +467,7 @@ function ZoneBox({
   area,
   focusBack,
   invalid,
+  right,
   style,
   attributes,
   children,
@@ -473,6 +476,8 @@ function ZoneBox({
   area: MapEdit;
   focusBack?: { current: HTMLElement | null };
   invalid: boolean;
+  /** In the right half of the map: its label grows to the left, as the map is cut at its edge. */
+  right: boolean;
   style: Record<string, string>;
   attributes: Record<string, unknown>;
   children: ComponentChildren;
@@ -493,7 +498,7 @@ function ZoneBox({
     }
   });
   return (
-    <div ref={self} class={`map-zone${invalid ? ' invalid' : ''}`} data-zone={index} style={style} {...attributes}>
+    <div ref={self} class={`map-zone${invalid ? ' invalid' : ''}${right ? ' at-right' : ''}`} data-zone={index} style={style} {...attributes}>
       {children}
     </div>
   );

@@ -516,6 +516,12 @@ const edgesHit = (map: Locator) =>
       return target.contains(root.elementFromPoint(right - 5, top + height / 2));
     });
   });
+/** How far the label of the only zone reaches beyond the cut of the map, and beside its zone, on the right. */
+const labelBeyond = (map: Locator) =>
+  map.evaluate((view) => {
+    const right = (name: string) => view.querySelector(name)!.getBoundingClientRect().right;
+    return { cut: Math.max(0, right('.zone-size') - right('.map-cut.zones-cut')), zone: Math.max(0, right('.zone-label') - right('.map-zone')) };
+  });
 const ALL_HIT = [true, true, true];
 /** On the margin of a picture that has one, and at the right and the upper edge of the whole map. */
 const ON_MARGIN = { '--x1': '0.7', '--y1': '0.4', '--x2': '1', '--y2': '0.6' };
@@ -564,6 +570,18 @@ test('a zone on the margin of the picture does not widen a panel of two columns,
       expect(await edgesHit(map)).toEqual(ALL_HIT);
     }
   }).toPass({ timeout: 5000 });
+  // A narrow zone drawn at the right edge of the map keeps its size in sight.
+  await map.locator('.zone-remove').click();
+  await expect(map.locator('.map-zone')).toHaveCount(0);
+  const { x, y, width, height } = (await map.locator('.map-over').boundingBox())!;
+  await page.mouse.move(x + width - 12, y + height * 0.4);
+  await page.mouse.down();
+  await page.mouse.move(x + width - 8, y + height * 0.5);
+  await page.mouse.move(x + width - 2, y + height * 0.6);
+  await page.mouse.up();
+  await expect(map.locator('.zone-size')).toContainText('too small');
+  expect(await labelBeyond(map)).toEqual({ cut: 0, zone: 0 });
+  expect(await edgesHit(map)).toEqual(ALL_HIT);
 });
 
 // The rooms of a room clean that runs: that the dimming and the ring are drawn

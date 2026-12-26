@@ -348,10 +348,12 @@ function Frame({
     const loaded = imageRef.current;
     const found = shape.current;
     // The shape is of the picture that loaded last, which this one is once it
-    // loaded: the image keeps its last picture until the next one has loaded.
+    // loaded: the image keeps its last picture until the next one has loaded. The
+    // picture of another floor may have the same size, known before it loaded.
     if (
       !loaded ||
       !found ||
+      shape.entity !== entity ||
       loaded.naturalWidth !== found.width ||
       loaded.naturalHeight !== found.height
     ) {

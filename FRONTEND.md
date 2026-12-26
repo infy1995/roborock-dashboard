@@ -1381,7 +1381,9 @@ are the rules of the controls, which the pull requests that add them keep; where
   chosen and the grid gone, it stays chosen and dimmed. A zone is kept in
   fractions of the map's picture, whatever the zoom, with its edges on the
   edges of the robot's cells of 50 mm (each change puts them there, `onCells`
-  of `data/zones.ts`, which holds the zones' maths), and sent so, to six
+  of `data/zones.ts`, which holds the zones' maths), its number and size at its upper
+  left corner, or at the right one in the right half of the map, where they would be cut
+  at the map's edge, and sent so, to six
   decimals; the card uses the frame only to show a zone's size in metres (one
   decimal) and to tell a zone the integration would refuse, both computed from
   the places as they are sent and rounded to cells as the integration rounds
