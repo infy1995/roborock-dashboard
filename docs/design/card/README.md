@@ -156,8 +156,8 @@ the card does not have them yet, so a comparison skips them:
 - the Parts rows of the boards other than `now-parts-states-wide` and `now-parts-phone` are drawn
   plain, without the chevron: in the card every row is a button, also with
   `controls: false`, and those two boards win.
-- the map of an opened patrol with the line under it and the button of its photos, on `history-patrols-wide`
-  and `history-patrols-phone` (release 0.21.0), are not built.
+- the button of the photos of an opened patrol, on `history-patrols-wide`
+  and `history-patrols-phone` (release 0.21.0), is not built.
 
 ## The 0.13.0 boards
 
