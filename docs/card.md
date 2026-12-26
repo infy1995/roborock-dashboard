@@ -865,9 +865,10 @@ The button in the upper right corner of the map opens a menu with a switch for e
   screen has no sign. One that reaches past the map is drawn on beside it, as far as the frame goes; zoom out or
   move the map to see the rest. Under the map stands how many there are of each; "no data" means that the
   map did not tell that kind, not that there are none. The card only shows them: you
-  change them in the Roborock app, and the map shows the change once Home Assistant has read the map
-  again. The switch is there only when the map has any, or did not tell one of the kinds; without it, there
-  are none or the map told nothing of them. If you turned on the no-go zones, no mopping zones or virtual walls in the map
+  change them in the Roborock app. While the vacuum rests, the map shows the change within about 10 to 40
+  seconds, or up to about 70 seconds when Home Assistant reaches the vacuum only over the Roborock
+  cloud; during a clean, with the next map that Home Assistant reads. The switch is there only when the map
+  has any, or did not tell one of the kinds; without it, there are none or the map told nothing of them. If you turned on the no-go zones, no mopping zones or virtual walls in the map
   options of Home Assistant's Roborock integration (they are off by default), they are already in the picture
   of the map: this layer then draws them a second time, and its switch does not remove those of the picture.
 

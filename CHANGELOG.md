@@ -9,6 +9,11 @@ changes bump the minor version.
 
 ## [Unreleased]
 
+### Fixed
+
+- **No-go zones, no-mop zones and walls changed in the Roborock app** now show on the map within about a minute
+  also while the vacuum rests on its dock. Before, they showed only with the next clean.
+
 ## [0.21.0] - 2026-12-26
 
 ### Added
