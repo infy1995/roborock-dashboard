@@ -30,9 +30,17 @@ export interface SuggestionStart {
   open(): void;
 }
 
+/** The last row of the list, which opens the deletion of them all (ui/room-reset.tsx). */
+export interface ResetStart {
+  open(): void;
+}
+
+/** The settings of the rooms where they are shown, with what the rooms are called. */
 export interface RoomsShown extends Pick<RoomSettingsView, 'status' | 'rooms' | 'modes' | 'read'> {
   /** What opens the suggestion for them (ui/room-advice.tsx). */
   suggest?: SuggestionStart;
+  /** Left out where no room has settings of its own. */
+  reset?: ResetStart;
   /** The map they are of; null while it is not known. */
   map: number | null;
   names: Record<string, string>;
@@ -260,9 +268,11 @@ function RoomSettings({
   const head = useRef<HTMLElement>(null);
   const rows = useRef(new Map<number, HTMLElement | null>());
   useRowFocus(box, () => [openRoom === null ? null : rows.current.get(openRoom), head.current], 'room settings');
-  // Not over a change on its way, whose answer the suggestion would not know.
-  const { suggest } = table;
-  const waits = disabled || controls.roomValues.size > 0 || status !== 'ready';
+  // Not over a change on its way, whose answer the suggestion would not know; nor does a
+  // room change while the suggestion is on its way, which would propose to undo it.
+  const { suggest, reset } = table;
+  const asking = suggest?.asking === true;
+  const waits = disabled || controls.roomValues.size > 0 || status !== 'ready' || asking;
 
   return (
     <div ref={box}>
@@ -286,10 +296,10 @@ function RoomSettings({
               class="control control-tinted suggest-start"
               icon="suggest"
               label={t('suggest.start')}
-              disabled={waits || suggest.asking}
+              disabled={waits}
               pending={suggest.asking}
               onPress={() => {
-                if (!waits && !suggest.asking) {
+                if (!waits) {
                   suggest.open();
                 }
               }}
@@ -307,13 +317,25 @@ function RoomSettings({
               name={name}
               modes={table.modes}
               controls={controls}
-              disabled={disabled}
+              disabled={disabled || asking}
               open={openRoom === room.id}
               rowRef={(element) => rows.current.set(room.id, element)}
               onTap={() => setOpened(openRoom === room.id ? null : { map, id: room.id })}
               t={t}
             />
           ))}
+          {reset && (
+            <div class="setting-item">
+              <SettingRow
+                class="room-reset-start"
+                icon="delete"
+                label={t('reset.start')}
+                off={waits}
+                end="next"
+                onTap={() => !waits && reset.open()}
+              />
+            </div>
+          )}
         </div>
       )}
     </div>

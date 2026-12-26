@@ -830,7 +830,8 @@ class CleanDataSource(Protocol):
 
         The order of the rooms and their settings (``_MQTT_COMMANDS``) go over MQTT
         at once and are not sent again, except by the library's usual way when they
-        surely did not go out.
+        surely did not go out, and with ``once`` not then either: that way could send
+        them over both connections.
         """
         ...
 
@@ -1840,13 +1841,15 @@ class RawCommandSource:
         )
 
     async def _async_send_over_mqtt(
-        self, command: str, params: list[Any] | dict[str, Any]
+        self, command: str, params: list[Any] | dict[str, Any], *, once: bool
     ) -> object:
         """Send one of ``_MQTT_COMMANDS`` over the library's MQTT channel, once.
 
         The channel is that of core's map list, the library's public one that has no
         second connection to send over. Only what surely did not go out is sent the
-        library's usual way; any other failure passes through.
+        library's usual way; any other failure passes through. With ``once`` each does:
+        the usual way goes on to the cloud after any failure of the local connection,
+        also one after the publish.
         """
         short = short_id(str(read_attr(self._device_info, "duid") or ""))
         why: Exception
@@ -1864,6 +1867,14 @@ class RawCommandSource:
                 why = err
             else:
                 return response
+        if once:
+            _LOGGER.debug(
+                "Sending %s of %s over MQTT failed before it went out (%s), not sent",
+                command,
+                short,
+                type(why).__name__,
+            )
+            raise why
         _LOGGER.debug(
             "Sending %s of %s over MQTT failed before it went out (%s), "
             "sent the usual way",
@@ -1877,15 +1888,14 @@ class RawCommandSource:
     async def async_send(
         self, command: str, params: list[Any] | dict[str, Any], *, once: bool = False
     ) -> object:
-        send = (
-            self._async_send_over_mqtt
-            if command in _MQTT_COMMANDS
-            else self._api.command.send
-        )
         with _timeouts_told_apart(ControlTimeout, "control"):
             try:
                 async with asyncio.timeout(SEND_ONCE_SECONDS if once else None):
-                    response: object = await send(command, params)
+                    response: object = await (
+                        self._async_send_over_mqtt(command, params, once=once)
+                        if command in _MQTT_COMMANDS
+                        else self._api.command.send(command, params)
+                    )
             except TimeoutError as err:
                 raise ControlTimeout("a control request timed out") from err
             except RoborockException as err:

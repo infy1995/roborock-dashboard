@@ -258,11 +258,11 @@ function NowZones(
       ? { ...controls.rooms, chosen: draft, toggle: (id) => controls.order.set(toggled(draft, id)) }
       : null;
   const saving = controls?.savingOrder === true;
-  // Nor while a suggestion for the rooms stands in the place of Clean: it chooses nothing.
-  const suggesting = !phone && !!controls?.suggestion;
+  // Nor while a page of Room settings stands in the place of Clean: it chooses nothing.
+  const paged = !phone && !!(controls?.suggestion ?? controls?.reset);
   // Else in Rooms, while Clean is offered, the rooms stand on the map and a tap chooses one.
   const choosing =
-    !draft && !area && !suggesting && taskRooms.length === 0 && controls && controls.buttons.main?.kind === 'clean' && controls.rooms.area === 'rooms'
+    !draft && !area && !paged && taskRooms.length === 0 && controls && controls.buttons.main?.kind === 'clean' && controls.rooms.area === 'rooms'
       ? controls
       : null;
   const ring = taskGrid ? ringRoom(taskRooms, live.rooms, data.facts.currentRoom) : null;
@@ -484,6 +484,7 @@ function NowZones(
               order={orderAction}
               editor={editor}
               suggestion={data.controls.suggestion}
+              reset={data.controls.reset}
               t={t}
             />
           )}

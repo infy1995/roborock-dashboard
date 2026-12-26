@@ -1,10 +1,9 @@
 // The suggestion for the rooms (the boards' now-room-suggestion-*): the draft that "Choose
 // automatically" of Room settings opens, in the place of the Clean section on wide and
-// medium cards and of the settings in the sheet of a phone. The goals with the time they
+// medium cards and of the settings in the sheet of a phone (ui/room-page.tsx). The goals with the time they
 // take, every room with what it gets and why, and Save and Cancel. What the draft is, is
 // data/room-advice.ts; nothing goes to the vacuum but by Save. An open room has the same
 // choices as in Room settings (`Choices` of ui/room-settings.tsx), which change the draft.
-import type { Ref } from 'preact';
 import { useRef, useState } from 'preact/hooks';
 import type { SettingKey } from '../data/controls';
 import { GOALS, type DraftRoom, type RoomAdvice } from '../data/room-advice';
@@ -17,9 +16,9 @@ import type { Translate } from '../i18n';
 import { Icon } from './icon';
 import { Level } from './level';
 import { RadioTabs } from './radio-tabs';
+import type { RoomPage } from './room-page';
 import { Choices, byName, useRowFocus, type RoomsShown } from './room-settings';
 import { SaveRow } from './save-row';
-import { Section } from './section';
 import { SettingRow } from './setting-list';
 
 /** An open suggestion, with what it needs of the settings of the rooms and of the controls. */
@@ -140,7 +139,7 @@ function AdviceRoom({
 }
 
 /** The goals and the rooms, between the head and `SuggestionActions` of either place. */
-export function SuggestionBody({ suggestion, t }: { suggestion: Suggestion; t: Translate }) {
+function SuggestionBody({ suggestion, t }: { suggestion: Suggestion; t: Translate }) {
   const { goal, minutes, basic, saving, rooms, sameAsUsual: same } = suggestion;
   const [openRoom, setOpenRoom] = useState<number | null>(null);
   const box = useRef<HTMLDivElement>(null);
@@ -185,7 +184,7 @@ export function SuggestionBody({ suggestion, t }: { suggestion: Suggestion; t: T
 }
 
 /** Save and Cancel, with the line that says why Save waits. */
-export function SuggestionActions({ suggestion, t }: { suggestion: Suggestion; t: Translate }) {
+function SuggestionActions({ suggestion, t }: { suggestion: Suggestion; t: Translate }) {
   const { changes, tooMany, known, saving, blocked, rooms, status } = suggestion;
   const waits = !known || blocked || tooMany > 0 || changes.size === 0;
   const why = blocked && !saving
@@ -214,12 +213,13 @@ export function SuggestionActions({ suggestion, t }: { suggestion: Suggestion; t
   );
 }
 
-/** The suggestion in the place of the Clean section, on wide and medium cards. */
-export function SuggestionSection({ suggestion, sectionRef, t }: { suggestion: Suggestion; sectionRef: Ref<HTMLElement>; t: Translate }) {
-  return (
-    <Section class="controls part-controls" icon="suggest" title={t('suggest.title')} sectionRef={sectionRef}>
-      <SuggestionBody suggestion={suggestion} t={t} />
-      <SuggestionActions suggestion={suggestion} t={t} />
-    </Section>
-  );
-}
+export const suggestionPage = (suggestion: Suggestion, t: Translate): RoomPage => ({
+  id: 'suggestion',
+  icon: 'suggest',
+  title: t('suggest.title'),
+  waits: suggestion.saving,
+  close: suggestion.close,
+  from: '.suggest-start',
+  body: <SuggestionBody suggestion={suggestion} t={t} />,
+  actions: <SuggestionActions suggestion={suggestion} t={t} />,
+});

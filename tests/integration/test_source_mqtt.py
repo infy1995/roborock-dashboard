@@ -7,6 +7,7 @@ a second write of it could undo a newer change.
 
 from __future__ import annotations
 
+import asyncio
 import dataclasses
 import logging
 from collections.abc import Callable
@@ -42,6 +43,45 @@ NOT_CONNECTED = (
     "Failed to publish MQTT message: Could not publish message, "
     "MQTT client not connected"
 )
+
+# Failures of the MQTT way before anything went out.
+NOT_SENT = pytest.mark.parametrize(
+    ("step", "error"),
+    [
+        ("publish", RoborockException(NOT_CONNECTED)),
+        ("publish", RoborockException("Failed to encode MQTT message: made up")),
+        ("subscribe", MqttSessionException("Error subscribing to topic: made up")),
+        ("subscribe", MqttSessionException("Error starting MQTT session: made up")),
+        (
+            "subscribe",
+            MqttSessionException("Unexpected error starting session: made up"),
+        ),
+        (
+            "subscribe",
+            RoborockException("Authorization error starting MQTT session: made up"),
+        ),
+        # A session that did not start in time, as behind a firewall that drops it.
+        (
+            "subscribe",
+            MqttSessionException("Error starting MQTT session: made up timed out"),
+        ),
+        (
+            "subscribe",
+            MqttSessionException(
+                "Unexpected error starting session: made up timed out"
+            ),
+        ),
+        (
+            "subscribe",
+            RoborockException(
+                "Authorization error starting MQTT session: made up timed out"
+            ),
+        ),
+    ],
+)
+# The deletion of the settings of all rooms, which goes ``once``.
+RESET = ("set_customize_clean_mode", [])
+NOT_AT_ALL = "Sending {} of ...ABCD over MQTT failed before it went out ({}), not sent"
 
 
 @dataclasses.dataclass
@@ -193,40 +233,7 @@ async def test_without_the_channel_the_library_s_own_way_is_taken(
     assert FALLBACK.format(command[0], error) in caplog.messages
 
 
-@pytest.mark.parametrize(
-    ("step", "error"),
-    [
-        ("publish", RoborockException(NOT_CONNECTED)),
-        ("publish", RoborockException("Failed to encode MQTT message: made up")),
-        ("subscribe", MqttSessionException("Error subscribing to topic: made up")),
-        ("subscribe", MqttSessionException("Error starting MQTT session: made up")),
-        (
-            "subscribe",
-            MqttSessionException("Unexpected error starting session: made up"),
-        ),
-        (
-            "subscribe",
-            RoborockException("Authorization error starting MQTT session: made up"),
-        ),
-        # A session that did not start in time, as behind a firewall that drops it.
-        (
-            "subscribe",
-            MqttSessionException("Error starting MQTT session: made up timed out"),
-        ),
-        (
-            "subscribe",
-            MqttSessionException(
-                "Unexpected error starting session: made up timed out"
-            ),
-        ),
-        (
-            "subscribe",
-            RoborockException(
-                "Authorization error starting MQTT session: made up timed out"
-            ),
-        ),
-    ],
-)
+@NOT_SENT
 @BOTH
 async def test_what_surely_was_not_sent_goes_the_library_s_own_way_once(
     wire: Wire,
@@ -300,3 +307,88 @@ async def test_any_other_failure_passes_through_and_nothing_goes_again(
         await wire.source.async_send(*command)
 
     assert wire.published == (0, 0)
+
+
+# The deletion of the settings of all rooms: in no case twice
+
+
+async def test_the_deletion_goes_over_mqtt_once(wire: Wire) -> None:
+    assert await wire.source.async_send(*RESET, once=True) == ["ok"]
+
+    assert wire.published == (0, 1)
+    assert wire.requests == [RESET]
+
+
+@NOT_SENT
+async def test_the_deletion_does_not_go_the_usual_way_either(
+    wire: Wire, caplog: pytest.LogCaptureFixture, step: str, error: RoborockException
+) -> None:
+    """There the cloud follows a local connection that failed after the publish."""
+    getattr(wire.cloud, step).side_effect = error
+
+    with pytest.raises((RoborockException, ControlTimeout)):
+        await wire.source.async_send(*RESET, once=True)
+
+    assert wire.published == (0, 0)
+    assert NOT_AT_ALL.format(RESET[0], type(error).__name__) in caplog.messages
+
+
+@pytest.mark.parametrize(
+    ("breaks", "error"), [(no_property, AttributeError), (not_set_up, ValueError)]
+)
+async def test_the_deletion_without_the_channel_is_not_sent(
+    wire: Wire, breaks: Callable[[SimpleNamespace], None], error: type[Exception]
+) -> None:
+    breaks(wire.api)
+
+    with pytest.raises(error):
+        await wire.source.async_send(*RESET, once=True)
+
+    assert wire.published == (0, 0)
+
+
+async def test_the_robot_s_error_answer_to_the_deletion_is_final(wire: Wire) -> None:
+    wire.errors.append(RoborockException({"code": -10007, "message": "made up"}))
+
+    with pytest.raises(ControlAnswerError):
+        await wire.source.async_send(*RESET, once=True)
+
+    assert wire.published == (0, 1)
+
+
+@pytest.mark.parametrize(
+    ("ours", "library"), [(0.01, 60), (60, 0.01)], ids=["ours", "library"]
+)
+async def test_silence_after_the_deletion_is_a_timeout_whichever_wait_ends_first(
+    wire: Wire, monkeypatch: pytest.MonkeyPatch, ours: float, library: float
+) -> None:
+    monkeypatch.setattr(
+        "custom_components.roborock_dashboard.source.SEND_ONCE_SECONDS", ours
+    )
+    monkeypatch.setattr(v1_channel, "_TIMEOUT", library)
+    wire.cloud.publish_handler = None
+
+    async with asyncio.timeout(5):
+        with pytest.raises(ControlTimeout):
+            await wire.source.async_send(*RESET, once=True)
+
+    assert wire.published == (0, 1)
+
+
+async def test_a_deletion_that_is_stopped_sends_nothing_more(
+    wire: Wire, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(v1_channel, "_TIMEOUT", 60)
+    sent = asyncio.Event()
+
+    async def silent(_message: RoborockMessage) -> None:
+        sent.set()
+
+    wire.cloud.publish_handler = silent
+    request = asyncio.ensure_future(wire.source.async_send(*RESET, once=True))
+    await sent.wait()
+    request.cancel()
+
+    with pytest.raises(asyncio.CancelledError):
+        await request
+    assert wire.published == (0, 1)

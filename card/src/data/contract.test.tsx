@@ -370,6 +370,15 @@ describe('the control command', () => {
     ],
     [
       {
+        action: 'reset_room_settings',
+        map: 0,
+        map_rooms_version: '208732d03d5584ab',
+        settings_version: commands.answers.room_settings.examples.ok.version,
+      },
+      requests.control_reset_room_settings,
+    ],
+    [
+      {
         action: 'custom_rooms',
         map: 0,
         map_rooms_version: '208732d03d5584ab',

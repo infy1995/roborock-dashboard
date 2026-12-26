@@ -118,6 +118,24 @@ describe('Choose automatically', () => {
     expect(suggest.open).not.toHaveBeenCalled();
   });
 
+  it('holds back the choices of the rooms while it is on its way, and leaves the focus where it is', async () => {
+    const chooseRoom = vi.fn();
+    const controls = controlsOf({ chooseRoom });
+    await openRooms({ controls });
+    const room = () => [...root.querySelectorAll<HTMLElement>('.room-rows .setting-row')].find((one) => one.textContent!.startsWith('Kitchen'))!;
+    await tap(room());
+    const other = () => root.querySelector<HTMLElement>('.room-rows .setting-option[aria-pressed="false"]')!;
+    other().focus();
+    const focused = document.activeElement;
+    await again({ controls, rooms: table({ suggest: starting({ asking: true }) }) });
+    expect([waits(other()), room().classList.contains('dim'), document.activeElement]).toEqual([true, true, focused]);
+    await tap(other());
+    expect(chooseRoom).not.toHaveBeenCalled();
+    await again({ controls });
+    await tap(other());
+    expect(chooseRoom).toHaveBeenCalledOnce();
+  });
+
   it('says where a suggestion did not come, and may be asked again', async () => {
     await openRooms({ rooms: table({ suggest: starting({ failed: true }) }) });
     expect(root.querySelector('.setting-rows [role="alert"]')!.textContent).toBe("Couldn't prepare a suggestion. Try again.");

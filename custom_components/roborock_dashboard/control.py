@@ -19,7 +19,8 @@ sends them; the rules are those of ``parsing/clean_modes.py``), ``rooms``
 ``reset_part`` (a part's counter starts again, as the app resets it),
 ``order`` (the cleaning order of the rooms of the current map, as the app
 stores it), ``set_room_settings`` (the settings of some rooms, sent with those of
-all others, as the robot takes only the whole table), ``custom_rooms`` (a clean of
+all others, as the robot takes only the whole table), ``reset_room_settings`` (those of
+all rooms are deleted), ``custom_rooms`` (a clean of
 chosen rooms, each with its own settings, as the app starts it in Customize),
 ``custom_zones`` (the same of drawn zones, with one set of settings for them all),
 ``whole_home`` (a clean of the whole home, as the app starts it),
@@ -191,6 +192,7 @@ ACTIONS: Final = (
     "reset_part",
     "order",
     "set_room_settings",
+    "reset_room_settings",
     "custom_rooms",
     "custom_zones",
     "whole_home",
@@ -1139,18 +1141,26 @@ def _room_changes(data: Mapping[str, object]) -> dict[int, RoomValues]:
     return {cast(int, room["id"]): _values_of_request(room) for room in rooms}
 
 
-def _check_room_settings(context: ControlContext, data: Mapping[str, object]) -> None:
-    """What refuses a change of the settings of rooms without asking the robot.
+def _check_room_table(context: ControlContext, data: Mapping[str, object]) -> MapRooms:
+    """What refuses any write of the settings of rooms; the rooms of the map.
 
     ``not_offered`` for a robot without such settings, ``robot_busy`` unless it waits
     idle or on its dock without an open clean, ``map_changed`` for a map or grid that
-    is not the current one, ``not_offered`` for rooms that are not on it, each once.
-    The values are judged with the table read.
+    is not the current one.
     """
     if not context.features.room_settings:
         raise ControlRefused("not_offered", "no settings of each room")
     _check_waiting_robot(context, _ROOMS_STATES)
-    rooms = _current_rooms(context, data)
+    return _current_rooms(context, data)
+
+
+def _check_room_settings(context: ControlContext, data: Mapping[str, object]) -> None:
+    """What refuses a change of the settings of rooms without asking the robot.
+
+    Also ``not_offered`` for rooms that are not on the map, each once. The values are
+    judged with the table read.
+    """
+    rooms = _check_room_table(context, data)
     ids = [room["id"] for room in cast(list[dict[str, object]], data["rooms"])]
     _segments_of_request(rooms, {"segments": ids}, least=1, most=MAX_ROOM_ID)
 
@@ -1206,8 +1216,36 @@ def _build_room_settings(
 
 def _describe_room_settings(commands: list[RobotCommand]) -> str:
     """How many rooms the table holds, never which."""
-    [(_, params)] = commands  # the one command of ``_build_room_settings``
+    [(_, params)] = commands  # the one command of either row of the table
     return f"a table of {len(params)} room(s)"
+
+
+def _check_reset_rooms(context: ControlContext, data: Mapping[str, object]) -> None:
+    """What refuses to delete the settings of all rooms without asking the robot.
+
+    Also ``not_offered`` while the robot is in custom mode, or may be: it would clean
+    by settings that are gone. The user leaves that mode first, by a control of its
+    own that core's status may not show yet, so what it set counts.
+    """
+    _check_room_table(context, data)
+    if _is_custom(context):
+        raise ControlRefused("not_offered", "in custom mode")
+
+
+def _build_reset_rooms(
+    context: ControlContext, data: Mapping[str, object]
+) -> list[RobotCommand]:
+    """The command that deletes the settings of all rooms: a table of none.
+
+    Compared with the app plugin. Built only from the table read for this very
+    request: nothing goes when it is empty already (``AlreadySet``), nor when it is not
+    the one the user saw (``settings_changed``), as that one was not confirmed.
+    """
+    _check_reset_rooms(context, data)
+    if context.table is not None and not context.table:
+        raise AlreadySet
+    _table_of_request(context, data)
+    return [(ROOM_SETTINGS_COMMAND, [])]
 
 
 async def _async_read_table(
@@ -2163,6 +2201,19 @@ COMMANDS: Final[Mapping[str, CommandRule]] = MappingProxyType(
             waits=True,
             table=True,
         ),
+        "reset_room_settings": CommandRule(
+            action="reset_room_settings",
+            sends=frozenset({ROOM_SETTINGS_COMMAND}),
+            build=_build_reset_rooms,
+            describe=_describe_room_settings,
+            cleaning=False,
+            check=_check_reset_rooms,
+            before=_async_read_table,
+            # A late second send would delete what was set in the app meanwhile. It goes
+            # over MQTT alone, so not at all where that has no connection.
+            once=True,
+            table=True,
+        ),
         "custom_rooms": CommandRule(
             action="custom_rooms",
             sends=frozenset({CUSTOM_ROOMS_COMMAND}),
@@ -2486,7 +2537,7 @@ async def _async_run(
     if rule.device is not None:
         run = _async_run_device if rule.device.camera is None else _async_run_camera
         return await run(manager, rule, rule.device, commands, progress)
-    if action == "set_room_settings" or rule.schedule:
+    if action in {"set_room_settings", "reset_room_settings"} or rule.schedule:
         return await _READS_BACK[action](manager, rule, data, commands, progress)
     # Core's codes just before each command that went through.
     befores: list[dict[str, int | None]] = []
@@ -2638,6 +2689,25 @@ async def _async_run_camera(
     return ControlResult(code)
 
 
+async def _async_write_table(
+    manager: VacuumManager,
+    rule: CommandRule,
+    data: Mapping[str, object],
+    commands: list[RobotCommand],
+    progress: _Progress,
+) -> tuple[Literal["timeout", "failed"] | None, RoomTable | None]:
+    """Write the settings of each room and read them back, in this one control.
+
+    What became of the write (``None``: the robot said ok) and the table read after
+    it, ``None`` without a read of the map of the request.
+    """
+    [(name, params)] = commands  # the one command of either row of the table
+    manager.forget_room_settings()
+    progress.sent = True
+    outcome = await _async_send(manager, rule.action, name, params, once=rule.once)
+    return outcome, await _async_read_back_table(manager, data)
+
+
 async def _async_run_table(
     manager: VacuumManager,
     rule: CommandRule,
@@ -2645,21 +2715,18 @@ async def _async_run_table(
     commands: list[RobotCommand],
     progress: _Progress,
 ) -> ControlResult:
-    """Write the settings of each room and read them back, in this one control.
+    """Write the settings of some rooms, with those of all others.
 
-    The read decides: with the change there it is ``ok`` whatever the robot answered,
-    as it may confirm a write late or not at all, and ``timeout`` when the robot said
-    ``ok`` without it. Without a read of the map of the request the answer to the
-    write counts.
+    The read after it decides: with the change there it is ``ok`` whatever the
+    robot answered, as it may confirm a write late or not at all, and ``timeout`` when
+    the robot said ``ok`` without it. Without a read of the map of the request the
+    answer to the write counts.
     """
-    [(name, params)] = commands  # the one command of ``_build_room_settings``
+    [(_, params)] = commands  # the one command of ``_build_room_settings``
     short = short_id(manager.duid)
     features, changes = manager.source.features(), _room_changes(data)
-    manager.forget_room_settings()
-    progress.sent = True
-    outcome = await _async_send(manager, rule.action, name, params, once=rule.once)
+    outcome, table = await _async_write_table(manager, rule, data, commands, progress)
     code: ControlCode = outcome or "ok"
-    table = await _async_read_back_table(manager, data)
     if table is None:
         found = "not read back"
     else:
@@ -2681,6 +2748,32 @@ async def _async_run_table(
                 others,
             )
     _LOGGER.debug("Control %s of %s: %s (%s)", rule.action, short, code, found)
+    return ControlResult(code)
+
+
+async def _async_run_reset_rooms(
+    manager: VacuumManager,
+    rule: CommandRule,
+    data: Mapping[str, object],
+    commands: list[RobotCommand],
+    progress: _Progress,
+) -> ControlResult:
+    """Delete the settings of all rooms.
+
+    ``ok`` only when the table read after it is empty, whatever the robot answered: its
+    word alone proves nothing, also not where that read failed or is of another map.
+    """
+    outcome, table = await _async_write_table(manager, rule, data, commands, progress)
+    code: ControlCode = outcome or "timeout"
+    if table is None:
+        found = "not read back"
+    elif table:
+        found = "read back with settings"
+    else:
+        code, found = "ok", "read back empty"
+    _LOGGER.debug(
+        "Control %s of %s: %s (%s)", rule.action, short_id(manager.duid), code, found
+    )
     return ControlResult(code)
 
 
@@ -2988,6 +3081,7 @@ async def _async_only_turn_on(
 _READS_BACK: Final = MappingProxyType(
     {
         "set_room_settings": _async_run_table,
+        "reset_room_settings": _async_run_reset_rooms,
         "switch_schedule": _async_run_schedule,
         "delete_schedule": _async_run_schedule,
         "save_schedule": _async_run_save,
@@ -3039,11 +3133,13 @@ async def _async_read_back_table(
     """The settings of each room after a write; ``None`` without those of its map.
 
     The current map may have changed since the request: the same room number of
-    another floor, or of rooms divided anew, tells nothing of the write.
+    another floor, or of rooms divided anew, tells nothing of the write. After a read
+    that failed a client's next one asks the robot, without the ten seconds.
     """
     try:
         await manager.async_read_room_table()
     except Exception:  # its type is in the log of the read
+        manager.forget_room_settings()
         return None
     kept = manager.room_settings_answer().kept
     asked = data["map"], data["map_rooms_version"]

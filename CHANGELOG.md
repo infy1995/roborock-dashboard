@@ -15,6 +15,9 @@ changes bump the minor version.
   the suction, water and passes of every room, from its kind, its floor and how the vacuum
   usually cleans in your home. You see why, choose Quicker, Usual or More thorough, change what you like, and nothing goes to
   the vacuum until you save. Tried on a simulated vacuum only.
+- **Delete the settings of all rooms.** The last row of Room settings does it, after a warning and a
+  switch to confirm. The vacuum first switches to Vacuum, then the settings of all rooms are deleted. This cannot be
+  undone, and needs the Roborock cloud. Tried on a simulated vacuum only.
 - **How many patrols there were.** Patrols in History shows the number and the total time of the
   patrols that Home Assistant has recorded, and since when.
 - **The map of a patrol.** A patrol opened in History shows its map with the route the vacuum drove, also

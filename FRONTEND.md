@@ -402,7 +402,8 @@ Checking) and does not renumber this rule as 6. -->
     the zones of a tab), the way back of what opens in place of a list on a phone `Back` (`ui/back.tsx`), the row of a
     thing that opens and has a switch of its own `EntryRow` (`ui/setting-list.tsx`), the question before
     what cannot be undone `Question` (`ui/question.tsx`: a part's counter, Delete of a schedule), Save and Cancel in the place of Clean
-    `SaveRow` (`ui/save-row.tsx`: the order, the suggestion for the rooms), the choice of one of a
+    `SaveRow` (`ui/save-row.tsx`: the order, the suggestion for the rooms), what a button of Room settings opens over them
+    `RoomPage` (`ui/room-page.tsx`: the suggestion and the deletion, in the place of the Clean section or in the sheet of a phone), the choice of one of a
     few things side by side as radio buttons `RadioTabs` (`ui/radio-tabs.tsx`: What to clean, how often a clean of the schedule runs, what History shows, weeks or months, the goals of a suggestion with a `note` under each; its arrow keys are `onRadioKey`), a value as a level that a list compares `Level` (`ui/level.tsx`: an icon and a few bars, with the value in words as its name), one figure over time as bars of which one is chosen `Bars` (`ui/bars.tsx`: the statistics), the one choice of a
     setting `SettingChoice` (`ui/settings.tsx`: chips or the water slider, for
     the rows and the phone's sheet `SettingsSheet`) with `RowChoices` around it (the choices
@@ -922,6 +923,25 @@ are the rules of the controls, which the pull requests that add them keep; where
     Which room is open is not kept between the sheet and the section.
   - The focus goes to its title, and as it closes back to the button that opened it.
   - Polish calls the passes "przejazdy", everywhere.
+- **Deleting the settings of all rooms** (the boards' `now-room-reset-*`; `ui/room-reset.tsx`, `resetRooms` of
+  `data/controls.ts`). The last row of the open list, in the ink of an error with the icon of Delete, only
+  where a room has settings of its own; it waits as "Choose automatically" does. It opens a page in the
+  same place as the suggestion, by the same block (`ui/room-page.tsx`).
+  - What cannot be undone for several things at once asks so: a warning that names them all, a
+    switch that wakes the red button, and Cancel, which has the focus. The switch is off each time
+    the page opens, and goes off when the settings change under it. The page closes as the sheet closes,
+    another tab opens, the card changes between the sheet and the section or the page of the browser is
+    hidden, but not while it is on its way.
+  - While it is on its way the button has the ring, and the switch, Cancel and the way back wait. The page stays until
+    both steps are over, though the first takes Room settings away, and then closes. The changes of
+    other settings wait for them.
+  - A change of the mode that did not go through says what every such change says. Only the mode
+    changed: a notice says that the settings are still there. Without an answer to the
+    deletion, or after a lost connection, the card reads them once and says what it found, or that it is not
+    known; with none left it says nothing. The notice stays until a clean runs or another setting is
+    tapped. It is in memory only, so it is also lost when the page of the browser is loaded again, when
+    another vacuum is chosen in the card and when the view of the dashboard is left, also between the two
+    steps: the mode is Vacuum then, and nothing says that the settings stayed.
 - **The settings of the zones.** With Zones chosen, on a robot that starts zones with
   settings of their own, that row is "Zone settings" instead: one set for all the zones, in
   the shell's memory by vacuum, from the defaults, its summary always in view. A choice sends nothing and has no ring; the

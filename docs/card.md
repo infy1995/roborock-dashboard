@@ -397,6 +397,16 @@ change, compare the rooms in the Roborock app.
   - Some vacuums keep settings for at most 16 rooms. The card says how many rooms to leave as they are.
   - A clean that begins, another mode, choosing Zones, another map or changed rooms on it close the suggestion without
     saving. If the settings were changed elsewhere meanwhile, the card says so and you save again.
+- **Delete the room settings…**, the last row of the list, deletes the settings of all rooms, which cannot be
+  undone; every signed-in user may do it, whatever the options on who can change settings say. A page names the rooms, and its red button works only once you turned on the switch
+  "I understand that this cannot be undone".
+  - The vacuum first switches to **Vacuum**, then the settings are deleted. You can choose another mode afterwards.
+    Schedules and routines that use Customize then clean these rooms with the defaults.
+  - Settings of rooms that are not on this map, if the vacuum keeps any, go too.
+  - The page closes, and the switch is off again, when you close the sheet, open another tab or leave the page.
+  - They are deleted over the Roborock cloud only: without it the mode changes and the settings stay.
+  - If only the mode changed, the card says that the settings are still there: turn on Customize and try again. If the
+    vacuum did not confirm the deletion, it says that too. It never tries again by itself.
 - "Not read" means that the vacuum did not tell its settings: tap the row to ask again. Without
   the rooms of the map (see [Choosing rooms](#choosing-rooms)) there is no row.
 

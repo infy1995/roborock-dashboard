@@ -682,6 +682,8 @@ class SimulatedVacuum(V1VacuumSimulator):
             # The cleaning order of the rooms, kept as it was sent.
             "set_clean_sequence": self._set_clean_sequence,
             "get_clean_sequence": lambda params: list(self.clean_sequence),
+            # A mode of the cleaning, as its button sends it.
+            "set_clean_motor_mode": self._set_motor_mode,
             # The settings of each room: a write replaces the whole table.
             "set_customize_clean_mode": self._set_room_table,
             "get_customize_clean_mode": lambda params: list(self.room_table),
@@ -989,6 +991,12 @@ class SimulatedVacuum(V1VacuumSimulator):
 
     def _set_clean_sequence(self, params: list[int]) -> list[str]:
         self.clean_sequence = list(params)
+        return ["ok"]
+
+    def _set_motor_mode(self, params: list[dict[str, int]]) -> list[str]:
+        """Take the suction, water and route of a mode; core hears of it as it polls."""
+        for name, code in params[0].items():
+            setattr(self.status, name, code)
         return ["ok"]
 
     def _set_room_table(self, params: list[dict[str, Any]]) -> list[str]:

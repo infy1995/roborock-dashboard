@@ -32,6 +32,7 @@ import type { Form } from '../ui/form';
 import type { Picture, ShapeMemory } from '../ui/map-picture';
 import type { Suggestion } from '../ui/room-advice';
 import type { RoomChoice } from '../ui/room-choice';
+import type { RoomReset } from '../ui/room-reset';
 import type { RoomsShown, ZonesShown } from '../ui/room-settings';
 import type { IconName } from '../ui/icons';
 import type { ZoomMemory } from '../ui/zoom-store';
@@ -53,6 +54,8 @@ export type PanelControls = Controls & {
   zoneSettings: ZonesShown | null;
   /** The suggestion for the rooms while it is open. */
   suggestion: Suggestion | null;
+  /** The deletion of the settings of the rooms while its page is open. */
+  reset: RoomReset | null;
   settingsShown(shown: boolean): void;
   /** A tap on the mode not read yet: the card asks the vacuum once more. */
   askMode(): void;

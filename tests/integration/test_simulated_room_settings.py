@@ -7,6 +7,7 @@ entry of every other room as the robot had it, in the robot's own state.
 from __future__ import annotations
 
 import copy
+from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Any
 
@@ -17,6 +18,8 @@ from tests.sim.core import Simulated
 from tests.sim.house import HOUSE, KITCHEN, OFFICE
 from tests.sim.vacuum import SimulatedVacuum
 from tests.sim.websocket import within
+
+type Ask = Callable[..., Awaitable[dict[str, Any]]]
 
 
 @pytest.fixture
@@ -29,13 +32,11 @@ def simulated_vacuum() -> SimulatedVacuum:
     return SimulatedVacuum().with_room_settings()
 
 
-async def test_a_change_of_one_room_keeps_the_others(
-    hass: HomeAssistant, simulated: Simulated, hass_ws_client: Any
-) -> None:
+@pytest.fixture
+async def ask(hass: HomeAssistant, simulated: Simulated, hass_ws_client: Any) -> Ask:
     client = await hass_ws_client(hass)
-    vacuum = simulated.vacuum
 
-    async def ask(command: str, **fields: Any) -> dict[str, Any]:
+    async def request(command: str, **fields: Any) -> dict[str, Any]:
         await client.send_json_auto_id(
             {
                 "type": f"roborock_dashboard/{command}",
@@ -48,6 +49,13 @@ async def test_a_change_of_one_room_keeps_the_others(
         result: dict[str, Any] = answer["result"]
         return result
 
+    return request
+
+
+async def test_a_change_of_one_room_keeps_the_others(
+    hass: HomeAssistant, simulated: Simulated, ask: Ask
+) -> None:
+    vacuum = simulated.vacuum
     table = copy.deepcopy(vacuum.room_table)
     before = len(vacuum.sent)
     before_mqtt = len(vacuum.over_mqtt)
@@ -97,3 +105,49 @@ async def test_a_change_of_one_room_keeps_the_others(
     # The vacuum usually does not answer the write over the local connection.
     assert vacuum.over_mqtt[before_mqtt:] == ["set_customize_clean_mode"]
     assert [name for name, _ in vacuum.sent[before:]].count("app_get_init_status") == 1
+
+
+async def test_all_settings_are_deleted_once_the_vacuum_left_customize(
+    hass: HomeAssistant,
+    simulated: Simulated,
+    ask: Ask,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The two steps of the card, one after the other, as it sends them."""
+    monkeypatch.setattr(
+        "custom_components.roborock_dashboard.manager.CONTROL_SPACING_SECONDS", 0
+    )
+    vacuum = simulated.vacuum
+    vacuum.enter_customize()
+    await simulated.coordinator.async_refresh()
+    await hass.async_block_till_done()
+    read = await ask("room_settings")
+    assert any(room["own"] for room in read["rooms"])
+    before, before_mqtt = len(vacuum.sent), len(vacuum.over_mqtt)
+    reset = {
+        "action": "reset_room_settings",
+        "map": read["map"],
+        "map_rooms_version": read["map_rooms_version"],
+        "settings_version": read["version"],
+    }
+
+    # In Customize it does not go.
+    refused = await ask("control", **reset)
+    assert (refused["code"], refused["reason"]) == ("refused", "not_offered")
+    assert vacuum.room_table
+
+    left = await ask("control", action="set_setting", setting="mode", option="vacuum")
+    assert left == {"code": "ok"}
+    answer = await ask("control", **reset)
+    await hass.async_block_till_done()
+
+    assert answer["code"] == "ok"
+    assert not any(room["own"] for room in answer["room_settings"]["rooms"])
+    assert vacuum.room_table == []
+    # Once, with nothing in it.
+    assert [
+        params
+        for name, params in vacuum.sent[before:]
+        if name == "set_customize_clean_mode"
+    ] == [[]]
+    assert vacuum.over_mqtt[before_mqtt:] == ["set_customize_clean_mode"]

@@ -121,7 +121,7 @@ export function useRoomSettings(hass: Hass, entityId: string, input: RoomSetting
 }
 
 /** The codes that make the mode, whatever else is set: no water is Vacuum, suction off is Mop. */
-const NO_WATER = 200;
+export const NO_WATER = 200;
 const SUCTION_OFF = 105;
 
 /** What a start in Customize goes by, on a vacuum that takes one with settings of its own. */

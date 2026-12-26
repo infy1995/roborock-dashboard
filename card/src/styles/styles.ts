@@ -324,7 +324,7 @@ nav button[aria-current] {
 }
 /* The warnings: the one variant, a tinted block without a head. The tint is
    opaque, so that a list that scrolls under it does not show through. */
-.section-warning {
+.section-warning, .room-reset-warning {
   background: color-mix(in srgb, var(--warning-color) 12%, var(--rr-section));
   color: var(--rr-warning-ink-strong);
 }
@@ -3289,6 +3289,62 @@ button.setting-row {
 }
 .suggest-passes.changed {
   font-weight: 500;
+}
+/* The deletion of the settings of the rooms (ui/room-reset.tsx): the last row of the list,
+   the warning as a tile of the warnings' tint, the switch, then the red button over Cancel. */
+.room-rows .room-reset-start :is(.setting-label, .icon:first-child) {
+  color: var(--rr-error-ink);
+}
+.room-reset-warning {
+  display: flex;
+  gap: 10px;
+  padding: 16px;
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+}
+.room-reset-warning > .icon {
+  flex: none;
+  color: var(--rr-warning-ink);
+}
+.room-reset-warning strong {
+  font-size: 16px;
+  font-weight: 500;
+}
+.room-reset-warning p {
+  margin: 8px 0 0;
+  line-height: 20px;
+}
+.room-reset .setting-row {
+  display: flex;
+  min-height: 56px;
+  margin-top: 12px;
+}
+.room-reset .setting-label {
+  flex: 1;
+  color: var(--primary-text-color);
+}
+.room-reset .setting-row > span:empty {
+  display: none;
+}
+.room-reset-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 12px;
+}
+.sheet-foot > .room-reset-actions {
+  margin-top: 0;
+}
+.sheet-foot > .room-reset-why {
+  margin: 0 0 8px;
+}
+.room-reset-actions > .control {
+  width: 100%;
+  height: 48px;
+}
+.control-danger, .control-danger[aria-busy='true'] {
+  background: var(--rr-error-ink);
+  color: var(--card-background-color);
 }
 /* A small indicator of how much (ui/level.tsx). */
 .level {

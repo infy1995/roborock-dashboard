@@ -446,10 +446,14 @@ const SCHEDULE_MODES: RoomModeSettings[] = [
 /** The settings the rooms start with: each in another mode, the last without settings of its own. */
 const roomTable = (ids: readonly number[]): RoomRow[] =>
   ids.map((id, index) => {
-    const own = index < ids.length - 1;
-    const mode = own ? ROOM_MODES[index % ROOM_MODES.length].mode : 'vac_and_mop';
-    return { id, own, mode, ...roomDefaults(mode) };
+    if (index === ids.length - 1) {
+      return unsetRoom(id);
+    }
+    const { mode } = ROOM_MODES[index % ROOM_MODES.length];
+    return { id, own: true, mode, ...roomDefaults(mode) };
   });
+/** A room without settings of its own, as the integration tells it. */
+const unsetRoom = (id: number): RoomRow => ({ id, own: false, mode: 'vac_and_mop', ...roomDefaults('vac_and_mop') });
 
 /** What the rooms of the recorded map are suggested, by name; the others what is usual. */
 const ADVISED: Readonly<Record<string, Partial<Pick<AdvisedRoom, 'kind' | 'floor'>> & { set: Partial<RoomValues>; reasons: AdviceReason[] }>> = {
@@ -1180,6 +1184,17 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
         const change = message.rooms!.find(({ id }) => id === room.id);
         return change ? { ...change, own: true } : room;
       });
+      roomWrites += 1;
+      return { code: 'ok', room_settings: roomSettings() };
+    }
+    if (message.action === 'reset_room_settings') {
+      // As the integration: only on the settings that were shown, and not in Customize.
+      if (message.settings_version !== roomSettings().version || shownSettings()?.mode === 'custom') {
+        report(`refused ${CONTROL} reset_room_settings`);
+        return { code: 'refused', reason: shownSettings()?.mode === 'custom' ? 'not_offered' : 'settings_changed', room_settings: roomSettings() };
+      }
+      report(`answered ${CONTROL} reset_room_settings`);
+      storedRooms = roomSettings().rooms.map(({ id }) => unsetRoom(id));
       roomWrites += 1;
       return { code: 'ok', room_settings: roomSettings() };
     }

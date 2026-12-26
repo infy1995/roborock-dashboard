@@ -32,7 +32,7 @@ state of a board says so (FRONTEND rule 10).
   itself, and only through the
   allowlist of `control.py` (settings of the cleaning, of the vacuum (carpets,
   floors, its own and its camera) and of the dock, passes, rooms and
-  zones, both also with settings of their own, a part's counter, the order and the settings of the rooms, the whole home, two jobs of the
+  zones, both also with settings of their own, a part's counter, the order and the settings of the rooms (changed, or all of them deleted), the whole home, two jobs of the
   dock: clean its tray and drain the vacuum's tank, a schedule that the vacuum keeps:
   on, off, deleted or saved, and during a
   clean: skip the place, add an area, go back to the clean):
@@ -364,7 +364,7 @@ state of a board says so (FRONTEND rule 10).
   neither checked nor switched, and no `start_edit_map` is sent. The table is read back in
   the same control, and that decides: `ok` with the change there, whatever the robot
   answered to the write, `timeout` when it said ok without it; without a read-back of
-  the same map and rooms the answer to the write counts. The three may hold the slot for up to about a minute,
+  the same map and rooms the answer to the write counts, and the next request of a client reads them without the 10 s. The three may hold the slot for up to about a minute,
   longer when the MQTT connection itself hangs.
 - The order and the settings of the rooms (`set_clean_sequence` and
   `set_customize_clean_mode`) go over MQTT at once, on the library's public MQTT-only
@@ -372,11 +372,27 @@ state of a board says so (FRONTEND rule 10).
   local connection. There the library sends nothing a second time. Only when surely nothing
   was sent (the library gives no such channel, or a failure before the publish, as no
   connection: `_NOT_SENT_TEXTS` of `source.py`) the command goes once more, the library's
-  usual way. Silence is `timeout`, the robot's error answer `failed`, and any other failure
+  usual way, but never the deletion of all rooms' settings (below), as that way may use both connections. Silence is `timeout`, the robot's error answer `failed`, and any other failure
   `timeout`: nothing is sent again. Known limit: a vacuum that is itself off the cloud while
   Home Assistant's connection to it works gives no answer, so these two end in `timeout`.
   They are not sent again over the local connection, as a second send after silence could
   undo a newer change.
+- Deleting the settings of all rooms (`reset_room_settings`), approved and compared the same
+  way, also tried on the simulated vacuum only: `set_customize_clean_mode` with `[]`, only on a user's
+  tap confirmed in the card on a page of its own. It goes by the rules of a change of them (the
+  robot waits, current map and grid, the table read right before is the one the user saw),
+  and is refused while the robot is in custom mode or may be (`not_offered`), judged by core's
+  status with what our controls set, as in a start with them. A table that is empty already sends nothing (`ok`).
+  It goes out over MQTT alone (above) and once (below), in no case twice: when it could not go over MQTT it is
+  not sent at all, so without the cloud it does not work. It never waits for another control. It is `ok` only when the table read back in the
+  same control is empty: else, also without that read, `timeout`, or `failed` when the robot refused it.
+  The card first leaves custom mode for vacuuming, by the change of the mode, and sends this one only
+  on its `ok`, right then, for the same vacuum, connection, map, grid and page: never later, never
+  from the queue and never again. When it did not go through, or is not known to have, the card says so,
+  after one more read of the settings where no answer told what is left (after a read-back that failed
+  it asks the robot without the 10 s). One race stays open: a change made in the app between the read
+  and the write is deleted with the rest.
+  The order is the reverse of the app's, so that a second step that fails leaves the table whole.
 - The two starts with settings of their own, approved and compared the same way, but
   tried on the simulated vacuum only: rooms with `app_segment_clean_subdivision` and
   zones with `app_zoned_clean_subdivision`, each one object (not in a list), only on a
@@ -518,20 +534,22 @@ state of a board says so (FRONTEND rule 10).
 - The library sends a command over the local connection and, after 10 s without an
   answer, again over the cloud. The whole home, the two starts with settings of their own, a skip, an added area, back to
   the clean and the two jobs of the dock would do more than asked when carried out twice, a late second send of
+  the deletion of the rooms' settings would delete newer ones, one of
   the dock's drying or of what do not disturb suppresses or of an option of the camera or of a schedule could undo a newer change, and one of a setting that a clean holds
   back (above) could fall into a clean, so these go out once
   (`CommandRule.once`): we stop waiting after `SEND_ONCE_SECONDS` (9 s) and answer
   `timeout` (the log says `given up before a second send`). Only silence is cut
   off: after a local connection that fails at once, an error answer or one the
-  library cannot take for a result, it still asks over the cloud. The other settings of
+  library cannot take for a result, it still asks over the cloud, but for the deletion of the rooms' settings,
+  which has MQTT alone. The other settings of
   the dock, the five of the floors that go during a clean and those of the vacuum itself
   (the volume, the voice assistant, the lights, the child lock, off-peak charging, the
   offline map and do not disturb with its hours) may go twice, and so may the order and
-  the settings of the rooms, but only when they could not go over MQTT (above): each command
+  a change of the settings of the rooms, but only when they could not go over MQTT (above): each command
   carries the whole value (that of the rooms the whole table), so the second changes nothing, unless the same setting was
   changed again meanwhile: then it could undo that change.
 - A skip, back to the clean and the two jobs of the dock, as the dock's drying, what do not disturb
-  suppresses, the settings of the rooms, a start of rooms with them, the options of the camera, a schedule and those that a clean holds back (above), read the robot first, in
+  suppresses, the settings of the rooms (changed or deleted), a start of rooms with them, the options of the camera, a schedule and those that a clean holds back (above), read the robot first, in
   the control slot, and send nothing without an answer to that very read: a skip reads
   the live timeline to its end
   (an answer cut short is shown, but sends nothing; the command names no
