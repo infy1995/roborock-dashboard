@@ -502,6 +502,10 @@ test('the header of a phone is as high in every state, in both languages @phone'
       const card = await open(page, { state, lang });
       const text = card.locator('header .pill-text');
       await expect(card.locator('header .battery')).toBeVisible();
+      if (state === 'unfinished') {
+        // It charges: the battery with the bolt beside it is no wider.
+        await expect(card.locator('header .battery-charging')).toBeVisible();
+      }
       if (state === 'long-room') {
         await expect(text).toContainText('wardrobe');
         await expect(card.locator('header .state-pill')).toHaveAttribute('title', (await text.textContent())!);

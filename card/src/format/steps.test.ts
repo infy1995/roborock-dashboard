@@ -303,10 +303,10 @@ describe('stepIcon', () => {
     expect(stepIcon(event('clean_start', { '252': 1 }))).toBe('start');
   });
 
-  it('gives a skipped place the icon of a small step, as the step does not say who skipped', () => {
+  it('gives a skipped place the icon of Skip, never a warning', () => {
     const skipped = event('segment_skipped', { '2': 17 });
     expect(isWarning(skipped)).toBe(false);
-    expect(stepIcon(skipped)).toBe('step');
+    expect(stepIcon(skipped)).toBe('skip');
   });
 
   it('gives a problem the warning icon, whatever its type', () => {

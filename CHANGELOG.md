@@ -71,6 +71,8 @@ changes bump the minor version.
 - **Many texts are shorter and clearer**, in English and in Polish. A message says what you can do next, and one
   thing has one name everywhere. Photos has one filter for all cables. The photos in the Media panel of Home
   Assistant use the same names.
+- **Clearer icons.** The dock, its jobs, the parts, the groups of Settings and more have new icons that show what they are. While
+  the vacuum charges, a bolt stands beside the battery.
 - A clean in History shows Finish reason and Error only when it was interrupted or had an error.
 - When the history cannot be read, "Try again" reads it again.
 - On a small phone the names of settings no longer break inside a word, and all five tabs fit, also in Polish.

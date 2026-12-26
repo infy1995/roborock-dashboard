@@ -244,19 +244,13 @@ header {
 .battery-icon.low {
   color: var(--warning-color);
 }
-.battery-cap, .battery-level {
+.battery-cap, .battery-level, .battery-charging {
   fill: currentColor;
 }
 .battery-shell {
   fill: none;
   stroke: currentColor;
   stroke-width: 1.5;
-}
-.battery-bolt {
-  fill: var(--card-background-color, #fff);
-  stroke: currentColor;
-  stroke-width: 0.75;
-  stroke-linejoin: round;
 }
 .battery, .secondary {
   color: var(--secondary-text-color);

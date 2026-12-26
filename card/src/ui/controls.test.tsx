@@ -5,6 +5,7 @@ import { createTranslator } from '../i18n';
 import type { Hass } from '../data/hass';
 import { fakeHass, mount } from '../testing/fake-hass';
 import { finger, guardTaps } from '../testing/finger';
+import { ICONS } from './icons';
 import { QUICK } from './press';
 import { CleanPills, ControlsSection, DockJobs, StationButtons } from './controls';
 import type { CleaningPayload, DockTask, LivePayload } from '../data/types';
@@ -151,6 +152,7 @@ describe('controls section', () => {
     const [main, dock] = root.querySelectorAll<HTMLButtonElement>('.control');
     expect(main.getAttribute('aria-disabled')).toBeNull();
     expect(dock.getAttribute('aria-disabled')).toBe('true');
+    expect(dock.querySelector('path')!.getAttribute('d')).toBe(ICONS.toDock);
     // To the dock is its icon alone on a phone: it has a name of its own.
     expect(dock.getAttribute('aria-label')).toBe('To the dock');
     expect(root.querySelector('.section-title')?.textContent).toBe('Clean');

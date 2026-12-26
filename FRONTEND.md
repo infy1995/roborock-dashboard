@@ -397,20 +397,25 @@ does today.
 <!-- A new list, so that Markdown keeps the number 11 (rules 8 to 10 follow in
 Checking) and does not renumber this rule as 6. -->
 
-11. **One icon per meaning.** An icon is one of `ui/icons.ts`, drawn with `Icon`;
+11. **One icon per meaning.** An icon is one of `ui/icons.ts`, drawn with `Icon`: a glyph of Material Design
+   Icons, or one drawn by us on the same 24px grid (`ui/own-icons.ts`) where it has no good one;
    each meaning has one icon wherever it appears, and no icon serves two
    meanings. An icon may name a specific case of a general meaning where it fits
    better, drawn in the colour of that meaning; the case now is low battery,
    whether reported as an error or as a step of a timeline: a battery in the
    warning colour in place of the warning triangle. The glyphs of `ui/kinds.ts` (obstacle kinds and their fallback) are
-   not reused for another meaning. How a clean ended is an icon (a check in a
+   not reused for another meaning. The traffic cone is the one glyph in both files, for one meaning, an obstacle in general:
+   Obstacle recognition, the most frequent obstacles and the pin of an obstacle without a more precise kind. How a clean ended is an icon (a check in a
    circle, or a warning triangle), never a dot or a text tick. A tab has its icon
    before its label, on a phone above it; the icon is decoration and the label names the tab. The
-   battery keeps its drawn icon, which fills to the level. "A room or a clean
+   battery keeps its drawn icon, which fills to the level, and while it charges is slimmer with a bolt beside it, which never covers the level.
+   The dock itself (`station`: its section, its group, its jobs) and the way to it (`toDock`: To the dock, End and go to the dock) are two
+   meanings, as are the strainer of a dock and the tray that stands in its place (`partLook` picks the name and the icon of a part). "A room or a clean
    started" (a play triangle) and "this clean, now running" (a play triangle in a
    circle) are two meanings; the triangle stands else only on what starts the vacuum. What a clean does (the section
-   Clean, What of a schedule) is a spray bottle (`cleaning`). A step of the timeline without an icon of its own
-   has a small neutral dot, and the zoom buttons of a map are a plus and a minus.
+   Clean, What of a schedule) is a spray bottle (`cleaning`). A room skipped and a clean paused have the
+   icons of Skip and Pause as steps of the timeline too; a step without an icon of its own
+   has a neutral dot, and the zoom buttons of a map are a plus and a minus.
    The outline star (`star`) is the action "Add to favorites"; the filled star
    (`favorite`) marks a starred photo, the pill "Remove from favorites" and the
    Favorites filter.
@@ -419,8 +424,8 @@ Checking) and does not renumber this rule as 6. -->
    due a wrench with a clock (`partDates`), those of the drawn zones a square with
    handles (`zoneSettings`), which is not the drawing of a zone.
    Where a board draws another glyph for a meaning, the board changes (the main
-   brush is a brush, as the broom is an obstacle kind; the Timeline title is a
-   timeline, as the clock is the time).
+   brush is a roller, as the broom is an obstacle kind; the Timeline title is
+   stops on a line, as the clock is the time).
 12. **Reuse the components.** Every part of the card is built from the shared
     blocks: `ui/blocks.tsx` (tiles, rows, parts, cleans, the days of a list
     `DayGroups`, `IconButton`, `FigureList`: things by their name with a figure at the right and small lines under it),
@@ -434,7 +439,7 @@ Checking) and does not renumber this rule as 6. -->
     thing that opens and has a switch of its own `EntryRow` (`ui/setting-list.tsx`), the question before
     what cannot be undone `Question` (`ui/question.tsx`: a part's counter, Delete of a schedule, and in the photo viewer Delete and the
     star that alone keeps a photo; `danger` for what is deleted), Save and Cancel of a draft
-    `SaveRow` (`ui/save-row.tsx`: the order, the suggestion for the rooms, the form of a schedule; Cancel has no icon, as the × closes or removes), what a button of Room settings opens over them
+    `SaveRow` (`ui/save-row.tsx`: the order, the suggestion for the rooms, the form of a schedule; Cancel has no icon anywhere, as the × closes or removes), what a button of Room settings opens over them
     `RoomPage` (`ui/room-page.tsx`: the suggestion and the deletion, in the place of the Clean section or in the sheet of a phone), the choice of one of a
     few things side by side as radio buttons `RadioTabs` (`ui/radio-tabs.tsx`: What to clean, how often a clean of the schedule runs, what History shows, weeks or months, the goals of a suggestion with a `note` under each; its arrow keys are `onRadioKey`), a value as a level that a list compares `Level` (`ui/level.tsx`: an icon and a few bars, with the value in words as its name), one figure over time as bars of which one is chosen `Bars` (`ui/bars.tsx`: the statistics), the one choice of a
     setting `SettingChoice` (`ui/settings.tsx`: chips or the water slider, for

@@ -3,6 +3,7 @@ import type { MapLimits } from '../data/types';
 import { createTranslator } from '../i18n';
 import { mount, texts } from '../testing/fake-hass';
 import { STYLES } from '../styles/styles';
+import { ICONS } from './icons';
 import { hasLimits, LimitsLayer, LimitsLegend, limitsSaid } from './map-limits';
 import type { OverlayPlace } from './map-picture';
 
@@ -45,6 +46,7 @@ describe('the no-go zones and the walls on the map', () => {
     expect(root.querySelector('.no_mop > .limit-line')!.getAttribute('stroke-dasharray')).toBe('12 10');
     expect(root.querySelectorAll('.no_go > .limit-sign, .no_mop > .limit-sign')).toHaveLength(2);
     expect(root.querySelector('.walls > .limit-sign')).toBeNull();
+    expect(root.querySelector('.no_mop > .limit-sign > .limit-mark')!.getAttribute('d')).toBe(ICONS.noMop);
     expect(root.querySelector('pattern')).toBeNull();
   });
 

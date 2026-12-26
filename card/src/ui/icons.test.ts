@@ -1,6 +1,7 @@
-import { mdiFloorPlan, mdiFullscreen, mdiStar, mdiStarOutline } from '@mdi/js';
+import { mdiFullscreen, mdiHomeImportOutline, mdiStar, mdiStarOutline, mdiTrafficCone } from '@mdi/js';
 import { ICONS, type IconName } from './icons';
 import { glyphOf, GLYPHS } from './kinds';
+import * as own from './own-icons';
 
 const names = Object.keys(ICONS) as IconName[];
 
@@ -16,13 +17,21 @@ describe('the icons of the card', () => {
     expect(ICONS.lowBattery).not.toBe(ICONS.warning);
   });
 
-  it('area is drawn as a floor plan, as on the boards', () => {
-    expect(ICONS.area).toBe(mdiFloorPlan);
+  it('tells the dock from the way to it', () => {
+    expect(ICONS.toDock).toBe(mdiHomeImportOutline);
+    expect(ICONS.station).toBe(own.ownStation);
   });
 
-  it('reuses no glyph of an obstacle kind for another meaning', () => {
+  it('reuses no glyph of an obstacle kind for another meaning, but the cone, an obstacle in general in both', () => {
     const kinds = new Set([...Object.values(GLYPHS), glyphOf('a-type-newer-than-the-card')]);
-    for (const name of names) expect(kinds.has(ICONS[name]), name).toBe(false);
+    expect(names.filter((name) => kinds.has(ICONS[name]))).toEqual(['recognition']);
+    expect([ICONS.recognition, GLYPHS.obstacle, GLYPHS.unknown]).toEqual(Array(3).fill(mdiTrafficCone));
+  });
+
+  it('gives each drawing of ours one meaning, and that of the battery to the battery only', () => {
+    const used = new Set<string>(Object.values(ICONS));
+    const unused = Object.entries(own).filter(([, path]) => !used.has(path));
+    expect(unused.map(([name]) => name)).toEqual(['ownBatteryCharging']);
   });
 });
 

@@ -174,7 +174,7 @@ export function FigureList({ rows }: { rows: FigureRow[] }) {
   );
 }
 
-export const PART_NAMES: Record<PartKey, MessageKey> = {
+const PART_NAMES: Record<PartKey, MessageKey> = {
   filter: 'part.filter',
   main_brush: 'part.main_brush',
   side_brush: 'part.side_brush',
@@ -193,7 +193,7 @@ export const PART_HINTS: Record<PartKey, MessageKey> = {
   strainer: 'part.hint_strainer',
 };
 
-export const PART_ICONS: Record<PartKey, IconName> = {
+const PART_ICONS: Record<PartKey, IconName> = {
   filter: 'filter',
   main_brush: 'mainBrush',
   side_brush: 'sideBrush',
@@ -201,6 +201,10 @@ export const PART_ICONS: Record<PartKey, IconName> = {
   dock_brush: 'dockBrush',
   strainer: 'strainer',
 };
+
+/** The name and the icon of a part. `tray`: the dock has a cleaning tray, which is what counts as its strainer then. */
+export const partLook = (key: PartKey, tray: boolean): { name: MessageKey; icon: IconName } =>
+  tray && key === 'strainer' ? { name: 'part.tray', icon: 'tray' } : { name: PART_NAMES[key], icon: PART_ICONS[key] };
 
 /** What a due part asks for: the sensors and the strainer (or tray) are cleaned, the others replaced, whose counter tells their wear. */
 export const isCleaned = (part: PartKey) => part === 'sensor' || part === 'strainer';
@@ -228,7 +232,7 @@ export function PartRow({
   part: Part;
   t: Translate;
   language: string;
-  /** The dock has a cleaning tray, which the strainer is called then. */
+  /** The dock has a cleaning tray (`partLook`). */
   tray?: boolean;
   /** Whether what stands under the row is open. */
   expanded?: boolean;
@@ -241,6 +245,7 @@ export function PartRow({
   children?: ComponentChildren;
 }) {
   const cleaned = isCleaned(part.key);
+  const { name, icon } = partLook(part.key, tray);
   const left = part.overdue
     ? t(cleaned ? 'part.clean' : 'part.replace')
     : part.percent === null
@@ -266,9 +271,9 @@ export function PartRow({
         aria-busy={waiting || undefined}
         onClick={() => !disabled && onToggle()}
       >
-        <Icon name={PART_ICONS[part.key]} size={20} />
+        <Icon name={icon} size={20} />
         <span class="part-text">
-          <span class="part-name">{t(tray && part.key === 'strainer' ? 'part.tray' : PART_NAMES[part.key])}</span>
+          <span class="part-name">{t(name)}</span>
           {detail !== null && <span class="part-used">{detail}</span>}
           {part.soon && <span class="part-soon">{t(cleaned ? 'part.clean_soon' : 'part.replace_soon')}</span>}
         </span>

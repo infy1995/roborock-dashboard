@@ -1,5 +1,6 @@
 import { mount } from '../testing/fake-hass';
 import { BatteryIcon } from './battery';
+import { ownBatteryCharging } from './own-icons';
 
 afterEach(() => document.body.replaceChildren());
 
@@ -14,7 +15,7 @@ describe('the battery icon', () => {
     expect(svg.getAttribute('class')).toBe('battery-icon');
     expect(Number(level(svg)!.getAttribute('height'))).toBeCloseTo(15 * 0.82);
     expect(Number(level(svg)!.getAttribute('y'))).toBeCloseTo(20.5 - 15 * 0.82);
-    expect(svg.querySelector('.battery-bolt')).toBeNull();
+    expect(svg.querySelector('.battery-charging')).toBeNull();
   });
 
   it('is full at most, and empty without a level or at none', async () => {
@@ -29,7 +30,13 @@ describe('the battery icon', () => {
     expect((await icon(21)).getAttribute('class')).toBe('battery-icon');
   });
 
-  it('has a bolt while it charges', async () => {
-    expect((await icon(50, true)).querySelector('.battery-bolt')).not.toBeNull();
+  it('has a bolt beside a slimmer outline while it charges, filled to the level too', async () => {
+    const svg = await icon(50, true);
+    expect(svg.querySelector('.battery-charging')!.getAttribute('d')).toBe(ownBatteryCharging);
+    expect(svg.querySelector('.battery-shell, .battery-cap')).toBeNull();
+    const box = ['x', 'y', 'width', 'height'].map((name) => Number(level(svg)!.getAttribute(name)));
+    expect(box).toEqual([5, 12.5, 5, 6.5]);
+    expect(level(await icon(0, true))).toBeNull();
+    expect((await icon(20, true)).getAttribute('class')).toBe('battery-icon low');
   });
 });

@@ -54,7 +54,7 @@ function Sign({ kind }: { kind: LimitKind }) {
       {kind === 'no_go' ? (
         <path class="limit-mark" d="M4.5 6.75H11.5V9.25H4.5Z" />
       ) : (
-        <path class="limit-mark" transform="translate(2.6 2.6) scale(.45)" d={ICONS.noMop} />
+        <path class="limit-mark" transform="translate(1.7 1.7) scale(.525)" d={ICONS.noMop} />
       )}
     </>
   );

@@ -23,7 +23,7 @@
       "last_clean_event": {
         "default": "mdi:timeline-text-outline",
         "state": {
-          "clean_start": "mdi:play-circle-outline",
+          "clean_start": "mdi:play",
           "error": "mdi:alert-circle-outline"
         }
       },
