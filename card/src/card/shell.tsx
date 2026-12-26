@@ -33,6 +33,7 @@ import type { ShapeMemory } from '../ui/map-picture';
 import { choiceTarget, roomsLabel, useRoomChoice, useStartingRooms, type RoomChoice } from '../ui/room-choice';
 import { useRoomReset } from '../ui/room-reset';
 import { Section } from '../ui/section';
+import { useTapGuard } from '../ui/taps';
 import { WarningList } from '../ui/warnings';
 import type { ZoomMemory } from '../ui/zoom-store';
 import type { DashboardData, HistoryView, Nav, PanelDef, PanelId, ScheduleMemory } from './panels';
@@ -225,6 +226,7 @@ export function Shell(props: {
   // The wrapper of all the shell draws, so its width is that of the content.
   const wrapper = useRef<HTMLDivElement>(null);
   const { form, full } = useForm(wrapper);
+  useTapGuard(wrapper);
   const tall = useTall();
   // The card is then as high as the window, and its columns scroll on their own.
   const fixed = !!props.panel && (form === 'medium' || form === 'wide') && tall;

@@ -198,6 +198,13 @@ describe('useSwapGuard', () => {
     expect(taps).toEqual(['Clean', 'text', 'tab']);
   });
 
+  it('says nothing as an Enter is let go, which clicks nothing', async () => {
+    key('keydown', 'Enter');
+    await become('Clean');
+    key('keyup', 'Enter');
+    expect([taps, vi.mocked(console.debug).mock.calls]).toEqual([['Cancel'], []]);
+  });
+
   it('lets what stops the vacuum take every tap at once, by pointer and by key, but no repeat of a held key', async () => {
     key('keydown', 'Enter');
     await act(() => render(<Probe stands="Pause" halts />, root));

@@ -4,6 +4,7 @@ import { controlNote, controlState, useControls, type Controls, type LiveState }
 import type { CleaningPayload } from '../data/types';
 import { createTranslator } from '../i18n';
 import { fakeHass, mount, texts } from '../testing/fake-hass';
+import { finger, guardTaps } from '../testing/finger';
 import { ControlsSection } from './controls';
 import { ICONS } from './icons';
 import { fire, key, move, wait } from '../testing/slider';
@@ -88,6 +89,22 @@ describe('the setting rows', () => {
     vi.restoreAllMocks();
     vi.useRealTimers();
     document.body.replaceChildren();
+  });
+
+  it('a double tap on a choice starts no clean, which comes up as the row closes', async () => {
+    const { leave } = await guardTaps();
+    const [choose, press] = [vi.fn(), vi.fn()];
+    const root = await mount(<ControlsSection controls={controlsOf('docked', undefined, { choose, press })} clean="Clean" cleaning={saros()} t={t} />);
+    await open(root, 'Suction');
+    await finger(chip(root, 'Quiet'));
+    await finger(root.querySelector('.control-clean')!);
+    expect([choose.mock.calls.length, press.mock.calls.length]).toEqual([1, 0]);
+    // Another choice elsewhere counts at once.
+    await open(root, 'Suction');
+    await finger(chip(root, 'Turbo'), [200, 100]);
+    expect(choose).toHaveBeenCalledTimes(2);
+    leave();
+    await act(() => render(null, root));
   });
 
   it('a row opens its choice under it, one at a time', async () => {

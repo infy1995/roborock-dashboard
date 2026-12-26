@@ -12,6 +12,7 @@ import { createTranslator } from '../../i18n';
 import { mount, noFacts, noSchedules, texts, VACUUM } from '../../testing/fake-hass';
 import { HOUSE, houseGrid } from '../../testing/zones';
 import type { Form } from '../../ui/form';
+import { finger, guardTaps } from '../../testing/finger';
 import { QUICK } from '../../ui/press';
 import { ScheduleTab } from './index';
 import { mapViewOf } from '../../testing/map-view';
@@ -178,33 +179,46 @@ describe('Save and the question of Delete', () => {
     ['Delete, as its question comes', false],
     ['Cancel of the question, as it goes', true],
   ])('takes no second tap of a double tap on %s, but a key on the question at once', async (_name, asked) => {
-    let now = 1_000_000;
-    vi.spyOn(performance, 'now').mockImplementation(() => now);
+    const { later, leave } = await guardTaps();
     const { root, send } = await show({ open: ROOMS.id });
     await press(day(root, 'Saturday'));
     const ofDelete = (name: string) => [...root.querySelectorAll<HTMLElement>('.schedule-delete button')].find((one) => one.textContent === name)!;
-    const finger = (on: HTMLElement) =>
-      act(() => {
-        on.dispatchEvent(new Event('pointerdown', { bubbles: true }));
-        on.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
-      });
     if (asked) {
       await press(ofDelete('Delete'));
-      now += 2 * QUICK;
+      later(2 * QUICK);
     }
     await finger(ofDelete(asked ? 'Cancel' : 'Delete'));
     expect(root.querySelector('.part-question') === null).toBe(asked);
-    now += 200;
+    later(200);
+    await finger(save(root));
+    expect(send).not.toHaveBeenCalled();
     if (!asked) {
       const key = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
       expect(ofDelete('Cancel').dispatchEvent(key)).toBe(true);
     }
-    await finger(save(root));
-    expect(send).not.toHaveBeenCalled();
-    now += QUICK;
+    later(QUICK);
     await finger(save(root));
     expect(send.mock.calls.map(([call]) => call.action)).toEqual(['save_schedule']);
-    await act(() => render(null, root));
+    leave();
+  });
+});
+
+describe('a double tap where the list and the form take each other\'s place', () => {
+  it.each([
+    ['a row, as its form comes with Save', null, 'save_schedule'],
+    ['Cancel, as the list comes back with its switches', ROOMS.id, 'switch_schedule'],
+  ])('sends nothing by its second tap on %s', async (_name, open, action) => {
+    const { later, leave } = await guardTaps();
+    const { root, send } = await show({ open, form: 'narrow' });
+    const under = () => (open === null ? save(root) : flip(root, WHOLE.id));
+    await finger(open === null ? opener(root, ROOMS.id) : cancel(root));
+    later(200);
+    await finger(under());
+    expect(send).not.toHaveBeenCalled();
+    later(QUICK);
+    await finger(under());
+    expect(send.mock.calls.map(([call]) => call.action)).toEqual([action]);
+    leave();
   });
 });
 

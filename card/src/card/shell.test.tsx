@@ -26,10 +26,12 @@ import {
   texts,
   VACUUM,
 } from '../testing/fake-hass';
+import { finger } from '../testing/finger';
 import { EMPTY_ZONE, HOUSE, HOUSE_FRAME, ROOM_ZONE } from '../testing/zones';
 import type { PanelControls } from './panels';
 import { PANELS, type DashboardData, type PanelDef, type PanelProps } from './panels';
 import { MapPicture } from '../ui/map-picture';
+import { QUICK } from '../ui/press';
 import type { RoomChoice } from '../ui/room-choice';
 import { CLEAN_OVER_MS } from '../data/clean-actions';
 import { newCardMemory, Shell } from './shell';
@@ -2376,6 +2378,19 @@ describe('shell: find the robot', () => {
     await settle(() => fake.latest('live').send(more.live ?? (liveActive as unknown as LivePayload)));
     return { root, fake, calls, again: () => act(() => render(element(), root)) };
   }
+
+  it('takes no second tap of a double tap on a tab, whose shorter page may bring it under the finger', async () => {
+    const now = vi.spyOn(performance, 'now').mockReturnValue(1_000_000);
+    const send = vi.fn(() => Promise.resolve());
+    const { root } = await mountShell(send);
+    await finger(button(root, 'Photos')!);
+    await finger(find(root)!);
+    expect(send).not.toHaveBeenCalled();
+    now.mockReturnValue(1_000_000 + QUICK);
+    await finger(find(root)!);
+    expect(send).toHaveBeenCalledOnce();
+    await act(() => render(null, root));
+  });
 
   it('is in the header on every tab, a round button before the battery', async () => {
     const { root } = await mountShell(vi.fn(() => Promise.resolve()));

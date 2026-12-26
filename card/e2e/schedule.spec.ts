@@ -3,7 +3,7 @@
 // keyboard, the question of Delete, and the columns of a wide card in the panel view. What the rows
 // say is in its unit tests.
 import type { Locator, Page } from '@playwright/test';
-import { expect, focusUnder, loadedMap, openDemo, openTab, RECORDED_AT, setNarrow, settled, sticking, swapped, test } from './card';
+import { expect, focusUnder, loadedMap, openDemo, openTab, RECORDED_AT, setNarrow, settled, sticking, test } from './card';
 
 async function openSchedule(page: Page, params: Parameters<typeof openDemo>[1] = {}) {
   await page.clock.setFixedTime(RECORDED_AT);
@@ -189,7 +189,6 @@ test('Delete asks with the focus on Cancel, and gives it to the next row', { tag
   await expect(remove).toBeFocused();
   const count = await card.locator('.entries li').count();
   const next = await card.locator('.entries li').nth(2).getAttribute('data-entry');
-  await swapped(page);
   await page.keyboard.press('Enter');
   await expect(cancel).toBeFocused();
   await page.keyboard.press('Shift+Tab');

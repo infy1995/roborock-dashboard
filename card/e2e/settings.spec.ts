@@ -195,10 +195,11 @@ test('a room is opened and changed in a narrow column, and stays open', { tag: '
   await expect(card.locator('.shell')).toHaveClass(/medium/);
   await card.locator('.setting-rows').getByRole('button', { name: /^Mode/ }).click();
   await card.getByRole('button', { name: 'Customize', exact: true }).click();
+  // It may come to where Customize was.
+  await swapped(page);
   await card.getByRole('button', { name: /^Room settings/ }).click();
   const rooms = card.getByRole('group', { name: 'Room settings', exact: true });
   const hallway = rooms.getByRole('button', { name: /^Hallway/ });
-  await swapped(page);
   await hallway.click();
   const choices = rooms.getByRole('group', { name: 'Hallway', exact: true });
   const wanted = choices.locator('.setting-option[aria-pressed="false"]').filter({ hasText: /^×/ });
@@ -276,7 +277,6 @@ test('settings for all rooms are chosen automatically in the sheet and saved at 
     await sheet.getByRole('button', { name: /^Room settings/ }).click();
     await expect(start).toBeVisible({ timeout: 1000 });
   }).toPass();
-  await swapped(page);
   await start.click();
   await expect(sheet.getByRole('heading', { name: 'Suggestion for the rooms' })).toBeFocused();
   await swapped(page);

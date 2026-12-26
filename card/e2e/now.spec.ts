@@ -3,7 +3,7 @@
 // failed gives back, and the keyboard on the tabs. What each block says, in each
 // state, is in the unit tests.
 import type { Locator } from '@playwright/test';
-import { expect, expectWarningInk, loadedMap, openDemo, RECORDED_AT, shot, test } from './card';
+import { expect, expectWarningInk, loadedMap, openDemo, RECORDED_AT, shot, swapped, test } from './card';
 
 /** Stage says that there is no map, and Details takes the rest of its column. */
 async function expectNoMap(card: Locator) {
@@ -144,6 +144,8 @@ test('two quick taps on a part never reset its counter unread', { tag: '@phone' 
   // Once slowly, to see where the button comes to.
   await start();
   const row = await box(second);
+  // It was scrolled to where the first one was tapped.
+  await swapped(page);
   await second.click();
   await expect(second).toHaveAttribute('aria-expanded', 'true');
   const button = await box(reset);

@@ -17,7 +17,6 @@ import { DASH } from '../format/values';
 import { localeFor, type Translate } from '../i18n';
 import { ActionButton } from './controls';
 import { focusFirstIfLost, holdsFocus } from './focus';
-import { useSwapGuard } from './press';
 import type { RoomChoice } from './room-choice';
 import { RowChoices, type OwnRow } from './settings';
 import { SettingRow } from './setting-list';
@@ -269,9 +268,6 @@ function RoomSettings({
   const head = useRef<HTMLElement>(null);
   const rows = useRef(new Map<number, HTMLElement | null>());
   useRowFocus(box, () => [openRoom === null ? null : rows.current.get(openRoom), head.current], 'room settings');
-  // Clean stays at the bottom of the view while the rooms are there, so it may come under the
-  // finger that opened them.
-  useSwapGuard(open && known ? 'rooms' : 'row', () => box.current);
   // Not over a change on its way, whose answer the suggestion would not know; nor does a
   // room change while the suggestion is on its way, which would propose to undo it.
   const { suggest, reset } = table;
