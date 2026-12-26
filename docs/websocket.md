@@ -1988,7 +1988,9 @@ core's own poll runs, this refresh follows it.
 
 The room of each cell of the current map and the frame of its picture. The card
 asks when `map_rooms_version` of the [live payload](#live-payload)
-changes; it is never pushed. Read-only: it answers from the bytes of the map core already
+changes; it is never pushed. While the integration comes up, as after a reload,
+the answer can be `null` or the error `not_found`: ask again, a few times at most,
+when a later live payload still names a version. Read-only: it answers from the bytes of the map core already
 holds for the current map (never those of another floor), as of the last update
 of core, and sends nothing to the robot. Cells the robot marks as removed count
 as no room.

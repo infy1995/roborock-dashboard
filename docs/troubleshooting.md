@@ -82,8 +82,10 @@ Vacuums are named by the last four characters of their id (`...ABCD`).
 | `Core Roborock entry loaded; deleting the repair issue` | A core Roborock entry is loaded, so the repair is removed. Not logged when Home Assistant had restored the issue as inactive after a restart. |
 | `Repair check after a core entry change failed: <error type>` | Checking the repair after a core Roborock entry was removed or changed failed; nothing else is affected. |
 | `Attached V1 coordinator ...ABCD of core entry <id>` | The integration picked up a vacuum. |
+| `Entry <id> loaded; announcing <n> manager(s)` | The setup is over: cards that were open before a reload get the state of their vacuum again. |
 | `Core entry <id> announced a <type> coordinator; not V1, ignored` | A device of core that does not use the V1 protocol; it gets no entities. |
 | `Core entry <id> is not loaded (<state>); waiting for its coordinators` | One core entry is not loaded; its vacuums appear once it is. |
+| `Coordinator ...ABCD ready only after an unload; not announced` | This integration was unloaded or reloaded while it still loaded the files of a vacuum that core had just announced; the next setup has the vacuum. |
 | `Coordinator ...ABCD announced while unloading; skipping` | Core announced a vacuum while this integration was being unloaded; the next setup picks it up. |
 | `Core device of ...ABCD not registered yet; waiting` | The entities are added once core has created the device. |
 | `Vacuum ...ABCD reports a count of dust emptyings: <True or False>` | Logged once when the integration attaches to a vacuum: whether the dust value of its [records](websocket.md#roborock_dashboardrecord) is a number of emptyings (`True`) or only says whether the bin was emptied. |
