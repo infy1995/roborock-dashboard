@@ -243,12 +243,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: DashboardConfigEntry) ->
             # The commands find a vacuum only once the entry is loaded, so a client
             # that hears of it sooner, and asks at once, is told there is none.
             unannounced.append(manager)
-        elif active:
+        elif active and entry.state is ConfigEntryState.LOADED:
             announce(manager)
         else:
-            # A reload meanwhile: it has a manager of its own, and this one is stopped.
+            # An unload began meanwhile, or a reload is over, whose setup has a manager
+            # of its own: this one is stopped.
             _LOGGER.debug(
-                "Coordinator %s ready after a reload; not announced",
+                "Coordinator %s ready only after an unload; not announced",
                 short_id(coordinator.duid),
             )
 

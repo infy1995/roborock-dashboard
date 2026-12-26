@@ -5,10 +5,12 @@ import dataclasses
 import logging
 from types import SimpleNamespace
 from typing import Any
+from unittest.mock import AsyncMock
 
 import pytest
 from homeassistant.components.roborock.coordinator import RoborockCoordinators
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.dispatcher import (
     async_dispatcher_connect,
     async_dispatcher_send,
@@ -450,11 +452,13 @@ async def test_a_reload_with_two_vacuums_tells_of_one_only_when_it_can_be_asked(
     assert (await client.receive_json())["result"]["version"] == version
 
 
-async def test_a_vacuum_that_is_ready_only_after_a_reload_takes_over_no_card(
+@pytest.mark.parametrize("ready", ["during the unload", "after the reload"])
+async def test_a_vacuum_that_is_ready_only_after_an_unload_takes_over_no_card(
     hass: HomeAssistant,
     make_roborock_entry,
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
+    ready: str,
 ) -> None:
     """The manager of the setup before is stopped: only that of the new one is told."""
     caplog.set_level(logging.DEBUG)
@@ -474,6 +478,21 @@ async def test_a_vacuum_that_is_ready_only_after_a_reload_takes_over_no_card(
         await load(manager)
 
     monkeypatch.setattr(VacuumManager, "_async_load_map_stores", held)
+    started = asyncio.Event()
+    start, stop = VacuumManager.async_start, VacuumManager.async_stop
+
+    async def start_and_tell(manager: VacuumManager) -> None:
+        await start(manager)
+        started.set()
+
+    async def stop_while_it_gets_ready(manager: VacuumManager) -> None:
+        await stop(manager)
+        if ready == "during the unload":
+            go_on.set()
+            await started.wait()
+
+    monkeypatch.setattr(VacuumManager, "async_start", start_and_tell)
+    monkeypatch.setattr(VacuumManager, "async_stop", stop_while_it_gets_ready)
     added = coordinator("a")
     core.runtime_data.add(added)
     async_dispatcher_send(hass, f"roborock_coordinator_added_{core.entry_id}", added)
@@ -482,7 +501,30 @@ async def test_a_vacuum_that_is_ready_only_after_a_reload_takes_over_no_card(
     go_on.set()
     await hass.async_block_till_done()
     assert told == entry.runtime_data
-    assert "ready after a reload; not announced" in caplog.text
+    assert "ready only after an unload; not announced" in caplog.text
+
+
+async def test_a_setup_that_failed_announces_nothing_also_not_after_the_next_one(
+    hass: HomeAssistant, make_roborock_entry, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    make_roborock_entry([coordinator("a"), coordinator("b")])
+    entry = await setup_ours(hass)
+    told: list[VacuumManager] = []
+    async_dispatcher_connect(
+        hass, f"{DOMAIN}_manager_added_{entry.entry_id}", told.append
+    )
+    with monkeypatch.context() as broken:
+        broken.setattr(
+            hass.config_entries,
+            "async_forward_entry_setups",
+            AsyncMock(side_effect=HomeAssistantError("no platform")),
+        )
+        assert not await hass.config_entries.async_reload(entry.entry_id)
+    assert told == []
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert told == entry.runtime_data
+    assert len(told) == 2
 
 
 async def test_a_rotated_map_answers_null_and_has_no_version(
