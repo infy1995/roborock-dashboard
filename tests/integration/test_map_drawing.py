@@ -5,6 +5,7 @@ import json
 import logging
 import random
 import zlib
+from dataclasses import replace
 from typing import Any
 from unittest.mock import Mock
 
@@ -173,6 +174,29 @@ async def test_one_answer_has_one_version(
     assert answer(manager) == told[-2]
     assert manager.live.map_drawing == DrawnMap(told[-2]["version"], 1)
     await manager.async_stop()
+
+
+def test_each_part_of_the_answer_moves_the_version() -> None:
+    drawing, rooms = (
+        read(drawn_file(), 1) for read in (read_map_drawing, read_map_rooms)
+    )
+    found = pins("a")
+    [pin] = found.obstacles
+    whole = MapView.of(drawing, rooms, found, (1,))
+    others = [
+        replace(whole, held=True),
+        replace(whole, rooms=None),
+        replace(whole, rooms=replace(rooms, version="other")),
+        replace(whole, pins=()),
+        *(
+            replace(whole, pins=(replace(pin, **change),))
+            for change in ({"key": "b"}, {"x": 0.4}, {"y": 0.4})
+        ),
+        replace(whole, task_rooms=None),
+    ]
+    versions = {view.version for view in (whole, *others)}
+    assert len(versions) == len(others) + 1
+    assert MapView.of(drawing, rooms, found, (1,)).version == whole.version
 
 
 async def test_the_answer_is_of_one_floor_when_the_update_fails_later(
