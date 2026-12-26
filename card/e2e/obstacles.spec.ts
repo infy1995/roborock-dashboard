@@ -15,10 +15,10 @@ const SPOTS = {
 const NAMES = {
   pet: 'Pet, accuracy 86%',
   waste: 'Pet waste, accuracy 72%',
-  wire: 'Wire, accuracy 80%',
+  wire: 'Cable, accuracy 80%',
   shoe: 'Footwear, accuracy 91%',
   strip: 'Power strip, accuracy 77%',
-  plant: 'Greenery, accuracy 64%',
+  plant: 'Plant, accuracy 64%',
   fabric: 'Fabric, accuracy 69%',
   both: '3 obstacles',
 } as const;
@@ -430,7 +430,7 @@ test.describe('the view of an obstacle on a large screen', { tag: '@desktop' }, 
     await page.locator('#next').evaluate((next: HTMLButtonElement) => next.click());
     await expect(card.locator('.state-pill')).toHaveText('Docked · drying');
     await expect(view(card)).toBeVisible();
-    await expect(view(card).getByRole('heading')).toHaveText('Wire');
+    await expect(view(card).getByRole('heading')).toHaveText('Cable');
     expect(await dialog!.evaluate((element) => element.isConnected)).toBe(true);
     expect(await view(card).evaluate((element, was) => element === was, dialog)).toBe(true);
     // Still modal, with the focus kept in it.
@@ -573,11 +573,11 @@ test.describe('the view of an obstacle on a phone', { tag: '@phone' }, () => {
     const moved = await box(pin(card, 'wire'));
     await page.touchscreen.tap(moved.x + 16, moved.y + 16);
     await expect(view(card)).toBeVisible();
-    await expect(view(card).getByRole('heading')).toHaveText('Wire');
+    await expect(view(card).getByRole('heading')).toHaveText('Cable');
   });
 });
 
-test('the obstacles hidden in the menu of the layers let a tap through to the map, also after a reload', { tag: '@desktop' }, async ({ page }) => {
+test('a tap where an obstacle lies chooses the room while rooms are chosen; hidden in the menu of the layers the pins stay away after a reload', { tag: '@desktop' }, async ({ page }) => {
   const layers = (card: Locator) => card.getByRole('button', { name: /^Map layers/ });
   const card = await openObstacles(page);
   await page.getByRole('button', { name: 'Next update' }).click();
@@ -586,16 +586,21 @@ test('the obstacles hidden in the menu of the layers let a tap through to the ma
   // Above the tip, where the pin is drawn.
   const tap = () => page.mouse.click(at.x, at.y - 10);
   const kitchen = card.locator('.map-room').filter({ hasText: 'Kitchen' });
-  await layers(card).click();
-  await card.getByRole('switch', { name: 'Obstacles' }).click();
   await expect(card.locator('.map-pin')).toHaveCount(0);
+  await layers(card).click();
+  await expect(card.getByRole('switch', { name: 'Room names' })).toBeVisible();
   // The first tap only closes the menu.
   await tap();
-  await expect(card.getByRole('switch', { name: 'Obstacles' })).toHaveCount(0);
+  await expect(card.getByRole('switch', { name: 'Room names' })).toHaveCount(0);
   await expect(kitchen).toHaveAttribute('aria-pressed', 'false');
   await tap();
   await expect(kitchen).toHaveAttribute('aria-pressed', 'true');
   await expect(view(card)).toBeHidden();
+  await card.getByRole('radio', { name: 'Whole home' }).click();
+  await expect(card.locator('.map-pin')).not.toHaveCount(0);
+  await layers(card).click();
+  await card.getByRole('switch', { name: 'Obstacles' }).click();
+  await expect(card.locator('.map-pin')).toHaveCount(0);
   await page.reload();
   await loadedMap(card);
   await expect(layers(card)).toHaveAccessibleName('Map layers. Hidden: obstacles');

@@ -241,7 +241,7 @@ describe('obstacle view', () => {
 
   it('says that an obstacle without a photo has none, without asking', async () => {
     const { root } = await shown();
-    await tap(pin(root, 'Wire'));
+    await tap(pin(root, 'Cable'));
     expect(message(root)).toBe('No photo');
     expect(texts(dialog(root), '.viewer-line')).toEqual([]);
     await settle();
@@ -250,7 +250,7 @@ describe('obstacle view', () => {
   });
 
   const refusals: [string, string][] = [
-    ['busy', 'The vacuum is busy, try again'],
+    ['busy', 'The vacuum is busy. Try again in a moment.'],
     ['no_photo', 'No photo'],
     ['not_found', 'No photo'],
     ['unavailable', 'The photo is not available now'],
@@ -299,18 +299,18 @@ describe('obstacle view', () => {
 
   it('closes with its X, also when closed by the browser, as with Escape', async () => {
     const { root } = await shown();
-    await tap(pin(root, 'Wire'));
+    await tap(pin(root, 'Cable'));
     await settle(() => root.querySelector<HTMLButtonElement>('.viewer-close')!.click());
     expect(dialog(root).open).toBe(false);
-    await tap(pin(root, 'Wire'));
+    await tap(pin(root, 'Cable'));
     await settle(() => dialog(root).close());
     expect(dialog(root).textContent).toBe('');
-    expect(document.activeElement).toBe(pin(root, 'Wire'));
+    expect(document.activeElement).toBe(pin(root, 'Cable'));
   });
 
   it('stays closed when the card is drawn again before the dialog tells it closed', async () => {
     const { root, update } = await shown();
-    await tap(pin(root, 'Wire'));
+    await tap(pin(root, 'Cable'));
     // Closed, as by Escape; the live data comes before its close event.
     dialog(root).close();
     await update(ready({ ...active, battery: 10 }));
@@ -318,7 +318,7 @@ describe('obstacle view', () => {
     await settle();
     expect(dialog(root).open).toBe(false);
     expect(dialog(root).textContent).toBe('');
-    expect(document.activeElement).toBe(pin(root, 'Wire'));
+    expect(document.activeElement).toBe(pin(root, 'Cable'));
     // Once, however often it is drawn meanwhile.
     expect(lines().filter((line) => line.includes('not shown again'))).toEqual([
       'roborock-dashboard-card: viewer was closed; not shown again before it says so',
@@ -327,7 +327,7 @@ describe('obstacle view', () => {
 
   it('stays closed when its obstacle leaves and comes back before the dialog tells it closed', async () => {
     const { root, update } = await shown();
-    await tap(pin(root, 'Wire'));
+    await tap(pin(root, 'Cable'));
     dialog(root).close();
     await update(ready(withItems([PET])));
     await update(ready(withItems([PET, WIRE])));
@@ -338,7 +338,7 @@ describe('obstacle view', () => {
 
   it('opens for a pin selected before the dialog told that the last view closed', async () => {
     const { root } = await shown();
-    await tap(pin(root, 'Wire'));
+    await tap(pin(root, 'Cable'));
     // Closed, and another pin selected before its close event comes.
     await act(() => {
       dialog(root).close();
@@ -351,7 +351,7 @@ describe('obstacle view', () => {
 
   it('keeps a pin selected before the dialog told that the last view closed, also one not shown yet', async () => {
     const { root } = await shown();
-    await tap(pin(root, 'Wire'));
+    await tap(pin(root, 'Cable'));
     // Closed, another pin selected and its obstacle gone, all before the close
     // event: that event forgets the view it closed, not the newer one.
     await act(() => {
@@ -368,7 +368,7 @@ describe('obstacle view', () => {
 
   it('closes for a click beside it that began there, and not for a double click', async () => {
     const { root } = await shown();
-    await tap(pin(root, 'Wire'));
+    await tap(pin(root, 'Cable'));
     const view = dialog(root);
     const press = (target: Element) =>
       settle(() => target.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true })));
@@ -427,12 +427,12 @@ describe('obstacle view', () => {
       await tap(pin(root, '2 obstacles'));
       later(600);
       await pressed(named(root, 'Next photo')!);
-      expect(title(root)).toBe('Wire');
+      expect(title(root)).toBe('Cable');
       // Enter or Space, at once.
       await settle(() => dialog(root).close());
       await tap(pin(root, '2 obstacles'));
       await click(named(root, 'Next photo')!, 0, '');
-      expect(title(root)).toBe('Wire');
+      expect(title(root)).toBe('Cable');
       // An assistive tool, which may count it as one click.
       await click(named(root, 'Previous photo')!, 1, '');
       expect(title(root)).toBe('Pet');
@@ -499,12 +499,12 @@ describe('obstacle view', () => {
   it('shows a dialog that was not modal again as modal, and keeps it open', async () => {
     const { root } = await shown();
     dialog(root).setAttribute('open', '');
-    await tap(pin(root, 'Wire'));
+    await tap(pin(root, 'Cable'));
     expect(dialog(root).matches(':modal')).toBe(true);
     // The close of the dialog that was not modal is heard after it was shown again.
     await settle();
     expect(dialog(root).open).toBe(true);
-    expect(dialog(root).textContent).toContain('Wire');
+    expect(dialog(root).textContent).toContain('Cable');
     expect(lines()).toContain(
       'roborock-dashboard-card: viewer was not modal; shown again',
     );
@@ -529,11 +529,11 @@ describe('obstacle view', () => {
       await tap(named(root, 'Previous photo')!);
       expect(photo).toHaveBeenCalledTimes(1);
       await tap(named(root, 'Next photo')!);
-      expect(dialog(root).querySelector('h2')!.textContent).toBe('Wire');
+      expect(dialog(root).querySelector('h2')!.textContent).toBe('Cable');
       expect(position()).toBe('2 of 2');
       expect(message(root)).toBe('No photo');
       await tap(named(root, 'Next photo')!);
-      expect(dialog(root).querySelector('h2')!.textContent).toBe('Wire');
+      expect(dialog(root).querySelector('h2')!.textContent).toBe('Cable');
       // The answer for the pet comes after it is no longer shown.
       await asked[0].answer({ url: '/photo?authSig=1' });
       expect(dialog(root).querySelector('img')).toBeNull();
@@ -749,7 +749,7 @@ describe('the saved photo of a pin of "Now"', () => {
     saved = list([savedOf(PET)]);
     const { root } = await shown({ ...active, can_delete_photos: false });
     await tap(pin(root, 'Pet, accuracy 86%'));
-    expect(texts(root, '.viewer-denied')).toEqual(['Only an administrator can delete photos.']);
+    expect(texts(root, '.viewer-denied')).toEqual(['Only a Home Assistant administrator can delete photos.']);
     expect(byText(root, 'Delete').ariaDisabled).toBe('true');
   });
 
@@ -821,7 +821,7 @@ describe('the saved photo of a pin of "Now"', () => {
       expect(root.querySelector('.viewer-picture img')).not.toBeNull();
       expect(pills(root)).toEqual(['Add to favorites', 'Delete']);
       expect(root.querySelector('dialog .notice')!.textContent).toBe(
-        'The change could not be saved (unavailable).',
+        'The change could not be saved. Try again.',
       );
     });
 
@@ -859,8 +859,8 @@ describe('the saved photo of a pin of "Now"', () => {
     });
 
     it.each([
-      ['unavailable', 'The change could not be saved (unavailable).'],
-      ['unknown', 'The change could not be saved (unknown).'],
+      ['unavailable', 'The change could not be saved. Try again.'],
+      ['unknown', 'The change could not be saved. Try again.'],
       ['not_found', 'This photo was already deleted.'],
     ])('stays saved with the notice when it is refused with %s', async (code, text) => {
       const { root, answer } = await deleting();
@@ -949,7 +949,7 @@ describe('the photo of a pin of a kept map', () => {
     live = ready({ ...active, can_delete_photos: false });
     const root = await open([PAST]);
     live = { status: 'loading' };
-    expect(texts(root, '.viewer-denied')).toEqual(['Only an administrator can delete photos.']);
+    expect(texts(root, '.viewer-denied')).toEqual(['Only a Home Assistant administrator can delete photos.']);
     expect([...root.querySelectorAll('.viewer-actions button')].map((one) => one.ariaDisabled)).toEqual([null, 'true']);
   });
 

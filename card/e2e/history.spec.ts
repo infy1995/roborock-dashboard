@@ -229,7 +229,7 @@ for (const [width, height] of [
 
     await button.click();
     await next();
-    await expect(said).toHaveText('Robot jest zajęty, spróbuj ponownie');
+    await expect(said).toHaveText('Robot jest zajęty. Spróbuj za chwilę.');
     expect(await map.boundingBox()).toEqual(before);
 
     // The last place comes: both lines stand in place of the button.
@@ -296,7 +296,7 @@ test('the history and a clean in the dark theme', async ({ page }, testInfo) => 
   await expectColour(row.locator('time'), muted, 'time');
   await shot(card, testInfo, 'history-pl-dark');
   await row.click();
-  await expect(card.locator('dt')).toHaveCount(5);
+  await expect(card.locator('dt')).toHaveCount(3);
   await expectColour(card.locator('dt').first(), muted, 'label');
   await expect(card.locator('dd').first()).toHaveCSS('color', primary);
   await shot(card, testInfo, 'clean-pl-dark');

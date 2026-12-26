@@ -215,7 +215,7 @@ for (const where of ['panel', 'narrow'] as const) {
     tag: '@desktop',
   }, async ({ page }) => {
     const card = await openClean(page, where);
-    const pin = card.locator('.past-map .map-pin').and(card.getByRole('button', { name: /^Greenery/ }));
+    const pin = card.locator('.past-map .map-pin').and(card.getByRole('button', { name: /^Plant/ }));
     await expect(pin).toHaveCount(1);
     // The map fills Stage now, so no pin of the demo lies at its edge: this one
     // is moved to the top left corner of the picture, a little beyond the whole map.

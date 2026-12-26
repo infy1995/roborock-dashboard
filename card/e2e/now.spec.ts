@@ -7,7 +7,7 @@ import { expect, expectWarningInk, loadedMap, openDemo, RECORDED_AT, shot, swapp
 
 /** Stage says that there is no map, and Details takes the rest of its column. */
 async function expectNoMap(card: Locator) {
-  await expect(card.locator('.zone-stage > .no-map')).toHaveText('No map');
+  await expect(card.locator('.zone-stage > .no-map')).toHaveText('No map. It appears here once Home Assistant provides it.');
   await expect(card.locator('img.map')).toHaveCount(0);
   await expect(card.locator('.zone-details > .steps .step').first()).toBeVisible();
 }
@@ -20,7 +20,7 @@ test('the card follows the vacuum to the end of its clean', async ({ page }) => 
   await expect(card.locator('.state-pill')).toHaveText('Docked · drying');
   await expect(card.locator('.steps')).toHaveCount(0);
   await expect(card.locator('.last-clean-headline > span')).toHaveText([
-    'Today 18:22, 33 m² in 55 min',
+    'Today, 18:22, 33 m² in 55 min',
     'Completed',
   ]);
   await expect(card.getByRole('button', { name: 'Details', exact: true })).toBeVisible();
@@ -32,15 +32,16 @@ test('the card follows the vacuum to the end of its clean', async ({ page }) => 
 // right edge for all), a due part is in the warning ink and its bar is empty.
 async function expectParts(card: Locator) {
   const parts = card.locator('.parts .part');
+  // What is due comes first.
   await expect(parts.locator('.part-name')).toHaveText([
+    'Sensors',
     'Filter',
     'Main brush',
     'Side brush',
-    'Sensors',
     'Dock brush',
     'Dock strainer',
   ]);
-  await expect(parts.locator('.part-left')).toHaveText(['72%', '64%', '41%', 'Clean', '78%', '57%']);
+  await expect(parts.locator('.part-left')).toHaveText(['Needs cleaning', '72%', '64%', '41%', '78%', '57%']);
   await expect(async () => {
     const level = await parts.evaluateAll((rows) =>
       rows.map((row) => {
@@ -53,7 +54,7 @@ async function expectParts(card: Locator) {
     expect(new Set(level.map(([, right]) => right)).size).toBe(1);
   }).toPass({ timeout: 5000 });
   await expectWarningInk(parts.locator('.replace'));
-  await expect(parts.nth(3).locator('.part-bar')).toHaveAttribute('style', /--left: ?0;?$/);
+  await expect(parts.nth(0).locator('.part-bar')).toHaveAttribute('style', /--left: ?0;?$/);
   await expect(parts.nth(4).locator('.part-bar')).toHaveAttribute('style', /--left: ?0\.78;?$/);
 }
 
@@ -173,7 +174,7 @@ test('the keyboard reaches the tabs, and shows where it is', async ({ page }) =>
   // From the last switch of the page into the card.
   await page.getByRole('button', { name: 'Next update' }).focus();
   await page.keyboard.press('Tab');
-  await expect(card.getByRole('button', { name: 'Find the robot' })).toBeFocused();
+  await expect(card.getByRole('button', { name: 'Find the vacuum' })).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(card.getByRole('button', { name: 'Now', exact: true })).toBeFocused();
   await page.keyboard.press('Tab');

@@ -26,8 +26,8 @@ describe('notice', () => {
     ['unknown', 'The data could not be loaded (unknown). Reload the page.'],
     [
       'unknown_command',
-      'The data could not be loaded (unknown_command). ' +
-        'The card waits for Home Assistant and asks again by itself.',
+      'The Roborock Dashboard integration is not running yet. If this message stays, check in Home Assistant ' +
+        'that it is added. The card asks again by itself.',
     ],
     [
       'connection_lost',

@@ -134,11 +134,13 @@ export function HistoryPanel(props: PanelProps) {
   const alone = useRef<HTMLDivElement>(null);
   const hadSwitch = useRef(false);
   const switchGoes = hadSwitch.current && !switched && holdsFocus(zones.current);
+  // So does Try again of a history that was refused, with the answer.
+  const retryGoes = holdsFocus((alone.current ?? zones.current)?.querySelector('.history > .action') ?? null);
   useLayoutEffect(() => {
     hadSwitch.current = switched;
     const place = zones.current ?? alone.current;
     const next =
-      switchGoes &&
+      (switchGoes || retryGoes) &&
       (place?.querySelector<HTMLElement>('[data-record]') ?? place?.querySelector<HTMLElement>('.notice'));
     if (next) {
       if (next.matches('.notice')) {

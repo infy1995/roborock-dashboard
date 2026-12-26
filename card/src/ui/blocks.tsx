@@ -204,10 +204,10 @@ export const isCleaned = (part: PartKey) => part === 'sensor' || part === 'strai
 
 /**
  * A part as the maintenance screen of the Roborock app shows it: its icon, its
- * name with the hours used of its life below, the share left (or that it is due)
- * on the right, then the bar. In a unit that is not one of a time, Home
+ * name with the hours left of its life below (the hours used, once it is due), the share
+ * left (or that it is due) on the right, then the bar. In a unit that is not one of a time, Home
  * Assistant's words of the time left instead. A part with little left says so
- * on a line of its own under the hours used, or under the name without them. The row is a button with a chevron that opens and
+ * on a line of its own under the hours, or under the name without them. The row is a button with a chevron that opens and
  * closes what stands under it (`children`).
  */
 export function PartRow({
@@ -245,10 +245,9 @@ export function PartRow({
       : formatPercent(part.percent);
   const detail =
     part.used !== null
-      ? t('part.used_of', {
-          used: formatWhole(part.used, language),
-          life: formatWhole(part.life, language),
-        })
+      ? part.overdue
+        ? t('part.used_of', { used: formatWhole(part.used, language), life: formatWhole(part.life, language) })
+        : t('part.left_of', { left: formatWhole(part.life - part.used, language), life: formatWhole(part.life, language) })
       : part.text !== null
         ? t('tiles.left', { value: part.text })
         : null;
@@ -406,7 +405,7 @@ export function DayGroups<T>({
  * on a phone). Named by its label; the icon is decoration. `disabled` keeps it focusable (`aria-disabled`, so that the focus
  * never falls to the page at the end of a list) and a press does nothing.
  * `pending` does the same with a ring in the place of the icon, while what it sent
- * is on its way. `title` adds a tooltip (the header's Find the robot).
+ * is on its way. `title` adds a tooltip (the header's Find the vacuum).
  */
 export function IconButton({
   icon,

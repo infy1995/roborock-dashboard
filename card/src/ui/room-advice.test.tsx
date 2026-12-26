@@ -89,18 +89,20 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-describe('Choose automatically', () => {
+describe('Suggest settings', () => {
   const openRooms = async (what: Shown = {}) => {
     await show(what);
     await tap([...root.querySelectorAll<HTMLElement>('.setting-row')].find((one) => one.textContent!.startsWith('Room settings'))!);
   };
   const start = () => root.querySelector<HTMLElement>('.setting-rows .suggest-start')!;
 
-  it('stands over the rooms and asks on a tap', async () => {
+  it('stands over Room settings, open or not, and asks on a tap', async () => {
     const suggest = starting();
+    await show({ rooms: table({ suggest }) });
+    expect(start().nextElementSibling!.textContent).toMatch(/^Room settings/);
     await openRooms({ rooms: table({ suggest }) });
-    expect(start().textContent).toBe('Choose automatically');
-    expect(start().nextElementSibling!.className).toContain('setting-item');
+    expect(start().textContent).toBe('Suggest settings');
+    expect(start().nextElementSibling!.textContent).toMatch(/^Room settings/);
     await tap(start());
     expect(suggest.open).toHaveBeenCalledOnce();
   });
@@ -153,7 +155,7 @@ describe('the suggestion', () => {
       ['Quicker', 'about 45 min', 'false'], ['Usual', 'about 60 min', 'true'], ['More thorough', 'about 85 min', 'false'],
     ]);
     expect(texts(root, '.suggest > .control-note')).toEqual([
-      'Cleaning only, without the time at the dock. Nothing goes to the vacuum until you save.',
+      'Cleaning only, without the time at the dock. Nothing goes to the vacuum until you save. A dot marks a change.',
     ]);
     await tap(goals()[2]);
     expect(given.setGoal).toHaveBeenCalledWith('thorough');
@@ -164,18 +166,28 @@ describe('the suggestion', () => {
     await show({ suggestion: suggestion({ basic: true, minutes }) });
     expect(texts(root, '.suggest > .control-note')).toEqual([
       'For now these are basic settings. After a few cleans the card will use how the vacuum usually cleans here.',
-      'Nothing goes to the vacuum until you save.',
+      'Nothing goes to the vacuum until you save. A dot marks a change.',
     ]);
     expect(goals().map(waits)).toEqual([false, false, false]);
     const given = suggestion({ minutes, sameAsUsual: ['quick'] });
     await again({ suggestion: given });
     expect(texts(root, '.suggest > .control-note')).toEqual([
       'No difference: you already clean this way.',
-      'Nothing goes to the vacuum until you save.',
+      'Nothing goes to the vacuum until you save. A dot marks a change.',
     ]);
     expect(goals().map((one) => [one.textContent, waits(one)])).toEqual([['Quicker', true], ['Usual', false], ['More thorough', false]]);
     await tap(goals()[0]);
     expect(given.setGoal).not.toHaveBeenCalled();
+  });
+
+  it('speaks of dots only where one is drawn: not without a change, nor for another mode or route alone, which words tell', async () => {
+    const line = () => texts(root, '.suggest > .control-note').at(-1);
+    await show({ suggestion: suggestion({ rooms: [draft(2, {}), draft(3, { route: 301 })] }) });
+    expect(root.querySelector('.suggest-levels > .changed')).toBeNull();
+    expect(line()).toMatch(/until you save\.$/);
+    await again({ suggestion: suggestion({ rooms: [draft(2, { passes: 2 })] }) });
+    expect(root.querySelectorAll('.suggest-levels > .changed')).toHaveLength(1);
+    expect(line()).toMatch(/until you save\. A dot marks a change\.$/);
   });
 
   it('has no line under a room that gets other settings without a reason', async () => {
@@ -211,7 +223,7 @@ describe('the suggestion', () => {
   it('lists the rooms by name with their levels in words, one reason, and what the levels do not show', async () => {
     await show({ suggestion: suggestion() });
     expect(texts(root, '.suggest-name')).toEqual(['Bathroom', 'Kitchen', 'Living room']);
-    expect(notes('Kitchen')).toEqual(['Max: kitchen', 'Mode: Vac & Mop (now Vacuum)']);
+    expect(notes('Kitchen')).toEqual(['Max suction: kitchen', 'Mode: Vac & Mop (now Vacuum)']);
     expect(levels('Kitchen')).toEqual(['Suction: Max (now Off (mop only))', 'Water: Intense (now Off)', 'Passes: ×1']);
     expect(notes('Bathroom')).toEqual(['Basic settings', 'No settings until now']);
     expect(levels('Bathroom').at(-1)).toBe('Passes: ×2 (now ×1)');
@@ -232,7 +244,7 @@ describe('the suggestion', () => {
     const given = suggestion();
     await show({ suggestion: given });
     await tap(row('Kitchen'));
-    expect(notes('Kitchen').slice(0, 2)).toEqual(['Max: kitchen', '2 passes: cleaned about every 3 days']);
+    expect(notes('Kitchen').slice(0, 2)).toEqual(['Max suction: kitchen', '2 passes: cleaned about every 3 days']);
     expect(root.querySelector('.suggest-now > p')!.textContent).toMatch(/^Now: Vacuum/);
     const choices = root.querySelector<HTMLElement>('.setting-choice')!;
     expect(button('Max', choices).getAttribute('aria-pressed')).toBe('true');

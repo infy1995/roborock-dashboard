@@ -32,18 +32,18 @@ describe('the obstacles', () => {
     const root = await show(obstacles({ kinds }));
     expect(texts(root, '.section-title, .section-note')).toEqual(['Most frequent obstacles', 'last 30\u00a0days']);
     expect(rows(root)).toEqual([
-      ['Cords/wires', '9'],
+      ['Cables', '9'],
       ['Footwear', '4'],
     ]);
     const glyphs = [...root.querySelectorAll('.figures svg path')].map((path) => path.getAttribute('d'));
     expect(new Set(glyphs).size).toBe(2);
-    expect(line(root)).toEqual(['In how many of 25 cleans the vacuum saw them.']);
+    expect(line(root)).toEqual(['Number of cleans (of 25) in which the vacuum saw them.']);
   });
 
   it('of no known kind have a row of their own, the last one', async () => {
     const root = await show(obstacles({ kinds: kinds.slice(0, 1), unnamed: 12 }));
     expect(rows(root)).toEqual([
-      ['Cords/wires', '9'],
+      ['Cables', '9'],
       ['Obstacle of an unknown kind', '12'],
     ]);
     expect(rows(await show(obstacles({ unnamed: 3 }, 'pl')))).toEqual([['Przeszkoda nieznanego rodzaju', '3']]);
@@ -65,18 +65,18 @@ describe('the errors', () => {
     const root = await show(errors({ codes }));
     expect(texts(root, '.section-title, .section-note')).toEqual(['Errors', 'last 30\u00a0days']);
     expect(rows(root)).toEqual([
-      ['Robot trapped', '2'],
+      ['Vacuum trapped', '2'],
       ['Main brush jammed', '1'],
     ]);
-    expect(line(root)).toEqual(['In how many of 25 cleans they came up.']);
-    expect(line(await show(errors({ codes }, 'pl')))).toEqual(['W ilu z 25 sprzątań wystąpiły.']);
+    expect(line(root)).toEqual(['Number of cleans (of 25) in which they came up.']);
+    expect(line(await show(errors({ codes }, 'pl')))).toEqual(['Liczba sprzątań (z 25), w których wystąpiły.']);
   });
 
   it('that read alike are told apart by their codes', async () => {
     const root = await show(errors({ codes: [14, 8, 51].map((code) => ({ code, cleans: 1 })) }));
     expect(texts(root, '.figure-label')).toEqual([
       'Temperature protection (code 14)',
-      'Robot trapped',
+      'Vacuum trapped',
       'Temperature protection (code 51)',
     ]);
   });
@@ -87,7 +87,7 @@ describe('the errors', () => {
     expect(line(none)).toEqual(['No errors in 25 cleans.']);
     const unknown = await show(errors({ unnamed: 2 }));
     expect(rows(unknown)).toEqual([['Unknown error', '2']]);
-    expect(line(unknown)).toEqual(['In how many of 25 cleans they came up.']);
+    expect(line(unknown)).toEqual(['Number of cleans (of 25) in which they came up.']);
   });
 
   it.each([

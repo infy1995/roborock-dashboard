@@ -192,7 +192,7 @@ it.each([
   [1, null, '1 raz'],
   [2, null, '2 razy'],
   [5, 480, '5 razy, zwykle 8 min'],
-  [22, 3900, '22 razy, zwykle 1 godz. 5 min'],
+  [22, 3900, '22 razy, zwykle 1 h 5 min'],
 ])('reads in Polish (%s)', async (times, seconds, text) => {
   const root = await show([mapOf([room('Kuchnia', { ...on('2026-12-03'), times, seconds }), room('Biuro', NEVER)])], 'pl');
   expect(rows(root)).toEqual([

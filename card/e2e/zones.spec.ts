@@ -4,7 +4,7 @@
 // the boards draw them (docs/design/card/), compared by the widths of the side
 // columns, the gaps and the order of the blocks, not by absolute positions.
 import type { Locator, Page } from '@playwright/test';
-import { CORE_MAP, drawn, expect, loadedMap, openDemo, openTab, setWidth, test, withoutContainerUnits } from './card';
+import { CORE_MAP, drawn, expect, highSteps, loadedMap, openDemo, openTab, setWidth, test, withoutContainerUnits } from './card';
 
 const pageScrolls = (page: Page) =>
   page.evaluate(() => document.scrollingElement!.scrollHeight > innerHeight);
@@ -61,7 +61,7 @@ const BLOCKS = {
     list: '.this-clean',
     stage: '.map-frame',
     details: ['.steps'],
-    phone: ['section-warning', 'map-frame', 'controls', 'controls-settings', 'this-clean', 'steps', 'previous-cleans', 'parts'],
+    phone: ['section-warning', 'map-frame', 'controls', 'this-clean', 'controls-settings', 'steps', 'previous-cleans', 'parts'],
   },
   // History with a clean opened: on a phone the way back stands in List, and
   // the heading of the clean above its map.
@@ -275,6 +275,7 @@ test.describe('what scrolls in a fixed view', { tag: '@desktop' }, () => {
   ]) {
     test(`in a fixed view List and the timeline scroll on their own and the map stays (${size.width} x ${size.height})`, async ({ page }) => {
       await page.setViewportSize(size);
+      await highSteps(page);
       const card = await openDemo(page, { view: 'panel' });
       await expect(card.locator('.shell')).toHaveClass(/ fixed$/);
       const frame = await loadedMap(card);
@@ -434,11 +435,11 @@ test.describe('a large text in a low window', { tag: '@desktop' }, () => {
   });
 
   test('History in three columns with a root font of 20px: the map keeps 16rem, the clean scrolls beside it, every box that scrolls is named', async ({ page }) => {
-    // 1440 x 760 (zones about 577 px): with a root font of 20px the map's 16rem
+    // 1440 x 720 (zones about 537 px): with a root font of 20px the map's 16rem
     // are 320 px, and with the heading and the facts under it (their px sizes
     // stay) they do not fit the middle column, so History is cramped; with 16px
     // (256 px of map) the same window is not.
-    await page.setViewportSize({ width: 1440, height: 760 });
+    await page.setViewportSize({ width: 1440, height: 720 });
     const card = await openDemo(page, { view: 'panel', state: 'past-map' });
     await openTab(card, 'History');
     await expect(card.locator('.past-map img.map')).toHaveJSProperty('naturalWidth', CORE_MAP.width);
@@ -487,6 +488,7 @@ test.describe('the head of a block that scrolls',{ tag: '@desktop' }, () => {
   ]) {
     test(`the title of the timeline stays in view while the steps follow the newest (${size.width} x ${size.height})`, async ({ page }) => {
       await page.setViewportSize(size);
+      await highSteps(page);
       const card = await openDemo(page, { view: 'panel', state: 'more-steps' });
       await expect(card.locator('.shell')).toHaveClass(/ fixed$/);
       await loadedMap(card);

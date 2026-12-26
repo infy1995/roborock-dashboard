@@ -469,9 +469,8 @@ export function PhotosPanel({ data, t, language, form, full }: PanelProps) {
                           ? t('photos.change_failed_of', {
                               name: obstacleName(one, t),
                               time: formatTime(one.seen),
-                              code,
                             })
-                          : t('photos.change_failed', { code }))}
+                          : t('photos.change_failed'))}
                     </Notice>
                   );
                 })}

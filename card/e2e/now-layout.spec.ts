@@ -4,7 +4,7 @@
 // Details that does not fit, and text that keeps to its box. Where the zones
 // stand is in zones.spec.ts; what each block holds is in the unit tests.
 import type { Locator, Page } from '@playwright/test';
-import { drawn, expect, keepLog, loadedMap, openDemo, setNarrow, shot, sticking, test } from './card';
+import { drawn, expect, highSteps, keepLog, loadedMap, openDemo, setNarrow, shot, sticking, test } from './card';
 
 // The demo dates its cleans from now: with the date fixed, so are the times.
 const NOON = new Date('2026-06-15T12:00:00Z');
@@ -218,9 +218,10 @@ test('in a fixed view many warnings stay at the top of List and cover no focus',
 // width starts at the end if the user left the steps there, else at its top. A
 // window 684 px high: three columns fit their timeline, the side column does not.
 // That holds above 672 px of height, up to 696 px (the header is 40 px high with
-// Find the robot), and 684 px is in the middle.
+// Find the vacuum), and 684 px is in the middle.
 test('a change of width keeps where the user left the steps', { tag: '@desktop' }, async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 684 });
+  await highSteps(page);
   const card = await open(page, { view: 'panel', state: 'more-steps' });
   const steps = card.getByRole('region', { name: 'Timeline', exact: true });
   const details = card.getByRole('region', { name: 'Details of the clean', exact: true });
@@ -466,13 +467,13 @@ test('the setting options wrap in the medium List, 40 px high and uncovered', { 
   expect(await sideways(page)).toBe(false);
 });
 
-// In the header, with a state long enough to push it onto a line of its own on a phone.
-test('the find button takes a click, and on a phone follows a long state on a second line', async ({
+// In the header, which on a phone is as high in every state: a long one stands under the name as a short one does.
+test('the find button takes a click beside a long state, which makes the header of a phone no higher', async ({
   page,
   isMobile,
 }) => {
   const card = await open(page, { state: 'unfinished' });
-  const find = card.getByRole('button', { name: 'Find the robot' });
+  const find = card.getByRole('button', { name: 'Find the vacuum' });
   const pill = card.locator('header .state-pill');
   await expect(pill).toHaveText('Charging · clean unfinished');
   const button = await box(find);
@@ -491,11 +492,11 @@ test('the find button takes a click, and on a phone follows a long state on a se
     expect(one.x).toBeGreaterThanOrEqual(header.x);
     expect(one.x + one.width).toBeLessThanOrEqual(header.x + header.width);
     expect(one.y + one.height).toBeLessThanOrEqual(header.y + header.height);
-    if (isMobile) {
-      // Below the state, on a line of their own.
-      expect(one.y).toBeGreaterThanOrEqual(state.y + state.height);
-    } else {
-      expect(one.x).toBeGreaterThanOrEqual(state.x + state.width);
-    }
+    expect(one.x).toBeGreaterThanOrEqual(state.x + state.width);
+  }
+  if (isMobile) {
+    const short = await open(page, { state: 'idle' });
+    await expect(short.locator('header .state-pill')).toHaveText('Docked · drying');
+    expect((await box(short.locator('header'))).height).toBe(header.height);
   }
 });

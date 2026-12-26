@@ -87,7 +87,12 @@ export function ThisClean({
     >
       <p class="this-clean-headline">
         <span class="this-clean-room">{cleanHeadline(live, state, t, away)}</span>
-        {facts.progress !== null && <span class="this-clean-share">{facts.progress}</span>}
+        {facts.progress !== null && (
+          <>
+            <span class="this-clean-share">{facts.progress}</span>
+            <span class="this-clean-of">{t('now.of_clean')}</span>
+          </>
+        )}
       </p>
       {facts.progressValue !== null && (
         <div
@@ -169,9 +174,17 @@ export function Station({
   );
 }
 
-/** The parts that have something to say: a dock part in a unit without a bar has not. */
+/** What a part needs: 0 when it is due, 1 soon, 2 nothing. */
+const needOf = (part: Part) => (part.overdue ? 0 : part.soon ? 1 : 2);
+
+/**
+ * The parts that have something to say (a dock part in a unit without a bar has not):
+ * those that are due first, then those due soon, each in the order of the app.
+ */
 export const partsToShow = (parts: readonly Part[]) =>
-  parts.filter((part) => part.overdue || part.text !== null || part.left !== null);
+  parts
+    .filter((part) => part.overdue || part.text !== null || part.left !== null)
+    .sort((a, b) => needOf(a) - needOf(b));
 
 /**
  * The parts of the vacuum and its dock, while it rests and while it cleans. Each

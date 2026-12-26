@@ -15,9 +15,12 @@ export type PhotoFilter = 'all' | 'starred' | { kind: string };
 /** The kind of the filter that holds the obstacles the robot did not name. */
 export const OTHER = 'other';
 
+/** The kind of the one filter for a cable and for several, which the robot tells apart and a person does not. */
+const CABLES = 'cables';
+
 /** The kind of a photo for its filter: an obstacle that the robot did not name is Other. */
 export const kindOf = (photo: Photo): string =>
-  photo.type === 'obstacle' || photo.type === 'unknown' ? OTHER : photo.type;
+  photo.type === 'wire' || photo.type === 'cords' ? CABLES : photo.type === 'obstacle' || photo.type === 'unknown' ? OTHER : photo.type;
 
 /** Whether the filter keeps the photo. */
 export function keeps(filter: PhotoFilter, photo: Photo): boolean {
@@ -51,7 +54,12 @@ export function kindsOf(photos: Photo[], t: Translate, language: string): Kind[]
   return [...counts]
     .map(([kind, count]) => ({
       kind,
-      name: kind === OTHER ? t('photos.filter_other') : obstacleName({ type: kind, code: null }, t),
+      name:
+        kind === OTHER
+          ? t('photos.filter_other')
+          : kind === CABLES
+            ? t('photos.filter_cables')
+            : obstacleName({ type: kind, code: null }, t),
       count,
     }))
     .sort((a, b) => Number(a.kind === OTHER) - Number(b.kind === OTHER) || collator.compare(a.name, b.name));
@@ -76,7 +84,7 @@ export function pictureState(
   return gaveUp.has(photo.url) ? 'failed' : 'retrying';
 }
 
-/** One filter: a row of List, on a phone a chip; its count in its name ("Wire, 5"). */
+/** One filter: a row of List, on a phone a chip; its count in its name ("Cables, 5"). */
 function FilterButton({
   name,
   count,
@@ -102,7 +110,7 @@ function FilterButton({
     >
       <span class="photo-filter-name">
         {star && <Icon name="favorite" size={16} />}
-        {/* A chip too narrow for "Cords/wires" breaks it after its slash. */}
+        {/* A chip too narrow for "Fabric/paper balls" breaks it after its slash. */}
         {name.split('/').flatMap((part, at) => (at === 0 ? [part] : ['/', <wbr />, part]))}
       </span>
       <span class="photo-filter-count">{count}</span>

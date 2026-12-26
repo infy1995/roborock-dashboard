@@ -42,9 +42,9 @@ describe('timeline', () => {
     expect(labels(root)).toEqual([
       'Mop attached',
       'Start: Living room',
-      'Emptying the dust bin',
+      'Emptying the bin',
       'Start: Kitchen',
-      'Switch cleaning mode manually',
+      'Cleaning mode changed by hand',
       'Mop wash',
       'Check the clean water tank',
       'Skipped: Living room',
@@ -53,7 +53,7 @@ describe('timeline', () => {
     const items = root.querySelectorAll('ol.timeline > li');
     expect(items).toHaveLength(3);
     expect(texts(items[1], ':scope > .step .step-label')).toEqual(['Start: Living room']);
-    expect(texts(items[1], ':scope > ol .step-label')).toEqual(['Emptying the dust bin']);
+    expect(texts(items[1], ':scope > ol .step-label')).toEqual(['Emptying the bin']);
     // The steps before the first big one stand alone.
     expect(items[0].querySelector(':scope > .step')).toBeNull();
     expect(button(root, 'Show earlier')).toBeUndefined();
@@ -69,6 +69,26 @@ describe('timeline', () => {
       new Date(living.head!.time * 1000).toISOString(),
     );
     expect(texts(root, '.step-detail')).toEqual(['Max']);
+  });
+
+  it('says the settings once, and all of them again of the room in progress and of a start shown alone', async () => {
+    const values = { '3': 4, '4': 25, '5': 0 };
+    const clean: StepGroup[] = [
+      { head: event('clean_start', values), steps: [] },
+      { head: event('segment_clean_start', { '2': 16, ...values }), steps: [] },
+      { head: event('segment_clean_start', { '2': 17, ...values }), steps: [] },
+    ];
+    const line = 'Vac & Mop, suction: max, water: low, 5, route: standard';
+    const past = await mount(<Timeline groups={clean} rooms={rooms} t={t} />);
+    expect(texts(past, '.step-detail')).toEqual([line]);
+    const running = await mount(<Timeline groups={clean} rooms={rooms} t={t} currentRoom={17} />);
+    expect(texts(running, '.step-detail')).toEqual([line, line]);
+    const short = await mount(<Timeline groups={clean} rooms={rooms} t={t} recent={2} />);
+    expect(texts(short, '.step-detail')).toEqual([line]);
+    button(short, 'Show earlier')!.click();
+    await settle();
+    expect(texts(short, '.step')).toHaveLength(3);
+    expect(texts(short, '.step-detail')).toEqual([line]);
   });
 
   it('marks problems, which keep their text', async () => {

@@ -254,7 +254,7 @@ describe('the photo viewer', () => {
   it.each<[MediaItem['picture'], string]>([
     ['loading', 'Loading…'],
     ['none', 'No photo'],
-    ['busy', 'The vacuum is busy, try again'],
+    ['busy', 'The vacuum is busy. Try again in a moment.'],
     ['unavailable', 'The photo is not available now'],
   ])('says %s instead of a picture', async (picture, text) => {
     const { root } = await show([itemOf(1, { picture })]);
@@ -432,7 +432,7 @@ describe('star and delete in the viewer', () => {
     const { root, actions } = await show([itemOf(1)]);
     actions.star.mockResolvedValueOnce('unavailable');
     await settle(() => byText(root, 'Add to favorites')!.click());
-    expect(root.querySelector('.notice')!.textContent).toBe('The change could not be saved (unavailable).');
+    expect(root.querySelector('.notice')!.textContent).toBe('The change could not be saved. Try again.');
     expect(lines()).toContain('roborock-dashboard-card: viewer: refused %s unavailable');
     actions.remove.mockResolvedValueOnce('not_found');
     await settle(() => byText(root, 'Delete')!.click());
@@ -449,7 +449,7 @@ describe('star and delete in the viewer', () => {
     const { root, actions } = await show([itemOf(1)]);
     actions.star.mockRejectedValueOnce(new Error('uid-1 failed'));
     await settle(() => byText(root, 'Add to favorites')!.click());
-    expect(root.querySelector('.notice')!.textContent).toBe('The change could not be saved (unknown).');
+    expect(root.querySelector('.notice')!.textContent).toBe('The change could not be saved. Try again.');
     expect(JSON.stringify(debug.mock.calls)).not.toContain('uid-1');
   });
 
@@ -457,7 +457,7 @@ describe('star and delete in the viewer', () => {
     const { root, actions, dialog } = await show([itemOf(1), itemOf(2)]);
     actions.star.mockResolvedValueOnce('unavailable');
     await settle(() => byText(root, 'Add to favorites')!.click());
-    expect(root.querySelector('.notice')!.textContent).toBe('The change could not be saved (unavailable).');
+    expect(root.querySelector('.notice')!.textContent).toBe('The change could not be saved. Try again.');
     // Tried again, and refused the same way once another photo is shown.
     let answer: (code: string | null) => void = () => {};
     actions.star.mockImplementationOnce(
@@ -538,7 +538,7 @@ describe('star and delete in the viewer', () => {
 });
 
 describe('a user who may not delete photos', () => {
-  const SAID = 'Only an administrator can delete photos.';
+  const SAID = 'Only a Home Assistant administrator can delete photos.';
   const denied = (root: ParentNode) => texts(root, '.viewer-denied');
   const old = photoOf(1, { starred: true, seen: NOON - 7 * 86_400 - 60 });
 
@@ -798,7 +798,7 @@ describe('the viewer in its place on the page', () => {
     const { root, actions, update } = await show([itemOf(1), itemOf(2)], 0, { mode: 'inline' });
     actions.star.mockResolvedValueOnce('unavailable');
     await settle(() => byText(root, 'Add to favorites')!.click());
-    expect(root.querySelector('.notice')!.textContent).toBe('The change could not be saved (unavailable).');
+    expect(root.querySelector('.notice')!.textContent).toBe('The change could not be saved. Try again.');
     // One for the other photo, which it did not show, stays.
     actions.changes.refuse('uid-2', 'unknown');
     await update([itemOf(1), itemOf(2)], 1);
@@ -807,7 +807,7 @@ describe('the viewer in its place on the page', () => {
       'roborock-dashboard-card: %s; %s refusals it showed cleared viewer: another photo shown inline 1',
     );
     // Shown now: it goes with the viewer.
-    expect(root.querySelector('.notice')!.textContent).toBe('The change could not be saved (unknown).');
+    expect(root.querySelector('.notice')!.textContent).toBe('The change could not be saved. Try again.');
     await act(() => render(null, root));
     expect(actions.changes.refused.has('uid-2')).toBe(false);
     expect(lines()).toContain(
@@ -819,7 +819,7 @@ describe('the viewer in its place on the page', () => {
     const { root, actions, update } = await show([itemOf(1), itemOf(2)], 0, { mode: 'inline', covered: true });
     actions.changes.refuse('uid-1', 'unavailable');
     await settle();
-    expect(root.querySelector('.notice')!.textContent).toBe('The change could not be saved (unavailable).');
+    expect(root.querySelector('.notice')!.textContent).toBe('The change could not be saved. Try again.');
     await update([itemOf(1), itemOf(2)], 1);
     await act(() => render(null, root));
     expect(actions.changes.refused.get('uid-1')).toBe('unavailable');
@@ -829,7 +829,7 @@ describe('the viewer in its place on the page', () => {
     const { root, actions, cover } = await show([itemOf(1), itemOf(2)], 0, { mode: 'inline' });
     actions.star.mockResolvedValueOnce('unavailable');
     await settle(() => byText(root, 'Add to favorites')!.click());
-    expect(root.querySelector('.notice')!.textContent).toBe('The change could not be saved (unavailable).');
+    expect(root.querySelector('.notice')!.textContent).toBe('The change could not be saved. Try again.');
     // "Open full view" covers it, then the card narrows and the inline viewer
     // goes: the overlay still shows the refusal and takes it with it.
     await cover(true);

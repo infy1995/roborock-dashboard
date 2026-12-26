@@ -40,3 +40,18 @@ export function formatDuration(seconds: number | null, t: Translate): string {
 export function capitalize(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
+
+/**
+ * What a clean did, "21 m² in 36 min": a dash for one of the two that was not reported,
+ * and words where neither was, as a line of dashes tells nothing.
+ */
+export function areaInDuration(
+  record: { cleaned_area_m2: number | null; duration_s: number | null },
+  t: Translate,
+  language: string,
+): string {
+  const { cleaned_area_m2: area, duration_s: duration } = record;
+  return area === null && duration === null
+    ? t('clean.no_data')
+    : t('clean.area_in_duration', { area: formatArea(area, language), duration: formatDuration(duration, t) });
+}

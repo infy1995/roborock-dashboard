@@ -23,7 +23,9 @@ export function ErrorNotice({ code, record, t }: { code: string; record?: boolea
         ? t(record ? 'notice.record_not_found' : 'notice.not_found')
         : code === 'unavailable'
           ? t('notice.unavailable')
-          : t(AWAY.includes(code) ? 'notice.waiting' : 'notice.failed', { code })}
+          : code === 'unknown_command'
+            ? t('notice.no_integration')
+            : t(AWAY.includes(code) ? 'notice.waiting' : 'notice.failed', { code })}
     </Notice>
   );
 }

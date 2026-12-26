@@ -39,6 +39,10 @@ export function ageText(age: RoomAge | null, today: string, t: Translate, langua
     return t('statistics.no_data');
   }
   if (age.never) {
+    // The day is told in the statistics; it does not fit in a room.
+    if (age.days >= 2) {
+      return t('cleaned.never', { days: age.days });
+    }
     return t('statistics.never', { date: dayShort(age.since, today, language) });
   }
   if (age.days < 2) {

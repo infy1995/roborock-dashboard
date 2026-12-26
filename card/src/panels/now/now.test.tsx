@@ -68,7 +68,7 @@ it.each([
   const root = await mount(
     element({ live: ready({ ...live, events, cleaning }), useRecord: () => ready(past) }),
   );
-  expect(texts(root, `${where} .step-detail`)).toEqual(['Vac & Mop, suction: gentle, mop: low, 5']);
+  expect(texts(root, `${where} .step-detail`)).toEqual(['Vac & Mop, suction: gentle, water: low, 5']);
 });
 
 /** Something for every block of List. */
@@ -272,7 +272,7 @@ describe('now panel between cleans', () => {
     const clean = root.querySelector('.zone-details > .last-clean')!;
     expect(clean.querySelector('h3')?.textContent).toBe('Last clean');
     expect(texts(clean, '.last-clean-headline > span')).toEqual([
-      `Today ${formatTime(records[0].begin)}, 25 m² in 15 min`,
+      `Today, ${formatTime(records[0].begin)}, 25 m² in 15 min`,
       'Completed',
     ]);
     const details = clean.querySelector<HTMLButtonElement>('.section-head > button')!;
@@ -577,7 +577,7 @@ describe('on patrol', () => {
   });
 
   it('says nothing of a map that is not there, nor of the one the vacuum tells', async () => {
-    expect((await show({ live: ready(patrol) })).root.querySelector('.zone-stage')!.textContent).toBe('No map');
+    expect((await show({ live: ready(patrol) })).root.querySelector('.zone-stage')!.textContent).toBe('No map. It appears here once Home Assistant provides it.');
     for (const kept of [false, undefined]) {
       const { root } = await show({ live: ready({ ...patrol, map_before_patrol: kept }), mapPicture: () => picture });
       expect(root.querySelector('.zone-stage .map-note')).toBeNull();
@@ -620,7 +620,7 @@ describe('now panel map', () => {
     const stage = (root: ParentNode) => root.querySelector('.zone-stage')!;
     // No map entity, or a reason that does not pass.
     let root = await mount(element({ live: ready({ ...active, map_entity: null }) }));
-    expect(texts(stage(root), '.no-map')).toEqual(['No map']);
+    expect(texts(stage(root), '.no-map')).toEqual(['No map. It appears here once Home Assistant provides it.']);
     expect(stage(root).querySelector('.no-map svg')).not.toBeNull();
     expect(stage(root).querySelector('.map-frame')).toBeNull();
     // A picture that fails: "Now" draws again and says so; the empty frame stays, taking no room.
@@ -630,7 +630,7 @@ describe('now panel map', () => {
       image(root)!.dispatchEvent(new Event('error'));
     });
     expect(failedPictures.has(picture.url)).toBe(true);
-    expect(texts(stage(root), '.no-map')).toEqual(['No map']);
+    expect(texts(stage(root), '.no-map')).toEqual(['No map. It appears here once Home Assistant provides it.']);
     expect(stage(root).querySelector('.map-frame')!.childElementCount).toBe(0);
     // Held for a while (not connected, or waiting for the picture): the placeholder keeps the room.
     root = await mount(element({ mapPicture: () => 'held' }));
@@ -638,7 +638,7 @@ describe('now panel map', () => {
     expect(stage(root).querySelector('.map-placeholder')).not.toBeNull();
     // In Polish.
     root = await mount(element({ live: ready({ ...idle, map_entity: null }) }, {}, 'pl'));
-    expect(texts(stage(root), '.no-map')).toEqual(['Brak mapy']);
+    expect(texts(stage(root), '.no-map')).toEqual(['Brak mapy. Pojawi się tu, gdy Home Assistant ją udostępni.']);
   });
 
   it('keeps one tree while idle, with and without a picture', async () => {
@@ -1120,10 +1120,10 @@ describe('the controls in Now', () => {
   });
 
   it('shows a notice of a control in the warnings, first in List, and nothing without one', async () => {
-    const { root } = await show(withControls('idle', "The vacuum didn't confirm starting; it may have done it."));
+    const { root } = await show(withControls('idle', "The vacuum didn't confirm the start. It may have started anyway."));
     const first = root.querySelector('.zone-list')!.firstElementChild!;
     expect(first.classList.contains('now-warnings')).toBe(true);
-    expect(texts(first, 'li')).toEqual(["The vacuum didn't confirm starting; it may have done it."]);
+    expect(texts(first, 'li')).toEqual(["The vacuum didn't confirm the start. It may have started anyway."]);
     expect(first.querySelector('li')?.getAttribute('role')).toBe('status');
     const calm = await show(withControls('idle'));
     expect(calm.root.querySelector('.now-warnings')).toBeNull();
@@ -1251,6 +1251,27 @@ describe('the controls in Now', () => {
         expect(bare.querySelector('.when-cleaned, .map-note')).toBeNull();
       });
 
+      it('have no pins and no switch for them while the rooms are chosen or put in order, and never call them hidden', async () => {
+        const editor = withControls('docked', null, inRooms({ area: 'whole' }));
+        editor.controls!.order = orderOf({ draft: [1] });
+        const pins = async (data: Partial<DashboardData>, view: Partial<MapView> = {}) => {
+          document.body.replaceChildren();
+          const root = await withMap({ ...data, mapView: mapViewOf(view) }, 'wide', { ...idle, obstacles });
+          await open(root);
+          return [
+            root.querySelectorAll('.map-pin').length > 0,
+            texts(root, '.map-layers [role="switch"]').includes('Obstacles'),
+            button(root)!.getAttribute('aria-label'),
+          ];
+        };
+        expect(await pins(withControls('docked', null, inRooms({ area: 'whole' })))).toEqual([true, true, 'Map layers']);
+        expect(await pins(withControls('docked', null, inRooms()), { obstacles: false })).toEqual([false, false, 'Map layers']);
+        expect(await pins(withControls('docked', null, inRooms()))).toEqual([false, false, 'Map layers']);
+        expect(lines()).toContain('roborock-dashboard-card: obstacle markers: %s hidden: the rooms are being chosen');
+        expect(await pins(editor)).toEqual([false, false, 'Map layers']);
+        expect(lines()).toContain('roborock-dashboard-card: obstacle markers: %s hidden: the order is being edited');
+      });
+
       it('hide the names where they only read, not where they are the buttons', async () => {
         const whole = await withLayers({ names: false });
         expect(whole.querySelector('.map-room')).toBeNull();
@@ -1272,7 +1293,8 @@ describe('the controls in Now', () => {
         const rows = (root: ParentNode) => texts(root, '.map-layers [role="switch"]');
         const off = await withLimits({});
         await open(off);
-        expect(rows(off)).toEqual(['Room names', 'Obstacles', 'When cleaned', 'No-go zones and walls']);
+        // Without the obstacles, which have no pins while the rooms are chosen.
+        expect(rows(off)).toEqual(['Room names', 'When cleaned', 'No-go zones and walls']);
         expect(off.querySelector(drawn)).toBeNull();
         // Off is how it is meant to be: never said as hidden.
         expect([button(off)!.getAttribute('aria-label'), button(off)!.matches('.changed')]).toEqual(['Map layers', false]);
@@ -1331,7 +1353,7 @@ describe('the controls in Now', () => {
         const { root: blank } = await show(
           { ...waits, mapView: mapViewOf({ limits: true }), mapPicture: () => null, live: ready({ ...idle, map_limits: limits }) }, {}, 'en', { form: 'wide' },
         );
-        expect(texts(blank, '.no-map')).toEqual(['No map']);
+        expect(texts(blank, '.no-map')).toEqual(['No map. It appears here once Home Assistant provides it.']);
         expect(blank.querySelector(drawn)).toBeNull();
       });
 
@@ -1441,8 +1463,8 @@ describe('the controls in Now', () => {
 
       it('leave the names where a hidden pin would have moved them', async () => {
         const at = { ...obstacles, items: [{ ...obstacles.items[0], x: 0.3125, y: 0.6 }] };
-        const moved = async (view: Partial<MapView>) => {
-          const root = await withMap({ ...withControls('docked', null, inRooms()), mapView: mapViewOf(view) }, 'wide', { ...idle, obstacles: at });
+        const moved = async (view: Partial<MapView>, area: 'whole' | 'rooms' = 'whole') => {
+          const root = await withMap({ ...withControls('docked', null, inRooms({ area })), mapView: mapViewOf(view) }, 'wide', { ...idle, obstacles: at });
           return root.querySelector<HTMLElement>('.map-room[data-room="1"]')!.style.getPropertyValue('--spot-dy') !== '';
         };
         // Every element is 400 x 300 but the button of the layers: only a map with a size moves a name.
@@ -1455,9 +1477,9 @@ describe('the controls in Now', () => {
         };
         vi.spyOn(Element.prototype, 'clientWidth', 'get').mockImplementation(sized(400));
         vi.spyOn(Element.prototype, 'clientHeight', 'get').mockImplementation(sized(300));
-        const seen = [await moved({}), await moved({ obstacles: false })];
+        const seen = [await moved({}), await moved({ obstacles: false }), await moved({}, 'rooms')];
         vi.unstubAllGlobals();
-        expect(seen).toEqual([true, false]);
+        expect(seen).toEqual([true, false, false]);
       });
 
       it('leave only the words where the names are hidden', async () => {

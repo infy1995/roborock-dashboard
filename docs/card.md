@@ -12,7 +12,7 @@ home, of chosen rooms or of drawn zones, the order of the rooms, a skip, an adde
 area, the way back to a clean, the reset of a part's counter, setting a clean of the [schedule](#schedule), turning it on or off or deleting it, the
 [settings of the dock, the carpets, the floors, the vacuum and its camera](#settings) and the dock's [maintenance](#maintenance) go through the integration's own
 [control command](websocket.md#roborock_dashboardcontrol). The card also makes
-the vacuum say where it is ([Find the robot](#find-the-robot)) and starts the
+the vacuum say where it is ([Find the vacuum](#find-the-vacuum)) and starts the
 [routines](#routines) of the Roborock app.
 `controls: false` hides all controls. The card can also [add photos to
 favorites and delete them](#photos), and with saving on, a photo you open
@@ -100,11 +100,11 @@ editor has the same switch, "Show the controls".
 ## Look
 
 The header names the vacuum, shows its state (Docked, Cleaning, …) in a pill and,
-at the right, the [Find the robot](#find-the-robot) button and its battery level
+at the right, the [Find the vacuum](#find-the-vacuum) button and its battery level
 as a percent with an icon that fills with it.
 The pill is in your theme's primary colour while the vacuum cleans or returns,
 in its warning colour for an error and quiet otherwise, with a green dot while it
-is docked; a long state takes a line of its own and is not cut. While the dock works during a
+is docked; a long state is not cut. On a phone it always stands under the name, so that nothing below the header moves when the state changes. While the dock works during a
 clean the pill says what it does ("Washing the mop", "Emptying the bin", "Docking",
 "Attaching the mop", "Detaching the mop") in the primary colour, and "This clean" says the same instead of "Docked";
 on the way to the dock it says why the vacuum goes there, when the vacuum tells it ("Going to wash the mop", "Going to put the mop on",
@@ -151,7 +151,7 @@ but under the timeline), the map in the middle, and the timeline, or the
 
 | Width inside the card | Layout |
 | --- | --- |
-| below 700 px (a phone, most columns of a dashboard) | One column: the warnings, the map, Clean and the routines, then, while cleaning, "This clean", the timeline, "Before that" and the parts; between cleans the [next clean](#next-clean), the last clean, the Dock, the parts and "Before that". |
+| below 700 px (a phone, most columns of a dashboard) | One column: the warnings, the map, Clean and the routines, then, while cleaning, "This clean", the line How to clean, the timeline, "Before that" and the parts; between cleans the [next clean](#next-clean), the last clean, the Dock, the parts and "Before that". |
 | 700 to 1299 px (for example a panel view on a laptop) | The list on the left (30% of the width, 280 to 340 px), on its right the map, and below the map (in this side column) the timeline or the last clean. "Before that" is in the list: above the parts while the vacuum cleans, below the parts between cleans. |
 | from 1300 px (for example a panel view on a monitor, or on a laptop with the side bar of Home Assistant closed) | Three columns: the list (340 px) on the left, the map in the middle, the timeline or the last clean (340 px) on the right, with "Before that" under it. "Now" is then at most 100rem wide (1600 px at the default text size), in the middle of the card. |
 
@@ -160,7 +160,7 @@ room names and obstacles, and a line under it says that it is from before the pa
 show where the vacuum is. Both stay after the patrol until the vacuum tells its map again, for about 2 minutes at
 most. "Schedule" shows the same.
 
-Without a map, the line "No map" stands where the map was and the timeline or
+Without a map, the line "No map. It appears here once Home Assistant provides it." stands where the map was and the timeline or
 the last clean takes the rest of that column.
 
 ### Controls
@@ -187,9 +187,9 @@ names what it does.
 | Updating, emptying the bin, washing the mop | Clean (Resume while a clean is unfinished) and To the dock, off |
 | On its way to wash the mop | Pause; End and go to the dock |
 | Building a map | Pause |
-| Error | Resume where a clean is unfinished, else Clean: whole home (it starts the whole home, whatever you chose before), with the note "Fix the problem first, then tap Resume." (or "…tap Clean."); the error stands in the warnings. On its way to the dock: To the dock, no Clean or Resume |
-| Offline (also when the robot itself reports it, which Home Assistant shows as an error) | no buttons; the note "The vacuum is offline." |
-| On patrol, or driven by hand from the app or with a remote | no buttons; a sentence says so, and that you can stop it in the Roborock app. The cleaning settings are shown but cannot be changed, and [Find the robot](#find-the-robot) stays |
+| Error | Resume where a clean is unfinished, else Clean: whole home (it starts the whole home, whatever you chose before), with the note "Fix the problem first, then tap “Resume”." (or "…tap “Clean”."); the error stands in the warnings. On its way to the dock: To the dock, no Clean or Resume |
+| Offline (also when the robot itself reports it, which Home Assistant shows as an error) | no buttons; the note "The vacuum is offline. Check that it is on and has Wi-Fi. What you see may be out of date." |
+| On patrol, or driven by hand from the app or with a remote | no buttons; a sentence says so, and that you can stop it in the Roborock app. The cleaning settings are shown but cannot be changed, and [Find the vacuum](#find-the-vacuum) stays |
 
 When the mode is Mop and the last clean ended more than 72 hours ago, a line over Clean says how many
 days ago that was and that it is worth vacuuming first; on a phone the sheet **How to clean** says it too,
@@ -239,22 +239,22 @@ buttons that start something are off; the settings, Pause, the way to the dock a
 the Dock's Stop stay on, so a running clean or dock action can always be stopped at
 once. A Stop never starts anything: when the dock finishes just before your tap,
 the button takes no start for a second. If the vacuum does not confirm, a notice in the warnings says what may have
-happened ("The vacuum didn't confirm pausing; it may have done it."): the card
+happened ("The vacuum didn't confirm pausing. It may have stopped anyway."): the card
 sends nothing again, so look at the vacuum or its app before you tap once more.
 The notice goes when the vacuum's state changes or the connection comes back.
 The buttons follow the state that core reports, which it refreshes after a call
 and then on its own schedule. So that the state does not lag, about 5 seconds
 after a call went through (a button, a routine, an action of the dock, a clean of
-rooms or zones, the whole home, the way back to a clean or a job of the dock's [maintenance](#maintenance), never a setting, a part's counter, a change of the schedule, the order of the rooms, a skip, an added area or Find the robot) the card asks the integration once to have core read the
+rooms or zones, the whole home, the way back to a clean or a job of the dock's [maintenance](#maintenance), never a setting, a part's counter, a change of the schedule, the order of the rooms, a skip, an added area or Find the vacuum) the card asks the integration once to have core read the
 vacuum again, if the call still waits for the state; when that works, the state
 follows within seconds; when the integration declines it (it refuses while core
 does not hold every map of the vacuum, or when core's last update failed) or the
 read fails, the state follows core's normal schedule as before. A button may
 still take a little while to change.
 
-#### Find the robot
+#### Find the vacuum
 
-The round button in the header, before the battery, is **Find the robot**: it
+The round button in the header, before the battery, is **Find the vacuum**: it
 calls core's `vacuum.locate` once, and the vacuum says where it is. It is there
 on every tab and in every state, also while the vacuum cleans; not with
 `controls: false`, nor while the vacuum is offline. A ring turns in it until
@@ -273,8 +273,7 @@ buttons wait while the vacuum does its dock work, updates or builds a map, and
 while another button waits. A routine whose button you disabled or hid in Home
 Assistant is left out. After you make or rename a routine in the app, reload the
 core Roborock integration (or restart Home Assistant): it reads the routines
-when it starts. If the call fails, a notice in the warnings says "The routine was
-not confirmed; it may have started."
+when it starts. If the call fails, a notice in the warnings says "It is not known whether the routine started. Check what the vacuum is doing."
 
 #### Cleaning settings
 
@@ -299,8 +298,8 @@ vacuum's value changed meanwhile) shows the vacuum's value again. After a send
 the thumb stays on the step you chose until the vacuum answers. A tap on the option
 already chosen sends nothing.
 
-On a phone the Clean section has one row, **Settings**, in place of the rows,
-framed like the other sections of the card and right under the buttons: it names the settings in one line ("Vac & Mop, suction: max,
+On a phone the Clean section has one row, **How to clean**, in place of the rows,
+framed like the other sections of the card and under the buttons (during a clean under "This clean"): it names the settings in one line ("Vac & Mop, suction: max,
 water: 5, ×1"). A tap on it opens the sheet **How to clean** from the bottom of
 the screen, with every setting as a group of options (the same choices as the
 rows, the same water slider). A choice applies at once and the sheet stays open;
@@ -308,7 +307,7 @@ the notice of a choice the vacuum did not take shows at the top of the sheet. Th
 title, the notice and Clean stay in view while the settings scroll between them.
 While the vacuum is docked or idle, **Clean** at the bottom of the sheet starts
 a clean and closes it; during a clean the sheet has no Clean. Close, Esc or a tap
-beside the sheet close it, and the focus goes back to the Settings line. The line
+beside the sheet close it, and the focus goes back to that line. It
 is dimmed and opens nothing while the rows would be; a vacuum whose settings the
 card cannot change shows the line without a way on. The card reads the mode while
 the sheet is open, as it does while the rows are on screen.
@@ -349,8 +348,7 @@ the sheet is open, as it does while the rows are on screen.
   a map or is in an error (then the section shows them beside its buttons and note); dock
   work, a clean and a pause change nothing.
 - When the vacuum does not take a choice, a notice in the warnings says what
-  happened: "The vacuum didn't confirm the new suction; it may have changed
-  it.", "The vacuum is busy, try again.", "Couldn't change "Suction"." (in a state where
+  happened: "The vacuum didn't confirm the new suction. Check what is set now.", "The vacuum is busy. Try again in a moment.", "Couldn't change "Suction"." (in a state where
   the robot refuses settings, for example while it is driven by hand), "The change
   of "Water" was not sent. Try again." (it was dropped before it went), or, for a mode whose values went partly through, "Changed:
   Suction. Not confirmed: Water and route.". The card sends nothing again. The
@@ -374,7 +372,7 @@ change, compare the rooms in the Roborock app.
 
 - The row counts the rooms without settings ("1 not set"). Open, it lists every room of the
   map with its mode, suction, water, passes and route in one line. A room without settings
-  shows the default ones.
+  says "Not set", and what it would get where Clean starts the rooms with their settings, or once you open it.
 - Tap a room to change it: all its choices open at once and each applies at once. The first
   change of a room without settings saves all of its choices. The card sends changes one after another and
   puts the ones that wait together; Clean waits until they are saved.
@@ -385,13 +383,13 @@ change, compare the rooms in the Roborock app.
   to the cloud either, the card tries your local network, where the vacuum usually does not answer.
 - If the settings changed meanwhile, in the Roborock app or on another dashboard, the card
   sends nothing, shows the new ones and says so.
-- **Choose automatically**, over the list, suggests settings for all rooms at once. It takes the
-  place of the list and changes nothing on the vacuum until you tap **Save**.
+- **Suggest settings**, above the row Room settings, suggests settings for all rooms at once. It takes the
+  place of the settings and changes nothing on the vacuum until you tap **Save**.
   - **Quicker**, **Usual** and **More thorough** differ only in the passes. Each shows about how long
     the cleaning takes, without the time at the dock, once the past cleans tell enough.
   - Each room shows its suction, water and passes as small levels, and why: its kind ("Max:
     kitchen"), its floor, how often it is cleaned, settings that it keeps, or what is usual in your home. What would
-    change is in colour. A room that the vacuum only vacuums is never suggested water.
+    change is in colour, with a dot before it. A room that the vacuum only vacuums is never suggested water.
   - Tap a room to see all reasons and what it has now, to change it, or to **Leave as it is**.
   - After a few cleans the suggestion goes by how the vacuum cleans in your home; until then it is a basic one.
   - Some vacuums keep settings for at most 16 rooms. The card says how many rooms to leave as they are.
@@ -457,13 +455,13 @@ In Rooms:
   clears the choice.
 - While the integration has no rooms of the map (a rotated map, or no map
   data yet), Rooms is off with the line "The rooms of the map are not known
-  yet". If that happens in Rooms (also for a moment while the card reads the
+  yet." If that happens in Rooms (also for a moment while the card reads the
   rooms again, after a reconnect), Rooms stays chosen, the chosen rooms are
   cleared and Clean is off until the rooms are back and you choose again; the
   card never switches to the whole home on its own.
 - On a narrow map a long room name is cut with an ellipsis where it would reach
-  the next name; its full name is its label. An obstacle's pin stays over the
-  names and takes its tap.
+  the next name; its full name is its label. The pins of the obstacles are not on the map while you choose rooms or
+  their order; they come back with Whole home.
 - In Customize the rooms are cleaned with [settings of their own](#settings-of-each-room).
   A vacuum without such a start takes them as in any other mode. If the card or
   the integration sees that the mode turned to Customize or to another one just before the start,
@@ -618,10 +616,11 @@ is a fault. The card cannot change the map: check it in the Roborock app.
   "since 11:41, all steps". A step such as the start of a room
   carries the smaller steps that followed it. The start of a clean says what
   kind it is (the whole home, a zone or chosen rooms), and a second line names
-  the cleaning mode asked for, then its suction, mop, route and passes. The
-  start of a room gets the same second line. A start in SmartPlan reads just
-  "SmartPlan" and one with custom settings is named alone; a pass count of 0 is
-  left out. The start of the room being cleaned reads "Kitchen, in progress".
+  the cleaning mode asked for, then its suction, water, route and passes (one pass is not said). The
+  start of a room says only what differs from what was said last, for example "Suction: max", and nothing
+  where all is the same; back to one pass it says "Passes: 1". The room being cleaned has all its settings. A room
+  whose settings the vacuum did not tell says "Settings not known". A start in SmartPlan reads just
+  "SmartPlan" and one with custom settings is named alone. The start of the room being cleaned reads "Kitchen, in progress".
 - All steps are shown, without a button for earlier ones. Where the list scrolls
   it follows the newest step, and its title stays in place.
 - "Before that" (the cleans before this one) and the parts stay while the
@@ -656,8 +655,9 @@ in "This clean" and in the timelines. Some steps carry a second line, such as th
 mode or the settings of a clean or a room. The mop water of a room shows as its
 range name and the step of the robot's slider, for example "low, 5", as the
 setting rows name it; a value outside the slider shows its name or its number. A mop wash mode the app does not name gets no second line.
-A change of settings during a clean names what changed, as the app does: the
-cleaning mode (for example "Vac & Mop" or "SmartPlan"), the suction, mop and
+A change of settings during a clean is a step of its own at its time, also in the middle of a room, when the
+vacuum tells it; one that it does not tell shows at the next room, by what differs there. The step names what changed, as the app does: the
+cleaning mode (for example "Vac & Mop" or "SmartPlan"), the suction, water and
 route it switched to, or the number of passes, and whether it was changed by
 hand or by voice. A switch to another mode lists the new mode's settings and
 passes after its name, except for a smart or custom mode, which is named alone.
@@ -665,7 +665,7 @@ A change to exactly the same settings, and a change that carries no setting,
 are not shown.
 The dock's water steps have their own titles: the on-board dirty water tank
 draining, autonomous mop washing at the dock, and the robot water tank
-refilling. The names of the suction, mop and route settings follow the
+refilling. The names of the suction, water and route settings follow the
 Roborock app for a model with a vibrating mop (water values 0 to 9 still come
 from that table); the app may word them differently for other models. On a vacuum
 without the mode Mop the lowest suction reads "gentle", not "off (mop only)",
@@ -685,7 +685,7 @@ the Dock section ends it. The [map](#map) is in the
 middle, and the last clean in the [clean history](entities.md#clean-history) is
 a section of its own on the right: its title "Last clean", a headline with the
 day and time it began, the area including repeated passes and the duration (for
-example "Today 16:15, 25 m² in 15 min"), and how it ended, as an icon with its
+example "Today, 16:15, 25 m² in 15 min"), and how it ended, as an icon with its
 word. "Details" opens that clean in the history. Below the headline are its
 steps as the history has them: its last room with the newest small steps, and
 "Show earlier" for the rest on a phone, while a wider card shows all of them.
@@ -706,7 +706,7 @@ History tab the rows are not buttons and there is no link.
 ### Next clean
 
 When your vacuum keeps its [schedule](#schedule) itself, "Next clean" stands above the last clean: when the vacuum
-starts next by itself ("Today 21:00", "Tomorrow 07:30", or a day further with its date, up to
+starts next by itself ("Today, 21:00", "Tomorrow, 07:30", or a day further with its date, up to
 7 days ahead), what it cleans and in which mode. The time is that of the vacuum's own clock. "Schedule"
 beside the title opens that clean in its tab. Cleans whose time the card cannot read are
 counted in a line ("Not counting one set up in the Roborock app."); when there is no other, the section says only
@@ -736,10 +736,10 @@ actions (see [Controls](#controls)), and a part opens how to clean it and the re
 - **Parts** read as in the maintenance screen of the Roborock app. The filter,
   the main brush, the side brush and the sensors show the share of their life
   left on the right (150, 300, 200 and 30 hours; rounded up, as the app does),
-  below the name the hours used of its life, for example "used 18 h of
-  150 h", and a thin bar of what is left. The dock's brush and strainer count uses instead of hours: their
+  below the name the hours left of its life, for example "108 of
+  150 h left", and a thin bar of the same. Past its life it says the hours used ("used 31 h of 30 h"). The dock's brush and strainer count uses instead of hours: their
   share left and the bar. A part past its life reads "Replace", with an empty
-  bar; for the sensors and the strainer it reads "Clean", as in the app. On a
+  bar; for the sensors and the strainer it reads "Needs cleaning". The parts that are due come first, then those due soon. On a
   dock with a cleaning tray, going by the library's description of the dock
   type, the strainer is called "Cleaning tray". A time in a unit the card does not know is shown as Home Assistant words
   it, without a share. Parts stay while the vacuum cleans.
@@ -906,9 +906,9 @@ and walls.
 ### Obstacles on the map
 
 The map shows a pin where the robot saw each obstacle, its tip on the spot,
-while the vacuum cleans and between cleans. A pin has the colour and symbol of
+while the vacuum cleans and between cleans, but not while you choose rooms or their order. A pin has the colour and symbol of
 its kind, for example orange with a paw for a pet, brown for pet waste and blue
-for a wire; a red warning sign is an obstacle without a more precise kind. Pins
+for a cable; a red warning sign is an obstacle without a more precise kind. Pins
 are larger on a larger map and keep their size when you zoom.
 
 Pins that would cover each other become one pin with their count (more than 99
@@ -928,7 +928,7 @@ photo the viewer may say:
 | Text | Meaning |
 | --- | --- |
 | No photo | The obstacle has no photo, the robot has none or answered with an error, or it is no longer on its map. |
-| The vacuum is busy, try again | Another request to a vacuum is in the way, the robot did not answer in time, the request failed in Home Assistant (no connection, say), or the vacuum's photo requests are [paused](photos.md#when-the-robot-does-not-answer) because it did not answer several times. Select the pin again a little later. |
+| The vacuum is busy. Try again in a moment. | Another request to a vacuum is in the way, the robot did not answer in time, the request failed in Home Assistant (no connection, say), or the vacuum's photo requests are [paused](photos.md#when-the-robot-does-not-answer) because it did not answer several times. Select the pin again a little later. |
 | The photo is not available now | It cannot be asked for or loaded right now, for example because the robot is offline. |
 
 The robot has photos only of its newest clean. There is no pin close to the
@@ -1046,7 +1046,7 @@ readers hear the result of every clean, and the day as they enter its cleans.
 The list starts with the 20 newest cleans, and "Show older" adds 20 more. While
 the history is first being filled, "Loading older cleans" stands above it. If
 older cleans cannot be loaded, the list stays, says that it may be out of date
-and offers "Try again". How many cleans are kept is set in the
+and offers "Try again", as it does when the history cannot be read at all. How many cleans are kept is set in the
 [options](entities.md#options).
 
 ### Patrols
@@ -1158,17 +1158,18 @@ replaces "In total", the list and the notice until "‹ History".
 ### Details of a clean
 
 Select a clean to see its details, four tiles and then rows, with a dash for a
-value the robot did not report:
+value the robot did not report. Finish reason and Error are there only when they tell something:
 
 | Detail | Meaning |
 | --- | --- |
 | Area | The cleaned area including repeated passes, as in the Roborock app. |
 | Time | The cleaning time and the time of day the clean ended, for example "15 min, until 09:00". |
 | Mop washes | The number of mop washes the robot recorded. |
-| Dust emptying | The number of times the dock emptied the dust bin, if the vacuum reports a number; otherwise "Yes" or "No". |
-| Started from, Type, Finish reason | How it was started, what was cleaned and why it ended. |
+| Bin emptying | The number of times the dock emptied the dust bin, if the vacuum reports a number; otherwise "Yes" or "No". |
+| Started from, Type | How it was started and what was cleaned. |
+| Finish reason | Why it ended, only for a clean that was not completed. |
 | Passes | The number of passes the robot recorded. |
-| Error | The robot error recorded for the clean by name, or "None". |
+| Error | The robot error recorded for the clean by name, only when there was one. |
 
 Above them are the day and time the clean began and whether it was completed or
 interrupted, as an icon and its word. In one column "‹ History" returns to the
@@ -1231,7 +1232,7 @@ steps it may say:
 
 | Text | Meaning |
 | --- | --- |
-| The robot recorded no steps for this clean. | The timeline was read and holds no step the card shows. |
+| The vacuum recorded no steps for this clean. | The timeline was read and holds no step the card shows. |
 | The timeline has not been read yet. | It can still be read. The open clean shows it when it arrives. |
 | The timeline is not available. | It will not be read, for example because the robot no longer remembers the clean or reading it failed too often (see [Timeline of a record](websocket.md#timeline-of-a-record)). |
 
@@ -1286,7 +1287,7 @@ each with how many photos it holds:
 | --- | --- |
 | All | Every saved photo. Always there. |
 | Favorites | The favorites. Always there; while photos are saved, the one filter that can be empty (with none saved, All shows 0 too). |
-| A kind of obstacle ("Obstacle type": Footwear, Pet, Wire, …) | The photos of that kind. Only kinds with at least one photo have a filter, in the order of their names, "Other" last (obstacles the robot did not name, or whose code this version does not know). When the last photo of the kind you chose goes, its filter goes and the card shows All. |
+| A kind of obstacle ("Obstacle type": Cables, Footwear, Pet, …) | The photos of that kind; Cables has one cable and several. Only kinds with at least one photo have a filter, in the order of their names, "Other" last (obstacles the robot did not name, or whose code this version does not know). When the last photo of the kind you chose goes, its filter goes and the card shows All. |
 
 Under the filters one line says why no new photos come while photos are listed:
 "Saving is off. …" or "Obstacle photos are off on the vacuum, so no new ones
@@ -1319,12 +1320,12 @@ shown in the viewer that is deleted elsewhere or expires closes it.
 If a change cannot be saved, the card says so with a code:
 
 - In the viewer: "The change could not be saved", "This photo was already
-  deleted." when it was gone, or "Only an administrator can delete photos." It goes when you make another change of the photo
+  deleted." when it was gone, or "Only a Home Assistant administrator can delete photos." It goes when you make another change of the photo
   or close the viewer.
 - Over the list, when the answer comes after you left the photo, also on another
   tab: one notice for each such photo, which names it while it is listed, as in
   "The change to the photo "Pet, 11:00" could not be saved". When only an
-  administrator may delete, it is just "Only an administrator can delete photos.",
+  administrator may delete, it is just "Only a Home Assistant administrator can delete photos.",
   said once also for several photos. These go when you open a photo or choose a
   filter.
 
@@ -1370,7 +1371,7 @@ off:
   "Outside favorites, this photo will be deleted. Remove it from favorites?"
   first.
 - Where only administrators may delete photos and you are none, "Delete" is dimmed,
-  with "Only an administrator can delete photos." beside it. "Remove from favorites"
+  with "Only a Home Assistant administrator can delete photos." beside it. "Remove from favorites"
   is dimmed too for a photo that would be deleted at once.
 - "Delete" asks "Delete this photo?" and then removes it for good. In the first half second a question takes no tap
   on its first button, so that a double tap deletes nothing. From Photos
@@ -1458,7 +1459,7 @@ Vacuum:
 | --- | --- | --- |
 | Sound and voice | Volume | How loud the vacuum speaks. |
 | | Voice assistant | The vacuum listens for voice commands, and Roborock collects and uses the voice recordings. You can turn it off here; turning it on is possible only in the Roborock app. |
-| | Voice assistant light | When off, it stays dark while the assistant is idle. |
+| | Voice assistant light | When off, it stays dark. It is also lit while the assistant waits for a command. |
 | Buttons and lights | Child lock | The buttons do nothing while the vacuum stands. While it moves, any of them stops it. |
 | | Button lights | Whether the buttons are lit. |
 | | Status light | A light on the vacuum shows what it is doing. |
@@ -1501,7 +1502,7 @@ offline. Some rows wait, dimmed with their values, and the card says why:
 - "Photos can be turned on only in the Roborock app, after you agree to them there." The vacuum has no
   consent to take photos, and the card never gives it. On some models, and on a vacuum that somebody shared with you,
   the card cannot turn photos on even with the consent. Photos that are on can be turned off here.
-- "The vacuum is waiting for live video to be confirmed." Somebody opened live video in the app, and it
+- "Live video waits to be confirmed on the vacuum." Somebody opened live video in the app, and it
   waits for a press of a button on the vacuum. Until then nothing of the camera can be changed.
 - "This can be changed only in the Roborock app.", right under one row: the voice assistant is off,
   and only the app can turn it on. A setting of recognition can say it too.
@@ -1596,7 +1597,7 @@ scroll. What does not fit scrolls on its own:
 - "Now" with many warnings in a low window: where what is below the warnings
   would have less than 10 rem, the whole list scrolls as one, the warnings with
   it, so that nothing scrolls inside something else that scrolls.
-- "Now" without a map: the line "No map" stands where the map was, and the
+- "Now" without a map: the line that there is none stands where the map was, and the
   timeline or the last clean takes the rest of that column.
 - "History": the list of cleans scrolls on its own; the
   [map of a clean](#map-of-the-clean) stays where it is and fills its place, and

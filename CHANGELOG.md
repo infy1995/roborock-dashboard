@@ -11,7 +11,7 @@ changes bump the minor version.
 
 ### Added
 
-- **Settings chosen for each room.** In Customize, "Choose automatically" over Room settings suggests
+- **Settings chosen for each room.** In Customize, "Suggest settings" above Room settings suggests
   the suction, water and passes of every room, from its kind, its floor and how the vacuum
   usually cleans in your home. You see why, choose Quicker, Usual or More thorough, change what you like, and nothing goes to
   the vacuum until you save. Tried on a simulated vacuum only.
@@ -56,6 +56,16 @@ changes bump the minor version.
 - **The main buttons stay in view.** Save and Cancel of a schedule do on a tablet, and Clean does while the
   settings of the rooms are open in the panel view.
 - On a phone the button on the map for zones reads "Add zone" instead of "Edit zones" while there is no zone yet.
+- **The settings of a clean are said once.** The timeline names them at the start and after that only what
+  changed, also when you change something during a clean.
+- **The map is free for your taps.** While you choose rooms or their order, the obstacles are not on the map.
+- **Parts say how much is left** ("108 of 150 h left"), and those that are due come first.
+- **Now on a phone.** The header has the same height in every state, and how far the clean is stands
+  above its settings.
+- **Many texts are shorter and clearer**, in English and in Polish. A message says what you can do next, and one
+  thing has one name everywhere: Cable is the name of a wire, and Photos has one filter for all cables.
+- A clean in History shows Finish reason and Error only when it was interrupted or had an error.
+- When the history cannot be read, "Try again" reads it again.
 - On a small phone the names of settings no longer break inside a word, and all five tabs fit, also in Polish.
 
 ### Fixed

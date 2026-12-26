@@ -2,7 +2,7 @@
 // the page does not; narrow, on a low window and in other views the page does.
 import type { Locator, Page } from '@playwright/test';
 import type { RoborockDashboardCard } from '../src/card/element';
-import { CORE_MAP, DRAWN_MAP, expect, focusUnder, loadedMap, openDemo, openTab, settled, sticking, test } from './card';
+import { CORE_MAP, DRAWN_MAP, expect, focusUnder, highSteps, loadedMap, openDemo, openTab, settled, sticking, test } from './card';
 
 // The demo dates its cleans from now: with the date fixed, so are the times.
 const NOON = new Date('2026-06-15T12:00:00Z');
@@ -147,7 +147,7 @@ for (const screen of [
 }
 
 // Low enough that the cleans do not fit List. The cleans here have no map
-// ('no-map'), so the heading and the facts fit under the line "No map" and the
+// ('no-map'), so the heading and the facts fit under the line that there is no map and the
 // steps of the timeline stand beside them; with a map they would not fit under
 // it (cramped, history-map.spec.ts). The recorded steps of such a clean fit
 // their column: that they scroll, and leave List alone, is pinned with a map
@@ -247,6 +247,7 @@ test('"Show earlier" does not jump', async ({ page }) => {
 
 test.describe('the steps of a running clean in the panel view', { tag: '@desktop' }, () => {
   async function openSteps(page: Page) {
+    await highSteps(page);
     const card = await openPanel(page, { state: 'more-steps' });
     await loadedMap(card);
     const steps = card.locator('.steps-list');
@@ -318,8 +319,8 @@ test.describe('the timeline under the map of the side column while a clean runs'
 
 // The last row of each column of the statistics, in a window too low for them.
 for (const [width, last] of [
-  [900, ['Main brush', 'Wire']],
-  [1440, ['Patrols', 'Wire', 'Main brush']],
+  [900, ['Main brush', 'Cable']],
+  [1440, ['Patrols', 'Cable', 'Main brush']],
 ] as const) {
   test(`each column of the statistics scrolls to its end (${width} px)`, { tag: '@desktop' }, async ({ page }) => {
     await page.setViewportSize({ width, height: 660 });
@@ -378,11 +379,12 @@ test('under a very long state the header wraps and the map and the details keep 
   const card = await openPanel(page, { state: 'idle' });
   await loadedMap(card);
   await card.evaluate((element: RoborockDashboardCard) => {
-    // Core's words for the state: the demo's mop drying switch is left out, so that the label is not "Docked · drying".
+    // Core's words for the state, which the card gives of one like "Returning".
     const hass = element.hass!;
     element.hass = {
       ...hass,
       entities: { 'vacuum.demo_robot': hass.entities['vacuum.demo_robot'] },
+      states: { ...hass.states, 'vacuum.demo_robot': { ...hass.states['vacuum.demo_robot']!, state: 'returning' } },
       formatEntityState: () => 'a very long state '.repeat(200),
     };
   });

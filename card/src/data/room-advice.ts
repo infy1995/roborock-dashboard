@@ -1,4 +1,4 @@
-// The settings suggested for each room ("Choose automatically" of Room settings): asked
+// The settings suggested for each room ("Suggest settings" of Room settings): asked
 // with `roborock_dashboard/room_advice` on the user's tap only, and the draft that the user
 // makes of the answer. Nothing here writes to the vacuum: Save sends the draft with
 // `controls.chooseRooms` (data/controls.ts). The draft lives in memory only, by vacuum, map

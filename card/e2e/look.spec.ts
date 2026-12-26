@@ -753,6 +753,25 @@ test('the section heads and the rows of Settings keep their words whole on a nar
   expect(seen.size, [...seen].join(', ')).toBeGreaterThan(4);
 });
 
+// "Niedokończone" beside the share, and the labels of the tiles of a clean.
+test('This clean and the facts of a clean keep their words whole on a small phone, in Polish', { tag: '@phone' }, async ({ page }) => {
+  const whole = async (texts: Locator, count: number) => {
+    await expect(texts).toHaveCount(count);
+    for (const text of await texts.all()) {
+      expect(await text.evaluate(brokenWords), (await text.textContent()) ?? '').toEqual([]);
+    }
+  };
+  const card = await openDemo(page, { lang: 'pl', state: 'unfinished' });
+  await resize(page, 288);
+  await expect(card.locator('.this-clean-room')).toHaveText('Niedokończone');
+  await whole(card.locator('.this-clean-headline > span, .this-clean .stat-label'), 5);
+  const past = await openDemo(page, { lang: 'pl', state: 'past-map' });
+  await resize(page, 288);
+  await openTab(past, (await tabNames(past))[1]!);
+  await past.locator('.record').first().click();
+  await whole(past.locator('.clean-facts .stat-label'), 4);
+});
+
 for (const [width, height] of [
   [2400, 1250],
   [900, 700],

@@ -4,7 +4,8 @@ import type { ComponentChildren, Ref } from 'preact';
 import { useState } from 'preact/hooks';
 import type { TimelineEvent } from '../data/types';
 import { formatTime } from '../format/dates';
-import { eventLabel, roomName, stepDetail } from '../format/labels';
+import { eventLabel, roomName, startDetail, stepDetail } from '../format/labels';
+import { type NamedSettings, startSettings } from '../format/starts';
 import { isWarning, stepIcon, type StepGroup } from '../format/steps';
 import type { Translate } from '../i18n';
 import { Icon } from './icon';
@@ -48,6 +49,7 @@ function Step({
   rooms,
   t,
   gentle,
+  said,
 }: {
   event: TimelineEvent;
   kind: 'big' | 'small';
@@ -55,8 +57,10 @@ function Step({
   rooms: Record<string, string>;
   t: Translate;
   gentle: boolean;
+  /** What a start says of its settings; undefined for any other step. */
+  said?: NamedSettings | 'unknown' | null;
 }) {
-  const detail = stepDetail(event, t, gentle);
+  const detail = said === undefined ? stepDetail(event, t, gentle) : startDetail(said, t, gentle);
   const icon = stepIcon(event);
   const classes = ['step', kind, isWarning(event) && 'warning', current && 'current'];
   return (
@@ -91,6 +95,8 @@ export function Timeline({ groups, rooms, t, currentRoom = null, recent, gentle 
   // Whether the short view leaves something out, also while all is shown.
   const foldable =
     recent !== undefined && (groups.length > 1 || (groups.at(-1)?.steps.length ?? 0) > recent);
+  // Alone in the short view, a start has nothing above it that said the settings.
+  const said = startSettings(groups, limit === undefined ? current : groups.at(-1)?.head, gentle);
   // Groups and steps are keyed by their position from the oldest, which stays.
   const shown = groups
     .map((group, index) => ({ ...group, index }))
@@ -117,7 +123,7 @@ export function Timeline({ groups, rooms, t, currentRoom = null, recent, gentle 
           return (
             <li key={index}>
               {head && (
-                <Step event={head} kind="big" current={head === current} rooms={rooms} t={t} gentle={gentle} />
+                <Step event={head} kind="big" current={head === current} rooms={rooms} t={t} gentle={gentle} said={said.get(head)} />
               )}
               {small.length > 0 && (
                 <ol>

@@ -84,7 +84,7 @@ Each board has a stage, in the table below and in [boards.json](boards.json):
 
 ## The card review of release 0.21.0
 
-These boards show the changes that the owner accepted after a review of the whole card. The card does not have them yet:
+These boards show the changes that the owner accepted after a review of the whole card. The card has them:
 
 - no pins on the map in Rooms and Order;
 - "Suggest settings" right under Customize, dots before the changed values of the suggestion;

@@ -442,7 +442,7 @@ describe('useControls: a waiting change of the rooms and changes made elsewhere'
     await both();
     await answer(0, { code: 'busy', room_settings: after('b', { ...BEDROOM, water: 201 }) });
     expect(sent()).toHaveLength(1);
-    expect(latest.notices).toEqual(['The vacuum is busy, try again.']);
+    expect(latest.notices).toEqual(['The vacuum is busy. Try again in a moment.']);
     expect(debug).toHaveBeenCalledWith(...LOG);
   });
 
@@ -546,7 +546,7 @@ describe('useControls: a waiting change of the rooms and changes made elsewhere'
     await answer(0, { code: 'busy', room_settings: after('b', { ...BEDROOM, water: 201 }) });
     expect(latest.roomValues.size).toBe(0);
     await answer(1, { code: 'ok' });
-    expect([sent().length, latest.notices]).toEqual([2, ['The vacuum is busy, try again.']]);
+    expect([sent().length, latest.notices]).toEqual([2, ['The vacuum is busy. Try again in a moment.']]);
   });
 
   it('tells one for the rooms before when the first tap on newer rooms takes its place, which goes', async () => {
@@ -623,9 +623,9 @@ describe('useControls: the settings of all rooms deleted', () => {
 
   it.each<[string, ControlAnswer, string]>([
     ['refused', { code: 'refused', reason: 'robot_busy' }, 'Couldn\'t change "Mode".'],
-    ['partial', { code: 'partial', applied: [], unconfirmed: ['fan'] }, "The vacuum didn't confirm the new mode; it may have changed it."],
-    ['timed out', { code: 'timeout' }, "The vacuum didn't confirm the new mode; it may have changed it."],
-    ['busy', { code: 'busy' }, 'The vacuum is busy, try again.'],
+    ['partial', { code: 'partial', applied: [], unconfirmed: ['fan'] }, "The vacuum didn't confirm the new mode. Check what is set now."],
+    ['timed out', { code: 'timeout' }, "The vacuum didn't confirm the new mode. Check what is set now."],
+    ['busy', { code: 'busy' }, 'The vacuum is busy. Try again in a moment.'],
   ])('sends no deletion after a change of the mode that was %s, and says what every such change says', async (_, data, text) => {
     await begin();
     await answer(0, data);
@@ -858,12 +858,12 @@ describe('roomSettingsNotice', () => {
     [{ code: 'timeout' }, TEXT.unconfirmed, UNCONFIRMED_PL, 'timeout'],
     [{ code: 'rejected', error: 'connection_lost' }, TEXT.unconfirmed, UNCONFIRMED_PL, 'rejected connection_lost'],
     [{ code: 'failed' }, TEXT.failed, 'Robot nie przyjął ustawień pokoi. Spróbuj za chwilę.', 'failed'],
-    [{ code: 'busy' }, 'The vacuum is busy, try again.', 'Robot jest zajęty, spróbuj ponownie.', 'busy'],
+    [{ code: 'busy' }, 'The vacuum is busy. Try again in a moment.', 'Robot jest zajęty. Spróbuj za chwilę.', 'busy'],
     [{ code: 'refused', reason: 'robot_busy' }, TEXT.busy, 'Robot jest teraz zajęty. Spróbuj, gdy będzie wolny.', 'refused robot_busy'],
     [{ code: 'refused' }, 'Couldn\'t change "Room settings".', 'Nie udało się zmienić „Ustawienia pokoi”.', 'refused'],
     [{ code: 'unavailable' }, TEXT.notSent, 'Nie wysłano zmiany „Ustawienia pokoi”. Spróbuj ponownie.', 'unavailable'],
-    [{ code: 'rejected', error: 'invalid_format' }, "Couldn't send the command.", 'Nie udało się wysłać polecenia.', 'rejected invalid_format'],
-    [{ code: 'not_allowed' }, "Couldn't send the command.", 'Nie udało się wysłać polecenia.', 'not_allowed'],
+    [{ code: 'rejected', error: 'invalid_format' }, "The command did not work. Try again.", 'Nie udało się wykonać polecenia. Spróbuj ponownie.', 'rejected invalid_format'],
+    [{ code: 'not_allowed' }, "The command did not work. Try again.", 'Nie udało się wykonać polecenia. Spróbuj ponownie.', 'not_allowed'],
   ] as const)('words %j', (data, english, polish, log) => {
     expect(roomSettingsNotice(data, en)).toEqual([english, log]);
     expect(roomSettingsNotice(data, pl)).toEqual([polish, log]);

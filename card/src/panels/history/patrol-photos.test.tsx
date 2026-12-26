@@ -96,7 +96,7 @@ it('asks for nothing until a tap, then for one place after another, and shows wh
 });
 
 it.each([
-  ['busy', 'The vacuum is busy, try again'],
+  ['busy', 'The vacuum is busy. Try again in a moment.'],
   ['unavailable', 'The photo is not available now'],
   ['connection_lost', 'The photo is not available now'],
   // Gone from Home Assistant, which says nothing of the vacuum.
@@ -206,7 +206,7 @@ it('says a refusal in place of that some are gone', async () => {
   await tap(button(root)!);
   await asked[0].answer({ code: 'no_photo' });
   await asked[1].answer({ code: 'busy' });
-  expect(said(root)).toBe('The vacuum is busy, try again');
+  expect(said(root)).toBe('The vacuum is busy. Try again in a moment.');
   expect(label(root)).toBe('Show photos (1)');
 });
 
@@ -227,7 +227,7 @@ it('says of a photo that did not load, in place of a refusal, until the next tap
   await tap(button(root)!);
   await asked[0].answer({ urls: [link(0)] });
   await asked[1].answer({ code: 'busy' });
-  expect(said(root)).toBe('The vacuum is busy, try again');
+  expect(said(root)).toBe('The vacuum is busy. Try again in a moment.');
   await noLoad(thumbs(root)[0].querySelector('img')!);
   expect(said(root)).toBe(NOT_LOADED);
   expect(label(root)).toBe('Show photos (2)');

@@ -85,12 +85,18 @@ describe('the settings of the rooms', () => {
     expect(lines()).toHaveLength(1);
   });
 
-  it('list every room by name with its settings, a room not set with what it would get', async () => {
+  it('list every room by name with its settings, a room not set with what it would get where Clean starts with it, or once it is open', async () => {
     await show();
     await tap('Room settings');
     expect(row('Room settings').getAttribute('aria-expanded')).toBe('true');
     expect(names()).toEqual(['Bathroom', 'Kitchen', 'Living room']);
     expect(note('Kitchen')).toMatch(/^Vacuum, suction: .*, ×1, standard$/);
+    // The whole home: the vacuum decides there, so only an open one says what it would get.
+    expect(note('Bathroom')).toBe('Not set');
+    await tap('Bathroom');
+    expect(note('Bathroom')).toMatch(/^Not set\. Default: /);
+    await tap('Bathroom');
+    await again({ rooms: table({ starts: true }) });
     expect(note('Bathroom')).toMatch(/^Not set\. Default: Vac & Mop, suction: .*×1, standard$/);
     expect(note('Living room')).toMatch(/^Vac & Mop, suction: .*×2, standard$/);
     await tap('Room settings');
@@ -353,7 +359,7 @@ describe('what stands under Clean about them', () => {
     ['the whole home is up to the vacuum', two, whole, 'Not set: Bathroom, Living room. The vacuum decides how to clean there.', 'Bez ustawień: Bathroom, Living room. Robot sam zdecyduje, jak tam sprzątać.'],
     ['so are chosen rooms that do not start with these', table(), chosen(2), 'Not set: Bathroom. The vacuum decides how to clean there.', 'Bez ustawień: Bathroom. Robot sam zdecyduje, jak tam sprzątać.'],
     ['rooms that are set say nothing', starts, chosen(1, 3), null, null],
-    ['the rooms wait for a read that failed', table({ starts: true, status: 'failed', rooms: [] }), chosen(1), "Couldn't read the room settings, so rooms can't be cleaned yet. Tap Room settings to read them again.", 'Nie udało się odczytać ustawień pokoi, więc nie można jeszcze ich sprzątać. Dotknij „Ustawienia pokoi”, żeby odczytać je ponownie.'],
+    ['the rooms wait for a read that failed', table({ starts: true, status: 'failed', rooms: [] }), chosen(1), "Couldn't read the room settings, so rooms can't be cleaned yet. Tap “Room settings” to read them again.", 'Nie udało się odczytać ustawień pokoi, więc nie można jeszcze ich sprzątać. Naciśnij „Ustawienia pokoi”, żeby odczytać je ponownie.'],
     ['not for one in flight', table({ starts: true, status: 'reading', rooms: [] }), chosen(1), null, null],
     ['the whole home does not', table({ starts: true, status: 'failed', rooms: [] }), whole, null, null],
   ] as const)('%s', (_what, shown, choice, english, polish) => {

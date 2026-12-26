@@ -38,7 +38,7 @@ async function openPhotos(page: Page, params: Parameters<typeof openDemo>[1] = {
 const tiles = (card: Locator) => card.locator('.photo-tile');
 /** A text as it reads inside a regular expression: each special character escaped. */
 const literal = (text: string) => text.replace(/[\\^$.*+?()[\]{}|/-]/g, '\\$&');
-/** A filter by its name; its count follows in its accessible name ("Wire, 5"). */
+/** A filter by its name; its count follows in its accessible name ("Cables, 5"). */
 const filter = (card: Locator, name: string) =>
   card.locator('.photo-filters').getByRole('button', {
     name: new RegExp(`^${literal(name)}, \\d+$`),
@@ -281,7 +281,7 @@ test('a refusal that comes after the viewer closed is shown over the photos', as
   const notice = card.locator('.photo-notices').getByRole('alert');
   // It names the photo it is about.
   await expect(notice).toHaveText(
-    /^The change to the photo “.+, \d\d:\d\d” could not be saved \(unavailable\)\.$/,
+    /^The change to the photo “.+, \d\d:\d\d” could not be saved\. Try again\.$/,
   );
   // With a gap to the first day.
   const below = (await notice.boundingBox())!;
@@ -316,7 +316,7 @@ test('closing while a delete is on its way returns to the photo’s own tile', a
   });
   await expect(tiles(card).nth(2)).toBeFocused();
   await expect(card.locator('.photo-notices').getByRole('alert')).toContainText(
-    'could not be saved (unavailable)',
+    'could not be saved. Try again.',
   );
   await expect(tiles(card).nth(2)).toBeFocused();
 });
@@ -348,7 +348,7 @@ test('on full a tile shows its photo beside the grid, Open full view opens it ov
   const card = await openPhotos(page, { view: 'panel' }, true);
   await expect(card.locator('.shell')).toHaveClass('shell wide full fixed');
   // The newest photo by itself.
-  await expect(inline(card).getByRole('heading', { level: 2 })).toHaveText('Wire');
+  await expect(inline(card).getByRole('heading', { level: 2 })).toHaveText('Cable');
   const tile = tiles(card).nth(3);
   await tile.click();
   await expect(inline(card).getByRole('heading', { level: 2 })).toHaveText('Pet');

@@ -10,10 +10,12 @@ import {
   formatError,
   roomName,
   stateLabel,
+  startDetail,
   stepDetail,
   typeName,
   withAreaNames,
 } from './labels';
+import { startSettings } from './starts';
 import { groupSteps } from './steps';
 import { DASH, formatArea, formatDuration, formatPercent } from './values';
 
@@ -53,9 +55,9 @@ describe('values', () => {
     expect(formatDuration(0, en)).toBe('0 min');
     expect(formatDuration(1080, en)).toBe('18 min');
     expect(formatDuration(3570, en)).toBe('1 h');
-    expect(formatDuration(3600, pl)).toBe('1 godz.');
+    expect(formatDuration(3600, pl)).toBe('1 h');
     expect(formatDuration(5400, en)).toBe('1 h 30 min');
-    expect(formatDuration(5400, pl)).toBe('1 godz. 30 min');
+    expect(formatDuration(5400, pl)).toBe('1 h 30 min');
   });
 });
 
@@ -103,17 +105,17 @@ describe('dates', () => {
 
   it('says when a clean began, with the long or the short day', () => {
     expect(dayAndTime(iso(1, 27), now, en, 'en')).toBe('Friday 27 February, 12:05');
-    expect(dayAndTime(iso(1, 27), now, en, 'en', true)).toBe('Fri 27.02, 12:05');
+    expect(dayAndTime(iso(1, 27), now, en, 'en', true)).toBe('Fri 27 Feb, 12:05');
     expect(dayAndTime(iso(2, 1), now, pl, 'pl')).toBe('Dzisiaj, 12:05');
     expect(dayAndTime(null, now, en, 'en')).toBe(`${DASH}, ${DASH}`);
   });
 
-  it('shortens other days to a weekday and a numeric date, to fit a narrow cell', () => {
-    expect(shortDayLabel(iso(1, 27), now, en, 'en')).toBe('Fri 27.02');
+  it('shortens other days to a weekday and a short date, to fit a narrow cell', () => {
+    expect(shortDayLabel(iso(1, 27), now, en, 'en')).toBe('Fri 27 Feb');
     expect(shortDayLabel(iso(1, 27), now, pl, 'pl')).toBe('pt 27.02');
-    expect(shortDayLabel(iso(0, 3), now, en, 'en')).toBe('Sat 03.01');
+    expect(shortDayLabel(iso(0, 3), now, en, 'en')).toBe('Sat 3 Jan');
     expect(shortDayLabel(iso(0, 3), now, pl, 'pl')).toBe('sob 03.01');
-    expect(shortDayLabel(iso(1, 27), now, en, 'de')).toBe('Fri 27.02');
+    expect(shortDayLabel(iso(1, 27), now, en, 'de')).toBe('Fri 27 Feb');
   });
 
   it('has a short weekday of at most three letters for each day, in both languages', () => {
@@ -129,13 +131,13 @@ describe('dates', () => {
       'sob 13.06',
     ]);
     expect(week.map((day) => shortDayLabel(day, now, en, 'en'))).toEqual([
-      'Sun 07.06',
-      'Mon 08.06',
-      'Tue 09.06',
-      'Wed 10.06',
-      'Thu 11.06',
-      'Fri 12.06',
-      'Sat 13.06',
+      'Sun 7 Jun',
+      'Mon 8 Jun',
+      'Tue 9 Jun',
+      'Wed 10 Jun',
+      'Thu 11 Jun',
+      'Fri 12 Jun',
+      'Sat 13 Jun',
     ]);
   });
 
@@ -144,7 +146,7 @@ describe('dates', () => {
     expect(shortDayLabel(iso(1, 28), now, pl, 'pl')).toBe('Wczoraj');
     const at = (year: number, month: number, day: number) =>
       new Date(year, month, day, 12).toISOString();
-    expect(shortDayLabel(at(2025, 5, 13), now, en, 'en')).toBe('13.06.25');
+    expect(shortDayLabel(at(2025, 5, 13), now, en, 'en')).toBe('13 Jun 2025');
     expect(shortDayLabel(at(2025, 5, 13), now, pl, 'pl')).toBe('13.06.25');
     expect(shortDayLabel(null, now, en, 'en')).toBe(DASH);
     expect(shortDayLabel('never', now, en, 'en')).toBe(DASH);
@@ -286,10 +288,10 @@ describe('the state label', () => {
   it.each([
     ['clean_tray', 'Cleaning the tray', 'Czyści tacę'],
     ['drain_tank', "Draining the vacuum's tank", 'Opróżnia zbiornik robota'],
-    [null, 'Washing the mop', 'Mycie mopa'],
-    [undefined, 'Washing the mop', 'Mycie mopa'],
+    [null, 'Washing the mop', 'Myje mop'],
+    [undefined, 'Washing the mop', 'Myje mop'],
     // One of a newer integration.
-    ['toString', 'Washing the mop', 'Mycie mopa'],
+    ['toString', 'Washing the mop', 'Myje mop'],
   ])('names the job of the dock in place of a wash (%s)', (dock_task, english, polish) => {
     const words = (state: string, t: typeof en) =>
       stateLabel('docked', 'Docked', { state, events: [], dock_task: dock_task as DockTask }, { drying: true, open: false, charging: true }, t);
@@ -314,8 +316,8 @@ describe('the state label', () => {
   });
 
   it('says on the dock that the clean is unfinished, after the dock work and before drying', () => {
-    expect(label('docked', 'Docked', 'charging', false, true, true)).toEqual({ text: 'Charging · clean unfinished', work: false });
-    expect(label('docked', 'Docked', 'idle', false, true, false)).toEqual({ text: 'Docked · clean unfinished', work: false });
+    expect(label('docked', 'Docked', 'charging', false, true, true)).toEqual({ text: 'Charging · clean unfinished', work: false, unfinished: true });
+    expect(label('docked', 'Docked', 'idle', false, true, false)).toEqual({ text: 'Docked · clean unfinished', work: false, unfinished: true });
     expect(label('docked', 'Docked', 'charging', true, true, true).text).toBe('Charging · clean unfinished');
     expect(label('docked', 'Docked', 'washing_the_mop', false, true, true)).toEqual({ text: 'Washing the mop', work: true });
     expect(label('idle', 'Idle', 'idle', false, true, true).text).toBe('Idle');
@@ -374,7 +376,7 @@ describe('rooms and errors', () => {
     [53, 'Cleaning tray full', 'Taca do mycia mopa jest pełna wody'],
     [54, 'Mop mount fell off', 'Odpadło mocowanie mopa'],
     [46, 'Check the dust bag', 'Sprawdź worek na kurz'],
-    [57, 'Maintenance brush error', 'Błąd szczotki myjącej mopa w stacji'],
+    [57, 'Dock brush error', 'Błąd szczotki stacji'],
     [59, 'Main wheels jammed', 'Zablokowane główne koła'],
     [60, 'Omnidirectional wheel jammed', 'Zablokowane kółko skrętne'],
     [61, 'Check that the LiDAR can move up and down', 'Wieżyczka lasera nie może się podnieść lub opuścić'],
@@ -382,7 +384,7 @@ describe('rooms and errors', () => {
     [85, 'Mop mount not installed', 'Brak mocowania mopa'],
     [95, 'Attaching the mop mount failed', 'Nie udało się założyć mocowania mopa'],
     [97, 'Check the cleaning solution', 'Sprawdź płyn do mycia podłóg'],
-    [98, 'LiDAR dirty', 'Zabrudzony czujnik laserowy (LiDAR)'],
+    [98, 'LiDAR dirty', 'Zabrudzona wieżyczka lasera'],
     [100, 'Internal error', 'Błąd wewnętrzny'],
     [105, 'Internal error', 'Błąd wewnętrzny'],
     [110, 'Internal error', 'Błąd wewnętrzny'],
@@ -393,14 +395,14 @@ describe('rooms and errors', () => {
 
   it('keeps the number of the codes of other models', () => {
     for (const code of [64, 71, 86, 111, 200]) {
-      expect(errorName(code, en)).toBe(`Robot error (${code})`);
+      expect(errorName(code, en)).toBe(`Vacuum error (${code})`);
     }
   });
 
   it('names error codes and keeps the number of the others', () => {
     expect(errorName(38, en)).toBe('Check the clean water tank');
-    expect(errorName(38, pl)).toBe('Brak wody w zbiorniku czystej wody');
-    expect(errorName(999, en)).toBe('Robot error (999)');
+    expect(errorName(38, pl)).toBe('Sprawdź zbiornik czystej wody');
+    expect(errorName(999, en)).toBe('Vacuum error (999)');
     expect(errorName(33, pl)).toBe('Błąd robota (33)');
     expect(formatError(0, en)).toBe('None');
     expect(formatError(0, pl)).toBe('Brak');
@@ -509,10 +511,10 @@ describe('step texts', () => {
 
   it('names the error of an error step', () => {
     expect(label('error', { '311': 38 })).toBe('Check the clean water tank');
-    expect(label('error', { '311': 38 }, pl)).toBe('Brak wody w zbiorniku czystej wody');
-    expect(label('error', { '311': 200 })).toBe('Robot error (200)');
-    expect(label('error')).toBe('Robot error');
-    expect(label('error', { '311': 0 })).toBe('Robot error');
+    expect(label('error', { '311': 38 }, pl)).toBe('Sprawdź zbiornik czystej wody');
+    expect(label('error', { '311': 200 })).toBe('Vacuum error (200)');
+    expect(label('error')).toBe('Vacuum error');
+    expect(label('error', { '311': 0 })).toBe('Vacuum error');
   });
 
   it('gives the reason of a failed mop wash', () => {
@@ -529,7 +531,7 @@ describe('step texts', () => {
 
   it('tells a pause and the automatic suction changes apart', () => {
     expect(label('state_change', { '111': 18, '112': 10 })).toBe('Paused');
-    expect(label('state_change', { '111': 18, '112': 10 }, pl)).toBe('Pauza');
+    expect(label('state_change', { '111': 18, '112': 10 }, pl)).toBe('Wstrzymane');
     expect(label('state_change', { '111': 8, '112': 10 })).toBe('State change');
     expect(label('state_change', { '112': 6 })).toBe('State change');
     expect(label('parameter_change', { '221': 3 })).toBe('Deep cleaning around pet supplies');
@@ -538,7 +540,7 @@ describe('step texts', () => {
   });
 
   it('names the state changes worth showing', () => {
-    expect(label('state_change', { '112': 12 })).toBe('Robot error');
+    expect(label('state_change', { '112': 12 })).toBe('Vacuum error');
     expect(label('state_change', { '112': 12 }, pl)).toBe('Błąd robota');
     expect(label('state_change', { '112': 4 })).toBe('Remote control');
     expect(label('state_change', { '112': 4 }, pl)).toBe('Zdalne sterowanie');
@@ -558,19 +560,25 @@ describe('step texts', () => {
   });
 });
 
+/** The line under a step, a start as it says all of its own settings. */
+const lineOf = (step: TimelineEvent, t = en, gentle = false) => {
+  const said = startSettings([{ head: step, steps: [] }], step, gentle).get(step);
+  return said === undefined ? stepDetail(step, t, gentle) : startDetail(said, t, gentle);
+};
+
 describe('detail lines', () => {
   const detail = (type: string, values?: Record<string, number>, t = en) =>
-    stepDetail(event(type, values), t);
+    lineOf(event(type, values), t);
 
   it.each([
-    ['mop_wash_start', '521', 0, 'Light', 'Oszczędzanie wody'],
-    ['mop_wash_start', '521', 1, 'Balanced', 'Zrównoważone'],
-    ['mop_wash_start', '521', 2, 'Deep', 'Dogłębne'],
+    ['mop_wash_start', '521', 0, 'Low water', 'Mała ilość wody'],
+    ['mop_wash_start', '521', 1, 'Medium water', 'Średnia ilość wody'],
+    ['mop_wash_start', '521', 2, 'High water', 'Duża ilość wody'],
     ['mop_wash_start', '521', 8, 'Super deep', 'Ultragłębokie'],
-    ['mop_wash_start', '521', 10, 'Smart', 'Inteligentne'],
-    ['dust_collection_start', '541', 0, 'Smart', 'Inteligentne'],
+    ['mop_wash_start', '521', 10, 'Automatic water', 'Automatyczna ilość wody'],
+    ['dust_collection_start', '541', 0, 'Automatic', 'Automatyczne'],
     ['dust_collection_start', '541', 1, 'Light', 'Lekkie'],
-    ['dust_collection_start', '541', 2, 'Balanced', 'Zrównoważone'],
+    ['dust_collection_start', '541', 2, 'Medium', 'Średnie'],
     ['dust_collection_start', '541', 3, 'Turbo', 'Turbo'],
     ['dust_collection_start', '541', 4, 'Max', 'Maksymalne'],
   ])('names the mode of %s, field %s = %i', (type, field, code, english, polish) => {
@@ -593,9 +601,9 @@ describe('detail lines', () => {
 
   it('titles the wash modes 12, 13 and 14', () => {
     const titles = [
-      [12, 'On-board dirty water tank draining', 'Opróżnianie zbiornika brudnej wody w robocie'],
+      [12, "Draining the vacuum's tank", 'Opróżnianie zbiornika robota'],
       [13, 'Autonomous mop washing at the dock', 'Automatyczne mycie mopa w stacji'],
-      [14, 'Robot water tank refilling', 'Uzupełnianie wody w zbiorniku robota'],
+      [14, "Refilling the vacuum's tank", 'Uzupełnianie wody w zbiorniku robota'],
     ] as const;
     for (const [mode, english, polish] of titles) {
       expect(label('mop_wash_start', { '521': mode })).toBe(english);
@@ -610,10 +618,10 @@ describe('detail lines', () => {
   it('names a water level of the slider', () => {
     const values = { '3': 4, '4': 35, '5': 0 };
     expect(detail('segment_clean_start', values)).toBe(
-      'Vac & Mop, suction: max, mop: medium, 15, route: standard',
+      'Vac & Mop, suction: max, water: medium, 15, route: standard',
     );
     expect(detail('segment_clean_start', values, pl)).toBe(
-      'Odkurzanie i mopowanie, tryb ssania: maksymalny, mop: średni, 15, tryb trasy: standardowy',
+      'Odkurzanie i mopowanie, ssanie: maksymalne, woda: średnio, 15, trasa: standardowa',
     );
   });
 
@@ -622,97 +630,96 @@ describe('detail lines', () => {
     [23, 3, 'slight'],
     [24, 4, 'low'],
     [27, 7, 'low'],
-    [28, 8, 'gentle'],
-    [32, 12, 'gentle'],
+    [28, 8, 'fairly low'],
+    [32, 12, 'fairly low'],
     [33, 13, 'medium'],
     [37, 17, 'medium'],
-    [38, 18, 'moderate'],
-    [42, 22, 'moderate'],
+    [38, 18, 'fairly high'],
+    [42, 22, 'fairly high'],
     [43, 23, 'high'],
     [47, 27, 'high'],
     [48, 28, 'extreme'],
     [50, 30, 'extreme'],
   ])('names water %i as step %i of %s', (value, level, name) => {
     expect(detail('segment_clean_start', { '4': value })).toBe(
-      `Vac & Mop, mop: ${name}, ${level}`,
+      `Vac & Mop, water: ${name}, ${level}`,
     );
   });
 
   it.each([
-    [21, 'bardzo niski'],
-    [24, 'niski'],
-    [28, 'umiarkowanie niski'],
-    [33, 'średni'],
-    [38, 'umiarkowanie duży'],
-    [43, 'duży'],
-    [48, 'bardzo duży'],
+    [21, 'bardzo mało'],
+    [24, 'mało'],
+    [28, 'dość mało'],
+    [33, 'średnio'],
+    [38, 'dość dużo'],
+    [43, 'dużo'],
+    [48, 'bardzo dużo'],
   ])('names the range of water %i in Polish', (value, name) => {
     expect(detail('segment_clean_start', { '4': value }, pl)).toBe(
-      `Odkurzanie i mopowanie, mop: ${name}, ${value - 20}`,
+      `Odkurzanie i mopowanie, woda: ${name}, ${value - 20}`,
     );
   });
 
   it('names water 5 and 8 in Polish', () => {
     expect(detail('segment_clean_start', { '4': 8 }, pl)).toBe(
-      'Odkurzanie i mopowanie, mop: bardzo silny',
+      'Odkurzanie i mopowanie, woda: bardzo dużo',
     );
     expect(detail('segment_clean_start', { '4': 5 }, pl)).toBe(
-      'Odkurzanie i mopowanie, mop: minimalny',
+      'Odkurzanie i mopowanie, woda: minimum',
     );
   });
 
   it('leaves values outside the slider as they were', () => {
-    expect(detail('segment_clean_start', { '4': 20 })).toBe('Vac & Mop, mop: 20');
-    expect(detail('segment_clean_start', { '4': 51 })).toBe('Vac & Mop, mop: 51');
-    expect(detail('segment_clean_start', { '4': 7 })).toBe('Vac & Mop, mop: custom');
-    expect(detail('segment_clean_start', { '4': 2 })).toBe('Vac & Mop, mop: standard');
-    expect(detail('segment_clean_start', { '4': 0 })).toBe('Vacuum, mop: off');
+    expect(detail('segment_clean_start', { '4': 20 })).toBe('Vac & Mop, water: 20');
+    expect(detail('segment_clean_start', { '4': 51 })).toBe('Vac & Mop, water: 51');
+    expect(detail('segment_clean_start', { '4': 7 })).toBe('Vac & Mop, water: custom');
+    expect(detail('segment_clean_start', { '4': 2 })).toBe('Vac & Mop, water: standard');
+    expect(detail('segment_clean_start', { '4': 0 })).toBe('Vacuum, water: off');
     for (const value of [Number.NaN, -3, 25.5]) {
       expect(() => detail('segment_clean_start', { '4': value })).not.toThrow();
     }
-    expect(detail('segment_clean_start', { '4': -3 })).toBe('Vac & Mop, mop: -3');
+    expect(detail('segment_clean_start', { '4': -3 })).toBe('Vac & Mop, water: -3');
   });
 
   it('names suction 5 as off', () => {
     expect(detail('segment_clean_start', { '3': 5 })).toBe('Mop, suction: off (mop only)');
     expect(detail('segment_clean_start', { '3': 5 }, pl)).toBe(
-      'Mopowanie, tryb ssania: wyłączony (tylko mopowanie)',
+      'Mopowanie, ssanie: wyłączone (tylko mopowanie)',
     );
   });
 
   it('lists the settings of a room', () => {
     const values = { '2': 16, '3': 4, '4': 2, '5': 0, '6': 2 };
     expect(detail('segment_clean_start', values)).toBe(
-      'Vac & Mop, suction: max, mop: standard, route: standard, passes: 2',
+      'Vac & Mop, suction: max, water: standard, route: standard, passes: 2',
     );
     expect(detail('segment_clean_start', values, pl)).toBe(
-      'Odkurzanie i mopowanie, tryb ssania: maksymalny, mop: standardowy, ' +
-        'tryb trasy: standardowy, przejazdy: 2',
+      'Odkurzanie i mopowanie, ssanie: maksymalne, woda: standardowo, trasa: standardowa, przejazdy: 2',
     );
   });
 
   it.each([
     [
       { '3': 9, '5': 1 },
-      'Odkurzanie i mopowanie, tryb ssania: wyłączony, szczotka uniesiona, tryb trasy: intensywny',
+      'Odkurzanie i mopowanie, ssanie: wyłączone, szczotka uniesiona, trasa: dokładna',
     ],
-    [{ '5': 4 }, 'Odkurzanie i mopowanie, tryb trasy: szybki'],
+    [{ '5': 4 }, 'Odkurzanie i mopowanie, trasa: szybka'],
   ])('agrees with the Polish labels for %j', (values, text) => {
     expect(detail('segment_clean_start', values, pl)).toBe(text);
   });
 
   it('shows unconfirmed settings as their number and leaves out missing ones', () => {
     expect(detail('segment_clean_start', { '3': 42, '4': 51, '5': 9 })).toBe(
-      'Vac & Mop, suction: 42, mop: 51, route: 9',
+      'Vac & Mop, suction: 42, water: 51, route: 9',
     );
-    expect(detail('segment_clean_start', { '4': 0 }, pl)).toBe('Odkurzanie, mop: wyłączony');
+    expect(detail('segment_clean_start', { '4': 0 }, pl)).toBe('Odkurzanie, woda: wyłączona');
     expect(detail('segment_clean_start', { '2': 16 })).toBeNull();
   });
 
   it('lists the settings of a clean under its start', () => {
     const values = { '251': 2, '252': 3, '3': 4, '4': 0, '5': 0, '6': 2 };
     expect(detail('clean_start', values)).toBe(
-      'Vacuum, suction: max, mop: off, route: standard, passes: 2',
+      'Vacuum, suction: max, water: off, route: standard, passes: 2',
     );
     expect(detail('clean_start', { '252': 1 })).toBeNull();
   });
@@ -732,52 +739,48 @@ describe('detail lines', () => {
   it('names the mode of the real clean first', () => {
     const biuro = { '2': 4, '421': 2, '3': 2, '4': 2, '5': 0, '6': 1, '422': 9 };
     expect(detail('segment_clean_start', biuro)).toBe(
-      'Vac & Mop, suction: balanced, mop: standard, route: standard, passes: 1',
+      'Vac & Mop, suction: balanced, water: standard, route: standard',
     );
     expect(detail('segment_clean_start', biuro, pl)).toBe(
-      'Odkurzanie i mopowanie, tryb ssania: zrównoważony, mop: standardowy, ' +
-        'tryb trasy: standardowy, przejazdy: 1',
+      'Odkurzanie i mopowanie, ssanie: zrównoważone, woda: standardowo, trasa: standardowa',
     );
     const kuchnia = { '2': 3, '421': 0, '3': 4, '4': 25, '5': 0, '6': 1, '422': 14 };
     expect(detail('segment_clean_start', kuchnia)).toBe(
-      'Vac & Mop, suction: max, mop: low, 5, route: standard, passes: 1',
+      'Vac & Mop, suction: max, water: low, 5, route: standard',
     );
     expect(detail('segment_clean_start', kuchnia, pl)).toBe(
-      'Odkurzanie i mopowanie, tryb ssania: maksymalny, mop: niski, 5, ' +
-        'tryb trasy: standardowy, przejazdy: 1',
+      'Odkurzanie i mopowanie, ssanie: maksymalne, woda: mało, 5, trasa: standardowa',
     );
     for (const id of [6, 1]) {
       const room = { ...kuchnia, '2': id, '6': 2 };
       expect(detail('segment_clean_start', room)).toBe(
-        'Vac & Mop, suction: max, mop: low, 5, route: standard, passes: 2',
+        'Vac & Mop, suction: max, water: low, 5, route: standard, passes: 2',
       );
       expect(detail('segment_clean_start', room, pl)).toBe(
-        'Odkurzanie i mopowanie, tryb ssania: maksymalny, mop: niski, 5, ' +
-          'tryb trasy: standardowy, przejazdy: 2',
+        'Odkurzanie i mopowanie, ssanie: maksymalne, woda: mało, 5, trasa: standardowa, przejazdy: 2',
       );
     }
   });
 
   it('names water 7 as a custom mop value in Polish', () => {
     expect(detail('segment_clean_start', { '4': 7 }, pl)).toBe(
-      'Odkurzanie i mopowanie, mop: własny',
+      'Odkurzanie i mopowanie, woda: własna ilość',
     );
   });
 
   it('names mop only with its settings', () => {
     const values = { '3': 5, '4': 25, '5': 0 };
     expect(detail('segment_clean_start', values)).toBe(
-      'Mop, suction: off (mop only), mop: low, 5, route: standard',
+      'Mop, suction: off (mop only), water: low, 5, route: standard',
     );
     expect(detail('segment_clean_start', values, pl)).toBe(
-      'Mopowanie, tryb ssania: wyłączony (tylko mopowanie), mop: niski, 5, ' +
-        'tryb trasy: standardowy',
+      'Mopowanie, ssanie: wyłączone (tylko mopowanie), woda: mało, 5, trasa: standardowa',
     );
   });
 
   it('leaves out a pass count of 0 and shows any other', () => {
     expect(detail('segment_clean_start', { '3': 2, '4': 2, '5': 0, '6': 0 })).toBe(
-      'Vac & Mop, suction: balanced, mop: standard, route: standard',
+      'Vac & Mop, suction: balanced, water: standard, route: standard',
     );
     expect(detail('segment_clean_start', { '3': 2, '6': 4 })).toBe(
       'Vac & Mop, suction: balanced, passes: 4',
@@ -802,7 +805,7 @@ describe('detail lines', () => {
 
   it('lists the settings of a whole flat', () => {
     expect(detail('clean_start', { '252': 1, '3': 2, '4': 2, '5': 0, '6': 1 })).toBe(
-      'Vac & Mop, suction: balanced, mop: standard, route: standard, passes: 1',
+      'Vac & Mop, suction: balanced, water: standard, route: standard',
     );
   });
 
@@ -817,32 +820,32 @@ describe('suction 5 of a step', () => {
   const change = event('parameter_set', { '211': 1, '212': 0x10192, '213': 0x10195 });
 
   it('is gentle, in Vac & Mop, on a vacuum without the mode Mop', () => {
-    expect(stepDetail(start, en, true)).toBe('Vac & Mop, suction: gentle, mop: low, 5, route: standard');
-    expect(stepDetail(start, pl, true)).toBe(
-      'Odkurzanie i mopowanie, tryb ssania: delikatny, mop: niski, 5, tryb trasy: standardowy',
+    expect(lineOf(start, en, true)).toBe('Vac & Mop, suction: gentle, water: low, 5, route: standard');
+    expect(lineOf(start, pl, true)).toBe(
+      'Odkurzanie i mopowanie, ssanie: delikatne, woda: mało, 5, trasa: standardowa',
     );
     // The mode stays, so only its settings changed.
-    expect(eventLabel(change, rooms, en, true)).toBe('Switch suction power and water flow manually');
-    expect(stepDetail(change, en, true)).toBe('Switch to suction: gentle, mop: low, 5, route: standard');
+    expect(eventLabel(change, rooms, en, true)).toBe('Suction and water changed by hand');
+    expect(lineOf(change, en, true)).toBe('Switch to suction: gentle, water: low, 5, route: standard');
   });
 
   it('keeps the mode of a change away from it only where it is gentle', () => {
     const away = event('parameter_set', { '211': 1, '212': 0x10195, '213': 0x10192 });
-    expect(eventLabel(away, rooms, en, true)).toBe('Switch suction power and water flow manually');
-    expect(stepDetail(away, en, true)).toBe('Switch to suction: balanced, mop: low, 5, route: standard');
-    expect(eventLabel(away, rooms, en)).toBe('Switch cleaning mode manually');
+    expect(eventLabel(away, rooms, en, true)).toBe('Suction and water changed by hand');
+    expect(lineOf(away, en, true)).toBe('Switch to suction: balanced, water: low, 5, route: standard');
+    expect(eventLabel(away, rooms, en)).toBe('Cleaning mode changed by hand');
   });
 
   it('is off, in Mop, on the others', () => {
-    expect(stepDetail(start, en)).toBe('Mop, suction: off (mop only), mop: low, 5, route: standard');
-    expect(eventLabel(change, rooms, en)).toBe('Switch cleaning mode manually');
-    expect(stepDetail(change, en)).toBe('Mop, suction: off (mop only), mop: low, 5, route: standard');
+    expect(lineOf(start, en)).toBe('Mop, suction: off (mop only), water: low, 5, route: standard');
+    expect(eventLabel(change, rooms, en)).toBe('Cleaning mode changed by hand');
+    expect(lineOf(change, en)).toBe('Mop, suction: off (mop only), water: low, 5, route: standard');
   });
 });
 
 describe('settings steps', () => {
   const detail = (values: Record<string, number>, t = en) =>
-    stepDetail(event('parameter_set', values), t);
+    lineOf(event('parameter_set', values), t);
   const mode = { '211': 1, '212': 71834, '213': 65938 };
   const params = { '211': 1, '212': 65938, '213': 65940 };
   const count = { '6': 2, '211': 1 };
@@ -850,33 +853,32 @@ describe('settings steps', () => {
   it('words the three steps of a real clean as the app does, in Polish', () => {
     expect(label('parameter_set', mode, pl)).toBe('Ręczna zmiana trybu sprzątania');
     expect(detail(mode, pl)).toBe(
-      'Odkurzanie i mopowanie, tryb ssania: zrównoważony, mop: niski, 5, ' +
-        'tryb trasy: standardowy',
+      'Odkurzanie i mopowanie, ssanie: zrównoważone, woda: mało, 5, trasa: standardowa',
     );
     expect(label('parameter_set', params, pl)).toBe('Ręczna zmiana mocy ssania i ilości wody');
     expect(detail(params, pl)).toBe(
-      'Tryb ssania: maksymalny, mop: niski, 5, tryb trasy: standardowy',
+      'Ssanie: maksymalne, woda: mało, 5, trasa: standardowa',
     );
     expect(label('parameter_set', count, pl)).toBe('Ręczna zmiana liczby przejazdów');
     expect(detail(count, pl)).toBe('Przejazdy: 2');
   });
 
   it('words them in English', () => {
-    expect(label('parameter_set', mode)).toBe('Switch cleaning mode manually');
-    expect(detail(mode)).toBe('Vac & Mop, suction: balanced, mop: low, 5, route: standard');
-    expect(label('parameter_set', params)).toBe('Switch suction power and water flow manually');
-    expect(detail(params)).toBe('Switch to suction: max, mop: low, 5, route: standard');
-    expect(label('parameter_set', count)).toBe('Switch cleaning count manually');
-    expect(detail(count)).toBe('Switch to 2 time(s)');
+    expect(label('parameter_set', mode)).toBe('Cleaning mode changed by hand');
+    expect(detail(mode)).toBe('Vac & Mop, suction: balanced, water: low, 5, route: standard');
+    expect(label('parameter_set', params)).toBe('Suction and water changed by hand');
+    expect(detail(params)).toBe('Switch to suction: max, water: low, 5, route: standard');
+    expect(label('parameter_set', count)).toBe('Number of passes changed by hand');
+    expect(detail(count)).toBe('Switch to ×2');
   });
 
   it('words the changes made by voice', () => {
     const voice = (values: Record<string, number>) => ({ ...values, '211': 2 });
-    expect(label('parameter_set', voice(mode))).toBe('Switch cleaning mode via voice control');
+    expect(label('parameter_set', voice(mode))).toBe('Cleaning mode changed by voice');
     expect(label('parameter_set', voice(params))).toBe(
-      'Switch suction power or water flow via voice control',
+      'Suction or water changed by voice',
     );
-    expect(label('parameter_set', voice(count))).toBe('Switch cleaning count via voice control');
+    expect(label('parameter_set', voice(count))).toBe('Number of passes changed by voice');
     expect(label('parameter_set', voice(count), pl)).toBe('Głosowa zmiana liczby przejazdów');
     expect(label('parameter_set', voice(mode), pl)).toBe('Głosowa zmiana trybu sprzątania');
     expect(label('parameter_set', voice(params), pl)).toBe(
@@ -900,14 +902,13 @@ describe('settings steps', () => {
   it.each([
     [
       { '212': 0x10192, '213': 0x10002 },
-      'Vacuum, suction: balanced, mop: off, route: standard',
-      'Odkurzanie, tryb ssania: zrównoważony, mop: wyłączony, tryb trasy: standardowy',
+      'Vacuum, suction: balanced, water: off, route: standard',
+      'Odkurzanie, ssanie: zrównoważone, woda: wyłączona, trasa: standardowa',
     ],
     [
       { '212': 0x10192, '213': 0x10195, '6': 2 },
-      'Mop, suction: off (mop only), mop: low, 5, route: standard, passes: 2',
-      'Mopowanie, tryb ssania: wyłączony (tylko mopowanie), mop: niski, 5, ' +
-        'tryb trasy: standardowy, przejazdy: 2',
+      'Mop, suction: off (mop only), water: low, 5, route: standard, passes: 2',
+      'Mopowanie, ssanie: wyłączone (tylko mopowanie), woda: mało, 5, trasa: standardowa, przejazdy: 2',
     ],
   ])('names the flow of %j with its settings', (values, english, polish) => {
     expect(detail(values)).toBe(english);
@@ -916,16 +917,16 @@ describe('settings steps', () => {
 
   it('adds the passes to new settings, and leaves out 0', () => {
     expect(detail({ ...mode, '6': 2 })).toBe(
-      'Vac & Mop, suction: balanced, mop: low, 5, route: standard, passes: 2',
+      'Vac & Mop, suction: balanced, water: low, 5, route: standard, passes: 2',
     );
     expect(detail({ ...mode, '6': 0 })).toBe(
-      'Vac & Mop, suction: balanced, mop: low, 5, route: standard',
+      'Vac & Mop, suction: balanced, water: low, 5, route: standard',
     );
     expect(detail({ ...params, '6': 1 }, pl)).toBe(
-      'Tryb ssania: maksymalny, mop: niski, 5, tryb trasy: standardowy, przejazdy: 1',
+      'Ssanie: maksymalne, woda: mało, 5, trasa: standardowa, przejazdy: 1',
     );
     expect(detail({ ...params, '6': 0 })).toBe(
-      'Switch to suction: max, mop: low, 5, route: standard',
+      'Switch to suction: max, water: low, 5, route: standard',
     );
   });
 
@@ -938,18 +939,18 @@ describe('settings steps', () => {
   // Seen in the app's code only.
   it('lists only the settings a room start changed', () => {
     expect(label('parameter_set', { '3': 4 })).toBe(
-      'Switch suction power and water flow manually',
+      'Suction and water changed by hand',
     );
     expect(detail({ '3': 4 })).toBe('Switch to suction: max');
     expect(detail({ '3': 4, '6': 2 })).toBe('Switch to suction: max, passes: 2');
     expect(detail({ '4': 35, '5': 0 }, pl)).toBe(
-      'Mop: średni, 15, tryb trasy: standardowy',
+      'Woda: średnio, 15, trasa: standardowa',
     );
   });
 
   // Seen in the app's code only.
   it('titles a customised room mode without a detail', () => {
-    expect(label('parameter_set', { '214': 0, '211': 2 })).toBe('Customize room cleaning mode');
+    expect(label('parameter_set', { '214': 0, '211': 2 })).toBe('Room settings changed');
     expect(label('parameter_set', { '214': 0 }, pl)).toBe('Ustawienie własnego trybu sprzątania pokoju');
     expect(detail({ '214': 0 })).toBeNull();
   });
@@ -963,7 +964,7 @@ describe('settings steps', () => {
 
 describe('the start of a clean', () => {
   it.each([
-    [1, 'Full cleaning started', 'Początek pełnego sprzątania'],
+    [1, 'Whole home cleaning started', 'Początek sprzątania całego domu'],
     [2, 'Zone cleaning started', 'Początek sprzątania strefowego'],
     [3, 'Room cleaning started', 'Początek sprzątania wybranych pokoi'],
   ])('names the kind %i', (kind, english, polish) => {
@@ -979,15 +980,15 @@ describe('the start of a clean', () => {
     const sibling = event('clean_start', { '8': 0 });
     const start = event('clean_start', { '251': 2, '252': 3, '3': 10, '4': 9, '5': 6 });
     const [group] = groupSteps([sibling, start]);
-    expect(stepDetail(group.head as TimelineEvent, en)).toBe('SmartPlan');
-    expect(stepDetail(group.head as TimelineEvent, pl)).toBe('SmartPlan');
+    expect(lineOf(group.head as TimelineEvent, en)).toBe('SmartPlan');
+    expect(lineOf(group.head as TimelineEvent, pl)).toBe('SmartPlan');
   });
 
   it('reads vacuum then mop from the sibling event of the same second', () => {
     const sibling = event('clean_start', { '8': 1 });
     const start = event('clean_start', { '252': 1, '6': 2 });
     const [group] = groupSteps([start, sibling]);
-    expect(stepDetail(group.head as TimelineEvent, pl)).toBe(
+    expect(lineOf(group.head as TimelineEvent, pl)).toBe(
       'Odkurzanie, potem mopowanie, przejazdy: 2',
     );
   });

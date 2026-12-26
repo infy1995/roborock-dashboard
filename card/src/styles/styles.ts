@@ -119,8 +119,23 @@ header {
   align-items: center;
   gap: 6px 12px;
 }
+/* On a phone the pill is always under the name, so that the header is as high in every
+   state; Find the vacuum and the battery stand beside the two. */
 :is(.narrow, .split) header {
-  column-gap: 10px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 10px;
+}
+:is(.narrow, .split) header > .name {
+  line-height: 22px;
+  overflow-wrap: anywhere;
+}
+:is(.narrow, .split) header > .state-pill {
+  grid-area: 2 / 1;
+  justify-self: start;
+}
+:is(.narrow, .split) header > .header-end {
+  grid-area: 1 / 2 / 3;
 }
 .name {
   font-size: 16px;
@@ -196,7 +211,7 @@ header {
   align-items: center;
   gap: 4px;
 }
-/* Find the robot and the battery, together at the right edge: on a line of their
+/* Find the vacuum and the battery, together at the right edge: on a line of their
    own where the name and a long state take the first one. */
 .header-end {
   display: inline-flex;
@@ -606,17 +621,16 @@ ol, ul {
   color: var(--rr-warning-ink);
 }
 /* Beside the last clean the time comes with its day, in a track as wide for every
-   row so that the areas line up; the board's 92px plus 8px, as a short date with
-   a weekday (Wed 10.06, 10:00) is wider than the board's text, on one line as on
-   the board. */
+   row so that the areas line up; wide enough for the longest short date with a
+   weekday (Wed 17 Jun, 08:16), which stays on one line. */
 .previous-clean {
-  grid-template-columns: 100px minmax(0, 1fr) auto;
+  grid-template-columns: 104px minmax(0, 1fr) auto;
 }
 .record.previous-clean time {
   white-space: nowrap;
 }
 /* The boards' 12px: at 13px the widest day of "Before that" (Mon 15.06, 08:45)
-   is 101px. */
+   is 101px, and an English one is longer. */
 .record time {
   color: var(--secondary-text-color);
   font-size: 12px;
@@ -1906,7 +1920,7 @@ dialog > .viewer {
   max-width: 100rem;
   margin-inline: auto;
 }
-/* The notice of Find the robot, under the tabs. */
+/* The notice of Find the vacuum, under the tabs. */
 .shell > .find-notice {
   margin-top: 12px;
 }
@@ -2144,7 +2158,7 @@ dialog > .viewer {
    the rows, which fill their column; however wide it is, a value stays near its
    label. */
 .clean-facts .stat-grid {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(max(120px, calc(50% - 4px)), 1fr));
 }
 .clean-facts dl {
   max-width: none;
@@ -3014,6 +3028,10 @@ dialog > .viewer {
 :is(.narrow, .split) .zones .part-this-clean {
   order: 2;
 }
+/* While it cleans, how far it is comes before the settings line. */
+:is(.narrow, .split) .zones:has(.part-this-clean) .part-settings {
+  order: 3;
+}
 :is(.narrow, .split) .zones .zone-details > * {
   order: 3;
 }
@@ -3566,7 +3584,7 @@ button.setting-row {
 .room-rows .setting-choice {
   gap: 12px;
 }
-/* "Choose automatically" over them. */
+/* "Suggest settings" under the line of the mode, whose words it goes on under. */
 .control-tinted {
   min-height: 44px;
   border-color: transparent;
@@ -3576,8 +3594,15 @@ button.setting-row {
   color: var(--disabled-text-color, var(--secondary-text-color));
 }
 .suggest-start {
+  width: calc(100% - 34px);
+  margin: 0 0 8px 34px;
+}
+.setting-item + .setting-item:has(.suggest-start) {
+  border-top: 0;
+}
+.sheet .suggest-start {
   width: 100%;
-  margin: 4px 0 8px;
+  margin-inline-start: 0;
 }
 /* The suggestion for the rooms (ui/room-advice.tsx): the goals, a row of every room with
    its levels in columns, why under it over the whole width, then Save and Cancel. */
@@ -3644,6 +3669,20 @@ button.setting-row {
 }
 .suggest-passes.changed {
   font-weight: 500;
+}
+/* A dot before what changes, as the colour alone would not tell it. */
+.suggest-levels > .changed {
+  position: relative;
+}
+.suggest-levels > .changed::before {
+  content: '';
+  position: absolute;
+  top: calc(50% - 2.5px);
+  left: -7px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--rr-primary-ink);
 }
 /* The deletion of the settings of the rooms (ui/room-reset.tsx): the last row of the list,
    the warning as a tile of the warnings' tint, the switch, then the red button over Cancel. */
@@ -4247,21 +4286,32 @@ dialog.settings-sheet[data-more]:has(.sheet-foot) {
 /* "This clean": the room and the share, 24px, a bar of the share, the tiles. */
 .this-clean-headline {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
+  column-gap: 12px;
   color: var(--primary-text-color);
   font-size: 24px;
   font-weight: 500;
   line-height: 32px;
 }
+/* As wide as its longest word: where the share does not fit beside that, it goes under it. */
 .this-clean-room {
-  min-width: 0;
-  overflow-wrap: anywhere;
+  flex: 1 1 0;
+  max-width: 100%;
+  overflow-wrap: break-word;
 }
 .this-clean-share {
-  flex: none;
+  margin-inline-start: auto;
   font-variant-numeric: tabular-nums;
+}
+/* What the share is of, on a line of its own under it. */
+.this-clean-of {
+  flex: 0 0 100%;
+  color: var(--secondary-text-color);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 16px;
+  text-align: end;
 }
 .progress-bar {
   height: 6px;

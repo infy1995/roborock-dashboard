@@ -1,11 +1,12 @@
 // The past cleans, or the patrols, newest first, in one section, grouped by the day
 // they began on.
-import { useLayoutEffect, useRef } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { PanelProps } from '../../card/panels';
+import { AWAY } from '../../data/client';
 import type { HistoryPayload, RecordSummary } from '../../data/types';
 import { beganAt, dayLabel, formatTime, inDayOrder } from '../../format/dates';
 import { typeName } from '../../format/labels';
-import { formatArea, formatDuration } from '../../format/values';
+import { areaInDuration, formatDuration } from '../../format/values';
 import type { MessageKey, Translate } from '../../i18n';
 import { DayGroups, RecordRow } from '../../ui/blocks';
 import { focusIfLost } from '../../ui/focus';
@@ -42,12 +43,43 @@ export function newestFirst(records: RecordSummary[]): RecordSummary[] {
 }
 
 export function List(props: ListProps) {
-  const { history } = props.data;
-  if (history.status === 'loading') {
-    return <Notice>{props.t('notice.loading')}</Notice>;
+  const { data, t } = props;
+  const { history } = data;
+  // The code of the refusal that the user asked again after: it stays with its button, and
+  // so the focus, until the answer (HistoryPanel then gives that to the first row).
+  const [retried, setRetried] = useState<string | null>(null);
+  useEffect(() => {
+    if (history.status !== 'loading') {
+      setRetried(null);
+    }
+  }, [history.status]);
+  const code = history.status === 'error' ? history.code : history.status === 'loading' ? retried : null;
+  if (code !== null) {
+    const waits = history.status === 'loading';
+    return (
+      <div class="history">
+        <ErrorNotice code={code} t={t} />
+        {/* While Home Assistant is away the card asks again by itself. */}
+        {!AWAY.includes(code) && (
+          <button
+            type="button"
+            class="action"
+            aria-disabled={waits || undefined}
+            onClick={() => {
+              if (!waits) {
+                setRetried(code);
+                data.retryMore();
+              }
+            }}
+          >
+            {t('history.try_again')}
+          </button>
+        )}
+      </div>
+    );
   }
-  if (history.status === 'error') {
-    return <ErrorNotice code={history.code} t={props.t} />;
+  if (history.status !== 'ready') {
+    return <Notice>{t('notice.loading')}</Notice>;
   }
   return <Cleans {...props} history={history.data} moreError={history.moreError} />;
 }
@@ -75,7 +107,7 @@ function Row({
         t('history.duration_and_start', { duration, start }),
       ]
     : [
-        t('clean.area_in_duration', { area: formatArea(record.cleaned_area_m2, language), duration }),
+        areaInDuration(record, t, language),
         start,
       ];
   return (

@@ -165,7 +165,7 @@ asks the robot for its photo.
 
 Only administrators can delete a photo, as it cannot be brought back. To let every
 user do it, set the [option](entities.md#options) "Who can change the settings of the
-camera" to "All users". For anybody else the card dims "Delete" and says "Only an
+camera" to "All users". For anybody else the card dims "Delete" and says "Only a Home Assistant
 administrator can delete photos.", and the integration refuses it, also when it does
 not come from the card. Removing a photo from favorites is refused the same way when
 it would be deleted because of that (it is older than "Keep photos for", or has 500

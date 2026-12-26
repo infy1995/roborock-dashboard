@@ -165,7 +165,7 @@ export function toneOf(state: string): 'primary' | 'warning' | 'neutral' {
   return state === 'error' ? 'warning' : 'neutral';
 }
 
-/** Find the robot in the header; going while it has the focus, it gives it to the open tab. */
+/** Find the vacuum in the header; going while it has the focus, it gives it to the open tab. */
 function FindButton({ find, t }: { find: Locate; t: Translate }) {
   const self = useRef<HTMLButtonElement>(null);
   useFocusFallback(
@@ -538,7 +538,7 @@ export function Shell(props: {
   const data: DashboardData = {
     live,
     history,
-    stateText: label.text,
+    stateText: label.unfinished ? t('now.unfinished') : label.text,
     away,
     facts,
     loadMore: () => setLimit((old) => Math.min(old + HISTORY_PAGE, HISTORY_MAX)),
@@ -668,7 +668,7 @@ export function Shell(props: {
     available,
     open: (panel, recordId, view) => {
       if (available(panel)) {
-        // The notice of Find the robot stays on its tab only.
+        // The notice of Find the vacuum stays on its tab only.
         if (panel !== position.panel) {
           find.clear();
         }

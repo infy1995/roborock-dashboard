@@ -19,8 +19,8 @@ interface Opened {
 export interface ObstacleViewParts {
   /** The dialog of the viewer. Always in the page, so that it keeps its state. */
   view: ComponentChildren;
-  /** The pins, for the `overlay` of the map. */
-  overlay(place: OverlayPlace): ComponentChildren;
+  /** The pins, for the `overlay` of the map; none with `off`, why not. */
+  overlay(place: OverlayPlace, off?: string | null): ComponentChildren;
   /** For the `onHidden` of the map. */
   onHidden(): void;
   /** The pin with the focus, which belongs to this map alone. */
@@ -93,10 +93,10 @@ export function useObstacleView({
       language={language}
     />
   );
-  const overlay = (place: OverlayPlace) => (
+  const overlay = (place: OverlayPlace, why: string | null = null) => (
     <ObstaclePins
       obstacles={obstacles}
-      off={off}
+      off={off ? 'the user hid them' : why}
       place={place}
       preview={preview}
       onOpen={(keys) => {

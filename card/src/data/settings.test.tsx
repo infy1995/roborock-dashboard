@@ -195,7 +195,7 @@ describe('suction code 105', () => {
   it('is gentle in the row and its options on a vacuum without the mode Mop', () => {
     expect(fan(gentle()).value).toBe('Gentle');
     expect(fan(gentle()).groups[0].options.map(({ text }) => text)).toEqual(['Gentle', 'Quiet', 'Balanced']);
-    expect(fan(gentle(), pl).value).toBe('Delikatny');
+    expect(fan(gentle(), pl).value).toBe('Delikatne');
     expect(fan(gentle({ modes: [] })).value).toBe('Gentle');
   });
 
@@ -261,7 +261,7 @@ describe('valueText', () => {
   });
 
   it('names the values in Polish', () => {
-    expect(valueText('water', 225, pl)).toBe('Niski, 5');
+    expect(valueText('water', 225, pl)).toBe('Mało, 5');
     expect(valueText('passes', 2, pl)).toBe('×2');
   });
 });
@@ -307,17 +307,17 @@ describe('settingNotice', () => {
 
   it.each([
     [{ code: 'ok' }, null],
-    [{ code: 'timeout' }, ["The vacuum didn't confirm the new suction; it may have changed it.", 'timeout']],
-    [{ code: 'busy' }, ['The vacuum is busy, try again.', 'busy']],
+    [{ code: 'timeout' }, ["The vacuum didn't confirm the new suction. Check what is set now.", 'timeout']],
+    [{ code: 'busy' }, ['The vacuum is busy. Try again in a moment.', 'busy']],
     [{ code: 'refused', reason: 'robot_busy' }, ['Couldn\'t change "Suction".', 'refused robot_busy']],
     [{ code: 'refused', reason: 'not_offered' }, ['Couldn\'t change "Suction".', 'refused not_offered']],
-    [{ code: 'failed' }, ["Couldn't send the command.", 'failed']],
+    [{ code: 'failed' }, ["The command did not work. Try again.", 'failed']],
     [{ code: 'unavailable' }, ['The change of "Suction" was not sent. Try again.', 'unavailable']],
-    [{ code: 'not_allowed' }, ["Couldn't send the command.", 'not_allowed']],
-    [{ code: 'rejected', error: 'unknown_error' }, ["Couldn't send the command.", 'rejected unknown_error']],
+    [{ code: 'not_allowed' }, ["The command did not work. Try again.", 'not_allowed']],
+    [{ code: 'rejected', error: 'unknown_error' }, ["The command did not work. Try again.", 'rejected unknown_error']],
     [
       { code: 'rejected', error: 'connection_lost' },
-      ["The vacuum didn't confirm the new suction; it may have changed it.", 'rejected connection_lost'],
+      ["The vacuum didn't confirm the new suction. Check what is set now.", 'rejected connection_lost'],
     ],
   ] as const)('answer %j gives %j', (answer, expected) => {
     expect(notice(answer as ControlAnswer | ControlRejected)).toEqual(expected);
@@ -325,7 +325,7 @@ describe('settingNotice', () => {
 
   it('names the setting of a timeout', () => {
     expect(settingNotice({ code: 'timeout' }, 'water', t, 'en')![0]).toBe(
-      "The vacuum didn't confirm the new water level; it may have changed it.",
+      "The vacuum didn't confirm the new water level. Check what is set now.",
     );
     expect(settingNotice({ code: 'timeout' }, 'mode', t, 'en')![0]).toContain('mode');
   });
@@ -333,7 +333,7 @@ describe('settingNotice', () => {
   it('partial names applied and unconfirmed in the card\x27s language', () => {
     const partial = commands.answers.control.examples.partial as ControlAnswer;
     expect(settingNotice(partial, 'mode', t, 'en')).toEqual(['Changed: Suction. Not confirmed: Water and route.', 'partial']);
-    expect(settingNotice(partial, 'mode', pl, 'pl')![0]).toBe('Zmieniono: Moc ssania. Bez potwierdzenia: Woda i trasa.');
+    expect(settingNotice(partial, 'mode', pl, 'pl')![0]).toBe('Zmieniono: Ssanie. Bez potwierdzenia: Woda i trasa.');
     // Nothing applied: as a timeout of the mode.
     expect(settingNotice({ code: 'partial', applied: [], unconfirmed: ['fan'] }, 'mode', t, 'en')![0]).toBe(
       t('settings.failed_mode'),

@@ -217,9 +217,9 @@ describe('history list', () => {
     const { root } = await show();
     expect(days(root)).toEqual([...new Set(fixture.records.map(day))]);
     expect(rows(root).map((row) => texts(row, 'time, .record-line'))).toEqual([
-      [formatTime(completed.begin), '25 m² in 15 min', 'Button on the robot'],
+      [formatTime(completed.begin), '25 m² in 15 min', 'Button on the vacuum'],
       [formatTime(interrupted.begin), '10 m² in 7 min', 'Unknown (999)'],
-      [formatTime(empty.begin), '– in –', '–'],
+      [formatTime(empty.begin), 'No data', '–'],
     ]);
   });
 
@@ -235,9 +235,9 @@ describe('history list', () => {
     ]);
     expect(root.textContent).not.toContain('Completed');
     expect(rows(root).map((row) => row.getAttribute('aria-label'))).toEqual([
-      `${formatTime(completed.begin)}, 25 m² in 15 min, Button on the robot, Completed`,
+      `${formatTime(completed.begin)}, 25 m² in 15 min, Button on the vacuum, Completed`,
       `${formatTime(interrupted.begin)}, 10 m² in 7 min, Unknown (999), Interrupted`,
-      `${formatTime(empty.begin)}, – in –, –, Interrupted`,
+      `${formatTime(empty.begin)}, No data, –, Interrupted`,
     ]);
   });
 
@@ -298,13 +298,34 @@ describe('history list', () => {
     ['loading', { status: 'loading' as const }, t('notice.loading')],
     ['unavailable', { status: 'error' as const, code: 'unavailable' }, t('notice.unavailable')],
     ['not found', { status: 'error' as const, code: 'not_found' }, t('notice.not_found')],
+    ['not reached', { status: 'error' as const, code: 'connection_lost' }, t('notice.waiting', { code: 'connection_lost' })],
     ['empty', page([]), t('history.empty')],
     ['still being filled', page([], { complete: false }), t('history.loading_older')],
   ])('says that the history is %s', async (_name, state, text) => {
     const { root } = await show({ history: state });
     expect(texts(root, '[role]')).toEqual([text]);
     expect(rows(root)).toHaveLength(0);
-    expect(root.querySelector('button')).toBeNull();
+    // Asked again by the user where it was refused; while Home Assistant is away the card asks.
+    expect(texts(root, 'button')).toEqual(state.status === 'error' && state.code !== 'connection_lost' ? ['Try again'] : []);
+  });
+
+  it('asks again once for a history that was refused, and gives the focus of the button to the first clean', async () => {
+    const retryMore = vi.fn();
+    const refused = { status: 'error' as const, code: 'unavailable' };
+    const { root } = await show({ history: refused, retryMore });
+    button(root, 'Try again')!.focus();
+    await settle(() => button(root, 'Try again')!.click());
+    await mount(element({ history: { status: 'loading' }, retryMore }), root);
+    expect(texts(root, '[role="alert"]')).toEqual([t('notice.unavailable')]);
+    expect(document.activeElement).toBe(button(root, 'Try again'));
+    expect(button(root, 'Try again')!.getAttribute('aria-disabled')).toBe('true');
+    await settle(() => button(root, 'Try again')!.click());
+    expect(retryMore).toHaveBeenCalledOnce();
+    await mount(element({ history: refused, retryMore }), root);
+    expect(button(root, 'Try again')!.getAttribute('aria-disabled')).toBeNull();
+    await settle(() => button(root, 'Try again')!.click());
+    await mount(element({ history: page(fixture.records), retryMore }), root);
+    expect(document.activeElement).toBe(rows(root)[0]);
   });
 
   it('says that older cleans could not be loaded, and offers to try again', async () => {
@@ -424,12 +445,10 @@ describe('history details', () => {
       ['Area', '25 m²'],
       ['Time', `15 min, until ${formatTime(full.end)}`],
       ['Mop washes', '1'],
-      ['Dust emptying', '1'],
-      ['Started from', 'Button on the robot'],
+      ['Bin emptying', '1'],
+      ['Started from', 'Button on the vacuum'],
       ['Type', 'Unknown (0)'],
-      ['Finish reason', 'Unknown (1)'],
       ['Passes', '1'],
-      ['Error', 'None'],
     ]);
   });
 
@@ -439,7 +458,7 @@ describe('history details', () => {
     expect(root.textContent).not.toContain('21 m²');
   });
 
-  const dust = (root: ParentNode) => facts(root).find(([label]) => label === 'Dust emptying');
+  const dust = (root: ParentNode) => facts(root).find(([label]) => label === 'Bin emptying');
 
   it.each([
     ['a count', 3, true, '3'],
@@ -454,7 +473,7 @@ describe('history details', () => {
   ])('shows dust emptying: %s', async (_name, value, supported, text) => {
     const changes = { dust_collection_status: value, dust_count_supported: supported };
     const { root } = await show(detail(changes), opened);
-    expect(dust(root)).toEqual(['Dust emptying', text]);
+    expect(dust(root)).toEqual(['Bin emptying', text]);
   });
 
   it.each([
@@ -464,7 +483,7 @@ describe('history details', () => {
   ])('shows dust emptying in Polish for %s', async (value, supported, text) => {
     const changes = { dust_collection_status: value, dust_count_supported: supported };
     const { root } = await show(detail(changes), opened, 'pl');
-    expect(facts(root)).toContainEqual(['Opróżnianie kurzu', text]);
+    expect(facts(root)).toContainEqual(['Opróżnianie pojemnika', text]);
   });
 
   it('marks an interrupted clean', async () => {
@@ -496,7 +515,7 @@ describe('history details', () => {
       ['Area', '25 m²'],
       ['Time', time],
       ['Mop washes', '1'],
-      ['Dust emptying', '1'],
+      ['Bin emptying', '1'],
     ]);
     const glyphs = [...root.querySelectorAll('.clean-facts .stat path')].map((path) => path.getAttribute('d'));
     expect(glyphs).toEqual([ICONS.area, ICONS.time, ICONS.mopWash, ICONS.dustEmpty]);
@@ -509,13 +528,13 @@ describe('history details', () => {
   });
 
   it('the rows are Started from, Type, Finish reason, Passes and Error, in the section of the tiles', async () => {
-    const { root } = await show(detail({ clean_times: null }), opened);
+    const { root } = await show(detail({ clean_times: null, result: 'interrupted', error: 38 }), opened);
     expect(rowFacts(root)).toEqual([
-      ['Started from', 'Button on the robot'],
+      ['Started from', 'Button on the vacuum'],
       ['Type', 'Unknown (0)'],
       ['Finish reason', 'Unknown (1)'],
       ['Passes', '–'],
-      ['Error', 'None'],
+      ['Error', t('error.clear_water_box_hoare')],
     ]);
     // One section without a title: the tiles, then the rows.
     const section = root.querySelector('.zone-details > .clean-facts')!;
@@ -524,11 +543,20 @@ describe('history details', () => {
     expect([...section.children].map((part) => part.className)).toEqual(['stat-grid', 'facts']);
   });
 
+  it('has no Finish reason of a clean that was completed, and no Error without one', async () => {
+    const labels = async (more: Partial<RecordPayload>) => rowFacts((await show(detail(more), opened)).root).map(([label]) => label);
+    expect(await labels({})).toEqual(['Started from', 'Type', 'Passes']);
+    expect(await labels({ error: 38 })).toEqual(['Started from', 'Type', 'Passes', 'Error']);
+    expect(await labels({ result: 'interrupted' })).toEqual(['Started from', 'Type', 'Finish reason', 'Passes']);
+    // Whether there was one is not known.
+    expect(await labels({ error: null })).toContain('Error');
+  });
+
   it('names an error, or gives its number', async () => {
     const known = await show(detail({ error: 38 }), opened);
     expect(facts(known.root).at(-1)).toEqual(['Error', t('error.clear_water_box_hoare')]);
     const unknown = await show(detail({ error: 9999 }), opened);
-    expect(facts(unknown.root).at(-1)).toEqual(['Error', 'Robot error (9999)']);
+    expect(facts(unknown.root).at(-1)).toEqual(['Error', 'Vacuum error (9999)']);
   });
 
   it('shows a dash for each value the robot did not report, never 0', async () => {
@@ -552,7 +580,7 @@ describe('history details', () => {
     const { root } = await show(detail(nothing), opened);
     expect(root.querySelector('h2')?.textContent).toBe('–');
     expect(texts(root, '.stat-value')).toEqual(Array(4).fill('–'));
-    expect(texts(root, 'dd')).toEqual(Array(5).fill('–'));
+    expect(texts(root, 'dd')).toEqual(Array(4).fill('–'));
   });
 
   it('shows 0 where the robot reported 0', async () => {
@@ -571,7 +599,7 @@ describe('history details', () => {
     expect(rowFacts(root).slice(0, 3)).toEqual([
       ['Started from', 'Door bell'],
       ['Type', 'Unknown'],
-      ['Finish reason', 'Cleaning finished'],
+      ['Passes', '1'],
     ]);
   });
 
@@ -581,12 +609,10 @@ describe('history details', () => {
       ['Powierzchnia', '25 m²'],
       ['Czas', `15 min, do ${formatTime(full.end)}`],
       ['Mycia mopa', '1'],
-      ['Opróżnianie kurzu', '1'],
-      ['Uruchomione z', 'Przycisk na robocie'],
+      ['Opróżnianie pojemnika', '1'],
+      ['Uruchomienie', 'Przycisk na robocie'],
       ['Rodzaj', 'Nieznane (0)'],
-      ['Powód zakończenia', 'Nieznane (1)'],
       ['Przejazdy', '1'],
-      ['Błąd', 'Brak'],
     ]);
     expect(back(root)!.textContent).toBe('Historia');
     expect(back(root)!.getAttribute('aria-label')).toBe('Wróć do listy: Historia');
@@ -666,9 +692,9 @@ describe('history details: timeline', () => {
   });
 
   it.each([
-    ['with the mode Mop', idle.cleaning, 'Mop, suction: off (mop only), mop: low, 5'],
-    ['without it', { ...idle.cleaning!, modes: ['vac_and_mop', 'vacuum'] }, 'Vac & Mop, suction: gentle, mop: low, 5'],
-    ['without the settings', undefined, 'Mop, suction: off (mop only), mop: low, 5'],
+    ['with the mode Mop', idle.cleaning, 'Mop, suction: off (mop only), water: low, 5'],
+    ['without it', { ...idle.cleaning!, modes: ['vac_and_mop', 'vacuum'] }, 'Vac & Mop, suction: gentle, water: low, 5'],
+    ['without the settings', undefined, 'Mop, suction: off (mop only), water: low, 5'],
   ])('names suction 5 of a step by what the vacuum can do: %s', async (_name, cleaning, said) => {
     const events = [step(0, 'segment_clean_start', { '2': 16, '3': 5, '4': 25 })];
     const { root } = await show({ ...detail({ events }), live: ready({ ...idle, cleaning }) }, opened);
@@ -682,9 +708,9 @@ describe('history details: timeline', () => {
     ];
     const cleaning = { ...idle.cleaning!, modes: ['vac_and_mop', 'vacuum'] };
     const { root } = await show({ ...detail({ events }), live: ready({ ...idle, cleaning }) }, opened);
-    expect(texts(root, '.step.small .step-label')).toEqual(['Switch suction power and water flow manually']);
+    expect(texts(root, '.step.small .step-label')).toEqual(['Suction and water changed by hand']);
     expect(texts(root, '.step.small .step-detail')).toEqual([
-      'Switch to suction: gentle, mop: low, 5, route: standard',
+      'Switch to suction: gentle, water: low, 5, route: standard',
     ]);
   });
 
@@ -706,7 +732,7 @@ describe('history details: timeline', () => {
   ])('says that the robot recorded no steps for a timeline %s', async (_name, events) => {
     const { root } = await show(detail({ events }), opened);
     expect(texts(root, 'h3')).toEqual(['Timeline']);
-    expect(said(root)).toEqual(['The robot recorded no steps for this clean.']);
+    expect(said(root)).toEqual(['The vacuum recorded no steps for this clean.']);
     expect(root.querySelector('.timeline')).toBeNull();
   });
 
@@ -1448,7 +1474,7 @@ describe('history in columns', () => {
     const history = { status: 'error' as const, code: 'unavailable' };
     const nav = { recordId: full.record_id };
     const root = await mount(element({ history }, nav, 'en', 'wide'));
-    expect(root.querySelector('.history')).toBeNull();
+    expect(root.querySelector('.cleans')).toBeNull();
     expect(texts(root, '.zone-list [role="alert"]')).toEqual([t('notice.unavailable')]);
     expect(showing(root)).toBe(true);
     // The list's notice stands where the way back stood: beside the clean, none.
@@ -2451,10 +2477,8 @@ describe('the patrols', () => {
       ['Time', '7 min, until 12:12'],
       ['Started from', 'App'],
       ['Type', 'Video patrol'],
-      ['Finish reason', 'Patrol completed'],
-      ['Error', 'None'],
     ]);
-    expect(texts(root, '.past-steps p')).toEqual(['The robot recorded no steps for this patrol.']);
+    expect(texts(root, '.past-steps p')).toEqual(['The vacuum recorded no steps for this patrol.']);
   });
 
   it('each list has a box of its own, so that neither starts where the other was scrolled', async () => {

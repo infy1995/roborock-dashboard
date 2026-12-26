@@ -250,13 +250,13 @@ test('a phone resumes an unfinished clean and starts out of an error, under its 
     await button.click();
     await expect(card.locator('.control-row').getByRole('button', { name: 'Pause' })).toBeVisible();
   }
-  await tapped(await openDemo(page, { state: 'unfinished' }), /^Resume$/, /^Resume continues this clean\./);
-  await tapped(await openDemo(page, { state: 'error' }), /^Clean: whole home/, /^Fix the problem first, then tap Clean\.$/);
+  await tapped(await openDemo(page, { state: 'unfinished' }), /^Resume$/, /^Tap “Resume” to continue this clean\./);
+  await tapped(await openDemo(page, { state: 'error' }), /^Clean: whole home/, /^Fix the problem first, then tap “Clean”\.$/);
 });
 
 // Choosing rooms on the map: which element a tap hits needs a real browser. The
 // rooms' names and the dimming are in the unit tests (src/ui/room-choice.test.tsx).
-test('a tap inside a room chooses it, a tap on a pin still opens its photo', { tag: '@desktop' }, async ({ page }) => {
+test('a tap inside a room chooses it', { tag: '@desktop' }, async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const card = await openDemo(page, { state: 'past-map' });
   await loadedMap(card);
@@ -300,10 +300,6 @@ test('a tap inside a room chooses it, a tap on a pin still opens its photo', { t
   const label = (await chosen.textContent())!;
   await expect(card.getByRole('radio', { name: 'Rooms (1)' })).toBeChecked();
   await expect(card.locator('.control-clean .control-label')).toHaveText(`Clean: ${label}`);
-  // A pin over a room opens its photo and chooses nothing.
-  await card.locator('.map-pin').first().click();
-  await expect(card.locator('dialog.media-viewer')).toBeVisible();
-  await expect(card.locator('.map-room[aria-pressed="true"]')).toHaveCount(1);
 });
 
 // The cleaning order: that a tap on a room of the picture, under its name and
@@ -367,7 +363,7 @@ for (const [place, state] of [
     await page.setViewportSize({ width: 390, height: 844 });
     const card = await openDemo(page, { state, view: 'panel' });
     await loadedMap(card);
-    const start = card.getByRole('button', { name: 'Choose automatically', exact: true });
+    const start = card.getByRole('button', { name: 'Suggest settings', exact: true });
     if (state === 'past-map') {
       await card.getByRole('button', { name: 'Order', exact: true }).tap();
     } else {
