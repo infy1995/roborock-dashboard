@@ -130,6 +130,7 @@ export const SCENARIOS = {
   'schedules-silent': 'Schedule: the vacuum does not confirm a save',
   'schedules-elsewhere': 'Schedule: the vacuum saves another place',
   'when-cleaned': 'Rooms cleaned at different times',
+  'limits-past-map': 'No-go zones and a wall that reach past the map',
   'dock-task': 'The dock cleans its tray',
   'cleaning-rooms': 'Cleaning rooms: the rooms of the clean on the map',
   'new-grid': 'Cleaning, a new grid of the map',
@@ -159,6 +160,15 @@ const CURRENT_ROOM = 'sensor.demo_robot_current_room';
 export type Scenario = keyof typeof SCENARIOS;
 
 const LONG_ROOM = "Children's room with the big wardrobe and the desk";
+
+/** What `limits-past-map` adds: past the right edge a little and far, and past the lower one. */
+const PAST_MAP = {
+  no_go: [
+    [[0.9, 0.3], [1.15, 0.3], [1.15, 0.52], [0.9, 0.52]],
+    [[0.85, 0.6], [1.6, 0.6], [1.6, 0.85], [0.85, 0.85]],
+  ],
+  walls: [[[0.5, 0.9], [0.6, 1.1]]],
+};
 
 /** The version of the rooms of the map once `new-grid` has another grid. */
 const NEW_GRID = 'new-grid';
@@ -1504,6 +1514,10 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
           }
           if (scenario === 'new-grid' && updated) {
             payload = { ...(payload as LivePayload), map_rooms_version: NEW_GRID };
+          }
+          if (scenario === 'limits-past-map' && live.map_limits) {
+            const { no_go, walls } = live.map_limits;
+            payload = { ...(payload as LivePayload), map_limits: { ...live.map_limits, no_go: [...no_go!, ...PAST_MAP.no_go], walls: [...walls!, ...PAST_MAP.walls] } };
           }
           if (scenario === 'cleaning-rooms') {
             const ids = Object.keys(live.rooms).filter((id) => TASK_ROOMS.includes(live.rooms[id]));

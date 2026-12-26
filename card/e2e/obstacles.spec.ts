@@ -716,11 +716,49 @@ test('a tap on a no-go zone drawn on the map chooses the room under it', { tag: 
   expect(Math.abs(zone.y + zone.height / 2 - middle.y)).toBeLessThan(1);
   // Its box counts the line too.
   expect(Math.abs(zone.width - (to.x - from.x))).toBeLessThan(10);
-  // The layer ends where the picture of the map does.
-  expect(await box(card.locator('.map-cut:has(.map-limits)'))).toEqual(await box(card.locator('.map-clip')));
   const bedroom = card.locator('.map-room').filter({ hasText: 'Bedroom' });
   // On its sign, where the pointer meets the map, not the drawing.
   expect(await card.evaluate((element, at) => element.shadowRoot!.elementFromPoint(at.x, at.y)!.closest('.map-limits'), middle)).toBeNull();
   await page.mouse.click(middle.x, middle.y);
   await expect(bedroom).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('zones past the map are drawn to the edge of its frame and widen nothing', { tag: '@phone' }, async ({ page }) => {
+  /** The drawing has the box of the view, and the page is no wider than the screen. */
+  const expectInFrame = async (map: Locator) => {
+    await expect
+      .poll(async () => {
+        const [drawing, view] = [await box(map.locator('.map-limits')), await box(map.locator('.map-view'))];
+        return Math.max(
+          Math.abs(drawing.x - view.x),
+          Math.abs(drawing.y - view.y),
+          Math.abs(drawing.width - view.width),
+          Math.abs(drawing.height - view.height),
+        );
+      })
+      .toBeLessThan(1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+  };
+  await page.setViewportSize({ width: 320, height: 700 });
+  const card = await openDemo(page, { state: 'limits-past-map' });
+  const layers = card.getByRole('button', { name: 'Map layers' });
+  await layers.click();
+  await card.getByRole('switch', { name: 'No-go zones and walls' }).click();
+  await layers.click();
+  const map = card.locator('.map-frame');
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 700 });
+    await expectInFrame(map);
+  }
+  // The zone that ends at 1.15 of the picture stands past it, with its sign whole.
+  const zone = map.locator('.limit.no_go').nth(2);
+  const [line, picture] = [await box(zone.locator('.limit-line')), await box(map.locator('img.map'))];
+  expect(line.x + line.width).toBeGreaterThan(picture.x + picture.width + 10);
+  await card.getByRole('button', { name: 'Zoom out', exact: true }).click();
+  await card.getByRole('button', { name: 'Zoom out', exact: true }).click();
+  await expectInFrame(map);
+  // Full screen, where zones are drawn.
+  await chooseArea(card, 'Zones');
+  await card.getByRole('button', { name: 'Add zone' }).click();
+  await expectInFrame(card.getByRole('dialog').locator('.map-frame'));
 });

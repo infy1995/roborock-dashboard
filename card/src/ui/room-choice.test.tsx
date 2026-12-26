@@ -45,6 +45,8 @@ const place = (more: Partial<OverlayPlace> = {}): OverlayPlace => ({
   shown: { width: 400, height: 300 },
   whole: { width: 400, height: 300 },
   scale: 1,
+  view: { x0: -0.1, y0: -0.1, x1: 1.1, y1: 1.1 },
+  wholeView: { x0: -0.1, y0: -0.1, x1: 1.1, y1: 1.1 },
   seen: () => true,
   taken: [],
   frame: document.body,

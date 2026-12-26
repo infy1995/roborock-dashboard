@@ -500,7 +500,8 @@ to the dock (`now-patrol-*`), the recorded patrols, the map of a patrol, the hin
   that the map has, and "From the last reading of the map. You can change them in the Roborock app."
   No board draws the layer in Rooms, Zones or during a clean, where it is the same, nor on the full
   screen where zones are drawn: there it stays when it is on, without its switch. Nor does one show a kind
-  that the map did not tell: it stands in the legend with its sign as "No-mop zones: no data", also when the map
+  that the map did not tell, nor a zone that reaches past the map (demo state `limits-past-map`): the card draws it on beside
+  the map to the edge of the frame, with its sign in the part that is seen. The kind that is not told stands in the legend with its sign as "No-mop zones: no data", also when the map
   has none of the others.
 - `now-parts-states-wide`, `now-parts-phone`: the hint on how to clean a part, see The 0.13.0 boards.
 - The icons: layers (Map layers) and a wand (Suggest settings and the suggestion).

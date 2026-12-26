@@ -6,8 +6,7 @@
 import type { MapLimits } from '../data/types';
 import type { Translate } from '../i18n';
 import { ICONS } from './icons';
-import type { OverlayPlace } from './map-picture';
-import { MapCut } from './room-choice';
+import type { Area, OverlayPlace } from './map-picture';
 
 type LimitKind = keyof MapLimits;
 
@@ -88,8 +87,41 @@ const narrowest = (corners: readonly Corner[]) =>
     }),
   );
 
+const middleOf = (corners: readonly Corner[]): Corner =>
+  [0, 1].map((axis) => corners.reduce((sum, corner) => sum + corner[axis], 0) / corners.length) as [number, number];
+
+/** The part of a zone that lies in a box, by its corners; none where it lies beside it. */
+const partIn = (corners: readonly Corner[], { x0, y0, x1, y1 }: Area): readonly Corner[] =>
+  ([[0, x0, 1], [0, x1, -1], [1, y0, 1], [1, y1, -1]] as const).reduce<readonly Corner[]>((part, [axis, edge, side]) => {
+    const inside = (corner: Corner) => (corner[axis] - edge) * side >= 0;
+    // Along each side of what is left: where it crosses the edge, and its end when that is inside.
+    return part.flatMap((to, index) => {
+      const from = part.at(index - 1)!;
+      const share = (edge - from[axis]) / (to[axis] - from[axis]);
+      const crossing: Corner = [from[0] + share * (to[0] - from[0]), from[1] + share * (to[1] - from[1])];
+      return [...(inside(from) === inside(to) ? [] : [crossing]), ...(inside(to) ? [to] : [])];
+    });
+  }, corners);
+
 /**
- * The zones and the walls over the picture, cut off at the edge of the map. Lines and
+ * Where the sign of a zone stands: in its middle, or, where the view of the whole map (`view`) cuts a
+ * sign there, in the middle of the part in that view. It stays there at any zoom, so that it
+ * does not wander over the zone. In a part too small for a sign (`half` of it) it would be cut too.
+ */
+function signAt(corners: readonly Corner[], view: Area, half: number): Corner {
+  const middle = middleOf(corners);
+  const fits = ([x, y]: Corner) => x - half >= view.x0 && x + half <= view.x1 && y - half >= view.y0 && y + half <= view.y1;
+  if (fits(middle)) {
+    return middle;
+  }
+  const part = partIn(corners, view);
+  const seen = part.length > 0 ? middleOf(part) : middle;
+  return fits(seen) ? seen : middle;
+}
+
+/**
+ * The zones and the walls over the picture, whole also where they reach past it: the drawing has
+ * the box of the view (`place.view`), which alone cuts them off, so it makes nothing larger. Lines and
  * signs are as large at every size and zoom of the map; a zone narrower than 24 px has no
  * sign. The legend says to a screen reader what is there.
  */
@@ -97,36 +129,43 @@ export function LimitsLayer({ limits, place }: { limits: MapLimits; place: Overl
   const { width, height } = place.natural;
   /** A pixel of the screen, in pixels of the picture. */
   const px = width / ((place.shown ?? place.natural).width * place.scale);
+  const { x0, y0, x1, y1 } = place.view;
+  const { wholeView } = place;
+  const whole: Area = { x0: wholeView.x0 * width, y0: wholeView.y0 * height, x1: wholeView.x1 * width, y1: wholeView.y1 * height };
   return (
-    <MapCut flush>
-      <svg class="map map-limits" viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" aria-hidden="true">
-        {KINDS.flatMap((kind) =>
-          (limits[kind] ?? []).map((shape, index) => {
-            const corners = shape.map(([x, y]): Corner => [x * width, y * height]);
-            const wall = kind === 'walls';
-            const path = wall ? wallLine(corners, BAR * px) : outline(corners);
-            const lines = wall ? WALL_LINE : ZONE_LINE;
-            const middle = (axis: 0 | 1) => corners.reduce((sum, corner) => sum + corner[axis], 0) / corners.length - (SIGN / 2) * px;
-            return (
-              <g key={`${kind} ${index}`} class={`limit ${kind}`}>
-                <path class="limit-edge" d={path} stroke-width={lines.edge * px} />
-                <path
-                  class="limit-line"
-                  d={path}
-                  stroke-width={lines.line * px}
-                  stroke-dasharray={kind === 'no_mop' ? DASH.map((part) => part * px).join(' ') : undefined}
-                />
-                {!wall && narrowest(corners) >= SIGN_FROM * px - 1e-6 && (
-                  <g class="limit-sign" transform={`translate(${at([middle(0), middle(1)])}) scale(${px})`}>
-                    <Sign kind={kind} />
-                  </g>
-                )}
-              </g>
-            );
-          }),
-        )}
-      </svg>
-    </MapCut>
+    <svg
+      class="map-limits"
+      style={{ '--x': String(x0), '--y': String(y0), '--w': String(x1 - x0), '--h': String(y1 - y0) }}
+      viewBox={[x0 * width, y0 * height, (x1 - x0) * width, (y1 - y0) * height].map(short).join(' ')}
+      preserveAspectRatio="none"
+      aria-hidden="true"
+    >
+      {KINDS.flatMap((kind) =>
+        (limits[kind] ?? []).map((shape, index) => {
+          const corners = shape.map(([x, y]): Corner => [x * width, y * height]);
+          const wall = kind === 'walls';
+          const path = wall ? wallLine(corners, BAR * px) : outline(corners);
+          const lines = wall ? WALL_LINE : ZONE_LINE;
+          const [signX, signY] = signAt(corners, whole, (SIGN / 2) * px * place.scale);
+          return (
+            <g key={`${kind} ${index}`} class={`limit ${kind}`}>
+              <path class="limit-edge" d={path} stroke-width={lines.edge * px} />
+              <path
+                class="limit-line"
+                d={path}
+                stroke-width={lines.line * px}
+                stroke-dasharray={kind === 'no_mop' ? DASH.map((part) => part * px).join(' ') : undefined}
+              />
+              {!wall && narrowest(corners) >= SIGN_FROM * px - 1e-6 && (
+                <g class="limit-sign" transform={`translate(${at([signX - (SIGN / 2) * px, signY - (SIGN / 2) * px])}) scale(${px})`}>
+                  <Sign kind={kind} />
+                </g>
+              )}
+            </g>
+          );
+        }),
+      )}
+    </svg>
   );
 }
 

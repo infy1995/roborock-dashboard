@@ -888,7 +888,8 @@ The button in the upper right corner of the map opens a menu with a switch for e
 - **No-go zones and walls** is off until you turn it on, and is then kept in the browser like the first
   two. It draws the no-go zones (red, with a no-entry sign), the no-mop zones (violet and dashed, with a
   crossed drop) and the virtual walls (a red line with a bar at each end). A zone that is small on the
-  screen has no sign. Under the map stands how many there are of each; "no data" means that the
+  screen has no sign. One that reaches past the map is drawn on beside it, as far as the frame goes; zoom out or
+  move the map to see the rest. Under the map stands how many there are of each; "no data" means that the
   map did not tell that kind, not that there are none. The card only shows them: you
   change them in the Roborock app, and the map shows the change once Home Assistant has read the map
   again. The switch is there only when the map has any, or did not tell one of the kinds; without it, there

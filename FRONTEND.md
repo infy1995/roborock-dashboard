@@ -443,7 +443,7 @@ Checking) and does not renumber this rule as 6. -->
     `MapPicture`'s overlay and its corner of tools; `ZonesDialog` for the zones,
     `AreaDialog` of `ui/added-area.tsx` for an area added to a clean), the menu of the map's layers
     `MapLayers` (`ui/map-layers.tsx`), what is drawn over the map and cut off a little
-    beyond its edge, or at it with `flush`, `MapCut` (`ui/room-choice.tsx`), the no-go zones and the walls `LimitsLayer` with their
+    beyond its edge `MapCut` (`ui/room-choice.tsx`), the no-go zones and the walls `LimitsLayer` with their
     legend `LimitsLegend` (`ui/map-limits.tsx`)
     and the focus and scroll helpers (`ui/focus.ts`, `ui/stick.ts`). When a panel needs something that
     another panel already shows, it is extracted into one shared component that
@@ -1250,11 +1250,12 @@ are the rules of the controls, which the pull requests that add them keep; where
 - **No-go zones and walls** (`ui/map-limits.tsx`; the boards `now-map-limits-*`). The last switch of the
   menu, off until turned on and then kept; it is there only when the map has any or one kind is not known while another is, also without the grid of the
   rooms, and the button never calls them hidden. They lie over the dimmed or coloured rooms and under the
-  names, pins and drawn zones, end at the edge of the map, take no tap, and stay in the full screens where zones or an area are drawn.
+  names, pins and drawn zones, are drawn whole also past the map, as far as the frame of its view, take no tap, and stay in the full screens where zones or an area are drawn.
   A no-go zone has a full red line and a no-entry sign, a no-mop zone a dashed violet one and a crossed
   drop, a wall a thick red line with a bar at each end, all with a dark edge and in the same colours in every
   theme; never hatched, which means "no data". Lines and signs keep their size at every zoom, and a zone narrower than 24px has no
-  sign. The legend stands right under the map, above that of When cleaned: the kinds
+  sign. The sign stands in the middle of its zone, or, where the frame of the whole map would cut it there, in the middle
+  of the part in that frame, at every zoom. The legend stands right under the map, above that of When cleaned: the kinds
   there are with their counts, and a line that they are from the last reading of the map and are changed in the
   Roborock app. The drawing itself is hidden from a screen reader, which reads the legend. Not known is
   never shown as none: a kind that is not known stands in the legend as "No-mop zones: no data", also when the

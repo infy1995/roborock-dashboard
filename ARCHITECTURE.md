@@ -1528,7 +1528,9 @@ not known (a model without no-mop zones may never send theirs). All of it is nul
 known, the file is cut off or it has more than `MAX_LIMITS` shapes (`Map limits of` in the log, on
 change, counts and reasons only). They are not part of `map_rooms_version`, which follows the rooms. The card draws them in
 `card/src/ui/map-limits.tsx`: over the dimmed or coloured rooms and under their names (`under` of
-`RoomLayer`), also without the grid, and in the full screens of the zones and of an added area.
+`RoomLayer`), also without the grid, and in the full screens of the zones and of an added area. A shape may reach
+past the picture, which core draws only as wide as the rooms: the drawing has the box of the map's view (`view` of
+`OverlayPlace`), not that of the picture, so it shows them to the edge of the frame and widens nothing.
 
 While the dock cleans its tray or drains the robot's tank, core says that the robot
 washes the mop; `dock_task` of `LiveClean` names the job, from core's `state` and
