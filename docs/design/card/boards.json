@@ -226,7 +226,17 @@
       "width": 1440,
       "height": null,
       "stage": "now",
-      "later": "Nothing: all is built. The Parts rows as buttons with a chevron, the amber row at 20% or less with \"Replace soon\" or \"Clean soon\" on its own line, the question under a row, sending, the notice after no answer, in the warnings and under the row, and controls: false.",
+      "later": "Nothing: all is built. The Parts rows as buttons with a chevron, the amber row at 20% or less with \"Replace soon\" or \"Clean soon\" on its own line, the hint of each part at the top of the tile, the sentence about the counter and the question under it, sending, the notice after no answer, in the warnings and under the row, and controls: false, where the tile has the hint alone.",
+      "demo": null
+    },
+    {
+      "file": "now-parts-phone.html",
+      "title": "Now, the hints on the parts on a phone",
+      "width": 1330,
+      "height": null,
+      "screens": "Three phone screens of 390×844 px, scrolled to Parts: the filter opened, the strainer of the dock opened, and without the controls.",
+      "stage": "now",
+      "later": "Nothing: all is built.",
       "demo": null
     },
     {
@@ -363,6 +373,34 @@
       "width": 1800,
       "height": null,
       "screens": "Four phone screens of 390×844 px: the menu, the obstacles hidden, the names hidden too, and Rooms.",
+      "stage": "redesign",
+      "later": "All of it (release 0.21.0).",
+      "demo": null
+    },
+    {
+      "file": "now-map-limits-wide.html",
+      "title": "Now, the no-go zones and the walls",
+      "width": 1440,
+      "height": 900,
+      "stage": "redesign",
+      "later": "All of it (release 0.21.0).",
+      "demo": null
+    },
+    {
+      "file": "now-map-limits-cleaned-wide.html",
+      "title": "Now, the zones and the walls with When cleaned",
+      "width": 1440,
+      "height": 900,
+      "stage": "redesign",
+      "later": "All of it (release 0.21.0).",
+      "demo": null
+    },
+    {
+      "file": "now-map-limits-phone.html",
+      "title": "Now, the no-go zones and the walls on a phone",
+      "width": 1330,
+      "height": null,
+      "screens": "Three phone screens of 390×844 px: the menu with the fourth row, the layer on, and together with When cleaned.",
       "stage": "redesign",
       "later": "All of it (release 0.21.0).",
       "demo": null
@@ -578,17 +616,35 @@
       "width": 1440,
       "height": 900,
       "stage": "now",
-      "later": "Nothing: all is built.",
+      "later": "The map of an opened patrol with the line under it, and the button of its photos (release 0.21.0).",
       "demo": [{ "state": "patrols", "view": "panel", "tab": "History", "click": "[data-area=\"patrols\"]", "wait": ".clean-facts" }]
+    },
+    {
+      "file": "history-patrols-wide-photos.html",
+      "title": "History, the photos of a patrol",
+      "width": 1440,
+      "height": 900,
+      "stage": "redesign",
+      "later": "All of it (release 0.21.0).",
+      "demo": null
+    },
+    {
+      "file": "history-patrols-wide-no-map.html",
+      "title": "History, a patrol without a map",
+      "width": 1440,
+      "height": 900,
+      "stage": "redesign",
+      "later": "All of it (release 0.21.0).",
+      "demo": null
     },
     {
       "file": "history-patrols-phone.html",
       "title": "History, the patrols on a phone",
-      "width": 860,
+      "width": 1330,
       "height": null,
-      "screens": "Two phone screens of 390 px: the list of patrols, and a patrol opened from it.",
+      "screens": "Five phone screens of 390 px in two rows: the list of patrols, a patrol opened from it whose map has photos, the photos after the tap, the line when the vacuum no longer has them, and a patrol whose map is not kept.",
       "stage": "now",
-      "later": "Nothing: all is built.",
+      "later": "The map of an opened patrol with the line under it, its photos, and the line without a map (release 0.21.0).",
       "demo": [
         { "state": "patrols", "view": "card", "tab": "History", "click": "[data-area=\"patrols\"]", "wait": ".totals" },
         { "state": "patrols", "view": "card", "tab": "History", "click": ["[data-area=\"patrols\"]", ".record >> nth=0"], "wait": ".clean-facts" }

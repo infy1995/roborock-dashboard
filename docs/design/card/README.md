@@ -153,26 +153,31 @@ the card does not have them yet, so a comparison skips them:
   drying): every `now-docked-*` board. On a phone What to clean below the
   action row with Whole home, Rooms and Zones, the Settings line and the
   settings sheet How to clean (`now-settings-sheet-phone`) are built.
-- the Parts rows of the boards other than `now-parts-states-wide` are drawn
-  plain, without the chevron, as the card shows them with `controls: false`:
-  where the card makes a part a button that board wins.
+- the Parts rows of the boards other than `now-parts-states-wide` and `now-parts-phone` are drawn
+  plain, without the chevron: in the card every row is a button, also with
+  `controls: false`, and those two boards win.
+- the map of an opened patrol with the line under it and the button of its photos, on `history-patrols-wide`
+  and `history-patrols-phone` (release 0.21.0), are not built.
 
 ## The 0.13.0 boards
 
 Three boards of states, each at 1440 wide in columns of 340 px, with no demo state
 to compare with (a made board, compared by hand):
 
-- `now-parts-states-wide`: the Parts section. A part whose counter can be reset
+- `now-parts-states-wide`: the Parts section. Every part
   is a button that ends in a chevron (also while a clean runs); a part at 20% or
   less, above 0, turns amber: the icon, the bar, the percent alone at the right
   and the words "Replace soon" (sensors and the tray: "Clean soon") on a line of
   their own under the hours used, or right under the name without them, at every
-  width; at 0 the value stays "Replace" or "Clean". A tap opens the question on a
-  tile under the row (one row at a time), with "Reset the counter" and "Cancel";
+  width; at 0 the value stays "Replace" or "Clean". A tap opens a tile
+  under the row (one row at a time) that starts with how to clean the part, in the text colour
+  (`now-parts-phone` too); under a line come, on the filter and the brushes only, also the dock's, the
+  12 px sentence not to reset the counter after cleaning, and the question, with "Reset the counter" and "Cancel";
   sending shows the ring in the first pill and dims the second; no answer (or a
   refusal) closes the question and puts the notice in the warnings and on a tile
   in the warnings' tint under the row, in the question's place, also in the narrow
-  card; `controls: false` draws plain rows.
+  card. With `controls: false`
+  the rows are buttons too and the tile has the hint alone; a second tap or Esc closes it.
 - `now-routines-find-wide`: the Routines section (a pill with a play glyph per
   routine, the pills wrap and a long name wraps in its pill; dimmed while Clean is
   disabled; the ring while a tap is sent; no section without routines, with a
@@ -398,7 +403,9 @@ while the card keeps their place, so that nothing of the form moves with the cho
 
 The suggestion for the rooms, deleting their settings, the layers of the map, when
 each room was cleaned, and what the card says while the vacuum patrols, is driven by
-hand or goes to its dock. Of these the card shows the last three (`now-patrol-*`) and the recorded patrols; the others not yet.
+hand or goes to its dock; and the hint on how to clean each part, the no-go zones and the walls on the
+map, and the map and the photos of a patrol. Of these the card shows what it says on patrol, driven by hand and on the way
+to the dock (`now-patrol-*`), the recorded patrols and the hints on the parts (`now-parts-*`); the others not yet.
 
 - `now-room-suggestion-phone`, `now-room-suggestion-wide`,
   `now-room-suggestion-states-wide`: "Choose automatically" stands over the open list
@@ -450,7 +457,22 @@ hand or goes to its dock. Of these the card shows the last three (`now-patrol-*`
   the zoom pill and a line under it: no room names, pins, choice of rooms or button of the layers, as
   the vacuum does not tell which map it is on. Driven by hand it keeps its names and layers. The state pill on the way to the dock names the reason. In
   Mop, more than 72 hours after the last clean, a plain 12 px line stands over Clean, never a warning.
-- Recorded patrols (`history-patrols-wide`, `history-patrols-phone`): see Patrols below.
+- Recorded patrols and the map of a patrol (`history-patrols-wide`, `history-patrols-wide-photos`,
+  `history-patrols-wide-no-map`, `history-patrols-phone`): see Patrols below.
+- `now-map-limits-phone`, `now-map-limits-wide`, `now-map-limits-cleaned-wide`: the layer "No-go zones and
+  walls", the fourth switch of the menu, off at first, and only there when the map has any
+  (`now-map-layers-*` draw a map without them). On, it tints the button; it is never named in "Hidden: …".
+  The shape says the same as the colour: a no-go zone has a full red outline and the no-entry sign, a
+  no-mop zone a dashed violet outline and a crossed drop, a virtual wall is a thick red line with a bar
+  at each end. All have a dark edge, for light and dark rooms, and a light tint, never hatching, which
+  means "no data". Lines and signs keep their size at every zoom, and a zone narrower than 24 px has
+  no sign (the small one of the living room on a phone). They lie over the colours of the rooms and under the
+  names, the pins and the robot, and a tap goes through to the room.
+- Its legend stands right under the map, over that of When cleaned: the signs with the counts, only of the kinds
+  that the map has, and "From the last reading of the map. You can change them in the Roborock app."
+  No board draws the layer in Rooms, Zones or during a clean, where it is the same, nor on the full
+  screen where zones are drawn: there it stays when it is on, without its switch.
+- `now-parts-states-wide`, `now-parts-phone`: the hint on how to clean a part, see The 0.13.0 boards.
 - The icons: layers (Map layers) and a wand (Choose automatically and the suggestion).
 - The button of the layers is drawn on every full board of Now with a map, but not on patrol. The small maps of the boards of states
   (`now-rooms-states-wide`, `now-order-*`, `now-add-area-wide`) draw neither it nor the zoom
@@ -706,9 +728,22 @@ redraws a board only for a state it adds.
   and "7 min, App" under it. The result is the same icon and word as of a clean.
   Over the list "Recorded patrols, since 26 November" gives their number
   and total time from what the card recorded; it is not called In total, as the vacuum counts them for itself.
-  An opened patrol says "The card doesn't show maps or photos of patrols yet. You
-  can find them in the Roborock app." where the map would be, with the info
-  icon, as "No map". Its facts are rows only
+  An opened patrol has its map where a clean has it (release 0.21.0; until that is built the card says "The card
+  doesn't show maps or photos of patrols yet. You can find them in the Roborock app." there, with the
+  info icon, as "No map"): the picture alone, with the rooms,
+  a thin route, the dock and the robot, without pins, a mopped band or a mark of the patrol's place,
+  and right under it a 12 px line, "The recorded route of a patrol may be incomplete." Without a kept
+  map (`history-patrols-wide-no-map`, the fifth screen of the phone) "No map of this patrol is kept."
+  stands there with the info icon, never the map of today. No board draws the map being fetched,
+  saving switched off or a broken picture, which are as of a clean.
+  Where the map has photos, "Show photos (2)" stands under that line, the only thing that asks the vacuum
+  for them. After the tap a row of thumbnails takes its place (`history-patrols-wide-photos`, the third
+  screen of the phone): those of the viewer's strip, 88 px wide at most, 4:3, 8 px between them, four
+  across on a phone and then a new line, with "The photos are not saved in Home Assistant." in 12 px under
+  them. A tap opens the viewer of the card, without star and delete. When the vacuum has them no more, the info icon
+  and "The vacuum no longer has the photos of this patrol." stand in place of the button (the fourth screen).
+  On wide the map gives up the height for the photos from the start, so that it stays where it is at the tap. No board draws the wait, "Getting the photos from the vacuum…"
+  with the ring in place of the button, nor the viewer. Its facts are rows only
   (Time, Started from, Type, Finish reason, Error), as a patrol cleans nothing.
 - **Statistics** (`history-statistics-wide`, `-medium`, `-phone`): in three
   equal columns Cleans over time; Rooms and Most frequent obstacles; Errors and
@@ -796,6 +831,7 @@ guard.
 | [now-add-area-wide](now-add-area-wide.html) | Now, adding an area | 1440 wide | none for the guard (a made board of states); compared by hand with `new-grid`, panel: Add an area (the first two states); "The clean ends while drawing" with `cleaning`, panel: Add an area, then "Next update" (there the vacuum's own warning stands above this one); no demo state has an added area being cleaned, compared by hand on a made live state | now |
 | [now-add-area-phone](now-add-area-phone.html) | Adding an area on a phone | 852 wide (four screens of 390×844) | none for the guard (a made board of states); compared by hand with `new-grid`, card: Add an area (the first two states); "The clean ends while drawing" with `cleaning`, card: Add an area, then "Next update" (there the vacuum's own warning stands above this one); no demo state has an added area being cleaned, compared by hand on a made live state. On a small map the card keeps the hint, Add an area and the zoom at the corners of the picture, as the zones' full screen does, where the board has them at the corners of the free room | now |
 | [now-parts-states-wide](now-parts-states-wide.html) | Now, the Parts section: resetting a counter | 1440 wide | none for the guard (a made board of states); compared by hand with `parts-soon` (its rows opened, a reset sent) and `parts-fails` (the notice) | now |
+| [now-parts-phone](now-parts-phone.html) | Now, the hints on the parts on a phone | 1330 wide (three screens of 390×844) | none for the guard (a made board of states); compared by hand with `parts-soon`, card view (a row opened; the third screen with `controls: false`) | now |
 | [now-routines-find-wide](now-routines-find-wide.html) | Now, routines and finding the robot | 1440 wide | none for the guard (a made board of states); compared by hand with `idle` (two routines) and `control-fails` (the notices) | now |
 | [now-warnings-states-wide](now-warnings-states-wide.html) | Now, the warnings with advice | 1440 wide | none for the guard (a made board of states); compared by hand with `warnings` | now |
 | [now-notes-states-wide](now-notes-states-wide.html) | Now, what the vacuum says | 1440 wide | none for the guard (a made board of states) | now |
@@ -806,6 +842,9 @@ guard.
 | [now-room-reset-phone](now-room-reset-phone.html) | Now, deleting the room settings on a phone | 1800 wide (four screens of 390×844) | none for the guard (a made board of states) | redesign |
 | [now-map-layers-wide](now-map-layers-wide.html) | Now, the layers of the map | 1440×900 | none for the guard (no demo state yet) | redesign |
 | [now-map-layers-phone](now-map-layers-phone.html) | Now, the layers of the map on a phone | 1800 wide (four screens of 390×844) | none for the guard (a made board of states) | redesign |
+| [now-map-limits-wide](now-map-limits-wide.html) | Now, the no-go zones and the walls | 1440×900 | none for the guard (no demo state yet) | redesign |
+| [now-map-limits-cleaned-wide](now-map-limits-cleaned-wide.html) | Now, the zones and the walls with When cleaned | 1440×900 | none for the guard (no demo state yet) | redesign |
+| [now-map-limits-phone](now-map-limits-phone.html) | Now, the no-go zones and the walls on a phone | 1330 wide (three screens of 390×844) | none for the guard (a made board of states) | redesign |
 | [now-when-cleaned-wide](now-when-cleaned-wide.html) | Now, when each room was cleaned | 1440×900 | none for the guard (no demo state yet) | redesign |
 | [now-when-cleaned-phone](now-when-cleaned-phone.html) | Now, when each room was cleaned, on a phone | 1330 wide (three screens of 390×844) | none for the guard (a made board of states) | redesign |
 | [now-patrol-states-wide](now-patrol-states-wide.html) | Now, on patrol, driven by hand and on the way to the dock | 1440 wide | `patrol`, card view, 1400 px wide | redesign |
@@ -826,7 +865,9 @@ guard.
 | [history-statistics-phone](history-statistics-phone.html) | History, the statistics on a phone | 390 wide | `statistics`, card, History tab, Statistics chosen | now |
 | [history-statistics-states-wide](history-statistics-states-wide.html) | History, the states of the statistics | 1440 wide | none for the guard (a made board of states); compared by hand with `statistics` (another week, months, a figure known in part), `patrols` (the first week) and `empty-history` (nothing yet) | now |
 | [history-patrols-wide](history-patrols-wide.html) | History, the patrols | 1440×900 | `patrols`, panel, History tab, Patrols chosen | now |
-| [history-patrols-phone](history-patrols-phone.html) | History, the patrols on a phone | 860 wide (two screens of 390) | `patrols`, card, History tab, Patrols chosen: the list, then the first row opened | now |
+| [history-patrols-wide-photos](history-patrols-wide-photos.html) | History, the photos of a patrol | 1440×900 | none for the guard (no demo state yet) | redesign |
+| [history-patrols-wide-no-map](history-patrols-wide-no-map.html) | History, a patrol without a map | 1440×900 | none for the guard (no demo state yet) | redesign |
+| [history-patrols-phone](history-patrols-phone.html) | History, the patrols on a phone | 1330 wide (five screens of 390 in two rows) | `patrols`, card, History tab, Patrols chosen: the list, then the first row opened; the other three by hand | now |
 | [photos-wide](photos-wide.html) | Photos, grid | 1440×900 | `photos`, panel, Photos tab | now |
 | [photos-medium](photos-medium.html) | Photos, medium layout | 900×1000 | `photos`, panel, Photos tab | now |
 | [photos-phone](photos-phone.html) | Photos on a phone | 860 wide (two screens of 390) | `photos`, card, Photos tab: the grid, then the second photo opened | now |

@@ -1697,7 +1697,7 @@ dialog > .viewer {
 /* A part: its name and what is left, with a thin bar of its life below. */
 .part {
   display: grid;
-  grid-template-columns: 24px minmax(0, 1fr) auto;
+  grid-template-columns: 24px minmax(0, 1fr) auto 20px;
   column-gap: 10px;
   row-gap: 6px;
   align-items: center;
@@ -1707,36 +1707,43 @@ dialog > .viewer {
 .part > .icon {
   color: var(--secondary-text-color);
 }
-/* A part whose counter can be reset: its row is a button that opens the question
-   under it, with a chevron at the right, in every row the last column. */
-button.part {
-  grid-template-columns: 24px minmax(0, 1fr) auto 20px;
-  cursor: pointer;
-}
-button.part[aria-disabled='true'] {
+/* The row is a button that opens the tile under it, with a chevron at the right, in
+   every row the last column. */
+.part[aria-disabled='true'] {
   cursor: default;
 }
-button.part > .icon:last-of-type {
+.part > .icon:last-of-type {
   grid-column: 4;
 }
-/* What stands right under a row, on a tile: the question, or the notice of a reset
-   that failed in the tint of the warnings (.section-warning). */
-.part-question, .part-notice {
+/* What stands right under a row, on a tile: how to clean the part with the question, or
+   the notice of a reset that failed in the tint of the warnings (.section-warning). */
+.part-tile, .part-notice {
   margin: 6px 0;
   padding: 12px;
   border-radius: 8px;
 }
+.part-tile {
+  background: var(--rr-tile);
+}
 /* The question's first pill has the tint of a pressed chip (above), mixed with the
    tile it stands on. */
-.part-question {
+.part-tile, .part-question {
   --rr-tint-base: var(--rr-tile);
   display: flex;
   flex-direction: column;
   gap: 10px;
-  background: var(--rr-tile);
 }
-.part-question p {
+:is(.part-tile, .part-question) p {
   margin: 0;
+}
+/* A line under the hint, where the question follows. */
+.part-tile > p:first-child:not(:last-child) {
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--divider-color);
+}
+.part-tile > .part-keep {
+  color: var(--secondary-text-color);
+  font-size: 12px;
 }
 .part-question .station-actions {
   margin: 0;
@@ -2541,10 +2548,7 @@ button.part > .icon:last-of-type {
   grid-column: 1 / -1;
 }
 .schedule-delete .part-question {
-  margin: 0;
-  padding: 0;
   gap: 8px;
-  background: none;
 }
 .schedule-delete .part-reset:not([aria-busy]) {
   border-color: var(--divider-color);

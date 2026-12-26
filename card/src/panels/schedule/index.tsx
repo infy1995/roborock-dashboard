@@ -581,6 +581,7 @@ function Delete({ entry: { id, kind }, controls, onDelete, t }: { entry: Schedul
       {open ? (
         <Section>
           <Question
+            about={id}
             name={t('schedule.delete')}
             text={t(kind === 'patrol' ? 'schedule.delete_question_patrol' : 'schedule.delete_question')}
             confirm={t('schedule.delete')}

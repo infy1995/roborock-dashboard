@@ -25,12 +25,17 @@ changes bump the minor version.
   the ones you want on the page of the vacuum. If only administrators may change the settings of
   the vacuum, that holds for these entities too, but automations and other calls without a user
   can always change them.
+- **How to clean each part.** Tap a part in Now to read how to clean it. For the filter and all
+  the brushes the card also says not to reset the counter after cleaning only, as it shows how worn the
+  part is. With `controls: false` a part opens too, without the reset.
 
 ### Fixed
 
 - Saving the settings of the rooms or the order of the rooms usually takes about a second
   instead of more than ten. The vacuum usually does not answer these two over the local
   connection, so they now go over the cloud at once.
+- Two quick taps on the parts could reset a counter. Now the first half second after a question
+  appears takes no tap on its first button, also when you delete a clean from the schedule.
 - **Statistics: the time of a room.** It was too long when the vacuum went to its dock or paused
   in the middle of the room. Now only the time of cleaning counts.
 - **Statistics: which rooms were cleaned.** A room no longer counts as cleaned when the clean was
