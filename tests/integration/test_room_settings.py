@@ -851,6 +851,74 @@ async def test_our_own_answer_without_smart_plan_ends_it(robot: Setup) -> None:
     assert not robot.manager.may_be_in_smart_plan()
 
 
+async def test_the_live_state_says_when_the_settings_are_withheld(
+    robot: Setup, caplog: pytest.LogCaptureFixture
+) -> None:
+    """From SmartPlan to Customize the suction is pushed first, then the water."""
+    pushed: list[tuple[Any, bool]] = []
+    robot.manager.add_live_listener(
+        lambda live, _: pushed.append(
+            (live.cleaning.mode, live.cleaning.room_settings_withheld)
+        )
+    )
+    await robot.poll(DOCKED | SMART_PLAN)
+    await robot.poll(DOCKED | SMART_PLAN | {"fan_power": 106}, seconds=0)
+    assert await read(robot) == RoomSettingsAnswer("unavailable")
+    await robot.poll(
+        DOCKED | SMART_PLAN | {"fan_power": 106, "water_box_mode": 204}, seconds=0
+    )
+
+    assert list(dict.fromkeys(pushed)) == [
+        ("smart_mode", True),
+        ("custom", True),
+        ("custom", False),
+    ]
+    assert await read(robot) == answer()
+    lines = [m for m in caplog.messages if m.startswith(LINE.format("withheld"))]
+    assert lines == [LINE.format("withheld: True"), LINE.format("withheld: False")]
+
+
+async def test_core_that_is_behind_our_own_answer_withholds_them(robot: Setup) -> None:
+    """Our ``get_status`` says Customize already, core still SmartPlan."""
+    await robot.poll(DOCKED | SMART_PLAN)
+    robot.robot.status_values = CUSTOM
+    await robot.manager.async_read_clean_status()
+    shown = robot.manager.live.cleaning
+
+    assert shown is not None
+    assert (shown.mode, shown.room_settings_withheld) == ("custom", True)
+    await robot.poll(DOCKED | CUSTOM, seconds=0)
+    assert robot.manager.live.cleaning is not None
+    assert not robot.manager.live.cleaning.room_settings_withheld
+
+
+async def test_a_read_in_smart_plan_does_not_take_the_slot(
+    robot: Setup, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """It neither waits for a request in flight nor holds one back."""
+    await robot.poll(DOCKED | SMART_PLAN)
+    slot = AsyncMock(side_effect=AssertionError("the slot was taken"))
+    monkeypatch.setattr(robot.manager, "async_control", slot)
+
+    assert await read(robot) == RoomSettingsAnswer("unavailable")
+    slot.assert_not_awaited()
+
+
+async def test_a_model_without_water_goes_by_the_suction(robot: Setup) -> None:
+    robot.robot.control_features = dataclasses.replace(
+        robot.robot.control_features,
+        clean_modes=dataclasses.replace(
+            robot.robot.control_features.clean_modes, is_support_water_mode=False
+        ),
+    )
+    old_route = {"fan_power": 102, "water_box_mode": None, "mop_mode": 306}
+    await robot.poll(DOCKED | old_route)
+    assert not robot.manager.may_be_in_smart_plan()
+
+    await robot.poll(DOCKED | old_route | {"fan_power": 110})
+    assert robot.manager.may_be_in_smart_plan()
+
+
 def test_the_suction_alone_decides_on_a_model_without_water() -> None:
     assert has_smart_plan_code(110, None, None, has_water=False)
     assert has_smart_plan_code(None, None, 306, has_water=False)

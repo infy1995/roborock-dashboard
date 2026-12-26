@@ -631,6 +631,7 @@ class VacuumManager:
         self._maybe_smart: dict[int, _HeldCode] = {}
         self._cleaning_logged: tuple[str | None, bool] | str | None = None
         self._rooms_passes_logged: bool | None = None
+        self._withheld_logged = False
         self._unknown_errors_logged: tuple[str, ...] = ()
         self._dock_tray_logged: bool | None = None
         # What the notes of Now were last logged with, or the error that hid them.
@@ -1247,7 +1248,13 @@ class VacuumManager:
         if take_passes != self._rooms_passes_logged:
             self._rooms_passes_logged = take_passes
             _LOGGER.debug("Room cleans of %s take passes: %s", short, take_passes)
-        return replace(shown, rooms_take_passes=take_passes)
+        withheld = self.may_be_in_smart_plan()
+        if withheld != self._withheld_logged:
+            self._withheld_logged = withheld
+            _LOGGER.debug("Room settings of %s withheld: %s", short, withheld)
+        return replace(
+            shown, rooms_take_passes=take_passes, room_settings_withheld=withheld
+        )
 
     def _shown_values(self) -> ShownCodes:
         """The codes the card shows; before any source was taken, core's now."""

@@ -169,7 +169,8 @@
     ],
     "passes_stored": true,
     "editable": true,
-    "rooms_take_passes": true
+    "rooms_take_passes": true,
+    "room_settings_withheld": false
   },
   "device_settings": null,
   "schedules": null,

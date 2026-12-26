@@ -187,6 +187,7 @@ app plugin). Every value is the robot's own code; the card names them.
 | `passes_stored` | boolean | Whether the robot keeps the passes. Where it does not, the card keeps them and sends them with a room or zone clean. |
 | `editable` | boolean | Whether a [control](#roborock_dashboardcontrol) may change them: true on every model, which goes by its own rules (the options above): the single settings as the app sends them on the Saros 10R, the mode buttons by the app's and the library's rules. Only the Saros 10R was checked on a real robot; other models are unverified live. |
 | `rooms_take_passes` | boolean | Whether a clean of chosen [rooms](#rooms) takes passes (robot feature 114). Without it the robot cleans each room once. |
+| `room_settings_withheld` | boolean | Whether the robot is or may be in SmartPlan, where it does not tell the user's settings of each room: [`room_settings`](#roborock_dashboardroom_settings) is `unavailable` then. It can be true for a moment while `mode` is `custom` already. When it turns false, ask once. |
 
 Each item of `settings`:
 
@@ -1303,7 +1304,8 @@ control for the rooms as they are now: the same object as the answer `ok` of
 [`room_settings`](#roborock_dashboardroom_settings). When SmartPlan shows while the settings
 are read, the control is `unavailable`. SmartPlan chosen in the Roborock app that core has not read yet is not
 seen: the robot then answers with SmartPlan's plan, and a change of settings read in that same time stores the
-plan for the other rooms. After `settings_changed` these are the settings to go on
+plan for the other rooms. The same can happen after a change to SmartPlan without an answer: the doubt ends with
+the second successful update of core, also when that told something else. After `settings_changed` these are the settings to go on
 with. It is missing when they are not known.
 
 ```json

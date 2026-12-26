@@ -1090,7 +1090,9 @@ class CleaningSettings:
     ``editable``: whether a setting may be changed from the card at all; on
     every model, by its own rules. ``rooms_take_passes``: a clean of chosen
     rooms carries passes (robot feature 114); not one of the settings, set by
-    the caller, which knows the robot's features.
+    the caller, which knows the robot's features. ``room_settings_withheld``: the
+    robot is or may be in SmartPlan, where it does not tell the user's settings of
+    each room; set by the caller too, as ``mode`` can say custom meanwhile.
     """
 
     mode: AppMode | None
@@ -1099,6 +1101,7 @@ class CleaningSettings:
     passes_stored: bool
     editable: bool = True
     rooms_take_passes: bool = False
+    room_settings_withheld: bool = False
 
 
 def _shown_while_unknown(

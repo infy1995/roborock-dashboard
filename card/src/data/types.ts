@@ -316,6 +316,11 @@ export interface CleaningPayload {
    * without it the robot cleans each room once.
    */
   rooms_take_passes: boolean;
+  /**
+   * Whether the robot is or may be in SmartPlan, also where `mode` says otherwise for a
+   * moment: the settings of each room are not told then. An older integration has none: false.
+   */
+  room_settings_withheld?: boolean;
 }
 
 /** One obstacle on the picture of the current map. */

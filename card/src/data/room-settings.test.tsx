@@ -68,6 +68,35 @@ describe('useRoomSettings', () => {
   const state = () => [shown.status, shown.version, shown.rooms.length];
   const KNOWN = ['ready', OK.version, 3];
 
+  it('is neither read nor told while it is withheld, and read once as that ends', async () => {
+    const { ws, set, answer } = await start();
+    await answer(OK);
+    expect(state()).toEqual(KNOWN);
+    await set({ withheld: true });
+    expect(state()).toEqual(['unknown', null, 0]);
+    expect([shown.now(), shown.freeRooms]).toEqual([null, null]);
+    // The zones still have theirs to choose from.
+    expect(shown.modes).toEqual(MODES);
+    await set({ epoch: 1 });
+    expect(ws.calls).toHaveLength(1);
+    await set({ withheld: false });
+    await set({});
+    expect(ws.calls).toHaveLength(2);
+    await answer(OK);
+    expect(state()).toEqual(KNOWN);
+    expect(ws.calls).toHaveLength(2);
+  });
+
+  it('is not told as failed where an answer without it came before', async () => {
+    const { ws, set, answer } = await start();
+    await answer({ code: 'unavailable', modes: MODES });
+    expect(shown.status).toBe('failed');
+    await set({ withheld: true });
+    expect(shown.status).toBe('unknown');
+    await set({ withheld: false });
+    expect(ws.calls).toHaveLength(2);
+  });
+
   it('reads once for each showing, and not on a render', async () => {
     const { ws, set, answer } = await start({ wanted: false });
     expect(ws.calls).toHaveLength(0);

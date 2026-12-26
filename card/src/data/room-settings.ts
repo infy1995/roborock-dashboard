@@ -27,6 +27,8 @@ export interface RoomTable {
 export interface RoomSettingsInput {
   /** Whether something on screen shows them or needs them. */
   wanted: boolean;
+  /** Whether the integration does not tell them now (`room_settings_withheld`): neither read nor told till then, and read once after it. */
+  withheld?: boolean;
   /** Whether the robot keeps settings of each room. */
   supported: boolean;
   /** The grid of the map shown. */
@@ -80,8 +82,10 @@ export function useRoomSettings(hass: Hass, entityId: string, input: RoomSetting
       setKnown({ entityId: vacuum, modes });
     }
   };
+  const withheld = input.withheld === true;
   const table = useMapRead<RoomTable, RoomSettingsAnswer>(hass, entityId, {
     ...input,
+    wanted: input.wanted && !withheld,
     name: 'the room settings',
     rereadOnReconnect: true,
     unread: 'failed',
@@ -93,12 +97,14 @@ export function useRoomSettings(hass: Hass, entityId: string, input: RoomSetting
     valueOf: tableOf,
     count: ({ rooms }) => rooms.length,
   });
+  const value = withheld ? null : table.value;
   return {
-    status: table.status,
-    version: table.value?.version ?? null,
-    rooms: table.value?.rooms ?? NO_ROWS,
+    // Not `failed`: nothing went wrong, and a tap could not read them.
+    status: withheld ? 'unknown' : table.status,
+    version: value?.version ?? null,
+    rooms: value?.rooms ?? NO_ROWS,
     modes: known?.entityId === entityId ? known.modes : NO_MODES,
-    freeRooms: table.value?.freeRooms ?? null,
+    freeRooms: value?.freeRooms ?? null,
     ask: table.ask,
     read: () => void table.ask(),
     take(answer) {
@@ -114,7 +120,7 @@ export function useRoomSettings(hass: Hass, entityId: string, input: RoomSetting
     },
     forget: table.forget,
     now() {
-      const at = table.now();
+      const at = withheld ? null : table.now();
       return at && { ...at.value, ...at.of };
     },
   };

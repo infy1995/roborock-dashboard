@@ -3791,6 +3791,28 @@ describe('the settings of the rooms in the shell', () => {
     expect([data.controls!.reset, data.controls!.roomSettings]).toEqual([null, null]);
   });
 
+  it('reads them once as the integration tells them again, with no start of rooms before', async () => {
+    const options: { live?: object } = {};
+    const { reads, send } = await showRooms(options);
+    await rowsShown();
+    expect(reads()).toBe(1);
+    const cleaning = { ...liveActive.cleaning, mode: 'custom', settings: [], room_settings_withheld: true };
+    options.live = { cleaning };
+    await send();
+    expect(reads()).toBe(1);
+    expect(data.controls!.roomSettings).toMatchObject({ status: 'unknown', version: null, rooms: [] });
+    await act(() => data.controls!.rooms.choose('rooms'));
+    await act(() => data.controls!.rooms.toggle(1));
+    expect(data.controls!.buttons.main).toMatchObject({ kind: 'clean', disabled: true });
+    options.live = { cleaning: { ...cleaning, room_settings_withheld: false } };
+    await send();
+    await settle();
+    await send();
+    expect(reads()).toBe(2);
+    expect(data.controls!.roomSettings!.status).toBe('ready');
+    expect(data.controls!.buttons.main).toMatchObject({ kind: 'clean', disabled: false });
+  });
+
   it('deletes nothing, and leaves the mode, for a user who may not', async () => {
     const options: { live?: object } = {};
     const { sent, send } = await showRooms(options);

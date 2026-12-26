@@ -129,7 +129,7 @@ state of a board says so (FRONTEND rule 10).
   deletion after the days set stay as they are for everybody. The live payload says
   `can_delete_photos` per connection, at every push. A new way to delete a photo or take a
   star asks the same (`locked_groups`).
-- Neither option holds back Home Assistant's own action `vacuum.send_command`: whoever may
+- Neither option, nor the rule of the deletion of all rooms' settings, holds back Home Assistant's own action `vacuum.send_command`: whoever may
   control the vacuum there can send it any command. The description of the camera's option
   and docs/entities.md say so.
 - Besides that, the integration changes only what Home Assistant saved:
@@ -178,7 +178,7 @@ state of a board says so (FRONTEND rule 10).
   SmartPlan's, by core's status with what our controls set, also an unsure one or one of a command to SmartPlan
   without an answer; the route, which the robot does not push, counts only where one of the two is not known) nothing is asked, an answer
   that came meanwhile is dropped, a table kept from before is forgotten, and all that needs it (also the suggestions)
-  is `unavailable`. An answer that is no
+  is `unavailable`; the live payload says so (`room_settings_withheld`), and the card asks once when that ends. An answer that is no
   table of rooms, or names none of the map, is told as such, never as rooms
   without settings. The card's reads of the sequence, of the order and of the settings of
   the rooms wait within their 5 s for each other and for a read of the settings of the
@@ -386,7 +386,9 @@ state of a board says so (FRONTEND rule 10).
   longer when the MQTT connection itself hangs. Known limit: SmartPlan chosen in the app is not known here
   until core shows it (usually a push within seconds, else its next poll). When both the user's read and that of the change fall in that time, the versions agree and
   SmartPlan's plan of the other rooms is saved as the user's. Closing it needs one more read of the
-  status before each change, which is left out.
+  status before each change, which is left out. A second one: after a change to SmartPlan without an answer the
+  doubt ends with core's second successful update, also when pushes of something else (the battery) made them. If
+  the robot did take the change, its plan can pass for the user's settings until core reads the mode.
 - The order and the settings of the rooms (`set_clean_sequence` and
   `set_customize_clean_mode`) go over MQTT at once, on the library's public MQTT-only
   channel (`maps.rpc_channel`), as the vacuum usually does not answer these two over the

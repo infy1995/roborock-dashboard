@@ -250,7 +250,7 @@ go through the same queue as one row of it: `useControls().chooseRoom` merges th
 the rooms into the one change that waits, which `set_room_settings` carries with the version
 of the table shown. The card reads `room_settings` in Customize only, while the settings are
 on screen or while Clean would start chosen rooms or zones with settings of their own
-(`control_features.custom_start`). An answer that brings the table takes the place of the one
+(`control_features.custom_start`), and not while `cleaning.room_settings_withheld` is true. An answer that brings the table takes the place of the one
 shown; one that may have changed it without saying how forgets it (`takeRooms`). A change that
 waits remembers what each of its rooms was (`built`) and is dropped as `settings_changed`
 where a room is neither that nor what the write before it left.
@@ -781,7 +781,10 @@ when it tells SmartPlan's, else gone. The start of zones with settings of their 
 rooms reads the table first, so it is `unavailable`. `forget_withheld`, at each update of core's and as the settings are built again after a control
 (`_refresh_cleaning`), forgets the table, so that the
 first read after SmartPlan goes to the robot at once. Clients, `room_advice` and the controls that need the
-table get `unavailable`.
+table get `unavailable`. `_cleaning` puts the same doubt into `CleaningSettings.room_settings_withheld`, so its
+change is pushed. One code of custom mode is enough for `mode` `custom`, while the other may still be SmartPlan's. The card
+does not read the settings while it is true (`withheld` of `useRoomSettings`): the row is a dimmed dash and
+chosen rooms cannot be started. When it ends the card reads them once.
 
 A failed read, a malformed answer and a table of other rooms have codes of their own and no
 rooms, so they never look like rooms without settings; an empty table is one.
@@ -831,7 +834,10 @@ request -> check: feature, robot waiting (as `order`), map and grid, rooms, sure
 - known limit: SmartPlan chosen in the app is not known until core shows it (usually a push within
   seconds, else its next poll). When the user's read and that of
   the change both fall in that time, the versions agree and SmartPlan's plan of the other rooms is stored as
-  the user's. One more read of the status before each change would close it; it is left out.
+  the user's. One more read of the status before each change would close it; it is left out;
+- known limit: the doubt after a SmartPlan without an answer ends with core's second successful update, also when
+  pushes of something else made them. If the robot took it, its plan can pass for the user's settings until core
+  reads the mode.
 
 **Deleting them** (`reset_room_settings`) is the same way with a table of none, and differs in this:
 

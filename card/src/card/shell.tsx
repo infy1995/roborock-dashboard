@@ -404,6 +404,8 @@ export function Shell(props: {
       cleaning?.mode === 'custom' &&
       ((settingsOnScreen && roomsShown) ||
         (offered.area !== 'whole' && position.panel === 'now' && customStart)),
+    // From the live data, whose end is pushed; an answer to a read of the mode may be older.
+    withheld: ready?.cleaning?.room_settings_withheld === true,
     supported: ready?.control_features?.room_settings === true,
     grid: choice.grid,
     epoch,
