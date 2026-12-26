@@ -385,6 +385,16 @@ OPEN = RoborockInCleaning.segment_clean_not_complete
             0,
         ),
         (
+            {
+                "state": RoborockStateCode.charging,
+                "in_cleaning": CLOSED,
+                "in_returning": 1,
+            },
+            {"state": 8, "in_cleaning": 0, "in_returning": 1},
+            ControlResult("refused", "nothing_to_resume"),
+            0,
+        ),
+        (
             {"state": RoborockStateCode.segment_cleaning, "in_cleaning": OPEN},
             {"state": 18, "in_cleaning": 3},
             ControlResult("ok"),
