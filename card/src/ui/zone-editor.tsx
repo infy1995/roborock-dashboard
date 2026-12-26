@@ -30,6 +30,7 @@ import { IconButton } from './blocks';
 import { ActionButton } from './controls';
 import { ModalDialog } from './dialog';
 import { choiceFallbacks, focusFirstIfLost, holdsFocus, useChoiceFocusFallback, type MapEdit } from './focus';
+import { MapCut } from './room-choice';
 import { STILL } from './zoom-gestures';
 
 /** How far an arrow key moves or resizes a zone, in mm. */
@@ -356,96 +357,99 @@ export function ZoneLayer({
   };
 
   return (
-    <div
-      ref={layer}
-      class={`zone-layer${editable ? ' editing' : ''}`}
-      // A finger is for the touch events below, which dispatched touches reach too.
-      onPointerDown={(event) => {
-        if (event.pointerType === 'touch' || event.button !== 0) {
-          return;
-        }
-        if (begin(event.target as Element, event.clientX, event.clientY, event.pointerId)) {
-          // Not a selection, nor a drag of the picture.
-          event.preventDefault();
-          layer.current!.setPointerCapture(event.pointerId);
-        }
-      }}
-      onPointerMove={(event) => {
-        if (gesture.current?.by === event.pointerId) {
-          follow(event.clientX, event.clientY);
-        }
-      }}
-      onPointerUp={(event) => {
-        if (gesture.current?.by === event.pointerId) {
-          end(true);
-        }
-      }}
-      onPointerCancel={(event) => {
-        if (gesture.current?.by === event.pointerId) {
-          end(false);
-        }
-      }}
-      onTouchStart={touch}
-      onTouchMove={touch}
-      onTouchEnd={touch}
-      onTouchCancel={touch}
-    >
-      {shown.map((zone, index) => {
-        const problem = zoneProblem(grid, frame, zone);
-        const size = sizeText(frame, zone, language, t);
-        const said = problem
-          ? t(problem === 'outside_map' ? 'zones.size_outside' : single ? 'area.size_too_small' : 'zones.size_too_small', { size })
-          : size;
-        const [x1, y1, x2, y2] = zone;
-        const style = {
-          '--x1': String(x1),
-          '--y1': String(y1),
-          '--x2': String(x2),
-          '--y2': String(y2),
-        };
-        return (
-          <ZoneBox
-            key={index}
-            index={index}
-            area={single ? 'area' : 'zones'}
-            focusBack={focusBack}
-            invalid={problem !== null}
-            style={style}
-            attributes={
-              editable
-                ? {
-                    tabIndex: 0,
-                    role: 'group',
-                    'aria-label': single
-                      ? `${t('format.added_area')}, ${said}`
-                      : t('zones.zone', { number: index + 1, size: said }),
-                    'aria-description': t(single ? 'area.keys' : 'zones.keys'),
-                    onKeyDown: (event: KeyboardEvent) => onKeyDown(event, index),
-                  }
-                : { 'aria-hidden': 'true' }
-            }
-          >
-            <span class="zone-label">
-              {!single && <span class="zone-number">{index + 1}</span>}
-              <span class="zone-size">{said}</span>
-            </span>
-            {editable &&
-              CORNERS.map((corner) => <span key={corner} class="zone-handle" data-corner={corner} aria-hidden="true" />)}
-            {editable && !single && (
-              <span class="zone-remove-place">
-                <IconButton
-                  icon="removeZone"
-                  class="zone-remove"
-                  label={t('zones.remove', { number: index + 1 })}
-                  disabled={disabled}
-                  onClick={() => remove(index, holdsFocus(layer.current?.querySelector(`.map-zone[data-zone="${index}"]`) ?? null))}
-                />
+    // A zone on the margins of the picture must not widen the page.
+    <MapCut zones>
+      <div
+        ref={layer}
+        class={`zone-layer${editable ? ' editing' : ''}`}
+        // A finger is for the touch events below, which dispatched touches reach too.
+        onPointerDown={(event) => {
+          if (event.pointerType === 'touch' || event.button !== 0) {
+            return;
+          }
+          if (begin(event.target as Element, event.clientX, event.clientY, event.pointerId)) {
+            // Not a selection, nor a drag of the picture.
+            event.preventDefault();
+            layer.current!.setPointerCapture(event.pointerId);
+          }
+        }}
+        onPointerMove={(event) => {
+          if (gesture.current?.by === event.pointerId) {
+            follow(event.clientX, event.clientY);
+          }
+        }}
+        onPointerUp={(event) => {
+          if (gesture.current?.by === event.pointerId) {
+            end(true);
+          }
+        }}
+        onPointerCancel={(event) => {
+          if (gesture.current?.by === event.pointerId) {
+            end(false);
+          }
+        }}
+        onTouchStart={touch}
+        onTouchMove={touch}
+        onTouchEnd={touch}
+        onTouchCancel={touch}
+      >
+        {shown.map((zone, index) => {
+          const problem = zoneProblem(grid, frame, zone);
+          const size = sizeText(frame, zone, language, t);
+          const said = problem
+            ? t(problem === 'outside_map' ? 'zones.size_outside' : single ? 'area.size_too_small' : 'zones.size_too_small', { size })
+            : size;
+          const [x1, y1, x2, y2] = zone;
+          const style = {
+            '--x1': String(x1),
+            '--y1': String(y1),
+            '--x2': String(x2),
+            '--y2': String(y2),
+          };
+          return (
+            <ZoneBox
+              key={index}
+              index={index}
+              area={single ? 'area' : 'zones'}
+              focusBack={focusBack}
+              invalid={problem !== null}
+              style={style}
+              attributes={
+                editable
+                  ? {
+                      tabIndex: 0,
+                      role: 'group',
+                      'aria-label': single
+                        ? `${t('format.added_area')}, ${said}`
+                        : t('zones.zone', { number: index + 1, size: said }),
+                      'aria-description': t(single ? 'area.keys' : 'zones.keys'),
+                      onKeyDown: (event: KeyboardEvent) => onKeyDown(event, index),
+                    }
+                  : { 'aria-hidden': 'true' }
+              }
+            >
+              <span class="zone-label">
+                {!single && <span class="zone-number">{index + 1}</span>}
+                <span class="zone-size">{said}</span>
               </span>
-            )}
-          </ZoneBox>
-        );
-      })}
-    </div>
+              {editable &&
+                CORNERS.map((corner) => <span key={corner} class="zone-handle" data-corner={corner} aria-hidden="true" />)}
+              {editable && !single && (
+                <span class="zone-remove-place">
+                  <IconButton
+                    icon="removeZone"
+                    class="zone-remove"
+                    label={t('zones.remove', { number: index + 1 })}
+                    disabled={disabled}
+                    onClick={() => remove(index, holdsFocus(layer.current?.querySelector(`.map-zone[data-zone="${index}"]`) ?? null))}
+                  />
+                </span>
+              )}
+            </ZoneBox>
+          );
+        })}
+      </div>
+    </MapCut>
   );
 }
 

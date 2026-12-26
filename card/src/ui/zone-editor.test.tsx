@@ -4,6 +4,7 @@ import { act } from 'preact/test-utils';
 import { gridOf } from '../data/map-rooms';
 import type { CleaningPayload, MapFrame, MapRoomsPayload } from '../data/types';
 import { createTranslator } from '../i18n';
+import { STYLES } from '../styles/styles';
 import { mount, texts } from '../testing/fake-hass';
 import { EMPTY_ZONE, HOUSE, HOUSE_FRAME, houseGrid, ROOM_ZONE, THIN_ZONE } from '../testing/zones';
 import {
@@ -272,6 +273,12 @@ const shownZones = (root: ParentNode) =>
   [...root.querySelectorAll<HTMLElement>('.map-zone')].map((one) =>
     ['--x1', '--y1', '--x2', '--y2'].map((name) => Number(one.style.getPropertyValue(name))),
   );
+
+it('is cut a little beyond the map, but not once the map is zoomed or moved, which the view cuts', async () => {
+  const root = await field();
+  expect(layer(root).closest('.map-zoom > .map-cut.zones-cut')).not.toBeNull();
+  expect(STYLES).toContain('.map-view.zoomed .zones-cut {\n  overflow: visible;');
+});
 
 const fire = (target: Element, event: Event) =>
   act(() => {

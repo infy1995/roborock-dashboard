@@ -451,7 +451,7 @@ Checking) and does not renumber this rule as 6. -->
     `MapPicture`'s overlay and its corner of tools; `ZonesDialog` for the zones,
     `AreaDialog` of `ui/added-area.tsx` for an area added to a clean), the menu of the map's layers
     `MapLayers` (`ui/map-layers.tsx`), what is drawn over the map and cut off a little
-    beyond its edge `MapCut` (`ui/room-choice.tsx`), the no-go zones and the walls `LimitsLayer` with their
+    beyond its edge `MapCut` (`ui/room-choice.tsx`; the zones further out, with room for their handles and ×), the no-go zones and the walls `LimitsLayer` with their
     legend `LimitsLegend` (`ui/map-limits.tsx`)
     and the focus and scroll helpers (`ui/focus.ts`, `ui/stick.ts`). When a panel needs something that
     another panel already shows, it is extracted into one shared component that

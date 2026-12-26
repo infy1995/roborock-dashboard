@@ -23,6 +23,7 @@ changes bump the minor version.
   before. They can be changed only while the vacuum is in Customize.
 - What stands below the map no longer jumps as the map loads. The browser remembers the shape of the map, so
   the page may still move once, the first time it shows a map.
+- On a phone the page no longer moves sideways when a drawn zone reaches past the edge of the map.
 
 ## [0.21.0] - 2026-12-26
 

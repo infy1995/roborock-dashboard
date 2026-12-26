@@ -480,6 +480,92 @@ test('the rooms of a clean, chosen or running, do not widen the page where the p
   }
 });
 
+/**
+ * Moves the only zone of a map to a place of its picture, the picture as wide as one with
+ * margins where `margins`, and says how much wider than its box the page (or `box`) then is.
+ */
+const zoneAt = (map: Locator, place: Record<'--x1' | '--y1' | '--x2' | '--y2', string>, margins: boolean, box?: string) =>
+  map.evaluate(
+    (view: HTMLElement, [at, wide, name]) => {
+      view.style.setProperty('--img-left', wide ? '-40%' : '0%');
+      view.style.setProperty('--img-width', wide ? '180%' : '100%');
+      // Names and pins lie on the map itself, never on the margins this moves them to.
+      for (const spot of view.querySelectorAll<HTMLElement>('.map-over > :not(.map-cut, .zone-layer)')) {
+        spot.style.display = 'none';
+      }
+      const zone = view.querySelector<HTMLElement>('.map-zone')!;
+      for (const [side, value] of Object.entries(at)) {
+        zone.style.setProperty(side, value);
+      }
+      const holder = name ? view.closest<HTMLElement>(name)! : document.documentElement;
+      return {
+        beyond: zone.getBoundingClientRect().right > view.getBoundingClientRect().right,
+        wider: holder.scrollWidth - holder.clientWidth,
+      };
+    },
+    [place, margins, box] as const,
+  );
+
+/** Whether a press on the outer side of the × and of the right handles of the only zone reaches them. */
+const edgesHit = (map: Locator) =>
+  map.evaluate((view) => {
+    const root = view.getRootNode() as ShadowRoot;
+    return ['.zone-remove', '.zone-handle[data-corner="ne"]', '.zone-handle[data-corner="se"]'].map((name) => {
+      const target = view.querySelector(name)!;
+      const { right, top, height } = target.getBoundingClientRect();
+      return target.contains(root.elementFromPoint(right - 5, top + height / 2));
+    });
+  });
+const ALL_HIT = [true, true, true];
+/** On the margin of a picture that has one, and at the right and the upper edge of the whole map. */
+const ON_MARGIN = { '--x1': '0.7', '--y1': '0.4', '--x2': '1', '--y2': '0.6' };
+const AT_EDGE = { '--x1': '0.6', '--y1': '0.3', '--x2': '1', '--y2': '0.6' };
+const AT_TOP = { '--x1': '0.2', '--y1': '0', '--x2': '0.5', '--y2': '0.4' };
+
+test('a zone on the margin of the picture does not widen the page', { tag: '@phone' }, async ({ page }) => {
+  const card = await openDemo(page, { state: 'past-map' });
+  await loadedMap(card);
+  await chooseArea(card, 'Zones');
+  await card.getByRole('button', { name: 'Add zone' }).click();
+  // Full screen the × and the handles at the edge of the map stay whole and can be pressed.
+  const dialog = card.locator('dialog.zones-dialog');
+  await swapped(page);
+  await dialog.getByRole('button', { name: 'Add zone' }).click();
+  await expect(dialog.locator('.map-zone')).toHaveCount(1);
+  await expect(async () => {
+    for (const place of [AT_EDGE, AT_TOP]) {
+      await zoneAt(dialog.locator('.map-view'), place, false);
+      expect(await edgesHit(dialog.locator('.map-view'))).toEqual(ALL_HIT);
+    }
+  }).toPass({ timeout: 5000 });
+  await dialog.getByRole('button', { name: 'Done' }).click();
+  await expect(dialog).toBeHidden();
+  const map = card.locator('.map-view');
+  await expect(map.locator('.map-zone')).toHaveCount(1);
+  // Again when the card drew the map anew meanwhile.
+  await expect(async () => {
+    expect(await zoneAt(map, ON_MARGIN, true)).toEqual({ beyond: true, wider: 0 });
+  }).toPass({ timeout: 5000 });
+});
+
+test('a zone on the margin of the picture does not widen a panel of two columns, and its edges can be pressed', { tag: '@desktop' }, async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 900 });
+  const card = await openDemo(page, { state: 'past-map', view: 'panel' });
+  await expect(card.locator('.shell')).toHaveClass(/ medium/);
+  await loadedMap(card);
+  await chooseArea(card, 'Zones');
+  await card.getByRole('button', { name: 'Add zone' }).click();
+  const map = card.locator('.map-view');
+  await expect(map.locator('.map-zone')).toHaveCount(1);
+  await expect(async () => {
+    expect(await zoneAt(map, ON_MARGIN, true, '.panel')).toEqual({ beyond: true, wider: 0 });
+    for (const place of [AT_EDGE, AT_TOP]) {
+      await zoneAt(map, place, false);
+      expect(await edgesHit(map)).toEqual(ALL_HIT);
+    }
+  }).toPass({ timeout: 5000 });
+});
+
 // The rooms of a room clean that runs: that the dimming and the ring are drawn
 // over the picture itself, at its size and place, needs a real browser. Which
 // rooms dim and which is ringed is in the unit tests (src/panels/now/now.test.tsx).

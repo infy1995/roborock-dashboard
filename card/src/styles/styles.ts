@@ -814,16 +814,17 @@ dt {
 /* What on that layer has the box of the picture (the dimmed rooms and the ring of
    ui/room-choice.tsx) is cut a little beyond the whole map, where a ring at its
    edge still fits. Without it the margins of the picture widen the page, and
-   Safari lets a finger move it sideways. Not isolated either, for the blend. */
+   Safari lets a finger move it sideways. Not isolated either, for the blend. The zones
+   are cut further out (.zones-cut). */
 .map-cut {
   position: absolute;
-  inset: -8px;
+  inset: calc(-1 * var(--cut-top, 8px)) calc(-1 * var(--cut-side, 8px)) calc(-1 * var(--cut-bottom, 8px));
   overflow: hidden;
   overflow: clip;
 }
 .map-cut > div {
   position: absolute;
-  inset: 8px;
+  inset: var(--cut-top, 8px) var(--cut-side, 8px) var(--cut-bottom, 8px);
 }
 /* The layer of the buttons: the full box the view holds the map in, which the
    whole map is drawn ${INSET} of (the formula of .map-zoom's without that
@@ -1382,7 +1383,18 @@ path.limit-mark {
    tint of it, placed by the picture's box as a spot is (--x1 to --y2 are fractions
    of the picture); its line, its number, its size, its handles and its × keep
    their size on screen at any zoom (--unzoom). A zone the integration would refuse
-   is drawn in the warning colour. */
+   is drawn in the warning colour. A zone may lie on the margins of the picture, beyond
+   the whole map: it is cut (.map-cut) so that it does not widen the page, far enough
+   out for the handles and the × of a zone at the edge of the map; at the sides, that is
+   the margin of the whole map in the view. A map zoomed or moved is cut by the view. */
+.zones-cut {
+  --cut-top: 56px;
+  --cut-side: 10cqw;
+  --cut-bottom: 24px;
+}
+.map-view.zoomed .zones-cut {
+  overflow: visible;
+}
 .zone-layer {
   position: absolute;
   inset: 0;
@@ -4730,6 +4742,10 @@ dialog.settings-sheet[data-more]:has(.sheet-foot) {
    padding, which counts in the width of the view, so that it lies in the middle
    of a view that is higher only for the buttons. */
 @supports not (width: 1cqw) {
+  /* The handles of a zone at the edge of the map have their room. */
+  .zones-cut {
+    --cut-side: 24px;
+  }
   .map-view {
     width: min(100%, calc(var(--map-max-height, 28rem) * var(--map-w, 4) / var(--map-h, 3)));
     margin: 0 auto;
