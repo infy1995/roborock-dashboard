@@ -21,22 +21,19 @@ the live clean timeline as entities, plus a card with **Now**, **Schedule**,
 
 ## What you get
 
-- **A live clean.** The map with the rooms being cleaned, the progress, the
-  timeline of every step (mop washes included), the dock and whether a part is due. The map
-  moves and zooms freely and can show when each room was cleaned, no-go zones and walls.
-- **Advice and upkeep.** What to do about many errors and the water tanks, and under
-  Maintenance which parts are due soon, how to clean them and a reset of their counters.
+- **A live clean.** The map, the progress, the timeline of every step, the dock and whether a
+  part is due. The map can also show when each room was cleaned, no-go zones and walls.
+- **Advice and upkeep.** What to do about many errors and the water tanks, which parts
+  are due soon, how to clean them and a reset of their counters.
 - **Every past clean.** Its area, time, steps, map and obstacles, the totals and
-  statistics: how much was cleaned per week, when each room was last cleaned, frequent
-  obstacles and errors, and when to replace the parts. Patrols are listed apart, with their
-  map and, while the vacuum still has them, their photos.
+  statistics, from when each room was last cleaned to when to replace the parts. Patrols
+  are listed apart, with their map and photos.
 - **Obstacle photos.** If your robot takes them and you turn saving on, they are
   kept in Home Assistant by kind and day, with favorites and delete.
 - **Control from the card.** On supported robots: start, pause and send the
   vacuum to the dock, change suction, water, route and passes, clean the whole
   home, rooms or drawn zones, set the order and, in Customize, the settings of the rooms,
-  which the card can suggest.
-  The card also sets cleaning schedules, finds the robot and runs the app's routines.
+  which the card can suggest. It also sets schedules, finds the robot and runs the app's routines.
 - **Settings of the dock, carpets, floors, vacuum and camera.** On supported robots, from mop
   washing to quiet hours and obstacle photos, with a choice of who may change them. The dock
   can also clean its tray and drain the vacuum's tank.
