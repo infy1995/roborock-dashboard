@@ -1766,17 +1766,17 @@ send it with [`set_room_settings`](#set_room_settings). It is not pushed.
 | `rooms[].floor` | string or null | `wood` or `tile`, or null when the map does not tell. |
 | `rooms[].goals` | object | The settings for the goals `quick`, `usual` and `thorough`: `mode`, `fan`, `water`, `route` (null on a robot without routes) and `passes`, as for a room of `set_room_settings`. The goals differ only in the passes. |
 | `rooms[].goals.*.reasons` | list | Why, at least one, in the order of the table below. A setting that the reason decided is in it by its name; of `usual` those that are as the past cleans tell. |
-| `rooms[].seconds` | object | How long the room takes, `dry` (without water) and `wet`: seconds in one pass and in two; null, then for all rooms, while the past cleans tell too little. |
+| `rooms[].seconds` | object | How long the room takes, `dry` (without water) and `wet`: seconds in one pass and in two. The median of its own cleans, else worked out from the pace of the other rooms; null while the past cleans tell too little, which may be so for only one of the two and for only some rooms. |
 
 | Reason | Meaning |
 | --- | --- |
-| `dry` | The room had water in none of the cleans held, so it is only vacuumed. |
+| `dry` | The cleans held tell of no water in the room, or of none since it was split or merged, so it is only vacuumed. |
 | `kind` | The kind of the room moved the `fan`, the `water` or both. |
 | `floor` | The `water` is lower than it would be: a floor that is not known to be tiles gets no high level. |
 | `often` | The room is cleaned rarely, every `days` days on average, so it gets two `passes`. Only with the goal `usual`. |
-| `own` | The room keeps the `passes` of its own settings, which are not the usual ones, or the past cleans do not tell the usual ones. Only with the goal `usual`. |
+| `own` | The room keeps settings that it has. The `passes`, only with the goal `usual`: they are not the usual ones, or the past cleans do not tell these. The `fan`, `water` or `route`, with every goal: no clean held tells of the room any more, or of the rooms that could tell what is usual. |
 | `usual` | No kind, floor or gap moved a setting: those named are what the home is usually cleaned with. One that is not named is not known from the past cleans, or is of the goal or of `own`. |
-| `basic` | The past cleans tell none of the settings of the room: but for `own`, it gets what the settings of the rooms agree on, else the defaults of the mode. |
+| `basic` | None of the values, but for those of `own`, is known as usual: the past cleans tell none of the settings, or only `passes`, which the goal replaced. The room gets what the settings of the rooms agree on, else the defaults of the mode. |
 
 | `code` | When |
 | --- | --- |

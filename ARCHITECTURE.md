@@ -637,7 +637,7 @@ robot nothing and stores nothing: `VacuumManager.room_advice` gathers what is in
 kept rows  -> cleans_of -> room_past: since when each room is as it is now, the days of its
               cleans, the days nobody can place
 history    -> _past_cleans -> past_clean -> room_passes: the settings and time per room
-core's map -> read_floors, cells_by_room
+core's map -> _read_map_rooms: the grid (cells_by_room) and, of the same bytes, read_floors
 last read of the settings of the rooms -> values_of
     -> room_advice(AdviceInput) -> Advice -> room_advice_payload
 ```
@@ -663,6 +663,12 @@ split is seen by the rule of the [statistics of the rooms](#statistics-of-the-ro
   steps.
 - **Where the past does not tell** a suction, water or route, it is what the settings of the
   voting rooms agree on, else the basic one.
+- **What is forgotten.** Which rooms are ordinary is known only from the cleans held, so once
+  those of a room have all left the history, its suction, water and route are those of its own
+  settings. The other rooms keep theirs too in a setting that only forgotten rooms could
+  tell; the water of a floor is told by ordinary rooms of that floor. So a room that was
+  moved for its kind or floor never sets the usual. A room that was never cleaned is not forgotten: while an ordinary
+  room is held, it gets the usual.
 - **The water** of tiles and of other floors is told apart, each by its own rooms; one that
   tells nothing gets that of the other. High water goes on tiles only (**floor**): it is
   medium elsewhere, before a kind moves it and after. `usual.water` of the answer is by all votes.
@@ -673,7 +679,8 @@ split is seen by the rule of the [statistics of the rooms](#statistics-of-the-ro
 - **The kind** of a room, told by its start in the timeline, moves the suction and the water
   by one step.
 - **Dry** stays dry: a room whose own settings have no water, in any mode, or that was
-  cleaned at least 3 times and never mopped, also counting the cleans before a split. Of
+  cleaned at least 3 times and never mopped, also counting the cleans before a split, but
+  not one in which it was skipped at once. Of
   a room that is cleaned rarely the days of the kept rows count too: one dry clean held is
   enough then.
 - **Often**: a room cleaned every 5 days or more rarely gets two passes. That needs 3 days
@@ -681,27 +688,36 @@ split is seen by the rule of the [statistics of the rooms](#statistics-of-the-ro
   its rooms.
 - The goals quick, usual and thorough differ in the passes alone.
 - **The reasons** claim only what is so. `own` stands for passes of the room's settings that
-  are not the told usual, `usual` names the settings that the past cleans told, and `basic`
+  are not the told usual and for what it keeps against the rule, `usual` names the
+  settings that the past cleans told, and `basic`
   stands only where they told none of the room's.
 - **What holds.** After a suggestion for the goal usual was saved for all rooms, the rule
   suggests the same settings again, however often the home, or a part of it, is cleaned
-  with them and whatever cleans leave the history; only a room that begins to be cleaned
-  rarely gets two passes. A room that is dry is never given water.
+  with them, once the cleans from before it have left the history, also when all cleans of
+  some rooms leave it later; only a room that begins to be cleaned rarely gets two passes. A
+  room that is dry by its settings or by the cleans held is never given water.
 - **Limits.**
   - A room keeps two passes that it got for being cleaned rarely, also once it is
     cleaned daily.
   - A home whose first cleans were weekly never tells two passes as its usual, as they
     could be suggestions. Its rooms keep those of their settings.
   - The kind of a room, and that it was ever mopped, are known only from the cleans held.
-    One that none of them tells of counts as ordinary, and one whose cleans with water all
+    One that was never cleaned counts as ordinary, and one whose cleans with water all
     left the history as never mopped.
+  - A room that is cleaned for the first time after the suggestion was saved can change it, as
+    its kind becomes known, or as the first ordinary room.
+  - A room keeps settings of the user's own too while it is forgotten, and votes with them
+    when it is cleaned again.
   - A piece split off a dry room gets water under its new number until it has 3 dry cleans.
+  - A dry room that no clean held tells of, known only by the kept rows, and without settings
+    counts as one that may be mopped: the rows do not tell the water.
   - When only some of the user's own cleans have left the history, those that are left can
     agree on another value than all of them did. The new value is then the user's.
   - Saved for quick or thorough, the passes are those of the room from then on.
 - **The time** of a room is the median of at least 2 cleans, by water and by passes, two
   passes being 1.6 times one when only one of them is known. A room without one gets the
-  pace of the others by its cells, once rooms with two thirds of the cells have a time.
+  pace of the others by its cells, once rooms with two thirds of the cells have a time. Its
+  own time is told in any case, so a room may have one only dry or only wet.
 
 ### Settings of each room
 
@@ -2526,8 +2542,7 @@ decoder refuses is logged there and then ends as a timeout. All of this goes
 away once python-roborock joins the frames itself (their issue 991).
 
 `current_map_flag` and `map_name` read the current map flag and a map's name from
-core's map traits, also without sending anything, and `map_floors` the floor of each room
-from the bytes of the current map that core holds. The manager turns the first two into
+core's map traits, also without sending anything. The manager turns them into
 the `entity_id` of core's `image` entity of that map (`_map_entity`): the source
 has no `hass`, so the lookup is in the manager. It builds core's `unique_id`
 (`<duid slug>_map_<map name>`), finds the entity in the entity registry and

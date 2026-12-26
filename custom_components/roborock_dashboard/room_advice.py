@@ -9,7 +9,8 @@ the reasons that moved a value and the time that the room takes.
 The rule does not feed on itself: a suggestion for the goal usual that was saved comes
 out the same, however often the home is cleaned with it. So a room does not vote for
 what the rule decides for it, and where the past cleans held do not tell a setting (any
-more), the settings that the rooms have do.
+more), the settings that the rooms have do: those that the ordinary rooms agree on, and
+once the cleans of all of them have left, or those of the room itself, each its own.
 
 Pure functions, no Home Assistant; nothing here logs, and what the vacuum has not
 told is ``None``.
@@ -131,8 +132,8 @@ class _RoomClean:
     """What a clean tells of one room.
 
     ``kind``: the newest raw code of its kind. ``wet``: whether it had water, each
-    answer of its passes once. ``items``: the passes that may vote. ``times``: the
-    seconds by water and passes.
+    answer of its passes once, but for one that was skipped before it was cleaned.
+    ``items``: the passes that may vote. ``times``: the seconds by water and passes.
     """
 
     kind: int | None
@@ -142,7 +143,13 @@ class _RoomClean:
 
 
 def _room_clean(items: Sequence[RoomPass], *, is_skipped: bool) -> _RoomClean:
+    """Return what the passes of a room tell; of a skipped one little is cleaned."""
     kinds = [item.kind for item in items if item.kind is not None]
+    cleaned = [
+        item
+        for item in items
+        if not is_skipped or (item.finished and (item.seconds or 0) >= _VISIT_SECONDS)
+    ]
     seconds: dict[tuple[bool, int], list[int | None]] = {}
     for item in items:
         is_wet = _is_wet(item)
@@ -158,7 +165,7 @@ def _room_clean(items: Sequence[RoomPass], *, is_skipped: bool) -> _RoomClean:
     return _RoomClean(
         kind=kinds[-1] if kinds else None,
         wet=frozenset(
-            is_wet for item in items if (is_wet := _is_wet(item)) is not None
+            is_wet for item in cleaned if (is_wet := _is_wet(item)) is not None
         ),
         items=() if is_skipped else tuple(item for item in items if item.finished),
         times={
@@ -300,8 +307,9 @@ class _Room:
     """A room with what does not depend on the usual of the home.
 
     ``past``: the begin of each clean that was of it, oldest first, and what it tells.
-    ``never_mopped``: we keep it dry, not its settings. ``gap``: the mean days between
-    its cleans when they are few, else ``None``.
+    ``is_forgotten``: it was cleaned, but by none of the cleans held, so its kind is not
+    known. ``never_mopped``: we keep it dry, not its settings. ``gap``: the mean days
+    between its cleans when they are few, else ``None``.
     """
 
     id: int
@@ -311,6 +319,7 @@ class _Room:
     never_mopped: bool
     gap: int | None
     past: tuple[tuple[int, _RoomClean], ...]
+    is_forgotten: bool
 
     @property
     def is_dry(self) -> bool:
@@ -350,6 +359,7 @@ def _room_of(room: int, cleans: Sequence[PastClean], given: AdviceInput) -> _Roo
         never_mopped=never_mopped,
         gap=_gap(given.visit_days.get(room, ()), given.untold_days, given.today),
         past=past,
+        is_forgotten=not past and bool(given.visit_days.get(room)),
     )
 
 
@@ -442,7 +452,8 @@ class _Home:
 
     ``usual``: those that the past cleans told. ``water``: by whether the floor is of
     tiles; ``told_water``: where it is what the past cleans told, of such rooms or, for
-    want of that, of the others.
+    want of that, of the others. ``ordinary``: the rooms that a clean held
+    tells to be ordinary. ``forgotten``: those that may have been.
     """
 
     usual: Mapping[RoomKey, int]
@@ -450,6 +461,21 @@ class _Home:
     route: int | None
     water: Mapping[bool, int]
     told_water: Mapping[bool, int]
+    ordinary: Sequence[_Room]
+    forgotten: Sequence[_Room]
+
+    def is_lost(self, key: RoomKey, room: _Room) -> bool:
+        """Whether only rooms that are forgotten could tell the usual of a setting.
+
+        The water of a floor only its own rooms tell for sure, but one that is
+        forgotten may have told that of the other floor too.
+        """
+        if key == "fan":
+            return bool(self.forgotten) and not self.ordinary
+        return any(not other.is_dry for other in self.forgotten) and not any(
+            not other.is_dry and (key != "water" or other.is_tile is room.is_tile)
+            for other in self.ordinary
+        )
 
 
 def _home_of(rooms: Sequence[_Room], given: AdviceInput) -> _Home:
@@ -487,6 +513,8 @@ def _home_of(rooms: Sequence[_Room], given: AdviceInput) -> _Home:
             for is_tile in (True, False)
         },
         told_water=told_water,
+        ordinary=[room for room in ordinary if room.past],
+        forgotten=[room for room in ordinary if room.is_forgotten],
     )
 
 
@@ -515,12 +543,19 @@ def _agreed(rooms: Sequence[_Room], given: AdviceInput) -> dict[RoomKey, int]:
     """
     found: dict[RoomKey, set[int]] = {}
     for room in rooms:
-        own = given.own.get(room.id)
-        if own is None or not room.past:
+        if not room.past:
             continue
-        for key, value in _spoken(own.fan, own.water, own.route, room, given).items():
+        for key, value in _own_spoken(room, given).items():
             found.setdefault(key, set()).add(value)
     return {key: min(values) for key, values in found.items() if len(values) == 1}
+
+
+def _own_spoken(room: _Room, given: AdviceInput) -> dict[RoomKey, int]:
+    """Return what the settings that a room has speak for, but the passes."""
+    own = given.own.get(room.id)
+    if own is None:
+        return {}
+    return _spoken(own.fan, own.water, own.route, room, given)
 
 
 def _room_votes(room: _Room, given: AdviceInput) -> _Votes:
@@ -645,6 +680,14 @@ def _suggested(
         route = home.route if home.route is not None else basic.route
 
     passes, passes_reason = _suggested_passes(room, goal, home, given)
+    ruled = RoomValues(room.mode, fan, water, route, passes)
+    kept = _kept(room, ruled, home, given)
+    fan, water = kept.get("fan", fan), kept.get("water", water)
+    route = kept.get("route", route)
+    is_capped = is_capped and "water" not in kept
+    by_kind = {key: value for key, value in by_kind.items() if key not in kept}
+    if passes_reason == "own":
+        kept["passes"] = passes
     if by_kind:
         reasons.append(Reason("kind", by_kind))
     if is_capped:
@@ -653,13 +696,34 @@ def _suggested(
         reasons.append(Reason("often", {"passes": passes}, room.gap))
     values = RoomValues(room.mode, fan, water, route, passes)
     is_moved = bool(reasons)
-    if passes_reason == "own":
-        reasons.append(Reason("own", {"passes": passes}))
+    if kept:
+        reasons.append(Reason("own", kept))
     if not is_moved:
-        # What the rest is, also beside passes of its own.
-        as_usual = _as_usual(values, room, home, given)
+        # What the rest is, also beside settings of its own.
+        as_usual = {
+            key: value
+            for key, value in _as_usual(values, room, home, given).items()
+            if key not in kept
+        }
         reasons.append(Reason("usual", as_usual) if as_usual else Reason("basic"))
     return values, tuple(reasons)
+
+
+def _kept(
+    room: _Room, ruled: RoomValues, home: _Home, given: AdviceInput
+) -> dict[RoomKey, int]:
+    """Return what a room keeps of its settings, but the passes, against the rule.
+
+    They may be a suggestion that was saved. So a room keeps them when all its cleans
+    have left the history, and with them its kind; and any room keeps what only rooms
+    could tell whose cleans have.
+    """
+    return {
+        key: value
+        for key, value in _own_spoken(room, given).items()
+        if value != getattr(ruled, key)
+        and (room.is_forgotten or home.is_lost(key, room))
+    }
 
 
 def _suggested_passes(
@@ -717,7 +781,7 @@ def _times(
 ) -> dict[int, Seconds]:
     """Return the time of each room, with water or without.
 
-    A room without a time of its own gets the pace of the others. Empty when those
+    A room without a time of its own gets the pace of the others, but none when those
     that have one are less than two thirds of the floor.
     """
     own = {
@@ -727,7 +791,7 @@ def _times(
     }
     timed = sum(cells[room] for room in own)
     if not own or 3 * timed < _TIMED_THIRDS * sum(cells.values()):
-        return {}
+        return {room: _whole(times) for room, times in own.items()}
     once, twice = (sum(times[i] for times in own.values()) / timed for i in (0, 1))
     return {
         room: _whole(own.get(room, (once * size, twice * size)))

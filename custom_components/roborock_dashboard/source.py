@@ -46,7 +46,6 @@ from .parsing import (
     parse_record_response,
     parse_timeline_page,
     past_map_from_content,
-    read_floors,
     read_map_rooms,
 )
 from .parsing.camera_status import parse_camera_status
@@ -613,14 +612,6 @@ class CleanDataSource(Protocol):
         Sends nothing. ``None`` without a current map or bytes of that very map
         (never those of another floor). Raises ``MapRotated`` for a rotated one
         and ``MapRoomsError`` for bytes that hold no usable grid.
-        """
-        ...
-
-    def map_floors(self) -> dict[int, int]:
-        """Return the raw code of the floor of each room of the current map.
-
-        From the bytes of ``map_rooms_origin``; sends nothing. Only the rooms whose
-        floor the robot tells: empty without a current map or its bytes.
         """
         ...
 
@@ -1411,11 +1402,6 @@ class RawCommandSource:
         if is_rotated_map(content):
             raise MapRotated("the current map is rotated")
         return read_map_rooms(raw, flag)
-
-    def map_floors(self) -> dict[int, int]:
-        """Return the floors of the current map from its own bytes; sends nothing."""
-        raw = self.map_rooms_origin()[1]
-        return read_floors(raw) if isinstance(raw, bytes) else {}
 
     def _has_other_dock(self) -> bool:
         """Whether core reports a dock that is more than the plain charging one."""

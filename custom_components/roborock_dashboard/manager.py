@@ -116,6 +116,7 @@ from .parsing import (
     groups_reading,
     other_option,
     photo_uid,
+    read_floors,
     read_selected_rooms,
     robot_settings,
     setting_groups,
@@ -855,6 +856,8 @@ class VacuumManager:
         # The rooms of the task (block 11) in the same bytes as those rooms;
         # ``None`` for a block that cannot be read.
         self._selected_rooms: frozenset[int] | None = frozenset()
+        # The raw code of the floor of each room, from the same bytes.
+        self._floors: dict[int, int] = {}
         self._task_rooms_logged: str | None = None
         _LOGGER.debug("Manager created for vacuum %s", short_id(self.duid))
         _LOGGER.debug(
@@ -3238,7 +3241,7 @@ class VacuumManager:
             note = f"none ({err.reason})"
         except Exception as err:
             self._map_rooms, self._map_rooms_key = None, None
-            self._selected_rooms = frozenset()
+            self._selected_rooms, self._floors = frozenset(), {}
             self._log_map_rooms(f"none (unavailable: {type(err).__name__})")
             return None
         else:
@@ -3247,10 +3250,11 @@ class VacuumManager:
             else:
                 note = f"version {found.version}"
         self._map_rooms, self._map_rooms_key = found, key
-        self._selected_rooms = frozenset()
+        self._selected_rooms, self._floors = frozenset(), {}
         if found is not None and isinstance(raw, bytes):
-            # The task's rooms come from the very bytes of the grid, so they
-            # belong to its map.
+            # The task's rooms and the floors come from the very bytes of the grid, so
+            # they belong to its map.
+            self._floors = read_floors(raw)
             try:
                 self._selected_rooms = read_selected_rooms(raw)
             except MapRoomsError:
@@ -3325,7 +3329,7 @@ class VacuumManager:
             )
             given = AdviceInput(
                 rooms=cells,
-                floors=self.source.map_floors(),
+                floors=self._floors,
                 cleans=self._past_cleans(grid.map),
                 since=past.since,
                 visit_days=past.days,

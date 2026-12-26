@@ -22,6 +22,7 @@ from custom_components.roborock_dashboard import manager as manager_module
 from custom_components.roborock_dashboard.manager import VacuumManager
 from custom_components.roborock_dashboard.room_advice import AdviceInput
 from custom_components.roborock_dashboard.statistics import cleans_of, day_of
+from tests.map_helpers import layered_map_file
 from tests.sim.core import Simulated
 from tests.sim.history import ROBOT_KEEPS, add_patrols, build_history
 from tests.sim.house import BATHROOM, HALLWAY, HOUSE, KITCHEN, LIVING_ROOM, OFFICE
@@ -275,6 +276,51 @@ async def test_the_cleans_before_a_split_are_left_out(
     assert given[0].since[KITCHEN] == 0
     assert given[1].since[KITCHEN] == row.begin
     assert given[1].since[LIVING_ROOM] == 0
+    # Every day on which it was cleaned is told all the same.
+    assert given[1].ever_days == given[0].visit_days
+    assert given[1].visit_days[KITCHEN] == given[0].visit_days[KITCHEN][-1:]
+
+
+async def test_a_clean_that_did_not_tell_its_rooms_is_told_by_its_day(
+    script: Script, given: list[AdviceInput]
+) -> None:
+    manager = script.manager()
+    row = [row for row in cleans_of(manager.clean_rows.rows()) if row.map_flag == 0][-1]
+    manager.clean_rows._rows[row.id] = replace(row, rooms=None)
+
+    advise(manager)
+
+    [what] = given
+    assert row.begin is not None
+    assert what.untold_days == (day_of(row.begin, what.zone),)
+
+
+async def test_a_vacuum_that_keeps_no_passes_of_a_room_is_told_so(
+    script: Script, given: list[AdviceInput]
+) -> None:
+    manager = script.manager()
+    features = manager.source.features()
+
+    manager.room_advice(replace(features, is_custom_clean_mode_count_supported=False))
+
+    assert not given[0].keeps_passes
+
+
+async def test_the_floors_are_those_of_the_grid(
+    script: Script, given: list[AdviceInput], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    manager = script.manager()
+    # Core has a newer map of this floor, and our next look at it is still to come.
+    origin = (None, layered_map_file())
+    monkeypatch.setattr(manager.source, "map_rooms_origin", lambda: origin)
+
+    advise(manager)
+    assert given[0].floors == HOUSE.floors
+
+    # With a map without rooms the floors go too.
+    monkeypatch.setattr(manager.source, "map_rooms", lambda: None)
+    assert manager._read_map_rooms() is None
+    assert manager._floors == {}
 
 
 async def test_the_steps_of_the_kinds_are_on_the_home_s_own_usual(

@@ -57,7 +57,10 @@ from custom_components.roborock_dashboard.parsing.clean_modes import (
     get_cleaning_settings,
 )
 from custom_components.roborock_dashboard.parsing.device_settings import DeviceBlock
-from custom_components.roborock_dashboard.parsing.room_settings import RoomValues
+from custom_components.roborock_dashboard.parsing.room_settings import (
+    segment_of,
+    values_of,
+)
 from custom_components.roborock_dashboard.parsing.schedules import (
     Difference,
     TurnOnBlock,
@@ -1099,15 +1102,15 @@ def advice_example() -> dict[str, Any]:
         item = RoomPass(room, seconds, True, 4, 3, 0, 2, None)
         return dataclasses.replace(item, **more)
 
-    # Room 1 is an ordinary one on tiles with two passes in its settings, 2 a bedroom
-    # that is cleaned rarely, 3 was never mopped.
+    # By the settings of `ROOM_TABLE`: room 1 is only vacuumed now, 2 a bedroom without
+    # any that is cleaned rarely, 3 an ordinary one on tiles with two passes.
     past = [
         PastClean(
             number,
             (
                 ran(1, 900 + number, passes=1),
                 ran(2, 400, kind=2),
-                ran(3, 200, water=0, passes=1),
+                ran(3, 200, passes=1),
             ),
         )
         for number in range(3)
@@ -1116,7 +1119,7 @@ def advice_example() -> dict[str, Any]:
     advice = room_advice(
         AdviceInput(
             rooms=cells_by_room(rooms),
-            floors={1: 4, 2: 3},
+            floors={2: 3, 3: 4},
             cleans=past,
             since={},
             visit_days={2: [today - timedelta(days=day) for day in (1, 7, 15)]},
@@ -1124,7 +1127,10 @@ def advice_example() -> dict[str, Any]:
             untold_days=[],
             zone=UTC,
             today=today,
-            own={1: RoomValues("vac_and_mop", 104, 203, 300, 2)},
+            own={
+                segment_of(entry): values_of(entry, ROOM_FEATURES.clean_modes)
+                for entry in ROOM_TABLE
+            },
             features=ROOM_FEATURES.clean_modes,
             keeps_passes=True,
         )
