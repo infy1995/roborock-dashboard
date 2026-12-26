@@ -803,10 +803,6 @@ dt {
   position: absolute;
   inset: 8px;
 }
-/* What has no such ring ends with the map (ui/map-limits.tsx). */
-.map-cut.flush, .map-cut.flush > div {
-  inset: 0;
-}
 /* The layer of the buttons: the full box the view holds the map in, which the
    whole map is drawn ${INSET} of (the formula of .map-zoom's without that
    factor, the two must stay in step), at least as large as the buttons with their
@@ -1216,9 +1212,17 @@ dt {
 /* The no-go zones, the no-mop zones and the walls (ui/map-limits.tsx), over the colours of
    the rooms and under the names. Their colours are the same in every theme, as the map's
    are, with a dark edge that parts them from light and dark rooms; the widths of the lines
-   are in the markup, as they undo the size and the zoom of the map. They are cut off at the
-   edge of the map (.map-cut.flush). */
+   are in the markup, as they undo the size and the zoom of the map. They may reach past the
+   map: the drawing has the box of the view, given in fractions of the picture, and ends
+   with it, also while the view itself cuts nothing off (the whole map). */
 .map-limits {
+  position: absolute;
+  left: calc(var(--img-left, 0%) + var(--x) * var(--img-width, 100%));
+  top: calc(var(--img-top, 0%) + var(--y) * var(--img-height, 100%));
+  width: calc(var(--w) * var(--img-width, 100%));
+  height: calc(var(--h) * var(--img-height, 100%));
+  border-radius: calc(8px * var(--unzoom, 1));
+  overflow: hidden;
   pointer-events: none;
 }
 .limit path {

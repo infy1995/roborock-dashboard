@@ -1282,7 +1282,7 @@ describe('the controls in Now', () => {
         expect(button(root)!.matches('.changed')).toBe(true);
         // Over the dimmed rooms and under every name, which are buttons here.
         const over = [...root.querySelector('.map-over')!.children];
-        const at = over.findIndex((one) => one.querySelector('.map-limits'));
+        const at = over.findIndex((one) => one.matches('.map-limits'));
         expect(over.findIndex((one) => one.querySelector('.map-rooms-dim'))).toBeLessThan(at);
         expect(over.findIndex((one) => one.matches('.map-room'))).toBeGreaterThan(at);
         expect(texts(root, '.limits-kinds > span')).toEqual(['No-go zones: 1', 'No-mop zones: 1', 'Virtual walls: 1']);
@@ -1293,7 +1293,7 @@ describe('the controls in Now', () => {
         for (const data of [withControls('docked', null, inRooms({ area: 'whole' })), editor]) {
           const other = await withLimits({ limits: true }, {}, data);
           const found = [...other.querySelector('.map-over')!.children];
-          const layer = found.findIndex((one) => one.querySelector('.map-limits'));
+          const layer = found.findIndex((one) => one.matches('.map-limits'));
           expect(layer).toBeGreaterThanOrEqual(0);
           expect(found.findIndex((one) => one.matches('.map-room'))).toBeGreaterThan(layer);
         }
@@ -1650,7 +1650,7 @@ describe('the controls in Now', () => {
         });
         expect(dialog.querySelector('.zone-layer.editing')).not.toBeNull();
         // The no-go zones stay, under the names and the zones, without their switch.
-        expect(dialog.querySelector('.map-over')!.firstElementChild!.querySelector('.map-limits')).not.toBeNull();
+        expect(dialog.querySelector('.map-over')!.firstElementChild!.matches('.map-limits')).toBe(true);
         expect(dialog.querySelector('.map-layers')).toBeNull();
         expect(texts(dialog, '.map-hint')).toEqual(['Drag a finger to draw a zone']);
         await act(() => dialog.querySelector<HTMLElement>('.map-tool-add')!.click());

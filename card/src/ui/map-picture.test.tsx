@@ -897,6 +897,7 @@ describe('map picture overlay', () => {
     expect(place.whole).toBeNull();
     expect(place.scale).toBe(1);
     expect([place.seen(0, 0), place.seen(1, 1), place.seen(0.5, 0.5)]).toEqual([true, true, true]);
+    expect(place.view).toEqual({ x0: 0, y0: 0, x1: 1, y1: 1 });
     expect(place.frame).toBe(root.querySelector('.map-frame'));
   });
 
@@ -919,6 +920,9 @@ describe('map picture overlay', () => {
       false,
     ]);
     expect(place.seen(0.2, 0.57)).toBe(false);
+    expect(place.view).toEqual({ x0: -0.0625, y0: -0.0625, x1: 0.5625, y1: 0.5625 });
+    // The whole map has a margin of an eighth of it.
+    expect(place.wholeView).toEqual({ x0: -0.125, y0: -0.125, x1: 1.125, y1: 1.125 });
   });
 
   it.each([
@@ -961,6 +965,13 @@ describe('map picture overlay', () => {
     // Nothing cuts off the whole map, whatever is left of the area.
     expect(place.seen(0.1, 0.5)).toBe(true);
     expect(place.seen(0.5, 0.95)).toBe(true);
+    // The view in fractions of the picture: the area and an eighth of it more on every side.
+    expect([place.view.x0, place.view.y0, place.view.x1, place.view.y1].map((edge) => Number(edge.toFixed(3)))).toEqual([
+      Number(((96 - 26) / 400).toFixed(3)),
+      Number(((46 - 26) / 300).toFixed(3)),
+      Number(((304 + 26) / 400).toFixed(3)),
+      Number(((254 + 26) / 300).toFixed(3)),
+    ]);
   });
 
   it('tells where the buttons of the zoom and of the layers stand over the whole map', async () => {

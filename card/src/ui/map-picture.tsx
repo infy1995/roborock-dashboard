@@ -53,6 +53,14 @@ const rounded = (fraction: number) => String(Math.round(fraction * 1e6) / 1e6);
  */
 export const spotStyle = (x: number, y: number) => ({ '--x': rounded(x), '--y': rounded(y) });
 
+/** A box, by its edges. */
+export interface Area {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
+
 /**
  * What a layer over the loaded picture, such as its obstacles, needs to know.
  * The layer has the box of the whole map and is zoomed with it; the stylesheet
@@ -67,6 +75,10 @@ export interface OverlayPlace {
   whole: Size | null;
   /** How far the map is zoomed in, below 1 out; what is drawn at a constant size undoes it. */
   scale: number;
+  /** What the view shows, also beside the map, in fractions of the picture; the whole map until measured. */
+  view: Area;
+  /** What it shows while the map is whole in the middle. */
+  wholeView: Area;
   /**
    * Whether a point of the picture, in fractions of it, is in what is seen: where
    * the view cuts the map off, which it does not while the map is whole in the middle.
@@ -77,7 +89,7 @@ export interface OverlayPlace {
    * of the picture: what is written on it keeps clear of them. None once the map is
    * zoomed or moved: it can be moved from under them.
    */
-  taken: readonly { x0: number; y0: number; x1: number; y1: number }[];
+  taken: readonly Area[];
   /** The frame of the map, which holds its buttons. */
   frame: HTMLElement;
 }
@@ -332,6 +344,17 @@ function Frame({
       width: viewSize.width / room.x,
       height: viewSize.height / room.y,
     };
+    /** What the view shows at a zoom, which counts in fractions of the map. */
+    const viewAt = ({ scale, x, y }: Zoom): Area => {
+      const [across, down] = [room.x / (2 * scale), room.y / (2 * scale)];
+      return {
+        x0: (box.x + (x - across) * box.width) / found.width,
+        y0: (box.y + (y - down) * box.height) / found.height,
+        x1: (box.x + (x + across) * box.width) / found.width,
+        y1: (box.y + (y + down) * box.height) / found.height,
+      };
+    };
+    const seen = viewAt(zoom);
     /** A box at the right edge of the layer of the buttons, which is `1 / INSET` of the whole map. */
     const atRight = (size: Size, top: boolean) => {
       const across = (px: number) => (box.x + box.width * (0.5 + 0.5 / INSET - px / whole!.width)) / found.width;
@@ -348,19 +371,10 @@ function Frame({
       whole,
       scale: zoom.scale,
       taken: whole && !moved ? [atRight(ZOOM_PILL, false), ...(layers ? [atRight(layersSize ?? LAYERS_BUTTON, true)] : [])] : [],
-      seen: (x, y) => {
-        // Nothing cuts off the whole map, which has a margin.
-        if (!moved) {
-          return true;
-        }
-        // In fractions of the map, which the zoom counts in.
-        const across = (x * found.width - box.x) / box.width;
-        const down = (y * found.height - box.y) / box.height;
-        return (
-          Math.abs(across - zoom.x) <= room.x / (2 * zoom.scale) &&
-          Math.abs(down - zoom.y) <= room.y / (2 * zoom.scale)
-        );
-      },
+      view: seen,
+      wholeView: viewAt(WHOLE),
+      // Nothing cuts off the whole map, which has a margin.
+      seen: (x, y) => !moved || (x >= seen.x0 && x <= seen.x1 && y >= seen.y0 && y <= seen.y1),
       // Drawn: the picture in it has loaded.
       frame: frame.current!,
     };

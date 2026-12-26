@@ -16,6 +16,8 @@ const place = (more: Partial<OverlayPlace> = {}): OverlayPlace => ({
   shown: { width: 400, height: 300 },
   whole: { width: 400, height: 300 },
   scale: 1,
+  view: { x0: -0.125, y0: -0.125, x1: 1.125, y1: 1.125 },
+  wholeView: { x0: -0.125, y0: -0.125, x1: 1.125, y1: 1.125 },
   seen: () => true,
   taken: [],
   frame: document.createElement('div'),
@@ -28,8 +30,8 @@ const widths = (root: ParentNode) => [...root.querySelectorAll('.limit-line, .li
 describe('the no-go zones and the walls on the map', () => {
   it('stand by their own corners, a turned one turned, hidden from a screen reader and with no tap of their own', async () => {
     const root = await layer(ALL);
-    const svg = root.querySelector('.map-cut svg.map.map-limits')!;
-    expect(svg.getAttribute('viewBox')).toBe('0 0 800 600');
+    const svg = root.querySelector('svg.map-limits')!;
+    expect(svg.getAttribute('viewBox')).toBe('-100 -75 1000 750');
     expect(svg.getAttribute('aria-hidden')).toBe('true');
     expect(paths(root, '.limit.no_go > .limit-line')).toEqual(['M100 150L250 135L260 210L110 225Z']);
     expect(paths(root, '.limit.no_mop > .limit-line')).toEqual(['M480 300L600 300L600 375L480 375Z']);
@@ -81,9 +83,54 @@ describe('the no-go zones and the walls on the map', () => {
     }
   });
 
-  it('are cut off at the edge of the map, not a little beyond it as the ring of a room', async () => {
-    expect((await layer(ALL)).querySelector('.map-cut')!.matches('.flush')).toBe(true);
-    expect(STYLES).toMatch(/\.map-cut\.flush, \.map-cut\.flush > div \{\s*inset: 0;/);
+  it('are drawn in the box of the view, past the picture, whatever part of the map it shows', async () => {
+    // The map at half its size and moved: the view shows far more than it.
+    const root = await layer(ALL, place({ scale: 0.5, view: { x0: -1, y0: -0.75, x1: 1.5, y1: 1.75 } }));
+    const svg = root.querySelector<SVGSVGElement>('.map-limits')!;
+    // Not in the box that cuts the other layers to the map.
+    expect(svg.closest('.map-cut')).toBeNull();
+    expect(svg.getAttribute('viewBox')).toBe('-800 -450 2000 1500');
+    expect(['--x', '--y', '--w', '--h'].map((name) => svg.style.getPropertyValue(name))).toEqual(['-1', '-0.75', '2.5', '2.5']);
+    const rule = STYLES.slice(STYLES.indexOf('\n.map-limits {'), STYLES.indexOf('\n}', STYLES.indexOf('\n.map-limits {')));
+    expect(rule).toContain('left: calc(var(--img-left, 0%) + var(--x) * var(--img-width, 100%));');
+    expect(rule).toContain('height: calc(var(--h) * var(--img-height, 100%));');
+    expect(rule).toContain('overflow: hidden;');
+    expect(rule).toContain('pointer-events: none;');
+  });
+
+  describe('that reach past the picture', () => {
+    /** Where the middle of the sign of one no-go zone stands, in pixels of the picture. */
+    const signOf = async (zone: number[][], at = place()) => {
+      const root = await layer({ ...NONE, no_go: [zone] }, at);
+      const [, x, y, scale] = root.querySelector('.limit-sign')!.getAttribute('transform')!.match(/translate\((\S+) (\S+)\) scale\((\S+)\)/)!.map(Number);
+      return [x + 8 * scale, y + 8 * scale].map((value) => Math.round(value * 10) / 10);
+    };
+    const box = (x0: number, y0: number, x1: number, y1: number) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+
+    it('have the sign in their middle where the view of the whole map holds it, also beside the picture', async () => {
+      // The view ends at 900; the sign has 16 px to each side.
+      expect(await signOf(box(0.9, 0.2, 1.2, 0.6))).toEqual([840, 240]);
+      expect(await signOf(box(0.9, 0.2, 1.31, 0.6))).toEqual([884, 240]);
+      // Judged by its size on the whole map, so it does not jump at another zoom.
+      expect(await signOf(box(0.9, 0.2, 1.31, 0.6), place({ scale: 0.5 }))).toEqual([884, 240]);
+    });
+
+    it('else in the middle of the part in that view, at every zoom', async () => {
+      const zone = box(0.9, 0.2, 1.4, 0.6);
+      // From 720 to the edge of the view at 900.
+      expect(await signOf(zone)).toEqual([810, 240]);
+      expect(await signOf(zone, place({ scale: 0.5, view: { x0: -1, y0: -1, x1: 2, y1: 2 } }))).toEqual([810, 240]);
+      expect(await signOf(zone, place({ scale: 4, view: { x0: 0.8, y0: 0, x1: 1.1, y1: 0.3 } }))).toEqual([810, 240]);
+      // Past a corner: both edges count.
+      expect(await signOf(box(-0.5, -0.625, 0.25, 0.125))).toEqual([50, 0]);
+      // Past every edge.
+      expect(await signOf(box(-1, -1, 4, 4))).toEqual([400, 300]);
+    });
+
+    it('have it in their middle where that part is too small for it, or there is none', async () => {
+      expect(await signOf(box(1.1, 0.2, 1.5, 0.6))).toEqual([1040, 240]);
+      expect(await signOf(box(1.2, 0.2, 1.4, 0.6))).toEqual([1040, 240]);
+    });
   });
 
   it('draw a wall without a length as a mark', async () => {
