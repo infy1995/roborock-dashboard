@@ -737,8 +737,8 @@ actions (see [Controls](#controls)) and a row that opens [Maintenance](#maintena
   do not use the solution and want the row gone, disable that sensor ("Cleaning
   fluid" of the dock) in Home Assistant.
 - A value that Home Assistant does not have (no such entity on your vacuum, or
-  one that is disabled, unavailable or unknown) is left out (a part says "no data"), and so is a section
-  with nothing in it. The state and the battery are not repeated: they are in
+  one that is disabled, unavailable or unknown) is left out, and so is a section
+  with nothing in it. Only a part whose sensor is unavailable or unknown stays, and says "no data". The state and the battery are not repeated: they are in
   the header.
 
 The values come from the entities of the core Roborock integration on the

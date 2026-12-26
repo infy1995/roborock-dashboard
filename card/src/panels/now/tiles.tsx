@@ -15,7 +15,7 @@ import { DASH, formatArea, formatDuration } from '../../format/values';
 import type { MessageKey, Translate } from '../../i18n';
 import { FactList, isCleaned, Stat, StatGrid } from '../../ui/blocks';
 import { CleanPills, StationButtons, type AddArea } from '../../ui/controls';
-import { useFocusFallback } from '../../ui/focus';
+import { focusTapped, useFocusFallback } from '../../ui/focus';
 import { CURRENT_GROUP } from '../../ui/group-list';
 import { Section } from '../../ui/section';
 import { sayOnChange } from '../../ui/said';
@@ -168,7 +168,10 @@ export function MaintenanceRow({ facts, onOpen, t }: { facts: VacuumFacts; onOpe
       note={text}
       end="next"
       rowRef={self}
-      onTap={onOpen}
+      onTap={() => {
+        focusTapped(self.current);
+        onOpen();
+      }}
     />
   );
 }

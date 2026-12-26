@@ -116,6 +116,12 @@ export function useFocusFallback(
 }
 
 /**
+ * Gives the focus to what was tapped and is about to go with its panel, for its `useFocusFallback` to
+ * hand on, which also scrolls to where it goes: Safari on an iPhone gives a tapped button none.
+ */
+export const focusTapped = (element: HTMLElement | null | undefined): void => element?.focus({ preventScroll: true });
+
+/**
  * `useFocusFallback` of a part of What to clean (a room's name, a zone, the
  * button of the zones) or of an added area, with the targets of its `area`
  * (`choiceFallbacks`); `what` names it in the log, and `went` hears what took
