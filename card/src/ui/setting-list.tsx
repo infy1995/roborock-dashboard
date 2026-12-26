@@ -11,7 +11,7 @@ import { focusIfLost, holdsFocus, useFocusFallback } from './focus';
 import { CURRENT_GROUP } from './group-list';
 import { Icon, Spinner } from './icon';
 import type { IconName } from './icons';
-import { usePress } from './press';
+import { onceHeld, usePress } from './press';
 import { StepSlider } from './step-slider';
 
 /**
@@ -96,6 +96,7 @@ export function SettingRow({
       aria-busy={pending !== null || undefined}
       aria-describedby={describedBy}
       ref={rowRef as Ref<HTMLButtonElement>}
+      onKeyDown={onceHeld}
       onClick={onTap}
     >
       {head}

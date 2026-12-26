@@ -8,10 +8,17 @@ import { useLayoutEffect, useRef } from 'preact/hooks';
  */
 export const QUICK = 500;
 
+/** For a button: a held Enter, which would click again and again, clicks once, as a held space does. */
+export function onceHeld(event: KeyboardEvent): void {
+  if (event.repeat && event.key === 'Enter') {
+    event.preventDefault();
+  }
+}
+
 /**
  * Notes what `look` says of a button as the pointer or a key goes down on it, for the
  * click that follows. The handlers go on the button or on a block around it. A held
- * Enter, which would click again and again, clicks once, as a held space does.
+ * Enter clicks once (`onceHeld`).
  */
 export function usePress<T>(look: (button: Element) => T) {
   const down = useRef<{ key: boolean; button: Element; was: T } | null>(null);
@@ -29,8 +36,8 @@ export function usePress<T>(look: (button: Element) => T) {
         }
         if (!event.repeat) {
           note(event, true);
-        } else if (event.key === 'Enter' && buttonOf(event)) {
-          event.preventDefault();
+        } else if (buttonOf(event)) {
+          onceHeld(event);
         }
       },
       // A space let go elsewhere clicks nothing: its note is not for a later click.
@@ -61,7 +68,7 @@ export function usePress<T>(look: (button: Element) => T) {
  * is there; `part` gives any element of it, for the page to listen on, as the new
  * content may be other elements than the old one or the same ones. The sections and the
  * dialogs are guarded, as all of them may move; the map, the tabs and the head of a sheet (Back and Close,
- * which always mean the same) stay where they are.
+ * and Done of the zones in full screen, which always mean the same) stay where they are.
  * What stops, pauses or sends the vacuum home (`data-halts`, from `halts` of `ActionButton`)
  * takes every tap at once; only the repeats of a key that is held are no tap on it.
  * A click of assistive technology, which presses nothing first, counts. A double tap whose

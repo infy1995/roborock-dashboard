@@ -237,14 +237,39 @@ describe('a double tap', () => {
     expect(heard).toEqual(['press']);
   });
 
-  it('leaves the rooms and pins of the map, keys, assistive technology and another button of the mouse alone', async () => {
-    const room = vi.fn();
-    await act(() => render(<div><button data-key="a">Rooms</button><button class="map-room" onClick={room}>Kitchen</button></div>, root));
-    await finger(on('a'));
-    await finger(root.querySelector('.map-room')!);
-    expect(room).toHaveBeenCalledOnce();
-    page.later(QUICK);
-    await draw('a', 'b');
+  it.each([
+    ['a room after a room', 'kitchen', 'hall', true],
+    ['a pin after a room', 'kitchen', 'pin', true],
+    ['a pin after the free map', 'free', 'pin', true],
+    ['a pin that a row of a list brought', 'row', 'pin', false],
+    ['a room that a tool of the map brought', 'tool', 'hall', false],
+    ['a tool of the map that a room brought', 'kitchen', 'tool', false],
+  ])('on the map: %s', async (_name, first, second, counts) => {
+    const pressed: string[] = [];
+    const press = (event: Event) => pressed.push((event.currentTarget as HTMLElement).dataset.key!);
+    await act(() =>
+      render(
+        <div>
+          <button data-key="row" onClick={press}>Tuesday</button>
+          <div class="map-view">
+            <img data-key="free" onClick={press} />
+            <button data-key="kitchen" class="map-room" onClick={press}>Kitchen</button>
+            <button data-key="hall" class="map-room" onClick={press}>Hall</button>
+            <button data-key="pin" class="map-spot map-pin" onClick={press}>Wire</button>
+            <button data-key="tool" onClick={press}>Zoom in</button>
+          </div>
+        </div>,
+        root,
+      ),
+    );
+    await finger(on(first));
+    await finger(on(second));
+    // And the third tap as the second.
+    await finger(on(second));
+    expect(pressed).toEqual(counts ? [first, second, second] : [first]);
+  });
+
+  it('leaves keys, assistive technology and another button of the mouse alone', async () => {
     await finger(on('a'));
     await finger(on('b'));
     (on('b') as HTMLElement).click();

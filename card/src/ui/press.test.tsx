@@ -2,7 +2,9 @@ import { render } from 'preact';
 import { useRef } from 'preact/hooks';
 import { act } from 'preact/test-utils';
 import { mount } from '../testing/fake-hass';
+import { ActionButton } from './controls';
 import { QUICK, usePress, useSwapGuard } from './press';
+import { SettingRow } from './setting-list';
 
 describe('usePress', () => {
   let shown: string;
@@ -63,6 +65,32 @@ describe('usePress', () => {
     key(one);
     click(one, 1);
     expect(clicks).toEqual([null, null, null]);
+  });
+});
+
+describe('a held Enter', () => {
+  it.each([
+    ['a row of settings', (onTap: () => void) => <SettingRow label="Room settings" value="" onTap={onTap} />],
+    ['a button with words', (onTap: () => void) => <ActionButton class="" label="Delete" disabled={false} pending={false} onPress={onTap} />],
+  ])('presses %s once, a new one again', async (_name, draw) => {
+    const tapped = vi.fn();
+    const root = await mount(draw(tapped));
+    const button = root.querySelector('button')!;
+    // As the browser: a click for each keydown that nothing stopped.
+    const enter = (repeat: boolean) => {
+      if (button.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', repeat, bubbles: true, cancelable: true }))) {
+        button.click();
+      }
+    };
+    enter(false);
+    enter(true);
+    enter(true);
+    expect(tapped).toHaveBeenCalledOnce();
+    enter(false);
+    expect(tapped).toHaveBeenCalledTimes(2);
+    // The other keys stay with the browser, also repeated.
+    expect(button.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', repeat: true, bubbles: true, cancelable: true }))).toBe(true);
+    document.body.replaceChildren();
   });
 });
 

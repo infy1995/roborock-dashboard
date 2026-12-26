@@ -855,8 +855,9 @@ are the rules of the controls, which the pull requests that add them keep; where
   that opens, closes or moves needs a guard of its own: a press within 0.5 s of the release of the one before it, and within 24 px, does nothing,
   from its touch to its click, when another control stands there than at that press, or the same one for something else (by its
   name), unless that control stood under that very place already. The next quick taps are dropped too, until a pause of 0.5 s.
-  Always counted are the same control again, a tap elsewhere, a tap after a scroll or a key press, the rooms and pins of the map, and what
-  keys and assistive technology press. A switch, and a button whose name tells the state that its own tap changes (`data-toggle`: the
+  Always counted are the same control again, a tap elsewhere, a tap after a scroll or a key press, a room or pin of the map right
+  after a press on the map (a room, a pin or the free map; after any other control they are judged as the rest), and what
+  keys and assistive technology press. A held Enter on a row of settings or a button with words presses it once (`onceHeld` of `ui/press.ts`). A switch, and a button whose name tells the state that its own tap changes (`data-toggle`: the
   star of a photo, Show earlier), stay the same control. What stops,
   pauses or sends the vacuum home is never held back so, wherever it stands: Pause, End, To the dock and every
   Stop of the dock take a tap at once. Such a button says so itself (`halts` of `ActionButton`; `HALTS` of

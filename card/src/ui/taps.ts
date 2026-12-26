@@ -8,7 +8,7 @@ export const NEAR = 24;
 const STEP = 6;
 
 const CONTROL = 'button, a[href], input, select, textarea, [role="button"]';
-/** The rooms and pins of the map are not judged; its tools are. */
+/** The rooms and pins of the map are not judged after a press on the map; its tools are. */
 const ON_MAP = '.map-room, .map-pin';
 
 /** A control and what it is for: Pause that became Resume is another one, though the element stays. */
@@ -17,6 +17,8 @@ interface Control {
   name: string;
 }
 interface Press extends Control {
+  /** On a room, a pin or the free map, not on a tool of it. */
+  onMap: boolean;
   /** When it was last heard of: as it went down, was let go or clicked. */
   at: number;
   x: number;
@@ -60,7 +62,8 @@ function aroundOf(root: ShadowRoot | Document, x: number, y: number): Press['aro
  * (`timeStamp`), not by when the page got to them: a busy page hears two quick taps far apart.
  * A dropped press begins the time anew, but what the user saw stays what stood there at the last
  * press that counted: so a third and a fourth quick tap are dropped too, until a pause.
- * What halts (`data-halts`) always counts. Keys and assistive technology press nothing first
+ * What halts (`data-halts`) always counts, and so do the rooms and pins of the map right after
+ * a press on the map, where several are chosen quickly; after one elsewhere they are judged as the rest. Keys and assistive technology press nothing first
  * and are not judged. A press that became a scroll or a drag is no tap and is forgotten,
  * as is one that a key followed, or a wheel turned further than `NEAR` (a trackpad rolls out a little).
  */
@@ -93,7 +96,9 @@ function guardTaps(root: ShadowRoot | Document): () => void {
     const at = event.timeStamp;
     rolled = 0;
     const quick = last !== null && at - last.at < QUICK && Math.hypot(x - last.x, y - last.y) <= NEAR;
-    const judged = now.element && !now.element.matches(ON_MAP) && !now.element.closest('[data-halts]');
+    const place = now.element?.matches(ON_MAP) ?? true;
+    const onMap = place && target.closest('.map-view') !== null;
+    const judged = now.element && !(onMap && last?.onMap) && !now.element.closest('[data-halts]');
     const stood = () =>
       last!.around.some((one) => Math.hypot(one.x - x, one.y - y) < STEP && same(one, now)) && same(controlAt(root, last!.x, last!.y), last!);
     dropping = !!judged && quick && !same(last!, now) && !stood();
@@ -102,7 +107,7 @@ function guardTaps(root: ShadowRoot | Document): () => void {
       console.debug('roborock-dashboard-card: controls: a tap ignored (%s)', 'another control came under the finger');
       stop(event);
     } else {
-      last = { ...now, at, x, y, around: aroundOf(root, x, y) };
+      last = { ...now, onMap, at, x, y, around: aroundOf(root, x, y) };
     }
   };
   const rest = (event: Event) => {
