@@ -1286,7 +1286,7 @@ applies; those before `settings_changed` before the robot is asked, too:
 | `robot_busy` | As for [`order`](#order). |
 | `map_changed` | As for `rooms`. |
 | `not_offered` | A room is not on the map, or is given twice. |
-| `not_custom` | The robot is not in Customize, as far as the integration knows, or it is not sure of it: a change of the mode got no answer, or one of its values is SmartPlan's. |
+| `not_custom` | The robot is not in Customize, as far as the integration knows, or it is not sure of it: a change of the mode got no answer, or its suction or water is SmartPlan's. |
 | `settings_changed` | The settings the robot has now are not those of `settings_version`: they were changed elsewhere, or the robot answered with others. |
 | `not_offered` | A mode the robot does not offer for a room, or a value that is neither one of its `options` (without options: its `default`) nor the one the room has already in that mode. |
 | `too_many` | More than 16 rooms would have settings of their own, on a robot that keeps no more (without feature 77). |

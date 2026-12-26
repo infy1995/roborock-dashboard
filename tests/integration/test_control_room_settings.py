@@ -977,14 +977,10 @@ async def test_an_unsure_mode_holds_back_a_reset(
 # The mode the robot is in: its table is the user's in custom mode only
 
 SMART = DOCKED | {"fan_power": 110, "water_box_mode": 209, "mop_mode": 306}
-# One value of SmartPlan is enough, also beside one of custom mode.
-MIXED = [
-    CUSTOM | {"water_box_mode": 209},
-    CUSTOM | {"fan_power": 110},
-    CUSTOM | {"mop_mode": 306},
-]
+# The suction or the water of SmartPlan is enough, also beside one of custom mode.
+MIXED = [CUSTOM | {"water_box_mode": 209}, CUSTOM | {"fan_power": 110}]
 IN_SMART_PLAN = [SMART, *MIXED]
-SMART_IDS = ["all", "water", "suction", "route"]
+SMART_IDS = ["all", "water", "suction"]
 
 
 @pytest.mark.parametrize(
@@ -1010,6 +1006,100 @@ async def test_outside_customize_no_settings_are_written(
     assert (told.code, told.reason) == ("refused", "not_custom")
     assert robot.robot.requests == []
     assert LINE.format(f"refused (not_custom: {detail})") in caplog.messages
+
+
+async def test_an_old_route_of_smart_plan_does_not_count(robot: Setup) -> None:
+    """The robot pushes the suction and the water, not the route: it left SmartPlan."""
+    await robot.poll(CUSTOM | {"mop_mode": 306})
+
+    assert (await send(robot)).code == "ok"
+    assert robot.robot.sent[-1][0] == "set_customize_clean_mode"
+
+
+@pytest.mark.usefixtures("no_spacing")
+@pytest.mark.parametrize("held_before", [False, True], ids=["core's", "ours"])
+async def test_a_smart_plan_without_an_answer_counts(
+    robot: Setup, caplog: pytest.LogCaptureFixture, held_before: bool
+) -> None:
+    """The robot may have taken it, though core still shows Customize."""
+    manager = robot.manager
+    if held_before:
+        await robot.poll(VACUUM)
+        assert await set_mode(robot, "custom") == ControlResult("ok")
+    assert (await manager.async_read_room_settings()).code == "ok"
+    robot.robot.errors["control"] = [SILENCE]
+    assert await set_mode(robot, "smart_mode") == ControlResult("timeout")
+    robot.robot.requests.clear()
+    sent = list(robot.robot.sent)
+
+    # The kept table is gone at once, not only withheld.
+    line = f"Room settings of {SHORT} forgotten: the robot may be in SmartPlan"
+    assert line in caplog.messages
+    assert await manager.async_read_room_settings() == RoomSettingsAnswer("unavailable")
+    assert manager.room_advice(robot.robot.features()) is None
+    told = await send(robot)
+    assert (told.code, told.reason, told.room_settings) == (
+        "refused",
+        "not_custom",
+        None,
+    )
+    assert robot.robot.requests == []
+    assert robot.robot.sent == sent
+
+    # Core's first update may be older than the command, the second is not.
+    await robot.poll(CUSTOM if not held_before else VACUUM, seconds=0)
+    assert manager.may_be_in_smart_plan()
+    await robot.poll(CUSTOM, seconds=0)
+    await robot.poll(CUSTOM, seconds=0)
+    assert not manager.may_be_in_smart_plan()
+    assert (await manager.async_read_room_settings()).code == "ok"
+    assert (await send(robot)).code == "ok"
+
+
+@pytest.mark.usefixtures("no_spacing")
+async def test_a_later_mode_that_went_through_ends_an_unsure_smart_plan(
+    robot: Setup,
+) -> None:
+    robot.robot.errors["control"] = [SILENCE]
+    assert await set_mode(robot, "smart_mode") == ControlResult("timeout")
+    assert await set_mode(robot, "custom") == ControlResult("ok")
+
+    assert (await send(robot)).code == "ok"
+
+
+@pytest.mark.usefixtures("no_spacing")
+async def test_a_smart_plan_of_two_commands_counts_when_one_was_silent(
+    robot: Setup,
+) -> None:
+    """A model that takes the suction and the water apart."""
+    robot.robot.control_features = dataclasses.replace(
+        FEATURES,
+        clean_modes=dataclasses.replace(
+            FEATURES.clean_modes,
+            is_set_clean_motor_mode_supported=False,
+            is_shake_mop_set_supported=False,
+        ),
+    )
+    robot.robot.errors["control"] = [SILENCE]
+    assert (await set_mode(robot, "smart_mode")).code == "timeout"
+    assert robot.robot.sent[-1][0] == "set_custom_mode"
+
+    assert robot.manager.may_be_in_smart_plan()
+    assert (await send(robot)).reason == "not_custom"
+
+
+@pytest.mark.usefixtures("no_spacing")
+async def test_a_smart_plan_of_ours_makes_the_table_forgotten(robot: Setup) -> None:
+    """There and back before any update of core's: the next read asks the robot."""
+    manager = robot.manager
+    assert (await manager.async_read_room_settings()).code == "ok"
+    assert await set_mode(robot, "smart_mode") == ControlResult("ok")
+    assert await set_mode(robot, "custom") == ControlResult("ok")
+    robot.robot.table = TABLE[:2]
+    robot.robot.requests.clear()
+
+    assert await manager.async_read_room_settings() == answer(TABLE[:2])
+    assert robot.robot.requests == [READ]
 
 
 @pytest.mark.usefixtures("no_spacing", "vacuuming")

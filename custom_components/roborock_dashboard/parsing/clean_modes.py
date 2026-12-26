@@ -21,7 +21,6 @@ Compared with the app plugin. Nothing here sends or logs anything.
 
 from __future__ import annotations
 
-from collections.abc import Iterable
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Final, Literal, TypeVar, cast
@@ -84,6 +83,7 @@ __all__ = [
     "is_unresolvable_water_level",
     "parse_clean_status",
     "product_nickname",
+    "smart_plan_code",
 ]
 
 
@@ -806,13 +806,33 @@ def _rules_mode(mode: AppMode | None) -> CleaningMode | None:
     return CleaningMode(mode)
 
 
-def has_smart_plan_code(codes: Iterable[int | None]) -> bool:
-    """Whether any code of the suction, the water and the route is SmartPlan's.
+def has_smart_plan_code(
+    fan: int | None, water: int | None, route: int | None, *, has_water: bool
+) -> bool:
+    """Whether these codes may be those of SmartPlan.
 
-    Also beside one of custom mode, which ``get_reported_special_mode`` tells first.
+    One of SmartPlan's for the suction or the water is enough, also beside one of
+    custom mode, which ``get_reported_special_mode`` tells first. The route counts only
+    where the suction or the water is not known: the robot pushes those two but not the
+    route, so beside two others an old route says that SmartPlan was just left.
+    ``has_water``: whether the model has a water setting; else the suction decides.
     """
-    smart = (VacuumModes.SMART_MODE, WaterModes.SMART_MODE, CleanRoutes.SMART_MODE)
-    return any(code == mode.code for code, mode in zip(codes, smart, strict=True))
+    if fan == VacuumModes.SMART_MODE.code:
+        return True
+    if has_water and water == WaterModes.SMART_MODE.code:
+        return True
+    known = fan is not None and (water is not None or not has_water)
+    return not known and route == CleanRoutes.SMART_MODE.code
+
+
+def smart_plan_code(key: str) -> int | None:
+    """SmartPlan's code of a setting of the cleaning; ``None`` for the passes."""
+    codes = {
+        "fan": VacuumModes.SMART_MODE.code,
+        "water": WaterModes.SMART_MODE.code,
+        "route": CleanRoutes.SMART_MODE.code,
+    }
+    return codes.get(key)
 
 
 def has_vac_then_mop(features: CleanModeFeatures) -> bool:

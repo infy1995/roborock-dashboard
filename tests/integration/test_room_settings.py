@@ -25,6 +25,9 @@ from custom_components.roborock_dashboard.live import ActionFeatures
 from custom_components.roborock_dashboard.manager import RoomSettingsAnswer
 from custom_components.roborock_dashboard.map_bound import Kept, MapChangedError
 from custom_components.roborock_dashboard.parsing import MapRooms
+from custom_components.roborock_dashboard.parsing.clean_modes import (
+    has_smart_plan_code,
+)
 from custom_components.roborock_dashboard.parsing.room_settings import RoomTable
 from custom_components.roborock_dashboard.source import (
     RawCommandSource,
@@ -753,8 +756,15 @@ WHY = "the robot may be in SmartPlan"
 
 @pytest.mark.parametrize(
     "values",
-    [SMART_PLAN, *({key: value} for key, value in SMART_PLAN.items())],
-    ids=["all", "suction", "water", "route"],
+    [
+        SMART_PLAN,
+        {"fan_power": 110},
+        {"water_box_mode": 209},
+        # The route decides only where one of the two others is not known.
+        {"fan_power": None, "mop_mode": 306},
+        {"water_box_mode": None, "mop_mode": 306},
+    ],
+    ids=["all", "suction", "water", "route, no suction", "route, no water"],
 )
 async def test_in_smart_plan_the_robot_is_not_asked(
     robot: Setup, caplog: pytest.LogCaptureFixture, values: dict[str, int]
@@ -772,7 +782,11 @@ async def test_in_smart_plan_the_robot_is_not_asked(
     assert reads(robot) == 0
 
 
-@pytest.mark.parametrize("values", [DOCKED, DOCKED | CUSTOM], ids=["plain", "custom"])
+@pytest.mark.parametrize(
+    "values",
+    [DOCKED, DOCKED | CUSTOM, DOCKED | CUSTOM | {"mop_mode": 306}],
+    ids=["plain", "custom", "an old route of SmartPlan"],
+)
 async def test_outside_smart_plan_the_table_is_the_user_s(
     robot: Setup, values: dict[str, Any]
 ) -> None:
@@ -818,3 +832,20 @@ async def test_smart_plan_that_only_our_own_answer_told_counts(robot: Setup) -> 
     await robot.manager.async_read_clean_status()
 
     assert robot.manager.may_be_in_smart_plan()
+
+
+def test_the_suction_alone_decides_on_a_model_without_water() -> None:
+    assert has_smart_plan_code(110, None, None, has_water=False)
+    assert has_smart_plan_code(None, None, 306, has_water=False)
+    assert not has_smart_plan_code(102, None, 306, has_water=False)
+    assert not has_smart_plan_code(102, 209, 306, has_water=False)
+
+
+async def test_the_suggestion_says_why_it_is_none_in_smart_plan(
+    robot: Setup, caplog: pytest.LogCaptureFixture
+) -> None:
+    assert await read(robot) == answer()
+    await robot.poll(DOCKED | SMART_PLAN, seconds=0)
+
+    assert robot.manager.room_advice(robot.robot.features()) is None
+    assert f"Room advice of {SHORT}: none ({WHY})" in caplog.messages

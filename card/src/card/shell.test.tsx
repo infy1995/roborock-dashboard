@@ -3542,7 +3542,7 @@ describe('the settings of the rooms in the shell', () => {
     { id: 'history', titleKey: 'panel.history', icon: 'history', component: () => <div /> },
   ];
 
-  async function showRooms(options: { mode?: string; controls?: boolean; features?: object; grid?: null | object; order?: number[]; modes?: object[]; cleaningModes?: string[]; editable?: boolean } = {}) {
+  async function showRooms(options: { mode?: string; controls?: boolean; features?: object; grid?: null | object; order?: number[]; modes?: object[]; cleaningModes?: string[]; editable?: boolean; live?: object } = {}) {
     const fake = fakeConnection();
     const sent: { type: string; action?: string }[] = [];
     let held: Promise<void> | null = null;
@@ -3596,6 +3596,7 @@ describe('the settings of the rooms in the shell', () => {
           map_rooms_version: version,
           cleaning: { ...liveActive.cleaning, mode, settings: [], ...(options.cleaningModes && { modes: options.cleaningModes }), editable: options.editable ?? true },
           control_features: { order: false, skip: false, add_area: false, room_settings: true, custom_start: true, ...options.features },
+          ...options.live,
         }),
       );
     await send();
@@ -3788,6 +3789,25 @@ describe('the settings of the rooms in the shell', () => {
     await settle();
     expect(actions()).toEqual(['set_setting', 'reset_room_settings']);
     expect([data.controls!.reset, data.controls!.roomSettings]).toEqual([null, null]);
+  });
+
+  it('deletes nothing, and leaves the mode, for a user who may not', async () => {
+    const options: { live?: object } = {};
+    const { sent, send } = await showRooms(options);
+    await rowsShown();
+    // The page is open as the right goes, and a tap on what was drawn before comes after it.
+    await act(() => data.controls!.roomSettings!.reset!.open());
+    await act(() => data.controls!.reset!.agree(true));
+    const old = data.controls!.reset!;
+    options.live = { can_reset_rooms: false };
+    await send();
+    await act(() => {
+      old.confirm();
+    });
+    await settle();
+    expect(sent.filter(({ action }) => action !== undefined)).toEqual([]);
+    expect(data.controls!.reset).toBeNull();
+    expect(data.controls!.roomSettings!.reset!.denied).toBe(true);
   });
 
   it.each([

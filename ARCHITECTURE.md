@@ -771,9 +771,14 @@ request -> memory (10 s, this map and version of its rooms), else the control sl
 
 In SmartPlan the robot answers this command with a plan of SmartPlan's own, not with the
 user's table. So `MapBound` gets `withheld` (`_smart_plan_reason`): while the robot is or may be in SmartPlan
-(`may_be_in_smart_plan`: any code of SmartPlan's in core's status with what our controls set, a held
-value and the unsure one alike), it asks nothing, drops an answer that came meanwhile and gives nothing from
-memory. `forget_withheld`, at each update of core's, forgets the table, so that the
+(`may_be_in_smart_plan`: the suction or the water is SmartPlan's in core's status with what our controls set, a held
+value and the unsure one alike, or in our own recent `get_status`; the route, which is not pushed, counts only
+where one of the two is not known), it asks nothing, drops an answer that came meanwhile and gives nothing from
+memory. A command to SmartPlan without an answer counts too: `note_unanswered` keeps its codes in
+`_maybe_smart`, also when nothing was held before, and they end as a held code does (core shows a newer one, its
+update had its turn, our own answer, or a later control sets that setting). The starts with settings of their own do not look at
+them. `forget_withheld`, at each update of core's and as the settings are built again after a control
+(`_refresh_cleaning`), forgets the table, so that the
 first read after SmartPlan goes to the robot at once. Clients, `room_advice` and the controls that need the
 table get `unavailable`.
 
@@ -822,7 +827,8 @@ request -> check: feature, robot waiting (as `order`), map and grid, rooms, sure
 - `CommandRule.table` adds the settings known after the control to its answer, whatever its code, so a
   client whose version was old has the new one. Core is not asked for a refresh, as it
   holds nothing of the table;
-- known limit: SmartPlan chosen in the app shows only with core's next poll. When the user's read and that of
+- known limit: SmartPlan chosen in the app is not known until core shows it (usually a push within
+  seconds, else its next poll). When the user's read and that of
   the change both fall in that time, the versions agree and SmartPlan's plan of the other rooms is stored as
   the user's. One more read of the status before each change would close it; it is left out.
 

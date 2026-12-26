@@ -174,8 +174,9 @@ state of a board says so (FRONTEND rule 10).
   never as no order. The settings of each room (`get_customize_clean_mode`, for
   `roborock_dashboard/room_settings`) are read by the same rules, on a robot with the mode
   custom, and around a change of them and before a start with them (below) without the 10 s. In SmartPlan the robot
-  answers with a plan of SmartPlan's own, so while it is or may be in it (one of the suction, water and route is
-  SmartPlan's, by core's status with what our controls set, also an unsure one) nothing is asked, an answer
+  answers with a plan of SmartPlan's own, so while it is or may be in it (the suction or the water is
+  SmartPlan's, by core's status with what our controls set, also an unsure one or one of a command to SmartPlan
+  without an answer; the route, which the robot does not push, counts only where one of the two is not known) nothing is asked, an answer
   that came meanwhile is dropped, a table kept from before is forgotten, and all that needs it (also the suggestions)
   is `unavailable`. An answer that is no
   table of rooms, or names none of the map, is told as such, never as rooms
@@ -382,8 +383,8 @@ state of a board says so (FRONTEND rule 10).
   the same control, and that decides: `ok` with the change there, whatever the robot
   answered to the write, `timeout` when it said ok without it; without a read-back of
   the same map and rooms the answer to the write counts, and the next request of a client reads them without the 10 s. The three may hold the slot for up to about a minute,
-  longer when the MQTT connection itself hangs. Known limit: SmartPlan chosen in the app shows here only with
-  core's next poll. When both the user's read and that of the change fall in that time, the versions agree and
+  longer when the MQTT connection itself hangs. Known limit: SmartPlan chosen in the app is not known here
+  until core shows it (usually a push within seconds, else its next poll). When both the user's read and that of the change fall in that time, the versions agree and
   SmartPlan's plan of the other rooms is saved as the user's. Closing it needs one more read of the
   status before each change, which is left out.
 - The order and the settings of the rooms (`set_clean_sequence` and

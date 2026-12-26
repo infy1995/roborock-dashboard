@@ -138,6 +138,7 @@ from .parsing.clean_modes import (
     has_smart_plan_code,
     has_vac_then_mop,
     is_unresolvable_water_level,
+    smart_plan_code,
 )
 from .parsing.dock_task import (
     DOCK_WORK_STATES,
@@ -624,6 +625,9 @@ class VacuumManager:
         # updates keep each, so a value the robot did not take shows for a
         # moment only.
         self._held: dict[int, _HeldCode] = {}
+        # SmartPlan's codes of a command of ours without an answer: the robot may be
+        # in SmartPlan (``may_be_in_smart_plan``). They end as those held do.
+        self._maybe_smart: dict[int, _HeldCode] = {}
         self._cleaning_logged: tuple[str | None, bool] | str | None = None
         self._rooms_passes_logged: bool | None = None
         self._unknown_errors_logged: tuple[str, ...] = ()
@@ -1265,17 +1269,24 @@ class VacuumManager:
         the next one, normally core's read-back (core's next poll when no push
         came before it), shows core's codes.
         """
-        for held in self._held.values():
-            held.updates += 1
         # Our answer, or core's read-back has had its turn: the robot's own.
-        self._held = {
+        self._held = self._still_held(self._held, codes, answer=answer)
+        self._maybe_smart = self._still_held(self._maybe_smart, codes, answer=answer)
+        self._shown_codes = self._trusted_codes(self._with_held(codes), source)
+
+    def _still_held(
+        self, codes_held: dict[int, _HeldCode], codes: ShownCodes, *, answer: bool
+    ) -> dict[int, _HeldCode]:
+        """Those of the held codes that a newer source did not end."""
+        for held in codes_held.values():
+            held.updates += 1
+        return {
             index: held
-            for index, held in self._held.items()
+            for index, held in codes_held.items()
             if not answer
             and held.updates <= HELD_CORE_UPDATES
             and self._is_old_code(index, codes[index], held)
         }
-        self._shown_codes = self._trusted_codes(self._with_held(codes), source)
 
     def _is_old_code(self, index: int, code: int | None, held: _HeldCode) -> bool:
         """Whether core's code is no news since the command that set ``held``.
@@ -1319,28 +1330,46 @@ class VacuumManager:
     def may_be_in_smart_plan(self) -> bool:
         """Whether the robot is in SmartPlan, or may be, by anything known of it.
 
-        One value that is SmartPlan's is enough, sure or not, also beside one of custom
-        mode. The robot then answers a plan of its own for the settings of each room.
+        The suction or the water decides, sure or not, also beside custom mode's
+        (``has_smart_plan_code``), as does a command to SmartPlan that got no answer.
+        The robot then answers a plan of its own for the settings of each room.
         """
-        known = [self.known_codes()[:3], self.known_codes(unsure=True)[:3]]
+        now = self.known_codes()
+        maybe = list(now)
+        for index, held in self._maybe_smart.items():
+            if self._is_old_code(index, now[index], held):
+                maybe[index] = held.sent
+        known = [
+            now[:3],
+            self.known_codes(unsure=True)[:3],
+            (maybe[0], maybe[1], maybe[2]),
+        ]
         if (answer := self.clean_status) is not None:
             known.append((answer.fan_power, answer.water_box_mode, answer.mop_mode))
-        return any(has_smart_plan_code(codes) for codes in known)
+        features = self._clean_mode_features()
+        has_water = features is None or features.is_support_water_mode
+        return any(has_smart_plan_code(*codes, has_water=has_water) for codes in known)
 
     def _smart_plan_reason(self) -> str | None:
         """Why the settings of each room are not the user's own now, if so."""
         return "the robot may be in SmartPlan" if self.may_be_in_smart_plan() else None
 
-    def note_unanswered(self, keys: Collection[str]) -> None:
+    def note_unanswered(self, sent: Mapping[str, int]) -> None:
         """A command that sets these got no answer: the robot may have done it.
 
         What an earlier control set there is not sure any more, until core shows
         a newer code or its update has had its turn, counted from now. The card
         shows core's code meanwhile. The caller then calls ``refresh_cleaning``.
+        Where it was SmartPlan's, the robot may be in it now, for as long, whatever
+        was set before (``may_be_in_smart_plan``).
         """
         shown = list(self._shown_values())
         core = cleaning_values(self.coordinator.properties_api.status)
-        unsure = [key for key in keys if _SHOWN_INDEX[key] in self._held]
+        for key, code in sent.items():
+            if code == smart_plan_code(key):
+                index = _SHOWN_INDEX[key]
+                self._maybe_smart[index] = _HeldCode(code, core[index])
+        unsure = [key for key in sent if _SHOWN_INDEX[key] in self._held]
         if not unsure:
             return
         for key in unsure:
@@ -1422,7 +1451,7 @@ class VacuumManager:
         shown = list(self._shown_values())
         core = cleaning_values(self.coordinator.properties_api.status)
         features = self._clean_mode_features()
-        for held in self._held.values():
+        for held in (*self._held.values(), *self._maybe_smart.values()):
             # The read-back comes after this control now: core may not have read
             # what the ones before it set (a route is never pushed).
             held.updates = 0
@@ -1430,6 +1459,7 @@ class VacuumManager:
         newer: list[str] = []
         for key, code in sent.items():
             index = _SHOWN_INDEX[key]
+            self._maybe_smart.pop(index, None)
             if core[index] not in (before[key], code) and not (
                 index == _SHOWN_INDEX["water"]
                 and features is not None

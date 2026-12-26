@@ -1054,8 +1054,8 @@ class SimulatedVacuum(V1VacuumSimulator):
         Of every room, and never the user's, which a write goes to in any mode.
         """
         status = self.status
-        now = (status.fan_power, status.water_box_mode, status.mop_mode)
-        if not any(code == smart for code, smart in zip(now, SMART_PLAN, strict=True)):
+        fan, water, _ = SMART_PLAN
+        if status.fan_power != fan and status.water_box_mode != water:
             return list(self.room_table)
         return [
             {

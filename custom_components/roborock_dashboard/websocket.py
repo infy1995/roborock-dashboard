@@ -791,7 +791,7 @@ def live_payload(
     photos_tab: bool,
     *,
     locked: Collection[str],
-    can_reset_rooms: bool = False,
+    can_reset_rooms: bool,
 ) -> dict[str, Any]:
     """Return the live clean as plain JSON: no device ids, no raw device dicts.
 

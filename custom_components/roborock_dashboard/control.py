@@ -3488,7 +3488,7 @@ def _note_control(
             before[key] = core[key]
     manager.note_sent_values(sent, before)
     if unanswered:
-        manager.note_unanswered(_sent_values([commands[len(befores)]]).keys())
+        manager.note_unanswered(_sent_values([commands[len(befores)]]))
     _note_sequence(manager, commands, len(befores))
     manager.refresh_cleaning()
 

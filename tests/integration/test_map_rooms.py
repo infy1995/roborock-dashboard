@@ -699,7 +699,10 @@ async def test_the_live_push_holds_the_rooms_of_a_room_clean(
     api.status.state = RoborockStateCode.charging
     manager._on_update()
     assert manager.live.task_rooms is None
-    assert live_payload(manager.live, False, locked=())["task_rooms"] is None
+    assert (
+        live_payload(manager.live, False, locked=(), can_reset_rooms=True)["task_rooms"]
+        is None
+    )
 
 
 ZONE = (300, 200, 400, 200, 400, 300, 300, 300)
@@ -754,14 +757,19 @@ async def test_the_live_push_holds_the_zones_and_walls_of_the_map(
     # One block that cannot be read: only its kind is not known.
     hold(api, drawn(rest=block(10) + block(12, bytes(5))))
     manager._on_update()
-    told = live_payload(manager.live, False, locked=())["map_limits"]
+    told = live_payload(manager.live, False, locked=(), can_reset_rooms=True)[
+        "map_limits"
+    ]
     assert (len(told["no_go"]), told["no_mop"], told["walls"]) == (1, None, [])
 
     # No kind can be read: nothing is told, and the rooms stay.
     hold(api, the_file())
     manager._on_update()
     assert manager.live.map_limits is None
-    assert live_payload(manager.live, False, locked=())["map_limits"] is None
+    assert (
+        live_payload(manager.live, False, locked=(), can_reset_rooms=True)["map_limits"]
+        is None
+    )
     assert manager.live.map_rooms_version == version
     api.command.send.assert_not_called()
 
