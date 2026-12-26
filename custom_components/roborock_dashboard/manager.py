@@ -5482,7 +5482,7 @@ class VacuumManager:
             (
                 record_id
                 for record_id in self.history.map_candidates()
-                if record_id not in self._maps_given_up
+                if self._map_given_up(record_id) is None
                 and self.past_maps.get(record_id) is None
                 and record_id in listed
                 and (pause.paused or now >= retries.get(record_id, (0, now))[1])
@@ -5548,7 +5548,7 @@ class VacuumManager:
                 reasons[record_id] = "not listed by the robot"
         by_reason: dict[str, list[int]] = {}
         for record_id, why in sorted(reasons.items(), reverse=True):
-            if record_id not in self._maps_given_up and (
+            if self._map_given_up(record_id) is None and (
                 self.past_maps.get(record_id) is None
             ):
                 by_reason.setdefault(why, []).append(record_id)
@@ -5722,7 +5722,8 @@ class VacuumManager:
 
         A patrol says nothing of the maps of cleans, nor they of its own: its
         timeout ends at most its own record, on a sign after its previous one or
-        at the third (which counts, without a sign), and never stops the maps.
+        at the third (which counts, without a sign, and is not the end when a sign
+        follows, ``_map_given_up``), and never stops the maps.
         """
         pause = self.photos.pause
         previous = pause.map_timeouts.get(record_id)
@@ -5738,6 +5739,8 @@ class VacuumManager:
             else:
                 self._map_again(record_id, "the robot did not answer")
             if not signed:
+                if timeouts >= PATROL_MAP_TIMEOUTS:
+                    pause.unproven_patrols.add(record_id)
                 self.photos.note_timeout()
             return
         pause.map_timeout_proofs = pause.proofs
@@ -5875,11 +5878,26 @@ class VacuumManager:
             why,
         )
 
+    def _map_given_up(self, record_id: int) -> str | None:
+        """Why the map of this record is given up now, if it is.
+
+        A patrol given up without a sign that MQTT works is not after the next
+        sign: one more request, which gives it up for the run if it is silent.
+        """
+        pause = self.photos.pause
+        if (
+            record_id in pause.unproven_patrols
+            and pause.proofs > pause.map_timeouts[record_id][1]
+        ):
+            return None
+        return self._maps_given_up.get(record_id)
+
     def _give_up_map(self, record_id: int, reason: str, early: bool = False) -> None:
         if early:
             self._no_early_map(record_id, reason)
             return
         self._maps_given_up[record_id] = reason
+        self.photos.pause.unproven_patrols.discard(record_id)
         self.photos.pause.map_retries.pop(record_id, None)
         _LOGGER.debug(
             "Past map of %s: given up record %s: %s",
@@ -6077,9 +6095,8 @@ class VacuumManager:
         request for the same record is waited for, any other request is not
         abandoned), the run's photo or map job is free and the record is read
         for good or its clean has ended (``why_not_ended``), then also while the
-        dock works (never so for a patrol). Nothing is asked while the robot
-        patrols. Such a request is the one request of this vacuum. Never
-        raises.
+        dock works (never so for a patrol, nor while the robot patrols). Such a
+        request is the one request of this vacuum. Never raises.
         """
         answer = self._past_map_answer(record_id, fetch)
         if isinstance(answer, PastMapAnswer):
@@ -6100,7 +6117,7 @@ class VacuumManager:
             return PastMapAnswer("ready")
         if self._stopped:
             return self._map_refused("unavailable", "stopping")
-        if (why := self._maps_given_up.get(record_id)) is not None:
+        if (why := self._map_given_up(record_id)) is not None:
             return self._map_refused("unavailable", f"given up: {why}")
         if (why := self._maps_unkept.get(record_id)) is not None:
             return self._map_refused("unavailable", why)
@@ -6151,7 +6168,7 @@ class VacuumManager:
             return REASON_SAVING_OFF
         if not self.source.supports_past_maps:
             return "robot or library has no past maps"
-        if (why := self._maps_given_up.get(record_id)) is not None:
+        if (why := self._map_given_up(record_id)) is not None:
             return f"given up: {why}"
         if self._maps_stopped:
             return "maps stopped for this run"
@@ -6172,11 +6189,12 @@ class VacuumManager:
             return "obstacle photo request in flight"
         if self._map_task is not None:
             return "past map request for another record in flight"
-        if is_on_patrol(self.coordinator.properties_api.status):
-            return "the robot is on patrol"
         final = self.history.is_final(record_id)
-        if not final and self.history.is_patrol(record_id):
-            return "a patrol that is not read for good yet"
+        if self.history.is_patrol(record_id):
+            if is_on_patrol(self.coordinator.properties_api.status):
+                return "the robot is on patrol"
+            if not final:
+                return "a patrol that is not read for good yet"
         if not final and (
             why := self._activity.why_not_ended(
                 self.live.timeline, self._begin_of(record_id)

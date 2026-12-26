@@ -1,6 +1,7 @@
 import asyncio
 import json
 import logging
+import struct
 from collections.abc import Callable
 from contextlib import nullcontext
 from pathlib import Path
@@ -1463,13 +1464,33 @@ async def test_a_cut_off_answer_has_no_layers(
     assert caplog.messages.count("Past map layers not cut: truncated") == 2
 
 
-async def test_the_map_of_a_patrol_is_drawn_without_the_mop_path() -> None:
-    """With core's option on, where the flags of an earlier clean would show."""
-    path = HOUSE.sweep(KITCHEN)
-    raw = HOUSE.map_bytes(MapState(path=path, obstacles=()))
-    flagged = raw + block(18, b"\x01" * len(path), count=len(path))
+_PATROL_WAY = HOUSE.sweep(KITCHEN)
+_X, _Y = HOUSE.center(KITCHEN)
+_OBSTACLE = struct.pack("<HHH", _X, _Y, 3)
+
+
+@pytest.mark.parametrize(
+    ("drawable", "mark"),
+    [
+        (Drawable.MOP_PATH, block(18, b"\x01" * len(_PATROL_WAY))),
+        (Drawable.OBSTACLES, block(13, _OBSTACLE, count=1)),
+        (Drawable.IGNORED_OBSTACLES, block(14, _OBSTACLE, count=1)),
+        (Drawable.OBSTACLES_WITH_PHOTO, block(15, _OBSTACLE, count=1)),
+        (Drawable.IGNORED_OBSTACLES_WITH_PHOTO, block(16, _OBSTACLE, count=1)),
+        (
+            Drawable.ZONES,
+            block(6, struct.pack("<HHHH", _X, _Y, _X + 900, _Y + 900), count=1),
+        ),
+    ],
+    ids=lambda value: value.name if isinstance(value, Drawable) else "",
+)
+async def test_the_map_of_a_patrol_is_drawn_without_the_marks_of_cleans(
+    drawable: Drawable, mark: bytes
+) -> None:
+    """With core's option on, where what is of an earlier clean would show."""
+    raw = HOUSE.map_bytes(MapState(path=_PATROL_WAY, obstacles=()))
     drawables = [name for name, on in DEFAULT_DRAWABLES.items() if on]
-    config = MapParserConfig(drawables=[*drawables, Drawable.MOP_PATH])
+    config = MapParserConfig(drawables=[*drawables, drawable])
 
     async def drawn(answer: bytes, *, patrol: bool) -> PastMap:
         api, robot = make_map_api(answer=answer)
@@ -1481,8 +1502,8 @@ async def test_the_map_of_a_patrol_is_drawn_without_the_mop_path() -> None:
         return found
 
     plain = await drawn(raw, patrol=False)
-    assert (await drawn(flagged, patrol=False)).png != plain.png
-    patrol = await drawn(flagged, patrol=True)
+    assert (await drawn(raw + mark, patrol=False)).png != plain.png
+    patrol = await drawn(raw + mark, patrol=True)
     assert patrol.png == plain.png
     # Its layers are not even cut.
     assert (patrol.layers, patrol.layers_error) == (None, None)

@@ -60,6 +60,9 @@ class RequestPause:
     maps_received: bool = False
     map_timeouts: dict[int, tuple[int, int]] = field(default_factory=dict)
     map_timeout_proofs: int | None = None
+    # Patrols whose map was given up without a sign that MQTT works: one after their
+    # last timeout has them asked once more.
+    unproven_patrols: set[int] = field(default_factory=set)
     # Records whose map request got no answer (a timeout, or a failure of
     # ours): record id -> how often, and when it is asked again.
     map_retries: dict[int, tuple[int, float]] = field(default_factory=dict)

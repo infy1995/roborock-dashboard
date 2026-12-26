@@ -16,6 +16,9 @@ from .map_file import MapFile, MapFileParseError, split_map_file
 # The charger, the grid, the path, the clean zones, the selected rooms, the
 # carpet and mopped flags, the mop path flags and the dirt rectangles.
 LAYER_BLOCKS: Final = frozenset({1, 2, 3, 6, 11, 17, 18, 42})
+# What the robot sends in the map of a patrol too, but of the cleans before it: the
+# clean zones, the four kinds of obstacles and the mop path flags.
+CLEAN_MARKS: Final = frozenset({6, 13, 14, 15, 16, 18})
 # The version of what a layer file holds; it is part of the file's name.
 LAYERS_VERSION: Final = 1
 
@@ -62,14 +65,13 @@ def cut_layers(data: bytes) -> bytes:
     )
 
 
-def without_mop_path(data: bytes) -> bytes:
-    """Return a map file without its mop path flags (block 18).
+def without_clean_marks(data: bytes) -> bytes:
+    """Return the map file of a patrol without the blocks of ``CLEAN_MARKS``.
 
-    The flags say which parts of the route were mopped. The robot sends them in the
-    map of a patrol too, which mops nothing, and a map drawn with the mop path would
-    show it as mopping. Everything else stays byte for byte, also the digest that ends
-    a robot's file, which the library does not check. Raises ``MapFileParseError`` as
-    ``cut_layers`` does.
+    A map drawn with options for them would show the patrol as mopping, and what
+    earlier cleans met or were asked to clean. Everything else stays byte for
+    byte, also the digest that ends a robot's file, which the library does not check.
+    Raises ``MapFileParseError`` as ``cut_layers`` does.
     """
     source = split_map_file(data)
     if source.truncated:
@@ -78,7 +80,7 @@ def without_mop_path(data: bytes) -> bytes:
     body = b"".join(
         block.header + block.payload
         for block in source.blocks
-        if block.type != BlockType.MOP_PATH_FLAGS
+        if block.type not in CLEAN_MARKS
     )
     removed = len(data) - len(header) - len(body)
     length = int.from_bytes(header[4:8], "little") - removed

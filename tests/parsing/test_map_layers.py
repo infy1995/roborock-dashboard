@@ -12,7 +12,7 @@ from custom_components.roborock_dashboard.parsing import (
     has_mopped,
     read_layers,
     split_map_file,
-    without_mop_path,
+    without_clean_marks,
 )
 from tests.map_helpers import block, layered_map_file, le, map_file
 
@@ -121,7 +121,7 @@ def test_read_layers_gives_the_cut_back() -> None:
     assert result == split_map_file(cut)
 
 
-def test_without_the_mop_path_the_file_is_as_if_the_robot_had_sent_none() -> None:
+def test_without_the_marks_of_cleans_the_file_is_as_if_none_were_sent() -> None:
     fields = {"major": 3, "minor": 4, "index": 70000, "sequence": 80000}
     others = [block(3, le(1, 4) * 4, count=2), block(9, b"zones"), block(17, b"\x04")]
     extra = b"SOURCE-HEADER-EXTRA"
@@ -129,21 +129,22 @@ def test_without_the_mop_path_the_file_is_as_if_the_robot_had_sent_none() -> Non
         *others[:2],
         block(18, bytes([0, 1, 1, 0]), count=4),
         others[2],
+        *(block(kind, b"mark", count=1) for kind in (6, 13, 14, 15, 16)),
         block(18, b""),
         header_extra=extra,
         **fields,
     )
 
     without = map_file(*others, header_extra=extra, **fields)
-    assert without_mop_path(source) == without
-    assert without_mop_path(without) == without
+    assert without_clean_marks(source) == without
+    assert without_clean_marks(without) == without
 
 
 def test_a_header_with_too_small_a_length_is_no_reason_to_fail() -> None:
     """The library does not go by the length either."""
     source = map_file(block(3, le(1, 4) * 4, count=2), block(18, bytes(4), count=4))
     wrong = source[:4] + bytes(4) + source[8:]
-    without = without_mop_path(wrong)
+    without = without_clean_marks(wrong)
     assert without[4:8] == bytes(4)
     assert [b.type for b in split_map_file(without).blocks] == [3]
 
@@ -151,11 +152,11 @@ def test_a_header_with_too_small_a_length_is_no_reason_to_fail() -> None:
 @pytest.mark.parametrize("data", [b"", b"no map file", b"rr" + bytes(40)])
 def test_no_mop_path_is_taken_out_of_an_unreadable_file(data: bytes) -> None:
     with pytest.raises(MapFileParseError):
-        without_mop_path(data)
+        without_clean_marks(data)
 
 
 @pytest.mark.parametrize("mop_path", [b"", block(18, b"\x01")])
 def test_nor_out_of_a_file_that_was_cut_off(mop_path: bytes) -> None:
     source = map_file(block(3, le(1, 4) * 4, count=2), mop_path)
     with pytest.raises(MapFileParseError, match="truncated"):
-        without_mop_path(source + b"\x03\x00\x08\x00")
+        without_clean_marks(source + b"\x03\x00\x08\x00")

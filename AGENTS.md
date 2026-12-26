@@ -730,12 +730,14 @@ state of a board says so (FRONTEND rule 10).
 - The map of a patrol is read as that of a clean, with the same command, option and gates:
   in the background after the maps of all cleans that are due, the newest first (a clean
   whose map got no answer twice waits behind the patrols), or on a
-  user's open, and never early nor, as that of a clean, while the robot patrols. Only its
+  user's open, and never early nor while the robot patrols (then an open still gets that of a
+  clean, the background asks for none). Only its
   picture is kept, drawn without the
-  mop path: its obstacles and mopped flags are of earlier cleans. It has no pins (nor has
+  obstacles, the mop path and the asked zones, which are of earlier cleans. It has no pins (nor has
   one that an older version kept), no layers, not by a back-read either, and gives nothing
   to its row of figures. A timeout of it counts towards the pause as any, but gives up at
-  most that record (after a sign since its previous timeout, or at the third) and never
+  most that record (after a sign since its previous timeout, or at the third; after the third the next
+  sign that MQTT works has it asked once more, and its silence is then final for the run) and never
   stops the maps of the vacuum, and it is no sign for or against them.
 - The integration keeps one row of figures per finished clean
   (`roborock_dashboard.cleans.<hash>`): the record's raw codes and numbers,

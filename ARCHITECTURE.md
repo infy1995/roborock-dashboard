@@ -1992,20 +1992,22 @@ counts towards the pause.
 #### The map of a patrol
 
 A patrol's map goes the same way, with what is said here. The robot sends it with the
-obstacles and the mopped flags of the cleans before, so only the picture is kept:
-`record_map(begin, patrol=True)` takes the flags out of the file (`without_mop_path`), as
-core's option for the mop path would draw them, and cuts no layers. A file that cannot be
+obstacles and the mop path flags of the cleans before, so only the picture is kept:
+`record_map(begin, patrol=True)` takes the blocks of `CLEAN_MARKS` (these and the asked zones) out of the file
+(`without_clean_marks`), as core's options for the map would draw them, and cuts no layers. A file that cannot be
 cut is `unparseable`, an answer with no map. `_keep_past_map` stores it without pins and
 stops there: `CleanHistory.layer_candidates`, which the back-read goes by, has no patrol,
 and `_async_sync_rows` gives the row of a patrol neither a kept map nor a layer file, also
 of an older version. `_map_to_show` drops the pins of such an old map too; its picture stays as
 it was drawn.
 
-A patrol is never asked early, and while the robot patrols no map at all is asked
-(`_map_busy`). Its timeouts say nothing of the maps of the cleans, nor theirs of it: they
+A patrol is never asked early, nor while the robot patrols (`_map_busy`); the background then
+asks for no map at all, an open for that of a clean as ever. Its timeouts say nothing of the maps of the cleans, nor theirs of it: they
 leave `RequestPause.map_timeout_proofs` alone and never stop the maps. A sign since the
 record's own previous timeout, or its third timeout, gives up that record; one after a
-sign counts nothing towards the pause. A map of a patrol, received or kept, does not
+sign counts nothing towards the pause. A record given up without a sign stays in
+`RequestPause.unproven_patrols`: after the next sign `_map_given_up` lets it be asked once
+more, in the order of all, and a silence of that request is one after a sign. A map of a patrol, received or kept, does not
 prove that the vacuum has past maps (`maps_received`, `_holds_map_of_a_clean`).
 `unknown_method` stops all maps, as it says that the robot has no such command.
 
@@ -2079,7 +2081,7 @@ order (`_past_map_answer`):
 4. without `fetch`: `pending`;
 5. a map request for the same record in flight: wait for it;
 6. `_map_busy`: a live read, a history request or another photo or map
-   request in flight; the robot on patrol; a patrol that is not final; a clean in
+   request in flight; for a patrol the robot on patrol or a record that is not final; a clean in
    progress whose begin
    is not known or that is this very record; the dock work; a failed core
    update; a record still read again after the dock work whose clean has not

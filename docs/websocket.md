@@ -685,8 +685,8 @@ fetched. Otherwise the robot is
 asked for the map of this one clean (the read-only `get_clean_record_map`, for
 the begin of the clean), the answer waits for it and the map is kept, when:
 
-- the vacuum is not on patrol now, and a record of a patrol is read for good (else
-  `busy`);
+- for a record of a patrol: the vacuum is not on patrol now, and the record is read for
+  good (else `busy`);
 - the option "Keep maps of past cleans" is on, the robot and the library can
   read past maps, the history is readable, the robot lists the clean, and
   reading its map was not given up or stopped in this run (otherwise the status

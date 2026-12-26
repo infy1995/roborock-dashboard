@@ -667,18 +667,19 @@ async def test_the_map_of_a_patrol_is_never_asked_early(
     assert robot_of(setup).maps() == []
 
 
-async def test_while_the_robot_patrols_an_open_is_busy_and_a_kept_map_is_shown(
+async def test_while_the_robot_patrols_the_map_of_a_patrol_is_not_asked(
     setup: Setup,
 ) -> None:
     await patrol(setup, N1)
     await news(setup, N2)
     assert await asked(setup, OLD) == PastMapAnswer("ready")
     no_map_requests(await setup.poll({"state": RoborockStateCode.patrol}))
-    for record_id in (N1, N2):  # of a clean too
-        answer = await asked(setup, record_id)
-        assert (answer.status, answer.reason) == ("busy", "the robot is on patrol")
+    answer = await asked(setup, N1)
+    assert (answer.status, answer.reason) == ("busy", "the robot is on patrol")
+    # A kept one is shown, and an open asks for that of a clean.
     assert await asked(setup, OLD) == PastMapAnswer("ready")
-    assert robot_of(setup).maps() == [OLD]
+    assert await asked(setup, N2) == PastMapAnswer("ready")
+    assert robot_of(setup).maps() == [OLD, N2]
 
 
 async def test_a_silent_patrol_is_no_reason_to_stop_the_maps_of_the_cleans(
@@ -742,6 +743,41 @@ async def test_a_patrol_silent_three_times_is_given_up_without_a_sign(
     assert not setup.manager._maps_stopped
     # Nothing says that MQTT works, so all three count: the requests pause.
     assert pause_of(setup).level == 0
+
+
+async def silent_three_times(setup: Setup) -> None:
+    """The map of the patrol N1 is given up, and nothing said that MQTT works."""
+    await patrol(setup, N1)
+    assert await asked(setup, OLD) == PastMapAnswer("ready")
+    setup.robot.errors["map"] = [timeout()] * 3
+    for seconds in (30, 300, 600):
+        assert await setup.poll(seconds=seconds) == [f"map {N1}"]
+    assert (await asked(setup, N1)).reason == f"given up: {NO_ANSWER}"
+    assert await setup.poll(seconds=3600) == []
+
+
+async def test_a_patrol_given_up_without_a_sign_is_asked_again_after_one(
+    setup: Setup,
+) -> None:
+    await silent_three_times(setup)
+    await news(setup, N2)
+    setup.robot.core_map = b"a new core map"
+    # A clean still goes first.
+    assert await setup.poll() == [f"map {N2}"]
+    assert await asked(setup, N1, fetch=False) == PastMapAnswer("pending")
+    assert await setup.poll() == [f"map {N1}"]
+    assert maps(setup).get(N1) is not None
+
+
+@pytest.mark.parametrize("last", [timeout(), PastMapUnavailable("empty")])
+async def test_that_one_more_request_is_the_last(setup: Setup, last: Exception) -> None:
+    await silent_three_times(setup)
+    setup.robot.errors["map"] = [last]
+    for number, requests in ((1, [f"map {N1}"]), (2, []), (3, [])):
+        setup.robot.core_map = b"core map %d" % number
+        assert await setup.poll(seconds=3600) == requests
+    assert N1 in setup.manager._maps_given_up
+    assert not setup.manager._maps_stopped
 
 
 async def test_a_clean_silent_twice_does_not_hold_the_patrols_back_in_a_pause(

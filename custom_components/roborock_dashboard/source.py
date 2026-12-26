@@ -47,7 +47,7 @@ from .parsing import (
     parse_timeline_page,
     past_map_from_content,
     read_map_rooms,
-    without_mop_path,
+    without_clean_marks,
 )
 from .parsing.camera_status import parse_camera_status
 from .parsing.clean_modes import (
@@ -463,8 +463,9 @@ class CleanDataSource(Protocol):
         a rotated map. ``layers`` is the layer file cut from the same answer
         before the picture is read (``cut_layers``), ``None`` with the error's
         type in ``layers_error`` when the cut failed, which never fails the
-        picture. With ``patrol`` the picture is drawn without the mop path, no
-        layers are cut, and a file that is cut off is ``unparseable`` too.
+        picture. With ``patrol`` the picture is drawn without what is of
+        earlier cleans (``without_clean_marks``), no layers are cut, and a file
+        that is cut off is ``unparseable`` too.
         """
         ...
 
@@ -1308,7 +1309,7 @@ class RawCommandSource:
         layers, layers_error = (None, None) if patrol else _cut(raw)
         try:
             if patrol:
-                raw = without_mop_path(raw)
+                raw = without_clean_marks(raw)
             # As core's trait parses its own map; this changes nothing of core's.
             content = await self._api.map_content.converter.async_parse_map_content(raw)
         except (
