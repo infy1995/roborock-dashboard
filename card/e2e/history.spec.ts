@@ -113,7 +113,7 @@ test('the history and a clean in the dark theme', async ({ page }, testInfo) => 
   const primary = 'rgb(225, 225, 225)';
   const muted = [183, 183, 183] as const;
   await setNarrow(page, card);
-  await card.getByRole('button', { name: 'Historia', exact: true }).click();
+  await openTab(card, 'Historia');
   const row = card.locator('.record').first();
   // The secondary text on a section is 60% of it mixed towards the primary one
   // (183 of 155 and 225), as it must hold 4.5:1: the day labels are in it, quiet.

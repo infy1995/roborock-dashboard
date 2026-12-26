@@ -4,7 +4,7 @@
 // map; their photos are drawings.
 import type { Locator, Page } from '@playwright/test';
 import type { RoborockDashboardCard } from '../src/card/element';
-import { CORE_MAP, drawn, expect, loadedMap, openDemo, resize, test, touchSession } from './card';
+import { CORE_MAP, drawn, expect, loadedMap, openDemo, openTab, resize, test, touchSession } from './card';
 
 /** Where the recording has its obstacles, in pixels of its map picture of 736 x 496. */
 const SPOTS = {
@@ -221,13 +221,13 @@ test('a pin at the right edge of a map as wide as its column is whole in the pan
     of.locator('.panel').evaluate((panel) => getComputedStyle(panel).marginLeft);
   expect(await reach(card)).toBe('-16px');
   const past = await openDemo(page, { state: 'past-map', view: 'panel' });
-  await past.getByRole('button', { name: 'History', exact: true }).click();
+  await openTab(past, 'History');
   // The clean with obstacles, the whole home: the newest one has none.
   await past.locator('.record').nth(1).click();
   await expect(past.locator('.past-map .map-pin').first()).toBeVisible();
   expect(await reach(past)).toBe('-16px');
   const none = await openDemo(page, { state: 'no-map', view: 'panel' });
-  await none.getByRole('button', { name: 'History', exact: true }).click();
+  await openTab(none, 'History');
   await expect(none.locator('.clean-facts')).toBeVisible();
   expect(await reach(none)).toBe('0px');
   const plain = await openDemo(page, { view: 'panel' });

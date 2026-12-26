@@ -1,7 +1,7 @@
 // The card has one content width: on a large panel view the header, the tabs and
 // what each tab shows are at most 100rem wide, in the middle, with the same edges.
 import type { Locator } from '@playwright/test';
-import { expect, openDemo, shot, tabNames, test } from './card';
+import { expect, openDemo, openTab, shot, tabNames, test } from './card';
 
 const NOON = new Date('2026-06-15T12:00:00Z');
 
@@ -22,7 +22,6 @@ test(`every tab lines up with the header and the tabs on a large panel view, ${s
   await page.clock.setFixedTime(NOON);
   // A vacuum with saved photos: every tab there is; with pins on the map.
   const card = await openDemo(page, { view: 'panel', state, lang: 'pl' });
-  const tabs = card.locator('nav button');
   const names = await tabNames(card);
   if (state === 'photos') {
     expect(names).toContain('Zdjęcia');
@@ -38,8 +37,7 @@ test(`every tab lines up with the header and the tabs on a large panel view, ${s
   expect(await edges(card.locator('.shell > nav'))).toEqual([header]);
   // Every tab, also one added later, without naming them here.
   for (const name of names) {
-    await tabs.filter({ hasText: name }).click();
-    await expect(tabs.filter({ hasText: name })).toHaveAttribute('aria-current', 'page');
+    await openTab(card, name);
     const content = card.locator('.panel > :not(dialog)');
     await expect(content.first()).toBeVisible();
     const shown = await edges(content);

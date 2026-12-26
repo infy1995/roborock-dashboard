@@ -9,6 +9,7 @@ import {
   CORE_MAP,
   DRAWN_MAP,
   openDemo,
+  openTab,
   resize,
   setWidth,
   shot,
@@ -221,7 +222,7 @@ for (const screen of [
     // middle.
     const inside = screen.width - 256 - 34;
     const content = Math.min(inside, 1600);
-    await card.getByRole('button', { name: 'History', exact: true }).click();
+    await openTab(card, 'History');
     await expect(card.locator('.record').filter({ visible: true })).toHaveCount(20);
     expect((await card.boundingBox())!.width).toBe(screen.width - 256);
     await expectColumns(card, 'full');
@@ -315,7 +316,7 @@ test('nothing sticks out at 280 px', async ({ page }, testInfo) => {
   await expect(card.locator('.step').first()).toBeVisible();
   expect(await sticking(card)).toEqual([]);
   await shot(card, testInfo, 'narrow-now');
-  await card.getByRole('button', { name: 'History', exact: true }).click();
+  await openTab(card, 'History');
   await expect(card.locator('.record').first()).toBeVisible();
   expect(await sticking(card)).toEqual([]);
   await shot(card, testInfo, 'narrow-history');

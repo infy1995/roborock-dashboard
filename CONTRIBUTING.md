@@ -312,6 +312,10 @@ per width or per condition, and parametrise only where the layout really differs
 (the card view and the panel view, a narrow and a wide map). The rule is in
 [AGENTS.md](AGENTS.md#tests).
 
+Open a tab with `openTab` of `card/e2e/card.ts`, not with a plain `click()`: a
+click while the first data of the page moves the tabs can be lost, and the spec then
+fails now and then on a slow runner.
+
 They do not cover a real Home Assistant, the integration or a robot: all but the
 bundle test run against the demo page, and the widths are numbers measured once
 (`card/e2e/widths.ts`). Real phones are not covered either. The screenshots are saved to be looked at; nothing is compared with

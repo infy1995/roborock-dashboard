@@ -2,7 +2,7 @@
 // the page does not; narrow, on a low window and in other views the page does.
 import type { Locator, Page } from '@playwright/test';
 import type { RoborockDashboardCard } from '../src/card/element';
-import { CORE_MAP, DRAWN_MAP, expect, loadedMap, openDemo, settled, sticking, test } from './card';
+import { CORE_MAP, DRAWN_MAP, expect, loadedMap, openDemo, openTab, settled, sticking, test } from './card';
 
 // The demo dates its cleans from now: with the date fixed, so are the times.
 const NOON = new Date('2026-06-15T12:00:00Z');
@@ -52,9 +52,6 @@ async function openPanel(page: Page, params: Parameters<typeof openDemo>[1] = {}
   await page.clock.setFixedTime(NOON);
   return openDemo(page, { view: 'panel', ...params });
 }
-
-const tab = (card: Locator, name: 'Now' | 'History') =>
-  card.getByRole('button', { name, exact: true });
 
 /**
  * The page does not scroll, the card fills the window below the header of 56 px,
@@ -128,7 +125,7 @@ for (const screen of [
     test('the history with all its cleans, and a long timeline', async ({ page }) => {
       // The made state: the recorded cleans are too few to scroll on a 4K screen.
       const card = await openPanel(page, { state: 'idle' });
-      await tab(card, 'History').click();
+      await openTab(card, 'History');
       await card.getByRole('button', { name: 'Show older', exact: true }).click();
       await expect(card.locator('.record')).toHaveCount(24);
       await expectStill(page, card);
@@ -160,7 +157,7 @@ test.describe('the columns of a low panel view', { tag: '@desktop' }, () => {
 
   test('the list scrolls alone beside the timeline', async ({ page }) => {
     const card = await openPanel(page, { state: 'no-map' });
-    await tab(card, 'History').click();
+    await openTab(card, 'History');
     await card.locator('.record').nth(LONG).click();
     await expect.poll(() => card.locator('.past-steps .step').count()).toBeGreaterThan(5);
     await expectStill(page, card);
@@ -190,7 +187,7 @@ test.describe('the columns of a low panel view', { tag: '@desktop' }, () => {
     test(`the regions are named and scroll with the keyboard (${height} high, ${state})`, async ({ page }) => {
       await page.setViewportSize({ width: 1440, height });
       const card = await openPanel(page, { state });
-      await tab(card, 'History').click();
+      await openTab(card, 'History');
       await card.locator('.record').nth(LONG).click();
       await expect.poll(() => card.locator('.past-steps .step').count()).toBeGreaterThan(5);
       // Two regions, and none inside another.
@@ -327,7 +324,7 @@ for (const [width, last] of [
   test(`each column of the statistics scrolls to its end (${width} px)`, { tag: '@desktop' }, async ({ page }) => {
     await page.setViewportSize({ width, height: 660 });
     const card = await openPanel(page, { state: 'statistics' });
-    await tab(card, 'History').click();
+    await openTab(card, 'History');
     await card.getByRole('radio', { name: 'Statistics', exact: true }).click();
     await expect(card.locator('.part-dates')).toBeVisible();
     await expectStill(page, card);
@@ -349,7 +346,7 @@ test('at 900 px the facts and timeline of a clean scroll as one', { tag: '@deskt
 }) => {
   await page.setViewportSize({ width: 900, height: 700 });
   const card = await openPanel(page);
-  await tab(card, 'History').click();
+  await openTab(card, 'History');
   await card.locator('.record').nth(LONG).click();
   await expect.poll(() => card.locator('.past-steps .step').count()).toBeGreaterThan(5);
   await expect(card.locator('.shell')).toHaveClass('shell medium fixed');
@@ -460,7 +457,7 @@ test('a narrow panel view scrolls the page', async ({ page }) => {
   await loadedMap(card);
   await expect(card.locator('.shell')).toHaveClass('shell narrow');
   await expectPageScrolls(page, card, card.locator('.step').last());
-  await tab(card, 'History').click();
+  await openTab(card, 'History');
   await expect(card.locator('.record')).toHaveCount(20);
   await expectPageScrolls(page, card, card.getByRole('button', { name: 'Show older' }));
 });

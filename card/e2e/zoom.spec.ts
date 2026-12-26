@@ -7,6 +7,7 @@ import {
   expect,
   loadedMap,
   openDemo,
+  openTab,
   setWidth,
   shot,
   sticking,
@@ -166,7 +167,7 @@ for (const view of ['card', 'panel'] as const) {
       await expect.poll(corners).toEqual(['8px', 'clip']);
       expect(await hassCalls(card)).toEqual([]);
       // What is counted: a clean of the history asks for its record.
-      await card.getByRole('button', { name: 'History', exact: true }).click();
+      await openTab(card, 'History');
       await card.locator('button.record').nth(1).click();
       await expect.poll(async () => (await hassCalls(card)).length).toBeGreaterThan(0);
     });

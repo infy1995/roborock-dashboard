@@ -1,6 +1,6 @@
 // The Settings tab: which sections share a column at each form, and where the list of groups stands.
 import type { Locator } from '@playwright/test';
-import { expect, openDemo, test } from './card';
+import { expect, openDemo, openTab, test } from './card';
 
 /** The titles of the sections, by the left edge they begin at, from the left; and the widths of the columns. */
 const columns = (card: Locator) =>
@@ -17,7 +17,7 @@ const columns = (card: Locator) =>
   });
 
 const openSettings = async (card: Locator) => {
-  await card.locator('nav').getByRole('button', { name: 'Settings', exact: true }).click();
+  await openTab(card, 'Settings');
   await expect(card.locator('.settings-drying')).toBeVisible();
 };
 
@@ -214,14 +214,17 @@ test('a room is opened and changed in a narrow column, and stays open', { tag: '
 
 test('the rooms scroll in the sheet between its head and Clean, which stay in view', { tag: '@phone' }, async ({ page }) => {
   const card = await openDemo(page, { state: 'dock-settings', view: 'panel' });
-  await card.locator('.settings-line').click();
   const sheet = card.locator('dialog.settings-sheet');
   const rooms = sheet.getByRole('button', { name: /^Room settings/ });
-  // The sheet takes no tap right after it opened.
+  // A click while the first data of the page moves the line can be lost (see
+  // `openTab`), and the sheet takes no tap right after it opened.
   await expect(async () => {
-    await sheet.getByRole('button', { name: 'Customize', exact: true }).click();
+    if (!(await sheet.isVisible())) {
+      await card.locator('.settings-line').click({ timeout: 1000 });
+    }
+    await sheet.getByRole('button', { name: 'Customize', exact: true }).click({ timeout: 1000 });
     await expect(rooms).toBeVisible({ timeout: 1000 });
-  }).toPass();
+  }).toPass({ timeout: 15_000 });
   await rooms.click();
   const last = sheet.locator('.room-rows .setting-row').last();
   const clean = sheet.locator('.sheet-clean');
