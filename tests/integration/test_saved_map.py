@@ -129,6 +129,18 @@ async def test_a_save_while_the_refresh_runs_gives_one_more_30_s_after_its_start
         assert await setup.poll() == []
 
 
+async def test_a_save_during_a_refresh_of_over_30_s_goes_as_that_ends(
+    setup: Setup,
+) -> None:
+    save(setup)
+    await hold_map(setup, 10)
+    save(setup, 1)
+    setup.clock.now += 30
+    assert await setup.release() == [MAP]  # no update of core between them
+    for _ in range(3):
+        assert await setup.poll() == []
+
+
 @pytest.mark.parametrize(
     ("values", "reason"),
     [(ACTIVE, "a clean is open"), (PATROL, "the robot is on patrol")],

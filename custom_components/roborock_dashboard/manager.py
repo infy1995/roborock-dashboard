@@ -6926,6 +6926,8 @@ class VacuumManager:
         try:
             self._schedule()
             self._schedule_core_refresh()
+            # A save that was told while this one ran, if it is due already.
+            self._schedule_dock_map()
             try:
                 self._schedule_photos()
             except Exception as err:  # the history goes on
