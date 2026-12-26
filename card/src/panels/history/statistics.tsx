@@ -223,7 +223,7 @@ export function Statistics({
     return <Notice>{t('notice.loading')}</Notice>;
   }
   if (figures.status === 'error') {
-    return <ErrorNotice code={figures.code} t={t} />;
+    return <ErrorNotice code={figures.code} later t={t} />;
   }
   if (!figures.data.readable) {
     return <Notice alert>{t('statistics.unreadable')}</Notice>;

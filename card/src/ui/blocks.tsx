@@ -246,6 +246,8 @@ export function PartRow({
 }) {
   const cleaned = isCleaned(part.key);
   const { name, icon } = partLook(part.key, tray);
+  // Rounded up as the share is, to six places first (a duration in days is not exact).
+  const hoursLeft = (used: number) => Math.min(part.life, Math.ceil(Number((part.hoursLeft ?? part.life - used).toFixed(6))));
   const left = part.overdue
     ? t(cleaned ? 'part.clean' : 'part.replace')
     : part.percent === null
@@ -255,7 +257,7 @@ export function PartRow({
     part.used !== null
       ? part.overdue
         ? t('part.used_of', { used: formatWhole(part.used, language), life: formatWhole(part.life, language) })
-        : t('part.left_of', { left: formatWhole(part.life - part.used, language), life: formatWhole(part.life, language) })
+        : t('part.left_of', { left: formatWhole(hoursLeft(part.used), language), life: formatWhole(part.life, language) })
       : part.text !== null
         ? t('tiles.left', { value: part.text })
         : null;

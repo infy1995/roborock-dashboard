@@ -141,6 +141,11 @@ describe('PartRow', () => {
     expect(ok.querySelector('.part-left')!.textContent).toBe('72%');
     expect(path(ok.querySelector('.part')!)).toBe(ICONS.filter);
     expect(ok.querySelector('.part')!.classList.contains('due')).toBe(false);
+    // Rounded up, as the share is: never 0 h beside 1%, nor more than the whole life.
+    const said = async (value: Partial<Part>) => (await show(value)).querySelector('.part-used')!.textContent;
+    expect(await said({ percent: 1, used: 150, left: 0.003, hoursLeft: 0.4 })).toBe('1 of 150 h left');
+    expect(await said({ percent: 100, used: 0, left: 1, hoursLeft: 150.2 })).toBe('150 of 150 h left');
+    expect(await said({ hoursLeft: 108.0000000001 })).toBe('108 of 150 h left');
     const due = await show({ key: 'side_brush', percent: 0, used: 210, life: 200, left: 0, overdue: true });
     expect(due.querySelector('.part-left')!.textContent).toBe('Replace');
     expect(due.querySelector('.part-left')!.classList.contains('replace')).toBe(true);

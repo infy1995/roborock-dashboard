@@ -65,24 +65,32 @@ export function Parts({
       setOpen(null);
     }
   };
+  // What has the focus before this render: a row that moves in the order may lose it.
+  const focusWasIn = holdsFocus(list.current);
+  const focusWasInOpen = open !== null && holdsFocus(rows.current.get(open)?.parentElement ?? null);
+  const focused = focusWasIn ? ((list.current!.getRootNode() as Document | ShadowRoot).activeElement as HTMLElement) : null;
   // The answer closes the question; a focus in it goes back to the row.
   useLayoutEffect(() => {
     if (wasSending.current && !sending) {
-      if (open !== null && holdsFocus(rows.current.get(open)!.parentElement)) {
+      if (focusWasInOpen) {
         close();
       }
       setOpen(null);
     }
     wasSending.current = sending;
   }, [sending]);
-  // An open row that a push took away closes; a focus lost with a row goes to the first one,
-  // and one lost with the question alone (the controls went) to its row.
-  const focusWasIn = holdsFocus(list.current);
-  const focusWasInOpen = open !== null && holdsFocus(rows.current.get(open)?.parentElement ?? null);
+  // An open row that a push took away closes. A focus lost as its row moved goes back to where it was,
+  // one lost with a row to the first one, and one lost with the question alone (the controls went) to its row.
   useLayoutEffect(() => {
     // Not while its reset is sent: the question is back with a row that was gone for a moment.
     if (open !== null && !sending && !shown.some((part) => part.key === open)) {
       setOpen(null);
+    }
+    if (focused && list.current?.contains(focused)) {
+      if (focusIfLost(focused)) {
+        console.debug('roborock-dashboard-card: parts: the focused row moved; it keeps the focus');
+      }
+      return;
     }
     const kept = focusWasInOpen && shown.some((part) => part.key === open) ? rows.current.get(open!) : undefined;
     const next = kept ?? list.current?.querySelector<HTMLElement>('button');
