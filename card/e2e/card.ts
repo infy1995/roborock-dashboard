@@ -52,7 +52,8 @@ interface DemoParams {
  * there or have failed, and five drawn frames in a row have the same elements and every
  * button in the same place. The live data, the history and the map picture each move the
  * card, and a click in that moment is pressed on one element and released on another, so
- * it is lost. Counted in frames, not in time: a busy browser draws few.
+ * it is lost. Counted in frames, not in time: a busy browser draws few. Not while the
+ * page's clock is paused, as it then draws none; and lazy pictures are not waited for.
  */
 export async function ready(card: Locator): Promise<void> {
   await card.evaluate(async (element) => {
