@@ -3,12 +3,14 @@
 // middle).
 import type { RefObject } from 'preact';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { isWhole, nearlyWhole, panBy, pinch, same, settle, WHOLE, zoomAt, type Point, type Zoom } from './zoom';
+import { isWhole, NEAR_MIDDLE, nearlyWhole, panBy, pinch, same, settle, WHOLE, zoomAt, type Room, type Zoom } from './zoom';
 
 /** The most of a turn of the wheel that counts at once, in pixels. */
 const MOST = 25;
 /** The pixels a wheel that counts in lines or pages means by one of them. */
 const LINE = 16;
+/** How long the wheel rests, in milliseconds, before it zooms out past the whole map. */
+export const WHEEL_REST = 250;
 /** How far a press may stray, in pixels, and still be a click. */
 export const STILL = 4;
 
@@ -54,7 +56,7 @@ export function useZoomGestures(
   set: (zoom: Zoom, store?: boolean) => void,
   store: () => void,
   fixed: boolean,
-  room: Point,
+  room: Room,
   taps = false,
 ): void {
   // For the listeners, which stay while these change with every draw.
@@ -79,9 +81,13 @@ export function useZoomGestures(
     /**
      * The pointer that drags the map, and where it was last. One that was pressed
      * on a marker, or on the whole map in the middle, drags only once it strayed, so
-     * that a click opens the marker and does not shift the map by a pixel.
+     * that a click opens the marker and does not shift the map by a pixel. `click`: a press
+     * on a marker of that whole map, which is still a click of it, and so not captured, as
+     * long as the map goes back to the middle at its release (`settle`).
      */
-    let drag: { pointer: number; x: number; y: number; held: boolean } | null = null;
+    let drag: { pointer: number; x: number; y: number; held: boolean; click: boolean } | null = null;
+    /** When the wheel, on its way out, last turned at the whole map, where it stops first. */
+    let stopped: number | null = null;
     /** The fingers that zoom or move the map, as they were last. */
     let held: Fingers | null = null;
     /** Whether these fingers made the map another size than the whole one, or found it so. */
@@ -126,6 +132,10 @@ export function useZoomGestures(
     const endDrag = () => {
       if (drag) {
         drag = null;
+        // A press that hardly moved the whole map meant no move.
+        if (unstored && latest.current.current().scale === 1) {
+          move(settle(latest.current.current(), false, area()));
+        }
         keep();
       }
     };
@@ -134,6 +144,8 @@ export function useZoomGestures(
       (target as Element).closest('.map-controls, .map-tools, .map-layers') !== null;
     /** The zones being edited, which take a press of the mouse or of one finger themselves. */
     const onZones = (target: EventTarget | null) => (target as Element).closest('.zone-layer.editing') !== null;
+    /** While zones are edited the mouse moves nothing, also beside the map. */
+    const editing = () => element.querySelector('.zone-layer.editing') !== null;
     /** A marker or a room's name on the map: a press on it may still drag the map, as on the map. */
     const onPin = (target: EventTarget | null) => (target as Element).closest('.map-pin, .map-room') !== null;
     const away = (x: number, y: number) => Math.hypot(x - start.x, y - start.y) > STILL;
@@ -157,28 +169,42 @@ export function useZoomGestures(
       event.preventDefault();
       const delta = event.deltaMode === 0 ? event.deltaY : event.deltaY * LINE;
       const map = area();
-      set(
-        zoomAt(
-          current(),
-          Math.exp(-Math.min(MOST, Math.max(-MOST, delta)) / 100),
-          { x: (event.clientX - map.left) / map.width, y: (event.clientY - map.top) / map.height },
-          latest.current.room,
-        ),
+      const zoom = current();
+      const next = zoomAt(
+        zoom,
+        Math.exp(-Math.min(MOST, Math.max(-MOST, delta)) / 100),
+        { x: (event.clientX - map.left) / map.width, y: (event.clientY - map.top) / map.height },
+        latest.current.room,
       );
+      const now = Date.now();
+      if (zoom.scale > 1 && next.scale <= 1) {
+        stopped = now;
+        set(WHOLE);
+        return;
+      }
+      if (delta > 0 && stopped !== null && now - stopped < WHEEL_REST) {
+        // Still the same turn.
+        stopped = now;
+        return;
+      }
+      stopped = null;
+      set(next);
     };
     const onDown = (event: PointerEvent) => {
       tapped = event.pointerType === 'touch';
       start = { x: event.clientX, y: event.clientY };
       strayed = false;
       // A finger is for the touch events below.
-      if (event.button !== 0 || tapped || onButtons(event.target) || onZones(event.target)) {
+      if (event.button !== 0 || tapped || onButtons(event.target) || editing()) {
         return;
       }
       if (!hasImage()) {
         return;
       }
-      const held = !onPin(event.target) && !isWhole(latest.current.current());
-      drag = { pointer: event.pointerId, x: event.clientX, y: event.clientY, held };
+      const whole = isWhole(latest.current.current());
+      const pin = onPin(event.target);
+      const held = !pin && !whole;
+      drag = { pointer: event.pointerId, x: event.clientX, y: event.clientY, held, click: pin && whole };
       // Its moves and its release are then heard outside the map too. Not yet for
       // one that has to stray first: the click on a marker would go to the map.
       if (held) {
@@ -199,6 +225,12 @@ export function useZoomGestures(
           return;
         }
         drag.held = true;
+        if (!drag.click) {
+          element.setPointerCapture(event.pointerId);
+        }
+      }
+      if (drag.click && Math.hypot(event.clientX - start.x, event.clientY - start.y) >= NEAR_MIDDLE) {
+        drag.click = false;
         element.setPointerCapture(event.pointerId);
       }
       const map = area();
@@ -206,7 +238,7 @@ export function useZoomGestures(
         x: (event.clientX - drag.x) / map.width,
         y: (event.clientY - drag.y) / map.height,
       };
-      drag = { pointer: drag.pointer, x: event.clientX, y: event.clientY, held: true };
+      drag = { ...drag, x: event.clientX, y: event.clientY };
       move(panBy(latest.current.current(), by, latest.current.room));
     };
     const onEnd = (event: PointerEvent) => {
@@ -235,7 +267,7 @@ export function useZoomGestures(
       held = null;
       // Not after a tap, which moved nothing.
       if (unstored) {
-        move(settle(latest.current.current(), resized));
+        move(settle(latest.current.current(), resized, area()));
       }
       keep();
     };
@@ -335,7 +367,7 @@ export function useZoomGestures(
       event.stopPropagation();
       const left = onMap(event.touches);
       // A finger that stays goes on moving the map, but not one that is whole by now.
-      if (event.type === 'touchend' && left.length > 0 && !isWhole(settle(latest.current.current(), resized))) {
+      if (event.type === 'touchend' && left.length > 0 && !isWhole(settle(latest.current.current(), resized, area()))) {
         held = measure(left);
       } else {
         letGo();

@@ -106,6 +106,22 @@ describe('zoom', () => {
     expectZoom(clamp({ scale: 2, x: -0.2, y: 0.3 }, { x: 3, y: 1 }), 2, -0.2, 0.3);
   });
 
+  it('keeps the middle of a small map above the buttons, and their height clear at any size', () => {
+    const room = { x: 1.25, y: 1.25, lift: 0.25 };
+    const lowest = (scale: number) => {
+      const { y } = clamp({ scale, x: 0.5, y: -9 }, room);
+      // Where its middle is below that of the view, in heights of the whole map.
+      return (0.5 - y) * scale;
+    };
+    expect(lowest(0.5)).toBeCloseTo(0.625 - 0.25);
+    expect(lowest(1)).toBeCloseTo(0.625 - 0.25);
+    // Larger than the view: its top edge stays as much above the middle of it.
+    expect(lowest(4)).toBeCloseTo(2 - 0.25);
+    // Upwards as without them, and never away from the middle.
+    expect(clamp({ scale: 0.5, x: 0.5, y: 9 }, room).y).toBeCloseTo(1.75);
+    expect(clamp({ scale: 1, x: 0.5, y: 0.4 }, { x: 1.25, y: 1.25, lift: 2 })).toEqual(WHOLE);
+  });
+
   it('keeps a point outside the map, in the room beside it, where it is', () => {
     const room = { x: 2, y: 1 };
     const at = { x: -0.25, y: 0.5 };
@@ -185,23 +201,30 @@ describe('zoom', () => {
     expect(step(most, STEP)).toBe(most);
   });
 
+  const size = { width: 200, height: 100 };
+
   it('settles on the whole map after a pinch back to about its size, from either side', () => {
     for (const scale of [0.96, 1, 1.04]) {
-      expect(settle({ scale, x: 0.2, y: 0.8 }, true), String(scale)).toStrictEqual(WHOLE);
+      expect(settle({ scale, x: 0.2, y: 0.8 }, true, size), String(scale)).toStrictEqual(WHOLE);
     }
   });
 
   it('leaves a zoom that was meant, in or out, as the fingers left it', () => {
     for (const scale of [0.5, 0.95, 1.05, 2]) {
       const zoom = { scale, x: 0.5, y: 0.52 };
-      expect(settle(zoom, true), String(scale)).toBe(zoom);
-      expect(settle(zoom, false), String(scale)).toBe(zoom);
+      expect(settle(zoom, true, size), String(scale)).toBe(zoom);
+      expect(settle(zoom, false, size), String(scale)).toBe(zoom);
     }
   });
 
   it('leaves the whole map where fingers only moved it, but for all but the middle', () => {
-    expect(settle({ scale: 1.03, x: 0.3, y: 0.5 }, false)).toStrictEqual({ scale: 1, x: 0.3, y: 0.5 });
-    expect(settle({ scale: 0.98, x: 0.5, y: 0.56 }, false)).toStrictEqual({ scale: 1, x: 0.5, y: 0.56 });
-    expect(settle({ scale: 1.02, x: 0.54, y: 0.46 }, false)).toStrictEqual(WHOLE);
+    expect(settle({ scale: 1.03, x: 0.3, y: 0.5 }, false, size)).toStrictEqual({ scale: 1, x: 0.3, y: 0.5 });
+    // Less than 24 px on the screen, however large the map is.
+    expect(settle({ scale: 0.98, x: 0.5, y: 0.74 }, false, size)).toStrictEqual({ scale: 1, x: 0.5, y: 0.74 });
+    expect(settle({ scale: 1.02, x: 0.5, y: 0.73 }, false, size)).toStrictEqual(WHOLE);
+    expect(settle({ scale: 1, x: 0.6, y: 0.65 }, false, size).x).toBe(0.6);
+    expect(settle({ scale: 1, x: 0.54, y: 0.5 }, false, { width: 800, height: 400 }).x).toBe(0.54);
+    // One that has no size any more, as it left the page, stays.
+    expect(settle({ scale: 1, x: 0.54, y: 0.5 }, false, { width: 0, height: 0 }).x).toBe(0.54);
   });
 });

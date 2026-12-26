@@ -20,6 +20,7 @@ import {
   transform,
   WHOLE,
   type Point,
+  type Room,
   type Zoom,
 } from './zoom';
 import { STILL, useZoomGestures } from './zoom-gestures';
@@ -228,7 +229,11 @@ function Frame({
   // The view fills its frame, so it may be wider or higher than the map. Its size
   // only changes what is seen of the zoom that is kept, which stays as it is.
   const viewSize = useSize(view);
-  const room = roomOf(viewSize, shape.current?.box ?? FIRST_SHAPE);
+  const measured = roomOf(viewSize, shape.current?.box ?? FIRST_SHAPE);
+  // The buttons stand at the bottom of the box the view fits the map in, in its middle.
+  const room: Room = viewSize
+    ? { ...measured, lift: (measured.y - 1 / INSET) / 2 + ((FROM_EDGE + ZOOM_PILL.height) * measured.y) / viewSize.height }
+    : measured;
   // The button of the layers is wider where it says what is hidden.
   const layersButton = useMemo(
     () => ({
@@ -371,7 +376,7 @@ function Frame({
         // The shape of the last picture that loaded, also for the placeholder
         // that holds its room while the picture is not requested.
         <div
-          class={shown && moved ? 'map-view zoomed' : 'map-view'}
+          class={`map-view${shown && moved ? ' zoomed' : ''}${zoom.scale > 1 ? ' enlarged' : ''}`}
           ref={view}
           style={shape.current && shapeStyle(shape.current)}
           {...keyboard}
@@ -430,9 +435,9 @@ function Frame({
                 const over = overlay && place();
                 return (
                   <div class="map-zoom" style={{ transform: transform(zoom) }}>
-                    {/* The whole map has round corners, which cut off the picture
-                        but not what is drawn over it. */}
-                    <div class="map-clip">
+                    {/* The map has round corners, but for an enlarged one, which cut off
+                        the picture but not what is drawn over it. */}
+                    <div class="map-clip" style={{ '--unzoom': String(1 / zoom.scale) }}>
                       <img
                         ref={imageRef}
                         class="map"

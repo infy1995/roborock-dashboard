@@ -693,7 +693,7 @@ dt {
   color: var(--secondary-text-color);
   font-size: 13px;
 }
-/* The map of the vacuum. The view, which a zoomed map fills, is as wide as the
+/* The map of the vacuum. The view, which cuts off a zoomed or moved map, is as wide as the
    frame and has the proportions of the area of the picture that holds the map
    (set from the picture once it loaded, 4:3 before), but is no higher than
    --map-max-height. In it the whole map (.map-zoom) keeps those proportions, is
@@ -767,16 +767,15 @@ dt {
      buttons of the map (.map-whole). */
   isolation: isolate;
 }
-/* The picture of the whole map keeps the round corners; zoomed, it fills the
-   view, which clips it with its own. */
+/* The map keeps its round corners, as large on the screen at any size, also smaller than
+   whole or moved; enlarged, the picture around it shows too, and the view clips it with
+   its own. */
 .map-clip {
   position: absolute;
   inset: 0;
 }
-.map-view:not(.zoomed) :is(.map-zoom, .map-clip) {
-  border-radius: inherit;
-}
-.map-view:not(.zoomed) .map-clip {
+.map-view:not(.enlarged) .map-clip {
+  border-radius: calc(8px * var(--unzoom, 1));
   overflow: hidden;
   overflow: clip;
 }

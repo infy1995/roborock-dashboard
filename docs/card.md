@@ -816,7 +816,8 @@ The frame is as wide as the map's place on the card (in a
 [panel view](#panel-view) as high as its column too); the whole map lies in the
 middle of it, and a zoomed one spreads into the empty sides. You can move the map
 in every direction at any size, also past its edges, until half of it (or of the frame, if that is
-smaller) is left across or down, so it never leaves your sight. Once it is zoomed or moved, the
+smaller) is left across or down, so it never leaves your sight, and down only so far that the upper half of a
+small map stays clear of the buttons. Once it is zoomed or moved, the
 Tab key reaches the map as well, before its pins (if it has any) and its buttons, and the arrow keys move it by a tenth
 of the frame. Zooming enlarges the picture the card already has and asks Home
 Assistant for nothing. Pins keep their size, so on the smaller whole map they lie
@@ -838,7 +839,7 @@ move it and double-click it to show the whole map again; a click that ends in a
 drag is not a double-click. Without Ctrl the wheel scrolls the page as usual,
 except in a [panel view](#panel-view) whose columns scroll on their own: there
 the page does not scroll, and the wheel alone zooms the map, though turning it
-sideways does not.
+sideways does not. On the way out the wheel stops at the whole map; turn it again after a moment to make the map smaller.
 
 On a touch screen, pinch the map with two fingers to zoom and move it, and drag
 a map that you zoomed or moved with one finger. One finger on the whole map in the middle

@@ -35,7 +35,14 @@ export const STEP = 1.5;
  * functions below, and what `roomOf` says before the view was measured; a
  * measured view has at least `1 / INSET` of room in both directions.
  */
-export const NO_ROOM: Point = { x: 1, y: 1 };
+export const NO_ROOM: Room = { x: 1, y: 1 };
+/**
+ * The room of a view, and how much of its height the buttons take from below (`lift`), in
+ * heights of the whole map.
+ */
+export interface Room extends Point {
+  lift?: number;
+}
 
 /** What is left of a scale at a limit after steps there and back. */
 const NEARLY = 1e-9;
@@ -54,25 +61,26 @@ export function clampScale(scale: number): number {
  * view, it moves in each direction until half of it, or of the view where that is
  * smaller, is left in view. So the middle of the view stays on the map, or the
  * middle of the map in the view, and at least a quarter of the smaller of the two
- * is always seen.
+ * is always seen. Downwards the view counts only to the top of the buttons (`lift`), so
+ * the upper half of a small map never goes under them.
  */
-export function clamp({ scale, x, y }: Zoom, room: Point = NO_ROOM): Zoom {
+export function clamp({ scale, x, y }: Zoom, room: Room = NO_ROOM): Zoom {
   const within = clampScale(scale);
-  const inside = (centre: number, space: number) => {
+  const inside = (centre: number, space: number, lift = 0) => {
     // How far the centre of what is seen may lie from the middle of the map.
     const reach = Math.max(0.5, space / (2 * within));
     return Math.abs(centre - 0.5) < NEARLY
       ? 0.5
-      : Math.min(0.5 + reach, Math.max(0.5 - reach, centre));
+      : Math.min(0.5 + reach, Math.max(0.5 - Math.max(0, reach - lift / within), centre));
   };
-  return { scale: within, x: inside(x, room.x), y: inside(y, room.y) };
+  return { scale: within, x: inside(x, room.x), y: inside(y, room.y, room.lift) };
 }
 
 /**
  * Zooms by `factor` and keeps the point at `at`, a fraction of the map that may
  * lie beside it, where it is. At a limit the zoom is returned as it is.
  */
-export function zoomAt(zoom: Zoom, factor: number, at: Point, room: Point = NO_ROOM): Zoom {
+export function zoomAt(zoom: Zoom, factor: number, at: Point, room: Room = NO_ROOM): Zoom {
   const scale = clampScale(zoom.scale * factor);
   if (scale === zoom.scale) {
     return zoom;
@@ -88,32 +96,32 @@ export function zoomAt(zoom: Zoom, factor: number, at: Point, room: Point = NO_R
  * and a press that reaches or passes the size of the whole map stops there, with
  * the map in the middle. So the buttons always lead back to the whole map.
  */
-export function step(zoom: Zoom, factor: number, room: Point = NO_ROOM): Zoom {
+export function step(zoom: Zoom, factor: number, room: Room = NO_ROOM): Zoom {
   const next = zoomAt(zoom, factor, { x: 0.5, y: 0.5 }, room);
   return zoom.scale !== 1 && (zoom.scale - 1) * (next.scale - 1) <= 0 ? WHOLE : next;
 }
 
 /** Whether a scale is so close to the whole map's that fingers cannot tell. */
 export const nearlyWhole = (scale: number): boolean => scale > 1 / 1.05 && scale < 1.05;
-/** How close to the middle fingers leave a map that is meant to be there, as a part of it. */
-const NEAR_MIDDLE = 0.05;
+/** How close to the middle a map is left that is meant to be there, in pixels on the screen. */
+export const NEAR_MIDDLE = 24;
 
 /**
- * Where a map lies once the fingers that moved it are lifted. About as large as the
+ * Where a map, drawn `size` large when whole, lies once the fingers or the mouse that moved it let go. About as large as the
  * whole map it is exactly so large. It is in the middle too when it was another
  * size meanwhile (`resized`), as a pinch back means the whole map, or when it
- * lies all but there; else the fingers only moved it, and it stays.
+ * lies all but there (`NEAR_MIDDLE`); else it was only moved, and stays.
  */
-export function settle(zoom: Zoom, resized: boolean): Zoom {
+export function settle(zoom: Zoom, resized: boolean, size: { width: number; height: number }): Zoom {
   if (!nearlyWhole(zoom.scale)) {
     return zoom;
   }
-  const off = Math.max(Math.abs(zoom.x - 0.5), Math.abs(zoom.y - 0.5));
-  return resized || off < NEAR_MIDDLE ? WHOLE : { ...zoom, scale: 1 };
+  const off = Math.hypot((zoom.x - 0.5) * size.width, (zoom.y - 0.5) * size.height);
+  return resized || (size.width > 0 && off < NEAR_MIDDLE) ? WHOLE : { ...zoom, scale: 1 };
 }
 
 /** Moves the map by `by`, a fraction of the map. */
-export function panBy(zoom: Zoom, by: Point, room: Point = NO_ROOM): Zoom {
+export function panBy(zoom: Zoom, by: Point, room: Room = NO_ROOM): Zoom {
   const { scale } = zoom;
   return clamp({ scale, x: zoom.x - by.x / scale, y: zoom.y - by.y / scale }, room);
 }
@@ -129,7 +137,7 @@ export function pinch(
   factor: number,
   held: Point,
   now: Point,
-  room: Point = NO_ROOM,
+  room: Room = NO_ROOM,
 ): Zoom {
   const scale = clampScale(zoom.scale * factor);
   if (scale === zoom.scale) {

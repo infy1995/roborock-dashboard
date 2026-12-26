@@ -3114,19 +3114,22 @@ Rules of the card:
   zoom is clamped by the room only for what is shown (the store bounds only the
   scale it reads), and every change starts from what is shown: on each axis the
   map moves until half of it, or of the view where that is smaller, is left in
-  view (`clamp`), whatever the scale. `isWhole` says whether the map is whole in
+  view (`clamp`), whatever the scale, downwards only as far as the top of the buttons (`lift` of the
+  room). `isWhole` says whether the map is whole in
   the middle: only then has the view no `zoomed` class (which cuts the map off and
   takes the touches from the browser), no keyboard group, one finger scrolls the
   page, and the focus is handed to the button. A mouse drags the map also then,
   once the press strayed. `step` is a press of plus or minus, which stops at the
   whole map in the middle, and `settle` what the lifted fingers leave: a pinch
-  back to about the whole size is the whole map, a mere move of it stays. A pin is `1 / INSET` times as wide as a twentieth of the map as
+  back to about the whole size is the whole map, a mere move of it stays, but for one of less than
+  24 px on the screen (`NEAR_MIDDLE`), also by the mouse. A pin is `1 / INSET` times as wide as a twentieth of the map as
   drawn (`pinWidth` of `card/src/ui/obstacles.tsx` works from the fit box). A new size of
   the view thus changes only what is shown and writes nothing. `useZoomGestures` listens on
   the view itself, with `addEventListener` as the wheel and touch listeners must
   not be passive, and follows the element, which is a new one after a picture
   that failed. It takes the wheel without Ctrl only where the card is `fixed`,
-  as the page then does not scroll, and never one turned sideways. A double
+  as the page then does not scroll, and never one turned sideways; on the way out it stops at the whole
+  map until it rested (`WHEEL_REST`). A double
   click shows the whole map unless its last press dragged. The mouse and a pen
   come as pointer events, fingers as touch events (a pen sends both, so a touch
   ends its pointer drag). It takes two fingers, and one on a map that is not whole in the middle, and

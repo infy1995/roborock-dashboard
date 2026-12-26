@@ -192,14 +192,19 @@ does today.
 - The map moves freely in every direction at any size, also whole or smaller and past
   its edges, until half of it, or of the view where that is smaller, is left on each
   axis, so at least a quarter of the smaller of the two stays in sight (`clamp` of
-  `ui/zoom.ts`). A mouse drags it at any size, the whole map only once the press
-  strays. One finger scrolls the page while the map is whole in the middle, and moves the
+  `ui/zoom.ts`). Downwards the view counts only to the top of the zoom buttons: the middle of a map
+  that is smaller than the view never goes below it, so the upper half is not under them; a larger map keeps their height in view above the middle in
+  the same way. A map that is
+  not enlarged keeps its corners of 8px. A mouse drags it at any size, the whole map only once the press
+  strays, and nothing while zones are edited. One finger scrolls the page while the map is whole in the middle, and moves the
   map once it was zoomed or moved, as do the arrow keys (the tab stop is there only then);
   two fingers always zoom and move it. "Show the whole map" is on whenever the map is not
   exactly whole in the middle, plus and minus are off only at the limits, and a press of them that
   reaches or passes the whole map stops there, in the middle. Fingers that made the map
   another size and bring it back to within 5% of the whole one leave it whole in the
-  middle; two that only moved it leave it where it is.
+  middle; fingers or a mouse that only moved the whole map leave it where it is, but in the middle when
+  it lies less than 24px from there, so a shaky click on a name still chooses the room. The wheel stops at the whole map
+  on the way out, and goes further once it rested for a quarter of a second.
 
 ## Look
 

@@ -189,7 +189,7 @@ for (const view of ['card', 'panel'] as const) {
       await expect(button(card, 'Map layers')).toBeFocused();
       await page.keyboard.press('Shift+Tab');
       await expect(frame).toBeFocused();
-      await expect(frame).toHaveAccessibleName('Map, zoomed');
+      await expect(frame).toHaveAccessibleName('Map, view changed');
       // Its outline is drawn over the picture.
       expect(
         await frame.evaluate((element) => getComputedStyle(element, '::after').borderTopWidth),
@@ -826,7 +826,7 @@ test.describe('fingers on the map', { tag: '@phone' }, () => {
     const { card, frame, image, swipe, middle } = await open(page);
     await button(card, 'Zoom in').tap();
     await button(card, 'Zoom in').tap();
-    await expect(frame).toHaveClass('map-view zoomed');
+    await expect(frame).toHaveClass(/\bzoomed\b/);
     const before = await placed(card, image);
     const page0 = await scrolled(page);
     await swipe([[middle.x, middle.y]], [[middle.x - 40, middle.y - 40]]);
@@ -991,12 +991,16 @@ test.describe('the mouse on the map', { tag: '@desktop' }, () => {
     await page.mouse.move(x + 40, y + 25, { steps: 5 });
     await expect.poll(async () => Math.abs((await box(image)).x - before.x - 40)).toBeLessThan(1);
     expect(Math.abs((await box(image)).y - before.y - 25)).toBeLessThan(1);
-    // Far past the edge, and out of the map: its corner stays in the middle of the view.
+    // Far past the edge, and out of the map: its corner stays in the middle of the view, and
+    // above it by the height that the buttons take from below.
     await page.mouse.move(x + 1000, y + 1000, { steps: 5 });
     const layer = card.locator('.map-zoom');
     const view = await box(frame);
     await expect.poll(async () => Math.abs((await box(layer)).x - view.x - view.width / 2)).toBeLessThan(1);
-    expect(Math.abs((await box(layer)).y - view.y - view.height / 2)).toBeLessThan(1);
+    const pill = await box(card.locator('.map-controls'));
+    const taken = view.y + view.height - pill.y;
+    expect(taken).toBeGreaterThan(40);
+    expect(Math.abs((await box(layer)).y - view.y - view.height / 2 + taken)).toBeLessThan(1);
     await page.mouse.up();
     // Released out there, the map follows no longer.
     const released = await box(image);

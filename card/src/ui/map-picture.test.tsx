@@ -330,6 +330,15 @@ describe('map picture proportions', () => {
 });
 
 describe('map picture sizes in container units', () => {
+  it('rounds the corners of a map that is not enlarged, by 8 px on the screen', async () => {
+    expect(STYLES).toMatch(/\.map-view:not\(\.enlarged\) \.map-clip \{\s*border-radius: calc\(8px \* var\(--unzoom, 1\)\);/);
+    for (const [scale, x, enlarged] of [[1, 0.5, false], [1, 0.3, false], [0.5, 0.5, false], [2, 0.5, true]] as const) {
+      const root = await mount(<MapPicture picture={picture('/a?_=1')} failed={failed} shape={{}} t={t} {...zoomProps()} zoom={{ places: new Map([['image.map', { scale, x, y: 0.5 }]]) }} entity="image.map" />);
+      expect(root.querySelector('.map-view')!.matches('.enlarged'), `${scale} at ${x}`).toBe(enlarged);
+      expect(root.querySelector<HTMLElement>('.map-clip')!.style.getPropertyValue('--unzoom')).toBe(String(1 / scale));
+    }
+  });
+
   it('draws the whole map at 0.8 of the box the view holds it in, and keeps that box for the buttons', () => {
     const rule = (selector: string) => {
       const start = STYLES.indexOf(`\n${selector} {`);
@@ -586,7 +595,7 @@ describe('map picture zoom', () => {
     expect(keyboard(root)).toEqual([null, null, null]);
     expect(await key(view(root), 'ArrowLeft')).toBe(false);
     await press(root, 'Zoom in');
-    expect(keyboard(root)).toEqual(['0', 'group', 'Map, zoomed']);
+    expect(keyboard(root)).toEqual(['0', 'group', 'Map, view changed']);
     await press(root, 'Show the whole map');
     expect(keyboard(root)).toEqual([null, null, null]);
   });
@@ -771,6 +780,27 @@ describe('map picture zoom', () => {
       const at = { scale: 1.5, x: 1.5, y: 0.5 };
       expect(zoomMemory.places.get('image.map')).toEqual(at);
       expect(JSON.parse(localStorage.getItem('roborock-dashboard-card:map-zoom:image.map')!)).toEqual(at);
+    });
+
+    it('zooms by the buttons within the view, which is larger than the map', async () => {
+      const root = await shownAt({ scale: 2, x: 1.3, y: 0.5 });
+      await press(root, 'Zoom in');
+      expect(zoomMemory.places.get('image.map')).toEqual({ scale: 3, x: 1.125, y: 0.5 });
+      // Out, in a view where a smaller map has more room than its own size.
+      await press(root, 'Show the whole map');
+      zoomMemory.places.set('image.map', { scale: 0.75, x: 2.5, y: 0.5 });
+      await press(root, 'Zoom out');
+      expect(zoomMemory.places.get('image.map')).toEqual({ scale: 0.5, x: 2.5, y: 0.5 });
+    });
+
+    it('keeps the middle of a small map above its buttons', async () => {
+      size = { width: 400, height: 300 };
+      const root = await shownAt({ scale: 0.5, x: 0.5, y: -9 });
+      // 240 px high as whole: 98 px below the middle, and 52 px of the pill and its edge below that.
+      expect(transformOf(root)).toBe('translate(25%, 65.8333%) scale(0.5)');
+      // The pill does not follow the bottom of a view that is higher.
+      await resize(400, 500);
+      expect(transformOf(root)).toBe('translate(25%, 65.8333%) scale(0.5)');
     });
 
     it('measures the view that a new picture brings after one that failed', async () => {

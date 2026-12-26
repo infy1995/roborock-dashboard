@@ -93,7 +93,7 @@
   "map.zoom_in": "Przybliż",
   "map.zoom_out": "Oddal",
   "map.zoom_reset": "Pokaż całą mapę",
-  "map.zoomed": "Mapa przybliżona",
+  "map.zoomed": "Mapa, widok zmieniony",
   "map.obstacle": "{name}, pewność {accuracy}%",
   "map.obstacles": "Przeszkody: {count}",
   "map.layers": "Warstwy mapy",
