@@ -4,6 +4,7 @@ import logging
 import struct
 from collections.abc import Callable
 from contextlib import nullcontext, suppress
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -30,6 +31,7 @@ from roborock.protocols.v1_protocol import (
     RequestMessage,
     SecurityData,
     create_blob_response_decoder,
+    decode_rpc_response,
 )
 from roborock.roborock_message import RoborockMessage, RoborockMessageProtocol
 from roborock.roborock_typing import RoborockCommand
@@ -2338,12 +2340,44 @@ def patrol_frames(
     ]
 
 
+class KeyTransport(Transport):
+    """Answers the request for the key with what `key` gives."""
+
+    def __init__(self, key: AsyncMock) -> None:
+        super().__init__(lambda _: [])
+        self.key = key
+
+    async def publish(self, message: RoborockMessage) -> None:
+        request = self.sent[-1]
+        found = await self.key(request.method)
+        for listener in list(self.listeners):
+            listener(rpc_reply(request.request_id, result=found))
+
+
+def at_once(_seconds: float, action: Callable[[], None]) -> Callable[[], None]:
+    """Nothing comes late here: the filter of the log goes with the request."""
+    action()
+    return lambda: None
+
+
+def patrol_source(api: SimpleNamespace) -> RawCommandSource:
+    return RawCommandSource(api, later=at_once)
+
+
 def make_patrol_api(
     answer: Callable[[int], list[RoborockMessage]], **changes: Any
 ) -> tuple[SimpleNamespace, SimpleNamespace]:
     api, robot = make_photo_api(answer, **changes)
     api.device_features = SimpleNamespace(is_video_patrol_supported=True)
     robot.key.return_value = {"pub_key": PATROL_KEY}
+    keys = KeyTransport(robot.key)
+    strategy = RpcStrategy(
+        name="mqtt", channel=keys, encoder=keys.encode, decoder=decode_rpc_response
+    )
+    api.obstacle_photos._rpc_channel._rpc_channel = RpcChannel(
+        lambda: [strategy],
+        RoborockLoggerAdapter(duid="fake", logger=logging.getLogger("fake")),
+    )
     api.obstacle_photos._rpc_channel._security_data = SecurityData(
         endpoint="made-up endpoint", nonce=PATROL_NONCE
     )
@@ -2354,7 +2388,7 @@ async def test_patrol_photos_are_asked_by_task_and_place() -> None:
     api, robot = make_patrol_api(
         lambda i: [*patrol_frames(i, WHOLE_JPEG, OTHER_JPEG), rpc_reply(i, result="ok")]
     )
-    source = RawCommandSource(api)
+    source = patrol_source(api)
     assert source.supports_patrol_photos is True
     assert await source.patrol_photos(PATROL_POINT) == (WHOLE_JPEG, OTHER_JPEG)
     robot.key.assert_awaited_once_with(RoborockCommand.GET_RANDOM_PKEY)
@@ -2379,7 +2413,7 @@ async def test_patrol_photos_in_several_frames_after_the_reply() -> None:
             *patrol_frames(i, WHOLE_JPEG, OTHER_JPEG, parts=3),
         ]
     )
-    found = await RawCommandSource(api).patrol_photos(PATROL_POINT)
+    found = await patrol_source(api).patrol_photos(PATROL_POINT)
     assert found == (WHOLE_JPEG, OTHER_JPEG)
 
 
@@ -2392,7 +2426,44 @@ async def test_patrol_photos_do_not_take_what_answers_another_request() -> None:
             rpc_reply(i, error={"code": -1, "message": "made-up"}),
         ]
     )
-    assert await RawCommandSource(api).patrol_photos(PATROL_POINT) == (WHOLE_JPEG,)
+    assert await patrol_source(api).patrol_photos(PATROL_POINT) == (WHOLE_JPEG,)
+
+
+def too_large(request_id: int) -> RoborockMessage:
+    """A frame whose header tells of more than we take."""
+    [whole] = patrol_frames(request_id, WHOLE_JPEG)
+    payload = bytearray(whole.payload or b"")
+    payload[20:24] = b"\xff" * 4
+    return replace(whole, payload=bytes(payload))
+
+
+@pytest.mark.parametrize(
+    "refused",
+    [
+        pytest.param(too_large, id="picture"),
+        pytest.param(lambda i: rpc_reply(i, result=1.5), id="reply"),
+    ],
+)
+async def test_an_unreadable_answer_ends_only_its_own_request(
+    refused: Callable[[int], RoborockMessage], caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.DEBUG, logger=source_module.__name__)
+    said = "Patrol photo answer refused: "
+    api, _ = make_patrol_api(
+        lambda i: [
+            refused(i + 1),
+            # One that cannot be read at all is nobody's.
+            RoborockMessage(RoborockMessageProtocol.RPC_RESPONSE, b"no json"),
+            *(replace(f, random=5) for f in patrol_frames(i, WHOLE_JPEG)),
+        ]
+    )
+    assert await patrol_source(api).patrol_photos(PATROL_POINT) == (WHOLE_JPEG,)
+    assert said not in caplog.text
+    # At once, without the wait for a timeout.
+    api, _ = make_patrol_api(lambda i: [refused(i)])
+    with pytest.raises(PhotoMissing):
+        await patrol_source(api).patrol_photos(PATROL_POINT)
+    assert said in caplog.text
 
 
 @pytest.mark.parametrize(
@@ -2408,6 +2479,8 @@ async def test_patrol_photos_do_not_take_what_answers_another_request() -> None:
         pytest.param(lambda i: [rpc_reply(i, result=["ok"])], id="ok alone"),
         pytest.param(patrol_frames, id="no picture"),
         pytest.param(lambda i: patrol_frames(i, b"<html>"), id="no jpeg"),
+        pytest.param(lambda i: [too_large(i)], id="too large"),
+        pytest.param(lambda i: [rpc_reply(i, result=1.5)], id="no result"),
     ],
 )
 async def test_an_answer_without_patrol_photos_is_no_timeout(
@@ -2419,14 +2492,14 @@ async def test_an_answer_without_patrol_photos_is_no_timeout(
         patch.object(v1_channel, "_TIMEOUT", 0.05),
         pytest.raises(PhotoMissing, match=r"^no photo in the answer$"),
     ):
-        await RawCommandSource(api).patrol_photos(PATROL_POINT)
+        await patrol_source(api).patrol_photos(PATROL_POINT)
     robot.health.on_timeout.assert_not_awaited()
 
 
 async def test_a_robot_silent_about_patrol_photos_restarts_no_connection() -> None:
     api, robot = make_patrol_api(lambda i: [])
     with patch.object(v1_channel, "_TIMEOUT", 0.01), pytest.raises(PhotoTimeout):
-        await RawCommandSource(api).patrol_photos(PATROL_POINT)
+        await patrol_source(api).patrol_photos(PATROL_POINT)
     robot.health.on_timeout.assert_not_awaited()
 
 
@@ -2446,7 +2519,7 @@ async def test_without_a_key_no_patrol_photo_is_asked(
 ) -> None:
     api, robot = make_patrol_api(lambda i: [], key_error=error)
     with pytest.raises(raised) as caught:
-        await RawCommandSource(api).patrol_photos(PATROL_POINT)
+        await patrol_source(api).patrol_photos(PATROL_POINT)
     assert "secret" not in str(caught.value)
     assert robot.transport.sent == []
 
@@ -2455,7 +2528,7 @@ async def test_a_key_answer_without_a_key_is_refused() -> None:
     api, robot = make_patrol_api(lambda i: [])
     robot.key.return_value = ["ok"]
     with pytest.raises(PhotoRefused, match="no key"):
-        await RawCommandSource(api).patrol_photos(PATROL_POINT)
+        await patrol_source(api).patrol_photos(PATROL_POINT)
     assert robot.transport.sent == []
 
 
@@ -2465,7 +2538,7 @@ async def test_a_failure_to_send_tells_no_more_than_its_type() -> None:
         side_effect=RoborockException("Failed to publish MQTT message: 23457")
     )
     with pytest.raises(RoborockException) as caught:
-        await RawCommandSource(api).patrol_photos(PATROL_POINT)
+        await patrol_source(api).patrol_photos(PATROL_POINT)
     assert str(caught.value) == "a patrol photo request failed: RoborockException"
 
 
@@ -2487,7 +2560,7 @@ async def test_patrol_photos_leave_nothing_in_any_log(
         patch.object(v1_channel, "_TIMEOUT", 0.05),
         suppress(PhotoMissing),
     ):
-        await RawCommandSource(api).patrol_photos(PATROL_POINT)
+        await patrol_source(api).patrol_photos(PATROL_POINT)
     for secret in SECRETS:
         assert secret not in caplog.text
 
@@ -2508,7 +2581,7 @@ async def test_a_robot_without_patrol_photos_is_not_asked(
     api.device_features = features
     if not has_photos:
         api.obstacle_photos = None
-    source = RawCommandSource(api)
+    source = patrol_source(api)
     assert source.supports_patrol_photos is False
     with pytest.raises(PhotosUnsupported):
         await source.patrol_photos(PATROL_POINT)

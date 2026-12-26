@@ -8,7 +8,7 @@ the rooms of the current map (``map_rooms``) and the rooms of its task
 (``cut_layers``).
 """
 
-from .blob import create_blob_response_decoder
+from .blob import BlobRefused, create_blob_response_decoder
 from .converter import (
     CleanTimelineParseError,
     event_to_raw,
@@ -181,6 +181,7 @@ __all__ = [
     "SIDE_BRUSH_SETTING",
     "WIRES_SETTING",
     "AutoZone",
+    "BlobRefused",
     "BlockType",
     "CarpetFlags",
     "CarpetModeZone",

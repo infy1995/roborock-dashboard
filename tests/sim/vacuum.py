@@ -1074,7 +1074,7 @@ class SimulatedVacuum(V1VacuumSimulator):
         place = (params["task_id"], params["x"], params["y"])
         if place not in self.patrol_photos:
             raise RobotError(PARAM_ERROR)
-        return patrol_photos(*self.patrol_photos[place])
+        return patrol_photos(*self.patrol_photos[place], place=place[1:])
 
     # The last of handle, answer_map and answer_blob for a method decides.
 

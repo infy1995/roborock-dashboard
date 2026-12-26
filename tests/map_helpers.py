@@ -190,8 +190,14 @@ def patrol_points_block(
     )
 
 
-def patrol_photo_body(*pictures: bytes, filler: bytes = bytes(12)) -> bytes:
-    """Return the body of an answer with a patrol's photos, one after the other."""
+def patrol_photo_body(
+    *pictures: bytes, filler: bytes = bytes(12), place: tuple[int, int] = (0, 0)
+) -> bytes:
+    """Return the body of an answer with a patrol's photos, one after the other.
+
+    The header of each holds the place, the size in pixels and the angle.
+    """
+    numbers = b"".join(le(number, 2) for number in (*place, 640, 480, 90))
     return filler + b"".join(
-        le(16, 2) + bytes(10) + le(len(picture), 4) + picture for picture in pictures
+        le(16, 2) + numbers + le(len(picture), 4) + picture for picture in pictures
     )

@@ -22,9 +22,10 @@ from typing import Any, Final, Literal
 from zoneinfo import ZoneInfo
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.core import CALLBACK_TYPE, HassJob, HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import async_get_platforms
+from homeassistant.helpers.event import async_call_later
 from homeassistant.util import dt as dt_util
 from homeassistant.util.hass_dict import HassKey
 from roborock import RoborockCleanType, RoborockInCleaning, RoborockStateCode
@@ -517,6 +518,7 @@ class VacuumManager:
             device_model(coordinator),
             self._run,
             read_attr(read_attr(coordinator, "device"), "device_info"),
+            self._later,
         )
         self.history = CleanHistory(hass, self.duid, self.source, self.retention)
         self._past_maps_loaded = past_map_store is not None
@@ -3921,6 +3923,19 @@ class VacuumManager:
                 short_id(self.duid),
                 type(err).__name__,
             )
+
+    def _later(self, seconds: float, action: Callable[[], None]) -> CALLBACK_TYPE:
+        """Run an action once after so many seconds, also after a stop of this vacuum.
+
+        Only for what ends by itself and touches nothing of the vacuum.
+        """
+
+        @callback
+        def run(_now: datetime) -> None:
+            action()
+
+        job = HassJob(run, f"{DOMAIN} later", cancel_on_shutdown=True)
+        return async_call_later(self.hass, seconds, job)
 
     def _observe_photos(self) -> None:
         """Let the photos look at a core update; sends nothing."""

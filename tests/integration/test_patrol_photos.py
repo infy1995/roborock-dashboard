@@ -144,6 +144,7 @@ async def test_a_tap_asks_for_one_place_and_keeps_the_photos_in_memory(
     answer = await tap(setup, 0)
     assert (answer.error, pictures(setup, answer)) == (None, [ONE, TWO])
     assert setup.robot.requests == ["patrol 0"]
+    assert setup.manager.photos.last_answered
     assert ASKED in caplog.messages
     assert LINE.format("2 came, 2 in memory") in caplog.messages
     # Neither saved nor one of the photos of the Photos tab.
@@ -320,12 +321,16 @@ async def test_a_failure_is_told_and_touches_no_obstacle_photo(  # noqa: PLR0913
 ) -> None:
     setup.robot.errors["patrol"] = [error]
     proofs = setup.manager.photos.pause.proofs
+    # What a live read goes by that waits for this request; not what it was before.
+    silent = isinstance(error, (PhotoTimeout, RoborockException))
+    setup.manager.photos.last_answered = silent
     answer = await tap(setup, 0)
     assert (answer.error, answer.reason) == (code, reason)
     failed = f"Patrol photos of {SHORT} failed: {type(error).__name__}"
     assert failed in caplog.messages
     assert LINE.format(f"{code.replace('_', ' ')}, {reason}") in caplog.messages
     assert pause(setup) == (row, None)
+    assert setup.manager.photos.last_answered is not silent
     # The key may come over the local connection: only the photos prove MQTT.
     assert setup.manager.photos.pause.proofs - proofs == (code == "no_photo")
     # Nothing of the obstacle photos is given up, counted or stopped.
@@ -353,6 +358,15 @@ async def test_silence_pauses_as_a_tap_on_an_obstacle(setup: Setup) -> None:
     assert paused.error == "busy"
     assert "paused" in (paused.reason or "")
     assert len(setup.robot.requests) == 4
+
+
+async def test_a_probe_that_sent_nothing_may_go_again(setup: Setup) -> None:
+    unsupported = PhotosUnsupported("another channel")
+    setup.robot.errors["patrol"] = [*[PhotoTimeout("silent")] * 3, unsupported]
+    for _ in range(3):
+        await tap(setup, 0)
+    assert (await tap(setup, 0)).error == "unavailable"
+    assert (await tap(setup, 0)).error is None
 
 
 async def test_a_robot_without_the_feature_shows_no_places(setup: Setup) -> None:

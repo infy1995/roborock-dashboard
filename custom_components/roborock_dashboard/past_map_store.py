@@ -105,7 +105,7 @@ def _read_points(
             found[record_id] = _parse_points(
                 (folder / _points_name(record_id)).read_bytes()
             )
-        except (OSError, ValueError) as err:
+        except (OSError, ValueError, RecursionError) as err:
             errors.add(type(err).__name__)
     return found, errors
 

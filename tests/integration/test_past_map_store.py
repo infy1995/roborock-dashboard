@@ -888,6 +888,7 @@ async def test_places_that_cannot_be_written_cost_no_map(
     "text",
     [
         "no json",
+        "[" * 100_000,
         "{}",
         "[]",
         "[1]",

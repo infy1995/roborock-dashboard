@@ -53,6 +53,6 @@ def photo(photo_id: str) -> bytes:
     return _block(_PICTURE, drawn_jpeg(photo_id))
 
 
-def patrol_photos(*photo_ids: str) -> bytes:
+def patrol_photos(*photo_ids: str, place: tuple[int, int]) -> bytes:
     """Return the robot's answer to `get_patrol_photo` with these photos, unframed."""
-    return patrol_photo_body(*map(drawn_jpeg, photo_ids))
+    return patrol_photo_body(*map(drawn_jpeg, photo_ids), place=place)

@@ -110,6 +110,7 @@ modules = [
   "custom_components/roborock_dashboard/photo_store.py",
   "custom_components/roborock_dashboard/past_map_store.py",
   "custom_components/roborock_dashboard/patrol_photos.py",
+  "custom_components/roborock_dashboard/quiet_replies.py",
   "custom_components/roborock_dashboard/layer_store.py",
   "custom_components/roborock_dashboard/clean_rows.py",
   # What it suggests the user saves on the robot: a dry room stays dry.

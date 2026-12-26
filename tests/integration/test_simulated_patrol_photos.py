@@ -6,6 +6,7 @@ names the places to the pictures a card gets, and what is logged meanwhile.
 
 import asyncio
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -13,17 +14,30 @@ from typing import Any
 import pytest
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.core import HomeAssistant
+from pytest_homeassistant.common import async_fire_time_changed
 
+from custom_components.roborock_dashboard.const import QUIET_REPLY_SECONDS
 from custom_components.roborock_dashboard.diagnostics import (
     async_get_config_entry_diagnostics,
 )
 from custom_components.roborock_dashboard.manager import async_get_managers
+from custom_components.roborock_dashboard.quiet_replies import (
+    DEVICE_LOGGER,
+    QuietReplies,
+)
+from tests.map_helpers import le
 from tests.sim.core import Simulated
 from tests.sim.history import add_patrols, build_history
 from tests.sim.house import HOUSE
 from tests.sim.photos import drawn_jpeg
 from tests.sim.script import Script
-from tests.sim.vacuum import UNKNOWN_METHOD, RobotError, SimulatedVacuum
+from tests.sim.vacuum import (
+    PARAM_ERROR,
+    UNKNOWN_METHOD,
+    RobotError,
+    SimulatedVacuum,
+    _rpc_response,
+)
 from tests.sim.websocket import within
 
 pytestmark = pytest.mark.timeout(30)
@@ -116,6 +130,11 @@ class Card:
             await asyncio.sleep(0)
         self.freezer.tick(SILENCE)
 
+    async def obstacle(self) -> str:
+        """Our id of a photo of an obstacle on the current map."""
+        pins = (await self.ask("live"))["result"]["obstacles"]["items"]
+        return next(str(pin["id"]) for pin in pins if pin["id"] is not None)
+
     def asked(self) -> int:
         return sum(m == "get_patrol_photo" for m, _ in self.simulated.vacuum.sent)
 
@@ -195,9 +214,7 @@ async def test_a_robot_that_does_not_know_the_command_loses_nothing(
     manager = async_get_managers(hass)[0]
     assert manager.photos.supported
     assert not manager.photos.maps_stopped
-    pins = (await card.ask("live"))["result"]["obstacles"]["items"]
-    uid = next(pin["id"] for pin in pins if pin["id"] is not None)
-    answer = await card.ask("obstacle_photo", uid=uid)
+    answer = await card.ask("obstacle_photo", uid=await card.obstacle())
     assert answer["success"], answer
 
 
@@ -223,6 +240,10 @@ async def test_no_logger_and_no_diagnostics_tell_when_or_where(
     secrets = [str(params[key]) for key in ("task_id", "x", "y", "nonce", "endpoint")]
     secrets += [str(v) for v in params["security"]["pub_key"].values()]
     secrets.append(str(card.patrols[patrol]))
+    # The header of a photo has the place in bytes, which a log line shows as such.
+    place = le(params["x"], 2) + le(params["y"], 2)
+    secrets += [repr(part)[2:-1] for part in (place, b"\xff\xd8\xff")]
+    secrets.append(PARAM_ERROR["message"])
     leaks = {
         (r.name, r.funcName)
         for r in logged
@@ -230,3 +251,69 @@ async def test_no_logger_and_no_diagnostics_tell_when_or_where(
     }
     assert leaks == set()
     assert not any(secret in told for secret in secrets)
+    # Nor anything else of the answers. The library logs the rest as before.
+    assert not _lines_with(caplog, *map(str, _ids_of(vacuum)))
+    vacuum.mqtt_channel.notify_subscribers(_rpc_response(1, result=["another"]))
+    assert _lines_with(caplog, "another")
+
+
+def _ids_of(vacuum: SimulatedVacuum) -> list[int]:
+    """The ids of the requests for the key and the photos."""
+    return [
+        request_id
+        for request_id, (method, _) in zip(vacuum.request_ids, vacuum.sent, strict=True)
+        if method in {"get_random_pkey", "get_patrol_photo"}
+    ]
+
+
+def _lines_with(caplog: pytest.LogCaptureFixture, *texts: str) -> list[str]:
+    """The lines of the library's device that hold one of these texts."""
+    lines = [r.getMessage() for r in caplog.records if r.name == DEVICE_LOGGER]
+    return [line for line in lines if any(text in line for text in texts)]
+
+
+@pytest.mark.parametrize("ended", ["abandoned", "timeout", "stop"])
+async def test_a_key_that_comes_late_is_not_logged(
+    card: Card, hass: HomeAssistant, caplog: pytest.LogCaptureFixture, ended: str
+) -> None:
+    """For a while after the request; then the filter is gone."""
+    vacuum = card.simulated.vacuum
+    vacuum.unanswered.add("get_random_pkey")
+    manager = async_get_managers(hass)[0]
+    caplog.set_level(logging.DEBUG)
+    tap = hass.async_create_task(manager.async_patrol_photos(card.patrols[0], 0))
+    await _until(lambda: _ids_of(vacuum))
+    if ended == "abandoned":
+        manager._cancel_photo("a test")
+    elif ended == "stop":
+        [entry] = hass.config_entries.async_entries("roborock_dashboard")
+        assert await hass.config_entries.async_unload(entry.entry_id)
+    else:
+        # The library asks over both connections.
+        for _ in range(2):
+            card.freezer.tick(SILENCE)
+            await _until(tap.done, tries=200)
+    await _until(tap.done)
+    assert (await tap).error == ("unavailable" if ended == "stop" else "busy")
+
+    key = _rpc_response(
+        _ids_of(vacuum)[-1], result={"pub_key": {"e": "1", "n": "LATEKEY"}}
+    )
+    card.freezer.tick(QUIET_REPLY_SECONDS - 1)
+    async_fire_time_changed(hass)
+    vacuum.mqtt_channel.notify_subscribers(key)
+    assert not _lines_with(caplog, "LATEKEY")
+
+    card.freezer.tick(2)
+    async_fire_time_changed(hass)
+    filters = logging.getLogger(DEVICE_LOGGER).filters
+    assert not [one for one in filters if isinstance(one, QuietReplies)]
+    vacuum.mqtt_channel.notify_subscribers(key)
+    assert _lines_with(caplog, "LATEKEY")
+
+
+async def _until(done: Callable[[], object], *, tries: int = 100_000) -> None:
+    for _ in range(tries):
+        if done():
+            return
+        await asyncio.sleep(0)

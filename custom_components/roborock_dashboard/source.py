@@ -38,6 +38,7 @@ from roborock.util import RoborockLoggerAdapter
 from .activity import read_attr
 from .const import CAMERA_HOLD_SECONDS, SEND_ONCE_SECONDS
 from .parsing import (
+    BlobRefused,
     CleanRecordDetail,
     CleanTimeline,
     CleanTimelineEvent,
@@ -112,6 +113,7 @@ from .parsing.timers import (
     parse_timer_summary,
     parse_timezone,
 )
+from .quiet_replies import Later, QuietReplies, reply_id
 from .util import short_id
 
 _LOGGER = logging.getLogger(__name__)
@@ -972,31 +974,40 @@ def _decoder() -> Any:
 def _blob_channels(
     trait: Any,
     adapt: Callable[[RpcStrategy], RpcStrategy],
+    adapt_key: Callable[[RpcStrategy], RpcStrategy] | None = None,
     logger: RoborockLoggerAdapter | None = None,
 ) -> tuple[V1RpcChannel, RpcChannel, SecurityData]:
     """The parts of the trait's blob channel, the one for the answer rebuilt.
 
-    The channel that gives the key, the one that sends the request, with ``adapt`` put
-    on each of its strategies and, if given, another logger, and what the request signs
-    itself with.
+    The channel that gives the key, with ``adapt_key``, if given, put on each of its
+    strategies, the one that sends the request, with ``adapt`` on each of its own, and
+    what the request signs itself with. ``logger``: the one of a channel built anew.
     """
-    try:
-        blob = trait.rpc_channel  # ValueError when the trait is not set up
-        raw = blob._raw_blob_rpc_channel
-        if not (
-            isinstance(blob, BlobRpcChannel)
-            and isinstance(raw, RpcChannel)
-            and "decoder" in {field.name for field in fields(RpcStrategy)}
-        ):
+
+    def rebuilt(channel: Any, change: Callable[[RpcStrategy], RpcStrategy]) -> Any:
+        if not isinstance(channel, RpcChannel):
             raise TypeError("another kind of channel")
-        strategies = raw._rpc_strategies_cb
+        strategies = channel._rpc_strategies_cb
         # Asked here only to look at them: it sends nothing.
         if not all(isinstance(s, RpcStrategy) for s in strategies()):
             raise TypeError("another kind of strategy")
-        rebuilt = RpcChannel(
-            lambda: [adapt(s) for s in strategies()], logger or raw._logger
+        return RpcChannel(
+            lambda: [change(s) for s in strategies()], logger or channel._logger
         )
-        return blob._rpc_channel, rebuilt, blob._security_data
+
+    try:
+        blob = trait.rpc_channel  # ValueError when the trait is not set up
+        if not (
+            isinstance(blob, BlobRpcChannel)
+            and "decoder" in {field.name for field in fields(RpcStrategy)}
+        ):
+            raise TypeError("another kind of channel")
+        key = blob._rpc_channel
+        return (
+            key if adapt_key is None else rebuilt(key, adapt_key),
+            rebuilt(blob._raw_blob_rpc_channel, adapt),
+            blob._security_data,
+        )
     except (AttributeError, TypeError, ValueError) as err:
         raise PhotosUnsupported("the library has another photo channel") from err
 
@@ -1009,10 +1020,10 @@ def _joining_channel(trait: Any) -> BlobRpcChannel:
 
 
 def _silent_logger() -> RoborockLoggerAdapter:
-    """A logger for one request that writes nothing.
+    """A logger that writes nothing, for the requests for the photos of a patrol.
 
-    The library logs the parameters of a request and the text of an error answer: for
-    the photos of a patrol the key, when the patrol was and where in the home.
+    The library's channel logs the parameters of a request and the text of an error
+    answer: the key, when the patrol was and where in the home.
     """
     # Known to nobody, so that no setting of the log turns it on.
     logger = logging.Logger("silent")  # noqa: LOG001
@@ -1020,47 +1031,31 @@ def _silent_logger() -> RoborockLoggerAdapter:
     return RoborockLoggerAdapter(name="", logger=logger)
 
 
-class _KeyReply(logging.Filter):
-    """Drops the log line of the library that holds the key a robot gave."""
-
-    def filter(self, record: logging.LogRecord) -> bool:
-        args = record.args if isinstance(record.args, tuple) else ()
-        return not any(
-            isinstance(arg, RoborockMessage) and b"pub_key" in (arg.payload or b"")
-            for arg in args
-        )
-
-
-@contextmanager
-def _key_not_logged() -> Iterator[None]:
-    """Keep the key of a request out of the log while the robot is asked for it.
-
-    The library's device logs every message that comes, payload included, at debug
-    level. Only the line with a key is left out, and only meanwhile.
-    """
-    logger = logging.getLogger("roborock.devices.device")
-    line = _KeyReply()
-    logger.addFilter(line)
-    try:
-        yield
-    finally:
-        logger.removeFilter(line)
-
-
 class _PatrolReply:
     """What comes back for one request for the photos of a patrol.
 
     The robot answers with an ordinary reply and, over the blob channel, the photos.
     The library waits for the second one only, so a refusal would look like silence:
-    here an error in the first one ends the request too, and an ``ok`` is noted.
+    here an error in the first one ends the request too, and an ``ok`` is noted. So
+    does an answer to this request that cannot be read.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, quiet: QuietReplies) -> None:
+        self._quiet = quiet
         self.answered = False
         self._ended = False
         self._request_id: int | None = None
         # The body is not packed.
         self._join = create_blob_response_decoder(bytes)
+
+    def adapt_key(self, strategy: RpcStrategy) -> RpcStrategy:
+        """Return the strategy with the request for the key noted for the log."""
+
+        def encode(request: RequestMessage) -> RoborockMessage:
+            self._quiet.note(request.request_id)
+            return strategy.encoder(request)
+
+        return replace(strategy, encoder=encode)
 
     def adapt(self, strategy: RpcStrategy) -> RpcStrategy:
         """Return the strategy with this request's encoder and decoder.
@@ -1071,6 +1066,7 @@ class _PatrolReply:
 
         def encode(request: RequestMessage) -> RoborockMessage:
             self._request_id = request.request_id
+            self._quiet.note(request.request_id)
             return strategy.encoder(request)
 
         # Any: as for ``_decoder``.
@@ -1083,10 +1079,13 @@ class _PatrolReply:
         if self._ended:
             return None
         found: BlobResponse | ResponseMessage | None
-        if message.protocol == RoborockMessageProtocol.RPC_RESPONSE:
-            found = decode_rpc_response(message)
-        else:
-            found = self._join(message)
+        try:
+            if message.protocol == RoborockMessageProtocol.RPC_RESPONSE:
+                found = decode_rpc_response(message)
+            else:
+                found = self._join(message)
+        except RoborockException as err:
+            found = self._unreadable(message, err)
         if found is None or found.request_id != self._request_id:
             return None
         self.answered = True
@@ -1095,6 +1094,26 @@ class _PatrolReply:
             return None
         self._ended = True
         return found
+
+    def _unreadable(
+        self, message: RoborockMessage, err: RoborockException
+    ) -> ResponseMessage | None:
+        """The answer in place of one that cannot be read; ``None``: not our request's.
+
+        The robot answered, so it is no silence. The error may hold what it sent.
+        """
+        if isinstance(err, BlobRefused):
+            request_id: int | None = err.request_id
+        else:
+            try:
+                request_id = reply_id(message)
+            except Exception:
+                return None
+        if request_id != self._request_id:
+            return None
+        _LOGGER.debug("Patrol photo answer refused: %s", type(err).__name__)
+        error = RoborockException("an answer that cannot be read")
+        return ResponseMessage(request_id=request_id, data={}, api_error=error)
 
 
 def _patrol_photo_error(err: RoborockException) -> Exception:
@@ -1207,6 +1226,10 @@ def _has_feature_bit(text: object, bit: int) -> bool:
     return int(text, 16) >> bit & 1 == 1
 
 
+def _call_later(seconds: float, action: Callable[[], None]) -> Callable[[], None]:
+    return asyncio.get_running_loop().call_later(seconds, action).cancel
+
+
 class RawCommandSource:
     """Reads clean data through core's Roborock properties and command channel."""
 
@@ -1216,13 +1239,16 @@ class RawCommandSource:
         model: str | None = None,
         run: RobotRun | None = None,
         device_info: object | None = None,
+        later: Later | None = None,
     ) -> None:
         """``model``: the product model as core registered it, if known.
 
         ``run``: what an earlier source of this robot learned in the same run.
         ``device_info``: the robot as the account knows it (the library's
         ``HomeDataDevice``).
+        ``later``: runs an action once after so many seconds, else the event loop does.
         """
+        self._quiet = QuietReplies(later or _call_later)
         self._api = properties_api
         self._model = model
         self._run = RobotRun() if run is None else run
@@ -1624,13 +1650,16 @@ class RawCommandSource:
     async def patrol_photos(self, point: PatrolPoint) -> tuple[bytes, ...]:
         if not self.supports_patrol_photos:
             raise PhotosUnsupported("robot has no photos of patrols")
-        reply = _PatrolReply()
+        with self._quiet.around():
+            return await self._patrol_photos(point)
+
+    async def _patrol_photos(self, point: PatrolPoint) -> tuple[bytes, ...]:
+        reply = _PatrolReply(self._quiet)
         key_channel, channel, security_data = _blob_channels(
-            self._api.obstacle_photos, reply.adapt, _silent_logger()
+            self._api.obstacle_photos, reply.adapt, reply.adapt_key, _silent_logger()
         )
         try:
-            with _key_not_logged():
-                key = await key_channel.send_command(RoborockCommand.GET_RANDOM_PKEY)
+            key = await key_channel.send_command(RoborockCommand.GET_RANDOM_PKEY)
         except RoborockException as err:
             raise _patrol_photo_error(err) from None
         if not isinstance(key, dict) or not isinstance(key.get("pub_key"), dict):
