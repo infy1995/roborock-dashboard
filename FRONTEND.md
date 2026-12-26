@@ -383,7 +383,7 @@ Checking) and does not renumber this rule as 6. -->
    The outline star (`star`) is the action "Add to favorites"; the filled star
    (`favorite`) marks a starred photo, the pill "Remove from favorites" and the
    Favorites filter.
-   The settings of each room are a door (`rooms`), when each was cleaned a sofa (`roomStats`),
+   The settings of each room are a door (`rooms`), what the card suggests for them a wand (`suggest`), when each was cleaned a sofa (`roomStats`),
    the errors of many cleans a circle (`errors`), not the triangle of a warning, and when the parts are
    due a wrench with a clock (`partDates`), those of the drawn zones a square with
    handles (`zoneSettings`), which is not the drawing of a zone.
@@ -401,8 +401,9 @@ Checking) and does not renumber this rule as 6. -->
     warnings and notices `WarningList` (`ui/warnings.tsx`, with `TabNotices` for the notices above
     the zones of a tab), the way back of what opens in place of a list on a phone `Back` (`ui/back.tsx`), the row of a
     thing that opens and has a switch of its own `EntryRow` (`ui/setting-list.tsx`), the question before
-    what cannot be undone `Question` (`ui/question.tsx`: a part's counter, Delete of a schedule), the choice of one of a
-    few things side by side as radio buttons `RadioTabs` (`ui/radio-tabs.tsx`: What to clean, how often a clean of the schedule runs, what History shows, weeks or months; its arrow keys are `onRadioKey`), one figure over time as bars of which one is chosen `Bars` (`ui/bars.tsx`: the statistics), the one choice of a
+    what cannot be undone `Question` (`ui/question.tsx`: a part's counter, Delete of a schedule), Save and Cancel in the place of Clean
+    `SaveRow` (`ui/save-row.tsx`: the order, the suggestion for the rooms), the choice of one of a
+    few things side by side as radio buttons `RadioTabs` (`ui/radio-tabs.tsx`: What to clean, how often a clean of the schedule runs, what History shows, weeks or months, the goals of a suggestion with a `note` under each; its arrow keys are `onRadioKey`), a value as a level that a list compares `Level` (`ui/level.tsx`: an icon and a few bars, with the value in words as its name), one figure over time as bars of which one is chosen `Bars` (`ui/bars.tsx`: the statistics), the one choice of a
     setting `SettingChoice` (`ui/settings.tsx`: chips or the water slider, for
     the rows and the phone's sheet `SettingsSheet`) with `RowChoices` around it (the choices
     of a row under their names: in the sheet, a room and the zones), the row a mode adds
@@ -649,6 +650,7 @@ What the card does today, in every panel:
   focus goes back to the Settings line. A choice sends and keeps the sheet open;
   the notice of a setting stands at the top of the open sheet (it covers the
   warnings); Clean at its bottom, only while docked or idle, sends and closes it.
+  An open suggestion for the rooms takes the place of all between its head and its bottom.
   The line waits (dimmed, `aria-disabled`) as the rows do; a read-only vacuum
   shows it without a button or a way on, and opens nothing. The open sheet counts
   as the rows on screen for the card's read of the mode. A card that leaves the
@@ -810,7 +812,14 @@ are the rules of the controls, which the pull requests that add them keep; where
   finger, the second click of a double click on a Stop, a held Enter and,
   for 1 s after a button was a Stop, any press of it do nothing (`useStopGuard`, with the
   time from `justStopped` of `useControls`, so also where the button moved; judged at the
-  press, nothing is drawn for it). They are
+  press, nothing is drawn for it).
+  The same holds for what takes the place of something else: where Clean, the editor of the
+  order and the suggestion for the rooms stand in for each other, also in the sheet, a tap or key
+  on a button counts only when it began on what is there now, 0.5 s or more after that came
+  (`useSwapGuard` of `ui/press.ts`), so that a double tap on Cancel starts no clean. What stops,
+  pauses or sends the vacuum home is never held back so, wherever it stands: Pause, End, To the dock and every
+  Stop of the dock take a tap at once. Such a button says so itself (`halts` of `ActionButton`; `HALTS` of
+  `data/controls.ts` decides it for each kind and `halts` for each pill, neither of which can be left out). The buttons are
   disabled (as Clean is) while the robot updates or builds a map. There is no
   "Mop drying off" row: the time left shows only while the dry switch is on, the
   moment its button reads "Stop drying".
@@ -884,6 +893,35 @@ are the rules of the controls, which the pull requests that add them keep; where
   The changes of all rooms share one row of the queue and one notice, and unlike that of
   another setting the answer to one is told also after a newer choice or a change of the
   vacuum's state, as a write may take a minute.
+- **The suggestion for the rooms** (the boards' `now-room-suggestion-*`; `ui/room-advice.tsx`,
+  `data/room-advice.ts`, `format/room-advice.ts`). "Choose automatically", the tinted button over the open list,
+  waits as the list does, and while a change of a room is on its way. What it opens takes the place of
+  the Clean section on wide and medium cards, as the editor of the order does, and on a phone of
+  what the sheet holds, with the way back in the head and Save and Cancel at the bottom.
+  - Nothing is sent before Save, and Save is one request with the rooms that change. A
+    goal changes only the passes, never of a room that the user changed or left as it is.
+  - A row has the levels of the suction, the water and the passes in columns, one reason
+    under the name, and in words what no level shows. What differs from now is in the primary
+    ink, and its accessible name says both values. A reason names the value and why ("Max: kitchen"); a
+    reason that the card does not know is left out. A goal that gives the same as Usual waits, with a line
+    that says so, but not before the past cleans told something.
+    What a room keeps of its settings is named (`own`), only while it still has it. Nothing is called basic
+    where the room has or keeps all its settings, nor in the note over the goals. A room without a reason says
+    "No change" where nothing changes, else nothing.
+  - A goal shows a time only when every room has one as it is to be cleaned, dry or with water:
+    never the sum of some rooms.
+  - Save waits, with a line that says why, where nothing changes, where the vacuum has no place for
+    the rooms or is not free. A refusal or a missing answer keeps the draft.
+  - The draft is in memory only and stays while another tab is shown. It closes with
+    another map or version of its rooms, another mode or vacuum, with Zones chosen and as a clean begins. Settings changed elsewhere do not close it: it is compared
+    with the new ones, and a notice asks to check and save again, not where they are what a save of its own
+    left. A room that became dry elsewhere stays as it is, also where the user had changed only its suction,
+    passes or route: only who chooses its mode or its water gives it water. A room that the card keeps by itself
+    has no "Leave as it is". On a phone
+    the Settings line reads "Suggestion for the rooms" instead of the settings while a draft waits.
+    Which room is open is not kept between the sheet and the section.
+  - The focus goes to its title, and as it closes back to the button that opened it.
+  - Polish calls the passes "przejazdy", everywhere.
 - **The settings of the zones.** With Zones chosen, on a robot that starts zones with
   settings of their own, that row is "Zone settings" instead: one set for all the zones, in
   the shell's memory by vacuum, from the defaults, its summary always in view. A choice sends nothing and has no ring; the

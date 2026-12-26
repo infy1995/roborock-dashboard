@@ -1,6 +1,6 @@
-import { render, type Ref } from 'preact';
+import { render, type ComponentChildren, type Ref } from 'preact';
 import { act } from 'preact/test-utils';
-import { controlNote, controlState, useControls, type ButtonKind, type Controls, type LiveState, type StationAction } from '../data/controls';
+import { controlNote, controlState, HALTS, SERVICE_OF, useControls, type ButtonKind, type Controls, type LiveState, type StationAction } from '../data/controls';
 import { createTranslator } from '../i18n';
 import type { Hass } from '../data/hass';
 import { fakeHass, mount } from '../testing/fake-hass';
@@ -15,13 +15,110 @@ function controlsOf(
   live: LiveState = { state: null, active: false },
   more: Partial<Controls> = {},
 ): Controls {
-  return { buttons: controlState(state, live), station: [], pending: new Set(), busy: false, blocked: state === 'error', note: controlNote(state, live), notices: [], press: vi.fn(), stop: vi.fn(), justStopped: () => false, dockTask: null, dockActions: [], runDockAction: vi.fn(), pendingSettings: new Map(), disabledSettings: new Set(), settingsBlocked: () => state === 'error', choiceDisabled: state === 'error', choose: vi.fn(), chooseDevice: vi.fn(), chooseRoom: vi.fn(), roomValues: new Map(), roomPending: () => null, pendingPart: null, partSending: false, resetNotice: null, resetPart: vi.fn(), cleanActions: [], act: vi.fn(), addArea: vi.fn(), saveOrder: vi.fn(), savingOrder: false, tell: vi.fn(), routines: 'hidden', pendingRoutine: null, pressRoutine: vi.fn(), ...more };
+  return { buttons: controlState(state, live), station: [], pending: new Set(), busy: false, blocked: state === 'error', note: controlNote(state, live), notices: [], press: vi.fn(), stop: vi.fn(), justStopped: () => false, dockTask: null, dockActions: [], runDockAction: vi.fn(), pendingSettings: new Map(), disabledSettings: new Set(), settingsBlocked: () => state === 'error', choiceDisabled: state === 'error', choose: vi.fn(), chooseDevice: vi.fn(), chooseRoom: vi.fn(), chooseRooms: vi.fn(), roomValues: new Map(), roomPending: () => null, pendingPart: null, partSending: false, resetNotice: null, resetPart: vi.fn(), cleanActions: [], act: vi.fn(), addArea: vi.fn(), saveOrder: vi.fn(), savingOrder: false, tell: vi.fn(), routines: 'hidden', pendingRoutine: null, pressRoutine: vi.fn(), ...more };
 }
 
 const show = (controls: Controls, clean = 'Clean: whole home') =>
   mount(<ControlsSection controls={controls} clean={clean} t={t} />);
 const labels = (root: ParentNode) =>
   [...root.querySelectorAll<HTMLElement>('.control')].map((node) => node.textContent);
+
+describe('what stops, pauses or sends the vacuum home', () => {
+  afterEach(() => document.body.replaceChildren());
+
+  it('is marked so in every state, wherever it stands, and nothing else is', async () => {
+    const marked = new Map<string, Set<boolean>>();
+    const note = (root: ParentNode) => {
+      for (const button of root.querySelectorAll<HTMLElement>('.control')) {
+        const name = button.textContent!;
+        marked.set(name, (marked.get(name) ?? new Set()).add(button.hasAttribute('data-halts')));
+      }
+    };
+    const states = ['docked', 'idle', 'cleaning', 'paused', 'returning', 'error', 'unavailable', 'unknown'];
+    const finer = [null, 'mapping', 'going_to_wash_the_mop', 'washing_the_mop', 'emptying_the_bin', 'updating', 'returning_home'];
+    const flags: Partial<LiveState>[] = [
+      {},
+      { active: true, open: true },
+      { active: true, open: true, returning: true },
+      { open: true, ended: true, returning: true },
+    ];
+    for (const vacuum of states) {
+      for (const state of finer) {
+        for (const more of flags) {
+          note(await show(controlsOf(vacuum, { state, active: false, ...more }), 'Clean'));
+          document.body.replaceChildren();
+        }
+      }
+    }
+    const live = liveActive as unknown as LivePayload;
+    for (const running of [true, false]) {
+      for (const dockTask of [null, 'clean_tray', 'drain_tank'] as const) {
+        const controls = controlsOf('docked', undefined, {
+          dockTask,
+          dockActions: (['clean_tray', 'drain_tank'] as const).map((key) => ({ key, running: key === dockTask, disabled: false })),
+          cleanActions: [
+            { kind: 'skip', disabled: false },
+            { kind: 'add_area', disabled: false },
+            { kind: 'back', disabled: false },
+            { kind: 'empty', running, disabled: false },
+            { kind: 'wash', running, disabled: false },
+          ],
+        });
+        const buttons = (['empty', 'wash', 'dry'] as const).map((action) => ({ action, running, disabled: false }));
+        note(await mount(<StationButtons buttons={buttons} controls={controls} t={t} />));
+        note(await mount(<CleanPills live={live} controls={controls} addArea={{ disabled: false, open: vi.fn() }} t={t} />));
+        note(await mount(<DockJobs line={null} controls={controls} t={t} />));
+      }
+    }
+    const of = (halts: boolean) => [...marked].filter(([, one]) => one.has(halts)).map(([name]) => name).sort();
+    expect(of(true)).toEqual([
+      'End and go to the dock', 'Pause', 'Stop', 'Stop drying', 'Stop emptying', 'Stop washing', 'To the dock',
+    ]);
+    const others = of(false);
+    expect(others.filter((name) => /^(Stop|Pause|End|To the dock)/.test(name))).toEqual([]);
+    expect(others).toEqual(
+      expect.arrayContaining(['Clean', 'Resume', 'Empty the bin', 'Wash the mop', 'Dry the mop', 'Clean the tray', "Drain the vacuum's tank"]),
+    );
+  });
+
+  it('is each kind of button that calls no start', () => {
+    for (const [kind, service] of Object.entries(SERVICE_OF)) {
+      expect([kind, HALTS[kind as ButtonKind]]).toEqual([kind, service !== 'start']);
+    }
+    expect(HALTS.back).toBe(false);
+  });
+
+  it('is stopped at once where the dock works beside what just closed; a start there waits', async () => {
+    vi.spyOn(console, 'debug').mockImplementation(() => {});
+    const controls = controlsOf('docked');
+    const editor = () => <p>Order</p>;
+    const view = (running: boolean, open?: () => ComponentChildren) => (
+      <>
+        <ControlsSection controls={controls} clean="Clean" editor={open} t={t} />
+        <section class="section">
+          <StationButtons buttons={[{ action: 'empty', running, disabled: false }]} controls={controls} t={t} />
+        </section>
+      </>
+    );
+    const root = await mount(view(true, editor));
+    const tap = () =>
+      act(() => {
+        const button = root.querySelector('.action-empty')!;
+        button.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+        button.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+      });
+    await act(() => render(view(true), root));
+    await tap();
+    expect(controls.stop).toHaveBeenCalledExactlyOnceWith('empty');
+    await act(() => render(view(false, editor), root));
+    await act(() => render(view(false), root));
+    await tap();
+    expect(controls.press).not.toHaveBeenCalled();
+    // It listens on the page, which the tests share.
+    act(() => render(null, root));
+    vi.restoreAllMocks();
+  });
+});
 
 describe('controls section', () => {
   it('draws Clean with what it cleans and To the dock, which is off at the dock', async () => {

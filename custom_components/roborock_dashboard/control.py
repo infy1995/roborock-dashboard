@@ -1115,6 +1115,13 @@ ROOM_SETTINGS_COMMAND: Final = "set_customize_clean_mode"
 _MAX_OWN_ROOMS: Final = 16
 
 
+def free_rooms(table: RoomTable, features: ControlFeatures) -> int | None:
+    """How many more rooms may get settings of their own; ``None`` without a limit."""
+    if features.is_max_zone_opened_supported:
+        return None
+    return max(0, _MAX_OWN_ROOMS - len(table))
+
+
 def _values_of_request(given: Mapping[str, object]) -> RoomValues:
     """The settings of a room or of the zones, as a request gives them."""
     return RoomValues(

@@ -1703,6 +1703,7 @@ After the first read that succeeds since Home Assistant started, on a robot with
 
 ```json
 {"code": "ok", "map": 0, "map_rooms_version": "208732d03d5584ab", "version": "124f0f3c4b17af30",
+ "free_rooms": 14,
  "rooms": [{"id": 1, "own": true, "mode": "vacuum", "fan": 105, "water": 200, "route": 300, "passes": 1},
            {"id": 2, "own": false, "mode": "vac_and_mop", "fan": 102, "water": 202, "route": 300, "passes": 1}],
  "modes": [{"mode": "vacuum", "settings": [
@@ -1716,6 +1717,7 @@ After the first read that succeeds since Home Assistant started, on a robot with
 | --- | --- | --- |
 | `map`, `map_rooms_version` | integer, string | The map and the version of its rooms (as in [`map_rooms`](#roborock_dashboardmap_rooms)) the settings belong to. Only with `ok`. |
 | `version` | string | The version of the settings of all rooms, also of those that are not on this map: 16 hexadecimal digits that change with any of them. `set_room_settings` and `custom_rooms` take it as `settings_version`. Only with `ok`. |
+| `free_rooms` | integer or null | How many more rooms may get settings of their own, those of other maps counted; with more `set_room_settings` answers `too_many`. Null on a robot without that limit. Only with `ok`. |
 | `rooms` | list | Every room of the map, by id; only with `ok`. `own` is false for a room without settings of its own: its values are then the defaults of vacuuming and mopping. `mode` is null when the values are of no mode the integration knows, `route` null on a robot without routes. The values are the robot's codes. |
 | `modes` | list | The modes a room may have, each with its four `settings` (`fan`, `water`, `route`, `passes`): the `options` offered and the `default`. Without `options` there is no choice in that mode, and the `default` (null for the route of a robot without routes) is what is sent; for `passes` without `options`, `set_room_settings` writes none to the robot, `custom_zones` always sends a number for each zone, and `custom_rooms` sends the settings a room has as they were read and 1 for a room without any. It comes with every code but `unsupported`, unless the vacuum is not loaded or its features cannot be read. |
 
@@ -1766,7 +1768,7 @@ send it with [`set_room_settings`](#set_room_settings). It is not pushed.
 | `rooms[].floor` | string or null | `wood` or `tile`, or null when the map does not tell. |
 | `rooms[].goals` | object | The settings for the goals `quick`, `usual` and `thorough`: `mode`, `fan`, `water`, `route` (null on a robot without routes) and `passes`, as for a room of `set_room_settings`. The goals differ only in the passes. |
 | `rooms[].goals.*.reasons` | list | Why, in the order of the table below. A setting that the reason decided is in it by its name; of `usual` those that are as the past cleans tell. A setting without a reason is one that only the settings of the other rooms agree on, the default beside other reasons, or the nearest suggested to what the room has stored (Max for Max+, a step for a place of the water slider). The list is empty when nothing else is to be said. |
-| `rooms[].seconds` | object | How long the room takes, `dry` (without water) and `wet`: seconds in one pass and in two. The median of its own cleans, else worked out from the pace of the other rooms; null while the past cleans tell too little, which may be so for only one of the two and for only some rooms. |
+| `rooms[].seconds` | object | How long the room takes, `dry` (without water) and `wet`: seconds in one pass and in two. The median of its own cleans, else worked out from the pace of the other rooms; null while the past cleans tell too little, which may be so for only one of the two and for only some rooms. For the time of a suggestion take `dry` for a room with `mode` `vacuum` or `water` 200 (off) and `wet` for the others, by its `passes`. With one of these null there is no sum of the rooms, nor with a room in `vac_then_mop`, which the vacuum goes over twice. |
 
 | Reason | Meaning |
 | --- | --- |
@@ -1776,7 +1778,7 @@ send it with [`set_room_settings`](#set_room_settings). It is not pushed.
 | `often` | The room is cleaned rarely, every `days` days on average, so it gets two `passes`. Only with the goal `usual`. |
 | `own` | The settings named are exactly those that the room has stored. The `passes`, only with the goal `usual`: they are not the usual ones, or the past cleans do not tell these. The `fan`, `water` or `route`, with every goal: the past cleans do not tell what is usual, or the room keeps its own against that, as no clean held tells of the room any more, or of the rooms that could tell what is usual. Beside `dry`, `kind`, `floor` or `often` only those kept so are named, and the `passes`. |
 | `usual` | No kind, floor or gap moved a setting: those named are what the home is usually cleaned with. One that is not named is not known from the past cleans, or is of the goal or of `own`, or is only the nearest to what the room has. |
-| `basic` | At least one of `fan`, `water` and `route` is the default of the mode and not what the room has stored, and no setting is known as usual. It names none. Never beside `usual` or a reason that moved a setting, but it may stand beside `own`. |
+| `basic` | At least one of `fan`, `water` and `route` is the default of the mode and not what the room has stored, and none of the settings suggested here, but for those of `own`, is as usual. It names none. Never beside `usual` or a reason that moved a setting, but it may stand beside `own`. |
 
 | `code` | When |
 | --- | --- |

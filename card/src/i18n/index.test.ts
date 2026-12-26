@@ -44,14 +44,14 @@ describe('i18n', () => {
 
   it('has one Polish word for passes', () => {
     const t = createTranslator('pl');
-    expect(t('details.passes')).toBe('Przejścia');
-    expect(t('detail.passes', { value: 2 })).toBe('przejścia: 2');
+    expect(t('details.passes')).toBe('Przejazdy');
+    expect(t('detail.passes', { value: 2 })).toBe('przejazdy: 2');
   });
 
   it('holds the Polish names of settings', () => {
     const t = createTranslator('pl');
-    expect(t('detail.times', { count: 2 })).toBe('przejścia: 2');
-    expect(t('step.settings_count')).toBe('Ręczna zmiana liczby przejść');
+    expect(t('detail.times', { count: 2 })).toBe('przejazdy: 2');
+    expect(t('step.settings_count')).toBe('Ręczna zmiana liczby przejazdów');
     // Values that can no longer appear alone at a start: a smart or custom
     // mode is named as a mode there.
     expect(t('suction.6')).toBe('własny');

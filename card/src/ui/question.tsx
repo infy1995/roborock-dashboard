@@ -2,12 +2,7 @@
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import { ActionButton } from './controls';
 import type { IconName } from './icons';
-
-/**
- * How long after the question appeared a tap on its first pill does nothing, in
- * milliseconds: a second quick tap that was meant for what stood there before.
- */
-const QUICK = 500;
+import { QUICK } from './press';
 
 /**
  * A sentence with two pills. While it is on its way (`sending`) the first has the ring

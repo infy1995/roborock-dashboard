@@ -3,7 +3,7 @@
 // and what a choice sends is in the unit tests (src/ui/settings.test.tsx), and the
 // sheet of a phone, which needs a real modal dialog.
 import type { Locator, Page } from '@playwright/test';
-import { drawn, expect, keepLog, loadedMap, openDemo, openTab, resize, test, touchSession } from './card';
+import { drawn, expect, keepLog, loadedMap, openDemo, openTab, resize, test, touchSession, swapped } from './card';
 
 /**
  * Counts the controls the card sends, by its debug line at the moment it sends one
@@ -317,6 +317,7 @@ test('taps on two rooms in Order number them 1 and 2, and Save sends that order'
     await room.click();
     await expect(room.locator('.map-room-check')).toHaveText(String(picked.length));
   }
+  await swapped(page);
   await card.getByRole('button', { name: 'Save', exact: true }).click();
   await expect
     .poll(async () => (await lines()).filter((line) => line.startsWith('answered roborock_dashboard/control order')))
@@ -336,8 +337,54 @@ for (const [form, width, shown] of [
     const order = card.getByRole('button', { name: 'Order', exact: true });
     await order.click();
     await expect(card.locator(shown)).toBeFocused();
+    await swapped(page);
     await card.getByRole('button', { name: 'Cancel', exact: true }).click();
     await expect(order).toBeFocused();
+  });
+}
+
+// Clean stands right where Cancel was, so the second tap of a double tap hits it: only a
+// browser says what lies under the finger. The guard is `useSwapGuard` of src/ui/press.ts.
+for (const [place, state] of [
+  ['the editor of the order', 'past-map'],
+  ['the suggestion for the rooms', 'room-settings'],
+] as const) {
+  test(`a double tap on Cancel of ${place} does not start a clean`, { tag: '@phone' }, async ({ page }) => {
+    const lines = await keepLog(page);
+    const ignored: string[] = [];
+    page.on('console', (message) => {
+      if (message.text().includes('a tap ignored')) {
+        ignored.push(message.text());
+      }
+    });
+    await page.setViewportSize({ width: 390, height: 844 });
+    const card = await openDemo(page, { state, view: 'panel' });
+    await loadedMap(card);
+    const start = card.getByRole('button', { name: 'Choose automatically', exact: true });
+    if (state === 'past-map') {
+      await card.getByRole('button', { name: 'Order', exact: true }).tap();
+    } else {
+      await card.locator('.settings-line').tap();
+      // The sheet takes no tap right after it opened.
+      await expect(async () => {
+        await card.getByRole('button', { name: /^Room settings/ }).tap();
+        await expect(start).toBeVisible({ timeout: 1000 });
+      }).toPass();
+      await start.tap();
+    }
+    const cancel = card.getByRole('button', { name: 'Cancel', exact: true });
+    await expect(cancel).toBeInViewport({ ratio: 1 });
+    await swapped(page);
+    const box = (await cancel.boundingBox())!;
+    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+    await page.touchscreen.tap(x, y);
+    await expect(cancel).toBeHidden();
+    await page.touchscreen.tap(x, y);
+    // The second tap came, whatever it did.
+    const starts = async () => (await lines()).filter((line) => /whole_home|vacuum\.start/.test(line));
+    await expect.poll(async () => ignored.length + (await starts()).length).toBeGreaterThan(0);
+    await flushed(page);
+    expect(await starts()).toEqual([]);
   });
 }
 

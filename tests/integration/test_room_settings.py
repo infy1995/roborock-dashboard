@@ -679,6 +679,20 @@ def test_the_payload_offers_the_passes_only_where_a_room_keeps_them(
     assert bool(offered["vac_then_mop"]) is counts
 
 
+@pytest.mark.parametrize(
+    ("entries", "many", "free"),
+    [(0, False, 16), (3, False, 13), (17, False, 0), (3, True, None)],
+)
+def test_the_payload_says_how_many_more_rooms_may_have_settings(
+    entries: int, many: bool, free: int | None
+) -> None:
+    features = dataclasses.replace(FEATURES, is_max_zone_opened_supported=many)
+    # Those that are not on this map count too: the robot keeps one table.
+    table: RoomTable = tuple(entry(room) for room in range(1, entries + 1))
+
+    assert room_settings_payload(answer(table), features, ROOMS)["free_rooms"] == free
+
+
 def test_an_answer_for_other_rooms_than_those_of_now_is_none() -> None:
     for rooms in (None, OTHER_MAP, OTHER_VERSION):
         payload = room_settings_payload(answer(), FEATURES, rooms)

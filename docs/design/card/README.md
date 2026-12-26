@@ -404,7 +404,7 @@ while the card keeps their place, so that nothing of the form moves with the cho
 The suggestion for the rooms, deleting their settings, the layers of the map, when
 each room was cleaned, and what the card says while the vacuum patrols, is driven by
 hand or goes to its dock; and the hint on how to clean each part, the no-go zones and the walls on the
-map, and the map and the photos of a patrol. Of these the card shows what it says on patrol, driven by hand and on the way
+map, and the map and the photos of a patrol. Of these the card shows the suggestion, what it says on patrol, driven by hand and on the way
 to the dock (`now-patrol-*`), the recorded patrols, the map of a patrol and the hints on the parts (`now-parts-*`); the others not yet.
 
 - `now-room-suggestion-phone`, `now-room-suggestion-wide`,
@@ -480,7 +480,9 @@ to the dock (`now-patrol-*`), the recorded patrols, the map of a patrol and the 
   of Schedule and History have none. `now-controls-states-wide` keeps its words of the way to the dock, which stay right.
 - No board draws the layers during a clean, the sheet How to clean with the line before
   mopping (it stands there too, over the settings), a refusal to save other than changed settings, the
-  suggestion while it is being fetched, nor a Save that the vacuum did not confirm (the notice of Room settings).
+  suggestion while it is being fetched (a ring in its button) or did not come (a line under the button), more rooms than the vacuum has a place for (a line over Save),
+  a room without settings until now ("No settings until now" under its reason), a Save that the vacuum did not confirm (the notice of Room settings),
+  the reason of what a room keeps ("Water: as set for this room until now"), nor the Settings line of a phone while a suggestion waits ("Suggestion for the rooms" in the place of the settings).
 
 ## The controls
 
@@ -833,9 +835,9 @@ guard.
 | [now-routines-find-wide](now-routines-find-wide.html) | Now, routines and finding the robot | 1440 wide | none for the guard (a made board of states); compared by hand with `idle` (two routines) and `control-fails` (the notices) | now |
 | [now-warnings-states-wide](now-warnings-states-wide.html) | Now, the warnings with advice | 1440 wide | none for the guard (a made board of states); compared by hand with `warnings` | now |
 | [now-notes-states-wide](now-notes-states-wide.html) | Now, what the vacuum says | 1440 wide | none for the guard (a made board of states) | now |
-| [now-room-suggestion-wide](now-room-suggestion-wide.html) | Now, a suggestion for the rooms | 1440×900 | none for the guard (no demo state yet) | redesign |
-| [now-room-suggestion-phone](now-room-suggestion-phone.html) | Now, a suggestion for the rooms on a phone | 1800 wide (four screens of 390×844) | none for the guard (a made board of states) | redesign |
-| [now-room-suggestion-states-wide](now-room-suggestion-states-wide.html) | Now, the states of the suggestion for the rooms | 1440 wide | none for the guard (a made board of states) | redesign |
+| [now-room-suggestion-wide](now-room-suggestion-wide.html) | Now, a suggestion for the rooms | 1440×900 | none for the guard (it opens on a tap); compared by hand with `room-settings`, panel: Room settings, Choose automatically | now |
+| [now-room-suggestion-phone](now-room-suggestion-phone.html) | Now, a suggestion for the rooms on a phone | 1800 wide (four screens of 390×844) | none for the guard (a made board of states); compared by hand with `room-settings`, card: the Settings line, Room settings, Choose automatically | now |
+| [now-room-suggestion-states-wide](now-room-suggestion-states-wide.html) | Now, the states of the suggestion for the rooms | 1440 wide | none for the guard (a made board of states); compared by hand with `room-settings` and `room-advice-basic`; the changed settings and saving on made states | now |
 | [now-room-reset-wide](now-room-reset-wide.html) | Now, deleting the room settings | 1440 wide | none for the guard (a made board of states) | redesign |
 | [now-room-reset-phone](now-room-reset-phone.html) | Now, deleting the room settings on a phone | 1800 wide (four screens of 390×844) | none for the guard (a made board of states) | redesign |
 | [now-map-layers-wide](now-map-layers-wide.html) | Now, the layers of the map | 1440×900 | none for the guard (no demo state yet) | redesign |

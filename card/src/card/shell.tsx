@@ -8,6 +8,7 @@ import { areaMm } from '../data/zones';
 import { controlState, mapName, roomShown, useControls, type LastValues, type SettingKey } from '../data/controls';
 import { useDeviceSettings } from '../data/device-settings';
 import { useCleanOrder } from '../data/order';
+import { useRoomAdvice } from '../data/room-advice';
 import { useRoomSettings, zoneChoice, zoneValues } from '../data/room-settings';
 import { rememberLast, useCleaningRead } from '../data/settings';
 import { daysSinceClean, isPatrol, recharging, vacuumFacts } from '../data/facts';
@@ -400,6 +401,15 @@ export function Shell(props: {
     grid: choice.grid,
     epoch,
   });
+  // The suggestion for the rooms, only over Room settings and with no clean open; its draft
+  // stays while another tab is shown.
+  const advice = useRoomAdvice(hass, entityId, roomSettings, {
+    grid: choice.grid,
+    version: ready?.map_rooms_version,
+    epoch,
+    allowed: !ready || !cleaning?.mode ? null : roomsShown && !open,
+    onChanged: () => tell.current(t('suggest.changed')),
+  });
   // One set for all the zones: it changes nothing of the vacuum, and goes with their start.
   const [, redraw] = useState(0);
   const zoneSettings = zoneValues(memory.zoneSettings.get(entityId), roomSettings.modes);
@@ -431,6 +441,7 @@ export function Shell(props: {
       cleaning,
       device: ready?.device_settings,
       rooms: roomSettings,
+      suggestionSaved: advice.close,
       dockActions: ready?.device_settings?.dock?.actions,
       dockTask: ready?.dock_task,
       reading: read.reading,
@@ -563,8 +574,39 @@ export function Shell(props: {
             starting: starting.rooms,
             cleaning,
             roomSettings: roomsShown && hasRooms
-              ? { ...roomSettings, map: choice.grid?.payload.map ?? null, names: choice.names, language: hass.language, starts: customStart }
+              ? {
+                  ...roomSettings,
+                  map: choice.grid?.payload.map ?? null,
+                  names: choice.names,
+                  language: hass.language,
+                  starts: customStart,
+                  suggest: { asking: advice.state === 'asking', failed: advice.state === 'failed', open: advice.open },
+                }
               : null,
+            suggestion:
+              advice.state === 'open'
+                ? {
+                    ...advice,
+                    names: choice.names,
+                    language: hass.language,
+                    modes: roomSettings.modes,
+                    status: roomSettings.status,
+                    read: roomSettings.read,
+                    known: roomSettings.rooms.length > 0,
+                    // The button that opened it waits for any other change of the rooms.
+                    saving: buttons.roomValues.size > 0,
+                    blocked: buttons.settingsBlocked('rooms'),
+                    save: () => {
+                      if (
+                        advice.tooMany === 0 &&
+                        roomSettings.version === roomSettings.now()?.version &&
+                        buttons.chooseRooms(advice.changes)
+                      ) {
+                        advice.sent();
+                      }
+                    },
+                  }
+                : null,
             zoneSettings:
               customStart && zonesChosen && hasRooms
                 ? { status: roomSettings.status, modes: roomSettings.modes, read: roomSettings.read, values: zoneSettings, choose: chooseZones }

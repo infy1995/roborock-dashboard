@@ -207,10 +207,13 @@ export function SettingsLine({
   cleaning,
   t,
   disabled,
+  suggesting = false,
   onOpen,
 }: {
   cleaning: CleaningPayload;
   t: Translate;
+  /** A suggestion for the rooms that is not saved yet stands in the sheet. */
+  suggesting?: boolean;
   /** The settings wait: the rows would be dimmed. */
   disabled: boolean;
   onOpen(): void;
@@ -219,7 +222,7 @@ export function SettingsLine({
     <Icon key="icon" name="cleaningMode" size={24} />,
     <span key="text" class="settings-line-text">
       <span>{t('settings.line')}</span>
-      <span class="settings-line-summary">{settingsSummary(cleaning, t)}</span>
+      <span class="settings-line-summary">{suggesting ? t('suggest.title') : settingsSummary(cleaning, t)}</span>
     </span>,
   ];
   if (!cleaning.editable) {
@@ -263,6 +266,7 @@ export function SettingRows({
   controls,
   t,
   own = null,
+  startOpen = null,
   onShown,
   onAskMode,
 }: {
@@ -270,6 +274,8 @@ export function SettingRows({
   controls: RowControls;
   t: Translate;
   own?: OwnRow | null;
+  /** The row that is open at first, as they come back from what `own` opened in their place. */
+  startOpen?: OwnRow['id'] | null;
   onShown?: (shown: boolean) => void;
   onAskMode?: () => void;
 }) {
@@ -286,7 +292,7 @@ export function SettingRows({
     console.debug('roborock-dashboard-card: settings: mode %s', view.mode);
   }, [view.mode]);
 
-  const [open, setOpen] = useState<RowId | OwnRow['id'] | null>(null);
+  const [open, setOpen] = useState<RowId | OwnRow['id'] | null>(startOpen);
   // What the water slider was moved to: the row shows it until the robot's value comes.
   const [draft, setDraft] = useState<string | null>(null);
   const items = useRef(new Map<RowId | OwnRow['id'], HTMLElement>());

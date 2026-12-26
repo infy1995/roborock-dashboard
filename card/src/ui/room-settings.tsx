@@ -5,22 +5,34 @@
 // (`RowChoices` of ui/settings.tsx). What they are is data/room-settings.ts, what a
 // choice sends `controls.chooseRoom` (data/controls.ts). In Zones the row is Zone
 // settings instead: one set for all of them, kept by the card (card/shell.tsx).
+import type { RefObject } from 'preact';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { Controls, PendingSetting, SettingKey } from '../data/controls';
-import { asCleaning, unsetRooms, type RoomSettingsView } from '../data/room-settings';
+import { ROOM_KEYS, asCleaning, unsetRooms, type RoomSettingsView } from '../data/room-settings';
 import { rowKey } from '../data/setting-queue';
 import { gentleSuction, settingRows, settingsSummary, valueText } from '../data/settings';
 import type { RoomModeSettings, RoomRow, RoomValues } from '../data/types';
 import { roomName } from '../format/labels';
 import { DASH } from '../format/values';
 import { localeFor, type Translate } from '../i18n';
+import { ActionButton } from './controls';
 import { focusFirstIfLost, holdsFocus } from './focus';
 import type { RoomChoice } from './room-choice';
 import { RowChoices, type OwnRow } from './settings';
 import { SettingRow } from './setting-list';
 
-/** The settings of the rooms where they are shown, with what the rooms are called. */
+/** The button "Choose automatically" over the list of the rooms. */
+export interface SuggestionStart {
+  /** The suggestion is on its way. */
+  asking: boolean;
+  /** The last tap brought none. */
+  failed: boolean;
+  open(): void;
+}
+
 export interface RoomsShown extends Pick<RoomSettingsView, 'status' | 'rooms' | 'modes' | 'read'> {
+  /** What opens the suggestion for them (ui/room-advice.tsx). */
+  suggest?: SuggestionStart;
   /** The map they are of; null while it is not known. */
   map: number | null;
   names: Record<string, string>;
@@ -37,7 +49,11 @@ export interface ZonesShown extends Pick<RoomSettingsView, 'status' | 'modes' | 
 }
 
 /** Rooms with their names, by name. */
-const byName = <T extends { id: number }>(rooms: readonly T[], { names, language }: RoomsShown, t: Translate) =>
+export const byName = <T extends { id: number }>(
+  rooms: readonly T[],
+  { names, language }: Pick<RoomsShown, 'names' | 'language'>,
+  t: Translate,
+) =>
   rooms
     .map((room) => ({ room, name: roomName(room.id, names, t)! }))
     .sort((one, other) => one.name.localeCompare(other.name, localeFor(language), { numeric: true }));
@@ -67,14 +83,13 @@ export function startNote(
     : t('rooms.unset_vacuum', { rooms });
 }
 
-const KEYS: readonly SettingKey[] = ['mode', 'fan', 'water', 'route', 'passes'];
 const NONE: ReadonlyMap<string, PendingSetting> = new Map();
 const MODE = rowKey({ group: 'cleaning', key: 'mode' });
 
 /** The changes of a room that the vacuum has not taken yet, by the row of their setting. */
 const pendingOfRoom = (controls: Controls, id: number): ReadonlyMap<string, PendingSetting> =>
   new Map(
-    KEYS.flatMap((key) => {
+    ROOM_KEYS.flatMap((key) => {
       const pending = controls.roomPending(id, key);
       return pending ? [[rowKey({ group: 'cleaning', key }), pending] as const] : [];
     }),
@@ -85,7 +100,7 @@ const ringOf = (pending: readonly PendingSetting[]): { sending: boolean } | null
   pending.length > 0 ? { sending: pending.some((one) => one.sending) } : null;
 
 /** Every choice of one set of settings at once, under its name. */
-function Choices({
+export function Choices({
   values,
   set = values,
   modes,
@@ -188,6 +203,27 @@ function RoomItem({
 }
 
 /**
+ * Keeps the focus among rows that open: what had it in `box` and went gives it to the first
+ * of `candidates` that takes it. `name` is what the debug line calls them.
+ */
+export function useRowFocus(
+  box: RefObject<HTMLElement | null>,
+  candidates: () => readonly (HTMLElement | null | undefined)[],
+  name: string,
+): void {
+  const focusWasIn = holdsFocus(box.current);
+  useLayoutEffect(() => {
+    if (focusWasIn) {
+      const all = candidates();
+      const next = focusFirstIfLost(all);
+      if (next) {
+        console.debug(`roborock-dashboard-card: ${name}: the focused part went; focus to %s`, next === all[0] ? 'its room' : 'their row');
+      }
+    }
+  });
+}
+
+/**
  * The row Room settings, whose value counts the rooms without settings of their own,
  * and the rooms under it, one open at a time. While they are read it is a dimmed dash;
  * not read, a tap asks again. While the vacuum is not free they can only be looked at.
@@ -223,16 +259,10 @@ function RoomSettings({
   const box = useRef<HTMLDivElement>(null);
   const head = useRef<HTMLElement>(null);
   const rows = useRef(new Map<number, HTMLElement | null>());
-  const focusWasIn = holdsFocus(box.current);
-  useLayoutEffect(() => {
-    if (focusWasIn) {
-      const own = openRoom === null ? null : rows.current.get(openRoom);
-      const next = focusFirstIfLost([own, head.current]);
-      if (next) {
-        console.debug('roborock-dashboard-card: room settings: the focused part went; focus to %s', next === own ? 'its room' : 'their row');
-      }
-    }
-  });
+  useRowFocus(box, () => [openRoom === null ? null : rows.current.get(openRoom), head.current], 'room settings');
+  // Not over a change on its way, whose answer the suggestion would not know.
+  const { suggest } = table;
+  const waits = disabled || controls.roomValues.size > 0 || status !== 'ready';
 
   return (
     <div ref={box}>
@@ -251,6 +281,25 @@ function RoomSettings({
       {open && known && (
         <div class="room-rows" role="group" aria-label={t('settings.rooms')}>
           {blocked && <p class="setting-line">{t('settings.rooms_wait')}</p>}
+          {suggest && (
+            <ActionButton
+              class="control control-tinted suggest-start"
+              icon="suggest"
+              label={t('suggest.start')}
+              disabled={waits || suggest.asking}
+              pending={suggest.asking}
+              onPress={() => {
+                if (!waits && !suggest.asking) {
+                  suggest.open();
+                }
+              }}
+            />
+          )}
+          {suggest?.failed && (
+            <p class="setting-line" role="alert">
+              {t('suggest.failed')}
+            </p>
+          )}
           {byName(rooms, table, t).map(({ room, name }) => (
             <RoomItem
               key={room.id}

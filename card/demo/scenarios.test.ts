@@ -12,7 +12,7 @@ import type {
   MapRoomsPayload,
   PhotosPayload,
   RecordPayload,
-  RoomSettingsAnswer,
+  RoomAdviceAnswer, RoomSettingsAnswer,
   ScheduleReadAnswer,
 } from '../src/data/types';
 import { createFakeHass, SCENARIOS, type Scenario } from './fake-hass';
@@ -363,6 +363,24 @@ describe('the demo of the settings of each room', () => {
     for (const { mode, ...values } of answer.rooms!) {
       for (const { key, options, default: other } of answer.modes!.find((one) => one.mode === mode)!.settings) {
         expect(options.length > 0 ? options : [other]).toContain(values[key]);
+      }
+    }
+  });
+
+  it('suggests settings for every room that its mode offers, and without past cleans only basic ones', async () => {
+    for (const [scenario, basic] of [['room-settings', false], ['room-advice-basic', true]] as const) {
+      const hass = createFakeHass(scenario, () => {}).hass('en');
+      const { rooms, modes, version } = await hass.callWS<RoomSettingsAnswer>(ask('roborock_dashboard/room_settings'));
+      const answer = await hass.callWS<RoomAdviceAnswer>(ask('roborock_dashboard/room_advice'));
+      expect([answer.code, answer.settings_version, Object.keys(answer.usual!).length === 0]).toEqual(['ok', version, basic]);
+      expect(answer.rooms!.map(({ id }) => id)).toEqual(rooms!.map(({ id }) => id));
+      for (const { goals, seconds } of answer.rooms!) {
+        expect(seconds.wet === null).toBe(basic);
+        for (const { mode, ...values } of Object.values(goals)) {
+          for (const { key, options, default: other } of modes!.find((one) => one.mode === mode)!.settings) {
+            expect(options.length > 0 ? options : [other]).toContain(values[key]);
+          }
+        }
       }
     }
   });

@@ -11,6 +11,10 @@ changes bump the minor version.
 
 ### Added
 
+- **Settings chosen for each room.** In Customize, "Choose automatically" over Room settings suggests
+  the suction, water and passes of every room, from its kind, its floor and how the vacuum
+  usually cleans in your home. You see why, choose Quicker, Usual or More thorough, change what you like, and nothing goes to
+  the vacuum until you save. Tried on a simulated vacuum only.
 - **How many patrols there were.** Patrols in History shows the number and the total time of the
   patrols that Home Assistant has recorded, and since when.
 - **The map of a patrol.** A patrol opened in History shows its map with the route the vacuum drove, also
@@ -39,6 +43,9 @@ changes bump the minor version.
   connection, so they now go over the cloud at once.
 - Two quick taps on the parts could reset a counter. Now the first half second after a question
   appears takes no tap on its first button, also when you delete a clean from the schedule.
+- **A double tap on Cancel could start a clean.** While you changed the cleaning order, Clean came
+  back right under your finger, and the second tap started it. The same could happen after Save. Now
+  such a tap does nothing.
 - **Statistics: the time of a room.** It was too long when the vacuum went to its dock or paused
   in the middle of the room. Now only the time of cleaning counts.
 - **Statistics: which rooms were cleaned.** A room no longer counts as cleaned when the clean was

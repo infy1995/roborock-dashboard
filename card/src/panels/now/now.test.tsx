@@ -1037,12 +1037,12 @@ describe('the controls in Now', () => {
       blocked: false,
       note: null,
       notices: notices === null ? [] : [notices].flat(),
-      roomSettings: null, zoneSettings: null,
+      roomSettings: null, zoneSettings: null, suggestion: null,
       press: vi.fn(),
       stop: vi.fn(), justStopped: () => false, dockTask: null, dockActions: [], runDockAction: vi.fn(), pendingSettings: new Map(), disabledSettings: new Set<never>(),
       settingsBlocked: () => false,
       choiceDisabled,
-      choose: vi.fn(), chooseDevice: vi.fn(), chooseRoom: vi.fn(), roomValues: new Map(), roomPending: () => null,
+      choose: vi.fn(), chooseDevice: vi.fn(), chooseRoom: vi.fn(), chooseRooms: vi.fn(), roomValues: new Map(), roomPending: () => null,
       pendingPart: null,
       partSending: false,
       resetNotice: null,
@@ -1501,10 +1501,10 @@ describe('the cleaning order in Now', () => {
     return {
       buttons: controlState('docked', { state: null, active: false }), station: [], pending: new Set<never>(),
       busy: false, blocked: false, note: null, notices: [], press: vi.fn(), stop: vi.fn(), justStopped: () => false, dockTask: null, dockActions: [], runDockAction: vi.fn(), pendingSettings: new Map(), disabledSettings: new Set<never>(),
-      settingsBlocked: () => false, choiceDisabled: false, choose: vi.fn(), chooseDevice: vi.fn(), chooseRoom: vi.fn(), roomValues: new Map(), roomPending: () => null, pendingPart: null, partSending: false, resetNotice: null,
+      settingsBlocked: () => false, choiceDisabled: false, choose: vi.fn(), chooseDevice: vi.fn(), chooseRoom: vi.fn(), chooseRooms: vi.fn(), roomValues: new Map(), roomPending: () => null, pendingPart: null, partSending: false, resetNotice: null,
       resetPart: vi.fn(), cleanActions: [], act: vi.fn(), addArea: vi.fn(), saveOrder: vi.fn(), savingOrder: false, tell: vi.fn(), routines: 'hidden' as const,
       pendingRoutine: null, pressRoutine: vi.fn(), cleanLabel: 'Clean: whole home', cleaning: null,
-      settingsShown: vi.fn(), askMode: vi.fn(), rooms: choice, roomSettings: null, zoneSettings: null, starting: [], routineList: [], area: areaOf(),
+      settingsShown: vi.fn(), askMode: vi.fn(), rooms: choice, roomSettings: null, zoneSettings: null, suggestion: null, starting: [], routineList: [], area: areaOf(),
       order: {
         status: 'unknown' as const, segments: [], read: vi.fn(() => Promise.resolve()), stored: vi.fn(),
         forget: vi.fn(), draft: null, open: vi.fn(() => Promise.resolve(true)), set: vi.fn(), cancel: vi.fn(),
@@ -1583,6 +1583,23 @@ describe('the cleaning order in Now', () => {
     expect(controls.saveOrder).toHaveBeenCalledExactlyOnceWith([2, 1]);
     await act(() => at('Cancel').click());
     expect(controls.order.cancel).toHaveBeenCalledTimes(1);
+  });
+
+  it('stands a suggestion for the rooms in the place of Clean, and then no room can be chosen; on a phone in the sheet only', async () => {
+    const suggestion = {
+      state: 'open', goal: 'usual', rooms: [], minutes: { quick: null, usual: null, thorough: null }, sameAsUsual: [], basic: false,
+      changes: new Map(), tooMany: 0, open: vi.fn(), setGoal: vi.fn(), change: vi.fn(), keep: vi.fn(), sent: vi.fn(), close: vi.fn(),
+      names: {}, language: 'en', modes: [], status: 'ready', read: vi.fn(), known: true, saving: false, blocked: false, save: vi.fn(),
+    };
+    const rooms = { ...choice, area: 'rooms' as const };
+    const choosable = (root: ParentNode) => root.querySelectorAll('button.map-room').length;
+    const more = (one: object | null) => ({ rooms, suggestion: one }) as object;
+    expect(choosable(await withMap(controlsOf({}, more(null))))).toBeGreaterThan(0);
+    const wide = await withMap(controlsOf({}, more(suggestion)));
+    expect([choosable(wide), texts(wide, '.part-controls h3')]).toEqual([0, ['Suggestion for the rooms']]);
+    const phone = await withMap(controlsOf({}, more(suggestion)), 'narrow');
+    expect(choosable(phone)).toBeGreaterThan(0);
+    expect(phone.querySelector('.suggest')).toBeNull();
   });
 
   it('draws no zones, nor their tool, under the editor', async () => {
@@ -1691,11 +1708,11 @@ describe('adding an area to a clean', () => {
     const all: NonNullable<DashboardData['controls']> = {
       buttons: controlState('cleaning', { state: 'segment_cleaning', active: true, open: true }), station: [], pending: new Set(),
       busy: false, blocked: false, note: null, notices: [], press: vi.fn(), stop: vi.fn(), justStopped: () => false, dockTask: null, dockActions: [], runDockAction: vi.fn(), pendingSettings: new Map(), disabledSettings: new Set<never>(),
-      settingsBlocked: () => false, choiceDisabled: false, choose: vi.fn(), chooseDevice: vi.fn(), chooseRoom: vi.fn(), roomValues: new Map(), roomPending: () => null, pendingPart: null, partSending: false, resetNotice: null,
+      settingsBlocked: () => false, choiceDisabled: false, choose: vi.fn(), chooseDevice: vi.fn(), chooseRoom: vi.fn(), chooseRooms: vi.fn(), roomValues: new Map(), roomPending: () => null, pendingPart: null, partSending: false, resetNotice: null,
       resetPart: vi.fn(), cleanActions: [{ kind: 'skip', disabled: false }, ADD], act: vi.fn(), addArea: vi.fn(),
       saveOrder: vi.fn(), savingOrder: false, tell: vi.fn(), routines: 'hidden', pendingRoutine: null,
       pressRoutine: vi.fn(), cleanLabel: 'Clean: whole home', cleaning: null, settingsShown: vi.fn(), askMode: vi.fn(),
-      rooms, roomSettings: null, zoneSettings: null, starting: [], routineList: [], area,
+      rooms, roomSettings: null, zoneSettings: null, suggestion: null, starting: [], routineList: [], area,
       order: {
         status: 'unknown', segments: [], read: vi.fn(() => Promise.resolve()), stored: vi.fn(), forget: vi.fn(),
         draft: null, open: vi.fn(() => Promise.resolve(true)), set: vi.fn(), cancel: vi.fn(), offered: false, opening: false,

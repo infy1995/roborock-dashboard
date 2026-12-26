@@ -63,9 +63,11 @@ const SOURCES = {
   'new-grid': { folder: 'cleaning', frames: [0] },
   'dock-settings': { folder: 'dock-settings', frames: [0] },
   // The same vacuum in Customize, which starts rooms and zones with settings of their own
-  // (fake-hass.ts makes it), and the same one whose settings of the rooms are not read.
+  // (fake-hass.ts makes it), the same one whose settings of the rooms are not read, and the
+  // same one before its first cleans, which tell nothing for a suggestion yet.
   'room-settings': { folder: 'dock-settings', frames: [0] },
   'room-settings-unread': { folder: 'dock-settings', frames: [0] },
+  'room-advice-basic': { folder: 'dock-settings', frames: [0] },
   // A vacuum with settings of its dock, of carpets, of floors and of its own, all of them read.
   'device-settings': { folder: 'settings', frames: [0] },
   // The same vacuum, whose rows wait or are not read (fake-hass.ts makes it): an unfinished clean, no map

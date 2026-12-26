@@ -758,10 +758,11 @@ state of a board says so (FRONTEND rule 10).
   of what is in memory, on a client's request only, for every signed-in user: no request
   to the robot, no slot, nothing stored or sent. Only the user's own `set_room_settings`
   saves one. A room that is kept dry, by its settings or by the cleans held, is never
-  suggested water, and high water only goes on a floor known to be tiles. The rule never feeds on itself: a suggestion for the goal
+  suggested water, and high water only goes on a floor known to be tiles. The rule does not feed on itself: a suggestion for the goal
   usual that was saved for all rooms is suggested again, once the cleans from before it have
   left the history, but for two passes of a room that
-  is cleaned rarely by now. So two passes count as the user's own only from before a room was
+  is cleaned rarely by now, and until a room is cleaned for the first time, or for the first
+  time since no clean held told of it. So two passes count as the user's own only from before a room was
   first cleaned rarely, by all the rows, a room keeps the passes that it has, and its
   suction, water and route too once no clean held tells of it, or of any room that could
   tell the usual. A room moved for its kind or floor never sets the usual, and `usual`

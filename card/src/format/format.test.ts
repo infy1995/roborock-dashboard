@@ -687,7 +687,7 @@ describe('detail lines', () => {
     );
     expect(detail('segment_clean_start', values, pl)).toBe(
       'Odkurzanie i mopowanie, tryb ssania: maksymalny, mop: standardowy, ' +
-        'tryb trasy: standardowy, przejścia: 2',
+        'tryb trasy: standardowy, przejazdy: 2',
     );
   });
 
@@ -736,7 +736,7 @@ describe('detail lines', () => {
     );
     expect(detail('segment_clean_start', biuro, pl)).toBe(
       'Odkurzanie i mopowanie, tryb ssania: zrównoważony, mop: standardowy, ' +
-        'tryb trasy: standardowy, przejścia: 1',
+        'tryb trasy: standardowy, przejazdy: 1',
     );
     const kuchnia = { '2': 3, '421': 0, '3': 4, '4': 25, '5': 0, '6': 1, '422': 14 };
     expect(detail('segment_clean_start', kuchnia)).toBe(
@@ -744,7 +744,7 @@ describe('detail lines', () => {
     );
     expect(detail('segment_clean_start', kuchnia, pl)).toBe(
       'Odkurzanie i mopowanie, tryb ssania: maksymalny, mop: niski, 5, ' +
-        'tryb trasy: standardowy, przejścia: 1',
+        'tryb trasy: standardowy, przejazdy: 1',
     );
     for (const id of [6, 1]) {
       const room = { ...kuchnia, '2': id, '6': 2 };
@@ -753,7 +753,7 @@ describe('detail lines', () => {
       );
       expect(detail('segment_clean_start', room, pl)).toBe(
         'Odkurzanie i mopowanie, tryb ssania: maksymalny, mop: niski, 5, ' +
-          'tryb trasy: standardowy, przejścia: 2',
+          'tryb trasy: standardowy, przejazdy: 2',
       );
     }
   });
@@ -791,13 +791,13 @@ describe('detail lines', () => {
 
   it('shows only the passes when the robot reported no setting', () => {
     expect(detail('segment_clean_start', { '2': 16, '6': 2 })).toBe('Passes: 2');
-    expect(detail('segment_clean_start', { '2': 16, '6': 2 }, pl)).toBe('Przejścia: 2');
+    expect(detail('segment_clean_start', { '2': 16, '6': 2 }, pl)).toBe('Przejazdy: 2');
   });
 
   it('names vacuum then mop for a clean start', () => {
     const values = { '252': 1, '8': 1, '6': 2 };
     expect(detail('clean_start', values)).toBe('Vac followed by Mop, passes: 2');
-    expect(detail('clean_start', values, pl)).toBe('Odkurzanie, potem mopowanie, przejścia: 2');
+    expect(detail('clean_start', values, pl)).toBe('Odkurzanie, potem mopowanie, przejazdy: 2');
   });
 
   it('lists the settings of a whole flat', () => {
@@ -857,8 +857,8 @@ describe('settings steps', () => {
     expect(detail(params, pl)).toBe(
       'Tryb ssania: maksymalny, mop: niski, 5, tryb trasy: standardowy',
     );
-    expect(label('parameter_set', count, pl)).toBe('Ręczna zmiana liczby przejść');
-    expect(detail(count, pl)).toBe('Przejścia: 2');
+    expect(label('parameter_set', count, pl)).toBe('Ręczna zmiana liczby przejazdów');
+    expect(detail(count, pl)).toBe('Przejazdy: 2');
   });
 
   it('words them in English', () => {
@@ -877,7 +877,7 @@ describe('settings steps', () => {
       'Switch suction power or water flow via voice control',
     );
     expect(label('parameter_set', voice(count))).toBe('Switch cleaning count via voice control');
-    expect(label('parameter_set', voice(count), pl)).toBe('Głosowa zmiana liczby przejść');
+    expect(label('parameter_set', voice(count), pl)).toBe('Głosowa zmiana liczby przejazdów');
     expect(label('parameter_set', voice(mode), pl)).toBe('Głosowa zmiana trybu sprzątania');
     expect(label('parameter_set', voice(params), pl)).toBe(
       'Głosowa zmiana mocy ssania lub ilości wody',
@@ -907,7 +907,7 @@ describe('settings steps', () => {
       { '212': 0x10192, '213': 0x10195, '6': 2 },
       'Mop, suction: off (mop only), mop: low, 5, route: standard, passes: 2',
       'Mopowanie, tryb ssania: wyłączony (tylko mopowanie), mop: niski, 5, ' +
-        'tryb trasy: standardowy, przejścia: 2',
+        'tryb trasy: standardowy, przejazdy: 2',
     ],
   ])('names the flow of %j with its settings', (values, english, polish) => {
     expect(detail(values)).toBe(english);
@@ -922,7 +922,7 @@ describe('settings steps', () => {
       'Vac & Mop, suction: balanced, mop: low, 5, route: standard',
     );
     expect(detail({ ...params, '6': 1 }, pl)).toBe(
-      'Tryb ssania: maksymalny, mop: niski, 5, tryb trasy: standardowy, przejścia: 1',
+      'Tryb ssania: maksymalny, mop: niski, 5, tryb trasy: standardowy, przejazdy: 1',
     );
     expect(detail({ ...params, '6': 0 })).toBe(
       'Switch to suction: max, mop: low, 5, route: standard',
@@ -988,7 +988,7 @@ describe('the start of a clean', () => {
     const start = event('clean_start', { '252': 1, '6': 2 });
     const [group] = groupSteps([start, sibling]);
     expect(stepDetail(group.head as TimelineEvent, pl)).toBe(
-      'Odkurzanie, potem mopowanie, przejścia: 2',
+      'Odkurzanie, potem mopowanie, przejazdy: 2',
     );
   });
 });

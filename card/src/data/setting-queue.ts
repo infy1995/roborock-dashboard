@@ -17,6 +17,8 @@ export interface Change {
   map?: string;
   /** For the rooms: the settings each may have as the change goes (`roomText`), those it was built on; others were set elsewhere. */
   built?: ReadonlyMap<number, readonly string[]>;
+  /** For the rooms: whether it is the Save of a suggestion (data/room-advice.ts). */
+  suggested?: boolean;
   /** The time that goes with the option, where it has one. */
   time?: string;
   vacuum: string;
