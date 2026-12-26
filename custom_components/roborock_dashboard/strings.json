@@ -1,7 +1,7 @@
 {
   "common": {
-    "obstacle_wire": "Wire",
-    "obstacle_cords": "Cords/wires",
+    "obstacle_wire": "Cable",
+    "obstacle_cords": "Cables",
     "obstacle_pet_waste": "Pet waste",
     "obstacle_shoe": "Footwear",
     "obstacle_pedestal": "Pedestal",
@@ -9,17 +9,17 @@
     "obstacle_scale": "Scale",
     "obstacle_fabric": "Fabric",
     "obstacle_dustpan": "Dustpan",
-    "obstacle_crossbar_furniture": "Easily trapped furniture",
+    "obstacle_crossbar_furniture": "Furniture that can trap the vacuum",
     "obstacle_pet": "Pet",
     "obstacle_curled_fabric": "Fabric/paper balls",
     "obstacle_floor_mirror": "Stand mirror",
-    "obstacle_green_plant": "Greenery",
+    "obstacle_green_plant": "Plant",
     "obstacle_hanger": "Hanger",
     "obstacle_plastic_bag": "Plastic bag",
     "obstacle_carryout_bag": "Carryout bag",
     "obstacle_card": "Card",
     "obstacle_obstacle": "Obstacle",
-    "obstacle_unknown": "Obstacle (code {code})",
+    "obstacle_unknown": "Unknown ({code})",
     "photos_starred": "Favorites"
   },
   "config": {
