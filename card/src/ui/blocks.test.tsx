@@ -219,7 +219,7 @@ describe('PartRow', () => {
   it('keeps the words of a part without hours, and a part of uses without them', async () => {
     const words = await show({ percent: null, used: null, left: null, text: '3 weeks' });
     expect(words.querySelector('.part-used')!.textContent).toBe('3 weeks left');
-    expect(words.querySelector('.part-left')).toBeNull();
+    expect(words.querySelector('.part-left')!.textContent).toBe('no data');
     expect(words.querySelector('.part-bar')).toBeNull();
     const uses = await show({ key: 'dock_brush', used: null, percent: 70, left: 0.7 });
     expect(uses.querySelector('.part-used')).toBeNull();

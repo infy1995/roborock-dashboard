@@ -734,7 +734,7 @@ actions (see [Controls](#controls)) and a row that opens [Maintenance](#maintena
   do not use the solution and want the row gone, disable that sensor ("Cleaning
   fluid" of the dock) in Home Assistant.
 - A value that Home Assistant does not have (no such entity on your vacuum, or
-  one that is disabled, unavailable or unknown) is left out, and so is a section
+  one that is disabled, unavailable or unknown) is left out (a part says "no data"), and so is a section
   with nothing in it. The state and the battery are not repeated: they are in
   the header.
 
@@ -1526,7 +1526,8 @@ so opening this group asks the vacuum for nothing.
   bar; for the sensors and the strainer it reads "Needs cleaning". The parts that are due come first, then those due soon. On a
   dock with a cleaning tray, going by the library's description of the dock
   type, the strainer is called "Cleaning tray". A time in a unit the card does not know is shown as Home Assistant words
-  it, without a share. "Home Assistant does not tell the state of the parts now." stands there when no part has a value.
+  it, without a share. A part whose sensor has no value, or has it in such a unit, says "no data" in the place of its share; without a value
+  its row opens only how to clean it. Those stand after the ones due soon. "Home Assistant does not tell the state of the parts now." stands there when no part has a value.
 - A part with 20% or less left turns amber and says "Replace soon" on a line of
   its own, the sensors and the strainer or tray "Clean soon".
 - **How to clean a part.** Tap its row (on the dock or during a clean) and a tile under it says
@@ -1541,7 +1542,7 @@ so opening this group asks the vacuum for nothing.
   asks first. The row shows a ring until the new value comes, at most about 10
   seconds after the vacuum confirmed; a part that was at 100% keeps its value,
   and a part shown without a share keeps the ring for the full 10 seconds.
-  If the vacuum does not confirm, a notice under the row (at the top of the other groups and tabs) says
+  If the vacuum does not confirm, a notice under the row (at the top of the other groups and of Now) says
   "The vacuum didn't confirm the reset. Check whether the value changed."; the
   card sends nothing again. The notice goes with the next control you tap, when
   the state of the vacuum changes or the connection is ready again, and also when

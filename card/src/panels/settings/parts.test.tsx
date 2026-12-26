@@ -12,7 +12,7 @@ const ALL: Part[] = [
   { key: 'filter', percent: 93, used: 1234, life: 15820, left: 0.922, hoursLeft: null, text: null, overdue: false, soon: false },
   { key: 'side_brush', percent: 0, used: 210, life: 200, left: 0, hoursLeft: null, text: null, overdue: true, soon: false },
   { key: 'dock_brush', percent: 71, used: null, life: 300, left: 0.704, hoursLeft: null, text: null, overdue: false, soon: false },
-  // A dock part in a unit without a bar: nothing to say of it.
+  // A dock part in a unit without a bar: no share and no words.
   { key: 'strainer', percent: null, used: null, life: 150, left: null, hoursLeft: null, text: null, overdue: false, soon: false },
   // A part in a unit without a bar keeps the words of Home Assistant.
   { key: 'sensor', percent: null, used: null, life: 30, left: null, hoursLeft: null, text: '3 weeks', overdue: false, soon: false },
@@ -44,9 +44,11 @@ describe('the parts', () => {
     expect(rows(root)).toEqual([
       // The one that is due comes first.
       ['', 'Side brushused 210 h of 200 h', 'Replace', '', ''],
+      // Then those in a unit without a share: of the dock's no words either.
+      ['', 'Dock strainer', 'no data', ''],
+      ['', 'Sensors3 weeks left', 'no data', ''],
       ['', 'Filter14,586 of 15,820 h left', '93%', '', ''],
       ['', 'Dock brush', '71%', '', ''],
-      ['', 'Sensors3 weeks left', ''],
     ]);
     const bars = [...root.querySelectorAll<HTMLElement>('.part-bar')];
     expect(bars.map((bar) => bar.style.getPropertyValue('--left'))).toEqual(['0', '0.922', '0.704']);
@@ -69,9 +71,10 @@ describe('the parts', () => {
     expect(title(root)).toBe('Części');
     expect(rows(root).map((row) => row.slice(1, 3))).toEqual([
       ['Szczotka bocznazużycie 210 h z 200 h', 'Wymień'],
+      ['Sitko stacji', 'brak danych'],
+      ['Czujnikizostało 3 weeks', 'brak danych'],
       ['Filtrzostało 14\u00a0586 z 15\u00a0820 h', '93%'],
       ['Szczotka stacji', '71%'],
-      ['Czujnikizostało 3 weeks', ''],
     ]);
   });
 
@@ -92,9 +95,24 @@ describe('the parts', () => {
     expect(texts(root, '.part-left')).toEqual(Array(6).fill('25%'));
   });
 
-  it('say that nothing is known of them: none, or a dock part without a bar alone', async () => {
-    for (const none of [[], [ALL[3]]]) {
-      const root = await parts(none);
+  it('show one whose sensor has no value, after those due and due soon', async () => {
+    const made = (key: PartKey, more: Partial<Part> = {}): Part => ({ ...ALL[0], key, used: null, percent: 50, left: 0.5, ...more });
+    const all = [made('filter'), made('main_brush', { percent: 0, left: 0, overdue: true }), made('strainer', { percent: 15, left: 0.15, soon: true })];
+    const shown = async (language: string) =>
+      rows(await mount(<Parts parts={all} unread={['side_brush']} controls={null} t={createTranslator(language)} language={language} />));
+    expect((await shown('en')).map((row) => row.slice(1))).toEqual([
+      ['Main brush', 'Replace', '', ''],
+      ['Dock strainerClean soon', '15%', '', ''],
+      // No bar.
+      ['Side brush', 'no data', ''],
+      ['Filter', '50%', '', ''],
+    ]);
+    expect((await shown('pl'))[2].slice(1)).toEqual(['Szczotka boczna', 'brak danych', '']);
+  });
+
+  it('say that nothing is known of them while none has a value', async () => {
+    for (const unread of [[], ['filter', 'sensor'] as const]) {
+      const root = await mount(<Parts parts={[]} unread={unread} controls={null} t={createTranslator('en')} language="en" />);
       expect([title(root), rows(root)]).toEqual(['Parts', []]);
       expect(texts(root, '.control-note')).toEqual(['Home Assistant does not tell the state of the parts now.']);
     }
@@ -382,6 +400,19 @@ describe('the question before a part counter starts again', () => {
     await act(() => void row('Sensors').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
     expect([open(), tiles()]).toEqual([[], []]);
     expect(document.activeElement).toBe(row('Sensors'));
+  });
+
+  it('is not there for a part without a value, whose hint opens; one on its way stays', async () => {
+    const without = (controls: Controls) => act(() => render(<Parts parts={PARTS.slice(0, 2)} unread={['sensor']} controls={controls} t={createTranslator('en')} language="en" />, root));
+    root = await mount(view(stationControls()));
+    await tap(row('Sensors'));
+    pills()[1].focus();
+    await without(stationControls([], { busy: true, pendingPart: 'sensor', partSending: true }));
+    expect(questions()).toHaveLength(1);
+    await without(stationControls());
+    expect(document.activeElement).toBe(row('Sensors'));
+    await tap(row('Sensors'));
+    expect([open(), questions(), texts(root, '.part-tile p').length]).toEqual([['Sensors'], [], 1]);
   });
 
   it('goes with the controls, the hint and the focus stay with the row', async () => {

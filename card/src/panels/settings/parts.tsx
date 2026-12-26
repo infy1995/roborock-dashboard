@@ -11,17 +11,20 @@ import { Question } from '../../ui/question';
 import { Section } from '../../ui/section';
 import { WarningList } from '../../ui/warnings';
 
-/** What a part needs: 0 when it is due, 1 soon, 2 nothing. */
-const needOf = (part: Part) => (part.overdue ? 0 : part.soon ? 1 : 2);
+/** What a part needs: 0 when it is due, 1 soon, 2 when nobody knows, 3 nothing. */
+const needOf = (part: Part) => (part.overdue ? 0 : part.soon ? 1 : part.percent === null ? 2 : 3);
+
+/** A part whose sensor has no value. */
+const unreadPart = (key: PartKey): Part => ({
+  key, percent: null, used: null, life: 0, left: null, hoursLeft: null, text: null, overdue: false, soon: false,
+});
 
 /**
- * The parts that have something to say (a dock part in a unit without a bar has not):
- * those that are due first, then those due soon, each in the order of the app.
+ * The parts in the order of the list: those that are due first, then those due soon, those
+ * without a share, the rest; `unread`, whose sensors have no value, only beside one that has.
  */
-export const partsToShow = (parts: readonly Part[]) =>
-  parts
-    .filter((part) => part.overdue || part.text !== null || part.left !== null)
-    .sort((a, b) => needOf(a) - needOf(b));
+export const partsToShow = (parts: readonly Part[], unread: readonly PartKey[] = []) =>
+  parts.length === 0 ? [] : [...parts, ...unread.map(unreadPart)].sort((a, b) => needOf(a) - needOf(b));
 
 /**
  * The parts of the vacuum and its dock, while it rests and while it cleans. Each
@@ -29,16 +32,20 @@ export const partsToShow = (parts: readonly Part[]) =>
  * reset its counter, one row at a time; Cancel, Esc and a second tap close it, and
  * so does the answer of the integration. The focus then stays on the row. A reset that was refused or failed
  * is said under its row, where the question stood, and nowhere else in the group. An open question takes that place.
+ * A part without a value has its hint alone: its counter is not known to be there.
  * Without a part to show the section says that Home Assistant tells none.
  */
 export function Parts({
   parts,
+  unread = [],
   controls,
   t,
   language,
   tray = false,
 }: {
   parts: readonly Part[];
+  /** Those whose sensor has no value. */
+  unread?: readonly PartKey[];
   /** None hides the question: a row then opens only how to clean the part. */
   controls: Controls | null | undefined;
   t: Translate;
@@ -46,7 +53,7 @@ export function Parts({
   /** The dock has a cleaning tray (the live push's `dock_tray`). */
   tray?: boolean;
 }) {
-  const shown = partsToShow(parts);
+  const shown = partsToShow(parts, unread);
   const [open, setOpen] = useState<PartKey | null>(null);
   const list = useRef<HTMLUListElement>(null);
   const rows = useRef(new Map<PartKey, HTMLButtonElement>());
@@ -122,7 +129,7 @@ export function Parts({
               {expanded && (
                 <div class="part-tile">
                   <p>{t(PART_HINTS[part.key])}</p>
-                  {controls && (
+                  {controls && (sending || !unread.includes(part.key)) && (
                     <>
                       {!isCleaned(part.key) && <p class="part-keep">{t('part.keep_counter')}</p>}
                       <Question

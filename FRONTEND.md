@@ -231,10 +231,11 @@ does today.
   sensors and the strainer or tray "Clean soon"), under the hours left or right
   under the name of a part without them. One form at every width. The line under the name says what is left, as the
   bar and the percent do ("108 of 150 h left"); only a part past its life says "used 31 h of 30 h". At none left
-  it says "Replace" or "Needs cleaning". The parts that are due come first, then those due soon, the rest in the order of the app. These words stay with `controls: false`.
+  it says "Replace" or "Needs cleaning". The parts that are due come first, then those due soon, then those without a share, the rest in the order of the app. A part whose sensor has no value, or a unit
+  that is none of a time, says "no data" in the place of the percent and has no bar; without a value its row opens the hint alone. When no part has a value one sentence stands in place of the rows. These words stay with `controls: false`.
   In a narrow card (under 330px of room) the word of a due part stands beside its name and the hours have the line under both.
-- **The row Maintenance** (`MaintenanceRow`, the boards `now-maintenance-states-wide`) ends the Dock section of "Now" in
-  every state, also with `controls: false`; during a clean it is all that the section has. It says the first that applies: what is due,
+- **The row Maintenance** (`MaintenanceRow`, the boards `now-maintenance-states-wide`) ends the Dock section of "Now" whenever the live data
+  is there (not while it loads or is unavailable), also with `controls: false`; during a clean it is all that the section has. It says the first that applies: what is due,
   what is due soon, that the state of a part (or of all) is unknown, that everything is fine. Unknown is never told as fine. Only what is
   due is amber, with the triangle, and no warning at the top says it again. A tap opens the group Maintenance of Settings, the focus on its button.
 - The days of a list (`DayGroups` of `ui/blocks.tsx`, History's cleans and
@@ -784,7 +785,7 @@ are the rules of the controls, which the pull requests that add them keep; where
   stood, and is said there alone while that row is on screen (`otherNotices` above the sections). It is the same `WarningList` on a tile in the warnings' tint, announced
   by its `role="status"`, and outside the button, whose
   name and focus stay. An open question of that row takes its place, and closing
-  it gives the place back; where the row is not shown (the part is gone, another group or tab) it stands with the other notices at the top. Until
+  it gives the place back; where the row is not shown (the part is gone, another group, Now) it stands with the other notices at the top there; Schedule, History and Photos do not say it. Until
   the answer a share that ticks or a row gone for a moment changes nothing. The
   state of the vacuum neither ends the wait nor hides the question. A focus lost
   with a row that went goes to the first row.

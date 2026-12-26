@@ -113,7 +113,7 @@ Parts stand in Settings and not on Now, which has one row that leads there. Ever
   group Dock; side by side from the medium form.
 - **Its states** (`settings-maintenance-states-wide`): with `controls: false` the parts alone; on a vacuum without
   settings the tab is there for the parts, without the list of groups; "Home Assistant does not tell the state of the parts now." when no part has
-  a value; and at 320 px a part past its hours, whose word stands beside the name so that the hours keep one line. The jobs while they run are in `settings-states-wide`.
+  a value; when only some have none, "no data" in the place of the percent, without a bar, after those due; and at 320 px a part past its hours, whose word stands beside the name so that the hours keep one line. The jobs while they run are in `settings-states-wide`.
 
 ## State pill
 
@@ -191,7 +191,7 @@ the card does not have them yet, so a comparison skips them:
   action row with Whole home, Rooms and Zones, the line How to clean and the
   settings sheet How to clean (`now-settings-sheet-phone`) are built.
 - the row Maintenance of the Dock section and the group Maintenance of Settings, on every board: see
-  [The group Maintenance](#the-group-maintenance). The card still has Parts on Now and the two jobs of the dock in the group Dock.
+  [The group Maintenance](#the-group-maintenance).
 
 ## The 0.13.0 boards
 
@@ -281,8 +281,7 @@ Built: the settings of the dock, its two jobs and the tab bar.
 
 - `settings-phone`, `settings-medium`, `settings-wide`: three sections, Mop washing,
   Emptying the bin and Mop drying, in one column or in two (where they
-  stand: [The 0.16.0 boards](#the-0160-boards)); in three on a wide card of a vacuum
-  with one group of settings, which no board draws. A row names a
+  stand: [The 0.16.0 boards](#the-0160-boards)). A row names a
   setting and its value and opens its values right under it, at every width, one
   row at a time; a value may have a 12 px description, the current one has a check.
   A tap applies it at once, with no Save. Rows and values are at least 44 px high.

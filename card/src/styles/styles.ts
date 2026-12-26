@@ -2072,6 +2072,9 @@ dialog > .viewer {
   line-height: 18px;
   font-variant-numeric: tabular-nums;
 }
+.part-left.unknown {
+  color: var(--secondary-text-color);
+}
 .part-left.replace {
   color: var(--rr-warning-ink);
   font-weight: 500;

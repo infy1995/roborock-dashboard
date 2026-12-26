@@ -71,13 +71,14 @@ interface Props {
   form?: Form;
   drying?: boolean;
   parts?: Part[];
+  unread?: Part['key'][];
   /** Hears the group each render asks for, once it can be seen. */
   asked?: (group: DeviceSettingsGroup) => void;
   /** Hears whether the tab can be seen, at each render. */
   seen?: (visible: boolean) => void;
   kept?: Map<string, SettingsGroup>;
 }
-const element = ({ live = { status: 'ready', data: liveOf(ROWS) }, controls = controlsOf(), asks = reads(), language = 'en', form = 'wide', drying = false, parts = [], asked, seen, kept = new Map() }: Props) => (
+const element = ({ live = { status: 'ready', data: liveOf(ROWS) }, controls = controlsOf(), asks = reads(), language = 'en', form = 'wide', drying = false, parts = [], unread = [], asked, seen, kept = new Map() }: Props) => (
   <SettingsPanel
     data={
       {
@@ -93,7 +94,7 @@ const element = ({ live = { status: 'ready', data: liveOf(ROWS) }, controls = co
         settingsGroups: kept,
         entityId: VACUUM,
         photoChanges: new PhotoChanges(),
-        facts: { ...noFacts(), parts, station: [{ action: 'dry', entityId: 'switch.dry', on: drying }] },
+        facts: { ...noFacts(), parts, partsUnread: unread, station: [{ action: 'dry', entityId: 'switch.dry', on: drying }] },
       } as unknown as DashboardData
     }
     nav={{ panel: 'settings', recordId: null, view: 'cleans', available: () => true, open: () => {} }}
@@ -222,6 +223,8 @@ describe('the Settings panel', () => {
     expect(said(await show({ live: all, kept: atParts(), parts: [PART], controls }))).toEqual([[other], [text]]);
     expect(said(await show({ live: all, kept: atParts(), parts: [{ ...PART, key: 'sensor' }], controls }))).toEqual([[text, other], []]);
     expect(said(await show({ live: all, parts: [PART], controls }))).toEqual([[text, other], []]);
+    // Also a part whose sensor has no value has its row.
+    expect(said(await show({ live: all, kept: atParts(), parts: [{ ...PART, key: 'sensor' }], unread: ['filter'], controls }))).toEqual([[other], [text]]);
   });
 
   const NOT_DOCKED = 'Available when the vacuum is on its dock with no unfinished clean.';

@@ -30,6 +30,7 @@ const facts: VacuumFacts = {
   warnings: [{ key: 'dirty_water_full' }],
   parts: [{ key: 'filter', percent: 93, used: 1234, life: 150, left: 0.922, hoursLeft: 138, text: null, overdue: false, soon: false }],
   partsUnknown: false,
+  partsUnread: [],
   totals: { count: '321', area: '4567 m²', time: '89 h', hours: 89 },
   currentRoom: null,
 };

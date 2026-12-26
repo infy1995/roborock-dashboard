@@ -36,6 +36,7 @@ const ALL: VacuumFacts = {
     { key: 'sensor', percent: null, used: null, life: 30, left: null, hoursLeft: null, text: '3 weeks', overdue: false, soon: false },
   ],
   partsUnknown: false,
+  partsUnread: [],
   totals: { count: '321', area: '4567 m²', time: '89 h', hours: 89 },
   currentRoom: null,
 };

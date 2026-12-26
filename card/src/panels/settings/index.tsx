@@ -192,7 +192,7 @@ function Settings({ data, t, language, form, live }: PanelProps & { live: LivePa
   const reads = data.useDeviceSettings(asked, visible && group !== 'maintenance');
   // A reset that did not go through is said once, at the row of its part.
   const failed = group === 'maintenance' ? controls?.resetNotice?.part : undefined;
-  const atRow = failed !== undefined && partsToShow(data.facts.parts).some((part) => part.key === failed);
+  const atRow = failed !== undefined && partsToShow(data.facts.parts, data.facts.partsUnread).some((part) => part.key === failed);
   const notices = (atRow ? controls?.otherNotices : controls?.notices) ?? [];
   const columns = columnsOf(live, group, controls !== null);
   const all = columns.flat().flatMap(({ rows }) => rows);
@@ -222,7 +222,7 @@ function Settings({ data, t, language, form, live }: PanelProps & { live: LivePa
   const [list, stage] = columns.map((column) => ({
     name: column.map(({ section }) => titleOf(section)).join(', '),
     sections: column.map(({ section, rows }) => section === 'parts' ? (
-      <Parts key={section} parts={data.facts.parts} controls={controls} t={t} language={language} tray={live.dock_tray === true} />
+      <Parts key={section} parts={data.facts.parts} unread={data.facts.partsUnread} controls={controls} t={t} language={language} tray={live.dock_tray === true} />
     ) : (
       <Section key={section} class={`settings-${section}`} title={titleOf(section)} icon={SECTION_ICON[section]}>
         {section === 'dock_jobs' ? (
