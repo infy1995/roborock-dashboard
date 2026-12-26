@@ -171,3 +171,6 @@ lose.addEventListener('click', () => {
 
 applyLook();
 start();
+
+// For the browser tests, which wait until all answers came (`ready` of e2e/card.ts).
+Object.assign(window, { answersComing: () => fake.coming() });

@@ -1446,13 +1446,19 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
     (scenario === 'history-loading' && type === SUBSCRIBE_HISTORY) ||
     (scenario === 'record-loading' && type === RECORD);
 
+  /** How many answers are on their way, but for those that never come. */
+  let coming = 0;
+
   /** Answers after a moment; not over a lost connection. */
   function answer<T>(type: string, limit: number, make: () => T): Promise<T> {
     if (silent(type)) {
       return new Promise(() => {});
     }
+    coming += 1;
     return new Promise((resolve, reject) => {
       setTimeout(() => {
+        // After the first message of a subscription, which its answer puts off.
+        setTimeout(() => setTimeout(() => (coming -= 1)));
         try {
           if (lost) {
             // As home-assistant-js-websocket rejects for a lost connection.
@@ -1805,5 +1811,5 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
     subscribed.forEach((push) => push());
   }
 
-  return { entityId, hass, loseConnection, next };
+  return { entityId, hass, loseConnection, next, coming: () => coming };
 }

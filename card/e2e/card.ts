@@ -47,8 +47,49 @@ interface DemoParams {
   view: 'card' | 'panel';
 }
 
-/** Opens the demo page, by default on a clean in progress, and returns the card. */
-export async function openDemo(page: Page, params: Partial<DemoParams> = {}): Promise<Locator> {
+/**
+ * Waits until the card stands still: the demo has given all its answers, the pictures are
+ * there or have failed, and five drawn frames in a row have the same elements and every
+ * button in the same place. The live data, the history and the map picture each move the
+ * card, and a click in that moment is pressed on one element and released on another, so
+ * it is lost. Counted in frames, not in time: a busy browser draws few.
+ */
+export async function ready(card: Locator): Promise<void> {
+  await card.evaluate(async (element) => {
+    const root = element.shadowRoot!;
+    const { answersComing } = window as unknown as { answersComing: () => number };
+    const look = () => {
+      // A lazy picture out of view loads only when it comes into view.
+      const loading = [...root.querySelectorAll('img')].filter((img) => !img.complete && img.loading !== 'lazy').length;
+      const places = [...root.querySelectorAll('button')].map((button) => {
+        const { x, y, width, height } = button.getBoundingClientRect();
+        return [x, y, width, height].map(Math.round).join(' ');
+      });
+      return { waits: `${answersComing()} answers, ${loading} pictures`, seen: `${root.querySelectorAll('*').length}: ${places.join(', ')}` };
+    };
+    const until = performance.now() + 10_000;
+    let before = '';
+    for (let same = 0; same < 5; ) {
+      await new Promise(requestAnimationFrame);
+      const { waits, seen } = look();
+      same = waits === '0 answers, 0 pictures' && seen === before ? same + 1 : 0;
+      before = seen;
+      if (performance.now() > until) {
+        throw new Error(`the card still loads or moves: waits for ${waits}`);
+      }
+    }
+  });
+}
+
+/**
+ * Opens the demo page, by default on a clean in progress, and returns the card once it
+ * stands still. `wait: false` is for a test of what the card shows until then.
+ */
+export async function openDemo(
+  page: Page,
+  params: Partial<DemoParams> = {},
+  { wait = true }: { wait?: boolean } = {},
+): Promise<Locator> {
   const wanted: DemoParams = {
     state: 'cleaning',
     lang: 'en',
@@ -61,7 +102,11 @@ export async function openDemo(page: Page, params: Partial<DemoParams> = {}): Pr
   for (const [name, value] of Object.entries(wanted)) {
     await expect(page.locator(`#${name}`)).toHaveValue(value);
   }
-  return page.locator('roborock-dashboard-card');
+  const card = page.locator('roborock-dashboard-card');
+  if (wait) {
+    await ready(card);
+  }
+  return card;
 }
 
 /**
@@ -167,8 +212,8 @@ export async function setNarrow(page: Page, card: Locator): Promise<void> {
 }
 
 /**
- * Opens a tab. Clicked until it is open: a click in the moment the first data of
- * the page moves the tabs is pressed on one element and released on another.
+ * Opens a tab and waits until it stands still. Clicked until it is open, as new data
+ * may move the tabs also later.
  */
 export async function openTab(card: Locator, name: string): Promise<void> {
   const tab = card.getByRole('navigation').getByRole('button', { name, exact: true });
@@ -176,12 +221,14 @@ export async function openTab(card: Locator, name: string): Promise<void> {
     await tab.click({ timeout: 1000 });
     await expect(tab).toHaveAttribute('aria-current', 'page', { timeout: 500 });
   }).toPass({ timeout: 10_000 });
+  await ready(card);
 }
 
 /** Opens the parts by the row Maintenance of "Now". */
 export async function openParts(card: Locator): Promise<void> {
   await card.locator('.maintenance').click();
   await expect(card.locator('.parts .part').first()).toBeVisible();
+  await ready(card);
 }
 
 /**
