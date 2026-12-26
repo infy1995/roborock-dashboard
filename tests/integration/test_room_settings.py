@@ -25,6 +25,9 @@ from custom_components.roborock_dashboard.live import ActionFeatures
 from custom_components.roborock_dashboard.manager import RoomSettingsAnswer
 from custom_components.roborock_dashboard.map_bound import Kept, MapChangedError
 from custom_components.roborock_dashboard.parsing import MapRooms
+from custom_components.roborock_dashboard.parsing.clean_modes import (
+    has_smart_plan_code,
+)
 from custom_components.roborock_dashboard.parsing.room_settings import RoomTable
 from custom_components.roborock_dashboard.source import (
     RawCommandSource,
@@ -742,3 +745,192 @@ async def test_the_source_tells_the_region_once_it_was_read() -> None:
     await source.async_read_device("robot_location")
 
     assert source.location() == "us"
+
+
+# SmartPlan, whose table is a plan of the robot and not the user's
+
+SMART_PLAN = {"fan_power": 110, "water_box_mode": 209, "mop_mode": 306}
+CUSTOM = {"fan_power": 106, "water_box_mode": 204, "mop_mode": 302}
+WHY = "the robot may be in SmartPlan"
+
+
+@pytest.mark.parametrize(
+    "values",
+    [
+        SMART_PLAN,
+        {"fan_power": 110},
+        {"water_box_mode": 209},
+        # The route decides only where one of the two others is not known.
+        {"fan_power": None, "mop_mode": 306},
+        {"water_box_mode": None, "mop_mode": 306},
+    ],
+    ids=["all", "suction", "water", "route, no suction", "route, no water"],
+)
+async def test_in_smart_plan_the_robot_is_not_asked(
+    robot: Setup, caplog: pytest.LogCaptureFixture, values: dict[str, int]
+) -> None:
+    await robot.poll(DOCKED | CUSTOM | values)
+    robot.robot.requests.clear()
+
+    assert await read(robot) == RoomSettingsAnswer("unavailable")
+
+    assert robot.robot.requests == []
+    assert LINE.format(f"not asked: {WHY}") in caplog.messages
+    # Nor in a control, whose read goes past the client's limits.
+    with pytest.raises(MapChangedError, match=WHY):
+        await robot.manager.async_read_room_table()
+    assert reads(robot) == 0
+
+
+@pytest.mark.parametrize(
+    "values",
+    [DOCKED, DOCKED | CUSTOM, DOCKED | CUSTOM | {"mop_mode": 306}],
+    ids=["plain", "custom", "an old route of SmartPlan"],
+)
+async def test_outside_smart_plan_the_table_is_the_user_s(
+    robot: Setup, values: dict[str, Any]
+) -> None:
+    await robot.poll(values)
+
+    assert await read(robot) == answer()
+
+
+async def test_smart_plan_that_comes_during_the_read_keeps_nothing(
+    robot: Setup, caplog: pytest.LogCaptureFixture
+) -> None:
+    task = await held(robot, "room settings", read(robot))
+    await robot.poll(DOCKED | SMART_PLAN, seconds=0)
+    await robot.release()
+
+    assert await task == RoomSettingsAnswer("unavailable")
+    assert LINE.format(f"not kept: {WHY}") in caplog.messages
+    assert robot.manager.room_settings_answer().kept is None
+
+    # The next read asks at once, not only after the ten seconds.
+    await robot.poll(DOCKED, seconds=0)
+    assert await read(robot) == answer()
+    assert reads(robot) == 2
+
+
+async def test_smart_plan_makes_the_table_forgotten(
+    robot: Setup, caplog: pytest.LogCaptureFixture
+) -> None:
+    assert await read(robot) == answer()
+
+    await robot.poll(DOCKED | SMART_PLAN, seconds=0)
+
+    assert robot.manager.room_settings_answer() == RoomSettingsAnswer("unavailable")
+    assert LINE.format(f"forgotten: {WHY}") in caplog.messages
+    await robot.poll(DOCKED, seconds=0)
+    robot.robot.table = ()
+    assert await read(robot) == answer(())
+
+
+async def test_smart_plan_that_only_our_own_answer_told_counts(robot: Setup) -> None:
+    """Our ``get_status`` may be newer than core's."""
+    robot.robot.status_values = SMART_PLAN
+    await robot.manager.async_read_clean_status()
+
+    assert robot.manager.may_be_in_smart_plan()
+
+    # One update of core's may still be older than that answer, a second not.
+    await robot.poll(DOCKED, seconds=0)
+    assert robot.manager.may_be_in_smart_plan()
+    await robot.poll(DOCKED, seconds=0)
+    assert not robot.manager.may_be_in_smart_plan()
+
+
+async def test_our_own_answer_without_smart_plan_ends_it(robot: Setup) -> None:
+    """Also what an earlier answer told."""
+    robot.robot.status_values = SMART_PLAN
+    await robot.manager.async_read_clean_status()
+    # The same codes as core's.
+    robot.robot.status_values = None
+    await robot.manager.async_read_clean_status()
+
+    assert not robot.manager.may_be_in_smart_plan()
+
+
+async def test_the_live_state_says_when_the_settings_are_withheld(
+    robot: Setup, caplog: pytest.LogCaptureFixture
+) -> None:
+    """From SmartPlan to Customize the suction is pushed first, then the water."""
+    pushed: list[tuple[Any, bool]] = []
+    robot.manager.add_live_listener(
+        lambda live, _: pushed.append(
+            (live.cleaning.mode, live.cleaning.room_settings_withheld)
+        )
+    )
+    await robot.poll(DOCKED | SMART_PLAN)
+    await robot.poll(DOCKED | SMART_PLAN | {"fan_power": 106}, seconds=0)
+    assert await read(robot) == RoomSettingsAnswer("unavailable")
+    await robot.poll(
+        DOCKED | SMART_PLAN | {"fan_power": 106, "water_box_mode": 204}, seconds=0
+    )
+
+    assert list(dict.fromkeys(pushed)) == [
+        ("smart_mode", True),
+        ("custom", True),
+        ("custom", False),
+    ]
+    assert await read(robot) == answer()
+    lines = [m for m in caplog.messages if m.startswith(LINE.format("withheld"))]
+    assert lines == [LINE.format("withheld: True"), LINE.format("withheld: False")]
+
+
+async def test_core_that_is_behind_our_own_answer_withholds_them(robot: Setup) -> None:
+    """Our ``get_status`` says Customize already, core still SmartPlan."""
+    await robot.poll(DOCKED | SMART_PLAN)
+    robot.robot.status_values = CUSTOM
+    await robot.manager.async_read_clean_status()
+    shown = robot.manager.live.cleaning
+
+    assert shown is not None
+    assert (shown.mode, shown.room_settings_withheld) == ("custom", True)
+    await robot.poll(DOCKED | CUSTOM, seconds=0)
+    assert robot.manager.live.cleaning is not None
+    assert not robot.manager.live.cleaning.room_settings_withheld
+
+
+async def test_a_read_in_smart_plan_does_not_take_the_slot(
+    robot: Setup, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """It neither waits for a request in flight nor holds one back."""
+    await robot.poll(DOCKED | SMART_PLAN)
+    slot = AsyncMock(side_effect=AssertionError("the slot was taken"))
+    monkeypatch.setattr(robot.manager, "async_control", slot)
+
+    assert await read(robot) == RoomSettingsAnswer("unavailable")
+    slot.assert_not_awaited()
+
+
+async def test_a_model_without_water_goes_by_the_suction(robot: Setup) -> None:
+    robot.robot.control_features = dataclasses.replace(
+        robot.robot.control_features,
+        clean_modes=dataclasses.replace(
+            robot.robot.control_features.clean_modes, is_support_water_mode=False
+        ),
+    )
+    old_route = {"fan_power": 102, "water_box_mode": None, "mop_mode": 306}
+    await robot.poll(DOCKED | old_route)
+    assert not robot.manager.may_be_in_smart_plan()
+
+    await robot.poll(DOCKED | old_route | {"fan_power": 110})
+    assert robot.manager.may_be_in_smart_plan()
+
+
+def test_the_suction_alone_decides_on_a_model_without_water() -> None:
+    assert has_smart_plan_code(110, None, None, has_water=False)
+    assert has_smart_plan_code(None, None, 306, has_water=False)
+    assert not has_smart_plan_code(102, None, 306, has_water=False)
+    assert not has_smart_plan_code(102, 209, 306, has_water=False)
+
+
+async def test_the_suggestion_says_why_it_is_none_in_smart_plan(
+    robot: Setup, caplog: pytest.LogCaptureFixture
+) -> None:
+    assert await read(robot) == answer()
+    await robot.poll(DOCKED | SMART_PLAN, seconds=0)
+
+    assert robot.manager.room_advice(robot.robot.features()) is None
+    assert f"Room advice of {SHORT}: none ({WHY})" in caplog.messages

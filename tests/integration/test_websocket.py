@@ -52,6 +52,7 @@ from tests.timeline_helpers import BASE
 KEYS = {
     "has_photos_tab",
     "can_delete_photos",
+    "can_reset_rooms",
     "supports_live",
     "active",
     "state",
@@ -254,7 +255,7 @@ async def test_payload_is_json_serializable_and_has_no_raw_dicts() -> None:
         duration_s=60,
         room_id=16,
     )
-    payload = live_payload(live, photos_tab=False, locked=())
+    payload = live_payload(live, photos_tab=False, locked=(), can_reset_rooms=True)
     assert json.loads(json.dumps(payload)) == payload
     for event in payload["events"]:
         assert set(event) == {"time", "type", "raw_type", "values"}
@@ -267,9 +268,12 @@ async def test_payload_is_json_serializable_and_has_no_raw_dicts() -> None:
 
 
 async def test_payload_of_an_empty_clean() -> None:
-    assert live_payload(LiveClean(), photos_tab=False, locked=()) == {
+    assert live_payload(
+        LiveClean(), photos_tab=False, locked=(), can_reset_rooms=False
+    ) == {
         "has_photos_tab": False,
         "can_delete_photos": True,
+        "can_reset_rooms": False,
         "supports_live": False,
         "active": False,
         "state": None,
@@ -317,6 +321,7 @@ async def test_payload_of_an_open_clean_and_unknown_errors() -> None:
         LiveClean(clean_open=True, returning=True, unknown_errors=("vacuum", "dock")),
         photos_tab=False,
         locked=(),
+        can_reset_rooms=True,
     )
 
     assert payload["clean_open"] is True
@@ -336,33 +341,40 @@ def test_payload_has_the_notes_as_in_the_example_of_the_card() -> None:
         off_peak=True,
         off_peak_from="22:00",
     )
-    payload = live_payload(LiveClean(notes=notes), photos_tab=False, locked=())
+    payload = live_payload(
+        LiveClean(notes=notes), photos_tab=False, locked=(), can_reset_rooms=True
+    )
     assert as_json(payload["notes"]) == as_json(example["notes"])
     paused = live_payload(
-        LiveClean(notes=StatusNotes(pause_minutes=0)), photos_tab=False, locked=()
+        LiveClean(notes=StatusNotes(pause_minutes=0)),
+        photos_tab=False,
+        locked=(),
+        can_reset_rooms=True,
     )
     assert paused["notes"]["pause_minutes"] == 0
 
 
 async def test_payload_says_why_the_robot_goes_to_the_dock() -> None:
     assert (
-        live_payload(LiveClean(back_type=4), photos_tab=False, locked=())["back_type"]
+        live_payload(
+            LiveClean(back_type=4), photos_tab=False, locked=(), can_reset_rooms=True
+        )["back_type"]
         == 4
     )
 
 
 @pytest.mark.parametrize("task", ["clean_tray", "drain_tank"])
 async def test_payload_says_what_the_dock_does(task: DockTask) -> None:
-    assert live_payload(LiveClean(dock_task=task), photos_tab=False, locked=())[
-        "dock_task"
-    ] == (task)
+    assert live_payload(
+        LiveClean(dock_task=task), photos_tab=False, locked=(), can_reset_rooms=True
+    )["dock_task"] == (task)
 
 
 async def test_payload_says_whether_the_dock_has_a_tray() -> None:
     assert (
-        live_payload(LiveClean(dock_tray=True), photos_tab=False, locked=())[
-            "dock_tray"
-        ]
+        live_payload(
+            LiveClean(dock_tray=True), photos_tab=False, locked=(), can_reset_rooms=True
+        )["dock_tray"]
         is True
     )
 
@@ -380,7 +392,7 @@ async def test_payload_of_the_obstacles() -> None:
         )
     )
 
-    payload = live_payload(live, photos_tab=False, locked=())
+    payload = live_payload(live, photos_tab=False, locked=(), can_reset_rooms=True)
 
     assert payload["obstacles"] == {
         "width": 320,
@@ -454,7 +466,9 @@ async def test_subscribe_sends_initial_and_updates(
     manager._notify(tuple(manager.live.timeline.events))
     update = await client.receive_json()
     assert update["id"] == first["id"]
-    assert update["event"] == live_payload(manager.live, photos_tab=False, locked=())
+    assert update["event"] == live_payload(
+        manager.live, photos_tab=False, locked=(), can_reset_rooms=True
+    )
     assert len(update["event"]["events"]) == 2
 
 
@@ -593,7 +607,9 @@ async def test_subscription_survives_a_manager_reload(
     # The new manager's current payload arrives at once.
     pushed = await client.receive_json()
     assert pushed["id"] == msg_id
-    assert pushed["event"] == live_payload(new.live, photos_tab=False, locked=())
+    assert pushed["event"] == live_payload(
+        new.live, photos_tab=False, locked=(), can_reset_rooms=True
+    )
 
     new.live.battery = 11
     new._notify(())

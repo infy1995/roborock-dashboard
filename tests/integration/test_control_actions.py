@@ -273,7 +273,7 @@ async def test_a_zone_is_a_place_that_is_no_room_of_the_map(
     )
     assert await skip(cleaning, zone) == ControlResult("ok")
 
-    live = live_payload(cleaning.manager.live, False, locked=())
+    live = live_payload(cleaning.manager.live, False, locked=(), can_reset_rooms=True)
     assert live["room_id"] == zone
     assert str(zone) not in live["rooms"]
     assert live["task_rooms"] is None

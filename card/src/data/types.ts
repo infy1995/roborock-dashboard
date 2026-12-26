@@ -44,6 +44,11 @@ export interface LivePayload {
    */
   can_delete_photos?: boolean;
   /**
+   * Whether this user may delete the settings of all rooms. Missing in an older
+   * integration, which lets everybody.
+   */
+  can_reset_rooms?: boolean;
+  /**
    * The obstacles of the current map, placed on its picture; null when there are
    * none to show. Missing in an older integration.
    */
@@ -311,6 +316,11 @@ export interface CleaningPayload {
    * without it the robot cleans each room once.
    */
   rooms_take_passes: boolean;
+  /**
+   * Whether the robot is or may be in SmartPlan, also where `mode` says otherwise for a
+   * moment: the settings of each room are not told then. An older integration has none: false.
+   */
+  room_settings_withheld?: boolean;
 }
 
 /** One obstacle on the picture of the current map. */

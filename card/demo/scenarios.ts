@@ -65,9 +65,11 @@ const SOURCES = {
   'dock-settings': { folder: 'dock-settings', frames: [0] },
   // The same vacuum in Customize, which starts rooms and zones with settings of their own
   // (fake-hass.ts makes it), the same one whose settings of the rooms are not read, and the
-  // same one before its first cleans, which tell nothing for a suggestion yet.
+  // same one before its first cleans, which tell nothing for a suggestion yet; and for a
+  // user who may not delete the settings of all rooms.
   'room-settings': { folder: 'dock-settings', frames: [0] },
   'room-settings-unread': { folder: 'dock-settings', frames: [0] },
+  'room-settings-admins': { folder: 'dock-settings', frames: [0] },
   'room-advice-basic': { folder: 'dock-settings', frames: [0] },
   // A vacuum with settings of its dock, of carpets, of floors and of its own, all of them read.
   'device-settings': { folder: 'settings', frames: [0] },

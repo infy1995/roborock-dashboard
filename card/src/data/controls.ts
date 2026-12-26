@@ -758,6 +758,8 @@ export interface SettingsInput {
   device?: DeviceSettingsPayload | null;
   /** The settings of the rooms; none without them. */
   rooms?: Pick<RoomSettingsView, 'modes' | 'now' | 'take' | 'forget' | 'ask'>;
+  /** Whether the user may delete the settings of all rooms (`mayResetRooms`); missing counts as yes. */
+  mayReset?: boolean;
   /** The jobs the dock can be told to do; none without them. */
   dockActions?: readonly DockAction[];
   /** The job the dock does, where it is known. */
@@ -2396,6 +2398,8 @@ export function useControls(
     const table = rooms?.now() ?? null;
     if (
       !table ||
+      // Before the mode is changed: nobody ends in Vacuum with nothing deleted.
+      now.settings.mayReset === false ||
       table.version !== version ||
       shown?.mode !== 'custom' ||
       !choosable(shown, 'mode', 'vacuum') ||

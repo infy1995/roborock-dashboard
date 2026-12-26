@@ -309,6 +309,31 @@ test('settings for all rooms are suggested in the sheet and saved at once', { ta
   await expect(page.locator('#log')).toContainText(/answered roborock_dashboard\/control set_room_settings( \d+)+/);
 });
 
+test('a user who may not delete the settings of all rooms is told so under the row, which opens nothing', { tag: '@phone' }, async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  const card = await openDemo(page, { state: 'room-settings-admins', view: 'panel' });
+  await card.locator('.settings-line').click();
+  const sheet = card.locator('dialog.settings-sheet');
+  const row = sheet.getByRole('button', { name: 'Delete the room settings…', exact: true });
+  // The sheet takes no tap right after it opened.
+  await expect(async () => {
+    await sheet.getByRole('button', { name: /^Room settings/ }).click();
+    await expect(row).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  await swapped(page);
+  const why = sheet.getByText('Only a Home Assistant administrator can delete the settings of all rooms.', { exact: true });
+  await why.scrollIntoViewIfNeeded();
+  await expect(why).toBeInViewport({ ratio: 1 });
+  await expect(row).toHaveAttribute('aria-disabled', 'true');
+  const [button, line] = [(await row.boundingBox())!, (await why.boundingBox())!];
+  expect(line.y).toBeGreaterThanOrEqual(button.y + button.height);
+  await shot(card, testInfo, 'room-reset-admins-phone');
+  // A finger that lands on it all the same.
+  await page.mouse.click(button.x + button.width / 2, button.y + button.height / 2);
+  await expect(sheet.getByText('Delete the settings of all rooms?')).toHaveCount(0);
+  await expect(row).toBeVisible();
+});
+
 test('deleting the settings of all rooms asks in the sheet: Cancel has the focus, the switch wakes the red button in view', { tag: '@phone' }, async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 360, height: 740 });
   const card = await openDemo(page, { state: 'room-settings', view: 'panel' });

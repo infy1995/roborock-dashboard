@@ -9,7 +9,7 @@ import { controlState, mapName, roomShown, useControls, type LastValues, type Se
 import { useDeviceSettings, type SettingsGroup } from '../data/device-settings';
 import { useCleanOrder } from '../data/order';
 import { useRoomAdvice } from '../data/room-advice';
-import { useRoomSettings, zoneChoice, zoneValues } from '../data/room-settings';
+import { mayResetRooms, useRoomSettings, zoneChoice, zoneValues } from '../data/room-settings';
 import { rememberLast, useCleaningRead } from '../data/settings';
 import { daysSinceClean, isPatrol, recharging, vacuumFacts } from '../data/facts';
 import { isTemporary, mapPicture, mapSkipReason, type Hass } from '../data/hass';
@@ -404,6 +404,8 @@ export function Shell(props: {
       cleaning?.mode === 'custom' &&
       ((settingsOnScreen && roomsShown) ||
         (offered.area !== 'whole' && position.panel === 'now' && customStart)),
+    // From the live data, whose end is pushed; an answer to a read of the mode may be older.
+    withheld: ready?.cleaning?.room_settings_withheld === true,
     supported: ready?.control_features?.room_settings === true,
     grid: choice.grid,
     epoch,
@@ -448,6 +450,7 @@ export function Shell(props: {
       cleaning,
       device: ready?.device_settings,
       rooms: roomSettings,
+      mayReset: mayResetRooms(ready),
       suggestionSaved: advice.close,
       dockActions: ready?.device_settings?.dock?.actions,
       dockTask: ready?.dock_task,
@@ -509,6 +512,7 @@ export function Shell(props: {
     roomsShown && cleaning.editable && cleaning.modes.includes('vacuum'),
     buttons,
     { names: choice.names, language: hass.language },
+    mayResetRooms(ready),
   );
   busy.current = buttons.busy;
   tell.current = buttons.tell;
@@ -602,7 +606,7 @@ export function Shell(props: {
                   language: hass.language,
                   starts: customStart,
                   suggest: { asking: advice.state === 'asking', failed: advice.state === 'failed', open: advice.open },
-                  reset: reset.offered ? { open: reset.open } : undefined,
+                  reset: reset.offered ? { open: reset.open, denied: !mayResetRooms(ready) } : undefined,
                 }
               : null,
             suggestion:
