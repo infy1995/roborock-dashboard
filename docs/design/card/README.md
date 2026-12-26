@@ -405,7 +405,7 @@ The suggestion for the rooms, deleting their settings, the layers of the map, wh
 each room was cleaned, and what the card says while the vacuum patrols, is driven by
 hand or goes to its dock; and the hint on how to clean each part, the no-go zones and the walls on the
 map, and the map and the photos of a patrol. Of these the card shows the suggestion, the deletion of the settings, the layers of the map, when each room was cleaned, what it says on patrol, driven by hand and on the way
-to the dock (`now-patrol-*`), the recorded patrols, the map of a patrol and the hints on the parts (`now-parts-*`); the others not yet.
+to the dock (`now-patrol-*`), the recorded patrols, the map of a patrol, the hints on the parts (`now-parts-*`) and the no-go zones and the walls (`now-map-limits-*`); the others not yet.
 
 - `now-room-suggestion-phone`, `now-room-suggestion-wide`,
   `now-room-suggestion-states-wide`: "Choose automatically" stands over the open list
@@ -845,9 +845,9 @@ guard.
 | [now-room-reset-phone](now-room-reset-phone.html) | Now, deleting the room settings on a phone | 1800 wide (four screens of 390×844) | none for the guard (a made board of states); compared by hand with `room-settings`, card: the Settings line, Room settings, Delete the room settings; only the mode changed on a made answer | now |
 | [now-map-layers-wide](now-map-layers-wide.html) | Now, the layers of the map | 1440×900 | `when-cleaned`, panel view, with the menu open; on a map with zones or walls the card has a fourth row, No-go zones and walls, which the board does not draw | now |
 | [now-map-layers-phone](now-map-layers-phone.html) | Now, the layers of the map on a phone | 1800 wide (four screens of 390×844) | `when-cleaned`, card view, with the menu open; on a map with zones or walls the card has a fourth row, No-go zones and walls, which the board does not draw | now |
-| [now-map-limits-wide](now-map-limits-wide.html) | Now, the no-go zones and the walls | 1440×900 | none for the guard (no demo state yet) | redesign |
-| [now-map-limits-cleaned-wide](now-map-limits-cleaned-wide.html) | Now, the zones and the walls with When cleaned | 1440×900 | none for the guard (no demo state yet) | redesign |
-| [now-map-limits-phone](now-map-limits-phone.html) | Now, the no-go zones and the walls on a phone | 1330 wide (three screens of 390×844) | none for the guard (a made board of states) | redesign |
+| [now-map-limits-wide](now-map-limits-wide.html) | Now, the no-go zones and the walls | 1440×900 | `when-cleaned`, panel view, with No-go zones and walls on | now |
+| [now-map-limits-cleaned-wide](now-map-limits-cleaned-wide.html) | Now, the zones and the walls with When cleaned | 1440×900 | `when-cleaned`, panel view, with No-go zones and walls and When cleaned on | now |
+| [now-map-limits-phone](now-map-limits-phone.html) | Now, the no-go zones and the walls on a phone | 1330 wide (three screens of 390×844) | `when-cleaned`, card view, with No-go zones and walls on: the menu open, closed, and with When cleaned | now |
 | [now-when-cleaned-wide](now-when-cleaned-wide.html) | Now, when each room was cleaned | 1440×900 | `when-cleaned`, panel view, with When cleaned on | now |
 | [now-when-cleaned-phone](now-when-cleaned-phone.html) | Now, when each room was cleaned, on a phone | 1330 wide (three screens of 390×844) | `when-cleaned`, card view, with When cleaned on | now |
 | [now-patrol-states-wide](now-patrol-states-wide.html) | Now, on patrol, driven by hand and on the way to the dock | 1440 wide | `patrol`, card view, 1400 px wide | redesign |

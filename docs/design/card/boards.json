@@ -374,18 +374,16 @@
       "title": "Now, the no-go zones and the walls",
       "width": 1440,
       "height": 900,
-      "stage": "redesign",
-      "later": "All of it (release 0.21.0).",
-      "demo": null
+      "stage": "now",
+      "demo": [{ "state": "when-cleaned", "view": "panel", "click": [".map-layers-button >> visible=true", ".map-layers-menu [role=\"switch\"]:nth-of-type(4)", ".map-layers-button >> visible=true"], "wait": ".map-legend" }]
     },
     {
       "file": "now-map-limits-cleaned-wide.html",
       "title": "Now, the zones and the walls with When cleaned",
       "width": 1440,
       "height": 900,
-      "stage": "redesign",
-      "later": "All of it (release 0.21.0).",
-      "demo": null
+      "stage": "now",
+      "demo": [{ "state": "when-cleaned", "view": "panel", "click": [".map-layers-button >> visible=true", ".map-layers-menu [role=\"switch\"]:nth-of-type(4)", ".map-layers-menu [role=\"switch\"]:nth-of-type(3)", ".map-layers-button >> visible=true"], "wait": ".when-legend" }]
     },
     {
       "file": "now-map-limits-phone.html",
@@ -393,9 +391,8 @@
       "width": 1330,
       "height": null,
       "screens": "Three phone screens of 390×844 px: the menu with the fourth row, the layer on, and together with When cleaned.",
-      "stage": "redesign",
-      "later": "All of it (release 0.21.0).",
-      "demo": null
+      "stage": "now",
+      "demo": [{ "state": "when-cleaned", "view": "card", "click": [".map-layers-button >> visible=true", ".map-layers-menu [role=\"switch\"]:nth-of-type(4)"], "wait": ".map-legend" }, { "state": "when-cleaned", "view": "card", "click": [".map-layers-button >> visible=true", ".map-layers-menu [role=\"switch\"]:nth-of-type(4)", ".map-layers-button >> visible=true"], "wait": ".map-legend" }, { "state": "when-cleaned", "view": "card", "click": [".map-layers-button >> visible=true", ".map-layers-menu [role=\"switch\"]:nth-of-type(4)", ".map-layers-menu [role=\"switch\"]:nth-of-type(3)", ".map-layers-button >> visible=true"], "wait": ".when-legend" }]
     },
     {
       "file": "now-when-cleaned-wide.html",
