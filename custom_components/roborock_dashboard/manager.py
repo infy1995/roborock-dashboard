@@ -6761,6 +6761,7 @@ class VacuumManager:
         else:
             return saved.saved if saved.due(now) else None
         saved.disarm()
+        self._dock_map_waits = None
         self._log_map_skipped(_AFTER_SAVE, reason)
         return None
 

@@ -711,8 +711,8 @@ state of a board says so (FRONTEND rule 10).
   progress is read only after it ended.
 - On its own (without a tap), the integration may read obstacle photos while a
   clean runs, one at a time, only with the option to save them on. They go after
-  live reads, core's refresh when the dock is done and the one map refresh after
-  a clean, and before the history and
+  live reads, core's refresh when the dock is done and the map refresh after
+  a clean or a save of the map, and before the history and
   the past maps (while a series of reads of the settings of the vacuum or the dock or of
   the schedules is under way, all three wait for its end): the robot serves only the
   photos of its newest clean, while records, timelines and maps stay readable as
@@ -844,7 +844,7 @@ state of a board says so (FRONTEND rule 10).
   ARCHITECTURE.md (Suggested settings of each room). The dirt flags of a map are not
   used. The log holds counts and reason codes only, no room, kind or day.
 - In the background the map is the last job of a core update, after live reads,
-  core's refresh when the dock is done, the map refresh after a clean, the
+  core's refresh when the dock is done, the map refresh after a clean or a save, the
   photos and the history, and only when nothing else is due, with no clean,
   patrol or dock work on, one request per update: for any record the history holds
   (not only news of this run) that is read for good, is listed by the robot,

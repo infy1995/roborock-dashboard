@@ -225,6 +225,19 @@ async def test_it_stays_due_while_the_vacuum_is_unavailable(
     assert MAP in await setup.poll()
 
 
+async def test_a_new_save_after_a_dropped_one_tells_again_what_it_waits_for(
+    setup: Setup, caplog: pytest.LogCaptureFixture
+) -> None:
+    save(setup)
+    setup.core.last_update_success = False
+    await setup.poll()
+    await setup.poll(PATROL)
+    await setup.poll(IDLE)
+    save(setup)
+    await setup.poll()
+    assert caplog.messages.count(WAITS.format("the vacuum is unavailable")) == 2
+
+
 async def test_a_failure_is_logged_by_type_and_not_retried(
     setup: Setup, caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -278,6 +291,7 @@ async def test_a_stop_ends_the_listening_once_and_forgets_the_save(
     await setup.manager.async_stop()
     assert setup.robot.unwatched == 1
     caplog.clear()
+    assert setup.manager._saved_map.saved is None
     save(setup, 30)  # a push under way as it stopped
     setup.manager._schedule_dock_map()
     await setup.settle()

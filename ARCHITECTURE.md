@@ -2611,8 +2611,8 @@ history only through `CleanDataSource`: `supports_live`, `supports_history`,
 `room_names`, `rooms_of_map`, `current_map_flag`, `known_map_flags` and `map_name`, and for the
 obstacles and their photos `supports_photos`, `obstacle_photos`,
 `map_obstacles`, `photo` and `photos_enabled`, and for the map of a past clean
-`supports_past_maps` and `record_map`, and for the map refresh after a clean
-`core_holds_every_map` (sends nothing), and for the settings of the vacuum
+`supports_past_maps` and `record_map`, and for the map refresh after a clean or a
+save of the map `core_holds_every_map` and `watch_map_saves` (both send nothing), and for the settings of the vacuum
 and the dock `device_facts`, `core_device_values` (both send nothing), `async_read_device` and
 `async_robot_status`, and for the schedules `schedules_on_robot` (sends nothing),
 `async_robot_init`, `async_timezone`, `async_timer_ids` and `async_timer`. The seam does not cover the rest:
