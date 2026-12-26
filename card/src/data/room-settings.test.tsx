@@ -197,7 +197,7 @@ describe('useRoomSettings', () => {
       at = before.now();
     });
     expect(at).toEqual({
-      version: CHANGED.version, rooms: CHANGED.rooms, map: 0, map_rooms_version: OK.map_rooms_version,
+      version: CHANGED.version, rooms: CHANGED.rooms, freeRooms: 13, map: 0, map_rooms_version: OK.map_rooms_version,
     });
     expect(state()).toEqual(['ready', CHANGED.version, 1]);
     expect(shown.modes).toEqual(MODES);

@@ -21,35 +21,35 @@ the live clean timeline as entities, plus a card with **Now**, **Schedule**,
 
 ## What you get
 
-- **A live clean.** The map with the rooms being cleaned, the progress, the
-  timeline of every step (mop washes included), the dock and the parts.
-- **Advice and upkeep.** What to do about many errors and the water tanks, which
-  parts are due soon, and a reset of a part's counter.
+- **A live clean.** The map, the progress, the timeline of every step, the dock and whether a
+  part is due. The map can also show when each room was cleaned, no-go zones and walls.
+- **Advice and upkeep.** What to do about many errors and the water tanks, which parts
+  are due soon, how to clean them and a reset of their counters.
 - **Every past clean.** Its area, time, steps, map and obstacles, the totals and
-  statistics: how much was cleaned per week, when each room was last cleaned, frequent
-  obstacles and errors, and when to replace the parts.
+  statistics, from when each room was last cleaned to when to replace the parts. Patrols
+  are listed apart, with their map and photos.
 - **Obstacle photos.** If your robot takes them and you turn saving on, they are
   kept in Home Assistant by kind and day, with favorites and delete.
 - **Control from the card.** On supported robots: start, pause and send the
   vacuum to the dock, change suction, water, route and passes, clean the whole
-  home, rooms or drawn zones, set the order and, in Customize, the settings of the rooms.
-  The card also sets cleaning schedules, finds the robot and runs the app's routines.
+  home, rooms or drawn zones, set the order and, in Customize, the settings of the rooms,
+  which the card can suggest. It also sets schedules, finds the robot and runs the app's routines.
 - **Settings of the dock, carpets, floors, vacuum and camera.** On supported robots, from mop
   washing to quiet hours and obstacle photos, with a choice of who may change them. The dock
   can also clean its tray and drain the vacuum's tank.
 - **Changes during a clean.** On supported robots: skip a room, add an area, empty
   the bin, wash the mop, or send the vacuum back to cleaning.
 - **Entities for automations.** Events for a finished clean and for each step of
-  a live clean, and a sensor for the latest step.
+  a live clean, a sensor for the latest step and, off at first, three dock settings.
 
 ## Safe to try
 
 The integration changes something on a vacuum only when a signed-in user taps a
-control, and only what its allowlist holds. It changes nothing on a timer, a reload
-or a retry. It uses core's connection, so there is no second login and no
-credential of its own. History, photos and maps stay in your Home Assistant. To
-use the card for watching only, set `controls: false` and all controls are
-hidden.
+control or your automation changes one of its three dock settings, and only what its
+allowlist holds. By itself, on a timer, a reload or a retry, it changes nothing. It uses
+core's connection, so there is no second login and no credential of its own. History,
+photos and maps stay in your Home Assistant. To use the card for watching only, set
+`controls: false` and all controls are hidden.
 
 ## Get started
 
@@ -83,10 +83,10 @@ saved photos stay for 7 days).
 
 The integration reads core's data and, over core's own connection, asks the robot
 for what core does not have, such as the live timeline and the records. Clean history and, if enabled, obstacle
-photos (camera pictures of your home) and maps of past cleans (with the robot's
-route and where it found dirt) are kept in Home Assistant and its backups, and so
-is a row of figures per clean. No token or credential is stored, and no service
-of its own is contacted.
+photos (camera pictures of your home) and maps of past cleans and patrols (with the robot's
+route, where it mopped and where it found dirt) are kept in Home Assistant and its backups, and so
+is a row of figures per clean. The photos of a patrol are shown when you ask for them and not
+kept. No token or credential is stored, and no service of its own is contacted.
 
 ## Documentation
 

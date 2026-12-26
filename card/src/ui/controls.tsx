@@ -8,12 +8,13 @@
 // buttons (empty, wash, dry and their Stop) and the actions of a clean that runs
 // (skip, emptying, washing, back to cleaning) are drawn by the same button, as the
 // same pills, in the Dock section and in "This clean". While the cleaning order is edited, its section
-// (ui/order-section.tsx) stands in the place of Clean. The jobs of the dock (its tray, the
+// (ui/order-section.tsx) stands in the place of Clean, as does what Room settings open (ui/room-page.tsx:
+// the suggestion for the rooms, the deletion of their settings) but on a phone, where the sheet holds it. The jobs of the dock (its tray, the
 // vacuum's tank), each with what it does, are the same pills in Maintenance of Settings.
 import type { ComponentChildren, Ref } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { focusFirstIfLost, focusIfLost, holdsFocus, sectionFallbacks, useChoiceFocusFallback, useFocusFallback } from './focus';
-import type { ButtonKind, ControlButton, Controls, StationAction, StationButton } from '../data/controls';
+import { HALTS, type ButtonKind, type ControlButton, type Controls, type StationAction, type StationButton } from '../data/controls';
 import type { CleanAction } from '../data/clean-actions';
 import type { CleaningPayload, LivePayload } from '../data/types';
 import { cleanTarget, DOCK_TASK_WORDS } from '../format/labels';
@@ -21,9 +22,13 @@ import type { MessageKey, Translate } from '../i18n';
 import { CURRENT_GROUP } from './group-list';
 import { Icon, Spinner } from './icon';
 import type { IconName } from './icons';
-import { usePress } from './press';
+import { InfoLine } from './no-map-line';
+import { onceHeld, usePress, useSwapGuard } from './press';
 import { Section } from './section';
 import { roomSettingsRow, startNote, zoneSettingsRow, type RoomsShown, type ZonesShown } from './room-settings';
+import { suggestionPage, type Suggestion } from './room-advice';
+import { RoomPageSection } from './room-page';
+import { resetPage, type RoomReset } from './room-reset';
 import { SettingRows, SettingsLine } from './settings';
 import { RoomTabs, type RoomChoice } from './room-choice';
 import { SettingsSheet } from './settings-sheet';
@@ -33,9 +38,8 @@ const ICON_OF: Record<ButtonKind, IconName> = {
   clean: 'start',
   resume: 'start',
   pause: 'pause',
-  // The dock is the station: the glyph of its section.
-  dock: 'station',
-  end: 'station',
+  dock: 'toDock',
+  end: 'toDock',
   // It goes on with the clean, as Resume does.
   back: 'start',
 };
@@ -52,6 +56,7 @@ export function ActionButton({
   name,
   buttonRef,
   autofocus,
+  halts = false,
   onPress,
 }: {
   class: string;
@@ -66,7 +71,9 @@ export function ActionButton({
   buttonRef?: Ref<HTMLButtonElement>;
   /** It takes the focus as its dialog opens. */
   autofocus?: boolean;
-  onPress(): void;
+  /** It stops, pauses or sends the vacuum home: `useSwapGuard` (ui/press.ts) never drops its tap. */
+  halts?: boolean;
+  onPress(event: MouseEvent): void;
 }) {
   // A button is never `disabled`: that would take the focus away from the one
   // that was just pressed. The tap of a disabled one does nothing.
@@ -79,6 +86,8 @@ export function ActionButton({
       aria-busy={pending || undefined}
       aria-label={name}
       autofocus={autofocus}
+      data-halts={halts || undefined}
+      onKeyDown={onceHeld}
       onClick={onPress}
     >
       {pending ? <Spinner size={size} /> : icon && <Icon name={icon} size={size} />}
@@ -100,6 +109,13 @@ function ControlButtonView({
   controls: Controls;
   t: Translate;
 }) {
+  // It goes when the vacuum goes on patrol, is driven by hand or goes offline: a focus it had
+  // goes to the section, which says so, never to another button, which a second Enter would press.
+  const self = useRef<HTMLButtonElement>(null);
+  useFocusFallback(self, sectionFallbacks, (next) => [
+    'roborock-dashboard-card: controls: the focused button went; the focus goes to %s',
+    next ? (next.matches('.map-view') ? 'the map' : 'the Clean section') : 'nothing',
+  ]);
   // Back to cleaning stands in Resume's place; as a pill of This clean it is no button of this kind.
   const main = button.kind === 'clean' || button.kind === 'resume' || button.kind === 'pause' || button.kind === 'back';
   return (
@@ -110,6 +126,8 @@ function ControlButtonView({
       disabled={button.disabled}
       pending={pending}
       name={button.kind === 'dock' ? t('controls.dock') : undefined}
+      buttonRef={self}
+      halts={HALTS[button.kind]}
       onPress={() => controls.press(button.kind)}
     />
   );
@@ -124,6 +142,8 @@ interface Pill {
   label: string;
   /** The Stop of what runs, or Clean this area: it takes the look of a pressed chip. */
   stop?: boolean;
+  /** Whether it stops what runs. Never left out: a tap on such a pill always counts (`halts` of `ActionButton`). */
+  halts: boolean;
   disabled: boolean;
   pending: boolean;
   /** Whether it was a Stop a moment ago, so that a press of it starts nothing. */
@@ -196,12 +216,12 @@ const PILL_VIEW = { dock: ActionButton, clean: CleanPill, area: AreaPill, job: J
 /** One pill, drawn by what it is of. Its taps go through the `useStopGuard` of what holds it. */
 function PillView({ pill, of }: { pill: Pill; of: keyof typeof PILL_VIEW }) {
   const View = PILL_VIEW[of];
-  const { key, stop, icon, label, disabled, pending, onPress } = pill;
+  const { key, stop, halts, icon, label, disabled, pending, onPress } = pill;
   return (
     <View
       class={`control control-secondary station-action action-${key}${stop ? ' station-stop' : ''}`}
       size={18}
-      {...{ icon, label, disabled, pending, onPress }}
+      {...{ icon, label, halts, disabled, pending, onPress }}
     />
   );
 }
@@ -267,6 +287,7 @@ function dockPill(action: StationAction, running: boolean, disabled: boolean, co
         : (`controls.${running ? 'stop_' : ''}${action}` satisfies MessageKey),
     ),
     stop: running,
+    halts: running,
     disabled,
     pending: controls.pending.has(action),
     justStopped: () => controls.justStopped(action),
@@ -300,6 +321,7 @@ export function DockJobs({ line, controls, t }: { line: MessageKey | null; contr
     icon: running ? ('stop' as const) : undefined,
     label: t(running ? 'controls.stop' : (`device.${key}` satisfies MessageKey)),
     stop: running,
+    halts: running,
     disabled,
     pending: controls.pending.has(running ? 'wash' : key),
     justStopped,
@@ -351,6 +373,7 @@ function cleanPill(
             key: one.kind,
             icon: 'addZone',
             label: t('area.add'),
+            halts: false,
             disabled,
             pending: controls.pending.has(one.kind),
             onPress: () => {
@@ -366,6 +389,7 @@ function cleanPill(
         key: one.kind,
         icon: 'skip',
         label: skipLabel(live, t),
+        halts: false,
         disabled: one.disabled,
         pending: controls.pending.has(one.kind),
         onPress: () => controls.act('skip'),
@@ -375,6 +399,7 @@ function cleanPill(
         key: one.kind,
         icon: ICON_OF.back,
         label: t('controls.back'),
+        halts: HALTS.back,
         disabled: one.disabled,
         pending: controls.pending.has(one.kind),
         onPress: () => controls.press('back'),
@@ -408,7 +433,8 @@ export function CleanPills({ live, controls, addArea, t }: { live: LivePayload; 
 }
 
 /**
- * The setting rows, the buttons and the note under them; nothing without a state,
+ * The setting rows, the buttons and the note under them; on patrol and driven by hand a
+ * sentence in place of the buttons, over the rows, which wait; nothing without a state,
  * and only the note for a vacuum core cannot reach, whatever settings are still
  * held. In an error the rows stay, dimmed.
  * `clean` is the text of Clean, which names what it cleans and the map where
@@ -416,6 +442,7 @@ export function CleanPills({ live, controls, addArea, t }: { live: LivePayload; 
  * whether their rows can be seen, `onAskMode` a tap on the mode not read yet.
  * `roomSettings` are the settings of each room, where the mode uses them: a row after the others,
  * and a note under Clean of the rooms without; `zoneSettings` those of the drawn zones, in its place.
+ * `vacuumFirst` are the days since the last clean, where mopping alone is worth a word over the buttons.
  * `rooms` is what Clean cleans: What to clean stands above the rows while the
  * vacuum can start a clean (on a phone in the section of the Settings line).
  * `order` is the action Order in the head of that section; `editor` draws the
@@ -434,8 +461,11 @@ export function ControlsSection({
   form = 'narrow',
   rooms = null,
   quietHours = null,
+  vacuumFirst = null,
   order,
   editor,
+  suggestion = null,
+  reset = null,
 }: {
   controls: Controls;
   clean: string;
@@ -450,8 +480,13 @@ export function ControlsSection({
   rooms?: RoomChoice | null;
   /** The hours of do not disturb, in which the vacuum may not go on with an unfinished clean by itself. */
   quietHours?: readonly [from: string, to: string] | null;
+  vacuumFirst?: number | null;
   order?: { disabled: boolean; pending?: boolean; open(): void };
   editor?: (main: Ref<HTMLElement>, settings: Ref<HTMLElement>) => ComponentChildren;
+  /** The open suggestion for the rooms: in the place of the section, on a phone of what the sheet holds. */
+  suggestion?: Suggestion | null;
+  /** The open deletion of the settings of the rooms, in the same place. */
+  reset?: RoomReset | null;
 }) {
   const { main, dock } = controls.buttons;
   // Whether the rows (wide and medium) can be seen; the open sheet counts as on screen too.
@@ -468,16 +503,21 @@ export function ControlsSection({
   const sheet = !!cleaning && cleaning.editable && (!!main || !!dock);
   // A card that left the phone forms closes the sheet: the open state alone would keep it.
   const sheetOpen = open && sheet && phone;
-  const editing = !!editor;
+  // What stands in the place of the section.
+  const page = suggestion ? suggestionPage(suggestion, t) : reset ? resetPage(reset, t) : null;
+  const editing = editor ? 'order' : page && !phone ? page.id : null;
+  // Clean stands where the buttons of these did, on a phone also in the sheet, and theirs where the row was that opened them.
+  useSwapGuard(editor ? 'order' : (page?.id ?? 'clean'), () => section.current ?? settingsSection.current);
   // Noted in a layout effect, in the commit that closes the dialog: its close event
   // can come before a passive effect, and `onClose` must find the note.
   useLayoutEffect(() => {
     // No sheet any more (read-only, unavailable): its dialog goes without a close event
     // that `onClose` would hear, so the note must not outlive it.
-    widened.current = open && sheet && !phone ? true : sheet ? widened.current : false;
+    // Nor where something else takes the place of the rows, which takes the focus itself.
+    widened.current = editing === null && sheet && ((open && !phone) || widened.current);
   });
   useEffect(() => {
-    // Nor under the editor of the order, which takes the place of the section.
+    // Nor under what takes the place of the section.
     if (open && (!sheet || editing)) {
       setOpen(false);
     } else if (open && !phone) {
@@ -489,13 +529,21 @@ export function ControlsSection({
   const report = useRef(onShown);
   report.current = onShown;
   useEffect(() => {
-    report.current?.(rowsOn || sheetOpen);
-  }, [rowsOn, sheetOpen]);
+    // An open page of the rooms goes by their settings, as the rows do.
+    report.current?.(rowsOn || sheetOpen || (editing !== null && editing !== 'order'));
+  }, [rowsOn, sheetOpen, editing]);
   const wasEditing = useRef(editing);
   // Read while the editor is still on the page: the root it stands in, if the focus
   // leaves with it. The section may draw nothing afterwards.
   const leaving = useRef<ShadowRoot | null>(null);
+  // The rows come back with the row open that the page was opened from.
+  const back = useRef<'rooms' | null>(null);
+  const openedFrom = useRef('.section-action');
+  if (page) {
+    openedFrom.current = page.from;
+  }
   if (wasEditing.current && !editing) {
+    back.current = wasEditing.current === 'order' ? null : 'rooms';
     const held = [section.current, settingsSection.current].find((one) => holdsFocus(one));
     leaving.current = held ? (held.getRootNode() as ShadowRoot) : null;
   }
@@ -503,6 +551,7 @@ export function ControlsSection({
     if (wasEditing.current === editing) {
       return;
     }
+    const left = wasEditing.current;
     wasEditing.current = editing;
     // The one the form shows: on a phone the head of the other is hidden.
     const visible = phone ? settingsSection.current : section.current;
@@ -512,7 +561,7 @@ export function ControlsSection({
         focusIfLost(visible);
       }
     } else if (leaving.current) {
-      const action = visible?.querySelector<HTMLElement>('.section-action');
+      const action = visible?.querySelector<HTMLElement>(left === 'order' ? '.section-action' : openedFrom.current);
       if (action) {
         action.focus();
       } else {
@@ -532,8 +581,12 @@ export function ControlsSection({
   // Not in an error, whose start is core's.
   const start = main?.kind === 'clean' && !controls.blocked && roomSettings && startNote(roomSettings, rooms, controls.roomValues, t);
   const startLine = start && <p class="control-note">{start}</p>;
+  // Over the buttons, and in the sheet over the settings: the mode is chosen there.
+  const advice = vacuumFirst !== null && (
+    <p class="control-note control-advice">{t('controls.vacuum_first', { n: vacuumFirst })}</p>
+  );
   const rows = cleaning && (
-    <SettingRows cleaning={cleaning} controls={controls} own={own} t={t} onShown={setRowsOn} onAskMode={onAskMode} />
+    <SettingRows cleaning={cleaning} controls={controls} own={own} startOpen={back.current} t={t} onShown={setRowsOn} onAskMode={onAskMode} />
   );
   const line = cleaning && (
     <>
@@ -541,6 +594,7 @@ export function ControlsSection({
         cleaning={cleaning}
         t={t}
         disabled={controls.settingsBlocked('cleaning')}
+        suggesting={suggestion !== null}
         onOpen={() => {
           setShowing((count) => count + 1);
           setOpen(true);
@@ -561,7 +615,9 @@ export function ControlsSection({
           cleaning={cleaning}
           controls={controls}
           own={own}
+          page={page}
           note={startLine}
+          advice={advice}
           onAskMode={onAskMode}
           clean={
             // In an error the start is the section's alone, beside its note.
@@ -591,7 +647,7 @@ export function ControlsSection({
   const settings = (line || (tabs && phone)) && (
     <Section
       class="controls-settings part-settings"
-      icon="start"
+      icon="cleaning"
       title={t('controls.title')}
       action={phone ? action : undefined}
       sectionRef={settingsSection}
@@ -604,6 +660,23 @@ export function ControlsSection({
   if (editor) {
     return <>{editor(section, settingsSection)}</>;
   }
+  if (page && !phone) {
+    return <RoomPageSection page={page} sectionRef={section} />;
+  }
+  // On a phone the section of the Settings line carries the title, where there is one:
+  // the hidden one of the buttons would be read as a second section of the same name.
+  const head = phone && settings ? {} : ({ icon: 'cleaning', title: t('controls.title') } as const);
+  if (controls.note === 'patrol' || controls.note === 'by_hand') {
+    return (
+      <>
+        <Section class="controls part-controls" {...head} sectionRef={section}>
+          <InfoLine>{t(`controls.note_${controls.note}`)}</InfoLine>
+          {rows}
+        </Section>
+        {settings}
+      </>
+    );
+  }
   const note = controls.note && (
     <p class="control-note">
       {controls.note === 'unfinished_charging' && quietHours
@@ -613,21 +686,19 @@ export function ControlsSection({
   );
   if (!main && !dock) {
     return note ? (
-      <Section class="controls part-controls" icon="start" title={t('controls.title')} sectionRef={section}>
+      <Section class="controls part-controls" icon="cleaning" title={t('controls.title')} sectionRef={section}>
         {note}
       </Section>
     ) : null;
   }
   const text = (button: ControlButton): string =>
     button.kind === 'clean' ? clean : t(`controls.${button.kind}` satisfies MessageKey);
-  // On a phone the section of the Settings line carries the title, where there is one:
-  // the hidden one of the buttons would be read as a second section of the same name.
-  const head = phone && settings ? {} : ({ icon: 'start', title: t('controls.title') } as const);
   return (
     <>
       <Section class="controls part-controls" {...head} action={phone ? undefined : action} sectionRef={section}>
         {tabs}
         {rows}
+        {advice}
         <div class={`control-row${main && dock ? ` has-${dock.kind === 'dock' ? 'dock' : 'end'}` : ''}`}>
           {main && (
             <ControlButtonView

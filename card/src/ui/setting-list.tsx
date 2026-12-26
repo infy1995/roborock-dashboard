@@ -11,7 +11,7 @@ import { focusIfLost, holdsFocus, useFocusFallback } from './focus';
 import { CURRENT_GROUP } from './group-list';
 import { Icon, Spinner } from './icon';
 import type { IconName } from './icons';
-import { usePress } from './press';
+import { onceHeld, usePress } from './press';
 import { StepSlider } from './step-slider';
 
 /**
@@ -96,6 +96,7 @@ export function SettingRow({
       aria-busy={pending !== null || undefined}
       aria-describedby={describedBy}
       ref={rowRef as Ref<HTMLButtonElement>}
+      onKeyDown={onceHeld}
       onClick={onTap}
     >
       {head}
@@ -349,6 +350,7 @@ function ListItem({
   open,
   allBlocked,
   plain,
+  asks: mayAsk,
   onOpen,
   onChoose,
   onRetry,
@@ -358,6 +360,7 @@ function ListItem({
   open: boolean;
   allBlocked: boolean;
   plain: boolean;
+  asks: boolean;
   onOpen(open: boolean): void;
   onChoose(option: string, time?: string): void;
   onRetry(): void;
@@ -366,7 +369,7 @@ function ListItem({
   const head = useRef<HTMLElement>(null);
   // What the slider was moved to: the row says it until the vacuum's value comes.
   const [draft, setDraft] = useState<string | null>(null);
-  const asks = !plain && row.stands === 'unread';
+  const asks = mayAsk && row.stands === 'unread';
   // A read is no change: only what holds back all the rows holds it back too.
   const blocked = allBlocked || (row.blocked && !asks);
   const changes = !plain && row.stands === 'value' && row.options.length > 0;
@@ -498,7 +501,8 @@ function ListItem({
  * a slider stays open as it is moved; a switch changes at the tap. A row not read asks for its value instead. While
  * `blocked` the rows keep their values, dimmed, and neither change nor ask; a row that
  * is blocked on its own (`ListRow.blocked`) may still ask. `line`, above the rows, says
- * why some wait, and a row alone may say it under itself (`ListRow.line`); `footer`, under them, what a choice brings with it. `plain` shows the values only.
+ * why some wait, and a row alone may say it under itself (`ListRow.line`); `footer`, under them, what a choice brings with it. `plain` shows the values only,
+ * where `asks` says so still with a way to ask for one not read.
  */
 export function SettingList({
   rows,
@@ -508,6 +512,7 @@ export function SettingList({
   line = null,
   footer = null,
   plain = false,
+  asks = !plain,
   onOpen,
   onChoose,
   onRetry,
@@ -520,6 +525,7 @@ export function SettingList({
   line?: string | null;
   footer?: string | null;
   plain?: boolean;
+  asks?: boolean;
   onOpen(key: string | null): void;
   onChoose(key: string, option: string, time?: string): void;
   onRetry(key: string): void;
@@ -535,6 +541,7 @@ export function SettingList({
           open={open === row.key}
           allBlocked={blocked}
           plain={plain}
+          asks={asks}
           onOpen={(opened) => onOpen(opened ? row.key : null)}
           onChoose={(option, time) => onChoose(row.key, option, time)}
           onRetry={() => onRetry(row.key)}

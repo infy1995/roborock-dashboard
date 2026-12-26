@@ -20,26 +20,11 @@ from .const import (
     START_WATCH_SECONDS,
     STATE_CLEAN_PAUSE_MAX_SECONDS,
 )
-from .parsing import CleanTimeline, CleanTimelineEventType, RobotStatus
-
-# States of a robot that cleans. At the start of a clean the robot pushes its
-# state well before core's next poll sets ``in_cleaning``.
-CLEANING_STATES = frozenset(
-    {
-        RoborockStateCode.cleaning,
-        RoborockStateCode.spot_cleaning,
-        RoborockStateCode.zoned_cleaning,
-        RoborockStateCode.segment_cleaning,
-        RoborockStateCode.robot_status_mopping,
-        RoborockStateCode.clean_mop_cleaning,
-        RoborockStateCode.clean_mop_mopping,
-        RoborockStateCode.segment_mopping,
-        RoborockStateCode.segment_clean_mop_cleaning,
-        RoborockStateCode.segment_clean_mop_mopping,
-        RoborockStateCode.zoned_mopping,
-        RoborockStateCode.zoned_clean_mop_cleaning,
-        RoborockStateCode.zoned_clean_mop_mopping,
-    }
+from .parsing import (
+    CLEANING_STATES,
+    CleanTimeline,
+    CleanTimelineEventType,
+    RobotStatus,
 )
 
 # States that may interrupt a clean seen from the state for a short while.
@@ -77,6 +62,16 @@ _STOPPED_STATES = frozenset(
         RoborockStateCode.charging,
         RoborockStateCode.charging_complete,
         RoborockStateCode.error,
+    }
+)
+
+# States in which the robot drives without cleaning, for somebody else: they are no
+# preparation of a start of ours.
+_NO_PREPARATION_STATES = frozenset(
+    {
+        RoborockStateCode.patrol,
+        RoborockStateCode.manual_mode,
+        RoborockStateCode.remote_control_active,
     }
 )
 
@@ -138,7 +133,11 @@ def is_clean_open(status: Any) -> bool:
 
 
 def is_cleaning(status: Any) -> bool:
-    """Whether the robot's state is one of cleaning (not paused, nor on its way)."""
+    """Whether the robot's state is one of cleaning (not paused, nor on its way).
+
+    At the start of a clean the robot pushes its state well before core's next poll
+    sets ``in_cleaning``.
+    """
     return _state_in(status, CLEANING_STATES)
 
 
@@ -176,6 +175,11 @@ def is_dock_busy(status: Any) -> bool:
 def is_on_dock(status: Any) -> bool:
     """Whether the robot's state says it sits on its dock (charging)."""
     return _state_in(status, _ON_DOCK_STATES)
+
+
+def is_on_patrol(status: Any) -> bool:
+    """Whether the robot patrols: it drives around and cleans nothing."""
+    return _state_in(status, frozenset({RoborockStateCode.patrol}))
 
 
 class DockMapRefresh:
@@ -258,11 +262,12 @@ class CleanActivity:
 
     A start of ours (rooms, zones, the whole home) that went through
     (``start_requested``) begins an unconfirmed clean at the robot's first new
-    state that is none of ``_STOPPED_STATES`` (its preparation, such as attaching
-    the mop), so that the preparation is read. That watch ends when core or a
-    cleaning state shows the clean, and is dropped at a stopped state, or at the
-    first status ``START_WATCH_SECONDS`` after the start: judged at core's
-    updates only, no timer. A start that never began is forgotten at that bound.
+    state that is none of ``_STOPPED_STATES`` nor ``_NO_PREPARATION_STATES`` (its
+    preparation, such as attaching the mop), so that the preparation is read. That
+    watch ends when core or a cleaning state shows the clean, and is dropped at a
+    stopped state, or at the first status ``START_WATCH_SECONDS`` after the start:
+    judged at core's updates only, no timer. A start that never began is forgotten
+    at that bound.
     """
 
     def __init__(self) -> None:
@@ -337,8 +342,9 @@ class CleanActivity:
     def begins_at(self, status: Any) -> bool:
         """Whether a status begins the clean of a start of ours not begun yet.
 
-        A known state other than idle, on the dock or an error, with no clean
-        open (a cleaning state or an open clean shows the clean itself).
+        A known state other than idle, on the dock, an error, a patrol or driving by
+        hand, with no clean open (a cleaning state or an open clean shows the
+        clean itself).
         """
         state = read_attr(status, "state")
         return (
@@ -347,7 +353,9 @@ class CleanActivity:
             and read_attr(status, "in_cleaning") == RoborockInCleaning.complete
             and isinstance(state, int)
             and state != RoborockStateCode.unknown
-            and not _state_in(status, _STOPPED_STATES | CLEANING_STATES)
+            and not _state_in(
+                status, _STOPPED_STATES | CLEANING_STATES | _NO_PREPARATION_STATES
+            )
         )
 
     def _follow_start(self, status: Any, now: float) -> None:

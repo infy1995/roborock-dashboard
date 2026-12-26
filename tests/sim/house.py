@@ -20,6 +20,7 @@ from tests.map_helpers import (
     block,
     grid_block,
     map_file,
+    patrol_points_block,
     photo_obstacle,
     photo_obstacles_block,
     with_digest,
@@ -36,7 +37,11 @@ _WALL = 0x01
 _CHARGER = 1
 _PATH = 3
 _ROBOT = 8
+_FLOORS = 24
 _TASK_ROOMS = 11
+_NO_GO = 9
+_WALLS = 10
+_NO_MOP = 12
 
 # The length of a photo's id on the robot's map, in ASCII characters.
 PHOTO_ID_LENGTH = 16
@@ -96,7 +101,8 @@ class MapState:
     """What the map shows at a moment: the path, the robot and the obstacles.
 
     `obstacles` None shows those of the house (`House.obstacles`). `task_rooms`
-    are those of the room clean that runs.
+    are those of the room clean that runs. `patrol` is the id of the task of a patrol
+    and `patrol_points` where it took how many photos; `video` says of which kind.
     """
 
     path: list[Point] = field(default_factory=list)
@@ -104,6 +110,9 @@ class MapState:
     angle: int = 90
     obstacles: tuple[Obstacle, ...] | None = None
     task_rooms: tuple[int, ...] = ()
+    patrol: int = 0
+    patrol_points: tuple[tuple[Point, int], ...] = ()
+    video: bool = True
 
 
 @dataclass(frozen=True)
@@ -114,6 +123,8 @@ class House:
     rects: dict[int, Rect]
     # The room type code (field 422 of a room's start), where one is known.
     room_types: dict[int, int]
+    # The floor of a room by the robot's code (3 wood, 4 tiles), where it tells one.
+    floors: dict[int, int]
     hallway: int
     dock: Dock
     # The obstacles on the map; `moving` (a photo id) is the one that the
@@ -121,6 +132,10 @@ class House:
     obstacles: tuple[Obstacle, ...] = ()
     moving: str | None = None
     moved_to: Point | None = None
+    # What the user drew in the app, by corners: no-go zones, no-mop zones, walls.
+    no_go: tuple[tuple[Point, ...], ...] = ()
+    no_mop: tuple[tuple[Point, ...], ...] = ()
+    walls: tuple[tuple[Point, ...], ...] = ()
     # The picture's place on the robot's map and its size, in cells.
     left: int = 400
     top: int = 400
@@ -220,6 +235,9 @@ class House:
         obstacles = self.obstacles if state.obstacles is None else state.obstacles
         rooms = state.task_rooms
         task = [block(_TASK_ROOMS, bytes(rooms), count=len(rooms))] if rooms else []
+        points = [(*place, photos) for place, photos in state.patrol_points]
+        if points:
+            task.append(patrol_points_block(state.patrol, *points, video=state.video))
         data = map_file(
             block(_CHARGER, struct.pack("<iii", *dock.position, dock.angle)),
             grid_block(
@@ -235,6 +253,20 @@ class House:
             ),
             block(_ROBOT, struct.pack("<iii", *robot, state.angle)),
             *task,
+            *(
+                block(
+                    kind,
+                    b"".join(struct.pack("<HH", *p) for shape in shapes for p in shape),
+                    count=len(shapes),
+                )
+                for kind, shapes in (
+                    (_NO_GO, self.no_go),
+                    (_WALLS, self.walls),
+                    (_NO_MOP, self.no_mop),
+                )
+            ),
+            # One byte for each room number, 0 where the robot tells nothing.
+            block(_FLOORS, bytes(self.floors.get(room, 0) for room in range(32))),
         )
         return with_digest(data)
 
@@ -314,10 +346,19 @@ HOUSE = House(
     # Made-up codes in the shape of the robot's: kitchen 14, corridor 8,
     # bathroom 15, study 9.
     room_types={KITCHEN: 14, HALLWAY: 8, BATHROOM: 15, OFFICE: 9},
+    floors={KITCHEN: 4, BATHROOM: 4, LIVING_ROOM: 3, BEDROOM: 3, DINING_ROOM: 3},
     hallway=HALLWAY,
     dock=Dock(position=Point((400 + 5) * CELL_MM, (400 + 64) * CELL_MM)),
     obstacles=_OBSTACLES,
     moving=WIRE,
     # Seen again in the living room, near the top of the picture.
     moved_to=_corner(60, 112),
+    # Two no-go zones (the second too small for its sign
+    # on a phone), a no-mop zone that is turned and a wall across the dining room.
+    no_go=(
+        (_corner(148, 101), _corner(168, 101), _corner(168, 120), _corner(148, 120)),
+        (_corner(4, 4), _corner(10, 4), _corner(10, 10), _corner(4, 10)),
+    ),
+    no_mop=((_corner(60, 75), _corner(80, 73), _corner(82, 93), _corner(62, 95)),),
+    walls=((_corner(53, 14), _corner(95, 18)),),
 )

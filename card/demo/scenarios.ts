@@ -20,7 +20,8 @@ interface Snapshot {
     states: Record<string, { state: string; attributes: HassEntity['attributes'] }>;
     pictures: Record<string, string>;
     events?: (Recorded & { event: unknown })[];
-    replies?: (Recorded & { result: unknown })[];
+    /** `refused`: the code a command was refused with, in place of its answer. */
+    replies?: (Recorded & { result?: unknown; refused?: string })[];
   }[];
 }
 
@@ -46,6 +47,9 @@ const SOURCES = {
   'past-map': { folder: 'past-map', frames: [0] },
   'new-clean': { folder: 'past-map', frames: [0, 1] },
   patrols: { folder: 'patrols', frames: [0] },
+  // A vacuum on patrol, which does not tell its map, and the same one driven from the app.
+  patrol: { folder: 'patrol', frames: [0] },
+  'by-hand': { folder: 'patrol', frames: [1] },
   statistics: { folder: 'statistics', frames: [0] },
   'no-map': { folder: 'no-map', frames: [0, 1] },
   photos: { folder: 'photos', frames: [0] },
@@ -60,9 +64,11 @@ const SOURCES = {
   'new-grid': { folder: 'cleaning', frames: [0] },
   'dock-settings': { folder: 'dock-settings', frames: [0] },
   // The same vacuum in Customize, which starts rooms and zones with settings of their own
-  // (fake-hass.ts makes it), and the same one whose settings of the rooms are not read.
+  // (fake-hass.ts makes it), the same one whose settings of the rooms are not read, and the
+  // same one before its first cleans, which tell nothing for a suggestion yet.
   'room-settings': { folder: 'dock-settings', frames: [0] },
   'room-settings-unread': { folder: 'dock-settings', frames: [0] },
+  'room-advice-basic': { folder: 'dock-settings', frames: [0] },
   // A vacuum with settings of its dock, of carpets, of floors and of its own, all of them read.
   'device-settings': { folder: 'settings', frames: [0] },
   // The same vacuum, whose rows wait or are not read (fake-hass.ts makes it): an unfinished clean, no map
@@ -80,12 +86,16 @@ const SOURCES = {
   'settings-camera-no-consent': { folder: 'settings', frames: [0] },
   'settings-camera-no-photos': { folder: 'settings', frames: [0] },
   'settings-camera-busy': { folder: 'settings', frames: [0] },
-  'settings-one-group': { folder: 'cleaning', frames: [0] },
+  'settings-none': { folder: 'cleaning', frames: [0] },
   // A vacuum that starts cleans by itself: the whole home, rooms, another map, a patrol.
   schedules: { folder: 'schedules', frames: [0] },
   // The same vacuum, which does not confirm a Save, or stores the whole home in place of what was chosen (fake-hass.ts).
   'schedules-silent': { folder: 'schedules', frames: [0] },
   'schedules-elsewhere': { folder: 'schedules', frames: [0] },
+  // The same vacuum, whose rooms were cleaned at different times (fake-hass.ts makes the figures).
+  'when-cleaned': { folder: 'schedules', frames: [0] },
+  // The same map with no-go zones and a wall that reach past its picture (fake-hass.ts adds them).
+  'limits-past-map': { folder: 'schedules', frames: [0] },
   // The same dock while it cleans its tray (fake-hass.ts makes the job).
   'dock-task': { folder: 'dock-settings', frames: [0] },
   // The clean of the recording while the dock washes the mop (fake-hass.ts: core's vacuum Docked, the live state).
@@ -153,7 +163,7 @@ export interface RecordedFrame {
   states: Hass['states'];
   /** The picture of an image entity. */
   pictureUrl(entityId: string): string;
-  /** The answer of a command; throws for one the recording lacks. */
+  /** The answer of a command; throws its code (`{ code }`) for a refused one, an error for one the recording lacks. */
   reply(request: object): unknown;
   /** The first message of a subscription; throws for one the recording lacks. */
   event(request: object): unknown;
@@ -270,14 +280,17 @@ export function loadScenario(name: RecordedScenario, now: Date): RecordedScenari
         ]),
       ),
       pictureUrl,
-      reply: (request) =>
-        moved(
-          find(
-            upTo.flatMap((one) => one.replies ?? []),
-            request,
-            'reply',
-          ).result,
-        ),
+      reply(request) {
+        const { result, refused } = find(
+          upTo.flatMap((one) => one.replies ?? []),
+          request,
+          'reply',
+        );
+        if (refused !== undefined) {
+          throw { code: refused };
+        }
+        return moved(result);
+      },
       event(request) {
         const payload = moved(
           find(

@@ -281,3 +281,13 @@ def test_large_key_without_header_is_dropped() -> None:
     assert decode(frame(bytes(2_000_000), 3, protocol=PART)) is None
     # The continuation went with its key.
     assert decode(frame(first, 1, protocol=PART)) is None
+
+
+def test_an_answer_that_is_not_packed_comes_as_it_is() -> None:
+    """The photos of a patrol are not gzip: ``unpack`` leaves the body alone."""
+    packed = blob(b"made up")
+    decode = create_blob_response_decoder(bytes)
+    response = decode(frame(packed, 1))
+    assert response is not None
+    assert response.data == packed[56:]
+    assert gzip.decompress(response.data) == b"made up"

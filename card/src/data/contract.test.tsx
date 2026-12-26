@@ -15,17 +15,20 @@ import liveRobotSettings from '../../../tests/fixtures/websocket/live_robot_sett
 import liveSchedules from '../../../tests/fixtures/websocket/live_schedules.json';
 import obstaclePhoto from '../../../tests/fixtures/websocket/obstacle_photo.json';
 import pastMaps from '../../../tests/fixtures/websocket/past_map.json';
+import patrolPhotos from '../../../tests/fixtures/websocket/patrol_photos.json';
 import photos from '../../../tests/fixtures/websocket/photos.json';
 import record from '../../../tests/fixtures/websocket/record.json';
+import roomAdvice from '../../../tests/fixtures/websocket/room_advice.json';
 import statistics from '../../../tests/fixtures/websocket/statistics.json';
+import { reasonText } from '../format/room-advice';
 import { createTranslator } from '../i18n';
 import { fakeConnection, fakeHass, mount, settle, VACUUM } from '../testing/fake-hass';
-import { hasSettings } from '../panels/settings';
 import { ErrorNotice } from '../ui/notice';
 import {
   deletePhoto,
   RECORD_MAP,
   requestObstaclePhoto,
+  requestPatrolPhotos,
   requestRecord,
   requestRecordMap,
   subscribeHistory,
@@ -51,6 +54,8 @@ import {
 import { DEVICE_SECTIONS, DEVICE_SETTINGS, deviceNotice, requestDeviceSettings, type DeviceReadCode, type DeviceSection } from './device-settings';
 import { refusalText } from '../ui/media-viewer';
 import { requestCleanOrder } from './order';
+import { requestOfMap } from './map-read';
+import { GOALS, ROOM_ADVICE } from './room-advice';
 import { requestRoomSettings } from './room-settings';
 import { READ_CLEANING, readCleaning, settingCall, type CleaningRead } from './settings';
 import { usePastMap, type PastMapView } from './hooks';
@@ -63,12 +68,15 @@ import type {
   DockAction,
   LiveNotes,
   LivePayload,
+  MapLimits,
   MapRoomsPayload,
   PastMapPayload,
   PhotosPayload,
   RecordPayload,
   RecordSummary,
+  RoomAdviceAnswer,
   RoomModeSettings,
+  RoomRow,
   RoomSettingsAnswer,
   ScheduleBlock,
   ScheduleEntry,
@@ -148,17 +156,18 @@ describe('the payload examples', () => {
     const kept: PastMapPayload[] = [
       { ...record.past_map, status: 'ready' },
       { ...pastMaps.ready, status: 'ready' },
+      { ...pastMaps.patrol, status: 'ready' },
       { ...pastMaps.pending, status: 'pending' },
       { ...pastMaps.unavailable, status: 'unavailable' },
       { ...pastMaps.unavailable_saving_off, status: 'unavailable', reason: pastMaps.unavailable_saving_off.reason },
     ];
     // What the examples say, not what was just set above.
     expect(kept.map(({ status }) => status)).toEqual(
-      [record.past_map, pastMaps.ready, pastMaps.pending, pastMaps.unavailable, pastMaps.unavailable_saving_off].map(
+      [record.past_map, pastMaps.ready, pastMaps.patrol, pastMaps.pending, pastMaps.unavailable, pastMaps.unavailable_saving_off].map(
         ({ status }) => status,
       ),
     );
-    expect(kept.map(({ status }) => status)).toEqual(['ready', 'ready', 'pending', 'unavailable', 'unavailable']);
+    expect(kept.map(({ status }) => status)).toEqual(['ready', 'ready', 'ready', 'pending', 'unavailable', 'unavailable']);
     // The pins of a past map never ask the robot for a photo, and give a link or none.
     expect(record.past_map.obstacles.items.map((pin) => pin.id)).toEqual([null, null, null]);
     // Our own photo uid goes with every pin that has one; the link only with a saved photo.
@@ -240,7 +249,7 @@ describe('the requests', () => {
     expect(errors.photo_delete).toEqual(['admins_only', 'not_found', 'unavailable']);
     expect(errors.photo_update).toEqual(errors.photo_delete);
     expect(errors.photo_delete.map((code) => refusalText(code, createTranslator('en')))).toEqual([
-      'Only an administrator can delete photos.',
+      'Only a Home Assistant administrator can delete photos.',
       'This photo was already deleted.',
       null,
     ]);
@@ -288,6 +297,28 @@ describe('the requests', () => {
     const hass = fakeHass({ callWS: (() => Promise.reject(obstaclePhoto.error)) as never });
     vi.spyOn(console, 'debug').mockImplementation(() => {});
     expect(await requestObstaclePhoto(hass, VACUUM, UID)).toEqual({ code: obstaclePhoto.error.code });
+  });
+
+  it('ask for the photos of a patrol as the integration expects', async () => {
+    // The place asked for is one of those the map of the patrol tells.
+    const kept: PastMapPayload = { ...pastMaps.patrol, status: 'ready' };
+    expect(kept).toMatchObject({ photos: [2, 1] });
+    const { record: patrol, point } = requests.patrol_photos;
+    expect(pastMaps.patrol.photos[point]).toBe(patrolPhotos.result.urls.length);
+    const callWS = vi.fn<(message: object) => Promise<unknown>>(() => Promise.resolve(patrolPhotos.result));
+    expect(await requestPatrolPhotos(fakeHass({ callWS: callWS as never }), VACUUM, patrol, point)).toEqual(patrolPhotos.result);
+    expect(callWS.mock.calls).toEqual([[requests.patrol_photos]]);
+    expect(errors.patrol_photos).toContain(patrolPhotos.error.code);
+  });
+
+  it.each(errors.patrol_photos)('report the code %s of a refusal of the photos of a patrol', async (code) => {
+    const debug = vi.spyOn(console, 'debug').mockImplementation(() => {});
+    const hass = fakeHass({ callWS: (() => Promise.reject({ code, message: 'No photos of this patrol now' })) as never });
+    expect(await requestPatrolPhotos(hass, VACUUM, 1700090000, 0)).toEqual({ code });
+    // By code only: neither the message nor the patrol is logged.
+    expect(debug.mock.calls).toEqual([
+      ['roborock-dashboard-card: %s failed: %s', 'roborock_dashboard/patrol_photos', code],
+    ]);
   });
 });
 
@@ -361,6 +392,15 @@ describe('the control command', () => {
         ],
       },
       requests.control_room_settings,
+    ],
+    [
+      {
+        action: 'reset_room_settings',
+        map: 0,
+        map_rooms_version: '208732d03d5584ab',
+        settings_version: commands.answers.room_settings.examples.ok.version,
+      },
+      requests.control_reset_room_settings,
     ],
     [
       {
@@ -712,10 +752,42 @@ describe('the control command', () => {
     expect([features?.room_settings, features?.custom_start]).toEqual([true, true]);
   });
 
+  it('the settings suggested for each room are asked for and answered as the integration builds them', async () => {
+    const known: Record<RoomAdviceAnswer['code'], true> = { ok: true, unsupported: true, unavailable: true };
+    expect(Object.keys(known)).toEqual(roomAdvice.codes);
+    // Typed as the card reads it, but for the lists that JSON cannot type.
+    const ok = roomAdvice.examples.ok as RoomAdviceAnswer;
+    const answers = Object.values(roomAdvice.examples).filter(({ code }) => code === 'ok') as RoomAdviceAnswer[];
+    expect(answers).toHaveLength(3);
+    for (const { id, kind, floor, goals, seconds } of answers.flatMap(({ rooms }) => rooms!)) {
+      expect(Object.keys(goals)).toEqual(GOALS);
+      expect(Object.keys(seconds)).toEqual(['dry', 'wet']);
+      for (const { reasons, ...values } of Object.values(goals)) {
+        expect(Object.keys(values)).toEqual(['mode', 'fan', 'water', 'route', 'passes']);
+        // Each one is a reason that the card has words for; what `own` names the room has stored.
+        const now: RoomRow = { id, own: true, ...values };
+        for (const reason of reasons) {
+          expect(reasonText(reason, { kind, floor, values, now }, createTranslator('en'), 'en')).not.toBeNull();
+        }
+      }
+    }
+    const callWS = vi.fn<(message: object) => Promise<unknown>>(() => Promise.resolve(roomAdvice.examples.ok));
+    expect(await requestOfMap(fakeHass({ callWS: callWS as never }), VACUUM, ROOM_ADVICE)).toEqual(ok);
+    expect(callWS.mock.calls).toEqual([[requests.room_advice]]);
+    expect(errors.room_advice).toEqual([]);
+    expect(commands.answers.room_settings.examples.ok.free_rooms).toBe(13);
+  });
+
   it('the rooms of a running room clean are a sorted list or null', () => {
     const active: LivePayload['task_rooms'] = liveActive.task_rooms;
     expect(active).toEqual([16, 17]);
     expect(liveIdle.task_rooms).toBeNull();
+    const limits: MapLimits = liveActive.map_limits;
+    expect([limits.no_go![0].length, limits.no_mop![0].length, limits.walls![0].length]).toEqual([4, 4, 2]);
+    expect(liveIdle.map_limits).toBeNull();
+    // One kind that is not known, beside those that are.
+    const partly: MapLimits = liveModeUnknown.map_limits;
+    expect([partly.no_go, partly.no_mop, partly.walls!.length]).toEqual([[], null, 1]);
     expect(liveModeUnknown.task_rooms).toBeNull();
   });
 
@@ -805,9 +877,6 @@ describe('the control command', () => {
     // A volume between two steps, and the two periods.
     expect(rows[0].value).toBe('33');
     expect(rows.filter(({ time }) => time).map(({ key, time }) => [key, time])).toEqual([['off_peak', '21:30-06:00'], ['dnd', '22:00-07:00']]);
-    // On a vacuum with nothing else there is a Settings tab too.
-    const live = { ...liveIdle, device_settings: liveRobotSettings.device_settings } as unknown as LivePayload;
-    expect(hasSettings(live, false)).toBe(true);
   });
 
   it('the notes of Now come as the integration builds them', () => {

@@ -18,6 +18,8 @@ const NEXT = 'ffffffffffffffff';
 const CUSTOM: CleaningPayload = {
   mode: 'custom', modes: ['vac_and_mop', 'custom'], settings: [], passes_stored: true, editable: true, rooms_take_passes: true,
 };
+/** The same on a robot that has Vacuum. */
+const MODES: CleaningPayload = { ...CUSTOM, modes: ['vacuum', 'vac_and_mop', 'custom'] };
 const FREE: LiveState = { state: 'charging', active: false };
 const gridAt = (version = OK.map_rooms_version!): RoomGrid => ({
   payload: { map: 0, version, width: 1, height: 1, cells: 'a', labels: [], frame: { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 } },
@@ -440,7 +442,7 @@ describe('useControls: a waiting change of the rooms and changes made elsewhere'
     await both();
     await answer(0, { code: 'busy', room_settings: after('b', { ...BEDROOM, water: 201 }) });
     expect(sent()).toHaveLength(1);
-    expect(latest.notices).toEqual(['The vacuum is busy, try again.']);
+    expect(latest.notices).toEqual(['The vacuum is busy. Try again in a moment.']);
     expect(debug).toHaveBeenCalledWith(...LOG);
   });
 
@@ -544,7 +546,7 @@ describe('useControls: a waiting change of the rooms and changes made elsewhere'
     await answer(0, { code: 'busy', room_settings: after('b', { ...BEDROOM, water: 201 }) });
     expect(latest.roomValues.size).toBe(0);
     await answer(1, { code: 'ok' });
-    expect([sent().length, latest.notices]).toEqual([2, ['The vacuum is busy, try again.']]);
+    expect([sent().length, latest.notices]).toEqual([2, ['The vacuum is busy. Try again in a moment.']]);
   });
 
   it('tells one for the rooms before when the first tap on newer rooms takes its place, which goes', async () => {
@@ -577,6 +579,276 @@ describe('useControls: a waiting change of the rooms and changes made elsewhere'
   });
 });
 
+describe('useControls: the settings of all rooms deleted', () => {
+  const HALF = 'The mode has changed, but the room settings are still there. To delete them, turn on Customize and try again.';
+  const UNSURE = "The vacuum didn't confirm that the room settings were deleted. Turn on Customize to see whether they are still there.";
+  const VACUUM_MODE: CleaningPayload = { ...CUSTOM, mode: 'vacuum', modes: MODES.modes };
+  const NONE: RoomSettingsAnswer = { ...OK, version: 'none', rooms: OK.rooms!.map((room) => ({ ...room, own: false })) };
+  /** What the integration answers after a read without an answer. */
+  const FAILED = commands.answers.room_settings.examples.failed as unknown as RoomSettingsAnswer;
+  const DELETE = {
+    type: CONTROL, entity_id: VACUUM, action: 'reset_room_settings',
+    map: 0, map_rooms_version: OK.map_rooms_version, settings_version: OK.version,
+  };
+  const actions = () => sent().map((one) => one.action);
+  const begin = async (props: Props = {}) => {
+    await start({ cleaning: MODES, ...props });
+    await act(() => latest.resetRooms(OK.version!));
+  };
+  /** The mode went through, and shows. */
+  const second = async () => {
+    await begin();
+    await answer(0, { code: 'ok' });
+    await again({ cleaning: VACUUM_MODE });
+    expect(sent()).toHaveLength(2);
+  };
+  const lost = async (index: number) => {
+    writes()[index].reject({ code: 3, message: 'Connection lost' });
+    await flush();
+  };
+
+  it('changes the mode first, and deletes them only once that went through, by the version that was seen', async () => {
+    await begin();
+    expect(sent()).toEqual([{ type: CONTROL, entity_id: VACUUM, action: 'set_setting', setting: 'mode', option: 'vacuum' }]);
+    expect([latest.resettingRooms, latest.busy, latest.choiceDisabled]).toEqual([true, true, true]);
+    await answer(0, { code: 'ok' });
+    expect(sent()[1]).toEqual(DELETE);
+    // Room settings go with the mode; the second step does not.
+    await again({ cleaning: VACUUM_MODE });
+    expect(latest.resettingRooms).toBe(true);
+    await answer(1, { code: 'ok', room_settings: NONE });
+    expect([latest.resettingRooms, latest.busy, latest.notices, rooms.version]).toEqual([false, false, [], 'none']);
+    expect([sent().length, reads().length]).toEqual([2, 1]);
+  });
+
+  it.each<[string, ControlAnswer, string]>([
+    ['refused', { code: 'refused', reason: 'robot_busy' }, 'Couldn\'t change "Mode".'],
+    ['partial', { code: 'partial', applied: [], unconfirmed: ['fan'] }, "The vacuum didn't confirm the new mode. Check what is set now."],
+    ['timed out', { code: 'timeout' }, "The vacuum didn't confirm the new mode. Check what is set now."],
+    ['busy', { code: 'busy' }, 'The vacuum is busy. Try again in a moment.'],
+  ])('sends no deletion after a change of the mode that was %s, and says what every such change says', async (_, data, text) => {
+    await begin();
+    await answer(0, data);
+    expect([actions(), latest.notices, latest.resettingRooms]).toEqual([['set_setting'], [text], false]);
+  });
+
+  it.each<[string, ControlAnswer]>([
+    ['refused', { code: 'refused', reason: 'settings_changed', room_settings: after('b', KITCHEN) }],
+    ['refused, as another map', { code: 'refused', reason: 'map_changed' }],
+    ['busy', { code: 'busy' }],
+    ['unavailable', { code: 'unavailable' }],
+    ['timed out with the settings still there', { code: 'timeout', room_settings: OK }],
+    ['failed with the settings still there', { code: 'failed', room_settings: OK }],
+  ])('says that they are still there after a deletion that was %s, also as the state changes', async (_, data) => {
+    await second();
+    await answer(1, data);
+    await again({ cleaning: VACUUM_MODE, state: 'idle', live: { ...FREE, state: 'idle' } });
+    expect([sent().length, reads().length, latest.notices, latest.resettingRooms]).toEqual([2, 1, [HALF], false]);
+    expect(mapChanged.mock.calls).toEqual(data.reason === 'map_changed' ? [[OK.map_rooms_version]] : []);
+  });
+
+  it.each<[string, ControlAnswer]>([
+    ['timed out, as they are gone', { code: 'timeout', room_settings: NONE }],
+    ['refused, as a clean began, though none is left', { code: 'refused', reason: 'robot_busy', room_settings: NONE }],
+  ])('does not say that they are still there after a deletion that %s', async (_, data) => {
+    await second();
+    await answer(1, data);
+    expect([reads().length, latest.notices, latest.resettingRooms]).toEqual([1, [], false]);
+  });
+
+  it('goes by the settings known, not by those an answer did not bring', async () => {
+    await second();
+    await act(() => void rooms.take(NONE));
+    await answer(1, { code: 'refused', reason: 'robot_busy' });
+    expect(latest.notices).toEqual([]);
+  });
+
+  it.each<[string, ControlAnswer]>([
+    ['with none of another map', { code: 'timeout', room_settings: { ...NONE, map_rooms_version: NEXT } }],
+    ['as others that it did not bring', { code: 'refused', reason: 'settings_changed' }],
+  ])('says that it is not known after an answer %s', async (_, data) => {
+    await second();
+    await answer(1, data);
+    expect([sent().length, latest.notices]).toEqual([2, [UNSURE]]);
+  });
+
+  it('says nothing where Customize was chosen again, but does where it only still shows', async () => {
+    await second();
+    await again({ cleaning: MODES });
+    await answer(1, { code: 'refused', reason: 'not_offered' });
+    expect(latest.notices).toEqual([]);
+    await act(() => latest.resetRooms(OK.version!));
+    await answer(2, { code: 'ok' });
+    await answer(3, { code: 'refused', reason: 'robot_busy' });
+    expect(latest.notices).toEqual([HALF]);
+  });
+
+  it('takes no change of a room beside it', async () => {
+    await begin();
+    await tap(3, 'fan', '104');
+    await answer(0, { code: 'busy' });
+    expect([actions(), latest.roomValues.size]).toEqual([['set_setting'], 0]);
+  });
+
+  it.each<[string, RoomSettingsAnswer, string[]]>([
+    ['are still there', OK, [HALF]],
+    ['are gone', NONE, []],
+    ['could not be read', FAILED, [UNSURE]],
+  ])('reads them once after a deletion without an answer, and tells that they %s', async (_, data, said) => {
+    await second();
+    await answer(1, { code: 'timeout' });
+    expect([reads().length, latest.notices, latest.resettingRooms]).toEqual([2, [], true]);
+    await read(data);
+    expect([sent().length, reads().length, latest.notices, latest.resettingRooms]).toEqual([2, 2, said, false]);
+  });
+
+  it.each<[string, number, string[], RoomSettingsAnswer]>([
+    ['the change of the mode, which went through', 0, [HALF], OK],
+    ['the deletion, which did not go through', 1, [HALF], OK],
+    ['the deletion, which did', 1, [], NONE],
+    ['the deletion, with no read after it', 1, [UNSURE], FAILED],
+  ])('says on the next connection what is left after one was lost during %s, and sends nothing more', async (_, step, said, data) => {
+    await (step === 0 ? begin() : second());
+    await lost(step);
+    expect(latest.notices).not.toContain(HALF);
+    await again({ epoch: 1, cleaning: VACUUM_MODE });
+    await read(data);
+    expect([sent().length, latest.notices, latest.resettingRooms]).toEqual([step + 1, said, false]);
+    // Told once.
+    await again({ epoch: 2, cleaning: VACUUM_MODE });
+    await read(data);
+    expect([sent().length, latest.notices]).toEqual([step + 1, []]);
+  });
+
+  it('says nothing on the next connection where the mode is still Customize', async () => {
+    await begin();
+    await lost(0);
+    await again({ epoch: 1, cleaning: MODES });
+    await read();
+    expect([actions(), latest.notices]).toEqual([['set_setting'], []]);
+  });
+
+  it('says nothing on the next connection where it is Customize again after the deletion was lost', async () => {
+    await begin();
+    await answer(0, { code: 'ok' });
+    // Only the new connection tells the mode anew: until then Customize still showed.
+    await lost(1);
+    await again({ epoch: 1, cleaning: MODES });
+    await read();
+    expect([actions(), latest.notices]).toEqual([['set_setting', 'reset_room_settings'], []]);
+  });
+
+  it('says nothing of the mode where neither its change nor the mode is known', async () => {
+    await begin();
+    await lost(0);
+    await again({ epoch: 1, cleaning: null });
+    await read();
+    expect([actions(), latest.notices]).toEqual([['set_setting'], []]);
+  });
+
+  it('never deletes on another connection than the one it was confirmed on', async () => {
+    await begin();
+    await again({ epoch: 1, cleaning: VACUUM_MODE });
+    await read();
+    await answer(0, { code: 'ok' });
+    await read();
+    expect([actions(), latest.notices]).toEqual([['set_setting'], [HALF]]);
+  });
+
+  it.each<[string, Props, string[]]>([
+    ['another vacuum', { entityId: 'vacuum.other', cleaning: VACUUM_MODE }, []],
+    ['other rooms of the map', { grid: gridAt('other'), cleaning: VACUUM_MODE }, [HALF]],
+    ['no map', { grid: null, cleaning: VACUUM_MODE }, [HALF]],
+  ])('never deletes once the card shows %s', async (_, props, said) => {
+    await begin();
+    await again(props);
+    await answer(0, { code: 'ok' });
+    await flush();
+    expect([actions(), latest.notices]).toEqual([['set_setting'], said]);
+  });
+
+  it.each<[string, Props, string[]]>([
+    ['other rooms of the map', { grid: gridAt(NEXT) }, [HALF]],
+    ['another vacuum', { entityId: 'vacuum.other' }, []],
+  ])('never deletes the settings of %s, also once they were read', async (_, props, said) => {
+    await begin();
+    await again(props);
+    await read({ ...OK, map_rooms_version: props.grid ? NEXT : OK.map_rooms_version });
+    expect(rooms.version).toBe(OK.version);
+    await answer(0, { code: 'ok' });
+    expect([actions(), latest.notices]).toEqual([['set_setting'], said]);
+  });
+
+  it.each([0, 1])('tells nothing on another vacuum of what a lost connection cut off (step %s)', async (step) => {
+    await (step === 0 ? begin() : second());
+    await lost(step);
+    await again({ epoch: 1, entityId: 'vacuum.other', cleaning: VACUUM_MODE });
+    await read();
+    expect([sent().length, latest.notices]).toEqual([step + 1, []]);
+  });
+
+  it('leaves the answer to a deletion alone on another vacuum', async () => {
+    await second();
+    await again({ entityId: 'vacuum.other', cleaning: VACUUM_MODE });
+    await read(after('d'));
+    await answer(1, { code: 'refused', reason: 'settings_changed', room_settings: NONE });
+    expect([rooms.version, latest.notices]).toEqual(['d', []]);
+  });
+
+  it('never deletes, and reads nothing, once the card is gone', async () => {
+    await begin();
+    await act(() => render(null, root));
+    await answer(0, { code: 'ok' });
+    expect([actions(), reads().length]).toEqual([['set_setting'], 1]);
+  });
+
+  it('reads nothing more once the card is gone after a deletion without an answer', async () => {
+    await second();
+    await answer(1, { code: 'timeout' });
+    await act(() => render(null, root));
+    await read();
+    expect([sent().length, reads().length]).toEqual([2, 2]);
+  });
+
+  it('holds the other settings until both are over', async () => {
+    await begin();
+    await act(() => latest.chooseDevice('dock', 'wash_towel_mode', '0'));
+    await tap(3, 'fan', '104');
+    await answer(0, { code: 'ok' });
+    await again({ cleaning: VACUUM_MODE });
+    expect(actions()).toEqual(['set_setting', 'reset_room_settings']);
+    await answer(1, { code: 'ok', room_settings: NONE });
+    expect(actions()).toEqual(['set_setting', 'reset_room_settings', 'set_device_setting']);
+  });
+
+  it.each<[string, Props, string]>([
+    ['other settings than were seen', {}, 'older'],
+    ['another mode', { cleaning: VACUUM_MODE }, OK.version!],
+    ['a robot without Vacuum', { cleaning: CUSTOM }, OK.version!],
+    ['a clean', { state: 'cleaning', live: { ...FREE, active: true } }, OK.version!],
+    ['an error', { state: 'error' }, OK.version!],
+  ])('sends nothing for %s', async (_, props, version) => {
+    await start({ cleaning: MODES, ...props });
+    await act(() => latest.resetRooms(version));
+    expect(sent()).toEqual([]);
+  });
+
+  it('sends nothing before they were read, beside another control, or a second time', async () => {
+    await show({ cleaning: MODES });
+    await act(() => latest.resetRooms(OK.version!));
+    await read();
+    await tap(3, 'fan', '104');
+    await act(() => latest.resetRooms(OK.version!));
+    expect(actions()).toEqual(['set_room_settings']);
+    await answer(0, { code: 'ok', room_settings: OK });
+    await act(() => {
+      latest.resetRooms(OK.version!);
+      latest.resetRooms(OK.version!);
+    });
+    expect(actions()).toEqual(['set_room_settings', 'set_setting']);
+  });
+});
+
 describe('roomSettingsNotice', () => {
   const [en, pl] = [createTranslator('en'), createTranslator('pl')];
   const UNCONFIRMED_PL = 'Robot nie potwierdził zmiany ustawień pokoi. Karta pokazuje to, co z niego odczytała.';
@@ -586,12 +858,12 @@ describe('roomSettingsNotice', () => {
     [{ code: 'timeout' }, TEXT.unconfirmed, UNCONFIRMED_PL, 'timeout'],
     [{ code: 'rejected', error: 'connection_lost' }, TEXT.unconfirmed, UNCONFIRMED_PL, 'rejected connection_lost'],
     [{ code: 'failed' }, TEXT.failed, 'Robot nie przyjął ustawień pokoi. Spróbuj za chwilę.', 'failed'],
-    [{ code: 'busy' }, 'The vacuum is busy, try again.', 'Robot jest zajęty, spróbuj ponownie.', 'busy'],
+    [{ code: 'busy' }, 'The vacuum is busy. Try again in a moment.', 'Robot jest zajęty. Spróbuj za chwilę.', 'busy'],
     [{ code: 'refused', reason: 'robot_busy' }, TEXT.busy, 'Robot jest teraz zajęty. Spróbuj, gdy będzie wolny.', 'refused robot_busy'],
     [{ code: 'refused' }, 'Couldn\'t change "Room settings".', 'Nie udało się zmienić „Ustawienia pokoi”.', 'refused'],
     [{ code: 'unavailable' }, TEXT.notSent, 'Nie wysłano zmiany „Ustawienia pokoi”. Spróbuj ponownie.', 'unavailable'],
-    [{ code: 'rejected', error: 'invalid_format' }, "Couldn't send the command.", 'Nie udało się wysłać polecenia.', 'rejected invalid_format'],
-    [{ code: 'not_allowed' }, "Couldn't send the command.", 'Nie udało się wysłać polecenia.', 'not_allowed'],
+    [{ code: 'rejected', error: 'invalid_format' }, "The command did not work. Try again.", 'Nie udało się wykonać polecenia. Spróbuj ponownie.', 'rejected invalid_format'],
+    [{ code: 'not_allowed' }, "The command did not work. Try again.", 'Nie udało się wykonać polecenia. Spróbuj ponownie.', 'not_allowed'],
   ] as const)('words %j', (data, english, polish, log) => {
     expect(roomSettingsNotice(data, en)).toEqual([english, log]);
     expect(roomSettingsNotice(data, pl)).toEqual([polish, log]);

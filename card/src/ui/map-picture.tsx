@@ -1,7 +1,7 @@
 // The picture of a map, requested only while the card can be seen, and the zoom
 // of it.
 import type { ComponentChildren, RefObject } from 'preact';
-import { useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { Translate } from '../i18n';
 import { Icon } from './icon';
 import { mapShape, type MapShape, type Whole } from './map-shape';
@@ -9,15 +9,18 @@ import { roomOf, useSize, type Size } from './room';
 import { useVisible } from './visible';
 import {
   clamp,
+  INSET,
+  isWhole,
   MAX_SCALE,
-  movable,
+  MIN_SCALE,
   panBy,
   same,
+  step,
   STEP,
   transform,
   WHOLE,
-  zoomAt,
   type Point,
+  type Room,
   type Zoom,
 } from './zoom';
 import { STILL, useZoomGestures } from './zoom-gestures';
@@ -50,6 +53,14 @@ const rounded = (fraction: number) => String(Math.round(fraction * 1e6) / 1e6);
  */
 export const spotStyle = (x: number, y: number) => ({ '--x': rounded(x), '--y': rounded(y) });
 
+/** A box, by its edges. */
+export interface Area {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
+
 /**
  * What a layer over the loaded picture, such as its obstacles, needs to know.
  * The layer has the box of the whole map and is zoomed with it; the stylesheet
@@ -62,19 +73,32 @@ export interface OverlayPlace {
   shown: Size | null;
   /** How large the whole map is shown, in pixels; null until measured. */
   whole: Size | null;
-  /** How far the map is zoomed in; what is drawn at a constant size undoes it. */
+  /** How far the map is zoomed in, below 1 out; what is drawn at a constant size undoes it. */
   scale: number;
+  /** What the view shows, also beside the map, in fractions of the picture; the whole map until measured. */
+  view: Area;
+  /** What it shows while the map is whole in the middle. */
+  wholeView: Area;
   /**
    * Whether a point of the picture, in fractions of it, is in what is seen: where
-   * the view cuts the map off, which it does only once the map can move.
+   * the view cuts the map off, which it does not while the map is whole in the middle.
    */
   seen(x: number, y: number): boolean;
+  /**
+   * The buttons over the whole map (those of the zoom, the one of the layers), in fractions
+   * of the picture: what is written on it keeps clear of them. None once the map is
+   * zoomed or moved: it can be moved from under them.
+   */
+  taken: readonly Area[];
   /** The frame of the map, which holds its buttons. */
   frame: HTMLElement;
 }
 
-/** The middle of the map, and so of the view, which the buttons zoom at. */
-const MIDDLE: Point = { x: 0.5, y: 0.5 };
+/** The pill of the three buttons of the zoom and the button of the layers, as the stylesheet sizes them, and how far they are from the edge. */
+const ZOOM_PILL: Size = { width: 124, height: 44 };
+const LAYERS_BUTTON: Size = { width: 44, height: 44 };
+const FROM_EDGE = 8;
+
 /** The proportions of the map before a picture loaded, as in the stylesheet. */
 const FIRST_SHAPE = { width: 4, height: 3 };
 
@@ -123,12 +147,14 @@ export function MapPicture({
   /**
    * A tap on the map that hits nothing drawn on it (a pin, a room's name, a
    * button), at a spot of the picture in fractions of it from its top left
-   * corner; not a press that strayed (a drag). With it, one finger on a zoomed
-   * map moves it only once it strayed.
+   * corner; not a press that strayed (a drag). With it, one finger moves the map
+   * only once it strayed.
    */
   onTap?: (x: number, y: number) => void;
   /** A short line over the top left corner of the loaded map. */
   hint?: string;
+  /** The button of the layers in its top right corner (ui/map-layers.tsx), which does not move with a zoom. */
+  layers?: ComponentChildren;
   /**
    * Buttons in the lower left corner of the loaded map, which do not move with
    * a zoom (Add zone, Edit zones).
@@ -173,6 +199,7 @@ function Frame({
   onLoaded,
   onTap,
   hint,
+  layers,
   tools,
   t,
 }: {
@@ -188,6 +215,7 @@ function Frame({
   onLoaded?: () => void;
   onTap?: (x: number, y: number) => void;
   hint?: string;
+  layers?: ComponentChildren;
   tools?: ComponentChildren;
   t: Translate;
 }) {
@@ -213,7 +241,21 @@ function Frame({
   // The view fills its frame, so it may be wider or higher than the map. Its size
   // only changes what is seen of the zoom that is kept, which stays as it is.
   const viewSize = useSize(view);
-  const room = roomOf(viewSize, shape.current?.box ?? FIRST_SHAPE);
+  const measured = roomOf(viewSize, shape.current?.box ?? FIRST_SHAPE);
+  // The buttons stand at the bottom of the box the view fits the map in, in its middle.
+  const room: Room = viewSize
+    ? { ...measured, lift: (measured.y - 1 / INSET) / 2 + ((FROM_EDGE + ZOOM_PILL.height) * measured.y) / viewSize.height }
+    : measured;
+  // The button of the layers is wider where it says what is hidden.
+  const layersButton = useMemo(
+    () => ({
+      get current() {
+        return frame.current?.querySelector<HTMLElement>('.map-layers-button') ?? null;
+      },
+    }),
+    [],
+  );
+  const layersSize = useSize(layersButton);
   /** The zoom as it is seen, which every change starts from. */
   const current = () => clamp(readZoom(memory, entity), room);
   const set = (next: Zoom, store = true) => {
@@ -223,27 +265,19 @@ function Frame({
     if (same(next, before)) {
       return;
     }
-    if ((next.scale === 1) !== (before.scale === 1)) {
+    if (isWhole(next) !== isWhole(before)) {
       console.debug(
-        next.scale === 1
+        isWhole(next)
           ? 'roborock-dashboard-card: the map is whole again'
-          : 'roborock-dashboard-card: the map is zoomed',
+          : 'roborock-dashboard-card: the map is zoomed or moved',
       );
     }
-    // Logged when it flips: the view starts to be draggable, or stops.
-    if (movable(next, room) !== movable(before, room)) {
-      console.debug(
-        movable(next, room)
-          ? 'roborock-dashboard-card: the map can be moved now'
-          : 'roborock-dashboard-card: the map can no longer be moved',
-      );
-    }
-    // A map with nothing to move cannot hold the focus (the view has no tab stop
+    // The whole map in the middle cannot hold the focus (the view has no tab stop
     // then), so its button takes it over, if it is there: a double click can come
     // before the picture loaded. `matches` and not `activeElement`, which in a
     // shadow root is not seen from outside.
     // No view: a touch can end because the map left the page.
-    if (!movable(next, room) && view.current?.matches(':focus')) {
+    if (isWhole(next) && view.current?.matches(':focus')) {
       reset.current?.focus({ preventScroll: true });
     }
     writeZoom(memory, entity, next, { store });
@@ -259,7 +293,7 @@ function Frame({
     const image = imageRef.current;
     // What is drawn on the map takes its own taps, a pin first; nothing before
     // the picture loaded (`place` says so once its shape is the loaded one).
-    if (!onTap || !image || place() === null || (event.target as Element).closest('.map-pin, .map-room, .map-controls, .map-tools, .zone-layer.editing')) {
+    if (!onTap || !image || place() === null || (event.target as Element).closest('.map-pin, .map-room, .map-controls, .map-tools, .map-layers, .zone-layer.editing')) {
       return;
     }
     const from = pressed.current;
@@ -283,10 +317,11 @@ function Frame({
       set(panBy(current(), { x: by.x * room.x, y: by.y * room.y }, room));
     }
   };
-  // The keyboard reaches the map only while there is something to move.
-  const canMove = movable(zoom, room);
+  // Zoomed or moved: only then the keyboard and one finger move the map, and the
+  // view may cut it off.
+  const moved = !isWhole(zoom);
   const keyboard =
-    shown && canMove
+    shown && moved
       ? ({ tabIndex: 0, role: 'group', 'aria-label': t('map.zoomed'), onKeyDown } as const)
       : {};
   /** What the overlay is told; null while there is no loaded picture to draw on. */
@@ -309,6 +344,24 @@ function Frame({
       width: viewSize.width / room.x,
       height: viewSize.height / room.y,
     };
+    /** What the view shows at a zoom, which counts in fractions of the map. */
+    const viewAt = ({ scale, x, y }: Zoom): Area => {
+      const [across, down] = [room.x / (2 * scale), room.y / (2 * scale)];
+      return {
+        x0: (box.x + (x - across) * box.width) / found.width,
+        y0: (box.y + (y - down) * box.height) / found.height,
+        x1: (box.x + (x + across) * box.width) / found.width,
+        y1: (box.y + (y + down) * box.height) / found.height,
+      };
+    };
+    const seen = viewAt(zoom);
+    /** A box at the right edge of the layer of the buttons, which is `1 / INSET` of the whole map. */
+    const atRight = (size: Size, top: boolean) => {
+      const across = (px: number) => (box.x + box.width * (0.5 + 0.5 / INSET - px / whole!.width)) / found.width;
+      const down = (px: number) => (box.y + box.height * (0.5 + (top ? -1 : 1) * (0.5 / INSET - px / whole!.height))) / found.height;
+      const [near, far] = [down(FROM_EDGE), down(FROM_EDGE + size.height)];
+      return { x0: across(FROM_EDGE + size.width), x1: across(FROM_EDGE), y0: Math.min(near, far), y1: Math.max(near, far) };
+    };
     return {
       natural: { width: loaded.naturalWidth, height: loaded.naturalHeight },
       shown: whole && {
@@ -317,30 +370,27 @@ function Frame({
       },
       whole,
       scale: zoom.scale,
-      seen: (x, y) => {
-        // Nothing cuts a map off that can not move, however far it is larger.
-        if (!canMove) {
-          return true;
-        }
-        // In fractions of the map, which the zoom counts in.
-        const across = (x * found.width - box.x) / box.width;
-        const down = (y * found.height - box.y) / box.height;
-        return (
-          Math.abs(across - zoom.x) <= room.x / (2 * zoom.scale) &&
-          Math.abs(down - zoom.y) <= room.y / (2 * zoom.scale)
-        );
-      },
+      taken: whole && !moved ? [atRight(ZOOM_PILL, false), ...(layers ? [atRight(layersSize ?? LAYERS_BUTTON, true)] : [])] : [],
+      view: seen,
+      wholeView: viewAt(WHOLE),
+      // Nothing cuts off the whole map, which has a margin.
+      seen: (x, y) => !moved || (x >= seen.x0 && x <= seen.x1 && y >= seen.y0 && y <= seen.y1),
       // Drawn: the picture in it has loaded.
       frame: frame.current!,
     };
   };
   return (
-    <div class="map-frame" ref={frame}>
+    // The proportions here too, for a frame that is only as high as the map in it.
+    <div
+      class="map-frame"
+      ref={frame}
+      style={shape.current && { '--map-w': String(shape.current.box.width), '--map-h': String(shape.current.box.height) }}
+    >
       {picture !== 'held' && failed.has(picture.url) ? null : (
         // The shape of the last picture that loaded, also for the placeholder
         // that holds its room while the picture is not requested.
         <div
-          class={shown && canMove ? 'map-view zoomed' : 'map-view'}
+          class={`map-view${shown && moved ? ' zoomed' : ''}${zoom.scale > 1 ? ' enlarged' : ''}`}
           ref={view}
           style={shape.current && shapeStyle(shape.current)}
           {...keyboard}
@@ -360,26 +410,31 @@ function Frame({
               controls={
                 // The box of the whole map, outside the layer a zoom transforms.
                 <div class="map-whole">
-                  {hint && <span class="map-hint">{hint}</span>}
+                  {(hint || layers) && (
+                    <div class="map-head">
+                      {hint && <span class="map-hint">{hint}</span>}
+                      {layers}
+                    </div>
+                  )}
                   {tools && <div class="map-tools">{tools}</div>}
                   <div class="map-controls">
                     <Control
                       label={t('map.zoom_in')}
                       off={zoom.scale === MAX_SCALE}
-                      onClick={() => set(zoomAt(current(), STEP, MIDDLE, room))}
+                      onClick={() => set(step(current(), STEP, room))}
                     >
                       <Icon name="zoomIn" size={20} />
                     </Control>
                     <Control
                       label={t('map.zoom_out')}
-                      off={zoom.scale === 1}
-                      onClick={() => set(zoomAt(current(), 1 / STEP, MIDDLE, room))}
+                      off={zoom.scale === MIN_SCALE}
+                      onClick={() => set(step(current(), 1 / STEP, room))}
                     >
                       <Icon name="zoomOut" size={20} />
                     </Control>
                     <Control
                       label={t('map.zoom_reset')}
-                      off={zoom.scale === 1}
+                      off={!moved}
                       onClick={() => set(WHOLE)}
                       button={reset}
                       name="map-reset"
@@ -394,9 +449,9 @@ function Frame({
                 const over = overlay && place();
                 return (
                   <div class="map-zoom" style={{ transform: transform(zoom) }}>
-                    {/* The whole map has round corners, which cut off the picture
-                        but not what is drawn over it. */}
-                    <div class="map-clip">
+                    {/* The map has round corners, but for an enlarged one, which cut off
+                        the picture but not what is drawn over it. */}
+                    <div class="map-clip" style={{ '--unzoom': String(1 / zoom.scale) }}>
                       <img
                         ref={imageRef}
                         class="map"

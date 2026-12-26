@@ -10,6 +10,7 @@ import type { HistoryPayload, LivePayload, RecordPayload, StatisticsPayload } fr
 import { createTranslator } from '../i18n';
 import { mount, noFacts, noSchedules, VACUUM } from '../testing/fake-hass';
 import { ICONS, type IconName } from './icons';
+import { mapViewOf } from '../testing/map-view';
 
 // The icon of a section is its meaning (FRONTEND rule 11): swapping or dropping
 // one must fail here, so each section of Now and History is read from the DOM.
@@ -28,6 +29,8 @@ const facts: VacuumFacts = {
   drying: '1.5 h',
   warnings: [{ key: 'dirty_water_full' }],
   parts: [{ key: 'filter', percent: 93, used: 1234, life: 150, left: 0.922, hoursLeft: 138, text: null, overdue: false, soon: false }],
+  partsUnknown: false,
+  partsUnread: [],
   totals: { count: '321', area: '4567 m²', time: '89 h', hours: 89 },
   currentRoom: null,
 };
@@ -48,10 +51,12 @@ function data(change: Partial<DashboardData>): DashboardData {
     starPhoto: () => Promise.resolve(null),
     deletePhoto: () => Promise.resolve(null),
     obstaclePhoto: () => Promise.resolve({ code: 'not_found' }),
+    patrolPhotos: () => Promise.resolve({ code: 'not_found' }),
     mapPicture: () => null,
     failedPictures: new Set(),
     mapShape: {},
     mapZoom: { places: new Map() },
+    mapView: mapViewOf(),
     usePastMap: () => ({ kind: 'fallback', reason: 'missing' }),
     pastMapShape: {},
     pastMapZoom: { places: new Map(), volatile: true },
@@ -85,6 +90,11 @@ const shown: Record<string, () => Promise<HTMLElement>> = {
   cleaning: () => panel('now', { live: ready(active) }),
   list: () => panel('history', {}),
   details: () => panel('history', {}, full.record_id),
+  patrols: () => {
+    const history = { records, total: records.length, complete: true, patrols: { records, total: records.length } };
+    const useStatistics = () => ready<StatisticsPayload>(statistics);
+    return panel('history', { history: ready<HistoryPayload>(history), useStatistics }, null, 'patrols');
+  },
   statistics: () => {
     const cleans = { records, total: records.length, complete: true, patrols: { records: [], total: 0 } };
     const useStatistics = () => ready<StatisticsPayload>(statistics);
@@ -104,9 +114,9 @@ describe('the icons of the sections of Now and History', () => {
   it.each<[string, string, string, IconName]>([
     ['idle', '.previous-cleans', 'Before that', 'history'],
     ['list', '.totals', 'In total', 'totals'],
+    ['patrols', '.totals', 'Recorded patrols', 'totals'],
     ['idle', '.station', 'Dock', 'station'],
     ['idle', '.last-clean', 'Last clean', 'finish'],
-    ['idle', '.parts', 'Parts', 'parts'],
     ['cleaning', '.this-clean', 'This clean, since', 'currentClean'],
     ['cleaning', '.steps', 'Timeline', 'timeline'],
     ['details', '.past-steps', 'Timeline', 'timeline'],

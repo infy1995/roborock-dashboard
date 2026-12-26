@@ -9,9 +9,10 @@ from custom_components.roborock_dashboard.parsing import (
     LAYERS_VERSION,
     MapFileParseError,
     cut_layers,
-    has_dirt,
+    has_mopped,
     read_layers,
     split_map_file,
+    without_clean_marks,
 )
 from tests.map_helpers import block, layered_map_file, le, map_file
 
@@ -62,28 +63,29 @@ def test_no_obstacle_or_photo_block_is_ever_kept(obstacles: bool) -> None:
     assert not {13, 14, 15, 16} & {b.type for b in result.blocks}
 
 
-def test_without_the_dirt_block_the_others_stay_and_there_is_no_dirt() -> None:
-    result = read_layers(cut_layers(layered_map_file(dirt=None)))
+def test_without_the_flags_the_other_blocks_stay_and_nothing_is_mopped() -> None:
+    result = read_layers(cut_layers(layered_map_file(flags=None)))
 
     assert result is not None
     assert [b.type for b in result.blocks] == [1, 2, 3, 6, 11, 18, 42]
-    assert not has_dirt(result)
+    assert not has_mopped(result)
 
 
 @pytest.mark.parametrize(
-    ("flags", "dirty"),
+    ("flags", "mopped"),
     [
         (bytes([0, 1, 8, 16, 1 | 8, 0, 0, 0, 0, 0, 0, 0]), False),
         (bytes([0] * 11 + [4]), True),
-        (bytes([2] + [0] * 11), True),
+        # What the bit 2 says is not known: never seen set.
+        (bytes([2] + [0] * 11), False),
         (bytes([1 | 2 | 4] * 12), True),
     ],
 )
-def test_dirt_is_bit_two_or_four_of_the_carpet_flags(flags: bytes, dirty: bool) -> None:
-    result = read_layers(cut_layers(layered_map_file(dirt=flags)))
+def test_mopped_is_bit_four_of_the_carpet_flags(flags: bytes, mopped: bool) -> None:
+    result = read_layers(cut_layers(layered_map_file(flags=flags)))
 
     assert result is not None
-    assert has_dirt(result) is dirty
+    assert has_mopped(result) is mopped
 
 
 def test_a_file_without_any_layer_block_cuts_to_nothing() -> None:
@@ -117,3 +119,44 @@ def test_read_layers_gives_the_cut_back() -> None:
     result = read_layers(cut)
 
     assert result == split_map_file(cut)
+
+
+def test_without_the_marks_of_cleans_the_file_is_as_if_none_were_sent() -> None:
+    fields = {"major": 3, "minor": 4, "index": 70000, "sequence": 80000}
+    others = [block(3, le(1, 4) * 4, count=2), block(9, b"zones"), block(17, b"\x04")]
+    extra = b"SOURCE-HEADER-EXTRA"
+    source = map_file(
+        *others[:2],
+        block(18, bytes([0, 1, 1, 0]), count=4),
+        others[2],
+        *(block(kind, b"mark", count=1) for kind in (6, 13, 14, 15, 16)),
+        block(18, b""),
+        header_extra=extra,
+        **fields,
+    )
+
+    without = map_file(*others, header_extra=extra, **fields)
+    assert without_clean_marks(source) == without
+    assert without_clean_marks(without) == without
+
+
+def test_a_header_with_too_small_a_length_is_no_reason_to_fail() -> None:
+    """The library does not go by the length either."""
+    source = map_file(block(3, le(1, 4) * 4, count=2), block(18, bytes(4), count=4))
+    wrong = source[:4] + bytes(4) + source[8:]
+    without = without_clean_marks(wrong)
+    assert without[4:8] == bytes(4)
+    assert [b.type for b in split_map_file(without).blocks] == [3]
+
+
+@pytest.mark.parametrize("data", [b"", b"no map file", b"rr" + bytes(40)])
+def test_no_mop_path_is_taken_out_of_an_unreadable_file(data: bytes) -> None:
+    with pytest.raises(MapFileParseError):
+        without_clean_marks(data)
+
+
+@pytest.mark.parametrize("mop_path", [b"", block(18, b"\x01")])
+def test_nor_out_of_a_file_that_was_cut_off(mop_path: bytes) -> None:
+    source = map_file(block(3, le(1, 4) * 4, count=2), mop_path)
+    with pytest.raises(MapFileParseError, match="truncated"):
+        without_clean_marks(source + b"\x03\x00\x08\x00")

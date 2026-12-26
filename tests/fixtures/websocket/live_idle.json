@@ -14,9 +14,11 @@
     "17": "Living room"
   },
   "map_entity": "image.saros_10r_downstairs",
+  "map_before_patrol": false,
   "obstacles": null,
   "map_rooms_version": null,
   "task_rooms": null,
+  "map_limits": null,
   "clean_open": false,
   "returning": false,
   "dock_tray": false,

@@ -153,6 +153,7 @@ def test_the_allowlist() -> None:
         "drain_tank",
         "order",
         "reset_part",
+        "reset_room_settings",
         "rooms",
         "save_schedule",
         "set_room_settings",
@@ -217,6 +218,7 @@ def test_the_allowlist() -> None:
     ours: list[str] = [
         "app_amethyst_self_check",
         "app_empty_inbuilt_water_tank",
+        "app_resume",
         "app_segment_clean",
         "app_segment_clean_subdivision",
         "app_set_carpet_deep_clean_status",
@@ -284,6 +286,7 @@ def test_the_allowlist() -> None:
         "custom_zones",
         "delete_schedule",
         "drain_tank",
+        "reset_room_settings",
         "save_schedule",
         "skip",
         "switch_schedule",

@@ -3,6 +3,7 @@
 // is "no data", and never overdue as a fact.
 import type { StatisticsMap, StatisticsPayload } from '../../data/types';
 import { roomName } from '../../format/labels';
+import { roomAge } from '../../format/room-age';
 import { dayAgo, dayText, timesText } from '../../format/statistics';
 import { localeFor, type Translate } from '../../i18n';
 import { FigureList, type FigureRow } from '../../ui/blocks';
@@ -11,10 +12,15 @@ import type { StatisticsPart, Words } from './statistics-part';
 
 type Room = StatisticsMap['rooms'][number];
 
+/**
+ * The day of the last clean stays also where a later one named no room, which the map tells
+ * as no data (`roomAge`): here the line under the rooms says that it may be too old.
+ */
 function roomRow(room: Room, name: string, map: StatisticsMap, today: string, { t, language }: Words): FigureRow {
   const { last_day, since } = room;
-  if (last_day === null && since !== null && map.untold_last === null) {
-    const value = t('statistics.never', { date: dayText(since, today, language) });
+  const age = roomAge(room, map, today);
+  if (age?.never) {
+    const value = t('statistics.never', { date: dayText(age.since, today, language) });
     return { key: room.room, label: name, value };
   }
   const notes = room.times > 0 ? [timesText(room.times, room.seconds, t)] : [];

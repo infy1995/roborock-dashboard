@@ -1,6 +1,7 @@
-// The map of a past clean, in Stage: the map as it was kept, with the obstacles
-// the robot saw, or, where none is kept, today's map of the floor it was made
-// on, or just the reason there is none. It is not a section.
+// The map of a past clean or of a patrol, in Stage: the map as it was kept, with the
+// obstacles the robot saw in a clean, or, where none is kept, today's map of the
+// floor the clean was made on (never for a patrol, which cleaned nothing on it), or
+// just the reason there is none. It is not a section.
 import { useState } from 'preact/hooks';
 import type { PanelProps } from '../../card/panels';
 import type { PastMapFallback, PastMapView } from '../../data/hooks';
@@ -9,6 +10,7 @@ import type { Translate } from '../../i18n';
 import { MapPicture, type Picture } from '../../ui/map-picture';
 import { NoMapLine } from '../../ui/no-map-line';
 import { useObstacleView } from '../../ui/use-obstacle-view';
+import { PatrolPhotos } from './patrol-photos';
 
 type Data = PanelProps['data'];
 
@@ -38,7 +40,7 @@ function usePastMapShown(data: Data, record: RecordPayload, ask: boolean): PastM
       ? { kind: 'fallback', reason: 'unavailable' }
       : asked;
   const floor =
-    view.kind === 'fallback' && record.map_entity ? data.mapPicture(record.map_entity) : null;
+    view.kind === 'fallback' && record.map_entity && !record.patrol ? data.mapPicture(record.map_entity) : null;
   return {
     view,
     floor,
@@ -48,20 +50,11 @@ function usePastMapShown(data: Data, record: RecordPayload, ask: boolean): PastM
 }
 
 /** What there is to say where no map is shown at all. */
-function nothingBecause(reason: PastMapFallback, t: Translate): string {
-  return t(reason === 'saving_off' ? 'details.map_saving_off' : 'details.map_none');
-}
-
-/**
- * In place of the map of a patrol, which is never asked for: where its maps are.
- * Not today's map either, as a patrol cleans nothing on it.
- */
-export function PatrolMap({ t }: { t: Translate }) {
-  return (
-    <div class="past-map no-frame">
-      <NoMapLine>{t('details.map_patrol')}</NoMapLine>
-    </div>
-  );
+function nothingBecause(reason: PastMapFallback, patrol: boolean, t: Translate): string {
+  if (reason === 'saving_off') {
+    return t('details.map_saving_off');
+  }
+  return t(patrol ? 'details.map_none_patrol' : 'details.map_none');
 }
 
 export function PastMap({
@@ -74,11 +67,12 @@ export function PastMap({
   language,
 }: Pick<PanelProps, 'data' | 'preview' | 't' | 'language'> & {
   record: RecordPayload;
-  /** Whether the integration may be asked for the map: the user opened the clean. */
+  /** Whether the integration may be asked for the map: the user opened the record. */
   ask: boolean;
   /** A fixed view, where the map fills Stage and the wheel over it zooms, as on Now. */
   fixed: boolean;
 }) {
+  const patrol = !!record.patrol;
   const shown = usePastMapShown(data, record, ask);
   const { view, floor } = shown;
   const kept = view.kind === 'ready' ? view.map : null;
@@ -111,13 +105,13 @@ export function PastMap({
         <p class="past-map-note secondary">{t('details.map_floor')}</p>
       </>
     ) : (
-      <NoMapLine>{nothingBecause(view.reason, t)}</NoMapLine>
+      <NoMapLine>{nothingBecause(view.reason, patrol, t)}</NoMapLine>
     );
   } else {
     // One element for the kept map and for the room that holds its place, so that
     // the map comes into the frame that was there.
     const picture: Picture | 'held' = kept
-      ? { url: kept.url, name: t('details.map_name') }
+      ? { url: kept.url, name: t(patrol ? 'details.map_name_patrol' : 'details.map_name') }
       : 'held';
     body = (
       <>
@@ -135,6 +129,18 @@ export function PastMap({
           <p class="past-map-note secondary" role="status">
             {t('notice.loading')}
           </p>
+        )}
+        {kept && patrol && <p class="past-map-note control-note">{t('details.map_route_patrol')}</p>}
+        {/* A tap may ask the vacuum: not in the editor of the card, as the pins. */}
+        {kept?.photos && patrol && !preview && (
+          <PatrolPhotos
+            key={record.record_id}
+            record={record}
+            counts={kept.photos}
+            data={data}
+            t={t}
+            language={language}
+          />
         )}
       </>
     );

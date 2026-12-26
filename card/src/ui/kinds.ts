@@ -2,10 +2,8 @@
 // and a colour of its own for each glyph. Only the paths imported here reach the
 // bundle.
 import {
-  mdiAlert,
   mdiBroom,
   mdiCardText,
-  mdiChairRolling,
   mdiEmoticonPoop,
   mdiHanger,
   mdiMirror,
@@ -17,6 +15,8 @@ import {
   mdiShopping,
   mdiSprout,
   mdiStairs,
+  mdiStool,
+  mdiTrafficCone,
   mdiTshirtCrew,
 } from '@mdi/js';
 
@@ -41,16 +41,16 @@ const KINDS: Readonly<Record<string, readonly [glyph: string, colour: string]>> 
   fabric: [mdiTshirtCrew, '#c2255c'],
   curled_fabric: [mdiTshirtCrew, '#c2255c'],
   dustpan: [mdiBroom, '#a61e4d'],
-  // The table and chair reads as letters at the size of a pin.
-  crossbar_furniture: [mdiChairRolling, '#8d6e00'],
+  // A table with a chair reads as letters at the size of a pin.
+  crossbar_furniture: [mdiStool, '#8d6e00'],
   floor_mirror: [mdiMirror, '#1098ad'],
   green_plant: [mdiSprout, '#2b8a3e'],
   hanger: [mdiHanger, '#5f3dc4'],
   plastic_bag: [mdiShopping, '#0b7285'],
   carryout_bag: [mdiShopping, '#0b7285'],
   card: [mdiCardText, '#364fc7'],
-  obstacle: [mdiAlert, OTHER],
-  unknown: [mdiAlert, OTHER],
+  obstacle: [mdiTrafficCone, OTHER],
+  unknown: [mdiTrafficCone, OTHER],
 };
 
 /** The glyph of each type the card has a name for. */
@@ -59,7 +59,7 @@ export const GLYPHS: Readonly<Record<string, string>> = Object.fromEntries(
 );
 
 /** The glyph of a type; a type newer than the card's gets that of an obstacle. */
-export const glyphOf = (type: string): string => KINDS[type]?.[0] ?? mdiAlert;
+export const glyphOf = (type: string): string => KINDS[type]?.[0] ?? mdiTrafficCone;
 
 /** The colour of a type; a type newer than the card's gets that of an obstacle. */
 export const colourOf = (type: string): string => KINDS[type]?.[1] ?? OTHER;

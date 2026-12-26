@@ -2,7 +2,7 @@
 
 A day is one of the time zone the caller names (Home Assistant's), a clean
 belongs to the day it began, and a week starts on Monday. ``None`` is "not
-known", never 0. Patrols clean nothing: only the periods count them.
+known", never 0. Patrols clean nothing: only the periods and ``patrols_of`` count them.
 
 Pure functions of the rows (``CleanRow``), no Home Assistant; nothing here logs.
 """
@@ -14,11 +14,12 @@ from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta, tzinfo
 from statistics import median
-from typing import Literal
+from typing import Literal, TypeGuard
 
 from .clean_rows import UNKNOWN_ERROR, UNKNOWN_OBSTACLE, CleanRow
 from .parsing.obstacles import OBSTACLE_KEYS
 from .parsing.record import is_patrol
+from .parsing.room_passes import ROOM_IDS
 from .source import NO_MAP
 
 RECENT_DAYS = 30
@@ -49,8 +50,6 @@ _FIRST_OF_KIND = {
 
 _COMPLETE = 1
 _ZONE_CLEAN = 2
-# The numbers a room can have on a map; the robot's timeline names others too.
-_ROOM_IDS = range(1, 32)
 _MM2_PER_M2 = 1_000_000
 # A begin outside of these is no date: before, the robot's clock was reset; after,
 # it is junk that a date in some zone could not hold.
@@ -92,13 +91,28 @@ class Ranked:
     unnamed: int
 
 
+@dataclass(frozen=True)
+class Patrols:
+    """All the patrols we have a row of; ``since`` is the day of the oldest.
+
+    ``partial``: some patrol lacks its time, so ``duration`` (seconds) is a
+    minimum, ``None`` when all of them do.
+    """
+
+    count: int
+    duration: int | None
+    since: date
+    partial: bool
+
+
+def has_day(begin: int | None) -> TypeGuard[int]:
+    """Whether a begin is a time a clean can have, so not of a clock that was reset."""
+    return begin is not None and _BEGIN_FIRST <= begin < _BEGIN_LIMIT
+
+
 def _dated(rows: Iterable[CleanRow]) -> list[tuple[int, CleanRow]]:
     """Return the rows with a usable begin, oldest first."""
-    dated = [
-        (row.begin, row)
-        for row in rows
-        if row.begin is not None and _BEGIN_FIRST <= row.begin < _BEGIN_LIMIT
-    ]
+    dated = [(row.begin, row) for row in rows if has_day(row.begin)]
     return sorted(dated, key=lambda item: (item[0], item[1].id))
 
 
@@ -214,6 +228,20 @@ def periods(
     return tuple(
         _period(start, _end_of(start, unit), cleans.get(start, []), patrols[start])
         for start in reversed(starts)
+    )
+
+
+def patrols_of(rows: Iterable[CleanRow], zone: tzinfo, today: date) -> Patrols | None:
+    """Return what all the patrols come to; ``None`` without one with a begin."""
+    found = [(begin, row) for begin, row in _dated(rows) if is_patrol(row.clean_type)]
+    if not found:
+        return None
+    known = [row.duration for _, row in found if row.duration is not None]
+    return Patrols(
+        count=len(found),
+        duration=sum(known) if known else None,
+        since=counted_day(found[0][0], zone, today),
+        partial=len(known) < len(found),
     )
 
 
@@ -356,14 +384,17 @@ def _is_of_rooms(row: CleanRow) -> bool:
 def visits(row: CleanRow) -> dict[int, Visit]:
     """Return the rooms that were cleaned in a clean, by room number.
 
-    The room has to end, not skipped and not at once. In a completed clean whose
-    timeline tells no end of any room, a start is enough. A time longer than the
-    whole clean is a wrong one and left out, and so is one that misses a pass whose
-    start is not known.
+    The room has to be finished, not skipped and not at once. A time longer than the
+    whole clean is a wrong one and left out.
+
+    Rows made before 0.21.0 count only the ends that the robot told itself. For them,
+    a start is enough in a completed clean without any end of a room, and a time that
+    misses a pass whose start is not known is left out.
     """
     if row.begin is None or not _has_map(row) or not _is_of_rooms(row):
         return {}
-    runs = [run for run in row.rooms or () if run.room in _ROOM_IDS]
+    runs = [run for run in row.rooms or () if run.room in ROOM_IDS]
+    # Meant for rows made before 0.21.0.
     is_start_enough = row.complete == _COMPLETE and not any(
         run.finished for run in runs
     )
@@ -398,7 +429,7 @@ def is_untold(row: CleanRow) -> bool:
     if not _has_map(row):
         return True
     return _is_of_rooms(row) and not any(
-        run.room in _ROOM_IDS for run in row.rooms or ()
+        run.room in ROOM_IDS for run in row.rooms or ()
     )
 
 
@@ -412,6 +443,7 @@ def _is_other_room(before: int, now: int) -> bool:
 class _Clean:
     """A clean of a map, with what all of its rooms need, worked out once."""
 
+    begin: int
     day: date
     sizes: dict[int, int] | None
     visits: dict[int, Visit]
@@ -493,6 +525,80 @@ def _room_stats(
     )
 
 
+def _of_map(rows: Iterable[CleanRow], zone: tzinfo, today: date) -> list[_Clean]:
+    """Return the cleans of one map with what its rooms need, oldest first."""
+    return [
+        # A layer without any room says nothing about them, as none does.
+        _Clean(
+            begin, counted_day(begin, zone, today), row.map_rooms or None, visits(row)
+        )
+        for begin, row in _dated(rows)
+    ]
+
+
+def _untold(cleans: Iterable[CleanRow], map_flag: int) -> list[CleanRow]:
+    """Return the cleans that may have been of any room of a map."""
+    return [
+        row
+        for row in cleans
+        if is_untold(row) and (row.map_flag == map_flag or not _has_map(row))
+    ]
+
+
+@dataclass(frozen=True)
+class RoomPast:
+    """What the cleans tell of the rooms of the current map, by room number.
+
+    ``since``: the begin of the first clean that was of the room as it is now; one
+    before it was of another room, split or merged since. It is 0 where nothing tells
+    of a split. ``days``: the days on which the room was cleaned since then, each once,
+    oldest first; ``ever``: the same also from before a split. ``untold``: the days of
+    the cleans that may have been of any room.
+    """
+
+    since: dict[int, int]
+    days: dict[int, tuple[date, ...]]
+    ever: dict[int, tuple[date, ...]]
+    untold: tuple[date, ...]
+
+
+def _days_of(room: int, cleans: Iterable[_Clean]) -> tuple[date, ...]:
+    """Return the days on which a room was cleaned, each once."""
+    return tuple(dict.fromkeys(clean.day for clean in cleans if room in clean.visits))
+
+
+def room_past(
+    cleans: Iterable[CleanRow],
+    map_flag: int,
+    cells: dict[int, int],
+    zone: tzinfo,
+    today: date,
+) -> RoomPast:
+    """Return the past of the rooms of the current map, whose ``cells`` are given.
+
+    By the rules of ``map_stats``, of what ``cleans_of`` returns.
+    """
+    ordered = list(cleans)
+    of_map = _of_map((row for row in ordered if row.map_flag == map_flag), zone, today)
+    untold = _of_map(_untold(ordered, map_flag), zone, today)
+    since: dict[int, int] = {}
+    days: dict[int, tuple[date, ...]] = {}
+    for room in cells:
+        kept = _kept(of_map, room, cells)
+        if kept.cleans:
+            since[room] = kept.cleans[0].begin if kept.restarted else 0
+        else:
+            # Only the grid shows this split, so it came after every clean.
+            since[room] = of_map[-1].begin + 1 if kept.restarted else 0
+        days[room] = _days_of(room, kept.cleans)
+    return RoomPast(
+        since,
+        days,
+        {room: _days_of(room, of_map) for room in cells},
+        tuple(dict.fromkeys(clean.day for clean in untold)),
+    )
+
+
 def map_stats(
     cleans: Iterable[CleanRow], known: KnownMap, zone: tzinfo, today: date
 ) -> MapStats:
@@ -504,17 +610,9 @@ def map_stats(
     ordered = list(cleans)
     rows = [row for row in ordered if row.map_flag == known.map]
     zones = [row for row in rows if row.clean_type == _ZONE_CLEAN]
-    untold = [
-        row
-        for row in ordered
-        if is_untold(row) and (row.map_flag == known.map or not _has_map(row))
-    ]
-    of_map = [
-        # A layer without any room says nothing about them, as none does.
-        _Clean(counted_day(begin, zone, today), row.map_rooms or None, visits(row))
-        for begin, row in _dated(rows)
-    ]
-    rooms = sorted({*known.rooms, *(known.cells or ())} & {*_ROOM_IDS})
+    untold = _untold(ordered, known.map)
+    of_map = _of_map(rows, zone, today)
+    rooms = sorted({*known.rooms, *(known.cells or ())} & {*ROOM_IDS})
     return MapStats(
         map=known.map,
         name=known.name,
@@ -532,8 +630,8 @@ class StatisticsView:
     """All the figures of a vacuum, as a client sees them on the day ``today``.
 
     ``since`` is the day of the oldest clean. Without a clean it is ``None`` and
-    nothing else is told. ``readable``: whether the rows could be read at all.
-    ``zone`` is the time zone of every day here.
+    nothing else but the patrols is told. ``readable``: whether the rows could be
+    read at all. ``zone`` is the time zone of every day here.
     """
 
     zone: tzinfo
@@ -546,6 +644,7 @@ class StatisticsView:
     obstacles: Ranked | None = None
     errors: Ranked | None = None
     pace: int | None = None
+    patrols: Patrols | None = None
 
 
 def statistics_view(
@@ -558,8 +657,9 @@ def statistics_view(
 ) -> StatisticsView:
     """Return all the figures of the rows; ``maps`` in the order to show them."""
     cleans = cleans_of(rows)
+    patrols = patrols_of(rows, zone, today)
     if not cleans:
-        return StatisticsView(zone, today, readable)
+        return StatisticsView(zone, today, readable, patrols=patrols)
     return StatisticsView(
         zone,
         today,
@@ -571,4 +671,5 @@ def statistics_view(
         obstacles=ranked_obstacles(cleans, zone, today),
         errors=ranked_errors(cleans, zone, today),
         pace=pace(cleans, zone, today),
+        patrols=patrols,
     )

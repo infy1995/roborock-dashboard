@@ -61,13 +61,13 @@ def map_file(
 # a wall (1) in the middle of the top row. Rows from the bottom.
 LAYER_GRID_ROWS = [[15, 15, 23, 23], [15, 15, 23, 23], [15, 1, 1, 23]]
 LAYER_GRID_CELLS = bytes(value for row in LAYER_GRID_ROWS for value in row)
-# Carpet and dirt flags of that grid with no bit set.
-NO_DIRT = bytes(12)
+# Carpet and mopped flags of that grid with no bit set.
+NO_FLAGS = bytes(12)
 
 
 def layered_map_file(
     *,
-    dirt: bytes | None = NO_DIRT,
+    flags: bytes | None = NO_FLAGS,
     obstacles: bool = True,
     header_extra: bytes = b"",
     **header: int,
@@ -75,8 +75,8 @@ def layered_map_file(
     """Return a made-up map file with every block a layer file keeps.
 
     The charger (1), the grid (2), the path (3), the clean zones (6), the
-    selected rooms (11), the carpet and dirt flags (17, left out for
-    ``dirt=None``), the mop path flags (18) and the dirt rectangles (42), with
+    selected rooms (11), the carpet and mopped flags (17, left out for
+    ``flags=None``), the mop path flags (18) and the dirt rectangles (42), with
     a block the layers drop (9, no-go zones) between them and, with
     ``obstacles``, the obstacle blocks (13, 15) that are never kept.
     ``header`` is the major, minor, index and sequence of ``map_file``.
@@ -94,8 +94,8 @@ def layered_map_file(
         blocks.append(
             photo_obstacles_block(photo_obstacle(10, 20, 3, b"P" * PHOTO_NAME_SIZE))
         )
-    if dirt is not None:
-        blocks.append(block(17, dirt))
+    if flags is not None:
+        blocks.append(block(17, flags))
     blocks.append(block(18, bytes([0, 1, 1, 0]), count=4))
     blocks.append(block(42, le(4, 2) * 4, count=1))
     return map_file(
@@ -162,3 +162,42 @@ def with_digest(data: bytes) -> bytes:
     """
     data += le(1024, 2) + le(8, 2) + le(20, 4)
     return data + hashlib.sha1(data, usedforsecurity=False).digest()
+
+
+# The blocks of the places with photos of a patrol: a video one and a search for a pet.
+VIDEO_POINTS = 37
+PET_POINTS = 38
+
+
+def patrol_point(x: int, y: int, photos: int, *, video: bool) -> bytes:
+    """Return the record of one place of a patrol, its photos' names made up."""
+    names = b"n" * (8 * 34 if video else 32)
+    return le(x, 2) + le(y, 2) + bytes([1, photos]) + names
+
+
+def patrol_points_block(
+    task_id: int, *points: tuple[int, int, int], video: bool = False
+) -> bytes:
+    """Return the block of a patrol's places, each ``(x, y, photos)``.
+
+    The id of the task stands where other blocks count; only the block of a video
+    patrol has a count, after it.
+    """
+    return block(
+        VIDEO_POINTS if video else PET_POINTS,
+        b"".join(patrol_point(*point, video=video) for point in points),
+        header_extra=le(task_id, 4) + (le(len(points), 4) if video else b""),
+    )
+
+
+def patrol_photo_body(
+    *pictures: bytes, filler: bytes = bytes(12), place: tuple[int, int] = (0, 0)
+) -> bytes:
+    """Return the body of an answer with a patrol's photos, one after the other.
+
+    The header of each holds the place, the size in pixels and the angle.
+    """
+    numbers = b"".join(le(number, 2) for number in (*place, 640, 480, 90))
+    return filler + b"".join(
+        le(16, 2) + numbers + le(len(picture), 4) + picture for picture in pictures
+    )

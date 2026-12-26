@@ -3,6 +3,7 @@ import { formatTime } from '../format/dates';
 import type { StepGroup } from '../format/steps';
 import { createTranslator } from '../i18n';
 import { button, mount, settle, texts } from '../testing/fake-hass';
+import { finger, guardTaps } from '../testing/finger';
 import { ICONS } from './icons';
 import { StepsSection, Timeline } from './timeline';
 
@@ -41,9 +42,9 @@ describe('timeline', () => {
     expect(labels(root)).toEqual([
       'Mop attached',
       'Start: Living room',
-      'Emptying the dust bin',
+      'Emptying the bin',
       'Start: Kitchen',
-      'Switch cleaning mode manually',
+      'Cleaning mode changed by hand',
       'Mop wash',
       'Check the clean water tank',
       'Skipped: Living room',
@@ -52,7 +53,7 @@ describe('timeline', () => {
     const items = root.querySelectorAll('ol.timeline > li');
     expect(items).toHaveLength(3);
     expect(texts(items[1], ':scope > .step .step-label')).toEqual(['Start: Living room']);
-    expect(texts(items[1], ':scope > ol .step-label')).toEqual(['Emptying the dust bin']);
+    expect(texts(items[1], ':scope > ol .step-label')).toEqual(['Emptying the bin']);
     // The steps before the first big one stand alone.
     expect(items[0].querySelector(':scope > .step')).toBeNull();
     expect(button(root, 'Show earlier')).toBeUndefined();
@@ -68,6 +69,26 @@ describe('timeline', () => {
       new Date(living.head!.time * 1000).toISOString(),
     );
     expect(texts(root, '.step-detail')).toEqual(['Max']);
+  });
+
+  it('says the settings once, and all of them again of the room in progress and of a start shown alone', async () => {
+    const values = { '3': 4, '4': 25, '5': 0 };
+    const clean: StepGroup[] = [
+      { head: event('clean_start', values), steps: [] },
+      { head: event('segment_clean_start', { '2': 16, ...values }), steps: [] },
+      { head: event('segment_clean_start', { '2': 17, ...values }), steps: [] },
+    ];
+    const line = 'Vac & Mop, suction: max, water: low, 5, route: standard';
+    const past = await mount(<Timeline groups={clean} rooms={rooms} t={t} />);
+    expect(texts(past, '.step-detail')).toEqual([line]);
+    const running = await mount(<Timeline groups={clean} rooms={rooms} t={t} currentRoom={17} />);
+    expect(texts(running, '.step-detail')).toEqual([line, line]);
+    const short = await mount(<Timeline groups={clean} rooms={rooms} t={t} recent={2} />);
+    expect(texts(short, '.step-detail')).toEqual([line]);
+    button(short, 'Show earlier')!.click();
+    await settle();
+    expect(texts(short, '.step')).toHaveLength(3);
+    expect(texts(short, '.step-detail')).toEqual([line]);
   });
 
   it('marks problems, which keep their text', async () => {
@@ -94,6 +115,16 @@ describe('timeline', () => {
     expect(svg.getAttribute('width')).toBe('16');
     // Decoration: the label beside it says what the step is.
     expect(svg.getAttribute('aria-hidden')).toBe('true');
+  });
+
+  it('a skipped room and a pause have the icons of Skip and Pause, a step without its own the dot', async () => {
+    const small: StepGroup = {
+      head: living.head,
+      steps: [event('segment_skipped', { '2': 16 }), event('state_change', { '111': 18, '112': 10 }), event('mop_attach', { '7': 1 })],
+    };
+    const root = await mount(<Timeline groups={[small]} rooms={rooms} t={t} />);
+    const drawn = [...root.querySelectorAll('.step .node path')].map((path) => path.getAttribute('d'));
+    expect(drawn).toEqual([ICONS.start, ICONS.skip, ICONS.pause, ICONS.step]);
   });
 
   it('a warning step is marked by colour, not underlined', async () => {
@@ -190,6 +221,17 @@ describe('timeline', () => {
       expect(document.activeElement).toBe(toggle);
     }
     expect(root.querySelector('[tabindex]')).toBeNull();
+  });
+
+  it('takes a quick second tap on its button, which hides them again', async () => {
+    const { leave } = await guardTaps();
+    const root = await mount(<Timeline groups={groups} rooms={rooms} t={t} recent={4} />);
+    const toggle = button(root, 'Show earlier')!;
+    await finger(toggle);
+    expect(toggle.textContent).toBe('Hide earlier');
+    await finger(toggle);
+    expect(toggle.textContent).toBe('Show earlier');
+    leave();
   });
 
   it('keeps the focus and the older items when a live step arrives', async () => {

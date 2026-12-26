@@ -7,7 +7,6 @@
       "width": 1440,
       "height": 900,
       "stage": "now",
-      "later": "Nothing: all is built.",
       "demo": [{ "state": "cleaning", "view": "panel" }]
     },
     {
@@ -16,7 +15,6 @@
       "width": 900,
       "height": 1000,
       "stage": "now",
-      "later": "Nothing: all is built.",
       "demo": [{ "state": "cleaning", "view": "panel" }]
     },
     {
@@ -43,7 +41,6 @@
       "width": 1440,
       "height": 1535,
       "stage": "now",
-      "later": "Nothing: all is built.",
       "demo": [{ "state": "cleaning", "view": "card", "width": 1200, "window": 900 }]
     },
     {
@@ -124,7 +121,6 @@
       "width": 1440,
       "height": 900,
       "stage": "now",
-      "later": "Nothing: all is built.",
       "demo": [{ "state": "dock-work", "view": "panel" }]
     },
     {
@@ -133,7 +129,7 @@
       "width": 1440,
       "height": 900,
       "stage": "now",
-      "later": "Nothing: all is built, the zones on the map with their number and size, the handles and the \u00d7 of each, Add zone, the hint, Zones (2) in What to clean and Clean: 2 zones.",
+      "later": "Nothing: all is built, the zones on the map with their number and size, the handles and the × of each, Add zone, the hint, Zones (2) in What to clean and Clean: 2 zones.",
       "demo": [{ "state": "schedules", "view": "panel", "click": [".clean-tab[data-area=\"zones\"] >> visible=true", ".map-tool-add", ".map-tool-add"], "wait": ".map-zone" }]
     },
     {
@@ -151,7 +147,6 @@
       "width": 1800,
       "height": null,
       "stage": "now",
-      "later": "Nothing: all is built.",
       "demo": null
     },
     {
@@ -169,7 +164,7 @@
       "width": 1440,
       "height": null,
       "stage": "now",
-      "later": "Nothing: all is built.",
+      "later": "Suggest settings under Customize and Delete the room settings under it (release 0.21.0).",
       "demo": null
     },
     {
@@ -178,7 +173,7 @@
       "width": 1800,
       "height": null,
       "stage": "now",
-      "later": "Nothing: all is built.",
+      "later": "Suggest settings under Customize and Delete the room settings under it (release 0.21.0).",
       "demo": null
     },
     {
@@ -205,7 +200,6 @@
       "height": null,
       "screens": "Two phone screens of 390 px: docked and recharging with a clean still open, and an error with a clean open.",
       "stage": "now",
-      "later": "Nothing: all is built.",
       "demo": [
         { "state": "unfinished", "view": "card" },
         { "state": "error-open", "view": "card" }
@@ -221,12 +215,12 @@
       "demo": null
     },
     {
-      "file": "now-parts-states-wide.html",
-      "title": "Now, the Parts section: resetting a counter",
+      "file": "now-maintenance-states-wide.html",
+      "title": "The row Maintenance on Now",
       "width": 1440,
       "height": null,
       "stage": "now",
-      "later": "Nothing: all is built. The Parts rows as buttons with a chevron, the amber row at 20% or less with \"Replace soon\" or \"Clean soon\" on its own line, the question under a row, sending, the notice after no answer, in the warnings and under the row, and controls: false.",
+      "later": "Nothing: all is built.",
       "demo": null
     },
     {
@@ -300,6 +294,129 @@
       "stage": "now",
       "later": "Nothing: all is built. Compared by hand with the demo state `new-grid`.",
       "demo": null
+    },
+    {
+      "file": "now-room-suggestion-wide.html",
+      "title": "Now, a suggestion for the rooms",
+      "width": 1440,
+      "height": 900,
+      "stage": "now",
+      "later": "Nothing: all is built. Compared by hand with the demo state `room-settings`, panel: Suggest settings.",
+      "demo": null
+    },
+    {
+      "file": "now-room-suggestion-phone.html",
+      "title": "Now, a suggestion for the rooms on a phone",
+      "width": 1800,
+      "height": null,
+      "screens": "Four phone screens of 390×844 px: the button over the list, the suggestion, More thorough, and a room opened.",
+      "stage": "now",
+      "later": "Nothing: all is built. Compared by hand with the demo state `room-settings`, card: How to clean, Suggest settings.",
+      "demo": null
+    },
+    {
+      "file": "now-room-suggestion-states-wide.html",
+      "title": "Now, the states of the suggestion for the rooms",
+      "width": 1440,
+      "height": null,
+      "stage": "now",
+      "later": "Nothing: all is built. Compared by hand with the demo states `room-settings` and `room-advice-basic`; the changed settings and saving on made states.",
+      "demo": null
+    },
+    {
+      "file": "now-room-reset-wide.html",
+      "title": "Now, deleting the room settings",
+      "width": 1440,
+      "height": null,
+      "stage": "now",
+      "later": "Nothing: all is built. Compared by hand with the demo state `room-settings`; only the mode changed on a made answer.",
+      "demo": null
+    },
+    {
+      "file": "now-room-reset-phone.html",
+      "title": "Now, deleting the room settings on a phone",
+      "width": 1800,
+      "height": null,
+      "screens": "Four phone screens of 390×844 px: the last row of the list, the question, its switch turned on, and only the mode changed.",
+      "stage": "now",
+      "later": "Nothing: all is built. Compared by hand with the demo state `room-settings`; only the mode changed on a made answer.",
+      "demo": null
+    },
+    {
+      "file": "now-map-layers-wide.html",
+      "title": "Now, the layers of the map",
+      "width": 1440,
+      "height": 900,
+      "stage": "now",
+      "demo": [{ "state": "when-cleaned", "view": "panel", "click": [".map-layers-button >> visible=true"], "wait": ".map-layers-menu [role=\"switch\"]:nth-of-type(3)" }]
+    },
+    {
+      "file": "now-map-layers-phone.html",
+      "title": "Now, the layers of the map on a phone",
+      "width": 1800,
+      "height": null,
+      "screens": "Four phone screens of 390×844 px: the menu, the obstacles hidden, the names hidden too, and Rooms.",
+      "stage": "now",
+      "demo": [{ "state": "when-cleaned", "view": "card", "click": [".map-layers-button >> visible=true"], "wait": ".map-layers-menu [role=\"switch\"]:nth-of-type(3)" }]
+    },
+    {
+      "file": "now-map-limits-wide.html",
+      "title": "Now, the no-go zones and the walls",
+      "width": 1440,
+      "height": 900,
+      "stage": "now",
+      "demo": [{ "state": "when-cleaned", "view": "panel", "click": [".map-layers-button >> visible=true", ".map-layers-menu [role=\"switch\"]:nth-of-type(4)", ".map-layers-button >> visible=true"], "wait": ".map-legend" }]
+    },
+    {
+      "file": "now-map-limits-cleaned-wide.html",
+      "title": "Now, the zones and the walls with When cleaned",
+      "width": 1440,
+      "height": 900,
+      "stage": "now",
+      "demo": [{ "state": "when-cleaned", "view": "panel", "click": [".map-layers-button >> visible=true", ".map-layers-menu [role=\"switch\"]:nth-of-type(4)", ".map-layers-menu [role=\"switch\"]:nth-of-type(3)", ".map-layers-button >> visible=true"], "wait": ".when-legend" }]
+    },
+    {
+      "file": "now-map-limits-phone.html",
+      "title": "Now, the no-go zones and the walls on a phone",
+      "width": 1330,
+      "height": null,
+      "screens": "Three phone screens of 390×844 px: the menu with the fourth row, the layer on, and together with When cleaned.",
+      "stage": "now",
+      "demo": [{ "state": "when-cleaned", "view": "card", "click": [".map-layers-button >> visible=true", ".map-layers-menu [role=\"switch\"]:nth-of-type(4)"], "wait": ".map-legend" }, { "state": "when-cleaned", "view": "card", "click": [".map-layers-button >> visible=true", ".map-layers-menu [role=\"switch\"]:nth-of-type(4)", ".map-layers-button >> visible=true"], "wait": ".map-legend" }, { "state": "when-cleaned", "view": "card", "click": [".map-layers-button >> visible=true", ".map-layers-menu [role=\"switch\"]:nth-of-type(4)", ".map-layers-menu [role=\"switch\"]:nth-of-type(3)", ".map-layers-button >> visible=true"], "wait": ".when-legend" }]
+    },
+    {
+      "file": "now-when-cleaned-wide.html",
+      "title": "Now, when each room was cleaned",
+      "width": 1440,
+      "height": 900,
+      "stage": "now",
+      "demo": [{ "state": "when-cleaned", "view": "panel", "click": [".map-layers-button >> visible=true", ".map-layers-menu [role=\"switch\"]:nth-of-type(3)", ".map-layers-button >> visible=true"], "wait": ".when-legend" }]
+    },
+    {
+      "file": "now-when-cleaned-phone.html",
+      "title": "Now, when each room was cleaned, on a phone",
+      "width": 1330,
+      "height": null,
+      "screens": "Three phone screens of 390×844 px: the layer on, two rooms selected, and data of 7 days.",
+      "stage": "now",
+      "demo": [{ "state": "when-cleaned", "view": "card", "click": [".map-layers-button >> visible=true", ".map-layers-menu [role=\"switch\"]:nth-of-type(3)", ".map-layers-button >> visible=true"], "wait": ".when-legend" }]
+    },
+    {
+      "file": "now-patrol-states-wide.html",
+      "title": "Now, on patrol, driven by hand and on the way to the dock",
+      "width": 1440,
+      "height": null,
+      "stage": "redesign",
+      "demo": [{ "state": "patrol", "view": "card", "width": 1400, "window": 1440, "wait": ".map-note" }]
+    },
+    {
+      "file": "now-patrol-phone.html",
+      "title": "Now, a patrol, driving by hand and mopping only, on a phone",
+      "width": 1330,
+      "height": null,
+      "screens": "Three phone screens of 390×844 px: on patrol, driven by hand, and the line before mopping.",
+      "stage": "redesign",
+      "demo": [{ "state": "patrol", "view": "card", "wait": ".map-note" }, { "state": "by-hand", "view": "card", "wait": ".map-room" }, { "state": "settings-mop", "view": "card", "wait": ".control-advice" }]
     },
     {
       "file": "schedule-wide.html",
@@ -433,6 +550,15 @@
       ]
     },
     {
+      "file": "history-timeline-settings-wide.html",
+      "title": "The settings in the timeline",
+      "width": 1440,
+      "height": null,
+      "stage": "now",
+      "later": "Nothing: all is built.",
+      "demo": null
+    },
+    {
       "file": "history-statistics-wide.html",
       "title": "History, the statistics",
       "width": 1440,
@@ -474,18 +600,39 @@
       "width": 1440,
       "height": 900,
       "stage": "now",
+      "later": "Nothing: all is built.",
       "demo": [{ "state": "patrols", "view": "panel", "tab": "History", "click": "[data-area=\"patrols\"]", "wait": ".clean-facts" }]
+    },
+    {
+      "file": "history-patrols-wide-photos.html",
+      "title": "History, the photos of a patrol",
+      "width": 1440,
+      "height": 900,
+      "stage": "now",
+      "later": "Nothing: all is built.",
+      "demo": [{ "state": "patrols", "view": "panel", "tab": "History", "click": ["[data-area=\"patrols\"]", ".patrol-photos-ask"], "wait": ".patrol-photos img" }]
+    },
+    {
+      "file": "history-patrols-wide-no-map.html",
+      "title": "History, a patrol without a map",
+      "width": 1440,
+      "height": 900,
+      "stage": "now",
+      "demo": null
     },
     {
       "file": "history-patrols-phone.html",
       "title": "History, the patrols on a phone",
-      "width": 860,
+      "width": 1330,
       "height": null,
-      "screens": "Two phone screens of 390 px: the list of patrols, and a patrol opened from it.",
+      "screens": "Five phone screens of 390 px in two rows: the list of patrols, a patrol opened from it whose map has photos, the photos after the tap, the line when the vacuum no longer has them, and a patrol whose map is not kept.",
       "stage": "now",
+      "later": "Nothing: all is built.",
       "demo": [
-        { "state": "patrols", "view": "card", "tab": "History", "click": "[data-area=\"patrols\"]" },
-        { "state": "patrols", "view": "card", "tab": "History", "click": ["[data-area=\"patrols\"]", ".record >> nth=0"], "wait": ".clean-facts" }
+        { "state": "patrols", "view": "card", "tab": "History", "click": "[data-area=\"patrols\"]", "wait": ".totals" },
+        { "state": "patrols", "view": "card", "tab": "History", "click": ["[data-area=\"patrols\"]", ".record >> nth=0"], "wait": ".clean-facts" },
+        { "state": "patrols", "view": "card", "tab": "History", "click": ["[data-area=\"patrols\"]", ".record >> nth=0", ".patrol-photos-ask"], "wait": ".patrol-photos img" },
+        { "state": "patrols", "view": "card", "tab": "History", "click": ["[data-area=\"patrols\"]", ".record >> nth=1", ".patrol-photos-ask"], "wait": ".patrol-photos .info-line" }
       ]
     },
     {
@@ -727,6 +874,61 @@
       "title": "Settings, the states of the camera",
       "width": 1440,
       "height": null,
+      "stage": "now",
+      "later": "Nothing: all is built.",
+      "demo": null
+    },
+    {
+      "file": "settings-maintenance-wide.html",
+      "title": "Settings, maintenance",
+      "width": 1440,
+      "height": 900,
+      "stage": "now",
+      "later": "Nothing: all is built.",
+      "demo": [{ "state": "device-settings", "view": "panel", "tab": "Settings", "click": ".group-button:nth-child(6)" }]
+    },
+    {
+      "file": "settings-maintenance-medium.html",
+      "title": "Settings, maintenance on a medium card",
+      "width": 900,
+      "height": 1000,
+      "stage": "now",
+      "later": "Nothing: all is built.",
+      "demo": [{ "state": "device-settings", "view": "panel", "tab": "Settings", "click": ".group-button:nth-child(6)" }]
+    },
+    {
+      "file": "settings-maintenance-phone.html",
+      "title": "Settings, maintenance on a phone",
+      "width": 390,
+      "height": null,
+      "stage": "now",
+      "later": "Nothing: all is built.",
+      "demo": [{ "state": "device-settings", "view": "card", "tab": "Settings", "click": ".group-button:nth-child(6)" }]
+    },
+    {
+      "file": "settings-maintenance-states-wide.html",
+      "title": "Settings, the states of maintenance",
+      "width": 1440,
+      "height": null,
+      "stage": "now",
+      "later": "Nothing: all is built.",
+      "demo": null
+    },
+    {
+      "file": "settings-parts-states-wide.html",
+      "title": "Settings, the parts in Maintenance: resetting a counter",
+      "width": 1440,
+      "height": null,
+      "stage": "now",
+      "later": "All is built: the rows as buttons with a chevron, the amber row at 20% or less with \"Replace soon\" or \"Clean soon\" on its own line, the hint of each part at the top of the tile, the sentence about the counter and the question under it, sending, the notice after no answer under the row, and controls: false, where the tile has the hint alone.",
+      "demo": null
+    },
+    {
+      "file": "settings-parts-phone.html",
+      "title": "Settings, the hints on the parts on a phone",
+      "width": 1330,
+      "height": null,
+      "screens": "Three phone screens of 390×844 px, scrolled to Parts: the filter opened, the strainer of the dock opened, and without the controls.",
       "stage": "now",
       "later": "Nothing: all is built.",
       "demo": null

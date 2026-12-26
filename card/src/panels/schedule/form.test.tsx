@@ -12,7 +12,10 @@ import { createTranslator } from '../../i18n';
 import { mount, noFacts, noSchedules, texts, VACUUM } from '../../testing/fake-hass';
 import { HOUSE, houseGrid } from '../../testing/zones';
 import type { Form } from '../../ui/form';
+import { finger, guardTaps } from '../../testing/finger';
+import { QUICK } from '../../ui/press';
 import { ScheduleTab } from './index';
+import { mapViewOf } from '../../testing/map-view';
 
 const ALL = liveSchedules.schedules as SchedulesPayload;
 const recorded = (digit: number) => ALL.entries.find(({ id }) => id.endsWith(String(digit).padStart(2, '0')))!;
@@ -47,7 +50,7 @@ interface Given {
 /** The tab with the memory and the controls that the shell keeps, so that it can go and come back. */
 async function show(first: Given = {}) {
   const memory: ScheduleMemory = { open: first.open ?? null, draft: null, offer: first.offer === undefined ? OFFER : first.offer };
-  const kept = { photoChanges: new PhotoChanges(), failedPictures: new Set(), mapShape: {}, mapZoom: { places: new Map() } };
+  const kept = { photoChanges: new PhotoChanges(), failedPictures: new Set(), mapShape: {}, mapZoom: { places: new Map() }, mapView: mapViewOf() };
   let given = first;
   let sending: ScheduleControls['sending'] = null;
   let settle: ((answer: ControlAnswer) => void) | null = null;
@@ -169,6 +172,54 @@ afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
   document.body.replaceChildren();
+});
+
+describe('Save and the question of Delete', () => {
+  it.each([
+    ['Delete, as its question comes', false],
+    ['Cancel of the question, as it goes', true],
+  ])('takes no second tap of a double tap on %s, but a key on the question at once', async (_name, asked) => {
+    const { later, leave } = await guardTaps();
+    const { root, send } = await show({ open: ROOMS.id });
+    await press(day(root, 'Saturday'));
+    const ofDelete = (name: string) => [...root.querySelectorAll<HTMLElement>('.schedule-delete button')].find((one) => one.textContent === name)!;
+    if (asked) {
+      await press(ofDelete('Delete'));
+      later(2 * QUICK);
+    }
+    await finger(ofDelete(asked ? 'Cancel' : 'Delete'));
+    expect(root.querySelector('.part-question') === null).toBe(asked);
+    later(200);
+    await finger(save(root));
+    expect(send).not.toHaveBeenCalled();
+    if (!asked) {
+      const key = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+      expect(ofDelete('Cancel').dispatchEvent(key)).toBe(true);
+    }
+    later(QUICK);
+    await finger(save(root));
+    expect(send.mock.calls.map(([call]) => call.action)).toEqual(['save_schedule']);
+    leave();
+  });
+});
+
+describe('a double tap where the list and the form take each other\'s place', () => {
+  it.each([
+    ['a row, as its form comes with Save', null, 'save_schedule'],
+    ['Cancel, as the list comes back with its switches', ROOMS.id, 'switch_schedule'],
+  ])('sends nothing by its second tap on %s', async (_name, open, action) => {
+    const { later, leave } = await guardTaps();
+    const { root, send } = await show({ open, form: 'narrow' });
+    const under = () => (open === null ? save(root) : flip(root, WHOLE.id));
+    await finger(open === null ? opener(root, ROOMS.id) : cancel(root));
+    later(200);
+    await finger(under());
+    expect(send).not.toHaveBeenCalled();
+    later(QUICK);
+    await finger(under());
+    expect(send.mock.calls.map(([call]) => call.action)).toEqual([action]);
+    leave();
+  });
 });
 
 describe('the form of a new clean', () => {
@@ -304,7 +355,7 @@ describe('the form of a new clean', () => {
     expect(line(root)).toBe('');
     await again({ grid: null });
     expect([line(root), save(root).getAttribute('aria-disabled')]).toEqual(['', 'true']);
-    expect(root.querySelector('.schedule-what')!.textContent).toContain('The rooms of the map are not known yet');
+    expect(root.querySelector('.schedule-what')!.textContent).toContain('The rooms of the map are not known yet.');
     await again({ grid: gridWith('v2') });
     expect(line(root)).toBe('The map changed. Choose the rooms again.');
   });
@@ -455,7 +506,7 @@ describe('the form of a clean of the list', () => {
     const { root, again, answer, memory } = await show({ open: ROOMS.id });
     await press(day(root, 'Tuesday'));
     await press(named(root, 'Delete'));
-    await press(root.querySelector('.part-question .part-reset'));
+    await press(root.querySelector('.part-question .danger'));
     // The list says it before the answer.
     await again({ entries: [WHOLE] });
     expect(field(root)!.value).toBe('10:15');

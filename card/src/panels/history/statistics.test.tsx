@@ -84,6 +84,14 @@ describe('the cleans over time', () => {
     expect(texts(root, '.bar-label')).toEqual(['', '23 Nov', '', '7 Dec', '', '21 Dec']);
   });
 
+  it('always label the chosen week, and then not the two beside it', async () => {
+    const root = await show(figures);
+    await settle(() => bars(root)[3].click());
+    expect(texts(root, '.bar-label')).toEqual(['9 Nov', '', '', '30 Nov', '', '', '21 Dec']);
+    await settle(() => bars(root)[4].click());
+    expect(texts(root, '.bar-label')).toEqual(['9 Nov', '', '23 Nov', '', '7 Dec', '', '21 Dec']);
+  });
+
   it('show another week at a tap, with a minimum where a clean does not tell, and no row without a patrol', async () => {
     const root = await show(figures);
     await settle(() => bars(root).at(-2)!.click());
@@ -224,7 +232,7 @@ describe('the statistics without figures', () => {
     [
       'refused',
       { status: 'error', code: 'unavailable' },
-      'The data is not available right now. Try again later.',
+      'The data is not available right now. Come back to it in a moment.',
       true,
       'not there (unavailable)',
     ],

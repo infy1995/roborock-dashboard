@@ -19,10 +19,13 @@ export type PinData = Pick<
   'live' | 'obstaclePhoto' | 'usePhotos' | 'starPhoto' | 'deletePhoto' | 'photoChanges'
 >;
 
-type PhotoState = 'loading' | 'shown' | 'no_photo' | 'busy' | 'unavailable';
+/** Why no photo came. */
+type NoPhoto = 'no_photo' | 'busy' | 'unavailable';
+
+type PhotoState = 'loading' | 'shown' | NoPhoto;
 
 /** What a refusal of the photo command means to the user. */
-export function refusalState(code: string): PhotoState {
+export function refusalState(code: string): NoPhoto {
   if (code === 'busy') {
     return 'busy';
   }

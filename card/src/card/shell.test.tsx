@@ -1,5 +1,6 @@
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
+import roomAdvice from '../../../tests/fixtures/websocket/room_advice.json';
 import commands from '../../../tests/fixtures/websocket/commands.json';
 import historyExample from '../../../tests/fixtures/websocket/history.json';
 import liveActive from '../../../tests/fixtures/websocket/live_active.json';
@@ -25,10 +26,12 @@ import {
   texts,
   VACUUM,
 } from '../testing/fake-hass';
+import { finger } from '../testing/finger';
 import { EMPTY_ZONE, HOUSE, HOUSE_FRAME, ROOM_ZONE } from '../testing/zones';
 import type { PanelControls } from './panels';
 import { PANELS, type DashboardData, type PanelDef, type PanelProps } from './panels';
 import { MapPicture } from '../ui/map-picture';
+import { QUICK } from '../ui/press';
 import type { RoomChoice } from '../ui/room-choice';
 import { CLEAN_OVER_MS } from '../data/clean-actions';
 import { newCardMemory, Shell } from './shell';
@@ -207,8 +210,10 @@ describe('shell', () => {
   it('a long state is kept whole in the pill', async () => {
     const long = 'Returning to the dock to empty the bin and wash the mop, then charging again '.repeat(3).trim();
     const { root } = await show(both, {}, { state: 'returning', stateText: long });
-    // Never cut: the row wraps and the pill grows (the stylesheet; panel.spec).
-    expect(root.querySelector('header .state-pill')!.textContent).toBe(long);
+    // A phone cuts it on the screen only (the stylesheet; now-layout.spec): the text and the title are whole.
+    const pill = root.querySelector('header .state-pill')!;
+    expect(pill.textContent).toBe(long);
+    expect(pill.getAttribute('title')).toBe(long);
   });
 
   describe('the room in the pill', () => {
@@ -306,7 +311,7 @@ describe('shell', () => {
     // The icon beside it is decoration, filled to the level.
     expect(root.querySelector('.battery svg')?.getAttribute('aria-hidden')).toBe('true');
     expect(root.querySelector('.battery .battery-level')).not.toBeNull();
-    expect(root.querySelector('.battery .battery-bolt')).toBeNull();
+    expect(root.querySelector('.battery .battery-charging')).toBeNull();
     await settle(() => fake.latest('live').send({ ...liveIdle, battery: null }));
     expect(root.querySelector('.battery')?.textContent).toBe('Battery –');
     expect(root.querySelector('.battery .battery-level')).toBeNull();
@@ -375,7 +380,7 @@ describe('shell', () => {
     });
 
     it('says the words in Polish too', async () => {
-      expect((await dock('docked', 'emptying_the_bin', null, 'pl')).pill.textContent).toBe('Opróżnianie pojemnika');
+      expect((await dock('docked', 'emptying_the_bin', null, 'pl')).pill.textContent).toBe('Opróżnia pojemnik');
       expect((await dock('docked', null, 'on', 'pl')).pill.textContent).toBe('W stacji · suszenie');
     });
 
@@ -386,10 +391,11 @@ describe('shell', () => {
       expect((await dock('returning', null, null)).pill.textContent).toBe('Returning to dock');
     });
 
-    it('says in both places that the clean is unfinished, and that it charges only while it does', async () => {
+    it('says in both places that the clean is unfinished, and in the pill that it charges, only while it does', async () => {
       const said = async (code: string, more: Partial<LivePayload>, language = 'en') => {
         const { pill, headline } = await dock('docked', code, 'on', language, { clean_open: true, ...more });
-        expect(headline).toBe(pill.textContent);
+        // The pill says where it stands: the headline only that it is not done.
+        expect(headline).toBe(language === 'pl' ? 'Niedokończone' : 'Unfinished');
         expect(pill.classList.contains('chip-neutral')).toBe(true);
         expect(pill.querySelector('.chip-dot')!.className.trim()).toBe('chip-dot success');
         return pill.textContent;
@@ -462,7 +468,7 @@ describe('shell', () => {
 
   it('starts the state in the pill with a capital letter', async () => {
     const { root } = await show(both, {}, { state: 'docked', stateText: 'zadokowany' });
-    expect(root.querySelector('header .state-pill')!.textContent).toBe('Zadokowany');
+    expect(root.querySelector('header .state-pill')!.textContent).toBe('Docked');
   });
 
   it.each([
@@ -490,7 +496,7 @@ describe('shell', () => {
       },
     });
     await settle(() => fake.latest('live').send({ ...liveIdle, battery: 82 }));
-    expect(root.querySelector('.battery .battery-bolt')).not.toBeNull();
+    expect(root.querySelector('.battery .battery-charging')).not.toBeNull();
   });
 });
 
@@ -546,14 +552,14 @@ describe('shell and the photos', () => {
     const tabs = () => texts(root, 'nav button');
     expect(tabs()).toEqual(['Now', 'History']);
     await live(fake, false);
-    expect(tabs()).toEqual(['Now', 'History']);
+    expect(tabs()).toEqual(['Now', 'History', 'Settings']);
     // An older integration does not send it.
     await live(fake);
-    expect(tabs()).toEqual(['Now', 'History']);
+    expect(tabs()).toEqual(['Now', 'History', 'Settings']);
     await live(fake, true);
-    expect(tabs()).toEqual(['Now', 'History', 'Photos']);
+    expect(tabs()).toEqual(['Now', 'History', 'Photos', 'Settings']);
     await live(fake, false);
-    expect(tabs()).toEqual(['Now', 'History']);
+    expect(tabs()).toEqual(['Now', 'History', 'Settings']);
   });
 
   it('never takes the open panel away', async () => {
@@ -566,11 +572,11 @@ describe('shell and the photos', () => {
       fake.latest('live').send({ ...liveIdle, has_photos_tab: false, battery: 41 }),
     );
     expect(root.querySelector('.battery')?.textContent).toBe('Battery 41%');
-    expect(texts(root, 'nav button')).toEqual(['Now', 'History', 'Photos']);
+    expect(texts(root, 'nav button')).toEqual(['Now', 'History', 'Photos', 'Settings']);
     expect(root.querySelector('[aria-current="page"]')?.textContent).toBe('Photos');
     expect(subscribed(fake)).toHaveLength(1);
     await settle(() => button(root, 'Now')!.click());
-    expect(texts(root, 'nav button')).toEqual(['Now', 'History']);
+    expect(texts(root, 'nav button')).toEqual(['Now', 'History', 'Settings']);
   });
 
   it('logs whether the Photos tab is there, once for each change', async () => {
@@ -759,7 +765,7 @@ describe('shell and the photos', () => {
     const { root, fake } = await show(PANELS);
     await settle(() => fake.latest('live').send({ ...liveSchedules, schedules: { ...liveSchedules.schedules, next } }));
     const link = root.querySelector<HTMLElement>('.next-clean .section-action')!;
-    link.focus();
+    // Without a focus, as after a tap in Safari on an iPhone.
     await settle(() => link.click());
     expect(root.querySelector(place)).not.toBeNull();
     expect(document.activeElement).toBe(root.querySelector(place));
@@ -880,6 +886,14 @@ describe('shell and the photos', () => {
       'busy',
     );
     expect(JSON.stringify(debug.mock.calls)).not.toContain(UID);
+  });
+
+  it('asks for the photos of a patrol at one place, and gives their links or the code', async () => {
+    const card = await data(() => Promise.resolve({ urls: ['/photo?authSig=a'], extra: 1 }));
+    expect(await card.data.patrolPhotos(1700090000, 1)).toStrictEqual({ urls: ['/photo?authSig=a'] });
+    expect(card.calls).toStrictEqual([
+      { type: 'roborock_dashboard/patrol_photos', entity_id: VACUUM, record: 1700090000, point: 1 },
+    ]);
   });
 
   it('returns and logs the code of a refused change, without the photo', async () => {
@@ -1261,6 +1275,33 @@ describe('shell and the map', () => {
     expect(root.querySelector<HTMLElement>('.map-zoom')!.style.transform).toBe(
       'translate(-25%, -25%) scale(1.5)',
     );
+    vi.restoreAllMocks();
+  });
+
+  it('keeps the layers of the map for each vacuum apart', async () => {
+    vi.spyOn(console, 'debug').mockImplementation(() => {});
+    const memory = newCardMemory();
+    const layers: PanelDef = {
+      id: 'now', titleKey: 'panel.now', icon: 'now',
+      component: ({ data: { mapView } }) => (
+        <p>
+          <button onClick={() => { mapView.setObstacles(false); mapView.setCleaned(true); }}>turn</button>
+          <i>{`${mapView.obstacles} ${mapView.cleaned}`}</i>
+        </p>
+      ),
+    };
+    const hass = fakeHass({ connection: fakeConnection().connection });
+    const of = (entityId: string) => (
+      <Shell hass={hass} entityId={entityId} name="Robot" state="docked" stateText="Docked" panels={[layers]} t={createTranslator('en')} memory={memory} />
+    );
+    const root = await mount(of(VACUUM));
+    await settle(() => button(root, 'turn')!.click());
+    expect(texts(root, 'i')).toEqual(['false true']);
+    await mount(of('vacuum.other'), root);
+    expect(texts(root, 'i')).toEqual(['true false']);
+    await mount(of(VACUUM), root);
+    expect(texts(root, 'i')).toEqual(['false true']);
+    localStorage.clear();
     vi.restoreAllMocks();
   });
 
@@ -1749,7 +1790,8 @@ describe('the rooms of the shell', () => {
     );
   }
 
-  async function showRooms(answer: object) {
+  /** `grids`: what `map_rooms` answers first; the example after them. */
+  async function showRooms(answer: object, grids: (object | null)[] = []) {
     const fake = fakeConnection();
     const sent: { type: string; action?: string }[] = [];
     const hass = fakeHass({
@@ -1759,30 +1801,32 @@ describe('the rooms of the shell', () => {
         sent.push(message as { type: string });
         const reply =
           type === 'roborock_dashboard/map_rooms'
-            ? example
+            ? grids.length > 0 ? grids.shift() : example
             : type === 'roborock_dashboard/read_cleaning'
               ? { read: 'busy', cleaning: null }
               : answer;
         return Promise.resolve(reply as T);
       },
     });
-    const root = await mount(
+    const shell = (state: string) => (
       <Shell
         hass={hass}
         entityId={VACUUM}
         name="Robot"
-        state="docked"
-        stateText="Docked"
+        state={state}
+        stateText={state}
         panels={[{ id: 'now', titleKey: 'panel.now', icon: 'now', component: Probe }]}
         t={createTranslator('en')}
-      />,
+      />
     );
+    const root = await mount(shell('docked'));
     const live = (version: string) => ({ ...liveActive, active: false, clean_open: false, state: 'charging', task_rooms: null, map_rooms_version: version });
     await settle(() => fake.latest('live').send(live(example.version)));
     return {
       root,
       sent,
       fake,
+      inState: (state: string) => settle(() => render(shell(state), root)),
       send: (version: string, more: object = {}) => settle(() => fake.latest('live').send({ ...live(version), ...more })),
     };
   }
@@ -1795,6 +1839,23 @@ describe('the rooms of the shell', () => {
     // The live payload moved on: the grid read for the old version is not used.
     await send('ffffffffffffffff');
     expect(texts(root, '.panel p')).toEqual(['rooms no grid []']);
+  });
+
+  it('knows the rooms again after a reload of the integration that brings the same version', async () => {
+    const grids: null[] = [];
+    const { root, sent, send, inState } = await showRooms({ code: 'ok' }, grids);
+    await act(() => button(root, 'rooms')!.click());
+    expect(texts(root, '.panel p')).toEqual(['rooms grid []']);
+    await inState('unavailable');
+    // Core's vacuum is back before the integration has read the map.
+    grids.push(null);
+    await inState('docked');
+    await settle();
+    expect(texts(root, '.panel p')).toEqual(['rooms no grid []']);
+    await send(example.version);
+    await settle();
+    expect(texts(root, '.panel p')).toEqual(['rooms grid []']);
+    expect(sent.filter(({ type }) => type === 'roborock_dashboard/map_rooms')).toHaveLength(3);
   });
 
   describe('in an error with rooms or zones chosen', () => {
@@ -2022,12 +2083,12 @@ describe('the cleaning settings of the shell', () => {
     const more = { clean_open: true, active: true };
     const { root } = await showSettings(undefined, 'docked', PANELS, liveActive, undefined, more);
     expect(texts(root, '.controls .control-note')).toEqual([
-      'Resume continues this clean. The vacuum may also go on by itself once charged.',
+      'Tap “Resume” to continue this clean. To end it, tap “Resume”, then “End and go to the dock”. The vacuum may also go on by itself once charged.',
     ]);
     // With the hours of do not disturb, of which the integration tells, both.
     const quiet = { ...more, notes: { ...(liveActive.notes as LivePayload['notes'])!, quiet_hours: ['22:00', '07:00'] as [string, string] } };
     expect(texts((await showSettings(undefined, 'docked', PANELS, liveActive, undefined, quiet)).root, '.controls .control-note')).toEqual([
-      'Resume continues this clean. The vacuum may also go on by itself once charged, but during Do not disturb (22:00–07:00) it may not.',
+      'Tap “Resume” to continue this clean. To end it, tap “Resume”, then “End and go to the dock”. The vacuum may also go on by itself once charged, but during Do not disturb (22:00–07:00) it may not.',
     ]);
   });
 
@@ -2057,7 +2118,7 @@ describe('the cleaning settings of the shell', () => {
       <Shell hass={hass} entityId={VACUUM} name="Robot" state="docked" stateText="Docked" panels={PANELS} t={createTranslator('en')} />,
     );
     await settle(() => fake.latest('live').send({ ...liveActive, active: false, clean_open: false, state: 'charging' }));
-    expect(texts(root, '.now-warnings li')).toEqual(['Vacuum: LiDAR blockedCheck that nothing blocks the laser turret on top of the robot.']);
+    expect(texts(root, '.now-warnings li')).toEqual(['Vacuum: LiDAR blockedCheck that nothing blocks the laser turret on top of the vacuum.']);
     expect(texts(root, '.station dt')).toEqual(['Floor cleaning solution']);
     expect(texts(root, '.station dd')).toEqual(['empty or removed']);
   });
@@ -2072,11 +2133,11 @@ describe('the cleaning settings of the shell', () => {
 
   it('offline the section only says so, and with controls false not even that', async () => {
     const { root } = await showSettings(undefined, 'unavailable');
-    expect(texts(root, '.controls .control-note')).toEqual(['The vacuum is offline.']);
+    expect(texts(root, '.controls .control-note')).toEqual(['The vacuum is offline. Check that it is on and has Wi-Fi. What you see may be out of date.']);
     expect(root.querySelector('.controls .control')).toBeNull();
     // The robot's own offline state, which core reports as an error.
     const own = await showSettings(undefined, 'error', PANELS, liveActive, undefined, { state: 'device_offline' });
-    expect(texts(own.root, '.controls .control-note')).toEqual(['The vacuum is offline.']);
+    expect(texts(own.root, '.controls .control-note')).toEqual(['The vacuum is offline. Check that it is on and has Wi-Fi. What you see may be out of date.']);
     expect(own.root.querySelector('.controls .control, .controls .setting-rows, .controls .settings-line')).toBeNull();
     expect((await showSettings(false, 'unavailable')).root.querySelector('.controls')).toBeNull();
     expect((await showSettings(false, 'error')).root.querySelector('.controls')).toBeNull();
@@ -2086,6 +2147,64 @@ describe('the cleaning settings of the shell', () => {
     const { root, calls } = await showSettings(undefined, 'error');
     expect(root.querySelector('.setting-rows')).not.toBeNull();
     expect(reads(calls)).toBe(0);
+  });
+
+  it('on patrol shows the settings, dimmed, under the sentence, asks for nothing, and finds the robot', async () => {
+    // Core has no word for a patrol: its vacuum is unknown.
+    const { root, calls } = await showSettings(undefined, 'unknown', PANELS, liveActive, undefined, {
+      state: 'patrol', map_rooms_version: null, obstacles: null, rooms: {},
+    });
+    const pill = root.querySelector('.state-pill')!;
+    expect([pill.textContent, pill.className]).toEqual(['Patrol', expect.stringContaining('primary')]);
+    expect(texts(root, '.controls .info-line')).toEqual(['The vacuum is on patrol, not cleaning. You can stop it in the Roborock app.']);
+    expect(root.querySelector('.setting-rows')).not.toBeNull();
+    expect(root.querySelector('.settings-line')!.getAttribute('aria-disabled')).toBe('true');
+    expect(root.querySelector('.control, .clean-tabs, .routines')).toBeNull();
+    expect(root.querySelector('.find-robot')).not.toBeNull();
+    expect(calls.filter(({ type }) => type === READ || type.includes('room'))).toEqual([]);
+  });
+
+  describe('the advice to vacuum before mopping', () => {
+    const DAY = 86_400_000;
+    const { cleaning } = liveActive as unknown as LivePayload;
+    async function advice(state: string, mode: string, days: number | null, more: Partial<LivePayload> = {}) {
+      const { root, fake } = await showSettings(undefined, state, PANELS, liveActive, undefined, {
+        cleaning: { ...cleaning!, mode }, ...more,
+      });
+      const [newest] = historyExample.records;
+      const at = (ago: number) => new Date(Date.now() - ago).toISOString();
+      const records = days === null ? [] : [{ ...newest, begin: at(days * DAY + 3_600_000), end: at(days * DAY) }];
+      // A patrol of today is no clean.
+      const patrols = { records: [{ ...newest, begin: at(7_200_000), end: at(3_600_000) }], total: 1 };
+      await settle(() => fake.latest('history').send({ ...historyExample, records, total: records.length, patrols }));
+      return texts(root, '.control-advice');
+    }
+
+    it('stands where the vacuum could start to mop, days after the last clean', async () => {
+      expect(await advice('docked', 'mop', 4.2)).toEqual(['The last clean was 4 days ago. It is worth vacuuming before mopping.']);
+      expect(await advice('idle', 'mop', 4.2, { state: 'idle' })).toHaveLength(1);
+    });
+
+    it('goes by the end in the live timeline while the record of that clean is not read yet', async () => {
+      const ended = (days: number) => ({
+        events: [{ type: 'task_end', time: Math.round((Date.now() - days * DAY) / 1000), raw_type: 0, values: {} }],
+      });
+      expect(await advice('docked', 'mop', 4.2, ended(0.1))).toEqual([]);
+      // That of the clean the history has changes nothing.
+      expect(await advice('docked', 'mop', 4.2, ended(4.2))).toHaveLength(1);
+    });
+
+    it.each([
+      ['another mode', 'docked', 'vac_and_mop', 4.2, {}],
+      ['a clean of yesterday', 'docked', 'mop', 1, {}],
+      ['no history', 'docked', 'mop', null, {}],
+      ['a clean that runs', 'cleaning', 'mop', 4.2, { active: true, clean_open: true, state: 'cleaning' }],
+      ['an unfinished clean', 'docked', 'mop', 4.2, { active: true, clean_open: true }],
+      ['the work of the dock', 'docked', 'mop', 4.2, { state: 'emptying_the_bin' }],
+      ['an error', 'error', 'mop', 4.2, { state: 'error' }],
+    ] as const)('is not there with %s', async (_, state, mode, days, more) => {
+      expect(await advice(state, mode, days, more)).toEqual([]);
+    });
   });
 
   it('controls false reads nothing and shows no rows', async () => {
@@ -2111,10 +2230,14 @@ describe('the cleaning settings of the shell', () => {
       return <p>{data.controls ? String(data.controls.cleaning?.mode ?? 'no settings') : 'no controls'}</p>;
     }
     const probe: PanelDef[] = [{ id: 'now', titleKey: 'panel.now', icon: 'now', component: Probe }];
-    const shown = async (state: string) => texts((await showSettings(undefined, state, probe)).root, '.panel p');
+    const shown = async (state: string, more: Partial<LivePayload> = {}) =>
+      texts((await showSettings(undefined, state, probe, liveActive, undefined, more)).root, '.panel p');
     expect(await shown('docked')).toEqual(['vac_then_mop']);
     expect(await shown('unavailable')).toEqual(['no settings']);
     expect(await shown('unknown')).toEqual(['no settings']);
+    // A patrol is told by the live data alone, which may be older than the loss of the vacuum.
+    expect(await shown('unknown', { state: 'patrol' })).toEqual(['vac_then_mop']);
+    expect(await shown('unavailable', { state: 'patrol' })).toEqual(['no settings']);
   });
 
   it('a tap on the dimmed Mode row reads once', async () => {
@@ -2222,6 +2345,7 @@ it("the reset of a part's counter goes from its row to the integration, once", a
     />,
   );
   await settle(() => fake.latest('live').send(liveIdle));
+  await settle(() => root.querySelector<HTMLButtonElement>('.maintenance')!.click());
   await settle(() => root.querySelector<HTMLButtonElement>('button.part')!.click());
   await settle(() => button(root, 'Reset the counter')!.click());
   const sent = () => calls.filter((call) => (call as { action?: string }).action === 'reset_part');
@@ -2279,12 +2403,25 @@ describe('shell: find the robot', () => {
     return { root, fake, calls, again: () => act(() => render(element(), root)) };
   }
 
+  it('takes no second tap of a double tap on a tab, whose shorter page may bring it under the finger', async () => {
+    const now = vi.spyOn(performance, 'now').mockReturnValue(1_000_000);
+    const send = vi.fn(() => Promise.resolve());
+    const { root } = await mountShell(send);
+    await finger(button(root, 'Photos')!);
+    await finger(find(root)!);
+    expect(send).not.toHaveBeenCalled();
+    now.mockReturnValue(1_000_000 + QUICK);
+    await finger(find(root)!);
+    expect(send).toHaveBeenCalledOnce();
+    await act(() => render(null, root));
+  });
+
   it('is in the header on every tab, a round button before the battery', async () => {
     const { root } = await mountShell(vi.fn(() => Promise.resolve()));
     for (const tab of ['Now', 'History', 'Photos']) {
       await settle(() => button(root, tab)?.click());
       const found = find(root)!;
-      expect([found.getAttribute('aria-label'), found.title]).toEqual(['Find the robot', 'Find the robot']);
+      expect([found.getAttribute('aria-label'), found.title]).toEqual(['Find the vacuum', 'Find the vacuum']);
       expect(found.classList.contains('icon-button')).toBe(true);
       expect(found.closest('header .header-end')).not.toBeNull();
       expect(found.nextElementSibling?.classList.contains('battery')).toBe(true);
@@ -2358,7 +2495,7 @@ describe('shell: find the robot', () => {
       // Its own name, beside the group of the warnings.
       expect([notice(root)!.getAttribute('role'), notice(root)!.getAttribute('aria-label')]).toEqual([
         'group',
-        'Find the robot',
+        'Find the vacuum',
       ]);
       expect(notice(root)!.previousElementSibling?.tagName).toBe('NAV');
       expect(notice(root)!.nextElementSibling?.classList.contains('panel')).toBe(true);
@@ -2976,7 +3113,8 @@ describe('core’s start where it must not go', () => {
   });
 
   it.each([
-    ['docked, on its way there by the robot', 'docked', { ...open, state: 'charging', returning: true }],
+    ['docked and at work, on its way there by the robot', 'docked', { ...open, state: 'emptying_the_bin', returning: true }],
+    ['docked after the clean ended, on its way there', 'docked', { ...open, state: 'charging', returning: true, events: ended }],
     ['idle, on its way there by the robot', 'idle', { ...open, state: 'idle', returning: true }],
     ['docked after the clean ended', 'docked', { ...open, state: 'charging', events: ended }],
     ['idle after the clean ended', 'idle', { ...open, state: 'idle', events: ended }],
@@ -3001,7 +3139,8 @@ describe('core’s start where it must not go', () => {
 
   it.each([
     ['the live data arrives', 'paused', null, { ...open, state: 'paused' }],
-    ['the robot says the way is over', 'docked', { ...open, state: 'charging', returning: true }, { ...open, state: 'charging' }],
+    ['the robot says the way is over', 'idle', { ...open, state: 'idle', returning: true }, { ...open, state: 'idle' }],
+    ['the dock is done with the bin', 'docked', { ...open, state: 'emptying_the_bin', returning: true }, { ...open, state: 'charging', returning: true }],
     ['core shows the clean closed', 'docked', { ...open, state: 'charging', events: ended }, { ...open, clean_open: false, state: 'charging' }],
   ])('offers its button again once %s', async (_, state, before, after) => {
     const { main, push } = await card(state);
@@ -3125,7 +3264,7 @@ describe('an area added to a clean, in the shell', () => {
 
   it.each([
     ['a refusal', () => Promise.resolve({ code: 'refused', reason: 'robot_busy' }), "The vacuum is busy now. Try again when it's free."],
-    ['no answer', () => Promise.resolve({ code: 'timeout' }), "The vacuum didn't confirm the area; it may have taken it."],
+    ['no answer', () => Promise.resolve({ code: 'timeout' }), "The vacuum didn't confirm the area. It may have taken it anyway."],
   ])('stays for another tap after %s, which is told', async (_, how, text) => {
     const { now, answers } = await drawing();
     answers(how);
@@ -3191,16 +3330,17 @@ describe('shell and the settings of the vacuum', () => {
   });
   const asked = (calls: object[]) => calls.filter((call) => (call as { type: string }).type === ASK.type);
 
-  it('has the Settings tab, the last one, only with something to set', async () => {
+  it('has the Settings tab, the last one, on every vacuum once its data is there', async () => {
     const { root, fake, calls } = await show(PANELS);
     const live = (payload: object) => settle(() => fake.latest('live').send(payload));
+    expect(texts(root, 'nav button')).not.toContain('Settings');
     await live(liveIdle);
-    expect(texts(root, 'nav button')).toEqual(['Now', 'History']);
-    // An older integration sends none of it.
+    expect(texts(root, 'nav button')).toEqual(['Now', 'History', 'Settings']);
+    // An older integration sends none of the settings: the parts are core's.
     const older: Partial<LivePayload> = { ...(liveIdle as unknown as LivePayload) };
     delete older.device_settings;
     await live(older);
-    expect(texts(root, 'nav button')).toEqual(['Now', 'History']);
+    expect(texts(root, 'nav button')).toEqual(['Now', 'History', 'Settings']);
     await live({ ...DOCK, has_photos_tab: true });
     expect(texts(root, 'nav button')).toEqual(['Now', 'History', 'Photos', 'Settings']);
     expect(debug).toHaveBeenCalledWith('roborock-dashboard-card: the %s tab is %s', 'settings', 'shown');
@@ -3208,7 +3348,7 @@ describe('shell and the settings of the vacuum', () => {
     expect(asked(calls)).toEqual([]);
   });
 
-  it('has the values read as the tab opens and as the connection is back, and keeps it open without rows', async () => {
+  it('has the values read as the tab opens and as the connection is back, and stays open without rows', async () => {
     const { root, fake, calls } = await show(PANELS);
     await settle(() => fake.latest('live').send(DOCK));
     await settle(() => button(root, 'Settings')!.click());
@@ -3219,12 +3359,24 @@ describe('shell and the settings of the vacuum', () => {
     expect(asked(calls)).toHaveLength(2);
     await settle(() => fake.latest('live').send(liveIdle));
     expect(texts(root, 'nav button')).toEqual(['Now', 'History', 'Settings']);
-    expect(root.querySelector('.panel .notice')?.textContent).toBe('The data is not available right now. Try again later.');
+    expect(texts(root, '.settings-body h3')).toEqual(['Parts']);
     // Opened again it asks again.
     await settle(() => button(root, 'Now')!.click());
     await settle(() => fake.latest('live').send(DOCK));
     await settle(() => button(root, 'Settings')!.click());
     expect(asked(calls)).toHaveLength(3);
+  });
+
+  it('has the values asked for again when the tab was opened before the integration was back', async () => {
+    // The fake connection answers without an ok.
+    const rows = DOCK.device_settings!.dock!.rows.map((row) => (row.key === 'dry_status' ? { ...row, status: 'unasked' as const, value: null } : row));
+    const forgotten = () => ({ ...DOCK, device_settings: { dock: { ...DOCK.device_settings!.dock!, rows } } });
+    const { root, fake, calls } = await show(PANELS);
+    await settle(() => fake.latest('live').send(forgotten()));
+    await settle(() => button(root, 'Settings')!.click());
+    expect(asked(calls)).toHaveLength(1);
+    await settle(() => fake.latest('live').send(forgotten()));
+    expect(asked(calls)).toHaveLength(2);
   });
 
   it('has nothing read while the page is hidden, and the values once more on each return', async () => {
@@ -3293,19 +3445,49 @@ describe('shell and the settings of the vacuum', () => {
     );
   });
 
-  it('has a tab for the jobs of the dock alone, but not with controls: false', async () => {
-    const alone = { ...DOCK, device_settings: { dock: { rows: [], actions: DOCK.device_settings!.dock!.actions } } };
-    for (const controls of [true, false]) {
-      const { root, fake } = await show(PANELS, {}, { state: 'docked', stateText: 'Docked', controls });
-      await settle(() => fake.latest('live').send(alone));
-      expect(texts(root, 'nav button').includes('Settings')).toBe(controls);
-    }
+  // Safari on an iPhone gives a tapped button no focus.
+  it.each([['with the keyboard', true], ['by a tap that gave it no focus', false]])('the row Maintenance of Now opens its group with the focus, %s, and asks the vacuum for nothing', async (_how, focused) => {
+    const { root, fake, calls } = await show(PANELS);
+    await settle(() => fake.latest('live').send(DOCK));
+    const row = root.querySelector<HTMLElement>('.maintenance')!;
+    if (focused) row.focus();
+    await settle(() => row.click());
+    expect(root.querySelector('nav [aria-current]')!.textContent).toBe('Settings');
+    const group = root.querySelector('.group-button[aria-current]')!;
+    expect(group.textContent).toBe('Maintenance');
+    expect(document.activeElement).toBe(group);
+    expect(asked(calls)).toEqual([]);
+    expect(debug).toHaveBeenCalledWith('roborock-dashboard-card: maintenance: the row went with the focus; the focus goes to %s', 'the current group');
+  });
+
+  it('the focus goes to the open tab where Maintenance is the only group', async () => {
+    const { root, fake } = await show(PANELS);
+    await settle(() => fake.latest('live').send(liveIdle));
+    const row = root.querySelector<HTMLElement>('.maintenance')!;
+    row.focus();
+    await settle(() => row.click());
+    expect(document.activeElement).toBe(button(root, 'Settings'));
+  });
+
+  it('has the values read again after a reload of the integration, which forgets them', async () => {
+    const { root, fake, calls } = await show(PANELS);
+    const asked = () => calls.filter((call) => (call as { type: string }).type === 'roborock_dashboard/device_settings');
+    await settle(() => fake.latest('live').send(DOCK));
+    await settle(() => button(root, 'Settings')!.click());
+    expect(asked()).toHaveLength(1);
+    await settle(() => fake.latest('live').send({ ...DOCK }));
+    expect(asked()).toHaveLength(1);
+    const { dock } = DOCK.device_settings!;
+    const rows = dock!.rows.map((row) => (row.key === 'dry_status' ? { ...row, status: 'unasked' as const, value: null } : row));
+    await settle(() => fake.latest('live').send({ ...DOCK, device_settings: { dock: { ...dock!, rows } } }));
+    expect(asked()).toHaveLength(2);
   });
 
   it('starts a job of the dock on a tap, and names it in the header once the dock does it', async () => {
     const { root, fake, calls } = await show(PANELS, {}, { state: 'docked', stateText: 'Docked' });
     await settle(() => fake.latest('live').send(DOCK));
     await settle(() => button(root, 'Settings')!.click());
+    await settle(() => [...root.querySelectorAll<HTMLElement>('.group-button')].at(-1)!.click());
     // The fixture has a bad tank: only the tray can be cleaned.
     root.querySelector<HTMLElement>('.action-drain_tank')!.click();
     await settle(() => root.querySelector<HTMLElement>('.action-clean_tray')!.click());
@@ -3344,6 +3526,11 @@ describe('the settings of the rooms in the shell', () => {
 
   const example = commands.answers.map_rooms.example;
   let data: PanelProps['data'];
+  /** What `room_advice` answers. */
+  let advice: object = {};
+  /** What `room_settings` answers beside the example, and `control` in its place. */
+  let table: object = {};
+  let control: Promise<object> | null = null;
   const panels: PanelDef[] = [
     {
       id: 'now', titleKey: 'panel.now', icon: 'now',
@@ -3355,7 +3542,7 @@ describe('the settings of the rooms in the shell', () => {
     { id: 'history', titleKey: 'panel.history', icon: 'history', component: () => <div /> },
   ];
 
-  async function showRooms(options: { mode?: string; controls?: boolean; features?: object; grid?: null | object; order?: number[]; modes?: object[] } = {}) {
+  async function showRooms(options: { mode?: string; controls?: boolean; features?: object; grid?: null | object; order?: number[]; modes?: object[]; cleaningModes?: string[]; editable?: boolean } = {}) {
     const fake = fakeConnection();
     const sent: { type: string; action?: string }[] = [];
     let held: Promise<void> | null = null;
@@ -3368,7 +3555,7 @@ describe('the settings of the rooms in the shell', () => {
           return held.then(() => example as T);
         }
         const { ok } = commands.answers.room_settings.examples;
-        const settings = { ...ok, modes: options.modes ?? ok.modes, map: example.map, map_rooms_version: example.version };
+        const settings = { ...ok, modes: options.modes ?? ok.modes, map: example.map, map_rooms_version: example.version, ...table };
         return Promise.resolve(
           (type === 'roborock_dashboard/map_rooms'
             ? options.grid === undefined ? example : options.grid
@@ -3376,8 +3563,10 @@ describe('the settings of the rooms in the shell', () => {
               ? settings
               : type === 'roborock_dashboard/clean_order' && options.order
                 ? { code: 'ok', map: example.map, map_rooms_version: example.version, segments: options.order }
-                : type === 'roborock_dashboard/control'
-                  ? { code: 'ok', room_settings: { ...settings, version: 'ffffffffffffffff' } }
+                : type === 'roborock_dashboard/room_advice'
+                  ? advice
+                  : type === 'roborock_dashboard/control'
+                  ? control ?? { code: 'ok', room_settings: { ...settings, version: 'ffffffffffffffff' } }
                   : { read: 'busy', cleaning: null }) as T,
         );
       },
@@ -3400,12 +3589,12 @@ describe('the settings of the rooms in the shell', () => {
       await send(undefined, 'ffffffffffffffff');
       return () => settle(there);
     };
-    const send = (mode = options.mode ?? 'custom', version = example.version) =>
+    const send = (mode = options.mode ?? 'custom', version = example.version, clean_open = false) =>
       settle(() =>
         fake.latest('live').send({
-          ...liveActive, active: false, clean_open: false, state: 'charging', task_rooms: null,
+          ...liveActive, active: false, clean_open, state: 'charging', task_rooms: null,
           map_rooms_version: version,
-          cleaning: { ...liveActive.cleaning, mode, settings: [] },
+          cleaning: { ...liveActive.cleaning, mode, settings: [], ...(options.cleaningModes && { modes: options.cleaningModes }), editable: options.editable ?? true },
           control_features: { order: false, skip: false, add_area: false, room_settings: true, custom_start: true, ...options.features },
         }),
       );
@@ -3472,6 +3661,171 @@ describe('the settings of the rooms in the shell', () => {
     });
     await send('vacuum');
     expect(data.controls!.roomSettings).toBeNull();
+  });
+
+  it('opens a suggestion for the rooms, keeps its draft while another tab is shown, saves it once and closes', async () => {
+    const { sent, tab } = await showRooms();
+    await rowsShown();
+    advice = { ...roomAdvice.examples.ok, map: example.map, map_rooms_version: example.version };
+    expect(data.controls!.suggestion).toBeNull();
+    await settle(() => data.controls!.roomSettings!.suggest!.open());
+    await settle();
+    await act(() => data.controls!.suggestion!.keep(1, true));
+    await tab('History');
+    await tab('Now');
+    await rowsShown();
+    expect(data.controls!.suggestion).toMatchObject({ known: true, saving: false, blocked: false });
+    await settle(() => data.controls!.suggestion!.save());
+    await settle();
+    const writes = sent.filter((one) => one.action !== undefined) as unknown as { action: string; rooms: { id: number }[] }[];
+    expect(writes.map(({ action, rooms }) => [action, rooms.map(({ id }) => id)])).toEqual([['set_room_settings', [2, 3]]]);
+    expect(data.controls!.suggestion).toBeNull();
+  });
+
+  describe('an open suggestion', () => {
+    const NEXT = 'eeeeeeeeeeeeeeee';
+    afterEach(() => {
+      table = {};
+      control = null;
+    });
+    const opened = async () => {
+      const shown = await showRooms();
+      await rowsShown();
+      advice = { ...roomAdvice.examples.ok, map: example.map, map_rooms_version: example.version };
+      await settle(() => data.controls!.roomSettings!.suggest!.open());
+      await settle();
+      const writes = () => shown.sent.filter((one) => one.action !== undefined).length;
+      return { ...shown, writes };
+    };
+    const suggestion = () => data.controls!.suggestion!;
+    const readAgain = async () => {
+      await settle(() => suggestion().read());
+      await settle();
+    };
+
+    it('that did not come is told to the list', async () => {
+      await showRooms();
+      await rowsShown();
+      advice = { code: 'unavailable' };
+      expect(data.controls!.roomSettings!.suggest!.failed).toBe(false);
+      await settle(() => data.controls!.roomSettings!.suggest!.open());
+      await settle();
+      expect([data.controls!.roomSettings!.suggest!.failed, data.controls!.suggestion]).toEqual([true, null]);
+    });
+
+    it('waits while it saves, while the vacuum is not free and while the settings are not known', async () => {
+      const { inState, writes } = await opened();
+      const state = () => [suggestion().known, suggestion().saving, suggestion().blocked];
+      expect(state()).toEqual([true, false, false]);
+      await inState('returning');
+      expect(state()).toEqual([true, false, true]);
+      await inState('docked');
+      let answer!: (value: object) => void;
+      control = new Promise((resolve) => (answer = resolve));
+      await settle(() => suggestion().save());
+      expect([state(), writes()]).toEqual([[true, true, false], 1]);
+      await settle(() => answer({ code: 'timeout' }));
+      expect(state()[1]).toBe(false);
+      const { fake, send } = await opened();
+      table = { code: 'unavailable' };
+      await settle(() => fake.reconnect());
+      await send();
+      await settle();
+      expect(suggestion().known).toBe(false);
+    });
+
+    it('says that the settings changed elsewhere, and saves only by those it shows', async () => {
+      const { writes } = await opened();
+      const { rooms } = commands.answers.room_settings.examples.ok;
+      table = { version: NEXT, rooms: rooms.map((room) => (room.id === 3 ? { ...room, fan: 101 } : room)) };
+      const old = suggestion().save;
+      await readAgain();
+      expect(data.controls!.notices).toEqual(['The room settings changed meanwhile. Check the suggestion and save again.']);
+      // A tap on what was drawn before the new settings came.
+      await settle(old);
+      expect(writes()).toBe(0);
+      await settle(() => suggestion().save());
+      expect(writes()).toBe(1);
+    });
+
+    it('sends nothing for more rooms than the vacuum has a place for', async () => {
+      table = { free_rooms: 0 };
+      const { writes } = await opened();
+      expect(suggestion().tooMany).toBe(1);
+      await settle(() => suggestion().save());
+      expect(writes()).toBe(0);
+    });
+
+    it('does not take its own save, read later, for a change elsewhere', async () => {
+      await opened();
+      control = Promise.resolve({ code: 'timeout' });
+      const saved = new Map(suggestion().changes);
+      await settle(() => suggestion().save());
+      await settle();
+      const said = data.controls!.notices;
+      expect(said).toHaveLength(1);
+      await act(() => suggestion().setGoal('thorough'));
+      const { rooms } = commands.answers.room_settings.examples.ok;
+      table = { version: NEXT, rooms: rooms.map((room) => ({ ...room, ...saved.get(room.id), own: true })) };
+      await readAgain();
+      expect(data.controls!.notices).toEqual(said);
+    });
+  });
+
+  it('deletes the settings of all rooms in two steps from a page that stays until both are over', async () => {
+    const { sent, send } = await showRooms();
+    await rowsShown();
+    const actions = () => sent.filter((one) => one.action !== undefined).map(({ action }) => action);
+    expect(data.controls!.reset).toBeNull();
+    await act(() => data.controls!.roomSettings!.reset!.open());
+    await act(() => data.controls!.reset!.agree(true));
+    expect(data.controls!.reset).toMatchObject({ agreed: true, sending: false, blocked: false, busy: false });
+    expect(actions()).toEqual([]);
+    await act(() => {
+      data.controls!.reset!.confirm();
+    });
+    await send('vacuum');
+    await settle();
+    expect(actions()).toEqual(['set_setting', 'reset_room_settings']);
+    expect([data.controls!.reset, data.controls!.roomSettings]).toEqual([null, null]);
+  });
+
+  it.each([
+    ['has no Vacuum to switch to', { cleaningModes: ['vac_and_mop', 'custom'] }],
+    ['takes no settings from the card', { editable: false }],
+  ])('does not offer that where the vacuum %s', async (_, options) => {
+    await showRooms(options);
+    await rowsShown();
+    expect(data.controls!.roomSettings!.rooms.some(({ own }) => own)).toBe(true);
+    expect(data.controls!.roomSettings!.reset).toBeUndefined();
+  });
+
+  it('closes a suggestion as a clean begins, in another mode and as Zones is chosen', async () => {
+    const { send, inState } = await showRooms();
+    await rowsShown();
+    advice = { ...roomAdvice.examples.ok, map: example.map, map_rooms_version: example.version };
+    const open = async () => {
+      await settle(() => data.controls!.roomSettings!.suggest!.open());
+      await settle();
+      expect(data.controls!.suggestion).not.toBeNull();
+    };
+    await open();
+    await send('vacuum');
+    expect(data.controls!.suggestion).toBeNull();
+    await send('custom');
+    await settle();
+    await open();
+    await settle(() => data.controls!.rooms.choose('zones'));
+    expect(data.controls!.suggestion).toBeNull();
+    await settle(() => data.controls!.rooms.choose('whole'));
+    await settle();
+    await open();
+    // Unavailable for a moment, as Home Assistant restarts.
+    await inState('unavailable');
+    await inState('docked');
+    expect(data.controls!.suggestion).not.toBeNull();
+    await send('custom', undefined, true);
+    expect(data.controls!.suggestion).toBeNull();
   });
 
   it('keeps one set for the zones in the card, from the defaults, sends nothing for it, and forgets it with no tab', async () => {

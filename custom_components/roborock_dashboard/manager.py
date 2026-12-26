@@ -6,6 +6,7 @@ import asyncio
 import contextlib
 import logging
 import time
+from collections import Counter
 from collections.abc import (
     Awaitable,
     Callable,
@@ -21,12 +22,13 @@ from typing import Any, Final, Literal
 from zoneinfo import ZoneInfo
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.core import CALLBACK_TYPE, HassJob, HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import async_get_platforms
+from homeassistant.helpers.event import async_call_later
 from homeassistant.util import dt as dt_util
 from homeassistant.util.hass_dict import HassKey
-from roborock import RoborockInCleaning, RoborockStateCode
+from roborock import RoborockCleanType, RoborockInCleaning, RoborockStateCode
 from roborock.exceptions import RoborockException
 
 from .activity import (
@@ -34,6 +36,8 @@ from .activity import (
     DockMapRefresh,
     begin_matches,
     is_clean_open,
+    is_cleaning,
+    is_on_patrol,
     read_attr,
     tells_task,
 )
@@ -55,6 +59,8 @@ from .const import (
     LIVE_STATE_SPACING_SECONDS,
     MAP_READ_FRESH_SECONDS,
     PAST_MAP_TIMEOUTS_TO_THE_BACK,
+    PATROL_MAP_SECONDS,
+    PATROL_MAP_TIMEOUTS,
     ROBOROCK_DOMAIN,
     SCHEDULE_TURN_SECONDS,
     SEQUENCE_FRESH_SECONDS,
@@ -99,12 +105,14 @@ from .parsing import (
     DeviceSetting,
     DeviceValues,
     DndSetting,
+    MapLimits,
     MapObstacles,
     MapRooms,
     MapRoomsError,
     ObstaclePhotoRef,
     PastMap,
     PastMapUnavailable,
+    PatrolPoint,
     ReadName,
     RobotStatus,
     blocked,
@@ -112,6 +120,8 @@ from .parsing import (
     groups_reading,
     other_option,
     photo_uid,
+    read_floors,
+    read_map_limits,
     read_selected_rooms,
     robot_settings,
     setting_groups,
@@ -135,13 +145,15 @@ from .parsing.dock_task import (
     has_wash_step,
 )
 from .parsing.map_rooms import cells_by_room
-from .parsing.room_settings import RoomTable, segment_of
+from .parsing.room_settings import RoomTable, segment_of, values_of
 from .parsing.schedules import UnsureSave, settles
 from .parsing.timers import CleanTimer, UnreadTimer
 from .past_map_store import PastMapStore, StoredMap
+from .patrol_photos import PatrolPhotoAnswer, PatrolPhotos, patrol_photo_uid
 from .photo_store import PhotoStore, vacuum_hash
-from .photos import PhotoCollector, unix_now
+from .photos import PatrolPhotoError, PhotoAnswer, PhotoCollector, PhotoError, unix_now
 from .request_pause import retry_delay
+from .room_advice import Advice, AdviceInput, PastClean, past_clean, room_advice
 from .schedules import ScheduleBook, ScheduleFacts, SchedulePanel
 from .source import (
     NO_MAP,
@@ -155,7 +167,14 @@ from .source import (
     RobotTimeout,
     robot_answered,
 )
-from .statistics import KnownMap, StatisticsView, statistics_view
+from .statistics import (
+    KnownMap,
+    StatisticsView,
+    cleans_of,
+    has_day,
+    room_past,
+    statistics_view,
+)
 from .util import short_id
 
 _LOGGER = logging.getLogger(__name__)
@@ -208,21 +227,8 @@ class RecordNotListed(LookupError):
     """The record is not cached and the robot does not list its id."""
 
 
-# Why a tap on an obstacle of the map gets no picture.
-type PhotoError = Literal["not_found", "busy", "no_photo", "unavailable"]
-
-
-@dataclass(frozen=True)
-class PhotoAnswer:
-    """What a tap on an obstacle gets: a picture, or why there is none.
-
-    Without an error the picture is served by the photo view under the
-    obstacle's uid, from the saved photos or from memory.
-    """
-
-    error: PhotoError | None = None
-    # Why, for the log and the websocket's error message; never an id.
-    reason: str | None = field(default=None, compare=False)
+# What the photo request of a vacuum is for; the capture question counts as the first.
+type PhotoKind = Literal["obstacle photo", "patrol photo"]
 
 
 @dataclass(frozen=True)
@@ -514,6 +520,7 @@ class VacuumManager:
             device_model(coordinator),
             self._run,
             read_attr(read_attr(coordinator, "device"), "device_info"),
+            self._later,
         )
         self.history = CleanHistory(hass, self.duid, self.source, self.retention)
         self._past_maps_loaded = past_map_store is not None
@@ -522,7 +529,7 @@ class VacuumManager:
         self._unsubscribe_maps: Callable[[], None] | None = self.past_maps.add_listener(
             self.history.async_notify_change
         )
-        # The layers (route, grid, dirt) kept beside each kept picture, and the
+        # The layers (route, grid, mopped) kept beside each kept picture, and the
         # short hash their log lines name the vacuum by, as the store does.
         self._layers_loaded = layer_store is not None
         self.layers = layer_store or LayerStore(hass, vacuum_hash(self.duid))
@@ -541,7 +548,10 @@ class VacuumManager:
         self._rows_unreadable_logged = False
         # The records whose row or layer file failed in the last sync that said so.
         self._rows_skipped: frozenset[int] = frozenset()
+        # What the suggested settings need of the final records, by record id.
+        self._advice_cleans: dict[int, PastClean] = {}
         self._unsubscribe_rows: list[Callable[[], None]] = [
+            self.history.add_change_listener(self._drop_advice_cleans),
             self.history.add_change_listener(self._request_rows_sync),
             self.history.add_final_listener(self._request_rows_sync),
         ]
@@ -553,6 +563,7 @@ class VacuumManager:
             lambda: save_photos(self.entry.options),
             lambda: photo_days(self.entry.options),
         )
+        self.patrol_photos = PatrolPhotos(self.duid, self.photos)
         self._activity = CleanActivity()
         # The robot's cleaning sequence (``seq_type``), from our own status read
         # or a control that changed it; when it was last read
@@ -668,6 +679,8 @@ class VacuumManager:
         self._photo_task: asyncio.Task[None] | None = None
         # The uid of the photo it asks for; ``None`` for the capture question.
         self._photo_uid: str | None = None
+        # What it asks for, for the log and the diagnostics.
+        self._photo_kind: PhotoKind = "obstacle photo"
         # The photo request a due live read was last logged as waiting for.
         self._waited_for_photo: asyncio.Task[None] | None = None
         # Whether a photo request was sent since the last core update (no past
@@ -820,8 +833,16 @@ class VacuumManager:
         self._handled = HandledEvents()
         self._rooms_error: str | None = None
         # What was last logged about the map entity: the error type of a failed
-        # read, or the (entity, reason) result: one of the two is ``None``.
+        # read, or the entity and what was said of it.
         self._map_entity_logged: tuple[str | None, str | None] | str | None = None
+        # The flag of the current map as core told it last, in memory only: the
+        # picture of that map stays while the robot patrols and tells no flag, and
+        # for a while after it: when it was last seen on patrol
+        # (``time.monotonic()``), until it tells a flag again.
+        self._last_map_flag: int | None = None
+        self._patrol_seen: float | None = None
+        # Whether the map entity as last read is that kept one.
+        self._map_before_patrol = False
         # What was last logged about the obstacles of the map.
         self._obstacles_logged: str | None = None
         # The rooms of the current map, read again only for other bytes of the map
@@ -832,7 +853,13 @@ class VacuumManager:
         # The rooms of the task (block 11) in the same bytes as those rooms;
         # ``None`` for a block that cannot be read.
         self._selected_rooms: frozenset[int] | None = frozenset()
+        # The raw code of the floor of each room, from the same bytes.
+        self._floors: dict[int, int] = {}
         self._task_rooms_logged: str | None = None
+        # The no-go zones, the no-mop zones and the walls in the same bytes; ``None``
+        # when they are not known.
+        self._map_limits: MapLimits | None = None
+        self._map_limits_logged: str | None = None
         _LOGGER.debug("Manager created for vacuum %s", short_id(self.duid))
         _LOGGER.debug(
             "Vacuum %s reports a count of dust emptyings: %s",
@@ -3110,11 +3137,32 @@ class VacuumManager:
         """Read the entity of the current map, logging on change or error.
 
         A failure gives None: a map is never guessed, and it must not stop the
-        status update.
+        status update. On patrol the robot does not tell which map it is on: then,
+        and after it until the robot tells a map, at most ``PATROL_MAP_SECONDS``, it
+        is the entity of the last one it told, for its picture only. Everything else
+        (the rooms, the obstacles, the controls) goes on seeing no current map, and
+        ``_map_before_patrol`` says that it is that one.
         """
         short = short_id(self.duid)
+        self._map_before_patrol = False
+        kept = False
         try:
-            entity_id, reason = self._map_entity(self.source.current_map_flag())
+            flag = self.source.current_map_flag()
+            now = time.monotonic()
+            if is_on_patrol(self.coordinator.properties_api.status):
+                self._patrol_seen = now
+            elif flag is not None:
+                self._patrol_seen = None
+            seen = self._patrol_seen
+            if flag is not None:
+                self._last_map_flag = flag
+            elif seen is not None and now - seen < PATROL_MAP_SECONDS:
+                flag = self._last_map_flag
+                kept = True
+            entity_id, reason = self._map_entity(flag)
+            if entity_id is not None:
+                reason = "found, the map from before the patrol" if kept else "found"
+                self._map_before_patrol = kept
         except Exception as err:
             err_name = type(err).__name__
             if err_name != self._map_entity_logged:
@@ -3123,9 +3171,7 @@ class VacuumManager:
             return None
         if (entity_id, reason) != self._map_entity_logged:
             self._map_entity_logged = (entity_id, reason)
-            _LOGGER.debug(
-                "Map entity of %s: %s", short, "found" if entity_id else reason
-            )
+            _LOGGER.debug("Map entity of %s: %s", short, reason)
         return entity_id
 
     def _read_obstacles(self, map_entity: str | None) -> MapObstacles | None:
@@ -3191,30 +3237,64 @@ class VacuumManager:
                 return self._map_rooms
             found = self.source.map_rooms()
         except MapRotated:
-            note = "none (rotated map)"
+            why = "rotated map"
         except MapRoomsError as err:
-            note = f"none ({err.reason})"
+            why = err.reason
         except Exception as err:
+            why = f"unavailable: {type(err).__name__}"
             self._map_rooms, self._map_rooms_key = None, None
-            self._selected_rooms = frozenset()
-            self._log_map_rooms(f"none (unavailable: {type(err).__name__})")
+            self._selected_rooms, self._floors = frozenset(), {}
+            self._log_map_rooms(f"none ({why})")
+            self._read_map_limits(None, None, why)
             return None
         else:
-            if found is None:
-                note = "none (no map bytes)"
-            else:
-                note = f"version {found.version}"
+            why = "no map bytes"
         self._map_rooms, self._map_rooms_key = found, key
-        self._selected_rooms = frozenset()
+        self._selected_rooms, self._floors = frozenset(), {}
         if found is not None and isinstance(raw, bytes):
-            # The task's rooms come from the very bytes of the grid, so they
-            # belong to its map.
+            # The task's rooms and the floors come from the very bytes of the grid, so
+            # they belong to its map.
+            self._floors = read_floors(raw)
             try:
                 self._selected_rooms = read_selected_rooms(raw)
             except MapRoomsError:
                 self._selected_rooms = None
-        self._log_map_rooms(note)
+        self._log_map_rooms(f"version {found.version}" if found else f"none ({why})")
+        self._read_map_limits(raw, found, why)
         return found
+
+    def _read_map_limits(
+        self, raw: object, map_rooms: MapRooms | None, why: str
+    ) -> None:
+        """Read the no-go zones, the no-mop zones and the walls of the current map.
+
+        From the very bytes of its rooms, whose frame places them; ``why`` there are
+        no rooms. What cannot be read is not known, each kind on its own, and changes
+        nothing of the rooms.
+        """
+        found: MapLimits | None = None
+        if map_rooms is not None and isinstance(raw, bytes):
+            try:
+                found = read_map_limits(raw, map_rooms.frame)
+            except MapRoomsError as err:
+                why = err.reason
+        self._map_limits = found
+        if found is None:
+            note = f"not known ({why})"
+        else:
+            note = ", ".join(
+                f"{kind} not known" if shapes is None else f"{len(shapes)} {kind}"
+                for kind, shapes in (
+                    ("no-go zones", found.no_go),
+                    ("no-mop zones", found.no_mop),
+                    ("walls", found.walls),
+                )
+            )
+            if found.unknown:
+                note += f" ({', '.join(found.unknown)})"
+        if note != self._map_limits_logged:
+            self._map_limits_logged = note
+            _LOGGER.debug("Map limits of %s: %s", short_id(self.duid), note)
 
     def _known_maps(self) -> list[KnownMap]:
         """The maps core knows, the current one first and with its cells."""
@@ -3258,6 +3338,96 @@ class VacuumManager:
             len(view.months),
         )
         return view
+
+    def room_advice(self, features: ControlFeatures) -> Advice | None:
+        """Work out settings to suggest for each room of the current map.
+
+        Out of what is in memory: the held cleans, the kept rows, core's map and the
+        settings of the rooms as last read; sends nothing. ``None`` when the rooms or
+        their settings are not known for the map of now, and while a clean is open.
+        """
+        short = short_id(self.duid)
+        grid, kept = self._map_rooms, self.room_settings_answer().kept
+        status = self.coordinator.properties_api.status
+        if grid is None or self.source.current_map_flag() != grid.map:
+            reason = "no rooms of the current map"
+        elif kept is None:
+            reason = "no settings read for its rooms"
+        elif is_clean_open(status) or is_cleaning(status):
+            reason = "a clean is open"
+        else:
+            cells = cells_by_room(grid)
+            zone, today = dt_util.get_default_time_zone(), dt_util.now().date()
+            past = room_past(
+                cleans_of(self.clean_rows.rows()), grid.map, cells, zone, today
+            )
+            given = AdviceInput(
+                rooms=cells,
+                floors=self._floors,
+                cleans=self._past_cleans(grid.map),
+                since=past.since,
+                visit_days=past.days,
+                ever_days=past.ever,
+                untold_days=past.untold,
+                zone=zone,
+                today=today,
+                own={
+                    segment_of(entry): values_of(entry, features.clean_modes)
+                    for entry in kept.value
+                },
+                features=features.clean_modes,
+                keeps_passes=features.is_custom_clean_mode_count_supported,
+            )
+            advice = room_advice(given)
+            used = Counter(
+                item.code for room in advice.rooms for item in room.goals["usual"][1]
+            )
+            _LOGGER.debug(
+                "Room advice of %s: %d rooms, %d cleans, %d usual settings, reasons %s",
+                short,
+                len(advice.rooms),
+                len(given.cleans),
+                len(advice.usual),
+                ", ".join(f"{code} {count}" for code, count in sorted(used.items()))
+                or "none",
+            )
+            return advice
+        _LOGGER.debug("Room advice of %s: none (%s)", short, reason)
+        return None
+
+    def _past_cleans(self, map_flag: int) -> list[PastClean]:
+        """The held cleans of rooms or the whole home of a map, read for good.
+
+        What the rule needs of one is worked out once and kept by its record's id: a
+        final record and its timeline do not change.
+        """
+        found = []
+        for entry in self.history.entries():
+            record = entry.record
+            if (
+                entry.is_patrol
+                or record.clean_type is RoborockCleanType.draw_zone
+                or record.map_flag != map_flag
+                or not has_day(record.begin)
+                or not self.history.is_final(entry.record_id)
+            ):
+                continue
+            clean = self._advice_cleans.get(entry.record_id)
+            if clean is None:
+                timeline = self.history.timeline(entry.record_id)
+                if timeline is None:
+                    continue
+                clean = past_clean(record, timeline)
+                self._advice_cleans[entry.record_id] = clean
+            found.append(clean)
+        return found
+
+    @callback
+    def _drop_advice_cleans(self) -> None:
+        """Forget what was kept of records that the history dropped."""
+        for record_id in list(self._advice_cleans):
+            if self.history.get(record_id) is None:
+                del self._advice_cleans[record_id]
 
     def _task_rooms(self, map_rooms: MapRooms | None) -> tuple[int, ...] | None:
         """Return the rooms of the room clean that runs, on the current map's grid.
@@ -3445,9 +3615,11 @@ class VacuumManager:
             supports_live=supports_live,
             rooms=rooms,
             map_entity=map_entity,
+            map_before_patrol=self._map_before_patrol,
             obstacles=obstacles,
             map_rooms_version=map_rooms.version if map_rooms else None,
             task_rooms=self._task_rooms(map_rooms),
+            map_limits=self._map_limits,
             dock_tray=self._dock_tray(),
             control_features=self._control_features(),
             device_settings=self._device_rows(),
@@ -3562,7 +3734,10 @@ class VacuumManager:
                         record_id,
                         record,
                         self.history.timeline(record_id),
-                        self.past_maps.get(record_id),
+                        # A patrol cleans nothing: its map gives no figures.
+                        None
+                        if self.history.is_patrol(record_id)
+                        else self.past_maps.get(record_id),
                         None,
                     )
                 )
@@ -3577,6 +3752,7 @@ class VacuumManager:
                 if (
                     record_id in self._rows_layers_done
                     or rows.get(record_id) is None
+                    or self.history.is_patrol(record_id)
                     or not self.layers.has(record_id)
                 ):
                     continue
@@ -3724,9 +3900,11 @@ class VacuumManager:
                 "supports_live": self.source.supports_live,
                 "rooms": self._read_room_names(),
                 "map_entity": map_entity,
+                "map_before_patrol": self._map_before_patrol,
                 "obstacles": self._read_obstacles(map_entity),
                 "map_rooms_version": map_rooms.version if map_rooms else None,
                 "task_rooms": self._task_rooms(map_rooms),
+                "map_limits": self._map_limits,
                 "dock_tray": self._dock_tray(),
                 "control_features": self._control_features(),
                 "dock_actions": self._dock_actions(),
@@ -3765,8 +3943,7 @@ class VacuumManager:
             self.history.async_observe()
             # A new map from the robot may end a pause of the photo requests; the
             # status says whether the robot takes photos (no request).
-            self.photos.observe_core_map()
-            self.photos.observe_core_status()
+            self._observe_photos()
             # Photos before the history: the robot serves only those of its
             # newest clean, while records stay readable.
             try:
@@ -3787,6 +3964,25 @@ class VacuumManager:
                 short_id(self.duid),
                 type(err).__name__,
             )
+
+    def _later(self, seconds: float, action: Callable[[], None]) -> CALLBACK_TYPE:
+        """Run an action once after so many seconds, also after a stop of this vacuum.
+
+        Only for what ends by itself and touches nothing of the vacuum.
+        """
+
+        @callback
+        def run(_now: datetime) -> None:
+            action()
+
+        job = HassJob(run, f"{DOMAIN} later", cancel_on_shutdown=True)
+        return async_call_later(self.hass, seconds, job)
+
+    def _observe_photos(self) -> None:
+        """Let the photos look at a core update; sends nothing."""
+        self.patrol_photos.drop_old()
+        self.photos.observe_core_map()
+        self.photos.observe_core_status()
 
     def _follow_clean(self, now: float) -> bool:
         """Let a core update begin, end or drop a clean, or follow its tail.
@@ -4106,7 +4302,7 @@ class VacuumManager:
                 if kind != "core refresh"
             ),
             ("history request in flight", self._history_task),
-            ("obstacle photo request in flight", self._photo_task),
+            (f"{self._photo_kind} request in flight", self._photo_task),
             ("past map request in flight", self._map_task),
         )
         return next((why for why, task in requests if task is not None), None)
@@ -4521,8 +4717,9 @@ class VacuumManager:
         if self._waited_for_photo is not task:
             self._waited_for_photo = task
             _LOGGER.debug(
-                "Live timeline of %s waits for the obstacle photo request",
+                "Live timeline of %s waits for the %s request",
                 short_id(self.duid),
+                self._photo_kind,
             )
         return True
 
@@ -4556,7 +4753,7 @@ class VacuumManager:
         if self._control_pending:
             return self._control_kind
         # The capture question holds the photo slot without a photo uid.
-        photo = "capture question" if self._photo_uid is None else "obstacle photo"
+        photo = "capture question" if self._photo_uid is None else self._photo_kind
         history = "history on demand" if self._history_on_demand else "history"
         own: dict[OwnRequest, str] = {
             "live read": "live timeline",
@@ -4718,7 +4915,7 @@ class VacuumManager:
             self.history.async_note_wait(reason, early, before)
         elif self._photo_task is not None:
             self.history.async_note_wait(
-                "obstacle photo request in flight", early, before
+                f"{self._photo_kind} request in flight", early, before
             )
         elif self._map_task is not None:
             self.history.async_note_wait("past map request in flight", early, before)
@@ -4989,6 +5186,7 @@ class VacuumManager:
         uid: str | None,
         *,
         tap: bool,
+        kind: PhotoKind = "obstacle photo",
     ) -> asyncio.Task[None] | None:
         """Start the one photo request of this vacuum: a collector job or a tap.
 
@@ -5005,7 +5203,7 @@ class VacuumManager:
         run = job()
         try:
             task = self.entry.async_create_background_task(
-                self.hass, run, f"{DOMAIN} obstacle photo {short_id(self.duid)}"
+                self.hass, run, f"{DOMAIN} {kind} {short_id(self.duid)}"
             )
         except BaseException:
             run.close()
@@ -5026,10 +5224,11 @@ class VacuumManager:
         if tap:
             # A user waits: a background history request gives way, as it does
             # to a live read.
-            self._cancel_history("obstacle photo tap")
+            self._cancel_history(f"{kind} tap")
         if not task.done():
             self._photo_task = task
             self._photo_uid = uid
+            self._photo_kind = kind
             task.add_done_callback(self._photo_done)
         elif not self.photos.last_answered:
             # Failed before it suspended, so ``_photo_done`` will not see it.
@@ -5055,7 +5254,7 @@ class VacuumManager:
                 short_id(self.duid),
             )
             return await self._tap_answer(uid, task)
-        if (refusal := self._tap_blocker()) is not None:
+        if (refusal := self._tap_blocker(self.photos.tap_blocker())) is not None:
             return self._tap_refused(*refusal)
         return await self._tap_ask(uid, target)
 
@@ -5102,14 +5301,7 @@ class VacuumManager:
                 "unavailable", f"not started: {type(err).__name__}"
             )
         if started is None:
-            # Not queued: either a request is in flight, or nothing is but
-            # another vacuum waits for its turn (at most PHOTO_TURN_SECONDS).
-            reason = (
-                "the photo request of another vacuum"
-                if self.photos.run_held
-                else "another vacuum's turn"
-            )
-            return self._tap_refused("busy", reason)
+            return self._tap_refused("busy", self._turn_reason())
         _LOGGER.debug(
             "Obstacle photo tap of %s: asked from the robot, code %s",
             short_id(self.duid),
@@ -5117,12 +5309,15 @@ class VacuumManager:
         )
         return await self._tap_answer(uid, started)
 
-    def _tap_blocker(self) -> tuple[PhotoError, str] | None:
-        """Why a tap may send no request now, if anything."""
+    def _tap_blocker(self, unable: str | None) -> tuple[PhotoError, str] | None:
+        """Why a tap may send no request now, if anything.
+
+        ``unable``: why this robot cannot be asked for such photos at all.
+        """
         if read_attr(self.coordinator, "last_update_success") is False:
             return "unavailable", "last core update failed"
-        if (reason := self.photos.tap_blocker()) is not None:
-            return "unavailable", reason
+        if unable is not None:
+            return "unavailable", unable
         if (reason := self._tap_busy()) is not None:
             return "busy", reason
         # During a pause only as its probe.
@@ -5143,7 +5338,7 @@ class VacuumManager:
             if self._history_on_demand:
                 return f"{self.history.request_kind} request asked on demand in flight"
         if self._photo_task is not None:
-            return "obstacle photo request in flight"
+            return f"{self._photo_kind} request in flight"
         if self._map_task is not None:
             return "past map request in flight"
         return None
@@ -5169,6 +5364,16 @@ class VacuumManager:
             return self._tap_refused("busy", why)
         return self._tap_refused("no_photo", "the robot gave none")
 
+    def _turn_reason(self) -> str:
+        """Why a tap did not get the run's photo job, for which it does not queue.
+
+        Either a request is in flight, or nothing is but another vacuum waits for its
+        turn (at most ``PHOTO_TURN_SECONDS``).
+        """
+        if self.photos.run_held:
+            return "the photo request of another vacuum"
+        return "another vacuum's turn"
+
     def _photo_at_hand(self, uid: str) -> PhotoAnswer | None:
         """The answer to a tap from a saved picture or one in memory, if any."""
         if self.photos.store.path(uid) is not None:
@@ -5191,6 +5396,99 @@ class VacuumManager:
         )
         return PhotoAnswer(error=error, reason=reason)
 
+    async def async_patrol_photos(  # noqa: PLR0911 - one return per reason
+        self, record_id: int, place: int
+    ) -> PatrolPhotoAnswer:
+        """Return the photos that a recorded patrol took at one place, for a tap.
+
+        ``place``: the number of the place in the ``photos`` of its map. Those in memory
+        answer at once. Else the robot is asked, once, under the gates of a tap on an
+        obstacle (``async_obstacle_photo``); a tap for the place that is being asked
+        waits for it. Never raises, and logs neither the patrol nor the place.
+        """
+        if self._stopped:
+            return self._patrol_refused("unavailable", "stopping")
+        if (point := self._patrol_point(record_id, place)) is None:
+            return self._patrol_refused("not_found", "no such place with photos")
+        if uids := self.patrol_photos.uids(record_id, place):
+            _LOGGER.debug(
+                "Patrol photos of %s: answered from memory", short_id(self.duid)
+            )
+            return PatrolPhotoAnswer(uids=uids)
+        uid = patrol_photo_uid(record_id, place, 0)
+        if (task := self._photo_task) is not None and self._photo_uid == uid:
+            _LOGGER.debug(
+                "Patrol photos of %s: waits for the same ones", short_id(self.duid)
+            )
+            return await self._patrol_answer(record_id, place, task)
+        unable = (
+            None
+            if self.source.supports_patrol_photos
+            else "robot has no photos of patrols"
+        )
+        if (refusal := self._tap_blocker(unable)) is not None:
+            return self._patrol_refused(*refusal)
+        try:
+            started = self._start_photo(
+                lambda: self.patrol_photos.async_fetch(record_id, place, point),
+                uid,
+                tap=True,
+                kind="patrol photo",
+            )
+        except Exception as err:
+            return self._patrol_refused(
+                "unavailable", f"not started: {type(err).__name__}"
+            )
+        if started is None:
+            return self._patrol_refused("busy", self._turn_reason())
+        _LOGGER.debug("Patrol photos of %s: asked from the robot", short_id(self.duid))
+        return await self._patrol_answer(record_id, place, started)
+
+    def _patrol_point(self, record_id: int, place: int) -> PatrolPoint | None:
+        """The place of a patrol with photos; ``None`` once its record is gone."""
+        stored = self.past_maps.get(record_id)
+        if (
+            stored is None
+            or not self.history.is_patrol(record_id)
+            or not 0 <= place < len(stored.points)
+        ):
+            return None
+        return stored.points[place]
+
+    async def _patrol_answer(
+        self, record_id: int, place: int, task: asyncio.Task[None]
+    ) -> PatrolPhotoAnswer:
+        """Wait for the request of a place and say what it left (as ``_tap_answer``)."""
+        await asyncio.wait({task})
+        if self._stopped:
+            return self._patrol_refused("unavailable", "stopping")
+        if uids := self.patrol_photos.uids(record_id, place):
+            return PatrolPhotoAnswer(uids=uids)
+        if task.cancelled():
+            return self._patrol_refused("busy", "abandoned for another request")
+        return self._patrol_refused(*self.patrol_photos.refused(place))
+
+    def _patrol_refused(
+        self, error: PatrolPhotoError, reason: str
+    ) -> PatrolPhotoAnswer:
+        _LOGGER.debug(
+            "Patrol photos of %s: %s, %s",
+            short_id(self.duid),
+            error.replace("_", " "),
+            reason,
+        )
+        return PatrolPhotoAnswer(error=error, reason=reason)
+
+    def held_photo(self, uid: str) -> bytes | None:
+        """Return a picture that a tap left in memory: of an obstacle or a patrol.
+
+        Those of a patrol go with its record.
+        """
+        record_id = self.patrol_photos.record_id
+        if record_id is not None and self.history.get(record_id) is None:
+            self.patrol_photos.clear()
+        return self.photos.held(uid) or self.patrol_photos.held(uid)
+
     def _cancel_photo(self, reason: str) -> None:
         """Abandon the photo request in flight; nothing of it is counted."""
         task, self._photo_task = self._photo_task, None
@@ -5198,7 +5496,8 @@ class VacuumManager:
         self._waited_for_photo = None
         if task is not None:
             _LOGGER.debug(
-                "Abandoning the obstacle photo request of %s: %s",
+                "Abandoning the %s request of %s: %s",
+                self._photo_kind,
                 short_id(self.duid),
                 reason,
             )
@@ -5226,8 +5525,7 @@ class VacuumManager:
             except Exception as err:  # the history goes on
                 self._photo_failed = True
                 _LOGGER.debug(
-                    "Obstacle photo request of %s after the obstacle photo "
-                    "request skipped: %s",
+                    "Obstacle photo request of %s after a photo request skipped: %s",
                     short_id(self.duid),
                     type(err).__name__,
                 )
@@ -5235,7 +5533,7 @@ class VacuumManager:
         except Exception as err:  # as in a core update: log, never raise
             self._photo_failed = True
             _LOGGER.debug(
-                "Requests of %s after the obstacle photo request skipped: %s",
+                "Requests of %s after a photo request skipped: %s",
                 short_id(self.duid),
                 type(err).__name__,
             )
@@ -5261,11 +5559,11 @@ class VacuumManager:
         return False
 
     def _schedule_past_maps(self) -> None:
-        """Let the manager fetch the map of one finished clean, if nothing else is due.
+        """Let the manager fetch one map of the history, if nothing else is due.
 
         The last background job: at most one request per core update, only when
         no other request of this vacuum is in flight, nothing else is due, no
-        clean or dock work is going on and core's last update did not fail. A
+        clean, dock work or patrol is going on and core's last update did not fail. A
         job never abandons another request.
         """
         if self._stopped or not self._maps_on():
@@ -5284,6 +5582,7 @@ class VacuumManager:
             or self._activity.waits_for_dock
             or self._maps_stopped
             or self._photo_could_start()
+            or is_on_patrol(self.coordinator.properties_api.status)
             or read_attr(self.coordinator, "last_update_success") is False
         ):
             return
@@ -5312,11 +5611,13 @@ class VacuumManager:
         )
 
     def _next_past_map(self) -> int | None:
-        """The newest record that is due a map: held, final, none kept, not given up.
+        """The record that is due a map: held, final, none kept, not given up.
 
+        The cleans go before the patrols, and the newest first.
         A record whose request got no answer waits for its time to be asked
         again (``retry_delay``), except for the probe of a pause; one without
-        an answer twice goes last, so that the next one is asked.
+        an answer twice goes behind all others, also a clean behind the patrols, so
+        that it is not the probe of every step of a pause.
         """
         pause = self.photos.pause
         now = time.monotonic()
@@ -5336,20 +5637,21 @@ class VacuumManager:
             (
                 record_id
                 for record_id in self.history.map_candidates()
-                if record_id not in self._maps_given_up
+                if self._map_given_up(record_id) is None
                 and self.past_maps.get(record_id) is None
                 and record_id in listed
                 and (pause.paused or now >= retries.get(record_id, (0, now))[1])
             ),
             # ``min`` keeps the order of equals: the newest first.
             key=lambda record_id: (
-                retries.get(record_id, (0, now))[0] >= PAST_MAP_TIMEOUTS_TO_THE_BACK
+                retries.get(record_id, (0, now))[0] >= PAST_MAP_TIMEOUTS_TO_THE_BACK,
+                self.history.is_patrol(record_id),
             ),
             default=None,
         )
 
     def _next_layer_read(self) -> int | None:
-        """The newest record whose kept map lacks its layers, if one is due.
+        """The newest clean whose kept map lacks its layers, if one is due.
 
         Held, read for good, listed by the robot, a kept map and no layer file,
         while the layer folder is readable and the layers are not stopped. A
@@ -5361,7 +5663,7 @@ class VacuumManager:
         listed = set(self.history.read_listed() or ())
         due = [
             record_id
-            for record_id in self.history.map_candidates()
+            for record_id in self.history.layer_candidates()
             if record_id in listed
             and self.past_maps.get(record_id) is not None
             and not self.layers.has(record_id)
@@ -5401,7 +5703,7 @@ class VacuumManager:
                 reasons[record_id] = "not listed by the robot"
         by_reason: dict[str, list[int]] = {}
         for record_id, why in sorted(reasons.items(), reverse=True):
-            if record_id not in self._maps_given_up and (
+            if self._map_given_up(record_id) is None and (
                 self.past_maps.get(record_id) is None
             ):
                 by_reason.setdefault(why, []).append(record_id)
@@ -5492,30 +5794,41 @@ class VacuumManager:
             task.add_done_callback(lambda _: self._after_map())
         return task
 
-    async def _fetch_past_map(self, record_id: int, begin: int, early: bool) -> None:
-        """Read the map of a record and keep it; never raises.
-
-        A cancelled job counts nothing; a write of the store that began goes on
-        to its end (the store sees to that). Silence or a failure of an
-        ``early`` request says nothing yet: nothing of it is counted, given up
-        or asked again, and only a robot without the command stops the maps.
-        """
+    def _log_map_request(self, record_id: int, early: bool) -> None:
+        """Log the request of a map, and why it goes now where that is not plain."""
         short = short_id(self.duid)
         _LOGGER.debug("Past map of %s: fetching record %s", short, record_id)
+        if record_id in self._maps_given_up:
+            _LOGGER.debug(
+                "Past map of %s: record %s asked once more, as MQTT works again",
+                short,
+                record_id,
+            )
         if early:
             _LOGGER.debug(
                 "Past map of %s: record %s asked before its second read",
                 short,
                 record_id,
             )
+
+    async def _fetch_past_map(self, record_id: int, begin: int, early: bool) -> None:
+        """Read the map of a clean or patrol and keep it; never raises.
+
+        A cancelled job counts nothing; a write of the store that began goes on
+        to its end (the store sees to that). Silence or a failure of an
+        ``early`` request says nothing yet: nothing of it is counted, given up
+        or asked again, and only a robot without the command stops the maps.
+        """
+        self._log_map_request(record_id, early)
         self._maps_early_failed.discard(record_id)
         self._maps_unkept.pop(record_id, None)
         self._maps_silent.pop(record_id, None)
+        patrol = self.history.is_patrol(record_id)
         pause = self.photos.pause
         proofs = pause.proofs
         probe = self.photos.start_request("past map")
         try:
-            found = await self.source.record_map(begin)
+            found = await self.source.record_map(begin, patrol=patrol)
         except asyncio.CancelledError:
             self.photos.give_back(probe)
             raise
@@ -5524,7 +5837,7 @@ class VacuumManager:
                 self.photos.note_no_outcome(probe)
                 self._no_early_map(record_id, "the robot did not answer")
             else:
-                self._map_timed_out(record_id, proofs, probe)
+                self._map_timed_out(record_id, proofs, probe, patrol=patrol)
             return
         except PastMapUnavailable as err:
             # An answer is final: this record has no map (also an error answer).
@@ -5552,11 +5865,14 @@ class VacuumManager:
                 self._map_again(record_id, why)
             return
         self.photos.note_answer(proof=False)
-        pause.maps_received = True
+        if not patrol:  # it proves nothing of the maps of cleans
+            pause.maps_received = True
         pause.map_retries.pop(record_id, None)
-        await self._keep_past_map(record_id, found, early)
+        await self._keep_past_map(record_id, found, early, patrol=patrol)
 
-    def _map_timed_out(self, record_id: int, proofs: int, probe: bool) -> None:
+    def _map_timed_out(
+        self, record_id: int, proofs: int, probe: bool, *, patrol: bool
+    ) -> None:
         """A map request timed out: asked again, or no map is taken to be there.
 
         ``proofs``: the vacuum's signs that MQTT works when the request started.
@@ -5568,15 +5884,33 @@ class VacuumManager:
         ends without an outcome for the pause (its step starts again).
         Otherwise the record is asked again (``_map_again``) and the timeout
         counts towards the pause.
+
+        A patrol says nothing of the maps of cleans, nor they of its own: its
+        timeout ends at most its own record, on a sign after its previous one or
+        at the third (which counts, without a sign, and is not the end when a sign
+        follows, ``_map_given_up``), and never stops the maps.
         """
         pause = self.photos.pause
         previous = pause.map_timeouts.get(record_id)
         vacuum_previous = pause.map_timeout_proofs
         timeouts = 1 if previous is None else previous[0] + 1
         pause.map_timeouts[record_id] = (timeouts, pause.proofs)
+        signed = previous is not None and proofs > previous[1]
+        if patrol:
+            if signed:
+                self.photos.note_no_outcome(probe)
+            if signed or timeouts >= PATROL_MAP_TIMEOUTS:
+                self._give_up_map(record_id, "the robot did not answer")
+            else:
+                self._map_again(record_id, "the robot did not answer")
+            if not signed:
+                if timeouts >= PATROL_MAP_TIMEOUTS:
+                    pause.unproven_patrols.add(record_id)
+                self.photos.note_timeout()
+            return
         pause.map_timeout_proofs = pause.proofs
-        if pause.maps_received or self.past_maps.count > 0:
-            if previous is not None and proofs > previous[1]:
+        if pause.maps_received or self._holds_map_of_a_clean():
+            if signed:
                 self.photos.note_no_outcome(probe)
                 self._give_up_map(record_id, "the robot did not answer")
                 return
@@ -5586,6 +5920,12 @@ class VacuumManager:
             return
         self._map_again(record_id, "the robot did not answer")
         self.photos.note_timeout()
+
+    def _holds_map_of_a_clean(self) -> bool:
+        return any(
+            self.past_maps.get(record_id) is not None
+            for record_id in self.history.layer_candidates()
+        )
 
     async def _fetch_layers(self, record_id: int, begin: int) -> None:
         """Read the layers of a record whose map is kept without them; never raises.
@@ -5703,11 +6043,26 @@ class VacuumManager:
             why,
         )
 
+    def _map_given_up(self, record_id: int) -> str | None:
+        """Why the map of this record is given up now, if it is.
+
+        A patrol given up without a sign that MQTT works is not after the next
+        sign: one more request, which gives it up for the run if it is silent.
+        """
+        pause = self.photos.pause
+        if (
+            record_id in pause.unproven_patrols
+            and pause.proofs > pause.map_timeouts[record_id][1]
+        ):
+            return None
+        return self._maps_given_up.get(record_id)
+
     def _give_up_map(self, record_id: int, reason: str, early: bool = False) -> None:
         if early:
             self._no_early_map(record_id, reason)
             return
         self._maps_given_up[record_id] = reason
+        self.photos.pause.unproven_patrols.discard(record_id)
         self.photos.pause.map_retries.pop(record_id, None)
         _LOGGER.debug(
             "Past map of %s: given up record %s: %s",
@@ -5716,10 +6071,13 @@ class VacuumManager:
             reason,
         )
 
-    async def _keep_past_map(
-        self, record_id: int, found: PastMap, early: bool = False
+    async def _keep_past_map(  # noqa: PLR0911 - one return per outcome
+        self, record_id: int, found: PastMap, early: bool, *, patrol: bool
     ) -> None:
         """Keep a map that came, if its record still wants it.
+
+        Of a patrol only the picture: the pins and the mopped flags of its map are
+        what the robot still knew of the cleans before it.
 
         ``early``: the request was made after the clean ended, so its map is
         that of the whole clean, also if a new clean started meanwhile.
@@ -5744,9 +6102,10 @@ class VacuumManager:
                 record_id,
             )
             return
+        obstacles = None if patrol else found.obstacles
         try:
             kept = await self.past_maps.async_add(
-                record_id, found.png, found.obstacles, unix_now()
+                record_id, found.png, obstacles, unix_now(), found.patrol_points
             )
         except Exception as err:
             self._give_up_map(record_id, f"not stored: {type(err).__name__}", early)
@@ -5755,6 +6114,14 @@ class VacuumManager:
             self._give_up_map(record_id, "not stored: refused or known before", early)
             return
         _LOGGER.debug("Past map of %s: stored (%d bytes)", short, len(found.png))
+        if patrol:
+            _LOGGER.debug("Past map of %s: stored without pins, a patrol", short)
+            _LOGGER.debug(
+                "Patrol photos of %s: %d places with photos on its map",
+                short,
+                len(found.patrol_points),
+            )
+            return
         if found.obstacles is None:
             _LOGGER.debug("Past map of %s: stored without pins, rotated map", short)
         # Only with a kept picture, from the same answer.
@@ -5862,10 +6229,10 @@ class VacuumManager:
             )
 
     def past_map_state(self, record_id: int) -> PastMapAnswer | StoredMap:
-        """Say where the map of a past clean stands now; nothing is asked.
+        """Say where the map of a past clean or patrol stands now; nothing is asked.
 
         The kept map, if the history still holds the record (a map is served only
-        with its record) and its file is there, but never that of a patrol.
+        with its record) and its file is there; that of a patrol without pins.
         Otherwise ``pending`` while the integration may still fetch it, or
         ``unavailable`` with the reason (only ``saving off`` is for the card). For a
         payload, which never sends a request.
@@ -5881,25 +6248,29 @@ class VacuumManager:
         return PastMapAnswer("pending")
 
     def _map_to_show(self, record_id: int) -> StoredMap | None:
-        """The kept map of a clean; of a patrol none, though a past version kept one."""
-        if self.history.is_patrol(record_id):
-            return None
-        return self.past_maps.get(record_id)
+        """The kept map; of a patrol without the pins that a past version kept.
+
+        Its places with photos only for a robot that can be asked for them.
+        """
+        stored = self.past_maps.get(record_id)
+        if stored is not None and self.history.is_patrol(record_id):
+            points = stored.points if self.source.supports_patrol_photos else ()
+            return replace(stored, obstacles=None, points=points)
+        return stored
 
     async def async_past_map(  # noqa: PLR0911 - one return per reason
         self, record_id: int, fetch: bool = True
     ) -> PastMapAnswer:
-        """Say where the map of a past clean stands; with ``fetch`` ask for it.
+        """Say where the map of a past clean or patrol stands; ``fetch`` asks for it.
 
-        A kept map answers at once, whatever the option, but never that of a
-        patrol. Otherwise the robot is
+        A kept map answers at once, whatever the option. Otherwise the robot is
         asked only for a record the history holds and the robot lists, with the
         option on, when nothing else of this vacuum is in flight (a past map
         request for the same record is waited for, any other request is not
         abandoned), the run's photo or map job is free and the record is read
         for good or its clean has ended (``why_not_ended``), then also while the
-        dock works. Such a request is the one request of this vacuum. Never
-        raises.
+        dock works (never so for a patrol, nor while the robot patrols). Such a
+        request is the one request of this vacuum. Never raises.
         """
         answer = self._past_map_answer(record_id, fetch)
         if isinstance(answer, PastMapAnswer):
@@ -5920,7 +6291,7 @@ class VacuumManager:
             return PastMapAnswer("ready")
         if self._stopped:
             return self._map_refused("unavailable", "stopping")
-        if (why := self._maps_given_up.get(record_id)) is not None:
+        if (why := self._map_given_up(record_id)) is not None:
             return self._map_refused("unavailable", f"given up: {why}")
         if (why := self._maps_unkept.get(record_id)) is not None:
             return self._map_refused("unavailable", why)
@@ -5967,13 +6338,11 @@ class VacuumManager:
 
     def _map_unavailable(self, record_id: int) -> str | None:  # noqa: PLR0911 - one return per reason
         """Why no map of this record will be fetched in this run, if anything."""
-        if self.history.is_patrol(record_id):
-            return "a patrol"
         if not self._maps_on():
             return REASON_SAVING_OFF
         if not self.source.supports_past_maps:
             return "robot or library has no past maps"
-        if (why := self._maps_given_up.get(record_id)) is not None:
+        if (why := self._map_given_up(record_id)) is not None:
             return f"given up: {why}"
         if self._maps_stopped:
             return "maps stopped for this run"
@@ -5986,15 +6355,21 @@ class VacuumManager:
             return "not listed by the robot"
         return None
 
-    def _map_busy(self, record_id: int) -> str | None:
+    def _map_busy(self, record_id: int) -> str | None:  # noqa: PLR0911 - one return per reason
         """Why a request for this record may not go out now, if anything."""
         if (reason := self._on_demand_blocker(record_id)) is not None:
             return reason
         if self._photo_task is not None:
-            return "obstacle photo request in flight"
+            return f"{self._photo_kind} request in flight"
         if self._map_task is not None:
             return "past map request for another record in flight"
-        if not self.history.is_final(record_id) and (
+        final = self.history.is_final(record_id)
+        if self.history.is_patrol(record_id):
+            if is_on_patrol(self.coordinator.properties_api.status):
+                return "the robot is on patrol"
+            if not final:
+                return "a patrol that is not read for good yet"
+        if not final and (
             why := self._activity.why_not_ended(
                 self.live.timeline, self._begin_of(record_id)
             )
@@ -6201,7 +6576,7 @@ class VacuumManager:
         reads: tuple[tuple[str, asyncio.Task[Any] | None], ...] = (
             *((own[kind], task) for kind, task in self._own_requests()),
             ("record on demand", self._history_task),
-            ("obstacle photo request", self._photo_task),
+            (f"{self._photo_kind} request", self._photo_task),
             ("past map request", self._map_task),
         )
         return {
@@ -6337,7 +6712,7 @@ class VacuumManager:
                 if kind != "current map"
             ),
             ("history request in flight", self._history_task),
-            ("obstacle photo request in flight", self._photo_task),
+            (f"{self._photo_kind} request in flight", self._photo_task),
             ("past map request in flight", self._map_task),
         )
         return next((why for why, task in requests if task is not None), None)
@@ -6699,6 +7074,7 @@ class VacuumManager:
             if job is not None:
                 job.cancel()
         self.photos.clear_held()
+        self.patrol_photos.clear()
         if tasks:
             await asyncio.wait(tasks)
         # The store outlives this manager: nothing of it may call a stopped one.

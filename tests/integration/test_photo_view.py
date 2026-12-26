@@ -131,7 +131,7 @@ async def test_view_needs_auth_and_counts_no_failed_login(
         response = await client.get(refused)
         assert response.status == HTTPStatus.NOT_FOUND, refused
         assert JPG not in await response.read()
-        assert "Obstacle photo not served: not signed in" in _ours(caplog)
+        assert "Photo not served: not signed in" in _ours(caplog)
         assert UIDS[0] not in _ours(caplog)
         assert "authSig" not in _ours(caplog)
         # Home Assistant's ban part warns, quoting the link, for a failed login.
@@ -189,7 +189,7 @@ async def test_view_404(
         url = f"/api/roborock_dashboard/photo/{vacuum}/{uid}"
         response = await client.get(url)
         assert response.status == HTTPStatus.NOT_FOUND, url
-        assert f"Obstacle photo not served: {reason}" in _ours(caplog)
+        assert f"Photo not served: {reason}" in _ours(caplog)
         assert uid not in _ours(caplog)
         assert DUID not in _ours(caplog)
 
@@ -258,7 +258,7 @@ async def test_view_404_for_a_file_gone_since_the_load(
     response = await client.get(photo_url(VACUUM, UIDS[0]))
 
     assert response.status == HTTPStatus.NOT_FOUND
-    assert "Obstacle photo not served: FileNotFoundError" in _ours(caplog)
+    assert "Photo not served: FileNotFoundError" in _ours(caplog)
     assert UIDS[0] not in _ours(caplog)
 
 
@@ -332,7 +332,7 @@ async def test_view_serves_a_photo_held_in_memory(  # noqa: PLR0913, PLR0917 - f
     caplog.clear()
     response = await client.get(url)
     assert response.status == HTTPStatus.NOT_FOUND
-    assert "Obstacle photo not served: no such file" in _ours(caplog)
+    assert "Photo not served: no such file" in _ours(caplog)
     assert (await no_auth.get(signed)).status == HTTPStatus.NOT_FOUND
     assert all(uid not in _ours(caplog) for uid in UIDS)
 

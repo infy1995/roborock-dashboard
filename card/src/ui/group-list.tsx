@@ -1,18 +1,19 @@
 // The list of the groups of settings (the boards settings-*): one element at every
 // width, which the stylesheet places beside the sections or above them.
 import { useRef } from 'preact/hooks';
-import type { DeviceSettingsGroup } from '../data/types';
+import type { SettingsGroup } from '../data/device-settings';
 import type { Translate } from '../i18n';
 import { useFocusFallback } from './focus';
 import { Icon } from './icon';
 import type { IconName } from './icons';
 
-const GROUP_ICON: Record<DeviceSettingsGroup, IconName> = {
+const GROUP_ICON: Record<SettingsGroup, IconName> = {
   dock: 'station',
   carpet: 'carpets',
   floor: 'floors',
   robot: 'vacuum',
   camera: 'camera',
+  maintenance: 'maintenance',
 };
 
 /** Finds the button of the shown group, which takes the focus of what went with another group. */
@@ -24,9 +25,9 @@ function GroupButton({
   onSelect,
   t,
 }: {
-  group: DeviceSettingsGroup;
+  group: SettingsGroup;
   current: boolean;
-  onSelect(group: DeviceSettingsGroup): void;
+  onSelect(group: SettingsGroup): void;
   t: Translate;
 }) {
   const self = useRef<HTMLButtonElement>(null);
@@ -64,9 +65,9 @@ export function GroupList({
   onSelect,
   t,
 }: {
-  groups: readonly DeviceSettingsGroup[];
-  current: DeviceSettingsGroup;
-  onSelect(group: DeviceSettingsGroup): void;
+  groups: readonly SettingsGroup[];
+  current: SettingsGroup;
+  onSelect(group: SettingsGroup): void;
   t: Translate;
 }) {
   // By its role, not a `nav` element: that is the bar of the tabs, which the stylesheet knows by it.

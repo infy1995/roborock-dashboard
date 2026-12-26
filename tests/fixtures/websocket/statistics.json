@@ -235,5 +235,11 @@
       }
     ]
   },
+  "patrols": {
+    "count": 1,
+    "duration": 1800,
+    "since": "2026-12-24",
+    "partial": false
+  },
   "pace": 320
 }

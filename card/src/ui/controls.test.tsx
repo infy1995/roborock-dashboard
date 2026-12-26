@@ -1,9 +1,12 @@
-import { render, type Ref } from 'preact';
+import { render, type ComponentChildren, type Ref } from 'preact';
 import { act } from 'preact/test-utils';
-import { controlNote, controlState, useControls, type ButtonKind, type Controls, type LiveState, type StationAction } from '../data/controls';
+import { controlNote, controlState, HALTS, SERVICE_OF, useControls, type ButtonKind, type Controls, type LiveState, type StationAction } from '../data/controls';
 import { createTranslator } from '../i18n';
 import type { Hass } from '../data/hass';
 import { fakeHass, mount } from '../testing/fake-hass';
+import { finger, guardTaps } from '../testing/finger';
+import { ICONS } from './icons';
+import { QUICK } from './press';
 import { CleanPills, ControlsSection, DockJobs, StationButtons } from './controls';
 import type { CleaningPayload, DockTask, LivePayload } from '../data/types';
 import liveActive from '../../../tests/fixtures/websocket/live_active.json';
@@ -15,7 +18,7 @@ function controlsOf(
   live: LiveState = { state: null, active: false },
   more: Partial<Controls> = {},
 ): Controls {
-  return { buttons: controlState(state, live), station: [], pending: new Set(), busy: false, blocked: state === 'error', note: controlNote(state, live), notices: [], press: vi.fn(), stop: vi.fn(), justStopped: () => false, dockTask: null, dockActions: [], runDockAction: vi.fn(), pendingSettings: new Map(), disabledSettings: new Set(), settingsBlocked: () => state === 'error', choiceDisabled: state === 'error', choose: vi.fn(), chooseDevice: vi.fn(), chooseRoom: vi.fn(), roomValues: new Map(), roomPending: () => null, pendingPart: null, partSending: false, resetNotice: null, resetPart: vi.fn(), cleanActions: [], act: vi.fn(), addArea: vi.fn(), saveOrder: vi.fn(), savingOrder: false, tell: vi.fn(), routines: 'hidden', pendingRoutine: null, pressRoutine: vi.fn(), ...more };
+  return { buttons: controlState(state, live), station: [], pending: new Set(), busy: false, blocked: state === 'error', note: controlNote(state, live), notices: [], press: vi.fn(), stop: vi.fn(), justStopped: () => false, dockTask: null, dockActions: [], runDockAction: vi.fn(), pendingSettings: new Map(), disabledSettings: new Set(), settingsBlocked: () => state === 'error', choiceDisabled: state === 'error', choose: vi.fn(), chooseDevice: vi.fn(), chooseRoom: vi.fn(), chooseRooms: vi.fn(), roomValues: new Map(), roomPending: () => null, pendingPart: null, partSending: false, resetNotice: null, otherNotices: [], resetPart: vi.fn(), cleanActions: [], act: vi.fn(), addArea: vi.fn(), saveOrder: vi.fn(), savingOrder: false, resetRooms: vi.fn(), resettingRooms: false, tell: vi.fn(), routines: 'hidden', pendingRoutine: null, pressRoutine: vi.fn(), ...more };
 }
 
 const show = (controls: Controls, clean = 'Clean: whole home') =>
@@ -23,13 +26,138 @@ const show = (controls: Controls, clean = 'Clean: whole home') =>
 const labels = (root: ParentNode) =>
   [...root.querySelectorAll<HTMLElement>('.control')].map((node) => node.textContent);
 
+describe('a double tap', () => {
+  it('on Pause does not press Resume, which takes its place', async () => {
+    vi.spyOn(console, 'debug').mockImplementation(() => {});
+    const { later, leave } = await guardTaps();
+    const press = vi.fn();
+    const root = await show(controlsOf('cleaning', { state: 'segment_cleaning', active: true, open: true }, { press }));
+    const main = () => root.querySelector('.control-main')!;
+    await finger(main());
+    await act(() => render(<ControlsSection controls={controlsOf('paused', { state: 'paused', active: true, open: true }, { press })} clean="Clean" t={t} />, root));
+    later(200);
+    await finger(main());
+    expect(press.mock.calls).toEqual([['pause']]);
+    later(QUICK);
+    await finger(main());
+    expect(press.mock.calls).toEqual([['pause'], ['resume']]);
+    leave();
+    await act(() => render(null, root));
+    vi.restoreAllMocks();
+    document.body.replaceChildren();
+  });
+});
+
+describe('what stops, pauses or sends the vacuum home', () => {
+  afterEach(() => document.body.replaceChildren());
+
+  it('is marked so in every state, wherever it stands, and nothing else is', async () => {
+    const marked = new Map<string, Set<boolean>>();
+    const note = (root: ParentNode) => {
+      for (const button of root.querySelectorAll<HTMLElement>('.control')) {
+        const name = button.textContent!;
+        marked.set(name, (marked.get(name) ?? new Set()).add(button.hasAttribute('data-halts')));
+      }
+    };
+    const states = ['docked', 'idle', 'cleaning', 'paused', 'returning', 'error', 'unavailable', 'unknown'];
+    const finer = [null, 'mapping', 'going_to_wash_the_mop', 'washing_the_mop', 'emptying_the_bin', 'updating', 'returning_home'];
+    const flags: Partial<LiveState>[] = [
+      {},
+      { active: true, open: true },
+      { active: true, open: true, returning: true },
+      { open: true, ended: true, returning: true },
+    ];
+    for (const vacuum of states) {
+      for (const state of finer) {
+        for (const more of flags) {
+          note(await show(controlsOf(vacuum, { state, active: false, ...more }), 'Clean'));
+          document.body.replaceChildren();
+        }
+      }
+    }
+    const live = liveActive as unknown as LivePayload;
+    for (const running of [true, false]) {
+      for (const dockTask of [null, 'clean_tray', 'drain_tank'] as const) {
+        const controls = controlsOf('docked', undefined, {
+          dockTask,
+          dockActions: (['clean_tray', 'drain_tank'] as const).map((key) => ({ key, running: key === dockTask, disabled: false })),
+          cleanActions: [
+            { kind: 'skip', disabled: false },
+            { kind: 'add_area', disabled: false },
+            { kind: 'back', disabled: false },
+            { kind: 'empty', running, disabled: false },
+            { kind: 'wash', running, disabled: false },
+          ],
+        });
+        const buttons = (['empty', 'wash', 'dry'] as const).map((action) => ({ action, running, disabled: false }));
+        note(await mount(<StationButtons buttons={buttons} controls={controls} t={t} />));
+        note(await mount(<CleanPills live={live} controls={controls} addArea={{ disabled: false, open: vi.fn() }} t={t} />));
+        note(await mount(<DockJobs line={null} controls={controls} t={t} />));
+      }
+    }
+    const of = (halts: boolean) => [...marked].filter(([, one]) => one.has(halts)).map(([name]) => name).sort();
+    expect(of(true)).toEqual([
+      'End and go to the dock', 'Pause', 'Stop', 'Stop drying', 'Stop emptying', 'Stop washing', 'To the dock',
+    ]);
+    const others = of(false);
+    expect(others.filter((name) => /^(Stop|Pause|End|To the dock)/.test(name))).toEqual([]);
+    expect(others).toEqual(
+      expect.arrayContaining(['Clean', 'Resume', 'Empty the bin', 'Wash the mop', 'Dry the mop', 'Clean the tray', "Drain the vacuum's tank"]),
+    );
+  });
+
+  it('is each kind of button that calls no start', () => {
+    for (const [kind, service] of Object.entries(SERVICE_OF)) {
+      expect([kind, HALTS[kind as ButtonKind]]).toEqual([kind, service !== 'start']);
+    }
+    expect(HALTS.back).toBe(false);
+  });
+
+  it('is stopped at once where the dock works beside what just closed; a start there waits', async () => {
+    vi.spyOn(console, 'debug').mockImplementation(() => {});
+    const controls = controlsOf('docked');
+    const editor = () => <p>Order</p>;
+    const view = (running: boolean, open?: () => ComponentChildren) => (
+      <>
+        <ControlsSection controls={controls} clean="Clean" editor={open} t={t} />
+        <section class="section">
+          <StationButtons buttons={[{ action: 'empty', running, disabled: false }]} controls={controls} t={t} />
+        </section>
+      </>
+    );
+    const root = await mount(view(true, editor));
+    const tap = () =>
+      act(() => {
+        const button = root.querySelector('.action-empty')!;
+        button.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+        button.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+      });
+    await act(() => render(view(true), root));
+    await tap();
+    expect(controls.stop).toHaveBeenCalledExactlyOnceWith('empty');
+    await act(() => render(view(false, editor), root));
+    await act(() => render(view(false), root));
+    await tap();
+    expect(controls.press).not.toHaveBeenCalled();
+    // It listens on the page, which the tests share.
+    act(() => render(null, root));
+    vi.restoreAllMocks();
+  });
+});
+
 describe('controls section', () => {
+  it('draws End and go to the dock as the way to the dock, not as the dock itself', async () => {
+    const root = await show(controlsOf('cleaning', { state: 'cleaning', active: true }));
+    expect(root.querySelector('.control-end path')!.getAttribute('d')).toBe(ICONS.toDock);
+  });
+
   it('draws Clean with what it cleans and To the dock, which is off at the dock', async () => {
     const root = await show(controlsOf('docked'), 'Clean: whole home, Attic');
     expect(labels(root)).toEqual(['Clean: whole home, Attic', 'To the dock']);
     const [main, dock] = root.querySelectorAll<HTMLButtonElement>('.control');
     expect(main.getAttribute('aria-disabled')).toBeNull();
     expect(dock.getAttribute('aria-disabled')).toBe('true');
+    expect(dock.querySelector('path')!.getAttribute('d')).toBe(ICONS.toDock);
     // To the dock is its icon alone on a phone: it has a name of its own.
     expect(dock.getAttribute('aria-label')).toBe('To the dock');
     expect(root.querySelector('.section-title')?.textContent).toBe('Clean');
@@ -48,7 +176,7 @@ describe('controls section', () => {
 
   const note = (root: ParentNode) => root.querySelector('.control-note')?.textContent ?? null;
   const OPEN = { state: null, active: true, open: true };
-  const RESUME = 'Resume continues this clean.';
+  const RESUME = 'Tap “Resume” to continue this clean. To end it, tap “Resume”, then “End and go to the dock”.';
 
   it.each([
     ['docked', OPEN, ['Resume', 'To the dock'], RESUME],
@@ -56,9 +184,9 @@ describe('controls section', () => {
     ['docked', { ...OPEN, state: 'washing_the_mop' }, ['Resume', 'To the dock'], null],
     ['idle', OPEN, ['Resume', 'End and go to the dock'], null],
     ['docked', undefined, ['Clean: whole home', 'To the dock'], null],
-    ['error', undefined, ['Clean: whole home'], 'Fix the problem first, then tap Clean.'],
-    ['error', OPEN, ['Resume'], 'Fix the problem first, then tap Resume.'],
-    ['error', { ...OPEN, returning: true }, ['To the dock'], 'Fix the problem first, then tap To the dock.'],
+    ['error', undefined, ['Clean: whole home'], 'Fix the problem first, then tap “Clean”.'],
+    ['error', OPEN, ['Resume'], 'Fix the problem first, then tap “Resume”.'],
+    ['error', { ...OPEN, returning: true }, ['To the dock'], 'Fix the problem first, then tap “To the dock”.'],
   ] as const)('%s with %j draws %j and the note %s under them', async (state, live, buttons, expected) => {
     const root = await show(controlsOf(state, live));
     expect(labels(root)).toEqual(buttons);
@@ -82,14 +210,14 @@ describe('controls section', () => {
       );
     const charging = { ...OPEN, charging: true };
     expect(await said('docked', charging)).toBe(
-      'Resume continues this clean. The vacuum may also go on by itself once charged, but during Do not disturb (22:00–07:00) it may not.',
+      'Tap “Resume” to continue this clean. To end it, tap “Resume”, then “End and go to the dock”. The vacuum may also go on by itself once charged, but during Do not disturb (22:00–07:00) it may not.',
     );
     expect(await said('docked', charging, 'pl')).toBe(
-      'Wznów kontynuuje to sprzątanie. Robot może też ruszyć sam po naładowaniu, ale w godzinach „Nie przeszkadzać” (22:00–07:00) może tego nie zrobić.',
+      'Aby dokończyć to sprzątanie, naciśnij „Wznów”. Aby z niego zrezygnować, naciśnij „Wznów”, a potem „Zakończ i wróć”. Robot może też ruszyć sam po naładowaniu, ale w godzinach „Nie przeszkadzać” (22:00–07:00) może tego nie zrobić.',
     );
-    expect(await said('docked', OPEN)).toBe('Resume continues this clean.');
+    expect(await said('docked', OPEN)).toBe('Tap “Resume” to continue this clean. To end it, tap “Resume”, then “End and go to the dock”.');
     expect(await said('docked', undefined)).toBeNull();
-    expect(await said('error', charging)).toBe('Fix the problem first, then tap Resume.');
+    expect(await said('error', charging)).toBe('Fix the problem first, then tap “Resume”.');
   });
 
   it('lets a lone To the dock keep its words on a phone', async () => {
@@ -121,7 +249,7 @@ describe('controls section', () => {
   it('offers What to clean with Clean only, not with Resume', async () => {
     const rooms = {
       area: 'whole', grid: null, chosen: [], zones: [], frame: null, names: {},
-      choose: vi.fn(), chooseDevice: vi.fn(), toggle: vi.fn(), setZones: vi.fn(), clear: vi.fn(),
+      choose: vi.fn(), chooseDevice: vi.fn(), toggle: vi.fn(), select: vi.fn(), setZones: vi.fn(), clear: vi.fn(),
     } as const;
     const tabs = async (state: string, live?: LiveState) =>
       (await mount(<ControlsSection controls={controlsOf(state, live)} clean="Clean" t={t} rooms={rooms} form="wide" />))
@@ -137,15 +265,76 @@ describe('controls section', () => {
     const { cleaning } = liveActive as unknown as LivePayload;
     const root = await mount(<ControlsSection controls={controlsOf('unavailable')} clean="Clean" cleaning={cleaning} t={t} />);
     expect(root.querySelectorAll('section')).toHaveLength(1);
-    expect(note(root)).toBe('The vacuum is offline.');
+    expect(note(root)).toBe('The vacuum is offline. Check that it is on and has Wi-Fi. What you see may be out of date.');
     expect(root.querySelector('.control, .setting-rows, .settings-line, dialog')).toBeNull();
     expect((await show(controlsOf('unknown'))).querySelector('.controls')).toBeNull();
+  });
+
+  it.each([
+    ['patrol', 'unknown', 'The vacuum is on patrol, not cleaning. You can stop it in the Roborock app.', 'Robot patroluje, nie sprząta. Zatrzymasz go w aplikacji Roborock.'],
+    ['manual_mode', 'cleaning', 'The vacuum is driven by hand. You can stop it in the Roborock app.', 'Robot jest sterowany ręcznie. Zatrzymasz go w aplikacji Roborock.'],
+    ['remote_control_active', 'cleaning', 'The vacuum is driven by hand. You can stop it in the Roborock app.', 'Robot jest sterowany ręcznie. Zatrzymasz go w aplikacji Roborock.'],
+  ])('in %s has a sentence in place of the buttons, and the settings wait', async (name, state, english, polish) => {
+    const { cleaning } = liveActive as unknown as LivePayload;
+    const controls = controlsOf(state, { state: name, active: false }, { settingsBlocked: () => true });
+    for (const form of ['wide', 'narrow'] as const) {
+      const root = await mount(<ControlsSection controls={controls} clean="Clean" cleaning={cleaning} form={form} t={t} />);
+      expect(root.querySelector('.control, .control-row, .clean-tabs, dialog')).toBeNull();
+      const line = root.querySelector('.part-controls > .info-line')!;
+      expect(line.textContent).toBe(english);
+      expect(line.querySelector('svg')).not.toBeNull();
+      // Over the rows, which stand after it; on a phone the Settings line, in a section of its own.
+      expect(line.nextElementSibling!.classList.contains('setting-rows')).toBe(true);
+      expect(root.querySelector('.settings-line')!.getAttribute('aria-disabled')).toBe('true');
+      expect([...root.querySelectorAll('.section-title')].map((title) => title.textContent)).toContain('Clean');
+    }
+    const alone = await mount(<ControlsSection controls={controls} clean="Clean" t={createTranslator('pl')} />);
+    expect(alone.querySelector('.info-line')!.textContent).toBe(polish);
+  });
+
+  it.each(['patrol', 'manual_mode'])('gives the focus of a button that goes in %s to the section, which says so, and never takes another one', async (name) => {
+    const { cleaning } = liveActive as unknown as LivePayload;
+    const [main, patrol] = [controlsOf('idle'), controlsOf('unknown', { state: name, active: false })];
+    const view = (controls: Controls) => <ControlsSection controls={controls} clean="Clean" cleaning={cleaning} t={t} />;
+    for (const button of ['.control-main', '.control-dock']) {
+      // One card on the page at a time, as in its own shadow root.
+      document.body.replaceChildren();
+      const root = await mount(view(main));
+      root.querySelector<HTMLButtonElement>(button)!.focus();
+      await act(() => render(view(patrol), root));
+      await act(async () => {});
+      expect(root.querySelector('.control')).toBeNull();
+      expect(document.activeElement).toBe(root.querySelector('.part-controls'));
+      expect(document.activeElement!.querySelector('.info-line')).not.toBeNull();
+    }
+    const outside = document.body.appendChild(document.createElement('button'));
+    for (const focused of [outside, null]) {
+      const root = await mount(view(main));
+      (document.activeElement as HTMLElement).blur();
+      focused?.focus();
+      await act(() => render(view(patrol), root));
+      await act(async () => {});
+      expect(document.activeElement).toBe(focused ?? document.body);
+    }
+    outside.remove();
+  });
+
+  it.each([
+    ['en', 'The last clean was 4 days ago. It is worth vacuuming before mopping.'],
+    ['pl', 'Ostatnie sprzątanie było 4 dni temu. Przed mopowaniem warto odkurzyć.'],
+  ])('says over Clean that vacuuming is worth it first, and Clean stays (%s)', async (language, words) => {
+    const root = await mount(<ControlsSection controls={controlsOf('docked')} clean="Clean" vacuumFirst={4} t={createTranslator(language)} />);
+    const line = root.querySelector('.control-row')!.previousElementSibling!;
+    expect(line.className).toBe('control-note control-advice');
+    expect(line.textContent).toBe(words);
+    expect(root.querySelector('.control-clean')!.getAttribute('aria-disabled')).toBeNull();
+    expect((await show(controlsOf('docked'))).querySelector('.control-advice')).toBeNull();
   });
 
   it('has its notes in Polish', async () => {
     const polish = createTranslator('pl');
     const root = await mount(<ControlsSection controls={controlsOf('error')} clean="Clean" t={polish} />);
-    expect(note(root)).toBe('Najpierw usuń problem, potem stuknij Sprzątaj.');
+    expect(note(root)).toBe('Najpierw usuń problem, potem naciśnij „Sprzątaj”.');
   });
 
   it('presses the kind of the button that was tapped', async () => {
@@ -485,7 +674,7 @@ describe('the jobs of the dock', () => {
 describe('the editor in the place of Clean', () => {
   const rooms = {
     area: 'whole', grid: null, chosen: [], zones: [], frame: null, names: {},
-    choose: vi.fn(), chooseDevice: vi.fn(), toggle: vi.fn(), setZones: vi.fn(), clear: vi.fn(),
+    choose: vi.fn(), chooseDevice: vi.fn(), toggle: vi.fn(), select: vi.fn(), setZones: vi.fn(), clear: vi.fn(),
   } as const;
   const editor = (main: Ref<HTMLElement>, settings: Ref<HTMLElement>) => (
     <>

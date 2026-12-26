@@ -283,6 +283,10 @@ class Recorder:
         # so it is no part of the request's key.
         sent = request | ({"fetch": False} if "record_id" in fields else {})
         answer = await self._send(client, sent)
+        if command == "patrol_photos" and not answer["success"]:
+            # The photos of an older patrol are gone from the robot.
+            self._keep(frame["replies"], request, "refused", answer["error"]["code"])
+            return {}
         assert answer["success"], (request, answer)
         result: dict[str, Any] = await self._localize(answer["result"])
         self._keep(frame["replies"], request, "result", result)
@@ -300,8 +304,16 @@ class Recorder:
         for summary in [*history["records"], *history["patrols"]["records"]]:
             record_id = summary["record_id"]
             record = await self._reply(client, frame, "record", record_id=record_id)
-            if record["past_map"]["status"] == "pending":
-                await self._reply(client, frame, "record_map", record_id=record_id)
+            past = record["past_map"]
+            if past["status"] == "pending":
+                past = await self._reply(
+                    client, frame, "record_map", record_id=record_id
+                )
+            # The photos of a patrol, place by place, as a tap asks for them.
+            for point in range(len(past.get("photos", []))):
+                await self._reply(
+                    client, frame, "patrol_photos", record=record_id, point=point
+                )
         await client.close()
 
     async def _localize(self, value: Any) -> Any:

@@ -60,6 +60,12 @@
       "entity_id": "vacuum.robot",
       "uid": "00000000000000000001"
     },
+    "patrol_photos": {
+      "type": "roborock_dashboard/patrol_photos",
+      "entity_id": "vacuum.robot",
+      "record": 1700090000,
+      "point": 0
+    },
     "control_set_setting": {
       "type": "roborock_dashboard/control",
       "entity_id": "vacuum.robot",
@@ -106,6 +112,10 @@
     },
     "room_settings": {
       "type": "roborock_dashboard/room_settings",
+      "entity_id": "vacuum.robot"
+    },
+    "room_advice": {
+      "type": "roborock_dashboard/room_advice",
       "entity_id": "vacuum.robot"
     },
     "map_rooms": {
@@ -266,6 +276,14 @@
         { "id": 3, "mode": "vac_and_mop", "fan": 104, "water": 203, "route": 300, "passes": 2 },
         { "id": 2, "mode": "vacuum", "fan": 102, "water": 200, "route": null, "passes": 1 }
       ]
+    },
+    "control_reset_room_settings": {
+      "type": "roborock_dashboard/control",
+      "entity_id": "vacuum.robot",
+      "action": "reset_room_settings",
+      "map": 0,
+      "map_rooms_version": "208732d03d5584ab",
+      "settings_version": "124f0f3c4b17af30"
     },
     "control_custom_rooms": {
       "type": "roborock_dashboard/control",
@@ -604,6 +622,7 @@
           "map": 0,
           "map_rooms_version": "208732d03d5584ab",
           "version": "124f0f3c4b17af30",
+          "free_rooms": 13,
           "rooms": [
             { "id": 1, "own": true, "mode": "vacuum", "fan": 105, "water": 200, "route": 300, "passes": 1 },
             { "id": 2, "own": false, "mode": "vac_and_mop", "fan": 102, "water": 202, "route": 300, "passes": 1 },
@@ -695,6 +714,7 @@
     "read_cleaning": [],
     "clean_order": [],
     "room_settings": [],
+    "room_advice": [],
     "refresh": [],
     "device_settings": [],
     "schedules": [],
@@ -704,6 +724,7 @@
     "record_map": ["busy", "not_found", "unavailable"],
     "photo_update": ["admins_only", "not_found", "unavailable"],
     "photo_delete": ["admins_only", "not_found", "unavailable"],
-    "obstacle_photo": ["busy", "no_photo", "not_found", "unavailable"]
+    "obstacle_photo": ["busy", "no_photo", "not_found", "unavailable"],
+    "patrol_photos": ["busy", "no_photo", "not_found", "not_sent", "unavailable"]
   }
 }

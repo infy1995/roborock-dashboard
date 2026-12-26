@@ -266,7 +266,7 @@ describe('the words of a change', () => {
     "The vacuum didn't confirm the change. Check the schedule before you try again.",
     'Robot nie potwierdził zmiany. Sprawdź harmonogram, zanim spróbujesz ponownie.',
   ];
-  const PLAIN = ["Couldn't send the command.", 'Nie udało się wysłać polecenia.'];
+  const PLAIN = ["The command did not work. Try again.", 'Nie udało się wykonać polecenia. Spróbuj ponownie.'];
   const BUSY = ["The vacuum is busy now. Try again when it's free.", 'Robot jest teraz zajęty. Spróbuj, gdy będzie wolny.'];
   const ADMINS = ['Only a Home Assistant administrator can change the schedule.', 'Harmonogram może zmieniać tylko administrator Home Assistanta.'];
   const both = (call: ScheduleCall, answer: ControlAnswer | ControlRejected, kind: ScheduleEntry['kind'] = 'clean') => {

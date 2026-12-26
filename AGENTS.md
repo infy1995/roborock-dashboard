@@ -26,11 +26,13 @@ state of a board says so (FRONTEND rule 10).
 
 ## Scope and safety
 
-- The integration changes something on a vacuum only on a signed-in user's
-  request (the card's `roborock_dashboard/control`), and only through the
+- The integration changes something on a vacuum only on request: a signed-in user's
+  (the card's `roborock_dashboard/control`) or, for three settings of the dock, a call of an
+  action on their select entities, also by an automation of the user (below); nothing by
+  itself, and only through the
   allowlist of `control.py` (settings of the cleaning, of the vacuum (carpets,
   floors, its own and its camera) and of the dock, passes, rooms and
-  zones, both also with settings of their own, a part's counter, the order and the settings of the rooms, the whole home, two jobs of the
+  zones, both also with settings of their own, a part's counter, the order and the settings of the rooms (changed, or all of them deleted), the whole home, two jobs of the
   dock: clean its tray and drain the vacuum's tank, a schedule that the vacuum keeps:
   on, off, deleted or saved, and during a
   clean: skip the place, add an area, go back to the clean):
@@ -65,12 +67,13 @@ state of a board says so (FRONTEND rule 10).
   error; never the start of the whole home (that is our `whole_home`), and never
   for a robot on its way to the dock with an open clean, also when it was paused
   on that way, where core's start would send it to the dock and end the clean:
-  paused on the way the card sends `back_to_clean`, docked or idle while bound
-  for the dock its Resume is off. While the card knows the clean is over (its own
+  paused on the way, and docked and at rest while core still counts it as returning,
+  the card sends `back_to_clean`; idle, or docked in any other state, while bound for
+  the dock its Resume is off. While the card knows the clean is over (its own
   End, or the timeline's end of the task) it offers neither. About 5 s after a call of either path went
   through (a button, a routine, a station action, rooms, zones, the whole home,
   back to the clean or a job of the dock, also a partial answer of them, not a setting, a part's
-  counter, the order of the rooms, a skip, an added area or Find the robot),
+  counter, the order of the rooms, a skip, an added area or Find the vacuum),
   while that call still waits for core's state (a job of the dock: while it is not
   known which job the dock does), the card may send
   `roborock_dashboard/refresh` once, from a timer of the card; the integration
@@ -100,6 +103,18 @@ state of a board says so (FRONTEND rule 10).
   settings, those of the rooms, a part's counter, the jobs of the dock, the reads, seeing
   photos, starring them, and history. The option does not cover the entities and actions of core's Roborock integration
   nor the app: its description says so.
+- Three settings of the dock are also select entities (`select.py`): when the bin is emptied,
+  when the mop is washed and with how much water (`dust_collection_switch`, `smart_wash`, `wash_towel_mode`),
+  disabled by default. A call of an action of Home Assistant changes them too, by a person or an
+  automation: a request like that of the card, through the same `set_device_setting` with its
+  allowlist, slot, waits, checks and read-back, never on an update, a start, a reload or
+  a restored state. The rights go by the user of that very call: with administrators only
+  anybody else is refused, as is always a user that Home Assistant does not know, before the
+  control. A call without a user goes through: that of an automation or HomeKit,
+  which an administrator set up; the option's description says so. A select whose value
+  core did not have at the start is added when it comes, without a request.
+  A further setting gets one only with the owner's yes: core has an
+  entity for some, and one that core does not poll would be unknown after every restart.
 - The option "Who can change the settings of the camera" (`change_camera_settings`) does the
   same for the group `camera`, for deleting saved photos and, together with the option above,
   for turning on what starts no clean, as a patrol (`can_turn_on_other`, below). Its default, and what a missing
@@ -328,12 +343,8 @@ state of a board says so (FRONTEND rule 10).
   gives, without a check of the robot's state (as the app);
   `set_clean_sequence` with the room ids in their order (`[]` clears it), only
   on a robot with feature 123 that waits idle or on its dock without an open
-  clean, for rooms of the current map and grid. The robot confirms it after 10
-  to 13 s, so the library sends it a second time by itself; we send it once. The
-  same order stored twice is the same order, but `failed` may also mean that only
-  that second send was refused (a clean started meanwhile), so the next read
-  asks the robot; the whole home with `app_start` and `[{"clean_mop": 0}]`, also in
-  custom mode, only while the robot waits idle, on its dock or asleep off it,
+  clean, for rooms of the current map and grid; the whole home with `app_start` and
+  `[{"clean_mop": 0}]`, also in custom mode, only while the robot waits idle, on its dock or asleep off it,
   without an open clean (the same command would resume it) or a start watched;
   during a clean `app_skip_current_cleaning_area` with `{"source": 2}`, only on a
   robot with that feature, while it cleans and is still at the place the user saw;
@@ -342,6 +353,14 @@ state of a board says so (FRONTEND rule 10).
   the current map; and back to the clean for a robot on its way to the dock:
   `resume_segment_clean` or `resume_zoned_clean` with `[]`, or `app_start` as
   above, by the kind of its open clean.
+- Back to the clean for a robot that stayed on its dock in the middle of a clean, approved
+  and compared the same way, but tried on the simulated vacuum only: `app_resume` with
+  `{}`, whatever the kind of the clean, only when the robot's own `get_status` read right
+  before shows a state of charging, a charging problem or charged (8, 9, 100) with
+  `in_returning` 1 and an open clean. Without `in_returning` 1 it is `robot_busy` (core's
+  start goes on with that clean), without an open clean `nothing_to_resume`, and nothing is
+  sent. The robot may empty the bin once more before it goes on. The library would send `[]` for the
+  empty object, so `source.py` keeps it one (`_EmptyObject`).
 - The settings of each room, approved and compared the same way, but tried on the
   simulated vacuum only: `set_customize_clean_mode`, only on a robot with the mode custom
   that waits idle or on its dock without an open clean, for rooms of the current map and
@@ -354,7 +373,35 @@ state of a board says so (FRONTEND rule 10).
   neither checked nor switched, and no `start_edit_map` is sent. The table is read back in
   the same control, and that decides: `ok` with the change there, whatever the robot
   answered to the write, `timeout` when it said ok without it; without a read-back of
-  the same map and rooms the answer to the write counts. The three may hold the slot for up to about a minute.
+  the same map and rooms the answer to the write counts, and the next request of a client reads them without the 10 s. The three may hold the slot for up to about a minute,
+  longer when the MQTT connection itself hangs.
+- The order and the settings of the rooms (`set_clean_sequence` and
+  `set_customize_clean_mode`) go over MQTT at once, on the library's public MQTT-only
+  channel (`maps.rpc_channel`), as the vacuum usually does not answer these two over the
+  local connection. There the library sends nothing a second time. Only when surely nothing
+  was sent (the library gives no such channel, or a failure before the publish, as no
+  connection: `_NOT_SENT_TEXTS` of `source.py`) the command goes once more, the library's
+  usual way, but never the deletion of all rooms' settings (below), as that way may use both connections. Silence is `timeout`, the robot's error answer `failed`, and any other failure
+  `timeout`: nothing is sent again. Known limit: a vacuum that is itself off the cloud while
+  Home Assistant's connection to it works gives no answer, so these two end in `timeout`.
+  They are not sent again over the local connection, as a second send after silence could
+  undo a newer change.
+- Deleting the settings of all rooms (`reset_room_settings`), approved and compared the same
+  way, also tried on the simulated vacuum only: `set_customize_clean_mode` with `[]`, only on a user's
+  tap confirmed in the card on a page of its own. It goes by the rules of a change of them (the
+  robot waits, current map and grid, the table read right before is the one the user saw),
+  and is refused while the robot is in custom mode or may be (`not_offered`), judged by core's
+  status with what our controls set, as in a start with them. A table that is empty already sends nothing (`ok`).
+  It goes out over MQTT alone (above) and once (below), in no case twice: when it could not go over MQTT it is
+  not sent at all, so without the cloud it does not work. It never waits for another control. It is `ok` only when the table read back in the
+  same control is empty: else, also without that read, `timeout`, or `failed` when the robot refused it.
+  The card first leaves custom mode for vacuuming, by the change of the mode, and sends this one only
+  on its `ok`, right then, for the same vacuum, connection, map, grid and page: never later, never
+  from the queue and never again. When it did not go through, or is not known to have, the card says so,
+  after one more read of the settings where no answer told what is left (after a read-back that failed
+  it asks the robot without the 10 s). One race stays open: a change made in the app between the read
+  and the write is deleted with the rest.
+  The order is the reverse of the app's, so that a second step that fails leaves the table whole.
 - The two starts with settings of their own, approved and compared the same way, but
   tried on the simulated vacuum only: rooms with `app_segment_clean_subdivision` and
   zones with `app_zoned_clean_subdivision`, each one object (not in a list), only on a
@@ -496,20 +543,22 @@ state of a board says so (FRONTEND rule 10).
 - The library sends a command over the local connection and, after 10 s without an
   answer, again over the cloud. The whole home, the two starts with settings of their own, a skip, an added area, back to
   the clean and the two jobs of the dock would do more than asked when carried out twice, a late second send of
+  the deletion of the rooms' settings would delete newer ones, one of
   the dock's drying or of what do not disturb suppresses or of an option of the camera or of a schedule could undo a newer change, and one of a setting that a clean holds
   back (above) could fall into a clean, so these go out once
   (`CommandRule.once`): we stop waiting after `SEND_ONCE_SECONDS` (9 s) and answer
   `timeout` (the log says `given up before a second send`). Only silence is cut
   off: after a local connection that fails at once, an error answer or one the
-  library cannot take for a result, it still asks over the cloud. The settings of the
-  rooms, the other settings of
+  library cannot take for a result, it still asks over the cloud, but for the deletion of the rooms' settings,
+  which has MQTT alone. The other settings of
   the dock, the five of the floors that go during a clean and those of the vacuum itself
   (the volume, the voice assistant, the lights, the child lock, off-peak charging, the
-  offline map and do not disturb with its hours) may go twice: each command
+  offline map and do not disturb with its hours) may go twice, and so may the order and
+  a change of the settings of the rooms, but only when they could not go over MQTT (above): each command
   carries the whole value (that of the rooms the whole table), so the second changes nothing, unless the same setting was
   changed again meanwhile: then it could undo that change.
 - A skip, back to the clean and the two jobs of the dock, as the dock's drying, what do not disturb
-  suppresses, the settings of the rooms, a start of rooms with them, the options of the camera, a schedule and those that a clean holds back (above), read the robot first, in
+  suppresses, the settings of the rooms (changed or deleted), a start of rooms with them, the options of the camera, a schedule and those that a clean holds back (above), read the robot first, in
   the control slot, and send nothing without an answer to that very read: a skip reads
   the live timeline to its end
   (an answer cut short is shown, but sends nothing; the command names no
@@ -521,7 +570,7 @@ state of a board says so (FRONTEND rule 10).
   none). What core's status refuses already asks nothing for a skip.
   When back to the clean sends nothing after that answer, core is asked for its
   read-back only while core's status still shows what the answer denies: a way to
-  the dock or an open clean (`CommandRule.read_back_unsent`). Core's own limit of
+  the dock, a stay on it or an open clean (`CommandRule.read_back_unsent`). Core's own limit of
   one asked refresh every 10 s bounds it.
 - The five options of the camera are bits of one word (`set_camera_status`), approved and
   compared the same way, but tried on the simulated vacuum only. The word also holds live
@@ -552,7 +601,9 @@ state of a board says so (FRONTEND rule 10).
 - No polling timers of our own: work is triggered by core's updates (the
   exceptions are single waits: one after a user's action, below, the 2 s before the
   read-back of a change of the camera, the 1 s or 5 s before that of a schedule and the
-  5 s before its second one, above, and 1 s before a
+  5 s before its second one, above, the `QUIET_REPLY_SECONDS` (60 s) after a request for the
+  photos of a patrol until the filter of the library's log goes, which sends nothing and
+  outlives an unload, and 1 s before a
   read of the settings of the vacuum or the dock or of the schedules that a client set off is tried again, when it gave way
   to a live read that then did not start). During a
   clean and its dock tail the live timeline is read at core's updates at least
@@ -619,7 +670,8 @@ state of a board says so (FRONTEND rule 10).
   demand. A history request that a control abandoned keeps the vacuum's one request
   until it has ended. A picture that is not saved is held in
   memory only, for a short time, never written to disk or a store, and served by
-  the photo view over a signed link; picture bytes never go over the websocket.
+  the photo view over a signed link; picture bytes never go over the websocket. (The
+  photos of a patrol are the other ones a tap may ask for, below.)
 - The room grid and frame of the current map (`roborock_dashboard/map_rooms`)
   are worked out from the raw bytes of the parsed content of the current map
   that core already holds (`home_map_content[flag]`, the content the map picture
@@ -627,10 +679,23 @@ state of a board says so (FRONTEND rule 10).
   another floor's): no request to the robot, no timer, nothing written. The live
   push carries only their version; the card asks for the grid when it first
   shows the controls (also when they turn on), on every reconnect and when the
-  version changes, never on a timer. A rotated map or no such bytes give none.
+  version changes, and again, three times in all, when a later live payload still names a version that was
+  answered with none or `not_found`, as after a reload; never on a timer. A rotated map or no such bytes give none.
   The rooms of a room clean that runs (`task_rooms` of the live push) come from
   the same bytes in the same way (block 11, a set, not an order), only while
   core's status says a room clean runs.
+- The no-go zones, the no-mop zones and the walls (`map_limits` of the live push) come from the
+  same bytes too (blocks 9, 12 and 10): no request, no timer, nothing stored. They are only
+  shown: nothing here changes or sends one. Unknown is never told as none: a block that is
+  missing or damaged makes its kind null, and the others are given; with no kind known, a file
+  that is cut off or more than 100 in all, all of it is null. The log
+  holds counts and the reason, never a place, and the diagnostics nothing of them.
+- On patrol the robot tells a map without its number, so there is no current map: no
+  rooms, no obstacles, no names, and every control that needs the map refuses. Only the
+  picture of the last map it told stays (`map_entity` of the live push, with `map_before_patrol`), kept in memory, also
+  after the patrol until the robot tells its map, at most 120 s (judged at core's updates, no
+  timer): nothing may be placed on it. A patrol, a drive by hand and one by remote are no clean,
+  begin no start of ours, and hold back every change of the cleaning's settings.
 - While a clean runs the history may read older, finished cleans; the clean in
   progress is read only after it ended.
 - On its own (without a tap), the integration may read obstacle photos while a
@@ -683,7 +748,7 @@ state of a board says so (FRONTEND rule 10).
   already kept stay, are served and are pruned with their records. A map that
   its record no longer has is not served. Beside its picture the integration
   keeps, from the same answer and only with a kept picture, the map file's
-  blocks of the path, the grid, the dirt flags, the dock, the asked zones and
+  blocks of the path, the grid, the mopped flags, the dock, the asked zones and
   rooms and the dirt rectangles (no obstacle block), gzip, one file per clean
   under `layers/<hash>`, pruned and deleted with the picture. For a picture
   kept without them (before 0.13.0, or a cut that failed) the robot is asked
@@ -696,30 +761,83 @@ state of a board says so (FRONTEND rule 10).
 - The robot lists its patrols among its cleans, and a patrol is no clean. One rule
   tells them apart, `is_patrol` in `parsing/record.py` (the raw types 5, 6 and 10).
   The history gives patrols as a list of their own, "Clean finished" fires nothing
-  for them, and their map is never asked, in the background, for its layers or on a
-  user's open, nor is one shown that an older version kept. Their records and
+  for them. Their records and
   timelines are read as those of cleans, under the one length of the history, and
   they get a row of figures with their type.
+- The map of a patrol is read as that of a clean, with the same command, option and gates:
+  in the background after the maps of all cleans that are due, the newest first (a clean
+  whose map got no answer twice waits behind the patrols), or on a
+  user's open, and never early nor while the robot patrols (then an open still gets that of a
+  clean, the background asks for none). Only its
+  picture is kept, drawn without the
+  obstacles, the mop path and the asked zones, which are of earlier cleans. It has no pins (nor has
+  one that an older version kept), no layers, not by a back-read either, and gives nothing
+  to its row of figures. A timeout of it counts towards the pause as any, but gives up at
+  most that record (after a sign since its previous timeout, or at the third; after the third the next
+  sign that MQTT works has it asked once more (a failure on our side does not count), and its silence is then final for the run) and never
+  stops the maps of the vacuum, and it is no sign for or against them.
+- The photos of a recorded patrol are asked only on a user's tap ("Show photos" under the
+  map of the patrol, `roborock_dashboard/patrol_photos`), for one place per command, with
+  `get_random_pkey` and `get_patrol_photo` (small size only, `type` 1), under the gates of a
+  tap on an obstacle: never in the background, on an update or on an open, and never again
+  without another tap. One tap has the card ask for the places one after another. A place the robot
+  has no photos of any more (`no_photo`) is dropped and the same tap goes on; two of them in
+  a row end it, so that a robot without the command does not get a request for each place.
+  An "ok" of the robot without a whole answer in time (`not_sent`) does not say that the photos are gone:
+  the tap goes on too and counts it as one of the two, but the place stays for another tap, and
+  the card never says that the vacuum has them no more. Any other refusal ends it at once, as does closing the patrol. An answer that cannot be read,
+  to either command, and an "ok" alone are answers, not silence. Silence counts towards the pause as any photo request
+  does; neither an answer nor silence gives anything up of the photos of obstacles or the maps by itself.
+  Photos that came, and an answer that there are none, are signs that MQTT works (see the maps below); an "ok" alone is none.
+- They are kept in memory only, those of one patrol, for 10 minutes, and are never saved,
+  starred, deleted or listed among the saved photos. Beside the kept map of a patrol lie its
+  places with photos: the robot's number of the task, the place and how many photos, never
+  the robot's names of the files. A map read before the integration kept them has none. A
+  client is told only how many each place has. No key, nonce, number of the task, place, name or link goes into a
+  log line, the diagnostics or an error of ours. The library's device logs every message it
+  gets at debug level: the replies to these two requests and every frame of a picture or a
+  map are kept out of its log while a request runs and for `QUIET_REPLY_SECONDS` (60 s) after it.
+  An answer that comes later still is logged as any message.
+- Tried on a robot: one small photo of one search for pets. Everything else about the photos of
+  a patrol was tried on the simulated vacuum only.
 - The integration keeps one row of figures per finished clean
   (`roborock_dashboard.cleans.<hash>`): the record's raw codes and numbers,
   counts from its timeline, the obstacles of its kept map by kind and the cells
   per room of its layer file; no names, photo ids, positions or device id. Rows
   are built from what the history holds, never asked of the robot, kept for good
   whatever the option and the history's length, at most 10 000, and deleted only
-  with the integration.
+  with the integration. The time of a room and whether it was finished come from one
+  rule, `room_passes` in `parsing/room_passes.py`: only the states of cleaning are time,
+  and a room that the clean may have been ended in is not finished.
 - The statistics of the card (`roborock_dashboard/subscribe_statistics`) are worked out
   of these rows only, on a client's subscription and at a change of the rows: no
   request to the robot, no timer, nothing written, for every signed-in user, on the days
   of Home Assistant's time zone. Patrols count apart and give nothing to a figure of the
   cleans. What is not known is told as not known: never as 0, as no error or as "long
   ago". The log and the diagnostics hold only how many rows, weeks and months there are.
+  The layer When cleaned of Now's map goes by the same figures, subscribed only while it is on. Of the map's
+  layers only the switches of the names, the obstacles and the no-go zones are stored, in the browser.
+- The settings suggested for each room (`roborock_dashboard/room_advice`) are worked out
+  of what is in memory, on a client's request only, for every signed-in user: no request
+  to the robot, no slot, nothing stored or sent. Only the user's own `set_room_settings`
+  saves one. A room that is kept dry, by its settings or by the cleans held, is never
+  suggested water, and high water only goes on a floor known to be tiles. The rule does not feed on itself: a suggestion for the goal
+  usual that was saved for all rooms is suggested again, once the cleans from before it have
+  left the history, but for two passes of a room that
+  is cleaned rarely by now, and until a room is cleaned for the first time, or for the first
+  time since no clean held told of it. So two passes count as the user's own only from before a room was
+  first cleaned rarely, by all the rows, a room keeps the passes that it has, and its
+  suction, water and route too once no clean held tells of it, or of any room that could
+  tell the usual. A room moved for its kind or floor never sets the usual, and `usual`
+  is never the reason of passes that the past did not tell. The limits are in
+  ARCHITECTURE.md (Suggested settings of each room). The dirt flags of a map are not
+  used. The log holds counts and reason codes only, no room, kind or day.
 - In the background the map is the last job of a core update, after live reads,
   core's refresh when the dock is done, the map refresh after a clean, the
-  photos and the history, and only when nothing else is due, with no clean
-  or dock work on, one request per update: for any record the history holds that is
-  no patrol
+  photos and the history, and only when nothing else is due, with no clean,
+  patrol or dock work on, one request per update: for any record the history holds
   (not only news of this run) that is read for good, is listed by the robot,
-  has no map kept and is not given up, newest first, also after a restart. It takes the run's one
+  has no map kept and is not given up, newest first, the patrols after the cleans (above), also after a restart. It takes the run's one
   photo or map claim shared with the photos (`queue=False`) and never abandons
   another request. A user's open of a record may ask for its map once, with
   `fetch`, for a record the history holds and the robot lists; it waits for a
@@ -747,7 +865,8 @@ state of a board says so (FRONTEND rule 10).
   unless a sign that MQTT works (a
   photo answered, a new core map) came after the previous map timeout: then a
   vacuum with past maps (one kept or received in this run) gives up that record
-  and one without any stops its maps for the run. A record without an answer
+  and one without any stops its maps for the run (the map of a patrol neither
+  counts here nor is judged so, above). A record without an answer
   twice goes behind the others.
 - The card's own re-reads (after a history push, or a repeat of a read that the
   integration answered) send `fetch: false`; only opening a record may let the

@@ -1,7 +1,7 @@
 // The styles of the shadow root. Colours and fonts come from the theme of Home
-// Assistant only. Five text sizes: 24 planned for the running room (its
-// heading is 22 now), 16 (the name, a headline), 14 (the body, a section's title),
-// 13 (the small chrome) and 12 px (labels). Nothing moves.
+// Assistant only. Five text sizes: 24 (the title of an opened clean
+// on a wide card), 16 (the name, a headline, that title on a phone), 14 (the body, a
+// section's title), 13 (the small chrome) and 12 px (labels). Nothing moves.
 import { TALL } from '../ui/form';
 import { INSET } from '../ui/zoom';
 
@@ -59,6 +59,9 @@ export const STYLES = `
      card), so it is mixed with the text colour in both: darker on a light card,
      lighter on a dark one (6.4:1 and 5.2:1). */
   --rr-error-ink: color-mix(in srgb, var(--error-color, #db4437) 75%, var(--primary-text-color));
+  /* What takes no tap for a moment: a row, a pill, the ring of a change that waits its
+     turn. What is only read, as nobody here may change it, keeps its full contrast. */
+  --rr-waiting: 0.6;
   /* The keyboard's focus on a photo tile: the outline's primary colour. On a
      dark card that is the colour of the ring of the shown photo, so there it is
      white (the owner's decision, a named exception of FRONTEND rule 4). */
@@ -86,12 +89,12 @@ h2, h3, p, ol, ul, dl, dd {
   padding: 0;
 }
 h2 {
-  font-size: 22px;
+  font-size: 16px;
   font-weight: 500;
   line-height: 1.25;
 }
 h3 {
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 500;
 }
 button {
@@ -100,7 +103,7 @@ button {
   min-height: 40px;
   border: 0;
   background: none;
-  color: var(--primary-color);
+  color: var(--rr-primary-ink);
   font: inherit;
   cursor: pointer;
 }
@@ -108,16 +111,42 @@ button:focus-visible {
   outline: 2px solid var(--primary-color);
   outline-offset: 2px;
 }
-/* The name, the state in a pill, and the battery at the right edge. The row wraps,
-   so a long state takes a line of its own and is not cut. */
+/* The name, the state in a pill, and the battery at the right edge. On a wider card the
+   row wraps, so a long state takes a line of its own and is not cut. */
 header {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px 12px;
 }
+/* On a phone the pill always has the row under the name to itself, one line that ends in
+   an ellipsis where even the whole width is too narrow, so that the header is as high in
+   every state. Find the vacuum (40px) and the battery stand beside the name, 8px into the
+   padding of the card, which keeps that row at 32px. */
 :is(.narrow, .split) header {
-  column-gap: 10px;
+  display: grid;
+  grid-template: minmax(32px, auto) 26px / minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 2px 10px;
+}
+:is(.narrow, .split) header > .name {
+  margin-top: 1px;
+  line-height: 22px;
+  overflow-wrap: anywhere;
+}
+:is(.narrow, .split) header > .state-pill {
+  grid-area: 2 / 1 / auto / span 2;
+  justify-self: start;
+}
+:is(.narrow, .split) .pill-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+:is(.narrow, .split) header > .header-end {
+  grid-area: 1 / 2;
+  min-height: 40px;
+  margin-top: -8px;
 }
 .name {
   font-size: 16px;
@@ -178,7 +207,7 @@ header {
 .chip-dot.success {
   background: var(--success-color, #43a047);
 }
-/* In the header the pill is 26px high, or higher where its text wraps. */
+/* In the header the pill is 26px high, or on a wider card higher where its text wraps. */
 .state-pill {
   height: auto;
   min-height: 26px;
@@ -193,8 +222,8 @@ header {
   align-items: center;
   gap: 4px;
 }
-/* Find the robot and the battery, together at the right edge: on a line of their
-   own where the name and a long state take the first one. */
+/* Find the vacuum and the battery, together at the right edge: on a wider card on a line
+   of their own where the name and a long state take the first one. */
 .header-end {
   display: inline-flex;
   align-items: center;
@@ -215,19 +244,13 @@ header {
 .battery-icon.low {
   color: var(--warning-color);
 }
-.battery-cap, .battery-level {
+.battery-cap, .battery-level, .battery-charging {
   fill: currentColor;
 }
 .battery-shell {
   fill: none;
   stroke: currentColor;
   stroke-width: 1.5;
-}
-.battery-bolt {
-  fill: var(--card-background-color, #fff);
-  stroke: currentColor;
-  stroke-width: 0.75;
-  stroke-linejoin: round;
 }
 .battery, .secondary {
   color: var(--secondary-text-color);
@@ -257,8 +280,12 @@ nav button[aria-current] {
   border-bottom-color: var(--primary-color);
   color: var(--rr-primary-ink);
 }
-:is(.narrow, .split) nav {
+/* What five tabs lack on a phone of 320px they take from the padding of the card, up to
+   8px at both sides; elsewhere the row is as wide as the rest. */
+.shell:is(.narrow, .split) > nav {
   gap: 0;
+  width: auto;
+  margin-inline: clamp(-8px, (100% - 272px) / 2, 0px);
 }
 /* An equal share of the row each, and never less than its label, so that five tabs
    fit a phone of 320px with their names whole. */
@@ -324,7 +351,7 @@ nav button[aria-current] {
 }
 /* The warnings: the one variant, a tinted block without a head. The tint is
    opaque, so that a list that scrolls under it does not show through. */
-.section-warning {
+.section-warning, .room-reset-warning {
   background: color-mix(in srgb, var(--warning-color) 12%, var(--rr-section));
   color: var(--rr-warning-ink-strong);
 }
@@ -353,12 +380,14 @@ nav button[aria-current] {
 .day-label, .photo-filter-kinds, .photo-line {
   line-height: 16px;
 }
+/* The one look of an action that is only text: the ink of every button without a fill, 13px. */
+.section-action, .action {
+  font-size: 13px;
+}
 .section-action {
   min-height: 40px;
   margin-block: -10px;
   padding: 0 4px;
-  color: var(--rr-primary-ink);
-  font-size: 13px;
 }
 .section-action[aria-disabled] {
   color: var(--disabled-text-color, var(--secondary-text-color));
@@ -552,14 +581,15 @@ ol, ul {
   border-radius: 8px;
 }
 .cleans .record[aria-current], .entry-row.selected, .photo-filter[aria-pressed='true'], .group-button[aria-current],
-.schedule-days [aria-pressed='true'], .station-action.station-stop, .part-question .part-reset, .routine.control[aria-busy='true'],
-.station-action.control[aria-busy='true'] {
+.schedule-days [aria-pressed='true'], .setting-option[aria-pressed='true'], .setting-list-option[aria-pressed='true'],
+.station-action.station-stop, .part-question .part-reset, .routine.control[aria-busy='true'],
+.station-action.control[aria-busy='true'], .control-tinted, .map-layers-button.changed, .bar[aria-checked='true'] {
   background: color-mix(in srgb, var(--primary-color) 16%, var(--rr-tint-base, var(--rr-section)));
 }
 .cleans .record[aria-current] time, .entry-row.selected .setting-label, .photo-filter[aria-pressed='true'], .group-button[aria-current],
-.schedule-days [aria-pressed='true'], .station-action.station-stop,
-.photo-filter[aria-pressed='true'] .photo-filter-count, .part-question .part-reset,
-.routine.control[aria-busy='true'], .station-action.control[aria-busy='true'] {
+.schedule-days [aria-pressed='true'], .setting-option[aria-pressed='true'], .setting-list-option[aria-pressed='true'],
+.station-action.station-stop, .photo-filter[aria-pressed='true'] .photo-filter-count, .part-question .part-reset,
+.routine.control[aria-busy='true'], .station-action.control[aria-busy='true'], .control-tinted, .map-layers-button.changed {
   color: var(--rr-primary-ink-strong);
 }
 /* The chevron of a row that opens the clean in place of the list: only on a
@@ -595,18 +625,20 @@ ol, ul {
 .record-state.interrupted {
   color: var(--rr-warning-ink);
 }
-/* Beside the last clean the time comes with its day, in a track as wide for every
-   row so that the areas line up; the board's 92px plus 8px, as a short date with
-   a weekday (Wed 10.06, 10:00) is wider than the board's text, on one line as on
-   the board. */
+/* Beside the last clean the time comes with its day, on one line, in a track of the
+   list that all rows share, so that the areas line up: 104px, and as much more as
+   its widest day takes. Polish ones fit; an English one in September or of another
+   year is up to 114px (30 Sept 2026, 08:46), by the font of the browser. The fixed
+   width is for a browser without subgrid. */
 .previous-clean {
-  grid-template-columns: 100px minmax(0, 1fr) auto;
+  grid-column: 1 / -1;
+  grid-template-columns: 116px minmax(0, 1fr) auto;
+  grid-template-columns: subgrid;
 }
 .record.previous-clean time {
   white-space: nowrap;
 }
-/* The boards' 12px: at 13px the widest day of "Before that" (Mon 15.06, 08:45)
-   is 101px. */
+/* The boards' 12px: at 13px the days of "Before that" would take more from the text beside them. */
 .record time {
   color: var(--secondary-text-color);
   font-size: 12px;
@@ -683,7 +715,7 @@ dt {
   color: var(--secondary-text-color);
   font-size: 13px;
 }
-/* The map of the vacuum. The view, which a zoomed map fills, is as wide as the
+/* The map of the vacuum. The view, which cuts off a zoomed or moved map, is as wide as the
    frame and has the proportions of the area of the picture that holds the map
    (set from the picture once it loaded, 4:3 before), but is no higher than
    --map-max-height. In it the whole map (.map-zoom) keeps those proportions, is
@@ -711,8 +743,14 @@ dt {
   /* One finger scrolls the page; a pinch is for the map, not to zoom the page. */
   touch-action: pan-x pan-y;
 }
-/* Zoomed so far that it can move (ui/zoom.ts: movable), the map can be dragged,
-   also by one finger (ui/zoom-gestures.ts), and
+/* A mouse drags the map at any zoom, but not while zones are edited (ui/zoom-gestures.ts). */
+.map-view:has(.map-zoom):not(:has(.zone-layer.editing)) {
+  cursor: grab;
+}
+.map-view:has(.map-zoom):not(:has(.zone-layer.editing)):active {
+  cursor: grabbing;
+}
+/* Zoomed or moved from the middle (ui/zoom.ts: isWhole), one finger drags it too, and
    the view cuts it off: \`clip\`, as the browser may still scroll \`hidden\`, past
    where a zoom ends; a browser too old for it keeps the map inside with
    \`hidden\`. Whole, nothing of the picture lies outside the view, and the pins of
@@ -720,11 +758,7 @@ dt {
 .map-view.zoomed {
   overflow: hidden;
   overflow: clip;
-  cursor: grab;
   touch-action: none;
-}
-.map-view.zoomed:active {
-  cursor: grabbing;
 }
 /* The picture, which may be larger than the whole map. */
 .map {
@@ -755,16 +789,15 @@ dt {
      buttons of the map (.map-whole). */
   isolation: isolate;
 }
-/* The picture of the whole map keeps the round corners; zoomed, it fills the
-   view, which clips it with its own. */
+/* The map keeps its round corners, as large on the screen at any size, also smaller than
+   whole or moved; enlarged, the picture around it shows too, and the view clips it with
+   its own. */
 .map-clip {
   position: absolute;
   inset: 0;
 }
-.map-view:not(.zoomed) :is(.map-zoom, .map-clip) {
-  border-radius: inherit;
-}
-.map-view:not(.zoomed) .map-clip {
+.map-view:not(.enlarged) .map-clip {
+  border-radius: calc(8px * var(--unzoom, 1));
   overflow: hidden;
   overflow: clip;
 }
@@ -848,7 +881,7 @@ dt {
 }
 .map-controls button[aria-disabled] {
   color: var(--disabled-text-color, var(--secondary-text-color));
-  opacity: 0.6;
+  opacity: var(--rr-waiting);
   cursor: default;
 }
 .map-controls svg {
@@ -913,7 +946,7 @@ dt {
 }
 .pin-count {
   fill: #fff;
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 700;
 }
 .pin-count.small {
@@ -944,7 +977,8 @@ dt {
    grey. The focus rings a button as it rings a pin. */
 /* The box of the picture (.map), stretched: the grid spans the picture. */
 .map-rooms-dim,
-.map-rooms-shade {
+.map-rooms-shade,
+.map-rooms-age {
   object-fit: fill;
   image-rendering: pixelated;
   pointer-events: none;
@@ -1017,11 +1051,69 @@ dt {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* A name of two words where one line has no room for it. The heights here and below are
+   those of ui/room-choice.tsx (nameBoxes): 16 px for each line. */
+.map-room-name.long {
+  line-height: 16px;
+  text-align: center;
+}
+/* With When cleaned the words stand under the name, on the colour of the room: dark on the
+   two light ones: 20 px of a name of one line, 16 px for each line of the words, which are
+   one or two, and the padding. */
+.map-room.aged {
+  box-sizing: border-box;
+  flex-direction: column;
+  justify-content: center;
+  border-radius: 8px;
+  gap: 0;
+  line-height: 16px;
+}
+.map-room-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  min-height: 20px;
+}
+.map-room.on-light {
+  color: #0b0b0b;
+  text-shadow: none;
+}
+.map-room.aged .map-room-name {
+  font-weight: 400;
+}
+.map-room-words {
+  max-width: 100%;
+  overflow: hidden;
+  font-weight: 700;
+  text-align: center;
+  text-overflow: ellipsis;
+}
+/* Cut after the second line. */
+:is(.map-room-words, .map-room-name).long {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  text-wrap: balance;
+  white-space: normal;
+}
 /* On a phone, where the map is narrow, the names are smaller, as the phone's
    board draws them. */
 :is(.narrow, .split) .map-room {
   padding: 2px min(4px, calc(var(--name-width, 8px) / 2));
   font-size: 12px;
+}
+:is(.narrow, .split) .map-room.aged {
+  padding-inline: 0;
+}
+/* On a small map its text may be left out (ui/room-choice.tsx: wholeNames): still something
+   to press and to focus, and the check or the number of a chosen room whole, also where
+   --name-width is less. */
+.map-room.textless {
+  justify-content: center;
+  width: 24px;
+  min-width: 24px;
+  padding-inline: 0;
 }
 .map-room.dim {
   color: #bdbdbd;
@@ -1055,20 +1147,209 @@ dt {
   outline: 3px solid var(--primary-color);
   outline-offset: 1px;
 }
+/* The top of the map: the hint at the left and the button of the layers at the right,
+   and where both do not fit, the hint under the button. */
+.map-head {
+  position: absolute;
+  inset: 8px 8px auto;
+  display: flex;
+  flex-wrap: wrap-reverse;
+  align-items: flex-end;
+  gap: 8px;
+}
+/* The button of the map's layers and its menu (ui/map-layers.tsx): the look of the pill of
+   the zoom, tinted while something is hidden or a layer of its own is on. */
+.map-layers {
+  position: relative;
+  display: flex;
+  max-width: 100%;
+  margin-left: auto;
+  pointer-events: auto;
+  cursor: default;
+}
+.map-layers-button {
+  display: flex;
+  align-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--rr-section) 92%, transparent);
+  color: var(--primary-text-color);
+  font: inherit;
+  font-size: 13px;
+  text-align: start;
+  gap: 8px;
+  cursor: pointer;
+}
+.map-layers-button > .icon {
+  flex: none;
+}
+.map-layers-menu {
+  position: absolute;
+  z-index: 1;
+  top: calc(100% + 6px);
+  right: 0;
+  box-sizing: border-box;
+  width: 232px;
+  max-width: calc(100cqw - 16px);
+  padding: 10px 14px 4px;
+  border-radius: 12px;
+  background: var(--rr-tile);
+  color: var(--primary-text-color);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
+}
+/* Open, it lies over what follows the map; a zoomed map cuts it off, so there it scrolls. */
+.map-view:has(.map-layers-menu) {
+  z-index: 3;
+}
+.map-view.zoomed .map-layers-menu {
+  overflow: auto;
+  max-height: calc(100cqh - 66px);
+}
+.map-layers-title {
+  color: var(--secondary-text-color);
+  font-size: 12px;
+}
+.map-layers-menu .setting-row {
+  min-height: 48px;
+}
+.map-layers-menu .setting-row + .setting-row {
+  border-top: 1px solid var(--divider-color);
+}
 /* A short line over the top left corner of the map, as the boards draw "Tap
    rooms to choose them"; it takes no tap. */
 .map-hint {
-  position: absolute;
-  left: 8px;
-  top: 8px;
+  flex: 0 1 max-content;
   box-sizing: border-box;
-  max-width: calc(100% - 16px);
+  min-width: min(150px, 100%);
   padding: 6px 12px;
   border-radius: 999px;
   background: color-mix(in srgb, var(--rr-section) 92%, transparent);
   color: var(--primary-text-color);
   font-size: 13px;
   pointer-events: none;
+}
+/* The no-go zones, the no-mop zones and the walls (ui/map-limits.tsx), over the colours of
+   the rooms and under the names. Their colours are the same in every theme, as the map's
+   are, with a dark edge that parts them from light and dark rooms; the widths of the lines
+   are in the markup, as they undo the size and the zoom of the map. They may reach past the
+   map: the drawing has the box of the view, given in fractions of the picture, and ends
+   with it, also while the view itself cuts nothing off (the whole map). */
+.map-limits {
+  position: absolute;
+  left: calc(var(--img-left, 0%) + var(--x) * var(--img-width, 100%));
+  top: calc(var(--img-top, 0%) + var(--y) * var(--img-height, 100%));
+  width: calc(var(--w) * var(--img-width, 100%));
+  height: calc(var(--h) * var(--img-height, 100%));
+  border-radius: calc(8px * var(--unzoom, 1));
+  overflow: hidden;
+  pointer-events: none;
+}
+.limit path {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.limit > .limit-edge {
+  stroke: #0b0b0b;
+  stroke-opacity: 0.6;
+}
+.limit > .limit-line {
+  stroke: #ff5a52;
+}
+.limit.no_mop > .limit-line {
+  stroke: #b388ff;
+}
+.limit.no_go > .limit-line {
+  fill: rgba(229, 57, 53, 0.22);
+}
+.limit.no_mop > .limit-line {
+  fill: rgba(142, 78, 224, 0.22);
+}
+.limit-disc {
+  fill: #e53935;
+  stroke: #fff;
+}
+.limit-disc.no_mop {
+  fill: #8e4ee0;
+}
+path.limit-mark {
+  fill: #fff;
+}
+/* Their legend under the map. */
+.map-legend {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  line-height: 16px;
+}
+.limits-kinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}
+.limits-kinds > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.limits-kinds svg {
+  flex: none;
+}
+/* Under the map with When cleaned: what its colours mean, and the button that selects. */
+.when-cleaned {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.when-legend {
+  display: flex;
+  flex: 1 1 260px;
+  gap: 12px;
+  color: var(--secondary-text-color);
+  font-size: 12px;
+  line-height: 16px;
+  text-align: center;
+}
+.when-steps {
+  display: grid;
+  flex: 1;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 2px;
+}
+.when-legend i {
+  display: block;
+  height: 12px;
+  margin-bottom: 2px;
+  /* The light one on a light card. */
+  box-shadow: inset 0 0 0 1px var(--divider-color);
+}
+.when-legend > :last-child {
+  white-space: nowrap;
+}
+.when-legend > :last-child > i,
+.when-steps > :first-child > i {
+  border-start-start-radius: 6px;
+  border-end-start-radius: 6px;
+}
+.when-legend > :last-child > i,
+.when-steps > :last-child > i {
+  border-start-end-radius: 6px;
+  border-end-end-radius: 6px;
+}
+.when-cleaned > .when-select.control {
+  flex: 1 1 270px;
+  min-height: 44px;
+  padding: 4px 14px;
+}
+:is(.medium, .wide) .when-cleaned > .when-select.control {
+  flex: none;
 }
 /* The buttons of the map's lower left corner (MapPicture's tools): Add zone and,
    on a phone, Edit zones (ui/zone-editor.tsx). A pill of the controls on the
@@ -1157,13 +1438,16 @@ dt {
   border-radius: 50%;
   background: var(--zone-ink);
   color: #0b0b0b;
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 700;
 }
+/* On a dark plate, as its ×: the name of the room may stand right under it. */
 .zone-size {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #1c1c1c;
   color: #fff;
   font-size: 13px;
-  text-shadow: 0 0 3px rgba(0, 0, 0, 0.85), 0 1px 2px rgba(0, 0, 0, 0.85);
 }
 /* A corner's handle: a white dot ringed in the zone's colour, 14px, in a target
    of 40px (FRONTEND: tap targets), centred on the corner. */
@@ -1282,6 +1566,9 @@ dialog.zones-dialog {
   height: 100cqh;
   aspect-ratio: auto;
   max-height: none;
+  border-radius: 0;
+}
+.zones-map .map-limits {
   border-radius: 0;
 }
 /* What stands under the map of an added area (AreaDialog, now-add-area-phone):
@@ -1535,21 +1822,14 @@ dialog > .viewer {
   background: color-mix(in srgb, var(--rr-favorite) 14%, var(--card-background-color));
   color: var(--rr-favorite-ink);
 }
-.pill.danger {
-  color: var(--rr-error-ink);
-  font-weight: 500;
-}
 /* While a change is on its way, or where only an administrator may. */
 .pill[aria-disabled] {
-  opacity: 0.6;
+  opacity: var(--rr-waiting);
   cursor: default;
 }
 .viewer-question {
   padding-top: 12px;
   border-top: 1px solid var(--divider-color);
-}
-.viewer-question p {
-  margin: 0 0 8px;
 }
 /* The photos around the shown one, at most seven (four on a full screen), none
    of them cut off: the strip moves with the shown one and never scrolls. */
@@ -1665,7 +1945,7 @@ dialog > .viewer {
   max-width: 100rem;
   margin-inline: auto;
 }
-/* The notice of Find the robot, under the tabs. */
+/* The notice of Find the vacuum, under the tabs. */
 .shell > .find-notice {
   margin-top: 12px;
 }
@@ -1697,7 +1977,7 @@ dialog > .viewer {
 /* A part: its name and what is left, with a thin bar of its life below. */
 .part {
   display: grid;
-  grid-template-columns: 24px minmax(0, 1fr) auto;
+  grid-template-columns: 24px minmax(0, 1fr) auto 20px;
   column-gap: 10px;
   row-gap: 6px;
   align-items: center;
@@ -1707,36 +1987,69 @@ dialog > .viewer {
 .part > .icon {
   color: var(--secondary-text-color);
 }
-/* A part whose counter can be reset: its row is a button that opens the question
-   under it, with a chevron at the right, in every row the last column. */
-button.part {
-  grid-template-columns: 24px minmax(0, 1fr) auto 20px;
-  cursor: pointer;
-}
-button.part[aria-disabled='true'] {
+/* The row is a button that opens the tile under it, with a chevron at the right, in
+   every row the last column. */
+.part[aria-disabled='true'] {
   cursor: default;
 }
-button.part > .icon:last-of-type {
+.part > .icon:last-of-type {
   grid-column: 4;
 }
-/* What stands right under a row, on a tile: the question, or the notice of a reset
-   that failed in the tint of the warnings (.section-warning). */
-.part-question, .part-notice {
+/* In a narrow card the word of a part that is due stands beside its name alone, so that
+   the hours used have the line under both and do not wrap. */
+@container panel (max-width: 330px) {
+  .part.due {
+    row-gap: 0;
+  }
+  .part.due .part-text {
+    display: contents;
+  }
+  .part.due > .icon {
+    grid-row: 1 / span 2;
+  }
+  .part.due .part-name {
+    grid-area: 1 / 2;
+  }
+  .part.due .part-left {
+    grid-area: 1 / 3;
+  }
+  .part.due .part-used {
+    grid-area: 2 / 2 / auto / 4;
+  }
+  .part.due .part-bar {
+    grid-row: 3;
+    margin-top: 6px;
+  }
+}
+/* What stands right under a row, on a tile: how to clean the part with the question, or
+   the notice of a reset that failed in the tint of the warnings (.section-warning). */
+.part-tile, .part-notice {
   margin: 6px 0;
   padding: 12px;
   border-radius: 8px;
 }
+.part-tile {
+  background: var(--rr-tile);
+}
 /* The question's first pill has the tint of a pressed chip (above), mixed with the
    tile it stands on. */
-.part-question {
+.part-tile, .part-question {
   --rr-tint-base: var(--rr-tile);
   display: flex;
   flex-direction: column;
   gap: 10px;
-  background: var(--rr-tile);
 }
-.part-question p {
+:is(.part-tile, .part-question) p {
   margin: 0;
+}
+/* A line under the hint, where the question follows. */
+.part-tile > p:first-child:not(:last-child) {
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--divider-color);
+}
+.part-tile > .part-keep {
+  color: var(--secondary-text-color);
+  font-size: 12px;
 }
 .part-question .station-actions {
   margin: 0;
@@ -1746,6 +2059,17 @@ button.part > .icon:last-of-type {
 }
 .part-question .part-reset[aria-disabled] {
   color: var(--disabled-text-color, var(--secondary-text-color));
+}
+/* Before something that is lost for good (a photo, a schedule): in the ink of an error,
+   with the outline of the other pills. Neither stands on a tile. */
+:is(.schedule-delete, .viewer-question) .part-question {
+  gap: 8px;
+}
+.part-question .danger {
+  font-weight: 500;
+}
+.part-question .danger:not([aria-busy], [aria-disabled]) {
+  color: var(--rr-error-ink);
 }
 /* A part that is due, or soon: its icon and the words in the warning colour. */
 .part:is(.due, .soon) > .icon:first-child, .part.soon > .part-left, .part-soon {
@@ -1773,6 +2097,9 @@ button.part > .icon:last-of-type {
   line-height: 18px;
   font-variant-numeric: tabular-nums;
 }
+.part-left.unknown {
+  color: var(--secondary-text-color);
+}
 .part-left.replace {
   color: var(--rr-warning-ink);
   font-weight: 500;
@@ -1796,7 +2123,15 @@ button.part > .icon:last-of-type {
 }
 /* Beside the last clean: the cleans before it. */
 .previous-cleans ul {
+  display: grid;
+  grid-template-columns: minmax(104px, max-content) minmax(0, 1fr) auto;
+  column-gap: 8px;
   margin-top: 4px;
+}
+.previous-cleans li {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
 }
 .previous-cleans li + li {
   border-top: 1px solid var(--divider-color);
@@ -1875,9 +2210,9 @@ button.part > .icon:last-of-type {
 :is(.medium, .wide) .zones-history > .zone-list > :is(.clean-tabs, .totals) {
   flex: none;
 }
-/* The heading of a past clean: 24px, how it ended beside it (CleanHeadline).
+/* The heading of a past clean: 24px, on a phone 16px as that of a schedule, how it ended beside it (CleanHeadline).
    It is not a section. */
-.clean-head h2 {
+:is(.medium, .wide) .clean-head h2 {
   font-size: 24px;
   line-height: 1.2;
 }
@@ -1885,7 +2220,7 @@ button.part > .icon:last-of-type {
    the rows, which fill their column; however wide it is, a value stays near its
    label. */
 .clean-facts .stat-grid {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(max(120px, calc(50% - 4px)), 1fr));
 }
 .clean-facts dl {
   max-width: none;
@@ -2211,22 +2546,13 @@ button.part > .icon:last-of-type {
 .medium .zones > .inner > *, .wide .zones > .inner > * {
   min-height: 0;
 }
-/* "Settings": columns of one width, three on a wide card without the list of groups,
-   two on one with it and on a medium one, that begin at the same height. The third has no
-   room where there are two: what stands in it is in another one. */
-.wide .zones.zones-settings {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  grid-template-areas: "list stage details";
-  grid-template-rows: auto;
-}
-.medium .zones.zones-settings, .wide .grouped > .zones.zones-settings {
+/* "Settings": two columns of one width that begin at the same height; Details stays empty. */
+:is(.medium, .wide) .zones.zones-settings {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   grid-template-areas: "list stage";
-}
-.medium .zones.zones-settings {
   grid-template-rows: auto;
 }
-.medium .zones.zones-settings > .zone-details, .wide .grouped > .zones.zones-settings > .zone-details {
+:is(.medium, .wide) .zones.zones-settings > .zone-details {
   display: none;
 }
 /* The statistics of History: columns of one width as in Settings, three on a wide card and
@@ -2380,6 +2706,7 @@ button.part > .icon:last-of-type {
   cursor: pointer;
 }
 .bar[aria-checked='true'] {
+  border-radius: 4px;
   color: var(--primary-text-color);
   font-weight: 500;
 }
@@ -2388,19 +2715,20 @@ button.part > .icon:last-of-type {
   align-items: flex-end;
   border-bottom: 1px solid var(--divider-color);
 }
-/* What stands for a bar that is not chosen is 65% of the primary colour; the stripes of
-   the period that goes on are a darker mix of the same. */
+/* A bar that is not chosen is 75% of the primary ink, at least 3:1 on the section in both
+   themes, the chosen one the ink itself, on a tint; the stripes of the period that goes on
+   are a fainter mix of the same. */
 .bar-fill {
-  --bar: color-mix(in srgb, var(--primary-color) 65%, var(--rr-section));
-  --stripe: color-mix(in srgb, var(--primary-color) 43%, var(--rr-section));
+  --bar: color-mix(in srgb, var(--rr-primary-ink) 75%, var(--rr-section));
+  --stripe: color-mix(in srgb, var(--rr-primary-ink) 50%, var(--rr-section));
   width: 100%;
   height: max(2px, var(--share) * 100%);
   border-radius: 4px 4px 0 0;
   background: var(--bar);
 }
 .bar[aria-checked='true'] .bar-fill {
-  --bar: var(--primary-color);
-  --stripe: color-mix(in srgb, var(--primary-color) 72%, var(--rr-section));
+  --bar: var(--rr-primary-ink);
+  --stripe: color-mix(in srgb, var(--rr-primary-ink) 72%, var(--rr-section));
 }
 .bar-fill.open {
   background: repeating-linear-gradient(135deg, var(--bar) 0 4px, var(--stripe) 4px 8px);
@@ -2506,11 +2834,18 @@ button.part > .icon:last-of-type {
 :is(.medium, .wide) .zones-schedule:not(:has(> .zone-details > *)) > :not(.zone-list) {
   display: none;
 }
+/* Two sections beside each other where they have 260px each. Not a grid, whose rows would
+   hold what stays at the bottom (.schedule-actions). */
 :is(.medium, .wide:not(.full)) .zones-schedule > .zone-details {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
-  align-items: start;
-  align-content: start;
+  display: flex;
+  flex-flow: row wrap;
+  align-items: flex-start;
+  align-content: flex-start;
+}
+:is(.medium, .wide:not(.full)) .zones-schedule > .zone-details > :is(.schedule-when, .schedule-what) {
+  box-sizing: border-box;
+  flex: 1 1 260px;
+  min-width: 0;
 }
 :is(.narrow, .split) .zones-schedule {
   --map-max-height: min(28rem, 50dvh);
@@ -2535,31 +2870,14 @@ button.part > .icon:last-of-type {
 .control-note.schedule-locked {
   margin: 0 0 12px;
 }
-/* Delete stands under both sections; its question takes its place, on a section of its own
-   and so without a tile, in the ink of what is lost. */
-.schedule-delete {
-  grid-column: 1 / -1;
-}
-.schedule-delete .part-question {
-  margin: 0;
-  padding: 0;
-  gap: 8px;
-  background: none;
-}
-.schedule-delete .part-reset:not([aria-busy]) {
-  border-color: var(--divider-color);
-  background: none;
-  font-weight: 500;
-}
-.schedule-delete .part-reset:not([aria-busy], [aria-disabled]) {
-  color: var(--rr-error-ink);
-}
+/* Delete stands under both sections; its question takes its place, on a section of its own. */
 /* The form of a clean (panels/schedule/form.tsx): the time and the days, then what it does. */
 .schedule-warning ul {
   margin: 0;
 }
-.schedule-head, .schedule-warning, .schedule-actions {
-  grid-column: 1 / -1;
+:is(.medium, .wide:not(.full)) .zone-details > :is(.schedule-head, .schedule-warning, .schedule-actions, .schedule-delete) {
+  box-sizing: border-box;
+  flex: 1 0 100%;
 }
 .schedule-time {
   display: flex;
@@ -2617,7 +2935,7 @@ button.part > .icon:last-of-type {
   cursor: pointer;
 }
 .schedule-days[aria-disabled] button, .time-field input[aria-disabled] {
-  opacity: 0.45;
+  opacity: var(--rr-waiting);
   cursor: default;
 }
 .schedule-what .clean-tabs {
@@ -2634,13 +2952,18 @@ button.part > .icon:last-of-type {
   flex-direction: column;
   gap: 12px;
 }
-.schedule-save > .control-row.schedule-save-row {
+/* Save and Cancel beside each other (ui/save-row.tsx), alike, and in the form of a schedule
+   Save the larger; the editor of the order stacks them in List, with Start over between. */
+.control-row:is(.schedule-row, .suggest-row) {
   display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
 }
-.schedule-save > .schedule-save-row .control {
-  height: 48px;
+.control-row.schedule-row {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+}
+:is(.medium, .wide) :is(.schedule-row, .suggest-row) > .control {
+  min-height: 48px;
 }
 /* A line that comes or goes moves nothing: its place is kept. */
 .schedule-save > .control-note, .control-note.schedule-nearest {
@@ -2656,6 +2979,34 @@ button.part > .icon:last-of-type {
 :is(.medium, .wide:not(.full)) .schedule-actions {
   flex-flow: row wrap;
   align-items: flex-start;
+}
+/* The form is longer than what the map leaves: these stay at the bottom of what scrolls,
+   as Save does on a phone. */
+:is(.medium, .wide:not(.full)) .schedule-actions:has(.schedule-save) {
+  position: sticky;
+  z-index: 2;
+  bottom: -1px;
+  padding-top: 12px;
+  border-top: 1px solid var(--divider-color);
+  background: var(--rr-card);
+}
+/* Not with the question where the window is low, as it needs the height. */
+@media (max-height: 649.98px) {
+  :is(.medium, .wide:not(.full)) .schedule-actions:has(.part-question) {
+    position: static;
+  }
+}
+/* In the panel view the form scrolls in what the map leaves of the window. */
+@media (max-height: 779.98px) {
+  .shell.fixed:is(.medium, .wide:not(.full)) .schedule-actions:has(.part-question) {
+    position: static;
+  }
+}
+/* What the keyboard reaches in the form comes into view above what stays at the bottom, also
+   on a phone; the room is set by ui/panel-layout. */
+.zones-schedule .zone-details > :is(.schedule-warning, .schedule-when, .schedule-what) *,
+:is(.narrow, .split) .schedule-delete * {
+  scroll-margin-bottom: calc(var(--foot-room, 0px) + 4px);
 }
 :is(.medium, .wide:not(.full)) .schedule-save {
   flex: 1 1 320px;
@@ -2710,8 +3061,8 @@ button.part > .icon:last-of-type {
 }
 /* On a phone the blocks are one column in the order the boards give each state:
    cleaning, the warnings (and under them what the vacuum says of its map), the map,
-   This clean, the timeline, Before that and the parts; docked, the warnings, the map, the next and the last clean, the station,
-   the parts and Before that. History: the totals above the list; the way back and the
+   This clean, the timeline, the dock with the row Maintenance and Before that; docked, the warnings, the map, the next and the last clean, the dock
+   and Before that. History: the totals above the list; the way back and the
    heading of the clean (one class stronger than Details' own order, so that it
    wins wherever it stands), the map, the facts, the timeline. Tab still follows
    the zones. */
@@ -2730,20 +3081,18 @@ button.part > .icon:last-of-type {
 :is(.narrow, .split) .zones .part-this-clean {
   order: 2;
 }
+/* While it cleans, how far it is comes before the settings line. */
+:is(.narrow, .split) .zones:has(.part-this-clean) .part-settings {
+  order: 3;
+}
 :is(.narrow, .split) .zones .zone-details > * {
   order: 3;
 }
 :is(.narrow, .split) .zones .part-station {
   order: 4;
 }
-:is(.narrow, .split) .zones .part-earlier-a {
+:is(.narrow, .split) .zones .previous-cleans {
   order: 5;
-}
-:is(.narrow, .split) .zones .part-parts {
-  order: 6;
-}
-:is(.narrow, .split) .zones .part-earlier-b {
-  order: 7;
 }
 /* The Clean section: the buttons that start, pause, resume and send the vacuum
    to the dock. A button is never \`disabled\` (that would take its focus away),
@@ -2767,12 +3116,87 @@ button.part > .icon:last-of-type {
   color: var(--secondary-text-color);
   font-size: 12px;
 }
-/* A block of its own in List: the gap between the blocks is the zones' own. */
+/* Over the buttons, of which it says something. */
+.control-note.control-advice {
+  margin: 0 0 12px;
+}
+/* In the sheet of a phone the gap between its blocks is the sheet's own. */
+.sheet > .control-advice {
+  margin: 0;
+}
+/* The line under the map of a patrol: as near as the other lines of a past map. */
+.control-note.past-map-note {
+  margin-top: 8px;
+}
+/* The photos of a patrol under that line: the button that asks for them, or the
+   thumbnails of the viewer's strip, at every width as large as there, in as many
+   rows as they need. */
+.patrol-photos {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  margin-top: 12px;
+}
+.patrol-photos:focus {
+  outline: none;
+}
+.patrol-photos-rows {
+  align-self: stretch;
+}
+.patrol-photos-rows > .viewer-strip {
+  flex-wrap: wrap;
+}
+.patrol-photos-rows > .viewer-strip > .viewer-strip-item {
+  flex: none;
+  width: min(88px, calc((100% - 24px) / 4));
+}
+.patrol-photos > .patrol-photos-rows + .patrol-photos-foot {
+  margin-top: 8px;
+}
+/* Two lines in place of the button: as near as leaves them within its height. */
+.patrol-photos > .past-map-note + .patrol-photos-foot:not(:has(> .patrol-photos-said:empty)) {
+  margin-top: 4px;
+}
+/* The button, and beside it what became of the tap; under it where that has no room. */
+.patrol-photos-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  align-self: stretch;
+  gap: 8px 12px;
+}
+.patrol-photos > .info-line {
+  min-height: 44px;
+}
+/* The second selector out-ranks the 52px of a phone's \`.control\` further down. */
+.patrol-photos-ask,
+:is(.narrow, .split) .control.patrol-photos-ask {
+  height: auto;
+  min-height: 44px;
+  padding: 4px 14px;
+}
+.patrol-photos-ask {
+  color: var(--primary-text-color);
+}
+.patrol-photos-ask[aria-disabled] {
+  color: var(--secondary-text-color);
+  cursor: default;
+}
+.patrol-photos-said {
+  flex: 1 1 180px;
+  margin: 0;
+  color: var(--secondary-text-color);
+}
+.patrol-photos-said:empty {
+  flex: none;
+}
+/* A block of its own in List, or under the map in Stage: the gap between the blocks is the zones' own. */
 .control-note.map-note {
   margin: 0;
 }
+/* As high as its words need: a long name takes a second line. */
 .control-main {
-  height: 48px;
+  min-height: 48px;
   border-color: transparent;
   background: var(--primary-color);
   color: #0b0b0b;
@@ -2780,7 +3204,7 @@ button.part > .icon:last-of-type {
 }
 /* The pill's own 1px divider border. */
 .control-secondary {
-  height: 44px;
+  min-height: 44px;
   color: var(--primary-text-color);
 }
 .control[aria-disabled="true"] {
@@ -2804,7 +3228,7 @@ button.part > .icon:last-of-type {
 }
 /* A change of a setting that waits for the one on its way. */
 .control-spinner.waiting {
-  opacity: 0.45;
+  opacity: var(--rr-waiting);
 }
 @keyframes control-turn {
   to {
@@ -2833,7 +3257,6 @@ button.part > .icon:last-of-type {
 :is(.narrow, .split) .station-action.control,
 .routine.control,
 :is(.narrow, .split) .routine.control {
-  height: auto;
   min-height: 40px;
   max-width: 100%;
   min-width: 0;
@@ -2858,6 +3281,38 @@ button.part > .icon:last-of-type {
 }
 .station-action.station-stop {
   border-color: transparent;
+}
+/* The way to the parts, the last row of the dock: under a line, or while a part is due a
+   tile in the tint of the warnings. */
+.station > .setting-row.maintenance {
+  grid-template-columns: 24px minmax(0, 1fr) 20px;
+  min-height: 48px;
+  margin-top: 12px;
+  padding-top: 8px;
+  border-top: 1px solid var(--divider-color);
+}
+.station > .setting-row.maintenance > .setting-value {
+  display: none;
+}
+.station > .section-head + .setting-row.maintenance {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+.maintenance > .setting-label {
+  color: var(--primary-text-color);
+}
+.station > .setting-row.maintenance.due {
+  padding: 8px 10px;
+  border-top: 0;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--warning-color) 12%, var(--rr-section));
+}
+.maintenance.due > .icon:first-child {
+  color: var(--rr-warning-ink);
+}
+.maintenance.due .setting-option-note {
+  color: var(--rr-warning-ink-strong);
 }
 /* The jobs of the dock in Maintenance: what each does, its pill under it, and a line
    for them all. The Stop there keeps the look of the other pills, as on the boards. */
@@ -2928,6 +3383,19 @@ button.part > .icon:last-of-type {
   overflow-wrap: anywhere;
   cursor: pointer;
 }
+/* What takes the tap is larger than what is drawn: a tab reaches over the padding of its
+   track (44px high), and the days, 4px apart, touch each other. */
+.clean-tab, .schedule-days button {
+  position: relative;
+}
+.clean-tab::after, .schedule-days button::after {
+  content: '';
+  position: absolute;
+  inset: 0 -2px;
+}
+.clean-tab::after {
+  inset: -4px 0;
+}
 /* Three long words side by side on the smallest phone. */
 :is(.narrow, .split) .clean-tab {
   padding: 0 2px;
@@ -2937,7 +3405,7 @@ button.part > .icon:last-of-type {
   color: var(--primary-text-color);
 }
 .clean-tab[aria-disabled='true'] {
-  opacity: 0.45;
+  opacity: var(--rr-waiting);
   cursor: default;
 }
 .clean-choice-line {
@@ -2961,9 +3429,10 @@ button.part > .icon:last-of-type {
 .setting-item + .setting-item {
   border-top: 1px solid var(--divider-color);
 }
+/* The name wraps between its words only, and the value gives way to it. */
 .setting-row {
   display: grid;
-  grid-template-columns: 24px minmax(0, 1fr) auto 20px;
+  grid-template-columns: 24px minmax(min-content, 1fr) minmax(0, auto) 20px;
   gap: 10px;
   align-items: center;
   padding: 0;
@@ -2984,7 +3453,7 @@ button.part {
 }
 /* The narrower List of a medium card (280px), as on the medium board. */
 .medium .setting-row {
-  grid-template-columns: 20px minmax(0, 1fr) auto 20px;
+  grid-template-columns: 20px minmax(min-content, 1fr) minmax(0, auto) 20px;
   gap: 8px;
 }
 button.setting-row {
@@ -2992,6 +3461,9 @@ button.setting-row {
 }
 .setting-row > .icon, .setting-label {
   color: var(--secondary-text-color);
+}
+.setting-label {
+  overflow-wrap: break-word;
 }
 .setting-value {
   display: inline-flex;
@@ -3010,7 +3482,7 @@ button.setting-row {
 }
 .setting-row.dim,
 .setting-line.dim {
-  opacity: 0.45;
+  opacity: var(--rr-waiting);
 }
 .setting-line {
   margin: 0;
@@ -3025,15 +3497,15 @@ button.setting-row {
   padding: 4px 0 12px;
 }
 /* The choice of one setting, shared with the phone's sheet: chips that wrap
-   onto more lines instead of shrinking, on the tile's tint; the pressed one a
-   little lighter. A group that waits is dimmed, the pending one is not. */
+   onto more lines instead of shrinking, on the tile's tint; the pressed one in the
+   tint of every chosen thing (above). A group that waits is dimmed, the pending one is not. */
 .setting-group {
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
 .setting-group.off:not(.pending) > :not(.setting-group-label) {
-  opacity: 0.45;
+  opacity: var(--rr-waiting);
 }
 .setting-group-label {
   color: var(--secondary-text-color);
@@ -3064,10 +3536,6 @@ button.setting-row {
   font: inherit;
   white-space: nowrap;
   cursor: pointer;
-}
-.setting-option[aria-pressed='true'] {
-  background: color-mix(in srgb, var(--rr-card) 85%, var(--primary-text-color));
-  color: var(--primary-text-color);
 }
 .setting-option[aria-disabled='true'] {
   cursor: default;
@@ -3195,6 +3663,223 @@ button.setting-row {
 .room-rows .setting-choice {
   gap: 12px;
 }
+/* "Suggest settings" under the line of the mode, whose words it goes on under. */
+.control-tinted {
+  min-height: 44px;
+  border-color: transparent;
+}
+.control-tinted[aria-disabled='true']:not([aria-busy='true']) {
+  background: var(--rr-tile);
+  color: var(--disabled-text-color, var(--secondary-text-color));
+}
+.suggest-start {
+  width: calc(100% - 34px);
+  margin: 0 0 8px 34px;
+}
+.setting-item + .setting-item:has(.suggest-start) {
+  border-top: 0;
+}
+.sheet .suggest-start {
+  width: 100%;
+  margin-inline-start: 0;
+}
+/* The suggestion for the rooms (ui/room-advice.tsx): the goals, a row of every room with
+   its levels in columns, why under it over the whole width, then Save and Cancel. */
+.suggest .control-note {
+  margin: 8px 0 0;
+}
+.suggest > .control-note:first-child {
+  margin: 0 0 12px;
+}
+.clean-tabs.with-notes {
+  border-radius: 14px;
+}
+:is(.wide, .medium, .narrow, .split) .with-notes .clean-tab {
+  min-height: 48px;
+  padding: 4px 0;
+  border-radius: 10px;
+  line-height: 18px;
+}
+.clean-tab-note {
+  display: block;
+  font-size: 12px;
+}
+.suggest-rooms {
+  margin-top: 8px;
+}
+.setting-row.suggest-room {
+  grid-template-columns: minmax(0, 1fr) auto 20px;
+  gap: 2px 10px;
+  min-height: 56px;
+  padding: 8px 0;
+}
+/* The name and the lines under it are cells of the row itself. */
+.suggest-room > .setting-label {
+  display: contents;
+  color: var(--primary-text-color);
+}
+.suggest-room > .setting-label > .suggest-name {
+  grid-area: 1 / 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.suggest-room > .setting-value {
+  grid-area: 1 / 2;
+}
+.suggest-room > .icon {
+  grid-area: 1 / 3;
+}
+.suggest-room .setting-option-note {
+  grid-area: 2 / 1 / auto / -1;
+}
+.suggest-room .setting-option-note > span {
+  display: block;
+}
+.suggest-room .changed {
+  color: var(--rr-primary-ink);
+}
+.suggest-levels {
+  display: grid;
+  grid-template-columns: 42px 36px 18px;
+  gap: 10px;
+  align-items: center;
+  color: var(--secondary-text-color);
+  text-align: start;
+}
+.suggest-passes.changed {
+  font-weight: 500;
+}
+/* A dot before what changes, as the colour alone would not tell it. */
+.suggest-levels > .changed {
+  position: relative;
+}
+.suggest-levels > .changed::before {
+  content: '';
+  position: absolute;
+  top: calc(50% - 2.5px);
+  left: -7px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--rr-primary-ink);
+}
+/* The deletion of the settings of the rooms (ui/room-reset.tsx): the last row of the list,
+   the warning as a tile of the warnings' tint, the switch, then the red button over Cancel. */
+.room-rows .room-reset-start :is(.setting-label, .icon:first-child) {
+  color: var(--rr-error-ink);
+}
+.room-reset-warning {
+  display: flex;
+  gap: 10px;
+  padding: 16px;
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+}
+.room-reset-warning > .icon {
+  flex: none;
+  color: var(--rr-warning-ink);
+}
+.room-reset-warning strong {
+  font-size: 16px;
+  font-weight: 500;
+}
+.room-reset-warning p {
+  margin: 8px 0 0;
+  line-height: 20px;
+}
+.room-reset .setting-row {
+  display: flex;
+  min-height: 56px;
+  margin-top: 12px;
+}
+.room-reset .setting-label {
+  flex: 1;
+  color: var(--primary-text-color);
+}
+.room-reset .setting-row > span:empty {
+  display: none;
+}
+.room-reset-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 12px;
+}
+.sheet-foot > .room-reset-actions {
+  margin-top: 0;
+}
+.sheet-foot > .room-reset-why {
+  margin: 0 0 8px;
+}
+.room-reset-actions > .control {
+  width: 100%;
+  height: 48px;
+}
+.control-danger, .control-danger[aria-busy='true'] {
+  background: var(--rr-error-ink);
+  color: var(--card-background-color);
+}
+/* A small indicator of how much (ui/level.tsx). */
+.level {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.level-bars {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+}
+.level-bars > span {
+  width: 4px;
+  height: 6px;
+  border-radius: 1px;
+  background: color-mix(in srgb, var(--rr-card) 70%, var(--primary-text-color));
+}
+.level-bars > span:nth-child(2) {
+  height: 9px;
+}
+.level-bars > span:nth-child(3) {
+  height: 12px;
+}
+.level-bars > span:nth-child(4) {
+  height: 15px;
+}
+.level-bars > .on {
+  background: currentColor;
+}
+.suggest-now {
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: var(--rr-tile);
+  color: var(--secondary-text-color);
+  font-size: 12px;
+}
+.suggest-now > p {
+  margin: 0;
+}
+.suggest-now > .section-action {
+  margin: 0 0 -8px;
+  padding: 0;
+}
+/* The way back beside the title: a plain chevron, as Close is the round one. */
+.sheet-back {
+  margin-inline: -10px -8px;
+  background: none;
+}
+.suggest-rooms .setting-choice {
+  padding-top: 12px;
+}
+.suggest-row {
+  margin-top: 12px;
+}
+/* The columns of the sheet have a gap of their own. */
+.sheet-foot > .suggest-row {
+  margin-top: 0;
+}
+.sheet-foot > .suggest-why {
+  margin: 0 0 8px;
+}
 :is(.narrow, .split) .setting-rows {
   display: none;
 }
@@ -3215,7 +3900,6 @@ button.setting-row {
 .setting-list .setting-label {
   flex: 1;
   min-width: min-content;
-  overflow-wrap: break-word;
 }
 .setting-list .setting-value {
   margin-inline-start: auto;
@@ -3316,7 +4000,7 @@ button.setting-row {
 }
 /* It cannot be opened now; its switch says itself that it waits. */
 .entry-row.waits > :not(.entry-switch), .back[aria-disabled] {
-  opacity: 0.45;
+  opacity: var(--rr-waiting);
 }
 .entry-row > .setting-row {
   display: block;
@@ -3376,7 +4060,7 @@ button.setting-row {
   cursor: default;
 }
 .entry-switch[aria-disabled] > .setting-switch {
-  opacity: 0.45;
+  opacity: var(--rr-waiting);
 }
 .entry-aside {
   display: inline-flex;
@@ -3406,9 +4090,6 @@ button.setting-row {
   font: inherit;
   text-align: start;
   cursor: pointer;
-}
-.setting-list-option[aria-pressed='true'] {
-  background: color-mix(in srgb, var(--rr-card) 85%, var(--primary-text-color));
 }
 .setting-option-text {
   flex: 1;
@@ -3482,7 +4163,7 @@ button.setting-row {
 .setting-time .control.control-main {
   flex: none;
   white-space: nowrap;
-  height: 44px;
+  min-height: 44px;
   padding: 0 20px;
   border-radius: 22px;
   font-size: 13px;
@@ -3532,7 +4213,7 @@ button.setting-row {
   cursor: default;
 }
 :is(.narrow, .split) .settings-line.dim {
-  opacity: 0.45;
+  opacity: var(--rr-waiting);
   cursor: default;
 }
 .settings-line-text {
@@ -3647,7 +4328,7 @@ dialog.settings-sheet[data-more]:has(.sheet-foot) {
 }
 .sheet-clean {
   width: 100%;
-  height: 52px;
+  min-height: 52px;
 }
 :is(.narrow, .split) .part-controls {
   padding: 0;
@@ -3659,10 +4340,14 @@ dialog.settings-sheet[data-more]:has(.sheet-foot) {
   grid-template-columns: minmax(0, 1fr);
   gap: 8px;
 }
-:is(.narrow, .split) .control-row.order-row {
+:is(.narrow, .split) .control-row:is(.order-row, .suggest-row) {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
+:is(.narrow, .split) .control-row.schedule-row {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+}
 :is(.narrow, .split) .control-row.has-dock {
+  align-items: center;
   grid-template-columns: minmax(0, 1fr) 52px;
 }
 /* The main button takes what its name needs (at least 112px), the end button the rest,
@@ -3671,30 +4356,41 @@ dialog.settings-sheet[data-more]:has(.sheet-foot) {
   grid-template-columns: minmax(112px, auto) minmax(0, 1fr);
 }
 :is(.narrow, .split) .control {
-  height: 52px;
+  min-height: 52px;
 }
 :is(.narrow, .split) .area-foot .control-secondary {
-  height: 44px;
+  min-height: 44px;
 }
 /* To the dock beside Clean is only its icon on a phone (\`.visually-hidden\`); its name stays for assistive technology. */
 /* "This clean": the room and the share, 24px, a bar of the share, the tiles. */
 .this-clean-headline {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
+  column-gap: 12px;
   color: var(--primary-text-color);
   font-size: 24px;
   font-weight: 500;
   line-height: 32px;
 }
+/* As wide as its longest word: where the share does not fit beside that, it goes under it. */
 .this-clean-room {
-  min-width: 0;
-  overflow-wrap: anywhere;
+  flex: 1 1 0;
+  max-width: 100%;
+  overflow-wrap: break-word;
 }
 .this-clean-share {
-  flex: none;
+  margin-inline-start: auto;
   font-variant-numeric: tabular-nums;
+}
+/* What the share is of, on a line of its own under it. */
+.this-clean-of {
+  flex: 0 0 100%;
+  color: var(--secondary-text-color);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 16px;
+  text-align: end;
 }
 .progress-bar {
   height: 6px;
@@ -3734,16 +4430,23 @@ dialog.settings-sheet[data-more]:has(.sheet-foot) {
 .last-steps {
   margin-top: 12px;
 }
-/* Stage without a map: a plain line in its place. */
-.no-map {
+/* A plain line in the place of something: of the map in Stage, or of the buttons
+   while the vacuum patrols or is driven by hand. */
+.info-line {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 4px 0;
+  margin: 0;
   color: var(--secondary-text-color);
 }
-.no-map > .icon {
+.info-line > .icon {
   flex: none;
+}
+.info-line.no-map {
+  padding: 4px 0;
+}
+.part-controls > .info-line {
+  min-height: 44px;
 }
 /* The panel view (card/shell.tsx sets \`fixed\`): the card is as high as the window
    below the header of Home Assistant, and what does not fit scrolls inside it,
@@ -3835,6 +4538,27 @@ dialog.settings-sheet[data-more]:has(.sheet-foot) {
   .shell.fixed .zone-stage > .map-frame, .shell.fixed .zone-stage > .past-map > .map-frame {
     flex: 1;
   }
+  /* The map gives up the height of a row of photos and the button under it, which
+     waits for more of them, from the start, so that it stays where it is at the
+     tap that shows them. */
+  .shell.fixed .zone-stage > .past-map > .patrol-photos {
+    min-height: 118px;
+  }
+  /* One row of them, however many there are; the others scroll in it. The room
+     around the photos holds their focus ring, which the box would cut off. */
+  .shell.fixed .zone-stage > .past-map > .patrol-photos > .patrol-photos-rows {
+    box-sizing: border-box;
+    max-height: 74px;
+    margin: -4px;
+    padding: 4px;
+    overflow: auto;
+  }
+  /* With When cleaned the frame is as high as the map in it, so that the legend stands right
+     under the map; both are in the middle together. */
+  .shell.fixed .zone-stage:has(> .when-cleaned) > .map-frame {
+    flex: 0 1 auto;
+    aspect-ratio: var(--map-w, 4) / var(--map-h, 3);
+  }
   .shell.fixed .zone-stage:has(> :is(.no-map, .notice, .past-map.no-frame)) {
     justify-content: flex-start;
   }
@@ -3913,6 +4637,20 @@ dialog.settings-sheet[data-more]:has(.sheet-foot) {
   .shell.fixed .zone-list:not(.crowded) > :not(.now-warnings) * {
     scroll-margin-top: var(--warnings-room, 0px);
   }
+  /* Open, the settings of the rooms make the section Clean higher than List: its buttons
+     stay at the bottom of the view, on the section, until its end is reached. */
+  .shell.fixed .part-controls:has(.room-rows) > .control-row {
+    position: sticky;
+    z-index: 1;
+    bottom: 0;
+    /* At the top only the 4px that are free under the last row, whose box it would cover. */
+    margin-block: -4px -12px;
+    padding-block: 12px;
+    background: var(--rr-section);
+  }
+  .shell.fixed .part-controls:has(.room-rows) > :not(.control-row) * {
+    scroll-margin-bottom: calc(var(--foot-room, 0px) + 4px);
+  }
   /* The view fills its column, and the map in it is as large as that holds, by
      the width or by the height. */
   .fixed .map-frame {
@@ -3969,6 +4707,12 @@ dialog.settings-sheet[data-more]:has(.sheet-foot) {
      clicks away and is not a box of its own, so nothing scrolls in it. */
   .zones [data-scroll-name][data-more] {
     ${FADE}
+  }
+  /* Not where buttons stay at that edge: they would fade. */
+  .shell.fixed .zone-list:has(.part-controls .room-rows)[data-more],
+  .shell.fixed:is(.medium, .wide:not(.full)) .zone-details:has(.schedule-save)[data-more] {
+    -webkit-mask-image: none;
+    mask-image: none;
   }
   /* Inside what scrolls, which would cut off an outline that stands out. */
   .fixed [role='region']:focus-visible {

@@ -4,8 +4,8 @@
 // shows the newest clean beside the list until one is opened; on a phone an
 // opened clean takes the place of the list, with a way back in List. The totals
 // stand above the list, which scrolls under them. A switch above it all chooses what
-// is shown: the cleans, the patrols where there are any, above which stand no totals,
-// or the statistics, in columns of their own.
+// is shown: the cleans, the patrols where there are any, above which stands what was
+// recorded of them, or the statistics, in columns of their own.
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { PanelProps } from '../../card/panels';
 import { Back } from '../../ui/back';
@@ -18,7 +18,7 @@ import { Details } from './details';
 import { List, newestFirst } from './list';
 import { partsState, Statistics, statisticsParts, type Picked } from './statistics';
 import type { StatisticsPart } from './statistics-part';
-import { Totals } from './totals';
+import { RecordedPatrols, Totals } from './totals';
 import { HistoryViews, listOf, viewsOf } from './view';
 
 /**
@@ -113,7 +113,7 @@ export function HistoryPanel(props: PanelProps) {
   // it had goes to its row; read here, while the clean is still on the page.
   const zones = useRef<HTMLDivElement>(null);
   const onScreen = useVisible(zones);
-  const figures = data.useStatistics(view === 'statistics' && onScreen);
+  const figures = data.useStatistics(view !== 'cleans' && onScreen);
   const [picked, setPicked] = useState<Picked>({ unit: 'week', start: null });
   const parts = statisticsParts(figures, data.facts.parts, { t, language: props.language });
   const partsShown = view === 'statistics' ? partsState(parts) : null;
@@ -134,11 +134,13 @@ export function HistoryPanel(props: PanelProps) {
   const alone = useRef<HTMLDivElement>(null);
   const hadSwitch = useRef(false);
   const switchGoes = hadSwitch.current && !switched && holdsFocus(zones.current);
+  // So does Try again of a history that was refused, with the answer.
+  const retryGoes = holdsFocus((alone.current ?? zones.current)?.querySelector('.history > .action') ?? null);
   useLayoutEffect(() => {
     hadSwitch.current = switched;
     const place = zones.current ?? alone.current;
     const next =
-      switchGoes &&
+      (switchGoes || retryGoes) &&
       (place?.querySelector<HTMLElement>('[data-record]') ?? place?.querySelector<HTMLElement>('.notice'));
     if (next) {
       if (next.matches('.notice')) {
@@ -184,9 +186,12 @@ export function HistoryPanel(props: PanelProps) {
       t={t}
     />
   );
-  const totals = view === 'cleans' && (
-    <Totals key="totals" totals={data.facts.totals} t={t} language={props.language} />
-  );
+  const totals =
+    view === 'patrols' ? (
+      <RecordedPatrols key="patrols" figures={figures} memory={data.photoChanges} t={t} language={props.language} />
+    ) : (
+      <Totals key="totals" totals={data.facts.totals} t={t} language={props.language} />
+    );
   if (view === 'statistics') {
     const [stage, details] = [columnOf(parts.stage), columnOf(parts.details)];
     // Two columns: the third one's sections scroll with the first.

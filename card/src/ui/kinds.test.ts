@@ -1,4 +1,4 @@
-import { mdiChairRolling } from '@mdi/js';
+import { mdiStool } from '@mdi/js';
 import en from '../i18n/en.json';
 import { colourOf, glyphOf, GLYPHS, OTHER } from './kinds';
 
@@ -37,8 +37,8 @@ describe('kinds of obstacles', () => {
     expect(distinct.size).toBe(types.length - SHARED.length);
   });
 
-  it('draws furniture as a chair, which reads as one when small', () => {
-    expect(GLYPHS.crossbar_furniture).toBe(mdiChairRolling);
+  it('draws furniture as a stool, which reads as one when small', () => {
+    expect(GLYPHS.crossbar_furniture).toBe(mdiStool);
   });
 
   it('gives a type newer than the card the glyph and colour of an obstacle', () => {

@@ -16,8 +16,9 @@ import type { Translate } from '../i18n';
 import { IconButton } from './blocks';
 import { ActionButton } from './controls';
 import { ModalDialog } from './dialog';
-import { focusIfLost, holdsFocus } from './focus';
+import { focusFirstIfLost, focusIfLost, holdsFocus } from './focus';
 import { markMore } from './region';
+import type { RoomPage } from './room-page';
 import { Section } from './section';
 import { askModeOf, groupBlocked, RowChoices, type OwnRow } from './settings';
 import { WarningList } from './warnings';
@@ -40,7 +41,9 @@ export function SettingsSheet({
   controls,
   clean,
   note,
+  advice,
   own = null,
+  page = null,
   onAskMode,
   t,
 }: {
@@ -55,8 +58,12 @@ export function SettingsSheet({
   clean: SheetClean | null;
   /** What stands under Clean, as in the section. */
   note?: ComponentChildren;
+  /** What stands over the settings: that vacuuming is worth it before mopping, as over Clean in the section. */
+  advice?: ComponentChildren;
   /** The row after them, as `SettingRows` has it. */
   own?: OwnRow | null;
+  /** What a button of Room settings opened, as the suggestion: it takes the place of the settings and of Clean. */
+  page?: RoomPage | null;
   /** A tap on the mode not read yet, which asks the vacuum once more. */
   onAskMode?: () => void;
   t: Translate;
@@ -69,6 +76,25 @@ export function SettingsSheet({
   const body = useRef<HTMLDivElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
   const focusWasIn = holdsFocus(body.current);
+  // Before the next effect, which would give the focus to Close: to the title of a
+  // page that opens (where nothing in it takes it), and back to the button that opened it.
+  const title = useRef<HTMLHeadingElement>(null);
+  const paged = page?.id;
+  const before = useRef(page);
+  useLayoutEffect(() => {
+    const left = before.current;
+    before.current = page;
+    if (left?.id === paged) {
+      return;
+    }
+    if (focusWasIn) {
+      focusFirstIfLost([page ? title.current : body.current!.querySelector<HTMLElement>(left!.from)]);
+    }
+    // Each begins at its top, whatever the other was scrolled to.
+    if (page) {
+      dialogRef.current!.scrollTop = 0;
+    }
+  }, [paged]);
   useLayoutEffect(() => {
     if (focusWasIn && closeButton.current && focusIfLost(closeButton.current)) {
       console.debug('roborock-dashboard-card: settings sheet: the focused option went; focus to Close');
@@ -99,6 +125,7 @@ export function SettingsSheet({
   }, [wanted]);
   const askMode = askModeOf(view, blocked, onAskMode);
   const line = own?.line ?? view.line;
+  const name = page?.title ?? t('settings.sheet_title');
   return (
     <ModalDialog
       dialogRef={dialogRef}
@@ -108,14 +135,25 @@ export function SettingsSheet({
       onClose={onClose}
       class="settings-sheet"
       labelledBy="settings-sheet-title"
-      scrollName={t('settings.sheet_title')}
+      scrollName={name}
     >
       {wanted && (
         <div class="sheet" ref={body}>
           <div class="sheet-top">
             <span class="sheet-grip" aria-hidden="true" />
             <div class="sheet-head">
-              <h2 id="settings-sheet-title">{t('settings.sheet_title')}</h2>
+              {page && (
+                <IconButton
+                  class="sheet-back"
+                  icon="previous"
+                  label={t('suggest.back')}
+                  disabled={page.waits}
+                  onClick={page.close}
+                />
+              )}
+              <h2 id="settings-sheet-title" ref={title} tabIndex={-1}>
+                {name}
+              </h2>
               <IconButton
                 icon="close"
                 label={t('settings.sheet_close')}
@@ -130,7 +168,10 @@ export function SettingsSheet({
               </Section>
             )}
           </div>
-          {view.rows.map((row) => (
+          {page?.body}
+          {page && <div class="sheet-foot">{page.actions}</div>}
+          {!page && advice}
+          {!page && view.rows.map((row) => (
             <div key={row.id} class="sheet-setting" onClick={row.id === 'mode' ? askMode : undefined}>
               <RowChoices
                 row={row}
@@ -143,8 +184,8 @@ export function SettingsSheet({
               {row.id === 'mode' && line !== null && <p class={`setting-line${blocked ? ' dim' : ''}`}>{line}</p>}
             </div>
           ))}
-          {own?.render(open === own.id, (opened) => setOpen(opened ? own.id : null))}
-          {clean && (
+          {!page && own?.render(open === own.id, (opened) => setOpen(opened ? own.id : null))}
+          {!page && clean && (
             <div class="sheet-foot">
               <ActionButton
                 class="control control-main control-clean sheet-clean"

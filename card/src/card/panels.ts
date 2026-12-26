@@ -3,10 +3,11 @@
 import type { FunctionComponent } from 'preact';
 import type { AddedArea } from '../data/added-area';
 import type { Controls } from '../data/controls';
-import type { DeviceReads } from '../data/device-settings';
+import type { DeviceReads, SettingsGroup } from '../data/device-settings';
 import type { VacuumFacts } from '../data/facts';
 import type { Loadable, PastMapView } from '../data/hooks';
 import type { RoomGrid } from '../data/map-rooms';
+import type { MapView } from '../data/map-view';
 import type { PhotoChanges } from '../data/photo-changes';
 import type { ScheduleControls, ScheduleKeep, ScheduleOffer, SchedulePanel, ScheduleReads } from '../data/schedules';
 import type {
@@ -26,11 +27,13 @@ import { HistoryPanel } from '../panels/history';
 import { NowPanel } from '../panels/now';
 import { PhotosPanel } from '../panels/photos';
 import { ScheduleTab } from '../panels/schedule';
-import { hasSettings, SettingsPanel } from '../panels/settings';
+import { SettingsPanel } from '../panels/settings';
 import type { CleanOrder } from '../data/order';
 import type { Form } from '../ui/form';
 import type { Picture, ShapeMemory } from '../ui/map-picture';
+import type { Suggestion } from '../ui/room-advice';
 import type { RoomChoice } from '../ui/room-choice';
+import type { RoomReset } from '../ui/room-reset';
 import type { RoomsShown, ZonesShown } from '../ui/room-settings';
 import type { IconName } from '../ui/icons';
 import type { ZoomMemory } from '../ui/zoom-store';
@@ -43,11 +46,17 @@ import type { ZoomMemory } from '../ui/zoom-store';
  */
 export type PanelControls = Controls & {
   cleanLabel: string;
+  /** The days since the last clean, where the vacuum could start to mop and vacuuming first is worth a word; else null. */
+  vacuumFirst?: number | null;
   cleaning: CleaningPayload | null;
   /** The settings of each room, where the card shows them (in Customize); else null. */
   roomSettings: RoomsShown | null;
   /** The settings of the drawn zones, where Clean starts them with their own (in Customize); else null. */
   zoneSettings: ZonesShown | null;
+  /** The suggestion for the rooms while it is open. */
+  suggestion: Suggestion | null;
+  /** The deletion of the settings of the rooms while its page is open. */
+  reset: RoomReset | null;
   settingsShown(shown: boolean): void;
   /** A tap on the mode not read yet: the card asks the vacuum once more. */
   askMode(): void;
@@ -79,7 +88,10 @@ export interface ScheduleMemory extends ScheduleKeep {
 export interface DashboardData {
   live: Loadable<LivePayload>;
   history: Loadable<HistoryPayload>;
-  /** The state of the vacuum in words, as the pill says it (what the dock does, else Home Assistant's words). */
+  /**
+   * The state of the vacuum in words, as the pill says it (what the dock does, else Home Assistant's
+   * words), but a clean that is open on the dock is only unfinished: the pill says that it is docked.
+   */
   stateText: string | null;
   /** A clean that runs is away from its place (a trip to the dock, the dock's work); missing counts as false. */
   away?: boolean;
@@ -113,7 +125,7 @@ export interface DashboardData {
    */
   useDeviceSettings(group: DeviceSettingsGroup, visible: boolean): DeviceReads;
   /** The group of Settings chosen last, by vacuum, kept for the life of the card. */
-  settingsGroups: Map<string, DeviceSettingsGroup>;
+  settingsGroups: Map<string, SettingsGroup>;
   /**
    * A hook: call it as one. Has the integration read the schedules while `panel`
    * shows them, null while it does not; they come with `live`.
@@ -146,6 +158,12 @@ export interface DashboardData {
    */
   obstaclePhoto(uid: string): Promise<{ url: string } | { code: string }>;
   /**
+   * Asks for the photos of a patrol at one place of its map, which may make the
+   * integration ask the robot: only for a tap of the user. Resolves to their links,
+   * or to the code of a refusal.
+   */
+  patrolPhotos(recordId: number, place: number): Promise<{ urls: string[] } | { code: string }>;
+  /**
    * The picture to show for an image entity; `held` while it must not be asked
    * for but comes back by itself (not connected, states not refreshed yet); null
    * without an entity or a picture.
@@ -157,6 +175,8 @@ export interface DashboardData {
   mapShape: ShapeMemory;
   /** How far each map is zoomed in, and where, kept for the life of the card. */
   mapZoom: ZoomMemory;
+  /** Which layers the map of Now shows, and their switches. */
+  mapView: MapView;
   /** The shape of the kept map of a past clean shown last, apart from `mapShape`. */
   pastMapShape: ShapeMemory;
   /** How far the kept maps are zoomed in, in memory only and apart from `mapZoom`. */
@@ -233,6 +253,7 @@ export const PANELS: readonly PanelDef[] = [
     titleKey: 'tab.settings',
     icon: 'settings',
     component: SettingsPanel,
-    shown: ({ live, controls }) => live.status === 'ready' && hasSettings(live.data, !!controls),
+    // Always with something in it: the parts.
+    shown: ({ live }) => live.status === 'ready',
   },
 ];

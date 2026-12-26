@@ -1,6 +1,6 @@
 import { fakeHass, noFacts, VACUUM } from '../testing/fake-hass';
 import { createTranslator } from '../i18n';
-import { recharging, vacuumFacts as factsOf } from './facts';
+import { daysSinceClean, isDrivenByHand, isPatrol, recharging, vacuumFacts as factsOf } from './facts';
 import type { Hass, HassEntity } from './hass';
 
 /** The facts as the shell asks for them: whose error is unknown, and the language of the card. */
@@ -42,6 +42,8 @@ function home(values: Value[], more: Partial<Hass> = {}): Hass {
 
 const facts = (values: Value[], more?: Partial<Hass>) => vacuumFacts(home(values, more), VACUUM);
 
+/** The parts that ALL has, in the order of the app. */
+const SENSORS = ['filter', 'main_brush', 'side_brush', 'sensor', 'dock_brush', 'strainer'];
 const ALL: Value[] = [
   ['filter_time_left', '75', 'h'],
   ['main_brush_time_left', '150', 'h'],
@@ -109,7 +111,7 @@ describe('vacuum facts', () => {
         { key: 'clean_water_empty' },
         { key: 'dirty_water_full' },
         { error: 'vacuum', code: 'wheels_jammed', text: 'Wheels jammed' },
-        { error: 'dock', code: 'duct_blockage', text: 'Clean the dust duct of the dock' },
+        { error: 'dock', code: 'duct_blockage', text: 'Dust duct clogged' },
       ],
       parts: [
         { key: 'filter', percent: 50, used: 75, life: 150, left: 0.5, hoursLeft: 75, text: null, overdue: false, soon: false },
@@ -119,6 +121,8 @@ describe('vacuum facts', () => {
         { key: 'dock_brush', percent: 20, used: null, life: 300, left: 0.2, hoursLeft: null, text: null, overdue: false, soon: true },
         { key: 'strainer', percent: 100, used: null, life: 150, left: 1, hoursLeft: null, text: null, overdue: false, soon: false },
       ],
+      partsUnknown: false,
+      partsUnread: [],
       totals: { count: '<321>', area: '4567 m²', time: '89 h', hours: 89 },
       currentRoom: null,
     });
@@ -168,12 +172,26 @@ describe('vacuum facts', () => {
 
   it('leaves out an entity without a state', () => {
     const hass = home(ALL, { states: {} });
-    expect(vacuumFacts(hass, VACUUM)).toEqual(noFacts());
+    expect(vacuumFacts(hass, VACUUM)).toEqual({ ...noFacts(), partsUnread: SENSORS });
   });
 
   it.each(['unknown', 'unavailable'])('leaves out what is %s', (state) => {
     const values = ALL.map(([key, , unit, device]): Value => [key, state, unit, device]);
-    expect(facts(values)).toEqual(noFacts());
+    expect(facts(values)).toEqual({ ...noFacts(), partsUnread: SENSORS });
+  });
+
+  it('knows the state of the parts only while each that has a sensor tells its share', () => {
+    const filter: Value = ['filter_time_left', '75', 'h'];
+    expect(facts([filter]).partsUnknown).toBe(false);
+    for (const [state, unit] of [['unknown', 'h'], ['unavailable', 'h'], ['3', 'items']]) {
+      expect(facts([filter, ['strainer_time_left', state, unit, 'dock']]).partsUnknown).toBe(true);
+    }
+    const missing = facts([filter, ['main_brush_time_left', 'unknown', 'h'], ['sensor_time_left', 'soon', 'h'], ['strainer_time_left', '3', 'items', 'dock']]);
+    expect(missing.partsUnread).toEqual(['main_brush', 'sensor']);
+    expect(missing.parts.map((part) => part.key)).toEqual(['filter', 'strainer']);
+    expect(logged()).toContain('roborock-dashboard-card: parts without a value: %s main_brush, sensor');
+    // One that is due is known in any unit.
+    expect(facts([filter, ['sensor_time_left', '0', 'items']]).partsUnknown).toBe(false);
   });
 
   it('warns of nothing while the sensors are off', () => {
@@ -240,7 +258,7 @@ describe('vacuum facts', () => {
     ]).warnings;
     expect(warnings.slice(3)).toEqual([
       { error: 'vacuum', code: 'water_empty', text: '<water_empty>' },
-      { error: 'dock', code: 'duct_blockage', text: 'Clean the dust duct of the dock' },
+      { error: 'dock', code: 'duct_blockage', text: 'Dust duct clogged' },
     ]);
     // Each tank has its own sensor, and a shortage of water is neither.
     expect(
@@ -415,7 +433,7 @@ describe('vacuum facts', () => {
         ['filter_time_left', state, 'h'],
         ['dock_error', state, undefined, 'dock'],
       ]),
-    ).toEqual(noFacts());
+    ).toEqual({ ...noFacts(), partsUnread: ['filter'] });
   });
 
   it('copes with a device registry that has holes', () => {
@@ -509,8 +527,10 @@ describe('vacuum facts', () => {
     vacuumFacts({ ...hass }, VACUUM);
     expect(logged()).toEqual(['roborock-dashboard-card: values of core found: %s of 17 16']);
     vacuumFacts({ ...hass, states: {} }, VACUUM);
-    expect(logged().at(-1)).toBe('roborock-dashboard-card: values of core found: %s of 17 0');
-    expect(logged()).toHaveLength(2);
+    expect(logged().slice(1)).toEqual([
+      'roborock-dashboard-card: values of core found: %s of 17 0',
+      `roborock-dashboard-card: parts without a value: %s ${SENSORS.join(', ')}`,
+    ]);
   });
 
   it('logs a vacuum that is not in the registry, once until it is back', () => {
@@ -705,5 +725,77 @@ describe('the floor cleaning solution', () => {
     const said = debug.mock.calls.filter(([message]) => String(message).includes('cleaning solution'));
     expect(said).toEqual([['roborock-dashboard-card: the floor cleaning solution is empty or removed']]);
     debug.mockRestore();
+  });
+});
+
+describe('what the robot does that is no clean', () => {
+  it.each([
+    ['patrol', true, false],
+    ['manual_mode', false, true],
+    ['remote_control_active', false, true],
+    ['cleaning', false, false],
+    [null, false, false],
+  ])('%s: a patrol %s, driven by hand %s', (state, patrol, byHand) => {
+    expect([isPatrol({ state }), isDrivenByHand({ state })]).toEqual([patrol, byHand]);
+  });
+
+  it('is nothing without live data', () => {
+    expect([isPatrol(null), isDrivenByHand(null)]).toEqual([false, false]);
+  });
+});
+
+describe('the days since the last clean', () => {
+  const HOUR = 3_600_000;
+  const now = Date.parse('2026-12-25T12:00:00Z');
+  const ended = (hours: number, begin = hours + 1) => ({
+    begin: new Date(now - begin * HOUR).toISOString(),
+    end: new Date(now - hours * HOUR).toISOString(),
+  });
+
+  it('are told in whole days, only past 72 hours', () => {
+    expect(daysSinceClean([ended(71.9)], now)).toBeNull();
+    expect(daysSinceClean([ended(72)], now)).toBeNull();
+    expect(daysSinceClean([ended(72.1)], now)).toBe(3);
+    expect(daysSinceClean([ended(95.9)], now)).toBe(3);
+    expect(daysSinceClean([ended(96)], now)).toBe(4);
+  });
+
+  it('are those of the newest clean, however the list is sorted', () => {
+    expect(daysSinceClean([ended(200), ended(100), ended(300)], now)).toBe(4);
+    expect(daysSinceClean([ended(200), ended(2)], now)).toBeNull();
+  });
+
+  it('count from an end the live timeline has and the list does not', () => {
+    const seconds = (hours: number) => (now - hours * HOUR) / 1000;
+    expect(daysSinceClean([ended(200)], now, seconds(1))).toBeNull();
+    expect(daysSinceClean([ended(200)], now, seconds(100))).toBe(4);
+    // An older one, or that of the newest clean, says nothing new.
+    expect(daysSinceClean([ended(100)], now, seconds(200))).toBe(4);
+    expect(daysSinceClean([ended(100)], now, null)).toBe(4);
+  });
+
+  it('go by the newest clean also beside a record without a beginning', () => {
+    const blank = { begin: null, end: null };
+    for (const list of [[blank, ended(200), ended(2)], [ended(200), blank, ended(2)], [ended(200), ended(2), blank]]) {
+      expect(daysSinceClean(list, now)).toBeNull();
+    }
+    for (const list of [[blank, ended(100)], [ended(100), blank], [ended(200), blank, ended(100)]]) {
+      expect(daysSinceClean(list, now)).toBe(4);
+    }
+  });
+
+  it('are not known without a clean, or without the end of the newest one', () => {
+    expect(daysSinceClean([], now)).toBeNull();
+    expect(daysSinceClean([ended(200), { ...ended(100), end: null }], now)).toBeNull();
+    expect(daysSinceClean([{ begin: null, end: null }], now)).toBeNull();
+  });
+
+  it('take the end of the live timeline where the newest record tells none, unless it is of an earlier clean', () => {
+    const seconds = (hours: number) => (now - hours * HOUR) / 1000;
+    const open = { ...ended(100), end: null };
+    expect(daysSinceClean([ended(200), open], now, seconds(99))).toBe(4);
+    expect(daysSinceClean([ended(200), open], now, seconds(1))).toBeNull();
+    expect(daysSinceClean([ended(200), open], now, seconds(200))).toBeNull();
+    expect(daysSinceClean([], now, seconds(100))).toBeNull();
   });
 });

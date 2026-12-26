@@ -20,6 +20,15 @@ MAX_IMAGE_BYTES = 4_000_000
 # same protocols, so some of them are never completed.
 MAX_PENDING = 8
 
+
+class BlobRefused(RoborockException):
+    """A blob that cannot be read; ``request_id``: the request it answers."""
+
+    def __init__(self, message: str, request_id: int) -> None:
+        super().__init__(message)
+        self.request_id = request_id
+
+
 _PROTOCOLS = (
     RoborockMessageProtocol.MAP_RESPONSE_PART,
     RoborockMessageProtocol.MAP_RESPONSE,
@@ -51,10 +60,14 @@ def _decompress(compressed: bytes) -> bytes:
     return data
 
 
-def create_blob_response_decoder() -> Callable[[RoborockMessage], BlobResponse | None]:
+def create_blob_response_decoder(
+    unpack: Callable[[bytes], bytes] = _decompress,
+) -> Callable[[RoborockMessage], BlobResponse | None]:
     """Create a decoder that joins the frames of a V1 blob response.
 
-    The decoder keeps the frames it has seen: use one per request.
+    The decoder keeps the frames it has seen: use one per request. ``unpack`` returns
+    what the joined body holds: most answers are gzip, and one that is not gives
+    ``bytes``, which leaves it as it came.
     """
     # (random, timestamp) -> seq -> payload, in the order of the first frames.
     pending: dict[tuple[int, int], dict[int, bytes]] = {}
@@ -78,15 +91,18 @@ def create_blob_response_decoder() -> Callable[[RoborockMessage], BlobResponse |
         needed = header_size + int.from_bytes(header[20:24], "little")
         if header_size < _MIN_HEADER_SIZE:
             del pending[key]
-            raise RoborockException("Invalid V1 blob response header size")
+            raise BlobRefused("Invalid V1 blob response header size", request_id)
         if needed > MAX_BLOB_BYTES:
             del pending[key]
-            raise RoborockException("V1 blob response too large")
+            raise BlobRefused("V1 blob response too large", request_id)
         payloads = [parts[seq] for seq in sorted(parts)]
         if sum(map(len, payloads)) < needed:
             return None
         del pending[key]
-        data = _decompress(b"".join(payloads)[header_size:needed])
+        try:
+            data = unpack(b"".join(payloads)[header_size:needed])
+        except RoborockException as err:
+            raise BlobRefused(str(err), request_id) from err
         done.add(key)
         return BlobResponse(request_id=request_id, data=data)
 

@@ -4,7 +4,7 @@
 // the boards draw them (docs/design/card/), compared by the widths of the side
 // columns, the gaps and the order of the blocks, not by absolute positions.
 import type { Locator, Page } from '@playwright/test';
-import { CORE_MAP, drawn, expect, loadedMap, openDemo, setWidth, test, withoutContainerUnits } from './card';
+import { CORE_MAP, drawn, expect, highSteps, loadedMap, openDemo, openParts, openTab, setWidth, test, withoutContainerUnits } from './card';
 
 const pageScrolls = (page: Page) =>
   page.evaluate(() => document.scrollingElement!.scrollHeight > innerHeight);
@@ -61,7 +61,7 @@ const BLOCKS = {
     list: '.this-clean',
     stage: '.map-frame',
     details: ['.steps'],
-    phone: ['section-warning', 'map-frame', 'controls', 'controls-settings', 'this-clean', 'steps', 'previous-cleans', 'parts'],
+    phone: ['section-warning', 'map-frame', 'controls', 'this-clean', 'controls-settings', 'steps', 'station', 'previous-cleans'],
   },
   // History with a clean opened: on a phone the way back stands in List, and
   // the heading of the clean above its map.
@@ -186,7 +186,7 @@ test.describe('the zones stand as the boards draw them', { tag: '@desktop' }, ()
   test('History, a panel of 900 x 700 without container units: the map stays inside its frame', async ({ page }) => {
     await page.setViewportSize({ width: 900, height: 700 });
     const card = await openDemo(page, { view: 'panel', state: 'past-map' });
-    await card.getByRole('button', { name: 'History', exact: true }).click();
+    await openTab(card, 'History');
     await expect(card.locator('.past-map img.map')).toHaveJSProperty('naturalWidth', CORE_MAP.width);
     await withoutContainerUnits(card);
     const frame = await box(card.locator('.past-map > .map-frame'));
@@ -238,7 +238,7 @@ test.describe('the zones stand as the boards draw them', { tag: '@desktop' }, ()
     test(`History, ${view} of ${size.width} x ${size.height}: ${columns === 'one' ? 'one column' : columns === 'side' ? 'the side column' : 'three columns'}`, async ({ page }) => {
       await page.setViewportSize(size);
       const card = await openDemo(page, { view, state: 'past-map' });
-      await card.getByRole('button', { name: 'History', exact: true }).click();
+      await openTab(card, 'History');
       if (columns === 'one') {
         await card.locator('.record').first().click();
       }
@@ -259,7 +259,7 @@ test.describe('the zones stand as the boards draw them', { tag: '@desktop' }, ()
     test(`Photos, ${view} of ${size.width} x ${size.height}: ${columns === 'one' ? 'one column' : columns === 'side' ? 'the side column' : 'three columns'}`, async ({ page }) => {
       await page.setViewportSize(size);
       const card = await openDemo(page, { view, state: 'photos' });
-      await card.getByRole('button', { name: 'Photos', exact: true }).click();
+      await openTab(card, 'Photos');
       await expect(card.locator('.shell')).toHaveClass(shell);
       await expect(card.locator('.photo-tile').first()).toBeVisible();
       await drawn(page);
@@ -275,6 +275,7 @@ test.describe('what scrolls in a fixed view', { tag: '@desktop' }, () => {
   ]) {
     test(`in a fixed view List and the timeline scroll on their own and the map stays (${size.width} x ${size.height})`, async ({ page }) => {
       await page.setViewportSize(size);
+      await highSteps(page);
       const card = await openDemo(page, { view: 'panel' });
       await expect(card.locator('.shell')).toHaveClass(/ fixed$/);
       const frame = await loadedMap(card);
@@ -314,7 +315,7 @@ test.describe('the fade at the bottom edge of a box that scrolls', { tag: '@desk
     }));
 
   test('List and the timeline fade while more lies below, not at their end, nor where all fits', async ({ page }) => {
-    await page.setViewportSize({ width: 900, height: 1000 });
+    await page.setViewportSize({ width: 900, height: 860 });
     const card = await openDemo(page, { view: 'panel' });
     await expect(card.locator('.shell')).toHaveClass(/ fixed$/);
     await loadedMap(card);
@@ -325,11 +326,11 @@ test.describe('the fade at the bottom edge of a box that scrolls', { tag: '@desk
       const start = await fade(box);
       expect(start.more, selector).toBe(true);
       expect(start.mask, selector).toContain('linear-gradient');
-      // What lies in the faded strip still takes the click: a row (one that opens
-      // nothing), scrolled to 6 px above the bottom edge while more lies below, gets it.
+      // What lies in the faded strip still takes the click: a row, scrolled
+      // to 6 px above the bottom edge while more lies below, gets it.
       const at = await box.evaluate((element) => {
         const bottom = element.getBoundingClientRect().bottom - 6;
-        const rows = [...element.querySelectorAll<HTMLElement>('.part, .step')];
+        const rows = [...element.querySelectorAll<HTMLElement>('.previous-clean, .step')];
         const row = rows.find((found) => {
           const { top, height } = found.getBoundingClientRect();
           return top + height / 2 > bottom;
@@ -338,7 +339,15 @@ test.describe('the fade at the bottom edge of a box that scrolls', { tag: '@desk
         element.scrollTop += rect.top + rect.height / 2 - bottom;
         const now = row.getBoundingClientRect();
         Object.assign(window, { clicked: false });
-        row.addEventListener('click', () => Object.assign(window, { clicked: true }), { once: true });
+        // A clean would open in History.
+        row.addEventListener(
+          'click',
+          (event) => {
+            event.stopImmediatePropagation();
+            Object.assign(window, { clicked: true });
+          },
+          { once: true, capture: true },
+        );
         return { x: now.left + Math.min(now.width / 2, 40), y: now.top + now.height / 2 };
       });
       await drawn(page);
@@ -368,7 +377,7 @@ test.describe('a large text in a low window', { tag: '@desktop' }, () => {
       await page.setViewportSize({ width, height: 700 });
       const card = await openDemo(page, { view: 'panel', state: 'photos' });
       await page.addStyleTag({ content: 'html { font-size: 20px !important; }' });
-      await card.getByRole('button', { name: 'Photos', exact: true }).click();
+      await openTab(card, 'Photos');
       await expect(card.locator('.shell')).toHaveClass(shell);
       await expect(card.locator('.photo-tile').first()).toBeVisible();
       await drawn(page);
@@ -409,7 +418,7 @@ test.describe('a large text in a low window', { tag: '@desktop' }, () => {
   test('History, the same: the clean scrolls as the region "Clean", nothing in a box that is not named; with 40px the map gives way', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 700 });
     const card = await openDemo(page, { view: 'panel', state: 'past-map' });
-    await card.getByRole('button', { name: 'History', exact: true }).click();
+    await openTab(card, 'History');
     await expect(card.locator('.past-map img.map')).toHaveJSProperty('naturalWidth', CORE_MAP.width);
     await page.addStyleTag({ content: 'html { font-size: 20px !important; }' });
     await expect(card.locator('.shell')).toHaveClass('shell wide fixed');
@@ -432,20 +441,20 @@ test.describe('a large text in a low window', { tag: '@desktop' }, () => {
   });
 
   test('History in three columns with a root font of 20px: the map keeps 16rem, the clean scrolls beside it, every box that scrolls is named', async ({ page }) => {
-    // 1440 x 760 (zones about 577 px): with a root font of 20px the map's 16rem
+    // 1440 x 720 (zones about 537 px): with a root font of 20px the map's 16rem
     // are 320 px, and with the heading and the facts under it (their px sizes
     // stay) they do not fit the middle column, so History is cramped; with 16px
     // (256 px of map) the same window is not.
-    await page.setViewportSize({ width: 1440, height: 760 });
+    await page.setViewportSize({ width: 1440, height: 720 });
     const card = await openDemo(page, { view: 'panel', state: 'past-map' });
-    await card.getByRole('button', { name: 'History', exact: true }).click();
+    await openTab(card, 'History');
     await expect(card.locator('.past-map img.map')).toHaveJSProperty('naturalWidth', CORE_MAP.width);
     await expect(card.locator('.zones-history > .zone-details')).toHaveClass('zone-details');
     // The larger text before the tab is opened again: in History it changes the
     // size of no box (its text is in px), so only a new arrangement reads it.
-    await card.getByRole('button', { name: 'Now', exact: true }).click();
+    await openTab(card, 'Now');
     await page.addStyleTag({ content: 'html { font-size: 20px !important; }' });
-    await card.getByRole('button', { name: 'History', exact: true }).click();
+    await openTab(card, 'History');
     await expect(card.locator('.shell')).toHaveClass('shell wide full fixed');
     await expect(card.locator('.zones-history > .zone-details')).toHaveClass('zone-details cramped');
     await drawn(page);
@@ -461,7 +470,7 @@ test.describe('a large text in a low window', { tag: '@desktop' }, () => {
     // The made state: the recordings have no clean without a past timeline.
     const card = await openDemo(page, { view: 'panel', state: 'idle' });
     await page.addStyleTag({ content: 'html { font-size: 40px !important; }' });
-    await card.getByRole('button', { name: 'History', exact: true }).click();
+    await openTab(card, 'History');
     // The sixth row of the demo is a clean whose record is there, with no past timeline.
     await card.locator('.record').nth(5).click();
     await expect(card.locator('.clean-head')).toBeVisible();
@@ -485,6 +494,7 @@ test.describe('the head of a block that scrolls',{ tag: '@desktop' }, () => {
   ]) {
     test(`the title of the timeline stays in view while the steps follow the newest (${size.width} x ${size.height})`, async ({ page }) => {
       await page.setViewportSize(size);
+      await highSteps(page);
       const card = await openDemo(page, { view: 'panel', state: 'more-steps' });
       await expect(card.locator('.shell')).toHaveClass(/ fixed$/);
       await loadedMap(card);
@@ -515,12 +525,13 @@ test.describe('the head of a block that scrolls',{ tag: '@desktop' }, () => {
 
 /**
  * Rows of a label and a value in the zones of "Now", each as the boxes that must
- * not meet: a tile's label and value, a part's text and its share, a clean's
+ * not meet: a tile's label and value, a part's name or hours and its share, a clean's
  * time, text and result.
  */
 const ROWS: [row: string, parts: string[]][] = [
   ['.stat', ['.stat-label', '.stat-value']],
-  ['.part', ['.part-text', '.part-left']],
+  ['.part', ['.part-name', '.part-left']],
+  ['.part', ['.part-used', '.part-left']],
   ['.clean-facts dl > div', ['dt', 'dd']],
   ['.cleans .record', ['time', '.record-text', '.record-state']],
   ['.previous-clean', ['time', '.record-text', '.record-state']],
@@ -594,15 +605,28 @@ test.describe('labels and values in the narrowest zone', { tag: '@desktop' }, ()
       const card = await openDemo(page, { view: 'panel', state, lang: 'pl' });
       await loadedMap(card);
       expect((await box(card.locator('.zone-list'))).width).toBe(280);
-      await expect(card.locator('.part')).not.toHaveCount(0);
+      await expect(card.locator('.stat, .previous-clean')).not.toHaveCount(0);
       expect(await crowded(card)).toEqual([]);
     });
   }
 
+  test('at 900 px and on the smallest phone in Polish no name or hours of a part break or meet its share', async ({ page }) => {
+    await page.setViewportSize({ width: 900, height: 1000 });
+    const card = await openDemo(page, { view: 'panel', lang: 'pl' });
+    await openParts(card);
+    await expect(card.locator('.part.due')).toHaveCount(1);
+    for (const width of [900, 320]) {
+      await page.setViewportSize({ width, height: 1000 });
+      await expect(card.locator('.shell')).toHaveClass(width === 900 ? /medium/ : /narrow/);
+      expect(await crowded(card), `${width} px`).toEqual([]);
+      expect(await brokenLines(card, '.part-name, .part-used, .part-left'), `${width} px`).toEqual([]);
+    }
+  });
+
   test('at 900 px in Polish no label overlaps its value (History: the totals, the list, the tiles and the rows of a clean)', async ({ page }) => {
     await page.setViewportSize({ width: 900, height: 1000 });
     const card = await openDemo(page, { view: 'panel', state: 'past-map', lang: 'pl' });
-    await card.getByRole('button', { name: 'Historia', exact: true }).click();
+    await openTab(card, 'Historia');
     await expect(card.locator('.clean-facts dt').first()).toBeVisible();
     expect((await box(card.locator('.zone-list'))).width).toBe(280);
     await expect(card.locator('.totals .stat')).toHaveCount(3);
@@ -617,7 +641,7 @@ test.describe('labels and values in the narrowest zone', { tag: '@desktop' }, ()
 });
 
 test.describe('the phone order of a docked Now', { tag: '@desktop' }, () => {
-  test('a card 390 px wide, docked: warnings, map, controls, routines, last clean, station, parts, before that', async ({ page }) => {
+  test('a card 390 px wide, docked: warnings, map, controls, routines, last clean, station, before that', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     const card = await openDemo(page, { state: 'idle' });
     await expect(card.locator('.shell')).toHaveClass('shell narrow');
@@ -625,10 +649,10 @@ test.describe('the phone order of a docked Now', { tag: '@desktop' }, () => {
     await expect(card.locator('.last-clean')).toBeVisible();
     const order = await card.locator('.zones > * > *').evaluateAll((blocks) =>
       blocks
-        .map((block) => ({ y: block.getBoundingClientRect().y, name: [...block.classList].find((c) => c.startsWith('part-')) ?? block.classList[0] }))
+        .map((block) => ({ y: block.getBoundingClientRect().y, name: [...block.classList].find((c) => c.startsWith('part-') || c === 'previous-cleans') ?? block.classList[0] }))
         .sort((a, b) => a.y - b.y)
         .map((block) => block.name),
     );
-    expect(order).toEqual(['part-warnings', 'map-frame', 'part-controls', 'part-settings', 'part-routines', 'part-last-clean', 'part-station', 'part-parts', 'part-earlier-b']);
+    expect(order).toEqual(['part-warnings', 'map-frame', 'part-controls', 'part-settings', 'part-routines', 'part-last-clean', 'part-station', 'previous-cleans']);
   });
 });

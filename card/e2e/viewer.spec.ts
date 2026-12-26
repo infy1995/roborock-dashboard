@@ -3,12 +3,12 @@
 // the dialog that scrolls as one, the focus across the full-screen edge). The
 // demo's photos are drawings.
 import type { Locator, Page } from '@playwright/test';
-import { drawn, expect, openDemo, RECORDED_AT, test, touchSession } from './card';
+import { drawn, expect, openDemo, openTab, RECORDED_AT, test, touchSession } from './card';
 
 async function openPhotos(page: Page, params: Parameters<typeof openDemo>[1] = {}) {
   await page.clock.setFixedTime(RECORDED_AT);
   const card = await openDemo(page, { state: 'photos', ...params });
-  await card.getByRole('button', { name: 'Photos', exact: true }).click();
+  await openTab(card, 'Photos');
   return card;
 }
 

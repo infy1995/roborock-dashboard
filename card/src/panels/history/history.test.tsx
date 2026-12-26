@@ -34,6 +34,7 @@ import {
 import type { Form } from '../../ui/form';
 import { ICONS } from '../../ui/icons';
 import { arrange as arrangeHistory, HistoryPanel } from '.';
+import { mapViewOf } from '../../testing/map-view';
 
 const t = createTranslator('en');
 const idle = liveIdle as unknown as LivePayload;
@@ -76,10 +77,12 @@ function element(
         starPhoto: () => Promise.resolve(null),
         deletePhoto: () => Promise.resolve(null),
         obstaclePhoto: () => Promise.resolve({ code: 'not_found' }),
+        patrolPhotos: () => Promise.resolve({ code: 'not_found' }),
         mapPicture: () => null,
         failedPictures: new Set(),
         mapShape: {},
         mapZoom: { places: new Map() },
+        mapView: mapViewOf(),
         usePastMap: (_id, past) =>
           past?.status === 'ready'
             ? { kind: 'ready', map: past }
@@ -214,9 +217,9 @@ describe('history list', () => {
     const { root } = await show();
     expect(days(root)).toEqual([...new Set(fixture.records.map(day))]);
     expect(rows(root).map((row) => texts(row, 'time, .record-line'))).toEqual([
-      [formatTime(completed.begin), '25 m² in 15 min', 'Button on the robot'],
+      [formatTime(completed.begin), '25 m² in 15 min', 'Button on the vacuum'],
       [formatTime(interrupted.begin), '10 m² in 7 min', 'Unknown (999)'],
-      [formatTime(empty.begin), '– in –', '–'],
+      [formatTime(empty.begin), 'No data', '–'],
     ]);
   });
 
@@ -232,9 +235,9 @@ describe('history list', () => {
     ]);
     expect(root.textContent).not.toContain('Completed');
     expect(rows(root).map((row) => row.getAttribute('aria-label'))).toEqual([
-      `${formatTime(completed.begin)}, 25 m² in 15 min, Button on the robot, Completed`,
+      `${formatTime(completed.begin)}, 25 m² in 15 min, Button on the vacuum, Completed`,
       `${formatTime(interrupted.begin)}, 10 m² in 7 min, Unknown (999), Interrupted`,
-      `${formatTime(empty.begin)}, – in –, –, Interrupted`,
+      `${formatTime(empty.begin)}, No data, –, Interrupted`,
     ]);
   });
 
@@ -295,13 +298,45 @@ describe('history list', () => {
     ['loading', { status: 'loading' as const }, t('notice.loading')],
     ['unavailable', { status: 'error' as const, code: 'unavailable' }, t('notice.unavailable')],
     ['not found', { status: 'error' as const, code: 'not_found' }, t('notice.not_found')],
+    ['not reached', { status: 'error' as const, code: 'connection_lost' }, t('notice.waiting', { code: 'connection_lost' })],
     ['empty', page([]), t('history.empty')],
     ['still being filled', page([], { complete: false }), t('history.loading_older')],
   ])('says that the history is %s', async (_name, state, text) => {
     const { root } = await show({ history: state });
     expect(texts(root, '[role]')).toEqual([text]);
     expect(rows(root)).toHaveLength(0);
-    expect(root.querySelector('button')).toBeNull();
+    // Asked again by the user where it was refused; while Home Assistant is away the card asks.
+    expect(texts(root, 'button')).toEqual(state.status === 'error' && state.code !== 'connection_lost' ? ['Try again'] : []);
+  });
+
+  it('asks again once for a history that was refused, and gives the focus of the button to the first clean', async () => {
+    const retryMore = vi.fn();
+    const refused = { status: 'error' as const, code: 'unavailable' };
+    const { root } = await show({ history: refused, retryMore });
+    button(root, 'Try again')!.focus();
+    await settle(() => button(root, 'Try again')!.click());
+    await mount(element({ history: { status: 'loading' }, retryMore }), root);
+    expect(texts(root, '[role="alert"]')).toEqual([t('notice.unavailable')]);
+    expect(document.activeElement).toBe(button(root, 'Try again'));
+    expect(button(root, 'Try again')!.getAttribute('aria-disabled')).toBe('true');
+    await settle(() => button(root, 'Try again')!.click());
+    expect(retryMore).toHaveBeenCalledOnce();
+    await mount(element({ history: refused, retryMore }), root);
+    expect(button(root, 'Try again')!.getAttribute('aria-disabled')).toBeNull();
+    await settle(() => button(root, 'Try again')!.click());
+    await mount(element({ history: page(fixture.records), retryMore }), root);
+    expect(document.activeElement).toBe(rows(root)[0]);
+  });
+
+  it('says that it loads, not the refusal of before, when it loads later without the user asking', async () => {
+    const refused = { status: 'error' as const, code: 'unavailable' };
+    const { root } = await show({ history: refused, retryMore: vi.fn() });
+    await settle(() => button(root, 'Try again')!.click());
+    await mount(element({ history: { status: 'loading' } }), root);
+    await mount(element({ history: refused }), root);
+    await mount(element({ history: { status: 'loading' } }), root);
+    expect(texts(root, '[role]')).toEqual([t('notice.loading')]);
+    expect(button(root, 'Try again')).toBeUndefined();
   });
 
   it('says that older cleans could not be loaded, and offers to try again', async () => {
@@ -421,12 +456,10 @@ describe('history details', () => {
       ['Area', '25 m²'],
       ['Time', `15 min, until ${formatTime(full.end)}`],
       ['Mop washes', '1'],
-      ['Dust emptying', '1'],
-      ['Started from', 'Button on the robot'],
+      ['Bin emptying', '1'],
+      ['Started from', 'Button on the vacuum'],
       ['Type', 'Unknown (0)'],
-      ['Finish reason', 'Unknown (1)'],
       ['Passes', '1'],
-      ['Error', 'None'],
     ]);
   });
 
@@ -436,7 +469,7 @@ describe('history details', () => {
     expect(root.textContent).not.toContain('21 m²');
   });
 
-  const dust = (root: ParentNode) => facts(root).find(([label]) => label === 'Dust emptying');
+  const dust = (root: ParentNode) => facts(root).find(([label]) => label === 'Bin emptying');
 
   it.each([
     ['a count', 3, true, '3'],
@@ -451,7 +484,7 @@ describe('history details', () => {
   ])('shows dust emptying: %s', async (_name, value, supported, text) => {
     const changes = { dust_collection_status: value, dust_count_supported: supported };
     const { root } = await show(detail(changes), opened);
-    expect(dust(root)).toEqual(['Dust emptying', text]);
+    expect(dust(root)).toEqual(['Bin emptying', text]);
   });
 
   it.each([
@@ -461,7 +494,7 @@ describe('history details', () => {
   ])('shows dust emptying in Polish for %s', async (value, supported, text) => {
     const changes = { dust_collection_status: value, dust_count_supported: supported };
     const { root } = await show(detail(changes), opened, 'pl');
-    expect(facts(root)).toContainEqual(['Opróżnianie kurzu', text]);
+    expect(facts(root)).toContainEqual(['Opróżnianie pojemnika', text]);
   });
 
   it('marks an interrupted clean', async () => {
@@ -493,7 +526,7 @@ describe('history details', () => {
       ['Area', '25 m²'],
       ['Time', time],
       ['Mop washes', '1'],
-      ['Dust emptying', '1'],
+      ['Bin emptying', '1'],
     ]);
     const glyphs = [...root.querySelectorAll('.clean-facts .stat path')].map((path) => path.getAttribute('d'));
     expect(glyphs).toEqual([ICONS.area, ICONS.time, ICONS.mopWash, ICONS.dustEmpty]);
@@ -506,13 +539,13 @@ describe('history details', () => {
   });
 
   it('the rows are Started from, Type, Finish reason, Passes and Error, in the section of the tiles', async () => {
-    const { root } = await show(detail({ clean_times: null }), opened);
+    const { root } = await show(detail({ clean_times: null, result: 'interrupted', error: 38 }), opened);
     expect(rowFacts(root)).toEqual([
-      ['Started from', 'Button on the robot'],
+      ['Started from', 'Button on the vacuum'],
       ['Type', 'Unknown (0)'],
       ['Finish reason', 'Unknown (1)'],
       ['Passes', '–'],
-      ['Error', 'None'],
+      ['Error', t('error.clear_water_box_hoare')],
     ]);
     // One section without a title: the tiles, then the rows.
     const section = root.querySelector('.zone-details > .clean-facts')!;
@@ -521,11 +554,20 @@ describe('history details', () => {
     expect([...section.children].map((part) => part.className)).toEqual(['stat-grid', 'facts']);
   });
 
+  it('has no Finish reason of a clean that was completed, and no Error without one', async () => {
+    const labels = async (more: Partial<RecordPayload>) => rowFacts((await show(detail(more), opened)).root).map(([label]) => label);
+    expect(await labels({})).toEqual(['Started from', 'Type', 'Passes']);
+    expect(await labels({ error: 38 })).toEqual(['Started from', 'Type', 'Passes', 'Error']);
+    expect(await labels({ result: 'interrupted' })).toEqual(['Started from', 'Type', 'Finish reason', 'Passes']);
+    // Whether there was one is not known.
+    expect(await labels({ error: null })).toContain('Error');
+  });
+
   it('names an error, or gives its number', async () => {
     const known = await show(detail({ error: 38 }), opened);
     expect(facts(known.root).at(-1)).toEqual(['Error', t('error.clear_water_box_hoare')]);
     const unknown = await show(detail({ error: 9999 }), opened);
-    expect(facts(unknown.root).at(-1)).toEqual(['Error', 'Robot error (9999)']);
+    expect(facts(unknown.root).at(-1)).toEqual(['Error', 'Vacuum error (9999)']);
   });
 
   it('shows a dash for each value the robot did not report, never 0', async () => {
@@ -549,7 +591,7 @@ describe('history details', () => {
     const { root } = await show(detail(nothing), opened);
     expect(root.querySelector('h2')?.textContent).toBe('–');
     expect(texts(root, '.stat-value')).toEqual(Array(4).fill('–'));
-    expect(texts(root, 'dd')).toEqual(Array(5).fill('–'));
+    expect(texts(root, 'dd')).toEqual(Array(4).fill('–'));
   });
 
   it('shows 0 where the robot reported 0', async () => {
@@ -568,7 +610,7 @@ describe('history details', () => {
     expect(rowFacts(root).slice(0, 3)).toEqual([
       ['Started from', 'Door bell'],
       ['Type', 'Unknown'],
-      ['Finish reason', 'Cleaning finished'],
+      ['Passes', '1'],
     ]);
   });
 
@@ -578,12 +620,10 @@ describe('history details', () => {
       ['Powierzchnia', '25 m²'],
       ['Czas', `15 min, do ${formatTime(full.end)}`],
       ['Mycia mopa', '1'],
-      ['Opróżnianie kurzu', '1'],
-      ['Uruchomione z', 'Przycisk na robocie'],
+      ['Opróżnianie pojemnika', '1'],
+      ['Uruchomienie', 'Przycisk na robocie'],
       ['Rodzaj', 'Nieznane (0)'],
-      ['Powód zakończenia', 'Nieznane (1)'],
-      ['Przejścia', '1'],
-      ['Błąd', 'Brak'],
+      ['Przejazdy', '1'],
     ]);
     expect(back(root)!.textContent).toBe('Historia');
     expect(back(root)!.getAttribute('aria-label')).toBe('Wróć do listy: Historia');
@@ -603,7 +643,7 @@ describe('history details', () => {
 
   it.each([
     ['loading', { status: 'loading' as const }, t('notice.loading')],
-    ['unavailable', { status: 'error' as const, code: 'unavailable' }, t('notice.unavailable')],
+    ['unavailable', { status: 'error' as const, code: 'unavailable' }, t('notice.unavailable_later')],
     ['not found', { status: 'error' as const, code: 'not_found' }, t('notice.record_not_found')],
   ])('has a way back while the record is %s', async (_name, state, text) => {
     const { root, open } = await show({ useRecord: () => state }, opened);
@@ -663,9 +703,9 @@ describe('history details: timeline', () => {
   });
 
   it.each([
-    ['with the mode Mop', idle.cleaning, 'Mop, suction: off (mop only), mop: low, 5'],
-    ['without it', { ...idle.cleaning!, modes: ['vac_and_mop', 'vacuum'] }, 'Vac & Mop, suction: gentle, mop: low, 5'],
-    ['without the settings', undefined, 'Mop, suction: off (mop only), mop: low, 5'],
+    ['with the mode Mop', idle.cleaning, 'Mop, suction: off (mop only), water: low, 5'],
+    ['without it', { ...idle.cleaning!, modes: ['vac_and_mop', 'vacuum'] }, 'Vac & Mop, suction: gentle, water: low, 5'],
+    ['without the settings', undefined, 'Mop, suction: off (mop only), water: low, 5'],
   ])('names suction 5 of a step by what the vacuum can do: %s', async (_name, cleaning, said) => {
     const events = [step(0, 'segment_clean_start', { '2': 16, '3': 5, '4': 25 })];
     const { root } = await show({ ...detail({ events }), live: ready({ ...idle, cleaning }) }, opened);
@@ -679,9 +719,9 @@ describe('history details: timeline', () => {
     ];
     const cleaning = { ...idle.cleaning!, modes: ['vac_and_mop', 'vacuum'] };
     const { root } = await show({ ...detail({ events }), live: ready({ ...idle, cleaning }) }, opened);
-    expect(texts(root, '.step.small .step-label')).toEqual(['Switch suction power and water flow manually']);
+    expect(texts(root, '.step.small .step-label')).toEqual(['Suction and water changed by hand']);
     expect(texts(root, '.step.small .step-detail')).toEqual([
-      'Switch to suction: gentle, mop: low, 5, route: standard',
+      'Switch to suction: gentle, water: low, 5, route: standard',
     ]);
   });
 
@@ -703,7 +743,7 @@ describe('history details: timeline', () => {
   ])('says that the robot recorded no steps for a timeline %s', async (_name, events) => {
     const { root } = await show(detail({ events }), opened);
     expect(texts(root, 'h3')).toEqual(['Timeline']);
-    expect(said(root)).toEqual(['The robot recorded no steps for this clean.']);
+    expect(said(root)).toEqual(['The vacuum recorded no steps for this clean.']);
     expect(root.querySelector('.timeline')).toBeNull();
   });
 
@@ -1167,7 +1207,7 @@ describe('history in columns', () => {
     expect(zoneParts(root)).toEqual([['past-map'], ['clean-headline clean-head', 'section clean-facts', 'section past-steps']]);
     await mount(element(failed, nav, 'en', 'medium'), root);
     expect(zoneParts(root)).toEqual([['notice'], []]);
-    expect(texts(root, '.zone-stage [role="alert"]')).toEqual([t('notice.unavailable')]);
+    expect(texts(root, '.zone-stage [role="alert"]')).toEqual([t('notice.unavailable_later')]);
     expect(root.querySelector('.zone-stage')).toBe(stage);
     expect(root.querySelector('.zone-details')).toBe(details);
   });
@@ -1445,7 +1485,7 @@ describe('history in columns', () => {
     const history = { status: 'error' as const, code: 'unavailable' };
     const nav = { recordId: full.record_id };
     const root = await mount(element({ history }, nav, 'en', 'wide'));
-    expect(root.querySelector('.history')).toBeNull();
+    expect(root.querySelector('.cleans')).toBeNull();
     expect(texts(root, '.zone-list [role="alert"]')).toEqual([t('notice.unavailable')]);
     expect(showing(root)).toBe(true);
     // The list's notice stands where the way back stood: beside the clean, none.
@@ -2198,7 +2238,7 @@ describe('the patrols', () => {
     finish_reason: 'patrol_success',
     raw_finish_reason: 114,
     events: [],
-    past_map: { status: 'unavailable' },
+    past_map: { status: 'ready', url: '/api/roborock_dashboard/past_map/v/21?authSig=a', obstacles: null },
   };
   const tabs = (root: ParentNode) => texts(root, '.clean-tab');
   const chosen = (root: ParentNode) => texts(root, '.clean-tab[aria-checked="true"]');
@@ -2240,6 +2280,76 @@ describe('the patrols', () => {
     ]);
     expect(rows(root)[0].getAttribute('aria-label')).toBe('12:05, Video patrol, 7 min, App, Completed');
     expect(root.querySelector('.history-scroll')!.getAttribute('data-scroll-name')).toBe('Patrols');
+  });
+
+  describe('what they come to', () => {
+    const recorded = (more: Partial<StatisticsPayload>): Partial<DashboardData> => ({
+      history: both,
+      useStatistics: () => ready({ ...(statistics as StatisticsPayload), ...more }),
+    });
+    const said = (root: ParentNode) => [
+      ...texts(root, '.totals .section-title, .totals .section-note'),
+      ...texts(root, '.totals .stat-label, .totals .stat-value'),
+    ];
+    const some = { count: 4, duration: 1440, since: '2026-11-26', partial: false };
+
+    it.each([
+      ['en', some, ['Recorded patrols', 'since 26 November', 'Number', '4', 'Total time', '24 min']],
+      ['pl', some, ['Zapisane patrole', 'od 26 listopada', 'Liczba', '4', 'Łączny czas', '24 min']],
+      ['en', { ...some, partial: true }, ['Recorded patrols', 'since 26 November', 'Number', '4', 'Total time', 'at least 24 min']],
+      ['pl', { ...some, partial: true }, ['Zapisane patrole', 'od 26 listopada', 'Liczba', '4', 'Łączny czas', 'co najmniej 24 min']],
+      ['en', { ...some, duration: null, partial: true }, ['Recorded patrols', 'since 26 November', 'Number', '4', 'Total time', '–']],
+      ['en', { ...some, since: '2025-11-26' }, ['Recorded patrols', 'since 26 November 2025', 'Number', '4', 'Total time', '24 min']],
+    ])('stands above the list (%s, %o)', async (language, found, words) => {
+      const { root } = await show(recorded({ patrols: found }), { view: 'patrols' }, language);
+      expect(said(root)).toEqual(words);
+      const section = root.querySelector('.totals')!;
+      expect(section.closest('.history-scroll')).toBeNull();
+      const row = root.querySelector('.record')!;
+      expect(section.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    it.each<[string, Partial<DashboardData>]>([
+      ['loads', { history: both }],
+      ['was refused', { history: both, useStatistics: () => ({ status: 'error', code: 'unavailable' }) }],
+      ['has none', recorded({ patrols: null })],
+      // An integration 0.20.0, which tells the rest of the statistics.
+      ['does not name them', recorded({ patrols: undefined })],
+    ])('is left out while the read %s', async (_name, data) => {
+      const { root } = await show(data, { view: 'patrols' });
+      expect(root.querySelector('.totals')).toBeNull();
+      expect(rows(root)).toHaveLength(3);
+    });
+
+    it('is asked for only while the patrols are shown', async () => {
+      const useStatistics = vi.fn(() => ready(statistics as StatisticsPayload));
+      const root = await mount(element({ history: both, useStatistics }));
+      expect(useStatistics).toHaveBeenLastCalledWith(false);
+      expect(root.querySelector('.totals')).toBeNull();
+      await mount(element({ history: both, useStatistics }, { view: 'patrols' }), root);
+      expect(useStatistics).toHaveBeenLastCalledWith(true);
+    });
+
+    it('says in the log, on a change, why it is not there', async () => {
+      const debug = vi.spyOn(console, 'debug').mockImplementation(() => {});
+      const memory = { photoChanges: new PhotoChanges() };
+      const root = await mount(element({ ...memory, history: both }, { view: 'patrols' }));
+      const read = async (data: Partial<DashboardData>) =>
+        mount(element({ ...memory, ...data }, { view: 'patrols' }), root);
+      await read(recorded({ patrols: some }));
+      await read(recorded({ patrols: { ...some, count: 5 } }));
+      await read(recorded({ patrols: null }));
+      await read(recorded({ patrols: null, readable: false }));
+      await read({ history: both, useStatistics: () => ({ status: 'error', code: 'unavailable' }) });
+      const lines = debug.mock.calls.map(([line, ...words]) => String(line).replace('%s', String(words[0])));
+      const told = lines.filter((line) => line.includes('recorded patrols'));
+      expect(told.map((line) => line.split('recorded patrols: ')[1])).toEqual([
+        'shown',
+        'none',
+        'not readable',
+        'not there (unavailable)',
+      ]);
+    });
   });
 
   it('in Polish the results agree with a patrol', async () => {
@@ -2309,25 +2419,77 @@ describe('the patrols', () => {
     expect(root.querySelector('.zones-history')!.children[2].getAttribute('data-scroll-name')).toBe('Patrol');
   });
 
-  it('an opened patrol has rows only, asks for no map and says where its maps are', async () => {
-    const usePastMap = vi.fn(() => ({ kind: 'loading' as const }));
-    const mapPicture = vi.fn(() => null);
+  it.each([
+    ['en', 'Map: this patrol', 'The recorded route of a patrol may be incomplete.'],
+    ['pl', 'Mapa: tego patrolu', 'Zapisana trasa patrolu może być niepełna.'],
+  ])('the map of an opened patrol is shown as that of a clean, with a line under it (%s)', async (language, name, line) => {
+    const usePastMap = vi.fn<DashboardData['usePastMap']>((_id, past) => ({ kind: 'ready', map: past as never }));
     const { root } = await show(
-      { history: both, useRecord: () => ready({ ...opened, map_entity: 'image.map' }), usePastMap, mapPicture },
+      { history: both, useRecord: () => ready(opened), usePastMap },
+      { view: 'patrols', recordId: 21 },
+      language,
+    );
+    expect(usePastMap).toHaveBeenCalledWith(21, opened.past_map, true);
+    const image = root.querySelector<HTMLImageElement>('.past-map img.map')!;
+    expect([image.getAttribute('src'), image.alt]).toEqual([(opened.past_map as { url: string }).url, name]);
+    expect(texts(root, '.past-map-note')).toEqual([line]);
+  });
+
+  it.each([
+    ['with photos', [2, 1], true, false, ['Show photos (3)']],
+    ['without photos', undefined, true, false, []],
+    // A tap may ask the vacuum: not in the editor of the card.
+    ['in the editor of the card', [2, 1], true, true, []],
+    // Only a patrol has any.
+    ['of a clean', [2, 1], false, false, []],
+  ])('the map of a patrol offers its photos: %s', async (_case, photos, patrol, preview, offered) => {
+    const map = { ...(opened.past_map as object), photos } as never;
+    const data = { history: both, useRecord: () => ready({ ...opened, patrol }), usePastMap: () => ({ kind: 'ready' as const, map }) };
+    const root = await mount(element(data, { view: 'patrols', recordId: 21 }, 'en', 'narrow', false, preview));
+    expect(texts(root, '.patrol-photos-ask')).toEqual(offered);
+  });
+
+  it('while its map is asked for the frame says so, without the line of its route', async () => {
+    const { root } = await show(
+      { history: both, useRecord: () => ready(opened), usePastMap: () => ({ kind: 'loading' }) },
       { view: 'patrols', recordId: 21 },
     );
-    expect(texts(root, '.zone-stage')).toEqual(["The card doesn't show maps or photos of patrols yet. You can find them in the Roborock app."]);
-    expect(usePastMap).not.toHaveBeenCalled();
+    expect(texts(root, '.past-map-note')).toEqual(['Loading…']);
+  });
+
+  it.each([
+    ['en', 'unavailable', 'No map of this patrol is kept.'],
+    ['pl', 'busy', 'Nie ma zapisanej mapy tego patrolu.'],
+    ['en', 'saving_off', 'Keeping the maps of past cleans is switched off.'],
+  ] as const)('without its map a line says so, never the map of today (%s, %s)', async (language, reason, line) => {
+    const mapPicture = vi.fn(() => ({ url: '/floor', name: 'Downstairs' }));
+    const { root } = await show(
+      {
+        history: both,
+        useRecord: () => ready({ ...opened, map_entity: 'image.map' }),
+        usePastMap: () => ({ kind: 'fallback', reason }),
+        mapPicture,
+      },
+      { view: 'patrols', recordId: 21 },
+      language,
+    );
+    expect(texts(root, '.zone-stage')).toEqual([line]);
+    expect(root.querySelector('.past-map.no-frame .no-map svg')).not.toBeNull();
     expect(mapPicture).not.toHaveBeenCalled();
+  });
+
+  it('an opened patrol has rows only', async () => {
+    const { root } = await show(
+      { history: both, useRecord: () => ready(opened) },
+      { view: 'patrols', recordId: 21 },
+    );
     expect(root.querySelector('.stat')).toBeNull();
     expect(rowFacts(root)).toEqual([
       ['Time', '7 min, until 12:12'],
       ['Started from', 'App'],
       ['Type', 'Video patrol'],
-      ['Finish reason', 'Patrol completed'],
-      ['Error', 'None'],
     ]);
-    expect(texts(root, '.past-steps p')).toEqual(['The robot recorded no steps for this patrol.']);
+    expect(texts(root, '.past-steps p')).toEqual(['The vacuum recorded no steps for this patrol.']);
   });
 
   it('each list has a box of its own, so that neither starts where the other was scrolled', async () => {

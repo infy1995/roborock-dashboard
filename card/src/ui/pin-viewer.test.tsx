@@ -15,6 +15,7 @@ import type { ZoomMemory } from './zoom-store';
 import { NowPanel } from '../panels/now';
 import { focusBack } from './obstacles';
 import { type PinData, PinViewer } from './pin-viewer';
+import { mapViewOf } from '../testing/map-view';
 
 const t = createTranslator('en');
 const active = liveActive as unknown as LivePayload;
@@ -148,10 +149,12 @@ function element(live: Loadable<LivePayload>, preview = false) {
             starPhoto,
             deletePhoto,
             obstaclePhoto: photo,
+            patrolPhotos: () => Promise.resolve({ code: 'not_found' }),
             mapPicture: () => picture,
             failedPictures: memory.failed,
             mapShape: memory.shape,
             mapZoom: memory.zoom,
+            mapView: mapViewOf(),
             usePastMap: () => ({ kind: 'fallback', reason: 'missing' }),
             pastMapShape: {},
             pastMapZoom: { places: new Map(), volatile: true },
@@ -247,7 +250,7 @@ describe('obstacle view', () => {
   });
 
   const refusals: [string, string][] = [
-    ['busy', 'The vacuum is busy, try again'],
+    ['busy', 'The vacuum is busy. Try again in a moment.'],
     ['no_photo', 'No photo'],
     ['not_found', 'No photo'],
     ['unavailable', 'The photo is not available now'],
@@ -746,7 +749,7 @@ describe('the saved photo of a pin of "Now"', () => {
     saved = list([savedOf(PET)]);
     const { root } = await shown({ ...active, can_delete_photos: false });
     await tap(pin(root, 'Pet, accuracy 86%'));
-    expect(texts(root, '.viewer-denied')).toEqual(['Only an administrator can delete photos.']);
+    expect(texts(root, '.viewer-denied')).toEqual(['Only a Home Assistant administrator can delete photos.']);
     expect(byText(root, 'Delete').ariaDisabled).toBe('true');
   });
 
@@ -818,7 +821,7 @@ describe('the saved photo of a pin of "Now"', () => {
       expect(root.querySelector('.viewer-picture img')).not.toBeNull();
       expect(pills(root)).toEqual(['Add to favorites', 'Delete']);
       expect(root.querySelector('dialog .notice')!.textContent).toBe(
-        'The change could not be saved (unavailable).',
+        'The change could not be saved. Try again.',
       );
     });
 
@@ -856,8 +859,8 @@ describe('the saved photo of a pin of "Now"', () => {
     });
 
     it.each([
-      ['unavailable', 'The change could not be saved (unavailable).'],
-      ['unknown', 'The change could not be saved (unknown).'],
+      ['unavailable', 'The change could not be saved. Try again.'],
+      ['unknown', 'The change could not be saved. Try again.'],
       ['not_found', 'This photo was already deleted.'],
     ])('stays saved with the notice when it is refused with %s', async (code, text) => {
       const { root, answer } = await deleting();
@@ -946,7 +949,7 @@ describe('the photo of a pin of a kept map', () => {
     live = ready({ ...active, can_delete_photos: false });
     const root = await open([PAST]);
     live = { status: 'loading' };
-    expect(texts(root, '.viewer-denied')).toEqual(['Only an administrator can delete photos.']);
+    expect(texts(root, '.viewer-denied')).toEqual(['Only a Home Assistant administrator can delete photos.']);
     expect([...root.querySelectorAll('.viewer-actions button')].map((one) => one.ariaDisabled)).toEqual([null, 'true']);
   });
 

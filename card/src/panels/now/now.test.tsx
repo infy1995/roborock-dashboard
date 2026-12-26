@@ -6,21 +6,32 @@ import liveActive from '../../../../tests/fixtures/websocket/live_active.json';
 import liveIdle from '../../../../tests/fixtures/websocket/live_idle.json';
 import liveSchedules from '../../../../tests/fixtures/websocket/live_schedules.json';
 import record from '../../../../tests/fixtures/websocket/record.json';
+import statistics from '../../../../tests/fixtures/websocket/statistics.json';
 import type { DashboardData, Nav, PanelProps } from '../../card/panels';
 import { controlState } from '../../data/controls';
 import { gridOf, roomAt } from '../../data/map-rooms';
+import type { MapView } from '../../data/map-view';
 import type { VacuumFacts } from '../../data/facts';
 import { PhotoChanges } from '../../data/photo-changes';
-import type { HistoryPayload, LivePayload, MapRoomsPayload, RecordPayload, RecordSummary, TimelineEvent } from '../../data/types';
+import type { HistoryPayload, LivePayload, MapRoomsPayload, RecordPayload, RecordSummary, StatisticsPayload, TimelineEvent } from '../../data/types';
 import { formatTime } from '../../format/dates';
 import { groupSteps } from '../../format/steps';
 import { createTranslator } from '../../i18n';
 import { button, mount, noFacts, noSchedules, settle, texts } from '../../testing/fake-hass';
+import { mapViewOf } from '../../testing/map-view';
 import { areaOf, HOUSE, HOUSE_FRAME, houseGrid, ROOM_ZONE } from '../../testing/zones';
 import { placeZone } from '../../data/zones';
+import { ErrorNotice } from '../../ui/notice';
 import type { RoomChoice } from '../../ui/room-choice';
 import commands from '../../../../tests/fixtures/websocket/commands.json';
 import { arrange, NowPanel } from '.';
+
+/** The open page of the suggestion for the rooms, without a room. */
+const suggestionOf = () => ({
+  state: 'open', goal: 'usual', rooms: [], minutes: { quick: null, usual: null, thorough: null }, sameAsUsual: [], basic: false,
+  changes: new Map(), tooMany: 0, open: vi.fn(), setGoal: vi.fn(), change: vi.fn(), keep: vi.fn(), sent: vi.fn(), close: vi.fn(),
+  names: {}, language: 'en', modes: [], status: 'ready', read: vi.fn(), known: true, saving: false, blocked: false, save: vi.fn(),
+});
 
 // Watched, not replaced.
 vi.mock('../../format/steps', { spy: true });
@@ -57,7 +68,7 @@ it.each([
   const root = await mount(
     element({ live: ready({ ...live, events, cleaning }), useRecord: () => ready(past) }),
   );
-  expect(texts(root, `${where} .step-detail`)).toEqual(['Vac & Mop, suction: gentle, mop: low, 5']);
+  expect(texts(root, `${where} .step-detail`)).toEqual(['Vac & Mop, suction: gentle, water: low, 5']);
 });
 
 /** Something for every block of List. */
@@ -69,6 +80,8 @@ const FULL_FACTS: VacuumFacts = {
   drying: '40 min',
   warnings: [{ key: 'dirty_water_full' }],
   parts: [{ key: 'filter', percent: 93, used: 12, life: 150, left: 0.92, hoursLeft: null, text: null, overdue: false, soon: false }],
+  partsUnknown: false,
+  partsUnread: [],
   totals: { count: '321', area: '4567 m²', time: '89 h', hours: 89 },
   currentRoom: null,
 };
@@ -99,10 +112,12 @@ function element(
         starPhoto: () => Promise.resolve(null),
         deletePhoto: () => Promise.resolve(null),
         obstaclePhoto: () => Promise.resolve({ code: 'not_found' }),
+        patrolPhotos: () => Promise.resolve({ code: 'not_found' }),
         mapPicture: () => null,
         failedPictures: new Set(),
         mapShape: {},
         mapZoom: { places: new Map() },
+        mapView: mapViewOf(),
         usePastMap: () => ({ kind: 'fallback', reason: 'missing' }),
         pastMapShape: {},
         pastMapZoom: { places: new Map(), volatile: true },
@@ -215,15 +230,17 @@ describe('now panel while cleaning', () => {
     expect(labels(root)).toContain('Kitchen, w trakcie');
   });
 
-  it('while cleaning, parts and earlier cleans stay', async () => {
-    const { root } = await show({ facts: FULL_FACTS }, {}, 'en', { form: 'medium' });
+  it('while cleaning, the dock with the row Maintenance alone and earlier cleans stay', async () => {
+    const waits = ready({ ...active, notes: { ...active.notes!, off_peak: true } });
+    const { root } = await show({ facts: FULL_FACTS, live: waits }, {}, 'en', { form: 'medium' });
     expect(texts(root, '.zone-list h3')).toEqual([
       `This clean, since ${formatTime(begin)}`,
+      'Dock',
       'Before that',
-      'Parts',
     ]);
-    // The station is the docked state's.
-    expect(root.querySelector('.station')).toBeNull();
+    // Its other rows and its buttons are the docked state's.
+    expect([...root.querySelector('.station')!.children].map((one) => one.classList[0])).toEqual(['section-head', 'setting-row']);
+    expect(texts(root, '.maintenance .setting-option-note')).toEqual(['Everything is fine']);
     // The cleans that began before this one, the newest finished one included.
     expect(root.querySelectorAll('.previous-cleans li')).toHaveLength(3);
   });
@@ -259,7 +276,7 @@ describe('now panel between cleans', () => {
     const clean = root.querySelector('.zone-details > .last-clean')!;
     expect(clean.querySelector('h3')?.textContent).toBe('Last clean');
     expect(texts(clean, '.last-clean-headline > span')).toEqual([
-      `Today ${formatTime(records[0].begin)}, 25 m² in 15 min`,
+      `Today, ${formatTime(records[0].begin)}, 25 m² in 15 min`,
       'Completed',
     ]);
     const details = clean.querySelector<HTMLButtonElement>('.section-head > button')!;
@@ -313,24 +330,22 @@ describe('the zones of Now', () => {
     const mapPicture = () => picture;
     const root = await mount(element({ facts, mapPicture }, {}, 'en', { form: 'medium' }));
     expect(zones(root)).toEqual([
-      ['now-warnings', 'this-clean', 'previous-cleans', 'parts'],
+      ['now-warnings', 'this-clean', 'station', 'previous-cleans'],
       ['map-frame'],
       ['steps'],
     ]);
     await mount(element({ facts, mapPicture, live: ready(idle) }, {}, 'en', { form: 'medium' }), root);
     expect(zones(root)).toEqual([
-      ['now-warnings', 'station', 'parts', 'previous-cleans'],
+      ['now-warnings', 'station', 'previous-cleans'],
       ['map-frame'],
       ['last-clean'],
     ]);
     // The phone has the same tree; the stylesheet orders its blocks.
     await mount(element({ facts, mapPicture, live: ready(idle) }, {}, 'en', { form: 'narrow' }), root);
-    expect(zones(root)[0]).toEqual(['now-warnings', 'station', 'parts', 'previous-cleans']);
+    expect(zones(root)[0]).toEqual(['now-warnings', 'station', 'previous-cleans']);
     expect([...root.querySelectorAll('.zones > * > [class*="part-"]')].map((block) => [...block.classList].find((name) => name.startsWith('part-')))).toEqual([
       'part-warnings',
       'part-station',
-      'part-parts',
-      'part-earlier-b',
       'part-last-clean',
     ]);
     // List and Details are named for when they scroll; Details leaves it to its block.
@@ -340,20 +355,20 @@ describe('the zones of Now', () => {
     expect(root.querySelector('.zone-stage')!.hasAttribute('data-scroll-name')).toBe(false);
   });
 
-  it('Earlier is in Details on full, after This clean while cleaning and after the parts when docked', async () => {
+  it('Earlier is in Details on full, else after the dock', async () => {
     const facts = FULL_FACTS;
     const place = (root: ParentNode) => {
       const earlier = root.querySelector('.previous-cleans')!;
-      return [earlier.parentElement!.classList[0], earlier.previousElementSibling?.classList[1]];
+      return [earlier.parentElement!.classList[0], earlier.previousElementSibling?.classList.item(1)];
     };
     let root = await mount(element({ facts }, {}, 'en', { form: 'wide', full: true }));
     expect(place(root)).toEqual(['zone-details', 'steps']);
     root = await mount(element({ facts }, {}, 'en', { form: 'wide' }));
-    expect(place(root)).toEqual(['zone-list', 'this-clean']);
+    expect(place(root)).toEqual(['zone-list', 'station']);
     root = await mount(element({ facts, live: ready(idle) }, {}, 'en', { form: 'wide', full: true }));
     expect(place(root)).toEqual(['zone-details', 'last-clean']);
     root = await mount(element({ facts, live: ready(idle) }, {}, 'en', { form: 'medium' }));
-    expect(place(root)).toEqual(['zone-list', 'parts']);
+    expect(place(root)).toEqual(['zone-list', 'station']);
     // In one place only.
     expect(root.querySelectorAll('.previous-cleans')).toHaveLength(1);
   });
@@ -364,7 +379,7 @@ describe('the zones of Now', () => {
     // The second clean of "Before that" (records[2], as records[0] is the last clean).
     const row = () => root.querySelector<HTMLElement>(`.previous-cleans [data-record="${records[2].record_id}"]`);
     row()!.focus();
-    // A clean starts: "Before that" moves after This clean and still lists it.
+    // A clean starts: "Before that" stays where it is and still lists it.
     await mount(element({}, {}, 'en', { form: 'medium' }), root);
     expect(document.activeElement).toBe(row());
     // The form crosses full: to Details.
@@ -372,7 +387,6 @@ describe('the zones of Now', () => {
     expect(root.querySelector('.zone-details .previous-cleans')).not.toBeNull();
     expect(document.activeElement).toBe(row());
     expect(moved()).toEqual([
-      'roborock-dashboard-card: Earlier moved with the focus; focus to %s the same clean',
       'roborock-dashboard-card: Earlier moved with the focus; focus to %s the same clean',
     ]);
     // A clean no longer listed: the section itself, which Tab does not stop at.
@@ -386,7 +400,7 @@ describe('the zones of Now', () => {
     details.focus();
     await mount(element({ live: ready(idle) }, {}, 'en', { form: 'wide', full: true }), root);
     expect(document.activeElement).toBe(details);
-    expect(moved()).toHaveLength(3);
+    expect(moved()).toHaveLength(2);
   });
 
   it('the focus on a clean of Earlier that became the last clean goes to Earlier, or to its Details where Earlier went', async () => {
@@ -445,10 +459,10 @@ describe('the zones of Now', () => {
     }
   });
 
-  it('keeps the zones, the map and the parts as a clean starts and ends', async () => {
+  it('keeps the zones, the map and the dock as a clean starts and ends', async () => {
     const data = { facts: FULL_FACTS, mapPicture: () => picture };
     const root = await mount(element({ ...data, live: ready(idle) }, {}, 'en', { form: 'wide', fixed: true }));
-    const kept = () => ['.zones', '.zone-details', 'img.map', '.parts'].map((selector) => root.querySelector(selector));
+    const kept = () => ['.zones', '.zone-details', 'img.map', '.station', '.maintenance'].map((selector) => root.querySelector(selector));
     const before = kept();
     expect(before).not.toContain(null);
     await mount(element(data, {}, 'en', { form: 'wide', fixed: true }), root);
@@ -457,12 +471,15 @@ describe('the zones of Now', () => {
     kept().forEach((found, index) => expect(found).toBe(before[index]));
   });
 
-  it('names the dock strainer a cleaning tray when the live push says the dock has one', async () => {
-    const strainer = { ...FULL_FACTS, parts: [{ ...FULL_FACTS.parts[0], key: 'strainer' as const }] };
-    const name = async (live: LivePayload) =>
-      texts((await show({ facts: strainer, live: ready(live) })).root, '.part-name');
-    expect(await name(idle)).toEqual(['Dock strainer']);
-    expect(await name({ ...idle, dock_tray: true })).toEqual(['Cleaning tray']);
+  it('opens Settings at the group Maintenance, also with the controls hidden and during a clean', async () => {
+    for (const data of [{ live: ready(idle) }, { live: ready(active) }, { live: ready(idle), controls: null }]) {
+      const open = vi.fn();
+      const settingsGroups = new Map([['vacuum.robot', 'floor' as const]]) as DashboardData['settingsGroups'];
+      const { root } = await show({ ...data, facts: FULL_FACTS, settingsGroups }, { open });
+      root.querySelector<HTMLElement>('.maintenance')!.click();
+      expect(open.mock.calls).toEqual([['settings']]);
+      expect(settingsGroups.get('vacuum.robot')).toBe('maintenance');
+    }
   });
 
   it('shows the next clean above the last one, also without controls, and not during a clean', async () => {
@@ -500,8 +517,8 @@ describe('the zones of Now', () => {
     await mount(null, root);
     await mount(element({ facts: noFacts(), photoChanges: memory, live: ready(idle), history: list([]) }), root);
     expect(said()).toEqual([
-      'roborock-dashboard-card: Now shows: %s this clean, parts, before that',
-      'roborock-dashboard-card: Now shows: %s no map',
+      'roborock-dashboard-card: Now shows: %s this clean, station (maintenance fine), before that',
+      'roborock-dashboard-card: Now shows: %s station (maintenance unknown), no map',
     ]);
   });
 });
@@ -545,6 +562,33 @@ describe('what the vacuum says of its map', () => {
   });
 });
 
+describe('on patrol', () => {
+  const BEFORE = 'The map from before the patrol. It does not show where the vacuum is.';
+  const patrol: LivePayload = { ...idle, state: 'patrol', map_entity: 'image.map', map_before_patrol: true, map_rooms_version: null, obstacles: null, rooms: {} };
+
+  it('says under the picture of the last map what it is', async () => {
+    const { root } = await show({ live: ready(patrol), mapPicture: () => picture });
+    const line = root.querySelector('.zone-stage > .map-note')!;
+    expect(line.textContent).toBe(BEFORE);
+    expect(line.previousElementSibling!.classList.contains('map-frame')).toBe(true);
+    expect(root.querySelector('.map-pin, .map-room, .map-hint')).toBeNull();
+    expect(lines().filter((said) => said.includes('Now shows')).at(-1)).toContain('patrol');
+  });
+
+  it('says so also after the patrol, as long as that map is shown', async () => {
+    const { root } = await show({ live: ready({ ...patrol, state: 'returning_home' }), mapPicture: () => picture });
+    expect(root.querySelector('.zone-stage > .map-note')!.textContent).toBe(BEFORE);
+  });
+
+  it('says nothing of a map that is not there, nor of the one the vacuum tells', async () => {
+    expect((await show({ live: ready(patrol) })).root.querySelector('.zone-stage')!.textContent).toBe('No map. It appears here once Home Assistant provides it.');
+    for (const kept of [false, undefined]) {
+      const { root } = await show({ live: ready({ ...patrol, map_before_patrol: kept }), mapPicture: () => picture });
+      expect(root.querySelector('.zone-stage .map-note')).toBeNull();
+    }
+  });
+});
+
 describe('what else the vacuum says that is no fault', () => {
   it('puts the wait for off-peak hours in the Dock, which it alone shows', async () => {
     const notes = { ...active.notes!, off_peak: true, off_peak_from: '22:00' };
@@ -580,7 +624,7 @@ describe('now panel map', () => {
     const stage = (root: ParentNode) => root.querySelector('.zone-stage')!;
     // No map entity, or a reason that does not pass.
     let root = await mount(element({ live: ready({ ...active, map_entity: null }) }));
-    expect(texts(stage(root), '.no-map')).toEqual(['No map']);
+    expect(texts(stage(root), '.no-map')).toEqual(['No map. It appears here once Home Assistant provides it.']);
     expect(stage(root).querySelector('.no-map svg')).not.toBeNull();
     expect(stage(root).querySelector('.map-frame')).toBeNull();
     // A picture that fails: "Now" draws again and says so; the empty frame stays, taking no room.
@@ -590,7 +634,7 @@ describe('now panel map', () => {
       image(root)!.dispatchEvent(new Event('error'));
     });
     expect(failedPictures.has(picture.url)).toBe(true);
-    expect(texts(stage(root), '.no-map')).toEqual(['No map']);
+    expect(texts(stage(root), '.no-map')).toEqual(['No map. It appears here once Home Assistant provides it.']);
     expect(stage(root).querySelector('.map-frame')!.childElementCount).toBe(0);
     // Held for a while (not connected, or waiting for the picture): the placeholder keeps the room.
     root = await mount(element({ mapPicture: () => 'held' }));
@@ -598,7 +642,7 @@ describe('now panel map', () => {
     expect(stage(root).querySelector('.map-placeholder')).not.toBeNull();
     // In Polish.
     root = await mount(element({ live: ready({ ...idle, map_entity: null }) }, {}, 'pl'));
-    expect(texts(stage(root), '.no-map')).toEqual(['Brak mapy']);
+    expect(texts(stage(root), '.no-map')).toEqual(['Brak mapy. Pojawi się tu, gdy Home Assistant ją udostępni.']);
   });
 
   it('keeps one tree while idle, with and without a picture', async () => {
@@ -977,6 +1021,7 @@ describe('the controls in Now', () => {
     names: {},
     choose: vi.fn(),
     toggle: vi.fn(),
+    select: vi.fn(),
     setZones: vi.fn(),
     clear: vi.fn(),
     ...more,
@@ -1010,18 +1055,18 @@ describe('the controls in Now', () => {
       blocked: false,
       note: null,
       notices: notices === null ? [] : [notices].flat(),
-      roomSettings: null, zoneSettings: null,
+      roomSettings: null, zoneSettings: null, suggestion: null, reset: null,
       press: vi.fn(),
       stop: vi.fn(), justStopped: () => false, dockTask: null, dockActions: [], runDockAction: vi.fn(), pendingSettings: new Map(), disabledSettings: new Set<never>(),
       settingsBlocked: () => false,
       choiceDisabled,
-      choose: vi.fn(), chooseDevice: vi.fn(), chooseRoom: vi.fn(), roomValues: new Map(), roomPending: () => null,
+      choose: vi.fn(), chooseDevice: vi.fn(), chooseRoom: vi.fn(), chooseRooms: vi.fn(), roomValues: new Map(), roomPending: () => null,
       pendingPart: null,
       partSending: false,
-      resetNotice: null,
+      resetNotice: null, otherNotices: [],
       resetPart: vi.fn(), cleanActions: [], act: vi.fn(), addArea: vi.fn(),
       saveOrder: vi.fn(),
-      savingOrder: false,
+      savingOrder: false, resetRooms: vi.fn(), resettingRooms: false,
       tell: vi.fn(),
       routines: 'hidden',
       pendingRoutine: null,
@@ -1069,6 +1114,9 @@ describe('the controls in Now', () => {
     expect(root.querySelector('.station')).not.toBeNull();
     expect(texts(root, '.station-action')).toEqual(['Empty the bin']);
     expect(zones(root)[0].slice(0, 2)).toEqual(['controls', 'station']);
+    // During a clean they are pills of This clean.
+    const cleaning = await show({ controls: { ...withControls('cleaning').controls!, station } }, {}, 'en', { form: 'wide' });
+    expect(cleaning.root.querySelector('.station .station-action')).toBeNull();
   });
 
   it('draws no Clean section where the option hides the controls, or the card has none', async () => {
@@ -1079,10 +1127,10 @@ describe('the controls in Now', () => {
   });
 
   it('shows a notice of a control in the warnings, first in List, and nothing without one', async () => {
-    const { root } = await show(withControls('idle', "The vacuum didn't confirm starting; it may have done it."));
+    const { root } = await show(withControls('idle', "The vacuum didn't confirm the start. It may have started anyway."));
     const first = root.querySelector('.zone-list')!.firstElementChild!;
     expect(first.classList.contains('now-warnings')).toBe(true);
-    expect(texts(first, 'li')).toEqual(["The vacuum didn't confirm starting; it may have done it."]);
+    expect(texts(first, 'li')).toEqual(["The vacuum didn't confirm the start. It may have started anyway."]);
     expect(first.querySelector('li')?.getAttribute('role')).toBe('status');
     const calm = await show(withControls('idle'));
     expect(calm.root.querySelector('.now-warnings')).toBeNull();
@@ -1110,8 +1158,8 @@ describe('the controls in Now', () => {
     const grid = gridOf(commands.answers.map_rooms.example as MapRoomsPayload)!;
     const inRooms = (more: Partial<RoomChoice> = {}) => roomChoice({ area: 'rooms', grid, names: { '1': 'Bedroom' }, ...more });
     /** Now with the map loaded, 400 x 300 drawn at (0, 0). */
-    async function withMap(data: Partial<DashboardData>, form: PanelProps['form'] = 'wide') {
-      const { root } = await show({ ...data, mapPicture: () => picture, live: ready(idle) }, {}, 'en', { form });
+    async function withMap(data: Partial<DashboardData>, form: PanelProps['form'] = 'wide', live = idle) {
+      const { root } = await show({ ...data, mapPicture: () => picture, live: ready(live) }, {}, 'en', { form });
       await act(() => {
         const img = root.querySelector<HTMLImageElement>('img.map')!;
         Object.defineProperty(img, 'naturalWidth', { value: 400, configurable: true });
@@ -1137,6 +1185,19 @@ describe('the controls in Now', () => {
       expect(running.root.querySelector('.clean-choice')).toBeNull();
     });
 
+    it('takes no tap on the map while a page of Room settings stands in the place of Clean', async () => {
+      const toggle = vi.fn();
+      const { controls } = withControls('docked', null, inRooms({ toggle }));
+      const reset = {
+        rooms: [{ id: 1, own: true, mode: 'vacuum', fan: 102, water: 200, route: 300, passes: 1 }], names: {}, language: 'en',
+        agreed: false, agree: vi.fn(), sending: false, blocked: false, busy: false, confirm: vi.fn(), close: vi.fn(), left: vi.fn(),
+      };
+      const root = await withMap({ controls: { ...controls!, reset } });
+      expect(root.querySelector('.room-reset')).not.toBeNull();
+      await tapAt(root, 100, 75);
+      expect(toggle).not.toHaveBeenCalled();
+    });
+
     it('puts What to clean in the section of the Settings line on a phone, after a divider', async () => {
       const { root } = await show(withControls('docked'), {}, 'en', { form: 'narrow' });
       const own = root.querySelector('.part-settings')!;
@@ -1157,6 +1218,359 @@ describe('the controls in Now', () => {
       expect(rooms.toggle).toHaveBeenCalledWith(1);
       await tapAt(root, 2, 2);
       expect(rooms.toggle).toHaveBeenCalledTimes(1);
+      // The hint goes with the first room chosen.
+      const some = await withMap(withControls('docked', null, inRooms({ chosen: [1] })));
+      expect(some.querySelector('.map-hint')).toBeNull();
+    });
+
+    describe('the layers of the map', () => {
+      const obstacles = { ...active.obstacles!, width: 400, height: 300 };
+      const withLayers = (view: Partial<MapView>, rooms = inRooms({ area: 'whole' }), more: Partial<DashboardData> = {}) =>
+        withMap({ ...withControls('docked', null, rooms), mapView: mapViewOf(view), ...more });
+      const button = (root: ParentNode) => root.querySelector<HTMLButtonElement>('.map-layers-button');
+      const open = (root: ParentNode) => act(() => button(root)!.click());
+      /** Room 1 was cleaned 8 days ago, room 2 today, and of room 3 nothing is known. */
+      const figures = (more: Partial<StatisticsPayload> = {}): StatisticsPayload => ({
+        ...(statistics as StatisticsPayload),
+        today: '2026-12-07',
+        maps: [
+          {
+            ...(statistics as StatisticsPayload).maps[0],
+            map: grid.payload.map,
+            untold_last_day: null,
+            rooms: [['2026-11-29', 1], ['2026-12-07', 2]].map(([last_day, room]) => ({
+              ...(statistics as StatisticsPayload).maps[0].rooms[0], room: room as number, last_day: last_day as string, cells: null,
+            })),
+          },
+        ],
+        ...more,
+      });
+
+      it('are a menu with a switch for each, without the rooms where those are not known', async () => {
+        const root = await withLayers({});
+        await open(root);
+        expect(texts(root, '.map-layers [role="switch"]')).toEqual(['Room names', 'Obstacles', 'When cleaned']);
+        document.body.replaceChildren();
+        const bare = await withLayers({ names: false, cleaned: true }, inRooms({ grid: null }));
+        expect(button(bare)!.getAttribute('aria-label')).toBe('Map layers');
+        await open(bare);
+        expect(texts(bare, '.map-layers [role="switch"]')).toEqual(['Obstacles']);
+        expect(bare.querySelector('.when-cleaned, .map-note')).toBeNull();
+      });
+
+      it('have no pins and no switch for them while the rooms are chosen or put in order, and never call them hidden', async () => {
+        const editor = withControls('docked', null, inRooms({ area: 'whole' }));
+        editor.controls!.order = orderOf({ draft: [1] });
+        const pins = async (data: Partial<DashboardData>, view: Partial<MapView> = {}) => {
+          document.body.replaceChildren();
+          const root = await withMap({ ...data, mapView: mapViewOf(view) }, 'wide', { ...idle, obstacles });
+          await open(root);
+          return [
+            root.querySelectorAll('.map-pin').length > 0,
+            texts(root, '.map-layers [role="switch"]').includes('Obstacles'),
+            button(root)!.getAttribute('aria-label'),
+          ];
+        };
+        expect(await pins(withControls('docked', null, inRooms({ area: 'whole' })))).toEqual([true, true, 'Map layers']);
+        expect(await pins(withControls('docked', null, inRooms()), { obstacles: false })).toEqual([false, false, 'Map layers']);
+        expect(await pins(withControls('docked', null, inRooms()))).toEqual([false, false, 'Map layers']);
+        expect(lines()).toContain('roborock-dashboard-card: obstacle markers: %s hidden: the rooms are being chosen');
+        expect(await pins(editor)).toEqual([false, false, 'Map layers']);
+        expect(lines()).toContain('roborock-dashboard-card: obstacle markers: %s hidden: the order is being edited');
+      });
+
+      it('hide the names where they only read, not where they are the buttons', async () => {
+        const whole = await withLayers({ names: false });
+        expect(whole.querySelector('.map-room')).toBeNull();
+        expect(button(whole)!.getAttribute('aria-label')).toBe('Map layers. Hidden: room names');
+        document.body.replaceChildren();
+        const rooms = await withLayers({ names: false }, inRooms());
+        expect(texts(rooms, '.map-room')).toEqual(['Bedroom', 'Room 2', 'Room 3']);
+        expect(button(rooms)!.getAttribute('aria-label')).toBe('Map layers');
+        await open(rooms);
+        expect(rooms.querySelector('.map-layers [role="switch"]')!.getAttribute('aria-checked')).toBe('false');
+      });
+
+      it('have the no-go zones and walls where the map has any, drawn once they are turned on', async () => {
+        const limits = active.map_limits!;
+        const waits = withControls('docked', null, inRooms({ chosen: [1] }));
+        const withLimits = (view: Partial<MapView>, live: Partial<LivePayload> = {}, data: Partial<DashboardData> = waits) =>
+          withMap({ ...data, mapView: mapViewOf(view) }, 'wide', { ...idle, map_limits: limits, ...live });
+        const drawn = '.map-limits, .map-legend';
+        const rows = (root: ParentNode) => texts(root, '.map-layers [role="switch"]');
+        const off = await withLimits({});
+        await open(off);
+        // Without the obstacles, which have no pins while the rooms are chosen.
+        expect(rows(off)).toEqual(['Room names', 'When cleaned', 'No-go zones and walls']);
+        expect(off.querySelector(drawn)).toBeNull();
+        // Off is how it is meant to be: never said as hidden.
+        expect([button(off)!.getAttribute('aria-label'), button(off)!.matches('.changed')]).toEqual(['Map layers', false]);
+        expect(lines()).toContain('roborock-dashboard-card: no-go zones and walls of the map: %s 1 no-go, 1 no-mop, 1 walls');
+
+        const root = await withLimits({ limits: true });
+        expect(button(root)!.matches('.changed')).toBe(true);
+        // Over the dimmed rooms and under every name, which are buttons here.
+        const over = [...root.querySelector('.map-over')!.children];
+        const at = over.findIndex((one) => one.matches('.map-limits'));
+        expect(over.findIndex((one) => one.querySelector('.map-rooms-dim'))).toBeLessThan(at);
+        expect(over.findIndex((one) => one.matches('.map-room'))).toBeGreaterThan(at);
+        expect(texts(root, '.limits-kinds > span')).toEqual(['No-go zones: 1', 'No-mop zones: 1', 'Virtual walls: 1']);
+
+        // The same under names that only read, and in the editor of the order.
+        const editor = withControls('docked', null, inRooms());
+        editor.controls!.order = orderOf({ draft: [1] });
+        for (const data of [withControls('docked', null, inRooms({ area: 'whole' })), editor]) {
+          const other = await withLimits({ limits: true }, {}, data);
+          const found = [...other.querySelector('.map-over')!.children];
+          const layer = found.findIndex((one) => one.matches('.map-limits'));
+          expect(layer).toBeGreaterThanOrEqual(0);
+          expect(found.findIndex((one) => one.matches('.map-room'))).toBeGreaterThan(layer);
+        }
+
+        // Also without the rooms, and with no name on the map.
+        for (const data of [{}, withControls('docked', null, inRooms({ grid: null }))]) {
+          const bare = await withLimits({ limits: true, names: false }, {}, data);
+          expect(bare.querySelectorAll(drawn)).toHaveLength(2);
+        }
+        // A kind that is not known is said, also when the map has none of the others.
+        document.body.replaceChildren();
+        const partly = await withLimits({ limits: true }, { map_limits: { no_go: [], no_mop: null, walls: [] } });
+        expect(texts(partly, '.limits-kinds > span')).toEqual(['No-mop zones: no data']);
+        await open(partly);
+        expect(rows(partly)).toContain('No-go zones and walls');
+        expect(lines()).toContain('roborock-dashboard-card: no-go zones and walls of the map: %s 0 no-go, no-mop not known, 0 walls');
+        // None, not known, an older integration, a patrol: no row and nothing drawn, though the choice is kept.
+        for (const live of [
+          { map_limits: { no_go: [], no_mop: [], walls: [] } },
+          { map_limits: { no_go: null, no_mop: null, walls: null } },
+          { map_limits: null },
+          { map_limits: undefined },
+          { state: 'patrol' },
+        ]) {
+          document.body.replaceChildren();
+          const none = await withLimits({ limits: true }, live);
+          expect(none.querySelector(drawn)).toBeNull();
+          if (button(none)) {
+            await open(none);
+          }
+          expect(rows(none)).not.toContain('No-go zones and walls');
+          expect(button(none)?.matches('.changed') ?? false).toBe(false);
+        }
+        // Nor without the picture they stand on.
+        const { root: blank } = await show(
+          { ...waits, mapView: mapViewOf({ limits: true }), mapPicture: () => null, live: ready({ ...idle, map_limits: limits }) }, {}, 'en', { form: 'wide' },
+        );
+        expect(texts(blank, '.no-map')).toEqual(['No map. It appears here once Home Assistant provides it.']);
+        expect(blank.querySelector(drawn)).toBeNull();
+      });
+
+      it('hide the pins, and say so', async () => {
+        const shown = await withMap(withControls('docked'), 'wide', { ...idle, obstacles });
+        expect(shown.querySelector('.map-pin')).not.toBeNull();
+        document.body.replaceChildren();
+        const root = await withMap({ ...withControls('docked'), mapView: mapViewOf({ obstacles: false }) }, 'wide', { ...idle, obstacles });
+        expect(root.querySelector('.map-pin')).toBeNull();
+        expect(button(root)!.getAttribute('aria-label')).toBe('Map layers. Hidden: obstacles');
+        expect(lines().some((line) => line.includes('the user hid them'))).toBe(true);
+      });
+
+      it('are not there on patrol, whose map nothing may be placed on', async () => {
+        const root = await withMap({ ...withControls('docked', null, inRooms()), mapView: mapViewOf({ cleaned: true }) }, 'wide', { ...idle, state: 'patrol' });
+        expect(root.querySelector('.map-layers, .when-cleaned, .zone-stage > [role="alert"]')).toBeNull();
+      });
+
+      it('subscribe the figures only while When cleaned is on', async () => {
+        const useStatistics = vi.fn(() => ready(figures()));
+        await withLayers({}, undefined, { useStatistics });
+        expect(useStatistics).toHaveBeenLastCalledWith(false);
+        await withLayers({ cleaned: true }, inRooms({ grid: null }), { useStatistics });
+        expect(useStatistics).toHaveBeenLastCalledWith(false);
+        await withLayers({ cleaned: true }, undefined, { useStatistics });
+        expect(useStatistics).toHaveBeenLastCalledWith(true);
+      });
+
+      it('show when each room was cleaned, and select those of 7 days or more on a tap only', async () => {
+        const rooms = inRooms({ area: 'whole' });
+        const root = await withLayers({ cleaned: true }, rooms, { useStatistics: () => ready(figures()) });
+        expect(texts(root, '.map-room-words')).toEqual(['8 days', 'today', 'no data']);
+        expect(root.querySelector('canvas.map-rooms-age')).not.toBeNull();
+        expect(root.querySelector('.when-legend')!.getAttribute('aria-label')).toBe('When cleaned');
+        expect(texts(root, '.when-steps > span')).toEqual(['0–1 days', '2–3', '4–6', '7+ days']);
+        expect(rooms.select).not.toHaveBeenCalled();
+        expect(texts(root, '.when-select')).toEqual(['Select those not cleaned for 7 days (1)']);
+        await act(() => root.querySelector<HTMLElement>('.when-select')!.click());
+        expect(rooms.select).toHaveBeenCalledWith([1]);
+        expect(lines()).toContain('roborock-dashboard-card: when cleaned on the map: %s 2 of 3 rooms known, 1 of 7 days or more');
+      });
+
+      it('offer no selection without such a room, during a clean, or while the rooms cannot be chosen', async () => {
+        const useStatistics = () => ready(figures());
+        const none = () => ready({ ...figures(), today: '2026-11-30' });
+        const roots = [
+          await withLayers({ cleaned: true }, undefined, { useStatistics: none }),
+          await withMap({ ...withControls('cleaning', null, inRooms({ area: 'whole' })), mapView: mapViewOf({ cleaned: true }), useStatistics }),
+        ];
+        const waits = withControls('docked', null, inRooms({ area: 'whole' }));
+        // Clean is still offered: core does not show the clean yet.
+        roots.push(
+          await withMap({ ...waits, mapView: mapViewOf({ cleaned: true }), useStatistics }, 'wide', { ...idle, active: true }),
+        );
+        roots.push(
+          await withMap({ ...waits, controls: { ...waits.controls!, choiceDisabled: true }, mapView: mapViewOf({ cleaned: true }), useStatistics }),
+        );
+        for (const root of roots) {
+          expect(root.querySelector('.when-legend')).not.toBeNull();
+          expect(root.querySelector('.when-select')).toBeNull();
+        }
+      });
+
+      const RESET = {
+        rooms: [], names: {}, language: 'en', agreed: false, agree: vi.fn(), sending: false, blocked: false, busy: false,
+        confirm: vi.fn(), close: vi.fn(), left: vi.fn(),
+      };
+      const TWO = { ...active, task_rooms: [1, 3], rooms: { '1': 'Bedroom' } };
+
+      it.each([
+        ['the order is edited', { order: orderOf({ draft: [1] }) }, idle],
+        ['an area is drawn', { area: areaOf({ drawing: true, ready: true }) }, idle],
+        ['rooms of a clean stand on the map', { starting: [1] }, idle],
+        ['the robot has rooms of a clean open', {}, { ...idle, task_rooms: [1] }],
+        ['the page of the suggestion is open', { suggestion: suggestionOf() } as object, idle],
+        ['the page that deletes the settings of the rooms is open', { reset: RESET } as object, idle],
+      ])('offer no selection while %s, though Clean is offered', async (_, controls, live) => {
+        const base = withControls('docked', null, inRooms({ area: 'whole' }));
+        const data = { mapView: mapViewOf({ cleaned: true }), useStatistics: () => ready(figures()) };
+        const root = await withMap({ ...base, ...data }, 'wide');
+        expect(root.querySelector('.when-select')).not.toBeNull();
+        const other = await withMap({ controls: { ...base.controls!, ...controls }, ...data }, 'wide', live);
+        expect(other.querySelector('.when-legend')).not.toBeNull();
+        expect(other.querySelector('.when-select')).toBeNull();
+      });
+
+      it('have no subscription while the card cannot be seen, without the map or on patrol', async () => {
+        const useStatistics = vi.fn(() => ready(figures()));
+        const given = { ...withControls('docked', null, inRooms({ area: 'whole' })), mapView: mapViewOf({ cleaned: true }), useStatistics };
+        const root = await withMap(given);
+        expect(useStatistics).toHaveBeenLastCalledWith(true);
+        Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+        await act(() => void document.dispatchEvent(new Event('visibilitychange')));
+        expect(useStatistics).toHaveBeenLastCalledWith(false);
+        Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
+        await act(() => void document.dispatchEvent(new Event('visibilitychange')));
+        expect(useStatistics).toHaveBeenLastCalledWith(true);
+        root.remove();
+        const none = await show({ ...given, live: ready(idle), mapPicture: () => null }, {}, 'en', { form: 'wide' });
+        expect(useStatistics).toHaveBeenLastCalledWith(false);
+        expect(none.root.querySelector('.when-cleaned')).toBeNull();
+        await withMap({ ...given, mapView: mapViewOf({ cleaned: true, obstacles: false }) }, 'wide', { ...idle, state: 'patrol' });
+        expect(useStatistics).toHaveBeenLastCalledWith(false);
+        // The pins are none there anyway: not by the user.
+        expect(lines().some((line) => line.includes('the user hid them'))).toBe(false);
+      });
+
+      it('leave the names where a hidden pin would have moved them', async () => {
+        const at = { ...obstacles, items: [{ ...obstacles.items[0], x: 0.3125, y: 0.6 }] };
+        const moved = async (view: Partial<MapView>, area: 'whole' | 'rooms' = 'whole') => {
+          const root = await withMap({ ...withControls('docked', null, inRooms({ area })), mapView: mapViewOf(view) }, 'wide', { ...idle, obstacles: at });
+          return root.querySelector<HTMLElement>('.map-room[data-room="1"]')!.style.getPropertyValue('--spot-dy') !== '';
+        };
+        // Every element is 400 x 300 but the button of the layers: only a map with a size moves a name.
+        vi.stubGlobal('ResizeObserver', class {
+          observe() {}
+          disconnect() {}
+        });
+        const sized = (size: number) => function (this: Element) {
+          return this.matches('.map-layers-button') ? 44 : size;
+        };
+        vi.spyOn(Element.prototype, 'clientWidth', 'get').mockImplementation(sized(400));
+        vi.spyOn(Element.prototype, 'clientHeight', 'get').mockImplementation(sized(300));
+        const seen = [await moved({}), await moved({ obstacles: false }), await moved({}, 'rooms')];
+        vi.unstubAllGlobals();
+        expect(seen).toEqual([true, false, false]);
+      });
+
+      it('leave only the words where the names are hidden', async () => {
+        const root = await withLayers({ cleaned: true, names: false }, undefined, { useStatistics: () => ready(figures()) });
+        expect(texts(root, '.map-room')).toEqual(['8 days', 'today', 'no data']);
+      });
+
+      it('show it in the editor of the order too, under the names whatever the switch says', async () => {
+        const base = withControls('docked', null, inRooms({ area: 'whole' }));
+        const root = await withMap({
+          controls: { ...base.controls!, order: orderOf({ draft: [2] }) },
+          mapView: mapViewOf({ cleaned: true, names: false }), useStatistics: () => ready(figures()),
+        });
+        expect([...root.querySelectorAll('button.map-room')].map((name) => name.getAttribute('aria-label'))).toEqual([
+          'Bedroom, 8 days', 'Room 2, number 1 in the order, today', 'Room 3, no data',
+        ]);
+        expect(button(root)!.getAttribute('aria-label')).toBe('Map layers');
+      });
+
+      it('show it during a clean of rooms, which then only rings its room, until the rooms are lost', async () => {
+        const useStatistics = vi.fn(() => ready(figures()));
+        const data = (rooms: RoomChoice) => ({
+          ...withControls('cleaning', null, rooms), facts: { ...noFacts(), currentRoom: 'Bedroom' },
+          mapView: mapViewOf({ cleaned: true }), useStatistics,
+        });
+        const root = await withMap(data(inRooms({ area: 'whole' })), 'wide', TWO);
+        expect(root.querySelector('.map-rooms-age')).not.toBeNull();
+        expect(root.querySelector('.map-room-ring')).not.toBeNull();
+        expect(root.querySelector('.map-rooms-shade, .map-room.dim')).toBeNull();
+        const lost = { ...data(inRooms({ area: 'whole', grid: null })), mapPicture: () => picture, live: ready(TWO) };
+        await act(() => render(element(lost, {}, 'en', { form: 'wide' }), root));
+        expect(root.querySelector('.map-rooms-age, .when-cleaned')).toBeNull();
+        expect(useStatistics).toHaveBeenLastCalledWith(false);
+      });
+
+      it('hide the names in the full screen of a phone too', async () => {
+        const inDialog = async (names: boolean) => {
+          const rooms = inRooms({ area: 'zones', grid: houseGrid, frame: HOUSE_FRAME });
+          const root = await withMap({ ...withControls('docked', null, rooms), mapView: mapViewOf({ names }) }, 'narrow');
+          await act(() => root.querySelector<HTMLElement>('.map-tool-edit')!.click());
+          const dialog = root.querySelector<HTMLDialogElement>('dialog.zones-dialog')!;
+          await act(() => {
+            const img = dialog.querySelector<HTMLImageElement>('img.map')!;
+            Object.defineProperty(img, 'naturalWidth', { value: 400, configurable: true });
+            Object.defineProperty(img, 'naturalHeight', { value: 300, configurable: true });
+            img.dispatchEvent(new Event('load'));
+          });
+          return dialog.querySelectorAll('.map-room').length;
+        };
+        expect(await inDialog(true)).toBeGreaterThan(0);
+        expect(await inDialog(false)).toBe(0);
+      });
+
+      it('give the focus of the button that selects on when it goes', async () => {
+        const waits = withControls('docked', null, inRooms({ area: 'whole' }));
+        const data = { ...waits, mapView: mapViewOf({ cleaned: true }), useStatistics: () => ready(figures()) };
+        const root = await withMap(data);
+        root.querySelector<HTMLElement>('.when-select')!.focus();
+        const later = { ...data, controls: { ...waits.controls!, choiceDisabled: true }, mapPicture: () => picture, live: ready(idle) };
+        await act(() => render(element(later, {}, 'en', { form: 'wide' }), root));
+        expect(root.querySelector('.when-select')).toBeNull();
+        expect(document.activeElement).toBe(root.querySelector('.part-controls'));
+      });
+
+      it.each([
+        ['while they load', { status: 'loading' } as const, 'Loading…', null],
+        ['that cannot be read', ready(figures({ readable: false, maps: [] })), 'The saved statistics could not be read.', 'alert'],
+      ])('say so instead of no data for figures %s', async (_, state, line, role) => {
+        const root = await withLayers({ cleaned: true }, undefined, { useStatistics: () => state });
+        expect(root.querySelector('.map-room-words, .map-rooms-age, .when-legend')).toBeNull();
+        const said = root.querySelector('.zone-stage > .map-note')!;
+        expect([said.textContent, said.getAttribute('role')]).toEqual([line, role]);
+        expect(texts(root, '.map-room')).toEqual(['Bedroom', 'Room 2', 'Room 3']);
+      });
+
+      it.each(['not_found', 'unavailable', 'connection_lost', 'x'])('say why there are no figures, as Statistics does: %s', async (code) => {
+        const t = createTranslator('en');
+        const root = await withLayers({ cleaned: true }, undefined, { useStatistics: () => ({ status: 'error', code }) });
+        const expected = await mount(<ErrorNotice code={code} later t={t} />);
+        const said = root.querySelector('.zone-stage > [role="alert"]')!;
+        expect(said.outerHTML).toBe(expected.innerHTML);
+        expect(said.textContent).not.toContain('statistics');
+        expect(root.querySelector('.map-room-words, .map-rooms-age, .when-legend')).toBeNull();
+      });
     });
 
     it('has no hint and no names in Rooms while the rooms of the map are not known', async () => {
@@ -1239,9 +1653,17 @@ describe('the controls in Now', () => {
         expect(root.querySelector('.map-tool-add')!.getAttribute('aria-disabled')).toBe('true');
       });
 
+      it('says on a phone that a zone is added while there is none, and only then that they are edited', async () => {
+        const tool = async (zones: (typeof ROOM_ZONE)[]) =>
+          (await withMap(withControls('docked', null, inZones({ zones })), 'narrow')).querySelector('.map-tool-edit')!.textContent;
+        expect(await tool([])).toBe('Add zone');
+        expect(await tool([ROOM_ZONE])).toBe('Edit zones');
+      });
+
       it('shows the zones read-only on a phone, and Edit zones opens them full screen; Done keeps them', async () => {
         const rooms = inZones();
-        const root = await withMap(withControls('docked', null, rooms), 'narrow');
+        const data = { ...withControls('docked', null, rooms), mapView: mapViewOf({ limits: true }) };
+        const root = await withMap(data, 'narrow', { ...idle, map_limits: active.map_limits });
         expect(root.querySelector('.zone-layer')!.classList.contains('editing')).toBe(false);
         expect(root.querySelector('.map-hint')).toBeNull();
         expect(root.querySelector('.map-tool-add')).toBeNull();
@@ -1256,6 +1678,9 @@ describe('the controls in Now', () => {
           img.dispatchEvent(new Event('load'));
         });
         expect(dialog.querySelector('.zone-layer.editing')).not.toBeNull();
+        // The no-go zones stay, under the names and the zones, without their switch.
+        expect(dialog.querySelector('.map-over')!.firstElementChild!.matches('.map-limits')).toBe(true);
+        expect(dialog.querySelector('.map-layers')).toBeNull();
         expect(texts(dialog, '.map-hint')).toEqual(['Drag a finger to draw a zone']);
         await act(() => dialog.querySelector<HTMLElement>('.map-tool-add')!.click());
         await act(() => dialog.querySelector<HTMLElement>('.zones-done')!.click());
@@ -1439,14 +1864,14 @@ describe('the advice and the cleaning solution on Now', () => {
 
   it.each([false, null])('has no row while the sensor says %s', async (fluidEmpty) => {
     const { root } = await show({ ...docked, facts: { ...noFacts(), fluidEmpty } });
-    expect(root.querySelector('.station')).toBeNull();
+    expect(row(root)).toEqual([]);
     const drying = await show({ ...docked, facts: { ...noFacts(), drying: '40 min', fluidEmpty } });
     expect(row(drying.root)).toEqual(['Mop drying: 40 min left']);
   });
 
-  it('has no Dock, so no row, while the vacuum cleans', async () => {
+  it('has no such row while the vacuum cleans', async () => {
     const { root } = await show({ facts: { ...noFacts(), fluidEmpty: true } });
-    expect(root.querySelector('.station')).toBeNull();
+    expect(row(root)).toEqual([]);
     expect(root.textContent).not.toContain('solution');
   });
 
@@ -1467,17 +1892,17 @@ describe('the cleaning order in Now', () => {
   const names = { '1': 'Bedroom', '2': 'Living room' };
   const choice: RoomChoice = {
     area: 'whole', grid, chosen: [], zones: [], frame: null, names,
-    choose: vi.fn(), toggle: vi.fn(), setZones: vi.fn(), clear: vi.fn(),
+    choose: vi.fn(), toggle: vi.fn(), select: vi.fn(), setZones: vi.fn(), clear: vi.fn(),
   };
   type Order = NonNullable<DashboardData['controls']>['order'];
   function controlsOf(order: Partial<Order> = {}, more: Partial<NonNullable<DashboardData['controls']>> = {}) {
     return {
       buttons: controlState('docked', { state: null, active: false }), station: [], pending: new Set<never>(),
       busy: false, blocked: false, note: null, notices: [], press: vi.fn(), stop: vi.fn(), justStopped: () => false, dockTask: null, dockActions: [], runDockAction: vi.fn(), pendingSettings: new Map(), disabledSettings: new Set<never>(),
-      settingsBlocked: () => false, choiceDisabled: false, choose: vi.fn(), chooseDevice: vi.fn(), chooseRoom: vi.fn(), roomValues: new Map(), roomPending: () => null, pendingPart: null, partSending: false, resetNotice: null,
-      resetPart: vi.fn(), cleanActions: [], act: vi.fn(), addArea: vi.fn(), saveOrder: vi.fn(), savingOrder: false, tell: vi.fn(), routines: 'hidden' as const,
+      settingsBlocked: () => false, choiceDisabled: false, choose: vi.fn(), chooseDevice: vi.fn(), chooseRoom: vi.fn(), chooseRooms: vi.fn(), roomValues: new Map(), roomPending: () => null, pendingPart: null, partSending: false, resetNotice: null, otherNotices: [],
+      resetPart: vi.fn(), cleanActions: [], act: vi.fn(), addArea: vi.fn(), saveOrder: vi.fn(), savingOrder: false, resetRooms: vi.fn(), resettingRooms: false, tell: vi.fn(), routines: 'hidden' as const,
       pendingRoutine: null, pressRoutine: vi.fn(), cleanLabel: 'Clean: whole home', cleaning: null,
-      settingsShown: vi.fn(), askMode: vi.fn(), rooms: choice, roomSettings: null, zoneSettings: null, starting: [], routineList: [], area: areaOf(),
+      settingsShown: vi.fn(), askMode: vi.fn(), rooms: choice, roomSettings: null, zoneSettings: null, suggestion: null, reset: null, starting: [], routineList: [], area: areaOf(),
       order: {
         status: 'unknown' as const, segments: [], read: vi.fn(() => Promise.resolve()), stored: vi.fn(),
         forget: vi.fn(), draft: null, open: vi.fn(() => Promise.resolve(true)), set: vi.fn(), cancel: vi.fn(),
@@ -1556,6 +1981,19 @@ describe('the cleaning order in Now', () => {
     expect(controls.saveOrder).toHaveBeenCalledExactlyOnceWith([2, 1]);
     await act(() => at('Cancel').click());
     expect(controls.order.cancel).toHaveBeenCalledTimes(1);
+  });
+
+  it('stands a suggestion for the rooms in the place of Clean, and then no room can be chosen; on a phone in the sheet only', async () => {
+    const suggestion = suggestionOf();
+    const rooms = { ...choice, area: 'rooms' as const };
+    const choosable = (root: ParentNode) => root.querySelectorAll('button.map-room').length;
+    const more = (one: object | null) => ({ rooms, suggestion: one }) as object;
+    expect(choosable(await withMap(controlsOf({}, more(null))))).toBeGreaterThan(0);
+    const wide = await withMap(controlsOf({}, more(suggestion)));
+    expect([choosable(wide), texts(wide, '.part-controls h3')]).toEqual([0, ['Suggestion for the rooms']]);
+    const phone = await withMap(controlsOf({}, more(suggestion)), 'narrow');
+    expect(choosable(phone)).toBeGreaterThan(0);
+    expect(phone.querySelector('.suggest')).toBeNull();
   });
 
   it('draws no zones, nor their tool, under the editor', async () => {
@@ -1659,16 +2097,16 @@ describe('adding an area to a clean', () => {
   function given(area: Area, { form = 'wide', grid = houseGrid, live = {}, language = 'en', controls = {}, url = '' }: Given = {}) {
     const rooms = {
       area: 'whole', grid, chosen: [], zones: [], frame: grid && HOUSE_FRAME, names: {},
-      choose: vi.fn(), toggle: vi.fn(), setZones: vi.fn(), clear: vi.fn(),
+      choose: vi.fn(), toggle: vi.fn(), select: vi.fn(), setZones: vi.fn(), clear: vi.fn(),
     } as RoomChoice;
     const all: NonNullable<DashboardData['controls']> = {
       buttons: controlState('cleaning', { state: 'segment_cleaning', active: true, open: true }), station: [], pending: new Set(),
       busy: false, blocked: false, note: null, notices: [], press: vi.fn(), stop: vi.fn(), justStopped: () => false, dockTask: null, dockActions: [], runDockAction: vi.fn(), pendingSettings: new Map(), disabledSettings: new Set<never>(),
-      settingsBlocked: () => false, choiceDisabled: false, choose: vi.fn(), chooseDevice: vi.fn(), chooseRoom: vi.fn(), roomValues: new Map(), roomPending: () => null, pendingPart: null, partSending: false, resetNotice: null,
+      settingsBlocked: () => false, choiceDisabled: false, choose: vi.fn(), chooseDevice: vi.fn(), chooseRoom: vi.fn(), chooseRooms: vi.fn(), roomValues: new Map(), roomPending: () => null, pendingPart: null, partSending: false, resetNotice: null, otherNotices: [],
       resetPart: vi.fn(), cleanActions: [{ kind: 'skip', disabled: false }, ADD], act: vi.fn(), addArea: vi.fn(),
-      saveOrder: vi.fn(), savingOrder: false, tell: vi.fn(), routines: 'hidden', pendingRoutine: null,
+      saveOrder: vi.fn(), savingOrder: false, resetRooms: vi.fn(), resettingRooms: false, tell: vi.fn(), routines: 'hidden', pendingRoutine: null,
       pressRoutine: vi.fn(), cleanLabel: 'Clean: whole home', cleaning: null, settingsShown: vi.fn(), askMode: vi.fn(),
-      rooms, roomSettings: null, zoneSettings: null, starting: [], routineList: [], area,
+      rooms, roomSettings: null, zoneSettings: null, suggestion: null, reset: null, starting: [], routineList: [], area,
       order: {
         status: 'unknown', segments: [], read: vi.fn(() => Promise.resolve()), stored: vi.fn(), forget: vi.fn(),
         draft: null, open: vi.fn(() => Promise.resolve(true)), set: vi.fn(), cancel: vi.fn(), offered: false, opening: false,
@@ -1733,6 +2171,8 @@ describe('adding an area to a clean', () => {
     expect(root.querySelector('.zone-layer.editing')).not.toBeNull();
     expect(texts(root, '.this-clean .control-note')).toEqual(['The vacuum cleans this area right away, then goes on with the rest.']);
     expect(names(root)).toEqual(['Clean this area', 'Cancel']);
+    // Cancel has no icon: an × closes or removes.
+    expect([...root.querySelectorAll('.this-clean .station-action')].map((one) => one.querySelector('svg') !== null)).toEqual([true, false]);
     expect([off(pills(root)[0]), pills(root)[0].matches('.station-stop')]).toEqual([true, false]);
     await act(() => pills(root)[0].click());
     expect(area.send).not.toHaveBeenCalled();
@@ -1968,6 +2408,7 @@ describe('adding an area to a clean', () => {
         'The new area replaces the one being cleaned now.',
       ]);
       expect(texts(dialog, '.area-foot button')).toEqual(['Clean this area', 'Cancel']);
+      expect(at(dialog, 'Cancel').querySelector('svg')).toBeNull();
       expect(off(at(dialog, 'Clean this area'))).toBe(true);
       // The tab under it keeps its actions, and draws no area.
       expect(names(root)).toEqual(['Skip the added area', 'Add an area']);

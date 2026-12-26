@@ -5,6 +5,8 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any, Final, Literal
 
+from homeassistant.core import HomeAssistant
+
 from .const import (
     CONF_CHANGE_CAMERA_SETTINGS,
     CONF_CHANGE_DEVICE_SETTINGS,
@@ -64,6 +66,20 @@ def may_change(options: Mapping[str, Any], group: str, *, is_admin: bool) -> boo
         change_camera_settings if group == CAMERA_GROUP else change_device_settings
     )
     return is_admin or changers(options) == "all"
+
+
+async def async_user_may_change(
+    hass: HomeAssistant, options: Mapping[str, Any], group: str, user_id: str | None
+) -> bool:
+    """Whether a call of an action may change the settings of a group.
+
+    ``user_id``: of the call's context. A call without one may: that of an automation
+    or HomeKit, which an administrator set up. A user that is not found may not.
+    """
+    if user_id is None:
+        return True
+    user = await hass.auth.async_get_user(user_id)
+    return user is not None and may_change(options, group, is_admin=user.is_admin)
 
 
 def photo_days(options: Mapping[str, Any]) -> int:

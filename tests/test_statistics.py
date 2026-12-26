@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from itertools import count, product
 from typing import Any
@@ -13,6 +14,7 @@ from custom_components.roborock_dashboard.clean_rows import CleanRow, RoomRun
 from custom_components.roborock_dashboard.statistics import (
     KnownMap,
     MapStats,
+    Patrols,
     Ranked,
     RoomStats,
     Visit,
@@ -21,9 +23,12 @@ from custom_components.roborock_dashboard.statistics import (
     is_untold,
     map_stats,
     pace,
+    patrols_of,
     periods,
     ranked_errors,
     ranked_obstacles,
+    room_past,
+    statistics_view,
     visits,
 )
 
@@ -205,6 +210,40 @@ def test_patrols_count_apart_and_only_since_the_oldest_clean() -> None:
     (week,) = periods(rows, WARSAW, TODAY, "week")
     assert (week.cleans, week.patrols, week.duration) == (1, 2, 600)
     assert periods([patrol(ago(1))], WARSAW, TODAY, "week") == ()
+
+
+@pytest.mark.parametrize(
+    ("rows", "expected"),
+    [
+        ([clean(ago(1))], None),
+        ([patrol(ago(40))], Patrols(1, 600, date(2026, 11, 15), partial=False)),
+        # Every patrol, also one before the oldest clean.
+        (
+            [patrol(ago(1)), clean(ago(3)), patrol(ago(9)), patrol(ago(5))],
+            Patrols(3, 1800, date(2026, 12, 16), partial=False),
+        ),
+        (
+            [patrol(ago(2)), replace(patrol(ago(1)), duration=None)],
+            Patrols(2, 600, date(2026, 12, 23), partial=True),
+        ),
+        # No time at all is not known, never 0.
+        (
+            [replace(patrol(ago(1)), duration=None)],
+            Patrols(1, None, date(2026, 12, 24), partial=True),
+        ),
+        # The robot's clock is ahead.
+        ([patrol(ago(-3))], Patrols(1, 600, TODAY, partial=False)),
+        ([patrol(at(TODAY, "00:10"))], Patrols(1, 600, TODAY, partial=False)),
+        ([replace(patrol(ago(1)), begin=None)], None),
+    ],
+)
+def test_the_patrols_of_all_rows(
+    rows: list[CleanRow], expected: Patrols | None
+) -> None:
+    assert patrols_of(rows, WARSAW, TODAY) == expected
+    # Also without a clean, which leaves every other figure empty.
+    view = statistics_view(rows, (), WARSAW, TODAY, readable=True)
+    assert view.patrols == expected
 
 
 def test_a_clean_dated_after_today_counts_to_today() -> None:
@@ -719,3 +758,48 @@ def test_a_room_is_credited_only_from_its_first_sign_since_a_restart() -> None:
         else:
             start = min([*sure, *signs], default=None)
         assert room.since == (None if start is None else since(4 - start))
+
+
+def test_the_past_of_each_room_of_the_current_map() -> None:
+    grid = {16: 1000, 17: 1000, 18: 1000}
+    before = grid | {17: 400}
+    rows = [
+        on(9, before, 16, 17),
+        on(6, grid, 17),
+        on(3, grid, 16, 17),
+        on(3, None, 17),
+        on(2, None, 16, map_flag=1),
+        # The robot's clock may be ahead.
+        on(-1, grid, 17),
+        # Of cleans that may have been of any room: two of a day, one of an unknown map
+        # and one of another.
+        clean(ago(5)),
+        clean(ago(5)),
+        clean(ago(4), map_flag=None),
+        clean(ago(1), map_flag=1),
+        patrol(ago(2)),
+    ]
+
+    found = room_past(cleans_of(rows), 0, grid, WARSAW, TODAY)
+
+    # Room 17 was split or merged after the first clean, which was of another room.
+    assert found.since == {16: 0, 17: ago(6), 18: 0}
+    assert found.days == {
+        16: (since(9), since(3)),
+        17: (since(6), since(3), TODAY),
+        18: (),
+    }
+    assert found.ever == found.days | {17: (since(9), since(6), since(3), TODAY)}
+    assert found.untold == (since(5), since(4))
+
+
+def test_the_past_of_a_room_begins_after_a_split_that_only_the_grid_shows() -> None:
+    before = {16: 1000, 17: 1000}
+    rows = [on(6, before, 16, 17), on(3, before, 16, 17), on(2, None, 16, 17)]
+
+    found = room_past(cleans_of(rows), 0, before | {17: 400}, WARSAW, TODAY)
+
+    assert found.since == {16: 0, 17: ago(2) + 1}
+    assert found.days == {16: (since(6), since(3), since(2)), 17: ()}
+    # Without any clean nothing tells of a split.
+    assert room_past([], 0, before, WARSAW, TODAY).since == {16: 0, 17: 0}

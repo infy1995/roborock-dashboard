@@ -1,13 +1,13 @@
-// What of "Now" needs a real browser: the rows of the parts as the app draws
-// them, where Stage and Details stand without a map, the room a map picture that
+// What of "Now" needs a real browser: the rows of the parts that its row Maintenance opens, as
+// the app draws them, where Stage and Details stand without a map, the room a map picture that
 // failed gives back, and the keyboard on the tabs. What each block says, in each
 // state, is in the unit tests.
 import type { Locator } from '@playwright/test';
-import { expect, expectWarningInk, openDemo, RECORDED_AT, shot, test } from './card';
+import { expect, expectWarningInk, loadedMap, openDemo, openParts, RECORDED_AT, shot, swapped, test } from './card';
 
 /** Stage says that there is no map, and Details takes the rest of its column. */
 async function expectNoMap(card: Locator) {
-  await expect(card.locator('.zone-stage > .no-map')).toHaveText('No map');
+  await expect(card.locator('.zone-stage > .no-map')).toHaveText('No map. It appears here once Home Assistant provides it.');
   await expect(card.locator('img.map')).toHaveCount(0);
   await expect(card.locator('.zone-details > .steps .step').first()).toBeVisible();
 }
@@ -20,31 +20,35 @@ test('the card follows the vacuum to the end of its clean', async ({ page }) => 
   await expect(card.locator('.state-pill')).toHaveText('Docked · drying');
   await expect(card.locator('.steps')).toHaveCount(0);
   await expect(card.locator('.last-clean-headline > span')).toHaveText([
-    'Today 18:22, 33 m² in 55 min',
+    'Today, 18:22, 33 m² in 55 min',
     'Completed',
   ]);
   await expect(card.getByRole('button', { name: 'Details', exact: true })).toBeVisible();
+  await openParts(card);
   await expectParts(card);
 });
 
 // What a unit test cannot hold: the rows of the parts sit as the Roborock app
-// draws them (the share level with the middle of the name and the hours, one
-// right edge for all), a due part is in the warning ink and its bar is empty.
+// draws them (the share level with the middle of the name and the hours, in a
+// narrow card the word of a due one with its name, one right edge for all), a due
+// part is in the warning ink and its bar is empty.
 async function expectParts(card: Locator) {
   const parts = card.locator('.parts .part');
+  // What is due comes first.
   await expect(parts.locator('.part-name')).toHaveText([
+    'Sensors',
     'Filter',
     'Main brush',
     'Side brush',
-    'Sensors',
     'Dock brush',
     'Dock strainer',
   ]);
-  await expect(parts.locator('.part-left')).toHaveText(['72%', '64%', '41%', 'Clean', '78%', '57%']);
+  await expect(parts.locator('.part-left')).toHaveText(['Needs cleaning', '72%', '64%', '41%', '78%', '57%']);
   await expect(async () => {
     const level = await parts.evaluateAll((rows) =>
       rows.map((row) => {
-        const text = row.querySelector('.part-text')!.getBoundingClientRect();
+        const beside = getComputedStyle(row.querySelector('.part-text')!).display === 'contents' ? '.part-name' : '.part-text';
+        const text = row.querySelector(beside)!.getBoundingClientRect();
         const left = row.querySelector('.part-left')!.getBoundingClientRect();
         return [Math.round(left.top + left.height / 2 - (text.top + text.height / 2)), Math.round(left.right)];
       }),
@@ -53,7 +57,7 @@ async function expectParts(card: Locator) {
     expect(new Set(level.map(([, right]) => right)).size).toBe(1);
   }).toPass({ timeout: 5000 });
   await expectWarningInk(parts.locator('.replace'));
-  await expect(parts.nth(3).locator('.part-bar')).toHaveAttribute('style', /--left: ?0;?$/);
+  await expect(parts.nth(0).locator('.part-bar')).toHaveAttribute('style', /--left: ?0;?$/);
   await expect(parts.nth(4).locator('.part-bar')).toHaveAttribute('style', /--left: ?0\.78;?$/);
 }
 
@@ -68,6 +72,24 @@ test('Stage says No map', async ({ page }, testInfo) => {
   expect(timeline.y - (notice.y + notice.height)).toBeCloseTo(16, 0);
   expect(timeline.y + timeline.height).toBeCloseTo(zones.y + zones.height, 0);
   await shot(card, testInfo, 'no-map');
+});
+
+// Core says nothing of a vacuum on patrol, nor of its map: the last one stays, and nothing starts a clean.
+test('on patrol the last map stays with its line under it, and no button of a clean is there', async ({ page }, testInfo) => {
+  const card = await openDemo(page, { state: 'patrol' });
+  await loadedMap(card);
+  await expect(card.locator('.state-pill')).toHaveText('Patrol');
+  const note = card.locator('.zone-stage > .map-note');
+  await expect(note).toBeVisible();
+  const map = (await card.locator('.zone-stage > .map-frame').boundingBox())!;
+  const line = (await note.boundingBox())!;
+  const sentence = (await card.locator('.part-controls > .info-line').boundingBox())!;
+  expect(line.y).toBeGreaterThanOrEqual(map.y + map.height);
+  // On a phone the sentence follows the map; elsewhere it stands beside it.
+  expect(sentence.y >= line.y + line.height || sentence.x + sentence.width <= map.x).toBe(true);
+  await expect(card.locator('.control, .clean-tabs, .map-room, .map-pin')).toHaveCount(0);
+  await expect(card.locator('.find-robot')).toBeVisible();
+  await shot(card, testInfo, 'patrol');
 });
 
 // That a failed picture is not asked for again, also after another tab, and that
@@ -93,6 +115,7 @@ test('a map picture that cannot be loaded gives its room back', async ({ page })
 test('Esc closes the question of a part and gives the focus back to its row', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const card = await openDemo(page);
+  await openParts(card);
   const row = card.locator('button.part').nth(1);
   await expect(row).toHaveAttribute('aria-expanded', 'false');
   // From the row before it, as the keyboard comes to it.
@@ -110,13 +133,53 @@ test('Esc closes the question of a part and gives the focus back to its row', as
   await expect(row).toBeFocused();
 });
 
+// As the tile above closes, the list moves up under a finger that taps twice.
+test('two quick taps on a part never reset its counter unread', { tag: '@phone' }, async ({ page }) => {
+  await page.clock.install();
+  const card = await openDemo(page, { state: 'parts-soon' });
+  await openParts(card);
+  const [first, second] = [card.locator('button.part').nth(0), card.locator('button.part').nth(1)];
+  const reset = card.getByRole('button', { name: 'Reset the counter' });
+  const box = async (of: Locator) => (await of.boundingBox())!;
+  // The first part opened, the second one near the middle of the screen.
+  const start = async () => {
+    await first.click();
+    await expect(first).toHaveAttribute('aria-expanded', 'true');
+    await second.evaluate((row) => row.scrollIntoView({ block: 'center', behavior: 'instant' }));
+  };
+  // Once slowly, to see where the button comes to.
+  await start();
+  const row = await box(second);
+  // It was scrolled to where the first one was tapped.
+  await swapped(page);
+  await second.click();
+  await expect(second).toHaveAttribute('aria-expanded', 'true');
+  const button = await box(reset);
+  const [from, to] = [Math.max(row.y, button.y), Math.min(row.y + row.height, button.y + button.height)];
+  expect(to - from, 'the button comes to where the row was').toBeGreaterThan(8);
+  const tap = () => page.touchscreen.tap(button.x + button.width / 2, (from + to) / 2);
+  await start();
+  // The clock stands still between the taps, so that the second one is always quick.
+  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
+  await tap();
+  await expect(second).toHaveAttribute('aria-expanded', 'true');
+  await tap();
+  const sent = card.locator('.part-reset[aria-busy="true"]');
+  await expect(reset).toBeVisible();
+  await expect(sent).toHaveCount(0);
+  // A while later the same tap counts.
+  await page.clock.runFor(600);
+  await tap();
+  await expect(sent).toHaveCount(1);
+});
+
 test('the keyboard reaches the tabs, and shows where it is', async ({ page }) => {
   const card = await openDemo(page);
   await expect(card.locator('.this-clean-room')).toHaveText('Hallway');
   // From the last switch of the page into the card.
   await page.getByRole('button', { name: 'Next update' }).focus();
   await page.keyboard.press('Tab');
-  await expect(card.getByRole('button', { name: 'Find the robot' })).toBeFocused();
+  await expect(card.getByRole('button', { name: 'Find the vacuum' })).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(card.getByRole('button', { name: 'Now', exact: true })).toBeFocused();
   await page.keyboard.press('Tab');

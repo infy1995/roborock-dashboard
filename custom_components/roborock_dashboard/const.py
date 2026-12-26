@@ -101,6 +101,8 @@ PAST_MAP_TIMEOUTS_TO_THE_BACK = 2
 # The back-read of the layers of a kept map ends without data after this many
 # timeouts of the same record.
 LAYER_READ_TIMEOUTS = 3
+# The map of a patrol is given up after this many timeouts of the same record.
+PATROL_MAP_TIMEOUTS = 3
 # Only one photo job runs at a time, for all vacuums. Of those refused for that,
 # the one that has waited longest goes first; one not refused again within this
 # long waits no more.
@@ -109,6 +111,14 @@ PHOTO_TURN_SECONDS = 120
 # this long and at most this many per vacuum.
 PHOTO_HELD_SECONDS = 60
 PHOTO_HELD_MAX = 4
+# The photos of a patrol that a user asked for are held in memory only too: those of
+# one patrol per vacuum, each place this long, and at most this many pictures and bytes.
+PATROL_PHOTO_HELD_SECONDS = 600
+PATROL_PHOTO_HELD_MAX = 100
+PATROL_PHOTO_HELD_BYTES = 8_000_000
+# So long after a request for them ended, an answer that comes late is still kept out of
+# the library's log.
+QUIET_REPLY_SECONDS = 60
 
 # A control (a user's request that writes to the vacuum) waits at most this long
 # for a read of ours in flight, and is answered ``busy`` after that; the next
@@ -159,6 +169,10 @@ CAMERA_READ_BACK_SECONDS = 2
 # After a change of when the mop is washed without an answer, its interval counts as
 # the robot's this long, while core shows none that is new.
 WASH_INTERVAL_UNSURE_SECONDS = 60
+# After a patrol the picture of the map from before it stays until the robot tells
+# its map again, which comes with core's next poll (30 to 60 s), at most this long.
+# Judged at core's updates, no timer.
+PATROL_MAP_SECONDS = 120
 # After an action of the dock (cleaning the tray, draining the robot's tank) was sent,
 # no second one and no clean of ours is started until the robot shows it, at most this
 # long. Judged at core's updates and at requests, no timer.

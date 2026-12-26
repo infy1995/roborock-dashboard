@@ -146,11 +146,15 @@ def test_the_first_new_state_begins_an_unconfirmed_clean(
     "value",
     [
         *(status(state) for state in STOPS),
+        # Somebody drives it, or it patrols: that is no clean of ours.
+        status(RoborockStateCode.patrol),
+        status(RoborockStateCode.manual_mode),
+        status(RoborockStateCode.remote_control_active),
         status(RoborockStateCode.unknown),
         status(None),
         status(RoborockStateCode.attaching_the_mop, None),
     ],
-    ids=["idle", "charging", "charged", "error", "unknown", "no state", "no clean"],
+    ids=str,
 )
 def test_no_new_state_of_a_preparation_begins_nothing(value: Any) -> None:
     activity = started()

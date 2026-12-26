@@ -870,8 +870,16 @@
       "events": [],
       "rooms": {"16": "Kitchen", "17": "Living room", "18": "Hallway", "19": "Bedroom", "20": "Bathroom", "21": "Dining room", "22": "Office"},
       "map_entity": "image.demo_robot_downstairs",
-      "past_map": {"status": "unavailable"}
+      "past_map": {"status": "ready", "url": "past-map-1796645100.png", "obstacles": null, "photos": [1, 1]}
      }
+    },
+    {
+     "request": {"type": "roborock_dashboard/patrol_photos", "entity_id": "vacuum.demo_robot", "record": 1796645100, "point": 0},
+     "result": {"urls": ["photo-e40c94970adad531c225.jpg"]}
+    },
+    {
+     "request": {"type": "roborock_dashboard/patrol_photos", "entity_id": "vacuum.demo_robot", "record": 1796645100, "point": 1},
+     "result": {"urls": ["photo-a352b503162b30b2df00.jpg"]}
     },
     {
      "request": {"type": "roborock_dashboard/record", "entity_id": "vacuum.demo_robot", "record_id": 1795977000},
@@ -912,9 +920,10 @@
       "events": [],
       "rooms": {"16": "Kitchen", "17": "Living room", "18": "Hallway", "19": "Bedroom", "20": "Bathroom", "21": "Dining room", "22": "Office"},
       "map_entity": "image.demo_robot_downstairs",
-      "past_map": {"status": "unavailable"}
+      "past_map": {"status": "ready", "url": "past-map-1795977000.png", "obstacles": null, "photos": [1]}
      }
     },
+    {"request": {"type": "roborock_dashboard/patrol_photos", "entity_id": "vacuum.demo_robot", "record": 1795977000, "point": 0}, "refused": "no_photo"},
     {
      "request": {"type": "roborock_dashboard/record", "entity_id": "vacuum.demo_robot", "record_id": 1795950120},
      "result": {
@@ -954,8 +963,12 @@
       "events": [],
       "rooms": {"16": "Kitchen", "17": "Living room", "18": "Hallway", "19": "Bedroom", "20": "Bathroom", "21": "Dining room", "22": "Office"},
       "map_entity": "image.demo_robot_downstairs",
-      "past_map": {"status": "unavailable"}
+      "past_map": {"status": "ready", "url": "past-map-1795950120.png", "obstacles": null, "photos": [3]}
      }
+    },
+    {
+     "request": {"type": "roborock_dashboard/patrol_photos", "entity_id": "vacuum.demo_robot", "record": 1795950120, "point": 0},
+     "result": {"urls": ["photo-b5f7bf7372ac94fd4ae1.jpg", "photo-a56b77b53b26547a5e15.jpg", "photo-d63ff5cbbb9210f8b59b.jpg"]}
     },
     {
      "request": {"type": "roborock_dashboard/record", "entity_id": "vacuum.demo_robot", "record_id": 1795684500},
@@ -996,7 +1009,7 @@
       "events": [],
       "rooms": {"16": "Kitchen", "17": "Living room", "18": "Hallway", "19": "Bedroom", "20": "Bathroom", "21": "Dining room", "22": "Office"},
       "map_entity": "image.demo_robot_downstairs",
-      "past_map": {"status": "unavailable"}
+      "past_map": {"status": "ready", "url": "past-map-1795684500.png", "obstacles": null}
      }
     }
    ],
@@ -1016,9 +1029,15 @@
       "room_id": null,
       "rooms": {"16": "Kitchen", "17": "Living room", "18": "Hallway", "19": "Bedroom", "20": "Bathroom", "21": "Dining room", "22": "Office"},
       "map_entity": "image.demo_robot_downstairs",
+      "map_before_patrol": false,
       "obstacles": {"width": 736, "height": 496, "items": []},
       "map_rooms_version": "893c526960b047fa",
       "task_rooms": null,
+      "map_limits": {
+       "no_go": [[[0.8043, 0.1774], [0.913, 0.1774], [0.913, 0.0242], [0.8043, 0.0242]], [[0.0217, 0.9597], [0.0543, 0.9597], [0.0543, 0.9113], [0.0217, 0.9113]]],
+       "no_mop": [[[0.3261, 0.3871], [0.4348, 0.4032], [0.4457, 0.2419], [0.337, 0.2258]]],
+       "walls": [[[0.288, 0.879], [0.5163, 0.8468]]]
+      },
       "clean_open": false,
       "returning": false,
       "unknown_errors": [],
@@ -1471,6 +1490,7 @@
        ]
       },
       "errors": {"cleans": 9, "unnamed": 0, "codes": [{"code": 8, "cleans": 1}]},
+      "patrols": {"count": 4, "duration": 1440, "since": "2026-11-26", "partial": false},
       "pace": null
      }
     }

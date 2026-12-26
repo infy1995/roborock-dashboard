@@ -7,6 +7,8 @@ import { createTranslator } from '../i18n';
 import { mount, texts } from '../testing/fake-hass';
 import { ControlsSection } from './controls';
 import type { RoomChoice } from './room-choice';
+import { finger, guardTaps } from '../testing/finger';
+import { QUICK } from './press';
 import { startNote, type RoomsShown, type ZonesShown } from './room-settings';
 
 const { modes, rooms } = commands.answers.room_settings.examples.ok as unknown as { modes: RoomModeSettings[]; rooms: RoomRow[] };
@@ -24,7 +26,7 @@ const controlsOf = (more: Partial<Controls> = {}) =>
     buttons: controlState('docked', { state: null, active: false }),
     station: [], pending: new Set(), busy: false, blocked: false, note: null, notices: [],
     pendingSettings: new Map(), disabledSettings: new Set(), settingsBlocked: () => false,
-    choose: vi.fn(), chooseRoom: vi.fn(), roomValues: new Map(), roomPending: () => null,
+    choose: vi.fn(), chooseRoom: vi.fn(), chooseRooms: vi.fn(), roomValues: new Map(), roomPending: () => null,
     dockActions: [], cleanActions: [], routines: 'hidden',
     ...more,
   }) as unknown as Controls;
@@ -60,6 +62,8 @@ describe('the settings of the rooms', () => {
     vi.spyOn(console, 'debug').mockImplementation(() => {});
   });
   afterEach(() => {
+    // What guards the taps listens on the page, which the tests share.
+    act(() => render(null, root));
     vi.restoreAllMocks();
     document.body.replaceChildren();
   });
@@ -81,16 +85,42 @@ describe('the settings of the rooms', () => {
     expect(lines()).toHaveLength(1);
   });
 
-  it('list every room by name with its settings, a room not set with what it would get', async () => {
+  it('list every room by name with its settings, a room not set with what it would get where Clean starts with it, or once it is open', async () => {
     await show();
     await tap('Room settings');
     expect(row('Room settings').getAttribute('aria-expanded')).toBe('true');
     expect(names()).toEqual(['Bathroom', 'Kitchen', 'Living room']);
     expect(note('Kitchen')).toMatch(/^Vacuum, suction: .*, ×1, standard$/);
+    // The whole home: the vacuum decides there, so only an open one says what it would get.
+    expect(note('Bathroom')).toBe('Not set');
+    await tap('Bathroom');
+    expect(note('Bathroom')).toMatch(/^Not set\. Default: /);
+    await tap('Bathroom');
+    await again({ rooms: table({ starts: true }) });
     expect(note('Bathroom')).toMatch(/^Not set\. Default: Vac & Mop, suction: .*×1, standard$/);
     expect(note('Living room')).toMatch(/^Vac & Mop, suction: .*×2, standard$/);
     await tap('Room settings');
     expect(names()).toEqual([]);
+  });
+
+  it.each(['opens', 'closes'])('take the second tap of a double tap that %s them for no Clean, which may have come under the finger', async (does) => {
+    const { later, leave } = await guardTaps();
+    const press = vi.fn();
+    await show({ controls: controlsOf({ press }) });
+    if (does === 'closes') {
+      await tap('Room settings');
+      later(2 * QUICK);
+    }
+    const clean = () => root.querySelector<HTMLElement>('.control-clean')!;
+    await finger(row('Room settings'));
+    expect(names().length > 0).toBe(does === 'opens');
+    later(200);
+    await finger(clean());
+    expect(press).not.toHaveBeenCalled();
+    later(QUICK);
+    await finger(clean());
+    expect(press).toHaveBeenCalledExactlyOnceWith('clean');
+    leave();
   });
 
   it('say it all in Polish', async () => {
@@ -329,7 +359,7 @@ describe('what stands under Clean about them', () => {
     ['the whole home is up to the vacuum', two, whole, 'Not set: Bathroom, Living room. The vacuum decides how to clean there.', 'Bez ustawień: Bathroom, Living room. Robot sam zdecyduje, jak tam sprzątać.'],
     ['so are chosen rooms that do not start with these', table(), chosen(2), 'Not set: Bathroom. The vacuum decides how to clean there.', 'Bez ustawień: Bathroom. Robot sam zdecyduje, jak tam sprzątać.'],
     ['rooms that are set say nothing', starts, chosen(1, 3), null, null],
-    ['the rooms wait for a read that failed', table({ starts: true, status: 'failed', rooms: [] }), chosen(1), "Couldn't read the room settings, so rooms can't be cleaned yet. Tap Room settings to read them again.", 'Nie udało się odczytać ustawień pokoi, więc nie można jeszcze ich sprzątać. Dotknij „Ustawienia pokoi”, żeby odczytać je ponownie.'],
+    ['the rooms wait for a read that failed', table({ starts: true, status: 'failed', rooms: [] }), chosen(1), "Couldn't read the room settings, so rooms can't be cleaned yet. Tap “Room settings” to read them again.", 'Nie udało się odczytać ustawień pokoi, więc nie można jeszcze ich sprzątać. Naciśnij „Ustawienia pokoi”, żeby odczytać je ponownie.'],
     ['not for one in flight', table({ starts: true, status: 'reading', rooms: [] }), chosen(1), null, null],
     ['the whole home does not', table({ starts: true, status: 'failed', rooms: [] }), whole, null, null],
   ] as const)('%s', (_what, shown, choice, english, polish) => {
@@ -364,6 +394,8 @@ describe('the settings of the zones', () => {
     vi.spyOn(console, 'debug').mockImplementation(() => {});
   });
   afterEach(() => {
+    // What guards the taps listens on the page, which the tests share.
+    act(() => render(null, root));
     vi.restoreAllMocks();
     document.body.replaceChildren();
   });

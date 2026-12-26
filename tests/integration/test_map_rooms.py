@@ -1,17 +1,31 @@
 """The rooms and the frame of the current map: the source, the manager, the card."""
 
+import asyncio
 import dataclasses
 import logging
 from types import SimpleNamespace
 from typing import Any
+from unittest.mock import AsyncMock
 
 import pytest
+from homeassistant.components.roborock.coordinator import RoborockCoordinators
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers.dispatcher import (
+    async_dispatcher_connect,
+    async_dispatcher_send,
+)
 from pytest_homeassistant.common import MockConfigEntry
 from roborock import RoborockInCleaning, RoborockStateCode
 
+from custom_components.roborock_dashboard import manager as manager_module
+from custom_components.roborock_dashboard.const import DOMAIN
 from custom_components.roborock_dashboard.manager import VacuumManager
-from custom_components.roborock_dashboard.parsing import MapRoomsError, read_map_rooms
+from custom_components.roborock_dashboard.parsing import (
+    MapLimits,
+    MapRoomsError,
+    read_map_rooms,
+)
 from custom_components.roborock_dashboard.source import MapRotated, RawCommandSource
 from custom_components.roborock_dashboard.websocket import (
     live_payload,
@@ -318,6 +332,201 @@ async def test_the_map_rooms_command_answers_with_the_grid_and_the_frame(
     api.command.send.assert_not_called()
 
 
+async def test_after_a_reload_the_rooms_come_with_the_push_of_the_same_version(
+    hass: HomeAssistant,
+    make_roborock_entry,
+    hass_ws_client,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """What the card meets after core's entry reloaded: it must ask once more.
+
+    Between the vacuum's manager and its first look at the map the rooms are null; then
+    the live subscription is pushed, with the version that the card holds already.
+    """
+
+    def vacuum_a() -> Any:
+        api = api_of(the_file())
+        api.status = FakeStatus(**IDLE)
+        return coordinator("a", properties_api=api)
+
+    core = make_roborock_entry([vacuum_a()])
+    vacuum = _register_core_vacuum(hass, core, "a", "Vac a")
+    entry = await setup_ours(hass)
+    client = await hass_ws_client(hass)
+    await client.send_json_auto_id(
+        {"type": "roborock_dashboard/subscribe_live", "entity_id": vacuum}
+    )
+    msg_id = (await client.receive_json())["id"]
+    version = (await client.receive_json())["event"]["map_rooms_version"]
+    assert version == read_map_rooms(the_file(), 1).version
+
+    async def rooms() -> dict[str, Any]:
+        await client.send_json_auto_id(
+            {"type": "roborock_dashboard/map_rooms", "entity_id": vacuum}
+        )
+        answer: dict[str, Any] = await client.receive_json()
+        return answer
+
+    # Core is back, and announces its vacuum only later.
+    core.runtime_data = RoborockCoordinators()
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert (await rooms())["error"]["code"] == "not_found"
+
+    starting, go_on = asyncio.Event(), asyncio.Event()
+    load = VacuumManager._async_load_map_stores
+
+    async def held(manager: VacuumManager) -> None:
+        starting.set()
+        await go_on.wait()
+        await load(manager)
+
+    monkeypatch.setattr(VacuumManager, "_async_load_map_stores", held)
+    added = vacuum_a()
+    core.runtime_data.add(added)
+    async_dispatcher_send(hass, f"roborock_coordinator_added_{core.entry_id}", added)
+    await starting.wait()
+    assert (await rooms())["result"] is None
+
+    go_on.set()
+    pushed = await client.receive_json()
+    assert pushed["id"] == msg_id
+    assert pushed["event"]["map_rooms_version"] == version
+    assert (await rooms())["result"]["version"] == version
+
+
+async def test_a_reload_with_two_vacuums_tells_of_one_only_when_it_can_be_asked(
+    hass: HomeAssistant,
+    make_roborock_entry,
+    hass_ws_client,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The push that has the card ask again waits until every vacuum is set up.
+
+    The commands find no vacuum before that, and no later push would come.
+    """
+
+    def vacuum_a() -> Any:
+        api = api_of(the_file())
+        api.status = FakeStatus(**IDLE)
+        return coordinator("a", properties_api=api)
+
+    core = make_roborock_entry([vacuum_a(), coordinator("b")])
+    vacuum = _register_core_vacuum(hass, core, "a", "Vac a")
+    entry = await setup_ours(hass)
+    client = await hass_ws_client(hass)
+    await client.send_json_auto_id(
+        {"type": "roborock_dashboard/subscribe_live", "entity_id": vacuum}
+    )
+    msg_id = (await client.receive_json())["id"]
+    version = (await client.receive_json())["event"]["map_rooms_version"]
+
+    async def ask() -> None:
+        await client.send_json_auto_id(
+            {"type": "roborock_dashboard/map_rooms", "entity_id": vacuum}
+        )
+
+    second, go_on = asyncio.Event(), asyncio.Event()
+    load = VacuumManager._async_load_map_stores
+
+    async def held(manager: VacuumManager) -> None:
+        if manager.duid == "b":
+            second.set()
+            await go_on.wait()
+        await load(manager)
+
+    monkeypatch.setattr(VacuumManager, "_async_load_map_stores", held)
+    reload = hass.async_create_task(hass.config_entries.async_reload(entry.entry_id))
+    await second.wait()
+    # The first vacuum is ready, yet nothing was pushed: this answer comes next.
+    await ask()
+    early = await client.receive_json()
+    go_on.set()
+    assert await reload
+    assert early.get("error", {}).get("code") == "not_found"
+
+    pushed = await client.receive_json()
+    assert pushed["id"] == msg_id
+    assert pushed["event"]["map_rooms_version"] == version
+    await ask()
+    assert (await client.receive_json())["result"]["version"] == version
+
+
+@pytest.mark.parametrize("ready", ["during the unload", "after the reload"])
+async def test_a_vacuum_that_is_ready_only_after_an_unload_takes_over_no_card(
+    hass: HomeAssistant,
+    make_roborock_entry,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    ready: str,
+) -> None:
+    """The manager of the setup before is stopped: only that of the new one is told."""
+    caplog.set_level(logging.DEBUG)
+    core = make_roborock_entry([])
+    entry = await setup_ours(hass)
+    told: list[VacuumManager] = []
+    async_dispatcher_connect(
+        hass, f"{DOMAIN}_manager_added_{entry.entry_id}", told.append
+    )
+    starting, go_on = asyncio.Event(), asyncio.Event()
+    load = VacuumManager._async_load_map_stores
+
+    async def held(manager: VacuumManager) -> None:
+        if not starting.is_set():
+            starting.set()
+            await go_on.wait()
+        await load(manager)
+
+    monkeypatch.setattr(VacuumManager, "_async_load_map_stores", held)
+    started = asyncio.Event()
+    start, stop = VacuumManager.async_start, VacuumManager.async_stop
+
+    async def start_and_tell(manager: VacuumManager) -> None:
+        await start(manager)
+        started.set()
+
+    async def stop_while_it_gets_ready(manager: VacuumManager) -> None:
+        await stop(manager)
+        if ready == "during the unload":
+            go_on.set()
+            await started.wait()
+
+    monkeypatch.setattr(VacuumManager, "async_start", start_and_tell)
+    monkeypatch.setattr(VacuumManager, "async_stop", stop_while_it_gets_ready)
+    added = coordinator("a")
+    core.runtime_data.add(added)
+    async_dispatcher_send(hass, f"roborock_coordinator_added_{core.entry_id}", added)
+    await starting.wait()
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    go_on.set()
+    await hass.async_block_till_done()
+    assert told == entry.runtime_data
+    assert "ready only after an unload; not announced" in caplog.text
+
+
+async def test_a_setup_that_failed_announces_nothing_also_not_after_the_next_one(
+    hass: HomeAssistant, make_roborock_entry, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    make_roborock_entry([coordinator("a"), coordinator("b")])
+    entry = await setup_ours(hass)
+    told: list[VacuumManager] = []
+    async_dispatcher_connect(
+        hass, f"{DOMAIN}_manager_added_{entry.entry_id}", told.append
+    )
+    with monkeypatch.context() as broken:
+        broken.setattr(
+            hass.config_entries,
+            "async_forward_entry_setups",
+            AsyncMock(side_effect=HomeAssistantError("no platform")),
+        )
+        assert not await hass.config_entries.async_reload(entry.entry_id)
+    assert told == []
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert told == entry.runtime_data
+    assert len(told) == 2
+
+
 async def test_a_rotated_map_answers_null_and_has_no_version(
     hass: HomeAssistant, make_roborock_entry, hass_ws_client
 ) -> None:
@@ -482,3 +691,147 @@ async def test_the_live_push_holds_the_rooms_of_a_room_clean(
     manager._on_update()
     assert manager.live.task_rooms is None
     assert live_payload(manager.live, False, locked=())["task_rooms"] is None
+
+
+ZONE = (300, 200, 400, 200, 400, 300, 300, 300)
+WALL = (300, 400, 500, 400)
+
+
+def drawn(*, zones: int = 1, rest: bytes = block(10) + block(12)) -> bytes:
+    """The map of ``the_file`` with no-go zones and, if not told, no other limits."""
+    zone = b"".join(le(value, 2) for value in ZONE)
+    return map_file(
+        grid_block(WIDTH, HEIGHT, CELLS, origin=(TOP, LEFT)),
+        block(9, zone * zones, count=zones),
+        rest,
+    )
+
+
+async def test_the_live_push_holds_the_zones_and_walls_of_the_map(
+    hass: HomeAssistant, make_roborock_entry, hass_ws_client
+) -> None:
+    walls = block(10, b"".join(le(value, 2) for value in WALL))
+    api = api_of(drawn(rest=walls + block(12)))
+    api.status = FakeStatus(**IDLE)
+    core = make_roborock_entry([coordinator("a", properties_api=api)])
+    vacuum = _register_core_vacuum(hass, core, "a", "Vac a")
+    entry = await setup_ours(hass)
+    manager = manager_of(entry, "a")
+
+    client = await hass_ws_client(hass)
+    await client.send_json_auto_id(
+        {"type": "roborock_dashboard/live", "entity_id": vacuum}
+    )
+    live = (await client.receive_json())["result"]
+
+    # The picture is 8 by 6 cells from cell 5, 3; its rows count from the top.
+    assert live["map_limits"] == {
+        "no_go": [[[0.125, 0.6667], [0.375, 0.6667], [0.375, 0.3333], [0.125, 0.3333]]],
+        "no_mop": [],
+        "walls": [[[0.125, 0.0], [0.625, 0.0]]],
+    }
+    version = live["map_rooms_version"]
+    assert version == read_map_rooms(the_file(), 1).version
+
+    # A zone added in the app: a new list, the same rooms.
+    hold(api, drawn(zones=2))
+    manager._on_update()
+    limits = manager.live.map_limits
+    assert limits is not None
+    assert limits.no_go is not None
+    assert (len(limits.no_go), limits.walls) == (2, ())
+    assert manager.live.map_rooms_version == version
+
+    # One block that cannot be read: only its kind is not known.
+    hold(api, drawn(rest=block(10) + block(12, bytes(5))))
+    manager._on_update()
+    told = live_payload(manager.live, False, locked=())["map_limits"]
+    assert (len(told["no_go"]), told["no_mop"], told["walls"]) == (1, None, [])
+
+    # No kind can be read: nothing is told, and the rooms stay.
+    hold(api, the_file())
+    manager._on_update()
+    assert manager.live.map_limits is None
+    assert live_payload(manager.live, False, locked=())["map_limits"] is None
+    assert manager.live.map_rooms_version == version
+    api.command.send.assert_not_called()
+
+
+async def test_the_zones_and_walls_are_read_once_for_the_same_bytes(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    api = api_of(drawn())
+    manager = manager_with(hass, api)
+    calls = []
+    read = manager_module.read_map_limits
+
+    def counted(*args: Any) -> MapLimits:
+        calls.append(1)
+        return read(*args)
+
+    monkeypatch.setattr(manager_module, "read_map_limits", counted)
+    manager._read_map_rooms()
+    manager._read_map_rooms()
+    assert calls == [1]
+    hold(api, drawn())
+    manager._read_map_rooms()
+    assert calls == [1, 1]
+
+
+async def test_why_the_zones_and_walls_are_not_known_is_logged_on_change(
+    hass: HomeAssistant,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    api = api_of(drawn())
+    manager = manager_with(hass, api)
+
+    def now(raw: object, **held: Any) -> MapLimits | None:
+        hold(api, raw, **held)
+        manager._read_map_rooms()
+        manager._read_map_rooms()
+        return manager._map_limits
+
+    assert now(drawn()) is not None
+    # Another path of the robot, the same zones: said once.
+    assert now(drawn()) is not None
+    assert now(drawn(zones=0)) == MapLimits((), (), ())
+    assert now(the_file()) is None
+    assert now(drawn(rest=block(10) + block(12, bytes(5)))) is not None
+    assert now(drawn(rest=block(12))) is not None
+    assert now(drawn() + b"\0") is None
+    assert now(None) is None
+    assert now(drawn(), rotated=True) is None
+    assert now(SECRET) is None
+    # On patrol the robot tells no map; the bytes of the last one stay in core.
+    api.maps.current_map = None
+    assert now(drawn()) is None
+    api.maps.current_map = 1
+    assert now(drawn()) is not None
+
+    def broken() -> None:
+        raise ValueError(SECRET.decode())
+
+    monkeypatch.setattr(manager.source, "current_map_flag", broken)
+    assert now(drawn()) is None
+
+    notes = [m.split(": ", 1)[1] for m in caplog.messages if "Map limits of" in m]
+    assert notes == [
+        "1 no-go zones, 0 no-mop zones, 0 walls",
+        "0 no-go zones, 0 no-mop zones, 0 walls",
+        "not known (no block 9, no block 12, no block 10)",
+        "1 no-go zones, no-mop zones not known, 0 walls (block 12 unreadable)",
+        "1 no-go zones, 0 no-mop zones, walls not known (no block 10)",
+        "not known (truncated)",
+        "not known (no map bytes)",
+        "not known (rotated map)",
+        "not known (unreadable)",
+        "not known (no map bytes)",
+        "1 no-go zones, 0 no-mop zones, 0 walls",
+        "not known (unavailable: ValueError)",
+    ]
+    assert SECRET.decode() not in caplog.text
+    # Counts only: no place of a zone, in mm or as a fraction.
+    said = " ".join(notes)
+    assert not any(place in said for place in ("300", "0.125", "0.3333"))

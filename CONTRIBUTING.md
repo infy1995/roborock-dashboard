@@ -312,6 +312,10 @@ per width or per condition, and parametrise only where the layout really differs
 (the card view and the panel view, a narrow and a wide map). The rule is in
 [AGENTS.md](AGENTS.md#tests).
 
+Open a tab with `openTab` of `card/e2e/card.ts`, not with a plain `click()`: a
+click while the first data of the page moves the tabs can be lost, and the spec then
+fails now and then on a slow runner.
+
 They do not cover a real Home Assistant, the integration or a robot: all but the
 bundle test run against the demo page, and the widths are numbers measured once
 (`card/e2e/widths.ts`). Real phones are not covered either. The screenshots are saved to be looked at; nothing is compared with
@@ -425,7 +429,8 @@ The critical modules are those where a bug costs most or shows least:
   `statistics.py` (a wrong figure looks like a right one).
 - Python, critical: setup and unload (`__init__.py`), the state of the robot
   and the request gates (`manager.py`, `live.py`, `map_bound.py`, `schedules.py`,
-  `activity.py`, `record_retries.py`, `options.py`), the one door to `python-roborock`
+  `activity.py`, `record_retries.py`, `options.py`), the entities that change a setting
+  of the dock (`select.py`), the one door to `python-roborock`
   (`source.py`), the parsers of what the robot sends (`parsing/`, among them
   `parsing/map_rooms.py`, the room grid and frame the card places rooms and
   zones by), the history

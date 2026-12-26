@@ -148,6 +148,7 @@ async def test_a_timeline_that_arrives_later_fills_in_the_rooms(
         [
             step(T.segment_clean_start, NEWEST + 5, {2: 16}),
             step(T.segment_clean_end, NEWEST + 65, {2: 16}),
+            step(T.task_end, NEWEST + 100, {}),
         ],
     )
     robot.supports_history = True
@@ -200,6 +201,32 @@ async def test_a_map_kept_later_fills_in_the_obstacles_and_then_the_rooms(
     assert row.map_rooms == room_cells(layers)
     assert row.map_rooms
     assert row.obstacles == {49: 1, -1: 1}
+
+
+async def test_a_row_of_a_patrol_gains_nothing_from_its_map(setup: Setup) -> None:
+    """Also beside the pins and the layers that an older version kept of it."""
+    manager = setup.manager
+    records = manager.history._cache.records
+    records[NEWEST] = replace(records[NEWEST], raw_clean_type=5)
+    await sync(setup)
+    before = rows(setup).get(NEWEST)
+    assert before is not None
+    assert before.clean_type == 5
+
+    assert await maps(setup).async_add(NEWEST, PNG, obstacles(), WALL)
+    assert await manager.layers.async_write(NEWEST, LAYERS)
+    await sync(setup)
+
+    assert rows(setup).get(NEWEST) == before
+    assert (before.obstacles, before.map_rooms) == (None, None)
+    # The clean beside it has both.
+    assert await maps(setup).async_add(IDS[0], PNG, obstacles(), WALL)
+    assert await manager.layers.async_write(IDS[0], LAYERS)
+    await sync(setup)
+    row = rows(setup).get(IDS[0])
+    assert row is not None
+    assert row.obstacles
+    assert row.map_rooms
 
 
 async def test_a_record_that_is_not_final_has_no_row(

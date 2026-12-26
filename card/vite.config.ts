@@ -58,6 +58,12 @@ export default defineConfig(({ command }) => ({
         'src/ui/obstacles.tsx': CRITICAL,
         // The rooms Clean sends to the robot, and what clears them.
         'src/ui/room-choice.tsx': CRITICAL,
+        // The menu of the map's layers: a tap that closes it chooses nothing.
+        'src/ui/map-layers.tsx': CRITICAL,
+        // The no-go zones and the walls: not known is never none, and a tap goes to the room.
+        'src/ui/map-limits.tsx': CRITICAL,
+        // When each room was cleaned, and the button that chooses rooms by it.
+        'src/panels/now/when-cleaned.tsx': CRITICAL,
         // The zones Clean sends to the robot: drawn, resized, removed, checked as the integration does.
         'src/ui/zone-editor.tsx': CRITICAL,
         // The area added to a clean: when it is drawn, and when Clean this area may send it.
@@ -98,8 +104,18 @@ export default defineConfig(({ command }) => ({
         'src/ui/controls.tsx': CRITICAL,
         // The settings of each room: what is shown as set, and when a tap may change it.
         'src/ui/room-settings.tsx': CRITICAL,
+        // The suggestion for the rooms: its Save writes them, and nothing else of it does.
+        'src/ui/room-advice.tsx': CRITICAL,
+        // The deletion of the settings of all rooms, which cannot be undone: what wakes its button.
+        'src/ui/room-reset.tsx': CRITICAL,
+        // Where those two stand, and the way back from them.
+        'src/ui/room-page.tsx': CRITICAL,
+        // The indicator of a level, whose value only its name tells to assistive technology.
+        'src/ui/level.tsx': CRITICAL,
         // The editor of the cleaning order, the one place that saves it.
         'src/ui/order-section.tsx': CRITICAL,
+        // The one Save and Cancel of that editor and of the suggestion.
+        'src/ui/save-row.tsx': CRITICAL,
         // The routines under Clean: each button starts a clean.
         'src/ui/routines.tsx': CRITICAL,
         // The line that stands in Stage where there is no map, shared by Now and History.

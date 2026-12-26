@@ -1,14 +1,15 @@
 """Pure parsing of clean timelines, clean records, the obstacles of the maps,
-the map of a past clean, the map file, blob responses and the settings of the
-dock, shaped like a future python-roborock module.
+the map of a past clean, the photos of a patrol, the map file, blob responses and the
+settings of the dock, shaped like a future python-roborock module.
 
 Must not import anything from Home Assistant. The map file parser is read for
-the rooms of the current map (``map_rooms``) and the rooms of its task
-(``read_selected_rooms``), and cut into the layers kept of a past clean
+the rooms of the current map (``map_rooms``), the rooms of its task
+(``read_selected_rooms``) and its no-go zones, no-mop zones and walls
+(``read_map_limits``), and cut into the layers kept of a past clean
 (``cut_layers``).
 """
 
-from .blob import create_blob_response_decoder
+from .blob import BlobRefused, create_blob_response_decoder
 from .converter import (
     CleanTimelineParseError,
     event_to_raw,
@@ -102,10 +103,18 @@ from .map_file import (
     MapFileParseError,
     split_map_file,
 )
-from .map_layers import LAYER_BLOCKS, LAYERS_VERSION, cut_layers, has_dirt, read_layers
+from .map_layers import (
+    LAYER_BLOCKS,
+    LAYERS_VERSION,
+    cut_layers,
+    has_mopped,
+    read_layers,
+    without_clean_marks,
+)
 from .map_rooms import (
     ROOM_LETTERS,
     MapFrame,
+    MapLimits,
     MapRooms,
     MapRoomsError,
     RoomLabel,
@@ -113,6 +122,8 @@ from .map_rooms import (
     cells_by_room,
     frame_of,
     map_rooms,
+    read_floors,
+    read_map_limits,
     read_map_rooms,
     read_selected_rooms,
     room_cells,
@@ -131,14 +142,29 @@ from .obstacles import (
     photo_uid,
 )
 from .past_map import PastMap, PastMapUnavailable, past_map_from_content
+from .patrol_photos import (
+    MAX_PATROL_POINTS,
+    MAX_POINT_PHOTOS,
+    PatrolPoint,
+    read_patrol_points,
+    split_patrol_photos,
+)
 from .record import (
     CleanRecordDetail,
     CleanRecordParseError,
     is_patrol,
     parse_record_response,
 )
+from .room_passes import (
+    CLEANING_STATES,
+    ROOM_IDS,
+    RoomPass,
+    room_passes,
+    skipped_rooms,
+)
 
 __all__ = [
+    "CLEANING_STATES",
     "CLEAN_DIRECTION_SETTING",
     "DEVICE_SETTINGS",
     "DND_ACTIONS",
@@ -147,14 +173,18 @@ __all__ = [
     "MAX_BLOCKS",
     "MAX_GRID_CELLS",
     "MAX_MAP_BYTES",
+    "MAX_PATROL_POINTS",
+    "MAX_POINT_PHOTOS",
     "MM_PER_CELL",
     "OBSTACLE_KEYS",
     "READ_FIELDS",
     "REMOVE_MOP_SETTING",
+    "ROOM_IDS",
     "ROOM_LETTERS",
     "SIDE_BRUSH_SETTING",
     "WIRES_SETTING",
     "AutoZone",
+    "BlobRefused",
     "BlockType",
     "CarpetFlags",
     "CarpetModeZone",
@@ -184,6 +214,7 @@ __all__ = [
     "MapFileParseError",
     "MapFrame",
     "MapGrid",
+    "MapLimits",
     "MapObstacle",
     "MapObstacleRecord",
     "MapObstacles",
@@ -198,11 +229,13 @@ __all__ = [
     "ObstaclePhotoRef",
     "PastMap",
     "PastMapUnavailable",
+    "PatrolPoint",
     "PlankDirection",
     "Problem",
     "ReadName",
     "RobotStatus",
     "RoomLabel",
+    "RoomPass",
     "SkippedObstacles",
     "TimelinePage",
     "blocked",
@@ -220,7 +253,7 @@ __all__ = [
     "frame_of",
     "get_device_settings",
     "groups_reading",
-    "has_dirt",
+    "has_mopped",
     "is_patrol",
     "is_rotated_map",
     "map_obstacles",
@@ -248,16 +281,23 @@ __all__ = [
     "period_params",
     "period_text",
     "photo_uid",
+    "read_floors",
     "read_layers",
+    "read_map_limits",
     "read_map_rooms",
+    "read_patrol_points",
     "read_selected_rooms",
     "robot_settings",
     "room_cells",
     "room_of",
+    "room_passes",
     "setting_groups",
+    "skipped_rooms",
     "split_map_file",
+    "split_patrol_photos",
     "to_cells",
     "vacuum_only_code",
     "volume_steps",
     "with_answers",
+    "without_clean_marks",
 ]

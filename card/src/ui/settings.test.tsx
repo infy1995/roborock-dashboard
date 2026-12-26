@@ -4,6 +4,7 @@ import { controlNote, controlState, useControls, type Controls, type LiveState }
 import type { CleaningPayload } from '../data/types';
 import { createTranslator } from '../i18n';
 import { fakeHass, mount, texts } from '../testing/fake-hass';
+import { finger, guardTaps } from '../testing/finger';
 import { ControlsSection } from './controls';
 import { ICONS } from './icons';
 import { fire, key, move, wait } from '../testing/slider';
@@ -48,13 +49,13 @@ function controlsOf(state = 'docked', live: LiveState = { state: null, active: f
     pendingSettings: new Map(),
     disabledSettings: new Set(),
     settingsBlocked: () => state === 'error', choiceDisabled: state === 'error',
-    choose: vi.fn(), chooseDevice: vi.fn(), chooseRoom: vi.fn(), roomValues: new Map(), roomPending: () => null,
+    choose: vi.fn(), chooseDevice: vi.fn(), chooseRoom: vi.fn(), chooseRooms: vi.fn(), roomValues: new Map(), roomPending: () => null,
     pendingPart: null,
     partSending: false,
-    resetNotice: null,
+    resetNotice: null, otherNotices: [],
     resetPart: vi.fn(), cleanActions: [], act: vi.fn(), addArea: vi.fn(),
     saveOrder: vi.fn(),
-    savingOrder: false,
+    savingOrder: false, resetRooms: vi.fn(), resettingRooms: false,
     tell: vi.fn(),
     routines: 'hidden',
     pendingRoutine: null,
@@ -88,6 +89,22 @@ describe('the setting rows', () => {
     vi.restoreAllMocks();
     vi.useRealTimers();
     document.body.replaceChildren();
+  });
+
+  it('a double tap on a choice starts no clean, which comes up as the row closes', async () => {
+    const { leave } = await guardTaps();
+    const [choose, press] = [vi.fn(), vi.fn()];
+    const root = await mount(<ControlsSection controls={controlsOf('docked', undefined, { choose, press })} clean="Clean" cleaning={saros()} t={t} />);
+    await open(root, 'Suction');
+    await finger(chip(root, 'Quiet'));
+    await finger(root.querySelector('.control-clean')!);
+    expect([choose.mock.calls.length, press.mock.calls.length]).toEqual([1, 0]);
+    // Another choice elsewhere counts at once.
+    await open(root, 'Suction');
+    await finger(chip(root, 'Turbo'), [200, 100]);
+    expect(choose).toHaveBeenCalledTimes(2);
+    leave();
+    await act(() => render(null, root));
   });
 
   it('a row opens its choice under it, one at a time', async () => {
@@ -244,7 +261,7 @@ describe('the setting rows', () => {
       <ControlsSection controls={controlsOf('unavailable')} clean="Clean" cleaning={saros()} t={t} />,
     );
     expect(root.querySelector('.setting-rows, .settings-line, .control')).toBeNull();
-    expect(root.querySelector('.control-note')!.textContent).toBe('The vacuum is offline.');
+    expect(root.querySelector('.control-note')!.textContent).toBe('The vacuum is offline. Check that it is on and has Wi-Fi. What you see may be out of date.');
   });
 
   it('the unknown mode dims Mode with its line and the passes, Route works', async () => {
@@ -318,7 +335,7 @@ describe('the setting rows', () => {
       ];
     };
     expect(told('Suction')).toEqual(['Quiet', 'ring', 'true']);
-    expect(told('Water')).toEqual(['Gentle, 10', 'dimmed', 'true']);
+    expect(told('Water')).toEqual(['Fairly low, 10', 'dimmed', 'true']);
     expect(told('Mode')).toEqual(['Vac & Mop', null, null]);
     // No row waits for another: each opens and takes a tap, also the ones pending.
     expect(root.querySelectorAll('.dim, [aria-disabled]')).toHaveLength(0);
@@ -402,7 +419,7 @@ describe('the setting rows', () => {
     const root = await mount(
       <SettingRows cleaning={saros()} controls={controlsOf()} t={createTranslator('pl')} />,
     );
-    expect(texts(root, '.setting-value')).toEqual(['Odkurzanie i mopowanie', 'Maksymalny', 'Niski, 5', '×1, standardowy']);
+    expect(texts(root, '.setting-value')).toEqual(['Odkurzanie i mopowanie', 'Maksymalne', 'Mało, 5', '×1, standardowa']);
   });
 });
 
@@ -459,7 +476,7 @@ describe('the water slider', () => {
     await again(withRow(saros(), 'water', { current: 245 }), controls);
     expect([bubble(root), rowValue(root)]).toEqual([null, 'High, 25']);
     await move(input, 20);
-    expect(rowValue(root)).toBe('Moderate, 21');
+    expect(rowValue(root)).toBe('Fairly high, 21');
     // Let go away from it: the browser sends it no pointerup, only the change.
     await act(() => void window.dispatchEvent(released(1)));
     await fire(input, 'change');
@@ -533,7 +550,7 @@ describe('the water slider', () => {
     expect(slider(root).getAttribute('aria-disabled')).toBeNull();
     await fire(input, 'pointerdown');
     await move(input, 19);
-    expect(rowValue(root)).toBe('Moderate, 20');
+    expect(rowValue(root)).toBe('Fairly high, 20');
     // The robot shows the first step in the middle of the drag, then its change is over.
     await again(withRow(saros(), 'water', { current: 245 }), out('245'));
     await again(withRow(saros(), 'water', { current: 245 }), controls);
@@ -676,7 +693,7 @@ describe('the water slider', () => {
     await move(input, 8);
     await move(input, 10);
     expect(controls.choose).not.toHaveBeenCalled();
-    expect(input.getAttribute('aria-valuetext')).toBe('Gentle, 11');
+    expect(input.getAttribute('aria-valuetext')).toBe('Fairly low, 11');
     await fire(input, 'change');
     expect(controls.choose).toHaveBeenCalledExactlyOnceWith('water', '231');
     // The row stays open: the slider is moved, not tapped.

@@ -23,6 +23,7 @@ from custom_components.roborock_dashboard.const import (
     PHOTO_URL_HOURS,
 )
 from custom_components.roborock_dashboard.manager import PhotoAnswer, VacuumManager
+from custom_components.roborock_dashboard.patrol_photos import PatrolPhotoAnswer
 from custom_components.roborock_dashboard.photos import PHOTO_RUN
 from tests.entity_helpers import coordinator, manager_of, register_core_device
 from tests.json_helpers import as_json
@@ -42,6 +43,8 @@ from tests.photo_helpers import (
 PACKAGE = "custom_components.roborock_dashboard"
 FIXTURE = Path(__file__).parents[1] / "fixtures" / "websocket" / "photos.json"
 TAP_FIXTURE = FIXTURE.with_name("obstacle_photo.json")
+PATROL_FIXTURE = FIXTURE.with_name("patrol_photos.json")
+RECORD = 1_700_090_000
 UNKNOWN_UID = "0" * 20
 PREFIX = "roborock_dashboard/"
 
@@ -784,3 +787,64 @@ async def test_obstacle_photo_takes_only_our_ids(
     for uid in ("FAKEPHOTO-AAA1", UIDS[0].upper(), f"{UIDS[0]}0", None):
         answer = await _ask(client, "obstacle_photo", entity, uid=uid)
         assert answer["error"]["code"] == "invalid_format"
+
+
+# The photos of a patrol at one place, for a tap.
+
+
+async def test_patrol_photos_answer_as_their_fixture(  # noqa: PLR0913, PLR0917 - fixtures
+    hass: HomeAssistant,
+    make_roborock_entry,
+    hass_storage: dict[str, Any],
+    hass_ws_client,
+    hass_client_no_auth,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Signed links to what is in memory, or a refusal; no link in the log."""
+    expected = json.loads(PATROL_FIXTURE.read_text())
+    entry, entity = await _setup(hass, make_roborock_entry, hass_storage, [])
+    manager = manager_of(entry, DUID)
+    pictures = (JPG, PNG)
+    # A record of the history, as the photos go with theirs.
+    with (
+        patch.object(manager.history, "get", return_value=object()),
+        patch.object(VacuumManager, "async_patrol_photos", autospec=True) as asked,
+    ):
+        manager.patrol_photos.record_id = RECORD
+        manager.patrol_photos._hold(0, pictures)
+        uids = manager.patrol_photos.uids(RECORD, 0)
+        asked.return_value = PatrolPhotoAnswer(uids=uids)
+        client = await hass_ws_client(hass)
+        answer = await _ask(client, "patrol_photos", entity, record=RECORD, point=0)
+        asked.assert_awaited_once_with(manager, RECORD, 0)
+        links = answer["result"]["urls"]
+        shape = re.compile(
+            r"/api/roborock_dashboard/photo/[0-9a-f]{16}/[0-9a-f]{20}\?authSig="
+        )
+        assert list(answer["result"]) == list(expected["result"]) == ["urls"]
+        assert all(map(shape.match, [*links, *expected["result"]["urls"]]))
+        http = await hass_client_no_auth()
+        served = [await (await http.get(link)).read() for link in links]
+        assert served == list(pictures)
+
+        refused = PatrolPhotoAnswer(error="no_photo", reason="the robot gave none")
+        asked.return_value = refused
+        answer = await _ask(client, "patrol_photos", entity, record=RECORD, point=0)
+        assert answer["error"] == expected["error"]
+    log = _ours(caplog)
+    assert "authSig" not in log
+    assert str(RECORD) not in log
+    assert all(uid not in log for uid in uids)
+
+
+async def test_patrol_photos_of_a_vacuum_not_loaded_are_unavailable(
+    hass: HomeAssistant,
+    make_roborock_entry,
+    hass_storage: dict[str, Any],
+    hass_ws_client,
+) -> None:
+    entry, entity = await _setup(hass, make_roborock_entry, hass_storage, [])
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    client = await hass_ws_client(hass)
+    answer = await _ask(client, "patrol_photos", entity, record=RECORD, point=0)
+    assert answer["error"]["code"] == "unavailable"

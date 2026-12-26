@@ -15,6 +15,7 @@ import json
 import logging
 import math
 from collections.abc import Mapping
+from datetime import UTC, date, timedelta
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any, cast, get_args
@@ -38,6 +39,7 @@ from custom_components.roborock_dashboard.manager import (
     CleanOrderCode,
     DeviceReadCode,
     PastMapStatus,
+    PatrolPhotoError,
     PhotoError,
     RoomSettingsAnswer,
     ScheduleReadCode,
@@ -46,17 +48,31 @@ from custom_components.roborock_dashboard.manager import (
     async_get_managers,
 )
 from custom_components.roborock_dashboard.map_bound import Kept
-from custom_components.roborock_dashboard.parsing import read_map_rooms
+from custom_components.roborock_dashboard.parsing import (
+    RoomPass,
+    cells_by_room,
+    read_map_rooms,
+)
 from custom_components.roborock_dashboard.parsing.clean_modes import (
     CleanModeFeatures,
     get_cleaning_settings,
 )
 from custom_components.roborock_dashboard.parsing.device_settings import DeviceBlock
+from custom_components.roborock_dashboard.parsing.room_settings import (
+    segment_of,
+    values_of,
+)
 from custom_components.roborock_dashboard.parsing.schedules import (
     Difference,
     TurnOnBlock,
 )
 from custom_components.roborock_dashboard.parsing.timers import CleanTimer
+from custom_components.roborock_dashboard.room_advice import (
+    AdviceInput,
+    PastClean,
+    ReasonCode,
+    room_advice,
+)
 from custom_components.roborock_dashboard.source import NO_MAP, ControlFeatures
 from custom_components.roborock_dashboard.websocket import (
     ADMINS_ONLY,
@@ -65,6 +81,7 @@ from custom_components.roborock_dashboard.websocket import (
     clean_order_payload,
     cleaning_payload,
     map_rooms_payload,
+    room_advice_payload,
     room_settings_payload,
     schedules_answer_payload,
 )
@@ -77,6 +94,11 @@ COMMANDS = json.loads(
     (Path(__file__).parents[1] / "fixtures" / "websocket" / "commands.json").read_text(
         encoding="utf-8"
     )
+)
+ROOM_ADVICE = json.loads(
+    (
+        Path(__file__).parents[1] / "fixtures" / "websocket" / "room_advice.json"
+    ).read_text(encoding="utf-8")
 )
 REQUESTS: dict[str, dict[str, Any]] = COMMANDS["requests"]
 ERRORS: dict[str, list[str]] = COMMANDS["errors"]
@@ -125,6 +147,10 @@ async def test_every_request_of_the_card_is_accepted(
         ("photo_update", {"uid": "0000000000000000000g"}),
         ("photo_delete", {"uid": "00000000000000000001" * 2}),
         ("obstacle_photo", {"uid": None}),
+        ("patrol_photos", {"record": "now"}),
+        ("patrol_photos", {"record": -1}),
+        ("patrol_photos", {"point": -1}),
+        ("patrol_photos", {"point": None}),
         ("control_set_setting", {"action": "app_stop"}),
         ("control_set_setting", {"setting": "speed"}),
         ("control_set_setting", {"option": ""}),
@@ -293,7 +319,11 @@ def test_a_time_of_a_setting_is_one_of_the_day_or_a_period(time: str) -> None:
 
 def test_the_codes_of_a_photo_refusal_are_the_listed_ones() -> None:
     """The card decides what each of them means to the user."""
-    assert sorted(get_args(PhotoError.__value__)) == sorted(ERRORS["obstacle_photo"])
+    codes = {*get_args(PhotoError.__value__)}
+    assert sorted(codes) == ERRORS["obstacle_photo"]
+    # A photo of a patrol may also be on its way still.
+    _, more = get_args(PatrolPhotoError.__value__)
+    assert sorted(codes | {*get_args(more)}) == ERRORS["patrol_photos"]
 
 
 def test_the_answers_of_a_control_are_the_listed_ones() -> None:
@@ -464,6 +494,7 @@ SETTINGS = {
     "settings_version": "fedcba9876543210",
     "rooms": [ROOM],
 }
+RESET = {key: value for key, value in SETTINGS.items() if key != "rooms"}
 ZONES = {
     "map": 0,
     "map_rooms_version": "0123456789abcdef",
@@ -543,6 +574,7 @@ SAVE_ONCE = {k: v for k, v in SAVE.items() if k != "days"} | {"date": "2026-12-0
             | {"settings": {k: v for k, v in ROOM.items() if k != "id"}},
         ),
         ("set_room_settings", SETTINGS),
+        ("reset_room_settings", RESET),
         (
             "set_room_settings",
             SETTINGS | {"rooms": [ROOM | {"id": room} for room in range(1, 33)]},
@@ -663,6 +695,13 @@ def test_the_schema_takes_each_action_up_to_its_limits(
         *(
             ("set_room_settings", {k: v for k, v in SETTINGS.items() if k != key})
             for key in SETTINGS
+        ),
+        # No rooms: it is of all of them, and never a change of some.
+        ("reset_room_settings", SETTINGS),
+        ("reset_room_settings", RESET | {"settings_version": None}),
+        *(
+            ("reset_room_settings", {k: v for k, v in RESET.items() if k != key})
+            for key in RESET
         ),
         ("order", ORDER | {"map": NO_MAP}),
         ("order", {key: v for key, v in ORDER.items() if key != "map_rooms_version"}),
@@ -1072,6 +1111,137 @@ async def test_a_room_settings_read_answers_as_the_examples(
     unread = await _send(client, request, entity)
     assert unread["result"] == examples["unavailable"]
     assert "features not read: ZeroDivisionError" in caplog.text
+
+
+def _ran(room: int, seconds: int, **more: Any) -> RoomPass:
+    item = RoomPass(room, seconds, True, 4, 3, 0, 2, None)
+    return dataclasses.replace(item, **more)
+
+
+def _advice(
+    table: tuple[dict[str, int], ...],
+    cleans: list[tuple[RoomPass, ...]],
+    floors: dict[int, int],
+    **more: Any,
+) -> dict[str, Any]:
+    """The suggestion for a home of the example's rooms, as it is sent."""
+    rooms = read_map_rooms(the_file(), 0)
+    given = AdviceInput(
+        rooms=cells_by_room(rooms),
+        floors=floors,
+        cleans=[PastClean(number, passes) for number, passes in enumerate(cleans)],
+        since={},
+        visit_days={},
+        ever_days={},
+        untold_days=[],
+        zone=UTC,
+        today=date(2026, 6, 30),
+        own={
+            segment_of(entry): values_of(entry, ROOM_FEATURES.clean_modes)
+            for entry in table
+        },
+        features=ROOM_FEATURES.clean_modes,
+        keeps_passes=True,
+    )
+    advice = room_advice(dataclasses.replace(given, **more))
+    known = RoomSettingsAnswer("ok", Kept(rooms.map, rooms.version, table))
+    return room_advice_payload(advice, ROOM_FEATURES, known)
+
+
+def advice_examples() -> dict[str, dict[str, Any]]:
+    """The examples of a suggestion; together they have every reason and none."""
+    # Room 1 only vacuums, with Max+, for which Max is suggested; 2 has no settings.
+    first = (
+        {"segment": 1, "fan_power": 108, "water_box_mode": 200, "mop_mode": 300},
+        {"segment": 3, "fan_power": 104, "water_box_mode": 203, "mop_mode": 300},
+    )
+    # Only room 3 has any, for a tiled floor.
+    tiled = ({"segment": 3, "fan_power": 104, "water_box_mode": 203, "mop_mode": 300},)
+    return {
+        # By the settings of `ROOM_TABLE`: room 1 is only vacuumed now, 2 a bedroom
+        # without any that is cleaned rarely, 3 an ordinary one on tiles in two passes.
+        "ok": _advice(
+            ROOM_TABLE,
+            [
+                (
+                    _ran(1, 900 + number, passes=1),
+                    _ran(2, 400, kind=2),
+                    _ran(3, 200, passes=1),
+                )
+                for number in range(3)
+            ],
+            {2: 3, 3: 4},
+            visit_days={
+                2: [date(2026, 6, 30) - timedelta(days=day) for day in (1, 7, 15)]
+            },
+        ),
+        # After one clean, of rooms 1 and 2: the suction is that of the settings of
+        # room 1, the rest the defaults.
+        "ok_first_clean": _advice(
+            first, [(_ran(1, 300, water=0), _ran(2, 400))], {3: 4}
+        ),
+        # Room 1 was never mopped, and 2 is a kitchen, which gets more water on tiles.
+        "ok_dry_and_floor": _advice(
+            tiled,
+            [
+                (_ran(1, 300, water=0), _ran(2, 400, kind=14), _ran(3, 200))
+                for _ in range(3)
+            ],
+            {2: 3, 3: 4},
+        ),
+    }
+
+
+def test_the_examples_of_the_advice_are_what_the_integration_builds() -> None:
+    built = advice_examples()
+    assert {name: as_json(answer) for name, answer in built.items()} == {
+        name: as_json(answer)
+        for name, answer in ROOM_ADVICE["examples"].items()
+        if answer["code"] == "ok"
+    }
+    reasons = [
+        tuple(reason["code"] for reason in goal["reasons"])
+        for answer in built.values()
+        for room in answer["rooms"]
+        for goal in room["goals"].values()
+    ]
+    assert {code for codes in reasons for code in codes} == set(
+        get_args(ReasonCode.__value__)
+    )
+    assert {(), ("basic",), ("own", "basic")} <= set(reasons)
+
+
+async def test_an_advice_answers_as_the_examples(
+    hass: HomeAssistant,
+    make_roborock_entry,
+    hass_ws_client,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    core, _, (entity,) = await _setup(hass, make_roborock_entry, "a")
+    client = await hass_ws_client(hass)
+    request, examples = REQUESTS["room_advice"], ROOM_ADVICE["examples"]
+    assert ROOM_ADVICE["codes"] == list(
+        dict.fromkeys(answer["code"] for answer in examples.values())
+    )
+    assert ERRORS["room_advice"] == []
+    send = core.runtime_data.v1[0].properties_api.command.send
+    before = len(send.call_args_list)
+
+    # The test vacuum has no such mode, the other is not there.
+    without = await _send(client, request, entity)
+    assert without["result"] == examples["unsupported"]
+    nothing = await _send(client, request, "vacuum.nothing")
+    assert nothing["result"] == examples["unavailable"]
+
+    # One that has it, but whose rooms are not known.
+    manager = async_get_managers(hass)[0]
+    monkeypatch.setattr(manager.source, "features", lambda: ROOM_FEATURES)
+    unread = await _send(client, request, entity)
+    assert unread["result"] == examples["unavailable"]
+    monkeypatch.setattr(manager.source, "features", Mock(side_effect=ZeroDivisionError))
+    broken = await _send(client, request, entity)
+    assert broken["result"] == examples["unavailable"]
+    assert len(send.call_args_list) == before
 
 
 async def test_a_change_of_the_rooms_is_answered_with_their_settings(

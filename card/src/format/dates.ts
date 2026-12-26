@@ -37,9 +37,10 @@ export function beganAt({ begin }: { begin: string | null }): number {
 export const DATE_LOCALES = { en: 'en-GB', pl: 'pl-PL' };
 
 /**
- * The day of a time for a narrow cell: today or yesterday, then a short weekday
- * and the day and month as numbers (Sat 13.06); a day of another year has no
- * weekday and ends in the two-digit year (13.06.25).
+ * The day of a time for a narrow cell: today or yesterday, then a short weekday with
+ * the day and month, in Polish as numbers (sob 13.06), in English with the month by
+ * its short name (Sat 13 Jun); a day of another year has no weekday and ends in the
+ * two-digit year (13.06.25), in English in the year (13 Jun 2025).
  */
 export function shortDayLabel(iso: string | null, now: Date, t: Translate, language: string): string {
   const date = toDate(iso);
@@ -53,16 +54,27 @@ export function shortDayLabel(iso: string | null, now: Date, t: Translate, langu
   if (day === new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1).toDateString()) {
     return t('format.yesterday');
   }
+  const locale = localeFor(language);
+  const otherYear = date.getFullYear() !== now.getFullYear();
+  if (locale === 'en') {
+    return new Intl.DateTimeFormat(DATE_LOCALES.en, {
+      weekday: otherYear ? undefined : 'short',
+      day: 'numeric',
+      month: 'short',
+      year: otherYear ? 'numeric' : undefined,
+    })
+      .format(date)
+      .replace(',', '');
+  }
   const two = (n: number) => String(n).padStart(2, '0');
   const numbers = `${two(date.getDate())}.${two(date.getMonth() + 1)}`;
-  if (date.getFullYear() !== now.getFullYear()) {
+  if (otherYear) {
     return `${numbers}.${two(date.getFullYear() % 100)}`;
   }
-  const locale = localeFor(language);
   // Polish short weekdays end in a dot, which the date after it does not need;
   // Sunday is "niedz.", too wide for the cell, and "nd" in the usual short form.
   const weekday =
-    locale === 'pl' && date.getDay() === 0
+    date.getDay() === 0
       ? 'nd'
       : new Intl.DateTimeFormat(DATE_LOCALES[locale], { weekday: 'short' })
           .format(date)

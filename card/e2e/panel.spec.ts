@@ -2,7 +2,7 @@
 // the page does not; narrow, on a low window and in other views the page does.
 import type { Locator, Page } from '@playwright/test';
 import type { RoborockDashboardCard } from '../src/card/element';
-import { CORE_MAP, DRAWN_MAP, expect, loadedMap, openDemo, settled, sticking, test } from './card';
+import { CORE_MAP, DRAWN_MAP, expect, focusUnder, highSteps, loadedMap, openDemo, openTab, settled, sticking, test } from './card';
 
 // The demo dates its cleans from now: with the date fixed, so are the times.
 const NOON = new Date('2026-06-15T12:00:00Z');
@@ -52,9 +52,6 @@ async function openPanel(page: Page, params: Parameters<typeof openDemo>[1] = {}
   await page.clock.setFixedTime(NOON);
   return openDemo(page, { view: 'panel', ...params });
 }
-
-const tab = (card: Locator, name: 'Now' | 'History') =>
-  card.getByRole('button', { name, exact: true });
 
 /**
  * The page does not scroll, the card fills the window below the header of 56 px,
@@ -128,7 +125,7 @@ for (const screen of [
     test('the history with all its cleans, and a long timeline', async ({ page }) => {
       // The made state: the recorded cleans are too few to scroll on a 4K screen.
       const card = await openPanel(page, { state: 'idle' });
-      await tab(card, 'History').click();
+      await openTab(card, 'History');
       await card.getByRole('button', { name: 'Show older', exact: true }).click();
       await expect(card.locator('.record')).toHaveCount(24);
       await expectStill(page, card);
@@ -150,7 +147,7 @@ for (const screen of [
 }
 
 // Low enough that the cleans do not fit List. The cleans here have no map
-// ('no-map'), so the heading and the facts fit under the line "No map" and the
+// ('no-map'), so the heading and the facts fit under the line that there is no map and the
 // steps of the timeline stand beside them; with a map they would not fit under
 // it (cramped, history-map.spec.ts). The recorded steps of such a clean fit
 // their column: that they scroll, and leave List alone, is pinned with a map
@@ -160,7 +157,7 @@ test.describe('the columns of a low panel view', { tag: '@desktop' }, () => {
 
   test('the list scrolls alone beside the timeline', async ({ page }) => {
     const card = await openPanel(page, { state: 'no-map' });
-    await tab(card, 'History').click();
+    await openTab(card, 'History');
     await card.locator('.record').nth(LONG).click();
     await expect.poll(() => card.locator('.past-steps .step').count()).toBeGreaterThan(5);
     await expectStill(page, card);
@@ -190,7 +187,7 @@ test.describe('the columns of a low panel view', { tag: '@desktop' }, () => {
     test(`the regions are named and scroll with the keyboard (${height} high, ${state})`, async ({ page }) => {
       await page.setViewportSize({ width: 1440, height });
       const card = await openPanel(page, { state });
-      await tab(card, 'History').click();
+      await openTab(card, 'History');
       await card.locator('.record').nth(LONG).click();
       await expect.poll(() => card.locator('.past-steps .step').count()).toBeGreaterThan(5);
       // Two regions, and none inside another.
@@ -250,6 +247,7 @@ test('"Show earlier" does not jump', async ({ page }) => {
 
 test.describe('the steps of a running clean in the panel view', { tag: '@desktop' }, () => {
   async function openSteps(page: Page) {
+    await highSteps(page);
     const card = await openPanel(page, { state: 'more-steps' });
     await loadedMap(card);
     const steps = card.locator('.steps-list');
@@ -327,7 +325,7 @@ for (const [width, last] of [
   test(`each column of the statistics scrolls to its end (${width} px)`, { tag: '@desktop' }, async ({ page }) => {
     await page.setViewportSize({ width, height: 660 });
     const card = await openPanel(page, { state: 'statistics' });
-    await tab(card, 'History').click();
+    await openTab(card, 'History');
     await card.getByRole('radio', { name: 'Statistics', exact: true }).click();
     await expect(card.locator('.part-dates')).toBeVisible();
     await expectStill(page, card);
@@ -349,7 +347,7 @@ test('at 900 px the facts and timeline of a clean scroll as one', { tag: '@deskt
 }) => {
   await page.setViewportSize({ width: 900, height: 700 });
   const card = await openPanel(page);
-  await tab(card, 'History').click();
+  await openTab(card, 'History');
   await card.locator('.record').nth(LONG).click();
   await expect.poll(() => card.locator('.past-steps .step').count()).toBeGreaterThan(5);
   await expect(card.locator('.shell')).toHaveClass('shell medium fixed');
@@ -381,11 +379,12 @@ test('under a very long state the header wraps and the map and the details keep 
   const card = await openPanel(page, { state: 'idle' });
   await loadedMap(card);
   await card.evaluate((element: RoborockDashboardCard) => {
-    // Core's words for the state: the demo's mop drying switch is left out, so that the label is not "Docked · drying".
+    // Core's words for the state, which the card gives of one like "Returning".
     const hass = element.hass!;
     element.hass = {
       ...hass,
       entities: { 'vacuum.demo_robot': hass.entities['vacuum.demo_robot'] },
+      states: { ...hass.states, 'vacuum.demo_robot': { ...hass.states['vacuum.demo_robot']!, state: 'returning' } },
       formatEntityState: () => 'a very long state '.repeat(200),
     };
   });
@@ -442,9 +441,9 @@ async function expectPageScrolls(page: Page, card: Locator, last: Locator) {
 
 for (const { name, view, height, end } of [
   // What ends lowest: the steps of the timeline in one column of the low panel,
-  // the parts of the dock in List in the card view.
+  // the row Maintenance of the dock in List in the card view.
   { name: 'a low panel view', view: 'panel', height: 480, end: '.step' },
-  { name: 'a view other than the panel view', view: 'card', height: 600, end: '.parts .part' },
+  { name: 'a view other than the panel view', view: 'card', height: 600, end: '.maintenance' },
 ] as const) {
   test(`${name} scrolls the page`, { tag: '@desktop' }, async ({ page }) => {
     await page.setViewportSize({ width: 1440, height });
@@ -460,7 +459,29 @@ test('a narrow panel view scrolls the page', async ({ page }) => {
   await loadedMap(card);
   await expect(card.locator('.shell')).toHaveClass('shell narrow');
   await expectPageScrolls(page, card, card.locator('.step').last());
-  await tab(card, 'History').click();
+  await openTab(card, 'History');
   await expect(card.locator('.record')).toHaveCount(20);
   await expectPageScrolls(page, card, card.getByRole('button', { name: 'Show older' }));
+});
+
+test('Clean stays in view while the room settings are open, and the legend of When cleaned under the map', { tag: '@desktop' }, async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  let card = await openDemo(page, { state: 'room-settings', view: 'panel' });
+  await loadedMap(card);
+  await card.getByRole('button', { name: /^Room settings/ }).click();
+  await expect(card.locator('.room-rows')).toBeVisible();
+  await expect(card.locator('.zone-list .control-clean')).toBeInViewport({ ratio: 1 });
+  // What the keyboard reaches comes into view above it.
+  expect(await focusUnder(card, card.locator('.part-controls'), card.locator('.part-controls > .control-row'))).toEqual([]);
+  card = await openDemo(page, { state: 'when-cleaned', view: 'panel' });
+  await loadedMap(card);
+  await card.locator('.map-layers-button').click();
+  await card.getByRole('switch', { name: 'When cleaned' }).click();
+  const legend = card.locator('.when-cleaned');
+  await expect(legend).toBeVisible();
+  // Under the lower edge of the map's box, where its buttons stand, not at the end of a high column.
+  const buttons = (await card.locator('.map-controls').boundingBox())!;
+  const under = (await legend.boundingBox())!.y - (buttons.y + buttons.height);
+  expect(under).toBeGreaterThanOrEqual(0);
+  expect(under).toBeLessThan(40);
 });

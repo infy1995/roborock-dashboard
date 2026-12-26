@@ -4,13 +4,8 @@
 // viewer is its user; what stands in it is the caller's.
 import type { ComponentChildren, RefObject } from 'preact';
 import { useLayoutEffect, useRef } from 'preact/hooks';
+import { QUICK } from './press';
 import { markMore } from './region';
-
-/**
- * How soon after the dialog opened a press still belongs to the double click or
- * tap whose first click opened it, in milliseconds: the time of a double click.
- */
-const QUICK = 500;
 
 export function ModalDialog({
   dialogRef,

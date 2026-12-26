@@ -1,8 +1,11 @@
 import asyncio
+import gc
 import json
 import logging
+import struct
 from collections.abc import Callable
-from contextlib import nullcontext
+from contextlib import nullcontext, suppress
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -24,14 +27,17 @@ from roborock.exceptions import (
     RoborockTimeout,
     RoborockUnsupportedFeature,
 )
+from roborock.map.map_parser import DEFAULT_DRAWABLES, MapParserConfig
 from roborock.protocols.v1_protocol import (
     RequestMessage,
     SecurityData,
     create_blob_response_decoder,
+    decode_rpc_response,
 )
 from roborock.roborock_message import RoborockMessage, RoborockMessageProtocol
 from roborock.roborock_typing import RoborockCommand
 from roborock.util import RoborockLoggerAdapter
+from vacuum_map_parser_base.config.drawable import Drawable
 from vacuum_map_parser_base.map_data import MapData, Obstacle, ObstacleDetails
 
 from custom_components.roborock_dashboard import source as source_module
@@ -43,6 +49,7 @@ from custom_components.roborock_dashboard.parsing import (
     ObstaclePhotoRef,
     PastMap,
     PastMapUnavailable,
+    PatrolPoint,
     cut_layers,
     parse_record_response,
 )
@@ -68,6 +75,7 @@ from custom_components.roborock_dashboard.source import (
     PastMapsRefused,
     PastMapsUnsupported,
     PhotoMissing,
+    PhotoNotSent,
     PhotoRefused,
     PhotosUnsupported,
     PhotoTimeout,
@@ -82,9 +90,16 @@ from tests.contract import (
     assert_record_contract,
     assert_record_timeline_contract,
 )
-from tests.map_helpers import block, layered_map_file, map_file
+from tests.map_helpers import (
+    block,
+    layered_map_file,
+    map_file,
+    patrol_photo_body,
+    patrol_points_block,
+)
 from tests.parsing.test_blob import PART, blob, cut, frame
 from tests.parsing.test_obstacles import at, picture
+from tests.sim.house import HOUSE, KITCHEN, MapState
 from tests.timeline_helpers import BASE, page, stored
 
 FIXTURE = Path(__file__).parents[1] / "fixtures" / "live_timeline_page.json"
@@ -1038,6 +1053,16 @@ OUR_FAILURES = [
     RoborockConnectionException("Not connected to device"),
     RoborockTimeout("made-up"),
     RoborockException(),
+    RoborockException("Error subscribing to topic: made-up"),
+    RoborockException("Error starting MQTT session: made-up"),
+    RoborockException("Unexpected error starting session: made-up"),
+    RoborockException("Authorization error starting MQTT session: made-up"),
+    RoborockException("Failed to encode MQTT message: made-up"),
+    RoborockException("Failed to send message: made-up"),
+    RoborockException("Failed to connect to device with any known protocol"),
+    RoborockException("Not connected to device"),
+    RoborockException("Network info failed for device made-up"),
+    RoborockException("Error connecting to local device made-up"),
 ]
 
 
@@ -1448,6 +1473,68 @@ async def test_a_cut_off_answer_has_no_layers(
     assert found.layers_error == "truncated"
     assert layers is None
     assert caplog.messages.count("Past map layers not cut: truncated") == 2
+
+
+_PATROL_WAY = HOUSE.sweep(KITCHEN)
+_X, _Y = HOUSE.center(KITCHEN)
+_OBSTACLE = struct.pack("<HHH", _X, _Y, 3)
+
+
+@pytest.mark.parametrize(
+    ("drawable", "mark"),
+    [
+        (Drawable.MOP_PATH, block(18, b"\x01" * len(_PATROL_WAY))),
+        (Drawable.OBSTACLES, block(13, _OBSTACLE, count=1)),
+        (Drawable.IGNORED_OBSTACLES, block(14, _OBSTACLE, count=1)),
+        (Drawable.OBSTACLES_WITH_PHOTO, block(15, _OBSTACLE, count=1)),
+        (Drawable.IGNORED_OBSTACLES_WITH_PHOTO, block(16, _OBSTACLE, count=1)),
+        (
+            Drawable.ZONES,
+            block(6, struct.pack("<HHHH", _X, _Y, _X + 900, _Y + 900), count=1),
+        ),
+    ],
+    ids=lambda value: value.name if isinstance(value, Drawable) else "",
+)
+async def test_the_map_of_a_patrol_is_drawn_without_the_marks_of_cleans(
+    drawable: Drawable, mark: bytes
+) -> None:
+    """With core's option on, where what is of an earlier clean would show."""
+    raw = HOUSE.map_bytes(MapState(path=_PATROL_WAY, obstacles=()))
+    drawables = [name for name, on in DEFAULT_DRAWABLES.items() if on]
+    config = MapParserConfig(drawables=[*drawables, drawable])
+
+    async def drawn(answer: bytes, *, patrol: bool) -> PastMap:
+        api, robot = make_map_api(answer=answer)
+        api.map_content.converter = MapContentTrait(config).converter
+        found = await RawCommandSource(api).record_map(1700000000, patrol=patrol)
+        robot.send.assert_awaited_once_with(
+            RoborockCommand.GET_CLEAN_RECORD_MAP, params={"start_time": 1700000000}
+        )
+        return found
+
+    plain = await drawn(raw, patrol=False)
+    assert (await drawn(raw + mark, patrol=False)).png != plain.png
+    patrol = await drawn(raw + mark, patrol=True)
+    assert patrol.png == plain.png
+    # Its layers are not even cut.
+    assert (patrol.layers, patrol.layers_error) == (None, None)
+    assert plain.layers
+
+
+@pytest.mark.parametrize(
+    "answer", [b"no map file", layered_map_file() + b"\x03\x00\x08\x00"]
+)
+async def test_the_map_of_a_patrol_that_cannot_be_cut_is_unparseable(
+    answer: bytes, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.DEBUG, logger="custom_components.roborock_dashboard")
+    api, robot = make_map_api(answer=answer, parsed=_past_content())
+    with pytest.raises(PastMapUnavailable) as raised:
+        await RawCommandSource(api).record_map(1700000000, patrol=True)
+    assert raised.value.reason == "unparseable"
+    robot.send.assert_awaited_once()
+    robot.parse.assert_not_awaited()
+    assert "Past map answer unreadable: MapFileParseError" in caplog.messages
 
 
 async def test_record_layers_sends_the_same_request_and_never_reads_the_picture() -> (
@@ -2208,3 +2295,417 @@ def test_the_next_change_replaces_the_hold(camera: SimpleNamespace) -> None:
     assert source.camera_status() == 10662
     assert source.follow_camera_status() is None
     assert camera.run.camera_hold is None
+
+
+# The photos of a patrol. The id, the place, the key and the nonce are made up, and
+# long enough that they cannot be found in a log line by chance.
+PATROL_POINT = PatrolPoint(1_711_222_333, 23457, 34568, 2)
+PATROL_KEY = {"e": "10001", "n": "MADEUPPUBLICKEY"}
+PATROL_NONCE = b"madeupnonce16byt"
+WHOLE_JPEG = b"\xff\xd8\xff" + b"synthetic" + b"\xff\xd9"
+OTHER_JPEG = b"\xff\xd8\xff" + b"the second one" + b"\xff\xd9"
+SECRETS = (
+    "1711222333",
+    "23457",
+    "34568",
+    "MADEUPPUBLICKEY",
+    PATROL_NONCE.hex(),
+    PATROL_NONCE.hex().upper(),
+    "madeupnonce",
+    "made-up endpoint",
+    "secret of the robot",
+)
+
+
+def rpc_reply(request_id: int, **answer: object) -> RoborockMessage:
+    """The ordinary reply of the robot to a request, as the library decodes it."""
+    point = json.dumps({"id": request_id, **answer})
+    return RoborockMessage(
+        protocol=RoborockMessageProtocol.RPC_RESPONSE,
+        payload=json.dumps({"dps": {"102": point}, "t": 1000}).encode(),
+        seq=3,
+        random=11111,
+        timestamp=1000,
+    )
+
+
+def patrol_frames(
+    request_id: int, *pictures: bytes, parts: int = 1
+) -> list[RoborockMessage]:
+    """The frames of an answer with these pictures, its body not packed."""
+    payload = bytearray(blob(body=patrol_photo_body(*pictures)))
+    payload[8:12] = request_id.to_bytes(4, "little")
+    pieces = cut(bytes(payload), parts)
+    return [
+        *(frame(piece, i, protocol=PART) for i, piece in enumerate(pieces[:-1], 1)),
+        frame(pieces[-1], parts),
+    ]
+
+
+class KeyTransport(Transport):
+    """Answers the request for the key with what `key` gives."""
+
+    def __init__(self, key: AsyncMock) -> None:
+        super().__init__(lambda _: [])
+        self.key = key
+
+    async def publish(self, message: RoborockMessage) -> None:
+        request = self.sent[-1]
+        found = await self.key(request.method)
+        for listener in list(self.listeners):
+            listener(rpc_reply(request.request_id, result=found))
+
+
+def at_once(_seconds: float, action: Callable[[], None]) -> Callable[[], None]:
+    """Nothing comes late here: the filter of the log goes with the request."""
+    action()
+    return lambda: None
+
+
+def patrol_source(api: SimpleNamespace) -> RawCommandSource:
+    return RawCommandSource(api, later=at_once)
+
+
+def make_patrol_api(
+    answer: Callable[[int], list[RoborockMessage]], **changes: Any
+) -> tuple[SimpleNamespace, SimpleNamespace]:
+    api, robot = make_photo_api(answer, **changes)
+    api.device_features = SimpleNamespace(is_video_patrol_supported=True)
+    robot.key.return_value = {"pub_key": PATROL_KEY}
+    keys = KeyTransport(robot.key)
+    strategy = RpcStrategy(
+        name="mqtt", channel=keys, encoder=keys.encode, decoder=decode_rpc_response
+    )
+    api.obstacle_photos._rpc_channel._rpc_channel = RpcChannel(
+        lambda: [strategy],
+        RoborockLoggerAdapter(duid="fake", logger=logging.getLogger("fake")),
+    )
+    api.obstacle_photos._rpc_channel._security_data = SecurityData(
+        endpoint="made-up endpoint", nonce=PATROL_NONCE
+    )
+    return api, robot
+
+
+async def test_patrol_photos_are_asked_by_task_and_place() -> None:
+    api, robot = make_patrol_api(
+        lambda i: [*patrol_frames(i, WHOLE_JPEG, OTHER_JPEG), rpc_reply(i, result="ok")]
+    )
+    source = patrol_source(api)
+    assert source.supports_patrol_photos is True
+    assert await source.patrol_photos(PATROL_POINT) == (WHOLE_JPEG, OTHER_JPEG)
+    robot.key.assert_awaited_once_with(RoborockCommand.GET_RANDOM_PKEY)
+    [request] = robot.transport.sent
+    assert request.method == "get_patrol_photo"
+    # No ``data_filter`` around them, as for an obstacle.
+    assert request.params == {
+        "security": {"pub_key": PATROL_KEY, "cipher_suite": 0},
+        "endpoint": "made-up endpoint",
+        "nonce": PATROL_NONCE.hex().lower(),
+        "task_id": 1_711_222_333,
+        "x": 23457,
+        "y": 34568,
+        "type": 1,
+    }
+
+
+async def test_patrol_photos_in_several_frames_after_the_reply() -> None:
+    api, _ = make_patrol_api(
+        lambda i: [
+            rpc_reply(i, result=["ok"]),
+            *patrol_frames(i, WHOLE_JPEG, OTHER_JPEG, parts=3),
+        ]
+    )
+    found = await patrol_source(api).patrol_photos(PATROL_POINT)
+    assert found == (WHOLE_JPEG, OTHER_JPEG)
+
+
+async def test_patrol_photos_do_not_take_what_answers_another_request() -> None:
+    api, _ = make_patrol_api(
+        lambda i: [
+            rpc_reply(i + 1, error={"code": -1, "message": "made-up"}),
+            *patrol_frames(i, WHOLE_JPEG),
+            # Late ones change nothing any more.
+            rpc_reply(i, error={"code": -1, "message": "made-up"}),
+        ]
+    )
+    assert await patrol_source(api).patrol_photos(PATROL_POINT) == (WHOLE_JPEG,)
+
+
+def too_large(request_id: int) -> RoborockMessage:
+    """A frame whose header tells of more than we take."""
+    [whole] = patrol_frames(request_id, WHOLE_JPEG)
+    payload = bytearray(whole.payload or b"")
+    payload[20:24] = b"\xff" * 4
+    return replace(whole, payload=bytes(payload))
+
+
+@pytest.mark.parametrize(
+    "refused",
+    [
+        pytest.param(too_large, id="picture"),
+        pytest.param(lambda i: rpc_reply(i, result=1.5), id="reply"),
+    ],
+)
+async def test_an_unreadable_answer_ends_only_its_own_request(
+    refused: Callable[[int], RoborockMessage], caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.DEBUG, logger=source_module.__name__)
+    said = "Patrol photo answer refused: "
+    api, _ = make_patrol_api(
+        lambda i: [
+            refused(i + 1),
+            # One that cannot be read at all is nobody's.
+            RoborockMessage(RoborockMessageProtocol.RPC_RESPONSE, b"no json"),
+            *(replace(f, random=5) for f in patrol_frames(i, WHOLE_JPEG)),
+        ]
+    )
+    assert await patrol_source(api).patrol_photos(PATROL_POINT) == (WHOLE_JPEG,)
+    assert said not in caplog.text
+    # At once, without the wait for a timeout.
+    api, _ = make_patrol_api(lambda i: [refused(i)])
+    with pytest.raises(PhotoMissing):
+        await patrol_source(api).patrol_photos(PATROL_POINT)
+    assert said in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("answer", "why"),
+    [
+        pytest.param(
+            lambda i: [
+                rpc_reply(i, error={"code": 1, "message": "secret of the robot"})
+            ],
+            "RoborockException",
+            id="error",
+        ),
+        pytest.param(
+            lambda i: [rpc_reply(i, result="unknown_method")],
+            "RoborockUnsupportedFeature",
+            id="unknown",
+        ),
+        pytest.param(patrol_frames, "no whole picture", id="no picture"),
+        pytest.param(
+            lambda i: patrol_frames(i, b"<html>"), "no whole picture", id="no jpeg"
+        ),
+        pytest.param(lambda i: [too_large(i)], "RoborockException", id="too large"),
+        pytest.param(
+            lambda i: [rpc_reply(i, result=1.5)], "RoborockException", id="no result"
+        ),
+    ],
+)
+async def test_an_answer_without_patrol_photos_is_no_timeout(
+    answer: Callable[[int], list[RoborockMessage]],
+    why: str,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """The robot answered, so nothing counts as silence, here or in the library."""
+    caplog.set_level(logging.DEBUG, logger=source_module.__name__)
+    api, robot = make_patrol_api(answer)
+    with (
+        patch.object(v1_channel, "_TIMEOUT", 0.05),
+        pytest.raises(PhotoMissing, match=r"^no photo in the answer$"),
+    ):
+        await patrol_source(api).patrol_photos(PATROL_POINT)
+    robot.health.on_timeout.assert_not_awaited()
+    assert f"Patrol photos not in the answer: {why}" in caplog.messages
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        pytest.param(lambda i: [rpc_reply(i, result=["ok"])], id="ok alone"),
+        pytest.param(
+            lambda i: [
+                rpc_reply(i, result=["ok"]),
+                *patrol_frames(i, WHOLE_JPEG, parts=3)[:-1],
+            ],
+            id="a frame lost",
+        ),
+    ],
+)
+async def test_photos_that_do_not_come_after_the_reply_are_not_called_gone(
+    answer: Callable[[int], list[RoborockMessage]], caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.DEBUG, logger=source_module.__name__)
+    api, robot = make_patrol_api(answer)
+    with patch.object(v1_channel, "_TIMEOUT", 0.05), pytest.raises(PhotoNotSent):
+        await patrol_source(api).patrol_photos(PATROL_POINT)
+    robot.health.on_timeout.assert_not_awaited()
+    assert "Patrol photos did not come after the answer" in caplog.messages
+
+
+@pytest.mark.parametrize("asked", ["key", "photos"])
+async def test_an_error_that_nobody_takes_has_no_text_of_the_robot(asked: str) -> None:
+    """The library's future keeps the error when the sending then fails."""
+    api, robot = make_patrol_api(lambda i: [])
+    [strategy] = api.obstacle_photos._rpc_channel._rpc_channel._rpc_strategies_cb()
+    transport = strategy.channel if asked == "key" else robot.transport
+
+    async def publish(_message: RoborockMessage) -> None:
+        number = transport.sent[-1].request_id
+        error = {"code": 1, "message": "secret of the robot"}
+        for listener in list(transport.listeners):
+            listener(rpc_reply(number, error=error))
+        raise RoborockException("Failed to publish MQTT message: made up")
+
+    transport.publish = publish
+    told: list[str] = []
+    asyncio.get_running_loop().set_exception_handler(
+        lambda _loop, context: told.append(str(context))
+    )
+    with pytest.raises((PhotoMissing, RoborockException)):
+        await patrol_source(api).patrol_photos(PATROL_POINT)
+    gc.collect()
+    assert "an error answer" in "".join(told)
+    assert "secret" not in "".join(told)
+
+
+async def test_photos_that_came_before_the_sending_failed_are_not_called_gone(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.DEBUG, logger=source_module.__name__)
+    api, robot = make_patrol_api(lambda i: [])
+    transport = robot.transport
+
+    async def publish(_message: RoborockMessage) -> None:
+        for part in patrol_frames(transport.sent[-1].request_id, WHOLE_JPEG):
+            for listener in list(transport.listeners):
+                listener(part)
+        raise RoborockException("Failed to publish MQTT message: made up")
+
+    transport.publish = publish
+    with pytest.raises(PhotoNotSent):
+        await patrol_source(api).patrol_photos(PATROL_POINT)
+    assert "Patrol photos not in the answer" not in caplog.text
+
+
+async def test_a_robot_silent_about_patrol_photos_restarts_no_connection() -> None:
+    api, robot = make_patrol_api(lambda i: [])
+    with patch.object(v1_channel, "_TIMEOUT", 0.01), pytest.raises(PhotoTimeout):
+        await patrol_source(api).patrol_photos(PATROL_POINT)
+    robot.health.on_timeout.assert_not_awaited()
+
+
+@pytest.mark.parametrize(
+    ("error", "raised"),
+    [
+        (
+            RoborockException({"code": 1, "message": "secret of the robot"}),
+            PhotoRefused,
+        ),
+        (RoborockException("Command timed out after 10.0s"), PhotoTimeout),
+        (RoborockConnectionException("secret of the robot"), RoborockException),
+    ],
+)
+async def test_without_a_key_no_patrol_photo_is_asked(
+    error: RoborockException, raised: type[Exception]
+) -> None:
+    api, robot = make_patrol_api(lambda i: [], key_error=error)
+    with pytest.raises(raised) as caught:
+        await patrol_source(api).patrol_photos(PATROL_POINT)
+    assert "secret" not in str(caught.value)
+    assert robot.transport.sent == []
+
+
+async def test_a_key_answer_without_a_key_is_refused() -> None:
+    api, robot = make_patrol_api(lambda i: [])
+    robot.key.return_value = ["ok"]
+    with pytest.raises(PhotoRefused, match="no key"):
+        await patrol_source(api).patrol_photos(PATROL_POINT)
+    assert robot.transport.sent == []
+
+
+async def test_a_key_answer_that_cannot_be_read_is_no_silence(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.DEBUG, logger=source_module.__name__)
+    api, robot = make_patrol_api(lambda i: patrol_frames(i, WHOLE_JPEG))
+    robot.key.return_value = 1.5
+    with pytest.raises(PhotoRefused, match="an error answer"):
+        await patrol_source(api).patrol_photos(PATROL_POINT)
+    assert "Patrol photo answer refused: " in caplog.text
+    assert robot.transport.sent == []
+
+
+async def test_a_key_answer_to_another_request_that_cannot_be_read_is_passed_over() -> (
+    None
+):
+    api, robot = make_patrol_api(lambda i: patrol_frames(i, WHOLE_JPEG))
+    [strategy] = api.obstacle_photos._rpc_channel._rpc_channel._rpc_strategies_cb()
+    keys = strategy.channel
+
+    async def key(_method: object) -> dict[str, object]:
+        for listener in list(keys.listeners):
+            listener(rpc_reply(keys.sent[-1].request_id + 1, result=1.5))
+            listener(RoborockMessage(RoborockMessageProtocol.RPC_RESPONSE, b"no json"))
+        return {"pub_key": PATROL_KEY}
+
+    robot.key.side_effect = key
+    assert await patrol_source(api).patrol_photos(PATROL_POINT) == (WHOLE_JPEG,)
+
+
+async def test_a_failure_to_send_tells_no_more_than_its_type() -> None:
+    api, robot = make_patrol_api(lambda i: [])
+    robot.transport.publish = AsyncMock(
+        side_effect=RoborockException("Failed to publish MQTT message: 23457")
+    )
+    with pytest.raises(RoborockException) as caught:
+        await patrol_source(api).patrol_photos(PATROL_POINT)
+    assert str(caught.value) == "a patrol photo request failed: RoborockException"
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        lambda i: [*patrol_frames(i, WHOLE_JPEG), rpc_reply(i, result=["ok"])],
+        lambda i: [rpc_reply(i, error={"code": 1, "message": "secret of the robot"})],
+        lambda i: [frame(b"no blob", 1), rpc_reply(i, result={"a": 23457})],
+    ],
+)
+async def test_patrol_photos_leave_nothing_in_any_log(
+    answer: Callable[[int], list[RoborockMessage]], caplog: pytest.LogCaptureFixture
+) -> None:
+    """Every logger, the library's too: it logs the parameters of its requests."""
+    caplog.set_level(logging.DEBUG)
+    api, _ = make_patrol_api(answer)
+    with (
+        patch.object(v1_channel, "_TIMEOUT", 0.05),
+        suppress(PhotoMissing, PhotoNotSent),
+    ):
+        await patrol_source(api).patrol_photos(PATROL_POINT)
+    for secret in SECRETS:
+        assert secret not in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("features", "has_photos"),
+    [
+        (SimpleNamespace(is_video_patrol_supported=False), True),
+        (SimpleNamespace(), True),
+        (None, True),
+        (SimpleNamespace(is_video_patrol_supported=True), False),
+    ],
+)
+async def test_a_robot_without_patrol_photos_is_not_asked(
+    features: object, has_photos: bool
+) -> None:
+    api, robot = make_patrol_api(lambda i: [])
+    api.device_features = features
+    if not has_photos:
+        api.obstacle_photos = None
+    source = patrol_source(api)
+    assert source.supports_patrol_photos is False
+    with pytest.raises(PhotosUnsupported):
+        await source.patrol_photos(PATROL_POINT)
+    robot.key.assert_not_awaited()
+
+
+async def test_the_map_of_a_patrol_tells_its_places_with_photos() -> None:
+    raw = map_file(patrol_points_block(5, (10, 20, 1), (30, 40, 0)))
+    api, _ = make_map_api(raw, parsed=_past_content())
+    source = RawCommandSource(api)
+    patrol = await source.record_map(1700000000, patrol=True)
+    assert patrol.patrol_points == (PatrolPoint(5, 10, 20, 1),)
+    assert "patrol_points" not in repr(patrol)
+    # Only of a patrol: the map of a clean is not looked through for them.
+    assert (await source.record_map(1700000000)).patrol_points == ()

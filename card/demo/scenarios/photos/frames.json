@@ -743,6 +743,7 @@
       "room_id": null,
       "rooms": {"16": "Kitchen", "17": "Living room", "18": "Hallway", "19": "Bedroom", "20": "Bathroom", "21": "Dining room", "22": "Office"},
       "map_entity": "image.demo_robot_downstairs",
+      "map_before_patrol": false,
       "obstacles": {
        "width": 736,
        "height": 496,
@@ -757,6 +758,11 @@
       },
       "map_rooms_version": "893c526960b047fa",
       "task_rooms": null,
+      "map_limits": {
+       "no_go": [[[0.8043, 0.1774], [0.913, 0.1774], [0.913, 0.0242], [0.8043, 0.0242]], [[0.0217, 0.9597], [0.0543, 0.9597], [0.0543, 0.9113], [0.0217, 0.9113]]],
+       "no_mop": [[[0.3261, 0.3871], [0.4348, 0.4032], [0.4457, 0.2419], [0.337, 0.2258]]],
+       "walls": [[[0.288, 0.879], [0.5163, 0.8468]]]
+      },
       "clean_open": false,
       "returning": false,
       "unknown_errors": [],
@@ -1199,6 +1205,7 @@
        ]
       },
       "errors": {"cleans": 5, "unnamed": 0, "codes": []},
+      "patrols": null,
       "pace": null
      }
     }

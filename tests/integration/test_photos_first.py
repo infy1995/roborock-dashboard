@@ -387,7 +387,7 @@ async def test_a_photo_that_cannot_follow_a_photo_holds_no_history_back(
     with patch.object(VacuumManager, "_schedule_photos", side_effect=RuntimeError):
         assert await setup.release() == [f"record {OLDER}"]
     assert (
-        f"Obstacle photo request of {SHORT} after the obstacle photo request "
+        f"Obstacle photo request of {SHORT} after a photo request "
         "skipped: RuntimeError" in caplog.messages
     )
 

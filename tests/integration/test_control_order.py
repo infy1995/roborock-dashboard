@@ -270,12 +270,7 @@ async def test_a_robot_without_the_feature_is_not_offered(
 
 
 async def test_a_slow_confirmation_holds_the_slot(docked: Setup) -> None:
-    """The robot confirms an order over the cloud only: the send takes 10 to 13 s.
-
-    The library sends the command again by itself after 10 s without an answer
-    on the local connection; the same order twice changes nothing. We send once
-    and wait, and no other control goes meanwhile.
-    """
+    """We send once and wait, however long it takes; no other control goes meanwhile."""
     docked.robot.held = {"control"}
     docked.robot.gate = asyncio.Event()
     slow = asyncio.ensure_future(send(docked))
@@ -337,4 +332,6 @@ async def test_the_robot_keeps_the_order_it_was_sent(
 
     writes = [item for item in simulated.vacuum.sent if item[0] in WRITES]
     assert writes == [("set_clean_sequence", order), ("set_clean_sequence", [])]
+    # The vacuum usually does not answer it over the local connection.
+    assert simulated.vacuum.over_mqtt.count("set_clean_sequence") == 2
     check_received(simulated.vacuum)

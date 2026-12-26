@@ -5,7 +5,8 @@ as text, one place for the name of each room, and the frame that turns a place
 on the picture (fractions of its width and height, from its top left corner)
 into the robot's millimetres and back. The frame is the inverse of what
 ``obstacles.py`` does with the library's ``dimensions.to_img``, so a pin, a
-room and a zone all sit in the same picture.
+room and a zone all sit in the same picture. The no-go zones, the no-mop zones and
+the walls of the map are placed by that frame too (``read_map_limits``).
 
 Nothing here logs or echoes the bytes of a map.
 """
@@ -18,21 +19,36 @@ from dataclasses import dataclass, replace
 
 from .map_blocks import (
     MM_PER_CELL,
+    QUAD_SIZE,
+    ZONE_SIZE,
     BlockType,
     MapBlockError,
     MapGrid,
+    MapPoint,
     decode_carpet_flags,
     decode_grid,
+    decode_quads,
     decode_selected_rooms,
+    decode_walls,
+    floor_material,
     room_of,
 )
 from .map_file import MapBlock, MapFile, MapFileParseError, split_map_file
+from .room_passes import ROOM_IDS
 
 # The letter of a room in ``cells``: the first is "no room", then the room
 # numbers 1 to 31 (the grid holds at most 30).
 ROOM_LETTERS = "abcdefghijklmnopqrstuvwxyzABCDEF"
 # Places and fractions are given to four decimals.
 _PLACES = 4
+# The most no-go zones, no-mop zones and walls taken, all together.
+MAX_LIMITS = 100
+# Their blocks, with the bytes of one: four corners, or the two ends of a wall.
+_LIMITS_SIZES = (
+    (BlockType.NO_GO_ZONES, QUAD_SIZE),
+    (BlockType.NO_MOP_ZONES, QUAD_SIZE),
+    (BlockType.VIRTUAL_WALLS, ZONE_SIZE),
+)
 _RUN = re.compile(rb"(.)\1*", re.DOTALL)
 # What a cell value turns into: the letter of its room, or "no room".
 _LETTER_OF_VALUE = bytes(ord(ROOM_LETTERS[room_of(value) or 0]) for value in range(256))
@@ -100,6 +116,26 @@ class MapRooms:
     cells: str
     labels: tuple[RoomLabel, ...]
     frame: MapFrame
+
+
+# A line or an outline on the picture: its corners as fractions, in the robot's order.
+type MapShape = tuple[tuple[float, float], ...]
+
+
+@dataclass(frozen=True)
+class MapLimits:
+    """Where the robot may not go or not mop: the no-go and no-mop zones, the walls.
+
+    A zone has four corners, which may be turned, and a wall two. A place outside the
+    picture stays as it is, below 0 or above 1. A kind that is not known is ``None``,
+    which is not the same as none; at least one is known.
+    """
+
+    no_go: tuple[MapShape, ...] | None
+    no_mop: tuple[MapShape, ...] | None
+    walls: tuple[MapShape, ...] | None
+    # Why a kind is not known, for the log: "no block 12".
+    unknown: tuple[str, ...] = ()
 
 
 def frame_of(grid: MapGrid) -> MapFrame:
@@ -437,3 +473,91 @@ def read_selected_rooms(data: bytes) -> frozenset[int]:
     except (MapFileParseError, MapBlockError) as err:
         raise MapRoomsError("unreadable") from err
     return frozenset(rooms)
+
+
+def _limits_points(
+    map_file: MapFile, block_type: BlockType
+) -> tuple[tuple[MapPoint, ...], ...]:
+    """Return the corners, in mm, of each zone or wall of a block."""
+    block = map_file.find(block_type)
+    if block is None:
+        raise MapRoomsError(f"no block {block_type.value}")
+    try:
+        if block_type is BlockType.VIRTUAL_WALLS:
+            return tuple(
+                (MapPoint(wall.x0, wall.y0), MapPoint(wall.x1, wall.y1))
+                for wall in decode_walls(block)
+            )
+        return tuple(quad.points for quad in decode_quads(block))
+    except MapBlockError as err:
+        raise MapRoomsError(f"block {block_type.value} unreadable") from err
+
+
+def read_map_limits(data: bytes, frame: MapFrame) -> MapLimits:
+    """Return the no-go zones, the no-mop zones and the walls of a map file's bytes.
+
+    ``frame`` is that of the picture of the same bytes. An empty block means none. A
+    missing or damaged one says nothing of its kind, which is then ``None``, and the
+    others are given: a model without no-mop zones may never send theirs. Raises
+    ``MapRoomsError`` when no kind is known: ``unreadable`` (not a map file),
+    ``truncated``, ``over 100`` in all, or the reasons of all three (``no block 9``,
+    ``block 9 unreadable``).
+    """
+    try:
+        map_file = split_map_file(data)
+    except MapFileParseError as err:
+        raise MapRoomsError("unreadable") from err
+    if map_file.truncated:
+        raise MapRoomsError("truncated")
+    # By their length alone, so that nothing of too many is decoded.
+    if (
+        sum(
+            len(block.payload) // size
+            for block_type, size in _LIMITS_SIZES
+            if (block := map_file.find(block_type)) is not None
+        )
+        > MAX_LIMITS
+    ):
+        raise MapRoomsError(f"over {MAX_LIMITS}")
+
+    def placed(shapes: tuple[tuple[MapPoint, ...], ...]) -> tuple[MapShape, ...]:
+        return tuple(
+            tuple(
+                (round(x, _PLACES), round(y, _PLACES))
+                for x, y in (frame.to_fraction(point.x, point.y) for point in shape)
+            )
+            for shape in shapes
+        )
+
+    kinds: list[tuple[MapShape, ...] | None] = []
+    unknown: list[str] = []
+    for block_type in (
+        BlockType.NO_GO_ZONES,
+        BlockType.NO_MOP_ZONES,
+        BlockType.VIRTUAL_WALLS,
+    ):
+        try:
+            kinds.append(placed(_limits_points(map_file, block_type)))
+        except MapRoomsError as err:
+            kinds.append(None)
+            unknown.append(err.reason)
+    if len(unknown) == len(kinds):
+        raise MapRoomsError(", ".join(unknown))
+    no_go, no_mop, walls = kinds
+    return MapLimits(no_go, no_mop, walls, tuple(unknown))
+
+
+def read_floors(data: bytes) -> dict[int, int]:
+    """Return the raw code of the floor of each room in a map file's bytes (block 24).
+
+    Without the rooms that have none (code 0). Empty without the block, and for bytes
+    that are no map file: then no floor is known.
+    """
+    try:
+        block = split_map_file(data).find(BlockType.FLOOR_MATERIALS)
+    except MapFileParseError:
+        return {}
+    if block is None:
+        return {}
+    codes = {room: floor_material(block.payload, room) for room in ROOM_IDS}
+    return {room: code for room, code in codes.items() if code}

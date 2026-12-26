@@ -10,6 +10,7 @@ import { button, mount, noFacts, noSchedules, texts, VACUUM } from '../../testin
 import { houseGrid } from '../../testing/zones';
 import type { Form } from '../../ui/form';
 import { ScheduleTab } from './index';
+import { mapViewOf } from '../../testing/map-view';
 
 const ALL = liveSchedules.schedules as SchedulesPayload;
 /** The clean of the recording with this last digit of its id; 10 and 11 have no time. */
@@ -34,7 +35,7 @@ interface Given {
 /** The tab with one memory of the vacuum, as the shell keeps it; `again` draws it with something else. */
 async function show(given: Given = {}) {
   const kept: Partial<DashboardData> = {
-    schedule: { open: null, draft: null, offer: null }, photoChanges: new PhotoChanges(), failedPictures: new Set(), mapShape: {}, mapZoom: { places: new Map() },
+    schedule: { open: null, draft: null, offer: null }, photoChanges: new PhotoChanges(), failedPictures: new Set(), mapShape: {}, mapZoom: { places: new Map() }, mapView: mapViewOf(),
   };
   const useSchedules = vi.fn();
   const element = ({ schedules, reads, form = 'wide', data, language = 'en' }: Given) => (
@@ -197,6 +198,23 @@ describe('Schedule', () => {
     await again({ schedules: { entries: [...ALL.entries].reverse() } });
     expect(rows(root).map((row) => row.dataset.entry!.slice(-2))).toEqual(order);
     expect(root.querySelector('.schedule-list > .control-note')!.textContent).toContain('below 20%');
+  });
+
+  it('says that the map is the one from before a patrol, as long as it is shown, also without the rooms of a map', async () => {
+    const live = (state: string, kept = true) =>
+      ({ status: 'ready', data: { ...liveSchedules, state, map_before_patrol: kept, schedules: { ...ALL, entries: some(1) } } as unknown as LivePayload }) as const;
+    const none = { grid: null, names: {} };
+    const { root, again } = await show({ data: { live: live('patrol'), mapPicture: () => picture, mapRooms: none } });
+    const line = root.querySelector('.zone-stage > .map-note')!;
+    expect(line.textContent).toBe('The map from before the patrol. It does not show where the vacuum is.');
+    expect(line.previousElementSibling!.classList.contains('map-frame')).toBe(true);
+    expect(root.querySelector('.map-room')).toBeNull();
+    await again({ data: { live: live('patrol'), mapRooms: none } });
+    expect(root.querySelector('.map-note')).toBeNull();
+    await again({ data: { live: live('charging'), mapPicture: () => picture } });
+    expect(root.querySelector('.map-note')).not.toBeNull();
+    await again({ data: { live: live('charging', false), mapPicture: () => picture } });
+    expect(root.querySelector('.map-note')).toBeNull();
   });
 
   it('asks for them as the tab is open', async () => {
@@ -377,7 +395,7 @@ describe('Schedule', () => {
     const names = (root: ParentNode) => [...root.querySelectorAll('.map-room')].map((name) => [name.textContent, name.tagName, name.getAttribute('aria-disabled')]);
 
     it('has the rooms of the clean chosen, only to look at, and leaves what Clean cleans', async () => {
-      const rooms = { area: 'rooms', grid: GRID, chosen: [17], zones: [], frame: null, names: NAMES, choose: vi.fn(), toggle: vi.fn(), setZones: vi.fn(), clear: vi.fn() };
+      const rooms = { area: 'rooms', grid: GRID, chosen: [17], zones: [], frame: null, names: NAMES, choose: vi.fn(), toggle: vi.fn(), select: vi.fn(), setZones: vi.fn(), clear: vi.fn() };
       const { root } = await show({
         schedules: { entries: some(5, 1) }, data: { ...withMap, controls: { rooms } as unknown as PanelControls },
       });

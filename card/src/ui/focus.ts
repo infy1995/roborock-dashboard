@@ -116,6 +116,12 @@ export function useFocusFallback(
 }
 
 /**
+ * Gives the focus to what was tapped and is about to go with its panel, for its `useFocusFallback` to
+ * hand on, which also scrolls to where it goes: Safari on an iPhone gives a tapped button none.
+ */
+export const focusTapped = (element: HTMLElement | null | undefined): void => element?.focus({ preventScroll: true });
+
+/**
  * `useFocusFallback` of a part of What to clean (a room's name, a zone, the
  * button of the zones) or of an added area, with the targets of its `area`
  * (`choiceFallbacks`); `what` names it in the log, and `went` hears what took
@@ -135,4 +141,13 @@ export function useChoiceFocusFallback(
       return ['roborock-dashboard-card: %s: the focused %s went; the focus goes to %s', area, what, placeName(next)];
     },
   );
+}
+
+/** `useFocusFallback` of a part with no place of its own to go back to: to `sectionFallbacks`. `what` names it in the log. */
+export function useSectionFocusFallback(self: RefObject<HTMLElement | null>, what: string): void {
+  useFocusFallback(self, sectionFallbacks, (next) => [
+    'roborock-dashboard-card: %s went with the focus; focus to %s',
+    what,
+    placeName(next),
+  ]);
 }

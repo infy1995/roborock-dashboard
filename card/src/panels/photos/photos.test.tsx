@@ -21,6 +21,7 @@ import {
 import type { Form } from '../../ui/form';
 import { ICONS } from '../../ui/icons';
 import { PhotosPanel } from '.';
+import { mapViewOf } from '../../testing/map-view';
 
 const t = createTranslator('en');
 const DAY = 86_400;
@@ -104,10 +105,12 @@ function element(
         starPhoto: () => Promise.resolve(null),
         deletePhoto: () => Promise.resolve(null),
         obstaclePhoto: () => Promise.resolve({ code: 'not_found' }),
+        patrolPhotos: () => Promise.resolve({ code: 'not_found' }),
         mapPicture: () => null,
         failedPictures: new Set(),
         mapShape: {},
         mapZoom: { places: new Map() },
+        mapView: mapViewOf(),
         usePastMap: () => ({ kind: 'fallback', reason: 'missing' }),
         pastMapShape: {},
         pastMapZoom: { places: new Map(), volatile: true },
@@ -190,8 +193,8 @@ const GONE = 'roborock-dashboard-card: the open photo is no longer listed; back 
 const LEFT =
   'roborock-dashboard-card: a photo closed with its change on its way is no longer shown; focus to its neighbour';
 /** What the list says of a refusal for a photo that is still listed. */
-const refusalOf = (name: string, one: Photo, code: string) =>
-  `The change to the photo “${name}, ${formatTime(one.seen)}” could not be saved (${code}).`;
+const refusalOf = (name: string, one: Photo) =>
+  `The change to the photo “${name}, ${formatTime(one.seen)}” could not be saved. Try again.`;
 
 /** What the card logged, with the arguments in their places. */
 const logged = () =>
@@ -239,7 +242,7 @@ describe('photo grid', () => {
         photo(3, { type: 'robot_arm' }),
       ]),
     );
-    expect(texts(root, '.photo-name')).toEqual(['Obstacle (code 99)', 'Obstacle (code –)', 'Robot arm']);
+    expect(texts(root, '.photo-name')).toEqual(['Unknown (99)', 'Unknown (–)', 'Robot arm']);
   });
 
   it('keeps the tile of a photo seen beyond the dates of the browser, without its time', async () => {
@@ -257,13 +260,18 @@ describe('photo grid', () => {
     expect(filterNames(root)).toEqual([
       'Wszystkie, 3',
       'Ulubione, 1',
-      'Plastikowa torba, 1',
+      'Torba foliowa, 1',
       'Zwierzę, 1',
       'Inne, 1',
     ]);
     expect(texts(root, '.photo-filter-kinds')).toEqual(['Rodzaj przeszkody']);
     expect(labels(root)[0]).toBe(`Zwierzę, 86%, ${formatTime(pet.seen)}`);
-    expect(labels(root)[1]).toBe(`Plastikowa torba, 79%, ${formatTime(bag.seen)}, ulubione`);
+    expect(labels(root)[1]).toBe(`Torba foliowa, 79%, ${formatTime(bag.seen)}, ulubione`);
+  });
+
+  it('lets a name break after its slash in a narrow chip, and reads it the same', async () => {
+    const { root } = await show(payload([photo(1, { type: 'curled_fabric' })]));
+    expect(filter(root, 'Fabric/paper balls').querySelector('.photo-filter-name')!.innerHTML).toBe('Fabric/<wbr>paper balls');
   });
 
   it('has All and Favorites always, then a filter per kind with photos, by name, Other last, each with its count', async () => {
@@ -282,10 +290,10 @@ describe('photo grid', () => {
     expect(filterNames(root)).toEqual([
       'All, 7',
       'Favorites, 1',
-      'Cords/wires, 1',
+      // One for a cable and for several.
+      'Cables, 3',
       'Footwear, 1',
       'Robot arm, 1',
-      'Wire, 2',
       'Other, 2',
     ]);
     expect(texts(root, '.photo-filter-kinds')).toEqual(['Obstacle type']);
@@ -293,9 +301,7 @@ describe('photo grid', () => {
     expect(texts(root, '.photo-filter-name')[0]).toBe('All');
     expect(texts(root, '.photo-filter-count')[0]).toBe('7');
     expect(filter(root, 'Favorites').querySelector('path')!.getAttribute('d')).toBe(ICONS.favorite);
-    expect(filter(root, 'Wire').querySelector('svg')).toBeNull();
-    // A name may break after its slash in a narrow chip, and reads the same.
-    expect(filter(root, 'Cords/wires').querySelector('.photo-filter-name')!.innerHTML).toBe('Cords/<wbr>wires');
+    expect(filter(root, 'Cables').querySelector('svg')).toBeNull();
     // Without photos only All and Favorites, and no label of the kinds.
     await update(payload([]));
     expect(filterNames(root)).toEqual(['All, 0', 'Favorites, 0']);
@@ -373,7 +379,7 @@ describe('photo panel states', () => {
   it('says why the photos could not be loaded', async () => {
     const { root } = await show({ status: 'error', code: 'unavailable' });
     expect(root.querySelector('[role="alert"]')?.textContent).toBe(
-      'The data is not available right now. Try again later.',
+      'The data is not available right now. The card shows it once it is back.',
     );
   });
 
@@ -589,7 +595,7 @@ describe('photo viewer', () => {
     expect(root.querySelector('[role="alert"]')).toBeNull();
     await settle(() => back(root)!.click());
     expect(root.querySelector('.photo-notices [role="alert"]')?.textContent).toBe(
-      'The change could not be saved (unavailable).',
+      'The change could not be saved. Try again.',
     );
     await open(root, 0);
     expect(root.querySelector('[role="alert"]')).toBeNull();
@@ -604,7 +610,7 @@ describe('photo viewer', () => {
     await settle(() => back(root)!.click());
     await settle(() => answer('unavailable'));
     expect(root.querySelector('.photo-notices [role="alert"]')?.textContent).toBe(
-      refusalOf('Pet', pet, 'unavailable'),
+      refusalOf('Pet', pet),
     );
     await settle(() => filter(root, 'Pet').click());
     expect(root.querySelector('[role="alert"]')).toBeNull();
@@ -728,7 +734,7 @@ describe('photo viewer', () => {
     await open(root, 0);
     await settle(() => button(root, 'Add to favorites')!.click());
     expect(root.querySelector('[role="alert"]')?.textContent).toBe(
-      'The change could not be saved (unavailable).',
+      'The change could not be saved. Try again.',
     );
     await settle(() => named(root, 'Next photo').click());
     expect(root.querySelector('[role="alert"]')).toBeNull();
@@ -752,9 +758,9 @@ describe('photo viewer', () => {
     await settle(() => button(root, 'Add to favorites')!.click());
     // The first photo's refusal comes while the second one shows its own.
     await settle(() => answer('busy'));
-    expect(texts(root, '[role="alert"]')).toEqual(['The change could not be saved (unavailable).']);
+    expect(texts(root, '[role="alert"]')).toEqual(['The change could not be saved. Try again.']);
     await settle(() => back(root)!.click());
-    expect(texts(root, '[role="alert"]')).toEqual([refusalOf('Pet', pet, 'busy')]);
+    expect(texts(root, '[role="alert"]')).toEqual([refusalOf('Pet', pet)]);
   });
 
   it('shows every refusal over the list, each named by its photo', async () => {
@@ -771,8 +777,8 @@ describe('photo viewer', () => {
     await settle(() => answers.get(pet.uid)!('busy'));
     await settle(() => answers.get(plain.uid)!('unavailable'));
     expect(texts(root, '.photo-notices [role="alert"]')).toEqual([
-      refusalOf('Pet', pet, 'busy'),
-      refusalOf('Obstacle', plain, 'unavailable'),
+      refusalOf('Pet', pet),
+      refusalOf('Obstacle', plain),
     ]);
   });
 
@@ -785,7 +791,7 @@ describe('photo viewer', () => {
     await settle(() => root.querySelector<HTMLButtonElement>('.viewer-question .danger')!.click());
     await settle(() => back(root)!.click());
     await settle(() => answer('admins_only'));
-    expect(texts(root, '.photo-notices [role="alert"]')).toEqual(['Only an administrator can delete photos.']);
+    expect(texts(root, '.photo-notices [role="alert"]')).toEqual(['Only a Home Assistant administrator can delete photos.']);
   });
 
   it('says it once for several photos, beside a refusal for another reason', async () => {
@@ -805,7 +811,7 @@ describe('photo viewer', () => {
     await settle(() => third('admins_only'));
     const said = texts(root, '.photo-notices [role="alert"]');
     expect(said).toHaveLength(2);
-    expect(said.filter((text) => text === 'Only an administrator can delete photos.')).toHaveLength(1);
+    expect(said.filter((text) => text === 'Only a Home Assistant administrator can delete photos.')).toHaveLength(1);
   });
 
   it.each([PHONE, THREE])('dims Delete for a user who may not, over the grid and beside it (%o)', async (layout) => {
@@ -814,7 +820,7 @@ describe('photo viewer', () => {
     if (!layout.full) {
       await open(root, 0);
     }
-    expect(texts(root, '.viewer-denied')).toEqual(['Zdjęcia może usuwać tylko administrator.']);
+    expect(texts(root, '.viewer-denied')).toEqual(['Zdjęcia może usuwać tylko administrator Home Assistanta.']);
     expect(button(root, 'Usuń')!.ariaDisabled).toBe('true');
   });
 
@@ -833,7 +839,7 @@ describe('photo viewer', () => {
     await settle(() => answer('unavailable'));
     await update(ready(fixture));
     expect(texts(root, '.photo-notices [role="alert"]')).toEqual([
-      refusalOf('Pet', pet, 'unavailable'),
+      refusalOf('Pet', pet),
     ]);
   });
 
@@ -937,10 +943,8 @@ describe('photo viewer', () => {
 
 /** The question is a group named by its text, which a screen reader says on entering. */
 function expectAnnounced(root: ParentNode, text: string) {
-  const group = root.querySelector('.viewer-question')!;
-  expect(group.getAttribute('role')).toBe('group');
-  const id = group.getAttribute('aria-labelledby')!;
-  expect(group.querySelector('p')!.id).toBe(id);
+  const group = root.querySelector('.viewer-question > [role="group"]')!;
+  expect(group.getAttribute('aria-label')).toBe(text);
   expect(group.querySelector('p')!.textContent).toBe(text);
   expect(group.contains(active())).toBe(true);
 }
@@ -1137,7 +1141,7 @@ describe('star and delete', () => {
     await settle(() => button(root, 'Add to favorites')!.click());
     expect(button(root, 'Add to favorites')!.getAttribute('aria-disabled')).toBeNull();
     expect(root.querySelector('[role="alert"]')?.textContent).toBe(
-      'The change could not be saved (unknown).',
+      'The change could not be saved. Try again.',
     );
     await settle(() => button(root, 'Delete')!.click());
     await settle(() => root.querySelector<HTMLButtonElement>('.viewer-question .danger')!.click());
@@ -1158,7 +1162,7 @@ describe('star and delete', () => {
     await open(root, 0);
     await settle(() => button(root, 'Add to favorites')!.click());
     expect(root.querySelector('[role="alert"]')?.textContent).toBe(
-      'The change could not be saved (unavailable).',
+      'The change could not be saved. Try again.',
     );
     expect(button(root, 'Add to favorites')).toBeDefined();
     await settle(() => button(root, 'Delete')!.click());
@@ -1167,7 +1171,7 @@ describe('star and delete', () => {
     await settle(() => root.querySelector<HTMLButtonElement>('.viewer-question .danger')!.click());
     expect(viewer(root)).not.toBeNull();
     expect(root.querySelector('[role="alert"]')?.textContent).toBe(
-      'The change could not be saved (unavailable).',
+      'The change could not be saved. Try again.',
     );
     expect(active()?.textContent).toBe('Delete');
     // Back leaves a refusal that was shown with the photo.
@@ -1570,7 +1574,7 @@ describe('Photos on the zones', () => {
     const { root } = await show(ready(fixture), card, 'en', THREE);
     await settle(() => besides(root, 'Add to favorites').click());
     expect(zone(root, 'details').querySelector('[role="alert"]')?.textContent).toBe(
-      'The change could not be saved (unavailable).',
+      'The change could not be saved. Try again.',
     );
     expect(root.querySelector('.photo-notices')).toBeNull();
     await settle(() => tiles(root)[1].click());
@@ -1593,12 +1597,12 @@ describe('Photos on the zones', () => {
     await settle(() => named(root, 'Open full view').click());
     await settle(() => button(dialog(root), 'Add to favorites')!.click());
     expect(dialog(root).querySelector('[role="alert"]')?.textContent).toBe(
-      'The change could not be saved (unavailable).',
+      'The change could not be saved. Try again.',
     );
     await settle(() => named(dialog(root), 'Next photo').click());
     await settle(() => named(dialog(root), 'Previous photo').click());
     expect(dialog(root).querySelector('[role="alert"]')?.textContent).toBe(
-      'The change could not be saved (unavailable).',
+      'The change could not be saved. Try again.',
     );
     // Closed, it goes with the overlay, and not over the grid.
     await settle(() => dialog(root).close());

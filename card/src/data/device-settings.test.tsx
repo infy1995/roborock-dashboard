@@ -141,7 +141,7 @@ describe('the words of a setting', () => {
       ['collision', ['Fewer collisions', 'Off', 'Cleans closest to walls and furniture and may touch them.', 'Balanced', 'Careful', 'Keeps away from furniture and may leave places around it.']],
       ['volume', ['Volume']],
       ['voice_assistant', ['Voice assistant', 'The vacuum listens for voice commands, and Roborock collects and uses the voice recordings. Not available in every language.']],
-      ['assistant_light', ['Voice assistant light', 'When off, it stays dark while the assistant is idle.']],
+      ['assistant_light', ['Voice assistant light', 'It is also lit while the assistant waits for a command.']],
       ['child_lock', ['Child lock', 'The buttons do nothing while the vacuum stands. While it moves, any of them stops it.']],
       ['button_light', ['Button lights']],
       ['status_light', ['Status light', 'A light on the vacuum shows what it is doing.']],
@@ -177,7 +177,7 @@ describe('the words of a setting', () => {
       ['collision', ['Mniej zderzeń', 'Wyłączone', 'Robot sprząta najbliżej ścian i mebli, może ich dotykać.', 'Zrównoważone', 'Ostrożne', 'Robot trzyma się dalej od mebli i może pominąć miejsca wokół nich.']],
       ['volume', ['Głośność']],
       ['voice_assistant', ['Asystent głosowy', 'Robot słucha poleceń głosowych, a nagrania głosu zbiera i przetwarza Roborock. Nie działa w każdym języku.']],
-      ['assistant_light', ['Dioda asystenta głosowego', 'Wyłączona nie świeci, gdy asystent czeka.']],
+      ['assistant_light', ['Dioda asystenta głosowego', 'Świeci także wtedy, gdy asystent czeka na polecenie.']],
       ['child_lock', ['Blokada przycisków', 'Przyciski nie działają, gdy robot stoi. Gdy jedzie, każdy z nich go zatrzyma.']],
       ['button_light', ['Podświetlenie przycisków']],
       ['status_light', ['Dioda stanu', 'Światło na robocie pokazuje, co robi.']],
@@ -250,7 +250,7 @@ describe('the words of a setting', () => {
   const ONLY_APP = ['This can be changed only in the Roborock app.', 'To zmienisz tylko w aplikacji Roborock.'];
   const PHOTOS_APP = ['Photos can be turned on only in the Roborock app, after you agree to them there.', 'Zdjęcia włączysz tylko w aplikacji Roborock, po wyrażeniu zgody.'];
   const RECOGNITION = ['Turn on obstacle recognition first.', 'Najpierw włącz rozpoznawanie przeszkód.'];
-  const BUSY = ['The vacuum is waiting for live video to be confirmed.', 'Robot czeka na potwierdzenie podglądu na żywo.'];
+  const BUSY = ['Live video waits to be confirmed on the vacuum.', 'Podgląd na żywo czeka na potwierdzenie na robocie.'];
   it.each<[string, string, string[]]>([
     ['recognition_off', 'pet_care', ['Care around pets needs recognition.', 'Ostrożność przy zwierzętach wymaga rozpoznawania.']],
     ['recognition_off', 'obstacle_photos', RECOGNITION],
@@ -297,9 +297,9 @@ describe('the words of a setting', () => {
 
 describe('what the answer to a change says', () => {
   it.each([
-    [{ code: 'timeout' }, 'The vacuum didn\'t confirm the change of "When to wash"; it may have made it.', 'timeout'],
+    [{ code: 'timeout' }, "The vacuum didn't confirm the change of “When to wash”. Check what is set now.", 'timeout'],
     // The first of the two commands went through.
-    [{ code: 'partial', unconfirmed: ['carpet_mode'] }, 'The vacuum didn\'t confirm the change of "When to wash"; it may have made it.', 'partial'],
+    [{ code: 'partial', unconfirmed: ['carpet_mode'] }, "The vacuum didn't confirm the change of “When to wash”. Check what is set now.", 'partial'],
     [
       { code: 'refused', reason: 'task_running' },
       'Couldn\'t change "When to wash". Available once the clean is over.',
@@ -317,15 +317,15 @@ describe('what the answer to a change says', () => {
     ],
     [
       { code: 'rejected', error: 'connection_lost' },
-      'The vacuum didn\'t confirm the change of "When to wash"; it may have made it.',
+      "The vacuum didn't confirm the change of “When to wash”. Check what is set now.",
       'rejected connection_lost',
     ],
     [{ code: 'refused', reason: 'robot_busy' }, 'Couldn\'t change "When to wash".', 'refused robot_busy'],
     [{ code: 'failed' }, 'Couldn\'t change "When to wash".', 'failed'],
     [{ code: 'unavailable' }, 'The change of "When to wash" was not sent. Try again.', 'unavailable'],
-    [{ code: 'busy' }, 'The vacuum is busy, try again.', 'busy'],
-    [{ code: 'rejected', error: 'invalid_format' }, "Couldn't send the command.", 'rejected invalid_format'],
-    [{ code: 'not_allowed' }, "Couldn't send the command.", 'not_allowed'],
+    [{ code: 'busy' }, 'The vacuum is busy. Try again in a moment.', 'busy'],
+    [{ code: 'rejected', error: 'invalid_format' }, "The command did not work. Try again.", 'rejected invalid_format'],
+    [{ code: 'not_allowed' }, "The command did not work. Try again.", 'not_allowed'],
   ] as [ControlAnswer | ControlRejected, string, string][])('%j', (answer, text, why) => {
     expect(deviceNotice(answer, 'smart_wash', t)).toEqual([text, why]);
   });
@@ -342,10 +342,10 @@ describe('useDeviceSettings', () => {
   /** What the hook gave in each render. */
   let asking: boolean[];
   const unasked = row('dry_time', null, [], { status: 'unasked' });
-  type Props = { open?: boolean; epoch?: number; entityId?: string; group?: DeviceSettingsGroup };
+  type Props = { open?: boolean; epoch?: number; entityId?: string; group?: DeviceSettingsGroup; forgotten?: boolean; live?: object };
   let hass: ReturnType<typeof fakeHass>;
-  function Probe({ open = true, epoch = 0, entityId = VACUUM, group = 'dock' }: Props) {
-    reads = useDeviceSettings(hass, entityId, group, open, epoch);
+  function Probe({ open = true, epoch = 0, entityId = VACUUM, group = 'dock', forgotten, live }: Props) {
+    reads = useDeviceSettings(hass, entityId, group, open, epoch, forgotten, live);
     asking.push(deviceRowStands(unasked, reads) === 'reading');
     return null;
   }
@@ -378,6 +378,100 @@ describe('useDeviceSettings', () => {
     expect(sent()).toHaveLength(1);
     expect(console.debug).toHaveBeenCalledWith('roborock-dashboard-card: settings of %s: asking for the values', 'dock');
     expect(console.debug).toHaveBeenCalledWith('roborock-dashboard-card: settings of %s: asked, %s', 'dock', 'ok');
+  });
+
+  it('asks once more when rows that were read turn to unasked, as after a reload', async () => {
+    // As the group opens they belong to its own request.
+    await show({ forgotten: true });
+    await answer(0, { code: 'ok' });
+    await again({ forgotten: true });
+    await again({ forgotten: false });
+    expect(sent()).toHaveLength(1);
+    await again({ forgotten: true });
+    expect(sent()).toEqual([ask, ask]);
+    expect(deviceRowStands(unasked, reads)).toBe('reading');
+    await answer(1, { code: 'ok' });
+    await again({ forgotten: true });
+    expect(sent()).toHaveLength(2);
+  });
+
+  it('asks once more after a request that brought nothing, when a later live payload still has unasked rows', async () => {
+    const first = {};
+    await show({ forgotten: true, live: first });
+    await answer(0, { code: 'unavailable' });
+    // The payload it went with is no later one, and with the values there is nothing to ask for.
+    await again({ forgotten: true, live: first });
+    await again({ forgotten: false, live: {} });
+    expect(sent()).toHaveLength(1);
+    await again({ epoch: 1, forgotten: true, live: first });
+    await answer(1, { code: 'unavailable' });
+    expect(sent()).toHaveLength(2);
+    await again({ epoch: 1, forgotten: true, live: {} });
+    expect(sent()).toHaveLength(3);
+    expect(deviceRowStands(unasked, reads)).toBe('reading');
+    expect(console.debug).toHaveBeenCalledWith('roborock-dashboard-card: settings of %s: asked once more, the first request brought nothing', 'dock');
+    // The first push can still be that of before the reload: once more, then no longer.
+    await answer(2, { code: 'unavailable' });
+    await again({ epoch: 1, forgotten: true, live: {} });
+    expect(sent()).toHaveLength(4);
+    await answer(3, { code: 'unavailable' });
+    await again({ epoch: 1, forgotten: true, live: {} });
+    await again({ epoch: 1, forgotten: true, live: {} });
+    expect(sent()).toHaveLength(4);
+    // Closed and opened again, as in a second reload.
+    await again({ epoch: 1, open: false, forgotten: true, live: {} });
+    await again({ epoch: 1, forgotten: true, live: {} });
+    expect(sent()).toHaveLength(5);
+    await answer(4, { code: 'unavailable' });
+    await again({ epoch: 1, forgotten: true, live: {} });
+    expect(sent()).toHaveLength(6);
+  });
+
+  it('asks as often again after the next reload with the group still open', async () => {
+    await show({ forgotten: true, live: {} });
+    for (let index = 0; index < 4; index += 1) {
+      await answer(Math.min(index, 2), { code: 'unavailable' });
+      await again({ forgotten: true, live: {} });
+    }
+    expect(sent()).toHaveLength(3);
+    await again({ forgotten: false, live: {} });
+    await again({ forgotten: true, live: {} });
+    expect(sent()).toHaveLength(4);
+    await answer(3, { code: 'unavailable' });
+    await again({ forgotten: true, live: {} });
+    expect(sent()).toHaveLength(5);
+  });
+
+  it('asks once more also when the push came before the answer, and not after an ok', async () => {
+    await show({ forgotten: true, live: {} });
+    await again({ forgotten: true, live: {} });
+    expect(sent()).toHaveLength(1);
+    await answer(0, { code: 'unavailable' });
+    expect(sent()).toHaveLength(2);
+    await again({ epoch: 1, forgotten: true, live: {} });
+    await answer(2, { code: 'ok' });
+    await again({ epoch: 1, forgotten: true, live: {} });
+    expect(sent()).toHaveLength(3);
+  });
+
+  it('sends one request for rows that turn to unasked as the group opens, or after one that brought nothing', async () => {
+    await show({ open: false, forgotten: false, live: {} });
+    await again({ forgotten: true, live: {} });
+    expect(sent()).toHaveLength(1);
+    await again({ epoch: 1, forgotten: false, live: {} });
+    await answer(1, { code: 'unavailable' });
+    await again({ epoch: 1, forgotten: true, live: {} });
+    expect(sent()).toHaveLength(3);
+  });
+
+  it('asks nothing for rows of a group that is not on screen, nor twice for another one', async () => {
+    await show({ open: false, forgotten: false });
+    await again({ open: false, forgotten: true });
+    expect(sent()).toEqual([]);
+    await again({ forgotten: false });
+    expect(sent()).toHaveLength(1);
+    await again({ group: 'floor', forgotten: true });
+    expect(sent()).toHaveLength(2);
   });
 
   it('asks nothing while it cannot be seen, says nothing failed, and asks once on each return', async () => {
@@ -506,6 +600,20 @@ describe('useDeviceSettings', () => {
     expect(deviceRowStands(unread, reads)).toBe('unread');
     await act(() => reads.retry('dry_time'));
     expect(sent()).toHaveLength(3);
+  });
+
+  it('a retry stays out while the group is asked for once more', async () => {
+    await show({ live: {} });
+    await answer(0, { code: 'unavailable' });
+    await act(() => reads.retry('dry_time'));
+    expect(sent()).toHaveLength(2);
+    await again({ forgotten: true, live: {} });
+    expect(sent()).toHaveLength(3);
+    expect([...reads.retrying]).toEqual(['dry_time']);
+    await act(() => reads.retry('dry_time'));
+    expect(sent()).toHaveLength(3);
+    await answer(1, { code: 'ok' });
+    expect([...reads.retrying]).toEqual([]);
   });
 
   it('a retry on a new connection does not wait for one of the old', async () => {

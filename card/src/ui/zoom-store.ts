@@ -1,12 +1,11 @@
-// How far each map is zoomed in and where: in memory for as long as the card lives,
+// How far each map is zoomed and where: in memory for as long as the card lives,
 // and in the browser's storage, so that a reload shows the map as it was left.
-import { clamp, WHOLE, type Zoom } from './zoom';
+import { inStorage, storeKey, type StoreMemory } from '../data/browser-store';
+import { clampScale, isWhole, WHOLE, type Zoom } from './zoom';
 
-export interface ZoomMemory {
+export interface ZoomMemory extends StoreMemory {
   /** By the entity id of the map. */
   places: Map<string, Zoom>;
-  /** The storage failed, which was logged. */
-  broken?: boolean;
   /**
    * Kept in memory only: the storage is neither read nor written. For the maps of
    * past cleans, of which there is one for each clean.
@@ -14,32 +13,18 @@ export interface ZoomMemory {
   volatile?: boolean;
 }
 
-const keyOf = (entity: string) => `roborock-dashboard-card:map-zoom:${entity}`;
+const keyOf = (entity: string) => storeKey('map-zoom', entity);
+
+const WHAT = 'the map zoom';
 
 /**
- * What `use` gives of the browser's storage, or nothing where there is none: a
- * browser may refuse it, also the mere look at `localStorage`, or have no room.
+ * The zoom a stored text holds, its scale within the limits, or nothing. How far
+ * the map may be moved depends on the view, which bounds it when it is shown.
  */
-function inStorage<T>(memory: ZoomMemory, use: (storage: Storage) => T): T | undefined {
-  try {
-    return use(window.localStorage);
-  } catch (error) {
-    if (!memory.broken) {
-      memory.broken = true;
-      console.debug(
-        'roborock-dashboard-card: the map zoom cannot be stored: %s',
-        (error as Error).name,
-      );
-    }
-    return undefined;
-  }
-}
-
-/** The zoom a stored text holds, within the limits, or nothing. */
 function parse(stored: string): Zoom | null {
   try {
     const { scale, x, y } = JSON.parse(stored) as Zoom;
-    return [scale, x, y].every(Number.isFinite) ? clamp({ scale, x, y }) : null;
+    return [scale, x, y].every(Number.isFinite) ? { scale: clampScale(scale), x, y } : null;
   } catch {
     return null;
   }
@@ -49,7 +34,7 @@ function parse(stored: string): Zoom | null {
 function restore(memory: ZoomMemory, entity: string): Zoom {
   const stored = memory.volatile
     ? undefined
-    : inStorage(memory, (storage) => storage.getItem(keyOf(entity)));
+    : inStorage(memory, WHAT, (storage) => storage.getItem(keyOf(entity)));
   if (typeof stored !== 'string') {
     return WHOLE;
   }
@@ -83,9 +68,9 @@ export function writeZoom(
   if (!store || memory.volatile) {
     return;
   }
-  inStorage(memory, (storage) => {
+  inStorage(memory, WHAT, (storage) => {
     const { scale, x, y } = zoom;
-    if (scale === 1) {
+    if (isWhole(zoom)) {
       storage.removeItem(keyOf(entity));
     } else {
       storage.setItem(keyOf(entity), JSON.stringify({ scale, x, y }));

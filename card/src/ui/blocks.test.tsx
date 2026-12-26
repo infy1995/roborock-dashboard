@@ -130,17 +130,22 @@ describe('PartRow', () => {
   const show = (value: Partial<Part>, translate = t, tray = false) =>
     mount(
       <ul>
-        <PartRow part={part(value)} t={translate} language="en" tray={tray} />
+        <PartRow part={part(value)} t={translate} language="en" tray={tray} onToggle={() => {}} />
       </ul>,
     );
 
-  it('shows the hours used of the life under the name, and Replace with a warning icon when due', async () => {
+  it('shows the hours left of the life under the name, and once it is due those used and Replace with a warning icon when due', async () => {
     const ok = await show({});
     expect(ok.querySelector('.part-name')!.textContent).toBe('Filter');
-    expect(ok.querySelector('.part-used')!.textContent).toBe('used 42 h of 150 h');
+    expect(ok.querySelector('.part-used')!.textContent).toBe('108 of 150 h left');
     expect(ok.querySelector('.part-left')!.textContent).toBe('72%');
     expect(path(ok.querySelector('.part')!)).toBe(ICONS.filter);
     expect(ok.querySelector('.part')!.classList.contains('due')).toBe(false);
+    // Rounded up, as the share is: never 0 h beside 1%, nor more than the whole life.
+    const said = async (value: Partial<Part>) => (await show(value)).querySelector('.part-used')!.textContent;
+    expect(await said({ percent: 1, used: 150, left: 0.003, hoursLeft: 0.4 })).toBe('1 of 150 h left');
+    expect(await said({ percent: 100, used: 0, left: 1, hoursLeft: 150.2 })).toBe('150 of 150 h left');
+    expect(await said({ hoursLeft: 108.0000000001 })).toBe('108 of 150 h left');
     const due = await show({ key: 'side_brush', percent: 0, used: 210, life: 200, left: 0, overdue: true });
     expect(due.querySelector('.part-left')!.textContent).toBe('Replace');
     expect(due.querySelector('.part-left')!.classList.contains('replace')).toBe(true);
@@ -150,8 +155,8 @@ describe('PartRow', () => {
   });
 
   it.each([
-    ['sensor', 'Clean', 'Wyczyść'],
-    ['strainer', 'Clean', 'Wyczyść'],
+    ['sensor', 'Needs cleaning', 'Wyczyść'],
+    ['strainer', 'Needs cleaning', 'Wyczyść'],
     ['filter', 'Replace', 'Wymień'],
     ['main_brush', 'Replace', 'Wymień'],
     ['side_brush', 'Replace', 'Wymień'],
@@ -175,7 +180,7 @@ describe('PartRow', () => {
     expect(root.querySelector('.part')!.className).toBe('part soon');
     // The share alone at the right, the words on a line of their own under the hours; each once.
     expect(texts(root, '.part-left')).toEqual(['18%']);
-    expect(texts(root, '.part-text > span')).toEqual([expect.any(String), 'used 42 h of 150 h', english]);
+    expect(texts(root, '.part-text > span')).toEqual([expect.any(String), '108 of 150 h left', english]);
     const own = await show(soon, pl);
     expect(texts(own, '.part-left')).toEqual(['18%']);
     expect(texts(own, '.part-soon')).toEqual([polish]);
@@ -207,19 +212,22 @@ describe('PartRow', () => {
   });
 
   it.each([
-    ['main_brush', 'mainBrush'],
-    ['sensor', 'sensor'],
-    ['dock_brush', 'dockBrush'],
-    ['strainer', 'strainer'],
-  ] as const)('draws %s with its own icon', async (key, icon) => {
-    const root = await show({ key });
+    ['filter', false, 'filter'],
+    ['main_brush', false, 'mainBrush'],
+    ['side_brush', false, 'sideBrush'],
+    ['sensor', false, 'sensor'],
+    ['dock_brush', true, 'dockBrush'],
+    ['strainer', false, 'strainer'],
+    ['strainer', true, 'tray'],
+  ] as const)('draws %s (a dock with a tray: %s) with its own icon', async (key, tray, icon) => {
+    const root = await show({ key }, t, tray);
     expect(path(root.querySelector('.part')!)).toBe(ICONS[icon]);
   });
 
   it('keeps the words of a part without hours, and a part of uses without them', async () => {
     const words = await show({ percent: null, used: null, left: null, text: '3 weeks' });
     expect(words.querySelector('.part-used')!.textContent).toBe('3 weeks left');
-    expect(words.querySelector('.part-left')).toBeNull();
+    expect(words.querySelector('.part-left')!.textContent).toBe('no data');
     expect(words.querySelector('.part-bar')).toBeNull();
     const uses = await show({ key: 'dock_brush', used: null, percent: 70, left: 0.7 });
     expect(uses.querySelector('.part-used')).toBeNull();
@@ -228,7 +236,7 @@ describe('PartRow', () => {
 
   it('speaks Polish', async () => {
     const root = await show({}, pl);
-    expect(root.querySelector('.part-used')!.textContent).toBe('zużycie 42 h z 150 h');
+    expect(root.querySelector('.part-used')!.textContent).toBe('zostało 108 z 150 h');
   });
 });
 

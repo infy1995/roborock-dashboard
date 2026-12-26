@@ -1,6 +1,6 @@
 // The Settings tab: which sections share a column at each form, and where the list of groups stands.
 import type { Locator } from '@playwright/test';
-import { expect, openDemo, test } from './card';
+import { expect, openDemo, openTab, shot, swapped, test } from './card';
 
 /** The titles of the sections, by the left edge they begin at, from the left; and the widths of the columns. */
 const columns = (card: Locator) =>
@@ -17,16 +17,14 @@ const columns = (card: Locator) =>
   });
 
 const openSettings = async (card: Locator) => {
-  await card.locator('nav').getByRole('button', { name: 'Settings', exact: true }).click();
+  await openTab(card, 'Settings');
   await expect(card.locator('.settings-drying')).toBeVisible();
 };
 
 for (const { form, state, width, height, titles, share } of [
-  { form: 'wide', state: 'device-settings', width: 1440, height: 900, titles: [['Mop washing', 'Maintenance'], ['Emptying the bin', 'Mop drying']], share: 1 / 2 },
-  // A vacuum with one group has no list: three columns, of which it fills two.
-  { form: 'wide', state: 'settings-one-group', width: 1440, height: 900, titles: [['Mop washing'], ['Emptying the bin', 'Mop drying']], share: 1 / 3 },
-  { form: 'medium', state: 'device-settings', width: 900, height: 1000, titles: [['Mop washing'], ['Emptying the bin', 'Mop drying', 'Maintenance']], share: 1 / 2 },
-  { form: 'narrow', state: 'device-settings', width: 390, height: 844, titles: [['Mop washing', 'Emptying the bin', 'Mop drying', 'Maintenance']], share: 1 },
+  { form: 'wide', state: 'device-settings', width: 1440, height: 900, titles: [['Mop washing'], ['Emptying the bin', 'Mop drying']], share: 1 / 2 },
+  { form: 'medium', state: 'device-settings', width: 900, height: 1000, titles: [['Mop washing'], ['Emptying the bin', 'Mop drying']], share: 1 / 2 },
+  { form: 'narrow', state: 'device-settings', width: 390, height: 844, titles: [['Mop washing', 'Emptying the bin', 'Mop drying']], share: 1 },
 ] as const) {
   test(`the settings stand in their columns, ${form}, ${state}`, { tag: '@desktop' }, async ({ page }) => {
     await page.setViewportSize({ width, height });
@@ -66,14 +64,14 @@ test('the list of groups stands beside the sections on a wide card and above the
   expect(wide.list.width).toBe(240);
   expect(wide.zones.x - (wide.list.x + wide.list.width)).toBe(20);
   expect(wide.zones.y).toBe(wide.list.y);
-  expect(wide.buttons).toEqual([44, 44, 44, 44, 44]);
+  expect(wide.buttons).toEqual([44, 44, 44, 44, 44, 44]);
   for (const [width, height] of [[900, 1000], [390, 844]]) {
     await page.setViewportSize({ width, height });
     await expect(card.locator('.shell')).toHaveClass(width === 900 ? /medium/ : /narrow/);
     // The same button, still with the focus.
     await expect(floors).toBeFocused();
     const above = await boxes();
-    expect(above.buttons, `${width} px`).toEqual([40, 40, 40, 40, 40]);
+    expect(above.buttons, `${width} px`).toEqual([40, 40, 40, 40, 40, 40]);
     expect(above.zones.y, `${width} px`).toBeGreaterThanOrEqual(above.list.y + above.list.height + 12);
     expect(above.zones.x, `${width} px`).toBe(above.list.x);
   }
@@ -94,10 +92,10 @@ test('on a phone the groups stand in rows inside the card, and the last one can 
     expect(box.right).toBeLessThanOrEqual(outer.x + outer.width);
   }
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
-  await expect(groups).toHaveCount(5);
+  await expect(groups).toHaveCount(6);
   await groups.last().tap();
   await expect(groups.last()).toHaveAttribute('aria-current', 'true');
-  await expect(card.locator('.settings-camera_photos')).toBeVisible();
+  await expect(card.locator('.parts')).toBeVisible();
 });
 
 test('the volume dragged in its row goes once, on release, and the row stays open', { tag: '@desktop' }, async ({ page }) => {
@@ -141,6 +139,8 @@ test('who may change the group is told above both columns, which still scroll to
   const card = await openDemo(page, { state: 'settings-admins', view: 'panel' });
   await openSettings(card);
   await expect(card.locator('.shell')).toHaveClass(/\bfixed\b/);
+  await card.locator('.group-list').getByRole('button', { name: 'Vacuum', exact: true }).click();
+  await expect(card.locator('.settings-drying')).toHaveCount(0);
   const line = (await card.getByText('Only a Home Assistant administrator can change these settings.', { exact: true }).boundingBox())!;
   const list = (await card.locator('.group-list').boundingBox())!;
   const columnsOf = card.locator('.zone-list, .zone-stage');
@@ -195,6 +195,8 @@ test('a room is opened and changed in a narrow column, and stays open', { tag: '
   await expect(card.locator('.shell')).toHaveClass(/medium/);
   await card.locator('.setting-rows').getByRole('button', { name: /^Mode/ }).click();
   await card.getByRole('button', { name: 'Customize', exact: true }).click();
+  // It may come to where Customize was.
+  await swapped(page);
   await card.getByRole('button', { name: /^Room settings/ }).click();
   const rooms = card.getByRole('group', { name: 'Room settings', exact: true });
   const hallway = rooms.getByRole('button', { name: /^Hallway/ });
@@ -214,16 +216,19 @@ test('a room is opened and changed in a narrow column, and stays open', { tag: '
 
 test('the rooms scroll in the sheet between its head and Clean, which stay in view', { tag: '@phone' }, async ({ page }) => {
   const card = await openDemo(page, { state: 'dock-settings', view: 'panel' });
-  await card.locator('.settings-line').click();
   const sheet = card.locator('dialog.settings-sheet');
   const rooms = sheet.getByRole('button', { name: /^Room settings/ });
-  // The sheet takes no tap right after it opened.
+  // A click while the first data of the page moves the line can be lost (see
+  // `openTab`), and the sheet takes no tap right after it opened.
   await expect(async () => {
-    await sheet.getByRole('button', { name: 'Customize', exact: true }).click();
+    if (!(await sheet.isVisible())) {
+      await card.locator('.settings-line').click({ timeout: 1000 });
+    }
+    await sheet.getByRole('button', { name: 'Customize', exact: true }).click({ timeout: 1000 });
     await expect(rooms).toBeVisible({ timeout: 1000 });
-  }).toPass();
+  }).toPass({ timeout: 15_000 });
   await rooms.click();
-  const last = sheet.locator('.room-rows .setting-row').last();
+  const last = sheet.locator('.room-rows .setting-row:not(.room-reset-start)').last();
   const clean = sheet.locator('.sheet-clean');
   const head = sheet.getByRole('button', { name: 'Close', exact: true });
   const inView = async () => {
@@ -259,4 +264,77 @@ test('the rooms scroll in the sheet between its head and Clean, which stay in vi
   // The end of the last room stands above Clean.
   const end = (await sheet.locator('.room-rows').boundingBox())!;
   expect(end.y + end.height).toBeLessThanOrEqual((await clean.boundingBox())!.y);
+});
+
+test('settings for all rooms are suggested in the sheet and saved at once', { tag: '@phone' }, async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  const card = await openDemo(page, { state: 'room-settings', view: 'panel' });
+  await card.locator('.settings-line').click();
+  const sheet = card.locator('dialog.settings-sheet');
+  const start = sheet.getByRole('button', { name: 'Suggest settings', exact: true });
+  // The sheet takes no tap right after it opened.
+  await expect(async () => {
+    await start.click({ timeout: 1000 });
+    await expect(sheet.getByRole('heading', { name: 'Suggestion for the rooms' })).toBeFocused({ timeout: 1000 });
+  }).toPass();
+  await swapped(page);
+  const rows = sheet.locator('.suggest-room');
+  await rows.first().click();
+  await sheet.getByRole('radio', { name: /^More thorough/ }).click();
+  await expect(sheet.getByRole('img', { name: /^Passes: ×2/ })).toHaveCount(await rows.count());
+  // Nothing to tap or to read of a room stands past an edge (the sheet cuts it off, so its
+  // scroll width does not tell), and Save and Cancel are in view.
+  const past = await sheet.evaluate((box) => {
+    const edge = box.getBoundingClientRect();
+    return [...box.querySelectorAll('button:not(.sheet-back), .suggest-room .icon, .suggest-levels > *')]
+      .filter((one) => {
+        const { left, right } = one.getBoundingClientRect();
+        return left < edge.left + 16 || right > edge.right - 16;
+      })
+      .map((one) => one.outerHTML.slice(0, 80));
+  });
+  expect(past).toEqual([]);
+  const save = sheet.getByRole('button', { name: 'Save', exact: true });
+  await expect(save).toBeInViewport({ ratio: 1 });
+  await expect(sheet.getByRole('button', { name: 'Cancel', exact: true })).toBeInViewport({ ratio: 1 });
+  await shot(card, testInfo, 'room-suggestion-phone');
+  await save.click();
+  // The focus is back on the button it began with, and the rooms have what was saved.
+  await expect(start).toBeFocused();
+  // A tap right after the one on Save is taken for its second one.
+  await expect(async () => {
+    await sheet.getByRole('button', { name: /^Room settings/ }).click();
+    await expect(sheet.locator('.room-rows .setting-option-note').first()).toContainText('×2', { timeout: 1000 });
+  }).toPass();
+  await expect(page.locator('#log')).toContainText(/answered roborock_dashboard\/control set_room_settings( \d+)+/);
+});
+
+test('deleting the settings of all rooms asks in the sheet: Cancel has the focus, the switch wakes the red button in view', { tag: '@phone' }, async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  const card = await openDemo(page, { state: 'room-settings', view: 'panel' });
+  await card.locator('.settings-line').click();
+  const sheet = card.locator('dialog.settings-sheet');
+  const row = sheet.getByRole('button', { name: 'Delete the room settings…', exact: true });
+  // The sheet takes no tap right after it opened.
+  await expect(async () => {
+    await sheet.getByRole('button', { name: /^Room settings/ }).click();
+    await expect(row).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  await swapped(page);
+  await row.click();
+  await expect(sheet.getByRole('button', { name: 'Cancel', exact: true })).toBeFocused();
+  await expect(sheet.getByText('Delete the settings of all rooms?')).toBeInViewport({ ratio: 1 });
+  const red = sheet.getByRole('button', { name: 'Delete the settings', exact: true });
+  await expect(red).toBeInViewport({ ratio: 1 });
+  await expect(red).toHaveAttribute('aria-disabled', 'true');
+  // Nor does the page right after it came.
+  await expect(() => sheet.getByRole('switch', { name: 'I understand that this cannot be undone' }).setChecked(true, { timeout: 1000 })).toPass();
+  await expect(red).not.toHaveAttribute('aria-disabled');
+  await shot(card, testInfo, 'room-reset-phone');
+  await red.click();
+  // Both steps went: the page is gone with Room settings, and the focus stays in the sheet.
+  await expect(row).toHaveCount(0);
+  await expect(sheet.getByRole('heading', { name: 'How to clean' })).toBeVisible();
+  await expect(sheet.getByRole('button', { name: 'Close', exact: true })).toBeFocused();
+  await expect(page.locator('#log')).toContainText('answered roborock_dashboard/control reset_room_settings');
 });

@@ -31,12 +31,14 @@ import {
 } from './controls';
 import type { Part, PartKey, StationSwitch } from './facts';
 import type { Hass } from './hass';
+import { routinesState } from './routines';
 import type { CleaningPayload, DeviceBlock, DeviceSettingRow, DeviceSettingsGroup } from './types';
 import liveDockSettings from '../../../tests/fixtures/websocket/live_dock_settings.json';
 
 const kinds = (state: string, live: string | null = null, active = false, more: Partial<LiveState> = {}) => {
   const { main, dock } = controlState(state, { state: live, active, ...more });
-  const show = (button: typeof main) => (button ? `${button.kind}${button.disabled ? ' (off)' : ''}` : null);
+  const show = (button: typeof main) =>
+    button ? `${button.kind}${button.disabled ? ' (off)' : button.through ? ` (${button.through})` : ''}` : null;
   return [show(main), show(dock)];
 };
 
@@ -94,6 +96,17 @@ describe('controlState', () => {
     ['idle', { unread: true }, ['clean', 'dock']],
     // Core's start would send the vacuum to the dock.
     ['docked', { open: true, returning: true }, ['resume (off)', 'dock (off)']],
+    // Unless it stayed on its dock: the integration's way back goes on with the clean.
+    ['docked', { open: true, returning: true, state: 'charging' }, ['resume (back_to_clean)', 'dock (off)']],
+    ['docked', { open: true, returning: true, state: 'charging_complete' }, ['resume (back_to_clean)', 'dock (off)']],
+    ['docked', { open: true, returning: true, state: 'charging', ended: true }, ['resume (off)', 'dock (off)']],
+    ['docked', { open: true, returning: true, state: 'emptying_the_bin' }, ['resume (off)', 'dock (off)']],
+    ['docked', { open: true, returning: true, state: 'updating' }, ['resume (off)', 'dock (off)']],
+    ['docked', { open: false, returning: true, state: 'charging' }, ['clean', 'dock (off)']],
+    // Not on a way back: core's start goes on with it.
+    ['docked', { open: true, state: 'charging' }, ['resume', 'dock (off)']],
+    ['idle', { open: true, returning: true, state: 'charging' }, ['resume (off)', 'end']],
+    ['error', { open: true, returning: true, state: 'charging_problem' }, [null, 'dock']],
     ['idle', { open: true, returning: true }, ['resume (off)', 'end']],
     ['docked', { returning: true }, ['clean', 'dock (off)']],
     // The clean is over though core still reports it open.
@@ -143,10 +156,34 @@ describe('controlState', () => {
   });
 });
 
+describe('on patrol or driven by hand', () => {
+  it.each([
+    ['patrol', 'unknown', 'patrol'],
+    ['manual_mode', 'cleaning', 'by_hand'],
+    ['remote_control_active', 'cleaning', 'by_hand'],
+    // The robot's state comes with a push, core's own may be older.
+    ['patrol', 'docked', 'patrol'],
+  ])('%s (core: %s) has no button and says so', (state, vacuum, note) => {
+    for (const open of [false, true]) {
+      const live = { state, active: open, open };
+      expect(controlState(vacuum, live)).toEqual({ main: null, dock: null });
+      expect(controlNote(vacuum, live)).toBe(note);
+      expect(stationState(vacuum, live, [{ action: 'empty', entityId: 'switch.a', on: false }])).toEqual([]);
+      expect(routinesState(vacuum, live)).toBe('hidden');
+    }
+  });
+
+  it('a vacuum that cannot be reached is offline all the same', () => {
+    expect(controlNote('unavailable', { state: 'patrol', active: false })).toBe('offline');
+  });
+});
+
 describe('controlNote', () => {
   it.each([
     ['docked', { open: true }, 'unfinished'],
     ['docked', { open: true, charging: true }, 'unfinished_charging'],
+    // Also where it stayed on the dock, whose Resume the integration sends.
+    ['docked', { open: true, returning: true, state: 'charging', charging: true }, 'unfinished_charging'],
     ['docked', { charging: true }, null],
     // No Resume to explain: the dock works, or a map is being built.
     ['docked', { open: true, charging: true, state: 'washing_the_mop' }, null],
@@ -328,17 +365,17 @@ describe('useControls', () => {
     await mount(<Probe hass={hass} state="idle" />);
     await press('clean');
     await flush();
-    expect(noticed()).toBe("The vacuum didn't confirm starting; it may have done it.");
+    expect(noticed()).toBe("The vacuum didn't confirm the start. It may have started anyway.");
     expect([...latest!.pending]).toEqual([]);
     await act(async () => void (await vi.advanceTimersByTimeAsync(PENDING_MS * 3)));
     expect(callService).toHaveBeenCalledTimes(1);
   });
 
   it.each([
-    ['pause', 'cleaning', "The vacuum didn't confirm pausing; it may have done it."],
-    ['resume', 'paused', "The vacuum didn't confirm starting; it may have done it."],
-    ['dock', 'idle', "The vacuum didn't confirm going to the dock; it may have done it."],
-    ['end', 'cleaning', "The vacuum didn't confirm going to the dock; it may have done it."],
+    ['pause', 'cleaning', "The vacuum didn't confirm pausing. It may have stopped anyway."],
+    ['resume', 'paused', "The vacuum didn't confirm the start. It may have started anyway."],
+    ['dock', 'idle', "The vacuum didn't confirm going to the dock. It may be on its way anyway."],
+    ['end', 'cleaning', "The vacuum didn't confirm going to the dock. It may be on its way anyway."],
   ] as const)('names what %s may have done', async (kind, state, notice) => {
     callService.mockRejectedValue({ message: 'Error while calling x' });
     await mount(<Probe hass={hass} state={state} live={{ state, active: true }} />);
@@ -353,7 +390,7 @@ describe('useControls', () => {
     await press('clean');
     await flush();
     // Core's English words are not shown to a Polish user: the notice is plain.
-    expect(noticed()).toBe("Couldn't send the command.");
+    expect(noticed()).toBe("The command did not work. Try again.");
   });
 
   it('gives a plain notice for an error without a message', async () => {
@@ -361,7 +398,7 @@ describe('useControls', () => {
     await mount(<Probe hass={hass} state="idle" />);
     await press('clean');
     await flush();
-    expect(noticed()).toBe("Couldn't send the command.");
+    expect(noticed()).toBe("The command did not work. Try again.");
   });
 
   it('drops the notice when the state changes or the next button is pressed', async () => {
@@ -461,7 +498,7 @@ describe('useControls with calls in flight together', () => {
     expect(callService.mock.calls.map((call) => call[1])).toEqual(['return_to_base', 'pause']);
     rejectEnd({ message: 'Error while calling return_to_base' });
     await flush();
-    expect(noticed()).toBe("The vacuum didn't confirm going to the dock; it may have done it.");
+    expect(noticed()).toBe("The vacuum didn't confirm going to the dock. It may be on its way anyway.");
     expect([...latest!.pending]).toEqual(['pause']);
   });
 
@@ -514,7 +551,7 @@ describe('useControls with calls in flight together', () => {
     await mount(<Probe hass={hass} state="idle" />);
     await press('clean');
     await flush();
-    expect(noticed()).toBe("The vacuum didn't confirm starting; it may have done it.");
+    expect(noticed()).toBe("The vacuum didn't confirm the start. It may have started anyway.");
   });
 
   it('keeps the note while a call is pending', async () => {
@@ -918,12 +955,12 @@ describe('useControls: the station', () => {
   });
 
   it.each([
-    ['empty', false, "The dock didn't confirm emptying the bin; it may have done it."],
-    ['wash', false, "The dock didn't confirm washing the mop; it may have done it."],
-    ['dry', false, "The dock didn't confirm drying the mop; it may have done it."],
-    ['empty', true, "The dock didn't confirm stopping the emptying; it may have done it."],
-    ['wash', true, "The dock didn't confirm stopping the washing; it may have done it."],
-    ['dry', true, "The dock didn't confirm stopping the drying; it may have done it."],
+    ['empty', false, "The dock didn't confirm. Emptying may have started anyway."],
+    ['wash', false, "The dock didn't confirm. Washing may have started anyway."],
+    ['dry', false, "The dock didn't confirm. Drying may have started anyway."],
+    ['empty', true, "The dock didn't confirm. Emptying may have stopped anyway."],
+    ['wash', true, "The dock didn't confirm. Washing may have stopped anyway."],
+    ['dry', true, "The dock didn't confirm. Drying may have stopped anyway."],
   ] as const)('names what %s may have done (running %s)', async (action, running, notice) => {
     callService.mockRejectedValue({ code: 'home_assistant_error', message: 'Error while calling turn_on' });
     await mount(<Probe hass={hass} state="docked" live={docked} station={switches(...(running ? [action] : []))} />);
@@ -940,7 +977,7 @@ describe('useControls: the station', () => {
     await mount(<Probe hass={hass} state="docked" live={docked} station={switches()} />);
     await press('empty');
     await flush();
-    expect(noticed()).toBe("Couldn't send the command.");
+    expect(noticed()).toBe("The command did not work. Try again.");
   });
 
   it('calls nothing on mount, re-render or reconnect, and logs no id', async () => {
@@ -1274,6 +1311,12 @@ describe('useControls: the settings', () => {
     await again({ state: 'error', live: { state: 'error', active: false } });
     expect(latest!.settingsBlocked('cleaning')).toBe(true);
     await choose('fan', '102');
+    // Nor on patrol or driven by hand, for which core has no word or that of a clean.
+    for (const [state, name] of [['unknown', 'patrol'], ['cleaning', 'manual_mode'], ['cleaning', 'remote_control_active']]) {
+      await again({ state, live: { state: name, active: false } });
+      expect([name, latest!.settingsBlocked('cleaning')]).toEqual([name, true]);
+      await choose('fan', '102');
+    }
     await again({ state: 'docked', live: { state: 'washing_the_mop', active: false } });
     expect(latest!.settingsBlocked('cleaning')).toBe(false);
     expect(sent()).toEqual([]);
@@ -1335,12 +1378,12 @@ describe('useControls: the settings', () => {
 
   it.each([
     [{ code: 'partial', applied: ['fan'], unconfirmed: ['water', 'route'] }, 'mode', 'Changed: Suction. Not confirmed: Water and route.', 'partial'],
-    [{ code: 'timeout' }, 'fan', "The vacuum didn't confirm the new suction; it may have changed it.", 'timeout'],
-    [{ code: 'busy' }, 'fan', 'The vacuum is busy, try again.', 'busy'],
+    [{ code: 'timeout' }, 'fan', "The vacuum didn't confirm the new suction. Check what is set now.", 'timeout'],
+    [{ code: 'busy' }, 'fan', 'The vacuum is busy. Try again in a moment.', 'busy'],
     [{ code: 'refused', reason: 'robot_busy' }, 'fan', 'Couldn\'t change "Suction".', 'refused robot_busy'],
-    [{ code: 'failed' }, 'fan', "Couldn't send the command.", 'failed'],
+    [{ code: 'failed' }, 'fan', "The command did not work. Try again.", 'failed'],
     [{ code: 'unavailable' }, 'fan', 'The change of "Suction" was not sent. Try again.', 'unavailable'],
-    [{ code: 'not_allowed' }, 'fan', "Couldn't send the command.", 'not_allowed'],
+    [{ code: 'not_allowed' }, 'fan', "The command did not work. Try again.", 'not_allowed'],
   ] as const)('partial and every other answer end pending with their notice: %j', async (reply, key, text, why) => {
     await show();
     await choose(key, key === 'mode' ? 'vacuum' : '102');
@@ -1359,7 +1402,7 @@ describe('useControls: the settings', () => {
       ws.calls[0].reject({ error: { code: 3 } });
       await vi.advanceTimersByTimeAsync(0);
     });
-    expect(noticed()).toBe("The vacuum didn't confirm the new water level; it may have changed it.");
+    expect(noticed()).toBe("The vacuum didn't confirm the new water level. Check what is set now.");
   });
 
   it('an answer after the state changed says nothing', async () => {
@@ -1376,7 +1419,7 @@ describe('useControls: the settings', () => {
     // Another suction is pushed before the answer.
     await again({ cleaning: withFan(103) });
     await answer(0, { code: 'timeout' });
-    expect(noticed()).toBe("The vacuum didn't confirm the new suction; it may have changed it.");
+    expect(noticed()).toBe("The vacuum didn't confirm the new suction. Check what is set now.");
   });
 
   it('a late answer gives no notice once the state moved on, also if it came back', async () => {
@@ -1398,7 +1441,7 @@ describe('useControls: the settings', () => {
     await choose('fan', '102');
     await again({ state: 'docked', live: { state: 'charging', active: false } });
     await answer(0, { code: 'timeout' });
-    expect(noticed()).toBe("The vacuum didn't confirm the new suction; it may have changed it.");
+    expect(noticed()).toBe("The vacuum didn't confirm the new suction. Check what is set now.");
     // A change of that finer state, the core state the same, ends it.
     await again({ state: 'docked', live: { state: 'idle', active: false } });
     expect(noticed()).toBeNull();
@@ -1428,7 +1471,7 @@ describe('useControls: the settings', () => {
     expect(pendingRows()).toEqual({ 'cleaning.fan': '102' });
     await answer(0, { code: 'timeout' });
     expect(sent()).toHaveLength(1);
-    expect(noticed()).toBe("The vacuum didn't confirm the new suction; it may have changed it.");
+    expect(noticed()).toBe("The vacuum didn't confirm the new suction. Check what is set now.");
   });
 
   it('the answer of a choice gives no notice once the card shows another vacuum', async () => {
@@ -1483,7 +1526,7 @@ describe('useControls: the settings', () => {
     // A failure in the middle stops nothing.
     await answer(1, { code: 'timeout' });
     expect(sent().map((one) => one.setting)).toEqual(['fan', 'water', 'route']);
-    expect(noticed()).toBe("The vacuum didn't confirm the new water level; it may have changed it.");
+    expect(noticed()).toBe("The vacuum didn't confirm the new water level. Check what is set now.");
     expect(latest!.buttons.main).toMatchObject({ kind: 'clean', disabled: true });
     await act(() => latest!.press('clean'));
     await answer(2, { code: 'ok' });
@@ -1591,13 +1634,13 @@ describe('useControls: the settings', () => {
     await choose('water', '230');
     await answer(0, { code: 'timeout' });
     await answer(1, { code: 'refused', reason: 'robot_busy' });
-    const fan = "The vacuum didn't confirm the new suction; it may have changed it.";
+    const fan = "The vacuum didn't confirm the new suction. Check what is set now.";
     expect(noticed()).toEqual([fan, 'Couldn\'t change "Water".']);
     await choose('water', '230');
     // The tap takes away the notice of its own row only.
     expect(noticed()).toBe(fan);
     await answer(2, { code: 'timeout' });
-    expect(noticed()).toEqual([fan, "The vacuum didn't confirm the new water level; it may have changed it."]);
+    expect(noticed()).toEqual([fan, "The vacuum didn't confirm the new water level. Check what is set now."]);
     await again({ state: 'idle' });
     expect(noticed()).toBeNull();
   });
@@ -1611,7 +1654,7 @@ describe('useControls: the settings', () => {
     expect(sent()).toHaveLength(2);
     // The notice belongs to the state the change went out in.
     await answer(1, { code: 'busy' });
-    expect(noticed()).toBe('The vacuum is busy, try again.');
+    expect(noticed()).toBe('The vacuum is busy. Try again in a moment.');
   });
 
   it('a change that waited more than a minute, or in an error, is dropped with a notice', async () => {
@@ -1641,7 +1684,7 @@ describe('useControls: the settings', () => {
       await vi.advanceTimersByTimeAsync(0);
     });
     expect(noticed()).toEqual([
-      "The vacuum didn't confirm the new suction; it may have changed it.",
+      "The vacuum didn't confirm the new suction. Check what is set now.",
       'The change of "Water" was not sent. Try again.',
     ]);
     await again({ epoch: 1 });
@@ -1969,11 +2012,11 @@ describe('useControls: Clean of the chosen rooms', () => {
     [{ code: 'refused', reason: 'robot_busy' }, "The vacuum is busy now. Try again when it's free.", 'refused robot_busy'],
     [{ code: 'refused', reason: 'not_offered' }, "The vacuum can't clean these rooms now.", 'refused not_offered'],
     [{ code: 'refused' }, "The vacuum can't clean these rooms now.", 'refused'],
-    [{ code: 'busy' }, 'The vacuum is busy, try again.', 'busy'],
-    [{ code: 'timeout' }, "The vacuum didn't confirm starting; it may have done it.", 'timeout'],
-    [{ code: 'rejected', error: 'connection_lost' }, "The vacuum didn't confirm starting; it may have done it.", 'rejected connection_lost'],
-    [{ code: 'rejected', error: 'invalid_format' }, "Couldn't send the command.", 'rejected invalid_format'],
-    [{ code: 'unavailable' }, "Couldn't send the command.", 'unavailable'],
+    [{ code: 'busy' }, 'The vacuum is busy. Try again in a moment.', 'busy'],
+    [{ code: 'timeout' }, "The vacuum didn't confirm the start. It may have started anyway.", 'timeout'],
+    [{ code: 'rejected', error: 'connection_lost' }, "The vacuum didn't confirm the start. It may have started anyway.", 'rejected connection_lost'],
+    [{ code: 'rejected', error: 'invalid_format' }, "The command did not work. Try again.", 'rejected invalid_format'],
+    [{ code: 'unavailable' }, "The command did not work. Try again.", 'unavailable'],
   ] as const)('words %j', (answer, text, logged) => {
     expect(roomsNotice(answer as Parameters<typeof roomsNotice>[0], t)).toEqual([text, logged]);
   });
@@ -2021,8 +2064,8 @@ describe('useControls: Clean of the chosen rooms', () => {
     [{ code: 'refused', reason: 'not_offered' }, "The vacuum can't clean these zones now."],
     [{ code: 'refused' }, "The vacuum can't clean these zones now."],
     [{ code: 'rejected', error: 'invalid_format' }, "The zones couldn't be sent. Draw them again."],
-    [{ code: 'busy' }, 'The vacuum is busy, try again.'],
-    [{ code: 'timeout' }, "The vacuum didn't confirm starting; it may have done it."],
+    [{ code: 'busy' }, 'The vacuum is busy. Try again in a moment.'],
+    [{ code: 'timeout' }, "The vacuum didn't confirm the start. It may have started anyway."],
   ] as const)('words %j of zones for the user, never its code', (answer, text) => {
     expect(roomsNotice(answer as Parameters<typeof roomsNotice>[0], t, 'zones')![0]).toBe(text);
   });
@@ -2147,8 +2190,8 @@ describe("useControls: the reset of a part's counter", () => {
     [{ code: 'refused' }, "This counter can't be reset from the card.", 'refused'],
     [{ code: 'busy' }, "The vacuum is busy now. Try again when it's free.", 'busy'],
     [{ code: 'unavailable' }, "The counter can't be reset: the vacuum is not available.", 'unavailable'],
-    [{ code: 'failed' }, "Couldn't send the command.", 'failed'],
-    [{ code: 'not_allowed' }, "Couldn't send the command.", 'not_allowed'],
+    [{ code: 'failed' }, "The command did not work. Try again.", 'failed'],
+    [{ code: 'not_allowed' }, "The command did not work. Try again.", 'not_allowed'],
   ])('%j says so and ends the wait; nothing is sent again', async (data, text, why) => {
     await show();
     await reset('filter');
@@ -2166,7 +2209,7 @@ describe("useControls: the reset of a part's counter", () => {
   it.each([
     [{ error: { code: 3 } }, "The vacuum didn't confirm the reset. Check whether the value changed."],
     [3, "The vacuum didn't confirm the reset. Check whether the value changed."],
-    [{ code: 'unknown_command' }, "Couldn't send the command."],
+    [{ code: 'unknown_command' }, "The command did not work. Try again."],
   ])('a rejection %j says what may have happened', async (error, text) => {
     await show();
     await reset('filter');
@@ -2340,7 +2383,7 @@ describe("useControls: the reset of a part's counter", () => {
 
   it('and a Pause that failed meanwhile each keep their notice, whichever comes first', async () => {
     const running = { state: 'cleaning', live: { state: 'cleaning', active: true } };
-    const paused = "The vacuum didn't confirm pausing; it may have done it.";
+    const paused = "The vacuum didn't confirm pausing. It may have stopped anyway.";
     // Each a notice of its own.
     const both = ["The vacuum didn't confirm the reset. Check whether the value changed.", paused];
     let refuse: (error: unknown) => void = () => {};
@@ -2382,7 +2425,7 @@ describe("useControls: the reset of a part's counter", () => {
     await reset('main_brush');
     await press('pause');
     await answer({ code: 'failed' });
-    expect(latest!.notices).toEqual(["Couldn't send the command."]);
+    expect(latest!.notices).toEqual(["The command did not work. Try again."]);
   });
 
   it('loses its notice to a tap of Pause and to a change of the state, and it does not come back', async () => {
@@ -2451,6 +2494,7 @@ describe("useControls: the reset of a part's counter", () => {
     await reset('main_brush');
     await answer({ code: 'timeout' });
     expect(latest!.resetNotice).toEqual({ part: 'main_brush', text: noticed() });
+    expect(latest!.otherNotices).toEqual([]);
     await end();
     expect([latest!.resetNotice, noticed()]).toEqual([null, null]);
   });
@@ -2473,6 +2517,7 @@ describe("useControls: the reset of a part's counter", () => {
     await wait(0);
     expect(noticed()).not.toBeNull();
     expect(latest!.resetNotice).toBeNull();
+    expect(latest!.otherNotices).toEqual(latest!.notices);
   });
 
   it('loses a notice made before the live state came as that state changes, not as it comes', async () => {
@@ -2772,7 +2817,7 @@ describe('useControls: the routines', () => {
       await vi.advanceTimersByTimeAsync(0);
     });
   const sent = () => ws.calls.map((call) => (call.message as { type: string }).type);
-  const UNCONFIRMED = 'The routine was not confirmed; it may have started.';
+  const UNCONFIRMED = 'It is not known whether the routine started. Check what the vacuum is doing.';
 
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
@@ -3268,7 +3313,7 @@ describe('useControls: the settings of the vacuum and its dock', () => {
     await tap('dry_time', '7200');
     await answer(1, { code: 'unavailable' });
     expect(latest!.notices).toEqual([
-      'The vacuum didn\'t confirm the change of "When to wash"; it may have made it.',
+      "The vacuum didn't confirm the change of “When to wash”. Check what is set now.",
       'The change of "Drying time" was not sent. Try again.',
     ]);
     // Nothing is sent again, and a new tap of the row takes its notice away.
@@ -3287,7 +3332,7 @@ describe('useControls: the settings of the vacuum and its dock', () => {
     });
     expect(sent()).toHaveLength(1);
     expect(latest!.notices).toEqual([
-      'The vacuum didn\'t confirm the change of "When to wash"; it may have made it.',
+      "The vacuum didn't confirm the change of “When to wash”. Check what is set now.",
       'The change of "Drying time" was not sent. Try again.',
     ]);
   });
@@ -3481,7 +3526,7 @@ describe('useControls: the settings of the vacuum and its dock', () => {
   });
 
   it.each<[object, string]>([
-    [{ code: 'partial', unconfirmed: ['carpet_mode'] }, 'The vacuum didn\'t confirm the change of "On carpets"; it may have made it.'],
+    [{ code: 'partial', unconfirmed: ['carpet_mode'] }, "The vacuum didn't confirm the change of “On carpets”. Check what is set now."],
     [{ code: 'refused', reason: 'task_running' }, 'Couldn\'t change "On carpets". Available once the clean is over.'],
     [{ code: 'refused', reason: 'map_not_saved' }, 'Couldn\'t change "On carpets". Turn on map saving in the Roborock app first.'],
   ])('%j is told, the row shows what the vacuum has, and a change of its state takes it away', async (given, text) => {

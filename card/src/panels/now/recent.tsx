@@ -8,7 +8,7 @@ import type { RecordSummary } from '../../data/types';
 import { beganAt, dayAndTime } from '../../format/dates';
 import { typeName, withAreaNames } from '../../format/labels';
 import { groupSteps } from '../../format/steps';
-import { formatArea, formatDuration } from '../../format/values';
+import { areaInDuration } from '../../format/values';
 import type { Translate } from '../../i18n';
 import { RecordRow } from '../../ui/blocks';
 import { sayOnChange } from '../../ui/said';
@@ -108,7 +108,6 @@ export function PreviousCleans({
   t,
   language,
   sectionRef,
-  place,
 }: {
   /** What `earlierCleans` chose; nothing is shown without one. */
   records: readonly RecordSummary[];
@@ -117,8 +116,6 @@ export function PreviousCleans({
   language: string;
   /** Where the focus that was in it goes when it moves (panels/now). */
   sectionRef?: Ref<HTMLElement>;
-  /** Which of its places in "Now" it is in, for the order of a phone. */
-  place?: string;
 }) {
   if (records.length === 0) {
     return null;
@@ -127,7 +124,7 @@ export function PreviousCleans({
   const linked = nav.available('history');
   return (
     <Section
-      class={place === undefined ? 'previous-cleans' : `previous-cleans part-earlier-${place}`}
+      class="previous-cleans"
       icon="history"
       title={t('now.previous_cleans')}
       sectionRef={sectionRef}
@@ -151,10 +148,7 @@ export function PreviousCleans({
               t={t}
               class="previous-clean"
               when={dayAndTime(record.begin, now, t, language, true)}
-              title={t('clean.area_in_duration', {
-                area: formatArea(record.cleaned_area_m2, language),
-                duration: formatDuration(record.duration_s, t),
-              })}
+              title={areaInDuration(record, t, language)}
               source={typeName('start_type', record.start_type, t, record.raw_start_type)}
               state={record.result}
               onOpen={linked ? () => nav.open('history', record.record_id, 'cleans') : undefined}

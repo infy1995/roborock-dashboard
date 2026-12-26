@@ -3,7 +3,7 @@
 import { options } from 'preact';
 import '../src/main';
 import { CARD_TYPE, type RoborockDashboardCard } from '../src/card/element';
-import { PHOTO_DELETE, PHOTO_UPDATE, SUBSCRIBE_HISTORY, SUBSCRIBE_LIVE, SUBSCRIBE_PHOTOS, RECORD } from '../src/data/client';
+import { PATROL_PHOTOS, PHOTO_DELETE, PHOTO_UPDATE, SUBSCRIBE_HISTORY, SUBSCRIBE_LIVE, SUBSCRIBE_PHOTOS, RECORD } from '../src/data/client';
 import type { ControlAnswer } from '../src/data/controls';
 import { stubWidth } from '../src/testing/fake-hass';
 import type {
@@ -12,7 +12,7 @@ import type {
   MapRoomsPayload,
   PhotosPayload,
   RecordPayload,
-  RoomSettingsAnswer,
+  RoomAdviceAnswer, RoomSettingsAnswer,
   ScheduleReadAnswer,
 } from '../src/data/types';
 import { createFakeHass, SCENARIOS, type Scenario } from './fake-hass';
@@ -124,6 +124,23 @@ describe('the loader of the recorded scenarios', () => {
       .event(ask(SUBSCRIBE_HISTORY, { limit: 2 })) as HistoryPayload;
     expect(patrols!.records.map((record) => record.clean_type)).toEqual(['video_patrol', 'pet_patrol']);
     expect(patrols!.total).toBe(4);
+  });
+
+  it('gives the photos of a patrol, and the refusal of those that are gone', () => {
+    const frame = loadScenario('patrols', new Date(INSTANT)).frame(0);
+    const { patrols } = frame.event(ask(SUBSCRIBE_HISTORY, { limit: 20 })) as HistoryPayload;
+    const [video, pet] = patrols!.records.map(({ record_id }) => record_id);
+    const photos = (record: number, point: number) => frame.reply(ask(PATROL_PHOTOS, { record, point })) as { urls: string[] };
+    expect((frame.reply(ask(RECORD, { record_id: video })) as RecordPayload).past_map).toMatchObject({ photos: [1, 1] });
+    expect(photos(video, 1).urls).toHaveLength(1);
+    expect(photos(video, 1).urls).not.toEqual(photos(video, 0).urls);
+    let refusal: unknown;
+    try {
+      photos(pet, 0);
+    } catch (error) {
+      refusal = error;
+    }
+    expect(refusal).toEqual({ code: 'no_photo' });
   });
 
   it('shifts the times, so that the newest clean is today', () => {
@@ -363,6 +380,24 @@ describe('the demo of the settings of each room', () => {
     for (const { mode, ...values } of answer.rooms!) {
       for (const { key, options, default: other } of answer.modes!.find((one) => one.mode === mode)!.settings) {
         expect(options.length > 0 ? options : [other]).toContain(values[key]);
+      }
+    }
+  });
+
+  it('suggests settings for every room that its mode offers, and without past cleans only basic ones', async () => {
+    for (const [scenario, basic] of [['room-settings', false], ['room-advice-basic', true]] as const) {
+      const hass = createFakeHass(scenario, () => {}).hass('en');
+      const { rooms, modes, version } = await hass.callWS<RoomSettingsAnswer>(ask('roborock_dashboard/room_settings'));
+      const answer = await hass.callWS<RoomAdviceAnswer>(ask('roborock_dashboard/room_advice'));
+      expect([answer.code, answer.settings_version, Object.keys(answer.usual!).length === 0]).toEqual(['ok', version, basic]);
+      expect(answer.rooms!.map(({ id }) => id)).toEqual(rooms!.map(({ id }) => id));
+      for (const { goals, seconds } of answer.rooms!) {
+        expect(seconds.wet === null).toBe(basic);
+        for (const { mode, ...values } of Object.values(goals)) {
+          for (const { key, options, default: other } of modes!.find((one) => one.mode === mode)!.settings) {
+            expect(options.length > 0 ? options : [other]).toContain(values[key]);
+          }
+        }
       }
     }
   });

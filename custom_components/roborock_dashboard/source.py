@@ -11,7 +11,11 @@ from typing import Any, Final, Protocol
 
 from roborock.data.v1.v1_code_mappings import RoborockDockState, RoborockDockTypeCode
 from roborock.device_features import PRODUCT_FEATURE_MAP
-from roborock.devices.rpc.v1_channel import BlobRpcChannel, RpcChannel, RpcStrategy
+from roborock.devices.rpc.v1_channel import (
+    BlobRpcChannel,
+    RpcChannel,
+    RpcStrategy,
+)
 from roborock.devices.traits.v1.obstacle_photos import parse_photo_data
 from roborock.exceptions import (
     RoborockConnectionException,
@@ -19,13 +23,22 @@ from roborock.exceptions import (
     RoborockTimeout,
     RoborockUnsupportedFeature,
 )
-from roborock.protocols.v1_protocol import BlobResponse
-from roborock.roborock_message import RoborockMessage
+from roborock.protocols.v1_protocol import (
+    BlobResponse,
+    RequestMessage,
+    ResponseMessage,
+    SecurityData,
+    V1RpcChannel,
+    decode_rpc_response,
+)
+from roborock.roborock_message import RoborockMessage, RoborockMessageProtocol
 from roborock.roborock_typing import RoborockCommand
+from roborock.util import RoborockLoggerAdapter
 
 from .activity import read_attr
 from .const import CAMERA_HOLD_SECONDS, SEND_ONCE_SECONDS
 from .parsing import (
+    BlobRefused,
     CleanRecordDetail,
     CleanTimeline,
     CleanTimelineEvent,
@@ -37,6 +50,7 @@ from .parsing import (
     ObstaclePhotoRef,
     PastMap,
     PastMapUnavailable,
+    PatrolPoint,
     TimelinePage,
     create_blob_response_decoder,
     cut_layers,
@@ -47,6 +61,9 @@ from .parsing import (
     parse_timeline_page,
     past_map_from_content,
     read_map_rooms,
+    read_patrol_points,
+    split_patrol_photos,
+    without_clean_marks,
 )
 from .parsing.camera_status import parse_camera_status
 from .parsing.clean_modes import (
@@ -96,6 +113,8 @@ from .parsing.timers import (
     parse_timer_summary,
     parse_timezone,
 )
+from .quiet_replies import Later, QuietReplies, reply_id
+from .util import short_id
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -110,8 +129,15 @@ DND_LIST_BIT = 140
 LIVE_COMMAND = "get_rt_clean_detail"
 MAX_PAGES = 20
 NO_MAP = 63  # The map flag of "no map".
+# Not among the library's commands. The small photos: the large ones were not tried.
+PATROL_PHOTO_COMMAND = "get_patrol_photo"
+SMALL_PHOTO_TYPE = 1
 RECORD_COMMAND = "get_clean_record"
 TIMELINE_COMMAND = "get_clean_detail"
+# The writes that the vacuum usually does not answer over the local connection, but does
+# over the cloud: asked the library's usual way, over the local one first, such a write
+# takes over 10 s and goes out twice.
+_MQTT_COMMANDS: Final = frozenset({"set_clean_sequence", "set_customize_clean_mode"})
 # The settings that core does not read, and the robot's location: the command, its
 # parameters and the parser of the answer. A text: not among the library's commands.
 DEVICE_READS: Final[
@@ -262,6 +288,10 @@ class PhotoMissing(Exception):
     """The robot answered that it has no such photo (an empty answer)."""
 
 
+class PhotoNotSent(Exception):
+    """The robot confirmed a photo request, but no whole photo came in time."""
+
+
 class PhotoRefused(Exception):
     """The robot answered a photo request with an error or an unreadable answer.
 
@@ -402,6 +432,11 @@ class CleanDataSource(Protocol):
         ...
 
     @property
+    def supports_patrol_photos(self) -> bool:
+        """Whether the photos of a patrol can be asked: the robot goes on patrols."""
+        ...
+
+    @property
     def supports_past_maps(self) -> bool:
         """Whether the map of a past clean can be read (the map channel is set up)."""
         ...
@@ -440,8 +475,8 @@ class CleanDataSource(Protocol):
         """
         ...
 
-    async def record_map(self, begin: int) -> PastMap:
-        """Fetch the map of one past clean, its picture and obstacles.
+    async def record_map(self, begin: int, *, patrol: bool = False) -> PastMap:
+        """Fetch the map of one past clean or patrol, its picture and obstacles.
 
         One read-only request, ``get_clean_record_map`` with the record's own
         ``begin`` as ``start_time``, over the map channel; core's own map is not
@@ -457,7 +492,9 @@ class CleanDataSource(Protocol):
         a rotated map. ``layers`` is the layer file cut from the same answer
         before the picture is read (``cut_layers``), ``None`` with the error's
         type in ``layers_error`` when the cut failed, which never fails the
-        picture.
+        picture. With ``patrol`` the picture is drawn without what is of
+        earlier cleans (``without_clean_marks``), no layers are cut, and a file
+        that is cut off is ``unparseable`` too.
         """
         ...
 
@@ -623,6 +660,19 @@ class CleanDataSource(Protocol):
         answer that is not bytes or a picture that cannot be read; other errors
         of the requests, failures of the library or the connection, pass
         through.
+        """
+        ...
+
+    async def patrol_photos(self, point: PatrolPoint) -> tuple[bytes, ...]:
+        """Fetch the small photos that a patrol took at one place, at least one.
+
+        Two requests as for ``photo``: a key, then ``get_patrol_photo``, over the cloud
+        only and sent once. ``PhotosUnsupported`` is raised as there. ``PhotoMissing``:
+        the robot answered with an error, with what cannot be read or without a whole
+        picture; ``PhotoNotSent``: it said ``ok``, but the photos did not come in time;
+        ``PhotoRefused``: it gave no key; ``PhotoTimeout``: it did not answer. The text
+        of any error, also of a failure of ours, is fixed or a type: never the place,
+        the task or what the robot sent.
         """
         ...
 
@@ -819,6 +869,11 @@ class CleanDataSource(Protocol):
         ``SEND_ONCE_SECONDS``. Only silence is cut off: after a local connection
         that fails at once, an error answer or one the library cannot take for a
         result the library still asks over the cloud.
+
+        The order of the rooms and their settings (``_MQTT_COMMANDS``) go over MQTT
+        at once and are not sent again, except by the library's usual way when they
+        surely did not go out, and with ``once`` not then either: that way could send
+        them over both connections.
         """
         ...
 
@@ -848,12 +903,56 @@ _FAILURE_TEXTS = (
     "Command timed out after ",
     "Failed to publish MQTT message: ",
     "Failed to encode MQTT message: ",
+    "Error subscribing to topic: ",
+    "Error starting MQTT session: ",
+    "Unexpected error starting session: ",
+    "Authorization error starting MQTT session: ",
     "Failed to send message: ",
     "Failed to connect to device with any known protocol",
     "Not connected to device",
     "Network info failed for device ",
     "Error connecting to local device ",
 )
+
+# The session did not start, which it does before it subscribes or publishes anything.
+_NOT_STARTED_TEXTS = (
+    "Error starting MQTT session: ",
+    "Unexpected error starting session: ",
+    "Authorization error starting MQTT session: ",
+)
+# Those of a command over MQTT that surely did not go out: no connection, or a failure
+# before the publish. Not a publish that failed on the way, which may have arrived.
+_NOT_SENT_TEXTS = (
+    *_NOT_STARTED_TEXTS,
+    "No available connection to send command",
+    "Failed to publish MQTT message: Could not publish message, "
+    "MQTT client not connected",
+    "Failed to encode MQTT message: ",
+    "Error subscribing to topic: ",
+)
+
+
+class _EmptyObject(dict[str, Any]):
+    """An empty object as the parameters of a command, sent as ``{}``.
+
+    The library sends ``[]`` for any empty parameters (``params or []``), so this one
+    counts as true.
+    """
+
+    def __bool__(self) -> bool:
+        return True
+
+
+def _surely_not_sent(err: RoborockException) -> bool:
+    """Whether a command over MQTT failed before anything went out.
+
+    A text with "timed out" is told as a timeout and does not count, but for a session
+    that did not start: a firewall that drops the cloud ends so every time.
+    """
+    text = str(err)
+    if text.startswith(_NOT_STARTED_TEXTS):
+        return True
+    return text.startswith(_NOT_SENT_TEXTS) and "timed out" not in text
 
 
 @contextmanager
@@ -888,27 +987,187 @@ def _decoder() -> Any:
     return decode
 
 
-def _joining_channel(trait: Any) -> BlobRpcChannel:
-    """The trait's blob channel with our decoder, which joins a large answer."""
-    try:
-        blob = trait.rpc_channel  # ValueError when the trait is not set up
-        raw = blob._raw_blob_rpc_channel
-        if not (
-            isinstance(blob, BlobRpcChannel)
-            and isinstance(raw, RpcChannel)
-            and "decoder" in {field.name for field in fields(RpcStrategy)}
-        ):
+def _blob_channels(
+    trait: Any,
+    adapt: Callable[[RpcStrategy], RpcStrategy],
+    adapt_key: Callable[[RpcStrategy], RpcStrategy] | None = None,
+    logger: RoborockLoggerAdapter | None = None,
+) -> tuple[V1RpcChannel, RpcChannel, SecurityData]:
+    """The parts of the trait's blob channel, the one for the answer rebuilt.
+
+    The channel that gives the key, with ``adapt_key``, if given, put on each of its
+    strategies, the one that sends the request, with ``adapt`` on each of its own, and
+    what the request signs itself with. ``logger``: the one of a channel built anew.
+    """
+
+    def rebuilt(channel: Any, change: Callable[[RpcStrategy], RpcStrategy]) -> Any:
+        if not isinstance(channel, RpcChannel):
             raise TypeError("another kind of channel")
-        strategies = raw._rpc_strategies_cb
+        strategies = channel._rpc_strategies_cb
         # Asked here only to look at them: it sends nothing.
         if not all(isinstance(s, RpcStrategy) for s in strategies()):
             raise TypeError("another kind of strategy")
-        joined = RpcChannel(
-            lambda: [replace(s, decoder=_decoder()) for s in strategies()], raw._logger
+        return RpcChannel(
+            lambda: [change(s) for s in strategies()], logger or channel._logger
         )
-        return BlobRpcChannel(blob._rpc_channel, joined, blob._security_data)
+
+    try:
+        blob = trait.rpc_channel  # ValueError when the trait is not set up
+        if not (
+            isinstance(blob, BlobRpcChannel)
+            and "decoder" in {field.name for field in fields(RpcStrategy)}
+        ):
+            raise TypeError("another kind of channel")
+        key = blob._rpc_channel
+        return (
+            key if adapt_key is None else rebuilt(key, adapt_key),
+            rebuilt(blob._raw_blob_rpc_channel, adapt),
+            blob._security_data,
+        )
     except (AttributeError, TypeError, ValueError) as err:
         raise PhotosUnsupported("the library has another photo channel") from err
+
+
+def _joining_channel(trait: Any) -> BlobRpcChannel:
+    """The trait's blob channel with our decoder, which joins a large answer."""
+    return BlobRpcChannel(
+        *_blob_channels(trait, lambda s: replace(s, decoder=_decoder()))
+    )
+
+
+def _silent_logger() -> RoborockLoggerAdapter:
+    """A logger that writes nothing, for the requests for the photos of a patrol.
+
+    The library's channel logs the parameters of a request and the text of an error
+    answer: the key, when the patrol was and where in the home.
+    """
+    # Known to nobody, so that no setting of the log turns it on.
+    logger = logging.Logger("silent")  # noqa: LOG001
+    logger.disabled = True
+    return RoborockLoggerAdapter(name="", logger=logger)
+
+
+class _PatrolReply:
+    """What comes back for one request for the photos of a patrol.
+
+    The robot answers with an ordinary reply and, over the blob channel, the photos.
+    The library waits for the second one only, so a refusal would look like silence:
+    here an error in the first one ends the request too, and an ``ok`` is noted. So
+    does an answer to this request that cannot be read.
+
+    ``answered``: the robot said something to the request for the photos; ``ended``:
+    that was the photos or a refusal; ``refusal``: the type of the robot's error.
+    """
+
+    def __init__(self, quiet: QuietReplies) -> None:
+        self._quiet = quiet
+        self.answered = False
+        self.ended = False
+        self.refusal: str | None = None
+        self._key_id: int | None = None
+        self._request_id: int | None = None
+        # The body is not packed.
+        self._join = create_blob_response_decoder(bytes)
+
+    def adapt_key(self, strategy: RpcStrategy) -> RpcStrategy:
+        """Return the strategy with the request for the key noted for the log.
+
+        An answer to it that cannot be read ends the request, as below.
+        """
+
+        def encode(request: RequestMessage) -> RoborockMessage:
+            self._key_id = request.request_id
+            self._quiet.note(request.request_id)
+            return strategy.encoder(request)
+
+        def read(message: RoborockMessage) -> Any:
+            try:
+                return _without_text(strategy.decoder(message))
+            except RoborockException as err:
+                return self._unreadable(message, err, self._key_id)
+
+        return replace(strategy, encoder=encode, decoder=read)
+
+    def adapt(self, strategy: RpcStrategy) -> RpcStrategy:
+        """Return the strategy with this request's encoder and decoder.
+
+        Without the library's count of timeouts, which may restart the connection of
+        the whole account: a robot that does not know the command is silent each time.
+        """
+
+        def encode(request: RequestMessage) -> RoborockMessage:
+            self._request_id = request.request_id
+            self._quiet.note(request.request_id)
+            return strategy.encoder(request)
+
+        # Any: as for ``_decoder``.
+        decode: Any = self._decode
+        return replace(strategy, encoder=encode, decoder=decode, health_manager=None)
+
+    def _decode(
+        self, message: RoborockMessage
+    ) -> BlobResponse | ResponseMessage | None:
+        if self.ended:
+            return None
+        found: BlobResponse | ResponseMessage | None
+        try:
+            if message.protocol == RoborockMessageProtocol.RPC_RESPONSE:
+                found = decode_rpc_response(message)
+            else:
+                found = self._join(message)
+        except RoborockException as err:
+            found = self._unreadable(message, err, self._request_id)
+        if found is None or found.request_id != self._request_id:
+            return None
+        self.answered = True
+        if isinstance(found, ResponseMessage):
+            if found.api_error is None:
+                # The photos come apart from it, before or after.
+                return None
+            self.refusal = type(found.api_error).__name__
+        self.ended = True
+        return _without_text(found)
+
+    def _unreadable(
+        self, message: RoborockMessage, err: RoborockException, asked: int | None
+    ) -> ResponseMessage | None:
+        """The answer in place of one that cannot be read; ``None``: not to ``asked``.
+
+        The robot answered, so it is no silence. The error may hold what it sent.
+        """
+        if isinstance(err, BlobRefused):
+            request_id: int | None = err.request_id
+        else:
+            try:
+                request_id = reply_id(message)
+            except Exception:
+                return None
+        if request_id is None or request_id != asked:
+            return None
+        _LOGGER.debug("Patrol photo answer refused: %s", type(err).__name__)
+        error = RoborockException("an answer that cannot be read")
+        return ResponseMessage(request_id=request_id, data={}, api_error=error)
+
+
+def _without_text[T](found: T | ResponseMessage) -> T | ResponseMessage:
+    """An answer without the text of the robot's error.
+
+    When the request fails for another reason meanwhile, nobody takes the error from
+    the library's future, and Home Assistant logs it with its text.
+    """
+    if not isinstance(found, ResponseMessage) or found.api_error is None:
+        return found
+    return replace(found, data={}, api_error=RoborockException("an error answer"))
+
+
+def _patrol_photo_error(err: RoborockException) -> Exception:
+    """The error of a request for a patrol's photos, without the text of ``err``."""
+    kind = type(err).__name__
+    if "timed out" in str(err):
+        return PhotoTimeout("a patrol photo request timed out")
+    if robot_answered(err):
+        return PhotoRefused(f"an error answer: {kind}")
+    return RoborockException(f"a patrol photo request failed: {kind}")
 
 
 def _cut(raw: bytes) -> tuple[bytes | None, str | None]:
@@ -1011,6 +1270,10 @@ def _has_feature_bit(text: object, bit: int) -> bool:
     return int(text, 16) >> bit & 1 == 1
 
 
+def _call_later(seconds: float, action: Callable[[], None]) -> Callable[[], None]:
+    return asyncio.get_running_loop().call_later(seconds, action).cancel
+
+
 class RawCommandSource:
     """Reads clean data through core's Roborock properties and command channel."""
 
@@ -1020,13 +1283,16 @@ class RawCommandSource:
         model: str | None = None,
         run: RobotRun | None = None,
         device_info: object | None = None,
+        later: Later | None = None,
     ) -> None:
         """``model``: the product model as core registered it, if known.
 
         ``run``: what an earlier source of this robot learned in the same run.
         ``device_info``: the robot as the account knows it (the library's
         ``HomeDataDevice``).
+        ``later``: runs an action once after so many seconds, else the event loop does.
         """
+        self._quiet = QuietReplies(later or _call_later)
         self._api = properties_api
         self._model = model
         self._run = RobotRun() if run is None else run
@@ -1251,6 +1517,15 @@ class RawCommandSource:
         return getattr(self._api, "obstacle_photos", None) is not None
 
     @property
+    def supports_patrol_photos(self) -> bool:
+        # The library sets up its photo channel only for the trait of the obstacles.
+        features = read_attr(self._api, "device_features")
+        return (
+            read_attr(features, "is_video_patrol_supported") is True
+            and self.supports_photos
+        )
+
+    @property
     def supports_past_maps(self) -> bool:
         try:
             return self._api.map_content.rpc_channel is not None
@@ -1258,19 +1533,29 @@ class RawCommandSource:
             # No map trait, or one that is not set up (the library's ValueError).
             return False
 
-    async def record_map(self, begin: int) -> PastMap:
+    async def record_map(self, begin: int, *, patrol: bool = False) -> PastMap:
         raw = await self._record_map_bytes(begin)
         # Before the picture: a failure of either leaves the other as it is.
-        layers, layers_error = _cut(raw)
+        layers, layers_error = (None, None) if patrol else _cut(raw)
+        points = read_patrol_points(raw) if patrol else ()
         try:
+            if patrol:
+                raw = without_clean_marks(raw)
             # As core's trait parses its own map; this changes nothing of core's.
             content = await self._api.map_content.converter.async_parse_map_content(raw)
-        except (TypeError, ValueError, RoborockException) as err:
+        except (
+            MapFileParseError,
+            TypeError,
+            ValueError,
+            RoborockException,
+        ) as err:
             # Only the type: the message may hold what the robot sent.
             _LOGGER.debug("Past map answer unreadable: %s", type(err).__name__)
             raise PastMapUnavailable("unparseable") from err
         found = past_map_from_content(content, other_dock=self._has_other_dock())
-        return replace(found, layers=layers, layers_error=layers_error)
+        return replace(
+            found, layers=layers, layers_error=layers_error, patrol_points=points
+        )
 
     async def record_layers(self, begin: int) -> bytes | None:
         raw = await self._record_map_bytes(begin)
@@ -1405,6 +1690,51 @@ class RawCommandSource:
         except RoborockException as err:
             # The robot answered, with no picture that can be read.
             raise PhotoRefused("an unreadable answer") from err
+
+    async def patrol_photos(self, point: PatrolPoint) -> tuple[bytes, ...]:
+        if not self.supports_patrol_photos:
+            raise PhotosUnsupported("robot has no photos of patrols")
+        with self._quiet.around():
+            return await self._patrol_photos(point)
+
+    async def _patrol_photos(self, point: PatrolPoint) -> tuple[bytes, ...]:
+        reply = _PatrolReply(self._quiet)
+        key_channel, channel, security_data = _blob_channels(
+            self._api.obstacle_photos, reply.adapt, reply.adapt_key, _silent_logger()
+        )
+        try:
+            key = await key_channel.send_command(RoborockCommand.GET_RANDOM_PKEY)
+        except RoborockException as err:
+            raise _patrol_photo_error(err) from None
+        if not isinstance(key, dict) or not isinstance(key.get("pub_key"), dict):
+            raise PhotoRefused("no key in the answer")
+        security = security_data.to_dict()["security"]
+        # Not in a ``data_filter``, as the library sends the request for an obstacle.
+        params = {
+            "security": {"pub_key": key["pub_key"], "cipher_suite": 0},
+            "endpoint": security["endpoint"],
+            "nonce": security["nonce"],
+            "task_id": point.task_id,
+            "x": point.x,
+            "y": point.y,
+            "type": SMALL_PHOTO_TYPE,
+        }
+        try:
+            body = await channel.send_command(PATROL_PHOTO_COMMAND, params=params)
+        except RoborockException as err:
+            if reply.refusal is not None:
+                _LOGGER.debug("Patrol photos not in the answer: %s", reply.refusal)
+                raise PhotoMissing("no photo in the answer") from None
+            if reply.answered:
+                # They may be gone or on their way: it does not say.
+                _LOGGER.debug("Patrol photos did not come after the answer")
+                raise PhotoNotSent("no photo after the answer") from None
+            raise _patrol_photo_error(err) from None
+        photos = split_patrol_photos(body)
+        if not photos:
+            _LOGGER.debug("Patrol photos not in the answer: no whole picture")
+            raise PhotoMissing("no photo in the answer")
+        return photos
 
     async def photos_enabled(self) -> bool:
         trait = self._photo_trait()
@@ -1787,13 +2117,64 @@ class RawCommandSource:
             ),
         )
 
+    async def _async_send_over_mqtt(
+        self, command: str, params: list[Any] | dict[str, Any], *, once: bool
+    ) -> object:
+        """Send one of ``_MQTT_COMMANDS`` over the library's MQTT channel, once.
+
+        The channel is that of core's map list, the library's public one that has no
+        second connection to send over. Only what surely did not go out is sent the
+        library's usual way; any other failure passes through. With ``once`` each does:
+        the usual way goes on to the cloud after any failure of the local connection,
+        also one after the publish.
+        """
+        short = short_id(str(read_attr(self._device_info, "duid") or ""))
+        why: Exception
+        try:
+            channel = self._api.maps.rpc_channel  # ValueError: not set up
+        except (AttributeError, ValueError) as err:
+            why = err
+        else:
+            _LOGGER.debug("Sending %s of %s over MQTT", command, short)
+            try:
+                response: object = await channel.send_command(command, params=params)
+            except RoborockException as err:
+                if not _surely_not_sent(err):
+                    raise
+                why = err
+            else:
+                return response
+        if once:
+            _LOGGER.debug(
+                "Sending %s of %s over MQTT failed before it went out (%s), not sent",
+                command,
+                short,
+                type(why).__name__,
+            )
+            raise why
+        _LOGGER.debug(
+            "Sending %s of %s over MQTT failed before it went out (%s), "
+            "sent the usual way",
+            command,
+            short,
+            type(why).__name__,
+        )
+        usual: object = await self._api.command.send(command, params)
+        return usual
+
     async def async_send(
         self, command: str, params: list[Any] | dict[str, Any], *, once: bool = False
     ) -> object:
         with _timeouts_told_apart(ControlTimeout, "control"):
             try:
                 async with asyncio.timeout(SEND_ONCE_SECONDS if once else None):
-                    response: object = await self._api.command.send(command, params)
+                    response: object = await (
+                        self._async_send_over_mqtt(command, params, once=once)
+                        if command in _MQTT_COMMANDS
+                        else self._api.command.send(
+                            command, _EmptyObject() if params == {} else params
+                        )
+                    )
             except TimeoutError as err:
                 raise ControlTimeout("a control request timed out") from err
             except RoborockException as err:

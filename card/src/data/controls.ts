@@ -7,7 +7,7 @@
 // (`chooseRoom`, data/room-settings.ts), the schedules (data/schedules.ts) and a part's counter
 // (`resetPart`), the cleaning order of the rooms (`saveOrder`), the two jobs of
 // the dock (`runDockAction`), the whole home,
-// the way back to a clean and, during one, the skip of the place (`act`) and an
+// the way back to a clean (also Resume of one that stayed on the dock) and, during one, the skip of the place (`act`) and an
 // added area (`addArea`). A routine (`pressRoutine`, data/routines.ts) is a call of core's
 // button, a call of the first path. Only a tap or a key sends
 // anything; a mount, a re-render, a push, a read or a reconnect never does, and
@@ -21,7 +21,7 @@ import type { MessageKey, Translate } from '../i18n';
 import { awayFromPlace, type CleanAction, type CleanActionKind } from './clean-actions';
 import { failed } from './client';
 import { deviceNotice, deviceNotSent, deviceValue, takesTime, type DeviceValue } from './device-settings';
-import type { Part, PartKey, StationAction, StationSwitch } from './facts';
+import { isDrivenByHand, isPatrol, type Part, type PartKey, type StationAction, type StationSwitch } from './facts';
 import { nameOnDevice, type Hass } from './hass';
 import {
   markOf,
@@ -60,6 +60,7 @@ import type {
   DeviceSettingsPayload,
   DockAction,
   DockTask,
+  RoomRow,
   RoomSettingsAnswer,
   RoomValues,
   ScheduleEntry,
@@ -77,6 +78,8 @@ export type ButtonKind = 'clean' | 'pause' | 'resume' | 'dock' | 'end' | 'back';
 export interface ControlButton {
   kind: ButtonKind;
   disabled: boolean;
+  /** Resume of a clean that stayed on the dock: the integration's control sends it, not core's start. */
+  through?: 'back_to_clean';
 }
 
 /** The two places of the controls: the main action and the way to the dock. */
@@ -98,6 +101,19 @@ export const SERVICE_OF: Readonly<Record<ServiceKind, Service>> = {
   pause: 'pause',
   dock: 'return_to_base',
   end: 'return_to_base',
+};
+
+/**
+ * Which of them stop, pause or send the vacuum home. A tap on such a button always counts, also
+ * right after it came on screen (`halts` of `ActionButton`); that of any other may be dropped then.
+ */
+export const HALTS: Readonly<Record<ButtonKind, boolean>> = {
+  clean: false,
+  resume: false,
+  back: false,
+  pause: true,
+  dock: true,
+  end: true,
 };
 
 /** How long a button stays pending after its call ended, if the state does not change. */
@@ -130,7 +146,9 @@ export type ControlNote =
   | 'error_clean'
   | 'error_resume'
   | 'error_dock'
-  | 'offline';
+  | 'offline'
+  | 'patrol'
+  | 'by_hand';
 
 /** The states in which the robot works at its dock: Clean and To the dock wait. */
 const DOCK_WORK = new Set([
@@ -142,9 +160,13 @@ const DOCK_WORK = new Set([
   'back_to_dock_washing_duster',
 ]);
 
+/** The states in which the robot rests on its dock, without work of the dock. */
+const RESTS = new Set(['charging', 'charging_complete']);
+
 const clean = (disabled = false): ControlButton => ({ kind: 'clean', disabled });
 const pause = (): ControlButton => ({ kind: 'pause', disabled: false });
 const resume = (disabled = false): ControlButton => ({ kind: 'resume', disabled });
+const resumeOnDock = (): ControlButton => ({ kind: 'resume', disabled: false, through: 'back_to_clean' });
 const dock = (disabled = false): ControlButton => ({ kind: 'dock', disabled });
 const end = (): ControlButton => ({ kind: 'end', disabled: false });
 const back = (): ControlButton => ({ kind: 'back', disabled: false });
@@ -155,6 +177,9 @@ const back = (): ControlButton => ({ kind: 'back', disabled: false });
  */
 const isOffline = (vacuum: string, live: Pick<LiveState, 'state'>): boolean =>
   vacuum === 'unavailable' || (vacuum === 'error' && live.state === 'device_offline');
+
+/** Whether the vacuum drives without cleaning, for somebody who stops it in the app: no button is for that. */
+const drives = (live: Pick<LiveState, 'state'>): boolean => isPatrol(live) || isDrivenByHand(live);
 
 /**
  * Whether the vacuum is paused with a clean open. Core reports a paused return
@@ -176,11 +201,12 @@ export const roomShown = (vacuum: string, live: Pick<LiveState, 'active'>): bool
  * The buttons core's state of the vacuum (and the robot's finer state, and
  * whether a clean is open) gives, by the gates of the Roborock app: no Clean or
  * Resume while the robot updates, or works at its dock; Pause and the way to
- * the dock where the state has them; none without a state. Where a clean is open
+ * the dock where the state has them; none without a state, on patrol or while driven by hand. Where a clean is open
  * Resume stands for Clean, as core's start continues that clean; but not paused
  * on the way to the dock, where core's start would end it: Back to cleaning
  * then, or a Resume that waits once the clean is known to be over. Resume also
- * waits, docked or idle, while core's start would send the vacuum to the dock;
+ * waits, docked or idle, while core's start would send the vacuum to the dock, but
+ * for a vacuum that stayed on its dock so, at rest: the integration's way back goes on then;
  * wherever the clean is over; and, paused or in an error, until the live data
  * says which of these holds (`unread`, for Clean too). In an error the
  * start stays, except on the way back to the dock, where core's start would send
@@ -189,7 +215,7 @@ export const roomShown = (vacuum: string, live: Pick<LiveState, 'active'>): bool
 export function controlState(vacuum: string, live: LiveState): ControlButtons {
   const name = live.state;
   // None for a vacuum that cannot be reached, whatever stale live state is still held.
-  if (isOffline(vacuum, live)) {
+  if (isOffline(vacuum, live) || drives(live)) {
     return { main: null, dock: null };
   }
   const over = live.open === true && live.ended === true;
@@ -212,7 +238,7 @@ export function controlState(vacuum: string, live: LiveState): ControlButtons {
   }
   switch (vacuum) {
     case 'docked':
-      return { main: start(bound), dock: dock(true) };
+      return { main: bound && !over && name !== null && RESTS.has(name) ? resumeOnDock() : start(bound), dock: dock(true) };
     case 'idle':
       return { main: start(bound), dock: live.open ? end() : dock() };
     case 'cleaning':
@@ -234,11 +260,15 @@ export function controlState(vacuum: string, live: LiveState): ControlButtons {
 /**
  * The note under the buttons, by the state alone (a pending call does not take it
  * away): what Resume does on the dock with a clean open, while the dock does not
- * work; what to do in an error; that the vacuum is offline. Null for no note.
+ * work; what to do in an error; that the vacuum is offline; and, in place of the
+ * buttons, that it patrols or is driven by hand. Null for no note.
  */
 export function controlNote(vacuum: string, live: LiveState): ControlNote | null {
   if (isOffline(vacuum, live)) {
     return 'offline';
+  }
+  if (drives(live)) {
+    return isPatrol(live) ? 'patrol' : 'by_hand';
   }
   const { main, dock: toDock } = controlState(vacuum, live);
   switch (vacuum) {
@@ -269,7 +299,7 @@ export interface StationButton {
  * wash or dry. Pending calls are applied by `useControls`.
  */
 export function stationState(vacuum: string, live: LiveState, switches: readonly StationSwitch[]): StationButton[] {
-  if (vacuum !== 'docked' || live.active) {
+  if (vacuum !== 'docked' || live.active || drives(live)) {
     return [];
   }
   // As Clean is: the robot refuses while it updates or builds a map.
@@ -368,6 +398,12 @@ export type ControlCall =
       /** The rooms in their order; none clears the order. */
       segments: number[];
     }
+  | ({
+      /** Deletes the settings of all rooms. */
+      action: 'reset_room_settings';
+      /** The version of the settings that the user saw. */
+      settings_version: string;
+    } & MapOf)
   | {
       /** The settings of some rooms; every other room keeps its own. */
       action: 'set_room_settings';
@@ -677,6 +713,11 @@ export interface Controls {
    * each with all its settings. Each tap builds on the taps before it.
    */
   chooseRoom(id: number, key: SettingKey, option: string): void;
+  /**
+   * The Save of a suggestion: the settings of several rooms, as one change by the same
+   * rules. False where nothing goes. `settings.suggestionSaved` hears that the vacuum took it.
+   */
+  chooseRooms(changes: ReadonlyMap<number, RoomValues>): boolean;
   /** The settings of the rooms on the map shown whose change waits or is on its way, as they are to be. */
   roomValues: ReadonlyMap<number, RoomValues>;
   /** The change of one setting of a room that the vacuum has not taken yet, if any. */
@@ -687,12 +728,21 @@ export interface Controls {
   partSending: boolean;
   /** The part whose reset was refused or failed, and what is said of it: also one of `notices`, and gone with it. */
   resetNotice: { part: PartKey; text: string } | null;
+  /** `notices` without that one, for where it is said at the row of its part. */
+  otherNotices: readonly string[];
   /** Resets the counter of a part, once, as `reset_part`; the caller has asked the user, as it cannot be undone. */
   resetPart(part: PartKey): void;
   /** Stores the cleaning order of the rooms, once, as `order`, unless the choice waits (`choiceDisabled`). */
   saveOrder(segments: number[]): void;
-  /** Whether that save waits for its answer, which takes 10 to 20 s. */
+  /** Whether that save waits for its answer, usually about a second. */
   savingOrder: boolean;
+  /**
+   * Deletes the settings of all rooms, which the user has confirmed for this version of
+   * them: `set_setting` to Vacuum, and only on its ok, right then, `reset_room_settings`.
+   */
+  resetRooms(version: string): void;
+  /** Whether either of the two is on its way. */
+  resettingRooms: boolean;
   /**
    * A notice of the card's own, which goes like the controls' notices; with
    * `stays` it outlasts a change of the vacuum's state, until a clean runs again.
@@ -707,7 +757,7 @@ export interface SettingsInput {
   /** The settings of the vacuum and its dock, by group; none without them. */
   device?: DeviceSettingsPayload | null;
   /** The settings of the rooms; none without them. */
-  rooms?: Pick<RoomSettingsView, 'modes' | 'now' | 'take' | 'forget'>;
+  rooms?: Pick<RoomSettingsView, 'modes' | 'now' | 'take' | 'forget' | 'ask'>;
   /** The jobs the dock can be told to do; none without them. */
   dockActions?: readonly DockAction[];
   /** The job the dock does, where it is known. */
@@ -733,6 +783,8 @@ export interface SettingsInput {
    * own come; it changes nothing of what is sent.
    */
   roomsSent?: (call: RoomStart, answer?: boolean) => void;
+  /** The vacuum took the Save of a suggestion for the rooms. */
+  suggestionSaved?: () => void;
   /** The vacuum took an added area (`add_area` answered `ok`). */
   areaTaken?: () => void;
   /** The cleaning order: the call that stores it on the map shown (null without one), and what became of it. */
@@ -936,8 +988,8 @@ function roomsFree(vacuum: string, live: LiveState): boolean {
 /** How long after an action of the dock ended a press of its button starts nothing. */
 const AFTER_STOP_MS = 1000;
 
-/** The finer states in which the robot refuses the settings, as the app does: they wait, dimmed. */
-const SETTINGS_GATE = new Set(['updating', 'mapping']);
+/** The finer states in which the robot refuses the settings, as the app does, or no clean is to be set: they wait, dimmed. */
+const SETTINGS_GATE = new Set(['updating', 'mapping', 'patrol', 'manual_mode', 'remote_control_active']);
 
 /** The finer states of a wash of the mop, which are those of the dock's own jobs too. */
 const WASHING = new Set(['washing_the_mop', 'washing_the_mop_2']);
@@ -1003,16 +1055,16 @@ interface Moment {
 
 interface Call extends Moment {
   id: number;
-  /** The button or station action tapped, `part` for a reset of a counter, `order` for a save of the order. */
-  kind: PressKind | 'part' | 'order' | 'skip' | 'add_area' | DockTask;
+  /** The button or station action tapped, `part` for a reset of a counter, `order` for a save of the order, `reset_rooms` for a deletion of the settings of all rooms. */
+  kind: PressKind | 'part' | 'order' | 'reset_rooms' | 'skip' | 'add_area' | DockTask;
   /** For a job of the dock: whether the vacuum said since that it washes. */
   washed?: boolean;
   /** For a clean, a skip, an added area, the way back and a job of the dock: the vacuum it is of. */
   vacuum?: string;
   /** For a skip and an added area: the place when it was answered. */
   place?: number | null;
-  /** For a save of the order: the vacuum it is of. */
-  order?: string;
+  /** For a save of the order and a deletion of the settings of all rooms: the vacuum it is of. */
+  saves?: string;
   /** For a call of the station: whether its switch was on when the call was made. */
   was?: boolean;
   /** For a routine: the entity of its button. */
@@ -1022,6 +1074,11 @@ interface Call extends Moment {
   share?: number | null;
   sending?: boolean;
 }
+
+/** How far a deletion of the settings of the rooms came: the mode asked without an answer, the mode changed, or the deletion sent. */
+type ResetStep = 'mode_unsure' | 'mode_changed' | 'sent';
+
+const MODE_ROW = rowKey({ group: 'cleaning', key: 'mode' });
 
 /** Whether the moment still holds: the same core state and connection, and the same finer state unless it was not yet known. */
 function holds(moment: Moment, now: Moment): boolean {
@@ -1073,7 +1130,7 @@ const notSent = ({ change, reason }: Dropped, t: Translate): string =>
   change.group === 'cleaning'
     ? notSentNotice(change.key as SettingKey, t)
     : change.group === 'rooms'
-      ? roomsNotSent(t, reason === 'settings_changed')
+      ? roomsNotSent(t, reason === 'settings_changed', change.suggested)
       : deviceNotSent(change.key, t);
 
 /**
@@ -1234,9 +1291,9 @@ export function useControls(
         call.vacuum === entityId &&
         call.epoch === now.epoch &&
         (call.sending === true || (holds(call, now) && call.place === place))
-      : call.order !== undefined
+      : call.saves !== undefined
       ? // Until the answer, whatever the robot's state does meanwhile.
-        call.order === entityId && call.epoch === now.epoch
+        call.saves === entityId && call.epoch === now.epoch
       : call.part !== undefined
       ? // Until the answer whatever its share does, then until it is a new one; a row gone for a moment has none.
         call.epoch === now.epoch && (call.sending === true || (shareOf(call.part) ?? call.share) === call.share)
@@ -1295,12 +1352,22 @@ export function useControls(
       mapSettingFailures(filled);
     }
   }, [moment, dock, task, values, shares, place, entityId]);
+  // Whether the vacuum has shown that it left Customize since a deletion of the settings of the
+  // rooms began, or told its state anew: Customize shown after that was chosen again.
+  const leftCustomize = useRef(false);
+  const modeShown = settings.cleaning?.mode;
+  if (modeShown && modeShown !== 'custom') {
+    leftCustomize.current = true;
+  }
+  // A deletion of the settings of the rooms that a lost connection cut off: how far it had come.
+  const cutOff = useRef<ResetStep | null>(null);
   const queueOf = useRef({ epoch, entityId });
   useEffect(() => {
     if (queueOf.current.epoch === epoch && queueOf.current.entityId === entityId) {
       return;
     }
-    if (queueOf.current.entityId !== entityId) {
+    const moved = queueOf.current.entityId !== entityId;
+    if (moved) {
       setSettingFailures(new Map());
     }
     queueOf.current = { epoch, entityId };
@@ -1309,6 +1376,12 @@ export function useControls(
     // for any more; `sendNext` drops what did not.
     setQueue(queue.current.filter((change) => change.stage === 'waiting'));
     sendNext();
+    const step = cutOff.current;
+    cutOff.current = null;
+    leftCustomize.current = true;
+    if (step && !moved) {
+      void tellReset(step);
+    }
   }, [epoch, entityId]);
 
   // What no longer holds is not shown either in the render before the effect takes it away.
@@ -1319,7 +1392,7 @@ export function useControls(
   const holding = calls.filter(callHolds);
   const changes = queue.current.filter(changeHolds);
   const kinds = new Set(
-    holding.flatMap((call) => (call.kind === 'part' || call.kind === 'order' ? [] : [call.kind])),
+    holding.flatMap((call) => (call.kind === 'part' || call.kind === 'order' || call.kind === 'reset_rooms' ? [] : [call.kind])),
   );
   const base = controlState(state, live);
   const busy = holding.length > 0 || holdsOthers(changes);
@@ -1430,6 +1503,9 @@ export function useControls(
       return blocks;
     });
   };
+
+  /** Whether the settings of all rooms are being deleted, also before a render showed it. */
+  const resettingNow = () => stillHolding().some(([, kind]) => kind === 'reset_rooms');
 
   /** Whether anything holds a tap back: a call, or a change of a setting. */
   const othersHold = () =>
@@ -1575,21 +1651,22 @@ export function useControls(
     if (own ? stillHolding().some(([, kind]) => kind === pressed) : othersHold()) {
       return;
     }
-    // Clean and Back to cleaning go through the integration's control, except core's start.
+    // Clean, Back to cleaning and Resume on the dock go through the integration's control, except core's start.
+    const wayBack = pressed === 'back' || ('through' in there && there.through === 'back_to_clean');
     const rooms =
       pressed === 'clean'
         ? (now.settings.target?.() ?? null)
-        : pressed === 'back'
+        : wayBack
           ? ({ action: 'back_to_clean' } as const)
           : null;
     if (rooms === 'none') {
       return;
     }
     const mine: Call = { ...now.now, id: ++counter.current, kind: pressed, was: action ? false : undefined };
-    if (pressed === 'clean' || pressed === 'back') {
+    if (pressed === 'clean' || wayBack) {
       mine.vacuum = now.entityId;
     }
-    if (pressed === 'back') {
+    if (wayBack) {
       lastAction.current = mine.id;
     }
     started.current.set(mine.id, pressed);
@@ -1824,7 +1901,8 @@ export function useControls(
    * was tapped, and is judged again as it goes. `roomsTold` as for `tellDropped`.
    */
   const sendNext = (roomsTold = false) => {
-    if (!mounted.current || waitsRead.current) {
+    // Nor between the two steps of a deletion of the settings of the rooms, or beside them.
+    if (!mounted.current || waitsRead.current || resettingNow()) {
       return;
     }
     const at = latest.current;
@@ -1959,7 +2037,7 @@ export function useControls(
         change.group === 'cleaning'
           ? settingNotice(answer, change.key as SettingKey, done.t, done.hass.language)
           : change.group === 'rooms'
-            ? roomSettingsNotice(answer, done.t)
+            ? roomSettingsNotice(answer, done.t, change.suggested)
             : deviceNotice(answer, change.key, done.t);
       console.debug('roborock-dashboard-card: control %s: answered %s', change.key, notice ? notice[1] : 'ok');
       // One the connection or the vacuum left behind changes nothing of the queue any more.
@@ -1974,6 +2052,9 @@ export function useControls(
           return;
         }
         settleRooms(answer, call);
+        if (notice === null && change.suggested) {
+          done.settings.suggestionSaved?.();
+        }
       }
       setQueue(answered(queue.current, change.id, notice === null && !ofRooms).filter(done.changeHolds));
       if (notice === null && !ofRooms) {
@@ -2012,7 +2093,7 @@ export function useControls(
    * caller knows it): nothing is sent then.
    */
   const enqueue = (
-    tapped: Pick<Change, 'group' | 'key' | 'option' | 'time' | 'mode' | 'map' | 'built'> & { tappedAt?: number },
+    tapped: Pick<Change, 'group' | 'key' | 'option' | 'time' | 'mode' | 'map' | 'built' | 'suggested'> & { tappedAt?: number },
     already?: boolean,
   ): boolean => {
     const now = latest.current;
@@ -2066,40 +2147,53 @@ export function useControls(
     }
   };
 
-  const chooseRoom = (id: number, key: SettingKey, option: string) => {
+  /** `next`: what each room is to be, from what it will be without this tap; null for no change. */
+  const changeRooms = (
+    ids: readonly number[],
+    next: (id: number, before: RoomValues, row: RoomRow) => RoomValues | null,
+    suggested = false,
+  ): boolean => {
     const now = latest.current;
     const { table, mark, sending, waiting, built: builtOn, tappedAt = Date.now() } = now.roomsOut();
     const { cleaning: shown, rooms } = now.settings;
-    const row = table?.rooms.find((one) => one.id === id);
     // Also a new mode that the vacuum took and that is not shown yet.
     const modeChanges = queue.current.some((one) => one.group === 'cleaning' && one.key === 'mode' && now.changeHolds(one));
     // Also one of this very moment, which no render has shown.
-    const starts = stillHolding().some(([, kind]) => kind === 'clean');
-    if (!table || !row || shown?.mode !== 'custom' || now.settingsBlocked('rooms') || modeChanges || starts) {
-      return;
+    const starts = stillHolding().some(([, kind]) => kind === 'clean' || kind === 'reset_rooms');
+    if (!table || shown?.mode !== 'custom' || now.settingsBlocked('rooms') || modeChanges || starts) {
+      return false;
     }
-    const before = waiting.get(id) ?? sending.get(id) ?? row;
-    const values = withValue(before, key, option, rooms!.modes);
-    if (sameRoom(values, before)) {
-      return;
-    }
-    const changed = new Map([...waiting, [id, values]]);
-    if (sameRoom(values, sending.get(id) ?? row)) {
-      // It will be at these settings anyway: it is not written.
-      changed.delete(id);
-    }
-    // From the first tap on the room: a later one does not hide what changed since.
-    // The write on its way may go through or not.
+    const changed = new Map(waiting);
     const built = new Map(builtOn);
-    if (!waiting.has(id)) {
-      built.set(id, [row, sending.get(id) ?? row].map((one) => roomText(one, rooms!.modes)));
+    let any = false;
+    for (const id of ids) {
+      const row = table.rooms.find((one) => one.id === id);
+      const values = row && next(id, waiting.get(id) ?? sending.get(id) ?? row, row);
+      if (!values) {
+        continue;
+      }
+      any = true;
+      if (sameRoom(values, sending.get(id) ?? row) && (row.own || sending.has(id) || !suggested)) {
+        // It will be at these settings anyway: it is not written.
+        changed.delete(id);
+      } else {
+        changed.set(id, values);
+      }
+      // From the first tap on the room: a later one does not hide what changed since.
+      // The write on its way may go through or not.
+      if (!waiting.has(id)) {
+        built.set(id, [row, sending.get(id) ?? row].map((one) => roomText(one, rooms!.modes)));
+      }
+    }
+    if (!any) {
+      return false;
     }
     // One for the rooms before a change of the map goes, not in silence.
     const old = queue.current.filter((one) => one.group === 'rooms' && one.stage === 'waiting' && one.map !== mark);
     setQueue(queue.current.filter((one) => !old.includes(one)));
     // The tap that waits longest counts: none is sent later than the queue lets one.
     const goes = enqueue(
-      { ...ROOM_ROW, option: roomsOption(changed), map: mark, built, mode: 'custom', tappedAt },
+      { ...ROOM_ROW, option: roomsOption(changed), map: mark, built, mode: 'custom', tappedAt, ...(suggested && { suggested }) },
       changed.size === 0,
     );
     // After `enqueue`, which clears the notice of the row.
@@ -2107,7 +2201,18 @@ export function useControls(
     if (goes) {
       sendNext();
     }
+    return goes;
   };
+
+  const chooseRoom = (id: number, key: SettingKey, option: string) => {
+    changeRooms([id], (_, before) => {
+      const values = withValue(before, key, option, latest.current.settings.rooms!.modes);
+      return sameRoom(values, before) ? null : values;
+    });
+  };
+
+  const chooseRooms = (changes: ReadonlyMap<number, RoomValues>) =>
+    changeRooms([...changes.keys()], (id) => changes.get(id)!, true);
 
   const choose = (key: SettingKey, option: string) => {
     const now = latest.current;
@@ -2216,7 +2321,7 @@ export function useControls(
     if (!call || now.choiceDisabled || othersHold()) {
       return;
     }
-    const mine: Call = { ...now.now, id: ++counter.current, kind: 'order', order: now.entityId };
+    const mine: Call = { ...now.now, id: ++counter.current, kind: 'order', saves: now.entityId };
     started.current.set(mine.id, 'order');
     clearFailures();
     setCalls((old) => [...old, mine]);
@@ -2244,17 +2349,153 @@ export function useControls(
     });
   };
 
+  const tell = (text: string, stays = false) => {
+    const { now: at, entityId: vacuum } = latest.current;
+    if (stays) {
+      setActionFailure({ ...at, text, keeps: vacuum });
+    } else {
+      setFailure({ ...at, text });
+    }
+  };
+
+  /**
+   * Says what a deletion of the settings of the rooms that did not go through left, by the
+   * settings known now. Nothing is said where no room has any, or where the vacuum is in
+   * Customize again, which shows them.
+   */
+  const sayReset = (step: ResetStep) => {
+    const at = latest.current;
+    const table = at.settings.rooms!.now();
+    const mode = at.settings.cleaning?.mode ?? null;
+    // Without an answer to the change of the mode only the mode shown tells whether it went through.
+    const gone = table !== null && !table.rooms.some(({ own }) => own);
+    const again = mode === 'custom' && leftCustomize.current;
+    const said = gone || again || (mode === null && step === 'mode_unsure')
+      ? null
+      : table || step !== 'sent'
+        ? 'reset.half'
+        : 'reset.unsure';
+    console.debug('roborock-dashboard-card: control reset_room_settings: after it: %s', gone ? 'none left' : (said ?? 'nothing to say'));
+    if (said) {
+      tell(at.t(said), true);
+    }
+  };
+
+  /** As `sayReset`, where an answer did not tell what is left: reads them once first, and sends nothing else. */
+  const tellReset = async (step: ResetStep) => {
+    const vacuum = latest.current.entityId;
+    await latest.current.settings.rooms!.ask();
+    if (mounted.current && latest.current.entityId === vacuum) {
+      sayReset(step);
+    }
+  };
+
+  const resetRooms = (version: string) => {
+    const now = latest.current;
+    const { cleaning: shown, rooms, last } = now.settings;
+    const table = rooms?.now() ?? null;
+    if (
+      !table ||
+      table.version !== version ||
+      shown?.mode !== 'custom' ||
+      !choosable(shown, 'mode', 'vacuum') ||
+      now.settingsBlocked('cleaning') ||
+      now.settingsBlocked('rooms') ||
+      othersHold()
+    ) {
+      return;
+    }
+    const { map, map_rooms_version } = table;
+    const mark = markOf(table);
+    const mine: Call = { ...now.now, id: ++counter.current, kind: 'reset_rooms', saves: now.entityId };
+    const isHere = () => mounted.current && latest.current.entityId === now.entityId;
+    const isConnected = () => latest.current.now.epoch === mine.epoch;
+    /** Over: what waited meanwhile goes on. */
+    const end = () => {
+      started.current.delete(mine.id);
+      if (mounted.current) {
+        drop(mine.id);
+        sendNext();
+      }
+    };
+    /** The connection went, or is back already: what is left is read once it is there. */
+    const cut = (step: ResetStep) => {
+      if (isConnected()) {
+        cutOff.current = step;
+      } else {
+        void tellReset(step);
+      }
+    };
+    started.current.set(mine.id, 'reset_rooms');
+    leftCustomize.current = false;
+    clearFailures();
+    setCalls((old) => [...old, mine]);
+
+    const deleteThem = async () => {
+      const call = { action: 'reset_room_settings', map, map_rooms_version, settings_version: version } as const;
+      console.debug('roborock-dashboard-card: control reset_room_settings: sending');
+      const answer = await sendControl(now.hass, now.entityId, call);
+      const why = answer.code === 'rejected' ? answer.error : answer.code === 'refused' ? answer.reason : '';
+      console.debug('roborock-dashboard-card: control reset_room_settings: answered %s', `${answer.code} ${why ?? ''}`.trim());
+      if (!isHere()) {
+        return;
+      }
+      const unsure = answer.code === 'timeout' || answer.code === 'failed';
+      takeRooms(answer, call, unsure);
+      if (answer.code === 'refused' && answer.reason === 'map_changed') {
+        latest.current.settings.mapChanged?.(map_rooms_version);
+      }
+      if (answer.code === 'rejected' && answer.error === 'connection_lost') {
+        cut('sent');
+      } else if (unsure && !answer.room_settings) {
+        await tellReset('sent');
+      } else if (answer.code !== 'ok') {
+        // Others than the user saw, which it did not bring: as little known as after a silence.
+        const unknown = unsure || (answer.code === 'refused' && answer.reason === 'settings_changed');
+        sayReset(unknown ? 'sent' : 'mode_changed');
+      }
+    };
+
+    const leaveCustomize = async () => {
+      console.debug('roborock-dashboard-card: control reset_room_settings: the mode first');
+      const answer = await sendControl(now.hass, now.entityId, settingCall('mode', 'vacuum', rememberLast(last?.() ?? {}, shown)));
+      const at = latest.current;
+      const notice = settingNotice(answer, 'mode', at.t, at.hass.language);
+      console.debug('roborock-dashboard-card: control mode: answered %s', notice ? notice[1] : 'ok');
+      if (notice === null) {
+        const table = at.settings.rooms!.now();
+        if (isHere() && isConnected() && table && markOf(table) === mark) {
+          await deleteThem();
+          return;
+        }
+        console.debug('roborock-dashboard-card: control reset_room_settings: not sent; another page, connection, vacuum or map');
+        if (isHere()) {
+          if (isConnected()) {
+            sayReset('mode_changed');
+          } else {
+            cut('mode_changed');
+          }
+        }
+      } else if (isHere()) {
+        // As every change of the mode that did not go through: nothing was deleted.
+        tellSetting(MODE_ROW, notice[0]);
+        if (answer.code === 'rejected' && answer.error === 'connection_lost') {
+          cut('mode_unsure');
+        }
+      }
+    };
+    void leaveCustomize().then(end);
+  };
+
+  // The same words of two failures once.
+  const textsOf = (all: readonly ({ text: string } | null)[]) => [...new Set(all.flatMap((one) => (one ? [one.text] : [])))];
+  const failures = [failedAction, failed, ...failedSettings];
   return {
     saveOrder,
     savingOrder: holding.some((call) => call.kind === 'order'),
-    tell: (text, stays = false) => {
-      const { now: at, entityId: vacuum } = latest.current;
-      if (stays) {
-        setActionFailure({ ...at, text, keeps: vacuum });
-      } else {
-        setFailure({ ...at, text });
-      }
-    },
+    resetRooms,
+    resettingRooms: holding.some((call) => call.kind === 'reset_rooms'),
+    tell,
     buttons,
     cleanActions,
     act: () => {
@@ -2275,8 +2516,8 @@ export function useControls(
     routines,
     pendingRoutine: holding.find((call) => call.kind === 'routine')?.routine ?? null,
     pressRoutine,
-    // The same words of two failures once.
-    notices: [...new Set([failedReset, failedAction, failed, ...failedSettings].flatMap((one) => (one ? [one.text] : [])))],
+    notices: textsOf([failedReset, ...failures]),
+    otherNotices: textsOf(failures),
     press,
     stop,
     justStopped,
@@ -2287,6 +2528,7 @@ export function useControls(
     choose,
     chooseDevice,
     chooseRoom,
+    chooseRooms,
     roomValues,
     roomPending,
     pendingPart: resetting?.part ?? null,

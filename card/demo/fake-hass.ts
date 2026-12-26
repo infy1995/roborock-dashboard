@@ -19,6 +19,7 @@ import { CONTROL, REFRESH } from '../src/data/controls';
 import { DEVICE_SECTIONS, DEVICE_SETTINGS } from '../src/data/device-settings';
 import { MAP_ROOMS } from '../src/data/map-rooms';
 import { CLEAN_ORDER } from '../src/data/order';
+import { ROOM_ADVICE } from '../src/data/room-advice';
 import { ROOM_SETTINGS } from '../src/data/room-settings';
 import type { PartKey } from '../src/data/facts';
 import type { Hass, HassConnection, HassEntity } from '../src/data/hass';
@@ -41,6 +42,9 @@ import type {
   RecordPayload,
   RecordSummary,
   RoomModeSettings,
+  RoomValues,
+  AdvisedRoom,
+  AdviceReason,
   RoomRow,
   ScheduleEntry,
   TimelineEvent,
@@ -78,6 +82,8 @@ export const SCENARIOS = {
   'past-map-pending': 'Map of a past clean, read when opened',
   'past-map-unavailable': 'No map of a past clean: today\x27s map of the floor',
   patrols: 'Patrols beside the cleans',
+  patrol: 'On patrol',
+  'by-hand': 'Driven by hand',
   statistics: 'Statistics of ten weeks',
   photos: 'Obstacle photos',
   'photos-admins': 'Photos that only administrators may delete',
@@ -98,12 +104,14 @@ export const SCENARIOS = {
   'long-clean': 'Resting, the last clean with many steps',
   settings: 'Cleaning settings',
   'settings-unknown': 'Cleaning settings: the mode not read yet',
+  'settings-mop': 'Mop only, days after the last clean',
   'settings-readonly': 'Cleaning settings that cannot be changed',
   'settings-fails': 'Cleaning settings: the vacuum does not take them',
   'settings-cleaning': 'Cleaning settings during a clean',
   'dock-settings': 'Settings of the dock',
   'room-settings': 'Settings of the rooms and of the zones',
   'room-settings-unread': 'Settings of the rooms that were not read',
+  'room-advice-basic': 'Settings suggested for the rooms without past cleans',
   'device-settings': 'Settings of the vacuum and its dock, all groups',
   'settings-clean': 'Settings while a clean is unfinished',
   'settings-no-map': 'Settings: the vacuum saves no map',
@@ -114,13 +122,15 @@ export const SCENARIOS = {
   'settings-sending': 'Settings: a change without an answer',
   'settings-dnd-off': 'Settings: do not disturb is off',
   'settings-volume-odd': 'Settings: a volume between two steps',
-  'settings-one-group': 'Settings: of the dock only',
+  'settings-none': 'Settings: a vacuum without any, the parts alone',
   'settings-camera-no-consent': 'Camera: photos without the consent',
   'settings-camera-no-photos': 'Camera: obstacle photos are off',
   'settings-camera-busy': 'Camera: it waits for live video',
   schedules: 'Cleans that the vacuum starts by itself',
   'schedules-silent': 'Schedule: the vacuum does not confirm a save',
   'schedules-elsewhere': 'Schedule: the vacuum saves another place',
+  'when-cleaned': 'Rooms cleaned at different times',
+  'limits-past-map': 'No-go zones and a wall that reach past the map',
   'dock-task': 'The dock cleans its tray',
   'cleaning-rooms': 'Cleaning rooms: the rooms of the clean on the map',
   'new-grid': 'Cleaning, a new grid of the map',
@@ -150,6 +160,15 @@ const CURRENT_ROOM = 'sensor.demo_robot_current_room';
 export type Scenario = keyof typeof SCENARIOS;
 
 const LONG_ROOM = "Children's room with the big wardrobe and the desk";
+
+/** What `limits-past-map` adds: past the right edge a little and far, and past the lower one. */
+const PAST_MAP = {
+  no_go: [
+    [[0.9, 0.3], [1.15, 0.3], [1.15, 0.52], [0.9, 0.52]],
+    [[0.85, 0.6], [1.6, 0.6], [1.6, 0.85], [0.85, 0.85]],
+  ],
+  walls: [[[0.5, 0.9], [0.6, 1.1]]],
+};
 
 /** The version of the rooms of the map once `new-grid` has another grid. */
 const NEW_GRID = 'new-grid';
@@ -413,6 +432,8 @@ function madeSettings(scenario: Scenario, mode: string | null, held: Held): Clea
   };
 }
 const SELF_SETTING_MODES = ['smart_mode', 'custom'];
+/** The mode of the made vacuums that are not in Vac & Mop; null is one not read yet. */
+const STARTS_IN: Partial<Record<Scenario, string | null>> = { 'settings-unknown': null, 'settings-mop': 'mop' };
 
 /** The settings a room gets in a mode when nothing is kept. */
 const roomDefaults = (mode: string): Held => modeValues(mode, { fan: 0, water: 0, route: 0, passes: 1 }, {});
@@ -436,10 +457,38 @@ const SCHEDULE_MODES: RoomModeSettings[] = [
 /** The settings the rooms start with: each in another mode, the last without settings of its own. */
 const roomTable = (ids: readonly number[]): RoomRow[] =>
   ids.map((id, index) => {
-    const own = index < ids.length - 1;
-    const mode = own ? ROOM_MODES[index % ROOM_MODES.length].mode : 'vac_and_mop';
-    return { id, own, mode, ...roomDefaults(mode) };
+    if (index === ids.length - 1) {
+      return unsetRoom(id);
+    }
+    const { mode } = ROOM_MODES[index % ROOM_MODES.length];
+    return { id, own: true, mode, ...roomDefaults(mode) };
   });
+/** A room without settings of its own, as the integration tells it. */
+const unsetRoom = (id: number): RoomRow => ({ id, own: false, mode: 'vac_and_mop', ...roomDefaults('vac_and_mop') });
+
+/** What the rooms of the recorded map are suggested, by name; the others what is usual. */
+const ADVISED: Readonly<Record<string, Partial<Pick<AdvisedRoom, 'kind' | 'floor'>> & { set: Partial<RoomValues>; reasons: AdviceReason[] }>> = {
+  Bathroom: { kind: 'bathroom', floor: 'tile', set: { water: 245 }, reasons: [{ code: 'kind', water: 245 }] },
+  Bedroom: { kind: 'bedroom', floor: 'wood', set: { fan: 102, water: 225 }, reasons: [{ code: 'kind', fan: 102, water: 225 }] },
+  Hallway: { kind: 'hall', set: { fan: 104 }, reasons: [{ code: 'kind', fan: 104 }] },
+  Kitchen: { kind: 'kitchen', floor: 'wood', set: { fan: 104, water: 235 }, reasons: [{ code: 'kind', fan: 104 }, { code: 'floor', water: 235 }] },
+  Office: { set: { passes: 2 }, reasons: [{ code: 'often', passes: 2, days: 3 }, { code: 'usual' }] },
+};
+/** The suggestion for a room as the integration builds it: a room that is only vacuumed stays dry; `known`: from past cleans. */
+const advised = ({ id, mode }: RoomRow, index: number, name: string | undefined, known: boolean): AdvisedRoom => {
+  const { kind = null, floor = null, set, reasons } =
+    (known ? ADVISED[name ?? ''] : undefined) ?? { set: {}, reasons: [{ code: known ? 'usual' : 'basic' }] };
+  const dry = mode === 'vacuum';
+  const values: RoomValues = { mode: 'vac_and_mop', fan: known ? 103 : 102, water: known ? 237 : 235, route: 300, passes: 1, ...set, ...(dry && { mode: 'vacuum', water: 200 }) };
+  const why = [...(dry ? [{ code: 'dry' }] : []), ...reasons.filter(({ water }) => !dry || water === undefined)];
+  const goal = (passes: number) => ({ ...values, passes, reasons: why });
+  const time = 240 + 90 * index;
+  return {
+    id, kind, floor,
+    goals: { quick: goal(1), usual: goal(values.passes), thorough: goal(2) },
+    seconds: known ? { dry: [time, time * 1.8], wet: [time, time * 1.8] } : { dry: null, wet: null },
+  };
+};
 
 /** The answer of the integration to each setting in the scenario where the vacuum does not take them. */
 const FAILING: Readonly<Record<string, object>> = {
@@ -486,7 +535,12 @@ function historyPayload(scenario: Scenario, limit: number): HistoryPayload {
   if (scenario === 'sparse') {
     return { records: [blank], total: 1, complete: true, patrols: { records: [], total: 0 } };
   }
-  const records = scenario === 'first-fill' ? examples : allRecords;
+  const records =
+    scenario === 'first-fill'
+      ? examples
+      : scenario === 'settings-mop'
+        ? allRecords.filter(({ begin }) => now - Date.parse(begin!) > 4 * DAY)
+        : allRecords;
   return {
     records: records.slice(0, limit),
     total: records.length,
@@ -501,6 +555,24 @@ function statisticsPayload(scenario: Scenario): StatisticsPayload {
   return scenario === 'empty-history' || scenario === 'filling-empty'
     ? { ...figures, since: null, weeks: [], months: [], maps: [], obstacles: null, errors: null, pace: null }
     : figures;
+}
+
+/** The figures of the recording with rooms cleaned today, 3, 5, 7 and 9 days ago, one not once and one not known. */
+function agedStatistics(figures: StatisticsPayload): StatisticsPayload {
+  const day = (ago: number) => new Date(Date.parse(`${figures.today}T00:00:00Z`) - ago * 86_400_000).toISOString().slice(0, 10);
+  const days = [5, 3, 0, 9, 7, null, undefined];
+  return {
+    ...figures,
+    maps: figures.maps.map((map) => ({
+      ...map,
+      rooms: map.rooms.map((room, index) => {
+        const ago = days[index % days.length];
+        return typeof ago === 'number'
+          ? { ...room, last_day: day(ago) }
+          : { ...room, last: null, last_day: null, times: 0, since: ago === null ? day(8) : null };
+      }),
+    })),
+  };
 }
 
 /** Steps moved so that the first one is at the begin of a clean. */
@@ -948,7 +1020,7 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
     const { map, version: of, labels } = recordedRooms();
     storedRooms ??= roomTable(labels.map(({ id }) => id).sort((one, other) => one - other));
     const version = String(roomWrites).padStart(16, '0');
-    return { code: 'ok', map, map_rooms_version: of, version, rooms: storedRooms, modes: ROOM_MODES };
+    return { code: 'ok', map, map_rooms_version: of, version, free_rooms: null, rooms: storedRooms, modes: ROOM_MODES };
   }
   /** The parts whose counter was reset: core has their full life from then on. */
   const resetParts = new Set<PartKey>();
@@ -961,7 +1033,7 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
   let dockTask: DockTask | null = scenario === 'dock-task' ? 'clean_tray' : null;
   const recorded = isRecorded(scenario) ? loadScenario(scenario, new Date(now)) : null;
   /** A vacuum in Customize that starts rooms and zones with settings of their own, which no recording has. */
-  const customStart = scenario === 'room-settings' || scenario === 'room-settings-unread';
+  const customStart = ['room-settings', 'room-settings-unread', 'room-advice-basic'].includes(scenario);
   /**
    * What a choice of a setting changed: the mode and the values held, over the
    * settings the scenario starts with. Undefined until the first choice.
@@ -1003,12 +1075,14 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
   };
   /** Those settings of a live payload, with what the choices changed, and the job the dock does. */
   const withDeviceSettings = (live: LivePayload): Partial<LivePayload> =>
-    deviceChosen.size === 0 && dockTask === null && !MADE_ROWS[scenario] && scenario !== 'settings-one-group'
+    scenario === 'settings-none'
+      ? { device_settings: null }
+      : deviceChosen.size === 0 && dockTask === null && !MADE_ROWS[scenario]
       ? {}
       : {
           ...(dockTask && { state: 'washing_the_mop', dock_task: dockTask }),
           device_settings: Object.fromEntries(
-            Object.entries(live.device_settings!).filter(([group]) => scenario !== 'settings-one-group' || group === 'dock').map(([group, { rows, actions }]) => [
+            Object.entries(live.device_settings!).map(([group, { rows, actions }]) => [
               group,
               {
                 rows: rows
@@ -1042,7 +1116,7 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
     fromRecording(() => frame().event({ type: SUBSCRIBE_LIVE, entity_id: VACUUM })) as LivePayload;
   /** The settings the scenario starts with: the made vacuum's, else those of its live payload. */
   function ownSettings(): CleaningPayload | null {
-    const made = madeSettings(scenario, scenario === 'settings-unknown' ? null : 'vac_and_mop', SAROS_START);
+    const made = madeSettings(scenario, STARTS_IN[scenario] === undefined ? 'vac_and_mop' : STARTS_IN[scenario], SAROS_START);
     return made ?? (recorded ? recordedLive() : livePayload(scenario, updated)).cleaning ?? null;
   }
   /** The cleaning settings shown now, with what the choices changed. */
@@ -1144,6 +1218,17 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
       roomWrites += 1;
       return { code: 'ok', room_settings: roomSettings() };
     }
+    if (message.action === 'reset_room_settings') {
+      // As the integration: only on the settings that were shown, and not in Customize.
+      if (message.settings_version !== roomSettings().version || shownSettings()?.mode === 'custom') {
+        report(`refused ${CONTROL} reset_room_settings`);
+        return { code: 'refused', reason: shownSettings()?.mode === 'custom' ? 'not_offered' : 'settings_changed', room_settings: roomSettings() };
+      }
+      report(`answered ${CONTROL} reset_room_settings`);
+      storedRooms = roomSettings().rooms.map(({ id }) => unsetRoom(id));
+      roomWrites += 1;
+      return { code: 'ok', room_settings: roomSettings() };
+    }
     if (message.action === 'rooms' || message.action === 'custom_rooms') {
       // As core does once the robot took the room clean: it cleans.
       report(`answered ${CONTROL} ${message.action} ${message.segments!.join(' ')}`);
@@ -1233,9 +1318,13 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
     try {
       return read();
     } catch (error) {
+      if (!(error instanceof Error)) {
+        // Refused in the recording too.
+        throw error;
+      }
       // A request the recording lacks is an error of the page, not a refusal.
-      console.error((error as Error).message);
-      report((error as Error).message);
+      console.error(error.message);
+      report(error.message);
       throw error;
     }
   }
@@ -1392,6 +1481,9 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
           payload = photosPayload(round);
         } else if (recorded) {
           payload = fromRecording(() => frame().event(message));
+          if (scenario === 'when-cleaned' && type === SUBSCRIBE_STATISTICS) {
+            payload = agedStatistics(payload as StatisticsPayload);
+          }
         } else if (type === SUBSCRIBE_LIVE) {
           payload = { ...livePayload(scenario, updated), has_photos_tab: photosTab() };
         } else if (type === SUBSCRIBE_STATISTICS) {
@@ -1424,6 +1516,10 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
           }
           if (scenario === 'new-grid' && updated) {
             payload = { ...(payload as LivePayload), map_rooms_version: NEW_GRID };
+          }
+          if (scenario === 'limits-past-map' && live.map_limits) {
+            const { no_go, walls } = live.map_limits;
+            payload = { ...(payload as LivePayload), map_limits: { ...live.map_limits, no_go: [...no_go!, ...PAST_MAP.no_go], walls: [...walls!, ...PAST_MAP.walls] } };
           }
           if (scenario === 'cleaning-rooms') {
             const ids = Object.keys(live.rooms).filter((id) => TASK_ROOMS.includes(live.rooms[id]));
@@ -1621,6 +1717,16 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
             report(`answered ${type}`);
             const { code, modes, ...read } = roomSettings();
             return (scenario === 'room-settings-unread' ? { code: 'unavailable', modes } : { code, modes, ...read }) as T;
+          }
+          if (recorded && type === ROOM_ADVICE) {
+            report(`answered ${type}`);
+            const { map, map_rooms_version, version, rooms } = roomSettings();
+            const known = scenario !== 'room-advice-basic';
+            return {
+              code: 'ok', map, map_rooms_version, settings_version: version,
+              usual: known ? { fan: 103, water: 237, route: 300, passes: 1 } : {},
+              rooms: rooms.map((room, index) => advised(room, index, recordedLive().rooms[room.id], known)),
+            } as T;
           }
           if (recorded && type === CLEAN_ORDER) {
             report(`answered ${type}`);

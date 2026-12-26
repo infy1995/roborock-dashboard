@@ -4,7 +4,7 @@ import type { PanelProps } from '../../card/panels';
 import { openClean } from '../../data/schedules';
 import type { SchedulesPayload } from '../../data/types';
 import { cleanText, nextText } from '../../format/schedules';
-import { held, useFocusFallback } from '../../ui/focus';
+import { focusTapped, held, useFocusFallback } from '../../ui/focus';
 import { Section } from '../../ui/section';
 
 /**
@@ -53,6 +53,7 @@ function NextCleanSection({ data, nav, t, language, schedules }: NextCleanProps 
           ? {
               label: t('panel.schedule'),
               onClick: () => {
+                focusTapped(section.current?.querySelector<HTMLElement>('.section-action'));
                 // Without a next clean the list, not a clean left open there before.
                 openClean(data.schedule, next?.id ?? null, data.scheduleControls);
                 nav.open('schedule');

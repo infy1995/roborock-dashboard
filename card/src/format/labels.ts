@@ -1,5 +1,6 @@
 // The texts of rooms, errors and timeline steps. A code without a text is shown
 // as its number.
+import { isDrivenByHand, isPatrol } from '../data/facts';
 import type { DockTask, LivePayload, TimelineEvent } from '../data/types';
 import { hasMessage, type MessageKey, type Translate } from '../i18n';
 // The names of python-roborock's `RoborockErrorCode`, keyed by code.
@@ -10,7 +11,7 @@ import {
   type SettingsFlow,
   type SettingsStep,
 } from './settings';
-import { startView, type StartView } from './starts';
+import type { NamedSettings } from './starts';
 import { isFailedWash, stateStep } from './steps';
 import { capitalize, DASH } from './values';
 
@@ -131,8 +132,29 @@ export const DOCK_TASK_WORDS = {
   drain_tank: 'header.dock_state.drain_tank',
 } as const satisfies Record<DockTask, MessageKey>;
 
+/** Why the robot goes to its dock; `none`: it tells no reason, or one the card does not know. */
+type DockReason = 'wash' | 'attach' | 'detach' | 'empty' | 'charge' | 'change' | 'none';
+
 /** The codes of why the robot goes to its dock (field 512 of a step, `back_type` of the state). */
-const DOCK_REASONS: Record<number, 'empty' | 'wash' | 'charge'> = { 4: 'empty', 1: 'wash', 5: 'charge' };
+const DOCK_REASONS: Record<number, DockReason> = {
+  1: 'wash',
+  2: 'attach',
+  3: 'detach',
+  4: 'empty',
+  5: 'charge',
+  6: 'change',
+};
+
+/** The words of the way to the dock, by its reason. */
+const WAY_WORDS = {
+  wash: 'header.dock_state.going_to_wash_the_mop',
+  attach: 'header.dock_state.going_to_attach',
+  detach: 'header.dock_state.going_to_detach',
+  empty: 'header.dock_state.going_to_empty',
+  charge: 'header.dock_state.going_to_charge',
+  change: 'header.dock_state.going_to_change',
+  none: 'header.dock_state.going',
+} as const satisfies Record<DockReason, MessageKey>;
 
 /** The steps after which the reason of an earlier way back says nothing. */
 const AFTER_THE_WAY_BACK = [
@@ -147,12 +169,12 @@ const AFTER_THE_WAY_BACK = [
  * Why the robot goes to its dock: what the step that sent it back says, which
  * comes at once, unless it went on since; else, also for a code of that step the
  * card does not know, the `back_type` of the state, which comes with a poll of
- * core.
+ * core. `none` where they give no reason; null where the vacuum tells neither of them.
  */
 export function dockReason({
   events,
   back_type,
-}: Pick<LivePayload, 'events' | 'back_type'>): 'empty' | 'wash' | 'charge' | null {
+}: Pick<LivePayload, 'events' | 'back_type'>): DockReason | null {
   let code: number | undefined;
   for (const { type, values } of events) {
     if (type === 'return_to_self_clean') {
@@ -161,18 +183,21 @@ export function dockReason({
       code = undefined;
     }
   }
-  return DOCK_REASONS[code ?? 0] ?? DOCK_REASONS[back_type ?? 0] ?? null;
+  const told = code ?? back_type ?? null;
+  return DOCK_REASONS[code ?? 0] ?? DOCK_REASONS[back_type ?? 0] ?? (told === null ? null : 'none');
 }
 
 /**
  * What the vacuum is doing in words, for the state pill and the headline of
- * "This clean" alike. With core's state Docked or Returning and a dock state the
+ * "This clean" alike. On patrol and driven by hand that, for which core has no word
+ * of its own. With core's state Docked or Returning and a dock state the
  * card knows, what the dock does ("Washing the mop", or the job of its own that
- * `dock_task` names in place of it; `work`, the tone of cleaning; on the way to the dock to empty the bin, that in place of "Going to
- * wash the mop", which the state says for both); Docked with a clean open, that
+ * `dock_task` names in place of it; `work`, the tone of cleaning; on the way to the
+ * dock why it goes there, which the state calls a wash whatever the reason: "Going to
+ * the dock" without one, and "Going to wash the mop" where the vacuum does not tell it); Docked with a clean open, that
  * it is unfinished, and "Charging" for "Docked" while the battery charges; Docked with core's mop drying switch on,
- * "Docked · drying" (by the switch alone, which answers at once); otherwise Home
- * Assistant's words.
+ * "Docked · drying" (by the switch alone, which answers at once), and "Docked" alone in the
+ * same words of the card; otherwise Home Assistant's words. `unfinished` with the third of them.
  */
 export function stateLabel(
   vacuum: string,
@@ -180,22 +205,27 @@ export function stateLabel(
   live: Pick<LivePayload, 'state' | 'events' | 'back_type' | 'dock_task'> | null,
   { drying, open, charging }: { drying: boolean; open: boolean; charging: boolean },
   t: Translate,
-): { text: string; work: boolean } {
+): { text: string; work: boolean; unfinished?: boolean } {
   const code = live?.state ?? null;
+  if (vacuum !== 'unavailable' && (isPatrol(live) || isDrivenByHand(live))) {
+    return { text: t(isPatrol(live) ? 'header.patrol' : 'header.manual_control'), work: true };
+  }
   if ((vacuum === 'docked' || vacuum === 'returning') && code !== null && Object.hasOwn(DOCK_WORK_WORDS, code)) {
     const words = DOCK_WORK_WORDS[code as keyof typeof DOCK_WORK_WORDS];
     const task = words === 'header.dock_state.washing_the_mop' && live?.dock_task;
     if (task && Object.hasOwn(DOCK_TASK_WORDS, task)) {
       return { text: t(DOCK_TASK_WORDS[task]), work: true };
     }
-    const emptying = words === 'header.dock_state.going_to_wash_the_mop' && dockReason(live!) === 'empty';
-    return { text: t(emptying ? 'header.dock_state.going_to_empty' : words), work: true };
+    const reason = words === WAY_WORDS.wash ? (dockReason(live!) ?? 'wash') : null;
+    // The other state of a way to the wash is that, or emptying the bin.
+    const why = code === 'going_to_wash_the_mop' || reason === 'empty' ? reason : null;
+    return { text: t(why ? WAY_WORDS[why] : words), work: true };
   }
   if (vacuum === 'docked' && open) {
-    return { text: t(`header.dock_state.unfinished${charging ? '_charging' : ''}`), work: false };
+    return { text: t(`header.dock_state.unfinished${charging ? '_charging' : ''}`), work: false, unfinished: true };
   }
-  if (vacuum === 'docked' && drying) {
-    return { text: t('header.dock_state.drying'), work: false };
+  if (vacuum === 'docked') {
+    return { text: t(drying ? 'header.dock_state.drying' : 'header.dock_state.docked'), work: false };
   }
   return { text: capitalize(stateText), work: false };
 }
@@ -416,22 +446,17 @@ function settingsParts(values: Record<string, number | undefined>, t: Translate,
   });
 }
 
-/** The line under the start of a clean or a room: the mode, then its settings and passes. */
-function startDetail(
-  { values }: TimelineEvent,
-  view: StartView | null,
-  t: Translate,
-  gentle: boolean,
-): string | null {
-  if (view === null) return null;
-  const parts: string[] = [];
-  if (view.flow !== null) parts.push(t(`flow.${view.flow}`));
-  if (view.settings) {
-    parts.push(...settingsParts(values, t, gentle));
-    // A count of 0 is left out, as in the app.
-    if (values['6'] > 0) parts.push(t('detail.passes', { value: values['6'] }));
-  }
-  return parts.length > 0 ? capitalize(parts.join(', ')) : null;
+/** The line under the start of a clean or a room (`startSettings`): the mode, then its settings and passes. */
+export function startDetail(said: NamedSettings | 'unknown' | null, t: Translate, gentle = false): string | null {
+  if (said === null) return null;
+  if (said === 'unknown') return t('step.settings_unknown');
+  const { flow, suction, water, route, passes } = said;
+  const parts = [
+    ...(flow === null ? [] : [t(`flow.${flow}`)]),
+    ...settingsParts({ '3': suction, '4': water, '5': route }, t, gentle),
+    ...(passes === undefined ? [] : [t('detail.passes', { value: passes })]),
+  ];
+  return capitalize(parts.join(', '));
 }
 
 /** The title of a settings step the app shows; the voice wording if it was by voice. */
@@ -474,13 +499,12 @@ function settingsDetail(step: SettingsStep, t: Translate, gentle: boolean): stri
   }
 }
 
-/** The line under a step: the mode of a dock action or the settings of a clean; `gentle` as in `suctionText`. */
+/**
+ * The line under a step but the start of a clean or a room (`startDetail`): the mode of a dock
+ * action or the settings changed; `gentle` as in `suctionText`.
+ */
 export function stepDetail(event: TimelineEvent, t: Translate, gentle = false): string | null {
   const { type, values } = event;
-  // The start of a clean holds what was asked for, the start of a room what it got.
-  if (type === 'clean_start' || type === 'segment_clean_start') {
-    return startDetail(event, startView(event, gentle), t, gentle);
-  }
   if (type === 'parameter_set') {
     const step = settingsStep(values, gentle);
     return step === null ? null : settingsDetail(step, t, gentle);

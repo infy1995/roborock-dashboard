@@ -42,13 +42,13 @@ function controlsOf(state = 'docked', live: LiveState = { state: null, active: f
     pendingSettings: new Map(),
     disabledSettings: new Set(),
     settingsBlocked: () => state === 'error', choiceDisabled: state === 'error',
-    choose: vi.fn(), chooseDevice: vi.fn(), chooseRoom: vi.fn(), roomValues: new Map(), roomPending: () => null,
+    choose: vi.fn(), chooseDevice: vi.fn(), chooseRoom: vi.fn(), chooseRooms: vi.fn(), roomValues: new Map(), roomPending: () => null,
     pendingPart: null,
     partSending: false,
-    resetNotice: null,
+    resetNotice: null, otherNotices: [],
     resetPart: vi.fn(), cleanActions: [], act: vi.fn(), addArea: vi.fn(),
     saveOrder: vi.fn(),
-    savingOrder: false,
+    savingOrder: false, resetRooms: vi.fn(), resettingRooms: false,
     tell: vi.fn(),
     routines: 'hidden',
     pendingRoutine: null,
@@ -61,7 +61,7 @@ let root: HTMLElement;
 const section = (
   cleaning: CleaningPayload,
   controls: Controls,
-  more: { onShown?: (shown: boolean) => void; onAskMode?: () => void; form?: Form; editor?: () => ComponentChildren } = {},
+  more: { onShown?: (shown: boolean) => void; onAskMode?: () => void; form?: Form; editor?: () => ComponentChildren; vacuumFirst?: number | null } = {},
 ) => <ControlsSection controls={controls} clean="Clean: whole home" cleaning={cleaning} t={t} {...more} />;
 const show = async (cleaning = saros(), controls = controlsOf(), more = {}) => {
   root = await mount(section(cleaning, controls, more));
@@ -93,6 +93,8 @@ describe('the settings sheet', () => {
     vi.spyOn(console, 'debug').mockImplementation(() => {});
   });
   afterEach(() => {
+    // It listens on the page, which the tests share.
+    act(() => render(null, root));
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
     document.body.replaceChildren();
@@ -110,9 +112,28 @@ describe('the settings sheet', () => {
     expect([sheet().open, sheet().querySelector('.sheet')]).toEqual([false, null]);
   });
 
+  it('a double tap on Cancel of the order does not press Clean, which takes its place', async () => {
+    const controls = controlsOf();
+    const cancel = vi.fn();
+    const tap = (element: Element) =>
+      act(() => {
+        element.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+        element.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+      });
+    await show(saros(), controls, { form: 'narrow', editor: () => <section class="section"><button onClick={cancel}>Cancel</button></section> });
+    await tap(root.querySelector('button')!);
+    expect(cancel).toHaveBeenCalledOnce();
+    await again(saros(), controls, { form: 'narrow' });
+    await tap(root.querySelector('.control-clean')!);
+    expect(controls.press).not.toHaveBeenCalled();
+    // As the screen reader presses it.
+    await act(() => root.querySelector<HTMLElement>('.control-clean')!.click());
+    expect(controls.press).toHaveBeenCalledOnce();
+  });
+
   it('the line opens the sheet, the sheet shows each group of the mode', async () => {
     await show();
-    expect(texts(line(), '.settings-line-text > span')).toEqual(['Settings', 'Vac & Mop, suction: max, water: 5, ×1']);
+    expect(texts(line(), '.settings-line-text > span')).toEqual(['How to clean', 'Vac & Mop, suction: max, water: 5, ×1']);
     expect(sheet().open).toBe(false);
     expect(sheet().querySelector('.sheet')).toBeNull();
     await openSheet();
@@ -125,6 +146,17 @@ describe('the settings sheet', () => {
     expect(sheet().querySelector('.setting-slider input')).not.toBeNull();
     // The focus starts on Close.
     expect((document.activeElement as HTMLElement).getAttribute('aria-label')).toBe('Close');
+  });
+
+  it('says over the settings that vacuuming is worth it first, as the section does over Clean', async () => {
+    const mop = saros({ mode: 'mop' });
+    await show(mop, controlsOf(), { vacuumFirst: 4 });
+    await openSheet();
+    const line = sheet().querySelector('.control-advice')!;
+    expect(line.outerHTML).toBe(root.querySelector('.part-controls > .control-advice')!.outerHTML);
+    expect([line.previousElementSibling!.className, line.nextElementSibling!.className]).toEqual(['sheet-top', 'sheet-setting']);
+    await again(mop, controlsOf(), { vacuumFirst: null });
+    expect(sheet().querySelector('.control-advice')).toBeNull();
   });
 
   it('the sheet shows the groups the mode offers and the line under Mode', async () => {
@@ -166,16 +198,16 @@ describe('the settings sheet', () => {
       slider.value = '9';
       slider.dispatchEvent(new Event('input', { bubbles: true }));
     });
-    expect(texts(sheet(), '.setting-group-label')[2]).toBe('Water: Gentle, 10');
+    expect(texts(sheet(), '.setting-group-label')[2]).toBe('Water: Fairly low, 10');
   });
 
   it('the notice of a setting stands at the top of the open sheet and not in the closed one', async () => {
-    const controls = controlsOf('docked', { state: null, active: false }, { notices: ['The vacuum is busy, try again.'] });
+    const controls = controlsOf('docked', { state: null, active: false }, { notices: ['The vacuum is busy. Try again in a moment.'] });
     await show(saros(), controls);
     expect(sheet().textContent).toBe('');
     await openSheet();
     const notice = sheet().querySelector('.sheet-notice')!;
-    expect(notice.textContent).toBe('The vacuum is busy, try again.');
+    expect(notice.textContent).toBe('The vacuum is busy. Try again in a moment.');
     expect(notice.querySelectorAll('li[role="status"]')).toHaveLength(1);
     // After the head, before the first group.
     expect(sheet().querySelector('.sheet-head')!.compareDocumentPosition(notice)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
@@ -267,7 +299,7 @@ describe('the settings sheet', () => {
     expect(line().tagName).toBe('DIV');
     // No chevron: nothing to open.
     expect(line().querySelectorAll('svg')).toHaveLength(1);
-    expect(texts(line(), '.settings-line-text > span')[0]).toBe('Settings');
+    expect(texts(line(), '.settings-line-text > span')[0]).toBe('How to clean');
     await openSheet();
     expect(root.querySelector('dialog')).toBeNull();
   });

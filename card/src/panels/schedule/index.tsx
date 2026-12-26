@@ -37,7 +37,7 @@ import { FactList } from '../../ui/blocks';
 import { ActionButton } from '../../ui/controls';
 import { focusFirstIfLost, focusIfLost, holdsFocus } from '../../ui/focus';
 import { MapPicture } from '../../ui/map-picture';
-import { NoMapLine } from '../../ui/no-map-line';
+import { MapNote, NoMapLine } from '../../ui/no-map-line';
 import { ErrorNotice, Notice } from '../../ui/notice';
 import { fitMap, PanelLayout } from '../../ui/panel-layout';
 import { Question } from '../../ui/question';
@@ -55,7 +55,7 @@ const ofOtherMap = ({ map, rooms }: ScheduleEntry, grid: RoomGrid | null): boole
 
 /** A choice of rooms of its own, so that what Clean cleans stays as the user chose it; without a frame there are no zones. */
 const nothing = () => {};
-const NO_ZONES = { zones: [], frame: null, setZones: nothing, clear: nothing };
+const NO_ZONES = { zones: [], frame: null, select: nothing, setZones: nothing, clear: nothing };
 
 /** The rooms of a draft as the choice that the map and the tabs of What share, apart from what Clean cleans. */
 function choiceOf(
@@ -491,6 +491,7 @@ function Stage({ data, live, entry, choice: own, picks, locked, phone, fixed, t 
         onLoaded={redraw}
         t={t}
       />
+      {!noMap && <MapNote live={live} t={t} />}
     </>
   );
 }
@@ -527,7 +528,7 @@ function What({ entry, looks, t }: { entry: ScheduleEntry; looks: Parameters<typ
   const reason = closedText(entry, looks, t);
   const block = changes ? blockText(entry, t) : null;
   return (
-    <Section class="schedule-what" title={t('schedule.what')} icon="start">
+    <Section class="schedule-what" title={t('schedule.what')} icon="cleaning">
       {kind !== 'patrol' && rooms !== null && (
         <FactList
           rows={[
@@ -580,11 +581,13 @@ function Delete({ entry: { id, kind }, controls, onDelete, t }: { entry: Schedul
       {open ? (
         <Section>
           <Question
+            about={id}
             name={t('schedule.delete')}
             text={t(kind === 'patrol' ? 'schedule.delete_question_patrol' : 'schedule.delete_question')}
             confirm={t('schedule.delete')}
             cancel={t('schedule.cancel')}
             icon="delete"
+            danger
             busy={sending !== null}
             sending={deleting}
             autoFocus={!deleting}

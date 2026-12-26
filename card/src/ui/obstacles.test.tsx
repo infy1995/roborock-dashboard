@@ -15,6 +15,7 @@ import { cluster } from './cluster';
 import { colourOf, GLYPHS } from './kinds';
 import { shownPins } from './obstacles';
 import type { OverlayPlace } from './map-picture';
+import { mapViewOf } from '../testing/map-view';
 
 // The real one, counted.
 vi.mock('./cluster', async (original) => {
@@ -76,7 +77,11 @@ beforeEach(() => {
     'ResizeObserver',
     class {
       constructor(report: () => void) {
-        resized = report;
+        const before = resized;
+        resized = () => {
+          before();
+          report();
+        };
       }
       observe() {}
       disconnect() {}
@@ -123,10 +128,12 @@ function element(live: Loadable<LivePayload>, preview = false) {
             starPhoto: () => Promise.resolve(null),
             deletePhoto: () => Promise.resolve(null),
             obstaclePhoto: photo,
+            patrolPhotos: () => Promise.resolve({ code: 'not_found' }),
             mapPicture: () => mapPictureOf,
             failedPictures: memory.failed,
             mapShape: memory.shape,
             mapZoom: memory.zoom,
+            mapView: mapViewOf(),
             usePastMap: () => ({ kind: 'fallback', reason: 'missing' }),
             pastMapShape: {},
             pastMapZoom: { places: new Map(), volatile: true },
@@ -311,14 +318,19 @@ describe('obstacle pins', () => {
     expect(pins(root).map((one) => one.tabIndex)).toEqual([0]);
   });
 
-  it('keeps every pin in the tab order while the map is larger than whole but cannot move', async () => {
-    // 1.2 times: the view holds the map 1.25 times, so nothing cuts it off; the
-    // head of a pin at the top edge stands out of it.
+  it('takes a pin out of the tab order that a whole or smaller map was moved out of view with', async () => {
     size = { width: 400, height: 300 };
-    memory.zoom.places.set('image.saros_10r_downstairs', { scale: 1.2, x: 0.5, y: 0.5 });
-    const top = { ...WIRE, key: 'top', x: 0.5, y: 0 };
-    const { root } = await shown(withItems([top]));
-    expect(pins(root).map((one) => one.tabIndex)).toEqual([0]);
+    const left = { ...WIRE, key: 'left', x: 0.1, y: 0.5 };
+    const right = { ...PET, key: 'right', x: 0.9, y: 0.5 };
+    // Moved to the left until its middle is at the edge of the view.
+    for (const [scale, x] of [[1, 1.125], [0.5, 1.75]]) {
+      memory.zoom.places.set('image.saros_10r_downstairs', { scale, x, y: 0.5 });
+      const { root } = await shown(withItems([left, right]));
+      expect(pins(root).map((one) => [one.dataset.keys, one.tabIndex])).toEqual([
+        ['left', -1],
+        ['right', 0],
+      ]);
+    }
   });
 
   it('groups them again only when what they depend on changes', async () => {

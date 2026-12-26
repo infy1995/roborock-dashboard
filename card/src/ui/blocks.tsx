@@ -37,17 +37,20 @@ export function Chip({
   tone,
   dot,
   class: extra,
+  title,
   children,
 }: {
   tone: 'primary' | 'warning' | 'neutral';
   /** A dot before the text, in the colour of the tone, or in the colour of "fine". */
   dot?: boolean | 'success';
   class?: string;
+  /** The whole text, where the chip may cut it. */
+  title?: string;
   children: ComponentChildren;
 }) {
   const classes = ['chip', `chip-${tone}`, extra].filter(Boolean).join(' ');
   return (
-    <span class={classes}>
+    <span class={classes} title={title}>
       {dot && <span class={dot === 'success' ? 'chip-dot success' : 'chip-dot'} aria-hidden="true" />}
       {children}
     </span>
@@ -171,7 +174,7 @@ export function FigureList({ rows }: { rows: FigureRow[] }) {
   );
 }
 
-export const PART_NAMES: Record<PartKey, MessageKey> = {
+const PART_NAMES: Record<PartKey, MessageKey> = {
   filter: 'part.filter',
   main_brush: 'part.main_brush',
   side_brush: 'part.side_brush',
@@ -180,7 +183,17 @@ export const PART_NAMES: Record<PartKey, MessageKey> = {
   strainer: 'part.strainer',
 };
 
-export const PART_ICONS: Record<PartKey, IconName> = {
+/** How to clean each part; of three the words that their warnings have too. */
+export const PART_HINTS: Record<PartKey, MessageKey> = {
+  filter: 'part.hint_filter',
+  main_brush: 'advice.main_brush',
+  side_brush: 'advice.side_brush',
+  sensor: 'advice.sensors',
+  dock_brush: 'part.hint_dock_brush',
+  strainer: 'part.hint_strainer',
+};
+
+const PART_ICONS: Record<PartKey, IconName> = {
   filter: 'filter',
   main_brush: 'mainBrush',
   side_brush: 'sideBrush',
@@ -189,17 +202,20 @@ export const PART_ICONS: Record<PartKey, IconName> = {
   strainer: 'strainer',
 };
 
-/** What a due part asks for: the sensors and the strainer (or tray) are cleaned, the others replaced. */
+/** The name and the icon of a part. `tray`: the dock has a cleaning tray, which is what counts as its strainer then. */
+export const partLook = (key: PartKey, tray: boolean): { name: MessageKey; icon: IconName } =>
+  tray && key === 'strainer' ? { name: 'part.tray', icon: 'tray' } : { name: PART_NAMES[key], icon: PART_ICONS[key] };
+
+/** What a due part asks for: the sensors and the strainer (or tray) are cleaned, the others replaced, whose counter tells their wear. */
 export const isCleaned = (part: PartKey) => part === 'sensor' || part === 'strainer';
 
 /**
  * A part as the maintenance screen of the Roborock app shows it: its icon, its
- * name with the hours used of its life below, the share left (or that it is due)
- * on the right, then the bar. In a unit that is not one of a time, Home
- * Assistant's words of the time left instead. A part with little left says so
- * on a line of its own under the hours used, or under the name without them. With `onToggle` the row is a button that opens and
- * closes what stands under it (`children`), with a chevron; without, it only
- * tells.
+ * name with the hours left of its life below (the hours used, once it is due), the share
+ * left (or that it is due) on the right, then the bar. Without a share it says "no data" there and has
+ * no bar; in a unit that is not one of a time, Home Assistant's words of the time left stand below its name. A part with little left says so
+ * on a line of its own under the hours, or under the name without them. The row is a button with a chevron that opens and
+ * closes what stands under it (`children`).
  */
 export function PartRow({
   part,
@@ -216,7 +232,7 @@ export function PartRow({
   part: Part;
   t: Translate;
   language: string;
-  /** The dock has a cleaning tray, which the strainer is called then. */
+  /** The dock has a cleaning tray (`partLook`). */
   tray?: boolean;
   /** Whether what stands under the row is open. */
   expanded?: boolean;
@@ -225,41 +241,28 @@ export function PartRow({
   /** A tap does nothing now. */
   disabled?: boolean;
   buttonRef?: Ref<HTMLButtonElement>;
-  onToggle?: () => void;
+  onToggle: () => void;
   children?: ComponentChildren;
 }) {
   const cleaned = isCleaned(part.key);
+  const { name, icon } = partLook(part.key, tray);
+  // Rounded up as the share is, to six places first (a duration in days is not exact).
+  const hoursLeft = (used: number) => Math.min(part.life, Math.ceil(Number((part.hoursLeft ?? part.life - used).toFixed(6))));
   const left = part.overdue
     ? t(cleaned ? 'part.clean' : 'part.replace')
     : part.percent === null
-      ? null
+      ? t('statistics.no_data')
       : formatPercent(part.percent);
   const detail =
     part.used !== null
-      ? t('part.used_of', {
-          used: formatWhole(part.used, language),
-          life: formatWhole(part.life, language),
-        })
+      ? part.overdue
+        ? t('part.used_of', { used: formatWhole(part.used, language), life: formatWhole(part.life, language) })
+        : t('part.left_of', { left: formatWhole(hoursLeft(part.used), language), life: formatWhole(part.life, language) })
       : part.text !== null
         ? t('tiles.left', { value: part.text })
         : null;
   const look = part.overdue ? 'part due' : part.soon ? 'part soon' : 'part';
-  const row = (
-    <>
-      <Icon name={PART_ICONS[part.key]} size={20} />
-      <span class="part-text">
-        <span class="part-name">{t(tray && part.key === 'strainer' ? 'part.tray' : PART_NAMES[part.key])}</span>
-        {detail !== null && <span class="part-used">{detail}</span>}
-        {part.soon && <span class="part-soon">{t(cleaned ? 'part.clean_soon' : 'part.replace_soon')}</span>}
-      </span>
-      {left !== null && <span class={part.overdue ? 'part-left replace' : 'part-left'}>{left}</span>}
-      {onToggle && (waiting ? <Spinner size={20} /> : <Icon name={expanded ? 'collapse' : 'next'} size={20} />)}
-      {part.left !== null && (
-        <span class="part-bar" aria-hidden="true" style={{ '--left': String(part.left) }} />
-      )}
-    </>
-  );
-  return onToggle ? (
+  return (
     <li>
       <button
         ref={buttonRef}
@@ -270,12 +273,20 @@ export function PartRow({
         aria-busy={waiting || undefined}
         onClick={() => !disabled && onToggle()}
       >
-        {row}
+        <Icon name={icon} size={20} />
+        <span class="part-text">
+          <span class="part-name">{t(name)}</span>
+          {detail !== null && <span class="part-used">{detail}</span>}
+          {part.soon && <span class="part-soon">{t(cleaned ? 'part.clean_soon' : 'part.replace_soon')}</span>}
+        </span>
+        <span class={part.overdue ? 'part-left replace' : part.percent === null ? 'part-left unknown' : 'part-left'}>{left}</span>
+        {waiting ? <Spinner size={20} /> : <Icon name={expanded ? 'collapse' : 'next'} size={20} />}
+        {part.left !== null && (
+          <span class="part-bar" aria-hidden="true" style={{ '--left': String(part.left) }} />
+        )}
       </button>
       {children}
     </li>
-  ) : (
-    <li class={look}>{row}</li>
   );
 }
 
@@ -404,7 +415,7 @@ export function DayGroups<T>({
  * on a phone). Named by its label; the icon is decoration. `disabled` keeps it focusable (`aria-disabled`, so that the focus
  * never falls to the page at the end of a list) and a press does nothing.
  * `pending` does the same with a ring in the place of the icon, while what it sent
- * is on its way. `title` adds a tooltip (the header's Find the robot).
+ * is on its way. `title` adds a tooltip (the header's Find the vacuum).
  */
 export function IconButton({
   icon,

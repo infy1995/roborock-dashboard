@@ -3,7 +3,7 @@
 // from `hass.states`; nothing is asked of Home Assistant or the robot.
 import { hasMessage, type Translate } from '../i18n';
 import type { Hass, HassConnection, HassEntity } from './hass';
-import type { LivePayload } from './types';
+import type { LivePayload, RecordSummary } from './types';
 
 export type PartKey = 'filter' | 'main_brush' | 'side_brush' | 'sensor' | 'dock_brush' | 'strainer';
 /**
@@ -66,6 +66,10 @@ export interface VacuumFacts {
   fluidEmpty: boolean | null;
   warnings: Warning[];
   parts: Part[];
+  /** The state of one of the parts is not known, or of none: its sensor has no value now, or one without a share. */
+  partsUnknown: boolean;
+  /** The parts whose sensor is there without a value; they are not among `parts`. */
+  partsUnread: readonly PartKey[];
   /** The time also in whole hours, from one hour on. */
   totals: { count: string | null; area: string | null; time: string | null; hours: number | null };
   /**
@@ -85,6 +89,43 @@ export function recharging(charging: boolean | null, live: Pick<LivePayload, 'st
     return false;
   }
   return charging === true || live?.state === 'charging';
+}
+
+type State = Pick<LivePayload, 'state'> | null;
+
+/** Whether the vacuum patrols: it drives around, cleans nothing, and does not tell its map. */
+export const isPatrol = (live: State): boolean => live?.state === 'patrol';
+
+/** Whether somebody drives the vacuum, from the app or with a remote: no clean either. */
+export const isDrivenByHand = (live: State): boolean =>
+  live?.state === 'manual_mode' || live?.state === 'remote_control_active';
+
+const HOUR_MS = 3_600_000;
+/** How long after a clean the floor is worth vacuuming before it is mopped, as in the Roborock app. */
+const VACUUM_FIRST_HOURS = 72;
+
+/**
+ * The whole days since the newest of the cleans (never a patrol) ended, only once that is
+ * more than `VACUUM_FIRST_HOURS` ago; null before, and where its end is not known.
+ * `liveEnd` is the task end of the live timeline (in seconds): a later one is of a clean
+ * whose record was not read yet, or of the newest one where its record tells no end (the
+ * robot may leave it out), so it counts in place of that of the list.
+ */
+export function daysSinceClean(
+  records: readonly Pick<RecordSummary, 'begin' | 'end'>[],
+  now: number,
+  liveEnd: number | null = null,
+): number | null {
+  // One without a beginning is never the newest: its time would be NaN, which sorts nothing.
+  const began = ({ begin }: Pick<RecordSummary, 'begin'>) => Date.parse(begin ?? '') || 0;
+  const [newest] = [...records].sort((a, b) => began(b) - began(a));
+  if (!newest) {
+    return null;
+  }
+  const end = Math.max(Date.parse(newest.end ?? '') || 0, (liveEnd ?? 0) * 1000);
+  // One before the newest began is of an earlier clean: when the newest ended is not known.
+  const hours = end && end >= began(newest) ? (now - end) / HOUR_MS : 0;
+  return hours > VACUUM_FIRST_HOURS ? Math.floor(hours / 24) : null;
 }
 
 const KEYS = [
@@ -325,6 +366,13 @@ export function vacuumFacts(
     parts.push({ key, percent, used, life, left, hoursLeft, text, overdue, soon });
   }
 
+  const partsUnread = PARTS.filter(({ key, from }) => found?.ids.has(from) && !parts.some((part) => part.key === key)).map(({ key }) => key);
+  log(
+    'unread parts',
+    partsUnread.length > 0 ? 'roborock-dashboard-card: parts without a value: %s' : null,
+    partsUnread.join(', '),
+  );
+
   const warnings: Warning[] = WARNINGS.filter(({ from }) => values.get(from)?.state === 'on').map(
     ({ key }) => ({ key }),
   );
@@ -397,6 +445,8 @@ export function vacuumFacts(
     fluidEmpty,
     warnings,
     parts,
+    partsUnknown: parts.length === 0 || partsUnread.length > 0 || parts.some((part) => part.percent === null),
+    partsUnread,
     totals: {
       count: words('total_cleaning_count'),
       area: words('total_cleaning_area'),

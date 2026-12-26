@@ -523,24 +523,28 @@ export function visiblePart(element: Element | null): Zone {
 export function ZoneTool({
   kind,
   area = 'zones',
+  first = false,
   disabled,
   onPress,
   t,
 }: {
   kind: 'add' | 'edit';
   area?: 'zones' | 'area';
+  /** There is nothing to edit yet: Edit zones reads as what it does then. */
+  first?: boolean;
   disabled: boolean;
   onPress(view: Zone): void;
   t: Translate;
 }) {
   const self = useRef<HTMLButtonElement>(null);
+  const adds = kind === 'add' || first;
   useChoiceFocusFallback(self, area, kind === 'add' ? 'Add zone' : 'Edit zones');
   return (
     <ActionButton
       class={`control map-tool map-tool-${kind}`}
-      icon={kind === 'add' ? 'addZone' : 'editZones'}
+      icon={adds ? 'addZone' : 'editZones'}
       size={20}
-      label={t(area === 'area' ? 'area.add' : kind === 'add' ? 'zones.add' : 'zones.edit')}
+      label={t(area === 'area' ? 'area.add' : adds ? 'zones.add' : 'zones.edit')}
       disabled={disabled}
       pending={false}
       buttonRef={self}

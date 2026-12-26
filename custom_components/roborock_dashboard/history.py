@@ -169,23 +169,23 @@ class CleanHistory:
 
         These get their map in the background, also after a restart: news of
         this run or not, silent or not, once the record is read for good. The
-        robot's list and the retention bound them. A patrol gets none.
+        robot's list and the retention bound them. Patrols are among them.
         """
         return [
-            i
-            for i in sorted(self._cache.records, reverse=True)
-            if self.is_final(i) and not self.is_patrol(i)
+            i for i in sorted(self._cache.records, reverse=True) if self.is_final(i)
         ]
+
+    def layer_candidates(self) -> list[int]:
+        """Return the final records of cleans, newest first: a patrol has no layers."""
+        return [i for i in self.map_candidates() if not self.is_patrol(i)]
 
     def map_skipped(self) -> dict[int, str]:
         """Return why held records are not candidates for a background map."""
-        reasons: dict[int, str] = {}
-        for record_id in self._cache.records:
-            if self.is_patrol(record_id):
-                reasons[record_id] = "a patrol"
-            elif not self.is_final(record_id):
-                reasons[record_id] = "not read for good yet"
-        return reasons
+        return {
+            record_id: "not read for good yet"
+            for record_id in self._cache.records
+            if not self.is_final(record_id)
+        }
 
     def listed_ids(self) -> list[int]:
         """Return the robot's list of past cleans; empty if it cannot be read."""

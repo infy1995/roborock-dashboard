@@ -585,6 +585,7 @@ async def test_every_model_changes_its_settings_by_its_own_rules(
         {"state": RoborockStateCode.in_call},
         {"state": RoborockStateCode.air_drying_stopping},
         {"state": RoborockStateCode.manual_mode},
+        {"state": RoborockStateCode.patrol},
         {"state": RoborockStateCode.shutting_down},
         {"state": RoborockStateCode.egg_attack},
         # Being located; a state the library does not know (tidying up) is unknown.

@@ -16,6 +16,8 @@ from typing import Any
 
 from custom_components.roborock_dashboard.parsing import read_map_rooms
 from custom_components.roborock_dashboard.parsing.obstacles import photo_uid
+from custom_components.roborock_dashboard.patrol_photos import patrol_photo_uid
+from tests.sim.history import PATROLS
 from tests.sim.house import HOUSE, MapState
 from tests.sim.scenarios import photo_ids, schedule_versions
 from tests.sim.vacuum import DUID
@@ -47,9 +49,16 @@ def made_up_ids() -> set[str]:
     hash of their place and type) and the version of the rooms of the simulated
     house's map (a hash of its layout; the simulator's map is the flag 0), with
     its grid (runs of letters and counts that the policy would take for an id), and
-    the versions of the made-up schedules.
+    the versions of the made-up schedules. Also our ids of the photos of the
+    made-up patrols.
     """
     ids = {photo_uid(photo_id) for photo_id in photo_ids()}
+    ids.update(
+        patrol_photo_uid(patrol.begin, place, number)
+        for patrol in PATROLS
+        for place, photos in enumerate(patrol.photos)
+        for number in range(photos)
+    )
     rooms = read_map_rooms(HOUSE.map_bytes(MapState()), 0)
     ids.update((rooms.version, rooms.cells), schedule_versions())
     for obstacles in (HOUSE.obstacles, HOUSE.moved()):

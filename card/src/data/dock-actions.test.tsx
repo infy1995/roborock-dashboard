@@ -378,10 +378,10 @@ describe('the rest of the card while the dock does a job', () => {
 });
 
 describe('what is said of a job that did not go through', () => {
-  const TRAY = "The vacuum didn't confirm; it may have started cleaning the tray.";
-  const TANK = "The vacuum didn't confirm; it may have started draining the tank.";
+  const TRAY = "The vacuum didn't confirm. It may have started cleaning the tray anyway.";
+  const TANK = "The vacuum didn't confirm. It may have started draining the tank anyway.";
   const BUSY = "The vacuum is busy now. Try again when it's free.";
-  const PLAIN = "Couldn't send the command.";
+  const PLAIN = "The command did not work. Try again.";
 
   it.each<[DockTask, object, string]>([
     ['clean_tray', { code: 'timeout' }, TRAY],

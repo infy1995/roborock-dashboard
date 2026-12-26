@@ -13,10 +13,15 @@ import type { RoomModeSettings, RoomRow, RoomSettingsAnswer, RoomValues } from '
 
 export const ROOM_SETTINGS = 'roborock_dashboard/room_settings';
 
+/** The settings of a room, in the order in which they are shown. */
+export const ROOM_KEYS: readonly SettingKey[] = ['mode', 'fan', 'water', 'route', 'passes'];
+
 /** The settings of the rooms of one map, with the version that a change of them names. */
 export interface RoomTable {
   version: string;
   rooms: readonly RoomRow[];
+  /** How many more rooms may get settings of their own; null without a limit. */
+  freeRooms: number | null;
 }
 
 export interface RoomSettingsInput {
@@ -38,6 +43,10 @@ export interface RoomSettingsView {
   rooms: readonly RoomRow[];
   /** What a room may be set to, from the last answer that said it, also while the rooms are not known. */
   modes: readonly RoomModeSettings[];
+  /** As `RoomTable` has it; null also while the rooms are not known. */
+  freeRooms: number | null;
+  /** The same read, for what goes on once it ended, however it did. */
+  ask(): Promise<unknown>;
   read(): void;
   /** Takes the settings that the answer of a control brought, over a read in flight; false for those of other rooms than shown. */
   take(answer: RoomSettingsAnswer): boolean;
@@ -54,8 +63,8 @@ const NO_MODES: readonly RoomModeSettings[] = [];
 export const requestRoomSettings = (hass: Hass, entityId: string) =>
   requestOfMap<RoomSettingsAnswer>(hass, entityId, ROOM_SETTINGS);
 
-const tableOf = ({ version, rooms }: RoomSettingsAnswer): RoomTable | null =>
-  version !== undefined && rooms ? { version, rooms } : null;
+const tableOf = ({ version, rooms, free_rooms: free = null }: RoomSettingsAnswer): RoomTable | null =>
+  version !== undefined && rooms ? { version, rooms, freeRooms: free } : null;
 
 /**
  * The settings of the rooms of one vacuum: read once as they are wanted, once more
@@ -89,6 +98,8 @@ export function useRoomSettings(hass: Hass, entityId: string, input: RoomSetting
     version: table.value?.version ?? null,
     rooms: table.value?.rooms ?? NO_ROWS,
     modes: known?.entityId === entityId ? known.modes : NO_MODES,
+    freeRooms: table.value?.freeRooms ?? null,
+    ask: table.ask,
     read: () => void table.ask(),
     take(answer) {
       learn(entityId, answer);
@@ -110,7 +121,7 @@ export function useRoomSettings(hass: Hass, entityId: string, input: RoomSetting
 }
 
 /** The codes that make the mode, whatever else is set: no water is Vacuum, suction off is Mop. */
-const NO_WATER = 200;
+export const NO_WATER = 200;
 const SUCTION_OFF = 105;
 
 /** What a start in Customize goes by, on a vacuum that takes one with settings of its own. */
@@ -263,12 +274,22 @@ export const markOf = ({ map, map_rooms_version: version }: MapOf): string => `$
 
 const ROOMS: MessageKey = 'settings.rooms';
 
-/** What a change of the rooms that was not sent says; `changed`: as they were set elsewhere meanwhile. */
-export const roomsNotSent = (t: Translate, changed = false): string =>
-  changed ? t('settings.rooms_changed') : notSentText(ROOMS, t);
+/** The settings were changed elsewhere meanwhile; `suggested`: a suggestion is open, which stays. */
+const changedText = (t: Translate, suggested: boolean): string => t(suggested ? 'suggest.changed' : 'settings.rooms_changed');
 
-/** What the answer to a change of the rooms says, with the word for the log; null when they are as asked. */
-export function roomSettingsNotice(answer: ControlAnswer | ControlRejected, t: Translate): [string, string] | null {
+/** What a change of the rooms that was not sent says; `changed`: as they were set elsewhere meanwhile. */
+export const roomsNotSent = (t: Translate, changed = false, suggested = false): string =>
+  changed ? changedText(t, suggested) : notSentText(ROOMS, t);
+
+/**
+ * What the answer to a change of the rooms says, with the word for the log; null when they
+ * are as asked. `suggested`: it was the Save of a suggestion.
+ */
+export function roomSettingsNotice(
+  answer: ControlAnswer | ControlRejected,
+  t: Translate,
+  suggested = false,
+): [string, string] | null {
   if (answer.code === 'rejected') {
     return [
       t(answer.error === 'connection_lost' ? 'settings.rooms_unconfirmed' : 'controls.failed_plain'),
@@ -290,7 +311,7 @@ export function roomSettingsNotice(answer: ControlAnswer | ControlRejected, t: T
       const why = `refused ${answer.reason ?? ''}`.trim();
       switch (answer.reason) {
         case 'settings_changed':
-          return [t('settings.rooms_changed'), why];
+          return [changedText(t, suggested), why];
         case 'robot_busy':
           return [t('controls.robot_busy'), why];
         default:

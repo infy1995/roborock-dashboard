@@ -1,37 +1,43 @@
 // "Now": the clean in progress while the vacuum cleans, otherwise the last one, on
 // the three zones of the card (ui/panel-layout.tsx). List holds the warnings,
-// "This clean" or the station, the parts and "Before that" below three columns;
+// "This clean", the station with the row Maintenance and "Before that" below three columns;
 // Stage the map; Details the timeline, or the next and the last clean, and "Before
 // that" in three columns.
 import type { ComponentChildren, Ref } from 'preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { PanelProps } from '../../card/panels';
+import { isDrivenByHand, isPatrol } from '../../data/facts';
 import type { RecordSummary } from '../../data/types';
 import { focusIfLost, holdsFocus } from '../../ui/focus';
 import { AreaDialog, AreaPills, useAreaView, usePictureOfGrid } from '../../ui/added-area';
 import { ControlsSection } from '../../ui/controls';
 import { Routines } from '../../ui/routines';
+import { MapLayers, type MapLayer } from '../../ui/map-layers';
+import { hasLimits, LimitsLayer, LimitsLegend, limitsSaid } from '../../ui/map-limits';
 import { MapPicture, type ShapeMemory } from '../../ui/map-picture';
-import { NoMapLine } from '../../ui/no-map-line';
+import { MapNote, NoMapLine } from '../../ui/no-map-line';
 import { ErrorNotice, Notice } from '../../ui/notice';
 import { DETAILS_FLOOR as FLOOR, fitMap, PanelLayout, px, sceneLine } from '../../ui/panel-layout';
 import { ringRoom, type RoomGrid } from '../../data/map-rooms';
+import { longUncleaned, roomAges } from '../../format/room-age';
 import { numbers, toggled } from '../../data/order';
 import { OrderSection } from '../../ui/order-section';
-import { RoomLayer, tapRoom, TaskRoomLayer, type RoomChoice } from '../../ui/room-choice';
+import { RoomLayer, RoomTint, tapRoom, TaskRoomLayer, type RoomChoice } from '../../ui/room-choice';
 import { MAX_ZONES } from '../../data/zones';
 import { addZone, ZoneLayer, ZonesDialog, ZoneTool } from '../../ui/zone-editor';
 import type { ZoomMemory } from '../../ui/zoom-store';
+import type { OverlayPlace } from '../../ui/map-picture';
 import { shownPins } from '../../ui/obstacles';
 import { sayOnChange } from '../../ui/said';
 import { forClean, type StickMemory, useStickToEnd } from '../../ui/stick';
-import { useObstacleView } from '../../ui/use-obstacle-view';
+import { type ObstacleViewParts, useObstacleView } from '../../ui/use-obstacle-view';
 import { useVisible } from '../../ui/visible';
 import { CleanSteps, stepsKey } from './current-clean';
 import { LastClean } from './last-clean';
 import { NextClean, nextShown } from './next-clean';
 import { earlierCleans, PreviousCleans } from './recent';
-import { mapNote, offPeakText, Parts, partsToShow, Station, stationShown, ThisClean, Warnings } from './tiles';
+import { maintenance, MaintenanceRow, mapNote, offPeakText, Station, ThisClean, Warnings } from './tiles';
+import { WhenCleaned } from './when-cleaned';
 
 /**
  * Tells the stylesheet, from the sizes of the boxes, what it cannot know itself,
@@ -117,8 +123,8 @@ function blockFloor(details: HTMLElement, floor: number): number | null {
   return steps.getBoundingClientRect().top - top + floor + below;
 }
 
-/** Where "Before that" is: in Details in three columns, else in List after "This clean" or after the parts. */
-type Place = 'details' | 'a' | 'b';
+/** Where "Before that" is: in Details in three columns, else at the end of List. */
+type Place = 'details' | 'list';
 
 export function NowPanel(props: PanelProps) {
   const { data, t } = props;
@@ -128,6 +134,7 @@ export function NowPanel(props: PanelProps) {
   // starts or ends keeps the view open, and a pin with the focus outlives its map.
   const { view, overlay, onHidden } = useObstacleView({
     obstacles,
+    off: !data.mapView.obstacles && live.status === 'ready' && !isPatrol(live.data),
     data,
     preview: !!props.preview,
     t,
@@ -183,7 +190,7 @@ function NowZones(
     live: Extract<PanelProps['data']['live'], { status: 'ready' }>['data'];
     atEnd: StickMemory;
     follow: string;
-    overlay: Parameters<typeof MapPicture>[0]['overlay'];
+    overlay: ObstacleViewParts['overlay'];
     onHidden: () => void;
   },
 ) {
@@ -204,7 +211,7 @@ function NowZones(
   const visible = useVisible(zones);
   data.useSchedules(visible && live.schedules ? 'now' : null);
   const earlier = earlierOf(props, cleaning ? live.begin : undefined);
-  const place: Place = props.full && props.form === 'wide' ? 'details' : cleaning ? 'a' : 'b';
+  const place: Place = props.full && props.form === 'wide' ? 'details' : 'list';
   const earlierRef = useRef<HTMLElement>(null);
   useEarlierFocus(earlierRef, place, details);
   const before = (where: Place) =>
@@ -216,7 +223,6 @@ function NowZones(
         t={t}
         language={language}
         sectionRef={earlierRef}
-        place={where === 'details' ? undefined : where}
       />
     ) : null;
 
@@ -257,11 +263,13 @@ function NowZones(
       ? { ...controls.rooms, chosen: draft, toggle: (id) => controls.order.set(toggled(draft, id)) }
       : null;
   const saving = controls?.savingOrder === true;
+  // Nor while a page of Room settings stands in the place of Clean: it chooses nothing.
+  const paged = !phone && !!(controls?.suggestion ?? controls?.reset);
+  // Where the rooms can be chosen, by hand or by the button of When cleaned.
+  const choosable =
+    !draft && !area && !paged && taskRooms.length === 0 && controls && controls.buttons.main?.kind === 'clean' ? controls : null;
   // Else in Rooms, while Clean is offered, the rooms stand on the map and a tap chooses one.
-  const choosing =
-    !draft && !area && taskRooms.length === 0 && controls && controls.buttons.main?.kind === 'clean' && controls.rooms.area === 'rooms'
-      ? controls
-      : null;
+  const choosing = choosable?.rooms.area === 'rooms' ? choosable : null;
   const ring = taskGrid ? ringRoom(taskRooms, live.rooms, data.facts.currentRoom) : null;
   const taskSaid = !taskGrid
     ? 'none'
@@ -296,6 +304,50 @@ function NowZones(
       setEditing(null);
     }
   }, [editing, editingWanted]);
+  // The layers of the map, which the user turns on and off by its button; none on patrol,
+  // whose map nothing may be placed on.
+  const { mapView } = data;
+  const layered = !isPatrol(live);
+  const layerGrid = layered && !noMap ? (controls?.rooms.grid ?? null) : null;
+  const cleanedOn = mapView.cleaned && layerGrid !== null;
+  const figures = data.useStatistics(cleanedOn && visible);
+  const known = cleanedOn && figures.status === 'ready' && figures.data.readable ? figures.data : null;
+  const ages = useMemo(() => known && roomAges(known, layerGrid!), [known, layerGrid]);
+  const today = known?.today;
+  const long = ages ? longUncleaned(ages) : [];
+  // Not either while a clean that core does not show yet is on, though Clean is offered then.
+  const selects = choosable !== null && long.length > 0 && !cleaning && !choosable.choiceDisabled;
+  const agesSaid = !cleanedOn
+    ? 'off'
+    : ages
+      ? `${[...ages.values()].filter((age) => age !== null).length} of ${ages.size} rooms known, ${long.length} of 7 days or more`
+      : figures.status === 'ready'
+        ? 'the figures cannot be read'
+        : `the figures: ${figures.status}`;
+  useEffect(() => {
+    sayOnChange(data.photoChanges, 'roborock-dashboard-card: when cleaned on the map: %s', agesSaid);
+  }, [agesSaid, data.photoChanges]);
+  // The no-go zones and the walls need only the picture; without any their switch is not there.
+  const found = layered && !noMap && hasLimits(live.map_limits) ? live.map_limits : null;
+  const limits = mapView.limits ? found : null;
+  const limitsNow = layered ? limitsSaid(live.map_limits) : 'none on patrol';
+  useEffect(() => {
+    sayOnChange(data.photoChanges, 'roborock-dashboard-card: no-go zones and walls of the map: %s', limitsNow);
+  }, [limitsNow, data.photoChanges]);
+  // In Rooms and in the editor of the order the names are the buttons: they stay.
+  const names = mapView.names || !!choosing || !!ordered;
+  // Then every tap is for a room: a pin would take it, and stand on the names.
+  const pinless = choosing?.rooms.grid ? 'the rooms are being chosen' : ordered?.grid ? 'the order is being edited' : null;
+  const layers: MapLayer[] = [
+    { key: 'names', label: t('map.layer_names'), on: mapView.names, set: mapView.setNames },
+    { key: 'obstacles', label: t('map.layer_obstacles'), on: mapView.obstacles, set: mapView.setObstacles },
+    { key: 'cleaned', label: t('map.layer_cleaned'), on: mapView.cleaned, extra: true, set: mapView.setCleaned },
+    { key: 'limits', label: t('map.layer_limits'), on: mapView.limits, extra: true, set: mapView.setLimits },
+  ].filter(({ key }) => (key === 'limits' ? found : key === 'obstacles' ? pinless === null : layerGrid));
+  const hidden = [
+    ...(layerGrid && !names ? [t('map.layer_names')] : []),
+    ...(mapView.obstacles || pinless !== null ? [] : [t('map.layer_obstacles')]),
+  ];
   // Otherwise, with the rooms of the map known, their names stand on it, read only
   // (also while the zones are drawn).
   const named = !choosing && !ordered && controls?.rooms.grid ? controls.rooms : null;
@@ -314,20 +366,28 @@ function NowZones(
     );
   // Always the same shape (the rooms, the names, the pins), so that the pins are
   // not drawn anew when the grid comes or goes.
-  const roomsOverlay: typeof overlay = (place) => {
+  const roomsOverlay = (place: OverlayPlace) => {
     // What is drawn of the obstacles (not the raw items), which the names keep clear of.
-    const { pins, width: pin } = shownPins(live.obstacles, place, !!props.preview);
+    const drawn = pinless === null && (mapView.obstacles || !layered);
+    const { pins, width: pin } = shownPins(drawn ? live.obstacles : null, place, !!props.preview);
+    // Over the colours of the rooms, under their names.
+    const under = limits && <LimitsLayer limits={limits} place={place} />;
     return (
       <>
-        {taskGrid ? <TaskRoomLayer grid={taskGrid} rooms={taskRooms} ring={ring!.room} /> : null}
+        {ages ? <RoomTint grid={layerGrid!} ages={ages} /> : null}
+        {taskGrid ? <TaskRoomLayer grid={taskGrid} rooms={taskRooms} ring={ring!.room} dimmed={!ages} /> : null}
         {choosing ? (
           <RoomLayer
             choice={choosing.rooms}
             place={place}
             disabled={choosing.choiceDisabled}
             numbers={numbers(choosing.order.segments, choosing.rooms.chosen)}
+            ages={ages}
+            today={today}
+            language={language}
             pins={pins}
             pin={pin}
+            under={under}
             t={t}
           />
         ) : ordered ? (
@@ -337,15 +397,35 @@ function NowZones(
             disabled={saving}
             mode="order"
             numbers={numbers(draft!, null)}
+            ages={ages}
+            today={today}
+            language={language}
             pins={pins}
             pin={pin}
+            under={under}
             t={t}
           />
-        ) : named ? (
-          <RoomLayer choice={named} place={place} disabled mode="read" lit={taskGrid ? taskRooms : undefined} pins={pins} pin={pin} t={t} />
-        ) : null}
+        ) : named && (names || ages) ? (
+          <RoomLayer
+            choice={named}
+            place={place}
+            disabled
+            mode="read"
+            lit={taskGrid ? taskRooms : undefined}
+            ages={ages}
+            today={today}
+            bare={!names}
+            language={language}
+            pins={pins}
+            pin={pin}
+            under={under}
+            t={t}
+          />
+        ) : (
+          under
+        )}
         {areaHere ? areaHere.layer : zoneLayer(!phone)}
-        {overlay?.(place)}
+        {overlay(place, pinless)}
       </>
     );
   };
@@ -360,7 +440,8 @@ function NowZones(
       fixed
       overlay={(place) => (
         <>
-          {named && <RoomLayer choice={named} place={place} disabled mode="read" t={t} />}
+          {limits && <LimitsLayer limits={limits} place={place} />}
+          {named && mapView.names && <RoomLayer choice={named} place={place} disabled mode="read" t={t} />}
           {layer}
         </>
       )}
@@ -375,6 +456,7 @@ function NowZones(
     phone ? (
       <ZoneTool
         kind="edit"
+        first={zoning.zones.length === 0}
         disabled={zoning.controls.choiceDisabled}
         onPress={() => {
           openings.current += 1;
@@ -429,10 +511,13 @@ function NowZones(
   const aboutMap = mapNote(live.notes);
   const charging = offPeakText(live.notes, t);
   const shows = [
+    isPatrol(live) && 'patrol',
+    isDrivenByHand(live) && 'driven by hand',
+    (data.controls?.vacuumFirst ?? null) !== null && 'vacuum first',
     routines && 'routines',
     aboutMap && 'map note',
-    cleaning ? 'this clean' : stationShown(data.facts.drying, data.controls, data.facts.fluidEmpty, charging) && 'station',
-    partsToShow(data.facts.parts).length > 0 && 'parts',
+    cleaning && 'this clean',
+    `station (maintenance ${maintenance(data.facts, t).state})`,
     !cleaning && nextShown(live.schedules) && 'next clean',
     earlier.length > 0 && 'before that',
     noMap && 'no map',
@@ -472,15 +557,18 @@ function NowZones(
               onShown={data.controls.settingsShown}
               onAskMode={data.controls.askMode}
               quietHours={live.notes?.quiet_hours}
+              vacuumFirst={data.controls.vacuumFirst}
               form={props.form}
               rooms={data.controls.rooms}
               order={orderAction}
               editor={editor}
+              suggestion={data.controls.suggestion}
+              reset={data.controls.reset}
               t={t}
             />
           )}
           {data.controls && <Routines routines={data.controls.routineList} controls={data.controls} t={t} />}
-          {cleaning ? (
+          {cleaning && (
             <ThisClean
               live={live}
               facts={data.facts}
@@ -492,18 +580,25 @@ function NowZones(
               t={t}
               language={language}
             />
-          ) : (
-            <Station
-              drying={data.facts.drying}
-              fluidEmpty={data.facts.fluidEmpty}
-              charging={charging}
-              controls={data.controls}
+          )}
+          {/* While it cleans the row Maintenance alone: the actions of the dock are in This clean. */}
+          <Station
+            drying={cleaning ? null : data.facts.drying}
+            fluidEmpty={cleaning ? null : data.facts.fluidEmpty}
+            charging={cleaning ? null : charging}
+            controls={cleaning ? null : data.controls}
+            t={t}
+          >
+            <MaintenanceRow
+              facts={data.facts}
+              onOpen={() => {
+                data.settingsGroups.set(data.entityId, 'maintenance');
+                props.nav.open('settings');
+              }}
               t={t}
             />
-          )}
-          {before('a')}
-          <Parts parts={data.facts.parts} controls={data.controls} t={t} language={language} tray={live.dock_tray === true} />
-          {before('b')}
+          </Station>
+          {before('list')}
         </>
       }
       stage={
@@ -532,17 +627,30 @@ function NowZones(
                 : ordered?.grid
                 ? t('order.hint')
                 : choosing?.rooms.grid
-                ? t('rooms.hint')
+                ? // Said until it was done, as on a phone it can lie over a room.
+                  choosing.rooms.chosen.length === 0
+                  ? t('rooms.hint')
+                  : undefined
                 : zoning && !phone
                   ? t(zoning.zones.length >= MAX_ZONES ? 'zones.hint_full' : 'zones.hint')
                   : undefined
             }
+            layers={layered ? <MapLayers items={layers} hidden={hidden} t={t} /> : undefined}
             tools={areaHere ? areaHere.tool : zoneTool}
             onHidden={onHidden}
             onFailed={redraw}
             onLoaded={redraw}
             t={t}
           />
+          {!noMap && <MapNote live={live} t={t} />}
+          {limits && <LimitsLegend limits={limits} t={t} />}
+          {cleanedOn && (
+            <WhenCleaned
+              figures={figures}
+              select={selects ? { count: long.length, onPress: () => choosable.rooms.select(long) } : null}
+              t={t}
+            />
+          )}
           {phone && area && (
             <AreaDialog
               view={area}
@@ -587,8 +695,7 @@ function NowZones(
 
 /**
  * Keeps the focus that was in "Before that" when it loses it. "Before that"
- * moves between its places when the form crosses three columns or a clean
- * starts or ends, and so is drawn anew; and a clean of it that became the last
+ * moves between its places when the form crosses three columns, and so is drawn anew; and a clean of it that became the last
  * clean (a clean ended before the history had it) leaves it, with "Before that"
  * itself where it was the only one. The focus goes to the same clean where it
  * is still listed, else to the section itself, else to the Details of that

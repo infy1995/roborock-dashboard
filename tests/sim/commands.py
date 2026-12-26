@@ -118,6 +118,8 @@ READ_ONLY: dict[str, frozenset[Sender]] = {
     "get_timer_detail": OURS,
     "get_random_pkey": OURS,
     "get_photo": OURS,
+    # Ours: the photos of a patrol at one place, on a user's tap only.
+    "get_patrol_photo": OURS,
     # Both: core reads the last clean, we read every record of the history.
     "get_clean_record": BOTH,
 }

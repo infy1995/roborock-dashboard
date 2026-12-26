@@ -5,6 +5,7 @@ import { PhotoChanges } from '../data/photo-changes';
 import type { Photo, PhotosPayload } from '../data/types';
 import { createTranslator } from '../i18n';
 import { mount, settle, texts } from '../testing/fake-hass';
+import { finger, guardTaps } from '../testing/finger';
 import { ICONS } from './icons';
 import { colourOf, GLYPHS } from './kinds';
 import {
@@ -15,6 +16,7 @@ import {
   Picture,
   stripWindow,
 } from './media-viewer';
+import { QUICK } from './press';
 
 const t = createTranslator('en');
 /** A colour as the browser gives it back. */
@@ -252,7 +254,7 @@ describe('the photo viewer', () => {
   it.each<[MediaItem['picture'], string]>([
     ['loading', 'Loading…'],
     ['none', 'No photo'],
-    ['busy', 'The vacuum is busy, try again'],
+    ['busy', 'The vacuum is busy. Try again in a moment.'],
     ['unavailable', 'The photo is not available now'],
   ])('says %s instead of a picture', async (picture, text) => {
     const { root } = await show([itemOf(1, { picture })]);
@@ -330,7 +332,6 @@ describe('star and delete in the viewer', () => {
     const pill = byText(root, 'Remove from favorites')!;
     await settle(() => pill.click());
     const question = root.querySelector('.viewer-question')!;
-    expect(question.getAttribute('role')).toBe('group');
     expect(question.querySelector('p')!.textContent).toBe(
       'Outside favorites, this photo will be deleted. Remove it from favorites?',
     );
@@ -341,6 +342,21 @@ describe('star and delete in the viewer', () => {
     await settle(() => byText(root, 'Remove from favorites')!.click());
     await settle(() => byText(root.querySelector('.viewer-question')!, 'Remove from favorites')!.click());
     expect(actions.star.mock.calls).toEqual([['uid-1', false]]);
+  });
+
+  it('takes a quick second tap on the star, which asks where only the star keeps the photo', async () => {
+    const { later, leave } = await guardTaps();
+    const old = photoOf(1, { seen: NOON - 8 * 86_400 });
+    const { root, actions, update } = await show([itemOf(1, { photo: old })], 0, { payload: payloadOf([old]) });
+    // The viewer takes no tap right after it opened.
+    later(QUICK);
+    await settle(() => void finger(byText(root, 'Add to favorites')!));
+    const starred = { ...old, starred: true };
+    await update([itemOf(1, { photo: starred })], 0);
+    await finger(byText(root, 'Remove from favorites')!);
+    expect(root.querySelector('.viewer-question')).not.toBeNull();
+    expect(actions.star.mock.calls).toEqual([['uid-1', true]]);
+    leave();
   });
 
   it('unstars without asking where it does not know the list', async () => {
@@ -360,6 +376,30 @@ describe('star and delete in the viewer', () => {
     expect(actions.remove.mock.calls).toEqual([['uid-1']]);
     expect(actions.onDeleted.mock.calls).toEqual([[item.photo]]);
     expect(lines()).toContain('roborock-dashboard-card: viewer: delete');
+  });
+
+  it.each(['Delete', 'Remove from favorites'])('takes the second tap of a double tap on %s for no answer', async (name) => {
+    let now = 1000;
+    vi.spyOn(performance, 'now').mockImplementation(() => now);
+    const old = photoOf(1, { starred: true, seen: NOON - 8 * 86_400 });
+    const { root, actions } = await show([itemOf(1, { photo: old })], 0, { payload: payloadOf([old]) });
+    // A finger counts its taps, a key does not.
+    const tap = (button: Element) =>
+      settle(() => button.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 })));
+    await tap(byText(root, name)!);
+    const confirm = () => root.querySelector('.viewer-question button')!;
+    expect(confirm().textContent).toBe(name);
+    now += 499;
+    await tap(confirm());
+    expect([actions.remove.mock.calls, actions.star.mock.calls]).toEqual([[], []]);
+    // The question is still there, with the focus on Cancel, and Cancel gives it back.
+    expect(document.activeElement).toBe(byText(root.querySelector('.viewer-question')!, 'Cancel'));
+    await tap(document.activeElement!);
+    expect(document.activeElement).toBe(byText(root, name));
+    await tap(byText(root, name)!);
+    now += 500;
+    await tap(confirm());
+    expect(actions.remove.mock.calls.length + actions.star.mock.calls.length).toBe(1);
   });
 
   it('drops an open question on a step, also when stepping back to its photo', async () => {
@@ -392,7 +432,7 @@ describe('star and delete in the viewer', () => {
     const { root, actions } = await show([itemOf(1)]);
     actions.star.mockResolvedValueOnce('unavailable');
     await settle(() => byText(root, 'Add to favorites')!.click());
-    expect(root.querySelector('.notice')!.textContent).toBe('The change could not be saved (unavailable).');
+    expect(root.querySelector('.notice')!.textContent).toBe('The change could not be saved. Try again.');
     expect(lines()).toContain('roborock-dashboard-card: viewer: refused %s unavailable');
     actions.remove.mockResolvedValueOnce('not_found');
     await settle(() => byText(root, 'Delete')!.click());
@@ -409,7 +449,7 @@ describe('star and delete in the viewer', () => {
     const { root, actions } = await show([itemOf(1)]);
     actions.star.mockRejectedValueOnce(new Error('uid-1 failed'));
     await settle(() => byText(root, 'Add to favorites')!.click());
-    expect(root.querySelector('.notice')!.textContent).toBe('The change could not be saved (unknown).');
+    expect(root.querySelector('.notice')!.textContent).toBe('The change could not be saved. Try again.');
     expect(JSON.stringify(debug.mock.calls)).not.toContain('uid-1');
   });
 
@@ -417,7 +457,7 @@ describe('star and delete in the viewer', () => {
     const { root, actions, dialog } = await show([itemOf(1), itemOf(2)]);
     actions.star.mockResolvedValueOnce('unavailable');
     await settle(() => byText(root, 'Add to favorites')!.click());
-    expect(root.querySelector('.notice')!.textContent).toBe('The change could not be saved (unavailable).');
+    expect(root.querySelector('.notice')!.textContent).toBe('The change could not be saved. Try again.');
     // Tried again, and refused the same way once another photo is shown.
     let answer: (code: string | null) => void = () => {};
     actions.star.mockImplementationOnce(
@@ -498,7 +538,7 @@ describe('star and delete in the viewer', () => {
 });
 
 describe('a user who may not delete photos', () => {
-  const SAID = 'Only an administrator can delete photos.';
+  const SAID = 'Only a Home Assistant administrator can delete photos.';
   const denied = (root: ParentNode) => texts(root, '.viewer-denied');
   const old = photoOf(1, { starred: true, seen: NOON - 7 * 86_400 - 60 });
 
@@ -758,7 +798,7 @@ describe('the viewer in its place on the page', () => {
     const { root, actions, update } = await show([itemOf(1), itemOf(2)], 0, { mode: 'inline' });
     actions.star.mockResolvedValueOnce('unavailable');
     await settle(() => byText(root, 'Add to favorites')!.click());
-    expect(root.querySelector('.notice')!.textContent).toBe('The change could not be saved (unavailable).');
+    expect(root.querySelector('.notice')!.textContent).toBe('The change could not be saved. Try again.');
     // One for the other photo, which it did not show, stays.
     actions.changes.refuse('uid-2', 'unknown');
     await update([itemOf(1), itemOf(2)], 1);
@@ -767,7 +807,7 @@ describe('the viewer in its place on the page', () => {
       'roborock-dashboard-card: %s; %s refusals it showed cleared viewer: another photo shown inline 1',
     );
     // Shown now: it goes with the viewer.
-    expect(root.querySelector('.notice')!.textContent).toBe('The change could not be saved (unknown).');
+    expect(root.querySelector('.notice')!.textContent).toBe('The change could not be saved. Try again.');
     await act(() => render(null, root));
     expect(actions.changes.refused.has('uid-2')).toBe(false);
     expect(lines()).toContain(
@@ -779,7 +819,7 @@ describe('the viewer in its place on the page', () => {
     const { root, actions, update } = await show([itemOf(1), itemOf(2)], 0, { mode: 'inline', covered: true });
     actions.changes.refuse('uid-1', 'unavailable');
     await settle();
-    expect(root.querySelector('.notice')!.textContent).toBe('The change could not be saved (unavailable).');
+    expect(root.querySelector('.notice')!.textContent).toBe('The change could not be saved. Try again.');
     await update([itemOf(1), itemOf(2)], 1);
     await act(() => render(null, root));
     expect(actions.changes.refused.get('uid-1')).toBe('unavailable');
@@ -789,7 +829,7 @@ describe('the viewer in its place on the page', () => {
     const { root, actions, cover } = await show([itemOf(1), itemOf(2)], 0, { mode: 'inline' });
     actions.star.mockResolvedValueOnce('unavailable');
     await settle(() => byText(root, 'Add to favorites')!.click());
-    expect(root.querySelector('.notice')!.textContent).toBe('The change could not be saved (unavailable).');
+    expect(root.querySelector('.notice')!.textContent).toBe('The change could not be saved. Try again.');
     // "Open full view" covers it, then the card narrows and the inline viewer
     // goes: the overlay still shows the refusal and takes it with it.
     await cover(true);

@@ -316,7 +316,7 @@ async def ask_map(client: Any, simulated: Simulated, record_id: int) -> dict[str
     return result
 
 
-async def test_the_map_of_a_patrol_is_never_asked(
+async def test_the_maps_of_patrols_are_read_after_those_of_the_cleans(
     hass: HomeAssistant,
     simulated: Simulated,
     freezer: FrozenDateTimeFactory,
@@ -329,25 +329,34 @@ async def test_the_map_of_a_patrol_is_never_asked(
     patrols = {first: 5, last: 10}
     for record_id, clean_type in patrols.items():
         vacuum.records[record_id]["clean_type"] = clean_type
+        # The robot's map shows the obstacles it knows, on patrol too.
+        vacuum.past_maps[record_id] = MapState()
     client = await hass_ws_client(hass)
     script = Script(hass, simulated, freezer)
     await simulated.coordinator.async_refresh()
-    # A record and a timeline each, one map, and some to spare.
+    # A record, a timeline and a map each, and some to spare.
     for _ in range(12):
         await script.wait(30)
 
     def params(command: str, name: str) -> list[int]:
         return [p[name] for method, p in vacuum.sent if method == command]
 
-    assert params("get_clean_record_map", "start_time") == [clean]
-    assert set(params("get_clean_detail", "begin")) == {first, clean, last}
+    assert params("get_clean_record_map", "start_time") == [clean, first, last]
     for record_id in patrols:
         record = await ask_record(client, simulated, record_id, fetch=True)
         assert (record["patrol"], record["timeline_status"]) == (True, "ready")
-        assert record["past_map"] == {"status": "unavailable"}
-        assert await ask_map(client, simulated, record_id) == {"status": "unavailable"}
+        assert record["past_map"]["status"] == "ready"
+        # The picture alone: the pins of the map are not those of the patrol.
+        assert record["past_map"]["obstacles"] is None
+        past = await ask_map(client, simulated, record_id)
+        assert (past["status"], past["obstacles"]) == ("ready", None)
         await script.settle()
-    assert params("get_clean_record_map", "start_time") == [clean]
+    # Each once, and no layers of them later.
+    for _ in range(3):
+        await script.wait(30)
+    assert params("get_clean_record_map", "start_time") == [clean, first, last]
+    layers = script.manager().layers
+    assert [layers.has(i) for i in (first, clean, last)] == [False, True, False]
 
 
 async def test_past_maps_of_the_home(

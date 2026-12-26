@@ -1,16 +1,17 @@
 // The card of one vacuum: its name and battery, the tabs and the open panel.
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { useAddedArea } from '../data/added-area';
-import { deletePhoto, requestObstaclePhoto, updatePhoto } from '../data/client';
+import { deletePhoto, requestObstaclePhoto, requestPatrolPhotos, updatePhoto } from '../data/client';
 import { CLEAN_OVER_MS, awayFromPlace, cleanActions, taskEnd } from '../data/clean-actions';
-import type { DeviceSettingsGroup, LivePayload, RoomValues } from '../data/types';
+import type { LivePayload, RoomValues } from '../data/types';
 import { areaMm } from '../data/zones';
 import { controlState, mapName, roomShown, useControls, type LastValues, type SettingKey } from '../data/controls';
-import { useDeviceSettings } from '../data/device-settings';
+import { useDeviceSettings, type SettingsGroup } from '../data/device-settings';
 import { useCleanOrder } from '../data/order';
+import { useRoomAdvice } from '../data/room-advice';
 import { useRoomSettings, zoneChoice, zoneValues } from '../data/room-settings';
 import { rememberLast, useCleaningRead } from '../data/settings';
-import { recharging, vacuumFacts } from '../data/facts';
+import { daysSinceClean, isPatrol, recharging, vacuumFacts } from '../data/facts';
 import { isTemporary, mapPicture, mapSkipReason, type Hass } from '../data/hass';
 import { useHistory, useLive, usePastMap, usePhotos, useRecord } from '../data/hooks';
 import { useLocate, type Locate } from '../data/locate';
@@ -18,6 +19,7 @@ import { useMapRooms } from '../data/map-rooms';
 import { PhotoChanges } from '../data/photo-changes';
 import { findRoutines } from '../data/routines';
 import { useScheduleControls, useSchedules } from '../data/schedules';
+import { newMapViewMemory, useMapView, type MapViewMemory } from '../data/map-view';
 import { useStatistics } from '../data/statistics';
 import { cleanTarget, stateLabel } from '../format/labels';
 import { formatPercent } from '../format/values';
@@ -29,7 +31,9 @@ import { useForm, useTall } from '../ui/form';
 import { Icon } from '../ui/icon';
 import type { ShapeMemory } from '../ui/map-picture';
 import { choiceTarget, roomsLabel, useRoomChoice, useStartingRooms, type RoomChoice } from '../ui/room-choice';
+import { useRoomReset } from '../ui/room-reset';
 import { Section } from '../ui/section';
+import { useTapGuard } from '../ui/taps';
 import { WarningList } from '../ui/warnings';
 import type { ZoomMemory } from '../ui/zoom-store';
 import type { DashboardData, HistoryView, Nav, PanelDef, PanelId, ScheduleMemory } from './panels';
@@ -86,6 +90,8 @@ export interface CardMemory {
   mapShape: ShapeMemory;
   /** How far each map is zoomed in, and where. */
   mapZoom: ZoomMemory;
+  /** The layers of the map that are on, by vacuum. */
+  mapView: MapViewMemory;
   /** The shape of the kept map of a past clean shown last, apart from the one of Now. */
   pastMapShape: ShapeMemory;
   /** How far the kept maps of past cleans are zoomed in, in memory only. */
@@ -107,7 +113,7 @@ export interface CardMemory {
   /** The settings of the zones chosen in Customize, by vacuum, in memory only; none yet are the defaults. */
   zoneSettings: Map<string, RoomValues>;
   /** The group of Settings chosen last, by vacuum, in memory only; none yet is the first. */
-  settingsGroups: Map<string, DeviceSettingsGroup>;
+  settingsGroups: Map<string, SettingsGroup>;
   /** What the tab Schedule keeps, by vacuum, in memory only. */
   schedules: Map<string, ScheduleMemory>;
 }
@@ -116,6 +122,7 @@ export const newCardMemory = (): CardMemory => ({
   failedPictures: new Set(),
   mapShape: {},
   mapZoom: { places: new Map() },
+  mapView: newMapViewMemory(),
   pastMapShape: {},
   pastMapZoom: { places: new Map(), volatile: true },
   photoChanges: new Map(),
@@ -158,7 +165,7 @@ export function toneOf(state: string): 'primary' | 'warning' | 'neutral' {
   return state === 'error' ? 'warning' : 'neutral';
 }
 
-/** Find the robot in the header; going while it has the focus, it gives it to the open tab. */
+/** Find the vacuum in the header; going while it has the focus, it gives it to the open tab. */
 function FindButton({ find, t }: { find: Locate; t: Translate }) {
   const self = useRef<HTMLButtonElement>(null);
   useFocusFallback(
@@ -219,6 +226,7 @@ export function Shell(props: {
   // The wrapper of all the shell draws, so its width is that of the content.
   const wrapper = useRef<HTMLDivElement>(null);
   const { form, full } = useForm(wrapper);
+  useTapGuard(wrapper);
   const tall = useTall();
   // The card is then as high as the window, and its columns scroll on their own.
   const fixed = !!props.panel && (form === 'medium' || form === 'wide') && tall;
@@ -277,7 +285,9 @@ export function Shell(props: {
   // The cleaning settings: none with the controls off, and none, nor a read,
   // while the vacuum has no state or core cannot reach it.
   const controlsOn = props.controls !== false;
-  const stated = !NO_STATE.has(props.state);
+  // On patrol core has no word for what the vacuum does: its settings are shown, but not asked for.
+  const patrol = props.state !== 'unavailable' && isPatrol(ready);
+  const stated = patrol || !NO_STATE.has(props.state);
   const [settingsOnScreen, setSettingsOnScreen] = useState(false);
   const busy = useRef(false);
   const read = useCleaningRead(
@@ -286,14 +296,14 @@ export function Shell(props: {
     ready,
     hass.states[entityId],
     settingsOnScreen,
-    controlsOn && stated && props.state !== 'error',
+    controlsOn && stated && !patrol && props.state !== 'error',
     () => busy.current,
   );
   const cleaning = stated ? read.cleaning : null;
   // The rooms of the current map, asked as their version changes, and what Clean cleans. Schedule
   // shows its rooms on them also where the controls are hidden.
   const roomsWanted = stated && (controlsOn || position.panel === 'schedule');
-  const mapRooms = useMapRooms(hass, entityId, ready?.map_rooms_version, roomsWanted, epoch);
+  const mapRooms = useMapRooms(hass, entityId, ready?.map_rooms_version, roomsWanted, epoch, ready);
   const choice = useRoomChoice(mapRooms, ready?.rooms ?? NO_ROOMS, ready?.map_rooms_version);
   // In an error Clean is always the whole home (the integration refuses rooms and zones then):
   // the one value for what it sends, its name and What to clean; the choice comes back after it.
@@ -348,6 +358,12 @@ export function Shell(props: {
     unread: ready === null,
     place: ready?.room_id ?? null,
   };
+  // Mopping alone, days after the last clean, where the vacuum could start it now: worth a word over Clean.
+  const start = controlState(props.state, liveState).main;
+  const vacuumFirst =
+    start?.kind === 'clean' && !start.disabled && props.state !== 'error' && cleaning?.mode === 'mop' && history.status === 'ready'
+      ? daysSinceClean(history.data.records, Date.now(), finished)
+      : null;
   // Whether Clean is offered and no clean's rooms stand on the map: Rooms and the order need both.
   const clean =
     controlsOn &&
@@ -392,6 +408,15 @@ export function Shell(props: {
     grid: choice.grid,
     epoch,
   });
+  // The suggestion for the rooms, only over Room settings and with no clean open; its draft
+  // stays while another tab is shown.
+  const advice = useRoomAdvice(hass, entityId, roomSettings, {
+    grid: choice.grid,
+    version: ready?.map_rooms_version,
+    epoch,
+    allowed: !ready || !cleaning?.mode ? null : roomsShown && !open,
+    onChanged: () => tell.current(t('suggest.changed')),
+  });
   // One set for all the zones: it changes nothing of the vacuum, and goes with their start.
   const [, redraw] = useState(0);
   const zoneSettings = zoneValues(memory.zoneSettings.get(entityId), roomSettings.modes);
@@ -423,6 +448,7 @@ export function Shell(props: {
       cleaning,
       device: ready?.device_settings,
       rooms: roomSettings,
+      suggestionSaved: advice.close,
       dockActions: ready?.device_settings?.dock?.actions,
       dockTask: ready?.dock_task,
       reading: read.reading,
@@ -477,6 +503,13 @@ export function Shell(props: {
     },
     facts.parts,
   );
+  // The deletion of the settings of all rooms: a robot without Vacuum could not leave Customize for it.
+  const reset = useRoomReset(
+    roomSettings,
+    roomsShown && cleaning.editable && cleaning.modes.includes('vacuum'),
+    buttons,
+    { names: choice.names, language: hass.language },
+  );
   busy.current = buttons.busy;
   tell.current = buttons.tell;
   useEffect(() => {
@@ -500,10 +533,12 @@ export function Shell(props: {
   const scheduleMemory = keptOf<ScheduleMemory>(memory.schedules, entityId, () => ({ open: null, draft: null, offer: null }));
   const scheduleControls = useScheduleControls(hass, entityId, epoch, ready?.schedules ?? null, scheduleMemory, choice.grid, t);
 
+  const mapView = useMapView(entityId, memory.mapView);
+
   const data: DashboardData = {
     live,
     history,
-    stateText: label.text,
+    stateText: label.unfinished ? t('now.unfinished') : label.text,
     away,
     facts,
     loadMore: () => setLimit((old) => Math.min(old + HISTORY_PAGE, HISTORY_MAX)),
@@ -513,7 +548,10 @@ export function Shell(props: {
       return useRecord(hass, entityId, recordId, pushed, ask);
     },
     usePastMap: (recordId, past, ask) => usePastMap(hass, entityId, recordId, past, ask),
-    useDeviceSettings: (group, visible) => useDeviceSettings(hass, entityId, group, visible, epoch),
+    useDeviceSettings: (group, visible) => {
+      const unasked = ready?.device_settings?.[group]?.rows.some((row) => row.status === 'unasked');
+      return useDeviceSettings(hass, entityId, group, visible, epoch, unasked, ready);
+    },
     settingsGroups: memory.settingsGroups,
     useSchedules: (panel) =>
       useSchedules(hass, entityId, panel, ready?.schedules?.status ?? null, stated, epoch, (offer) => {
@@ -527,6 +565,7 @@ export function Shell(props: {
     starPhoto: (uid, starred) => updatePhoto(hass, entityId, uid, starred),
     deletePhoto: (uid) => deletePhoto(hass, entityId, uid),
     obstaclePhoto: (uid) => requestObstaclePhoto(hass, entityId, uid),
+    patrolPhotos: (recordId, place) => requestPatrolPhotos(hass, entityId, recordId, place),
     mapPicture: (id) => {
       // Logged here, once for each change of the reason.
       const stale = props.held ? hass.states : memory.stale;
@@ -541,6 +580,7 @@ export function Shell(props: {
     failedPictures: memory.failedPictures,
     mapShape: memory.mapShape,
     mapZoom: memory.mapZoom,
+    mapView,
     pastMapShape: memory.pastMapShape,
     pastMapZoom: memory.pastMapZoom,
     entityId,
@@ -550,12 +590,46 @@ export function Shell(props: {
         : {
             ...buttons,
             cleanLabel: roomsLabel(offered, t) ?? (map === null ? t('controls.clean') : t('controls.clean_map', { map })),
+            vacuumFirst,
             rooms: offered,
             starting: starting.rooms,
             cleaning,
             roomSettings: roomsShown && hasRooms
-              ? { ...roomSettings, map: choice.grid?.payload.map ?? null, names: choice.names, language: hass.language, starts: customStart }
+              ? {
+                  ...roomSettings,
+                  map: choice.grid?.payload.map ?? null,
+                  names: choice.names,
+                  language: hass.language,
+                  starts: customStart,
+                  suggest: { asking: advice.state === 'asking', failed: advice.state === 'failed', open: advice.open },
+                  reset: reset.offered ? { open: reset.open } : undefined,
+                }
               : null,
+            suggestion:
+              advice.state === 'open'
+                ? {
+                    ...advice,
+                    names: choice.names,
+                    language: hass.language,
+                    modes: roomSettings.modes,
+                    status: roomSettings.status,
+                    read: roomSettings.read,
+                    known: roomSettings.rooms.length > 0,
+                    // The button that opened it waits for any other change of the rooms.
+                    saving: buttons.roomValues.size > 0,
+                    blocked: buttons.settingsBlocked('rooms'),
+                    save: () => {
+                      if (
+                        advice.tooMany === 0 &&
+                        roomSettings.version === roomSettings.now()?.version &&
+                        buttons.chooseRooms(advice.changes)
+                      ) {
+                        advice.sent();
+                      }
+                    },
+                  }
+                : null,
+            reset: reset.page,
             zoneSettings:
               customStart && zonesChosen && hasRooms
                 ? { status: roomSettings.status, modes: roomSettings.modes, read: roomSettings.read, values: zoneSettings, choose: chooseZones }
@@ -597,7 +671,7 @@ export function Shell(props: {
     available,
     open: (panel, recordId, view) => {
       if (available(panel)) {
-        // The notice of Find the robot stays on its tab only.
+        // The notice of Find the vacuum stays on its tab only.
         if (panel !== position.panel) {
           find.clear();
         }
@@ -617,8 +691,8 @@ export function Shell(props: {
       <header>
         <div class="name">{props.name}</div>
         <Chip class="state-pill" tone={label.work ? 'primary' : toneOf(props.state)}
-          dot={props.state === 'docked' && !label.work ? 'success' : true}>
-          {pillText}
+          dot={props.state === 'docked' && !label.work ? 'success' : true} title={pillText}>
+          <span class="pill-text">{pillText}</span>
         </Chip>
         {(findShown || live.status === 'ready') && (
           <div class="header-end">
